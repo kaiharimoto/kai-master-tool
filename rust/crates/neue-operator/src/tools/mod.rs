@@ -582,7 +582,7 @@ impl Tools {
                 if prefs.door { "open" } else { "shut" }
             ),
             format!("Read: {}", named(names::all())),
-            format!("Operate, as kai (each asks first): {}", named(operate::served())),
+            format!("Operate, as the owner (each asks first): {}", named(operate::served())),
             format!(
                 "Limits: pages of {} characters \u{b7} desk_wait at most {} s here, {} s through the tunnel \u{b7} {WAITS} \
                  waits at once",

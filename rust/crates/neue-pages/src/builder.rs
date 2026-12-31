@@ -66,6 +66,7 @@ use crate::phone::{self, DockMetrics, PhoneCardSize, PoolStop};
 use crate::questions::Counted;
 use crate::rules::Checks;
 use crate::shell::{Field, Waker, keys};
+use crate::sizing::Sizing;
 use crate::zen::{self, Garden, Hewn, Stone, ZenLayer};
 use crate::{inspector, lists, panel, panes, questions, sets};
 
@@ -470,6 +471,8 @@ pub struct BuilderState {
     pub last_read: Option<CardId>,
     /// An upright phone's dock on its way.
     pub(crate) dock: Sliding,
+    /// The deck on its way to the size the wheel gave it.
+    pub(crate) sizing: Sizing,
     /// How far down a deck too tall for its room is scrolled, in pixels.
     pub deck_scroll: f32,
     /// An enlarged deck as it was last laid out, and its row: what keeps its reading row when the size changes.
@@ -518,6 +521,7 @@ pub(crate) struct Own {
     palettes_open: bool,
     last_read: Option<CardId>,
     dock: Sliding,
+    sizing: Sizing,
     deck_scroll: f32,
     deck_was: Option<(i32, deck_fit::DeckFit)>,
     zen: Rc<ZenLayer>,
@@ -567,6 +571,7 @@ impl BuilderState {
         swap(&mut self.palettes_open, &mut other.palettes_open);
         swap(&mut self.last_read, &mut other.last_read);
         swap(&mut self.dock, &mut other.dock);
+        swap(&mut self.sizing, &mut other.sizing);
         swap(&mut self.deck_scroll, &mut other.deck_scroll);
         swap(&mut self.deck_was, &mut other.deck_was);
         swap(&mut self.zen, &mut other.zen);
@@ -657,6 +662,7 @@ impl BuilderState {
             palettes_open: false,
             last_read: None,
             dock: Sliding::default(),
+            sizing: Sizing::default(),
             deck_scroll: 0.0,
             deck_was: None,
             zen: ZenLayer::new(),
@@ -1190,7 +1196,7 @@ impl Pieces {
     ) -> (deck_labels::LabeledFit, deck_labels::LabeledFit) {
         // The wheel's size is the desk's and a tablet's.
         let phone = state.form.phone();
-        let zoom = if phone { 1.0 } else { state.prefs.deck_zoom };
+        let zoom = if phone { 1.0 } else { state.sizing.share(state.prefs.deck_zoom) };
         let loose = self.fit(state, width, deck_height, zoom, density);
         let mut squeezed = false;
         for s in &mut self.sections {
@@ -2308,7 +2314,7 @@ fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
         panes_of.push(section_pane(kit, state, faces, frame, (section, section_fit, size), (of, &floats[of])));
     }
     let (above, below) = (kit.px(row_dp(state) as f32), kit.px(bottom_safe(state) as f32));
-    let share = if state.immersive { 0.5 } else { deck_zoom::centring(state.prefs.deck_zoom) };
+    let share = if state.immersive { 0.5 } else { deck_zoom::centring(state.sizing.share(state.prefs.deck_zoom)) };
     let down = standing(share, frame.height - above - below, tall);
     let scrolled = if fit.fits { down } else { -kotlin_round(state.deck_scroll) };
     let left = Bias::CENTER.place(content_width, frame.deck_width);
@@ -2456,6 +2462,12 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     };
     let toggle = |name: &str, shown: bool, words: &str, tip: &str, key: Option<&str>| {
         let press = Press::new(name).caption(if shown { "Turn off" } else { "Turn on" }).tip(tip, key);
+        // Said whole, however short it is written.
+        let press = match words {
+            "Ex" => press.told("Extra"),
+            "Si" => press.told("Side"),
+            _ => press,
+        };
         kit.toggle(shown, words, true).pressing(press)
     };
     let groups = if on {
@@ -2518,14 +2530,15 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     }
     let mut items = before;
     let counts = Counts::of(deck);
-    let mut told = None;
-    if room >= counts.least(kit) {
-        items.push(counts.line(kit, room).weighted(1.0, true));
-    } else if phone {
-        items.push(Node::space().weighted(1.0, true));
-        told = Some(counts.told());
+    let told;
+    let foot = width - inset - after.iter().map(whole_width).sum::<i32>() - gap * after.len() as i32;
+    let cut = |room: i32| counts.cut(kit, room, foot, &covered(kit, state, frame));
+    if phone || room >= counts.least(kit) {
+        let stands = room >= counts.least(kit) && !cut(room);
+        items.push(if stands { counts.line(kit, room) } else { Node::space() }.weighted(1.0, true));
+        told = (!stands).then(|| counts.told());
     } else {
-        let counted = switches_run(kit, state, &counts, (gap, room), items.split_off(from));
+        let counted = switches_run(kit, state, &counts, (gap, room, cut(counts.least(kit))), items.split_off(from));
         told = counted.told;
         items.extend(counted.parts);
     }
@@ -2550,7 +2563,7 @@ fn switches_run(
     kit: &Kit,
     state: &BuilderState,
     counts: &Counts,
-    (gap, room): (i32, i32),
+    (gap, room, cut): (i32, i32, bool),
     switches: Vec<Node>,
 ) -> SwitchesRun {
     let least = counts.least(kit);
@@ -2563,15 +2576,32 @@ fn switches_run(
     let runs_on = room < 0 || kit.text_scale > 1.0;
     let stands = runs_on && left >= kit.px(LEAST_RUN);
     if stands {
-        parts.push(counts.line(kit, least));
+        let place = vec![Modifier::Width(least)];
+        parts.push(if cut { Node::space().outside(place) } else { counts.line(kit, least) });
     }
-    SwitchesRun { parts, told: (!stands).then(|| counts.told()) }
+    SwitchesRun { parts, told: (!stands || cut).then(|| counts.told()) }
 }
 
 /// Where the deck's row stands: over the deck, on its edges.
 fn row_place(kit: &Kit, state: &BuilderState, inset: i32) -> Vec<Modifier> {
     let tall = Modifier::Height(kit.px(row_dp(state) as f32));
     vec![Modifier::FillMaxWidth, tall, Modifier::Padding(inset, 0, inset, 0)]
+}
+
+/// How wide `node` stands by itself.
+fn whole_width(node: &Node) -> i32 {
+    measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width
+}
+
+/// Where along the deck's row a pane that is out over the deck begins or ends, in pixels from the row's start.
+fn covered(kit: &Kit, state: &BuilderState, frame: &Frame) -> Vec<i32> {
+    let px = |dp: i32| kit.px(dp as f32);
+    let (budget, margin) = (&frame.budget, px(pane_budget::MARGIN));
+    let pool =
+        (state.pool_out && budget.pool_layer).then(|| px(budget.pool_layer_width()) + 2 * margin - frame.deck_left);
+    let column =
+        (state.column_out && budget.column_layer).then(|| frame.deck_width - margin - px(budget.column_layer_width()));
+    pool.into_iter().chain(column).collect()
 }
 
 /// The least of the deck's switches in sight beside the counts, where the row is too narrow for both.
@@ -2608,6 +2638,13 @@ impl Counts {
         let shown = self.forms.iter().find(|form| kit.width_of(form, Role::Label) <= room);
         let label = shown.map(|form| kit.label(form, true).with(Modifier::Says(self.spoken.clone())));
         Node::stack((Bias::END, Bias::CENTER), label.into_iter().collect())
+    }
+
+    /// Whether the line [`Counts::line`] sets in `room`, whose end is `foot` pixels along the row, stands across one of `edges`.
+    fn cut(&self, kit: &Kit, room: i32, foot: i32, edges: &[i32]) -> bool {
+        let wide =
+            self.forms.iter().map(|form| kit.width_of(form, Role::Label)).find(|wide| *wide <= room).unwrap_or(0);
+        edges.iter().any(|edge| foot - wide < *edge && *edge < foot)
     }
 
     /// Where there is no room for any: told to whoever hears the screen all the same.

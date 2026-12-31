@@ -27,6 +27,7 @@ use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
+use neue_core::sync::sha256::hex_text;
 use neue_store::secrets::Secrets;
 
 use super::cards;
@@ -115,6 +116,8 @@ pub trait Ways {
 
 /// Something told by a thread of the door's.
 enum Told {
+    /// Whom a browser's cookie names, before it opened.
+    Came(u64, String),
     Opened(u64, Says),
     /// What a browser said, read where it arrived and not on the window's thread.
     Heard(u64, Box<LoungeWire>),
@@ -144,6 +147,8 @@ pub struct House {
     number: u64,
     waker: Mutex<Waker>,
     shut: AtomicBool,
+    /// Everybody the Lounge knows again, by their tokens' hashes.
+    friends: Mutex<HashSet<String>>,
     /// The connections there are, for the settings' count.
     pub guests: AtomicU64,
 }
@@ -183,6 +188,16 @@ impl House {
     /// Whether a passcode is a card's of the app's.
     pub fn knows(&self, passcode: i32) -> bool {
         self.pool.lock().unwrap_or_else(PoisonError::into_inner).known.contains(&passcode)
+    }
+
+    /// Whether whoever goes by this token has been at the Lounge, and was not let go of.
+    pub fn knows_friend(&self, token: &str) -> bool {
+        self.friends.lock().unwrap_or_else(PoisonError::into_inner).contains(&hex_text(token))
+    }
+
+    /// Whom the cookie of a browser that opens now names.
+    pub fn came(&self, guest: u64, token: &str) {
+        self.tell(Told::Came(guest, token.to_string()));
     }
 
     /// A browser was let in.
@@ -495,6 +510,7 @@ impl Center {
             number,
             waker: Mutex::new(app.waker.clone()),
             shut: AtomicBool::new(false),
+            friends: Mutex::default(),
             guests: AtomicU64::new(0),
         });
         let opened = ways
@@ -592,7 +608,7 @@ impl Center {
         let nonce = format!("{:016x}{:08x}", chance(), chance() >> 32);
         let failed = |words: &str| Some(Probe { verdict: Verdict::Fail, words: words.into() });
         let Some(url) = lounge_probe::url(&prefs.address, &nonce) else {
-            self.check = failed("Type the address friends open first, such as duel.labrynth.info.");
+            self.check = failed("Type the address friends open first, such as duel.example.com.");
             return;
         };
         let Some(open) = &self.open else {
@@ -627,6 +643,7 @@ impl Center {
             let Ok((number, told)) = self.told.try_recv() else { break };
             let Some(open) = self.open.as_mut().filter(|open| open.number == number) else { continue };
             match told {
+                Told::Came(guest, token) => open.host.came(guest, token),
                 Told::Opened(guest, says) => drop(open.says.insert(guest, says)),
                 Told::Heard(guest, wire) => around(app, |around| open.host.hear(guest, *wire, around)),
                 Told::Gone(guest) => {
@@ -796,6 +813,9 @@ fn deliver(app: &mut App, open: &mut Open) -> bool {
                 duels.keep_replay(&name, &game);
             }
             open.host.keep_rooms(now());
+            if let Some(friends) = open.host.friends() {
+                *open.house.friends.lock().unwrap_or_else(PoisonError::into_inner) = friends;
+            }
             if open.host.older_keys_are_done() {
                 open.newest_key_alone();
             }

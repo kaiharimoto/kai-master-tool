@@ -53,6 +53,7 @@
 /// comes to asks this first, where it would begin, so none of it is in what they fetch.
 pub(crate) const GUESTS_ALONE: bool = cfg!(any(target_family = "wasm", guests_alone));
 
+pub mod above;
 pub mod ai;
 pub mod ai_face;
 pub mod art_crop;
@@ -146,6 +147,7 @@ pub mod shot;
 pub mod showcase;
 pub mod siding_guide;
 pub mod site;
+pub mod sizing;
 pub mod slides;
 pub mod sound;
 pub mod start;

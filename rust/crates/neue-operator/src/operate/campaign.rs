@@ -23,7 +23,7 @@ use crate::files::Files;
 /// The most of Claude's own words beside what it does.
 const WHY_CAP: usize = 400;
 const DECIDING: &str = "deciding on this campaign";
-const OFF: &str = "Heavy Swarm is off in this app: turning it on is kai's (Settings \u{203a} Ai).";
+const OFF: &str = "Heavy Swarm is off in this app: turning it on is the owner's (Settings \u{203a} Assistant \u{203a} Studies & memory \u{203a} Heavy Swarm).";
 const NOT_HERE: &str = "Heavy Swarm does not run in this app: nothing was done.";
 
 /// A campaign as its files say it now.
@@ -120,7 +120,7 @@ impl Center {
                 allowed(campaign_seat::marking(&it.stands(), part, mark, now))?;
                 let said = runs.mark(c, part, mark, &led);
                 Ok(format!(
-                    "{said} A part at rest is not woken by it: that is kai's mark, their Keep or another version of the deck."
+                    "{said} A part at rest is not woken by it: that is the owner's mark, their Keep or another version of the deck."
                 ))
             }
             _ => Err(format!("No op {op}.")),
@@ -147,7 +147,7 @@ impl Center {
         self.shows("a campaign", format!("Claude started a Heavy Swarm campaign on {deck_name}."));
         Ok(format!(
             "Started campaign {} on {deck_name}, on the panel's own orders. It goes on until it is paused, day and night. {NO_AMOUNT} Its advisor \
-             keeps or undoes what it writes, and kai can reverse each. Your inbox hears of its pauses, its rests and its end.",
+             keeps or undoes what it writes, and the owner can reverse each. Your inbox hears of its pauses, its rests and its end.",
             c.id
         ))
     }
@@ -164,7 +164,7 @@ impl Center {
 }
 
 /// Said of each campaign Claude starts: the amount a day at which one stops is the person's to set.
-const NO_AMOUNT: &str = "It has no amount a day to stop at: kai sets one in Settings.";
+const NO_AMOUNT: &str = "It has no amount a day to stop at: the owner sets one in Settings \u{203a} Assistant \u{203a} Studies & memory \u{203a} Campaigns.";
 
 /// No unit or advisor asked on a connection whose app has a shell of its own.
 fn asks_no_shell(runs: &dyn CampaignRuns, c: Option<&Campaign>, what: &str) -> Result<(), String> {

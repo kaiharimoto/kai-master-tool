@@ -356,7 +356,9 @@ impl Steps {
         let Some(note) = app.notes.said().cloned() else { return Value::Null };
         app.notes = Notes::default();
         let said = json!([note.words(), note.acts()]);
-        if note.acts() {
+        // The scripts count the Undos Kotlin's page had: a round's, and one taken out's, are the Rust app's own.
+        let ours = note.words().starts_with("Round ") || note.words().ends_with(" is taken out");
+        if note.acts() && !ours {
             self.notes.push(note);
         }
         said
@@ -639,6 +641,11 @@ pub trait Plays {
     fn played(&mut self, step: &Value, _answer: &Value) -> Value {
         self.play(step)
     }
+    /// `step` as the page stands now, asked where answers are written: a control that says what it was pressed for (`_answer`) may stand at
+    /// another place since.
+    fn stands(&mut self, step: &Value, _answer: &Value) -> Value {
+        step.clone()
+    }
     /// What the step said, as [`Steps::said`] has it.
     fn said(&mut self) -> Value {
         self.steps().said()
@@ -660,9 +667,10 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
                 own.begins(line, played.left());
                 continue;
             }
-            let (answer, said) = (played.played(&line[0], &line[1]), played.said());
+            let step = played.stands(&line[0], &line[1]);
+            let (answer, said) = (played.played(&step, &line[1]), played.said());
             played.steps().window.hands.lay_out();
-            own.step(n, line, answer, said, played.left());
+            own.step(n, line, (step, answer), said, played.left());
         }
         own.ends();
         return None;

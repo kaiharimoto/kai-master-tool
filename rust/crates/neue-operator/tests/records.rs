@@ -339,8 +339,8 @@ fn decisions_are_told_by_their_days_their_kind_and_their_deck() {
     };
     desk.write("ai/swarm/c-1/log.jsonl", (1..).zip(&log).map(line).collect::<String>());
     let campaigns = of(r#"{"kind":"campaign"}"#);
-    assert!(campaigns.contains("started") && campaigns.contains("by kai"), "{campaigns}");
-    assert!(campaigns.contains("paused") && campaigns.contains("by Claude, for kai at the desk"), "{campaigns}");
+    assert!(campaigns.contains("started") && campaigns.contains("by the owner"), "{campaigns}");
+    assert!(campaigns.contains("paused") && campaigns.contains("by Claude, for the owner at the desk"), "{campaigns}");
     // What kai answered to a question held for them, read off its tray.
     let empty = Tray::of("d1");
     let asked = Ask {
@@ -357,7 +357,7 @@ fn decisions_are_told_by_their_days_their_kind_and_their_deck() {
     desk.write("ai/questions/d2.json", "not one");
     let answers = of(r#"{"kind":"question","deck":"d1"}"#);
     assert!(answers.contains("question \u{b7} no \u{b7} \u{201c}The bell line goes first\u{201d}"), "{answers}");
-    assert!(answers.contains("by kai") && answers.contains("ai/questions/d1.json q-"), "{answers}");
+    assert!(answers.contains("by the owner") && answers.contains("ai/questions/d1.json q-"), "{answers}");
 }
 
 fn nothing_asked() -> Ask {
@@ -473,7 +473,7 @@ fn a_small_file_that_holds_a_great_many_points_is_not_drawn() {
 }
 
 /// Twenty drafts held for the person: the campaign's line, its own page and the digest say what it waits for, and at nineteen
-/// none of them does. The digest's reader is Claude, so there it is what the app tells kai.
+/// none of them does. The digest's reader is Claude, so there it is what the app tells the owner.
 #[test]
 fn a_campaign_that_waits_for_review_is_said_so() {
     let desk = FakeDesk::new();
@@ -484,19 +484,19 @@ fn a_campaign_that_waits_for_review_is_said_so() {
     };
     (1..=19).for_each(|n| draft(n, "held"));
     draft(20, "waiting");
-    let told = "tells kai \u{201c}Waiting for you: 20 drafts to review\u{201d}";
+    let told = "tells the owner \u{201c}Waiting for you: 20 drafts to review\u{201d}";
     let said = || {
         [(names::RUNS, r#"{"kind":"campaign"}"#), (names::RUNS, r#"{"id":"camp1"}"#), (names::DIGEST, "{}")]
             .map(|(tool, input)| ask(&tools, tool, input).content)
     };
-    assert!(said().iter().all(|text| !text.contains("tells kai")), "{:?}", said());
+    assert!(said().iter().all(|text| !text.contains("tells the owner")), "{:?}", said());
     draft(20, "held");
     assert!(said().iter().all(|text| text.contains(told)), "{:?}", said());
     let line = format!("Waiting for review: Overnight (camp1) {told}. [ai/swarm/]");
     assert!(said()[2].contains(&line), "{}", said()[2]);
     // One the person paused waits for their Go on, not for a review.
     desk.write("ai/swarm/camp1/log.jsonl", "{\"n\":1,\"at\":1,\"kind\":\"paused\"}\n");
-    assert!(said().iter().all(|text| !text.contains("tells kai")), "{:?}", said());
+    assert!(said().iter().all(|text| !text.contains("tells the owner")), "{:?}", said());
 }
 
 /// A campaign's file says how it was made; whether it runs, is paused or was stopped is in its log alone, and Claude was told that a

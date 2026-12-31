@@ -1,6 +1,7 @@
 //! What a fixture of `:neue`'s own holds, read: its cards, and its texts said the same on every run and every machine.
 
 use std::collections::{BTreeMap, HashSet};
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
 use neue_core::deck::legality;
 use neue_core::json::{self, Element, Object};
@@ -113,6 +114,18 @@ pub fn in_days(n: i64) -> String {
     day(library::now() + n * 86_400_000)
 }
 
+/// `does`, begun and ended on one day of the computer's: played again from its beginning where a midnight came into it, for what says
+/// the days as they were when it began. What went wrong on a day that did not turn is said as ever.
+pub fn in_one_day<R>(mut does: impl FnMut() -> R) -> R {
+    loop {
+        let begun = in_days(0);
+        let came = catch_unwind(AssertUnwindSafe(&mut does));
+        if in_days(0) == begun {
+            return came.unwrap_or_else(|why| resume_unwind(why));
+        }
+    }
+}
+
 /// The days about today as a scene near it says them, written and read.
 pub fn near() -> Vec<(String, String)> {
     let one = |n: i64| {
@@ -214,8 +227,9 @@ impl Same {
             before = c;
             rest = &rest[c.len_utf8()..];
         }
-        let out =
-            took(&hashed(&out)).replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
+        let out = took(&printed(&hashed(&out)))
+            .replace(&self.today, "<today>")
+            .replace(&legality::readable(&self.today), "<the day>");
         let out = weekday(&out);
         self.near.iter().filter(|(day, _)| out.contains(day)).fold(out.clone(), |t, (day, token)| said(&t, day, token))
     }
@@ -253,6 +267,26 @@ fn hashed(text: &str) -> String {
         let hash = part.len() == 64 && part.bytes().all(|b| b.is_ascii_hexdigit());
         out.push('"');
         out += if of && hash { "<hash>" } else { part };
+    }
+    out
+}
+
+/// `text` with the prints of a skill's versions left out, in their files' names and beside them: each is of a file that says when it was written.
+fn printed(text: &str) -> String {
+    const NAME: &str = "/<ms>-";
+    let hex = |s: &str| s.bytes().all(|b| b.is_ascii_hexdigit());
+    let mut parts = text.split(NAME);
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        out += NAME;
+        let whole = |rest: &str| rest.strip_prefix("\":\"").and_then(|hash| hash.get(..64)).is_some_and(hex);
+        match part.split_once(".json") {
+            Some((name, rest)) if name.len() == 12 && hex(name) => {
+                out += "<print>.json";
+                out += &if whole(rest) { format!("\":\"<print>{}", &rest[67..]) } else { rest.to_string() };
+            }
+            _ => out += part,
+        }
     }
     out
 }

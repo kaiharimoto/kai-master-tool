@@ -18,6 +18,7 @@ use neue_core::kotlin;
 
 use super::crews;
 use super::joined;
+use super::run::Asked;
 use super::state::{self, AiState};
 use crate::shell::{App, Held};
 use crate::tools::{Host, Talk};
@@ -173,10 +174,43 @@ pub(super) fn tells(app: &mut App) {
             app.held::<AiState>().is_none_or(|ai| !ai.running())
         });
         if over == Some(true) && !crews::outlives(app, &id) {
-            let of = takes(app, &id).and_then(|(_, one)| one.ai.session().map(named));
-            app.note(format!("The swarm in {} has ended: its answer is in that conversation.", of.unwrap_or_default()));
+            let of = takes(app, &id).and_then(|(_, one)| one.ai.session().map(named)).unwrap_or_default();
+            // It takes the place of the note that said why, so it says it too.
+            let why = crews::why_stopped(app, &id);
+            app.note(match why {
+                Some(why) => {
+                    let why = why.trim_end_matches('.');
+                    format!("The swarm in {of} stopped: {why}. What it said is in that conversation.")
+                }
+                None => format!("The swarm in {of} has ended: its answer is in that conversation."),
+            });
         }
     }
+}
+
+/// What one of them asks the person now.
+pub(crate) struct Asks {
+    /// Its conversation.
+    pub id: String,
+    /// What that is called.
+    pub name: String,
+    /// The question.
+    pub what: String,
+}
+
+/// What they ask the person now, each in its own conversation, where it is answered.
+pub(crate) fn asks(app: &App) -> Vec<Asks> {
+    if crate::GUESTS_ALONE {
+        return Vec::new();
+    }
+    let one = |one: &Apart| {
+        let what = match one.ai.asked()? {
+            Asked::Question { question, .. } => question.clone(),
+            Asked::Confirm { title, .. } => title.clone(),
+        };
+        Some(Asks { id: one.id.clone(), name: one.ai.session().map(named).unwrap_or_default(), what })
+    };
+    app.held::<Aparts>().map(|all| all.0.iter().filter_map(one).collect()).unwrap_or_default()
 }
 
 /// A conversation, as the person is told of it.

@@ -27,6 +27,7 @@ use crate::prep::Prep;
 use crate::shell::{App, Bar, Claim, Confirm, Drawn, Field, Menu, Page, PageId, Room, Row};
 use crate::siding_guide;
 use crate::webs::{self, View, Webs};
+use neue_kit::reader::{Is, What};
 
 /// The webs' page.
 #[derive(Default)]
@@ -299,6 +300,8 @@ fn selected(app: &App) -> Option<DeckWeb> {
 
 fn create(app: &mut App, name: &str) {
     app.with(|webs: &mut Webs, app| webs.create(app, name));
+    // Its page opens under the keys.
+    app.says(&format!("{name}, opened."));
 }
 
 /// What was done, or why it was not: said either way, and the library read again.
@@ -581,7 +584,10 @@ impl Sheet<'_> {
                 kit.nu_text(name, role, kit.colors.ink, Some(1), TextAlign::Left).weighted(1.0, true),
                 kit.label(&w.entries.len().to_string(), !on),
             ];
+            let decks = if w.entries.len() == 1 { "deck" } else { "decks" };
+            let said = Is::a(What::Choice).on(on).called(format!("{name}, {} {decks}", w.entries.len()));
             Node::row(0, Bias::CENTER, row)
+                .with(Modifier::Is(Box::new(said)))
                 .with(Modifier::FillMaxWidth)
                 .with(Modifier::Height(self.px(LISTED)))
                 .with(Modifier::Press(if on { press } else { press.caption("Open") }))

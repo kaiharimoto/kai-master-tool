@@ -12,7 +12,7 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 6 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 83 |
+| The Rust app opens these | 85 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 4 |
 
@@ -48,6 +48,7 @@ another thing's own id.
 | `ai/images/` | Pictures shown to Ai in a conversation | `neue-ai/src/talks.rs` |
 | `ai/skills/*/SKILL.md` | Skills written for Ai | `neue-pages/src/tools/memory.rs` |
 | `ai/better/skills/*/*.json` | Every text a skill of Ai's has had | `neue-pages/src/ai/skill_files.rs` |
+| `ai/chapters/*.json` | A guide's chapters as they were before Ai wrote over them | `neue-pages/src/tools/guide.rs` |
 | `ai/reports/*.json` | Fine Tuning's reports | `neue-pages/src/tools/memory.rs` |
 | `ai/evidence/*.json` | The proof behind each number in a guide | `neue-pages/src/tools/memory.rs` |
 | `ai/evals/*.json` | Test scores | `neue-pages/src/ai/exams.rs` |
@@ -90,6 +91,7 @@ another thing's own id.
 | `duel/search/value-*.json` | Versions of the app's own player | `neue-pages/src/ai/ladder.rs` |
 | `duel/ladder.json` | The app's own players, rated | `neue-pages/src/ai/ladder.rs` |
 | `duel/puzzles/*.json` | Positions saved as puzzles | `neue-pages/src/mapper/puzzles.rs` |
+| `duel/net/current.json` | A table open to another device, for an app that ends in the middle of its duel; this device's own, and Rust alone | `neue-pages/src/pages/duel/net_again.rs` |
 | `duel/net/seat-*.txt` | The seat held at somebody's table | `neue-pages/src/pages/duel/net.rs` |
 | `effects/*.js, asked.json, played.json` | Card effects written, asked for and marked | `neue-pages/src/effects/mod.rs` |
 | `effects/goldfish/*.json` | A deck's opening hands tried, and what came of them | `neue-pages/src/effects/goldfish.rs` |

@@ -57,6 +57,16 @@ const VERIFYING: usize = 2;
 const WAITING: usize = 8;
 /// `COOKIE`.
 const COOKIE: &str = "lounge";
+/// What a browser's friend is known by, kept for them where Safari takes away whatever a page's script kept (B1474). Through the
+/// tunnel its name says that no other site under the same domain may have set it.
+const FRIEND: &str = "lounge_me";
+const FRIEND_THERE: &str = "__Host-lounge_me";
+/// How long, from their last visit, in seconds.
+const FRIEND_AGE: i64 = 90 * 24 * 60 * 60;
+/// The most of a body that says who one is.
+const KEEP_MOST: usize = 128;
+/// `/api/me`'s word that the host knows whoever the cookie names.
+const KNOWN: &str = "X-Lounge-Known";
 /// How long the last knock on the door's own port is waited for.
 const KNOCK: Duration = Duration::from_millis(300);
 
@@ -84,6 +94,12 @@ pub trait Behind: Send + Sync + 'static {
     fn cards(&self) -> (u64, Arc<Vec<u8>>);
     /// A card's picture, the original or the small one.
     fn art(&self, original: bool, id: i32) -> Art;
+    /// Whether whoever goes by this token has been here, and was not let go of.
+    fn knows(&self, _token: &str) -> bool {
+        false
+    }
+    /// Said before [`Behind::opened`] where the browser's cookie names one.
+    fn came(&self, _guest: u64, _token: &str) {}
     /// A browser let in opened a socket: what it is told with.
     fn opened(&self, guest: u64, says: ws::Says);
     /// It said something, a message of the Lounge's by its text ([`lounge_wire`]). Nothing more is read from it until this comes back.
@@ -295,6 +311,24 @@ impl Asked {
     fn socket(&self) -> Option<&str> {
         let is = self.says("upgrade", "websocket") && self.header("sec-websocket-version") == Some("13");
         self.header("sec-websocket-key").filter(|_| is)
+    }
+
+    /// Whether it came through the tunnel, which is where the way to the browser is a secure one.
+    fn secure(&self) -> bool {
+        self.header("x-forwarded-proto") == Some("https")
+            || self.header("cf-visitor").is_some_and(|v| v.contains("https"))
+    }
+
+    /// Whether it was asked by the page this door handed out.
+    fn of_this_page(&self) -> bool {
+        let origin = self.header("origin").and_then(|o| o.split_once("://")).map(|(_, rest)| host_of(rest));
+        let host = self.header("host").map(host_of);
+        matches!((origin, host), (Some(o), Some(h)) if !o.is_empty() && o.eq_ignore_ascii_case(h))
+    }
+
+    /// Who the browser says its friend is, by the cookie of [`Door::keeps`].
+    fn friend(&self) -> Option<&str> {
+        self.cookie(if self.secure() { FRIEND_THERE } else { FRIEND }).filter(|token| is_a_token(token))
     }
 
     fn length(&self) -> Option<usize> {
@@ -541,6 +575,10 @@ impl Door {
                     }
                     None => Answer::empty(400),
                 },
+                ("POST", "/api/keep") => match body {
+                    Some(n) if n <= KEEP_MOST => self.keeps(&asked, &body_of(&mut reads, n)?),
+                    _ => Answer::empty(400),
+                },
                 ("GET", _) => self.get(&asked, &who),
                 _ => Answer::empty(405),
             };
@@ -573,8 +611,12 @@ impl Door {
     fn get(&self, asked: &Asked, who: &str) -> Answer {
         match asked.path.as_str() {
             lounge_probe::PATH => self.ping(asked, who),
-            "/api/me" => Answer::empty(if self.signed_in(asked) { 204 } else { 401 }),
-            "/cards.json" if !self.signed_in(asked) => Answer::empty(401),
+            "/api/me" | "/cards.json" if !self.signed_in(asked) => Answer::empty(401),
+            "/api/me" => {
+                let known = asked.friend().is_some_and(|token| self.behind.knows(token));
+                let answer = Answer::empty(204).with("Cache-Control", "no-store");
+                if known { answer.with(KNOWN, "1") } else { answer }
+            }
             "/cards.json" => {
                 let (of, body) = self.behind.cards();
                 // Megabytes, and the same from one visit to the next: Kotlin's door sends them whole each time.
@@ -647,12 +689,30 @@ impl Door {
         let Some(token) = token(32) else { return Answer::empty(503) };
         held(&self.sessions).add(&session(&token, &hash), self.behind.now());
         // Secure through the tunnel; a visit on the local network is plain, where such a cookie would never come back.
-        let secure = asked.header("x-forwarded-proto") == Some("https")
-            || asked.header("cf-visitor").is_some_and(|v| v.contains("https"));
-        let secure = if secure { "; Secure" } else { "" };
+        let secure = if asked.secure() { "; Secure" } else { "" };
         let age = lounge_gate::MAX_AGE_MS / 1000;
         Answer::empty(204)
             .with("Set-Cookie", format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}{secure}"))
+    }
+
+    /// The token the page was given, back to it as a cookie, for a page of this door's in a browser that gave the passcode.
+    fn keeps(&self, asked: &Asked, sent: &[u8]) -> Answer {
+        if !self.signed_in(asked) {
+            return Answer::empty(401);
+        }
+        let json = asked.header("content-type").is_some_and(|kind| kind.starts_with("application/json"));
+        if !json || !asked.of_this_page() {
+            return Answer::empty(403);
+        }
+        let given = serde_json::from_slice::<serde_json::Value>(sent).ok();
+        // It goes into a line of the answer's head, so it is one of ours or none.
+        let token = given.as_ref().and_then(|v| v.get("token")).and_then(|v| v.as_str()).filter(|t| is_a_token(t));
+        let Some(token) = token else { return Answer::empty(400) };
+        let (name, secure) = if asked.secure() { (FRIEND_THERE, "; Secure") } else { (FRIEND, "") };
+        Answer::empty(204).with(
+            "Set-Cookie",
+            format!("{name}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={FRIEND_AGE}{secure}"),
+        )
     }
 
     /// `signedIn`: a session given for the passcode as it is now.
@@ -754,9 +814,7 @@ impl Door {
         };
         send(&to, ws::accepts(key).as_bytes(), Instant::now() + WRITE_TIME)?;
         let token = asked.cookie(COOKIE).unwrap_or_default().to_string();
-        let origin = asked.header("origin").and_then(|o| o.split_once("://")).map(|(_, rest)| host_of(rest));
-        let host = asked.header("host").map(host_of);
-        let same = matches!((origin, host), (Some(o), Some(h)) if !o.is_empty() && o.eq_ignore_ascii_case(h));
+        let same = asked.of_this_page();
         if !same || !self.goes_on(&token) {
             // A page that asks for the passcode itself needs the code alone. One of before knows no more than the door says: in
             // the week an app of Rust stands where Kotlin's did, every page still open is one.
@@ -770,6 +828,9 @@ impl Door {
         }
         let (door, mine) = (Arc::clone(self), token.clone());
         let says = ws::says(to, Box::new(move || door.goes_on(&mine)))?;
+        if let Some(friend) = asked.friend() {
+            self.behind.came(number, friend);
+        }
         self.behind.opened(number, says.clone());
         ws::hears(reads, &says, &self.shut, || self.goes_on(&token), |text| self.behind.heard(number, text));
         self.behind.gone(number);
@@ -817,6 +878,11 @@ impl Door {
 /// What is kept of a cookie: its hash with the passcode it was given for, so a new passcode asks everyone for it again.
 fn session(token: &str, passcode: &str) -> String {
     hex_text(&format!("{token}\n{passcode}"))
+}
+
+/// Whether it is written as the Lounge writes the tokens it gives: two numbers of 63 bits, in digits and small letters.
+fn is_a_token(text: &str) -> bool {
+    (2..=26).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
 }
 
 /// So many bytes of a body, within a head's time.

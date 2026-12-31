@@ -1,3 +1,20 @@
+# Where this stands (31 December)
+
+1. **126, the question tray**, whole: up to 0f2346d7ec with reviewer B's yes, its point on what Ai read outside with release-prep/security's (e27eeee8c8).
+2. fd6c4a1647 and 92f53ad327 are one mend: the first does not build by itself.
+3. 126's kept answers are 8464c33c72, with reviewer B's yes: made anew where it is joined.
+4. **LATER 68**, a siding plan's wordings and sources nobody read: reviewer B's yes to 3669c102b3.
+5. **LATER 69**, what the person taught, and **one question for all that a swarm wrote**, a chapter read as words: reviewer B's yes to e9277b66d5, all before it included.
+6. The kept answers of `swarm-keep` (three cases), the last commit, alone. **Waits for reviewer B's word.** Core, pages, ai and runs whole at 68f716e2cc: 5,381 passed, one fell, mended in e9277b66d5.
+7. *Taint means Keep* stands everywhere until 126 is joined whole.
+8. Known and left: a line is always a question; a taking back is forgotten once its review is cleared; the app's own form is not told to Ai as it writes.
+9. For kai, before it joins: the tray's look, and the new question whether an entry is what they told Ai. Nothing here can only be settled by them.
+10. **The lead's job on B1452**: `docs/rust/handoff/backup-paths.patch`, one commit on 8a531d49b4 (`git am`), a patch because this session pushes to this branch alone. The lane `backup-paths`
+    steps aside only for B1452's reasons; `guides/` refused by mistake is caught now and was not before. Reviewer A's yes, on one reason narrowed as asked. Beside it, in
+    `neue_core::backup::paths`' tests, every file Ai's folder has by the function that names it, and a source that names one with no row there falls. Reviewer A's yes to that half too, at 4c43f6bfaf.
+11. **Ai's room to ask beside a night's writes** (hunt/ai): the last commit. **Waits for reviewer B.**
+12. Next: mend what falls on the joined tree; nothing longer than an hour.
+
 # R6.7c, every tool Ai has, answered
 
 - **Where it is.** `rust/crates/neue-pages/src/tools/`: `mod.rs` (`Host`, held by the app; `Group`, `Reply`, `Calls`, `Runner`),
@@ -515,8 +532,9 @@ A claim in quite other words with no change to compare is another question to th
 Decided: thirty wait at most, a deck. A copy of a deck takes no questions with it. A backup put back is joined with what is there, so a no since then holds.
 A run about no saved deck holds nothing and is told so. A crew over several decks asks about the open one. An entry whose id is not made of what it asks is
 left in the file and shown to nobody. **Kotlin** never writes the file, syncs it as any other, and leaves it when a deck is deleted or everything forgotten.
-Lanes that move by it, written with the last commit: `ai-words`, `ai-catalogue`, `ai-tiers` and `crew-claims`, no other in the whole of parity; and
-`--test tools` (three) and `ai_shots` (33 or so windows, whose *≈41k* of context is *≈42k* with two tools more). `crews_played` is held to Kotlin's own recordings: what only this app has is left out there by name (`LEFT_HERE`, and
+**Reviewer B's yes to 126 whole at 237099ff5a (30 December).** The kept answers are the branch's last commit alone; to write `ai-words` anew the lead's
+15a0ba21da is needed too, for a case's name with a sign in it. Lanes that move by it, written with the last commit: `ai-words`, `ai-catalogue`, `ai-tiers` and `crew-claims`, no other in the whole of parity; and
+`--test tools` (three) and `ai_shots` (33 windows, whose *≈41k* of context is *≈42k* with two tools more). `crews_played` is held to Kotlin's own recordings: what only this app has is left out there by name (`LEFT_HERE`, and
 `neue-ai/tests/common/only_here.rs`, which `scores` and `lab` read too), and a name nothing needs any more falls too. It fell for a brief's word, a third tool and a
 file, each planted.
 Seen once, in the whole run of `neue-ai`, and not in 25 runs by itself: `swarm`'s `a_night_with_an_empty_account_that_says_it_is_busy`, whose page said *busy*
@@ -549,7 +567,7 @@ question). *Taint means Keep* stands as it is until this is joined.
   out. What the app kept the person can take back in the review. A no holds for the words, and for what `hand_odds` was asked behind them. Decided in the review, it is not
   asked any more. The twenty are counted a conversation and a deck, guide and lines together; a line has none today.
 - **Only the desk that holds the write** keeps it, takes it back or says that it is decided: the question names that desk by its own id, and every other device says where it is
-  answered. A phone signs to that desk as to any question. What a yes or a no did here is for good, so that answer is not taken back.
+  answered. A phone signs to that desk as to any question. What a no took out stays out, so that answer is not taken back.
 - **Where a tray or a review does not read**, a no may stand in it: nothing goes in by itself. What the app kept is shown in the review with why and an Undo, is
   the app's decision and not kai's in the decision log, and counts in no keep rate.
 - **A line is always a question**: an effect no test has looked at proves nothing (reviewer B), and neither app runs a script's tests. The question says what the engine found.
@@ -561,6 +579,20 @@ question). *Taint means Keep* stands as it is until this is joined.
 - **It is said**: "the app proved it: …" with its proofs under the write, apart from the person's own Keep; the report counts them.
 - **The rest**: one question a write (kind `crew-write`, `of` its conversation and number, `key` its content), the words whole, where they are from, and before and
   after. Yes keeps it. **No undoes it**, for which `Kind` gets a row of its own; a write is one question and not one for each entry. More than thirty wait in the review as today.
+
+# One question for all that a swarm wrote (31 December, the lead's word)
+
+- **The file is as it was**: a question a write. `tray::items` shows those of one run and one deck that came after reading outside as one, at the desk and to the phone, and
+  the count counts it as one. "One by one" shows them singly.
+- **What is listed is what is answered**: id and print, thing by thing (`telling::listed`), from what was drawn. One that changed or was decided since is left out, and that is said; what was
+  written since is asked after it. The phone signs the same list (`Decide.parts`, id "@").
+- **A chapter is read as words** (`ai/questions/chapters.rs`): title, place, paragraphs, a table's cells; what changed by what went and what came. Ids and stamps are left out.
+- **No** takes all of it out, the newest first. **A yes can be taken back** now, for one question too: what it let in is taken out as long as it stands as written (`Reviews::takes_out`), and
+  what cannot be is named. What a no took out stays out.
+- **A swarm's writes take no room from Ai's questions** (hunt/ai's scripted night): Ai's thirty are counted apart from the app's own (`tray::WROTE`), of which a hundred wait a deck; what
+  finds no room is asked once there is some. Ai reads how many of them wait and not a line for each. A letter from the phone names thirty at most, and says how many come after.
+- **Left**: a hundred answered at once took 5 seconds in a debug build, on the window's thread; not measured in release. What is too long for a phone is left out of its list and counted beside it;
+  "Your answers" lists each by itself.
 
 # LATER 68 (from 31 December): a siding plan's other wordings, and sources nobody read
 
@@ -574,3 +606,17 @@ question). *Taint means Keep* stands as it is until this is joined.
   itself. One that could be read as a single plan before still is.
 - **No sources**: "common sense", "inferred", "AI analysis", "widely known", "general knowledge #3", a guess, a judgment. "inferred from their list" is one.
 - `Held` has the main and the side deck's names. In parity `swarm-keep` alone moves, and nothing in it that was refused passes.
+
+# LATER 69 (from 31 December): what the person taught, known as theirs
+
+- **Without spaces** (`ai/playbook/spoken.rs`): in Japanese, Chinese or Thai their words are found by their letters, in order, six of them or as much as that
+  (a word in Latin letters beside them counts two). Words with spaces are found as before: three, whole.
+- **In Ai's own words** no code can tell a fair account from another, so they are asked (`ai/questions/taught.rs`, `tray/taught.rs`; kind `taught`): the whole entry
+  under the app's quotation marks. Yes makes the source "the person" and *inferred* *stated*; no leaves it Ai's account; either is taken back while the entry stands.
+- **Asked only** of a write in a turn of the person's own, by no agent, study or schedule and after nothing read outside; three a write at most. An entry that then says
+  another thing, or is gone, takes its question with it. A yes is to the words: what stands is what was read out.
+- **A yes is to the words it was given to** (reviewer B): changed by a write or folded into another entry, they are Ai's account again and asked about anew, unless what is new
+  in them stands in what the person wrote. A run of katakana is one word, so a name said once makes nothing theirs.
+- **For LATER, older than this**: an entry in words the person wrote keeps "the person" when its words are changed (Kotlin too); and a sentence that is only a card's name of
+  three words, said once, makes an entry of that title theirs. Such a sentence should count for nothing.
+- **Left**: an entry that came by a merge or by Sleep is not asked about; Korean has spaces and is found by whole words, so an ending changed is an account.

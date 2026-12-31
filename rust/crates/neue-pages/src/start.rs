@@ -13,6 +13,7 @@ use neue_core::stored::generated::{NeueTheme, StartPrefs};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -240,7 +241,7 @@ struct Setup {
 /// A step's words in the list beside it, and over it.
 fn said(step: StartStep, name: &str) -> (String, String) {
     let (short, title) = match step {
-        StartStep::Look => ("Paper or ink", "Paper or ink"),
+        StartStep::Look => ("Light or dark", "Light or dark"),
         StartStep::Play => ("What you play", "What do you play?"),
         StartStep::Decks => ("Your decks", "Bring your decks"),
         StartStep::Sync => ("Every device", "Your decks on every device"),
@@ -295,6 +296,7 @@ impl Setup {
         if self.at + 1 < self.steps.len() {
             self.at += 1;
             self.meets(app);
+            app.turned_a_step();
             return After::Stays;
         }
         self.over(app);
@@ -438,6 +440,7 @@ impl Sheet<'_> {
         let (kit, setup, grid) = (self.kit, self.setup, tokens().grid);
         let title =
             |words: &str, lines: usize| kit.nu_text(words, Role::Title, kit.colors.ink, Some(lines), TextAlign::Left);
+        let heading = Is::a(What::Heading);
         let mut parts = vec![kit.label(&format!("{} of {}", setup.at + 1, setup.steps.len()), true)];
         if setup.fresh && setup.at == 0 {
             parts.push(kit.title("Welcome.", false));
@@ -449,7 +452,7 @@ impl Sheet<'_> {
             ));
             parts.push(self.actions(vec![self.action(PRIVACY, "Privacy", true)]));
         }
-        parts.push(title(&said(setup.step(), &self.app.settings().ai.name).1, 3));
+        parts.push(title(&said(setup.step(), &self.app.settings().ai.name).1, 3).is(heading));
         parts.push(self.body(setup.step()));
         let mut ways = Vec::new();
         if setup.at > 0 {
@@ -541,8 +544,8 @@ impl Sheet<'_> {
         self.column(
             16.0,
             vec![
-                self.ink("Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room."),
-                self.choice("Theme", THEME, &["Paper", "Ink"], Some(theme)),
+                self.ink("Neue is drawn in two colours, black on white. Dark turns it over for a dark room."),
+                self.choice("Theme", THEME, &["Light", "Dark"], Some(theme)),
                 self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil),
                 self.quiet("The foil is the light on a card's face; it follows the pointer, or the tilt of a phone."),
             ],
@@ -773,6 +776,7 @@ impl Dialog for Setup {
                 BACK => {
                     self.at = self.at.saturating_sub(1);
                     self.meets(app);
+                    app.turned_a_step();
                 }
                 // A passcode typed is kept by Next as by its own word, and never let go of unsaid (B756).
                 NEXT if self.lounge.typed(app) && !self.lounge.keeps(app) => {}

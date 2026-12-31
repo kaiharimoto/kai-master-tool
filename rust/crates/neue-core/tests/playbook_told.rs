@@ -1,6 +1,7 @@
 //! What a playbook entry is and what is said of it: one line is one entry whatever it is called, a run proves the steps and the board and no word
 //! beside them, and what stands in an entry's head is one line.
 
+use neue_core::ai::brain::brain_items;
 use neue_core::ai::playbook::playbook::{Check, Confidence, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits::{self, Draft};
 use neue_core::ai::playbook::playbook_search;
@@ -98,6 +99,10 @@ fn what_a_run_proves_is_the_steps_and_the_board() {
         let said = playbook_search::render(told, compact);
         assert!(!said.contains("verified") && !said.contains("old"), "nothing of it was run: {said}");
     }
+    // The brain says it as a sentence, the tool first.
+    let known = brain_items::Known { prints: &[], checks: &[], ai_scripts: &|_| Vec::new(), inert: &|_| false };
+    let brain = brain_items::of(&Playbook { entries: vec![ran.clone()], ..book.clone() }, &known);
+    assert_eq!(brain[0].why, format!("{}: its steps and end board checked", check(told).tool));
     let bare = Play { why: String::new(), through: Vec::new(), ..ran };
     assert!(!playbook_search::render(&bare, false).contains("Told, and"), "there is nothing beside them");
 }

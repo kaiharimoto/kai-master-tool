@@ -453,7 +453,7 @@ fn a_move_is_taken_back_only_by_the_others_word_and_everyone_reads_the_log_again
     l.does(who, vec![DuelAction::Lp(Lp { seat, delta: -700, set: None })]);
     l.does(other, vec![DuelAction::Chat(Chats { seat: 1 - seat, text: "sure?".into() })]);
     let life = |l: &Lounge| l.game().state.seat(seat).unwrap().lp;
-    let take = |ask, yes| LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask, yes }) });
+    let take = |ask, yes| LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(ask, yes)) });
     l.say(who, &take(true, false));
     assert_eq!(l.last(other, update).take_back_from, Some(seat));
     l.took(who);
@@ -495,8 +495,8 @@ fn an_end_stands_a_while_before_it_is_written_down_and_a_slip_is_taken_back() {
     assert!(words(&mut l).iter().any(|w| w.contains("take it back within 10 seconds: Ctrl Z, or /undo in the log")));
     l.wait(5);
     assert!(l.host.results.is_empty());
-    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
-    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(true, false)) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(false, true)) }));
     l.wait(60);
     assert!(l.host.results.is_empty(), "it never ended");
     l.does(MIRA, vec![life(1, 0)]);
@@ -559,6 +559,35 @@ fn a_match_sides_between_its_games_and_the_loser_chooses() {
     assert!(l.host.duel(&room).is_some(), "the last game stays on the table until it is ended");
     l.say(MIRA, &LoungeWire::End);
     assert_eq!((l.host.kept.len(), l.host.lounge.rooms[0].score.clone()), (2, None));
+}
+
+/// A room that is not held to legal decks deals one of more cards than a tournament allows: its player plays the next game with it as it
+/// was brought, and may not side it so (B1453).
+#[test]
+fn a_deck_as_it_was_brought_is_played_on_with() {
+    let mut l = Lounge::new();
+    let mut decks = l.table();
+    let more = (0..21).map(|n| (10_001_900 + n).to_string()).collect::<Vec<_>>().join("\n");
+    let large = deck(1).replace("#extra", &format!("{more}\n#extra"));
+    decks[0] = l.deck(ASH, &large);
+    let room = l.room();
+    l.say(ASH, &LoungeWire::RoomSet(RoomSet { best_of: Some(3), ..set(&room) }));
+    l.deals(&decks);
+    l.opens();
+    l.does(ASH, vec![life(0, 0)]);
+    l.took(ASH);
+    l.wait(15);
+    let (mine, theirs) = (l.last(ASH, siding), l.last(MIRA, siding));
+    assert_eq!(mine.main.len(), 61);
+    let as_it_is = |s: &Siding, first| {
+        LoungeWire::Side(Side { main: s.main.clone(), extra: s.extra.clone(), side: s.side.clone(), first })
+    };
+    let LoungeWire::Side(mut sided) = as_it_is(&mine, Some(true)) else { unreachable!() };
+    std::mem::swap(&mut sided.main[0], &mut sided.side[0]);
+    assert!(l.refusal(ASH, &LoungeWire::Side(sided)).contains("at most 60"));
+    l.say(ASH, &as_it_is(&mine, Some(true)));
+    l.say(MIRA, &as_it_is(&theirs, None));
+    assert_eq!(l.game().header.seats[0].main.len(), 61, "game 2 is dealt");
 }
 
 // ---- who is here
@@ -676,8 +705,8 @@ fn a_move_whose_answer_was_lost_is_known_by_its_number() {
     };
     asks(&mut l, 2, life(0, 7000));
     // Undone while they were away.
-    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
-    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(true, false)) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(false, true)) }));
     assert_eq!(l.game().state.seats[0].lp, 8000);
     assert_eq!(again(&mut l), (Some(2), None));
     // Refused, and nobody read why.
@@ -721,14 +750,14 @@ fn a_move_the_other_has_passed_on_is_taken_back_with_the_pass() {
     l.does(ASH, vec![DuelAction::ChainAdd(link)]);
     l.does(MIRA, vec![DuelAction::Answer(Answer { seat: 1, respond: false })]);
     assert_eq!(l.game().state.chain.len(), 1);
-    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
-    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(true, false)) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(false, true)) }));
     assert!(l.game().state.chain.is_empty());
     // Not past a move of theirs, though they answered too.
     l.does(ASH, vec![life(0, 7000)]);
     l.does(MIRA, vec![life(1, 7000)]);
-    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
-    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(true, false)) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(false, true)) }));
     assert_eq!(l.game().state.seats[0].lp, 7000);
 }
 
@@ -892,6 +921,29 @@ fn the_host_sends_someone_away_and_their_token_with_them() {
     l.say(9, &LoungeWire::Kick(Kick { who: ash.clone() }));
     assert!(l.took(ASH).iter().any(|w| matches!(w, LoungeWire::Rejected(_))) && l.shut.contains(&ASH));
     assert_ne!(l.back(5, "Ash", Some(&token)).0, ash, "a token let go of is nobody's");
+}
+
+/// A name the host gave is what everybody is told; without one it is *the host*.
+#[test]
+fn a_friend_is_told_of_the_host_by_the_name_they_gave_and_of_nobody_else() {
+    for (given, nick, says) in [
+        ("", "Host", "the host"),
+        (" ", "Host", "the host"),
+        ("Rowan", "Rowan", "Rowan"),
+        ("O'Brien", "OBrien", "OBrien"),
+    ] {
+        let mut l = Lounge::new();
+        let (ash, _) = l.joins(ASH, "Ash");
+        l.joins(MIRA, "Mira");
+        l.with(|host, around| host.host_joins(9, given, around));
+        assert_eq!(l.host.lounge.member(HOST).unwrap().nick, nick);
+        let refused = l.refusal(MIRA, &LoungeWire::Kick(Kick { who: ash.clone() }));
+        assert_eq!(refused, format!("Only {says} sends people away"));
+        l.say(9, &LoungeWire::Kick(Kick { who: ash }));
+        let last = l.took(ASH).pop();
+        let said = format!("{} asked you to leave", if says == "the host" { "The host" } else { says });
+        assert!(matches!(last, Some(LoungeWire::Rejected(r)) if r.reason == said));
+    }
 }
 
 #[test]
@@ -2007,4 +2059,35 @@ fn whoever_was_here_is_listed_and_let_go_of_with_their_decks() {
     l.root.write(list, b"{").unwrap();
     assert!(guests::of(Some(l.root.clone())).is_err() && guests::let_go(Some(l.root.clone()), "m1").is_err());
     assert_eq!(l.root.read(list).unwrap(), b"{");
+}
+
+/// Whom a browser's cookie names counts where its page says nobody (B1474), and nobody comes in without a name or a face.
+#[test]
+fn a_cookie_names_whoever_the_page_does_not() {
+    let mut l = Lounge::new();
+    let (ash, ashs) = l.joins(ASH, "Ash");
+    let (mira, miras) = l.joins(MIRA, "Mira");
+    let mut n = 50;
+    let mut comes = |l: &mut Lounge, cookie: &str, nick: &str, token: Option<&str>| {
+        n += 1;
+        l.host.came(n, cookie.into());
+        l.say(n, &hi(nick, token));
+        l.last(n, |w| match w {
+            LoungeWire::Welcome(w) => Some(Ok((w.you, w.token))),
+            LoungeWire::Refused(r) => Some(Err(r.reason)),
+            _ => None,
+        })
+    };
+    assert_eq!(comes(&mut l, &ashs, "", None), Ok((ash.clone(), ashs.clone())));
+    assert_eq!(comes(&mut l, &ashs, "", Some(&miras)), Ok((mira, miras.clone())), "the page's own is the newer");
+    let (new, token) = comes(&mut l, &ashs, "Zed", Some("nobodys")).unwrap();
+    assert!(new != ash && token != ashs, "one it kept that nobody knows is no reason to look further");
+    assert_eq!(comes(&mut l, "nobodys", "", None), Err("Type a name first".into()));
+    let (new, token) = comes(&mut l, "nobodys", "Kit", None).unwrap();
+    assert!(new != ash && token != "nobodys");
+    // The door is told whom the Lounge knows, as often as that changes.
+    let friends = l.host.friends().unwrap();
+    assert!(friends.contains(&neue_core::sync::sha256::hex_text(&ashs)) && l.host.friends().is_none());
+    l.with(|host, around| host.lets_go(&ash, around).unwrap());
+    assert_eq!(l.host.friends().unwrap().len(), friends.len() - 1);
 }

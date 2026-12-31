@@ -7,7 +7,8 @@
 //! Heavy Swarm's drafts are none of this: two advisors stand there.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_log;
@@ -18,7 +19,8 @@ use neue_core::ai::memory::ai_memory;
 use neue_core::ai::playbook::line_check;
 use neue_core::ai::playbook::own_line::{self, Judged};
 use neue_core::ai::playbook::playbook::{Kind as PlayKind, Play};
-use neue_core::ai::questions::asking::{self, Ask};
+use neue_core::ai::questions::asking::{self, Ask, Held as Asked};
+use neue_core::ai::questions::chapters;
 use neue_core::ai::questions::reading::{self, Reading};
 use neue_core::ai::questions::tray::{Asker, Deed, Question, State};
 use neue_core::json::{self, Element};
@@ -68,7 +70,8 @@ fn data(q: &Question) -> Option<Data> {
 /// The deck a write is about; empty for what belongs to none.
 fn deck_of(resource: &str) -> &str {
     match resource.split_once(':') {
-        Some(("guide" | "playbook" | "notes" | "book" | "brain", deck)) => deck,
+        // A deck's guide is written under the deck itself.
+        Some(("deck" | "guide" | "playbook" | "notes" | "book" | "brain", deck)) => deck,
         _ => "",
     }
 }
@@ -87,6 +90,12 @@ fn key(w: &CrewWrite) -> String {
     sha256::hex_text(&kotlinx::encode(w, &JSON).unwrap_or_default())
 }
 
+/// The crews' writes, by their conversations.
+type Known = HashMap<String, Rc<Vec<CrewWrite>>>;
+
+/// A change read out, and what it is called.
+type Read = (Reading, String);
+
 /// What is judged, and what was: held by the window.
 #[derive(Default)]
 pub(crate) struct Writes {
@@ -94,11 +103,16 @@ pub(crate) struct Writes {
     seen: Option<u64>,
     /// The writes judged already, each as it was then.
     judged: HashSet<String>,
+    /// The writes judged that found no room in their deck's tray, each as `judged` knows it, with what the app found of it: nothing is judged twice, nor
+    /// followed twice by the engine.
+    crowded: HashMap<String, Vec<String>>,
     /// The lines the engine follows now, for the write whose question waits for it.
     follows: Option<(String, CrewWrite, Work<Vec<String>>)>,
-    /// The change last read out, by the reviews' number and its question: it is asked for each time the window is laid out, and a review may
-    /// hold a guide's chapters.
-    read: RefCell<Option<(u64, String, Reading)>>,
+    /// The changes read out, and what each is called, by their questions, for one number of the reviews: they are asked for each time the window is
+    /// laid out, and a review may hold a guide's chapters.
+    read: RefCell<(u64, HashMap<String, Read>)>,
+    /// The crews' writes for the same number, by their conversations.
+    all: RefCell<(u64, Known)>,
 }
 
 impl Held for Writes {
@@ -120,8 +134,16 @@ pub(crate) fn settle(app: &mut App) -> bool {
     }
     drops(app);
     let waits = engine.outside_waits();
+    if app.held::<Writes>().is_some_and(|had| !had.crowded.is_empty()) {
+        // What was decided meanwhile is asked of nobody.
+        let still: HashSet<String> = waits.iter().flat_map(|(_, all)| all.iter().map(key)).collect();
+        app.with(|writes: &mut Writes, _| writes.crowded.retain(|key, _| still.contains(key)));
+    }
     for (of, w) in waits.iter().flat_map(|(of, all)| all.iter().map(move |w| (of, w))) {
         let known = app.held::<Writes>().is_some_and(|had| had.judged.contains(&key(w)));
+        if known {
+            finds_room(app, of, w);
+        }
         if known || of.starts_with(crate::tools::SWARM) {
             continue;
         }
@@ -262,7 +284,7 @@ fn records(app: &App, deck: &str, print: &str, again: &dyn Fn(&str, &Proof) -> b
 }
 
 /// A playbook's entry with every field that says anything: nothing of it is left for the person to find out later.
-fn whole(p: &Play) -> Reading {
+pub(super) fn whole(p: &Play) -> Reading {
     let steps = p.steps.iter().map(|s| format!("{}: {} {}", s.card, s.action, s.result)).collect::<Vec<_>>().join("; ");
     let sources = p.sources.iter().map(|s| format!("{} {}", s.ref_, s.note)).collect::<Vec<_>>().join("; ");
     let fields = [
@@ -315,7 +337,8 @@ pub(super) fn reads(w: &CrewWrite) -> Reading {
             (_, None) => Reading::says("Taken out: ").quotes(&e.id),
         });
     }
-    let mut lines = lines.into_iter();
+    let book = chapters::reads(w);
+    let mut lines = if book.is_empty() { lines } else { book }.into_iter();
     let Some(first) = lines.next() else {
         return Reading::says("")
             .quotes(&w.path)
@@ -326,10 +349,23 @@ pub(super) fn reads(w: &CrewWrite) -> Reading {
 
 /// What the question is called by: the first of what was written, or its title.
 fn first(w: &CrewWrite) -> String {
+    if let Some(called) = chapters::called(w) {
+        return called;
+    }
     let title = |text: &String| kotlinx::decode::<Play>(text, &JSON).ok().map(|play| play.title);
     let entry = || w.entries.first().map(|e| e.after.as_ref().and_then(title).unwrap_or_else(|| e.id.clone()));
     let said = w.added.first().or(w.removed.first()).cloned().or_else(entry).unwrap_or_else(|| w.path.clone());
     reading::quote(&said, 160)
+}
+
+/// Where a write went, as the person knows it.
+fn place(w: &CrewWrite) -> &'static str {
+    match w.resource.split_once(':') {
+        Some(("guide" | "book", _)) => "the guide",
+        _ if w.kind == crew_review::BOOK => "the guide",
+        Some(("playbook", _)) => "the playbook",
+        _ => "what it knows",
+    }
 }
 
 /// What is left of `w` asked of the person, once, with what the app `found` of it.
@@ -355,11 +391,7 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
         asked,
     };
     let Ok(text) = kotlinx::encode(&change, &JSON) else { return };
-    let place = match w.resource.split_once(':') {
-        Some(("guide", _)) => "the guide",
-        Some(("playbook", _)) => "the playbook",
-        _ => "what it knows",
-    };
+    let place = place(w);
     let who = match agent_role::named(Some(&w.role)) {
         _ if w.task == crew_log::ROOT => "the orchestrator".to_string(),
         Some(role) => format!("a {}", role.name),
@@ -386,8 +418,27 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
         outside: w.outside.clone(),
         unlike: String::new(),
     };
-    // One that is not held, there being thirty already or its deck gone, waits in the crew's review as it does today.
-    let _ = super::hold(app, &deck, &ask);
+    // One that is not held waits in the crew's review as it does today. Where that is for want of room it is asked about once there is some, and for
+    // nothing else that stands in its way: that would be there the next time too.
+    if let Ok((was, Asked::Refused(_))) = super::hold(app, &deck, &ask)
+        && !asking::room(&was, true)
+    {
+        app.with(|writes: &mut Writes, _| writes.crowded.insert(key(w), found.to_vec()));
+    }
+}
+
+/// `w`, which found no room, asked about with what was found of it then, once its deck's tray has some.
+fn finds_room(app: &mut App, of: &str, w: &CrewWrite) {
+    let none = app.held::<Writes>().is_none_or(|had| had.crowded.is_empty());
+    let key = key(w);
+    if none || app.held::<Writes>().is_none_or(|had| !had.crowded.contains_key(&key)) {
+        return;
+    }
+    if !super::of(app, deck_of(&w.resource)).is_ok_and(|tray| asking::room(&tray, true)) {
+        return;
+    }
+    let found = app.with(|writes: &mut Writes, _| writes.crowded.remove(&key));
+    asks(app, of, w, &found.unwrap_or_default());
 }
 
 /// The lines of `w` given to the engine, off the window's thread. Whether there are any it can be asked of.
@@ -458,9 +509,16 @@ pub(super) fn does(app: &mut App, _: &str, q: &Question) -> Result<Vec<String>, 
     Ok(vec![format!("{}/{}", d.of, d.n)])
 }
 
-/// Taken back after a yes: a Keep is for good, as it is in the review.
-pub(super) fn undoes(_: &mut App, _: &str, _: &Question, _: &[String]) -> Result<(), String> {
-    Err("What you kept is taken out where it stands now, in the guide or the playbook itself.".into())
+/// The yes taken back: what it let in is taken out again, as long as it stands as it was written and is the write they were shown.
+pub(super) fn undoes(app: &mut App, _: &str, q: &Question, _: &[String]) -> Result<(), String> {
+    let engine = crews::engine(app).ok_or(AT_THE_DESK)?;
+    let d = data(q).ok_or(UNREAD)?;
+    let w = engine.writes(&d.of).into_iter().find(|w| w.n == d.n).ok_or(NOT_THERE)?;
+    let was = CrewWrite { state: crew_review::PENDING.to_string(), why: String::new(), ..w };
+    if q.does.as_ref().is_none_or(|deed| deed.key != key(&was)) {
+        return Err(ANOTHER.into());
+    }
+    engine.takes_out(&d.of, d.n)
 }
 
 /// A no: the write taken back.
@@ -472,19 +530,52 @@ pub(super) fn refuses(app: &mut App, _: &str, q: &Question) -> Result<(), String
 /// The change as the app reads it: from the write as it waits in the review of this desk, which is what a yes keeps, and never from the
 /// question's own file.
 pub(super) fn shows(app: &App, q: &Question) -> Reading {
-    let read = || of(app, q).map_or_else(Reading::says, |(_, _, w)| reads(&w));
+    read(app, q).0
+}
+
+/// What the change of `q` is called in a list, by the write itself: none for a question of anything else.
+pub(super) fn called(app: &App, q: &Question) -> Option<String> {
+    q.does.as_ref().filter(|deed| deed.kind == KIND).map(|_| read(app, q).1)
+}
+
+fn read(app: &App, q: &Question) -> Read {
+    let read = || match of_all(app, q, &known(app)) {
+        Ok((_, _, w)) => (reads(&w), format!("In {}: {}", place(&w), first(&w))),
+        Err(why) => (Reading::says(why), why.to_string()),
+    };
     let (Some(engine), Some(held)) = (crews::engine(app), app.held::<Writes>()) else { return read() };
     let now = engine.reviewed();
-    let kept =
-        held.read.borrow().as_ref().filter(|(at, id, _)| (*at, id) == (now, &q.id)).map(|(.., said)| said.clone());
+    let kept = Some(held.read.borrow()).filter(|had| had.0 == now).and_then(|had| had.1.get(&q.id).cloned());
     kept.unwrap_or_else(|| {
         let said = read();
-        *held.read.borrow_mut() = Some((now, q.id.clone(), said.clone()));
+        let mut had = held.read.borrow_mut();
+        if had.0 != now {
+            *had = (now, HashMap::new());
+        }
+        had.1.insert(q.id.clone(), said.clone());
         said
     })
 }
 
+/// The run a question is one of several of: what one swarm wrote after reading outside the app. None for one that is asked by itself.
+pub(super) fn run(q: &Question) -> Option<String> {
+    data(q).filter(|_| !q.outside.is_empty() && q.does.as_ref().is_some_and(|deed| deed.kind == KIND)).map(|d| d.of)
+}
+
+/// Whether any crew has a task at work now.
+pub(super) fn at_work(app: &App) -> bool {
+    crews::engine(app).is_some_and(|engine| !engine.working().is_empty())
+}
+
+/// In what order several are answered: the newest write first, for one that rests on another is taken out before it.
+pub(super) fn order(q: &Question) -> i32 {
+    data(q).map_or(0, |d| d.n)
+}
+
 const UNREAD: &str = "This question cannot be read by this version.";
+const AT_THE_DESK: &str = "The swarm's review is on your desk: answer it there.";
+const NOT_THERE: &str = "What it is about is not in the swarm's review any more.";
+const ANOTHER: &str = "What was written is not as you were shown it any more.";
 
 /// Where its answer is given, where that is not here. One that does not read is answered nowhere here.
 pub(super) fn elsewhere(app: &App, q: &Question) -> Option<Reading> {
@@ -499,18 +590,40 @@ pub(super) fn there(desk: &str) -> Reading {
 
 type Engine = std::sync::Arc<dyn crews::Engine>;
 
+/// A crew's writes, read once for as long as the reviews are the same: a question for each would read all of them each time.
+fn known(app: &App) -> impl Fn(&Engine, &str) -> Rc<Vec<CrewWrite>> {
+    move |engine, of| {
+        let read = || Rc::new(engine.writes(of));
+        let Some(held) = app.held::<Writes>() else { return read() };
+        let now = engine.reviewed();
+        let mut all = held.all.borrow_mut();
+        if all.0 != now {
+            *all = (now, HashMap::new());
+        }
+        all.1.entry(of.to_string()).or_insert_with(read).clone()
+    }
+}
+
 /// The review it waits in, what the question says of it, and the write as it stands there; or why it cannot be answered.
 fn of(app: &App, q: &Question) -> Result<(Engine, Data, CrewWrite), &'static str> {
-    let engine = crews::engine(app).ok_or("The swarm's review is on your desk: answer it there.")?;
+    of_all(app, q, &|engine, of| Rc::new(engine.writes(of)))
+}
+
+fn of_all(
+    app: &App,
+    q: &Question,
+    all: &dyn Fn(&Engine, &str) -> Rc<Vec<CrewWrite>>,
+) -> Result<(Engine, Data, CrewWrite), &'static str> {
+    let engine = crews::engine(app).ok_or(AT_THE_DESK)?;
     let d = data(q).ok_or(UNREAD)?;
     let asked = q.does.as_ref().map(|deed| deed.key.as_str()).unwrap_or_default();
-    let w = engine.writes(&d.of).into_iter().find(|w| w.n == d.n);
-    let w = w.ok_or("What it is about is not in the swarm's review any more.")?;
+    let w = all(&engine, &d.of).iter().find(|w| w.n == d.n).cloned();
+    let w = w.ok_or(NOT_THERE)?;
     if !w.pending() {
         return Err("It was decided in the swarm's review already.");
     }
     if key(&w) != asked {
-        return Err("What was written is not as you were shown it any more.");
+        return Err(ANOTHER);
     }
     Ok((engine, d, w))
 }

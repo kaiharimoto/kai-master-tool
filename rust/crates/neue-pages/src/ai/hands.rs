@@ -600,6 +600,7 @@ pub fn hear(app: &mut App) -> bool {
     let run = app.held::<AiState>().is_some() && (AiState::hear(app) | lessons::wrapped(app));
     // After the run, whose answer talk mode reads.
     let spoken = hearing::hear(app);
+    super::aloud::follow(app);
     let courses = Studies::hear(app);
     let pictures = pictures::hear(app);
     let crews = crews::hear(app);

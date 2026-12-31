@@ -304,8 +304,9 @@ impl App {
         let (Some(shown), Some(laid)) = (&mut self.shown, self.host.laid()) else { return };
         let size = laid.size;
         let host = &mut self.host;
-        // Laid out, and at this size: it begins with a ground over all of it.
-        shown.present_whole(size, |canvas| host.paint(canvas));
+        // Laid out, and at this size. What is painted whole begins with a ground over all of it.
+        let changed = host.changed();
+        shown.present_changed(size, changed, |canvas, boxes| host.paint_changed(canvas, boxes));
         crashes::drew();
         if let Some(times) = &mut self.times {
             times.drawn(began, laid_out, self.host.shell.on().title());
@@ -859,6 +860,18 @@ impl App {
     }
 }
 
+/// The system's own dialogs, whose ends are told to `answers`, and what puts a newer version over this app, where it is an installed one on
+/// its `own` data.
+fn the_system(app: &mut neue_pages::shell::App, own: bool, answers: EventLoopProxy<AppEvent>) -> system::Desk {
+    let launch = app.folder.clone().filter(|_| own).map(launch::Launches::new).filter(launch::Launches::updates_itself);
+    updates::goes_over(app, launch.is_some());
+    let desk = system::Desk::new(move |answer| {
+        // The window may have closed; then there is no one to tell.
+        let _ = answers.send_event(AppEvent::Answered(answer));
+    });
+    desk.updated_by(launch)
+}
+
 /// The app read and hosted, its window not opened yet; or why it could not be.
 fn hosted(
     source: builder::Source,
@@ -894,11 +907,8 @@ fn hosted(
     });
     let mut host = Host::new(fonts.clone(), loaded, pictures, say);
     host.last = last_resort::last();
-    let answers = proxy.clone();
-    host.set_system(Box::new(system::Desk::new(move |answer| {
-        // The window may have closed; then there is no one to tell.
-        let _ = answers.send_event(AppEvent::Answered(answer));
-    })));
+    let desk = the_system(&mut host.app, own, proxy.clone());
+    host.set_system(Box::new(desk));
     host.app.version = VERSION.to_string();
     host.app.zone = zone::ahead;
     host.app.device = system::device_name();

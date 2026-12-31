@@ -4,6 +4,7 @@
 
 mod desk;
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -30,15 +31,15 @@ use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
-use neue_core::kotlinx::{self, Config};
-use neue_core::model::card::CardId;
+use neue_core::kotlinx::{self, Config, Typed as _};
+use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::operator::decision_log::{self, SettingChange};
 use neue_core::operator::operator_door::Way;
 use neue_core::operator::operator_inbox::{self, InboxMessage};
 use neue_core::operator::operator_log::{self, OperatorCall};
 use neue_core::operator::operator_requests::OperatorRequests;
-use neue_core::operator::{operator_lock, operator_tools as names};
+use neue_core::operator::{operator_lock, operator_reach, operator_tools as names};
 use neue_core::stored::generated::{AiConnection, NeueTheme, OperatorPrefs};
 use neue_core::sync::synced_prefs;
 use neue_core::update::release_track::{Release, ReleaseAsset, Update};
@@ -99,6 +100,8 @@ const SPAWNED: &str = concat!(
 struct Crew {
     at_work: Mutex<Vec<String>>,
     asked: Mutex<Vec<String>>,
+    /// What was read from its log and is open.
+    restored: Mutex<Vec<String>>,
     /// What the person does while a draft's decision waits its turn.
     meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     campaigns: Arc<Campaigns>,
@@ -128,7 +131,7 @@ impl CrewRuns for Crew {
         false
     }
     fn has(&self, conversation: &str) -> bool {
-        conversation == "open"
+        conversation == "open" || self.restored.lock().expect("held").iter().any(|of| of == conversation)
     }
     fn begun_on(&self, conversation: &str, task: Option<&str>) -> Result<Vec<String>, String> {
         match (conversation, task) {
@@ -151,6 +154,10 @@ impl CrewRuns for Crew {
     }
     fn restore(&self, conversation: &str) {
         self.did(format!("restore {conversation}"));
+        // One whose run is over is read, and opens nothing.
+        if conversation != "over" {
+            self.restored.lock().expect("held").push(conversation.to_string());
+        }
     }
     fn resume(&self, conversation: &str, task: &str) -> Result<(), String> {
         if task == "t9" {
@@ -559,6 +566,22 @@ fn a_note_and_an_action_run_as_kais_do() {
     assert!(said.starts_with("Ran GO_PREP."), "{said}");
     assert_eq!(h.host.shell.page(), PageId::Prep);
     assert!(h.no(names::ACTION, r#"{"action":"NO_SUCH"}"#).contains("No action named NO_SUCH"));
+    // A command of the palette that is no action goes by its words (improvement 28).
+    assert!(h.ok(names::ACTION, r#"{"action":"show frame times"}"#).contains("Ran \u{201c}Show frame times\u{201d}"));
+    assert!(h.ok(names::ACTION, r#"{"action":"Hide frame times"}"#).contains("Hide frame times"));
+    let near = h.no(names::ACTION, r#"{"action":"frame rate"}"#);
+    assert!(near.contains("\u{201c}Show frame times\u{201d}"), "{near}");
+    // One that changes a setting would pass round the law: it is set by its path. One for a file would leave a window standing.
+    for (row, says) in [
+        ("Play Genesys", "desk_set_prefs"),
+        ("Hide the side deck", "desk_set_prefs"),
+        ("Export as a .ydk file", "a file"),
+    ] {
+        assert!(h.no(names::ACTION, &format!(r#"{{"action":"{row}"}}"#)).contains(says), "{row}");
+    }
+    // One that is goes by its name, where the lock and the law know it.
+    let named = h.no(names::ACTION, r#"{"action":"Decks"}"#);
+    assert!(named.contains("is the action GO_DECKS"), "{named}");
     assert!(!h.host.app.at_desk, "the operator's hand is let go after the call");
     h.no(names::NOTE, "{}");
     let long = format!(r#"{{"text":"{}"}}"#, "x".repeat(700));
@@ -610,7 +633,9 @@ impl Law for NoLaw {
     fn settings(&self, _: &App, _: &[(String, Option<String>, String)]) -> Option<String> {
         None
     }
-    fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) {}
+    fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// A tool called inside one of Claude's: `own` is whether it is the one the call was made for.
@@ -645,7 +670,7 @@ fn the_operators_reach_is_the_one_call_never_a_loop_inside_it() {
     // Changed since by kai's hand: the same call is the law's to refuse, and nothing moves.
     h.host.app.update_settings(|s| s.theme = NeueTheme::Ink);
     let again = h.no(names::AI_TOOL, paper);
-    assert!(again.contains("reverse a decision of kai's"), "{again}");
+    assert!(again.contains("reverse a decision of the owner's"), "{again}");
     assert_eq!(h.theme(), NeueTheme::Ink);
 }
 
@@ -769,12 +794,12 @@ fn the_log_reads_every_store_and_the_law_refuses_a_reversal_of_kais() {
         "ai/swarm/camp-law/journal.jsonl #1",
         &format!("ai/proposals/{DECK}.json p1"),
         "ai/crews/c-law/wrote.json #1",
-        "kai's until",
+        "the owner's until",
     ] {
         assert!(all.contains(row), "{row} in:\n{all}");
     }
     let settings = view(&mut h, r#"{"kind":"setting"}"#);
-    assert!(settings.contains("duel.aiStrength") && settings.contains("by Claude, for kai"), "{settings}");
+    assert!(settings.contains("duel.aiStrength") && settings.contains("by Claude, for the owner"), "{settings}");
 
     // Keeping the draft kai held.
     h.law(names::CREW, r#"{"op":"keep","campaign":"camp-law","n":1}"#, "ai/swarm/camp-law/journal.jsonl #1");
@@ -834,6 +859,202 @@ fn the_log_reads_every_store_and_the_law_refuses_a_reversal_of_kais() {
     h.ok(names::SET_PREFS, &named);
     let text = h.read("operator/settings.json").expect("kept");
     assert!(text.contains("cardLists") && !text.contains(SECRET), "{text}");
+}
+
+/// The settings by the path to each, and the two that are kept beside them.
+fn settings_of(h: &Seat) -> Vec<(String, String)> {
+    let app = &h.host.app;
+    let Ok(Element::Object(tree)) = app.settings().write(&operator_reach::JSON) else { panic!("the settings as JSON") };
+    let all = decision_log::changes(&Object::default(), &tree, 0);
+    let mut all: Vec<(String, String)> = all.into_iter().map(|c| (c.path, c.after)).collect();
+    all.retain(|(path, _)| {
+        !tools::PLACES.iter().any(|(place, _)| place == path) && !["ai", "world"].contains(&path.as_str())
+    });
+    all.push(("format".into(), format!("{:?}", app.builder.format)));
+    all.push(("searchEffects".into(), app.builder.prefs.search_effects.to_string()));
+    all
+}
+
+/// Claude set every setting two days ago to what it no longer is: whatever changes any of them now is the law's to refuse.
+fn all_changed_since(h: &Seat) {
+    let one = |(path, _): (String, String)| SettingChange {
+        at: now() - 2 * DAY,
+        path,
+        before: None,
+        after: "\"made up\"".into(),
+    };
+    let all: Vec<SettingChange> = settings_of(h).into_iter().map(one).collect();
+    h.write("operator/settings.json", &decision_log::write_changes(&[], &all, now()));
+}
+
+/// LATER 77: every action there is, and with it every one that is added, is held by the law wherever it changes a setting. None is
+/// named here.
+#[test]
+fn no_action_changes_a_setting_past_the_law() {
+    let mut held = BTreeSet::new();
+    for page in PageId::ALL {
+        let mut h = Seat::new();
+        let mut was = settings_of(&h);
+        for action in DeskAction::ENTRIES {
+            h.host.app.go(page, None);
+            h.host.tick();
+            // Another page may have settled a setting of its own as it came.
+            if settings_of(&h) != was || action == &DeskAction::ENTRIES[0] {
+                was = settings_of(&h);
+                all_changed_since(&h);
+            }
+            let said = h.op(names::ACTION, &format!(r#"{{"action":"{}"}}"#, action.name()));
+            h.host.tick();
+            assert_eq!(settings_of(&h), was, "{} on {page:?}", action.name());
+            if said.is_err_and(|why| why.starts_with("[refused_law] Setting ")) {
+                held.insert(action.name());
+            }
+        }
+    }
+    assert!(
+        held.contains("TOGGLE_THEME") && held.contains("GROUP_ARRANGEMENT") && held.contains("LIST_CARD"),
+        "{held:?}"
+    );
+}
+
+#[test]
+fn a_setting_that_claude_changed_by_an_action_is_the_persons_once_they_change_it() {
+    let mut h = Seat::new();
+    let theme = |h: &Seat| h.host.app.settings().theme;
+    let kept = |h: &Seat| {
+        let kept = decision_log::read_changes(h.read("operator/settings.json").as_deref());
+        kept.into_iter().map(|c| c.path).collect::<Vec<_>>()
+    };
+    let first = theme(&h);
+    h.ok(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+    assert!(theme(&h) != first && kept(&h) == ["theme"], "{:?}", kept(&h));
+    // Its own change is Claude's to take back.
+    h.ok(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+    h.ok(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+    // The person has it as it was: neither action, nor the tool that runs actions, sets it again.
+    h.host.app.toggle_theme();
+    assert_eq!(theme(&h), first);
+    let why = h.no(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+    assert!(
+        why.starts_with("[refused_law]") && why.ends_with("Put back as it was: theme."),
+        "nothing else is said: {why}"
+    );
+    let why = h.no(names::AI_TOOL, r#"{"tool":"run_action","input":{"action":"TOGGLE_THEME"}}"#);
+    h.host.tick();
+    assert!(why.contains("desk_action") && theme(&h) == first, "{why}");
+    // Nor does the view move twice against their hand: a pane they shut is shut.
+    let shown = h.host.app.settings().pool_visible;
+    h.ok(names::ACTION, r#"{"action":"TOGGLE_POOL"}"#);
+    h.host.app.update_settings(|s| s.pool_visible = shown);
+    h.law(names::ACTION, r#"{"action":"TOGGLE_POOL"}"#, "poolVisible");
+    assert_eq!(h.host.app.settings().pool_visible, shown);
+    // What it did is on the disk before it is said to be done.
+    h.ok(names::ACTION, r#"{"action":"GROUP_ARRANGEMENT"}"#);
+    let arranged = h.host.app.settings().group_arrangement.clone();
+    let library = h.host.app.library.as_deref().expect("a library");
+    assert_eq!(neue_store::prefs::neue_ui(library).expect("read").value.group_arrangement, arranged);
+}
+
+/// What cannot be written down as Claude's is not done: nobody could tell it from the person's own afterwards.
+#[test]
+fn a_setting_whose_change_cannot_be_written_down_goes_back() {
+    let mut h = Seat::new();
+    let was = settings_of(&h);
+    // A folder stands where the record would.
+    h.write("operator/settings.json/in-the-way", "");
+    for _ in 0..2 {
+        let why = h.no(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+        assert!(!why.is_empty() && settings_of(&h) == was, "{why}");
+    }
+    std::fs::remove_dir_all(h.dir.path().join("data/operator/settings.json")).expect("out of the way");
+    h.ok(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+    let kept = decision_log::read_changes(h.read("operator/settings.json").as_deref());
+    assert_eq!(kept.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["theme"], "what went back left no word");
+}
+
+/// Whatever is done under it is held, an action or not: the settings that move are asked after, and all go back with the one that is held.
+#[test]
+fn whatever_claude_does_is_held_by_what_it_moves() {
+    struct Book(Mutex<Vec<String>>, Result<(), String>);
+    impl Law for Book {
+        fn change(&self, _: &App, _: Option<&str>, _: (&Deck, &Deck)) -> Option<String> {
+            None
+        }
+        fn deleting(&self, _: &App, _: &str) -> Option<String> {
+            None
+        }
+        fn settings(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Option<String> {
+            changes.iter().any(|(path, ..)| path == "autoZen").then(|| "autoZen is the person's.".to_string())
+        }
+        fn kept(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String> {
+            self.0.lock().expect("held").extend(changes.iter().map(|(path, ..)| path.clone()));
+            self.1.clone()
+        }
+    }
+    let mut h = Seat::new();
+    let was = settings_of(&h);
+    let does = |h: &mut Seat, law: &Book, deed: fn(&mut App)| {
+        tools::under_law(
+            &mut h.host,
+            |host| &mut host.app,
+            law,
+            |host| {
+                deed(&mut host.app);
+                "Ran it."
+            },
+        )
+    };
+    let (law, full) = (Book(Mutex::default(), Ok(())), Book(Mutex::default(), Err("the disk is full".into())));
+    // As a row of the palette that is no action does it, and does not say so.
+    let why = does(&mut h, &law, |app| {
+        app.update_settings(|s| (s.auto_zen, s.extra_visible) = (!s.auto_zen, !s.extra_visible));
+    });
+    let why = why.expect_err("held");
+    assert_eq!(why, ("autoZen is the person's. Put back as it was: extraVisible, autoZen.".to_string(), "Ran it."));
+    assert!(settings_of(&h) == was && law.0.lock().expect("held").is_empty());
+    // The two beside the settings are among them.
+    let beside: fn(&mut App) = |app| {
+        app.builder.prefs.search_effects = !app.builder.prefs.search_effects;
+        app.builder.format = Format::Ocg;
+        app.update_settings(|s| s.side_visible = !s.side_visible);
+    };
+    let why = does(&mut h, &full, beside).expect_err("not written down");
+    assert!(why.0.contains("could not be written down: the disk is full") && settings_of(&h) == was, "{why:?}");
+    does(&mut h, &law, beside).expect("done");
+    assert_eq!(*law.0.lock().expect("held"), ["sideVisible", "format", "searchEffects"]);
+    // One of them moved beside a held one stays where it is: nobody's page jumps.
+    let was = h.host.app.settings().auto_zen;
+    let moves: fn(&mut App) = |app| {
+        app.update_settings(|s| {
+            s.auto_zen = !s.auto_zen;
+            (s.ai.panel_open, s.world.open, s.present.open) = (true, Some("w".into()), Some("p".into()));
+        });
+    };
+    does(&mut h, &law, moves).expect_err("held");
+    let now = h.host.app.settings();
+    assert_eq!((now.auto_zen, now.ai.panel_open), (was, true));
+    assert_eq!((now.world.open.as_deref(), now.present.open.as_deref()), (Some("w"), Some("p")));
+    // Where somebody stands in the app is nothing that was decided, and nothing is asked of it.
+    law.0.lock().expect("held").clear();
+    does(&mut h, &law, |app| app.update_settings(|s| s.ai.panel_open = !s.ai.panel_open)).expect("done");
+    assert!(law.0.lock().expect("held").is_empty());
+}
+
+/// An action runs in one place of the operator's, where the law is asked of it.
+#[test]
+fn an_action_is_run_in_one_place() {
+    let mut files = vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")];
+    let mut runs = Vec::new();
+    while let Some(at) = files.pop() {
+        if at.is_dir() {
+            files.extend(std::fs::read_dir(&at).expect("read").map(|entry| entry.expect("an entry").path()));
+            continue;
+        }
+        let text = std::fs::read_to_string(&at).expect("a source");
+        let name = at.file_name().expect("a name").to_string_lossy().into_owned();
+        runs.extend(std::iter::repeat_n(name, text.matches(".act(").count() + text.matches("acted(host, ").count()));
+    }
+    assert_eq!(runs, ["mod.rs", "mod.rs"], "one that runs it, and the one that asks the law round it");
 }
 
 // ---- OperatorLooksTest -----------------------------------------------------------------------------------------------
@@ -941,7 +1162,7 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
 fn the_labs_door_is_open_to_a_look_and_held_by_the_lock_for_the_rest() {
     let mut h = Seat::new();
     h.ai(&["anthropic"]);
-    assert!(h.ok(names::LAB, r#"{"op":"status"}"#).contains("kai has not allowed trials"));
+    assert!(h.ok(names::LAB, r#"{"op":"status"}"#).contains("Trials are not allowed on this computer yet"));
     assert!(h.no(names::LAB, r#"{"op":"pick","trial":"paper"}"#).starts_with("No op pick"));
     let variant = r#"{"op":"write_variant","text":"{\"id\":\"short\",\"why\":\"A shorter brief.\"}"}"#;
     h.ai_says(1, "It is done, and here is why.");
@@ -1389,6 +1610,11 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     // What is open is not read again, and what is not is.
     assert_eq!(h.ok(names::CREW, r#"{"op":"open","conversation":"open"}"#), "Crew open is already open in the app.");
     assert!(h.ok(names::CREW, r#"{"op":"open","conversation":"c8"}"#).starts_with("Crew c8 taken up again: "));
+    let over = h.ok(names::CREW, r#"{"op":"open","conversation":"over"}"#);
+    assert_eq!(over, "Crew over is over: nothing of it goes on. desk_runs over brief:true shows it.");
+    h.write("ai/crews/over/wrote.json", &crew_review::write(&[written(1, "memory", "guides/d.md")]).expect("text"));
+    let over = h.ok(names::CREW, r#"{"op":"open","conversation":"over"}"#);
+    assert!(over.contains(" One write of its waits for its Keep or Undo. desk_runs"), "{over}");
     assert_eq!(h.ok(names::CREW, r#"{"op":"stop","conversation":"open"}"#), "Stopping crew open.");
     assert_eq!(h.ok(names::CREW, r#"{"op":"resume","conversation":"c8","task":"t1"}"#), "Resumed t1 in c8.");
     assert_eq!(
@@ -1397,7 +1623,7 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     );
     let answered = h.ok(names::CREW, r#"{"op":"answer","row":"row","yes":false}"#);
     assert_eq!(answered, "Answered no to The scout: Read it? false");
-    assert_eq!(h.crew.told(), ["restore c8", "stop open", "c8 t1"]);
+    assert_eq!(h.crew.told(), ["restore c8", "restore over", "restore over", "stop open", "c8 t1"]);
     // Nothing runs on a connection whose app has a shell of its own.
     h.ai(&["codex"]);
     for input in [study, r#"{"op":"open","conversation":"c8"}"#, r#"{"op":"resume","conversation":"c8","task":"t1"}"#] {
@@ -1480,7 +1706,7 @@ fn desk_campaign_works_a_campaign_in_claudes_own_name() {
     h.campaigns(&["anthropic"], true);
     let started = h.ok(names::CAMPAIGN, r#"{"op":"start","why":"The field moved."}"#);
     assert!(started.contains("Started campaign c-new"), "{started}");
-    assert!(started.contains("no amount a day to stop at: kai sets one in Settings."), "{started}");
+    assert!(started.contains("no amount a day to stop at: the owner sets one in Settings \u{203a} Assistant \u{203a} Studies & memory \u{203a} Campaigns."), "{started}");
     assert!(h.note().starts_with("Claude started a Heavy Swarm campaign on "), "{}", h.note());
     let again = h.no(names::CAMPAIGN, r#"{"op":"start"}"#);
     assert!(again.contains("has a campaign already: c-new, which is running"), "{again}");
@@ -1493,7 +1719,7 @@ fn desk_campaign_works_a_campaign_in_claudes_own_name() {
     let mark = r#"{"op":"mark","campaign":"c-new","part":"lines","mark":"DEEPER","why":"Thin."}"#;
     let marked = h.ok(names::CAMPAIGN, mark);
     assert!(marked.starts_with(&format!("c-new lines DEEPER {}", operator_words::led("Thin."))), "{marked}");
-    assert!(h.no(names::CAMPAIGN, &mark.replace("DEEPER", "WRONG")).contains("kai's own word"));
+    assert!(h.no(names::CAMPAIGN, &mark.replace("DEEPER", "WRONG")).contains("the owner's own word"));
     h.ok(names::CAMPAIGN, &on("end"));
     assert!(h.no(names::CAMPAIGN, &on("go_on")).contains("ended for good"));
     let log = h.read("ai/swarm/c-new/log.jsonl").expect("a log");
@@ -1511,7 +1737,10 @@ fn desk_campaign_never_turns_it_on_nor_takes_the_persons_word_back() {
     let c = Campaign { name: "Lanterns".into(), desk: "desk-a".into(), ..Campaign::new("c-1", DECK) };
     h.crew.campaigns.puts(&c, campaign::START_WORDS);
     for op in ["start", "go_on", "mark"] {
-        assert!(h.no(names::CAMPAIGN, &format!(r#"{{"op":"{op}","campaign":"c-1"}}"#)).contains("is kai's"), "{op}");
+        assert!(
+            h.no(names::CAMPAIGN, &format!(r#"{{"op":"{op}","campaign":"c-1"}}"#)).contains("is the owner's"),
+            "{op}"
+        );
     }
     // What only narrows is open while it is off too.
     h.ok(names::CAMPAIGN, r#"{"op":"pause","campaign":"c-1"}"#);
@@ -2109,6 +2338,7 @@ fn an_update_that_cannot_go_back_or_would_cut_something_short_is_not_made() {
     h.ok(names::UPDATE, r#"{"confirm":true}"#);
     let why = told(&mut h);
     assert!(why.starts_with("Not installed: GitHub has no installer of 1.2.3"), "{why}");
+    assert!(why.contains("Ask the person to update it themselves: Settings"), "a way on: {why}");
     assert!(made.did().is_empty() && h.host.leaves.is_none());
 
     let mut h = Seat::new();
@@ -2290,7 +2520,7 @@ fn desk_goal_steers_a_decks_goals_and_never_kais() {
     root.write(&at, goal_record::write(&book).expect("written").as_bytes()).expect("written");
     for op in ["say", "drop", "again"] {
         let said = h.no(names::GOAL, &format!(r#"{{"op":"{op}","goal":"k1","words":"Easier"}}"#));
-        assert!(said.starts_with("[refused_law]") && said.contains("kai's own"), "{said}");
+        assert!(said.starts_with("[refused_law]") && said.contains("the owner's own"), "{said}");
     }
     // Nor by Ai's own tool, in Ai's name.
     let ais = r#"{"tool":"goal","input":{"action":"suggest","deck_id":"d","why":"x"}}"#;

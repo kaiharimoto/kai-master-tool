@@ -98,6 +98,11 @@ impl Duels {
 
     /// The duel in play, looked at again where its life points or a concession are others than they were.
     pub(super) fn look_at_the_end(&mut self, app: &mut App) {
+        self.settles_the_games(app);
+        // Two people's until their match is over: looked at again then.
+        if self.waits_to_keep() {
+            return;
+        }
         let Some(g) = &self.game else { return };
         let id = match &self.origin {
             None => g.header.id.clone(),
@@ -108,13 +113,14 @@ impl Duels {
             return;
         }
         let game = g.clone();
+        self.follow_the_match(app);
         self.log_to_prep(app, &game, &looked.0);
         self.note_result(app, &game, &looked.0);
         self.records.looked = Some(looked);
     }
 
     /// `noteRead(g, origin)`: ended, its result is written, again only when it ended differently; no longer ended, it goes.
-    fn note_result(&mut self, app: &App, game: &DuelGame, id: &str) {
+    pub(super) fn note_result(&mut self, app: &App, game: &DuelGame, id: &str) {
         // A guest's own duel lies under the table it sits at.
         if self.net.guest() {
             return;
@@ -224,7 +230,7 @@ impl Duels {
         };
         let Some(game) = duel_scores::practice(g, me, &with) else { return };
         let opening = duel_results::opening_hand(g, me).ok().filter(|hand| !hand.is_empty());
-        let game = TestGame { opening, ..game };
+        let game = TestGame { opening, game: self.game_of_the_match(g), ..game };
         // The same end looked at again; or one the person took out of Prep themselves.
         if kept.is_none() && self.logged() == id {
             return;

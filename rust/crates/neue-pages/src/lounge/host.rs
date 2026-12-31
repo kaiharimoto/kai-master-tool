@@ -18,6 +18,7 @@ pub mod kept;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::lounge::lounge_decks::{self, Kept as KeptDeck};
 use neue_core::duel::lounge::lounge_match::{self, MatchScore};
 use neue_core::duel::lounge::lounge_rules::{self, LoungeAsk, SetRoom};
@@ -30,6 +31,7 @@ use neue_core::duel::lounge::room_table::{self, RoomTable, Viewer};
 use neue_core::duel::lounge::rooms::{Lounge, NAMELESS, Room, Seat, beginning};
 use neue_core::duel::net::duel_host;
 use neue_core::duel::net::duel_wire::{self, Wire};
+use neue_core::duel::net::net_match;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::record::duel_results::{self, DuelResult};
 use neue_core::duel::verbs::{CardKind, DuelCatalog};
@@ -179,6 +181,10 @@ pub struct LoungeHost {
     keeps_none: bool,
     rooms_made: u32,
     told: Vec<Told>,
+    /// Whom a connection's browser names by its cookie (B1474).
+    came: HashMap<u64, String>,
+    /// Whether the list of those known has changed since it was last asked for.
+    known_anew: bool,
     ai: ai::RoomsAi,
     rooms: kept::RoomsKept,
     /// Duels put away, by the name they are kept under: for the replays.
@@ -259,6 +265,8 @@ impl LoungeHost {
             awake: None,
             dirty: BTreeSet::new(),
             known,
+            came: HashMap::new(),
+            known_anew: true,
             stale: None,
             unread,
             chats: HashMap::new(),
@@ -496,13 +504,18 @@ impl LoungeHost {
             self.send(session, rejected(&why));
             return self.shut(session);
         }
-        let hash = w.token.as_deref().map(hex_text);
+        // What the page kept itself goes first: it is the newer.
+        let given = w.token.clone().or_else(|| self.came.get(&session).cloned());
+        let hash = given.as_deref().map(hex_text);
         let back = self.known.iter().find(|k| Some(&k.token) == hash.as_ref()).cloned();
         let id = match &back {
             Some(back) => back.id.clone(),
             None => format!("m{}", letters((self.chance)() >> 1)),
         };
-        let token = match (&back, &w.token) {
+        if back.is_none() && kotlin::is_blank(&w.nick) {
+            return self.send(session, refused("Type a name first"));
+        }
+        let token = match (&back, &given) {
             (Some(_), Some(token)) => token.clone(),
             _ => letters((self.chance)() >> 1) + &letters((self.chance)() >> 1),
         };
@@ -578,8 +591,12 @@ impl LoungeHost {
 
     /// `hostJoin(s, nick)`: the app's own window, let in as the host with no token or passcode: it is the person's computer.
     pub fn host_joins(&mut self, session: u64, nick: &str, around: &Around<'_>) {
-        let nick = if kotlin::is_blank(nick) { NAMELESS } else { nick };
-        if self.act(session, &LoungeAsk::Join { id: HOST.into(), nick: nick.into(), host: true }) {
+        // One typed before anybody saw to what fits, or on another device, too.
+        let mut nick = hosts_name::fitting(nick);
+        if nick.is_empty() {
+            nick = NAMELESS.into();
+        }
+        if self.act(session, &LoungeAsk::Join { id: HOST.into(), nick, host: true }) {
             self.sessions.retain(|(_, m)| m != HOST);
             self.sessions.push((session, HOST.into()));
             self.seen.remove(HOST);
@@ -591,6 +608,7 @@ impl LoungeHost {
 
     /// `dropped(s)`: the connection went.
     pub fn gone(&mut self, session: u64, around: &Around<'_>) {
+        self.came.remove(&session);
         let Some(id) = self.member_of(session) else { return };
         self.after_a_sleep(around);
         self.leaves(&id, around);
@@ -923,7 +941,7 @@ impl LoungeHost {
         };
         let proposed = Deck { main: cards(&w.main), extra: cards(&w.extra), side: cards(&w.side) };
         let extra = |id: CardId| around.catalog.info(id.0).map(|info| info.kind == CardKind::ExtraMonster);
-        if let Some(why) = lounge_match::check(kept, &proposed, &extra) {
+        if let Some(why) = net_match::check(kept, &proposed, &extra) {
             return self.send(session, refused(why));
         }
         if !self.act(session, &LoungeAsk::Sided { by: me.into(), first: w.first }) {
@@ -1347,8 +1365,19 @@ impl LoungeHost {
         true
     }
 
+    /// The browser of a connection that opens now names its friend by a token, which counts where its page says none.
+    pub fn came(&mut self, session: u64, token: String) {
+        self.came.insert(session, token);
+    }
+
+    /// Everybody known, by their tokens' hashes, where that has changed.
+    pub fn friends(&mut self) -> Option<HashSet<String>> {
+        std::mem::take(&mut self.known_anew).then(|| self.known.iter().map(|k| k.token.clone()).collect())
+    }
+
     fn write_known(&mut self) {
         self.stale = None;
+        self.known_anew = true;
         if self.unread {
             return;
         }

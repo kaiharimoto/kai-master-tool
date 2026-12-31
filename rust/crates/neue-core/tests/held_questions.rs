@@ -49,8 +49,9 @@ fn claude_hears_of_a_question_as_it_is_held_answered_and_taken_back() {
     let one = told(&none, &held);
     assert_eq!(one.len(), 1);
     assert_eq!(one[0].about, [format!("question:{id}"), "deck:deck-1".to_string()]);
-    let first = format!("Ai holds a question for kai on \u{201c}Lanterns\u{201d}: \u{201c}{LANTERN}\u{201d} ({id}).");
-    assert_eq!(one[0].words, format!("{first} 1 question waits there. Only kai answers it."));
+    let first =
+        format!("Ai holds a question for the owner on \u{201c}Lanterns\u{201d}: \u{201c}{LANTERN}\u{201d} ({id}).");
+    assert_eq!(one[0].words, format!("{first} 1 question waits there. Only the owner answers it."));
     // What came of it that changes nothing for Claude is not told: more evidence, putting it off.
     let more = Ask { pro: vec![point("Lost again", false)], ..ask(LANTERN, "crew") };
     let (more, _) = hold(&held, &more, 6);
@@ -66,21 +67,21 @@ fn claude_hears_of_a_question_as_it_is_held_answered_and_taken_back() {
     assert_eq!(
         words(&more, &no),
         format!(
-            "kai said no to \u{201c}{LANTERN}\u{201d} ({id}), on \u{201c}Lanterns\u{201d}. Nothing checks your calls against it: hold to it yourself."
+            "The owner said no to \u{201c}{LANTERN}\u{201d} ({id}), on \u{201c}Lanterns\u{201d}. Nothing checks your calls against it: hold to it yourself."
         )
     );
     let yes = says(&more, &id, true, "Since the last list.", 8);
     let said = words(&more, &yes);
     assert!(
-        said.starts_with("kai said yes to") && said.ends_with("held_questions has what kai wrote with it."),
+        said.starts_with("The owner said yes to") && said.ends_with("held_questions has what the owner wrote with it."),
         "{said}"
     );
     let back = asking::take_back(&yes, &id, &at(9)).expect("taken back");
-    assert!(words(&yes, &back).starts_with("kai took back the answer to"));
+    assert!(words(&yes, &back).starts_with("The owner took back the answer to"));
     let gone = asking::drop(&back, &id, "Proved since.", 10);
     assert!(words(&back, &gone).contains("needs no answer any more"));
     let (again, _) = hold(&gone, &ask(LANTERN, "crew"), 11);
-    assert!(words(&gone, &again).starts_with("Ai holds a question for kai"));
+    assert!(words(&gone, &again).starts_with("Ai holds a question for the owner"));
 }
 
 fn point(text: &str, outside: bool) -> Point {
@@ -134,10 +135,10 @@ fn a_questions_words_are_a_models_and_are_told_as_such() {
     // However long, what the app says of it is all there.
     let (long, id) = hold(&none, &ask(&"word ".repeat(200), "ai"), 5);
     let words = held_questions::told(&"n".repeat(900), &none, &long).remove(0).words;
-    assert!(words.len() <= 600 && words.contains(&id) && words.ends_with("Only kai answers it."), "{words}");
+    assert!(words.len() <= 600 && words.contains(&id) && words.ends_with("Only the owner answers it."), "{words}");
 }
 
-/// Claude knows what it asked itself; it hears what kai said to it.
+/// Claude knows what it asked itself; it hears what the owner said to it.
 #[test]
 fn claudes_own_question_is_told_only_when_it_is_answered() {
     let none = Tray::of("");
@@ -147,7 +148,7 @@ fn claudes_own_question_is_told_only_when_it_is_answered() {
     assert_eq!(answered[0].about, [format!("question:{id}")], "of no deck");
 }
 
-/// `desk_decisions`: each answer, and each taken back, is kai's.
+/// `desk_decisions`: each answer, and each taken back, is the owner's.
 #[test]
 fn an_answer_is_a_decision_of_kais() {
     let (held, id) = hold(&Tray::of("deck-1"), &ask(LANTERN, "crew"), 5);
@@ -164,7 +165,7 @@ fn an_answer_is_a_decision_of_kais() {
         (format!("question:{id}"), LANTERN, id.as_str())
     );
     let line = lines(&of, 10, |_| "a day".into());
-    assert!(line.contains("ai/questions/deck-1.json q-") && line.contains("by kai"), "{line}");
+    assert!(line.contains("ai/questions/deck-1.json q-") && line.contains("by the owner"), "{line}");
     assert!(line.contains("An answer to a question is not checked against your calls: hold to it yourself."), "{line}");
     let without = Decision { kind: decision_log::CREW, ..of[0].clone() };
     assert!(!lines(&[without], 10, |_| "a day".into()).contains("not checked against"));

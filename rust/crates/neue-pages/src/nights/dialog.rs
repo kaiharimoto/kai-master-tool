@@ -80,8 +80,6 @@ struct Report {
     order: Vec<String>,
     /// When Undo was pressed last.
     undid: Option<i64>,
-    /// The time as it was last told.
-    now: i64,
 }
 
 /// Opened on the newest.
@@ -272,7 +270,8 @@ impl Report {
         let mut kinds: Vec<(Kind, Vec<&Line>)> = Vec::new();
         for line in its {
             let one = key(line);
-            match kinds.iter_mut().find(|(kind, _)| *kind == one && opens(line)) {
+            // One that opens nothing here stands by itself, and takes no other in.
+            match kinds.iter_mut().find(|(kind, all)| *kind == one && opens(line) && opens(all[0])) {
                 Some((_, all)) => all.push(line),
                 None => kinds.push((one, vec![line])),
             }
@@ -421,8 +420,7 @@ impl Dialog for Report {
         row
     }
 
-    fn lives(&mut self, app: &mut App, _: bool, time: i64) -> bool {
-        self.now = time;
+    fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
         if std::mem::take(&mut self.left) {
             super::read_again(app);
         }
@@ -461,7 +459,7 @@ impl Dialog for Report {
             return After::Stays;
         }
         // The second click of two asks for nothing, whatever stands there by then: a thing written twice has an Undo again.
-        if name.starts_with(UNDO) && self.undid.replace(self.now).is_some_and(|at| self.now - at < TWICE) {
+        if name.starts_with(UNDO) && self.undid.replace(app.time).is_some_and(|at| app.time - at < TWICE) {
             return After::Stays;
         }
         if let Some(line) = self.named(app, name, SEE) {

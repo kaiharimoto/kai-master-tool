@@ -47,6 +47,17 @@ fn a_key_is_kept_and_taken_away() {
         let at = if seal { "secrets/credentials.bin" } else { "secrets/credentials.json" };
         let kept = root.read(at).expect("its file");
         assert_eq!(kept.windows(5).any(|part| part == b"three"), !seal);
+        // One in the place of another leaves nothing of it.
+        secrets.put("a", "seven").expect("kept");
+        secrets.put("a", "eight").expect("kept");
+        assert_eq!(secrets.put_if("a", "ninth", |kept| kept == Some("eight")), Ok(true));
+        assert_eq!(secrets.values().len(), 2);
+        let mut kept = root.read(at).expect("its file");
+        if seal {
+            kept = Over.open(&kept).expect("opened");
+        }
+        let held = |word: &[u8]| kept.windows(5).filter(|part| *part == word).count();
+        assert_eq!((held(b"ninth"), held(b"seven"), held(b"eight"), held(b"three")), (1, 0, 0, 1));
         assert!(!format!("{secrets:?}").contains("three"));
         #[cfg(unix)]
         {

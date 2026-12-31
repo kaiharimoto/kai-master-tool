@@ -1223,6 +1223,12 @@ fn a_campaign_waits_for_the_cards() {
     comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
     let kinds: Vec<String> = bed.swarms.log(&c.id).into_iter().map(|e| e.kind).collect();
     assert_eq!(kinds, [kinds::MADE], "after 20 steps");
+    // Where they do not come the person is told, once and no more (LATER 70).
+    let told = || held(&bed.desk.told).iter().filter(|t| t.contains("the app has no cards yet")).count();
+    comes("it is told", || told() == 1);
+    let by_now = steps.load(Ordering::SeqCst);
+    comes("it looked often again", || steps.load(Ordering::SeqCst) >= by_now + 40);
+    assert_eq!(told(), 1);
     *held(&bed.desk.refuses) = None;
     *held(&bed.desk.cards) = read_them;
     comes("it goes on", || bed.said(&c, kinds::UNIT_ENDED) > 0);
@@ -2447,8 +2453,32 @@ impl Bed {
         self.swarms.log(&c.id).iter().filter(|e| e.kind == kind).count()
     }
 
+    /// [`until`], that says what stands in the campaign's log and in the app's notes where it never comes.
+    fn until(&self, c: &Campaign, what: &str, is: impl Fn() -> bool) {
+        let began = Instant::now();
+        while !is() {
+            assert!(
+                began.elapsed() < Duration::from_mins(2),
+                "never: {what}\nits loop is over: {}\nits card says: {:?}\nheld: {}\nthe notes: {:#?}\nthe log: {:#?}",
+                self.swarms.is_over(),
+                self.review(c),
+                self.swarms.drafts(&c.id).iter().filter(|d| d.state == HELD).count(),
+                held(&self.desk.notes),
+                self.swarms.log(&c.id).iter().rev().take(40).collect::<Vec<_>>(),
+            );
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
     fn review(&self, c: &Campaign) -> String {
         self.swarms.feed().campaigns.into_iter().find(|card| card.id == c.id).expect("its card").review
+    }
+
+    /// What its card says of drafts that wait. The parts that rest stand after it, once the models here have answered nothing often
+    /// enough, and stay there: a test that waits for a card that says nothing at all may wait for ever.
+    fn to_review(&self, c: &Campaign) -> String {
+        let said = self.review(c);
+        said.split(". ").next().filter(|words| !words.starts_with("At rest: ")).unwrap_or_default().to_string()
     }
 }
 
@@ -2473,15 +2503,19 @@ fn a_campaign_tells_of_twenty_drafts_held_for_the_person_and_goes_on() {
         bed.swarms.log(&c.id).iter().any(|e| e.kind == kinds::UNIT_BEGAN && e.unit == "u-before")
     });
     assert_eq!(bed.swarms.view(&c.id).state, RUNNING);
-    assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_WAITS)), ("Waiting for you: 21 drafts to review".into(), 1));
-    assert_eq!(*held(&bed.desk.told), [format!("Lanterns. {words}. It goes on meanwhile.")]);
+    let words_now = "Waiting for you: 21 drafts to review";
+    assert_eq!((bed.to_review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (words_now.into(), 1));
+    // Its units bring nothing, so that a part may rest by now, which is told of too.
+    let told = held(&bed.desk.told).clone();
+    let of_review: Vec<&String> = told.iter().filter(|note| !note.contains(" rests: ")).collect();
+    assert_eq!(of_review, [&format!("Lanterns. {words}. It goes on meanwhile.")]);
     // Two of them settled by the person: the spell is over, and that is in the log.
     for n in [1, 2] {
         assert_eq!(bed.reverse(&c.id, n, JournalOutcome::Undone), "Undone.");
     }
     bed.again();
     bed.swarms.restore();
-    until("the spell is over", || bed.said(&c, kinds::REVIEW_OVER) == 1 && bed.review(&c).is_empty());
+    bed.until(&c, "the spell is over", || bed.said(&c, kinds::REVIEW_OVER) == 1 && bed.to_review(&c).is_empty());
     bed.swarms.stop(&c.id).expect("written");
 }
 
@@ -2491,7 +2525,7 @@ fn a_campaign_with_nineteen_drafts_held_works_on() {
     let (bed, c, asked) = for_review(19);
     bed.swarms.restore();
     until("a model asked", || asked.load(Ordering::SeqCst) > 0);
-    assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (String::new(), 0));
+    assert_eq!((bed.to_review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (String::new(), 0));
     bed.swarms.stop(&c.id).expect("written");
 
     let (bed, c, asked) = for_review(21);
@@ -5105,10 +5139,15 @@ fn whoever_comes_to_the_amount_is_the_last_that_is_asked() {
     for (dear, torn) in [("unit", false), ("unit", true), ("planner", false)] {
         let (bed, c, _) = stops_at("deck-last", if torn { 9_000 } else { 500 });
         let asked: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+        let (files, path) = (bed.files().clone(), day_stop::path(&c.id));
         let seen = asked.clone();
         bed.room.mind(move |_, request, _| {
             let who = asker(request);
             held(&seen).push(who);
+            // As the unit is asked, and not before: a look in between would end the day, and rightly, with nobody asked.
+            if torn && who == "unit" {
+                files.write(&path, Some("{")).expect("torn");
+            }
             let mut events = holds(request);
             for event in &mut events {
                 if let BackendEvent::Finished { usage, .. } = event {
@@ -5119,10 +5158,6 @@ fn whoever_comes_to_the_amount_is_the_last_that_is_asked() {
         });
         if dear == "planner" {
             bed.swarms.stops_at(&c.id, Some(DayStop { cents: 300 })).expect("written");
-        }
-        let (files, path) = (bed.files().clone(), day_stop::path(&c.id));
-        if torn {
-            bed.at(Moment::UnitStarts, move || files.write(&path, Some("{")).expect("torn"));
         }
         let goes = Arc::new(AtomicBool::new(false));
         let steps = steps(&bed, &goes);

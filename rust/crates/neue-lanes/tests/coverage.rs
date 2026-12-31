@@ -1031,6 +1031,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/report/book/guide_review.rs", "guide_review"),
     ("ai/report/book/book_notes.rs", "book_notes"),
     ("ai/report/book/reader_guide_tool.rs", "reader_guide_tool"),
+    ("ai/report/book/book_writer.rs", "book_writer"),
     ("ai/report/book/write_brief.rs", "write_brief"),
     ("ai/report/book/book_upgrade.rs", "book_upgrade"),
     ("ai/report/book/book_freshness.rs", "book_freshness"),
@@ -1545,6 +1546,21 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "gone_on",
         "taking a lesson's change back asks it, by changes, which book-review asks",
     ),
+    (
+        "ai/report/book/book_writer.rs",
+        "lost",
+        "a chapter written again is refused by it (`left_out`), in guide-writer; and the lab names by it what a Keep takes out",
+    ),
+    (
+        "ai/report/book/reader_guide_tool.rs",
+        "RESTORE",
+        "it is one of ACTIONS and of WRITES, which guide-writer asks, and `guide_rewrite` asks run for it",
+    ),
+    (
+        "world/goals.rs",
+        "listed",
+        "goal_count::odds and DeckRead::members read any(\u{2026}) by it, which goal-count and world-study ask",
+    ),
     ("duel/matches/series/player_series.rs", "chance", "judge says it in its words, which match-series asks"),
     ("everywhere.rs", "cos", "a graph is laid out by it, which world-layout asks"),
     ("everywhere.rs", "exp", "Calc raises e by it and the fit weighs by it, which ai-calc and shootout-fit ask"),
@@ -1623,6 +1639,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
     ("duel/ai/secrets.rs", "seen", "`secrets::names` and `secrets::redactor` read it, which duel-secrets asks"),
+    ("backup/paths.rs", "of_a_table", "route turns the seats at a table away by it, which backup-paths asks"),
+    ("duel/net/net_replay.rs", "named", "networked reads a duel's name by it, which duel-host asks"),
     ("duel/net/duel_host.rs", "MAX_ACTIONS", "resolve refuses more moves by it, which duel-host asks"),
     // The Lounge's seats.
     ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),
@@ -2255,6 +2273,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/backup.rs", "unwritten", "what a restore says of the files it left; keeping.rs holds its words"),
     ("store/backup.rs", "is_full", "whether the disk had no room; the file's own tests and keeping.rs hold it"),
     ("store/backup.rs", "restore_work", "restore's own first half, which the window has done on a thread of its own"),
+    (
+        "store/backup.rs",
+        "restore_work_but",
+        "restore_work with some files left out; neue-runs's read_back_tests.rs holds which",
+    ),
     ("store/backup.rs", "restore_settings", "restore's own second half, which the window does through what it holds"),
     ("data/pool_sync.rs", "checked_at", "pool_line says it, which offline-words asks"),
     (
@@ -2824,8 +2847,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("backup/mod.rs", "CONFIG", "manifest, deck and their texts read and write through it"),
     ("backup/mod.rs", "WEEK", "due waits a week by it"),
     ("backup/paths.rs", "DEVICE_FOLDERS", "safe refuses every one of them"),
-    ("backup/paths.rs", "ai_private", "safe refuses Ai's private files through it"),
-    ("backup/paths.rs", "brain_synced", "ai_private lets a brain's items and archive through it"),
     ("backup/paths.rs", "swarm_backed_up", "restorable takes a campaign's record through it"),
     ("ai/swarm/campaign_log.rs", "RESTORED", "neue-store's backup pauses a restored campaign for it"),
     ("ai/swarm/campaign_log.rs", "paused", "neue-store's backup and way back put a campaign's log back through it"),
@@ -2854,6 +2875,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/tool_spec.rs", "NAME_MOST", "problem refuses a longer name by it"),
     ("ai/tool_spec.rs", "NAMES", "problem holds each of them to a length"),
     ("backup/paths.rs", "take_syncs", "route leaves a take through it"),
+    ("backup/paths.rs", "duel_syncs", "the sync leaves the duel in play through it (NeueSyncLocal, pinned)"),
     (
         "backup/paths.rs",
         "world_syncs",
@@ -3967,6 +3989,8 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
+    ("crash/crash_again.rs", "crash_again", "../neue-core/tests/crash_again.rs"),
+    ("crash/crash_again.rs", "Again", "../neue-core/tests/crash_again.rs"),
     // Kotlin's `KnowledgeReach` came with it, and its words are held to Kotlin's by the crews played (`fixtures/crews`).
     ("ai/crew/knowledge_reach.rs", "knowledge_reach", "../neue-core/tests/knowledge_reach.rs"),
     ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
@@ -4047,6 +4071,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/questions/tray.rs", "Tray", "../neue-core/tests/questions.rs"),
     ("ai/questions/asking.rs", "asking", "../neue-core/tests/questions.rs"),
     ("ai/questions/cards.rs", "cards", "../neue-core/tests/questions.rs"),
+    ("ai/questions/chapters.rs", "chapters", "../neue-core/tests/questions.rs"),
+    ("ai/questions/taught.rs", "taught", "../neue-core/tests/questions.rs"),
     ("ai/questions/telling.rs", "telling", "../neue-core/tests/questions.rs"),
     ("ai/report/night/report.rs", "night", "../neue-core/tests/nights.rs"),
     ("ai/report/night/report.rs", "Place", "../neue-core/tests/nights.rs"),
@@ -4130,6 +4156,14 @@ const OWN: &[(&str, &str, &str)] = &[
     ("duel/lounge/room_kept.rs", "RoomKept", "../neue-core/tests/room_kept.rs"),
     ("duel/battle_sent.rs", "battle_sent", "../neue-core/tests/battle_sent.rs"),
     ("duel/battle_sent.rs", "BattleSent", "../neue-core/tests/battle_sent.rs"),
+    ("duel/lounge/hosts_name.rs", "hosts_name", "../neue-core/tests/hosts_name.rs"),
+    ("ai/report/book/read_back.rs", "read_back", "../neue-core/tests/read_back.rs"),
+    ("duel/net/net_match.rs", "net_match", "../neue-core/tests/net_match.rs"),
+    ("duel/net/net_match.rs", "NetMatch", "../neue-core/tests/net_match.rs"),
+    ("duel/net/net_match.rs", "Ended", "../neue-core/tests/net_match.rs"),
+    ("ai/report/book/chapter_past.rs", "chapter_past", "../neue-core/tests/guide_rewrite.rs"),
+    ("ai/report/book/chapter_past.rs", "ChapterPast", "../neue-core/tests/guide_rewrite.rs"),
+    ("hand/further.rs", "further", "../neue-core/tests/hand_further.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

@@ -47,9 +47,9 @@ fn there<'a>(book: &'a GoalBook, id: &str) -> Result<&'a Goal, String> {
 /// One that waits for the person's word on whether it is reached, or was reached, is not Claude's to change.
 fn not_over(goal: &Goal) -> Result<(), String> {
     match goal.state.as_str() {
-        MET => {
-            Err(law("What Ai said would prove this goal is there, and whether it is reached is kai's to say.".into()))
-        }
+        MET => Err(law(
+            "What Ai said would prove this goal is there, and whether it is reached is the owner's to say.".into(),
+        )),
         DONE => Err("This goal is reached. Set another.".to_string()),
         _ => Ok(()),
     }
@@ -59,7 +59,7 @@ fn not_over(goal: &Goal) -> Result<(), String> {
 fn not_theirs(goal: &Goal) -> Result<(), String> {
     if goal.by == PERSON || goal.ended.as_ref().is_some_and(|e| e.by == PERSON) {
         return Err(law(
-            "This goal is kai's own: only kai changes it, puts it aside or takes it up again. Ask kai (desk_note)."
+            "This goal is the owner's own: only the owner changes it, puts it aside or takes it up again. Ask the owner (desk_note)."
                 .into(),
         ));
     }
@@ -189,7 +189,7 @@ pub fn again(book: &GoalBook, id: &str, now: i64) -> Result<GoalBook, String> {
     let app = goal.ended.as_ref().is_some_and(|e| e.by == APP);
     let worked = goal.tried.values().any(|p| p.at >= goal.again_at);
     if (app || worked) && now.wrapping_sub(goal.again_at) < AGAIN_MS {
-        return Err(law("It was worked on, and taken up less than six hours ago: leave it until then, set another, or tell kai (desk_note).".into()));
+        return Err(law("It was worked on, and taken up less than six hours ago: leave it until then, set another, or tell the owner (desk_note).".into()));
     }
     Ok(put(book, id, record::again(goal, CLAUDE, now)?))
 }
@@ -202,7 +202,7 @@ fn stands(goal: &Goal) -> &'static str {
 /// Who `by` is, as Claude reads it.
 fn whose(by: &str) -> &'static str {
     match by {
-        PERSON => "kai",
+        PERSON => "the owner",
         CLAUDE => "you",
         AI => "Ai",
         _ => "the app",
@@ -236,7 +236,7 @@ fn one(id: &str, g: &Goal) -> String {
     let theirs = |what: &str| g.outside.iter().any(|w| w == what);
     let said = |what: &str, words: &str| {
         if theirs(what) {
-            "(it comes from outside the app: kai is shown it)".to_string()
+            "(it comes from outside the app: the owner is shown it)".to_string()
         } else {
             one_line::quoted(words, WORDS)
         }
@@ -273,7 +273,7 @@ fn one(id: &str, g: &Goal) -> String {
     }
     for p in &tried[tried.len().saturating_sub(PIECES)..] {
         let did = if p.outside {
-            "(it read outside the app: kai is shown it)".to_string()
+            "(it read outside the app: the owner is shown it)".to_string()
         } else {
             one_line::quoted(&p.did, WORDS)
         };

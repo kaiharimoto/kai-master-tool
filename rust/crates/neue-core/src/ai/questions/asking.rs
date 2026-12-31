@@ -5,8 +5,11 @@ use crate::ai::web::one_line;
 use crate::ai::{distinct, long_to_double, take};
 use crate::kotlin;
 
-/// How many may wait for the person in one deck's tray. Nobody answers more than that over breakfast.
+/// How many of Ai's may wait for the person in one deck's tray. Nobody answers more than that over breakfast.
 pub const MOST_OPEN: usize = 30;
+/// How many of the app's own ([`tray::WROTE`]) may. They are counted apart, so that a night of writing leaves Ai room to ask; and the person is asked of
+/// one run's at once.
+pub const MOST_WROTE: usize = 100;
 /// How much may stand for a claim, and against it.
 pub const MOST_POINTS: usize = 8;
 /// The longest line of Ai's, in characters.
@@ -114,9 +117,11 @@ pub fn hold_beside(tray: &Tray, ask: &Ask, beside: &[String], now: i64) -> Held 
     let bare = tray
         .all()
         .find(|q| q.does.is_none() && tray.state(q) == State::Open && tray::words(&q.claim) == tray::words(&claim));
-    if bare.is_none() && tray.open().len() >= MOST_OPEN {
+    let own = wrote(ask.does.as_ref());
+    if bare.is_none() && !room(tray, own) {
+        let most = if own { MOST_WROTE } else { MOST_OPEN };
         return Held::Refused(format!(
-            "Nothing was held. {MOST_OPEN} questions wait for the person already. Go on without this one, and leave what it is about as it is."
+            "Nothing was held. {most} questions wait for the person already. Go on without this one, and leave what it is about as it is."
         ));
     }
     let brought = |of: fn(&Question) -> &Vec<Point>, more: &[Point]| points(bare.map_or(&[], |q| of(q)), more, now).0;
@@ -138,6 +143,17 @@ pub fn hold_beside(tray: &Tray, ask: &Ask, beside: &[String], now: i64) -> Held 
     let next = bare
         .map_or_else(|| tray.clone(), |q| drop(tray, &q.id, "It was asked again with the change it would make.", now));
     Held::New(next.put(question), id)
+}
+
+fn wrote(does: Option<&Deed>) -> bool {
+    does.is_some_and(|d| d.kind == tray::WROTE)
+}
+
+/// Whether one question more may wait in `tray`: one of the app's `own`, about what a swarm wrote, or one of Ai's.
+#[must_use]
+pub fn room(tray: &Tray, own: bool) -> bool {
+    let waits = tray.open().into_iter().filter(|q| wrote(q.does.as_ref()) == own).count();
+    waits < if own { MOST_WROTE } else { MOST_OPEN }
 }
 
 /// It waits already, or was dropped.

@@ -15,6 +15,8 @@ use neue_core::search::card_index::CardIndex;
 use neue_core::siding::deck_siding::SidePlan;
 use neue_profile::DataRoot;
 
+use neue_core::ai::questions::taught;
+
 use super::deeds::Kind;
 use super::*;
 use crate::operator::{AtDesk, View};
@@ -280,10 +282,10 @@ fn check() -> Check {
     neue_core::kotlinx::decode(text, &neue_core::kotlinx::Config::DEFAULT).expect("a check")
 }
 
-/// A write with [`FORGED`] in all that whoever wrote it chose.
-fn forged(added: bool) -> CrewWrite {
+/// An entry with [`FORGED`] in all that whoever wrote it chose.
+fn forged_play() -> Play {
     let (f, all) = (|| FORGED.to_string(), || vec![FORGED.to_string()]);
-    let play = Play {
+    Play {
         id: f(),
         body: f(),
         cards: all(),
@@ -300,7 +302,12 @@ fn forged(added: bool) -> CrewWrite {
         sources: vec![Source { ref_: f(), note: f() }],
         check: Some(Check { tool: f(), note: f(), ..check() }),
         ..Play::new("", playbook::Kind::Line, FORGED)
-    };
+    }
+}
+
+/// A write with [`FORGED`] in all that whoever wrote it chose.
+fn forged(added: bool) -> CrewWrite {
+    let play = forged_play();
     let text = |of: &Play| Some(neue_core::kotlinx::encode(of, &neue_core::kotlinx::Config::DEFAULT).expect("written"));
     let change = |before, after| EntryChange { id: FORGED.into(), before, after };
     let entries = [change(None, text(&play)), change(text(&play), text(&play)), change(text(&play), None)];
@@ -325,6 +332,7 @@ fn every() -> Vec<(&'static str, Reading, usize)> {
         (writes::KIND, writes::there(FORGED), 1),
         (super::ruling::KIND, super::ruling::reads(FORGED), 1),
         (siding::KIND, super::siding::both(&CardIndex::default(), &plan(), &plan()), 2),
+        (taught::KIND, writes::whole(&forged_play()), 1),
     ]
 }
 
@@ -410,7 +418,15 @@ impl Here {
         let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read").asks;
         let a = there.iter().find(|a| a.question.as_ref().is_some_and(|q| q.id == id)).expect("shown");
         let print = telling::print_ask(a).expect("whole");
-        Decide { deck: a.deck.clone(), id: id.into(), yes, why: "Said on the train".into(), print, approval: None }
+        Decide {
+            deck: a.deck.clone(),
+            id: id.into(),
+            yes,
+            why: "Said on the train".into(),
+            print,
+            approval: None,
+            parts: Vec::new(),
+        }
     }
 }
 
@@ -530,10 +546,13 @@ fn claude_at_the_desk_hears_of_what_is_held_and_answered_here() {
     let told = || std::mem::take(&mut *claude.0.lock().expect("it")).into_iter().map(|t| t.words).collect::<Vec<_>>();
     let id = one.asks("Three come in against the Loom", "test");
     let held = told();
-    assert!(held.len() == 1 && held[0].starts_with("Ai holds a question for kai") && held[0].contains(&id), "{held:?}");
+    assert!(
+        held.len() == 1 && held[0].starts_with("Ai holds a question for the owner") && held[0].contains(&id),
+        "{held:?}"
+    );
     one.says(&id, true).expect("answered");
     let yes = told();
-    assert!(yes.len() == 1 && yes[0].starts_with("kai said yes"), "what it did is told nobody: {yes:?}");
+    assert!(yes.len() == 1 && yes[0].starts_with("The owner said yes"), "what it did is told nobody: {yes:?}");
     one.back(&id).expect("taken back");
     assert_eq!(told().len(), 1);
     // Said before it is done: what could not be done comes after.

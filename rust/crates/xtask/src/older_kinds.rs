@@ -36,6 +36,7 @@ use neue_core::ai::remote::remote_devices::RemoteDevice;
 use neue_core::ai::remote::{remote_feed, remote_messages};
 use neue_core::ai::report::book::book_notes::Mark;
 use neue_core::ai::report::book::book_suggestions::{Pass, Suggestion};
+use neue_core::ai::report::book::chapter_past::ChapterPast;
 use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::ai::report::book::guide_home::{self, GuideHome};
 use neue_core::ai::report::book::review_record::ReviewRecord;
@@ -72,6 +73,7 @@ use neue_core::duel::mapper::train::{gate_set, train_ladder, train_loop};
 use neue_core::duel::matches::series::nights::{Nights, Switch};
 use neue_core::duel::matches::series::playbook_series_record::PlaybookSeriesRecord;
 use neue_core::duel::matches::series::series_compare::SeriesRun;
+use neue_core::duel::net::net_match::OpenTable;
 use neue_core::duel::record::duel_results::DuelResult;
 use neue_core::duel::search::ladder::ladder::{self, LadderBook};
 use neue_core::duel::search::search_version::SearchVersion;
@@ -133,6 +135,7 @@ pub const FILES: &[(&str, Make)] = &[
         )
     }),
     ("ai/guides/*.suggestions.json", |m| parts(m, &[("passes", of::<Vec<Pass>>), ("items", of::<Vec<Suggestion>>)])),
+    ("ai/chapters/*.json", of::<ChapterPast>),
     ("ai/reports/*.json", of::<Vec<SessionReport>>),
     ("ai/evidence/*.json", of::<Vec<Proven>>),
     ("ai/playbooks/*.json", of::<Playbook>),
@@ -180,6 +183,7 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/remote/started.json", of::<Map<String, i64>>),
     ("ai/remote/devices.json", of::<Vec<RemoteDevice>>),
     ("duel/current.json", of::<DuelRecord>),
+    ("duel/net/current.json", of::<OpenTable>),
     ("duel/replays/*.json", of::<DuelRecord>),
     ("duel/rulings.json", of::<HouseRulingBook>),
     ("duel/records/*.json", of::<DuelResult>),
@@ -225,6 +229,7 @@ pub const FILES: &[(&str, Make)] = &[
 /// the kind, the keys down to it (`*` for any of a map's, a list's items each), and what is put there, one document's after
 /// another's.
 pub const HELD: &[(&str, &[&str], &[&str])] = &[
+    ("ai/chapters/*.json", &["version"], &["0"]),
     ("ai/goals/*.json", &["version"], &["0"]),
     ("NeuePreferences", &["ai", "connections", "id"], &[r#""c""#]),
     ("NeuePreferences", &["ai", "active"], &[r#""c""#]),
@@ -286,6 +291,12 @@ pub const HELD: &[(&str, &[&str], &[&str])] = &[
     ("ai/schedules.json", &["everyMinutes"], &["60"]),
     ("ai/swarm/*/campaign.json", &["state"], &[r#""running""#]),
     ("companion/match.json", &["version"], &["1"]),
+    // A score that a match can come to.
+    (
+        "duel/net/current.json",
+        &["before"],
+        &[r#"{"bestOf":3,"wins":[1,0],"games":1,"siding":true,"sided":[true,false],"chooser":1,"first":1}"#],
+    ),
     ("effects/*.json", &["vocab"], &["1"]),
     ("world/*/apps/*/app.json", &["size", "w"], &["500.0"]),
     ("world/*/apps/*/app.json", &["size", "h"], &["400.0"]),
@@ -296,6 +307,12 @@ pub const HELD: &[(&str, &[&str], &[&str])] = &[
     ("world/*/desk.json", &["tabs", "tabs", "id"], &[r#""t1""#]),
     ("BoardLibrary.decode", &["keys"], &["1"]),
     ("InboxMessage.ai", &["from"], &[r#""ai:w""#]),
+    // One of several alone is sent as itself, and a sample's list has one.
+    (
+        "RemoteFeed.decode",
+        &["asks", "parts"],
+        &["[]", r#"[{"deck":"d","deckName":"D","title":"one"},{"deck":"d","deckName":"D","title":"two"}]"#],
+    ),
 ];
 
 /// The fields no document of a kind holds set, by how they begin.

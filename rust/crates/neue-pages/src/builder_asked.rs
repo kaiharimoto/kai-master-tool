@@ -454,7 +454,7 @@ fn differences(asked: &Asked, part: &Part) -> Vec<String> {
                 let answer = (part.does)(&mut played, &step[0]);
                 let answer = if answer == drops::felt(&step[1]) { step[1].clone() } else { answer };
                 let said = played.said();
-                own.step(n, step, answer, said, (part.leaves)(&mut played));
+                own.step(n, step, (step[0].clone(), answer), said, (part.leaves)(&mut played));
             }
             own.ends();
             continue;

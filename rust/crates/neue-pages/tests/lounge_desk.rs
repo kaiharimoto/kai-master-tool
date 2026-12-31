@@ -1027,6 +1027,7 @@ fn a_guest_is_let_go_of_from_the_settings() {
     t.window.hands.app.with(|center: &mut Center, app| center.open(app));
     let friends: Vec<Friend> = (0..10).map(|n| Friend::at(&door, n + 1, &format!("Friend {n}"))).collect();
     friends[9].deck(&[1; 40]);
+    until(&mut t, "the last of them", |t| t.window.hands.app.held::<Center>().is_some_and(|c| c.guests() == 10));
     tick(&mut t);
     t.window.go(PageId::Settings);
     t.window.click("settings:find");

@@ -317,7 +317,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-takes/src/microphone.rs", 1, "silence at the clock's pace, while a take has no microphone"),
     ("neue-takes/src/phone.rs", 3, "for Java, and for its encoder, while a take or its video wants them"),
-    ("neue-takes/src/program.rs", 3, "for a camera's next picture, and for FFmpeg to end, while either is wanted"),
+    (
+        "neue-takes/src/program.rs",
+        4,
+        "for a camera's next picture and its time, and for FFmpeg to end, while either is wanted",
+    ),
     ("neue-takes/src/video.rs", 3, "for FFmpeg to read or to take a picture, while a video is made"),
 ];
 
@@ -385,7 +389,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
     ("wake(", "neue-app/src/remote.rs", 1, "a phone was paired, and a note says it"),
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
-    ("wake(", "neue-host/src/background.rs", 1, "work behind the window broke down, and a note says it"),
+    (
+        "wake(",
+        "neue-host/src/background.rs",
+        3,
+        "work behind the window broke down or has a word to say, and a note says it once",
+    ),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
     (
         "wake(",

@@ -47,7 +47,7 @@ pub(crate) struct Ruled {
     /// Whether their yes would have it refuse.
     pub yes: bool,
     /// Which of what it refused another device tells of: what is said of who wrote it is that device's word.
-    pub elsewhere: Vec<String>,
+    pub another_devices: Vec<String>,
 }
 
 /// A deck's rules and those of every deck, as the person sees them.
@@ -70,7 +70,7 @@ pub(crate) fn listed(app: &App, deck: &str) -> Result<Listed, String> {
     let all = of(app, deck).map_err(|_| unreadable())?;
     let mut out = Listed::default();
     let here = super::all_here(app, deck);
-    let elsewhere = |rule: &Rule| {
+    let another_devices = |rule: &Rule| {
         let ours = |held: &str| here.contains(&super::print_here(held));
         rule.to_put_back().iter().filter(|(_, r)| !ours(&r.held)).map(|(key, _)| (*key).to_string()).collect()
     };
@@ -85,7 +85,7 @@ pub(crate) fn listed(app: &App, deck: &str) -> Result<Listed, String> {
                 id: id.clone(),
                 says: forms::sentence(&rule.says),
                 yes: how != Standing::Counts && stands(&said) == Standing::Counts,
-                elsewhere: elsewhere(rule),
+                another_devices: another_devices(rule),
                 rule: rule.clone(),
                 stands: how,
             });

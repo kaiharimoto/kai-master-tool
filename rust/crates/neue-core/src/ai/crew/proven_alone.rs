@@ -197,7 +197,7 @@ pub fn undoable(w: &CrewWrite) -> bool {
 }
 
 /// The kind of change the tray's question about a write makes.
-pub const KIND: &str = "crew-write";
+pub const KIND: &str = tray::WROTE;
 
 /// Which write that question is about: the one numbered `n` of `conversation`.
 #[must_use]

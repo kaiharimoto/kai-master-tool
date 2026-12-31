@@ -180,6 +180,13 @@ fn the_bar_says_that_a_report_waits() {
         assert!(!w.has("ai:nights") && !w.has("ai:tray"), "on any other day nothing stands there");
         there(&mut w, &acts, read(vec![("c1", 1_000, vec![write(1, "The first")], HERE)]));
         assert!(w.says(says), "{:?}", w.said());
+        // With the panel open its own line says so, and the bar does not say it again.
+        w.hands.app.update_settings(|s| s.ai.panel_open = true);
+        settles(&mut w);
+        let lines = w.hands.page.presses().iter().filter(|(p, _)| p.name == "ai:nights").count();
+        assert_eq!(lines, 1, "{:?}", w.said());
+        w.hands.app.update_settings(|s| s.ai.panel_open = false);
+        settles(&mut w);
         let presses = w.hands.page.presses();
         assert!(presses.iter().all(|(_, r)| r[2] <= size.0 as f32), "it fits");
         w.click("ai:nights");
@@ -565,20 +572,20 @@ fn what_the_tray_asks_about_is_answered_there() {
     assert!(w.has("nights:close"), "the page stands where it stood");
 }
 
-/// A hundred of them cost the pointer little: the tray is read once for each time the page is laid out.
+/// A hundred and thirty of them cost the pointer little: the tray is read once for each time the page is laid out.
 #[test]
-fn a_hundred_that_wait_are_laid_out_quickly() {
+fn more_than_the_tray_holds_are_laid_out_quickly() {
     let (mut w, acts) = desk();
     let outside = |n| CrewWrite { outside: vec!["web_fetch https://lamps.example.com".into()], ..write(n, "The Moth") };
-    let all: Vec<CrewWrite> = (1..=100).map(outside).collect();
+    let all: Vec<CrewWrite> = (1..=130).map(outside).collect();
     acts.changes(|kept| {
         (kept.desk, kept.outside, kept.reviewed) = (Some("desk-1".into()), vec![("c1".into(), all.clone())], 1);
     });
     there(&mut w, &acts, read(vec![("c1", 1_000, all.clone(), HERE)]));
     w.click("ai:nights");
     settles(&mut w);
-    // It asks thirty at a time, and the rest are seen where they stand.
-    assert!(w.mentions("Answer 30 changes") && w.mentions("See 70 changes"), "{:?}", w.said());
+    // It asks about a hundred at a time, and the rest are seen where they stand.
+    assert!(w.mentions("Answer 100 changes") && w.mentions("See 30 changes"), "{:?}", w.said());
     let began = std::time::Instant::now();
     // Onto a press and off it again, which lays the page out each time.
     let answer = w.hands.page.presses().iter().find(|(p, _)| p.name.starts_with("nights:see:")).expect("it").1;
@@ -588,7 +595,7 @@ fn a_hundred_that_wait_are_laid_out_quickly() {
         w.settled();
     }
     let took = began.elapsed();
-    println!("a hundred: {took:?}");
+    println!("a hundred and thirty: {took:?}");
     assert!(took < std::time::Duration::from_secs(5), "{took:?}");
 }
 

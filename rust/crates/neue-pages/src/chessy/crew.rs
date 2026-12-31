@@ -218,7 +218,7 @@ impl Crew {
             .map(|copy| (copy.target, copy.at, copy.side, plan::shown(self.drawn, copy.came, copy.goes)))
             .collect();
         let (ink, density) = (kit.colors.ink, kit.density);
-        let points = Painter(Rc::new(move |canvas: &Canvas, _: Rect| {
+        let points = Painter::unknown(Rc::new(move |canvas: &Canvas, _: Rect| {
             for (target, at, side, k) in marks.iter().filter(|(.., k)| *k > 0.0) {
                 points_at(canvas, (target, at, *side), density, (ink, *k));
             }
@@ -229,7 +229,7 @@ impl Crew {
             let at = whole(&copy.at);
             if let Some(all) = all {
                 let her = copy.her.paints(all);
-                let blinks = Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+                let blinks = Painter::unknown(Rc::new(move |canvas: &Canvas, r: Rect| {
                     let saved = canvas.save();
                     let middle = Point::new(r.x as f32 + r.width as f32 / 2.0, r.y as f32 + r.height as f32 / 2.0);
                     canvas.translate(middle).scale((1.0 + (1.0 - k) * 0.5, k * k)).translate((-middle.x, -middle.y));
@@ -260,7 +260,7 @@ fn whole(at: &plan::Rect) -> Rect {
 fn words(kit: &Kit, copy: &Copy, k: f32, width: i32) -> ((i32, i32), Node) {
     let (paper, ink) = (kit.colors.paper, kit.colors.ink);
     let edge = kit.density.ceil();
-    let boxed = Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+    let boxed = Painter::unknown(Rc::new(move |canvas: &Canvas, r: Rect| {
         let own = Area::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32);
         canvas.draw_rect(own, &filled(paper));
         let mut line = filled(ink);

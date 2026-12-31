@@ -204,6 +204,8 @@ impl Settings {
         (self.opened, self.picking, self.at, self.writing) = (Some(found), false, None, None);
         self.bring = found.row.map(|row| format!("{ROW}{row}"));
         rows::turned(app);
+        // The page turned under the keys, which are on nothing of it yet.
+        app.says(&format!("{}. {}", found.topic.title(), found.label));
     }
 
     /// Whether there is anything of the navigator's to put away (`hasBack`).
@@ -306,6 +308,10 @@ impl Settings {
 }
 
 impl Page for Settings {
+    fn stands(&self, _app: &App) -> Option<String> {
+        self.at.filter(|_| self.searching() && !self.picking).map(|at| format!("{RESULT}{at}"))
+    }
+
     fn id(&self) -> PageId {
         PageId::Settings
     }
@@ -659,7 +665,9 @@ impl Sheet<'_> {
             1 => "1 matching setting".to_string(),
             n => format!("{n} matching settings"),
         };
-        let mut lines = vec![head, kit.nu_text(&count, Role::Label, kit.colors.ink, Some(3), TextAlign::Left)];
+        // Said as it comes: the keys are in the search.
+        let count = kit.nu_text(&count, Role::Label, kit.colors.ink, Some(3), TextAlign::Left);
+        let mut lines = vec![head, count.is(Is::a(What::Note).known("settings:found"))];
         if results.is_empty() {
             lines.push(kit.words("Try a setting name or a task such as \u{201c}restore\u{201d}.", false, true));
         }
@@ -706,7 +714,7 @@ impl Sheet<'_> {
         ];
         if let Some(found) = page.opened.filter(|_| listed.missing) {
             let words = format!("\u{201c}{}\u{201d} is unavailable with the current setup.", found.label);
-            said.push(kit.words(&words, false, true));
+            said.push(kit.words(&words, false, true).is(Is::a(What::Note).known("settings:missing")));
         }
         let number = kit.label(&numeral(topic.family()), true).outside(vec![Modifier::Width(inset)]);
         let head = Node::row(0, Bias::START, vec![number, Node::column(0, Bias::START, said).weighted(1.0, false)]);

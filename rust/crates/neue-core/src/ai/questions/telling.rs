@@ -126,6 +126,15 @@ pub fn known(tray: &Tray) -> Option<String> {
         let more = if more == 0 { String::new() } else { format!("\n({more} older answers more)") };
         parts.push(format!("The person's answers. Go by them, and ask none of them again:\n{}{more}", lines(shown)));
     }
+    // Ai can do nothing about these, and a night may leave hundreds.
+    let (wrote, open): (Vec<&Question>, Vec<&Question>) =
+        open.into_iter().partition(|q| q.does.as_ref().is_some_and(|d| d.kind == tray::WROTE));
+    if !wrote.is_empty() {
+        parts.push(format!(
+            "The app asks the person of {} more that swarms wrote after reading outside. Write nothing that rests on those.",
+            wrote.len()
+        ));
+    }
     if !open.is_empty() {
         parts.push(format!("Waiting for the person. Write nothing that rests on them:\n{}", lines(&open)));
     }
@@ -174,12 +183,33 @@ pub fn title(q: &Question, most: usize) -> String {
     take(&q.claim, most)
 }
 
+/// What a letter that answers several at once is about, in place of a question's id.
+pub const SEVERAL: &str = "@";
+
+/// What `n` things that are asked of at once are called.
+#[must_use]
+pub fn several(n: usize) -> String {
+    format!("What a swarm wrote after reading outside the app is right: {n} things")
+}
+
+/// Each of the several `a` lists, as an answer to them names it: its id and the print of what was shown of it. None where one was not shown whole,
+/// or `a` is one by itself.
+#[must_use]
+pub fn listed(a: &Ask) -> Option<Vec<(String, String)>> {
+    let one = |a: &Ask| Some((a.question.as_ref()?.id.clone(), print_ask(a)?));
+    if a.parts.is_empty() { None } else { a.parts.iter().map(one).collect() }
+}
+
 /// A question of the tray as the phone is shown it: everything that is on its screen, and the change as data beneath it. None for one that is not
 /// shown whole.
 #[must_use]
 pub fn print_ask(a: &Ask) -> Option<String> {
-    let print = a.question.as_ref()?.print();
-    let parts = [&a.deck, &a.deck_name, &print, &a.change].into_iter().chain(&a.earlier);
+    let own: Vec<String> = match listed(a) {
+        Some(all) => all.into_iter().map(|(id, print)| format!("{id}/{print}")).collect(),
+        None => vec![a.question.as_ref()?.print()],
+    };
+    let title = Some(&a.title).filter(|title| !title.is_empty());
+    let parts = [&a.deck, &a.deck_name].into_iter().chain(&own).chain([&a.change]).chain(title).chain(&a.earlier);
     let parts: Vec<String> = parts.map(|part| format!("{}:{part}", part.len())).collect();
     Some(sha256::hex_text(&parts.concat()))
 }

@@ -9,7 +9,7 @@ use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::layout::pane_budget::{Holds, Panes};
 use neue_core::model::unknown_card;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
@@ -446,6 +446,7 @@ impl Page for Builder {
                     app.go(PageId::Builder, None);
                 }
                 app.builder.prefs.filters_open = away || !app.builder.prefs.filters_open;
+                app.builder.pool_lift = 0.0;
                 app.builder.bring_pool();
                 return Outcome::done();
             }
@@ -821,7 +822,13 @@ fn phone_bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node
         .pressing(renames());
     let under = if app.syncing { kit.label("Sync", true) } else { legality::standing(kit, state, None) };
     let named = Node::column(0, Bias::START, vec![named, under]);
-    let named = if searched_lying(app) { named.with(Modifier::Alpha(0.0)) } else { named };
+    let named = if searched_lying(app) {
+        // Its room alone stays: a finger or a screen reader has no name there to rename.
+        let room = Constraints::up_to(kit.px(room.max(0.0)), INFINITY);
+        Node::space().with(Modifier::Height(measure(&named, room).bounds.height))
+    } else {
+        named
+    };
     let mut items = vec![named.weighted(1.0, true)];
     // Before the deck's name has no room, the guide gives way: Decks has it too.
     let left = room * kit.density * kit.text_scale.max(1.0);

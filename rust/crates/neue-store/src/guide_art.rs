@@ -384,6 +384,147 @@ mod tests {
         });
     }
 
+    /// Between devices a pack goes by its sum: one that is not what its name says, or no pack, is neither sent nor kept.
+    #[test]
+    fn a_pack_from_another_device_is_the_one_of_its_name_or_is_not_taken() {
+        with(|root| {
+            let one = pack(&[("index.html", HTML), ("poster.png", &png(2, 3)), ("depth.png", &png(2, 3))]);
+            let (id, other) = (digest(&one), digest(b"other"));
+            for (id, bytes) in
+                [(&other, &one[..]), (&"A".repeat(64), &one), (&id, &one[1..]), (&digest(b""), b""), (&other, b"other")]
+            {
+                assert!(install_synced(root, id, bytes).is_err(), "{id}");
+            }
+            assert!(root.list(DIR).unwrap_or_default().is_empty(), "nothing was kept");
+            assert_eq!(install_synced(root, &id, &one), Ok(()));
+            assert_eq!(install_synced(root, &id, &one), Ok(()), "and again");
+            assert_eq!(export_synced(root, &id), Ok(one));
+            // One whose cover is no picture, put there by something else: not sent on, whatever its sum says.
+            for name in ["poster.png", "depth.png"] {
+                let bad = pack(&[("index.html", HTML), (name, HTML)]);
+                let id = digest(&bad);
+                assert!(install_synced(root, &id, &bad).is_err());
+                root.write(&format!("{DIR}/{id}.zip"), &bad).expect("written");
+                assert!(export(root, &id).is_ok() && export_synced(root, &id).is_err(), "{name}");
+            }
+        });
+    }
+
+    /// A picture's size is asked of its own head, in each of the ways one is said, and held to what a poster may be.
+    #[test]
+    fn a_picture_s_size_is_read_from_its_head() {
+        let webp = |kind: &[u8; 4], rest: &[(usize, u8)]| {
+            let mut out = [b"RIFF\0\0\0\0WEBP", &kind[..], &[0; 24]].concat();
+            for (at, byte) in rest {
+                out[*at] = *byte;
+            }
+            out
+        };
+        let ok = |name: &str, bytes: &[u8]| check_image(name, bytes).is_ok();
+        // Lossy: two times fourteen bits, of which the upper two of each are a scale.
+        let lossy = |w: u16, h: u16| {
+            let [a, b] = w.to_le_bytes();
+            let [c, d] = h.to_le_bytes();
+            webp(b"VP8 ", &[(26, a), (27, b), (28, c), (29, d)])
+        };
+        // Lossless: fourteen bits and fourteen, each one less than the side.
+        let lossless = |w: u32, h: u32| {
+            let [a, b, c, d] = ((w - 1) | ((h - 1) << 14)).to_le_bytes();
+            webp(b"VP8L", &[(20, 0x2f), (21, a), (22, b), (23, c), (24, d)])
+        };
+        // Extended: three bytes a side, each one less.
+        let extended = |w: u32, h: u32| {
+            let (wide, high) = ((w - 1).to_le_bytes(), (h - 1).to_le_bytes());
+            let both = wide[..3].iter().chain(&high[..3]);
+            webp(b"VP8X", &both.enumerate().map(|(at, byte)| (24 + at, *byte)).collect::<Vec<_>>())
+        };
+        let framed = |w: u16, h: u16, fill: usize| {
+            let mut out = vec![0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0];
+            out.extend(vec![0xff; fill]);
+            out.extend([0xff, 0xc2, 0, 11, 8]);
+            out.extend([h.to_be_bytes(), w.to_be_bytes()].concat());
+            out.extend([0; 16]);
+            out
+        };
+        for (w, h, fits) in [
+            (1, 1, true),
+            (8192, 2048, true),
+            (2048, 8192, true),
+            (4096, 4096, true),
+            (8193, 1, false),
+            (1, 8193, false),
+            (4097, 4096, false),
+            (8192, 2049, false),
+        ] {
+            let both = (u16::try_from(w).expect("small"), u16::try_from(h).expect("small"));
+            assert_eq!(ok("a.png", &png(w, h)), fits, "png {w} {h}");
+            assert_eq!(ok("a.webp", &lossy(both.0, both.1)), fits, "lossy {w} {h}");
+            assert_eq!(ok("a.webp", &lossy(both.0 | 0x4000, both.1 | 0x8000)), fits, "scaled {w} {h}");
+            assert_eq!(ok("a.webp", &lossless(w, h)), fits, "lossless {w} {h}");
+            assert_eq!(ok("a.webp", &extended(w, h)), fits, "extended {w} {h}");
+            for fill in [0, 1, 3] {
+                assert_eq!(ok("a.jpg", &framed(both.0, both.1, fill)), fits, "jpeg {w} {h}");
+            }
+        }
+        assert!(!ok("a.webp", &extended(1 << 16, 1)) && !ok("a.webp", &extended(1, 1 << 16)));
+        assert!(!ok("a.png", &png(0, 1)) && !ok("a.png", &png(1, 0)));
+        assert!(!ok("a.webp", &lossy(0, 1)) && !ok("a.webp", &lossy(1, 0)));
+        // One kind under another's name, or none at all.
+        assert!(!ok("a.png", &lossy(1, 1)) && !ok("a.webp", &png(1, 1)) && !ok("a.jpg", &png(1, 1)));
+        assert!(!ok("a.webp", &webp(b"VP8Z", &[(26, 1), (28, 1)])) && !ok("a.webp", &lossy(1, 1)[..29]));
+        let mut unheaded = png(1, 1);
+        unheaded[12] = b'X';
+        assert!(!ok("a.png", &unheaded) && !ok("a.png", &png(1, 1)[..23]));
+        // What comes before the frame may be anything but the picture's own data or its end.
+        for ends in [0xda, 0xd9] {
+            let mut bytes = framed(1, 1, 0);
+            bytes[3] = ends;
+            assert!(!ok("a.jpg", &bytes), "{ends:x}");
+        }
+        for table in [0xc4, 0xc8, 0xcc] {
+            let mut bytes = framed(1, 1, 0);
+            bytes[3] = table;
+            assert!(ok("a.jpg", &bytes), "{table:x} is no frame, and the frame is after it");
+        }
+        let mut other = framed(1, 1, 0);
+        other[0] = 0xfe;
+        assert!(!ok("a.jpg", &other));
+    }
+
+    /// The folder round a pack is taken off only where the pack is all in it and it holds a home, a cover or a depth map; and a
+    /// picture is asked for by its own name.
+    #[test]
+    fn a_wrapper_is_one_folder_round_all_of_a_pack() {
+        with(|root| {
+            let names = |entries: &[(&str, &[u8])]| {
+                let id = install(root, &pack(entries), "art.zip").expect("taken");
+                files(root, &id).expect("its files").into_keys().collect::<Vec<_>>()
+            };
+            assert_eq!(names(&[("a/Index.html", HTML), ("a/Paint.js", HTML)]), ["Paint.js", "index.html"]);
+            assert_eq!(names(&[("a/index.html", HTML), ("b/paint.js", HTML)]), ["a/index.html", "b/paint.js"]);
+            assert_eq!(names(&[("a/paint.js", HTML), ("a/more.js", HTML)]), ["a/more.js", "a/paint.js"]);
+            // What a Mac or a PC leaves in a folder is no file of it, whatever its kind.
+            let left: [(&str, &[u8]); 5] = [
+                ("__MACOSX/a/._x.exe", b"x"),
+                ("a/.DS_Store", b"x"),
+                ("a/b/Thumbs.db", b"x"),
+                ("a/index.html", HTML),
+                ("a/b/", b""),
+            ];
+            assert_eq!(names(&left), ["index.html"]);
+            let nothing = pack(&[("__MACOSX/a.html", HTML), (".DS_Store", b"x"), ("a/", b"")]);
+            assert!(install(root, &nothing, "art.zip").is_err(), "no file at all");
+        });
+        let photo = png(2, 3);
+        let held: Files = ["Photo.PNG", "a/photo.png", "a\\photo.png", "photo.gif", "photo.WebP"]
+            .map(|name| (name.to_string(), photo.clone()))
+            .into();
+        assert_eq!(illustration_in(&held, "Photo.PNG"), Some(photo));
+        for name in ["photo.png", "a/photo.png", "a\\photo.png", "photo.gif", "photo.WebP"] {
+            assert_eq!(illustration_in(&held, name), None, "{name}");
+        }
+    }
+
     #[test]
     fn a_picture_beside_a_paragraph_is_checked_as_the_cover_is() {
         with(|root| {
@@ -428,7 +569,7 @@ mod tests {
             let id = install(root, HTML, "Component.HTML").expect("taken");
             assert_eq!(files(root, &id).expect("its files")["index.html"], HTML);
             assert!(!has_tuner(root, &id) && poster(root, &id).is_err());
-            for (name, bytes) in [("Image.png", png(4, 4)), ("Image.jpeg", jpeg())] {
+            for (name, bytes) in [("Image.png", png(4, 4)), ("Image.jpeg", jpeg()), ("Image.JPG", jpeg())] {
                 let one = install(root, &bytes, name).expect("taken");
                 assert_eq!(poster(root, &one), Ok(bytes));
             }
@@ -439,6 +580,8 @@ mod tests {
     fn nothing_that_could_leave_the_pack_or_swell_past_it_is_taken() {
         with(|root| {
             let paths = ["../a.js", "source/../b.css", "./c.mjs", "a//b.png", "c:\\art.png", "%2e%2e/a.txt", "bad.exe"];
+            let paths =
+                paths.into_iter().chain(["a /b.js", "a./b.js", " /b.js", "a\u{7}.js", "a*.js", "bare", "a.exe/b"]);
             for path in paths {
                 assert!(install(root, &pack(&[(path, HTML)]), "test.zip").is_err(), "{path}");
             }

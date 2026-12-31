@@ -24,7 +24,7 @@ use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::voice::{Heard, Speech};
-use neue_pages::shell::PageId;
+use neue_pages::shell::{Note, PageId};
 use neue_profile::DataRoot;
 use quick::quick;
 
@@ -212,6 +212,36 @@ fn a_note_is_given_its_time_and_then_goes() {
     let again = host.tick().expect("its own time");
     assert!(again + Duration::from_millis(5) > first, "the two clocks are a fraction of a millisecond apart");
     assert!(says(&mut host, "Another.") && !says(&mut host, "A made-up note."));
+}
+
+/// B1500: on a phone a take ends as the app goes out of sight, and the note that says so had used up its seconds before anybody was back.
+#[test]
+fn a_note_said_out_of_sight_has_its_time_once_somebody_is_back() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let words = |host: &Host| host.app.notes.said().map(|note| note.words().to_string());
+    // One that stood already goes on counting, as Kotlin's does.
+    host.app.notes.say(Note::new("Read before.").lasting(40));
+    host.tick();
+    host.app.notes.seen(false);
+    std::thread::sleep(Duration::from_millis(45));
+    host.tick();
+    assert_eq!(words(&host), None);
+    host.app.notes.say(Note::new("Said to nobody.").lasting(0));
+    host.app.builder.say("And the builder's.");
+    for _ in 0..3 {
+        // As a thread that ends does: then the clock is looked at, whether or not a note asks for it.
+        host.app.waker.wake();
+        let next = host.tick();
+        assert!(next.is_none_or(|at| at > Instant::now()), "nothing is woken for what nobody sees");
+        assert!(host.app.builder.toast.is_some());
+        assert_eq!(words(&host).as_deref(), Some("Said to nobody."));
+    }
+    host.app.notes.seen(true);
+    host.tick();
+    assert_eq!(words(&host), None, "its time begins as it is seen: here none");
+    let goes = host.tick().expect("the builder's has its own time");
+    assert!(goes > Instant::now() + Duration::from_secs(1) && host.app.builder.toast.is_some());
 }
 
 #[test]
@@ -899,4 +929,32 @@ fn a_duels_last_move_is_kept_as_the_app_closes() {
         assert_eq!(String::from_utf8(kept).expect("words"), log);
         drop(dir);
     }
+}
+
+/// A page painted in part is painted whole once it rests, and once a minute where something on it never does.
+#[test]
+fn a_page_painted_in_part_is_painted_whole_once_it_rests() {
+    let (_folder, root) = root();
+    let mut host = open(&root);
+    host.set_window(1920, 1080, 1.0);
+    let mut surface = skia_safe::surfaces::raster_n32_premul((1920, 1080)).expect("a surface");
+    let mut frame = |host: &mut Host| {
+        host.lay_out().expect("a page");
+        let boxes = host.changed();
+        host.paint_changed(surface.canvas(), boxes.as_deref());
+        boxes
+    };
+    assert_eq!(frame(&mut host), None, "its first is all of it");
+    assert!(frame(&mut host).is_some(), "nothing changed");
+    // Painted by somebody who does not say, what stands in the window is not known.
+    let mut other = skia_safe::surfaces::raster_n32_premul((1920, 1080)).expect("a surface");
+    host.lay_out().expect("a page");
+    host.paint(other.canvas());
+    assert_eq!(frame(&mut host), None);
+    assert!(frame(&mut host).is_some());
+    host.take_redraw();
+    std::thread::sleep(Duration::from_millis(1_600));
+    host.tick();
+    assert!(host.take_redraw(), "it is asked for");
+    assert_eq!(frame(&mut host), None, "and painted whole");
 }

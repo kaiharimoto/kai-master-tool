@@ -23,6 +23,7 @@ use neue_core::duel::net::duel_wire::{
     self, Hello, Intent, Line, Refused, Rejected, SetWindows, TakeBack, Update, Welcome, Wire,
 };
 use neue_core::duel::net::hello_gate::HelloGate;
+use neue_core::duel::net::net_match::{self, Brought};
 use neue_core::duel::net::net_replay;
 use neue_core::duel::net::pair_code::{self, Table};
 use neue_core::duel::provenance::Provenance;
@@ -32,6 +33,8 @@ use neue_core::kotlin;
 
 use super::duels::Duels;
 use super::look;
+use super::net_again::Again;
+use super::net_games::{self, Games};
 use super::open_deck::OpenDeck;
 use super::room::{ROOMS_OWN, Room};
 use super::setup;
@@ -57,7 +60,8 @@ type Open = (String, u16, Holds);
 #[derive(Clone, Copy)]
 pub struct Network {
     /// This device opened to its network: its address, its port and what holds it open; none where there is no network.
-    pub open: fn(Guests) -> Result<Option<Open>, String>,
+    /// On the port given where there is one and it is free.
+    pub open: fn(Guests, Option<u16>) -> Result<Option<Open>, String>,
     /// A connection to an address and a port.
     pub dial: fn(&str, u16) -> Result<Socket, String>,
     /// A connection heard and spoken to as a link.
@@ -116,7 +120,6 @@ enum Told {
 struct Joining {
     work: Work<Result<Socket, String>>,
     table: Table,
-    mine: SeatSetup,
 }
 
 /// `DuelNet`: a table over the network, as this player has it.
@@ -170,13 +173,13 @@ pub struct Net {
     /// Wrong codes by address, for as long as the app is open: another table forgives none.
     gate: HelloGate,
     joining: Option<Joining>,
-    host_seat: Option<SeatSetup>,
-    guest_windows: String,
+    pub(super) host_seat: Option<SeatSetup>,
+    pub(super) guest_windows: String,
     /// What the host was last told of this guest's own.
     told_windows: String,
-    guest_token: Option<String>,
+    pub(super) guest_token: Option<String>,
     /// The duel the guest's token sits in: it is never a seat at another.
-    guest_duel: Option<String>,
+    pub(super) guest_duel: Option<String>,
     /// This guest's own, and the secret of the table it joined.
     token: Option<String>,
     joined: Option<i32>,
@@ -199,6 +202,10 @@ pub struct Net {
     unanswered: Option<(i64, bool)>,
     /// `window`: another number for another window that a guest is told of: its time to be answered is its own.
     window: i32,
+    /// The table that was open as this app ended, where there was one.
+    pub(super) again: Again,
+    /// The games of this table, one after another.
+    pub(super) games: Games,
     /// The Lounge's room it is, when it is one: what is said to the host goes to the Lounge.
     pub(super) room: Option<Box<Room>>,
 }
@@ -250,6 +257,8 @@ impl Default for Net {
             waits_since: None,
             unanswered: None,
             window: 0,
+            again: Again::Nothing,
+            games: Games::default(),
             room: None,
         }
     }
@@ -259,6 +268,16 @@ impl Net {
     /// Whether it is the guest's side.
     pub fn guest(&self) -> bool {
         self.role == Some(Role::Guest)
+    }
+
+    /// Whether the other player is at the table and on the line.
+    pub(super) fn there(&self) -> bool {
+        self.link.is_some() && self.greeted && !self.gone
+    }
+
+    /// Whether this guest has just taken its seat, and sees the table for the first time.
+    pub(super) fn arriving(&self) -> bool {
+        self.arrived
     }
 
     /// The other player, as words name them.
@@ -288,6 +307,19 @@ impl Net {
     fn next_number(&mut self) -> u64 {
         self.number += 1;
         self.number
+    }
+
+    /// This device opened to its network for one guest, and its code; `as_before` on the port and with the secret it had.
+    pub(super) fn opens(&mut self, app: &App, as_before: Option<(i32, i32)>) -> Option<String> {
+        let network = self.network?;
+        let (number, mut tell) = self.teller(app);
+        let drawn = i32::try_from((self.chance)() % 65_535).unwrap_or(0) + 1;
+        let secret = as_before.map_or(drawn, |(_, secret)| secret);
+        let port = as_before.and_then(|(port, _)| u16::try_from(port).ok());
+        let (host, port, holds) = (network.open)(Box::new(move |came| tell(Told::Guest(came))), port).ok().flatten()?;
+        let code = pair_code::encode(&Table { host, port: i32::from(port), secret })?;
+        self.table = Some((number, secret, holds));
+        Some(code)
     }
 
     /// What a thread tells with: the number it goes under, and the window woken for it.
@@ -328,6 +360,11 @@ fn tell(says: &Says, wire: &Wire) {
     if let Ok(text) = duel_wire::encode(wire) {
         says(Some(text));
     }
+}
+
+/// A seat as its deck was brought to the table, whatever was sided since.
+pub(super) fn brings(seat: &SeatSetup, brought: &Brought) -> SeatSetup {
+    SeatSetup { main: brought.main.clone(), extra: brought.extra.clone(), ..seat.clone() }
 }
 
 fn rejected(reason: impl Into<String>) -> Wire {
@@ -372,6 +409,8 @@ pub(crate) fn hear(app: &mut App) -> bool {
             for words in duels.unsaid.drain(..).chain(duels.problem.take()) {
                 app.note(words);
             }
+            // The other's move may be the one that ended it.
+            duels.look_at_the_end(app);
         }
         (heard, std::mem::take(&mut duels.net.sat))
     });
@@ -420,7 +459,7 @@ impl Duels {
         };
         // A table still waited at has the duel before it lying under it.
         let waits = self.net.peer.is_none() || self.left();
-        open && (waits || duel.is_none_or(|g| duel_results::ending(&g.state).is_none()))
+        open && (waits || self.waits_with_somebody() || duel.is_none_or(|g| duel_results::ending(&g.state).is_none()))
     }
 
     /// `readBack()`: a duel played over a network stays at the host's seat when its table is left, and when it is read back from
@@ -454,7 +493,10 @@ impl Duels {
             None => "Online \u{b7} waiting".to_string(),
             Some(peer) if self.left() => format!("You left \u{b7} {peer}"),
             Some(peer) if self.net.gone => format!("{peer} left"),
-            Some(peer) => format!("Online \u{b7} {peer}"),
+            Some(peer) => {
+                let stands = self.match_words().map(|words| format!(" \u{b7} {words}")).unwrap_or_default();
+                format!("Online \u{b7} {peer}{stands}")
+            }
         }
     }
 
@@ -494,7 +536,9 @@ impl Duels {
     /// `keepRefusal`: why the duel in play may not be kept as a replay now. A guest has no log of it to keep: the duel in play
     /// here is another, left under that table.
     pub fn keep_refusal(&self) -> Option<&'static str> {
-        net_replay::keep_refusal(self.networked(), self.live().map(|g| &*g.state))
+        let hidden = self.hides_its_games().then_some(net_games::TWO_PEOPLES);
+        hidden
+            .or_else(|| net_replay::keep_refusal(self.networked(), self.live().map(|g| &*g.state)))
             .or_else(|| self.net.guest().then_some(THEIRS_TO_KEEP))
     }
 
@@ -506,7 +550,7 @@ impl Duels {
     // ---- the host's side
 
     /// `host(mine)`: a table opened on the local network, its code to share.
-    pub(super) fn host(&mut self, app: &App, mine: SeatSetup) {
+    pub(super) fn host(&mut self, app: &App, mine: SeatSetup, side: Vec<i32>) {
         if self.in_room() {
             self.problem = Some(ROOMS_OWN.into());
             return;
@@ -515,21 +559,14 @@ impl Duels {
         self.net.role = Some(Role::Host);
         self.net.peer = None;
         self.net.gone = false;
-        self.net.host_seat = Some(mine);
+        self.net.host_seat = Some(mine.clone());
+        self.net.games.sits(mine, side);
         self.bottom = 0;
-        let Some(network) = self.net.network else {
+        if self.net.network.is_none() {
             self.problem = Some("There is no network here to open a table on".into());
             return self.leave_table();
-        };
-        let (number, mut tell) = self.net.teller(app);
-        let secret = i32::try_from((self.net.chance)() % 65_535).unwrap_or(0) + 1;
-        let opened = (network.open)(Box::new(move |came| tell(Told::Guest(came))));
-        let opened = opened.ok().flatten().and_then(|(host, port, holds)| {
-            let code = pair_code::encode(&Table { host, port: i32::from(port), secret })?;
-            Some((code, holds))
-        });
-        if let Some((code, holds)) = opened {
-            self.net.table = Some((number, secret, holds));
+        }
+        if let Some(code) = self.net.opens(app, None) {
             self.net.code = Some(code);
             self.net.status = Some("Waiting for someone to join".into());
         } else {
@@ -602,6 +639,12 @@ impl Duels {
                     self.net.say(&Wire::Refused(Refused { seq: intent.seq, reason }));
                 }
             }
+            // What is about the game before is not about this one.
+            Wire::TakeBack(said) if !self.net.games.is_on(said.game) => {
+                if said.ask {
+                    self.net.say(&Wire::Refused(Refused { seq: 0, reason: duel_host::MOVED_ON.into() }));
+                }
+            }
             Wire::TakeBack(asked) if asked.ask => {
                 let Some(g) = self.game.as_ref().filter(|g| self.is_theirs(g)) else { return };
                 if look::behind(g) {
@@ -621,8 +664,14 @@ impl Duels {
                 let them = self.net.peer.as_deref().unwrap_or("They");
                 self.problem = Some(format!("{them} would rather you did not take it back"));
             }
-            Wire::SetWindows(set) => self.net.guest_windows.clone_from(&set.windows),
+            Wire::Next(next) => self.guest_ready(app, next),
+            Wire::Played(played) => self.hears_played(played),
             // Said again, it is nothing.
+            Wire::SetWindows(set) if set.windows == self.net.guest_windows => {}
+            Wire::SetWindows(set) => {
+                self.net.guest_windows.clone_from(&set.windows);
+                self.keeps_the_table();
+            }
             Wire::Look(look) if look.open == self.net.guest_looks => {}
             Wire::Look(look) => {
                 self.net.guest_looks = look.open;
@@ -651,12 +700,17 @@ impl Duels {
         }
         self.net.greeted = true;
         self.net.guest_windows.clone_from(&hello.windows);
-        let guest = duel_host::guest_seat(hello);
+        let guest = duel_host::guest_seat(&Hello {
+            name: net_match::plain(&hello.name),
+            deck_name: net_match::plain(&hello.deck_name),
+            ..hello.clone()
+        });
         let peer = guest.name.clone();
         if !back {
             let Some(mine) = self.net.host_seat.clone() else { return };
             let at = self.now();
             self.net.guest_token = Some(crate::library::new_id());
+            self.net.games.meets(&guest, hello.side.as_deref());
             let header = DuelHeader {
                 id: net_replay::id(at),
                 seed: (self.net.chance)().cast_signed(),
@@ -673,13 +727,18 @@ impl Duels {
         self.net.status = Some(format!("Playing {peer} over the network"));
         self.net.peer = Some(peer);
         self.net.sat = true;
+        self.net.again = Again::Nothing;
+        self.keeps_the_table();
         self.net.sent_to = 0;
         self.net.heard = 0;
         self.net.guest_looks = false;
         let host_name = self.net.host_seat.as_ref().map(|s| s.name.clone()).unwrap_or_default();
         let token = self.net.guest_token.clone().unwrap_or_default();
         self.net.say(&Wire::Welcome(Welcome { seat: 1, token, host_name, proto: duel_wire::PROTO, looks: true }));
-        self.send_update(app, None);
+        // Both were ready, and only the line was down.
+        if !self.next_game(app) {
+            self.send_update(app, None);
+        }
     }
 
     /// The guest's moves made, or why not.
@@ -688,6 +747,9 @@ impl Duels {
         let Some(g) = &self.game else { return Ok(()) };
         if !self.is_theirs(g) {
             return Err("The host has put another duel on the table".into());
+        }
+        if !self.net.games.is_on(intent.game) {
+            return Err(duel_host::MOVED_ON.into());
         }
         let actions = duel_host::resolve(&g.state, 1, g.header.seed, &intent.actions(), intent.deck.as_deref())?;
         let late = duel_host::late(g, 1, &actions, intent.seen).map_err(|thrown| thrown.what.to_string())?;
@@ -705,6 +767,41 @@ impl Duels {
         self.save();
         self.send_update(app, None);
         Ok(())
+    }
+
+    /// The table as it is now sent to the guest.
+    pub(super) fn send_the_table(&mut self, app: &App) {
+        self.send_update(app, self.net.host_asked.then_some(0));
+    }
+
+    /// Another game with the same guest, in the place of the one that ended.
+    pub(super) fn deals_to_the_guest(&mut self, app: &App, header: &DuelHeader) {
+        self.net.dealing = true;
+        self.start(app, header);
+        self.net.dealing = false;
+        self.net.guest_duel = self.game.as_ref().map(|g| g.header.id.clone());
+        self.net.sent_to = 0;
+        (self.net.guest_looks, self.net.host_asked, self.net.asked) = (false, false, None);
+        self.keeps_the_table();
+        self.send_update(app, None);
+    }
+
+    /// Whether another game of the same match is being put on the table: what lay there waits for the match's end.
+    pub(super) fn deals_the_next(&self) -> bool {
+        self.net.dealing && self.net.peer.is_some()
+    }
+
+    /// The duel two devices are playing here.
+    pub(super) fn playing(&self) -> Option<&DuelGame> {
+        self.networked().then(|| self.live()).flatten()
+    }
+
+    /// A guest's hands off the game before: its cards are no longer there.
+    fn lets_go_of_the_last(&mut self) {
+        self.clear_selection();
+        (self.strip, self.lp_pad, self.inspected) = (None, None, None);
+        (self.attacking, self.attaching, self.link_target) = (None, None, None);
+        self.net.attack = None;
     }
 
     /// Whether a duel is the one the guest sits in: no other of the host's is the guest's to see or to move in.
@@ -759,6 +856,8 @@ impl Duels {
 
     /// The table as the guest's seat sees it now, with the lines it has not had.
     fn send_update(&mut self, app: &App, take_back_from: Option<i32>) {
+        self.follow_the_games();
+        let score = self.net.games.score().cloned();
         let Some(g) = self.game.as_ref().filter(|g| self.net.link.is_some() && self.is_theirs(g)) else { return };
         let from = self.net.sent_to.min(g.cursor);
         let pool = self.pool(app);
@@ -767,7 +866,13 @@ impl Duels {
         let cursor = g.cursor;
         match sent {
             Ok(update) => {
-                self.net.say(&Wire::Update(Update { heard: Some(self.net.heard), deck, ..update }));
+                self.net.say(&Wire::Update(Update {
+                    heard: Some(self.net.heard),
+                    deck,
+                    score,
+                    game: self.net.games.game(),
+                    ..update
+                }));
                 self.net.sent_to = cursor;
             }
             Err(thrown) => self.unsaid.push(format!("The other player was not sent the table: {}", thrown.what)),
@@ -848,6 +953,7 @@ impl Duels {
         // Words said since the move stay, before it now: the guest is sent the log from there again.
         self.net.sent_to = self.net.sent_to.min(game.shared_with(g));
         self.changed(game);
+        self.games_taken_back();
         self.save();
         self.send_update(app, None);
     }
@@ -855,7 +961,7 @@ impl Duels {
     // ---- the guest's side
 
     /// `join(code, mine)`: the table a code names, looked for off the window's thread.
-    pub(super) fn join(&mut self, app: &App, code: &str, mine: SeatSetup) {
+    pub(super) fn join(&mut self, app: &App, code: &str, mine: SeatSetup, side: Vec<i32>) {
         if self.in_room() {
             self.problem = Some(ROOMS_OWN.into());
             return;
@@ -870,6 +976,7 @@ impl Duels {
             return;
         };
         self.net.role = Some(Role::Guest);
+        self.net.games.sits(mine, side);
         self.net.peer = None;
         self.net.gone = false;
         self.bottom = 1;
@@ -880,7 +987,7 @@ impl Duels {
             tell.say(port.map_err(|_| "no such port".to_string()).and_then(|port| (network.dial)(&host, port)));
         };
         match Work::begin("joining a table", app.waker.clone(), dials) {
-            Ok(work) => self.net.joining = Some(Joining { work, table, mine }),
+            Ok(work) => self.net.joining = Some(Joining { work, table }),
             Err(why) => {
                 self.leave_table();
                 self.problem = Some(format!("The table could not be looked for: {why}"));
@@ -891,7 +998,8 @@ impl Duels {
     /// What came of looking for the table.
     fn hear_the_dial(&mut self, app: &App) -> bool {
         let Some(came) = self.net.joining.as_ref().and_then(|j| j.work.next()) else { return false };
-        let Some(Joining { table, mine, .. }) = self.net.joining.take() else { return false };
+        let Some(Joining { table, .. }) = self.net.joining.take() else { return false };
+        let Some(mine) = self.net.games.seat().cloned() else { return false };
         let socket = match came {
             Came::Found(found) => found,
             Came::Died(why) => Err(why),
@@ -924,6 +1032,7 @@ impl Duels {
             secret: table.secret,
             token: self.net.token.clone(),
             windows: app.settings().duel.windows.clone(),
+            side: self.net.games.side(),
         };
         self.net.say(&Wire::Hello(hello));
         true
@@ -939,7 +1048,7 @@ impl Duels {
                     self.unsaid.push(format!("Your seat could not be kept, should the app close: {why}"));
                 }
                 self.net.token = Some(welcome.token);
-                let named = Some(welcome.host_name).filter(|n| !kotlin::is_blank(n));
+                let named = Some(net_match::plain(&welcome.host_name)).filter(|n| !kotlin::is_blank(n));
                 let peer = named.unwrap_or_else(|| "Host".to_string());
                 self.net.status = Some(format!("Playing {peer} over the network"));
                 self.net.peer = Some(peer);
@@ -954,6 +1063,7 @@ impl Duels {
                 self.says(format!("{} left the table.", self.net.peer.as_deref().unwrap_or("The host")));
                 self.net.hang_up(None);
             }
+            Wire::Played(played) => self.hears_played(&played),
             Wire::Refused(refused) => self.problem = Some(refused.reason),
             Wire::Rejected(rejected) => {
                 self.leave_table();
@@ -977,6 +1087,9 @@ impl Duels {
                 return;
             }
         }
+        if !self.in_room() && self.net.games.told(w.score.as_ref(), w.game) {
+            self.lets_go_of_the_last();
+        }
         self.told_of_the_deck(&w, &header);
         let first = w.lines.first().map_or(w.cursor, |l| l.i);
         self.net.lines.retain(|l| l.i < first && l.i < w.cursor);
@@ -987,9 +1100,11 @@ impl Duels {
         self.net.lines.extend(w.lines);
         self.net.remote_waiting = w.waiting_for;
         self.net.asked = w.take_back_from;
+        self.follow_the_games();
         self.turned();
         // The code of a game that has ended still leads to it, and looks as if nothing had been done.
-        if std::mem::take(&mut self.net.arrived) && self.state().is_some_and(|s| super::chrome::is_over(s)) {
+        let over = std::mem::take(&mut self.net.arrived) && self.state().is_some_and(|s| super::chrome::is_over(s));
+        if over && self.waits_to_deal().is_none() {
             self.unsaid.push(
                 "You are back at the same table, and this game is over. For another, the host leaves it and opens a new one."
                     .to_string(),
@@ -1016,11 +1131,12 @@ impl Duels {
             self.problem = Some("Not connected to the table".into());
             return false;
         }
-        let Some(intent) = self.net.asks.intent(actions, self.net.force_next, self.net.deck.names()) else {
+        let Some(mut intent) = self.net.asks.intent(actions, self.net.force_next, self.net.deck.names()) else {
             self.problem = Some(asked::ON_ITS_WAY.into());
             return false;
         };
         self.net.force_next = false;
+        intent.game = self.net.games.game();
         self.net.say(&Wire::Intent(intent));
         true
     }
@@ -1039,7 +1155,8 @@ impl Duels {
         match self.net.role {
             Some(Role::Guest) => {
                 if self.net.asks.takes_back() {
-                    self.net.say(&Wire::TakeBack(TakeBack { ask: true, yes: false }));
+                    let asks = TakeBack { game: self.net.games.game(), ..TakeBack::new(true, false) };
+                    self.net.say(&Wire::TakeBack(asks));
                 }
             }
             Some(Role::Host) if self.game.as_ref().is_some_and(look::behind) => {
@@ -1067,7 +1184,10 @@ impl Duels {
                 let reason = format!("{host} would rather you did not take it back");
                 self.net.say(&Wire::Refused(Refused { seq: 0, reason }));
             }
-            Some(Role::Guest) => self.net.say(&Wire::TakeBack(TakeBack { ask: false, yes })),
+            Some(Role::Guest) => {
+                let says = TakeBack { game: self.net.games.game(), ..TakeBack::new(false, yes) };
+                self.net.say(&Wire::TakeBack(says));
+            }
             None => {}
         }
     }
@@ -1110,6 +1230,8 @@ impl Duels {
         self.net.host_asked = false;
         self.net.waits_since = None;
         self.net.gone = false;
+        self.net.games.leaves();
+        self.forgets_the_table();
         self.attacking = None;
         self.read_back();
     }

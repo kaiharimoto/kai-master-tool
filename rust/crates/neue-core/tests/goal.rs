@@ -1,7 +1,7 @@
 //! The goal record (`ai/goal/`): how it is kept, who may write what of it, how a piece of work is judged, and how two devices' records
 //! are joined. The deck, its cards and its names are made up.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use neue_core::ai::ai_tools;
 use neue_core::ai::brain::brain_items::BrainState;
@@ -1425,19 +1425,61 @@ fn a_night_is_not_carried_by_one_chapter_written_again() {
     assert!(told.contains("proved nothing new") && told.contains("2 of 9"), "{told}");
 }
 
-/// How near is a repeat, to the run: of a long chapter so many as a short paragraph has, of a short one half.
+/// How near is a repeat, to the word: of a long chapter so many of its own as a short paragraph has, of a short one half.
 #[test]
-fn a_repeat_is_told_by_a_fixed_number_of_runs() {
-    let words = |from: usize, n: usize| {
-        (from..from + n).map(|i| format!("{}lantern", "x".repeat(i))).collect::<Vec<_>>().join(" ")
-    };
-    let of = |text: &str| chapters::runs(&chapter("c", "Made up", &[text]));
-    // So many words have two runs fewer.
+fn a_repeat_is_told_by_a_fixed_number_of_words() {
+    let words = |from: usize, n: usize| (from..from + n).map(|i| "x".repeat(i)).collect::<Vec<_>>();
+    let of = |words: &[String]| chapters::runs(&chapter("c", "Made up", &[&words.join(" ")]));
     let stood = of(&words(1, 60));
-    let adds = |more: usize| chapters::adds(&of(&format!("{} {}", words(1, 60), words(100, more))), &[&stood]);
-    assert_eq!((adds(chapters::NEW - 1), adds(chapters::NEW)), (false, true));
-    let short = |new: usize| chapters::adds(&of(&format!("{} {}", words(1, 12 - new), words(100, new))), &[&stood]);
-    assert_eq!((short(4), short(5), chapters::adds("", &[])), (false, true, false));
+    let adds = |parts: &[Vec<String>]| chapters::adds(&of(&parts.concat()), &[&stood]);
+    // The two at the seam stand in no run that is whole, and are the old words.
+    let more = |n: usize| adds(&[words(1, 60), words(100, n)]);
+    assert_eq!((more(chapters::NEW - 1), more(chapters::NEW)), (false, true));
+    let short = |new: usize| adds(&[words(1, 12 - new), words(100, new)]);
+    assert_eq!((short(5), short(6), chapters::adds("", &[])), (false, true, false));
+    // Many words, never as many together as a sentence has: none of them counts. And a sentence said over and over is said once.
+    let bits =
+        |n: usize| (0..6).flat_map(|i| [words(1 + i * 10, 10), words(100 + i * 20, n)].concat()).collect::<Vec<_>>();
+    assert_eq!((adds(&[bits(chapters::TOGETHER - 1)]), adds(&[bits(chapters::TOGETHER)])), (false, true));
+    assert!(!adds(&[words(1, 60), words(100, 14), words(100, 14), words(100, 14)]));
+}
+
+/// A copy with words here and there changed is a copy: one in ten at the least, wherever they stand and however long the chapter is. The same
+/// chapters, each with a paragraph that is its own, are new.
+#[test]
+fn a_copy_with_one_word_in_ten_changed_is_a_copy() {
+    let four = [PLAN_OF_IT, SECOND, TRAPS, HANDS].join(" ");
+    let four: Vec<String> = four.split_whitespace().map(str::to_string).collect();
+    let long: Vec<String> =
+        (0..1_200).map(|i| format!("{}lantern{}", "x".repeat(i % 40), "y".repeat(i / 40))).collect();
+    let runs = |words: &[String]| chapters::runs(&chapter("c", "Made up", &[&words.join(" ")]));
+    let own: Vec<String> = (0..24).map(|i| format!("mallet{}", "z".repeat(i))).collect();
+    for (what, words) in [("142 words", &four), ("300 words", &long[..300].to_vec()), ("1,200 words", &long)] {
+        let stood = runs(words);
+        let changed = |at: &BTreeSet<usize>| {
+            let one = |(i, word): (usize, &String)| {
+                if at.contains(&i) { format!("q{}", "w".repeat(i)) } else { word.clone() }
+            };
+            words.iter().enumerate().map(one).collect::<Vec<_>>()
+        };
+        let evenly = |n: usize| (0..n).map(|i| (2 * i + 1) * words.len() / (2 * n)).collect::<BTreeSet<_>>();
+        for n in [4, 7, 9, 11, 14].map(|n| (n * words.len()).div_ceil(142)) {
+            let copy = changed(&evenly(n));
+            assert!(!chapters::adds(&runs(&copy), &[&stood]), "{what}: {n} changed, evenly");
+            let more = [copy, own.clone()].concat();
+            assert!(chapters::adds(&runs(&more), &[&stood]), "{what}: {n} changed, and a paragraph of its own");
+        }
+        // One in ten, by a dice.
+        for dice in 0..40_usize {
+            let mut roll = dice * 7_919 + 1;
+            let mut at = BTreeSet::new();
+            while at.len() < words.len().div_ceil(10) {
+                roll = (roll * 1_103_515_245 + 12_345) % (1 << 31);
+                at.insert((roll >> 8) % words.len());
+            }
+            assert!(!chapters::adds(&runs(&changed(&at)), &[&stood]), "{what}: the dice {dice}");
+        }
+    }
 }
 
 /// What proves a goal in somebody's words is this device's to say. A file that another device's copy took the place of, and that calls the measure

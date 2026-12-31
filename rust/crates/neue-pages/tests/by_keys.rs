@@ -8,8 +8,11 @@ use neue_pages_common as common;
 use common::ai;
 use common::decks::shots_of;
 use common::window::Window;
+use neue_core::ai::chat::SESSION_JSON;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::kotlinx;
 use neue_kit::reader::{Does, Said, What};
+use neue_pages::ai::run::Told;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::prep::Prep;
@@ -93,6 +96,25 @@ impl Walker {
 
     fn stands_on(&self) -> String {
         self.on().map(|s| s.name).unwrap_or_default()
+    }
+
+    /// What is said without the keys being on it, since it was last asked and of late.
+    fn said(&self) -> Vec<String> {
+        self.0.hands.app.aloud.said().into_iter().map(|said| said.name).collect()
+    }
+
+    /// The same, of all that came by now, once it is waited for.
+    fn waited(&mut self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for _ in 0..200 {
+            self.0.hands.wait(50);
+            for words in self.said() {
+                if !out.contains(&words) {
+                    out.push(words);
+                }
+            }
+        }
+        out
     }
 
     fn cards(&self) -> usize {
@@ -189,6 +211,7 @@ fn it_is_sided() {
         for field in ["The matchup", "Why, going first"] {
             assert!(w.told().iter().any(|s| s.what == What::Field && s.name == field), "{field}: {:?}", w.names());
         }
+        assert!(!w.hears("Side Deck coverage, going first"), "its count is no mark: {:?}", w.names());
         let out = |w: &Walker| w.told().iter().filter(|s| s.more.as_deref() == Some("Take back")).count();
         let before = out(&w);
         let turn = |s: &Said| s.more.as_deref() == Some("Side out");
@@ -245,7 +268,14 @@ fn ai_is_asked_and_its_answer_heard() {
     w.typed("What does the deck want?");
     w.key("enter");
     assert!(w.hears("What does the deck want?"));
+    assert!(w.said().iter().any(|said| said.ends_with(" is working.")), "{:?}", w.said());
     assert_eq!(ai::draft(&w.0), "", "it is sent");
+    let mut session = made.0.borrow().begun.last().expect("begun").session.clone();
+    let turn = r#"{"role":"ASSISTANT","parts":[{"type":"text","text":"It wants **two** more [[Made-up Kettle]]."}]}"#;
+    session.turns.push(kotlinx::decode(turn, &SESSION_JSON).expect("a turn"));
+    let over = Told::Over { problem: None, out_of_steps: false };
+    ai::tell(&mut w.0, &made, [Told::Session(Box::new(session)), over]);
+    assert!(w.said().iter().any(|said| said == "Ai: It wants two more Made-up Kettle."), "{:?}", w.said());
     drop(made);
     let told = |name: &str| {
         let shot = shots_of("ai").into_iter().find(|shot| shot.name == name).expect("a talk");
@@ -281,4 +311,127 @@ fn what_is_one_of_several_says_which_and_what_is_alike_says_whose() {
     }
     let w = Walker::over(PageId::World, FORMS[0]);
     assert!(w.hears("Files") && !w.names().iter().any(|name| name == "files Files"));
+}
+
+/// What a hand walked to before a field took the keys is pressed no more: Enter and a space are the field's.
+#[test]
+fn a_field_that_took_the_keys_has_enter_and_the_space() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.to("format, TCG");
+    w.key("slash");
+    assert_eq!(w.stands_on(), "Search 60 cards");
+    w.typed("made-up chisel");
+    let cards = w.cards();
+    w.key("enter");
+    assert!(w.0.hands.app.menu.is_none(), "the button it was at is not pressed");
+    assert_eq!(w.cards(), cards + 1);
+    w.key("space");
+    assert!(w.0.hands.app.menu.is_none());
+
+    let (w, _made) = ai::window(FORMS[0]);
+    let mut w = Walker(w);
+    w.0.hands.app.listened = true;
+    w.0.settled();
+    w.to("format, TCG");
+    w.chord("i", true, false);
+    for word in ["how", "many"] {
+        w.typed(word);
+        w.key("space");
+        w.typed(" ");
+        assert!(w.0.hands.app.menu.is_none(), "a space in a message is a space");
+    }
+    assert_eq!(ai::draft(&w.0), "how many ");
+}
+
+/// What nobody's keys are on is said as it comes, once each, and gone again: nothing is kept for nobody.
+#[test]
+fn what_comes_by_itself_is_said() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.to("Search");
+    w.typed("made-up chisel");
+    w.key("enter");
+    assert_eq!(w.said(), ["Added Made-up Chisel. 71 cards"]);
+    w.key("escape");
+    w.chord("z", true, false);
+    assert!(w.said().iter().any(|said| said.starts_with("Removed Made-up Chisel")), "{:?}", w.said());
+    w.waited();
+    assert!(w.said().is_empty());
+    w.0.hands.app.listened = false;
+    w.chord("y", true, false);
+    assert!(w.said().is_empty());
+
+    // The groups shown or put away changes no card, and their switch says it.
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.press("Groups");
+    assert!(w.said().is_empty(), "{:?}", w.said());
+
+    let mut w = Walker::over(PageId::Duel, FORMS[0]);
+    w.press("Test hand");
+    assert_eq!(w.waited(), ["Turn 1"]);
+    w.key("d");
+    let drawn = w.waited();
+    w.key("n");
+    let phase = w.waited();
+    w.chord("z", true, false);
+    let back = w.waited();
+    assert!(matches!(&drawn[..], [one] if one.starts_with("Player 1 draws ")), "{drawn:?}");
+    assert_eq!((phase, back), (vec!["Standby Phase".to_string()], vec!["Taken back: Standby Phase".to_string()]));
+}
+
+/// A menu goes by its arrows, round at its ends, and one is chosen by Enter.
+#[test]
+fn a_menu_goes_by_the_arrows() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.press("format, TCG");
+    assert!(w.0.hands.app.menu.is_some());
+    w.key("down");
+    let first = w.stands_on();
+    w.key("down");
+    let second = w.stands_on();
+    assert!(!first.is_empty() && first != second, "{first} {second}");
+    w.key("up");
+    assert_eq!(w.stands_on(), first);
+    w.key("down");
+    w.key("enter");
+    assert!(w.0.hands.app.menu.is_none());
+    assert_eq!(w.stands_on(), "format, OCG");
+}
+
+/// How many settings are found is said while the search has the keys, as Kotlin says it.
+#[test]
+fn what_the_settings_search_finds_is_said() {
+    let mut w = Walker::over(PageId::Settings, FORMS[0]);
+    w.to("Find a setting");
+    let notes =
+        |w: &Walker| -> Vec<String> { w.told().into_iter().filter(|s| s.what == What::Note).map(|s| s.name).collect() };
+    w.typed("foil");
+    assert!(notes(&w).iter().any(|note| note.contains(" matching setting")), "{:?}", notes(&w));
+    // And walked: down to the first, on to the next, and opened.
+    w.key("down");
+    let first = w.stands_on();
+    w.key("tab");
+    assert!(!first.is_empty() && !w.stands_on().is_empty() && w.stands_on() != first, "{first} {}", w.stands_on());
+    w.key("enter");
+    assert!(w.said().iter().any(|said| w.names().iter().any(|name| said.ends_with(name.as_str()))), "{:?}", w.said());
+    w.key("slash");
+    w.typed("zzz");
+    assert!(notes(&w).iter().any(|note| note.starts_with("No settings match")), "{:?}", notes(&w));
+}
+
+/// On the pages of an event no two buttons are called alike that do another thing, and what is chosen says so.
+#[test]
+fn an_events_controls_say_what_they_are_of() {
+    let mut w = Walker::over(PageId::Format, FORMS[0]);
+    for (view, name) in [("The event", "Siding against Glass Heron, "), ("Matchups", " siding against Glass Heron")] {
+        w.press(view);
+        assert_eq!(w.names().iter().filter(|own| own.contains(name)).count(), 1, "{view}: {:?}", w.names());
+    }
+    let web = |s: &Said| s.what == What::Choice && s.on == Some(true) && s.name == "Winter Regional, 5 decks";
+    assert!(w.told().iter().any(web), "{:?}", w.names());
+    w.press("The field");
+    w.press("Lantern Parade, 20%, main 40, extra 15, side 15");
+    w.0.go(PageId::Siding);
+    let turns: Vec<Option<bool>> =
+        w.told().iter().filter(|s| s.name.starts_with("Going ") && s.what == What::Choice).map(|s| s.on).collect();
+    assert_eq!(turns, [Some(true), Some(false)]);
 }

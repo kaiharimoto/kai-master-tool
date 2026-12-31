@@ -523,20 +523,3 @@ tray's `against` is the nearest), what works differently now (133). Each is a ne
 neue-lanes and neue-pages that read these files, clippy over the crates touched, 26 planted mistakes in what was built after the form: 22 noticed at first, the other 4 once tests were added. The pictures were looked at, desk and phone.
 **Not run**: the whole of parity. `ai-words` differs by a deck's folders, `ai-catalogue` and `ai-tiers` by the tray's and the goals' tools, the operator's by `desk_report`: all are written with the last commit.
 `docs/release/STORES.md` is made again there too.
-
-# Where this stands, 31 December (ten lines)
-
-1. **This branch is the joined tree** (`rust-work/r710a-sync`, `8d0a0c7298`) and what is said under 5; what it was before is in its history alone.
-2. **129, the morning report, is joined.** Critic A and security said yes; `usability/practice` draws its page anew.
-3. **IMPROVEMENTS 5, 6, 13 and 16 are joined** (reviewer B's yes), each clash said in its commit.
-4. **Where pieces met, mended and joined**: a write that the app kept by itself has its Undo in the report and is told when it is taken back; a write the
-   tray asks about waits once; two siding plans against one opponent are one towards a goal.
-5. **Not joined yet**: the commits on this branch above the last *Begin again from the joined tree* (a test of the World's Thoughts with the words it has now).
-6. **Answers that move and are meant**, for the last commit, which r710a-sync writes: 36 lanes of parity, each with its cause in their hands;
-   `fixtures/tools`; of the pages, `siding` (scripts 14 and 1001), `shootout`, `world`, and the World's own holder.
-7. **Green on the joined tree**: the whole of neue-core, neue-ai and neue-runs; neue-pages' own tests, its files for these areas, and all of them from
-   settings to zen but for the answers under 6; neue-lanes' `hurt`, `coverage`, `stale` and `rest_law`.
-8. **Not run by me**: the pictures, Windows, the Mac, Android.
-9. **Not built**: 14 (r68a's), and 13's last point, for the fact-check reads no write. **For later** (reviewer C): a report made here that `nights.json`
-   no longer remembers is said to be one this version cannot read.
-10. **No question is left that only kai can settle.** Next: whatever falls in these four areas as the joined tree is tried again.

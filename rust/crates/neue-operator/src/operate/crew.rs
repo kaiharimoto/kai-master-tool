@@ -76,6 +76,17 @@ impl Center {
                 }
                 // Its log read back as the app left it, without changing the panel's conversation.
                 crews.restore(c);
+                if !crews.has(c) {
+                    let waiting = self.crews().map_or(0, |writes| writes.of(c).iter().filter(|w| w.pending()).count());
+                    let waits = match waiting {
+                        0 => String::new(),
+                        1 => " One write of its waits for its Keep or Undo.".to_string(),
+                        n => format!(" {n} writes of its wait for their Keep or Undo."),
+                    };
+                    return Ok(format!(
+                        "Crew {c} is over: nothing of it goes on.{waits} desk_runs {c} brief:true shows it."
+                    ));
+                }
                 Ok(format!(
                     "Crew {c} taken up again: tasks the app closed under go on when its profile says so, else wait for resume. \
                      desk_runs {c} brief:true shows them."

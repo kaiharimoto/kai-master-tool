@@ -105,15 +105,15 @@ fn a_goal_of_kais_is_never_claudes_to_change() {
             goal_seat::set(&book, "g2", &words("know the BELL line, against Loom!"), &parts(), NOW),
         ] {
             let why = done.expect_err("theirs");
-            assert!(why.contains(LAW) && why.contains("kai's own"), "{why}");
+            assert!(why.contains(LAW) && why.contains("the owner's own"), "{why}");
         }
     }
 }
 
-/// Whether a goal is reached is the app's to find or kai's to say.
+/// Whether a goal is reached is the app's to find or the owner's to say.
 #[test]
 fn nothing_of_claudes_says_that_a_goal_is_reached_or_that_it_is_not() {
-    for (state, of) in [(MET, "kai's to say"), (DONE, "reached")] {
+    for (state, of) in [(MET, "the owner's to say"), (DONE, "reached")] {
         let book = with("g1", ended(&by(CLAUDE, BELL), state, APP));
         for done in [
             goal_seat::say(&book, "g1", &words("Easier"), &parts(), NOW),
@@ -188,7 +188,7 @@ fn piece(run: &str, at: i64, found: &[&str], outside: bool) -> Piece {
 fn claude_reads_each_goal_with_whose_it_is_and_nothing_from_outside() {
     let suggested = Suggested {
         why: Some("A page says so.".into()),
-        next: Some("Ask kai.".into()),
+        next: Some("Ask the owner.".into()),
         proves: Some(want(LINE, 1)),
         outside: true,
     };
@@ -204,8 +204,8 @@ fn claude_reads_each_goal_with_whose_it_is_and_nothing_from_outside() {
     let mut book = with("g1", goal);
     book.goals.insert("a0".into(), ended(&by(PERSON, "Kai's own"), DROPPED, PERSON));
     let told = goal_seat::lines("Lanterns", &book);
-    assert!(!told.contains("\n- g9") && !told.contains("A page says") && !told.contains("Ask kai"), "{told}");
-    assert_eq!(told.matches("kai is shown it").count(), 3, "{told}");
+    assert!(!told.contains("\n- g9") && !told.contains("A page says") && !told.contains("Ask the owner"), "{told}");
+    assert_eq!(told.matches("the owner is shown it").count(), 3, "{told}");
     assert!(told.contains("as Ai set it: 1 lines the engine followed. It is at 0 of 1."), "{told}");
     assert!(
         told.contains("work done for it: 4")
@@ -214,7 +214,7 @@ fn claude_reads_each_goal_with_whose_it_is_and_nothing_from_outside() {
         "{told}"
     );
     assert!(told.find("- g1").expect("there") < told.find("- a0").expect("there"), "{told}");
-    assert!(told.contains("Over, by kai: \u{201c}It is enough.\u{201d}"), "{told}");
+    assert!(told.contains("Over, by the owner: \u{201c}It is enough.\u{201d}"), "{told}");
     assert!(goal_seat::lines("Lanterns", &GoalBook::new("deck-1")).contains("no goals yet"));
 }
 
@@ -251,7 +251,7 @@ fn claude_hears_of_a_goal_that_is_over_once_and_not_of_its_own_ending() {
         let told = goal_seat::told("Lanterns", &was, &next);
         assert_eq!(told.len(), 1);
         assert!(
-            told[0].words.contains(of) && told[0].words.ends_with("set by kai). \u{201c}It is enough.\u{201d}"),
+            told[0].words.contains(of) && told[0].words.ends_with("set by the owner). \u{201c}It is enough.\u{201d}"),
             "{told:?}"
         );
         assert_eq!(told[0].about, ["goal:g1", "deck:deck-1"]);
@@ -270,8 +270,8 @@ fn what_was_decided_of_a_goal_is_in_the_decision_log_and_what_the_app_took_up_is
     book.goals.insert("lines".into(), ended(&by(APP, "Lines"), DROPPED, APP));
     let of = goal_seat::decisions(&book, "ai/goals/deck-1.json");
     let rows: Vec<_> = of.iter().map(|d| (d.id.as_str(), d.outcome.as_str(), d.who)).collect();
-    let (claude, kai, code) = (DecidedWho::Claude, DecidedWho::Person, DecidedWho::Code);
-    assert_eq!(rows, [("g1", "set", claude), ("g1", DROPPED, kai), ("lines", DROPPED, code)]);
+    let (claude, owners, code) = (DecidedWho::Claude, DecidedWho::Person, DecidedWho::Code);
+    assert_eq!(rows, [("g1", "set", claude), ("g1", DROPPED, owners), ("lines", DROPPED, code)]);
     assert!(of.iter().all(|d| d.kind == decision_log::GOAL && d.deck == "deck-1"));
     assert_eq!(of[0].subject, "goal:deck-1/g1");
 }
@@ -342,13 +342,13 @@ fn new_words_for_a_goal_that_was_worked_on_need_a_new_measure() {
     assert!(goal_seat::say(&book, "g1", &words("know one LINE"), &parts(), NOW).is_ok());
 }
 
-/// What kai put aside comes back neither with words put to it nor with some left out.
+/// What the owner put aside comes back neither with words put to it nor with some left out.
 #[test]
 fn what_kai_put_aside_is_not_set_again_with_a_word_more() {
     let book = with("g1", ended(&by(APP, BELL), DROPPED, PERSON));
     for of in ["Know the bell line against the Loom deck", "Know bell line against Loom, early"] {
         assert!(
-            goal_seat::set(&book, "g2", &words(of), &parts(), NOW).is_err_and(|why| why.contains("kai's own")),
+            goal_seat::set(&book, "g2", &words(of), &parts(), NOW).is_err_and(|why| why.contains("the owner's own")),
             "{of}"
         );
     }
@@ -366,6 +366,6 @@ fn a_goal_of_the_apps_claude_put_aside_comes_back_with_another_deck() {
     let state = |book: &GoalBook, print: &str| judge::looked_at(book, &[], print, NOW + 1).goals["lines"].state.clone();
     assert_eq!([state(&aside, "p1"), state(&aside, ""), state(&aside, "p2")], [DROPPED, DROPPED, OPEN]);
     let theirs = |goal: &Goal, who: &str| with("lines", record::dropped_by(goal, who, "", "p1", NOW).expect("aside"));
-    assert_eq!(state(&theirs(&by(APP, "Work out the lines."), PERSON), "p2"), DROPPED, "kai's word stands");
+    assert_eq!(state(&theirs(&by(APP, "Work out the lines."), PERSON), "p2"), DROPPED, "the owner's word stands");
     assert_eq!(state(&theirs(&by(CLAUDE, BELL), CLAUDE), "p2"), DROPPED, "and Claude's on its own");
 }

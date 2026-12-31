@@ -26,6 +26,8 @@ use neue_core::ai::playbook::playbook_edits::{self, Draft};
 use neue_core::ai::playbook::playbook_names::{self, Read};
 use neue_core::ai::playbook::playbook_review;
 use neue_core::ai::playbook::playbook_search::{self, Asked};
+use neue_core::ai::questions::taught;
+use neue_core::ai::questions::tray::Asker;
 use neue_core::ai::swarm::keep::keep_gates::text;
 use neue_core::ai::tool_spec;
 use neue_core::ai::web::untrusted;
@@ -523,6 +525,10 @@ struct Asks {
     disputed: Vec<String>,
     /// What the person said here, with when.
     heard: Vec<(i64, String)>,
+    /// The person's words that an entry of theirs may stand on.
+    theirs: Vec<String>,
+    /// Who writes it.
+    by: Asker,
 }
 
 impl Asks {
@@ -541,6 +547,8 @@ impl Asks {
             said_by,
             disputed: disputed::open(desk.proof()),
             heard: lint::said_in(desk.proof()),
+            theirs: Vec::new(),
+            by: super::questions::asker(desk),
         };
         let reader = reader(desk, of, book)?;
         let word = |key: &str| tool_spec::string(i, key).is_some();
@@ -568,6 +576,7 @@ impl Asks {
             Some("merge" | "remove") => {}
             _ => return Ok(Err("op is add, update, merge or remove.")),
         }
+        asks.theirs = reader.theirs;
         Ok(Ok(asks))
     }
 
@@ -626,25 +635,45 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Reply {
     if tool_spec::bool(i, "run") == Some(true) {
         return run_first(desk, &book, asks, unit.is_some());
     }
-    put(desk.app, desk.caller, asks, (&stored, &book), &[], unit).into()
+    put(desk.app, desk.caller, &asks, (&stored, &book), &[], unit).into()
+}
+
+/// What became the person's own word by their yes, and says another thing by this write, is Ai's account of them again, and they are asked anew.
+fn reworded(app: &App, asks: &Asks, book: &Playbook, out: &mut playbook_edits::Outcome) -> Result<(), String> {
+    let folded = tool_spec::strings(&asks.i, "fold");
+    let named =
+        ["id", "keep"].iter().filter_map(|k| tool_spec::string(&asks.i, k)).chain(folded.iter().map(String::as_str));
+    // As the playbook finds them: in any case, and with blanks round them.
+    let was: Vec<&str> = named.filter_map(|id| book.entry(id)).map(|p| p.id.as_str()).collect();
+    if was.is_empty() {
+        return Ok(());
+    }
+    let tray = crate::tray::of(app, &asks.of)?;
+    for p in out.book.entries.iter_mut().filter(|p| out.changed.contains(&p.id)) {
+        if let Some(account) = taught::reworded(&tray, &was, p, &asks.theirs) {
+            *p = account;
+        }
+    }
+    Ok(())
 }
 
 /// What `asks` asks, let through every check and rule and written. `ran`: the lines among it that a run passed.
 fn put(
     app: &mut App,
     caller: &Caller,
-    asks: Asks,
+    asks: &Asks,
     (stored, book): (&Playbook, &Playbook),
     ran: &[Ran],
     unit: Unit<'_>,
 ) -> Said {
-    let out = asks.done(book, &asks.adds, ran);
-    let (out, broken) = match held(app, caller, &asks, book, out, (ran, unit.is_some()))? {
+    let mut out = asks.done(book, &asks.adds, ran);
+    reworded(app, asks, book, &mut out)?;
+    let (out, broken) = match held(app, caller, asks, book, out, (ran, unit.is_some()))? {
         Ok(held) => held,
         Err(why) => return Ok(Answer::fail(why)),
     };
     let mut said = out.message();
-    for note in asks.notes.into_iter().chain(broken) {
+    for note in asks.notes.iter().chain(&broken) {
         said += &format!("\n{note}");
     }
     if let Some(unit) = unit {
@@ -664,7 +693,19 @@ fn put(
         [one] => one.clone(),
         _ => format!("Playbook: {} entries written", out.changed.len()),
     };
-    Ok(Answer::ok(said, did))
+    Ok(Answer::ok(said + asked(app, caller, asks, &out.changed), did))
+}
+
+/// What `playbook_write` adds where the person is asked about an account of them it has `changed`.
+///
+/// Only they can say whether it is fair, and only while they are there is it worth asking. What came after reading outside waits for them in the
+/// review whole, and what another's work wrote is not what they told anybody.
+fn asked(app: &mut App, caller: &Caller, asks: &Asks, changed: &[String]) -> &'static str {
+    let theirs = if caller.for_the_person && caller.outside.is_empty() { changed } else { &[] };
+    if crate::tray::taught::asks(app, &asks.of, theirs, &asks.by) == 0 {
+        return "";
+    }
+    "\nThey are asked, where they have it before them, whether that account is what they told you. Go on meanwhile."
 }
 
 /// Lines followed on the written effects before they are written: one whose run passes is written with the check on it, through every other
@@ -777,7 +818,7 @@ fn after_run(app: &mut App, caller: &Caller, mut asks: Asks, print: &str, ran: F
         return Ok(Answer::fail("The playbook changed while they ran: nothing is written \u{2014} send them again."));
     }
     asks.notes.extend(passed.iter().map(words).chain(not));
-    put(app, caller, asks, (&book, &book), &passed, None)
+    put(app, caller, &asks, (&book, &book), &passed, None)
 }
 
 /// Why a call that sides what cannot be played, or tells of an opponent nobody read about, is written in no part.

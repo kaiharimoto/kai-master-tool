@@ -66,6 +66,8 @@ struct Browser {
     /// A line that is dead and not known to be, as a phone's is that slept: what the page says goes nowhere, or what comes for it.
     says_nothing: bool,
     hears_nothing: bool,
+    /// What the door had it keep, which no script reads.
+    cookie: Option<String>,
 }
 
 impl Browser {
@@ -90,6 +92,7 @@ impl Browser {
             reaches: true,
             says_nothing: false,
             hears_nothing: false,
+            cookie: None,
         }
     }
 
@@ -124,7 +127,12 @@ impl Browser {
 
     fn does(&mut self, ask: Asks) {
         match ask.clone() {
-            Asks::Me => self.told(Answer::Me(if self.let_in { 204 } else { 401 })),
+            Asks::Me => {
+                let known = self.cookie.as_ref().is_some_and(|c| self.door.house().knows_friend(c));
+                self.told(Answer::Known(self.let_in && known));
+                self.told(Answer::Me(if self.let_in { 204 } else { 401 }));
+            }
+            Asks::Remember(token) => self.cookie = Some(token),
             Asks::Enter(body) => {
                 self.let_in = body == r#"{"passcode":"made-up"}"#;
                 let (status, words) = if self.let_in { (204, "") } else { (403, "That is not the passcode") };
@@ -136,6 +144,9 @@ impl Browser {
                 static SOCKETS: AtomicU64 = AtomicU64::new(100);
                 let id = SOCKETS.fetch_add(1, Ordering::SeqCst);
                 let (tells, heard) = channel();
+                if let Some(cookie) = &self.cookie {
+                    self.door.house().came(id, cookie);
+                }
                 self.door.house().opened(id, Box::new(move |text| drop(tells.send(text))));
                 self.socket = Some((id, heard));
                 self.told(Answer::Opened);
@@ -687,7 +698,7 @@ fn what_is_pressed_again_over_a_slow_line_is_done_once() {
     }
     assert_eq!(b.sent("takeback"), 1, "{:?}", b.asked);
     // Given back, and another move made: the log is as long as it was, and that one is asked back too.
-    let yes = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: false, yes: true });
+    let yes = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack::new(false, true));
     ash.says(&LoungeWire::Table(lounge_wire::Table { wire: yes }));
     b.runs(&mut t);
     mine(&mut b, DuelAction::Lp(Lp { seat: 1, delta: -700, set: None }));
@@ -1134,7 +1145,7 @@ fn a_phone_has_the_table_and_its_log() {
     let drawn = |b: &Browser| b.duels().state().unwrap().seats[0].hand.len();
     let was = drawn(&b);
     intent(&ash, DuelAction::Draw(neue_core::duel::action::Draw { seat: 0, n: 1 }));
-    let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: true, yes: false });
+    let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack::new(true, false));
     ash.says(&LoungeWire::Table(lounge_wire::Table { wire: ask }));
     b.runs(&mut t);
     assert!(drawn(&b) == was + 1 && b.says("Ash asks to take back their last move"), "{:?}", b.said());
@@ -1177,7 +1188,7 @@ fn a_take_back_is_the_others_to_answer_and_what_waits_is_said_once() {
     b.hands.dispatch(Input::Key("z", true, false, false));
     b.runs(&mut t);
     assert!(!b.says("asks to take back"), "the one who asked is not asked: {:?}", b.said());
-    let yes = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: false, yes: true });
+    let yes = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack::new(false, true));
     ash.says(&LoungeWire::Table(lounge_wire::Table { wire: yes }));
     b.runs(&mut t);
     assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), drawn - 1);
@@ -1349,7 +1360,7 @@ fn a_deck_that_is_still_being_changed_is_not_checked() {
 fn a_page_the_host_let_go_of_leaves_the_table_and_says_why() {
     let (mut t, door, mut b, ash) = dealt(DESK);
     roll(&mut t, &mut b, &ash);
-    let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: true, yes: false });
+    let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack::new(true, false));
     intent(&ash, DuelAction::Draw(neue_core::duel::action::Draw { seat: 0, n: 1 }));
     ash.says(&LoungeWire::Table(lounge_wire::Table { wire: ask }));
     b.runs(&mut t);
@@ -2140,25 +2151,55 @@ fn walked(script: &str, wide: i32) -> Vec<(String, f32, f32)> {
     places.into_iter().filter(|p| p.1 == wide).map(|(what, _, x, y)| (what, from_the_left(x), y)).collect()
 }
 
-/// The two phones of `tools/lounge/walk-phones.sh` tap by numbers, which went stale unseen as the page's bar became one row, and
+/// The opening's dice, until somebody wins: the friend goes first either way, as the walk's host has it.
+fn rolls(t: &mut Table, b: &mut Browser) {
+    let throws = |t: &mut Table, action: DuelAction| {
+        t.window.hands.app.with(|duels: &mut Duels, app| duels.do_one(app, action));
+        t.window.settled();
+    };
+    while b.duels().state().unwrap().opening.as_ref().unwrap().first.is_none() {
+        match b.duels().state().unwrap().opening.as_ref().unwrap().winner {
+            Some(1) => {
+                b.types("/go first");
+                b.enters();
+            }
+            Some(_) => throws(t, DuelAction::GoFirst(GoFirst { seat: 0, first: false })),
+            None => {
+                mine(b, DuelAction::OpeningRoll(OpeningRoll { seat: 1, values: vec![], toss: None }));
+                throws(t, DuelAction::OpeningRoll(OpeningRoll { seat: 0, values: vec![], toss: None }));
+            }
+        }
+        b.runs(t);
+    }
+}
+
+/// The phone turned: its page this large from now on.
+fn turned(b: &mut Browser, (form, size, _): (Form, (i32, i32), f32)) {
+    b.hands.app.builder.form = form;
+    b.hands.size = size;
+    b.hands.lay_out();
+    b.hands.dispatch(Input::Tick);
+    b.hands.lay_out();
+}
+
+/// The phones of `tools/lounge/walk-phones.sh` tap by numbers, which went stale unseen as the page's bar became one row, and
 /// cost a release's run. Here the same friend goes the same way, and each place is what the walk takes it for, with room about it.
 #[test]
 fn the_phones_walk_taps_what_it_means() {
-    /// The page `wide` by `high` dp, as the browser lays it out.
-    const DENSITY: f32 = 2.625;
     let script = include_str!("../../../../tools/lounge/walk-phone.js");
     assert_eq!(script.matches("touchscreen.tap(").count(), 1, "the walk taps by its table alone");
-    let shape = |wide: i32, high: i32| {
-        let px = |dp: i32| (dp as f32 * DENSITY).round() as i32;
-        (Form::Phone { tall: high > wide }, (px(wide), px(high)), DENSITY)
-    };
-    for (wide, high) in [(393, 659), (412, 839)] {
+    // The page `wide` by `high` dp, as each phone's browser lays it out: an iPhone 15, a Pixel 7 and an iPhone 7.
+    for (wide, high, density) in [(393, 659, 2.625), (412, 839, 2.625), (375, 667, 2.0)] {
+        let shape = |wide: i32, high: i32| {
+            let px = |dp: i32| (dp as f32 * density).round() as i32;
+            (Form::Phone { tall: high > wide }, (px(wide), px(high)), density)
+        };
         let (up, lying) = (walked(script, wide), walked(script, high));
         let taps = |b: &mut Browser, places: &[(String, f32, f32)], what: &str| {
             let (_, x, y) = places.iter().find(|p| p.0 == what).unwrap_or_else(|| panic!("no place for {what}"));
-            let stands = b.hands.page.whole(what).map(|r| r.map(|v| v / DENSITY));
+            let stands = b.hands.page.whole(what).map(|r| r.map(|v| v / density));
             let under = |x: f32, y: f32| {
-                let press = b.hands.page.pressed(x * DENSITY, y * DENSITY).map(|(press, _)| press.name.as_str());
+                let press = b.hands.page.pressed(x * density, y * density).map(|(press, _)| press.name.as_str());
                 // The dice are no press of the page's: the table hears of a tap itself, where nothing lies over their box.
                 let dice =
                     |r: [f32; 4]| what.starts_with("duel:dice:") && x >= r[0] && y >= r[1] && x < r[2] && y < r[3];
@@ -2169,7 +2210,7 @@ fn the_phones_walk_taps_what_it_means() {
                 let (x, y) = (x + dx, y + dy);
                 assert_eq!(under(x, y), Some(what), "{wide} by {high}: at {x}, {y}; it stands at {stands:?}");
             }
-            b.hands.tap((x * DENSITY, y * DENSITY));
+            b.hands.tap((x * density, y * density));
             b.hands.clock += 900;
             b.hands.dispatch(Input::Tick);
         };
@@ -2206,7 +2247,11 @@ fn the_phones_walk_taps_what_it_means() {
         b.types(&deck_exports::ydke_encode(&Deck { main: ids, extra: vec![], side: vec![] }));
         taps(&mut b, &up, "decks:add");
         b.runs(&mut t);
-        for what in ["guest:screen:0", "lounge:go:0", "lounge:sit:1", "lounge:ready:0"] {
+        taps(&mut b, &up, "decks:upload");
+        taps(&mut b, &up, "decks:file:0");
+        b.runs(&mut t);
+        assert!(b.asked.contains(&Asks::Choose) && b.asked.iter().any(|a| matches!(a, Asks::Save { .. })));
+        for what in ["guest:screen:0", "lounge:go:0", "lounge:sit:1", "lounge:waits:3", "lounge:ready:0"] {
             taps(&mut b, &up, what);
             b.runs(&mut t);
         }
@@ -2217,15 +2262,35 @@ fn the_phones_walk_taps_what_it_means() {
         taps(&mut b, &up, "guest:log");
         taps(&mut b, &up, "duel:say");
 
-        let (form, size, _) = shape(high, wide);
-        b.hands.app.builder.form = form;
-        b.hands.size = size;
-        b.hands.lay_out();
-        b.hands.dispatch(Input::Tick);
-        b.hands.lay_out();
+        turned(&mut b, shape(high, wide));
         taps(&mut b, &lying, "duel:tab:1");
         taps(&mut b, &lying, "duel:say");
-        assert_eq!((up.len(), lying.len()), (11, 2), "each place of the table is asked for");
+        turned(&mut b, shape(wide, high));
+        rolls(&mut t, &mut b);
+        taps(&mut b, &up, "guest:log");
+        b.hands.clock += 5_000;
+        b.hands.dispatch(Input::Tick);
+        b.hands.lay_out();
+        // The last card of the hand, carried to the middle of the field.
+        let uid = b.duels().state().unwrap().seats[1].hand[4];
+        let place = |what: &str| up.iter().find(|p| p.0 == what).map(|p| (p.1 * density, p.2 * density)).unwrap();
+        let (from, to) = (place("the hand"), place("the field"));
+        let within = |b: &Browser, (x, y): (f32, f32)| {
+            let r = b.hands.page.whole(&format!("duel:card:{uid}")).unwrap();
+            let m = 6.0 * density;
+            assert!(x - m >= r[0] && x + m <= r[2] && y - m >= r[1] && y + m <= r[3], "{x}, {y} of {r:?}, {density}");
+        };
+        within(&b, from);
+        b.hands.drag(from, to, 8);
+        b.runs(&mut t);
+        b.hands.clock += 900;
+        b.hands.dispatch(Input::Tick);
+        b.hands.lay_out();
+        let field = Some(Place::zone(1, ZoneKind::Monster, 2));
+        assert_eq!(b.duels().state().unwrap().place_of(uid), field, "{wide} by {high}");
+        within(&b, to);
+        let all = (up.len(), lying.len());
+        assert_eq!(all, (16, 2), "each place of the table is asked for");
     }
 }
 
@@ -2263,6 +2328,13 @@ fn an_attack_says_what_it_comes_to_and_is_settled_by_one_press() {
     intent(&ash, DuelAction::Chat(Chat { seat: 0, text: "go on".into() }));
     b.runs(&mut t);
     assert!(!b.has("duel:battle:apply") && life(&b) == 8_000 - atk, "{:?}", b.said());
+    // The box for a move offers the same first, for whoever has no mouse.
+    attacks(&mut b, &mut t);
+    b.hands.dispatch(Input::Key("slash", false, false, false));
+    b.hands.dispatch(Input::Key("down", false, false, false));
+    b.enters();
+    b.runs(&mut t);
+    assert_eq!(life(&b), 8_000 - 2 * atk, "{:?}", b.said());
 }
 
 /// Over a slow line what was asked is said to be on its way, once it has waited two seconds and until it is answered.
@@ -2315,4 +2387,47 @@ fn how_much_waits_is_chosen_in_the_room() {
     b.click("lounge:go:0");
     b.runs(&mut t);
     assert!(!b.says("When the other player moves"), "{:?}", b.said());
+}
+
+/// Safari takes away what a page kept once a week went by without a visit (B1474). The door's cookie is left: they are who they were,
+/// with no name to type, and their decks are there. Let go of, they are asked for a name as anybody is.
+#[test]
+fn a_friend_whose_browser_forgot_them_is_known_by_the_doors_cookie() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    let text = deck(&b);
+    b.told(Answer::File("Mine.ydk".into(), text));
+    b.runs(&mut t);
+    let (was, cookie) = (b.client().member().unwrap().id.clone(), b.cookie.clone());
+    assert_eq!(cookie, b.kept.get(TOKEN).cloned());
+    b.cut(true);
+    let comes = |t: &mut Table, let_in: bool| {
+        let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, HashMap::new());
+        (b.cookie, b.let_in) = (cookie.clone(), let_in);
+        b.runs(t);
+        b
+    };
+    // Their passcode is known still, or was changed meanwhile.
+    for let_in in [true, false] {
+        let mut b = comes(&mut t, let_in);
+        if !let_in {
+            assert!(b.says("Type the passcode"), "{:?}", b.said());
+            b.types("made-up");
+            b.enters();
+            b.runs(&mut t);
+        }
+        assert_eq!(b.screen(), Screen::Lobby, "{:?}", b.said());
+        let me = b.client().member().unwrap();
+        assert_eq!((&me.id, me.nick.as_str()), (&was, "Mira"));
+        assert!(b.client().decks.len() == 1 && b.kept.contains_key(TOKEN), "and the page keeps it again");
+        b.cut(true);
+    }
+    t.window.hands.app.with(|center: &mut Center, app| center.lets_go(app, &was)).unwrap();
+    let mut b = comes(&mut t, true);
+    assert!(b.says("Your name here"), "{:?}", b.said());
+    b.types("Mira");
+    b.enters();
+    b.runs(&mut t);
+    assert_ne!(b.client().member().unwrap().id, was, "somebody new");
+    assert!(b.client().decks.is_empty() && b.cookie != cookie, "whom the cookie names from now on");
 }
