@@ -979,8 +979,10 @@ impl Page for Duel {
         }
         self.ahead = app.held::<Duels>().map(|d| time - d.now());
         if covered(app) {
-            // Nothing under the cover hears a hand. Where the pointer is, it is once the cover is off.
+            // Nothing under the cover hears a hand, and what was held as the table turned is put down where it was: its press is let go
+            // of here, and would have been the next player's. Where the pointer is, it is once the cover is off.
             self.writing = None;
+            self.on_table(app, |page, _, duels| page.hands.cut_off(duels));
             match input {
                 Input::Moved(x, y) => self.at = Some((x, y)),
                 Input::Left => self.at = None,
