@@ -172,142 +172,12 @@
   };
 
   // ---- the frame ----
-  // ---- for whoever hears the page ----
-  // A reader is told of elements, and a canvas has none: over each thing that stands on the page one is laid, unseen, and what is
-  // asked of it goes back by its number. Which things those are, and what each says, is the app's own (`ear.rs`).
-  const said = document.getElementById('said'), news = document.getElementById('news');
-  const laid = new Map();
-  let hears = 0, changed = 0, moving = false;
-  // Nothing is said to be modal: the app tells nothing of what lies under a dialog, and the phone's field and the news stand outside it.
-  const ROLES = { heading: 'heading', picture: 'img', button: 'button', opens: 'button', switch: 'switch', choice: 'radio', menuitem: 'menuitem',
-    list: 'group', dialog: 'dialog', menu: 'menu', note: 'group' };
-  const marks = (box, all) => {
-    for (const [name, value] of Object.entries(all)) {
-      if (value === undefined || value === null || value === false) box.removeAttribute(name);
-      else if (box.getAttribute(name) !== String(value)) box.setAttribute(name, value);
-    }
-  };
-  // A thing in a list is a line of it and something to press, which no one element is. What else can be done with it is a button of its own.
-  const parts = one => {
-    const own = one.in || [], named = one.name ? `: ${one.name}` : '';
-    if (one.what === 'item') {
-      const { place, ...pressed } = one;
-      const also = one.also ? [{ id: `${one.id}-also`, of: one.id, what: 'button', name: `${one.also}${named}`, press: true, asks: 'other', at: one.at }] : [];
-      return [{ ...pressed, id: `${one.id}-own`, of: one.id, what: one.press ? 'button' : 'words', in: undefined, also: undefined }, ...also, ...own];
-    }
-    return [
-      ...(one.above ? [{ id: `${one.id}-above`, of: one.id, what: 'button', name: `Further up${named}`, press: true, asks: 'back', at: one.at }] : []),
-      ...own,
-      ...(one.below ? [{ id: `${one.id}-below`, of: one.id, what: 'button', name: `Further down${named}`, press: true, asks: 'on', at: one.at }] : []),
-    ];
-  };
-  const lay = (all, into, seen, listed = false) => {
-    const boxes = all.map(one => {
-      // The phone's own keyboard writes into the page's one field, and only that.
-      const kind = one.what === 'field' && !touch ? 'input' : 'div';
-      let box = laid.get(one.id);
-      if (!box || box.what !== one.what) {
-        if (box) box.remove();
-        box = document.createElement(kind);
-        box.what = one.what;
-        box.id = `said-${one.id}`;
-        laid.set(one.id, box);
-      }
-      box.one = one;
-      seen.add(one.id);
-      const [x0, y0, x1, y1] = one.at, d = density();
-      box.style.cssText = `left:${x0 / d}px;top:${y0 / d}px;width:${Math.max(1, (x1 - x0) / d)}px;height:${Math.max(1, (y1 - y0) / d)}px`;
-      const inside = parts(one), words = one.what === 'words' || one.what === 'heading';
-      const lines = one.what === 'list' && inside.length > 0 && (one.in || []).every(inner => inner.what === 'item') && !one.above && !one.below;
-      const checked = one.what === 'switch' || one.what === 'choice';
-      marks(box, {
-        role: one.what === 'item' ? (listed ? 'listitem' : null) : lines ? 'list' : one.what === 'field' && touch ? 'textbox' : ROLES[one.what],
-        'aria-label': words || one.what === 'item' ? null : one.name || null,
-        'aria-level': one.what === 'heading' ? one.level || 2 : null,
-        'aria-description': one.more,
-        'aria-disabled': one.off,
-        'aria-checked': checked ? String(!!one.on) : null,
-        'aria-pressed': !checked && one.on !== undefined && ROLES[one.what] === 'button' ? String(one.on) : null,
-        'aria-haspopup': one.what === 'opens' ? 'menu' : null,
-        'aria-posinset': listed && one.place ? one.place[0] : null,
-        'aria-setsize': listed && one.place ? one.place[1] : null,
-        'data-press': one.press ? '' : null,
-        'aria-hidden': null,
-        tabindex: one.press || one.what === 'dialog' || one.what === 'menu' ? '-1' : null,
-      });
-      if (kind === 'input') {
-        if (box.value !== (one.value || '')) box.value = one.value || '';
-      } else if (one.what === 'field') { if (box.textContent !== (one.value || '')) box.textContent = one.value || '';
-      } else if (words) { if (box.textContent !== one.name) box.textContent = one.name;
-      } else lay(inside, box, seen, lines);
-      return box;
-    });
-    // Nothing is moved that stands where it should: what has the keys would lose them.
-    for (const old of [...into.children]) if (!boxes.includes(old)) old.remove();
-    let at = into.firstChild;
-    for (const box of boxes) { if (box === at) at = at.nextSibling; else into.insertBefore(box, at); }
-  };
-  const spoken = new Set();
-  const tells = page => {
-    const notes = page.in.filter(one => one.what === 'note'), seen = new Set();
-    lay(page.in.filter(one => one.what !== 'note' || one.in), said, seen);
-    for (const id of laid.keys()) if (!seen.has(id)) laid.delete(id);
-    // What comes by itself is said by the one place a reader listens to, once.
-    for (const id of spoken) if (!notes.some(one => one.id === id)) { spoken.delete(id); const old = document.getElementById(`news-${id}`); if (old) old.remove(); }
-    for (const one of notes) if (!spoken.has(one.id)) {
-      spoken.add(one.id);
-      const line = document.createElement('div');
-      line.id = `news-${one.id}`; line.textContent = one.name;
-      news.appendChild(line);
-    }
-    // At the table the keys are the duel's; everywhere else a reader keeps its own.
-    marks(said, { role: page.held ? 'application' : null, 'aria-label': page.held ? 'The table' : null });
-    const on = page.on && (laid.get(`${page.on}-own`) || laid.get(page.on)), among = page.among && (laid.get(`${page.among}-own`) || laid.get(page.among));
-    // While a phone's keyboard is up its own field is the page's: it is called as that one is, and heard once.
-    const writes = touch && field && on && on.one.what === 'field';
-    if (touch) marks(typed, { 'aria-label': writes ? on.one.name : 'What you type', 'aria-hidden': field ? null : 'true' });
-    if (writes) marks(on, { 'aria-hidden': 'true' });
-    if (!document.hasFocus() || (touch && (field || !said.classList.contains('pressed')))) return;
-    const has = document.activeElement;
-    moving = true;
-    if (on) {
-      marks(on, { 'aria-activedescendant': among ? among.id : null });
-      if (has !== on) on.focus({ preventScroll: true });
-    } else if (has !== canvas) canvas.focus({ preventScroll: true });
-    moving = false;
-  };
-  // Once what moves has come to rest, or now and then while it does not.
-  const heard = () => {
-    const at = now();
-    if (!hears) changed = at;
-    clearTimeout(hears);
-    hears = setTimeout(() => {
-      hears = 0;
-      safely(() => {
-        const at = guest._said();
-        if (at) tells(JSON.parse(read.decode(guest.HEAPU8.slice(at, at + guest._long()))));
-      });
-    }, at - changed > 600 ? 0 : 120);
-  };
-  const asked = (box, ask, text = '') => tell({ is: 'asked', id: box.one.of || box.one.id, ask: box.one.asks || ask, text });
-  const boxOf = e => { for (let box = e.target; box && box !== said; box = box.parentElement) if (box.one && box.one.press) return box; return null; };
-  said.addEventListener('click', e => {
-    const box = boxOf(e);
-    if (!box) return;
-    // Whoever presses these hears the page: on a phone they are felt for with a finger from now on.
-    if (touch) said.classList.add('pressed');
-    asked(box, box.one.what === 'field' ? 'focus' : 'press');
-  });
-  said.addEventListener('focusin', e => { const box = boxOf(e); if (box && !moving && !box.one.asks) asked(box, 'focus'); });
-  // Words a reader or a voice wrote by itself, and no key.
-  said.addEventListener('input', e => { if (e.target.one) asked(e.target, 'write', e.target.value); });
-
   const draws = () => { if (!due) due = requestAnimationFrame(paints); };
   const paints = () => {
     due = 0;
     safely(() => {
       const at = guest._frame(now()), { width, height } = canvas;
-      if (at) { ink.putImageData(new ImageData(new Uint8ClampedArray(guest.HEAPU8.buffer, at, width * height * 4), width, height), 0, 0); heard(); }
+      if (at) ink.putImageData(new ImageData(new Uint8ClampedArray(guest.HEAPU8.buffer, at, width * height * 4), width, height), 0, 0);
       clearTimeout(timer);
       const wakes = guest._wakes(now());
       if (wakes >= 0) {
@@ -349,8 +219,6 @@
     else if (is) tell({ is, button: e.button, ...where(e), ...mods(e) });
   };
   const listens = () => {
-    // A desk's keys come to the page as they are, and it has no use for a field to catch them.
-    typed.hidden = !touch;
     canvas.addEventListener('pointermove', pointer('move', 'move'));
     canvas.addEventListener('pointerdown', e => {
       if (e.button > 0 && e.button !== 2) return;

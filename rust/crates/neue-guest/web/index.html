@@ -14,19 +14,12 @@
   canvas { position: fixed; left: 0; top: 0; touch-action: none; outline: none; }
   /* What a soft keyboard types into: under the page, never seen, and never so small that a phone zooms to it. */
   #typed { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px; border: 0; padding: 0; }
-  /* What a screen reader is told of, over the page where it is drawn: never seen, and no hand's. */
-  #said, #news { opacity: 0; pointer-events: none; font-size: 16px; }
-  #said *, #news { position: fixed; margin: 0; border: 0; padding: 0; overflow: hidden; outline: none; }
-  #news { left: 0; bottom: 0; width: 1px; height: 1px; }
-  #said.pressed [data-press] { pointer-events: auto; }
   #loading { font: 13px/1.4 system-ui, sans-serif; position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; }
   #loading[hidden] { display: none; }
 </style>
 </head>
 <body data-long="0">
-<canvas id="page" tabindex="0" role="group" aria-label="The Lounge"></canvas>
-<div id="said"></div>
-<div id="news" role="status"></div>
+<canvas id="page" tabindex="0" role="application" aria-label="The Lounge"></canvas>
 <input id="typed" autocomplete="off" autocapitalize="off" spellcheck="false" tabindex="-1" aria-label="What you type">
 <div id="loading" role="status">The Lounge</div>
 <noscript><style>#loading { display: none; } p { padding: 24px; }</style><p>The Lounge needs JavaScript, which is turned off in this browser.</p></noscript>
