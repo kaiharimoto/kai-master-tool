@@ -1523,6 +1523,7 @@ impl Shell {
             open.page.name(),
             round_time(session.timer.seconds_at(open.now)),
             if session.timer.running() { "running" } else { "paused" },
+                calm: self.host.is_calm(),
             totals.you,
             totals.opponent,
             totals.game,

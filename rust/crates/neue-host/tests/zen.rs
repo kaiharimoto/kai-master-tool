@@ -31,10 +31,11 @@ fn paint(host: &mut Host) {
 #[test]
 fn deep_zen_keeps_the_screen_on_and_floats_only_while_it_is_looked_at() {
     let mut host = scene();
-    assert!(!host.keeps_screen_on());
+    assert!(!host.keeps_screen_on() && !host.is_calm());
     host.dispatch(Input::Key("z", false, false, false));
     host.tick();
     assert!(host.app.zen.deep() && host.keeps_screen_on());
+    assert!(host.is_calm(), "60 frames a second are enough for it");
     std::thread::sleep(std::time::Duration::from_millis(40));
     host.tick();
     assert!(host.take_redraw(), "a frame, with nothing laid out");
@@ -53,6 +54,7 @@ fn deep_zen_keeps_the_screen_on_and_floats_only_while_it_is_looked_at() {
     host.set_focused(false);
     assert!(!host.app.zen.held() && host.app.zen.layer.carrying().is_empty());
     host.dispatch(Input::Key("escape", false, false, false));
+    assert!(!host.is_calm());
     assert!(!host.app.zen.deep() && !host.keeps_screen_on(), "a key ends it, wherever it came from");
 }
 
