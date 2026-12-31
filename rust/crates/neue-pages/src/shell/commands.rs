@@ -234,17 +234,24 @@ fn rest(app: &App) -> Vec<Command> {
         ]);
     }
     rows.push(Command::new("App", "Refresh the card pool", |app: &mut App| offline::update(app)));
-    if !touch {
-        rows.extend(seminars(app));
+    rows.extend((!touch).then(|| seminars(app)).into_iter().flatten());
+    rows.extend(of_ais(app));
+    rows
+}
+
+/// What Ai keeps for the person to answer or to read, where it is on.
+fn of_ais(app: &App) -> Vec<Command> {
+    if !hands::enabled(app) {
+        return Vec::new();
     }
-    if hands::enabled(app) {
-        rows.push(Command::new("Ai", tray::dialog::TITLE, tray::dialog::open).also(tray::dialog::WORDS));
-        rows.push(Command::new("Ai", nights::dialog::TITLE, nights::dialog::open).also(nights::dialog::WORDS));
-        if let Some(deck) = state.deck_id.clone() {
-            let words = &["rule", "never again", "mistake", "refuse", "reminder"];
-            let opens = move |app: &mut App| hands::open_rules(app, &deck);
-            rows.push(Command::new("Ai", "Rules made of its mistakes on this deck", opens).also(words));
-        }
+    let mut rows = vec![
+        Command::new("Ai", tray::dialog::TITLE, tray::dialog::open).also(tray::dialog::WORDS),
+        Command::new("Ai", nights::dialog::TITLE, nights::dialog::open).also(nights::dialog::WORDS),
+    ];
+    if let Some(deck) = app.builder.deck_id.clone() {
+        let words = &["rule", "never again", "mistake", "refuse", "reminder"];
+        let opens = move |app: &mut App| hands::open_rules(app, &deck);
+        rows.push(Command::new("Ai", "Rules made of its mistakes on this deck", opens).also(words));
     }
     rows
 }
