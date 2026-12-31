@@ -625,3 +625,20 @@ fn a_voice_that_does_not_start_is_heard_of_once_it_is_kept() {
     let at = |line: &str| ready.find(line).expect(line);
     assert!(at("if (!voiceReady) {") < at("voice = null;") && at("voice = null;") < at("doneWaiting();"));
 }
+
+/// Whatever file a person gives, one the device has no memory for is said to be too large, and does not end the app: a photo too (B1638).
+#[test]
+fn what_the_device_has_no_memory_for_is_said() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    // Every place that reads one whole, but the reader they share, which hands it on.
+    let readers: Vec<&str> = java
+        .split("\n    private ")
+        .filter(|body| body.contains("Whole.read(") || body.contains(" bytes(uri, ") || body.contains(" bytes(Uri."))
+        .filter(|body| !body.starts_with("byte[] bytes("))
+        .collect();
+    assert_eq!(readers.len(), 6, "{readers:#?}");
+    for body in readers {
+        let body = body.split("\n    }\n").next().unwrap_or(body);
+        assert!(body.contains("OutOfMemoryError e) {"), "{body}");
+    }
+}

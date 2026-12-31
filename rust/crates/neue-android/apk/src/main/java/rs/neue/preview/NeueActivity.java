@@ -1010,6 +1010,8 @@ public final class NeueActivity extends GameActivity {
             }
         } catch (IOException e) {
             Rust.answered(PHOTO, FAILED, "photo.jpg", "the photo could not be read");
+        } catch (OutOfMemoryError e) {
+            Rust.answered(PHOTO, TOO_LARGE, "", NO_MEMORY);
         }
     }
 
