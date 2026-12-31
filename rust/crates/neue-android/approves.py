@@ -201,11 +201,13 @@ class Approves(day.Day):
     def opens(self):
         """The desk's page on the phone, on the line to it."""
         phone = self.phone
-        if not phone.sees("Yes", 1):
-            if phone.sees("Try again", 1):
-                phone.push("Try again")
-            elif phone.reaches("Open the desk"):
-                phone.push("Open the desk")
+        # Where the line ended, as it does while the phone is locked, a Yes would be a letter for sync, which reaches no desk here.
+        if phone.sees("Try again", 1):
+            phone.push("Try again", then=3)
+        elif not phone.sees("Yes", 1) and phone.reaches("Open the desk"):
+            phone.push("Open the desk")
+        if phone.sees("Try again", 1):
+            raise Gone("the desk is not reached again")
         if not phone.sees("Yes", 20):
             phone.picture("no-question")
             raise Gone(f"the desk's question is not on the page: {'; '.join(words[:60] for words, _ in phone.seen())[:500]}")
@@ -246,8 +248,12 @@ class Approves(day.Day):
         if stood:
             # It may stand still, for its PIN: that is Android's to say. It is put away.
             self.note(f"- {name}: the prompt stands still")
-            phone.back()
-            phone.wait(2)
+            # After five wrong fingers it asks for the PIN, and the first Back may only put its keyboard away (Android 15).
+            for _ in range(3):
+                phone.back()
+                phone.wait(2)
+                if phone.without(ASKS):
+                    break
         gone = phone.without(ASKS)
         self.held(gone, f"{name}: the prompt is gone" if gone else f"{name}: the prompt stands, or the screen could not be read")
         # 0 is a yes; whoever waits has to hear of every other end, or the page would wait for ever.
