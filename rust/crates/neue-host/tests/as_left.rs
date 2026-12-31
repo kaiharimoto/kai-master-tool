@@ -17,6 +17,7 @@ use neue_kit::fonts::Fonts;
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::{Arrangement, Form, Selection};
+use neue_pages::chessy::pictures::Pictures;
 use neue_pages::desk::{Button, Input};
 use neue_profile::DataRoot;
 use skia_safe::Surface;
@@ -78,6 +79,12 @@ impl Desk {
         let surface = skia_safe::surfaces::raster_n32_premul((64, 64)).expect("a canvas");
         let mut desk = Self { host, surface, _dir: dir };
         desk.draws_for(Duration::from_secs(4));
+        // Her pictures are read on a thread, and the frame they come with is no one's fault: it is over before anybody leaves.
+        let until = Instant::now() + Duration::from_mins(3);
+        while desk.host.app.held::<Pictures>().is_none_or(|p| p.here().is_none()) {
+            assert!(Instant::now() < until, "her pictures came");
+            desk.draws_for(Duration::from_millis(100));
+        }
         let laid = desk.host.laid().expect("a page");
         assert!(laid.placed.readings().iter().any(|r| r.value.starts_with("Chessy")), "she is docked");
         desk
