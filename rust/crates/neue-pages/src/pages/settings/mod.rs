@@ -311,7 +311,8 @@ impl Page for Settings {
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let mut parts = Vec::new();
-        if parts::headed(kit, app, room) {
+        // Lying down a phone's bar says it, and there is no height to say it twice.
+        if parts::headed(kit, app, room) && !parts::lying(app) {
             parts.push(parts::head(kit, "Settings", Some(&stored(app)), Vec::new()));
         }
         parts.push(Sheet { kit, app, page: self }.navigator(room).weighted(1.0, true));
