@@ -10,9 +10,8 @@ use super::{keep_apply, seminar_cite};
 use crate::ai::brain::brain_items::{BrainState, PERSON, said_by_person, source_of};
 use crate::ai::brain::sleep::sleep::{BrainView, Probes, rev};
 use crate::ai::brain::sleep::sleep_gate::{self, Reads};
-use crate::ai::evidence::evidence::{Source, Verdict};
+use crate::ai::evidence::evidence::{self, Source, Verdict};
 use crate::ai::playbook::matchup_words::{self, Held};
-use crate::ai::playbook::play_numbers;
 use crate::ai::playbook::playbook::{Confidence, Play, Playbook};
 use crate::ai::playbook::playbook_edits;
 use crate::ai::providers::providers::{self, Wire};
@@ -45,6 +44,8 @@ pub const G11: &str = "G11 Cited";
 pub const G12: &str = "G12 Siding";
 /// `KeepGates.G13`: an opponent known from nothing that was read.
 pub const G13: &str = "G13 Grounded";
+/// The person's rules for the deck, each made of a mistake (`ai/lint`). No Kotlin has it.
+pub const G14: &str = "G14 Rule";
 /// `KeepGates.REFUSED_PART`: what the refused part of a draft is called after it.
 const REFUSED_PART: &str = "-refused";
 
@@ -86,6 +87,9 @@ pub struct Brain<'a> {
     pub read: Reads<'a>,
 }
 
+/// What the deck's rules say of an entry, by its id in the draft: a sentence a rule that refuses it.
+pub type Rules<'a> = &'a dyn Fn(&str) -> Vec<String>;
+
 /// `KeepGates.Context`: what the gates read beside the draft.
 #[derive(Clone, Copy)]
 pub struct Context<'a> {
@@ -107,6 +111,8 @@ pub struct Context<'a> {
     pub brain: Option<Brain<'a>>,
     /// What a matchup's words are held to: the desk always gives it.
     pub matchups: Option<Held<'a>>,
+    /// What the deck's rules say of an entry by its id in the draft, a sentence a rule: the desk always gives it.
+    pub rules: Option<Rules<'a>>,
 }
 
 /// `KeepGates.judge(draft, c)`: every gate's refusals; none, and it passes to the advisor.
@@ -149,6 +155,12 @@ pub fn judge(draft: &Draft, c: &Context<'_>) -> Vec<Refusal> {
     out.extend(seminar_cite::judge(draft, c.seminars));
     if let Some(held) = &c.matchups {
         out.extend(ops.iter().flat_map(|(op, p)| matchup(held, op, p)));
+    }
+    if let Some(rules) = c.rules {
+        let changed = |op: &DraftOp, p: &Play| matchup_words::changed(play(op.before.as_deref()).as_ref(), p);
+        out.extend(ops.iter().filter(|(op, p)| changed(op, p)).flat_map(|(op, _)| {
+            rules(&op.id).into_iter().map(|why| Refusal::of(G14, &op.id, format!("{}: {why}", op.id)))
+        }));
     }
     // The store before and after: only where every op could be placed.
     if !out.iter().any(|r| r.gate == G7) {
@@ -194,15 +206,19 @@ pub fn apart(draft: &Draft, refusals: &[Refusal]) -> Option<(Draft, Draft)> {
 /// `KeepGates.text(p)`: the words a number may hide in.
 #[must_use]
 pub fn text(p: &Play) -> String {
-    fields(p).join("\n")
-}
-
-/// The same, field by field.
-pub(crate) fn fields(p: &Play) -> [String; 9] {
     let steps: Vec<String> = p.steps.iter().map(|s| format!("{} {}", s.action, s.result)).collect();
-    let own = [&p.title, &p.body, &p.situation, &p.choice, &p.why, &p.end_board].map(String::clone);
-    let [title, body, situation, choice, why, end_board] = own;
-    [title, body, situation, choice, why, end_board, p.through.join(" "), p.weak_to.join(" "), steps.join(" ")]
+    [
+        p.title.as_str(),
+        &p.body,
+        &p.situation,
+        &p.choice,
+        &p.why,
+        &p.end_board,
+        &p.through.join(" "),
+        &p.weak_to.join(" "),
+        &steps.join(" "),
+    ]
+    .join("\n")
 }
 
 /// `KeepGates.shapeText(p)`: all of an entry an instruction may hide in.
@@ -223,10 +239,14 @@ fn scope(draft: &Draft, c: &Context<'_>) -> Option<String> {
 }
 
 fn number(draft: &Draft, c: &Context<'_>, op: &DraftOp, p: &Play) -> Option<String> {
+    let words = text(p);
+    // Only words that are new: an edit keeps what was proven.
+    if play(op.before.as_deref()).is_some_and(|was| text(&was) == words) {
+        return None;
+    }
     let mut pool = c.sources.to_vec();
     pool.extend(draft.evidence.iter().map(|s| Source::new(&s.tool, &s.input, &s.content)));
-    // Only words that are new: an edit keeps what was proven.
-    match play_numbers::judge(p, play(op.before.as_deref()).as_ref(), &pool, &draft.deck, c.now) {
+    match evidence::judge(&words, &pool, &draft.deck, c.now, &[], &|_| false) {
         Verdict::Refused(why) => Some(format!("{}: {why}", op.id)),
         Verdict::Words | Verdict::Proved(_) => None,
     }

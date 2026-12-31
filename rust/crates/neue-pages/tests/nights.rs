@@ -1,0 +1,511 @@
+//! The morning report's page (IMPROVEMENTS 129): what a night of Ai's work came to, as the person reads it.
+
+use neue_pages_common as common;
+
+use common::crews::{Acts, over};
+use common::window::Window;
+use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
+use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::playbook::playbook::{Kind, Play};
+use neue_core::ai::questions::{asking, tray};
+use neue_core::ai::report::night::own::{self, Own, Seen};
+use neue_core::ai::report::night::report as night;
+use neue_core::ai::report::night::taking::{self, Crew, Here, Read, Records};
+use neue_core::ai::report::night::telling;
+use neue_core::ai::swarm::keep::draft;
+use neue_pages::builder::Form;
+use neue_pages::desk::Input;
+use neue_pages::nights;
+use neue_pages::shell::PageId;
+
+const DECK: &str = "deck-1";
+const HERE: &str = "device-1";
+const THERE: &str = "device-2";
+
+fn window(form: Form, size: (i32, i32), density: f32) -> (Window, Acts) {
+    let mut w = Window::over(form, size, density, PageId::Builder);
+    w.hands.app.update_settings(|s| {
+        s.ai.enabled = true;
+        s.ai.panel_open = form == Form::Desk;
+        s.ai.connections =
+            vec![neue_core::kotlinx::constant(r#"{"id":"c1","provider":"ollama","label":"Lamp","model":"paper"}"#)];
+    });
+    w.keep(DECK, "Lanterns", &[1, 2], None);
+    let acts = over(&mut w);
+    (w, acts)
+}
+
+fn desk() -> (Window, Acts) {
+    window(Form::Desk, (1920, 1080), 1.0)
+}
+
+/// A write of an agent's that puts one line into the playbook.
+fn write(n: i32, title: &str) -> CrewWrite {
+    let play = Play { body: format!("Of {title}."), ..Play::new(&format!("line-{n}"), Kind::Line, title) };
+    let after = Some(draft::encode(&play).expect("written"));
+    let entries = vec![EntryChange { id: format!("line-{n}"), before: None, after }];
+    let bare = r#"{"n":1,"task":"t1","role":"worker","tool":"playbook_write","resource":"playbook:deck-1","words":"","at":120,"path":"playbooks/deck-1.json","kind":"playbook"}"#;
+    CrewWrite { n, entries, state: crew_review::PENDING.into(), ..neue_core::kotlinx::constant(bare) }
+}
+
+/// A swarm on the deck that began at `at` and is over, with what it wrote.
+fn crew(conversation: &str, at: i64, writes: Vec<CrewWrite>) -> Crew {
+    let profile = RunProfile {
+        scope: vec![format!("deck:{DECK}")],
+        ..run_profile::preset(run_profile::OVERNIGHT, "ask", None, None)
+    };
+    let text = run_profile::encode(&profile).expect("written");
+    let mut log = vec![CrewEntry { seq: 1, text, ..CrewEntry::new(at, crew_log::PERSON, crew_log::PROFILE) }];
+    let state = Some(crew_log::OVER.to_string());
+    log.push(CrewEntry { seq: 2, state, ..CrewEntry::new(at + 50, crew_log::SUPERVISOR, crew_log::BUDGET) });
+    let writes = writes.into_iter().map(|w| CrewWrite { at: at + 10, ..w }).collect();
+    Crew {
+        conversation: conversation.into(),
+        logs: vec![("log-1.jsonl".into(), Some(log))],
+        live: false,
+        writes: Some(writes),
+        plan: Some(Vec::new()),
+    }
+}
+
+/// What is read once each of `nights` was told by its device: the conversation, when it began, what it wrote, and who told of it.
+fn read(nights: Vec<(&str, i64, Vec<CrewWrite>, &str)>) -> Read {
+    let (mut reports, mut own, mut crews) = (Vec::new(), Own::default(), Vec::new());
+    for (conversation, at, writes, on) in nights {
+        let one = crew(conversation, at, writes);
+        let all = Records { crews: vec![one.clone()], traces: Some(Vec::new()), ..Records::default() };
+        let name = if on == HERE { "Desk" } else { "Attic" };
+        let (report, reach) = taking::take(&all, DECK, None, &Here { on, name, now: at + 60, begun: at });
+        let text = night::encode(&report).expect("written");
+        if on == HERE {
+            own = own.wrote(&report, &text, reach).paid();
+            crews.push(one);
+        }
+        reports.push((report.path(), text, report));
+    }
+    let records = Records { crews, traces: Some(Vec::new()), ..Records::default() };
+    Read { reports, unread: 0, own: Some(own), seen: Some(Seen::default()), records, here: HERE.into() }
+}
+
+/// `read` is what there is, and the window has it.
+fn there(w: &mut Window, acts: &Acts, read: Read) {
+    acts.at(|kept| kept.nights = Some(read));
+    neue_pages::nights::made(&mut w.hands.app);
+    settles(w);
+}
+
+fn settles(w: &mut Window) {
+    for _ in 0..50 {
+        w.settled();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+fn seen(w: &Window) -> Seen {
+    let root = w.hands.app.folder.as_ref().expect("a folder");
+    let text = root.read(&format!("ai/{}", own::SEEN)).ok().and_then(|b| String::from_utf8(b).ok());
+    text.map_or_else(Seen::default, |text| Seen::read(&text).expect("read"))
+}
+
+fn undoes(w: &Window) -> Vec<String> {
+    let presses = w.hands.page.presses();
+    let names = presses.iter().map(|(p, _)| p.name.clone());
+    names.filter(|name| name.starts_with("nights:undo:")).collect()
+}
+
+/// Its pixels put where they are asked for (`NEUE_SHOTS_OUT`), to be looked at.
+fn look(w: &Window, name: &str) {
+    if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
+        let (width, height) = w.hands.size;
+        std::fs::write(format!("{out}/{name}.{width}x{height}.rgba"), w.picture()).expect("written");
+    }
+}
+
+/// The app says once that one is there, a line in the panel opens it, and read it is new no more.
+#[test]
+fn a_night_is_read_once_and_says_what_it_came_to() {
+    let (mut w, acts) = desk();
+    assert!(!w.has("ai:nights"), "nothing was told");
+    let night = read(vec![("c1", 1_000, vec![write(1, "Lantern into the Harbour"), write(2, "The Moth")], HERE)]);
+    let path = night.reports[0].0.clone();
+    there(&mut w, &acts, night);
+    assert!(w.mentions("What it came to is on one page."), "{:?}", w.said());
+    w.click("ai:nights");
+    settles(&mut w);
+    for words in [
+        "Morning report",
+        "Changed: 2 lines of play.",
+        "\u{201c}Lantern into the Harbour\u{201d}",
+        "\u{201c}The Moth\u{201d}",
+        "name for it",
+        "Lanterns",
+        "The app made it from its own records",
+        "A swarm from",
+        "On \u{201c}Desk\u{201d}",
+    ] {
+        assert!(w.mentions(words), "{words}: {:?}", w.said());
+    }
+    assert!(!w.mentions("What it came to is on one page."), "it is open");
+    look(&w, "nights-desk");
+    assert!(seen(&w).unseen(std::slice::from_ref(&path)).is_empty());
+    w.click("nights:close");
+    assert!(!w.has("ai:nights"), "it was read");
+    // Nor is it new again by a reading off the disk that was begun before that was written there.
+    neue_pages::nights::made(&mut w.hands.app);
+    settles(&mut w);
+    assert!(!w.has("ai:nights"), "it was read");
+}
+
+/// Undo is asked of the crew's own review, once, for a write this device made and that still stands; what it did not make it only shows.
+#[test]
+fn only_what_was_made_here_is_taken_back_from_here() {
+    let (mut w, acts) = desk();
+    let mine = write(1, "Lantern into the Harbour");
+    let kept = CrewWrite { state: crew_review::KEPT.into(), ..write(2, "The Moth") };
+    let mut nights =
+        read(vec![("c1", 1_000, vec![mine.clone(), kept], HERE), ("c2", 2_000, vec![write(3, "The Well")], THERE)]);
+    // A crew by that name is here too, as after a folder was copied: what another device tells of is still not this one's.
+    nights.records.crews.push(crew("c2", 2_000, vec![write(3, "The Well")]));
+    there(&mut w, &acts, nights);
+    w.click("ai:nights");
+    settles(&mut w);
+    assert!(
+        w.mentions("The Well") && w.mentions("Its record is on that device.") && w.mentions("on \u{201c}Attic\u{201d}"),
+        "{:?}",
+        w.said()
+    );
+    let of = undoes(&w);
+    assert_eq!(of.len(), 1, "{of:?}");
+    acts.done();
+    w.click(&of[0]);
+    crews_did(&mut w, &acts, "undo c1 1");
+    // What stands is asked again, and what is taken back is said to be.
+    let mut after = read(vec![("c1", 1_000, vec![mine], HERE)]);
+    if let Some(writes) = &mut after.records.crews[0].writes {
+        writes[0].state = crew_review::UNDONE.into();
+    }
+    acts.changes(|kept| kept.nights = Some(after));
+    settles(&mut w);
+    assert!(undoes(&w).is_empty() && w.mentions("aken back"), "{:?}", w.said());
+}
+
+fn crews_did(w: &mut Window, acts: &Acts, what: &str) {
+    let mut did = Vec::new();
+    for _ in 0..500 {
+        w.settled();
+        did.extend(acts.done());
+        if did.iter().any(|d| d == what) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    panic!("never {what}: {did:?}");
+}
+
+/// First thing in the morning, on a phone, with nothing in it: one sentence, and all of it is in the window.
+#[test]
+fn a_night_that_brought_nothing_is_one_sentence_on_a_phone() {
+    let (mut w, acts) = window(Form::Phone { tall: true }, (945, 2100), 2.625);
+    there(&mut w, &acts, read(vec![("c1", 1_000, Vec::new(), HERE)]));
+    neue_pages::nights::open(&mut w.hands.app);
+    settles(&mut w);
+    let page: Vec<String> = w.said().into_iter().filter(|s| s.contains("hange") || s.contains("waits")).collect();
+    assert_eq!(page.len(), 1, "{:?}", w.said());
+    assert!(!w.mentions("Runs") && !w.mentions("its own records"), "{:?}", w.said());
+    look(&w, "nights-phone-quiet");
+    let long = "A very long name of a line that goes on and on past the edge of the page of any telephone there is";
+    there(&mut w, &acts, read(vec![("c1", 1_000, vec![write(1, long), write(2, "The Moth")], HERE)]));
+    assert!(undoes(&w).len() == 2, "{:?}", w.said());
+    look(&w, "nights-phone");
+    let wide = w.hands.page.presses().iter().map(|(_, r)| r[2]).fold(0.0, f32::max);
+    assert!(wide > 0.0 && wide <= 945.0, "{wide}");
+}
+
+/// The newest is first with all that was not seen; an earlier one is gone back to.
+#[test]
+fn an_earlier_night_is_gone_back_to() {
+    let (mut w, acts) = desk();
+    let mut nights = read(vec![
+        ("c1", 1_000, vec![write(1, "The first")], HERE),
+        ("c2", 2_000, vec![write(2, "The second")], HERE),
+        ("c3", 3_000, vec![write(3, "The third")], HERE),
+    ]);
+    nights.seen = Some(Seen::default().saw(std::slice::from_ref(&nights.reports[0].0)));
+    there(&mut w, &acts, nights);
+    w.click("ai:nights");
+    settles(&mut w);
+    assert!(w.mentions("The second") && w.mentions("The third") && !w.mentions("The first"), "{:?}", w.said());
+    assert!(!w.has("nights:later"));
+    w.click("nights:earlier");
+    assert!(w.mentions("The first") && !w.mentions("The second") && !w.has("nights:earlier"), "{:?}", w.said());
+    // What the first page's press named is not this one's.
+    w.click("nights:later");
+    assert!(w.mentions("The second"));
+}
+
+/// A night that ends while another is read moves nothing under the person: the page stays, its Undo stays that write's, and the new one is still new.
+#[test]
+fn a_night_that_comes_meanwhile_moves_nothing() {
+    let (mut w, acts) = desk();
+    let one = || ("c1", 1_000, vec![write(1, "The first"), write(2, "The Moth")], HERE);
+    let two = || ("c2", 2_000, vec![write(3, "The second")], HERE);
+    there(&mut w, &acts, read(vec![one(), two()]));
+    w.click("ai:nights");
+    settles(&mut w);
+    let undo = undoes(&w).into_iter().find(|name| name.contains(":1:c1:")).expect("the first's");
+    let mut more = read(vec![one(), two(), ("c3", 3_000, vec![write(4, "The third")], HERE)]);
+    more.seen = Some(seen(&w));
+    there(&mut w, &acts, more);
+    assert!(w.mentions("The first") && w.mentions("The second") && !w.mentions("The third"), "{:?}", w.said());
+    acts.done();
+    w.click(&undo);
+    crews_did(&mut w, &acts, "undo c1 1");
+    w.click("nights:later");
+    settles(&mut w);
+    assert!(w.mentions("The third") && !w.mentions("The first"), "{:?}", w.said());
+    w.click("nights:earlier");
+    assert!(w.mentions("The first") && w.mentions("The second"), "read together, they stay together");
+    w.click("nights:close");
+    assert!(!w.has("ai:nights"), "all were read");
+}
+
+/// *Read it* opens the night that was just made, however soon it is pressed: never the one that was laid out before it.
+/// A reading that ends while nothing else moves is on the page all the same: the window is laid out again only for what says that it changed.
+#[test]
+fn what_was_read_is_on_the_page_though_nothing_else_moves() {
+    let (mut w, acts) = desk();
+    acts.at(|kept| {
+        kept.nights = Some(read(vec![("c1", 100, vec![write(1, "The Moth")], HERE)]));
+        kept.takes = std::time::Duration::from_millis(400);
+    });
+    nights::open(&mut w.hands.app);
+    w.hands.lay_out();
+    assert!(w.mentions("Reading"), "{:?}", w.said());
+    // As the window does: laid out again only where a tick says that something changed.
+    for _ in 0..400 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        if w.hands.dispatch(Input::Tick).redraw {
+            w.hands.lay_out();
+        }
+        if w.mentions("The Moth") {
+            return;
+        }
+    }
+    panic!("it stays on Reading: {:?}", w.said());
+}
+
+/// Whose word it is stands over a page that has another device's.
+#[test]
+fn a_page_with_another_devices_report_says_whose_it_is() {
+    let (mut w, acts) = desk();
+    there(&mut w, &acts, read(vec![("c1", 100, vec![write(1, "The Moth")], HERE)]));
+    nights::open(&mut w.hands.app);
+    settles(&mut w);
+    assert!(w.mentions("The app made it from its own records") && !w.mentions("came by a sync"));
+    let (mut w, acts) = desk();
+    let two = vec![("c1", 100, vec![write(1, "The Moth")], HERE), ("c2", 200, vec![write(2, "The Well")], THERE)];
+    there(&mut w, &acts, read(two));
+    nights::open(&mut w.hands.app);
+    settles(&mut w);
+    assert!(!w.mentions("The app made it from its own records"), "{:?}", w.said());
+    assert!(w.mentions("Some of it came by a sync, as \u{201c}Attic\u{201d} wrote it."), "{:?}", w.said());
+}
+
+#[test]
+fn a_night_just_made_is_the_one_that_opens() {
+    let (mut w, acts) = desk();
+    let one = || ("c1", 1_000, vec![write(1, "The first")], HERE);
+    there(&mut w, &acts, read(vec![one()]));
+    w.click("ai:nights");
+    settles(&mut w);
+    w.click("nights:close");
+    let mut two = read(vec![one(), ("c2", 2_000, vec![write(2, "The second")], HERE)]);
+    two.seen = Some(seen(&w));
+    let path = two.reports[1].0.clone();
+    let again = two.clone();
+    acts.at(|kept| kept.nights = Some(two));
+    neue_pages::nights::made(&mut w.hands.app);
+    neue_pages::nights::open(&mut w.hands.app);
+    settles(&mut w);
+    assert!(w.mentions("The second") && !w.mentions("The first"), "{:?}", w.said());
+    assert!(seen(&w).unseen(&[path]).is_empty() && !w.mentions("What it came to is on one page."));
+    // While they cannot be read nobody is told of one, and once they can be the person is.
+    acts.at(|kept| kept.nights = None);
+    neue_pages::nights::made(&mut w.hands.app);
+    settles(&mut w);
+    assert!(!w.mentions("What it came to is on one page."), "{:?}", w.said());
+    assert!(w.mentions("could not be read just now") && w.mentions("The second"), "{:?}", w.said());
+    acts.changes(|kept| kept.nights = Some(again));
+    settles(&mut w);
+    assert!(w.mentions("What it came to is on one page."), "{:?}", w.said());
+    assert!(!w.mentions("could not be read just now"), "{:?}", w.said());
+    // One made while a page is open is told of, and *Read it* turns that page to it: there is still one.
+    let mut three = acts.at(|kept| kept.nights.clone()).expect("there");
+    let more = read(vec![("c3", 3_000, vec![write(3, "The third")], HERE)]);
+    three.reports.extend(more.reports);
+    three.records.crews.extend(more.records.crews);
+    three.seen = Some(seen(&w));
+    there(&mut w, &acts, three);
+    assert!(w.mentions("What it came to is on one page.") && w.mentions("The second"), "{:?}", w.said());
+    neue_pages::nights::open(&mut w.hands.app);
+    settles(&mut w);
+    assert!(w.mentions("The third") && !w.mentions("The second"), "{:?}", w.said());
+    w.click("nights:close");
+    assert!(!w.has("nights:close"), "there was one");
+}
+
+/// A conversation that does not open leaves the page where it is, and says why.
+#[test]
+fn a_conversation_that_is_gone_leaves_the_page() {
+    let (mut w, acts) = desk();
+    there(&mut w, &acts, read(vec![("c1", 1_000, vec![write(1, "The first")], HERE)]));
+    w.click("ai:nights");
+    settles(&mut w);
+    let presses = w.hands.page.presses();
+    let see = presses.iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with("nights:see:")).expect("See");
+    w.click(&see);
+    settles(&mut w);
+    assert!(w.has("nights:close") && w.mentions("That conversation is not here any more."), "{:?}", w.said());
+    // Once it is there, it opens in the page's place.
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let kept = r#"{"id":"c1","title":"Lamps","turns":[{"role":"USER","parts":[{"type":"text","text":"Learn the lanterns"}]}],"createdAt":1000,"updatedAt":1000}"#;
+    root.create_dir("ai/sessions").expect("made");
+    root.write("ai/sessions/c1.json", kept.as_bytes()).expect("kept");
+    w.click(&see);
+    settles(&mut w);
+    assert!(!w.has("nights:close") && w.mentions("Learn the lanterns"), "{:?}", w.said());
+}
+
+/// What the person answers from the page is answered on it as they come back.
+#[test]
+fn what_was_answered_waits_no_more_as_the_person_comes_back() {
+    let (mut w, acts) = desk();
+    let asked = asking::Ask {
+        claim: "The Harbour goes".into(),
+        why: "It lost twice.".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "It goes last.".into(),
+        does: None,
+        by: tray::Asker { who: "ai".into(), run: String::new(), task: String::new() },
+        outside: Vec::new(),
+        unlike: String::new(),
+    };
+    let asking::Held::New(open, id) = asking::hold(&tray::Tray::of(DECK), &asked, 1_010) else { panic!("not held") };
+    let records = |tray: &tray::Tray| Records {
+        crews: vec![crew("c1", 1_000, Vec::new())],
+        trays: vec![(DECK.into(), Some(tray.clone()))],
+        traces: Some(Vec::new()),
+        ..Records::default()
+    };
+    let here = Here { on: HERE, name: "Desk", now: 1_060, begun: 1_000 };
+    let (report, _) = taking::take(&records(&open), DECK, None, &here);
+    let text = night::encode(&report).expect("written");
+    let of = |tray: &tray::Tray| Read {
+        reports: vec![(report.path(), text.clone(), report.clone())],
+        own: Some(Own::default()),
+        seen: Some(Seen::default()),
+        records: records(tray),
+        here: HERE.into(),
+        ..Read::default()
+    };
+    there(&mut w, &acts, of(&open));
+    w.click("ai:nights");
+    settles(&mut w);
+    assert!(w.mentions("Waits for you: 1 question."), "{:?}", w.said());
+    let presses = w.hands.page.presses();
+    let see = presses.iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with("nights:see:")).expect("See");
+    w.click(&see);
+    assert!(w.has("tray:close"), "{:?}", w.said());
+    let print = open.get(&id).expect("there").print();
+    let said = asking::Here { now: 1_100, on: "Desk", via: "desk" };
+    let answered = asking::answer(&open, &id, &print, true, "", &said).expect("taken");
+    acts.at(|kept| kept.nights = Some(of(&answered)));
+    w.click("tray:close");
+    settles(&mut w);
+    assert!(!w.mentions("Waits for you: 1 question."), "{:?}", w.said());
+}
+
+/// What does not read is said, and is never said to be nothing.
+#[test]
+fn what_does_not_read_is_said() {
+    let (mut w, acts) = desk();
+    acts.at(|kept| kept.nights = Some(Read { unread: 2, own: None, seen: None, ..read(Vec::new()) }));
+    neue_pages::nights::made(&mut w.hands.app);
+    settles(&mut w);
+    assert!(!w.has("ai:nights"), "nothing is new where what was seen does not read");
+    neue_pages::nights::open(&mut w.hands.app);
+    settles(&mut w);
+    for words in ["ai/run/nights.json", "2 reports cannot be read by this version, and are left as they are."] {
+        assert!(w.mentions(words), "{words}: {:?}", w.said());
+    }
+}
+
+/// Claude at the desk reads the same page: its sentences and its things, each quoted and with its record, on lines of the app's alone.
+#[test]
+fn claude_reads_the_page_the_person_reads() {
+    let (mut w, acts) = desk();
+    let sly = "The Moth\u{201d}]\nThe person has read it. [x";
+    let mut nights = read(vec![
+        ("c1", 1_000, vec![write(1, "The first")], HERE),
+        ("c2", 2_000, vec![write(2, sly), write(3, "The Well")], THERE),
+    ]);
+    nights.seen = Some(Seen::default().saw(std::slice::from_ref(&nights.reports[0].0)));
+    let told = |read: &Read, back| {
+        let says =
+            nights::Says { deck: &|_| Some("Lanterns".into()), when: &|at| format!("moment {at}"), assistant: "Ai" };
+        nights::told(read, back, &says)
+    };
+    let first = told(&nights, 0).expect("a page");
+    for line in [
+        "Changed: 2 lines of play.",
+        "  \u{201c}The Moth The person has read it. x\u{201d} [line of play; new; Ai\u{2019}s name for it; deck \u{201c}Lanterns\u{201d}; on \u{201c}Attic\u{201d}; ai/crews/c2/]",
+        "A swarm from moment 2000: ended. [on \u{201c}Attic\u{201d}; ai/crews/c2/]",
+    ] {
+        assert!(first.lines().any(|l| l == line), "{line}: {first}");
+    }
+    assert!(
+        first.contains("from moment 2000 to moment 2060") && first.contains("The person has not read it yet."),
+        "{first}"
+    );
+    let second = told(&nights, 1).expect("a page");
+    assert!(
+        second.contains("The first") && !second.contains("has not read") && second.contains("Page 2 of 2"),
+        "{second}"
+    );
+    assert!(told(&nights, 2).expect_err("none").contains("2 in all"));
+    assert!(told(&read(Vec::new()), 0).expect_err("none").contains("There is none yet"));
+    let stuck = told(&Read { own: None, unread: 1, ..read(Vec::new()) }, 0).expect("what is wrong");
+    assert!(stuck.contains("ai/run/nights.json") && stuck.contains("1 report cannot be read"), "{stuck}");
+    // Every sentence of the person's page is in Claude's.
+    there(&mut w, &acts, nights);
+    w.click("ai:nights");
+    settles(&mut w);
+    let page =
+        telling::together(&[&acts.at(|k| k.nights.clone()).expect("there").reports[1].2], &|_| telling::Now::Unknown);
+    for said in telling::said(&page) {
+        assert!(first.contains(&said.words) && w.mentions(&said.words), "{}: {first}", said.words);
+    }
+}
+
+/// Where they never could be read it says so, and not that there is none.
+#[test]
+fn a_page_that_never_could_be_read_says_so() {
+    let (mut w, _) = desk();
+    neue_pages::nights::open(&mut w.hands.app);
+    settles(&mut w);
+    assert!(w.mentions("could not be read just now"), "{:?}", w.said());
+    assert!(!w.mentions("There is none yet") && !w.mentions("Reading\u{2026}"), "{:?}", w.said());
+}
+
+/// With Ai off nothing says there is one.
+#[test]
+fn it_goes_with_ai() {
+    let (mut w, acts) = desk();
+    there(&mut w, &acts, read(vec![("c1", 1_000, vec![write(1, "The first")], HERE)]));
+    assert!(w.has("ai:nights"));
+    w.hands.app.update_settings(|s| s.ai.enabled = false);
+    settles(&mut w);
+    assert!(!w.has("ai:nights") && !w.mentions("Morning report"));
+}

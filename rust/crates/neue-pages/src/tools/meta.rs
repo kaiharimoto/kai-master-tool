@@ -22,7 +22,6 @@ use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::prep::dates;
 use neue_core::remote::player_pages::{self, PlayerCareer, TournamentPlayer, Unread};
-use neue_core::remote::real_lists;
 use neue_core::remote::tournament_decks::{DAY_MS, DeckFormat, TournamentDeck};
 use neue_core::search::card_index::CardIndex;
 use neue_core::ydk::ydk_codec::YdkDocument;
@@ -297,7 +296,7 @@ fn tournament_decks(app: &mut App, seen: &Seen, i: &Object) -> Reply {
                 })?);
             }
             decks.retain(|d| d.format == format && (!given || d.days_ago <= days));
-            Ok(RecentDecks::default().sorted(decks))
+            Ok(RecentDecks { decks, ..RecentDecks::default() })
         };
         away(app, "tournament lists", reads, move |app, read: Result<RecentDecks, String>| match read {
             Ok(read) => lists_said(app, &seen, &asked, at.as_ref(), read, paged).into(),
@@ -332,7 +331,7 @@ fn lists_said(app: &App, seen: &Seen, asked: &Lists, at: Option<&AsOf>, mut read
     let day = today(app);
     shown.sort_by_key(|d| tournaments::age_of(d, day));
     let further = earlier(&read, &format!("ask again with page {RECENT_PAGES} and up to read further back"));
-    let cut = read.cut_words(days, &further) + &read.ends_words() + &real_lists::left_words(&read.left);
+    let cut = read.cut_words(days, &further) + &read.ends_words();
     let ignored = if asked.page > 0 && at.is_some() {
         " (page is not used with as_of: an earlier as_of reads further back.)"
     } else {
@@ -726,7 +725,7 @@ fn kept_field(
     let all = std::mem::take(&mut read.decks);
     let window = read.window_words(days);
     let further = earlier(&read, "a shorter days window reads all of it");
-    let cut = read.cut_words(days, &further) + &read.ends_words() + &real_lists::left_words(&read.left);
+    let cut = read.cut_words(days, &further) + &read.ends_words();
     let name = format.name();
     if all.is_empty() {
         return Err(if read.problems.is_empty() {

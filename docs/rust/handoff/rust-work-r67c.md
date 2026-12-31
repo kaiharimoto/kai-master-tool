@@ -473,3 +473,91 @@ Ai's proposals, the settings. The duel in play does not travel.
 too: the test's own fault, mended on the lead's line (251c92ea76). What is real behind it is B1386.
 
 Done for tonight; r76b reads d954b2f87a. The whole of neue-pages was not run on it, nor Android or the rest of `:neue` on the Kotlin half.
+
+# 126, the question tray (from 30 December; `docs/harness/EARLY.md`)
+
+**The form** is `neue-core/src/ai/questions/`: `tray` (what is kept, `ai/questions/<deck>.json`), `asking` (in, and answered), `doing` (what an answer does,
+on this device), `telling` (what Ai and a report are told). For the pieces that stand on it:
+
+- **To ask**: `asking::hold(&tray, &Ask {…}, now)`. A change goes in `does` (`Deed`): its kind, what it changes (`of`), the change and what stands there now
+  in your own form, the deck's print, and `key`, **what it comes to** (cards, counts, plan, scope), the same for every way of writing it. By kind, `of` and
+  `key` two changes are one. `by`, `outside` and the deck are the run's to say, never a model's.
+- **To do**: a row in `neue-pages/src/tray/deeds.rs`. It compares `was`, `deck` and `key` (worked out again from `data`) with what stands, and fails in words
+  where they differ. Its undoing is given what it made, and `says` puts the change in words out of the data: the person sees that beside Ai's sentence.
+- **What `says` gives is a `Reading`** (`ai/questions/reading.rs`): the app's own words are `&'static str`, and nobody else's can be given as them. A reason, a name or
+  a note goes in by `.quotes(…)`, on one line and between marks it cannot close; cards by `.cards(&index, &ids)`, numbers by `.count(n)`. A new kind has a row in
+  `every()` of `tray/tests.rs`, with forged words in all that a model chose, or the test falls. What is not a `Reading` (a claim, `changes`) quotes by `reading::quote`.
+- **A report and a goal** ask `telling::brought(&tray, from, to)`.
+
+**The file shows, and sets nothing going** (the lead, 30 December). A yes is carried out on the device where it was pressed, at once, by that device's own
+record (`ai/run/questions.json`: no sync, no backup). What came of it stands under the question with the device's name. A yes that came by a sync does
+nothing here and gives nothing to press. What this device did is undone when the person takes the yes back here, or says no here; after a no from another
+device it is theirs to press.
+
+**A yes counts for what was shown**, by its print, wherever more is brought: then it is asked again, with what is new. A no counts whatever is found. The
+person's last word is in the print, so a letter that comes twice is taken once.
+
+**A change of the deck's cards** (`cards.rs`; the lead's word, 31 December): `hold_question` takes `ops`, as `edit_deck` does. The app works out what they come to, by card and
+section against the deck as it is, and that is the change's key: a no holds for it in any words. A yes to it changes no deck; Ai may propose it then, and Apply is the
+person's. `deck_propose` asks the tray first: a no to the very change, or a question of it that waits, and no card is made.
+**The person's newer word goes before their older one** (the lead, 31 December): in the panel's own answer to a turn of theirs (`cards::answers_the_person`, by the
+turn's own mark; no crew, study, schedule, Claude's turn or turn of the app's) the card is made with that no on it, and their Apply takes the no back (`tray::applied`).
+Not now leaves it. A held question stays refused: it is for one who is not there.
+
+**A no in words alone binds nothing by itself.** Where a new question or a proposal is about a card that an earlier no is about (its printed name whole, an *s* after it
+allowed; by card, so another artwork is the same), it is made all the same and the no stands beside it, on the proposal's card too, with Ai's word on how it is another
+(`unlike`, asked for once; empty, it says *It did not say*). It counts for nothing in the two noes. A proposal keeps this in `beside`, which Kotlin reads past and drops as it writes.
+
+**A no is never asked again**: the same words in other signs or capitals, with words put to them or left out, or the same change under any words. *Not*, *no*
+and the like make a claim another. Another change of the same thing is held with the no beside it; after two noes, for one list of the deck, no more.
+A claim in quite other words with no change to compare is another question to the code: only Ai's word and the person see that it is not.
+
+Decided: thirty wait at most, a deck. A copy of a deck takes no questions with it. A backup put back is joined with what is there, so a no since then holds.
+A run about no saved deck holds nothing and is told so. A crew over several decks asks about the open one. An entry whose id is not made of what it asks is
+left in the file and shown to nobody. **Kotlin** never writes the file, syncs it as any other, and leaves it when a deck is deleted or everything forgotten.
+Lanes that move by it, written with the last commit: `ai-words`, `ai-catalogue`, `ai-tiers` and `crew-claims`, no other in the whole of parity; and
+`--test tools` (three) and `ai_shots` (33 or so windows, whose *≈41k* of context is *≈42k* with two tools more). `crews_played` is held to Kotlin's own recordings: what only this app has is left out there by name (`LEFT_HERE`, and
+`neue-ai/tests/common/only_here.rs`, which `scores` and `lab` read too), and a name nothing needs any more falls too. It fell for a brief's word, a third tool and a
+file, each planted.
+Seen once, in the whole run of `neue-ai`, and not in 25 runs by itself: `swarm`'s `a_night_with_an_empty_account_that_says_it_is_busy`, whose page said *busy*
+of an account the test looks for as *out for now*. 126 touches nothing of the swarm; not looked into.
+
+**A phone** has its own dialog, whose answers are its own (a yes there does what that phone can do). In *Your desk* it sees its desk's questions one at a
+time (`RemoteFeed.asks`; one of more than 2,000 characters goes as a name, to be read at the desk), and sends a signed `decide` (yes and no alike) over the
+print of all it showed (`telling::print_ask`): the deck, the question, the change as the desk reads it, the earlier noes. The desk's window
+(`tray::decided`) works the print out again and takes it as a press there. Nothing buzzes for a question: it can wait. An older desk says it does not
+read that kind of message; an older phone shows nothing of it. What no reader has: a phone's taking back at its desk (it is done at the desk).
+
+Ai reads what was answered by `held_questions`, and is told as it asks; it is put in no prompt, which every run would pay for.
+
+**Kai's second answer: built on this branch; *Taint means Keep* is the rule everywhere until it is joined** (what Ai read on the web goes in without a Keep once the check proves it, with undo; the rest is a
+question). *Taint means Keep* stands as it is until this is joined.
+
+- **Who judges**: code alone, as the write is put down, from the write itself, the deck's ledger and its prints. `operator_keep::verified` is the
+  start and is not enough: there Claude has read the words, and here nobody has. A proven number may have a sentence beside it that no check knows.
+- **The app writes it itself, and takes Ai's only where it is that, letter for letter** (reviewer B's A to G; `ai/crew/proven_alone.rs`). For a guide: a sentence of
+  opening odds, from what `hand_odds` was asked and worked out again now, or whole sentences of a card's text under its printed name. No list of allowed words:
+  those can still say something false together.
+- **No file decides**: ledger and playbook come by sync, so they say what was asked and never what was found. A line's check is run again here.
+- **Each entry alone**; the proven of a write go in and the rest of it is the one question. **What takes anything out or another's place** is a question whole.
+- **Judged again as it goes in** (its content, and that its place has not changed); at most 20 a deck in a run; **a no holds for the content**, by the check too.
+- **A line** (`ai/playbook/own_line.rs`): the app's own title, steps and board, read back to be the same, every other field empty (sources, against and its id too), and
+  followed here again. An effect no test has looked at, one that spends a card or uses an effect the line does not
+  name is a question. Only first or second, never *either*, as one of them alone is run.
+- **The way in** (`neue-pages/src/tray/writes.rs`, on the window's tick as the reviews change): a guide's proven entries become a write of their own, kept with "The app
+  proved it: …", their ledger records made on the deck as it is; the rest is one question (`crew-write`), whose yes is the person's Keep and whose no takes it
+  out. What the app kept the person can take back in the review. A no holds for the words, and for what `hand_odds` was asked behind them. Decided in the review, it is not
+  asked any more. The twenty are counted a conversation and a deck, guide and lines together; a line has none today.
+- **Only the desk that holds the write** keeps it, takes it back or says that it is decided: the question names that desk by its own id, and every other device says where it is
+  answered. A phone signs to that desk as to any question. What a yes or a no did here is for good, so that answer is not taken back.
+- **Where a tray or a review does not read**, a no may stand in it: nothing goes in by itself. What the app kept is shown in the review with why and an Undo, is
+  the app's decision and not kai's in the decision log, and counts in no keep rate.
+- **A line is always a question**: an effect no test has looked at proves nothing (reviewer B), and neither app runs a script's tests. The question says what the engine found.
+- To come: the app's own form told to Ai as it writes, and a taking back in the review remembered after that review is cleared.
+- **Known, and left**: after *Forget everything* a desk has a new id, so an old question that another device brings back says for ever to answer it on this same desk.
+- **Never by itself**: a conversation or task this desk does not know (`Unwatched`), a source that was not written down, a later write to the same place that waits, the
+  profile's own Hold, Heavy Swarm's drafts (its two advisors stay).
+- **Undo** (`Reviews::undo`) takes back what the check kept too, as long as what it wrote stands.
+- **It is said**: "the app proved it: …" with its proofs under the write, apart from the person's own Keep; the report counts them.
+- **The rest**: one question a write (kind `crew-write`, `of` its conversation and number, `key` its content), the words whole, where they are from, and before and
+  after. Yes keeps it. **No undoes it**, for which `Kind` gets a row of its own; a write is one question and not one for each entry. More than thirty wait in the review as today.

@@ -9,6 +9,7 @@
 
 use crate::ai::brain::brain_items::said_by_person;
 use crate::ai::evidence::evidence::PERSON;
+use crate::ai::web::one_line;
 use crate::ai::{distinct, distinct_by, take};
 use crate::kotlin;
 
@@ -185,12 +186,18 @@ pub fn add(book: &Playbook, drafts: &[Draft], now: i64, sourced: bool) -> Outcom
             .then(|| out.book.entries.iter().find(|e| e.kind == play.kind && same(&e.title, &play.title)))
             .flatten();
         let named = take(&play.title, 60);
+        let line = same_line(&out.book, &play).map(|e| (e.id.clone(), take(&e.title, 60)));
         if let Some(why) = why {
             out.said.push(format!("Entry {} (“{named}”) not kept: {why}", i + 1));
         } else if let Some(twin) = twin {
             let id = &twin.id;
             out.said
                 .push(format!("Entry {} (“{named}”) is already {id}: update {id} instead, adding your source.", i + 1));
+        } else if let Some((id, title)) = line {
+            out.said.push(format!(
+                "Entry {} (“{named}”) is the very line {id} (“{title}”) under another title: update {id} instead, adding what is new.",
+                i + 1
+            ));
         } else {
             let id = playbook_ids::of(&play, out.book.next);
             out.said.push(format!("Kept {id}: {}{}", take(&play.title, 80), overflow(d)));
@@ -203,9 +210,22 @@ pub fn add(book: &Playbook, drafts: &[Draft], now: i64, sourced: bool) -> Outcom
     out
 }
 
+/// The entry of `book` that is the very line `play` is: its needs, steps, end board and turn, whatever either is called and says beside them.
+#[must_use]
+pub fn same_line<'a>(book: &'a Playbook, play: &Play) -> Option<&'a Play> {
+    let print = (play.kind == Kind::Line && !play.steps.is_empty()).then(|| line_print(play))?;
+    book.entries.iter().find(|e| e.kind == Kind::Line && e.id != play.id && line_print(e) == print)
+}
+
 /// A field given, trimmed and cut, or the one there was.
 fn field(given: Option<&String>, cap: usize, old: &str) -> String {
     given.map_or_else(|| old.to_string(), |text| take(kotlin::trim(text), cap))
+}
+
+/// A field that stands in the head of an entry: on one line, whoever wrote it.
+fn head(given: Option<&String>, old: &str) -> String {
+    let given = given.map(|text| one_line::joined(text));
+    field(given.as_ref(), FIELD_CAP, old)
 }
 
 /// `PlaybookEdits.update(book, id, draft, now, sourced)`: entry `id` with `draft`'s fields in place of its own, sources
@@ -218,7 +238,7 @@ pub fn update(book: &Playbook, id: &str, draft: &Draft, now: i64, sourced: bool)
     let mut kept = Play {
         id: old.id.clone(),
         kind: draft.kind.unwrap_or(old.kind),
-        title: field(draft.title.as_ref(), FIELD_CAP, &old.title),
+        title: head(draft.title.as_ref(), &old.title),
         body: field(draft.body.as_ref(), BODY_CAP, &old.body),
         cards: draft.cards.as_ref().map_or_else(|| old.cards.clone(), |c| names(c)),
         needs: draft.needs.as_ref().map_or_else(|| old.needs.clone(), |n| names(n)),
@@ -229,7 +249,7 @@ pub fn update(book: &Playbook, id: &str, draft: &Draft, now: i64, sourced: bool)
         situation: field(draft.situation.as_ref(), FIELD_CAP, &old.situation),
         choice: field(draft.choice.as_ref(), FIELD_CAP, &old.choice),
         why: field(draft.why.as_ref(), FIELD_CAP, &old.why),
-        against: field(draft.against.as_ref(), FIELD_CAP, &old.against),
+        against: head(draft.against.as_ref(), &old.against),
         against_id: draft.against_id.as_ref().map_or_else(|| old.against_id.clone(), |a| kotlin::trim(a).to_string()),
         going: draft.going.unwrap_or(old.going),
         sources: by_ref(old.sources.iter().cloned().chain(sources(draft.sources.as_deref().unwrap_or_default()))),
@@ -239,6 +259,15 @@ pub fn update(book: &Playbook, id: &str, draft: &Draft, now: i64, sourced: bool)
     };
     if let Some(why) = refusal(&kept, sourced) {
         return Outcome::refused(book, format!("{} not updated: {why}", old.id));
+    }
+    // One that was the same already may be mended in its words.
+    if let Some(e) = same_line(book, &kept).filter(|_| line_print(&kept) != line_print(old)) {
+        let (id, title) = (&e.id, take(&e.title, 60));
+        let why = format!(
+            "{} not updated: it would be the very line {id} (“{title}”) is. Update {id} instead, or merge them.",
+            old.id
+        );
+        return Outcome::refused(book, why);
     }
     // A run proves what it ran: an edit to the needs, steps, end board or going leaves the entry unproven.
     let rerun = kept.check.is_some() && line_print(&kept) != line_print(old);
@@ -430,7 +459,7 @@ fn build(d: &Draft, now: i64) -> Play {
     Play {
         id: "pending".to_string(),
         kind: d.kind.unwrap_or(Kind::Principle),
-        title: field(d.title.as_ref(), FIELD_CAP, ""),
+        title: head(d.title.as_ref(), ""),
         body: field(d.body.as_ref(), BODY_CAP, ""),
         cards: names(d.cards.as_deref().unwrap_or_default()),
         needs: names(d.needs.as_deref().unwrap_or_default()),
@@ -441,7 +470,7 @@ fn build(d: &Draft, now: i64) -> Play {
         situation: field(d.situation.as_ref(), FIELD_CAP, ""),
         choice: field(d.choice.as_ref(), FIELD_CAP, ""),
         why: field(d.why.as_ref(), FIELD_CAP, ""),
-        against: field(d.against.as_ref(), FIELD_CAP, ""),
+        against: head(d.against.as_ref(), ""),
         going: d.going.unwrap_or(Going::Either),
         sources: sources(d.sources.as_deref().unwrap_or_default()),
         confidence: d.confidence.unwrap_or(Confidence::Inferred),
@@ -452,7 +481,7 @@ fn build(d: &Draft, now: i64) -> Play {
 }
 
 fn names(list: &[String]) -> Vec<String> {
-    let all = list.iter().map(|n| take(kotlin::trim(n), 120)).filter(|n| !kotlin::is_blank(n));
+    let all = list.iter().map(|n| take(kotlin::trim(&one_line::joined(n)), 120)).filter(|n| !kotlin::is_blank(n));
     distinct_by(all, |n| kotlin::lowercase(n)).into_iter().take(60).collect()
 }
 
@@ -465,7 +494,7 @@ fn steps(list: &[Step]) -> Vec<Step> {
     list.iter()
         .filter(|s| !kotlin::is_blank(&s.card) || !kotlin::is_blank(&s.action))
         .map(|s| Step {
-            card: take(kotlin::trim(&s.card), 120),
+            card: take(kotlin::trim(&one_line::joined(&s.card)), 120),
             action: take(kotlin::trim(&s.action), FIELD_CAP),
             result: take(kotlin::trim(&s.result), FIELD_CAP),
         })
@@ -476,7 +505,10 @@ fn steps(list: &[Step]) -> Vec<Step> {
 fn sources(list: &[Source]) -> Vec<Source> {
     list.iter()
         .filter(|s| !kotlin::is_blank(&s.ref_))
-        .map(|s| Source { ref_: take(kotlin::trim(&s.ref_), 200), note: take(kotlin::trim(&s.note), 400) })
+        .map(|s| Source {
+            ref_: take(kotlin::trim(&one_line::joined(&s.ref_)), 200),
+            note: take(kotlin::trim(&s.note), 400),
+        })
         .collect()
 }
 

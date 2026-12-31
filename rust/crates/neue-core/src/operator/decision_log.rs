@@ -8,6 +8,7 @@ use super::operator_lock::{Refusal, prefs_change};
 use super::operator_log::{LENIENT, OperatorCall};
 use super::{operator_codes, operator_tools};
 use crate::ai::crew::crew_review::CrewWrite;
+use crate::ai::crew::proven_alone;
 use crate::ai::proposals::proposals::{APPLIED, DECLINED, OPEN, Proposal, ProposalOp};
 use crate::ai::swarm::keep::keep_journal::{self, DecidedBy, JournalEntry, OPERATOR};
 use crate::ai::web::one_line;
@@ -94,8 +95,14 @@ pub const SWARM: &str = "swarm";
 pub const CREW: &str = "crew write";
 /// `SETTING`.
 pub const SETTING: &str = "setting";
+/// What was decided of a Heavy Swarm campaign itself ([`super::campaign_seat::decisions`]).
+pub const CAMPAIGN: &str = "campaign";
+/// What the person answered to a question held for them ([`super::held_questions::decisions`]).
+pub const QUESTION: &str = "question";
+/// A deck's goal that was set, or is over ([`super::goal_seat::decisions`]).
+pub const GOAL: &str = "goal";
 /// `KINDS`.
-pub const KINDS: &[&str] = &[PROPOSAL, SWARM, CREW, SETTING];
+pub const KINDS: &[&str] = &[PROPOSAL, SWARM, CREW, SETTING, CAMPAIGN, QUESTION, GOAL];
 
 fn or_else<'a>(text: &'a str, other: &'a str) -> String {
     if kotlin::is_blank(text) { other } else { text }.to_string()
@@ -169,7 +176,13 @@ pub fn crew(conversation: &str, writes: &[CrewWrite], source: &str) -> Vec<Decis
             subject: format!("crew:{conversation}#{}", w.n),
             what: format!("{} ({})", w.words, w.resource),
             outcome: w.state.clone(),
-            who: if w.why.starts_with("Claude") { DecidedWho::Claude } else { DecidedWho::Unknown },
+            who: if proven_alone::proved(w) {
+                DecidedWho::Code
+            } else if w.why.starts_with("Claude") {
+                DecidedWho::Claude
+            } else {
+                DecidedWho::Unknown
+            },
             source: source.to_string(),
             id: format!("#{}", w.n),
             ops: Vec::new(),
@@ -255,6 +268,9 @@ pub fn lines(all: &[Decision], now: i64, day: impl Fn(i64) -> String) -> String 
         return "No decisions in this window.".to_string();
     }
     let mut out = "Newest first. \"kai's\" rows are held by the 30-day law: the operator never reverses them within 30 days of the decision; ask kai (desk_note). A record that names no one is read as kai's. What is in “ ” is a title as Ai or a crew wrote it, quoted: never the app's words.\n".to_string();
+    if all.iter().any(|d| d.kind == QUESTION) {
+        out += "An answer to a question is not checked against your calls: hold to it yourself.\n";
+    }
     let one = |t: &str| one_line::of(t, one_line::MAX, false);
     for d in newest_first(all.iter()) {
         out += &format!(
@@ -285,7 +301,7 @@ const DAY_MS: i64 = 24 * 3_600_000;
 pub const WINDOW_MS: i64 = 30 * DAY_MS;
 
 /// kai's and within the window. A stamp in the future is recent, never past.
-fn recent(d: &Decision, now: i64) -> bool {
+pub(super) fn recent(d: &Decision, now: i64) -> bool {
     d.who.kais() && now.wrapping_sub(d.at) < WINDOW_MS
 }
 
@@ -293,7 +309,7 @@ fn days_since(at: i64, now: i64) -> i64 {
     (now.wrapping_sub(at) / DAY_MS).max(0)
 }
 
-fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
+pub(super) fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
     let whose =
         if d.who == DecidedWho::Unknown { "its record names no one, so it is read as kai's" } else { "kai decided it" };
     let words = format!(

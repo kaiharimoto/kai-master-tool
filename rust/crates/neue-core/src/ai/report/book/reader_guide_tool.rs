@@ -245,7 +245,7 @@ pub fn run(book: &GuideBook, input: &Object, ctx: &Context, proofs: &Proofs) -> 
             _ => book_writer::outline(book, Some(ctx)),
         }),
         "read_home" => say(guide_pages::home_json(&book.home, from)?),
-        "set_outline" => book_writer::set_outline(book, &tool_spec::objects(input, "chapters")),
+        "set_outline" => book_writer::set_outline(book, &tool_spec::objects(input, "chapters"), ctx),
         "set_front" => book_writer::set_front(book, input, ctx),
         "write_chapter" => book_writer::write_chapter(book, chapter, ctx),
         "read_chapter" => book_writer::read_chapter(book, id, from, which == Some("prose")),

@@ -103,10 +103,10 @@ impl Asked {
 
 /// A phone's index along the bottom.
 const TABS: [&str; 13] =
-    ["01", "Builder", "02", "Decks", "03", "Siding", "04", "Format", "05", "Prep", "09", "Shootout", "Settings"];
+    ["01", "Builder", "02", "Decks", "03", "Siding", "04", "Format", "05", "Prep", "07", "Duel", "Settings"];
 
 /// The same beside the page of a phone lying down.
-const STRIP: [&str; 8] = ["01", "02", "03", "04", "05", "09", "Settings", "Search"];
+const STRIP: [&str; 8] = ["Builder", "Decks", "Siding", "Format", "Prep", "Duel", "Settings", "Search"];
 
 /// The ways of bringing a deck in that only a device has.
 const SCANS: [&str; 2] = ["Scan a QR code", "A picture of a QR code"];

@@ -408,15 +408,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-table",
         file: TABLE,
-        from: "if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions) } else { Ok(None) }",
+        from: "if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions, &destroyed) } else { Ok(None) }",
         to: "Ok(None)",
         what: "the law not asked",
     },
     Mutant {
         lane: "match-table",
         file: TABLE,
-        from: "if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions) } else { Ok(None) }",
-        to: "match_law::refusal(s, seat, self.cue.kind, actions)",
+        from: "if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions, &destroyed) } else { Ok(None) }",
+        to: "match_law::refusal(s, seat, self.cue.kind, actions, &destroyed)",
         what: "a table with no law held to it",
     },
     Mutant {
@@ -1026,7 +1026,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-law",
         file: LAW,
-        from: "            && self.s.attacks.iter().any(|a| a.attacker == uid || a.target == Some(uid))
+        from: "            && (self.destroyed.contains(&uid)
+                || self.s.attacks.iter().any(|a| a.attacker == uid || a.target == Some(uid)))
 ",
         to: "",
         what: "a monster no attack met destroyed by battle",

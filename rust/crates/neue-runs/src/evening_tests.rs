@@ -4,7 +4,7 @@
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // The server is the test's own, and so is the program it ends.
 
 #[cfg(target_os = "linux")]
-mod plans;
+pub(crate) mod plans;
 mod talking;
 
 use std::collections::{BTreeSet, VecDeque};
@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use neue_ai::crews::cut_calls::is_cut;
 use neue_ai::remote::standing::Runs as OnPhone;
 use neue_core::ai::asked::Said;
 use neue_core::ai::chat::{AiSession, ChatTurn, Part};
@@ -40,7 +41,7 @@ use neue_kit::fonts::Fonts;
 use neue_operator::desk::CrewRuns;
 use neue_pages::ai::crews::{self, Engine, Wish};
 use neue_pages::ai::setup::secret_name;
-use neue_pages::ai::{AiState, hands};
+use neue_pages::ai::{AiState, apart, hands};
 use neue_pages::desk::{Button, Input};
 use neue_pages::library;
 use neue_pages::tools::Host as Tools;
@@ -1035,21 +1036,18 @@ fn a_provider_at_its_limit_is_waited_for_at_night() {
         );
         assert!(app.runs.crews().waits(&id).is_none());
     }
-    // Another conversation opened meanwhile does not end it: it is cued once its own is in the panel again.
+    // Another conversation opened meanwhile neither ends it nor holds it up: it is cued beside that one.
     let (_home, _models, mut app, id) = begun(OVERNIGHT, &BUSY, Duration::from_millis(40));
     app.until("its wait", |app| app.runs.crews().waits(&id));
     hands::new_chat(&mut app.host.app);
-    let later = Instant::now() + Duration::from_millis(2_500);
-    while Instant::now() < later {
-        app.host.dispatch(Input::Tick);
-        thread::sleep(Duration::from_millis(5));
-    }
-    assert!(app.runs.crews().budgeted(&id).is_some() && app.runs.crews().waits(&id).is_some(), "it waits on");
-    hands::open_kept(&mut app.host.app, &id);
-    app.until("its wait is over", |app| app.runs.crews().waits(&id).is_none().then_some(()));
-    // Read again before its cue is written, it is not told that the app closed (B1412).
+    app.until("the run over", |app| {
+        let logs = app.crew_logs(&id);
+        (!apart::is(&app.host.app, &id) && logs.iter().any(|crew| crew.over)).then_some(())
+    });
+    assert!(app.ai(|ai| ai.session().is_none()), "the person's own panel is as they left it");
+    // Read again where it is over, it is not told that the app closed (B1412).
     app.runs.crews().restore(&id);
-    let talk = over(&mut app, &id);
+    let talk = app.kept().into_iter().find(|talk| talk.id == id).expect("kept");
     assert_eq!(
         (cues(&talk), talk.turns.last().map(ChatTurn::text)),
         (vec![crew_carry_on::waited()], Some("There are three.".into()))
@@ -1217,8 +1215,10 @@ fn stop_at_any_moment_leaves_a_conversation_that_goes_on() {
         app.nobody_is_left_at_work();
         let kept =
             app.until("it is kept", |app| app.kept().into_iter().find(|s| s.id == talk.id && s.turns == talk.turns));
-        let crew = app.runs.crews().shown(&talk.id);
-        let spent = crew.map_or(0, |c| c.spent.input + c.spent.output);
+        // What was cut off is reckoned beside it, and no trace has it yet (LATER 39).
+        let log = app.runs.crews().of(&talk.id).entries();
+        let told = log.iter().filter(|e| e.kind == crew_log::SPENT && !is_cut(e));
+        let spent: i64 = told.map(|e| e.input + e.output).sum();
         // Rounds the person stopped are paid for too, and said so. An agent stopped as its answer comes is not charged for it.
         let (own, agents) = app.runs();
         assert_eq!(kept.usage.input + kept.usage.output, own, "{on}");

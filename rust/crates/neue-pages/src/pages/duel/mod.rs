@@ -7,7 +7,8 @@
 use crate::effects::asks;
 pub(crate) use library::ai_name;
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::state::PileKind;
@@ -18,9 +19,11 @@ use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::input::key_chord::KeyChord;
 use neue_core::kotlin;
 use neue_core::layout::duel_focus::{self, FocusSlot};
+use neue_core::layout::duel_layout::INSPECTOR_MIN;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 
+use crate::builder::Form;
 use crate::cursor;
 use crate::desk::{self, Button, Holding, Input, Outcome};
 use crate::fingers::{Finger, FingerPhase};
@@ -69,6 +72,7 @@ pub(crate) mod room;
 mod saves;
 mod scene;
 pub mod search_seat;
+pub mod seat_calls;
 mod seat_dialog;
 pub(crate) mod setup;
 mod shortcut_window;
@@ -114,8 +118,12 @@ pub(crate) struct Duel {
     conceding: bool,
     /// Where the pointer is, in the window's pixels; none for a finger, or out of the page.
     at: Option<(f32, f32)>,
+    /// Whether the table last drawn had the height of the page ([`Duel::beside`]).
+    beside: Cell<bool>,
     /// How far the clock the page is given is ahead of the wall's.
     ahead: Option<i64>,
+    /// The card read last, on a phone.
+    card_read: Option<i32>,
     /// How many lines the log had when it was last laid out.
     read: Option<(i32, usize)>,
     /// The Shortcut window's field the keys were last given to, and how many answers stood then.
@@ -158,12 +166,20 @@ impl Duel {
         let [left, top, right, bottom] = drawn.placed.whole(TABLE)?;
         let d = drawn.density;
         let size = ((right - left) / d, (bottom - top) / d);
-        self.laid(app, duels, size, (left as i32, top as i32), d)
+        self.laid(app, duels, size, (left as i32, top as i32), d, self.beside.get())
     }
 
-    /// The table laid out `size` dp big, with the dice lying out on it.
-    fn laid(&self, app: &App, duels: &Duels, size: (f32, f32), at: (i32, i32), density: f32) -> Option<Scene> {
-        let mut scene = Scene::of(app, duels, size, at, density, self.riffle(app, duels))?;
+    /// The table laid out `size` dp big, with the dice lying out on it; `beside` as [`Scene::of`] has it.
+    fn laid(
+        &self,
+        app: &App,
+        duels: &Duels,
+        size: (f32, f32),
+        at: (i32, i32),
+        density: f32,
+        beside: bool,
+    ) -> Option<Scene> {
+        let mut scene = Scene::of(app, duels, size, at, density, self.riffle(app, duels), beside)?;
         let mut dice = self.dice.borrow_mut();
         dice.see(&scene.state, duels.replay.is_some());
         scene.out = dice.out(&scene.stage);
@@ -188,6 +204,11 @@ impl Duel {
     /// The table in `room`, or `none` where there is none; on a phone what a networked table waits on has a row of its own over
     /// it.
     pub(crate) fn area(&self, kit: &Kit, app: &App, room: Room, none: impl FnOnce() -> Node) -> Node {
+        self.area_with(kit, app, room, false, none)
+    }
+
+    /// The same, with the page's own rows over the card read beside the table where they are `beside`.
+    fn area_with(&self, kit: &Kit, app: &App, room: Room, beside: bool, none: impl FnOnce() -> Node) -> Node {
         let duels = app.held::<Duels>();
         let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| {
             // A friend's page has a way out of its own, so there the row stands only while something waits.
@@ -195,22 +216,65 @@ impl Duel {
         });
         let used = net.as_ref().map_or(0, |net| measure(net, Constraints::up_to(room.width, INFINITY)).bounds.height);
         let size = (room.width, (room.height - used).max(0));
-        let table = duels.and_then(|d| self.play_area(kit, app, d, (room.left, room.top + used), size));
+        let table = duels.and_then(|d| self.play_area(kit, app, d, (room.left, room.top + used), size, beside));
         let rows = net.into_iter().chain([table.unwrap_or_else(none)]).collect();
         Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
     }
 
+    /// Whether the page's own rows stand over the card read beside the table: at a table for two on a phone lying down, where the
+    /// height is all the cards have and those rows took a third of it. Not Kotlin's (`docs/usability/phone.md`). Larger letters
+    /// have no room there, and a phone with no room for the card's column keeps its rows across; so does a table with a question in
+    /// that column, whose cards to choose from they pushed out of sight.
+    fn beside(&self, kit: &Kit, app: &App, duels: &Duels, room: Room) -> bool {
+        let two = duels.replay.is_none() && !duels.spectating() && duels.state().is_some_and(|s| !s.solo);
+        let asked = shortcut_window::beside_the_table(app, duels);
+        if app.builder.form != (Form::Phone { tall: false }) || !two || kit.text_scale > 1.0 || asked {
+            return false;
+        }
+        let d = kit.density;
+        let size = (room.width as f32 / d, room.height as f32 / d);
+        let laid = self.laid(app, duels, size, (room.left, room.top), d, true);
+        laid.is_some_and(|scene| scene.layout.inspector.is_some_and(|card| card.width >= INSPECTOR_MIN))
+    }
+
+    /// Those rows as wide as the card's column, which begins under them.
+    fn rows_beside(kit: &Kit, app: &App, duels: &Duels, scene: &mut Scene, beside: bool) -> Option<Node> {
+        let mut layout = (*scene.layout).clone();
+        let card = layout.inspector.as_mut().filter(|_| beside)?;
+        let wide = kit.px(card.right());
+        let rows = Node::column(0, Bias::START, bar::own_rows(kit, app, Some(duels), wide))
+            .outside(vec![Modifier::Width(wide)]);
+        let used = measure(&rows, Constraints::up_to(wide, INFINITY)).bounds.height as f32 / kit.density;
+        (card.top, card.height) = (card.top.max(used), card.height - (used - card.top).max(0.0));
+        scene.layout = Rc::new(layout);
+        Some(rows)
+    }
+
     /// `DuelPlayArea`: the table and what stands round it, `size` pixels, its corner at `at`.
-    fn play_area(&self, kit: &Kit, app: &App, duels: &Duels, at: (i32, i32), size: (i32, i32)) -> Option<Node> {
+    fn play_area(
+        &self,
+        kit: &Kit,
+        app: &App,
+        duels: &Duels,
+        at: (i32, i32),
+        size: (i32, i32),
+        beside: bool,
+    ) -> Option<Node> {
         let d = kit.density;
         let dp = (size.0 as f32 / d, size.1 as f32 / d);
-        let scene = self.laid(app, duels, dp, at, d)?;
+        self.beside.set(beside);
+        let mut scene = self.laid(app, duels, dp, at, d, beside)?;
+        let rows = Self::rows_beside(kit, app, duels, &mut scene, beside);
         duels.layout.replace(Some(scene.layout.clone()));
         let view = self.view(kit, app, duels, &scene);
         let mut layers = Layers::new(kit);
         table::draw(&view, &mut layers);
         around::opening(&view, &mut layers);
         let (mut corners, mut nodes) = (vec![(0, 0)], vec![layers.stacked()]);
+        if let Some(rows) = rows {
+            corners.push((0, 0));
+            nodes.push(rows);
+        }
         for (corner, node) in around::round(&view, size, duels.log_tab) {
             corners.push(corner);
             nodes.push(node);
@@ -813,6 +877,7 @@ impl Page for Duel {
         let duels = app.held::<Duels>();
         let mut rows = Vec::new();
         let mut used = 0;
+        let beside = !answering(app) && duels.is_some_and(|d| self.beside(kit, app, d, room));
         if let Some(replay) = duels.and_then(|d| d.replay.as_ref()) {
             let around = replay_bar::Around {
                 width: room.width,
@@ -825,14 +890,14 @@ impl Page for Duel {
             let bar = replay_bar::bar(kit, replay, &around);
             used = measure(&bar, Constraints::up_to(room.width, INFINITY)).bounds.height;
             rows.push(bar);
-        } else if (app.builder.form.phone() && !answering(app))
+        } else if (app.builder.form.phone() && !answering(app) && !beside)
             || (!app.builder.form.phone() && bar::crowded(kit, duels, room.left + room.width))
         {
-            rows = bar::own_rows(kit, app, duels);
+            rows = bar::own_rows(kit, app, duels, room.width);
             used = rows.iter().map(|row| measure(row, Constraints::up_to(room.width, INFINITY)).bounds.height).sum();
         }
         let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
-        rows.push(self.area(kit, app, left, || around::empty(kit, app)).weighted(1.0, true));
+        rows.push(self.area_with(kit, app, left, beside, || around::empty(kit, app)).weighted(1.0, true));
         Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
     }
 
@@ -948,6 +1013,14 @@ impl Page for Duel {
         }
         let mut changed = log::follow(app, drawn, (&mut self.read, &self.log));
         self.on_table(app, |_, app, duels| duels.effects.look(app));
+        // On a phone another card is read from its name: scrolled as the one before it was, its name was out of sight. Not Kotlin's.
+        changed |= app.builder.form.phone()
+            && self.on_table(app, |page, app, duels| {
+                let reads = duels.reading(app);
+                let other = reads.is_some() && reads != page.card_read;
+                page.card_read = reads.or(page.card_read);
+                other && app.scrolls.remove(rails::READ).is_some_and(|by| by > 0.0)
+            });
         changed |= self.on_table(app, |page, app, duels| {
             let shape = duels.layout.borrow().as_ref().map(|l| (l.width, l.height, l.two_sided));
             let now = shape.map(|shape| (duels.turn(), shape));

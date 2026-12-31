@@ -1,0 +1,438 @@
+//! The question tray as the window keeps it: `ai/questions/<deck>.json`, read once and again when anything put another in its place, and
+//! written whole (IMPROVEMENTS 126).
+//!
+//! **The file shows, and sets nothing going.** What a yes does is done where it was pressed, there and then, and undone there: by this device's own
+//! record ([`doing`]), which never leaves it. One that came by a sync, whatever it says, does nothing here.
+//!
+//! **Only the person answers.** [`answer`], [`take_back`] and [`later`] are called by the controls of their own window, and for a paired phone
+//! by what it signed ([`decided`]); `neue-pages --test tray` names the files that may.
+
+pub(crate) mod deeds;
+pub(crate) mod dialog;
+pub(crate) mod siding;
+#[cfg(test)]
+mod tests;
+pub(crate) mod writes;
+
+use std::sync::Arc;
+
+use neue_core::ai::questions::asking::{self, Ask, Became, Held, Here};
+use neue_core::ai::questions::cards;
+use neue_core::ai::questions::doing::{self, Doing};
+use neue_core::ai::questions::reading;
+use neue_core::ai::questions::telling;
+use neue_core::ai::questions::tray::{self, Deed, Question, State, Tray};
+use neue_core::ai::remote::remote_feed::Ask as Shown;
+use neue_core::ai::remote::remote_messages::Decide;
+use neue_core::kotlin;
+use neue_core::operator::held_questions;
+use neue_core::operator::operator_inbox::QUESTION;
+use neue_store::decks;
+
+use crate::library::now;
+use crate::operator;
+use crate::shell::{self, App};
+use crate::tools::{known_file, unknown, write_file};
+
+/// What the tray of what belongs to no deck is called.
+const NO_DECK: &str = "No saved deck";
+
+/// A deck's tray as it was last read.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Of {
+    /// The deck; empty for what belongs to none.
+    pub deck: String,
+    /// What it is called.
+    pub name: String,
+    /// Its questions.
+    pub tray: Tray,
+}
+
+/// Every deck's tray, as the window shows them.
+#[derive(Debug, Default)]
+pub(crate) struct Trays {
+    /// Each that has questions.
+    pub all: Vec<Of>,
+    /// How many files are there that do not read: they are left as they are, and it is said.
+    pub unread: usize,
+    /// How many questions wait, over every deck.
+    pub waiting: usize,
+    /// What the answers given on this device do.
+    pub doing: Doing,
+    /// What waits, as a paired phone is shown it.
+    pub asks: Arc<Vec<Shown>>,
+}
+
+impl shell::Held for Trays {
+    fn make(app: &App) -> Self {
+        read_all(app)
+    }
+}
+
+/// The name of the deck `id`; none where the library has no such deck.
+pub(crate) fn name_of(app: &App, id: &str) -> Option<String> {
+    if app.builder.deck_id.as_deref() == Some(id) {
+        return Some(app.builder.name.clone());
+    }
+    let library = app.library.as_deref()?;
+    decks::by_id(library, id).ok().flatten().map(|deck| deck.entry.name)
+}
+
+/// The tray in the file of `deck`, with its deck's name; none for a deck that is gone.
+///
+/// # Errors
+///
+/// It does not read.
+fn read(app: &App, deck: &str) -> Result<Option<Of>, String> {
+    let tray = of(app, deck)?;
+    // An answer goes by the deck's own id: one that says it is another's is not answered in that one's name.
+    if tray::path(&tray.deck_id) != tray::path(deck) {
+        return Err(unknown(&tray::path(deck)));
+    }
+    let name = if tray.deck_id.is_empty() { Some(NO_DECK.to_string()) } else { name_of(app, &tray.deck_id) };
+    Ok(name.map(|name| Of { deck: tray.deck_id.clone(), name, tray }))
+}
+
+/// What of `of` waits for an answer on this device: not what only another can carry out.
+pub(crate) fn mine<'a>(app: &App, of: &'a Of) -> Vec<&'a Question> {
+    of.tray.open().into_iter().filter(|q| deeds::elsewhere(app, q).is_none()).collect()
+}
+
+fn read_all(app: &App) -> Trays {
+    let folder = format!("ai/{}", tray::FOLDER);
+    let names = app.folder.as_ref().and_then(|root| root.list(&folder).ok()).unwrap_or_default();
+    let mut trays = Trays::default();
+    for name in names.iter().filter_map(|name| name.strip_suffix(".json")) {
+        match read(app, name) {
+            Ok(of) => trays.all.extend(of),
+            Err(_) => trays.unread += 1,
+        }
+    }
+    trays.all.sort_by(|a, b| kotlin::compare(&a.deck, &b.deck));
+    trays.waiting = trays.all.iter().map(|of| mine(app, of).len()).sum();
+    trays.doing = doings(app).unwrap_or_default();
+    trays.asks = Arc::new(trays.all.iter().flat_map(|of| mine(app, of).into_iter().map(|q| ask(app, of, q))).collect());
+    trays
+}
+
+/// `q` of `of` as a phone is shown it: all that this device's own window shows of it.
+fn ask(app: &App, of: &Of, q: &Question) -> Shown {
+    Shown {
+        deck: of.deck.clone(),
+        deck_name: of.name.clone(),
+        question: Some(q.told()),
+        change: deeds::says(app, q).unwrap_or_default(),
+        earlier: q.like.iter().filter_map(|id| of.tray.get(id)).map(|o| earlier(&of.tray, o)).collect(),
+        title: String::new(),
+        too_long: false,
+    }
+}
+
+/// An earlier question with what the person said to it, in a line: its words are quoted, or a claim could go on to say what they said.
+pub(crate) fn earlier(tray: &Tray, q: &Question) -> String {
+    let word = match tray.state(q) {
+        State::Yes => "you said yes",
+        State::No => "you said no",
+        State::Open => "it waits too",
+        State::Dropped => "it needed no answer",
+    };
+    let why = tray.answer(q).map(|a| a.words.as_str()).filter(|w| !kotlin::is_blank(w));
+    let why = why.map(|why| format!(": {}", reading::quote(why, usize::MAX))).unwrap_or_default();
+    format!("{} \u{2014} {word}{why}", reading::quote(&q.claim, usize::MAX))
+}
+
+/// What waits, as a paired phone is shown it.
+pub(crate) fn asks(app: &App) -> Arc<Vec<Shown>> {
+    app.held::<Trays>().map(|trays| trays.asks.clone()).unwrap_or_default()
+}
+
+/// **A phone's signed yes or no**, once its desk has checked the signature: held to what stands now, all that the phone showed, then taken as the
+/// person's press at this window is, and what it does is done here.
+///
+/// # Errors
+///
+/// Why it was not taken.
+pub fn decided(app: &mut App, said: &Decide, device: &str) -> Result<String, String> {
+    const OTHER: &str = "That question is not as your phone showed it any more: open your desk again.";
+    let of = read(app, &said.deck)?.filter(|of| of.deck == said.deck).ok_or("That deck is not on your desk.")?;
+    let q = of.tray.get(&said.id).ok_or("That question is not on your desk any more.")?;
+    // Why an answered one is not taken is said by what takes it.
+    let waits = of.tray.state(q) == State::Open;
+    if waits && telling::print_ask(&ask(app, &of, q)).as_deref() != Some(&said.print) {
+        return Err(OTHER.to_string());
+    }
+    let hand = Hand { on: device.to_string(), via: "phone" };
+    let did = answer(app, (&said.deck, &said.id, &q.print()), said.yes, &said.why, &hand);
+    let stands = self::of(app, &said.deck)?.get(&said.id).and_then(Question::answer).is_some();
+    match did {
+        Err(why) if waits && stands => Ok(if said.yes {
+            format!("Your yes is taken. It could not be carried out: {why}")
+        } else {
+            format!("Your no is taken. What it was about still stands, as it could not be undone: {why}")
+        }),
+        Err(why) => Err(why),
+        Ok(()) if said.yes => Ok("You said yes.".to_string()),
+        Ok(()) => Ok("You said no. It is not asked again.".to_string()),
+    }
+}
+
+/// What the answers given on this device do.
+fn doings(app: &App) -> Result<Doing, String> {
+    let text = known_file(app, doing::PATH)?;
+    text.map_or_else(|| Ok(Doing::default()), |text| doing::read(&text).ok_or_else(|| unknown(doing::PATH)))
+}
+
+fn keep_doings(app: &App, doing: &Doing) -> Result<(), String> {
+    write_file(app, doing::PATH, &doing::encode(doing).map_err(|why| why.to_string())?)
+}
+
+/// The trays read, where Ai is on and nothing has read them yet. Whether they were.
+pub(crate) fn ready(app: &mut App) -> bool {
+    let reads = app.folder.is_some() && app.settings().ai.enabled && app.held::<Trays>().is_none();
+    if reads {
+        app.with(|_: &mut Trays, _| ());
+    }
+    reads
+}
+
+/// Read again: a sync or a backup put others there, or a deck went or has another name.
+pub(crate) fn read_again(app: &mut App) {
+    if app.held::<Trays>().is_some() {
+        app.with(|trays: &mut Trays, app| *trays = read_all(app));
+    }
+}
+
+/// The deck `deck` was deleted, here or elsewhere: what this device did for its questions is nobody's to undo any more.
+pub(crate) fn deck_gone(app: &mut App, deck: &str) {
+    if let Ok(doing) = doings(app)
+        && doing.without(deck) != doing
+    {
+        // One that stays says what was done for a deck that is not there, and nothing reads it.
+        let _ = keep_doings(app, &doing.without(deck));
+    }
+}
+
+/// What waits for the person: how many, over every deck.
+pub(crate) fn waiting(app: &App) -> usize {
+    app.held::<Trays>().map_or(0, |trays| trays.waiting)
+}
+
+/// The tray of `deck`, an empty one where it has none; of what belongs to no deck, for an empty id.
+///
+/// # Errors
+///
+/// It is there and does not read: it is never taken for an empty one.
+pub(crate) fn of(app: &App, deck: &str) -> Result<Tray, String> {
+    let path = tray::path(deck);
+    known_file(app, &path)?.map_or_else(|| Ok(Tray::of(deck)), |text| tray::read(&text).ok_or_else(|| unknown(&path)))
+}
+
+/// `next` in place of `was`, where it says anything else, and on show.
+fn keep(app: &mut App, deck: &str, was: &Tray, next: &Tray) -> Result<(), String> {
+    if was == next {
+        return Ok(());
+    }
+    write_file(app, &tray::path(deck), &tray::encode(next).map_err(|why| why.to_string())?)?;
+    if let Some(claude) = operator::desk(app) {
+        let name = if deck.is_empty() { None } else { name_of(app, deck) };
+        let told = held_questions::told(name.as_deref().unwrap_or(NO_DECK), was, next);
+        claude.tells(QUESTION, told);
+    }
+    read_again(app);
+    Ok(())
+}
+
+/// `ask` held in the tray of `deck`, and what became of it, with the tray it was asked in.
+///
+/// # Errors
+///
+/// The tray does not read, or was not written: nothing is held then.
+pub(crate) fn hold(app: &mut App, deck: &str, ask: &Ask) -> Result<(Tray, Held), String> {
+    let was = of(app, deck)?;
+    let beside: Vec<String> =
+        cards::noes(&was, &ask.claim, ask.does.as_ref(), &app.builder.cards).iter().map(|q| q.id.clone()).collect();
+    let held = asking::hold_beside(&was, ask, &beside, now());
+    if let Held::New(next, _) | Held::Waits(next, ..) = &held {
+        keep(app, deck, &was, next)?;
+    }
+    Ok((was, held))
+}
+
+/// Whose hand it was: this device's own window, or a phone that signed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Hand {
+    /// The device.
+    pub on: String,
+    /// "desk" or "phone".
+    pub via: &'static str,
+}
+
+impl Hand {
+    /// The person at this window.
+    pub fn here(app: &App) -> Self {
+        Hand { on: crate::sync::device_name(app), via: if app.android { "phone" } else { "desk" } }
+    }
+
+    fn now(&self) -> Here<'_> {
+        Here { now: now(), on: &self.on, via: self.via }
+    }
+}
+
+/// **The person's answer** to the question `id` of `deck`, as they were shown it. What a yes does is done at once, here.
+///
+/// # Errors
+///
+/// Why it was not taken, or why what it does could not be done: the answer stands then.
+pub(crate) fn answer(
+    app: &mut App,
+    (deck, id, print): (&str, &str, &str),
+    yes: bool,
+    why: &str,
+    hand: &Hand,
+) -> Result<(), String> {
+    let was = of(app, deck)?;
+    if let Some(there) = was.get(id).and_then(|q| deeds::elsewhere(app, q)) {
+        return Err(there);
+    }
+    let next = asking::answer(&was, id, print, yes, why, &hand.now())?;
+    // Known here before it is said anywhere: an app that closes between the two still knows what it was told to do.
+    let before = doings(app)?;
+    let does = next.get(id).filter(|q| !deeds::is_word(q));
+    let taken = does.map_or_else(|| before.clone(), |q| before.took(deck, q));
+    if taken != before {
+        keep_doings(app, &taken)?;
+    }
+    if let Err(why) = keep(app, deck, &was, &next) {
+        let _ = keep_doings(app, &before);
+        return Err(why);
+    }
+    carry(app, deck, id)?;
+    if yes { Ok(()) } else { refuse(app, deck, id) }
+}
+
+/// What a no does by itself, where the change stands already and waits for the person: it is taken back, and what came of that written under it.
+fn refuse(app: &mut App, deck: &str, id: &str) -> Result<(), String> {
+    let was = of(app, deck)?;
+    let Some(q) = was.get(id).cloned() else { return Ok(()) };
+    let Some(refuses) = deeds::of(&q).and_then(|kind| kind.refuses) else { return Ok(()) };
+    let did = refuses(app, deck, &q);
+    let became = did.clone().map_or_else(Became::Failed, |()| Became::Undone);
+    let (was, hand) = (of(app, deck)?, Hand::here(app));
+    keep(app, deck, &was, &asking::became(&was, id, &became, &hand.now()))?;
+    did
+}
+
+/// **The person takes their answer back**, and with it what this device did for it.
+///
+/// # Errors
+///
+/// It has none, was not written, or what it did could not be undone.
+pub(crate) fn take_back(app: &mut App, deck: &str, id: &str, hand: &Hand) -> Result<(), String> {
+    let was = of(app, deck)?;
+    if let Some(there) = was.get(id).and_then(|q| deeds::elsewhere(app, q)) {
+        return Err(there);
+    }
+    if was.get(id).is_some_and(deeds::lasts) {
+        return Err("That was done for good: change it where it stands now.".into());
+    }
+    let next = asking::take_back(&was, id, &hand.now())?;
+    let q = was.get(id).ok_or("That question is not here any more.")?;
+    let all: Vec<String> = std::iter::once(q).chain(was.twins(q)).map(|q| q.id.clone()).collect();
+    let before = doings(app)?;
+    let back = all.iter().fold(before.clone(), |doing, id| doing.back(deck, id));
+    if back != before {
+        keep_doings(app, &back)?;
+    }
+    if let Err(why) = keep(app, deck, &was, &next) {
+        let _ = keep_doings(app, &before);
+        return Err(why);
+    }
+    // Each is tried, whatever becomes of another.
+    let undone: Vec<Result<(), String>> = all.iter().map(|id| carry(app, deck, id)).collect();
+    undone.into_iter().collect()
+}
+
+/// **The person applied the change `deed` themselves**: their no to it is taken back, and a question of it needs no answer any more. Their newer
+/// word goes before their older one.
+///
+/// # Errors
+///
+/// The tray does not read, or was not written.
+pub(crate) fn applied(app: &mut App, deck: &str, deed: &Deed) -> Result<(), String> {
+    let no = cards::asked(&of(app, deck)?, deed).filter(|(_, state)| *state == State::No).map(|(q, _)| q.id.clone());
+    if let Some(id) = no {
+        let hand = Hand::here(app);
+        take_back(app, deck, &id, &hand)?;
+    }
+    let was = of(app, deck)?;
+    let same: Vec<String> = was.all().filter(|q| q.changes_as(deed)).map(|q| q.id.clone()).collect();
+    let next = same.iter().fold(was.clone(), |tray, id| asking::drop(&tray, id, "You applied that change.", now()));
+    keep(app, deck, &was, &next)
+}
+
+/// **The person puts it off** until after the others.
+///
+/// # Errors
+///
+/// It does not wait, or was not written.
+pub(crate) fn later(app: &mut App, deck: &str, id: &str, hand: &Hand) -> Result<(), String> {
+    let was = of(app, deck)?;
+    keep(app, deck, &was, &asking::later(&was, id, &hand.now())?)
+}
+
+/// What this device still has to do about `q`, for the person to press: a yes that could not be carried out, or was given as the app closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Left {
+    /// What the yes was for.
+    ToDo,
+    /// The undoing of it.
+    ToUndo,
+}
+
+/// [`Left`], of a question of `of`. What this device did for a yes is to be undone once the person has said no to it, here or on another device.
+pub(crate) fn left(doing: &Doing, of: &Tray, deck: &str, q: &Question) -> Option<Left> {
+    if doing.undoes(deck, &q.id) || doing.did(deck, &q.id) && of.state(q) == State::No {
+        Some(Left::ToUndo)
+    } else if doing.does(deck, q) && of.state(q) == State::Yes {
+        Some(Left::ToDo)
+    } else {
+        None
+    }
+}
+
+/// What this device is to do or undo about `id`, done, and what came of it written here and under the question.
+///
+/// # Errors
+///
+/// It could not be done. It is not tried again until the person presses it.
+pub(crate) fn carry(app: &mut App, deck: &str, id: &str) -> Result<(), String> {
+    let (doing, was) = (doings(app)?, of(app, deck)?);
+    let Some(q) = was.get(id).cloned() else { return Ok(()) };
+    let Some(left) = left(&doing, &was, deck, &q) else { return Ok(()) };
+    let did = match (left, deeds::of(&q)) {
+        (_, None) => Err(deeds::UNKNOWN.to_string()),
+        (Left::ToDo, Some(deed)) => (deed.does)(app, deck, &q).map(Became::Done),
+        (Left::ToUndo, Some(deed)) => {
+            let made = doing.of(deck, id).map(|t| t.made.clone()).unwrap_or_default();
+            (deed.undoes)(app, deck, &q, &made).map(|()| Became::Undone)
+        }
+    };
+    let became = did.unwrap_or_else(Became::Failed);
+    let next = match &became {
+        Became::Done(made) => doing.done(deck, id, made),
+        Became::Failed(why) => doing.failed(deck, id, why),
+        Became::Undone => doing.over(deck, id),
+    };
+    keep_doings(app, &next)?;
+    let was = of(app, deck)?;
+    let hand = Hand::here(app);
+    keep(app, deck, &was, &asking::became(&was, id, &became, &hand.now()))?;
+    if let Became::Failed(why) = became { Err(why) } else { Ok(()) }
+}
+
+/// The answered ones of `tray`, the newest answer first.
+pub(crate) fn answered(tray: &Tray) -> Vec<&Question> {
+    let mut all: Vec<&Question> = tray.all().filter(|q| q.answer().is_some()).collect();
+    all.sort_by_key(|q| std::cmp::Reverse(q.answer().map(|a| a.at)));
+    all
+}

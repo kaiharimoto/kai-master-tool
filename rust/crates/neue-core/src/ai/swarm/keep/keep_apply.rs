@@ -8,6 +8,7 @@ use crate::ai::brain::sleep::sleep::rev;
 use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange};
 use crate::ai::playbook::playbook::{self, Confidence, Play, Playbook};
 use crate::ai::playbook::playbook_ids;
+use crate::ai::web::one_line;
 
 /// `KeepApply.Applied`.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,6 +39,7 @@ pub fn apply(book: &Playbook, draft: &Draft, now: i64) -> Result<Applied, String
     let mut out = Applied { book: book.clone(), ids: Vec::new(), undo: Vec::new() };
     for op in &draft.ops {
         let after = play(Some(&op.after)).ok_or_else(|| format!("{} could not be read", op.id))?;
+        let after = Play { title: one_line::joined(&after.title), against: one_line::joined(&after.against), ..after };
         let (id, before) = match op.op.as_str() {
             ADD => {
                 let id = playbook_ids::of(&after, out.book.next);

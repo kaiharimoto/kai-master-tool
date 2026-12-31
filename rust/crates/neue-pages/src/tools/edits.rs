@@ -5,8 +5,11 @@ use neue_core::ai::card_words::{self, Resolved};
 use neue_core::ai::evidence::evidence::{self, Source, Verdict};
 use neue_core::ai::playbook::playbook;
 use neue_core::ai::proposals::proposal_score;
-use neue_core::ai::proposals::proposals::{self, Expect, KINDS, Proposal, ProposalBook, ProposalOp, SERIES};
+use neue_core::ai::proposals::proposals::{self, Beside, Expect, KINDS, Proposal, ProposalBook, ProposalOp, SERIES};
+use neue_core::ai::questions::tray::{Deed, State};
+use neue_core::ai::questions::{asking, cards, telling};
 use neue_core::ai::tool_spec;
+use neue_core::ai::web::one_line;
 use neue_core::deck::deck_dependents::{self, Combo, Play, StarterRow};
 use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
 use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
@@ -27,6 +30,7 @@ use super::{Answer, Desk, Group, Reply, files, units};
 use crate::ai::AiState;
 use crate::builder::BuilderState;
 use crate::deck_files::{self, Format, Which};
+use crate::edits::Hand;
 use crate::library::{self, base36, now};
 use crate::mapper::Mappers;
 use crate::prep::Prep;
@@ -70,7 +74,8 @@ impl Group for Edits {
             }),
             "undo" => {
                 let steps = tool_spec::int(i, "steps").unwrap_or(1);
-                Ok(undo(desk, steps, tool_spec::bool(i, "redo") == Some(true)))
+                let of = |name| tool_spec::bool(i, name) == Some(true);
+                Ok(undo(desk, steps, of("redo"), of("all")))
             }
             "import_deck" => must("text").and_then(|text| import_deck(desk.app, text, string("name"))),
             "export_deck" => must("format").map(|format| export_deck(desk.app, format)),
@@ -512,6 +517,90 @@ fn expected(app: &App, i: &Object, deck: &str, prints: (&str, &str)) -> Result<(
     Ok((all, measured))
 }
 
+/// The deck `id` as it stands, on the builder or in the library, and what `raw` would make of it: an error where that is nothing.
+fn tried(app: &App, id: &str, raw: &[&Object]) -> Result<(Deck, Applied), String> {
+    let state = &app.builder;
+    let base = if open(app, Some(id)) {
+        state.deck.clone()
+    } else {
+        stored(app, id)?.ok_or_else(|| format!("No deck {id}."))?.entry.deck
+    };
+    let tried = apply_ops(state, &base, raw)?;
+    if tried.done.is_empty() {
+        let problems = tried.problems.join(" ");
+        let problems = if kotlin::is_blank(&problems) { "check the cards and sections." } else { &problems };
+        return Err(format!("None of the ops would change the deck: {problems}"));
+    }
+    Ok((base, tried))
+}
+
+/// What a held question's `ops` come to in the deck `id`. Every one of them has to hold: the person says yes to the change as it is shown.
+///
+/// # Errors
+///
+/// They change nothing, or one of them does not hold.
+pub(super) fn change(app: &App, id: &str, raw: &[&Object]) -> Result<Deed, String> {
+    let (base, tried) = tried(app, id, raw)?;
+    if !tried.problems.is_empty() {
+        return Err(format!("Nothing was held. Not every op holds: {}", tried.problems.join(" ")));
+    }
+    let cards = &app.builder.cards;
+    cards::deed(&cards::moved(&base, &tried.deck, cards), &print(cards, &base))
+        .ok_or_else(|| "Nothing was held. The ops leave the deck as it is.".to_string())
+}
+
+/// What the person has said about the change `deed` or its cards: why it is not proposed, or what stands beside it on its card. `there`: they are,
+/// and their newer word goes before their older one, so a no to the very change is shown and refuses nothing.
+fn said_of(
+    app: &App,
+    id: &str,
+    deed: Option<&Deed>,
+    (unlike, there): (&str, bool),
+) -> Result<Option<(Beside, String)>, String> {
+    // A tray that does not read refuses nothing: Apply is the person's own.
+    let (Some(deed), Ok(tray)) = (deed, crate::tray::of(app, id)) else { return Ok(None) };
+    let asked = cards::asked(&tray, deed);
+    match asked {
+        Some((q, State::No)) if there => {
+            let noes = std::iter::once(q).chain(cards::noes(&tray, "", Some(deed), &app.builder.cards));
+            let told = format!(
+                "\nThey have said no to this very change before: {}. The card is made with that no on it, for this answers a turn of theirs. That is right only if they asked for this change now: if they did not, say so to them and leave it.",
+                telling::line(&tray, q)
+            );
+            let noes = noes.map(|q| q.id.clone()).collect();
+            return Ok(Some((Beside { noes, unlike: String::new(), in_answer: true }, told)));
+        }
+        Some((q, State::No)) => {
+            return Err(format!(
+                "Not proposed: they have said no to that very change. {}. Go by it.",
+                telling::line(&tray, q)
+            ));
+        }
+        Some((q, _)) if !there => {
+            return Err(format!(
+                "Not proposed: that very change waits for them as a question already, [{}]. Go on with other work.",
+                q.id
+            ));
+        }
+        _ => {}
+    }
+    let noes = cards::noes(&tray, "", Some(deed), &app.builder.cards);
+    if noes.is_empty() {
+        return Ok(None);
+    }
+    let lines: Vec<String> = noes.iter().map(|q| format!("- {}", telling::line(&tray, q))).collect();
+    let how = if kotlin::is_blank(unlike) {
+        " You did not say how this is another, and the card says so: propose it once more, the same, with `unlike` to say it."
+    } else {
+        ""
+    };
+    let told = format!("\nThe card shows what they have said no to about its cards:\n{}{how}", lines.join("\n"));
+    Ok(Some((
+        Beside { noes: noes.iter().map(|q| q.id.clone()).collect(), unlike: unlike.to_string(), in_answer: false },
+        told,
+    )))
+}
+
 fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
     let no = |why: String| Ok(Answer::fail(why));
     let string = |key: &str| tool_spec::string(i, key);
@@ -519,27 +608,24 @@ fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
     let Some(id) = string("deck_id").map(String::from).or_else(|| state.deck_id.clone()) else {
         return no("Save the deck first, or name one (deck_id): a proposal is kept with its deck.".into());
     };
-    let base = if open(desk.app, Some(&id)) {
-        state.deck.clone()
-    } else {
-        match stored(desk.app, &id)? {
-            Some(s) => s.entry.deck,
-            None => return no(format!("No deck {id}.")),
-        }
-    };
     let raw = tool_spec::objects(i, "ops");
     if raw.is_empty() {
         return no("A proposal needs its ops.".into());
     }
-    let tried = apply_ops(state, &base, &raw)?;
-    if tried.done.is_empty() {
-        let problems = tried.problems.join(" ");
-        let problems = if kotlin::is_blank(&problems) { "check the cards and sections." } else { &problems };
-        return no(format!("None of the ops would change the deck: {problems}"));
-    }
+    let (base, tried) = match self::tried(desk.app, &id, &raw) {
+        Ok(tried) => tried,
+        Err(why) => return no(why),
+    };
     let (before, after) = (print(&state.cards, &base), print(&state.cards, &tried.deck));
     let (expect, measured) = match expected(desk.app, i, &id, (&before, &after)) {
         Ok(read) => read,
+        Err(why) => return no(why),
+    };
+    let unlike = one_line::flat(string("unlike").unwrap_or_default(), asking::LINE);
+    let deed = cards::deed(&cards::moved(&base, &tried.deck, &state.cards), &before);
+    let there = desk.caller.for_the_person;
+    let (beside, told) = match said_of(desk.app, &id, deed.as_ref(), (&unlike, there)) {
+        Ok(said) => said.map_or((None, String::new()), |(beside, told)| (Some(beside), told)),
         Err(why) => return no(why),
     };
     let at = now();
@@ -553,7 +639,7 @@ fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
     };
     let title = string("title").unwrap_or_default();
     let two = || tried.done.iter().take(2).map(String::as_str).collect::<Vec<_>>().join(", ");
-    let p = Proposal {
+    let mut p = Proposal {
         id: format!("prop-{}-{}", base36(u64::try_from(at).unwrap_or(0)), base36(random(0x1000))),
         deck_id: id.clone(),
         title: if kotlin::is_blank(title) { two() } else { title.to_string() },
@@ -567,6 +653,7 @@ fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
         from_print: Some(before),
         to_print: None,
         version: proposals::VERSION,
+        beside,
     };
     // Every number a tool's or the person's, else marked (estimate); a change with none says whose judgment it is.
     let mut sources = evidence::sources(desk.proof());
@@ -579,6 +666,14 @@ fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
         Verdict::Words | Verdict::Proved(_) => {}
     }
     let broke = cut_breaks(desk.app, Some(&id), &base, &tried.deck);
+    // The same once more with the word it was asked for: one proposal, and the card that is there says it.
+    if !unlike.is_empty() && p.beside.is_some() {
+        let was = files::known_as(desk.app, &proposals::path(&id), book)?.proposals.into_iter().rev().find(|was| {
+            let silent = was.beside.as_ref().is_some_and(|b| b.unlike.is_empty());
+            silent && was.state == proposals::OPEN && was.ops == p.ops && was.from_print == p.from_print
+        });
+        p.id = was.map_or(p.id, |was| was.id);
+    }
     keep_proposal(desk.app, &p)?;
     let problems = if tried.problems.is_empty() { String::new() } else { format!(" ({})", tried.problems.join(" ")) };
     let breaks = if broke.is_empty() {
@@ -587,7 +682,7 @@ fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
         format!("\nWhat the cut breaks:\n{}", deck_dependents::report(&broke))
     };
     let content = format!(
-        "Proposed to the person: \u{201c}{}\u{201d} \u{2014} {}{problems}. They see a card with Apply and Not now; nothing changes until they press Apply. Do not edit the deck for it yourself.{breaks}\n{}",
+        "Proposed to the person: \u{201c}{}\u{201d} \u{2014} {}{problems}. They see a card with Apply and Not now; nothing changes until they press Apply. Do not edit the deck for it yourself.{breaks}{told}\n{}",
         p.title,
         tried.done.join("; "),
         proposals::embed(&p).map_err(|why| why.what)?
@@ -633,7 +728,10 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
     // The deck is changed whatever becomes of the book (a full disk, a drive that went).
     app.with(|ai: &mut AiState, _| ai.made.insert(p.id.clone()));
     app.go(PageId::Builder, None);
-    let cards = &app.builder.cards;
+    let cards = app.builder.cards.clone();
+    let deed = cards::deed(&cards::moved(&before, &a.deck, &cards), &print(&cards, &before));
+    let taken = deed.map_or(Ok(()), |deed| crate::tray::applied(app, &p.deck_id, &deed));
+    let cards = &cards;
     let applied = Proposal {
         state: proposals::APPLIED.into(),
         decided_at: Some(now()),
@@ -646,7 +744,8 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
         return format!("Applied, but the proposal could not be kept: {why}");
     }
     let problems = if a.problems.is_empty() { String::new() } else { format!(" ({})", a.problems.join(" ")) };
-    format!("Applied: {}{problems}", a.done.join("; "))
+    let no = taken.map_or_else(|why| format!(" Your earlier no to it stands still: {why}"), |()| String::new());
+    format!("Applied: {}{problems}{no}", a.done.join("; "))
 }
 
 fn op_of(o: &ProposalOp) -> Object {
@@ -811,24 +910,66 @@ pub(super) fn held_back(desk: &Desk<'_>, redo: bool, steps: usize) -> Option<Str
     steps_refused(desk.app, &*desk.law()?, redo, steps)
 }
 
-fn undo(desk: &mut Desk<'_>, steps: i32, redo: bool) -> Answer {
-    let steps = steps.clamp(1, 50);
-    if let Some(why) = held_back(desk, redo, usize::try_from(steps).unwrap_or(1)) {
+/// How many of the steps are said one by one.
+const SAID: usize = 10;
+
+/// Whose a step is, as whoever asks through a tool is told, and whether it is not theirs to take back unasked: Claude at the desk
+/// acts for the person, and tidies what Ai did.
+fn whose(desk: &Desk<'_>, by: Hand) -> (&'static str, bool) {
+    match (by, desk.caller.operator.is_some()) {
+        (Hand::Person, _) => ("the person's", true),
+        (Hand::Ai, false) | (Hand::Claude, true) => ("yours", false),
+        (Hand::Ai, true) => ("Ai's", false),
+        (Hand::Claude, false) => ("Claude's, for the person", true),
+    }
+}
+
+/// The steps undo or redo would take next, the first first: each in the words of History, and whose it was.
+fn steps_ahead(state: &BuilderState, redo: bool) -> Vec<(String, Hand)> {
+    let (done, undone) = state.told();
+    let (words, entries) = if redo { (undone, &state.history.redo) } else { (done, &state.history.undo) };
+    words.into_iter().zip(entries.iter().rev().map(|entry| entry.by)).collect()
+}
+
+/// Why the next step is not taken back or put back by a tool: somebody else's, and nobody asked for that (B1333).
+pub(super) fn not_yours(desk: &Desk<'_>, redo: bool) -> Option<String> {
+    let (what, by) = steps_ahead(&desk.app.builder, redo).into_iter().next()?;
+    let (whose, theirs) = whose(desk, by);
+    let does = if redo { "Put it back" } else { "Take it back" };
+    theirs.then(|| {
+        format!(
+            "The next step is {whose}: \u{201c}{what}\u{201d}. {does} only if the person asked for that, with undo and all: true."
+        )
+    })
+}
+
+/// `steps` taken back or put back, up to the first that is somebody else's unless `all` were asked for, and each said (LATER 62).
+fn undo(desk: &mut Desk<'_>, steps: i32, redo: bool, all: bool) -> Answer {
+    let steps = usize::try_from(steps.clamp(1, 50)).unwrap_or(1);
+    let mut ahead = steps_ahead(&desk.app.builder, redo);
+    ahead.truncate(steps);
+    let own = ahead.iter().take_while(|(_, by)| all || !whose(desk, *by).1).count();
+    let stopped = own < ahead.len();
+    ahead.truncate(own);
+    if let Some(why) = held_back(desk, redo, own) {
         return Answer::fail(why);
     }
-    let state = &mut desk.app.builder;
-    let mut n = 0;
-    for _ in 0..steps {
-        if redo && state.history.can_redo() {
-            state.redo();
-            n += 1;
-        } else if !redo && state.history.can_undo() {
-            state.undo();
-            n += 1;
-        }
+    for _ in 0..own {
+        if redo { desk.app.builder.redo() } else { desk.app.builder.undo() }
+    }
+    let left = if stopped { not_yours(desk, redo) } else { None };
+    if let Some(why) = left.as_ref().filter(|_| own == 0) {
+        return Answer::fail(why.clone());
     }
     let did = if redo { "Redid" } else { "Undid" };
-    Answer::ok(format!("{did} {n} step{}.", if n == 1 { "" } else { "s" }), format!("{did} {n}"))
+    let one = |(what, by): &(String, Hand)| format!("\u{201c}{what}\u{201d} ({})", whose(desk, *by).0);
+    let mut said = ahead.iter().take(SAID).map(one).collect::<Vec<_>>().join(", ");
+    if own > SAID {
+        said.push_str(&format!(" and {} more", own - SAID));
+    }
+    let said = if own == 0 { ".".to_string() } else { format!(": {said}.") };
+    let left = left.map(|why| format!(" {why}")).unwrap_or_default();
+    Answer::ok(format!("{did} {own} step{}{said}{left}", if own == 1 { "" } else { "s" }), format!("{did} {own}"))
 }
 
 fn import_deck(app: &mut App, text: &str, name: Option<&str>) -> Said {

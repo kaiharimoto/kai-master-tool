@@ -6,6 +6,11 @@ mod desk;
 use desk::{FakeDesk, SECRET, ask, now, tools};
 use neue_core::ai::crew::crew_clearing::{self, Around, Logged, Looks, Unit};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::ai::questions::asking::{self, Ask, Held, Here};
+use neue_core::ai::questions::tray::{self, Asker, Tray};
+use neue_core::ai::swarm::campaign::{self, Campaign};
+use neue_core::ai::swarm::campaign_log::{self, kinds};
+use neue_core::operator::campaign_seat;
 use neue_core::operator::desk_sight::SightNode;
 use neue_core::operator::operator_log::{self, OperatorCall};
 use neue_core::operator::operator_tools as names;
@@ -325,6 +330,48 @@ fn decisions_are_told_by_their_days_their_kind_and_their_deck() {
     let settings = of(r#"{"kind":"setting"}"#);
     assert!(settings.contains("scale") && !settings.contains("Change near"), "{settings}");
     assert!(of(r#"{"deck":"d1"}"#).contains("Change near") && !of(r#"{"deck":"d2"}"#).contains("Change near"));
+    // A campaign's own: who started it and who paused it, read off its log.
+    let c = Campaign { name: "Lanterns".into(), ..Campaign::new("c-1", "d1") };
+    desk.write("ai/swarm/c-1/campaign.json", campaign::write(&c).expect("written"));
+    let log = [(kinds::MADE, String::new()), (kinds::PAUSED, campaign_seat::led("nothing new"))];
+    let line = |(n, (kind, why)): (i32, &(&str, String))| {
+        campaign_log::line(&campaign_log::entry(n, at(1), kind, why)).expect("a line")
+    };
+    desk.write("ai/swarm/c-1/log.jsonl", (1..).zip(&log).map(line).collect::<String>());
+    let campaigns = of(r#"{"kind":"campaign"}"#);
+    assert!(campaigns.contains("started") && campaigns.contains("by kai"), "{campaigns}");
+    assert!(campaigns.contains("paused") && campaigns.contains("by Claude, for kai at the desk"), "{campaigns}");
+    // What kai answered to a question held for them, read off its tray.
+    let empty = Tray::of("d1");
+    let asked = Ask {
+        claim: "The bell line goes first".into(),
+        why: "It won twice.".into(),
+        changes: "It goes first.".into(),
+        ..nothing_asked()
+    };
+    let Held::New(tray, id) = asking::hold(&empty, &asked, at(2)) else { panic!("held") };
+    let here = Here { now: at(1), on: "desk-1", via: "desk" };
+    let print = tray.get(&id).expect("there").print();
+    let tray = asking::answer(&tray, &id, &print, false, "", &here).expect("taken");
+    desk.write("ai/questions/d1.json", tray::encode(&tray).expect("written"));
+    desk.write("ai/questions/d2.json", "not one");
+    let answers = of(r#"{"kind":"question","deck":"d1"}"#);
+    assert!(answers.contains("question \u{b7} no \u{b7} \u{201c}The bell line goes first\u{201d}"), "{answers}");
+    assert!(answers.contains("by kai") && answers.contains("ai/questions/d1.json q-"), "{answers}");
+}
+
+fn nothing_asked() -> Ask {
+    Ask {
+        claim: String::new(),
+        why: String::new(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: String::new(),
+        does: None,
+        by: Asker { who: "crew".into(), run: String::new(), task: String::new() },
+        outside: Vec::new(),
+        unlike: String::new(),
+    }
 }
 
 #[test]

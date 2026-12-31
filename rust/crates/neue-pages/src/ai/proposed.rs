@@ -1,7 +1,10 @@
 //! The changes Ai proposes, as their deck's book keeps them in `ai/proposals/<deck>.json` (`AiProposals.kt`): what became of each
 //! is read from there when a conversation comes on screen, and put there when the person applies one or puts it aside.
 
+use std::collections::HashMap;
+
 use neue_core::ai::proposals::proposals::{self, APPLIED, DECLINED, OPEN, Proposal, ProposalBook};
+use neue_core::ai::questions::tray::State;
 use neue_core::kotlin;
 use neue_profile::DataRoot;
 
@@ -11,7 +14,7 @@ use super::stored;
 use crate::library;
 use crate::prep::Prep;
 use crate::shell::App;
-use crate::tools;
+use crate::{tools, tray};
 
 /// Where `deck`'s book is, in the app's folder.
 fn at(deck: &str) -> String {
@@ -135,5 +138,34 @@ pub(super) fn settle(app: &mut App) -> bool {
         ai.became_of(now);
         any
     });
-    since(app) || changed
+    let beside = beside(app);
+    since(app) || beside || changed
+}
+
+/// What the person said no to about the cards of each proposal on screen, as their tray has it now. Whether any of it is another than was drawn.
+fn beside(app: &mut App) -> bool {
+    let of = |ai: &AiState| {
+        let on = ai.rows().iter().filter_map(|row| if let Entry::Proposed(p) = row { Some(p) } else { None });
+        on.filter_map(|p| Some((p.id.clone(), p.deck_id.clone(), p.beside.clone()?))).collect::<Vec<_>>()
+    };
+    let all = app.held::<AiState>().map(of).unwrap_or_default();
+    let mut now = HashMap::new();
+    for (id, deck, beside) in all {
+        let noes = match tray::of(app, &deck) {
+            Ok(tray) => {
+                let stands = beside.noes.iter().filter_map(|id| tray.get(id)).filter(|q| tray.state(q) == State::No);
+                stands.map(|q| tray::earlier(&tray, q)).collect::<Vec<_>>()
+            }
+            Err(_) => vec!["What you have said no to about its cards could not be read just now.".to_string()],
+        };
+        if !noes.is_empty() {
+            let unlike = if kotlin::is_blank(&beside.unlike) { "It did not say.".into() } else { beside.unlike };
+            now.insert(id, (noes, (!beside.in_answer).then_some(unlike)));
+        }
+    }
+    app.with(|ai: &mut AiState, _| {
+        let other = ai.beside != now;
+        ai.beside = now;
+        other
+    })
 }

@@ -2,12 +2,17 @@
 //! field.
 
 use neue_core::ai::card_words;
+use neue_core::ai::compaction;
+use neue_core::ai::lint::claim::{self, Claim};
+use neue_core::ai::lint::rule;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
+use neue_core::ai::questions::siding;
 use neue_core::ai::siding_judge;
 use neue_core::ai::tool_spec;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
+use neue_core::model::card_identity;
 use neue_core::search::card_index::CardIndex;
 use neue_core::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn};
 use neue_core::siding::side_chooser;
@@ -17,16 +22,18 @@ use neue_core::ydk::deck_qr::Miniz;
 use neue_core::ydk::ydk_codec::YdkDocument;
 
 use super::decks::{follow, open, stored};
-use super::{Answer, Caller, Desk, Group, Reply, files, must};
+use super::{Answer, Desk, Group, Reply, files, must, units};
 use crate::ai::review;
 use crate::library;
+use crate::lint;
 use crate::pages;
 use crate::prep;
 use crate::shell::{App, PageId};
+use crate::tray::{self, siding::Wanted};
 use crate::webs::{self, Webs};
 
 /// The tools for webs and siding.
-pub(super) struct WebTools;
+pub(crate) struct WebTools;
 
 type Said = Result<Answer, String>;
 
@@ -69,7 +76,7 @@ impl Group for WebTools {
             "set_web_notes" => set_notes(app, i),
             "remove_from_web" => need("web_id").and_then(|web| remove(app, web, need("deck_id")?)),
             "delete_web" => need("web_id").and_then(|id| delete(app, id)),
-            _ => set_plan(app, desk.caller, i),
+            _ => set_plan(desk, i),
         };
         Some(said.into())
     }
@@ -109,8 +116,24 @@ fn named(cards: &CardIndex, counts: &[(CardId, usize)]) -> String {
 }
 
 /// `names(ids).ifEmpty { "nothing" }`.
-fn names(cards: &CardIndex, ids: &[CardId]) -> String {
+pub(crate) fn names(cards: &CardIndex, ids: &[CardId]) -> String {
     if ids.is_empty() { "nothing".into() } else { named(cards, &counted(ids)) }
+}
+
+/// How long notes may be and still stand whole in an answer beside what else it says: longer, it is cut in its middle
+/// ([`compaction::RESULT_CAP`]).
+const TOLD_WHOLE: usize = compaction::RESULT_CAP - 1_000;
+
+/// Why `now` is not written over what notes say: they are too long for [`replaced`] to tell whole, and Ai has read them with their middle
+/// cut out too, so what it leaves out it may never have seen (LATER 61). None where they may be, or all of them stand in it.
+pub(super) fn too_long(was: &str, now: Option<&str>) -> Option<String> {
+    let long = kotlin::length(was);
+    now.filter(|now| long > TOLD_WHOLE && !now.contains(was)).map(|_| {
+        format!(
+            "Nothing was changed. The notes there are {long} characters, more than an answer can hold whole, and there is no Undo for them: \
+             what they say would be lost. Tell the person, who can shorten them or clear them first."
+        )
+    })
 }
 
 /// What notes said that `now` took the place of, for the answer: they may be the person's, and there is no Undo for them (B1312).
@@ -181,13 +204,9 @@ fn get_web(app: &mut App, id: &str) -> Answer {
     Answer::json(o, format!("Read the web \u{201c}{}\u{201d}", of.name))
 }
 
-/// What is said of a plan kept beside the one that is sided by.
-const SECOND: &str = " \u{2014} a second plan, which no page sides by; the person can remove it on Siding";
-
 fn get_siding(app: &mut App, id: &str, against: Option<&str>) -> Said {
     let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
     let siding = webs::siding_of(app, &s);
-    let second = webs(app, |w, app| w.in_use(app, &s).1);
     let asked = |m: &&Matchup| {
         against.is_none_or(|a| m.deck_id.as_deref() == Some(a) || kotlin::equals_ignore_case(&m.name, a))
     };
@@ -206,8 +225,7 @@ fn get_siding(app: &mut App, id: &str, against: Option<&str>) -> Said {
     let said = |m: &&Matchup| {
         let linked = m.deck_id.as_ref().map(|id| format!(" (web deck {id})")).unwrap_or_default();
         let turns = Turn::ENTRIES.map(|t| turn(m, t)).join("\n");
-        let beside = if second.iter().any(|(_, s)| s.id == m.id) { SECOND } else { "" };
-        format!("Against {}{linked}{beside}:\n{turns}", m.name)
+        format!("Against {}{linked}:\n{turns}", m.name)
     };
     let text: Vec<String> = shown.iter().map(said).collect();
     Ok(Answer::ok(text.join("\n\n"), format!("Read the siding for \u{201c}{name}\u{201d}")))
@@ -363,6 +381,9 @@ fn set_entry(app: &mut App, i: &Object) -> Said {
 fn set_notes(app: &mut App, i: &Object) -> Said {
     let web_id = must(i, "web_id")?;
     let Some(of) = web(app, web_id) else { return Ok(Answer::fail(format!("No web {web_id}."))) };
+    if let Some(why) = too_long(&of.notes, tool_spec::string(i, "notes")) {
+        return Ok(Answer::fail(why));
+    }
     let name = tool_spec::string(i, "name");
     webs(app, |w, app| {
         if let Some(name) = name {
@@ -435,8 +456,70 @@ fn opponent(app: &mut App, deck: &str, against: &str, siding: &DeckSiding) -> Re
     Ok(Ok(linked.filter(|(m, id)| *id == against || named(&m.name)).map(|(_, id)| id.to_string()).next()))
 }
 
-fn set_plan(app: &mut App, caller: &Caller, i: &Object) -> Said {
+/// Whether a plan stands where `set_siding_plan` with this input would put one on `deck`.
+///
+/// # Errors
+///
+/// It cannot be said, and why.
+pub(crate) fn plan_stands(app: &mut App, deck: &str, i: &Object) -> Result<bool, String> {
+    let Some(s) = stored(app, deck)? else { return Err(format!("No deck {deck}.")) };
+    let against = must(i, "against")?;
+    let turn = if tool_spec::string(i, "turn") == Some("second") { Turn::Second } else { Turn::First };
+    let siding = webs::siding_of(app, &s);
+    let opponent = opponent(app, deck, against, &siding)??;
+    let there = siding.against(opponent.as_deref(), Some(against));
+    Ok(there.is_some_and(|m| !m.plan(turn).is_empty() || !m.plan(turn).note.is_empty()))
+}
+
+/// The deck `against` means for a rule on `deck`, as a siding plan would take it: its id, where the library has it, and its name.
+///
+/// # Errors
+///
+/// None is called so, or two are.
+pub(super) fn across(app: &mut App, deck: &str, against: &str) -> Result<(String, String), String> {
+    let Some(s) = stored(app, deck)? else { return Err(format!("no deck {deck}")) };
+    let siding = webs::siding_of(app, &s);
+    let id = opponent(app, deck, against, &siding)??;
+    let there = siding.against(id.as_deref(), Some(against)).map(|m| m.name.clone());
+    let name = match &id {
+        Some(id) => stored(app, id)?.map(|o| o.entry.name).or(there),
+        None => there,
+    };
+    let name = name.ok_or_else(|| {
+        format!("no deck is called \u{201c}{}\u{201d} in this deck\u{2019}s web or on Siding", units(against, 60))
+    })?;
+    Ok((id.unwrap_or_default(), name))
+}
+
+/// `deck`'s plan against `across` on `turn` as the rules read it, where it stands as Ai saved it.
+///
+/// # Errors
+///
+/// There is none, or it is the person's.
+pub(super) fn plan_of_ais(app: &mut App, deck: &str, across: &(String, String), turn: Turn) -> Result<Claim, String> {
+    let Some(s) = stored(app, deck)? else { return Err(format!("no deck {deck}")) };
+    let siding = webs::siding_of(app, &s);
+    let id = Some(across.0.as_str()).filter(|id| !id.is_empty());
+    let there = siding.against(id, Some(&across.1)).filter(|m| m.plan(turn).sided());
+    let there = there.ok_or_else(|| format!("no plan stands against {} for that turn", across.1))?;
+    let (plan, place) = (there.plan(turn), lint::plan_at(&there.id, turn));
+    let moves = lint::moves_of(&app.builder.cards, turn, plan);
+    let rules = files::known_as(app, &rule::path(deck), rule::read)?;
+    if !rules.is_ais(&place, &moves) {
+        return Err(format!("the plan against {} is the person's own, or they changed it: ask them", across.1));
+    }
+    Ok(claim::of_plan((&across.0, &across.1), moves, &plan.note))
+}
+
+fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
     let id = must(i, "deck_id")?;
+    let mut rules = match lint::of(at.app, id) {
+        Ok(rules) => rules,
+        Err(why) => return Ok(Answer::fail(why)),
+    };
+    let heard = lint::said_in(at.proof());
+    rules.hears(at.app, &heard);
+    let (app, caller) = (&mut *at.app, at.caller);
     let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
     let against = must(i, "against")?;
     let turn = if tool_spec::string(i, "turn") == Some("second") { Turn::Second } else { Turn::First };
@@ -463,10 +546,38 @@ fn set_plan(app: &mut App, caller: &Caller, i: &Object) -> Said {
         Ok(plan) => SidePlan { note, ..plan },
         Err(problems) => return Ok(Answer::fail(siding_judge::refusal(&problems))),
     };
+    // Then by the rules made of Ai's mistakes, which speak last.
+    let moves = lint::moves_of(cards, turn, &plan);
+    let across = (opponent.as_deref().unwrap_or_default(), name.as_str());
+    let refused = rules.asks(app, &claim::of_plan(across, moves.clone(), &plan.note));
+    rules.keep(app, "siding", &lint::call(caller, id, "set_siding_plan", i))?;
+    if !refused.is_empty() {
+        return Ok(Answer::fail(format!("Not saved, and the plan that was there stays: {}", refused.join(" "))));
+    }
+    // One that stands is the person's to change, whoever made it: they are shown both, and nothing is written meanwhile.
+    if let Some(there) = existing.as_ref().filter(|m| !m.plan(turn).is_empty()) {
+        let print = super::print(&app.builder.cards, &deck);
+        let canonical = |id: CardId| card_identity::canonical(id, |id| app.builder.cards.by_id(id));
+        let going = turn.words();
+        if siding::same(there.plan(turn), &plan, &canonical) {
+            let said = format!("That plan stands already against {name}, {going}: nothing is changed.");
+            return Ok(Answer::ok(said, format!("The siding vs {name} stands already")));
+        }
+        let (by, outside) = (super::questions::asker(at), caller.outside.clone());
+        let wanted = Wanted { deck: id, print, matchup: there, turn, next: &plan, by, outside };
+        return Ok(match tray::siding::asks(at.app, &wanted) {
+            Ok(said) => Answer::ok(said, format!("Asks you before it changes the siding vs {name}, {going}")),
+            Err(why) => Answer::fail(why),
+        });
+    }
+    let cards = &app.builder.cards;
     let (out, into) = (names(cards, &plan.out), names(cards, &plan.into));
     let counts = (plan.out.len(), plan.into.len());
     let made = || Matchup { id: webs::new_matchup(), name: name.clone(), deck_id: opponent, ..Matchup::default() };
-    let next = siding.with_matchup(existing.unwrap_or_else(made).with_plan(turn, plan));
+    let matchup = existing.unwrap_or_else(made).with_plan(turn, plan);
+    // Known for Ai's by it while it stands unchanged. Not written, it is only not offered to be marked wrong.
+    rules.saved(app, &lint::plan_at(&matchup.id, turn), &moves);
+    let next = siding.with_matchup(matchup);
     webs(app, |w, app| w.save_siding(app, id, &next))?;
     review::taught(app, caller, |lesson| lesson.sided(format!("{} against {name}", s.entry.name)));
     let going = kotlin::lowercase(turn.title());

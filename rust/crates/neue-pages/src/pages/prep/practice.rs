@@ -214,7 +214,7 @@ fn opponents(app: &App) -> Vec<Foe> {
     let (Some(prep), Some(webs)) = (app.held::<Kept>(), app.held::<Webs>()) else { return Vec::new() };
     let Some((_, web, mine)) = stands(prep, webs) else { return Vec::new() };
     let mut foes = foes(webs, web, mine.map(|d| d.entry.id.as_str()));
-    let loose = mine.map(|d| webs::in_use(app, d).matchups).unwrap_or_default();
+    let loose = mine.map(|d| webs::siding_of(app, d).matchups).unwrap_or_default();
     let loose: Vec<Foe> = loose
         .into_iter()
         .filter(|m| !foes.iter().any(|f| Some(&f.key) == m.deck_id.as_ref()))

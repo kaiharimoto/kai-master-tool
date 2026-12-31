@@ -4,11 +4,11 @@
 
 use neue_core::edition::NAME;
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock};
 
 use neue_host::kept::kept_as;
 use neue_net::knock::knock;
-use neue_net::lounge_door::{self as door, Behind};
+use neue_net::lounge_door::{self as door, Art, Behind};
 use neue_net::table::lan_address;
 use neue_net::tunnel::{self, LOUNGE, Tunnel};
 use neue_net::ws;
@@ -20,6 +20,8 @@ use neue_store::secrets::Secrets;
 
 use crate::left_tunnel::LeftTunnel;
 use crate::remote;
+
+use pictures::{Got, Turns};
 
 mod page {
     include!(concat!(env!("OUT_DIR"), "/lounge_page.rs"));
@@ -63,7 +65,7 @@ pub fn tunnel(root: DataRoot, secrets: Secrets) -> Tunnel {
 impl Ways for Desk {
     fn open(&self, house: Arc<House>, port: u16, lan: bool) -> Result<Opened, String> {
         let id = format!("{:016x}{:016x}", door::chance(), door::chance());
-        let behind = Doorman { house, root: self.root.clone(), phones: self.phones.clone(), fetching: Mutex::new(()) };
+        let behind = Doorman { house, root: self.root.clone(), phones: self.phones.clone(), turns: Turns::default() };
         let holds = door::open(Box::new(behind), &id, port, lan)?;
         Ok(Opened { holds: Box::new(holds), id })
     }
@@ -103,7 +105,20 @@ struct Doorman {
     root: DataRoot,
     phones: Arc<remote::Door>,
     /// One picture is asked for at a time, whoever wants it.
-    fetching: Mutex<()>,
+    turns: Turns,
+}
+
+impl Doorman {
+    /// A picture kept, so that its maker is asked for it once. Only a picture is.
+    fn keep(&self, id: i32, (folder, file): (&str, &str), bytes: &[u8]) {
+        if faces::decode(id, bytes).is_err() {
+            return;
+        }
+        let kept = self.root.create_dir(folder).and_then(|()| self.root.write(file, bytes));
+        if let Err(why) = kept {
+            eprintln!("{NAME}: the picture of {id} was not kept: {why}");
+        }
+    }
 }
 
 impl Behind for Doorman {
@@ -119,29 +134,26 @@ impl Behind for Doorman {
         self.house.cards()
     }
 
-    fn art(&self, _original: bool, id: i32) -> Option<Vec<u8>> {
+    fn art(&self, _original: bool, id: i32) -> Art {
         // Only a card of the pool's: nobody has this computer ask for whatever number they like. The original pictures are
         // not in this version, so the small one stands for each.
         if !self.house.knows(id) {
-            return None;
+            return Art::None;
         }
         let url = format!("https://images.ygoprodeck.com/images/cards_small/{id}.jpg");
-        let (folder, file) = kept_as(&url)?;
-        if let Ok(kept) = self.root.read(&file) {
-            return Some(kept);
+        let Some((folder, file)) = kept_as(&url) else { return Art::None };
+        let kept = || self.root.read(&file).ok();
+        if let Some(kept) = kept() {
+            return Art::Here(kept);
         }
-        let _turn = self.fetching.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Ok(kept) = self.root.read(&file) {
-            return Some(kept);
+        // Kept while its turn is still its own, so that whoever waited for the same one finds it.
+        let ask = || neue_net::get_or_wait(&url).inspect(|bytes| self.keep(id, (&folder, &file), bytes));
+        match self.turns.get(kept, ask) {
+            // Only a picture is handed on.
+            Got::Here(bytes) if faces::decode(id, &bytes).is_ok() => Art::Here(bytes),
+            Got::Here(_) | Got::None => Art::None,
+            Got::Later(wait) => Art::Later(wait),
         }
-        let bytes = neue_net::get(&url).ok()?;
-        // Only a picture is kept, or handed on.
-        faces::decode(id, &bytes).ok()?;
-        let kept = self.root.create_dir(&folder).and_then(|()| self.root.write(&file, &bytes));
-        if let Err(why) = kept {
-            eprintln!("{NAME}: the picture of {id} was not kept: {why}");
-        }
-        Some(bytes)
     }
 
     fn opened(&self, guest: u64, says: ws::Says) {
@@ -169,6 +181,8 @@ impl Behind for Doorman {
         neue_pages::library::now()
     }
 }
+
+mod pictures;
 
 #[cfg(test)]
 mod browser;

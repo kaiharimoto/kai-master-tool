@@ -155,12 +155,7 @@ pub fn gather(app: &mut App, p: &Presentation, kind: &str, base: ModuleInput) ->
     match kind {
         modules::SIDING => {
             let stored = stored(app, deck);
-            // Without a second plan against one of its opponents, which nobody sides by.
-            let second = stored.as_ref().map(|d| app.with(|webs: &mut Webs, app| webs.in_use(app, d).1));
-            let second = second.unwrap_or_default();
-            let mut siding = stored.map(|d| deck_siding::read(d.extended.as_ref())).unwrap_or_default();
-            siding.matchups.retain(|m| !second.iter().any(|(_, s)| s.id == m.id));
-            let all = matchups(&siding);
+            let all = stored.map(|d| matchups(&deck_siding::read(d.extended.as_ref()))).unwrap_or_default();
             let key = "matchups".to_string();
             let asked =
                 base.params.0.iter().find(|(k, _)| *k == key).map(|(_, names)| names.clone()).unwrap_or_default();

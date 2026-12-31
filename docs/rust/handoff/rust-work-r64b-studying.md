@@ -450,40 +450,76 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - A budget by the day asks `IsoDate.counts` (`prep_plan::counts`), never whether two days are the same.
   - Whatever waits until a moment of the wall clock asks too whether that moment is further off than it was ever put.
 
-# The next jobs (from 31 December; `docs/harness/EARLY.md`, "The next jobs")
+# 129, the morning report (from 30 December; `docs/harness/EARLY.md`)
 
-129 is done and in no commit after "Begin again from the lead's line" (717a70e88e): take it by its commits, up to `6689d237e4`. Critic A and security said yes to it; `usability/practice` draws its page anew.
-When 127's `aff51d213e` (`hunt/ai`) is under it, `neue-core/tests/nights.rs` needs `runs: String::new()` where it makes a `record::Found` by hand.
+**It is made, shown and read**: at every end of a run by itself, on one page of the desk and the phone, and by Claude at the desk. Critic A said yes to its form at
+`86dfe2fd13`; what was built after that is below. On the question tray's tree (`bf28306bb3`) with 127's commits (`84eea15e81` to `05a05e90d4`) laid on it without its two of kept
+answers. `neue-core/src/ai/report/night/`:
 
-Looked at first, then built where it still held. Reviewer B said yes to 16 and 6; what they found in 5 and 13 is mended.
+- `report`: what is kept, `ai/nights/<deck>/<id>.json`. One file an end, written once by the device whose night it was and never changed; the id is
+  made of the moment, the device and the deck. `read` refuses one that is not where its own words put it.
+- `taking`: made out of `Records`: the crews' logs and `wrote.json`, the campaigns' logs and journals, the deck's tray, the traces. No model is asked.
+- `own`: what this device alone remembers, no sync, no backup: `ai/run/nights.json` (how far each record was told, what it wrote, what is owed) and
+  `ai/run/nights-seen.json` (what the person was shown).
+- `telling`: any number of reports as one page (kai sees one in the morning, however many ends the night had, on however many devices), its counts, its words,
+  and what opens each line.
+- `neue-ai/src/nights.rs` makes them, off the window's thread. `neue-pages/src/nights/` is the page and what Claude reads; `neue-runs/src/crews.rs` joins them (`About`).
 
-- **16, two siding plans for one opponent** (b531344744). Writing and reading one plan was mended on 25 December (B23). What was left: a second plan kept from before counted in the
-  coverage, was drilled, checked, practised, printed and shown on a slide. Now `Webs::in_use` leaves it out of those, and the coverage, `side_coverage` and `get_siding` say that it is there. Nothing is
-  merged or taken away: the person removes it on Siding. No new field, and the file is not written for it, so a Kotlin app reads what it read.
-- **5, Ai's own odds and the playbook** (f24b43d753). Two causes: every number of an entry was asked for again whenever the entry was changed, and the rates the app measured of the deck's lines counted in
-  the guide and not here. `play_numbers::judge` is the one rule for a write and for a unit's draft: a sentence that stood keeps its number while the entry is about the same thing, all that comes before it in its field stands too, and whoever's it was still says so. The rate measured of a line counts in that line's entry alone. A
-  refusal says where the number did stand: another model's word, or Ai's own code, neither of which proves it.
-- **13, a dispute with the advisor** (8afb3d3ebd, `ai/check/disputed.rs`). The advisor ends with `Disputed: <claim>` for each. The guide's notes, its book and the playbook refuse such a claim until a tool was run on it, whoever
-  is right. A look-up settles it only when asked of a card the claim names, a calculation when it has one of its numbers or such a card. The claim is matched by words, three of five: another wording gets by, so it is a rail and no wall. The fact-check has the conversation's deck before it, which counts for nothing it looked up. *Not built*: "UNSURE in a write is listed in the
-  review", for the check reads answers and never a write.
-- **6, lists that are no decks** (85968c5ec7, `remote/real_lists.rs`). A size no deck may have, neither event nor placement, or the same cards by the same named player at the same event twice: left out, with how many and
-  why, in Ai's tools. The Format page says it only where nothing is left. More than three of a card is the banlist check's, as before. No real page of the site was read: which of these its spam was is not known.
-  The made-up lists in `fixtures/tools/meta.json` and `limits.json` were filled up to 40 cards for it, lists of one deck with the same cards, so each field reads as it did.
-- **14, a crew that ends after one chapter**: nothing built. 1 and 127 keep it going while its plan or its goals are open. The review pass before the end is not there.
+**What was built after the form**
+- **An end is seen, and nobody has to say it.** Every 15 seconds `Crews::at_rest` and the sizes of the campaigns' logs are asked; what rests that did not is an end: done, spent, paused,
+  stopped or given up. As the app opens, what was cut off is due too (`taking::due`), after the crews were taken up again. A campaign that goes on is told once a morning (six o'clock here).
+- **Each log is a run of its own**: an earlier file of a conversation is an earlier crew.
+- **What ended before the first look is history** (`Own::since`), so the version that brings this tells nobody of last year.
+- **Never twice, never lost**: how far it was told goes to the disk first, with the report in it (`owed`), and the next look puts that in its place. A `run/nights.json` that is there and does
+  not read stops the making: nothing is written over, nothing is told twice, and the page says so. A look that failed is made again five minutes later.
+- **How many files**: one an end and deck, 90 days, at most 1,000 on record; only the device that wrote one takes it away, and only while it is as it was written.
+- **Goals** are 127's (`Records::aims` is gone: `goals`), each of their words through `one_line`. One that looks reached waits for the person.
+- **The page** shows first all that was not seen, as one; what was read together stays together until the app closes. It holds to its reports by their files and to a press by its record, so one that comes
+  meanwhile moves nothing under the person. What stands is read again after an Undo, a Keep and an answer. A night that brought nothing is one sentence, with its cost.
+- **Undo** goes through the crew's own review (`block::undoes`) and stands only for a write of this device's that waits. A Keep of Heavy Swarm's is undone in its journal, which *See* opens.
+- **Claude reads `desk_report`**: the page's sentences and things, names quoted, each with its file. It marks nothing as read.
 
-**Kept answers** are the last commits but for this note: three lanes, 26 answers, and three of Ai's conversations. **Tried**: the whole of parity (407 lanes, these 26 alone differed), all of neue-runs, clippy over
-the five crates touched. **No mistakes were planted** in these four but those the lanes have.
-- **For later, by reviewer B**: a disputed count ("the deck runs 14 starters") is settled by a calculation with the number alone, though `analyze_deck` prints that very count (`disputed::settles`).
+**Decided**
+- **Not in `ai/reports/`.** Fine Tuning's reports are there, and both apps take every `.json` under it for one: a night there would be held back from every sync as a
+  file that does not read, and would stand in the Library as a deck's report. `ai/nights/` syncs as any file (the newer), is backed up, and goes with its deck.
+- **A record is told by its number and not by the clock**, so what is written in the same moment as a report, or after the clock went back, is told once. Questions
+  and traces have no number and go by the time.
+- **Whose words**: the only words of others are names (an entry's or chapter's title, a part of the person's, a question), kept apart from the app's
+  and shown quoted. What was written after reading outside has none. A crew's own account of itself, its tasks' reasons and a provider's error are not taken; the log
+  they stand in is what the line opens.
+- **"Proven"** is said of an entry whose run stands on it as it reads now, on this version of the deck, and of nothing else. A part Ai ticked is not left, and is not said to be done.
+- **Not known is never nothing**: a record that does not read names the parts it hides, and there a count is "at least" or "not known".
+- **What no record keeps**: a siding plan, groups, webs, settings that a crew changed leave nothing to undo (`ReviewTargets::NONE_YET`). They are counted out of the traces and
+  said to be so, by the tool. They get lines of their own once asking before a siding plan is changed (kai's third answer) keeps one.
+- **Undo** stands beside a line only where this device wrote that very file; the store then undoes by its own rule and shows its own words. From a phone it goes as the signed letter
+  there is already.
+- A crew that worked for several decks is told once, with its cost, under the empty deck; what it wrote is under each. A campaign's unit crews are told by the campaign alone.
 
-# Where this stands, 31 December (ten lines)
+**For whoever builds that Ai asks before it changes a siding plan** (kai's third answer): keep the plan as it was, whole, beside the plan as it is, with a number, the
+deck, the opponent, the turn, the conversation and the moment. Today `set_siding_plan` keeps nothing, so nobody can undo it and the report can only say that it ran. With that record it is
+a line like any other, with its Undo. The same holds for groups, webs and settings a crew changes.
 
-1. **Done, 129** (the morning report): its commits up to `6689d237e4`. Critic A and security said yes; the scripted night holds on it. In no tree of this branch after 717a70e88e.
-2. **Done, IMPROVEMENTS 5, 6, 13, 16**: b531344744, f24b43d753, 8afb3d3ebd, 85968c5ec7, c3934b8dba, ba635265d2. Reviewer B said yes up to 1dde4fe4be.
-3. **Kept answers** are c601d9b4f1 and 1dde4fe4be, alone: leave them out as this joins and write them anew. The filled-up lists in `fixtures/tools/meta.json` and `limits.json` are asked for by 6 and must come along.
-4. **Not built**: 14 (r68a's now), and 13's last point, for the fact-check reads no write.
-5. **In hand elsewhere**: `usability/practice` draws the morning report's page anew on `6689d237e4`; r710a-sync joins.
-6. **Beside others**: `lab`, `ai_settings`, `two_at_once` and neue-runs' `whole_crews_run_as_kotlin_ran_them` are red with 129 until r67c is in. 127's `aff51d213e` asks for `runs` in 129's test.
-7. **The lead's, as 129 joins**: A14 in `AUTONOMY.md`, `K.md` and `CLAUDE.md` still tells the old rule on a week without a tap.
-8. **Run**: the whole of parity, neue-runs, clippy. Every test of neue-pages, neue-lanes, neue-ai, neue-core and neue-operator is running as this is written.
-9. **Not run by me**: Windows, Mac, Android; the joined tree. No question is left that only kai can settle.
-10. **Next**: what the joined tree's tests let fall in the report, the crews, the evidence and siding.
+**Critic A's first reading** (30 December: four musts, four shoulds; all are mended, and each is a test named for it)
+- What a crew wrote and does not read is "not known" in every deck it may be of: those its scope names, one it was told for before, or all where neither says.
+- A crew's write taken back after it was told has no new number: `Mark::told` keeps those that could still be, and the next report tells it. On a page `taking::now` says how
+  a change, a Keep, a draft, a question and a proposal stand by this device's own records, so the page is right after Undo or Keep is pressed on it.
+- What was taken back is taken out before anything is laid together, and a row keeps every record that had a part in it (`Row::also`).
+- Ai's open proposals wait for the person, and so do an agent that asks and a budget to decide on; with none it says what it looked at: "No question, proposal, draft or change waits for you."
+- A run's reason is held to the app's own when a file is read. An answer that comes by a sync later than it was given is told, once (`Reach::settled`). While nothing in the app
+  keeps a goal the page says nothing of one. What no record keeps is said by what it is: "siding plans, 2 times".
+
+**Not there yet, and where it goes**: whether Ai plays better (131), new and stopped rules (132), *you were wrong about* (no store keeps evidence against the person's word yet; the
+tray's `against` is the nearest), what works differently now (133). Each is a new `part` of a line: a version that does not know one counts it and says so.
+
+- **Kai's fourth answer**: a week without a tap is said in the digest and holds nobody to anything (`feedback::digest`; `held` is gone). `docs/AUTONOMY.md` (A14), `docs/phases/K.md` and
+  `CLAUDE.md` still tell the old rule and are the lead's to change as this joins.
+
+- **Critic A's reading of the build** (30 December: one must, two shoulds, one could; all are mended): the page shows *Reading* until what is newest is read, so *Read it* never opens the night
+  before; the note comes once the report is laid out, and turns a page that is open to it; *See* leaves the page only once the conversation is on screen, else says why; "2 lines of play".
+
+**Next**: critic A's look at that diff, then the kept answers in one last commit.
+
+**Tried**: `neue-core --test nights` (36), `neue-ai --test nights` (7), `neue-pages --test nights` (11), over the real engine `neue-runs --lib a_swarm_that_ends`, all of neue-operator, the laws in
+neue-lanes and neue-pages that read these files, clippy over the crates touched, 26 planted mistakes in what was built after the form: 22 noticed at first, the other 4 once tests were added. The pictures were looked at, desk and phone.
+**Not run**: the whole of parity. `ai-words` differs by a deck's folders, `ai-catalogue` and `ai-tiers` by the tray's and the goals' tools, the operator's by `desk_report`: all are written with the last commit.
+`docs/release/STORES.md` is made again there too.

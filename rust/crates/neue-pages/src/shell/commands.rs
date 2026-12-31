@@ -21,7 +21,7 @@ use crate::ai::hands;
 use crate::builder::{BuilderState, Selection};
 use crate::deck_files::{self, Format, Which};
 use crate::menus::{self, Ask};
-use crate::{lists, offline, reader, rules, sets, updates};
+use crate::{lists, nights, offline, reader, rules, sets, tray, updates};
 use neue_core::ai::chat::{MODE_PRINCIPLES, MODE_REFACTOR, MODE_WRITE};
 
 /// What Legality and Genesys are also called (`LEGALITY_WORDS`, `GENESYS_WORDS`).
@@ -233,6 +233,10 @@ fn rest(app: &App) -> Vec<Command> {
     if !touch {
         rows.extend(seminars(app));
     }
+    if hands::enabled(app) {
+        rows.push(Command::new("Ai", tray::dialog::TITLE, tray::dialog::open).also(tray::dialog::WORDS));
+        rows.push(Command::new("Ai", nights::dialog::TITLE, nights::dialog::open).also(nights::dialog::WORDS));
+    }
     rows
 }
 
@@ -250,13 +254,16 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
     }
     let state = &app.builder;
     let own = page.more(app, at);
-    let go = |key: &str, label: &str, hint: &str, page: PageId| {
-        Row::new(key, label, move |app: &mut App| app.go(page, None)).hint(hint)
+    let go = |key: &str, label: &str, page: PageId| {
+        Row::new(key, label, move |app: &mut App| app.go(page, None)).hint(page.does())
     };
     let act = |key: &str, label: &str, action: DeskAction| Row::new(key, label, move |app: &mut App| app.run(action));
     let now = orientation(state);
     let mut rows = own.first;
-    rows.push(act("search", "Search cards and commands", DeskAction::Palette).hint("Search").apart(own.apart));
+    // What a deck begins and ends with, before the pages and the tools (`docs/usability/first-deck.md`).
+    rows.push(act("new", "New deck", DeskAction::NewDeck).apart(own.apart));
+    rows.extend(menus::files(app, at));
+    rows.push(act("search", "Search cards and commands", DeskAction::Palette).hint("Search").apart(true));
     rows.push(
         Row::new("companion", "Duel Companion", |app: &mut App| app.asked.push(Ask::Companion))
             .hint("Life points, timer and cards"),
@@ -265,20 +272,22 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
         let name = app.assistant().to_string();
         rows.push(Row::new("ai", name.clone(), |app: &mut App| hands::set_open(app, true)).hint("Your assistant"));
         rows.push(Row::new("ai-brain", format!("Look into {name}"), hands::look_into).hint("What it knows"));
+        let waits = tray::dialog::line(app).unwrap_or_else(|| "What you answered".to_string());
+        rows.push(Row::new("ai-tray", tray::dialog::TITLE, tray::dialog::open).hint(waits));
+        let new = if nights::waits(app) { "Not read yet" } else { "What Ai\u{2019}s work came to" };
+        rows.push(Row::new("ai-nights", nights::dialog::TITLE, nights::dialog::open).hint(new));
         rows.push(Row::new("ai-scores", format!("{name}'s test scores"), hands::open_scores).hint("Known answers"));
     }
     rows.push(act("studio", "Advanced search", DeskAction::AdvancedSearch));
-    rows.push(go("present", "Present", "Deck profiles as slides", PageId::Present));
-    rows.push(go("duel", "Duel", "The duel simulator", PageId::Duel));
-    rows.push(go("world", "Ai World", "Ai's own computer, watched", PageId::World));
-    rows.push(go("shootout", "Shootout", "Hands judged, cards rated", PageId::Shootout));
-    rows.push(go("mapper", "Gameplay Mapper", "The end boards a deck can make", PageId::Mapper));
+    rows.push(go("present", "Present", PageId::Present));
+    rows.push(go("duel", "Duel", PageId::Duel));
+    rows.push(go("world", "Ai World", PageId::World));
+    rows.push(go("shootout", "Shootout", PageId::Shootout));
+    rows.push(go("mapper", "Gameplay Mapper", PageId::Mapper));
     rows.extend(own.then);
     rows.push(menus::save(app));
     rows.push(menus::auto_save(app));
-    rows.push(act("new", "New deck", DeskAction::NewDeck));
     rows.extend(own.last);
-    rows.extend(menus::files(app, at));
     rows.push(
         Row::new("rotate", format!("Rotate: {}", now.next().label()), |app: &mut App| app.asked.push(Ask::Rotate))
             .hint(format!("Now {}", now.label()))
