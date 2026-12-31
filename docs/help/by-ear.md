@@ -6,7 +6,7 @@ Nothing has to be turned on: the app hears that a reader is there.
 | Reader | On | Heard with it |
 | --- | --- | --- |
 | NVDA 2026.1 | Windows 11 | The first start, a deck, siding, a game logged, a turn played, Ai asked, a card read, Settings |
-| Orca 46.1 | Linux | The same, and a friend's duel in Chromium |
+| Orca 46.1 | Linux | The same, a group, hands judged, slides, the World, and a friend's duel in Chromium |
 | VoiceOver | macOS 15 | The first start, a deck changed, a menu, going from page to page. On a Mac, Command takes the place of Ctrl |
 | TalkBack, Narrator, VoiceOver on an iPhone | | Not tried yet |
 
@@ -18,7 +18,7 @@ Nothing has to be turned on: the app hears that a reader is there.
 | press what you are on | Enter |
 | close what is open | Escape |
 | find anything by its name | Ctrl K, then a word of it. The arrows go through what is found |
-| go to a page | Ctrl 1 Builder, 2 Decks, 3 Siding, 4 Format, 5 Prep, 7 Duel, Ctrl comma Settings |
+| go to a page | Ctrl 1 Builder, 2 Decks, 3 Siding, 4 Format, 5 Prep, 6 Present, 7 Duel, 8 World, 9 Shootout, Ctrl Shift M Mapper, Ctrl comma Settings |
 
 A page says its name as it opens. A menu goes by its arrows. What happens by itself is said without your going to it: a card added, a deck saved, Ai's answer, a move.
 
@@ -29,6 +29,11 @@ A page says its name as it opens. A menu goes by its arrows. What happens by its
 3. **Escape, then Right** goes through the deck, card by card. **Delete** takes one out, and **Ctrl Z** puts it back.
 4. **Space** reads the card you are on: its text, how many you have, and how often you open with it. **Escape** closes it.
 5. **Ctrl S** saves.
+
+## Put cards into groups
+
+On the builder press **N** and type the group's name. **Down** goes to the deck, the arrows walk it, and **Shift Space** puts the card you are on into the group or takes it out: "Made-up Lantern, in the
+group. 1 card." Then Tab to **Save group**, Enter. With the groups turned on, each group's line says its colour, how many cards it has and how often you open with one.
 
 ## Plan your siding
 
@@ -49,9 +54,14 @@ was logged: "Logged: won against Marsh, going second".
 
 Each move is said. **Ctrl Z** takes the last one back.
 
+## Judge hands
+
+**Ctrl 9**, Tab to **Begin a session**, Enter. The hand is read out, with the question and its five answers. Press **1** to **5**: you hear your answer said back, then the next hand. **D** draws a card,
+**C** names the card that decided it, **B** says that the hand bricked. Tab to a card to hear its text. **R** goes to the results.
+
 ## Duel a friend in a browser
 
-The Lounge's page is one picture to a browser, so it has to be told that you listen. The first Tab comes to **Have the page read by a screen reader**: press Enter there, or F2 at any
+The Lounge's page is one picture to a browser, so it has to be told that you listen. It says when it is ready. The first Tab comes to **Have the page read by a screen reader**: press Enter there, or F2 at any
 time. After that it is the same table with the same keys. Type a move with `/`; press Escape twice, then Enter, to write to the others at the table. Heard with Orca in Chromium alone.
 
 ## Ask Ai
@@ -60,12 +70,10 @@ time. After that it is the same table with the same keys. Type a move with `/`; 
 
 ## What does not work yet
 
-- **On a Mac**, `/` did not open the search, and once the window filled the screen no key reached it.
+- **On a Mac**, once the window filled the screen no key reached it.
 - **A button that is off** is passed over by Tab, and so is the reason it is off.
 - **A choice taken with Enter** is not said by Orca. NVDA says "checked".
-- **Making slides**: what stands on a slide cannot be reached without a pointer.
-- **Groups of cards**: a group can be named by the keys, but its cards need a pointer.
-- **The World**: a window that opens says nothing.
+- **Making slides**: you hear which slide you are on, but what stands on it cannot be reached without a pointer.
 - **Not heard yet**: a whole player's guide, the Mapper with boards in it, and the app on an Android phone or tablet.
 
 If something is not said, tell which reader you use, which page you were on, what you pressed and what you heard.

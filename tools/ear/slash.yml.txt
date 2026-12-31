@@ -22,7 +22,11 @@
         run: |
           cargo build --locked -p neue-host --example night
           cargo build --locked -p neue-app --bin neue-preview
+      # First, before VoiceOver is there: whether the keys stay when the window fills the screen.
+      - name: Fill the screen with no reader
+        run: bash hearing/tools/ear/full-mac.sh rust/target/debug/neue-preview rust/target/debug/examples/night "$RUNNER_TEMP/ear/full"
       - name: Listen
+        if: always()
         run: bash hearing/tools/ear/ear-mac.sh rust/target/debug/neue-preview rust/target/debug/examples/night "$RUNNER_TEMP/ear" slash
       - uses: actions/upload-artifact@v4
         if: always()
@@ -30,6 +34,7 @@
           name: heard-on-a-mac
           path: |
             ${{ runner.temp }}/ear/*.png
+            ${{ runner.temp }}/ear/*/*.png
             ${{ runner.temp }}/ear/*/*.txt
             ${{ runner.temp }}/ear/*/pictures/*.png
           if-no-files-found: ignore
