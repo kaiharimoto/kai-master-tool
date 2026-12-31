@@ -352,8 +352,6 @@ fn with_plain_monsters(t: &mut Table) {
     builder.cards = Arc::new(CardIndex::build(builder.cards.cards().iter().cloned().chain(plain).collect()));
 }
 
-/// The app across the table is one of the four, with a deck it can play, and nothing has to be found on the table: it takes its
-/// turns, its hand is not seen, and it plays a card.
 /// Whoever had chosen how fast and how knowing the other seat is, is told that a duel with the app chose otherwise.
 #[test]
 fn a_choice_of_ones_own_is_said_to_be_changed_for_the_app() {
@@ -367,6 +365,8 @@ fn a_choice_of_ones_own_is_said_to_be_changed_for_the_app() {
     }
 }
 
+/// The app across the table is one of the four, with a deck it can play, and nothing has to be found on the table: it takes its
+/// turns, its hand is not seen, and it plays a card.
 #[test]
 fn the_app_is_somebody_to_play() {
     let mut t = stocked();

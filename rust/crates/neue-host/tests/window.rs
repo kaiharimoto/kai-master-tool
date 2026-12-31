@@ -508,12 +508,10 @@ fn a_finger_on_ais_field_asks_for_the_keyboard_that_was_put_away() {
             assert!(!host.shell.let_go_of_field(&mut host.app) && host.shell.field(&host.app).is_some(), "{name}");
         }
     };
-    // Without a connection what opens is the setup of one: Ai's name, then a key of a provider's own address.
+    // Without a connection what opens is the setup of one: who answers, then a key of a provider's own address.
     hands::set_open(&mut host.app, true);
     host.dispatch(Input::Tick);
-    written_in(&mut host, &["ai:setup:field:0"]);
-    asks_for_its_keyboard(&mut host, "ai:setup:next");
-    asks_for_its_keyboard(&mut host, "ai:setup:kind:1");
+    asks_for_its_keyboard(&mut host, "ai:setup:kind:2");
     // The last of them is any other provider's, which asks for its address too.
     let page = &host.lay_out().expect("a page").placed;
     let own = page

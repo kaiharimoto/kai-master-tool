@@ -230,7 +230,7 @@ fn a_deck_copied_elsewhere_is_the_builders_and_anything_else_is_said_to_be_none(
     host.app.builder.search_focused = true;
     asked.borrow_mut().words = Some(Ok(Some("#main\n900000001\n".into())));
     ask(&mut host, Ask::PasteDeck);
-    assert!(says(&mut host, "Imported 1 cards.") && host.app.builder.deck.total_cards() == 1);
+    assert!(says(&mut host, "Imported 1 card.") && host.app.builder.deck.total_cards() == 1);
     assert!(host.app.builder.query.is_empty(), "a deck pasted in the search is searched for nowhere");
 }
 
