@@ -843,6 +843,7 @@ impl Shell {
                 say(LIFE, "focus lost");
             }
             MainEvent::Start => {
+                self.host.app.notes.seen(true);
                 neue_pages::present::takes::in_sight(&mut self.host.app);
                 self.work.sight(true);
                 say(LIFE, "started");
@@ -853,6 +854,7 @@ impl Shell {
                 // Leaving the screen puts the keyboard away, which lets go of the search (`releasesTypingOnFinger`);
                 // what it says stays.
                 self.let_go_of_keys();
+                self.host.app.notes.seen(false);
                 // Leaving the app saves the deck (`MainActivity.onStop`, touch swarm rec 5): a tablet is put down and
                 // killed in the background, and nothing warns.
                 self.save("the activity stopped");
@@ -874,6 +876,7 @@ impl Shell {
 
     /// What came before there was a shell to hear it ([`Waited`]).
     fn caught_up(&mut self, waited: &Waited) {
+        self.host.app.notes.seen(waited.in_sight);
         if waited.in_sight {
             // An answer told of by a process the system has ended since is seen now.
             self.work.sight(true);

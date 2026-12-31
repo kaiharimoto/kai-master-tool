@@ -82,9 +82,17 @@ pub struct Notes {
     own: Option<Note>,
     own_until: Option<i64>,
     toast_until: Option<(Toast, i64)>,
+    /// The app is out of sight on a phone: what is said now is given its time once somebody can read it.
+    unseen: bool,
 }
 
 impl Notes {
+    /// Whether the app is `in_sight`. Kotlin's note begins its time as it is first composed, which a stopped activity does not do; one
+    /// that stood already goes on counting, there as here.
+    pub fn seen(&mut self, in_sight: bool) {
+        self.unseen = !in_sight;
+    }
+
     /// Says `note` in place of the window's own last one.
     pub fn say(&mut self, note: Note) {
         self.own = Some(note);
@@ -131,24 +139,27 @@ impl Notes {
         self.own.is_some() || toast.is_some()
     }
 
-    /// When the next one goes, `toast` the builder's; at once for one just said, which is not given its time yet.
+    /// When the next one goes, `toast` the builder's; at once for one just said, which is not given its time yet, and never for one
+    /// said where nobody sees it.
     pub(super) fn next(&self, toast: Option<&Toast>) -> Option<i64> {
-        const NOW: i64 = i64::MIN;
-        let own = self.own.as_ref().map(|_| self.own_until.unwrap_or(NOW));
-        let toast = toast.map(|said| match &self.toast_until {
-            Some((toast, until)) if toast == said => *until,
-            _ => NOW,
+        let now = (!self.unseen).then_some(i64::MIN);
+        let own = self.own.as_ref().and_then(|_| self.own_until.or(now));
+        let toast = toast.and_then(|said| match &self.toast_until {
+            Some((toast, until)) if toast == said => Some(*until),
+            _ => now,
         });
         own.into_iter().chain(toast).min()
     }
 }
 
-/// Time passed: a note whose time is up goes, and one just said is given its time. Whether one went.
+/// Time passed: a note whose time is up goes, and one just said is given its time where it can be seen. Whether one went.
 pub(super) fn tick(app: &mut App, time: i64) -> bool {
     let mut went = false;
+    let unseen = app.notes.unseen;
     if let Some(note) = &app.notes.own {
-        let until = *app.notes.own_until.get_or_insert(time + note.lasts);
-        if time >= until {
+        let given = (!unseen).then_some(time + note.lasts);
+        app.notes.own_until = app.notes.own_until.or(given);
+        if app.notes.own_until.is_some_and(|until| time >= until) {
             app.notes.own = None;
             app.notes.own_until = None;
             went = true;
@@ -163,6 +174,7 @@ pub(super) fn tick(app: &mut App, time: i64) -> bool {
                 went = true;
             }
         }
+        (Some(_), _) if unseen => app.notes.toast_until = None,
         (Some(said), _) => app.notes.toast_until = Some((said.clone(), time + TOAST_MS)),
     }
     went
