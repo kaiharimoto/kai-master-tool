@@ -498,8 +498,12 @@ impl Sheet<'_> {
             lines.push(self.line(12.0, row));
         } else if !quiet {
             let why = refusal(self.app, m);
-            // A phone's one line of it ended before its seed, and with large letters in its second word.
-            let most = if self.phone { 6 } else { 1 };
+            // A phone's one line of it ended before its seed, and with large letters in its second word; two keep the first board in sight.
+            let most = match (self.phone, self.kit.large()) {
+                (true, true) => 6,
+                (true, false) => 2,
+                (false, _) => 1,
+            };
             let mut row = vec![self.lines(&self.counted_from(), false, most).weighted(1.0, true)];
             if self.phone {
                 let again = self.act("Map again", OPENS, SETTINGS);
