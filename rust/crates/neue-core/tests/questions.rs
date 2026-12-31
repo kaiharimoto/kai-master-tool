@@ -1414,6 +1414,27 @@ mod what_the_person_taught {
         assert_eq!(again.body, "Never hold one back.");
     }
 
+    /// Their own words and Ai's account of them may be of one day, or of none: the yes is to the account alone.
+    #[test]
+    fn of_two_sources_of_one_day_the_yes_made_one_is_ais_again() {
+        for day in ["", ", 2026-12-31"] {
+            for note in ["Hold it.", ""] {
+                let mut p = account();
+                p.sources[0].ref_ = format!("Ai's account of the person{day}");
+                p.sources.insert(0, Source { ref_: format!("the person{day}"), note: note.into() });
+                let asked = Ask { does: taught::deed(&p, "d1", "print"), ..ask("You told Ai this") };
+                let (tray, id) = held(&Tray::of("d1"), &asked, 1);
+                let print = tray.get(&id).expect("held").print();
+                let tray = asking::answer(&tray, &id, &print, true, "", &DESK).expect("a yes");
+                let new = Play { body: "Never hold one back.".into(), ..taught::theirs(&p) };
+                let again = taught::reworded(&tray, &["principle-1"], &new, &[], &|_| false).expect("another's words");
+                let mut now = again.sources;
+                now.sort_by_key(|s| p.sources.iter().position(|was| was == s));
+                assert_eq!(now, p.sources, "{day} {note}");
+            }
+        }
+    }
+
     /// What they wrote themselves was theirs before any yes, and is after Ai changes the words beside it.
     #[test]
     fn what_was_theirs_without_a_yes_stays_theirs() {

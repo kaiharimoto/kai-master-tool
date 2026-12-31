@@ -113,13 +113,23 @@ pub fn reworded(tray: &Tray, was: &[&str], p: &Play, said: &[String], is_card: &
     if of.is_empty() || of.iter().any(|(_, was)| same(&Play { id: p.id.clone(), ..was.clone() }, p)) {
         return None;
     }
-    // What the yes made theirs, and not what was before it.
-    let own = |r: &str| of.iter().flat_map(|(_, was)| &was.sources).any(|s| s.ref_ == r);
-    let made: Vec<String> = of.iter().flat_map(|(_, was)| theirs(was).sources).map(|s| s.ref_).collect();
+    // What the yes made theirs, and not what was before it. The two may read alike, of one day or of none: then the note tells them apart, and
+    // where that is the same as well, how many there were.
+    let account = |s: &&Source| s.ref_.starts_with(ACCOUNT);
+    let made: Vec<String> = of
+        .iter()
+        .flat_map(|(_, was)| was.sources.iter().zip(theirs(was).sources))
+        .filter_map(|(was, now)| account(&was).then_some(now.ref_))
+        .collect();
+    let own = |s: &Source| of.iter().map(|(_, was)| was.sources.iter().filter(|o| *o == s).count()).max().unwrap_or(0);
+    let made_theirs =
+        |i: usize, s: &Source| made.contains(&s.ref_) && p.sources[..i].iter().filter(|o| *o == s).count() >= own(s);
     let old = |f: fn(&Play) -> &String| of.iter().any(|(_, was)| f(was) == f(p));
     let new = |f: fn(&Play) -> &String| (!old(f)).then(|| f(p).clone());
     let (sources, others): (Vec<_>, Vec<_>) =
-        p.sources.iter().cloned().partition(|s| made.contains(&s.ref_) && !own(&s.ref_));
+        p.sources.iter().cloned().enumerate().partition(|(i, s)| made_theirs(*i, s));
+    let bare = |all: Vec<(usize, Source)>| all.into_iter().map(|(_, s)| s).collect::<Vec<_>>();
+    let (sources, others) = (bare(sources), bare(others));
     if !sources.iter().any(|s| said_by_person(&s.ref_)) {
         return None;
     }
