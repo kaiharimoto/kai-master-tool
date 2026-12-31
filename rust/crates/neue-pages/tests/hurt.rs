@@ -89,12 +89,35 @@ fn a_picture_is_never_larger_than_its_file_could_be() {
     let said = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&vast)).expect("its head reads");
     assert_eq!((said.width(), said.height()), (30_000, 30_000));
     assert!(faces::pixels(&vast).is_none());
-    for n in 0..hurt::cases(400) {
+    // WebP is read by another reader, in each of its ways: lossy and not, with something behind it and without, and one that moves.
+    let webp: [&[u8]; 5] = [
+        include_bytes!("answers/webp/lossy.webp"),
+        include_bytes!("answers/webp/lossless.webp"),
+        include_bytes!("answers/webp/lossy-alpha.webp"),
+        include_bytes!("answers/webp/lossless-alpha.webp"),
+        include_bytes!("answers/webp/moves.webp"),
+    ];
+    let good: Vec<Vec<u8>> = good.into_iter().chain(webp.map(<[u8]>::to_vec)).chain([detailed()]).collect();
+    for n in 0..hurt::cases(1_200) {
         let file = hurt::bytes(&mut dice, &good[n % good.len()]);
         if let Some(image) = soon("a picture", || faces::pixels(&file)) {
             assert!(i64::from(image.width()) * i64::from(image.height()) <= 24_000_000, "{n}");
         }
     }
+}
+
+/// A WebP with something on it all over, so that each part of its reader has work.
+fn detailed() -> Vec<u8> {
+    let points: Vec<u8> = (0..64_u32 * 48)
+        .flat_map(|n| {
+            let (x, y) = (n % 64, n / 64);
+            [x * 4, y * 5, (x * y) % 251, 255 - x * 3].map(|c| u8::try_from(c).unwrap_or(u8::MAX))
+        })
+        .collect();
+    let mut out = Vec::new();
+    let writes = image_webp::WebPEncoder::new(&mut out);
+    writes.encode(&points, 64, 48, image_webp::ColorType::Rgba8).expect("a picture");
+    out
 }
 
 /// PNG's own check.

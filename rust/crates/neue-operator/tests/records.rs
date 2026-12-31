@@ -406,6 +406,15 @@ fn a_picture_with_nothing_behind_it_is_sent_on_paper() {
     assert!(fitted.pixels.iter().all(|p| *p == 0xffff_ffff), "{:x}", fitted.pixels[0]);
 }
 
+/// A course's picture may be a WebP, which Skia does not read here (B1588).
+#[test]
+fn a_webp_is_sent_as_any_other_picture() {
+    let file = include_bytes!("../../neue-pages/tests/answers/webp/lossless.webp");
+    let jpeg = neue_operator::sight::fit_file(file, 200).expect("a JPEG");
+    let shown = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&jpeg)).expect("it reads");
+    assert_eq!((shown.width(), shown.height()), (200, 100));
+}
+
 #[test]
 fn a_small_file_that_holds_a_great_many_points_is_not_drawn() {
     let mut surface = skia_safe::surfaces::raster_n32_premul((4, 4)).expect("a surface");
