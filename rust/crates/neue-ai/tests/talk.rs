@@ -708,6 +708,49 @@ fn a_summary_is_made_a_piece_at_a_time_and_never_with_a_hole_in_it() {
     assert!(said.ends_with(" keeps its own history and compacts it itself."), "{said}");
 }
 
+/// A summary that was cut off, or that the model refused, stands for nothing: every turn is still sent, and the person is told (B1519).
+#[test]
+fn a_summary_that_did_not_come_whole_is_kept_nowhere() {
+    let notices = |told: &[Told]| {
+        let said =
+            told.iter().filter_map(|t| if let Told::Event(AgentEvent::Notice(w)) = t { Some(w.clone()) } else { None });
+        said.collect::<Vec<_>>()
+    };
+    let unsummed = ["The start of the conversation could not be summarised whole, so it stays as it was."];
+    for stop in [StopReason::MaxTokens, StopReason::Refusal] {
+        // The first piece, and the second after a first that was whole.
+        for first_is_whole in [false, true] {
+            let mut room = Room::new();
+            room.connection.window = Some(200_000);
+            let cut = || -> Round {
+                Box::new(move |request, _, emit| {
+                    let whole = first_is_whole && !request.history[0].text().contains("Summary so far: ");
+                    emit(finished(if whole { StopReason::End } else { stop }, vec![Part::of_text("The person wants")]))
+                })
+            };
+            let mut session = long(12, 3_000);
+            session.summary = "Made before.".into();
+            let told = to_the_end(room.begin_with(&session, vec![cut()], two(), Work::Summary { focus: None }));
+            assert_eq!((last(&told).summary.as_str(), last(&told).summarized), ("Made before.", 0), "{stop:?}");
+            assert_eq!(notices(&told), unsummed);
+            let told = to_the_end(room.begin_with(&session, vec![cut()], two(), Work::Fresh));
+            assert!(told.contains(&Told::Summed(None)), "{stop:?}: {told:?}");
+        }
+        // Made by itself before an answer: the answer is made with everything, as if none had been asked for.
+        let mut room = Room::new();
+        room.connection.window = Some(6_000);
+        let mut session = long(12, 200);
+        session.context = 5_900;
+        let cut: Round = Box::new(move |_, _, emit| emit(finished(stop, vec![Part::of_text("The person wants")])));
+        let told = room.all(&session, vec![cut, answer("Done.")]);
+        assert_eq!((last(&told).summary.as_str(), last(&told).summarized), ("", 0), "{stop:?}");
+        assert_eq!(last(&told).turns.last().map(ChatTurn::text).as_deref(), Some("Done."));
+        assert_eq!(notices(&told), unsummed);
+        let sent = &room.asked()[1].history;
+        assert!(sent.len() >= session.turns.len() && !sent.iter().any(|t| t.text().contains("The person wants")));
+    }
+}
+
 #[test]
 fn a_trace_holds_no_word_of_the_conversation() {
     let mut room = Room::new();
