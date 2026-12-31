@@ -448,6 +448,25 @@ fn the_python_that_runs_is_looked_for_and_said() {
     assert_eq!(window.hands.app.settings().world.python_path.len(), 400);
 }
 
+/// Every file that names a Python of the settings' or of its own, how often, and how often it names the World's settings whole. Written alone in
+/// `pages/settings/world.rs`, by its row, and in `start.rs`, by the setup's; the Mapper's trainer has a Python of its own.
+const PYTHON_NAMED: &[(&str, usize, usize)] = &[
+    ("neue-core/src/stored/generated.rs", 0, 4),
+    ("neue-lanes/src/world_study.rs", 1, 0),
+    ("neue-pages/src/ai/hands.rs", 1, 0),
+    ("neue-pages/src/mapper/training.rs", 11, 0),
+    ("neue-pages/src/pages/mapper/training.rs", 2, 0),
+    ("neue-pages/src/pages/settings/rows.rs", 1, 0),
+    ("neue-pages/src/pages/settings/world.rs", 9, 0),
+    ("neue-pages/src/start.rs", 2, 0),
+    ("neue-pages/src/tools/training.rs", 3, 0),
+    ("neue-pages/src/tools/world.rs", 1, 0),
+    ("neue-pages/src/world/mod.rs", 1, 0),
+    ("neue-pages/src/world/runs.rs", 6, 0),
+    ("neue-prior/src/desk.rs", 2, 0),
+    ("neue-prior/src/process.rs", 1, 0),
+];
+
 /// Python runs as the person: only their press on its row here or in the setup allows it, and only this row says which.
 #[test]
 fn nothing_but_a_persons_press_allows_python() {
@@ -465,22 +484,24 @@ fn nothing_but_a_persons_press_allows_python() {
             sources(&src, &mut files);
         }
     }
+    // Whatever reads or writes the field of any settings called so, however it comes by it, and whatever makes the settings of a world.
     for file in files.iter().filter(|file| file.extension().is_some_and(|e| e == "rs") && !file.ends_with("tests.rs")) {
         let text = std::fs::read_to_string(file).expect("a source");
-        for writes in ["world.python = ", "world.python_path = ", " s.world = "] {
-            for _ in text.matches(writes) {
-                let name = file.strip_prefix(&crates).expect("under it").to_string_lossy().replace('\\', "/");
-                found.push(format!("{name}: {writes}"));
-            }
+        let code: Vec<&str> = text.lines().filter(|l| !neue_core::kotlin::trim_start(l).starts_with("//")).collect();
+        let code = code.join("\n");
+        let field = |rest: &str| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '(');
+        let ends = code.match_indices(".python").map(|(at, name)| at + name.len());
+        let count = ends.filter(|end| field(code[*end..].trim_start_matches("_path"))).count();
+        let made = code.matches("WorldPrefs").count();
+        if count + made > 0 {
+            let name = file.strip_prefix(&crates).expect("under it").to_string_lossy().replace('\\', "/");
+            found.push((name, count, made));
         }
     }
     found.sort();
-    let allowed = [
-        "neue-pages/src/pages/settings/world.rs: world.python = ",
-        "neue-pages/src/pages/settings/world.rs: world.python_path = ",
-        "neue-pages/src/start.rs: world.python = ",
-    ];
-    assert_eq!(found, allowed);
+    let found: Vec<(&str, usize, usize)> =
+        found.iter().map(|(file, count, made)| (file.as_str(), *count, *made)).collect();
+    assert_eq!(found, PYTHON_NAMED, "whoever names it anew says here what for: only a person's press writes it");
 }
 
 // ---- What is chosen ---------------------------------------------------------------------------------------------------
