@@ -227,12 +227,19 @@
     Kotlin makes at once.
   - B1548 `0e992d27a2` (a night makes way for the person), B1537 `c5f699dca8` (sync sent on to a plain address), B1560 `7e248bea84` (all licences),
     usability's `8a83975eea` (the morning's count), and of r67c `85a6a14ea3` (a list begins with what is spoken against) and `add28074b6`.
-  - `improve/a`: `40dc17ece5` and `93ab7e5325`. Not yet `709d1130f2` and `52e22d443d`: a yes stays over words Ai changed where the person had said something
-    the same day; true sidings that name a graveyard are let past; "win two of three games" is refused as a share nobody computed. A siding plan that is a
+  - `improve/a` to `3cf1b0e052`: B1534, B1535 and LATER 79, after three mends (a yes stayed over words Ai changed where the person had said something the
+    same day; true sidings that name a graveyard were let past; "win two of three games" was refused as a share nobody computed). A siding plan that is a
     note alone was never written over: that was my mistake (B1547).
-  - The courses that behave badly, `rust-work/r64b-studying` to `e74d7ba9dc`: not yet. `links()` scrolls by timers now, which a browser slows once its page
-    is hidden: 3.4 s in view, 29.9 s hidden and 56.9 s hidden for five minutes, where 30 s are waited for (`tests` of a real Chromium with a window).
-- **Waits for me**: B1519 to B1522 and the one told by message (`hunt/ai`), the mends of the two rows above, r67c's head over the list question. Then
-  the crews' engine and its tools, unread yet.
+  - The courses that behave badly, `rust-work/r64b-studying` to `3011bc4a74`, and `b589b29bec`. `links()` had begun to scroll by the page's own timers, which
+    a browser slows once its page is hidden: 3.4 s in view, 56.9 s hidden for five minutes, where 30 s are waited for. The app's clock drives it now, and
+    three arguments keep the browser at its pace (B1583, `643a9fcb7f`, for the week).
+  - r67c's pick 7, `1a85168123`: before its mend, the person's Undo of what went in by itself made room, and at the next start what had waited for them went
+    in with nobody's yes.
+  - `hunt/ai`: B1519 to B1522 and the one told by message (`ffe22c4683`, `1f38cdb813`, `43324943ce`, `c11fb31e51`, kept answers `e4efc5f7e7`), `9b7bf75724`, and
+    B1594 for the week (`48f969b091`, a dead address of a server). `hunt/duel`'s `7071d22f32`. r67b-apps' `013ea0a861`, `1ada2b10fd`, `47a61cdce1`.
+- **The crews' engine**, begun: `running.rs`, `asked.rs` and `carry_on.rs` read. One found: a helper or an advisor asked for as a Stop falls is started all
+  the same and works to its end with nobody waiting (B1617, seen by a scratch test). Unread: `hosted.rs`, the rest of `agent.rs`, `outside.rs`,
+  `reviews.rs`, `schedules.rs`, the engine of `neue-core`, and what the tools do with it in `neue-pages`.
+- **Waits for me**: r67c's mends of the card (`5e9b393c6a`), told by message.
   The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
