@@ -92,6 +92,31 @@ fn a_fresh_start_carries_what_was_read_and_what_is_not_known() {
     assert_eq!(outside.unknown_of("odd"), [NotBegunHere, Arrived]);
 }
 
+/// Those a sync brings, marked together: beside what each had read, and once however often they come.
+#[test]
+fn conversations_that_arrive_together_are_each_marked() {
+    let room = Room::new();
+    let outside = room.crews.reviews().outside();
+    let ids: Vec<String> = ["read", "plain", "new", "broken"].map(String::from).to_vec();
+    for id in &ids[..2] {
+        outside.begun_here(id).expect("written");
+    }
+    outside.taint("read", ROOT, &["web: a made-up page".to_string()]).expect("written");
+    let broken = room.path("broken/outside.json");
+    room.put("broken/outside.json", "{ cut sh");
+    outside.all_arrived(&ids).expect("written");
+    // As a later run of the app reads them.
+    let later = Outside::new(Arc::new(AiFiles::new(room.root.clone())));
+    assert_eq!(later.of("read", ROOT), ["web: a made-up page"]);
+    assert_eq!((later.unknown_of("read"), later.unknown_of("plain")), (vec![Arrived], vec![Arrived]));
+    assert_eq!(later.unknown_of("new"), [NotBegunHere, Arrived]);
+    assert_eq!(later.of("broken", ROOT), [taint::UNREADABLE]);
+    assert_eq!(std::fs::read_to_string(broken).expect("there"), "{ cut sh");
+    let text = std::fs::read_to_string(room.path("read/outside.json")).expect("there");
+    later.all_arrived(&ids[..3]).expect("written");
+    assert_eq!(std::fs::read_to_string(room.path("read/outside.json")).expect("there"), text);
+}
+
 /// A record another program holds is there and is not read: tainted for everyone, and never taken for none.
 #[test]
 fn a_record_held_by_another_program_is_tainted() {

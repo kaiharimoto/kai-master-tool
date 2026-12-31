@@ -1,4 +1,6 @@
-# Tests that a midnight falls into (B1450)
+# Mends of tests that fall by the clock (B1450, B1451)
+
+## A midnight falls into three (B1450)
 
 31 December 2026. The Windows desk of rust.yml 52847380498 (on `c16f0b07f`) fell at midnight UTC in `a_study_cut_off_anywhere_goes_on_as_kotlins_does`: "cut at 3", six pages read where Kotlin read
 six in one day, and here four of them on the new one. The app is right, and Kotlin's does the same: a new day begins a new count of pages.
@@ -7,63 +9,17 @@ six in one day, and here four of them on the new one. The app is right, and Kotl
 goes ahead of the computer's, so its midnight comes sooner: a first mend that asked the computer's clock alone still fell at three of six midnights. **The mend** plays a scene again where
 its own day changed under it. Tried at twelve midnights, 1 to 75 seconds after the beginning: both tests pass each time.
 
-It is not on the line yet, on purpose. The whole runs before kai's week are on `237e67251`, and a change of a test there would ask for them all again, where nothing of the app differs.
-It goes in with the first commit after the week that changes code or tests. Until then a run whose *Test* step stands at 00:00 UTC is read with this in mind; the rule stays that a test that fell is a no for that commit.
+**A third** came of trying every test program of the crates that build here across made-up midnights: `a_trial_is_run_as_kotlin_ran_it` (`tests/lab.rs`) adds up what the lab spent in the day, and fell at five of
+five. Its scene is played again the same way, by the computer's own day, which is the only one it has. Tried at twelve midnights, 0.05 to 2.6 seconds after the beginning: it passes each time.
 
-```diff
-diff --git a/rust/crates/neue-pages/tests/study.rs b/rust/crates/neue-pages/tests/study.rs
-index d5fd3522f..9031f51d6 100644
---- a/rust/crates/neue-pages/tests/study.rs
-+++ b/rust/crates/neue-pages/tests/study.rs
-@@ -643,6 +643,8 @@ struct Ran {
-     log: Vec<Value>,
-     left: BTreeMap<String, Value>,
-     points: usize,
-+    /// How far the scene's clock had gone ahead by its end.
-+    late: i64,
- }
- 
- fn new_same() -> Same {
-@@ -848,7 +850,22 @@ fn play(cards: &CardIndex, given: &Value, cut: Option<usize>) -> Ran {
-     let files = files_of(&root);
-     drop((w, first));
-     let mut seen = played.0.seen.lock().unwrap();
--    Ran { log: std::mem::take(&mut seen.log), left: files, points: seen.points }
-+    Ran { log: std::mem::take(&mut seen.log), left: files, points: seen.points, late: seen.late }
-+}
-+
-+/// [`play`], from beginning to end on one day of the scene's own clock, which goes ahead of this computer's: pages are counted by the day,
-+/// so one that a midnight falls into is played again (B1450).
-+fn on_one_day(cards: &CardIndex, given: &Value, cut: Option<usize>) -> Ran {
-+    let day = |late: i64| library::now().saturating_add(late).div_euclid(86_400_000);
-+    loop {
-+        let begun = day(0);
-+        let ran = play(cards, given, cut);
-+        // No scene is long: one that is would be played until its midnight has passed.
-+        assert!(ran.late < 600_000, "{} ms", ran.late);
-+        if day(ran.late) == begun {
-+            return ran;
-+        }
-+    }
- }
- 
- /// The day a course's pages were counted on, said the same on every day.
-@@ -935,7 +952,7 @@ fn a_course_is_studied_as_kotlin_studied_it() {
-                                                     the study waits for the person."
-                     .into();
-         }
--        let ours = play(&cards, given, None);
-+        let ours = on_one_day(&cards, given, None);
-         let mut found = differ(theirs["log"].as_array().unwrap(), &ours.log);
-         found.extend(files_differ(&left(&theirs["left"]), &ours.left));
-         if !found.is_empty() {
-@@ -956,7 +973,7 @@ fn a_study_cut_off_anywhere_goes_on_as_kotlins_does() {
-         assert_eq!(play(&cards, given, None).points, cuts.len(), "as many places to be cut at");
-         for cut in cuts {
-             let at = usize::try_from(cut["at"].as_u64().unwrap()).unwrap();
--            let ours = play(&cards, given, Some(at));
-+            let ours = on_one_day(&cards, given, Some(at));
-             let mut expected = whole.clone();
-             expected.extend(left(&cut["left"]));
-             for gone in cut["gone"].as_array().into_iter().flatten() {
-```
+## More to write than five seconds hold (B1451)
+
+The Intel Mac of the same run fell in `the_app_closed_waits_for_a_slow_save`: the app that closes waits five seconds for what is on its way to the disk (`CLOSING_MS`), as Kotlin's does, and the test gave it 32 MB, which that machine
+had not written by then. **Proved** by holding the test to one processor beside others that want it: beside fourteen it passes in 6 seconds, beside forty it falls in the same line, twice of twice. **The mend** leaves the five
+seconds alone and makes the conversation as long as the machine at hand writes within one; then one more word is said and the app closed, and that word has to be on the disk. It passes beside none, fourteen and forty, and with the waiting
+taken out of the app it falls each time, seven of seven.
+
+## Where they are
+
+On the line since 31 December, read by reviewer C, who found one more place in the study's test where a midnight could come (`as many places to be cut at`). They went in with the base before kai's
+week, which had to be made anew for something else (B1452).

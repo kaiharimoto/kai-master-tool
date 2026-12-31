@@ -5,9 +5,16 @@ use std::sync::{Arc, Mutex};
 use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Context, Part, Role, SESSION_JSON, ToolUse};
 use neue_core::ai::check::fact_check::{self, Check};
 use neue_core::ai::crew::crew_log::{self, CrewEntry, PROFILE, ROOT, SPAWNED, SUPERVISOR};
+use neue_core::ai::crew::unwatched::Unwatched;
 use neue_core::json::Object;
 use neue_core::kotlinx;
+use neue_core::sync::http::Http;
+use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_pages::ai::{AiState, hands};
+use neue_pages::desk::Input;
+use neue_pages::sync::{self, Drive, Ways};
+use neue_store::folder_place::FolderPlace;
+use neue_store::secrets::Secrets;
 
 use crate::crews::tests::{Room, Says};
 
@@ -122,4 +129,75 @@ fn a_conversation_that_read_from_outside_the_app_is_not_read_back_by_itself() {
     reads(&mut room, &from("later", "next"), false, "and on from that");
     reads(&mut room, &from("lost", "not-there"), false, "carried on from one that is gone");
     reads(&mut room, &from("fine", "plain"), true, "carried on from one that did not");
+}
+
+/// A folder of the computer's, and no other place.
+struct Folder;
+
+impl Ways for Folder {
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(std::path::Path::new(folder))))
+    }
+    fn folder_label(&self, folder: &str) -> String {
+        folder.to_string()
+    }
+    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
+        Err("Nobody asks.".into())
+    }
+    fn drive(&self) -> Option<Drive> {
+        None
+    }
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        Err(SyncError::said("Nobody asks."))
+    }
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        Ok("r".repeat(length))
+    }
+}
+
+/// A conversation begun here, gone on with on another device and brought back by a sync: what was read there is not known here.
+#[test]
+fn a_conversation_that_a_sync_brings_back_is_no_longer_wholly_known() {
+    let place = tempfile::tempdir().expect("a folder");
+    let syncs = |room: &mut Room| {
+        let folder = place.path().display().to_string();
+        room.host.app.update_settings(|p| {
+            p.sync.service = "folder".into();
+            p.sync.folder = Some(folder);
+            p.sync.auto = true;
+        });
+        let secrets = Secrets::new(room.root.clone(), None);
+        sync::reached_by(&mut room.host.app, Arc::new(Folder), secrets);
+    };
+    let there = |room: &Room, words: &str| {
+        let text = room.root.read("ai/sessions/lantern.json").ok();
+        text.is_some_and(|text| String::from_utf8_lossy(&text).contains(words)).then_some(())
+    };
+    let ((mut desk, _), (mut other, _)) = (room(), room());
+    kept(&desk, &talk("lantern", Vec::new()));
+    let outside = |room: &Room| room.runs.crews().reviews().outside().unknown_of("lantern");
+    desk.runs.crews().reviews().outside().begun_here("lantern").expect("written");
+    syncs(&mut desk);
+    syncs(&mut other);
+    // Each window goes on while the other is waited for.
+    let turn = |room: &mut Room| {
+        sync::sync_now(&mut room.host.app);
+        // As the window does when a thread of its own wakes it.
+        sync::follow(&mut room.host.app);
+        room.host.dispatch(Input::Tick);
+    };
+    other.until("it came", |room| {
+        turn(&mut desk);
+        turn(room);
+        there(room, "lantern 3.")
+    });
+    assert_eq!(outside(&desk), []);
+    let words = Part::Activity(Activity { name: "web_fetch".into(), summary: "gone on".into(), is_error: false });
+    kept(&other, &talk("lantern", vec![words]));
+    desk.until("it came back", |room| {
+        turn(&mut other);
+        turn(room);
+        there(room, "gone on")
+    });
+    assert_eq!(outside(&desk), [Unwatched::Arrived]);
 }

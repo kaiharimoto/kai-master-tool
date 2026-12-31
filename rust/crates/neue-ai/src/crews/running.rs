@@ -367,9 +367,10 @@ impl Hosting {
         let current =
             held(&shared.open).get(&self.conversation).is_none_or(|o| std::ptr::eq(Arc::as_ptr(&o.hosting), self));
         {
-            // Checked and written under one lock with forget's clear: an old crew never shows again after it.
+            // Checked and written under one lock with forget's clear and with what a deletion takes out: an old crew never shows again
+            // after it, nor one whose conversation went while this was worked out.
             let mut shown = held(&shared.shown);
-            if shared.era.load(Ordering::SeqCst) != self.era {
+            if shared.era.load(Ordering::SeqCst) != self.era || shared.is_gone(&folder(&self.conversation)) {
                 return;
             }
             if current {
