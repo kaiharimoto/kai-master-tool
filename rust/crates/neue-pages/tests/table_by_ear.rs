@@ -157,7 +157,7 @@ fn a_dialog_takes_the_reader_in_and_gives_them_back() {
     w.settled();
     ask(&mut w, "New opponent", Ask::Press);
     assert!(w.hands.app.dialog_open());
-    assert_eq!(on(&w), None, "and so the dialog itself");
+    assert_eq!(on(&w).as_deref(), Some("Name"), "its field has the caret, and the keys");
     key(&mut w, "tab");
     assert!(on(&w).is_some_and(|name| name != "New opponent"));
     key(&mut w, "tab");
