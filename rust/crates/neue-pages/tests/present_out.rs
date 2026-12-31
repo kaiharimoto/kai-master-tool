@@ -243,12 +243,9 @@ fn an_export_gives_up_on_a_picture_that_does_not_come() {
     says(&window, "Slide 1. Some slide artwork did not load. Check sync or repair the pictures before exporting.");
 }
 
-#[cfg(unix)]
-#[test]
-fn an_export_waits_while_its_window_is_not_seen() {
-    let (mut window, pipe) = waiting();
-    // Woken as it asks, and never drawn.
-    let end = window.hands.clock + 120_000;
+/// `ms` with the window out of sight: woken as it asks, and never drawn.
+fn unseen(window: &mut Window, ms: i64) {
+    let end = window.hands.clock + ms;
     let mut woken = 0;
     while let Some(at) = window.hands.shell.wakes(&window.hands.app, window.hands.clock).filter(|at| *at <= end) {
         let hands = &mut window.hands;
@@ -258,8 +255,15 @@ fn an_export_waits_while_its_window_is_not_seen() {
         woken += 1;
         assert!(woken < 100, "it is not asked again and again");
     }
-    // Seen again, it has its time again.
     window.hands.clock = end;
+}
+
+#[cfg(unix)]
+#[test]
+fn an_export_waits_while_its_window_is_not_seen() {
+    let (mut window, pipe) = waiting();
+    unseen(&mut window, 120_000);
+    // Seen again, it has its time again.
     window.settled();
     window.hands.wait(8_000);
     says(&window, "Saving pictures");
@@ -290,8 +294,8 @@ fn plain(color: skia_safe::Color, size: (i32, i32)) -> skia_safe::Image {
 
 /// A presentation of a deck whose cards' originals, all blue, are in the library's folder; of the small pictures, all red, there
 /// is each when `small`, and none is ever to come else. Its pictures are written out: how many pixels of them are blue, how many
-/// red.
-fn written_from_originals(small: bool) -> (usize, usize) {
+/// red. The window goes out of sight for `away` milliseconds as they are asked for.
+fn written_from_originals(small: bool, away: i64) -> (usize, usize) {
     let mut window = Window::over(Form::Desk, (1920, 1200), 1.0, PageId::Present);
     window.keep(DECK, "Made-up tide", &[0, 0, 0, 1, 1, 2], None);
     let ids = [0, 1, 2].map(|i: usize| window.hands.app.builder.cards.cards()[i].id.0);
@@ -317,6 +321,7 @@ fn written_from_originals(small: bool) -> (usize, usize) {
     window.asked();
     window.click("present:bar:export");
     window.click("menu:export:pictures");
+    unseen(&mut window, away);
     let end = Instant::now() + Duration::from_mins(1);
     while window.hands.app.asked.is_empty() {
         assert!(Instant::now() < end && !window.mentions("did not load"), "never written: {:?}", window.said());
@@ -350,15 +355,17 @@ fn written_from_originals(small: bool) -> (usize, usize) {
 /// B1472: a card whose original is here has its picture, though its small one never came: nobody asks for that one any more.
 #[test]
 fn an_export_waits_for_no_small_picture_where_the_originals_are_here() {
-    let (blue, _) = written_from_originals(false);
+    let (blue, _) = written_from_originals(false, 0);
     assert!(blue > 1_000, "{blue}");
 }
 
 /// And what is written out is drawn from the originals, though the small ones are here first.
 #[test]
 fn an_export_is_drawn_from_the_originals() {
-    let (blue, red) = written_from_originals(true);
-    assert!(blue > 1_000 && red == 0, "{blue} blue, {red} red");
+    for away in [0, 30_000] {
+        let (blue, red) = written_from_originals(true, away);
+        assert!(blue > 1_000 && red == 0, "away for {away}: {blue} blue, {red} red");
+    }
 }
 
 #[test]
