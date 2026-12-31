@@ -434,7 +434,7 @@ impl Dialog for Setup {
     }
 
     fn describes(&self, app: &App) -> Option<String> {
-        let words = match (self.who(), app.builder.form.touch()) {
+        let words = match (self.who(), app.builder.form.touch() && !app.keyboard) {
             (TEST_HAND, _) => "Your deck, shuffled, and five cards drawn. No one is across the table.",
             (BOTH, false) => {
                 "You play both seats on this screen. Both decks are shuffled and five cards drawn each. Tab sits you at \
