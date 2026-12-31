@@ -15,13 +15,15 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   `cargo xtask parity` whole, Windows and the Mac.
 - **Yes given, one point each, by reading**: 126 `e27eeee8c8`, 127 `30ddab1497`, 129 `6689d237e4`, 130 `ef52dd3ad8` and `b84534efec`, 132 `7ac7d98beb`,
   133 `67a5fc8c32`; and B1452, `dc9b48d358` with `a7c344a767`.
-- **The joined tree** at `b3ccb0b601`, with B1452 and B1456 in it: read where it touches files, syncs, phones, money, the network or
-  what Ai may do, and nothing found. Not all that came since `f6ab07d837` was read.
-- **Run there**: `backup::paths`; of `neue-pages` the library's tests of sync, backups, tray and Lounge, and `sync`, `duel_net`, `duel_match`,
-  `lounge_host`, `lounge_desk`; the Lounge's door; `neue-runs`' library; `neue-operator` whole. **Red**: both of `crews_law`, and three
-  whose words are behind the app's. Its builder has what each needs.
-- **Next.** The yes, once `crews_law` is green there and what it changed is read. IMPROVEMENTS 122 is in it already, before kai has
-  seen the card.
+- **The joined tree, `rust-work/r710a-sync`: yes at `2d7d7731d6`**, 31 December. Read where it touches files, syncs, phones, money, the
+  network or what Ai may do; of the foil and the long tests of a night, looked over only. The kept answers and pictures that go on top are not read.
+- **Run at `34172bf646`** (`2d7d7731d6` changes one file of tests more, and was not run): the tests of `neue-core`, `neue-foil`, `neue-kit`,
+  `neue-guest`, `neue-operator`, `neue-ai`, `neue-runs`, `neue-net`, `neue-store`, and `neue-pages` but its `*_shots`. `crews_law` is green. **Red, and
+  meant until the kept answers are written**: `builder_asked`, `frame`, `lab`, `tools`, `world_desk`, and the `*_asked` of prep, present, shootout, siding
+  and world. They have to be green after that; this run cannot tell what they would find beyond the words.
+- **Not run there**: the pictures, `cargo xtask parity` whole, the other crates, Windows, the Mac, Android.
+- **Next.** Nothing here for the early builds. IMPROVEMENTS 122 is in the joined tree before kai has seen the card; if the answer is no,
+  `docs/rust/handoff/r710a-sync/out-amount.patch` on that branch takes it out.
 - **Waiting for kai**: the checklist's K5, K13 and K14, and the half sentence of the public privacy page.
 
 ## Before that
