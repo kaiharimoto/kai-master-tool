@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use neue_core::present::record::encoder_pick;
-use neue_takes::camera::{Camera, Moment, Next, Source, Woken};
+use neue_takes::camera::{Camera, InTime, Moment, Next, Source, Woken};
 use neue_takes::frames::Reader;
 use neue_takes::program::{camera_arguments, next_picture};
 use quick::quick;
@@ -195,7 +195,7 @@ fn pictures_are_parted_by_their_lengths_and_never_by_what_is_in_them() {
 #[test]
 fn each_system_is_asked_for_its_camera_its_own_way() {
     let said = |os, input, asks: &[&'static str]| camera_arguments(os, input, asks).join(" ");
-    let ends = "-an -fps_mode passthrough -c:v mjpeg -q:v 3 -pix_fmt yuvj420p -flush_packets 1 -f mpjpeg pipe:1";
+    let ends = "-an -fps_mode passthrough -vf settb=1/1000,metadata=mode=add:key=at:value=1,metadata=mode=print:file=pipe\\\\:2:direct=1 -c:v mjpeg -q:v 3 -pix_fmt yuvj420p -flush_packets 1 -f mpjpeg pipe:1";
     let sized = ["-video_size", "1280x720", "-framerate", "30"];
     assert_eq!(
         said(encoder_pick::WINDOWS, "video=Made-up eye", &sized),
@@ -208,6 +208,71 @@ fn each_system_is_asked_for_its_camera_its_own_way() {
             .starts_with("-loglevel error -fflags nobuffer -f avfoundation -i 0:none ")
     );
     assert!(said(encoder_pick::LINUX, "/dev/video0", &[]).contains("-f video4linux2 -i /dev/video0 "));
+}
+
+/// How late each picture is said to be: taken a thirtieth of a second apart by a clock that began anywhere, each `(taken, came)`.
+fn late(pictures: &[(i64, i64)]) -> Vec<i64> {
+    let mut in_time = InTime::default();
+    pictures.iter().map(|(taken, came)| in_time.late(*taken, *came)).collect()
+}
+
+/// A machine that stands still for a quarter of a second has the pictures of it at once after it, each at its own moment.
+#[test]
+fn pictures_held_up_are_as_late_as_the_machine_stood_still() {
+    const BEGAN: i64 = 987_654_321;
+    let taken = |n: i64| BEGAN + n * 100 / 3;
+    let own: Vec<_> =
+        (0..30).map(|n| (taken(n), 40 + n * 100 / 3 + if (10..18).contains(&n) { 0 } else { n % 3 })).collect();
+    let mut held = own.clone();
+    for one in &mut held[10..18] {
+        one.1 = own[17].1;
+    }
+    let late = late(&held);
+    assert!(late[..10].iter().chain(&late[18..]).all(|ms| (0..=3).contains(ms)), "{late:?}");
+    let true_to = |n: usize| (held[n].1 - late[n] - 40) - (held[n].0 - BEGAN);
+    assert!((0..30).all(|n| (0..=3).contains(&true_to(n))), "{late:?}");
+    assert_eq!((late[10], late[17]), (233, 0));
+}
+
+/// A camera's clock that runs a little slow never makes a picture seem later and later, and one that is set begins anew.
+#[test]
+fn a_cameras_clock_may_drift_and_be_set() {
+    // Two hundred parts in a million, for an hour: seven tenths of a second by its end.
+    let slow: Vec<_> = (0..3_600 * 30).map(|n| (n * 100 / 3 * 9_998 / 10_000, n * 100 / 3)).collect();
+    assert!(late(&slow).into_iter().all(|ms| (0..=4).contains(&ms)));
+    let quick: Vec<_> = (0..3_600 * 30).map(|n| (n * 100 / 3 * 10_002 / 10_000, n * 100 / 3)).collect();
+    assert!(late(&quick).into_iter().all(|ms| (0..=2).contains(&ms)));
+    assert_eq!(late(&[(0, 10), (33, 43), (-9_000_000, 76), (-8_999_967, 110)]), [0, 0, 0, 1]);
+    assert_eq!(late(&[(0, 10), (9_000_000, 43), (9_000_033, 76)]), [0, 0, 0]);
+    assert_eq!(
+        late(&[(i64::MIN, i64::MAX), (i64::MAX, 0), (0, 0)]).len(),
+        3,
+        "a clock that says anything ends nothing"
+    );
+}
+
+#[test]
+fn a_take_keeps_every_picture_of_a_moment_the_machine_stood_still() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let path = dir.path().join("camera.frames");
+    let (hand, source) = hand();
+    let camera = Camera::new("Made-up eye", source, quiet()).expect("open");
+    let number = |camera: &Camera| camera.picture().map_or(0, |picture| picture.number);
+    // By its clock they were taken a thirtieth of a second apart, the last of them now.
+    hand.send(Next::Taken(vec![0], 1_000_000)).expect("sent");
+    until("the first", || number(&camera) == 1);
+    let (now, moment) = clock();
+    now.store(200, Ordering::SeqCst);
+    camera.record(&path, moment).expect("begun");
+    std::thread::sleep(Duration::from_millis(300));
+    for n in 0..6 {
+        hand.send(Next::Taken(vec![n + 1], 1_000_000 + 300 - i64::from(5 - n) * 34)).expect("sent");
+    }
+    until("all", || number(&camera) == 7);
+    camera.stop_recording();
+    let kept: Vec<i64> = Reader::open(&path).expect("whole").entries().iter().map(|entry| entry.at).collect();
+    assert_eq!(kept.len(), 6, "{kept:?}");
+    assert!(kept.windows(2).all(|two| (30..=38).contains(&(two[1] - two[0]))), "{kept:?}");
 }
 
 /// A made-up program: a shell's few lines in its place.
@@ -259,6 +324,24 @@ mod made_up {
             drop(source);
             began.elapsed()
         });
+    }
+
+    /// The program says each picture's time beside it, among what goes wrong, and only what goes wrong is told.
+    #[test]
+    fn a_picture_comes_with_its_own_time() {
+        let said =
+            |n: i64, at: i64| format!("printf 'frame:{n}    pts:{at}       pts_time:0.1\\nat=1\\n' >&2\n{PICTURE}");
+        // The third says none.
+        let lines = [said(0, 7), said(1, 40), PICTURE.to_string(), "echo 'No such device' >&2".into()].join("\n");
+        let (_dir, program) = program(&lines);
+        let mut source = program.camera(encoder_pick::LINUX, "/dev/video0", &|| true).expect("open");
+        let abc = || b"abc".to_vec();
+        assert_eq!(
+            [source(), source(), source()],
+            [Next::Taken(abc(), 7), Next::Taken(abc(), 40), Next::Picture(abc())]
+        );
+        let next = std::iter::repeat_with(&mut source).find(|next| *next != Next::Waiting);
+        assert_eq!(next, Some(Next::Gone("No such device".into())));
     }
 
     /// A camera takes a second or so to give its first picture, and is asked once.
