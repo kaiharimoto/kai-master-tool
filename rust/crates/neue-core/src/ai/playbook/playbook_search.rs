@@ -306,6 +306,8 @@ pub fn relevant(book: &Playbook, at: &Position, budget: i32, by: Option<&ByState
 /// `PlaybookSearch.render(p, compact)`: one entry in words, whole, or `compact` at the table.
 #[must_use]
 pub fn render(p: &Play, compact: bool) -> String {
+    // A run proves the steps and the board; what is written beside them is somebody's word all the same.
+    let ran = p.kind == Kind::Line && p.checked();
     let going = if p.going == Going::Either { String::new() } else { format!(" (going {})", p.going.word()) };
     let sure = match &p.check {
         _ if !compact && p.unchecked() => " (marked verified; nothing has checked it)".to_string(),
@@ -321,7 +323,7 @@ pub fn render(p: &Play, compact: bool) -> String {
         p.id,
         kotlin::uppercase(p.kind.word()),
         p.title,
-        p.trust().word(),
+        if ran { "its steps and end board verified" } else { p.trust().word() },
         if n == 1 { "" } else { "s" }
     );
     let mut said = |head: &str, text: &str| {
@@ -349,12 +351,17 @@ pub fn render(p: &Play, compact: bool) -> String {
     for (i, s) in p.steps.iter().enumerate() {
         let _ = write!(out, "  {}. {}: {}", i + 1, s.card, s.action);
         if !kotlin::is_blank(&s.result) {
-            let _ = write!(out, " → {}", s.result);
+            let _ = write!(out, " → {}{}", if ran { "(told) " } else { "" }, s.result);
         }
         out.push('\n');
     }
     if !kotlin::is_blank(&p.end_board) {
         let _ = writeln!(out, "Ends on: {}", p.end_board);
+    }
+    let beside =
+        !p.through.is_empty() || !p.weak_to.is_empty() || !kotlin::is_blank(&p.why) || !kotlin::is_blank(&p.body);
+    if ran && beside {
+        out.push_str("Told, and not run:\n");
     }
     if !p.through.is_empty() {
         let _ = writeln!(out, "Plays through: {}", p.through.join("; "));

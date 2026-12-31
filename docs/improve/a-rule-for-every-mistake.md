@@ -128,6 +128,10 @@ alone: each is laid as it will stand, run as `playbook_check` runs a written one
 - **The refusal says so** where a run is all that a line lacks, and only there. Words beside the moves are never proved by a run.
 - **Put back from the list** after a rule is turned off, a call that was to be run first is not written: nobody is there to run it, and the person is told.
 - **A Heavy Swarm unit** drafts first and checks by the id, as before.
+- **What a run proves is the steps and the end board**, and that is what is called verified wherever an entry is given out: to Ai, at the table, in the words beside the playbook and on the
+  brain's page. What is written beside them (why, through, weak to, the body, a step's result) follows under *Told, and not run*. Nothing is refused for it.
+- **One line is one entry.** The same needs, steps, board and turn under another title are refused as a second entry, and the answer says which holds them. An update that would make an entry
+  another's line is refused the same way. A line the Mapper proved, taught where an entry has it already, puts its proof and its source on that entry.
 
 Held by `neue-pages/tests/mapper_runs.rs` (three tests) and `tests/lint.rs`.
 

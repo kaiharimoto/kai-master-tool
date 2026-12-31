@@ -496,7 +496,8 @@ fn moved(
             changed.insert(name, plain(same, &Value::String(format!("<dealt> {dealt}"))));
             continue;
         }
-        let value = after.get(key).map_or(Value::Null, |v| plain(same, &Value::String(v.clone())));
+        let whole = |v: &String| if key.starts_with("file ai/rules/") { same.rules(v) } else { v.clone() };
+        let value = after.get(key).map(whole).map_or(Value::Null, |v| plain(same, &Value::String(v)));
         changed.insert(name, value);
     }
     if !changed.is_empty() {
