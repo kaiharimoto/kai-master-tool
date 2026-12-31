@@ -217,6 +217,11 @@ pub(crate) fn waiting(app: &App) -> usize {
     app.held::<Trays>().map_or(0, |trays| trays.waiting)
 }
 
+/// Whether anything was ever asked that the person can still read.
+pub(crate) fn any(app: &App) -> bool {
+    app.held::<Trays>().is_some_and(|trays| !trays.all.is_empty())
+}
+
 /// The tray of `deck`, an empty one where it has none; of what belongs to no deck, for an empty id.
 ///
 /// # Errors

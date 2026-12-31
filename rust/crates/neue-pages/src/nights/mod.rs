@@ -235,6 +235,11 @@ pub(crate) fn waits(app: &App) -> bool {
     here(app) && app.held::<Nights>().is_some_and(|nights| nights.laid.new)
 }
 
+/// Whether there is a report to read, new or not.
+pub(crate) fn any(app: &App) -> bool {
+    here(app) && app.held::<Nights>().is_some_and(|nights| !nights.laid.pages.is_empty())
+}
+
 /// The first page is before the person: it is new no more on this device.
 fn saw(app: &mut App) {
     let first = |nights: &Nights| nights.laid.pages.first().filter(|_| nights.laid.new).map(|page| page.paths.clone());

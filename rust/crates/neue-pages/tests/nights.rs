@@ -151,6 +151,16 @@ fn a_night_is_read_once_and_says_what_it_came_to() {
     assert!(seen(&w).unseen(std::slice::from_ref(&path)).is_empty());
     w.click("nights:close");
     assert!(!w.has("ai:nights"), "it was read");
+    // Its line is gone, and Ai's own More has it still.
+    w.click("ai:more");
+    settles(&mut w);
+    let presses = w.hands.page.presses();
+    let row =
+        presses.iter().find(|(p, _)| p.caption.as_deref() == Some("Morning report")).expect("a row").0.name.clone();
+    w.click(&row);
+    settles(&mut w);
+    assert!(w.has("nights:close"), "{:?}", w.said());
+    w.click("nights:close");
     // Nor is it new again by a reading off the disk that was begun before that was written there.
     neue_pages::nights::made(&mut w.hands.app);
     settles(&mut w);
