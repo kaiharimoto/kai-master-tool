@@ -2109,8 +2109,14 @@ fn a_name_goes_out_of_the_field_and_a_list_does_not() {
     let out: Vec<String> =
         presses.iter().map(|(p, _)| p.name.clone()).filter(|name| name.starts_with("prep:foe:out:")).collect();
     assert_eq!(out.len(), 1, "a deck with its cards is Format's to remove");
+    window.typed("25");
     window.click(&out[0]);
     assert_eq!(field_of(&window), before);
+    // A second press on Add took it out again, and nothing said so.
+    let note = window.hands.app.notes.said().map(|n| n.words().to_string());
+    assert_eq!(note.as_deref(), Some("Made-up Herons is taken out of the field"));
+    window.click("shell:note");
+    assert!(field_of(&window).contains(&("Made-up Herons".to_string(), Some(25))), "{:?}", field_of(&window));
 }
 
 #[test]
@@ -2169,6 +2175,9 @@ fn a_decklist_of_a_deck_that_is_not_legal_says_so_where_it_is_printed() {
     window.hands.app.with(|prep: &mut Prep, _| prep.tab = Tab::Decklist);
     window.hands.lay_out();
     never(&window, "The deck is not legal");
+    // No list of any day is kept in this test's folder, and it is not said that one was looked at.
+    never(&window, "legal on the day");
+    says(&window, "The list for the day of the event could not be read");
     // The same deck, a few cards short.
     let mine = event(&window).deck_id.expect("a deck");
     let library = window.hands.app.library.as_ref().expect("a library");
