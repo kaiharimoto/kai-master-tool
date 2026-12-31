@@ -172,6 +172,7 @@ fn hello(t: &Table) -> Hello {
         secret: secret(t),
         token: None,
         windows: duel_wire::OFF.into(),
+        side: None,
     }
 }
 
@@ -664,6 +665,7 @@ fn welcome(name: &str) -> Wire {
         host_name: name.into(),
         proto: duel_wire::PROTO,
         looks: true,
+        matches: false,
     })
 }
 
