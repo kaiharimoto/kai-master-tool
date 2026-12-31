@@ -434,7 +434,8 @@ impl Sheet<'_> {
             );
         }
         let pad = self.px(24.0);
-        self.column(2.0, rows).outside(vec![
+        // A list to be gone into: what the step in hand asks is said first, and not all there are.
+        self.column(2.0, rows).is(Is::a(What::List).called("The steps")).outside(vec![
             Modifier::Width(self.px(300.0)),
             Modifier::FillMaxHeight,
             Modifier::Padding(pad, pad, pad, pad),
