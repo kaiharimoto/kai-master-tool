@@ -473,7 +473,7 @@ impl Host {
         }
         self.dialog = false;
         // Whoever closed it is there.
-        self.app.ambient.input(self.now());
+        self.somebody(self.now());
         if std::mem::take(&mut self.copying) {
             let said = match &answer {
                 Answer::Saved(_, name, Ok(())) => format!("Saved {name}"),
