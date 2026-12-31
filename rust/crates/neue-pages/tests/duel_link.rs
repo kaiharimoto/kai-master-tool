@@ -557,6 +557,7 @@ fn a_yes_is_only_an_answer() {
     let yes = Wire::TakeBack(TakeBack::new(false, true));
     let no = Wire::TakeBack(TakeBack::new(false, false));
     let (mut t, _) = seated(duel_wire::OFF);
+    t.played("lp -50");
     t.played("lp -100");
     let _ = said();
     let was = t.log();
