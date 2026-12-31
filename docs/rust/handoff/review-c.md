@@ -408,8 +408,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     pictures first.
 13. Yes to `r712` from `200d9f2b3` to `4d1c7b84a` (B1473, an old Safari let in; the box for a move at a room's table): `page.js` by reading,
     `lounge_guest` 57, `lounge_host` 59, `duel_spotlight` 20 run. The walk on phones was not run here. B1474's form (a cookie for a friend whom
-    Safari forgot): yes with four changes, told to its builder. Next: IMPROVEMENTS 105 (`hunt/duel` `3e9bac1d4`), the pictures of
-    `usability/practice`, B1474 as built, B1341.
+    Safari forgot): yes with four changes, told to its builder. Next: the pictures of `usability/practice`, B1474 as
+    built, B1341, and r78a's day at an event as they write.
 14. B1477 (the line's `aff1202fd`): no as it stood, yes with `tests/b1477.patch` laid on it. As it stood, Tab to a button, the palette opened and
     closed, and Enter added a card where the parent pressed the button; a dialog closed over a dialog gave the keys to the first one's field, so
     Enter was its *Done*; and `table_by_ear.rs`, `a_dialog_takes_the_reader_in_and_gives_them_back`, fell. The patch keeps what the keys were on
@@ -418,3 +418,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     The line took that patch with a case of its own beside it (`491c61376`), and that was not yet right: a dialog without a field over Ai's box,
     one Tab in it and Escape, and the space of a message pressed the button again. `tests/b1477.patch` is now what goes on `491c61376`: what is
     under is a short list, the newest there first. Its test falls without it; seventeen programs of `neue-pages` pass with it, `every_press` among them.
+15. IMPROVEMENTS 105 (`hunt/duel` `791890c71`, a match at one table): near its yes. Seven test programs run, all pass. One mend, seen by a test:
+    a plan the app laid out for going second stays when that player is let go first, and so into game 3. Told to its builder.
