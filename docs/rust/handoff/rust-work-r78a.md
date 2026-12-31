@@ -88,3 +88,9 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
 5. **Held by** `neue-pages/tests/phone_words.rs`, `lying_room.rs` and `follows.rs`; `Placed::cut_words` of the kit says which words end before they are said.
 6. **Checked:** clippy, neue-kit, neue-host and neue-pages whole, stale and rest_law. **Whose yes:** hunt/pages, for B1581 (31 December, 18:57 UTC); and for the rest by reading (19:25 UTC); its two small notes are answered by 66297acb25, which it has not read. The pictures are kai's.
 7. **Next:** what the next walk says; the lead starts it.
+8. **B1589, for kai's week** (`r78a/B1589.patch`, on c0780e5e75): what a phone saves and Skia does not read is made a PNG or a JPEG by Android's own decoder where
+   a picture is pasted, dropped or chosen. r67b-apps says yes and compiled it against SDK 36 (19:49 UTC); no emulator yet. Its walk step is 08453dd558, which goes
+   on after 4be3440ee8, 6def8816b2 and df28ea43d8 and wants B1589 in the APK.
+9. **Left of it, for after the week:** try an upright HEIC on an emulator, for BitmapFactory may leave it on its side, as in today's app, and the JPEG made of it says
+   no more how it was held (`ExifInterface` from Android 9 on; the turning is in `MainActivity.kt`, `upright`). `PictureRead.of` lets a RuntimeException of the decoder's
+   through, which would close the app: it may answer the picture as it came. And B1592.
