@@ -21,7 +21,7 @@ use neue_host::panics;
 use neue_host::session_end;
 use neue_profile::DataRoot;
 
-use crate::{ends, last_resort, memory, versions};
+use crate::{ends, last_resort, memory, versions, zone};
 
 /// What the hook writes a crash with.
 struct Keeper {
@@ -89,6 +89,10 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
                 log.event("the last run was closed while its folder did not answer: not counted as a crash");
             }
             crash::at_launch(&root, last.as_ref().filter(|_| !ended && !stood), &version, &system, &[]);
+            if let Some(said) = last.as_ref().and_then(|last| crash::again(&root, last, zone::ahead)) {
+                log.event(&said);
+                background::HERE.says(said);
+            }
         };
         // Where it cannot be started, the journal waits for the next launch.
         if versions::new_here(&keeps, &own) {
