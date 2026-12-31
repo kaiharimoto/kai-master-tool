@@ -247,6 +247,16 @@ class Friend {
     if (!this.kotlin) await this.page.keyboard.press('Escape');
   }
 
+  // The first thing an empty box offers, taken: after an attack that is what it comes to.
+  async takes() {
+    await this.page.keyboard.press('/');
+    await wait(60);
+    await this.page.keyboard.press('ArrowDown');
+    await this.page.keyboard.press('Enter');
+    await wait(60);
+    await this.page.keyboard.press('Escape');
+  }
+
   // Kotlin's box stands open, its words in it, where a line fell as they were said: closed as anybody would who sees it.
   async shuts() {
     for (let n = 0; this.kotlin && n < 2; n++) { await this.page.keyboard.press('Escape'); await wait(100); }
@@ -386,7 +396,8 @@ class Friend {
 
   tells() {
     const { welcome, state, seated, siding, talk } = this.says, v = this.view;
-    const table = !v ? null : { turn: v.turn, active: v.active, phase: v.phase, hands: v.seats.map(s => (s.hand || []).length), lp: v.seats.map(s => s.lp), opening: v.opening || null, conceded: v.conceded ?? null };
+    const table = !v ? null : { turn: v.turn, active: v.active, phase: v.phase, hands: v.seats.map(s => (s.hand || []).length), lp: v.seats.map(s => s.lp),
+      monsters: v.seats.map(s => (s.monsters || []).map(c => !!c && /^FACE_?UP/i.test(c.pos))), gys: v.seats.map(s => (s.gy || []).length), attacks: (v.attacks || []).length, opening: v.opening || null, conceded: v.conceded ?? null };
     return { log: this.log, asleep: !!this.asleep, knocks: this.knocks, me: welcome ? welcome.you : null, seated: seated || null, table, lounge: state ? state.lounge : null, refused: this.refused.splice(0), away: this.away, wrong: this.wrong.splice(0), met: this.met.splice(0), lines: this.lines.slice(-40), nick: (((state || {}).lounge || {}).members || []).filter(m => welcome && m.id === welcome.you).map(m => m.nick)[0], open: this.sockets.length, joined: !this.asleep && this.sockets.some(s => s.joined),
       told: [...this.told], asked: [...this.asked], shown: [...this.shown], siding: siding || null, talk: talk || null, peeks: this.peeks(), decks: (this.says['deck-list'] || {}).decks || [] };
   }

@@ -2240,7 +2240,7 @@ fn the_phones_walk_taps_what_it_means() {
         taps(&mut b, &up, "decks:file:0");
         b.runs(&mut t);
         assert!(b.asked.contains(&Asks::Choose) && b.asked.iter().any(|a| matches!(a, Asks::Save { .. })));
-        for what in ["guest:screen:0", "lounge:go:0", "lounge:sit:1", "lounge:ready:0"] {
+        for what in ["guest:screen:0", "lounge:go:0", "lounge:sit:1", "lounge:waits:3", "lounge:ready:0"] {
             taps(&mut b, &up, what);
             b.runs(&mut t);
         }
@@ -2279,7 +2279,7 @@ fn the_phones_walk_taps_what_it_means() {
         assert_eq!(b.duels().state().unwrap().place_of(uid), field, "{wide} by {high}");
         within(&b, to);
         let all = (up.len(), lying.len());
-        assert_eq!(all, (15, 2), "each place of the table is asked for");
+        assert_eq!(all, (16, 2), "each place of the table is asked for");
     }
 }
 
@@ -2317,6 +2317,13 @@ fn an_attack_says_what_it_comes_to_and_is_settled_by_one_press() {
     intent(&ash, DuelAction::Chat(Chat { seat: 0, text: "go on".into() }));
     b.runs(&mut t);
     assert!(!b.has("duel:battle:apply") && life(&b) == 8_000 - atk, "{:?}", b.said());
+    // The box for a move offers the same first, for whoever has no mouse.
+    attacks(&mut b, &mut t);
+    b.hands.dispatch(Input::Key("slash", false, false, false));
+    b.hands.dispatch(Input::Key("down", false, false, false));
+    b.enters();
+    b.runs(&mut t);
+    assert_eq!(life(&b), 8_000 - 2 * atk, "{:?}", b.said());
 }
 
 /// Over a slow line what was asked is said to be on its way, once it has waited two seconds and until it is answered.
