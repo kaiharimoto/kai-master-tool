@@ -946,7 +946,7 @@ fn a_line_is_run_before_it_is_written() {
     assert!(refused && said.starts_with("Not written \u{2014} \u{201c}Both at once\u{201d}: not verified"), "{said}");
     assert!(said.contains("it stops at step 2") && shelf.titles().is_empty(), "{said}");
     let (refused, said) = asked(&mut w, "playbook_write", &adds(true, &[both, alone]));
-    assert!(!refused && said.contains("\u{201c}The scout alone\u{201d}: verified"), "{said}");
+    assert!(!refused && said.contains("\u{201c}The scout alone\u{201d}: its steps and end board verified"), "{said}");
     assert!(said.contains("Not written \u{2014} \u{201c}Both at once\u{201d}"), "{said}");
     assert_eq!(shelf.titles(), [("The scout alone".to_string(), true)]);
     let book = shelf.book();

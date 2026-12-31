@@ -185,12 +185,18 @@ pub fn add(book: &Playbook, drafts: &[Draft], now: i64, sourced: bool) -> Outcom
             .then(|| out.book.entries.iter().find(|e| e.kind == play.kind && same(&e.title, &play.title)))
             .flatten();
         let named = take(&play.title, 60);
+        let line = same_line(&out.book, &play).map(|e| (e.id.clone(), take(&e.title, 60)));
         if let Some(why) = why {
             out.said.push(format!("Entry {} (“{named}”) not kept: {why}", i + 1));
         } else if let Some(twin) = twin {
             let id = &twin.id;
             out.said
                 .push(format!("Entry {} (“{named}”) is already {id}: update {id} instead, adding your source.", i + 1));
+        } else if let Some((id, title)) = line {
+            out.said.push(format!(
+                "Entry {} (“{named}”) is the very line {id} (“{title}”) under another title: update {id} instead, adding what is new.",
+                i + 1
+            ));
         } else {
             let id = playbook_ids::of(&play, out.book.next);
             out.said.push(format!("Kept {id}: {}{}", take(&play.title, 80), overflow(d)));
@@ -201,6 +207,13 @@ pub fn add(book: &Playbook, drafts: &[Draft], now: i64, sourced: bool) -> Outcom
         }
     }
     out
+}
+
+/// The entry of `book` that is the very line `play` is: its needs, steps, end board and turn, whatever either is called and says beside them.
+#[must_use]
+pub fn same_line<'a>(book: &'a Playbook, play: &Play) -> Option<&'a Play> {
+    let print = (play.kind == Kind::Line && !play.steps.is_empty()).then(|| line_print(play))?;
+    book.entries.iter().find(|e| e.kind == Kind::Line && e.id != play.id && line_print(e) == print)
 }
 
 /// A field given, trimmed and cut, or the one there was.
@@ -239,6 +252,15 @@ pub fn update(book: &Playbook, id: &str, draft: &Draft, now: i64, sourced: bool)
     };
     if let Some(why) = refusal(&kept, sourced) {
         return Outcome::refused(book, format!("{} not updated: {why}", old.id));
+    }
+    // One that was the same already may be mended in its words.
+    if let Some(e) = same_line(book, &kept).filter(|_| line_print(&kept) != line_print(old)) {
+        let (id, title) = (&e.id, take(&e.title, 60));
+        let why = format!(
+            "{} not updated: it would be the very line {id} (“{title}”) is. Update {id} instead, or merge them.",
+            old.id
+        );
+        return Outcome::refused(book, why);
     }
     // A run proves what it ran: an edit to the needs, steps, end board or going leaves the entry unproven.
     let rerun = kept.check.is_some() && line_print(&kept) != line_print(old);

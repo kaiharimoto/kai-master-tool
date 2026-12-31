@@ -192,8 +192,12 @@ fn state_of(p: &Play, id: &str, known: &Known<'_>) -> (BrainState, String) {
             return (BrainState::Stale, "checked on another version of the deck".to_string());
         }
         let measured = is(BrainState::Measured).map(|r| format!("; {}", here(&r.why))).unwrap_or_default();
-        return through_ais(&check.cards)
-            .unwrap_or_else(|| (BrainState::Checked, format!("{}, checked{measured}", check.tool)));
+        return through_ais(&check.cards).unwrap_or_else(|| {
+            (BrainState::Checked, {
+                let of = if p.kind == Kind::Line { "its steps and end board " } else { "" };
+                format!("{of}{}, checked{measured}", check.tool)
+            })
+        });
     }
     if let Some(r) = is(BrainState::Checked) {
         return through_ais(&r.cards).unwrap_or_else(|| (BrainState::Checked, here(&r.why)));
