@@ -806,6 +806,41 @@ fn what_did_not_come_to_the_phone_is_counted() {
     assert!(says(&window, "72 left"), "{:?}", window.said());
 }
 
+/// A list says before any of its things how many something speaks against, and those stand first. Where it comes from stands under its title.
+#[test]
+fn a_list_begins_with_what_is_spoken_against() {
+    let part = |id: &str, against: &str| {
+        format!(
+            r#"{{"deck":"d1","deckName":"Lanterns","title":"Thing {id}","change":"c","question":{{"id":"{id}","at":1,"claim":"It is right","why":"w","changes":"It stays.","outside":["web_fetch https://lamps.example.com/{id}"],"against":[{against}]}}}}"#
+        )
+    };
+    let no = r#"{"text":"It cannot be followed.","from":"the app"}"#;
+    let parts = [part("q-1", ""), part("q-2", ""), part("q-3", no), part("q-4", "")].join(",");
+    let feed = format!(
+        r#"{{"asks":[{{"deck":"d1","deckName":"Lanterns","title":"Four things are right","change":"All of it stays.","parts":[{parts}]}}]}}"#
+    );
+    let (mut window, pocket) = with_feed(&feed);
+    opened(&mut window, &pocket);
+    let said = window.said();
+    let at = |words: &str| said.iter().position(|s| s.contains(words)).unwrap_or_else(|| panic!("{words}: {said:?}"));
+    let from = at("Written after reading outside the app: \u{201c}https://lamps.example.com/q-1\u{201d}; ");
+    assert!(said[from].ends_with("/q-3\u{201d}; and 1 more, named at the end."), "{}", said[from]);
+    let order = [
+        at("Four things are right"),
+        from,
+        at("All of it stays."),
+        at("Something speaks against 1 of them. It stands first."),
+        at("Thing q-3"),
+        at("Against it, by the app"),
+        at("Thing q-1"),
+        at("Thing q-2"),
+        at("Thing q-4"),
+        at("All that was read: "),
+    ];
+    assert!(order.is_sorted(), "{order:?} {said:?}");
+    assert!(!said.iter().any(|s| s.contains("web_fetch")), "{said:?}");
+}
+
 /// What one swarm wrote is one question on the phone too, with each thing to read, and one letter for the list; or one by one.
 #[test]
 fn a_list_is_answered_at_once_from_the_phone() {

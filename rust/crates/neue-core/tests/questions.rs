@@ -1513,3 +1513,20 @@ mod a_chapter_of_the_guide {
         assert!(chapters::reads(&playbook).is_empty() && chapters::called(&playbook).is_none());
     }
 }
+
+/// Where something was read is told by its address or its words, quoted, and never by a tool's name.
+#[test]
+fn where_it_was_read_is_told_in_words() {
+    use neue_core::ai::crew::taint;
+    for (source, said) in [
+        ("web_fetch https://lamps.example.com/a", "\u{201c}https://lamps.example.com/a\u{201d}"),
+        ("web_fetch", "a page of the web"),
+        ("web_search lantern lists", "a search of the web for \u{201c}lantern lists\u{201d}"),
+        ("course_open c-1", "course open \u{201c}c-1\u{201d}"),
+        ("a page\u{201d} said so", "\u{201c}a page' said so\u{201d}"),
+        (taint::PROVIDER_WEB, taint::PROVIDER_WEB),
+    ] {
+        assert_eq!(reading::sources(&[source]), said);
+    }
+    assert_eq!(reading::sources(&["web_fetch", "web_search"]), "a page of the web; a search of the web");
+}
