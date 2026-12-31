@@ -149,6 +149,21 @@ pub enum Stops {
     Midway(String),
 }
 
+impl Stops {
+    /// The same, met by a way back that an earlier start had begun: nothing was changed now, but it is still only partly done.
+    pub(crate) fn halfway(self) -> Self {
+        match self {
+            Self::NoRoom(bytes) => {
+                Self::Midway(format!("Neue needs {} MB of free space {}", bytes.div_ceil(1_000_000), crate::ROOM_ON))
+            }
+            Self::Io(why) => Self::Midway(why),
+            Self::Nothing => Self::Midway("the copy it is put back from is gone".to_string()),
+            Self::Damaged(_) => Self::Midway("the copy it is put back from does not read".to_string()),
+            why => why,
+        }
+    }
+}
+
 impl std::fmt::Display for Stops {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -979,7 +994,7 @@ pub struct Back {
 /// [`Stops`]. [`Stops::Nothing`] and [`Stops::Damaged`] are of the kept copy, and nothing was changed then.
 pub fn put_back(folder: &Path, place: &str, wait: Duration) -> Result<Back, Stops> {
     let _hold = held_or_empty(folder, wait)?;
-    put_back_held(Home { folder, library: &folder.join(DATABASE) }, place, &Watch::default())
+    put_back_held(Home { folder, library: &folder.join(DATABASE) }, place, &Watch::default(), || Ok(()))
 }
 
 /// [`held`] for a folder whose database may be gone: that is when somebody wants it back.
@@ -991,8 +1006,14 @@ fn held_or_empty(folder: &Path, wait: Duration) -> Result<Hold, Stops> {
     lock::take(&folder.join(lock::KOTLINS), wait).map_err(said)?.ok_or(Stops::Open)
 }
 
-/// [`put_back`] for whoever holds the folder already. Every stop but [`Stops::Midway`] leaves everything as it was.
-pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Result<Back, Stops> {
+/// [`put_back`] for whoever holds the folder already. Every stop but [`Stops::Midway`] leaves everything as it was. `begins` is told just
+/// before the first thing is changed, and may refuse it.
+pub(crate) fn put_back_held(
+    home: Home<'_>,
+    place: &str,
+    watch: &Watch,
+    begins: impl Fn() -> Result<(), Stops>,
+) -> Result<Back, Stops> {
     watch.puts_back();
     let folder = home.folder;
     let kept = folder.join(place);
@@ -1054,7 +1075,8 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
         .and_then(|()| {
             let waited = settled(folder, &paths(&new)).and_then(|()| names_settled(&database));
             waited.map_err(|error| refused(folder, folder, &error))
-        });
+        })
+        .and_then(|()| begins());
     let clear = || {
         for (_, new) in &new {
             let _ = fs::remove_file(new);
