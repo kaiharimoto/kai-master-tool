@@ -366,10 +366,21 @@ fn no_face_is_kept_out_of_what_was_not_painted() {
     for page in ["building", "duel", "foil"] {
         let shots = shots_of(page);
         let shot = shots.iter().find(|shot| !shot.name.starts_with("shown")).expect("a state");
-        let mut fresh = Page::of(shot.scene().framed, true);
+        // Square pictures: beside one, the page shows through the faint ink behind it.
+        let page_of = || {
+            let mut framed = shot.scene().framed;
+            let ids: Vec<i32> = framed.app.builder.cards.cards().iter().map(|card| card.id.0).collect();
+            for id in ids {
+                let mut surface = surfaces::raster_n32_premul((150, 150)).expect("a surface");
+                surface.canvas().clear(Color::from_rgb(90, 140, 60));
+                framed.app.faces.put(id, surface.image_snapshot());
+            }
+            Page::of(framed, true)
+        };
+        let mut fresh = page_of();
         fresh.changed();
         let whole = fresh.whole();
-        let mut own = Page::of(shot.scene().framed, true);
+        let mut own = page_of();
         let size = own.framed.size;
         // Boxes that cut through nearly every card there is.
         for at in (0..size.0 - 40).step_by(97) {
