@@ -485,6 +485,8 @@ fn a_yes_to_all_is_to_what_was_listed_and_to_nothing_else() {
     assert!(!on_show(&mut room).join("\n").contains("Written since"));
     Engine::undo(&*room.runs, "s", 1).expect("taken out in the review");
     room.until("not asked", |room| (trays(room).open().len() == 3).then_some(()));
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("What falls") && !all.contains("Always side"), "decided, it is not listed: {all}");
     press(&mut room, "tray:yes:@");
     assert_eq!(states(&room), [UNDONE, KEPT, KEPT, PENDING]);
     press(&mut room, "tray:next");
@@ -539,4 +541,47 @@ fn a_phone_answers_for_what_its_list_showed() {
     assert_eq!(states(&room).iter().filter(|s| *s == KEPT).count(), 2);
     let twice = neue_pages::remote::decided(&mut room.host.app, &other, "phone-1");
     assert!(twice.is_err(), "a letter that comes twice is no answer the second time");
+}
+
+/// A write on top of another is taken out before it, whichever way they were asked.
+#[test]
+fn what_rests_on_another_goes_first() {
+    let mut room = room();
+    adds_chapter(&room, "What stands", "The Lantern stands.");
+    let reviews = room.runs.crews().reviews();
+    let before = reviews.snapshot("reader_guide", &[format!("deck:{DECK}")]).expect("read");
+    let was = read(&room, BOOK);
+    let is = was.replace("The Lantern stands.", "The Moth stands.");
+    put(&room, BOOK, &is);
+    let wrote = BookWrite { before: Some(was), after: Some(is) };
+    reviews.wrote(WORKER, ("reader_guide", "Wrote it again"), &before, Some(&wrote), 8).expect("put down");
+    room.until("two questions", |room| (trays(room).open().len() == 2).then_some(()));
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:no:@");
+    assert_eq!(states(&room), [UNDONE, UNDONE]);
+    assert!(!read(&room, BOOK).contains("stands."), "{}", read(&room, BOOK));
+}
+
+/// A yes taken back takes out what they were shown, and nothing that is another by now.
+#[test]
+fn only_what_a_yes_let_in_is_taken_out() {
+    let mut room = room();
+    writes(&room, "s", &[WORDS]);
+    asked(&mut room);
+    assert!(Engine::takes_out(&*room.runs, "s", 1).is_err(), "nobody has kept it");
+    assert_eq!(states(&room), [PENDING]);
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:yes:");
+    let path = format!("ai/{}", neue_core::ai::crew::crew_review::path("s"));
+    let there = read(&room, &path);
+    let other = there.replace("Wrote what the page says", "Wrote another thing");
+    assert_ne!(there, other);
+    put(&room, &path, &other);
+    press(&mut room, "tray:back:");
+    assert_eq!(states(&room), [KEPT]);
+    assert!(on_show(&mut room).join("\n").contains("not as you were shown it any more"));
+    put(&room, &path, &there);
+    press(&mut room, "tray:do:");
+    assert_eq!(states(&room), [UNDONE]);
+    assert!(!read(&room, GUIDE).contains(WORDS));
 }
