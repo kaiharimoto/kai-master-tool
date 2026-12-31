@@ -144,6 +144,14 @@ impl Behind for Doorman {
         Some(bytes)
     }
 
+    fn knows(&self, token: &str) -> bool {
+        self.house.knows_friend(token)
+    }
+
+    fn came(&self, guest: u64, token: &str) {
+        self.house.came(guest, token);
+    }
+
     fn opened(&self, guest: u64, says: ws::Says) {
         let tells: Says = Box::new(move |message| match message {
             Some(text) => says.say(&text),

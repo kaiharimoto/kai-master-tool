@@ -81,7 +81,10 @@
     mine.onclose = e => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept(), code: e.code || 0 }); } };
   };
   const does = {
-    me: () => fetch('/api/me').then(r => r.status).catch(() => 0).then(status => tell({ is: 'me', status })),
+    me: () => fetch('/api/me').then(r => [r.status, r.headers.get('X-Lounge-Known') === '1']).catch(() => [0, false])
+      .then(([status, known]) => tell({ is: 'me', status, known })),
+    // Safari takes away what a script kept after a week without a visit, and leaves the door's own cookies.
+    remember: a => { fetch('/api/keep', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body }).catch(() => {}); },
     // A line that hangs gives the button back too.
     enter: a => within(20000, signal => fetch('/api/enter', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })
       .then(async r => [r.status, await r.text()])).catch(() => [0, '']).then(([status, words]) => tell({ is: 'entered', status, words })),
