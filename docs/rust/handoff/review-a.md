@@ -190,13 +190,17 @@ the deck changed while a lesson is kept.
      line makes calls of one round look like two, and the answer is ended a round early, before the root has written up. By reading, Claude Code's can be too. A cure sets each refused call beside
      the line that asked for it, for both programs; a call refused before the budget is looked at is not counted today.
    - **A red run with one of these words, and no other, is this.** Any other words are not.
-   Both go to hunt/ai for after the switch (the lead, 31 December); I read them then.
+   Both are mended on hunt/ai (22aa2041af, 37534186ed), read and yes: see below.
    **usability's ten, with mistakes planted** (at 9d5a3eabd8): three of seven caught. Not caught, told to usability: a hand heard under the cover, undo from under it, a deck whose cards were all taken
    out, a pasted list with too many cards. `a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it` falls there with nothing planted: it still asks for "Brier".
    **neue-store and neue-profile read as a stranger reads them**, but for `check.rs`, `ends.rs`, `lexical.rs`, `names.rs` and parts of `folder_place.rs` and `halves.rs`: one fault, mended in `5ee2b3a50c` on `review/a-tests` (from the
    line's 3ac652dd9b, no number yet). Classic settings that do not read went into a backup as the defaults, and a restore put those over good ones; Kotlin's go in as stored (B514).
    Its test falls without the mend; neue-store whole, neue-pages' `backups` and clippy of neue-store green. Rare, and only the format and the effect search are at stake: it can wait.
-   **Next**: usability's mended cover, by its hash.
+   **Read in the late evening, all yes**: the lead's 37016a7056 (the Mac's menu bar; by reading); hunt/platform's 49badce110 (B1586), with the sync merge: the words that say a person's own edit waits are to count
+   what does not read too, and a web of another id than its path's is not held by a test; usability's c18435f61b (the cover): a card held right through Tab and Enter, the pointer not moving, is still played;
+   r72a-decks' 8dde354278, together with 8ba9e4b4ea and 8413a0a895; hunt/ai's 836c1521a3 (B1617), 22aa2041af (B1621) and 37534186ed (B1622), with ac70b58d7d and ffe92e59db: the two evening tests 16 times under load,
+   none fell, and ten planted mistakes, all caught.
+   **Next**: nothing in hand. usability's other three are reviewer C's, r62-book's ba06b58abb and after are critic A's.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
