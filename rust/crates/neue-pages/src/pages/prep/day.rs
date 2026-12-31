@@ -265,7 +265,9 @@ fn log(sheet: &Sheet<'_>) -> Node {
         ];
         let press =
             Press::labelled(format!("{ROUND}{}", r.id), format!("Mend round {round}")).caption("Mend this round");
-        cells = vec![Node::row(0, Bias::CENTER, cells).pressing(press).weighted(1.0, true)];
+        let tall =
+            if kit.touch { vec![Modifier::HeightIn(kit.line(), neue_kit::layout::INFINITY)] } else { Vec::new() };
+        cells = vec![Node::row(0, Bias::CENTER, cells).pressing(press).outside(tall).weighted(1.0, true)];
         let call = scored.calls.iter().rev().find(|c| c.event == e.id && c.round == round);
         cells.extend(call.map(|call| {
             let games = if call.before == 1 { "game" } else { "games" };
