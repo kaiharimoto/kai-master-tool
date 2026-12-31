@@ -122,9 +122,25 @@ fn name_of(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// `program` as it is started with `arguments`. Windows' Explorer reads its own command line, and ends a path at a comma that stands in no
+/// quotation marks, which are only put about one with a blank in it: a folder called `main,side` is some other one to it. So the
+/// path it is handed always stands in them (B1587); no name on Windows has one in it.
+fn handed(program: &str, arguments: &[&str]) -> Command {
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    if program == EXPLORER {
+        for path in arguments {
+            std::os::windows::process::CommandExt::raw_arg(&mut command, format!("\"{}\"", path.replace('"', "")));
+        }
+        return command;
+    }
+    command.args(arguments);
+    command
+}
+
 /// `program` started with `arguments`, and waited for on a thread of its own so nothing of it is left behind.
 fn start(program: &str, arguments: &[&str]) -> Result<(), String> {
-    let mut started = Command::new(program).args(arguments).spawn().map_err(|why| format!("{program}: {why}"))?;
+    let mut started = handed(program, arguments).spawn().map_err(|why| format!("{program}: {why}"))?;
     let wait = move || {
         let _ = started.wait();
     };
@@ -137,7 +153,7 @@ const JUDGED: Duration = Duration::from_secs(10);
 /// [`start`], for the file or the folder at `path`: `failed` is told where what was started ends within [`JUDGED`] and says that it
 /// failed, as `xdg-open` does with no file manager (B1191). Windows' own ends so whether it opened one or not.
 fn opens(program: &str, arguments: &[&str], failed: impl FnOnce() + Send + 'static) -> Result<(), String> {
-    let mut started = Command::new(program).args(arguments).spawn().map_err(|why| format!("{program}: {why}"))?;
+    let mut started = handed(program, arguments).spawn().map_err(|why| format!("{program}: {why}"))?;
     let began = Instant::now();
     let wait = move || {
         let ended = started.wait();
@@ -148,6 +164,9 @@ fn opens(program: &str, arguments: &[&str], failed: impl FnOnce() + Send + 'stat
     thread::Builder::new().name("opener".into()).spawn(wait).map(|_| ()).map_err(|why| why.to_string())
 }
 
+/// Windows' file manager.
+const EXPLORER: &str = "explorer";
+
 /// What this system opens a page and a folder with.
 fn opener(what: &str) -> (&'static str, Vec<&str>) {
     if cfg!(target_os = "windows") {
@@ -155,7 +174,7 @@ fn opener(what: &str) -> (&'static str, Vec<&str>) {
         if what.starts_with("https://") {
             ("rundll32", vec!["url.dll,FileProtocolHandler", what])
         } else {
-            ("explorer", vec![what])
+            (EXPLORER, vec![what])
         }
     } else if cfg!(target_os = "macos") {
         ("open", vec![what])
@@ -392,6 +411,19 @@ mod tests {
         assert_eq!(arguments.last(), Some(&page));
         assert_eq!(opener("/a folder").1, ["/a folder"]);
         assert!(start("no-such-program-anywhere", &[]).is_err());
+    }
+
+    /// What is handed over as it is written, which is all that Explorer reads.
+    #[cfg(windows)]
+    #[test]
+    fn explorer_is_handed_a_path_in_quotation_marks_whatever_is_in_it() {
+        for path in [r"C:\Decks\main,side", r"C:\My Decks", r"C:\Decks"] {
+            let (program, arguments) = opener(path);
+            let written = format!("{:?}", handed(program, &arguments));
+            assert_eq!(written, format!("\"explorer\" \"{path}\""));
+        }
+        // Any other program is handed its words as they are read back.
+        assert_eq!(format!("{:?}", handed("msiexec", &["/i", "a b"])), r#""msiexec" "/i" "a b""#);
     }
 
     /// Another holder of the clipboard is given what was copied, and what it copies is pasted. Windows has a clipboard
