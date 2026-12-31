@@ -48,6 +48,7 @@ pub mod key_tagline;
 pub mod lookups;
 pub mod pdf_ink;
 pub mod pen;
+pub mod read_back;
 pub mod reader_guide_tool;
 pub mod review_record;
 pub mod said_again;

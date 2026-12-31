@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use crew_room::{Room, call, connection, held, plain, round, until, used};
 use neue_ai::crews::carry_on::opening;
+use neue_ai::crews::reviews::{BookWrite, Writer};
 use neue_ai::talk::{Begin, Desk, Inbox, Talk, Talker, Told, Work};
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
@@ -219,6 +220,51 @@ fn a_root_that_stops_early_is_cued_until_its_parts_are_done() {
     assert_eq!(held(&room.desk.cues).len(), 1, "one cue");
     assert!(session.expect("kept").turns.iter().any(|t| t.text().contains("Both parts are written")));
     assert_eq!(why(&room, "s").as_deref(), Some(crew_carry_on::DONE));
+}
+
+/// A swarm that wrote chapters and calls it done has its guide read back to it by the app, once: what stands in two of them it answers,
+/// and then it is over whatever it answered. One whose chapters say nothing twice is over as before.
+#[test]
+fn a_swarm_that_wrote_chapters_has_the_guide_read_back_to_it_once() {
+    let twice = "Hold the paper lantern back until the second bell has answered the first of their monsters.";
+    let other = "Side the kiln out when they go first, and keep the heron for the turn after the net.";
+    let chapter = |id: &str, words: &str| {
+        format!(
+            r#"{{"id":"{id}","title":"Of {id}","sections":[{{"id":"{id}/a","title":"A","blocks":[{{"type":"text","id":"{id}/a/1","text":"{words}"}}]}}]}}"#
+        )
+    };
+    let book = |of: &[String]| format!(r#"{{"title":"Made","chapters":[{}]}}"#, of.join(","));
+    for (second, told) in [(twice, true), (other, false)] {
+        let room = Room::new();
+        let profile = free(&["The guide"]);
+        room.crews.begin("s", &profile).expect("begun");
+        *held(&room.desk.plan) = vec!["[x] The guide".to_string()];
+        let was = book(&[chapter("lines", twice)]);
+        let is = book(&[chapter("lines", twice), chapter("herons", second)]);
+        room.put("../guides/d-1.book.json", &was);
+        let reviews = room.crews.reviews();
+        let before = reviews.snapshot("reader_guide", &["deck:d-1".into()]).expect("read");
+        room.put("../guides/d-1.book.json", &is);
+        let by = Writer { crew: "s", task: "t1", role: "worker" };
+        let wrote = BookWrite { before: Some(was), after: Some(is) };
+        reviews.wrote(by, ("reader_guide", "x"), &before, Some(&wrote), 7).expect("written down");
+        let session = asking("s", "Write the guide.");
+        let _ = to_the_end(&room, run(&room, &session, &Asked::default(), |_| words("All of it is written.")));
+        if told {
+            until("read back", || held(&room.desk.cues).len() == 1);
+            let cue = held(&room.desk.cues)[0].1.clone();
+            assert!(
+                cue.starts_with(LEAD) && cue.contains("read the guide back whole") && cue.contains("Of herons"),
+                "{cue}"
+            );
+            assert!(room.crews.budgeted("s").is_some(), "its run goes on for the answer");
+            let _ =
+                to_the_end(&room, run(&room, &session, &Asked::default(), |_| words("It stays: a rule said again.")));
+        }
+        until("over", || room.crews.budgeted("s").is_none());
+        assert_eq!(held(&room.desk.cues).len(), usize::from(told), "once, and never as a judge of the answer");
+        assert_eq!(why(&room, "s").as_deref(), Some(crew_carry_on::DONE));
+    }
 }
 
 /// B1399: with no list, or with its own ticked and nothing written, a root is not done by its first answer: it is asked, three times

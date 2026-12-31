@@ -3,6 +3,7 @@
 //! work: bounded by the budget, a stop after cues that change nothing, and a cap on cues. The cue is the app's turn, never the
 //! person's words. And what a crew's root is told as the person starts it (`AiState.startCrew`).
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -10,7 +11,7 @@ use std::time::{Duration, Instant};
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ChatTurn, Role};
 use neue_core::ai::crew::crew_carry_on::{self as core, Ended, Memo, Next};
-use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
+use neue_core::ai::crew::crew_review::{BOOK, KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules;
 use neue_core::ai::crew::{crew_log, crew_reading};
@@ -18,6 +19,7 @@ use neue_core::ai::goal::judge;
 use neue_core::ai::goal::manager::{self, GoalRun, Turn};
 use neue_core::ai::goal::record::{self, Piece};
 use neue_core::ai::operator_words;
+use neue_core::ai::report::book::{guide_book, read_back};
 use neue_core::ai::tool_tiers::{self, OFF, ToolTier};
 use neue_core::kotlin;
 
@@ -212,7 +214,7 @@ impl Crews {
             let then = Then::Judged(Box::new(Judging { run, piece, turns, or: next, parts }));
             return self.looks(conversation, then).then_some(UNSENT.to_string());
         }
-        match next {
+        match self.reads_back(conversation, next, memo) {
             // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
             // again, by the same count of cues (B1302).
             Next::End { why, reason } if how.waits && (why.is_some() || reason == core::DONE) => {
@@ -290,6 +292,33 @@ impl Crews {
             self.0.app.event(&format!("crew {conversation}: the goal it works on could not be written: {why}"));
         }
         kept.is_ok()
+    }
+
+    /// `next`, or, where that is the end of a run whose work is done, the guide it wrote on read back to its root first: once a run, and
+    /// only where there is something to answer.
+    fn reads_back(&self, conversation: &str, next: Next, memo: Memo) -> Next {
+        let done = matches!(&next, Next::End { why: None, reason } if reason == core::DONE);
+        if !done || held(&self.0.read_back).contains(conversation) {
+            return next;
+        }
+        let mut wrote: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for w in self.reviews().of(conversation).into_iter().filter(|w| w.kind == BOOK && w.state != UNDONE) {
+            wrote.entry(w.path).or_default().extend(w.entries.into_iter().map(|e| e.id));
+        }
+        let mut found = Vec::new();
+        for (path, chapters) in &wrote {
+            // One that cannot be read says nothing here: the tool says so to whoever writes it.
+            let book = self.0.files.read(path).and_then(|text| guide_book::read(Some(&text)));
+            found.extend(book.map(|book| read_back::of(&book, chapters)).unwrap_or_default());
+        }
+        let words = read_back::cue(&found);
+        if words.is_empty() {
+            return next;
+        }
+        held(&self.0.read_back).insert(conversation.to_string());
+        let line = format!("crew {conversation}: the guide was read back, {} to answer", found.len());
+        self.0.app.event(&line);
+        Next::Cue { words: format!("{}{words}", core::LEAD), memo: Memo { cues: memo.cues.wrapping_add(1), ..memo } }
     }
 
     /// The reason a run ends for, said to Claude where the supervisor gave it up.
@@ -456,6 +485,16 @@ impl Crews {
                     (Some((_, Turn::Over(why))), _) => Then::Over(None, why),
                     (_, Next::Cue { words, memo }) => Then::Cue(words, memo),
                     (_, Next::End { why, reason }) => Then::Over(why, reason),
+                };
+                // Its goals are over: what it wrote of the guide is read back first, as at the end of a run without any.
+                let then = if let Then::Over(None, reason) = then {
+                    let memo = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
+                    match self.reads_back(conversation, Next::End { why: None, reason: core::DONE.to_string() }, memo) {
+                        Next::Cue { words, memo } => Then::Cue(words, memo),
+                        Next::End { .. } => Then::Over(None, reason),
+                    }
+                } else {
+                    then
                 };
                 // The person may have stopped it, or written there, while it was judged.
                 if self.still_looks(conversation, look) {
