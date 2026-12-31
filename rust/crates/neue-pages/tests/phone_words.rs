@@ -74,8 +74,13 @@ fn the_world_s_bar_has_its_last_word_and_figure() {
     for wide in [360, 412] {
         let scene = upright("world", "library-evidence-phone", wide, 2.0);
         let placed = scene.framed.lay_out();
-        let last = placed.words_of("world:dock:status").expect("its figure");
-        assert!(last[2] <= wide as f32, "{wide} dp: it ends at {last:?}");
+        for name in ["world:dock:switch", "world:dock:status"] {
+            let (cell, figure) = (placed.whole(name).expect("its place"), placed.words_of(name).expect("its figure"));
+            assert!(
+                figure[2] + 2.0 <= cell[2],
+                "{wide} dp: {name}'s figure ends at {figure:?}, and its place at {cell:?}"
+            );
+        }
     }
 }
 
