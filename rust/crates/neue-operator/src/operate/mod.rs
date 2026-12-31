@@ -378,8 +378,17 @@ fn late(late: Late) -> String {
     .to_string()
 }
 
-/// `runAction(target, name)`: in the window it is asked of.
+/// `runAction(target, name)`: in the window it is asked of, and whatever it changes of the settings held to the 30-day law. Every action
+/// goes through here, one that is added later too.
 fn run_action(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
+    let done = tools::under_law(host, |host| &mut host.app, law, |host| acted(host, law, name));
+    // On the disk before it is said, as desk_set_prefs has it (B567).
+    host.keep_changed();
+    host.invalidate();
+    done
+}
+
+fn acted(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     let is = |word: &str| kotlin::equals_ignore_case(name, word);
     if is("DUEL_COMPANION") {
         if host.in_preview(|other| other.companion.is_some()) == Some(true) {
