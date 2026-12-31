@@ -589,6 +589,8 @@ pub struct SyncReport {
     pub aside: Vec<String>,
     /// What waits, for one of its sides does not read here.
     pub unread: Vec<String>,
+    /// Of those, a deck, a web, settings or Prep that was changed here too: the change goes nowhere until the other side's reads.
+    pub held: Vec<String>,
     /// When.
     pub at: i64,
     /// The other devices that have synced, by name.
