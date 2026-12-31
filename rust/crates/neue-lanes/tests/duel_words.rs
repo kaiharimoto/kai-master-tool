@@ -55,7 +55,24 @@ const FILES: [&str; 41] = [
 
 /// What this app says and Kotlin does not: a file left as it is, a write that failed, a thread that died, what is not here yet,
 /// and a stranger's or another duel's moves refused. Each hole of a sentence is `{}`.
-const OWN: [&str; 75] = [
+const OWN: [&str; 92] = [
+    "is played as a blank",
+    "are played as blanks",
+    "{}: {} {}, so every share is what it says or higher.",
+    "The deck, the blanks dimmed",
+    "The end board was not saved: {}",
+    "The effect was not saved: {}",
+    "Deals hands from a seed and searches the written effects for a line to an end board you name, in one turn with no opponent. Cards with no written effect are played as blanks, so the real number is this or higher.",
+    "the cards the goldfish plays as blanks in {}",
+    "uses {}, whose effect is not written",
+    "Its warnings are answered. Run again to count it.",
+    "{} warning{} to look at. If the effect is right, say why. If not, have it repaired.",
+    "Played as blanks",
+    "the cards the goldfish played as blanks in {}",
+    "the cards the Mapper plays as blanks in {}",
+    "{} swaps × {} hands, each hand mapped both ways{}. This takes long. You can go on using the app, and Stop keeps what was compared.",
+    "No swap is called before all are counted.",
+    "Points of hands that reach the ask, the swap against the deck as it is, with its 95 % range. If the range goes across zero, the hands do not say which is better.",
     "Open the table again",
     "The playbook has that line as {}: its proof is kept there.",
     "Mapped in the hand-written order: the network could not be read.",
