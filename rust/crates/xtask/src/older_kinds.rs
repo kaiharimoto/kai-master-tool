@@ -12,7 +12,6 @@ use neue_core::ai::code::code_reading::CodeReading;
 use neue_core::ai::course::course::Course;
 use neue_core::ai::course::page_snapshot::PageSnapshot;
 use neue_core::ai::course::replay_library::Added;
-use neue_core::ai::crew::crew_awake::KeptAwake;
 use neue_core::ai::crew::crew_clearing::{EndedCrew, Looks};
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_log::CrewEntry;
@@ -23,8 +22,6 @@ use neue_core::ai::eval::{self, EvalRun};
 use neue_core::ai::evidence::ledger::Proven;
 use neue_core::ai::exam::author_exam::ExamRun;
 use neue_core::ai::feedback::Tap;
-use neue_core::ai::goal::manager::GoalRun;
-use neue_core::ai::goal::record::GoalBook;
 use neue_core::ai::lab::harness_variant::{self, HarnessVariant};
 use neue_core::ai::meta::field_store::{self, FieldSnapshot};
 use neue_core::ai::playbook::playbook::Playbook;
@@ -135,7 +132,6 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/exams/*.sitting.json", of::<ExamRun>),
     ("ai/exams/*.json", of::<Vec<ExamRun>>),
     ("ai/proposals/*.json", of::<ProposalBook>),
-    ("ai/goals/*.json", of::<GoalBook>),
     ("ai/predictions.json", |m| parts(m, &[("predictions", of::<Vec<Prediction>>)])),
     ("ai/feedback.jsonl", of::<Tap>),
     ("ai/traces/*.jsonl", of::<RunTrace>),
@@ -154,14 +150,12 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/replays/library.json", of::<Vec<Added>>),
     ("ai/seminars/*/*.json", of::<Seminar>),
     ("ai/crews/*/log-*.jsonl", of::<CrewEntry>),
-    ("ai/crews/*/goal.json", of::<GoalRun>),
     ("ai/crews/*/wrote.json", of::<Vec<CrewWrite>>),
     ("ai/crewhistory/ended-*.jsonl", of::<EndedCrew>),
     ("ai/crews/clearing.json", of::<Looks>),
     ("ai/crewhistory/*/*.json", of::<CrewHistory>),
     ("ai/schedules.json", of::<Vec<Schedule>>),
     ("ai/run/confirmed.json", of::<Confirmed>),
-    ("ai/run/awake.json", of::<KeptAwake>),
     ("ai/run/routes-seen.json", of::<Seen>),
     ("ai/swarm/*/campaign.json", of::<Campaign>),
     ("ai/swarm/*/log.jsonl", of::<CampaignEntry>),
@@ -215,7 +209,6 @@ pub const FILES: &[(&str, Make)] = &[
 /// the kind, the keys down to it (`*` for any of a map's, a list's items each), and what is put there, one document's after
 /// another's.
 pub const HELD: &[(&str, &[&str], &[&str])] = &[
-    ("ai/goals/*.json", &["version"], &["0"]),
     ("NeuePreferences", &["ai", "connections", "id"], &[r#""c""#]),
     ("NeuePreferences", &["ai", "active"], &[r#""c""#]),
     ("NeuePreferences", &["ai", "effort"], &[r#""low""#]),

@@ -34,9 +34,7 @@ use crate::keys::Keys;
 use crate::window::Late;
 use crate::words::take;
 
-mod campaign;
 mod crew;
-mod goal;
 mod lab;
 pub mod law;
 mod prefs;
@@ -72,8 +70,6 @@ pub fn served() -> Vec<ToolSpec> {
         names::UPDATE,
         names::RESTART,
         names::LAB,
-        names::CAMPAIGN,
-        names::GOAL,
     ];
     names::operate().into_iter().filter(|t| here.contains(&t.name.as_str())).collect()
 }
@@ -221,8 +217,6 @@ impl Center {
             names::UPDATE => self.update(input),
             names::RESTART => self.restart(input),
             names::LAB => self.lab(input),
-            names::CAMPAIGN => self.campaign(input),
-            names::GOAL => self.goal(input),
             _ => Err(format!("No operate tool named {name}")),
         }
     }
@@ -278,20 +272,6 @@ impl Center {
                 run_action(host, &law, &name)
             }
         })
-    }
-
-    /// The deck `input` names, or the one open in the builder, with its name: one that is saved.
-    fn saved_deck(&self, input: &Object) -> Result<(String, String), String> {
-        let asked = trimmed(input, "deck").map(str::to_string);
-        let deck = self.window().does(move |host| {
-            let id =
-                asked.or_else(|| host.app.builder.deck_id.clone()).ok_or("Open a saved deck first, or name one.")?;
-            let library = host.app.library.as_deref().ok_or("The library is not open.")?;
-            let stored =
-                neue_store::decks::by_id(library, &id).map_err(|_| "The library could not be read just now.")?;
-            stored.map(|stored| (id.clone(), stored.entry.name)).ok_or("There is no such deck in the library.")
-        });
-        deck.map_err(late)?.map_err(str::to_string)
     }
 
     fn ai_tool(&self, input: &Object) -> Operated {

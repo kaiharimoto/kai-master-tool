@@ -9,7 +9,6 @@ use neue_core::ai::brain::brain_items::BrainState;
 use neue_core::ai::brain::sleep::sleep::BrainView;
 use neue_core::ai::chat::MODE_PLANNER;
 use neue_core::ai::crew::agent_role;
-use neue_core::ai::operator_words;
 use neue_core::ai::playbook::line_check;
 use neue_core::ai::playbook::matchup_words::FORM;
 use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
@@ -336,7 +335,7 @@ impl Swarms {
         }
         let (mut resting, every) = self.resting(c, parts)?;
         if !begun.is_empty() {
-            self.tells(&c.id, &rests::note(&c.name, &begun, every));
+            self.0.home.tells(&rests::note(&c.name, &begun, every));
         }
         let again = if every { rests::again(&resting, &self.log_known(&c.id)?, self.now()) } else { Vec::new() };
         resting.retain(|p| !again.contains(p));
@@ -607,8 +606,6 @@ impl Swarms {
         let mark = |m: &steer::Mark| {
             let words = if kotlin::is_blank(&m.words) {
                 String::new()
-            } else if operator_words::is_led(&m.words) {
-                format!(" — {}", take(&m.words, 200))
             } else {
                 format!(" — the person's words: {}", take(&m.words, 200))
             };

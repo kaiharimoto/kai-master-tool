@@ -11,7 +11,7 @@ another thing's own id.
 | | Stores |
 | --- | ---: |
 | The Rust app cannot read these yet | 6 |
-| The format is ported, and nothing in the app opens the file yet | 3 |
+| The format is ported, and nothing in the app opens the file yet | 2 |
 | The Rust app opens these | 77 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 4 |
@@ -31,8 +31,6 @@ another thing's own id.
 
 | Path | What it holds | In Rust |
 | --- | --- | --- |
-| `ai/questions/*.json` | What Ai asked and waits for the person's yes or no on, and their answers | `neue-core/src/ai/questions/tray.rs` |
-| `ai/goals/*.json` | What is being worked towards for a deck: each goal, what proves it, what was tried and why it was dropped | `neue-core/src/ai/goal/record.rs` |
 | `ai/remote/devices.json, desk.json, mail-*` | Phones paired with this computer | `neue-core/src/ai/remote/remote_devices.rs` |
 | `updates/notes.json` | The notes of the releases read | `neue-core/src/crash/crash_status.rs` |
 
@@ -68,12 +66,12 @@ another thing's own id.
 | `ai/courses/pace.txt` | How fast the study reads pages | `neue-pages/src/study/engine.rs` |
 | `ai/replays/` | The person's own DuelingBook replays | `neue-pages/src/ai/course/replays.rs` |
 | `ai/seminars/*/*.json` | A deck taught aloud, on one clock | `neue-pages/src/seminars/files.rs` |
-| `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote, (Rust alone) the goal it works on, and (Rust alone) when old ones were last looked for | `neue-ai/src/crews/reviews.rs` |
+| `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote, and (Rust alone) when old ones were last looked for | `neue-ai/src/crews/reviews.rs` |
 | `ai/crewhistory/*/*.json` | Crews that ended, for the other devices, and (Rust alone) `ended-*.jsonl`: a line of each that was cleared | `neue-ai/src/crews/running.rs` |
 | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
-| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) whether it is kept awake while a swarm works, and which goals were set here | `neue-ai/src/crews/start.rs` |
+| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and what is half written to Ai (`unsent.json`, the same in both apps) | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/logged.txt` | The practice game last logged from the duel in play | `neue-pages/src/pages/duel/records.rs` |

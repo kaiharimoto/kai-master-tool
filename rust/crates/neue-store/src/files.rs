@@ -14,11 +14,10 @@ use neue_core::ai::brain::{brain_checks, insight::hypotheses, sleep::sleep};
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
 use neue_core::ai::code::{code_package, code_reading, code_tools};
 use neue_core::ai::course::{course, page_snapshot, replay_library};
-use neue_core::ai::crew::{crew_awake, crew_clearing, crew_history, crew_log, crew_review, routes, schedules};
+use neue_core::ai::crew::{crew_clearing, crew_history, crew_log, crew_review, routes, schedules};
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::exam::author_exam;
 use neue_core::ai::feedback;
-use neue_core::ai::goal::{asked, manager, record};
 use neue_core::ai::playbook::playbook;
 use neue_core::ai::predict::predictions;
 use neue_core::ai::proposals::proposals;
@@ -96,7 +95,6 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/exams/*.sitting.json", Whole, |t| author_exam::write_sitting(&author_exam::read_sitting(Some(t), None)?).ok()),
     ("ai/exams/*.json", Whole, |t| author_exam::write(&author_exam::read(Some(t))).ok()),
     ("ai/proposals/*.json", Whole, |t| proposals::encode(&proposals::decode(Some(t))).ok()),
-    ("ai/goals/*.json", Whole, |t| record::write(&record::read(t)?).ok()),
     ("ai/predictions.json", Whole, |t| predictions::write(&predictions::read(Some(t))).ok()),
     ("ai/feedback.jsonl", Lines, |t| Some(feedback::write(&feedback::read(Some(t))))),
     ("ai/traces/*.jsonl", Lines, |t| Some(lines(t, |one| run_trace::line(run_trace::read(one).first()?).ok()))),
@@ -117,7 +115,6 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/replays/library.json", Whole, |t| replay_library::write_index(&replay_library::read_index(Some(t))).ok()),
     ("ai/seminars/*/*.json", Whole, |t| seminar_codec::write(&seminar_codec::read(Some(t))?).ok()),
     ("ai/crews/*/log-*.jsonl", Lines, |t| Some(lines(t, |one| crew_log::line(crew_log::read(one).first()?).ok()))),
-    ("ai/crews/*/goal.json", Whole, |t| Some(manager::write(&manager::read(t)?))),
     ("ai/crews/*/wrote.json", Whole, |t| crew_review::write(&crew_review::read(Some(t))).ok()),
     ("ai/crewhistory/ended-*.jsonl", Lines, |t| {
         Some(lines(t, |one| crew_clearing::line_of(crew_clearing::read(one).first()?).ok()))
@@ -126,8 +123,6 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/crewhistory/*/*.json", Whole, |t| crew_history::write(&crew_history::read(Some(t))?).ok()),
     ("ai/schedules.json", Whole, |t| schedules::write(&schedules::read(Some(t))).ok()),
     ("ai/run/confirmed.json", Whole, |t| schedules::write_confirmed(&schedules::read_confirmed(Some(t))).ok()),
-    ("ai/run/awake.json", Whole, |t| Some(crew_awake::write(crew_awake::read(Some(t))))),
-    ("ai/run/goals.json", Whole, |t| Some(asked::write(&asked::read(t)?))),
     ("ai/run/routes-seen.json", Whole, |t| routes::write_seen(&routes::read_seen(Some(t))).ok()),
     ("ai/swarm/*/campaign.json", Whole, |t| campaign::write(&campaign::read(Some(t))?).ok()),
     ("ai/swarm/*/log.jsonl", Lines, |t| {

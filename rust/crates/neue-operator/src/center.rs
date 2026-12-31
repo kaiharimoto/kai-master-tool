@@ -11,7 +11,6 @@
 //!
 //! What Ai and Claude say to each other is [`crate::channel`]'s.
 
-use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
@@ -23,7 +22,6 @@ use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::operator::decision_log::{self, Decision, SettingChange};
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
-use neue_core::operator::held_questions;
 use neue_core::operator::operator_codes;
 use neue_core::operator::operator_digest::{self, HOUR_MS, Marks};
 use neue_core::operator::operator_door::{self, Way};
@@ -170,10 +168,6 @@ pub struct Center {
     tunnel_watch: Mutex<(u64, bool)>,
     /// The turns of Claude's that wait for Ai's answer, by their conversations.
     pub(crate) turns: Mutex<Vec<(String, i64)>>,
-    /// What became of the held questions and the goals and is not in the inbox yet, by its kind and as it happened; and whoever puts it
-    /// there, one at a time.
-    pub(crate) untold: Mutex<VecDeque<(&'static str, held_questions::Told)>>,
-    pub(crate) telling: Mutex<()>,
     /// Between two calls that act.
     pub(crate) operating: Kept,
     /// Whether the app is kept running, as it was last asked for and as it was last made; none before this run did either.
@@ -307,8 +301,6 @@ impl Center {
             knocked: AtomicI64::new(0),
             tunnel_watch: Mutex::default(),
             turns: Mutex::default(),
-            untold: Mutex::default(),
-            telling: Mutex::default(),
             operating: Kept::default(),
             keeping: Mutex::default(),
             registering: Mutex::default(),
@@ -934,10 +926,6 @@ impl AtDesk for Center {
 
     fn person_spoke(&self, conversation: &str) {
         Center::person_spoke(self, conversation);
-    }
-
-    fn tells(&self, kind: &'static str, told: Vec<held_questions::Told>) {
-        Center::tells(self, kind, told);
     }
 }
 

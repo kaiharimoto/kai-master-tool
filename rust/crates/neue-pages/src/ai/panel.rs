@@ -33,7 +33,6 @@ use crate::builder::Form;
 use crate::chessy;
 use crate::parts;
 use crate::shell::{App, keys};
-use crate::tray;
 
 pub(super) const NAME: &str = "ai:name";
 pub(super) const MODEL: &str = "ai:model";
@@ -232,17 +231,6 @@ impl Panel<'_> {
         let strip = super::course::strip::draw(self.kit, self.app);
         // The demo has no box to write in.
         let compose = if self.ai.demo.is_some() { Node::space() } else { self.composer(typing) };
-        let compose = match tray::dialog::line(self.app).filter(|_| !typing && self.ai.demo.is_none()) {
-            Some(line) => {
-                let opens =
-                    self.action(&line, tray::dialog::OPEN, ActionStyle { opens: true, ..ActionStyle::default() });
-                let line = Node::row(0, Bias::CENTER, vec![opens.outside(vec![self.kit.flush_start()])]);
-                let line =
-                    line.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)]);
-                Node::column(0, Bias::START, vec![line, compose]).with(Modifier::FillMaxWidth)
-            }
-            None => compose,
-        };
         let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
         let high = |part: &Node| measure(part, most).bounds.height;
         if let Some(strip) = strip {

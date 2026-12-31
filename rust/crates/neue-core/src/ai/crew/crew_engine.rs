@@ -1195,13 +1195,6 @@ impl CrewEngine {
         crew_fold::inbox(&self.log, task, self.read_to.get(task).copied().unwrap_or(0)).len()
     }
 
-    /// The notes to `task` from `sender` that it has not read.
-    #[must_use]
-    pub fn unread_from(&self, task: &str, sender: &str) -> usize {
-        let unread = crew_fold::inbox(&self.log, task, self.read_to.get(task).copied().unwrap_or(0));
-        unread.into_iter().filter(|e| e.kind == crew_log::NOTE && e.from == sender).count()
-    }
-
     /// `inbox(task)`: its messages not yet read, marked read.
     pub fn inbox(&mut self, task: &str) -> Vec<CrewEntry> {
         let after = self.read_to.get(task).copied().unwrap_or(0);

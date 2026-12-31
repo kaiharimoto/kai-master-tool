@@ -447,12 +447,6 @@ impl Crew {
         self.with(|engine, now| engine.send(from, to, text, now))
     }
 
-    /// The notes to `task` from `sender` that it has not read.
-    #[must_use]
-    pub fn unread_from(&self, task: &str, sender: &str) -> usize {
-        self.held().engine.unread_from(task, sender)
-    }
-
     /// `inbox(task)`: its messages not yet read, marked read.
     pub fn inbox(&self, task: &str) -> Vec<CrewEntry> {
         self.with(|engine, _| engine.inbox(task))

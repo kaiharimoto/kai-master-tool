@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use neue_core::ai::agent_loop::Spent;
 use neue_core::ai::chat::{self, Usage};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
@@ -12,11 +13,10 @@ use neue_core::ai::crew::crew_carry_on::STOPPED;
 use neue_core::ai::crew::crew_engine::{Outcome, Spawn, Spawned};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_history::{self, CrewHistory};
-use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::routes::{self, Resolved};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::{assumptions, claim_scope, claims, consult_brief, crew_rules};
-use neue_core::ai::operator_words;
 use neue_core::ai::tool_tiers;
 use neue_core::ai::web::one_line;
 use neue_core::kotlin;
@@ -26,8 +26,8 @@ use neue_net::live::Stop;
 use super::agent::{CrewRun, Holding};
 use super::hosted::{Crew, Stopped, Task};
 use super::running::{
-    API, Agent, CHECKS, CLI, Crews, DELEGATE_WAIT, Job, MATCHES, Open, Panel, REOPEN_WINDOW_MS, SHOOTOUT, SLEEPS,
-    STUDIES, TRAY_DEADLINE_MS, folder, held, is_log, kind, priced, runs_as_cli, study_crew,
+    API, Agent, CHECKS, CLI, Crews, DELEGATE_WAIT, Job, MATCHES, Open, REOPEN_WINDOW_MS, SHOOTOUT, SLEEPS, STUDIES,
+    TRAY_DEADLINE_MS, folder, held, is_log, kind, priced, runs_as_cli, study_crew,
 };
 use crate::remote::kept;
 
@@ -127,12 +127,6 @@ fn chat_mode() -> String {
     chat::MODE_CHAT.to_string()
 }
 
-/// Whether a run under `profile` goes on by itself until its budget is used: one for a night.
-fn by_itself(profile: &RunProfile) -> bool {
-    let profile = profile.sanitised();
-    profile.resume && !profile.asks_near_end()
-}
-
 impl Crews {
     /// `profileOf(conversation)`: the profile its crew runs under; none for the panel's own scouts.
     #[must_use]
@@ -212,6 +206,28 @@ impl Crews {
         self.budgeted(conversation).map_or(Ok(None), |crew| crew.before_root_tool(stop))
     }
 
+    /// The answer the root of `conversation` begins now, held to its crew's budget; none where it has none.
+    #[must_use]
+    pub(crate) fn holds_to_budget(&self, conversation: &str) -> Option<Spent> {
+        let mut all = held(&self.0.spent);
+        all.remove(conversation);
+        self.budgeted(conversation)?;
+        Some(all.entry(conversation.to_string()).or_default().clone())
+    }
+
+    /// A tool of `conversation`'s root was refused because its budget is spent, or could not be read ([`Self::before_root_tool`]): said by
+    /// whoever tells the root so.
+    pub fn root_refused(&self, conversation: &str) {
+        if let Some(spent) = held(&self.0.spent).get(conversation) {
+            spent.refuse();
+        }
+    }
+
+    /// Whether the answer of `conversation`'s root was ended because it asked for tools after it was told that its budget is spent.
+    pub(crate) fn ended_for_budget(&self, conversation: &str) -> bool {
+        held(&self.0.spent).get(conversation).is_some_and(Spent::ended)
+    }
+
     /// `claimsOf(agent)`: what it and the one that started it claimed.
     #[must_use]
     pub fn claims_of(&self, agent: &CrewRun) -> Vec<Claim> {
@@ -240,10 +256,6 @@ impl Crews {
             // the run for over and never ask for them again.
             let app = self.0.app.clone();
             self.0.keeper.put(move || app.saved());
-            if crew.unread_from(crew_log::ROOT, operator_words::BY) > 0 {
-                let words = format!("Your note to the root of crew {conversation} was not read: its run ended first.");
-                self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
-            }
             crew.root_done(why);
         }
     }
@@ -394,27 +406,13 @@ impl Crews {
         refused
     }
 
-    /// Whether the run of `conversation` is not over and is to go on by itself, after a restart too, until its budget is used. A scheduled
-    /// run has no orchestrator to go on: its agent's report is all that comes.
-    pub(super) fn goes_on_by_itself(&self, conversation: &str) -> bool {
-        self.budgeted(conversation).is_some()
-            && self.profile_of(conversation).as_ref().is_some_and(by_itself)
-            && !self.is_scheduled(conversation)
-    }
-
     /// `restore(conversation)`: its crew as the app left it, read again: the tasks it closed under stopped, a Go on beside
     /// each, and going on by themselves when its profile says so.
     pub fn restore(&self, conversation: &str) {
         let crew = self.of(conversation);
-        if self.0.app.panel_is(conversation) == Panel::Working {
-            // Nothing was closed under one that answers: it is only shown again.
-            return;
-        }
         let goes_on = self.profile_of(conversation).is_some_and(|profile| profile.resume);
         let cut_off = self.root_cut_off(conversation);
-        // A night's run is its root's as well: the app may have closed between an answer and what comes after it.
-        let night = cut_off == Some(false) && self.goes_on_by_itself(conversation);
-        if cut_off == Some(true) || night {
+        if cut_off == Some(true) {
             // Before its agents go on, which may be done in a moment; and where they wait for the person's Go on, too: their
             // reports are its to join, whoever has them go on (B752).
             crew.taken_up(true);
@@ -427,7 +425,7 @@ impl Crews {
             }
         }
         // One that waits for the person's Go on is not over, though its root had answered.
-        if cut_off == Some(false) && !night && (goes_on || stopped.is_empty()) {
+        if cut_off == Some(false) && (goes_on || stopped.is_empty()) {
             crew.taken_up(false);
         }
         // Its root was cut off too: cued to carry on when it is the panel's and idle, else Claude is told.
@@ -452,9 +450,7 @@ impl Crews {
             let Some(text) = self.0.files.read(&log) else { continue };
             let was = crew_fold::fold(&crew_log::read(&text), true);
             let unfinished = was.tasks.iter().any(|t| !t.state.ended() || t.state == TaskState::Stopped);
-            // One that is to use its whole budget by itself goes on though none of its agents was at work just then.
-            let night = was.profile.as_ref().is_some_and(by_itself);
-            if was.over || was.profile.is_none() || !(unfinished || night) || self.has(&conversation) {
+            if was.over || was.profile.is_none() || !unfinished || self.has(&conversation) {
                 continue;
             }
             self.0.app.event(&format!("crew {conversation} taken up again at launch"));
@@ -828,39 +824,6 @@ impl Crews {
         if let Some(open) = self.opened(conversation) {
             open.crew.cancel(&[task.to_string()]);
         }
-    }
-
-    /// A note of Claude's at the person's desk to a task that works, or to its crew's root: led as Claude's, read as any note is, and
-    /// no more than a note: what they may do is what they were given.
-    ///
-    /// # Errors
-    ///
-    /// Nobody would read it, and why.
-    pub fn claude_says(&self, conversation: &str, task: &str, words: &str) -> Result<(), String> {
-        let open = self.opened(conversation).ok_or_else(|| format!("No crew {conversation} is open in the app."))?;
-        if task != crew_log::ROOT && open.crew.snapshot().task(task).is_some_and(|t| t.state.ended()) {
-            return Err(format!("{task} has ended: nobody would read it."));
-        }
-        open.crew.send(operator_words::BY, task, &operator_words::led(words)).map_or(Ok(()), Err)
-    }
-
-    /// When Claude at the desk spoke to its crew, and when something moved in it: a task began or ended, or something was
-    /// written.
-    #[must_use]
-    pub fn claude_and_moves(&self, conversation: &str) -> (Vec<i64>, Vec<i64>) {
-        let entries = self.opened(conversation).map(|open| open.crew.entries()).unwrap_or_default();
-        let of = |is: &dyn Fn(&CrewEntry) -> bool| entries.iter().filter(|e| is(e)).map(|e| e.at).collect::<Vec<_>>();
-        let said = of(&|e| e.kind == crew_log::NOTE && e.from == operator_words::BY);
-        let mut moved = of(&|e| [crew_log::SPAWNED, crew_log::ENDED].contains(&e.kind.as_str()));
-        moved.extend(self.reviews().of(conversation).iter().map(|w| w.at));
-        (said, moved)
-    }
-
-    /// What a tool's answer to its root says of a note of Claude's that waits there: nobody else would tell it.
-    #[must_use]
-    pub fn claudes_note(&self, conversation: &str) -> String {
-        let waits = |open: &Open| open.crew.unread_from(crew_log::ROOT, operator_words::BY);
-        crew_fold::footer(self.opened(conversation).as_ref().map_or(0, waits))
     }
 
     /// `has(conversation)`: whether its crew is open in the app.

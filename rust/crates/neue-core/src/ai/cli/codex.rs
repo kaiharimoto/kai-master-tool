@@ -89,6 +89,7 @@ pub struct CodexStream {
     result: Option<BackendEvent>,
     last_error: Option<String>,
     steps: usize,
+    rounds: usize,
 }
 
 fn failed(message: &str, auth: bool) -> BackendEvent {
@@ -110,6 +111,13 @@ impl CodexStream {
         self.steps
     }
 
+    /// How often it has said or thought something: what comes between one round of calls and the next, for it does not say where a round of the
+    /// model's begins.
+    #[must_use]
+    pub fn rounds(&self) -> usize {
+        self.rounds
+    }
+
     /// `line(raw)`: what a line of its stream says; nothing for one that is no event.
     pub fn line(&mut self, raw: &str) -> Vec<BackendEvent> {
         let mut out = Vec::new();
@@ -121,6 +129,7 @@ impl CodexStream {
             Some(kind @ ("item.started" | "item.updated" | "item.completed")) => {
                 if let Some(item) = o.get("item").and_then(Element::as_object) {
                     self.steps += usize::from(str(item, "type") != Some("error"));
+                    self.rounds += usize::from(matches!(str(item, "type"), Some("agent_message" | "reasoning")));
                     self.item(item, kind == "item.completed", &mut out);
                 }
             }
