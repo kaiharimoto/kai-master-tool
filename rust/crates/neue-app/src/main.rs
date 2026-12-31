@@ -17,6 +17,7 @@ mod keys;
 mod last_resort;
 mod launch;
 mod left_tunnel;
+mod load;
 mod lounge;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -303,8 +304,9 @@ impl App {
         let (Some(shown), Some(laid)) = (&mut self.shown, self.host.laid()) else { return };
         let size = laid.size;
         let host = &mut self.host;
-        // Laid out, and at this size: it begins with a ground over all of it.
-        shown.present_whole(size, |canvas| host.paint(canvas));
+        // Laid out, and at this size. What is painted whole begins with a ground over all of it.
+        let changed = host.changed();
+        shown.present_changed(size, changed, |canvas, boxes| host.paint_changed(canvas, boxes));
         crashes::drew();
         if let Some(times) = &mut self.times {
             times.drawn(began, laid_out, self.host.shell.on().title());
@@ -809,6 +811,7 @@ impl App {
                 if let Some(guard) = &mut self.guard {
                     self.again |= self.host.guard(guard, &memory);
                 }
+                self.host.quiet();
                 self.ask_frame();
                 return;
             }
@@ -910,6 +913,7 @@ fn hosted(
     host.app.zone = zone::ahead;
     host.app.device = system::device_name();
     host.app.memory = Some(Arc::new(crashes::health));
+    host.app.load = Some(Arc::new(load::read));
     let waking = std::sync::Mutex::new(proxy.clone());
     host.app.waker.bind(move || {
         // The window may have closed; then there is no one to wake.
@@ -1013,11 +1017,11 @@ fn reaching_out(
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
     // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
     training::train_over(app, Arc::new(neue_prior::Desk::default()));
-    let ears = sounding(app);
+    sounding(app);
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        neue_runs::seats::sit(app, root, secrets.clone());
+        neue_runs::seats::sit(app, root, secrets.clone(), true);
     }
     // Ai, in the panel, and its crews; and both doors, each listening to nothing until the person opens it: the one for their
     // paired phones, which reaches the crews, and the Lounge's, which also carries a phone from outside to it while they have
@@ -1034,7 +1038,7 @@ fn reaching_out(
             neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets.clone());
         }
         // A course studied in the person's own browser, once they ask for it.
-        let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION, ears));
+        let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION));
         neue_pages::study::opened_by(app, desk.clone());
         neue_pages::study::goes_with_ai(app);
         // Its trials, once the person allows them.
@@ -1075,10 +1079,9 @@ fn reaching_out(
     runs
 }
 
-/// This computer's microphone, speech and speaker, for the pages: nothing is opened until somebody listens or plays. What a course's video is
-/// listened to with is given back: the same models and the same Whisper, which reads one once.
-fn sounding(app: &mut neue_pages::shell::App) -> Option<study::Ears> {
-    let data = app.folder.clone()?;
+/// This computer's microphone, speech and speaker, for the pages: nothing is opened until somebody listens or plays.
+fn sounding(app: &mut neue_pages::shell::App) {
+    let Some(data) = app.folder.clone() else { return };
     let fetch = |url: &str, piece: &mut dyn FnMut(&[u8]) -> bool| {
         neue_net::speech::model(url, piece).map_err(|why| match why {
             neue_net::NetError::Status(code) => Unfetched::Status(code),
@@ -1086,10 +1089,8 @@ fn sounding(app: &mut neue_pages::shell::App) -> Option<study::Ears> {
         })
     };
     let microphones = Box::new(SystemMicrophones);
-    let (models, words) = (Models::new(data, fetch), Arc::new(Whisper::default()));
-    let voice = DeskVoice::new(models.clone(), microphones, words.clone(), Aloud::here());
+    let voice = DeskVoice::new(Models::new(data, fetch), microphones, Arc::new(Whisper::default()), Aloud::here());
     neue_pages::sound::sound_over(app, Arc::new(voice), Arc::new(SystemSpeaker));
-    Some(study::Ears { models, words, ffmpeg: ffmpeg(), cannot: neue_devices::whisper::cannot_run })
 }
 
 /// What a take is recorded with: this computer's microphones, and its cameras through the `FFmpeg` beside the app.
@@ -1278,17 +1279,23 @@ fn refused(
 }
 
 /// How a start on `root` ends whose library does not open: told why, or in silence where the person closed the window that waited for
-/// it. They know, and what keeps Neue running does not begin it again.
+/// it. They know, and what keeps Neue running does not begin it again; where the app runs all the same, it is that one's to keep running,
+/// and no quit of its is written.
 fn over_no_library(
     root: &neue_profile::DataRoot,
     early: &mut Option<EventLoop<AppEvent>>,
 ) -> Option<std::process::ExitCode> {
     let refused = refused(neue_core::edition::SWITCHED, root, |why| waiting::library(root, why, early));
-    Some(if let Some(why) = refused.err()? {
-        stopped_over(Some(root), &why)
-    } else {
-        crashes::quit(root);
-        std::process::ExitCode::SUCCESS
+    let (why, runs) = (refused.err()?, second::is_open(root));
+    Some(match why {
+        Some(why) if runs => stopped(&why),
+        Some(why) => stopped_over(Some(root), &why),
+        None => {
+            if !runs {
+                crashes::quit(root);
+            }
+            std::process::ExitCode::SUCCESS
+        }
     })
 }
 
@@ -1380,6 +1387,10 @@ fn run() -> std::process::ExitCode {
     if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
         return stopped(&why.to_string());
     }
+    // Before the library is waited for: the app that is open may have it in one long write, and its window is what is wanted.
+    if before.as_ref().is_some_and(|root| second::open_already(root, VERSION, OTHER_WAIT)) {
+        return already_open(true, handed.as_deref());
+    }
     let mut early = None;
     if let Some(ended) = before.as_ref().and_then(|root| over_no_library(root, &mut early)) {
         return ended;
@@ -1388,12 +1399,7 @@ fn run() -> std::process::ExitCode {
     // starts, as Kotlin's does (`InstanceLock.take`).
     let held = before.as_ref().map(|root| second::take(root, OTHER_WAIT, || second::ask(root, VERSION)));
     if let Some(Ok(Taken::Open { shown })) = held {
-        eprintln!("{TITLE}: already open{}", if shown { ", and its window shown" } else { "" });
-        // What it was to open is not opened by that.
-        if !shown || handed.is_some() {
-            system::say(TITLE, &still_open(handed.as_deref()));
-        }
-        return std::process::ExitCode::SUCCESS;
+        return already_open(shown, handed.as_deref());
     }
     // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
     // opened: the program ends, so an update that waits to hear from it puts the old one back.
@@ -1484,6 +1490,16 @@ fn asked(words: impl Iterator<Item = std::ffi::OsString>) -> Option<(builder::So
         }
         _ => None,
     }
+}
+
+/// The end of a start that found the app open, its window `shown` by it or not.
+fn already_open(shown: bool, handed: Option<&std::path::Path>) -> std::process::ExitCode {
+    eprintln!("{TITLE}: already open{}", if shown { ", and its window shown" } else { "" });
+    // What it was to open is not opened by that.
+    if !shown || handed.is_some() {
+        system::say(TITLE, &still_open(handed));
+    }
+    std::process::ExitCode::SUCCESS
 }
 
 /// What a start says that finds the app open: where its window is, and what to do with the file it was handed.
@@ -1596,7 +1612,8 @@ mod tests {
             "WindowEvent::Focused(focused) => {\n                // A button let go of over another window is never told to this one.\n                if !focused {\n                    self.host.composes(\"\");\n                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
-            "self.again |= self.host.guard(guard, &memory);",
+            "self.again |= self.host.guard(guard, &memory);\n                }\n                self.host.quiet();",
+            "host.app.load = Some(Arc::new(load::read));",
             "self.again |= self.host.start_again(guard, memory::read);",
             "if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {",
             "operator.follow(&mut self.host);",
@@ -1607,9 +1624,7 @@ mod tests {
             "WindowEvent::Ime(Ime::Commit(words)) => self.made(|host| host.composed(&words)),",
             "if event.state == ElementState::Pressed && self.host.is_making() => {}",
             // What hears and speaks, for the pages.
-            "\n    let ears = sounding(app);\n",
-            // The same models and the same Whisper hear a course's video.
-            "study::Desk::new(root, secrets.clone(), VERSION, ears)",
+            "\n    sounding(app);\n",
             // A key held to speak ends as it comes up, whether the hand or the system let go of it.
             "if event.state == ElementState::Released => {\n                if let Some(name) = keys::name(event.physical_key) {\n                    self.dispatch(Input::LetGo(Some(name)));",
             // The phone's preview is covered or not by itself.
@@ -1696,6 +1711,7 @@ mod tests {
         let main = own().split("\nfn run() ").nth(1).expect("it starts");
         let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
         let asked = at("over_no_library(root, &mut early)");
+        assert!(at("second::open_already(root, VERSION") < asked, "whose window is open is asked first");
         for later in [
             "second::take(root, OTHER_WAIT",
             "waiting::begin(root, VERSION, &mut early)",

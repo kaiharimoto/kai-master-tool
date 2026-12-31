@@ -265,7 +265,11 @@ pub fn after(
             m.passed_on = (s.window.is_none() && links == links_before && links > 0).then_some(links);
         }
         CueKind::Resolve => {
-            if links > links_before {
+            // By what was done, never by how long the chain is: a trigger may go on as the last link resolves (B230).
+            let made = after.played().get(before.cursor..).unwrap_or_default();
+            let linked = made.iter().rposition(|e| matches!(e.action, DuelAction::ChainAdd(_)));
+            let resolved = made.iter().rposition(|e| e.action == DuelAction::ChainResolve);
+            if links > links_before || (links > 0 && linked > resolved) {
                 m.passed_on = None;
             } else if links == links_before && links > 0 {
                 out.push(Does { seat: Some(seat), actions: Vec::new(), note: Some(RESOLVE_FOR.to_string()) });

@@ -36,9 +36,12 @@ const RELAY: &str = "door_relay.rs";
 /// A second start of the app and the open one, which speak of its window alone.
 const SECOND: &str = "second_start.rs";
 
+/// A server of a test's own, and nothing the app is built with.
+const ERRORS: &str = "error_tests.rs";
+
 fn source() -> String {
     let own = |name: &str| LOUNGE.contains(&name) || REMOTE.contains(&name);
-    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, KNOCK, DOOR, RELAY, ENDS, SECOND].contains(&name) && !own(name))
+    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, KNOCK, DOOR, RELAY, ENDS, SECOND, ERRORS].contains(&name) && !own(name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -123,6 +126,7 @@ fn a_sign_in_comes_back_to_this_device_alone() {
 #[test]
 fn nothing_else_opens_a_connection() {
     let src = source();
+    assert!(src.contains("#[cfg(test)]\nmod error_tests;") && src.matches("mod error_tests").count() == 1);
     for word in ["TcpStream", "UdpSocket", "TcpListener", "ureq::get", "ureq::post", "ureq::run", "Agent::new"] {
         assert!(!src.contains(word), "{word}: the one agent is the only way out");
     }

@@ -108,12 +108,21 @@ fn a_menu_names_every_page_and_lets_its_hints_go_first() {
         let present = said(&window, "Present");
         assert!(!present.is_empty(), "x{letters}: {:?}", window.said());
         // A hint with room for it is there, and none is a sliver of itself.
-        let hints = ["The end boards a deck can make", "Hands judged, cards rated", "The duel simulator", "Search"];
+        let hints = [
+            "The boards a deck can make",
+            "Which cards make good opening hands",
+            "Play, or draw a practice hand",
+            "Search",
+        ];
         for hint in hints.iter().flat_map(|hint| said(&window, hint)) {
             let own = window.hands.kit.width_of(&hint.value, Role::Label) as f32;
             assert!(hint.exact[2] - hint.exact[0] >= own.min(40.0 * 3.0) - 1.0, "x{letters}: {hint:?}");
         }
-        assert!(letters > 1.0 || !said(&window, "The duel simulator").is_empty(), "x{letters}: {:?}", window.said());
+        assert!(
+            letters > 1.0 || !said(&window, "Play, or draw a practice hand").is_empty(),
+            "x{letters}: {:?}",
+            window.said()
+        );
     }
 }
 
@@ -121,7 +130,7 @@ fn a_menu_names_every_page_and_lets_its_hints_go_first() {
 fn a_phone_s_tabs_say_their_pages_whole_and_inside_the_bar() {
     for letters in LETTERS {
         let window = over(UPRIGHT, letters, PageId::Decks);
-        for name in ["Builder", "Decks", "Siding", "Format", "Prep", "Shootout", "Settings"] {
+        for name in ["Builder", "Decks", "Siding", "Format", "Prep", "Duel", "Settings"] {
             let tab = said(&window, name).into_iter().rfind(|r| r.exact[1] > 1_920.0 - 56.0 * 3.0);
             let tab = tab.unwrap_or_else(|| panic!("no tab says {name} at x{letters}"));
             assert!(whole(&window, &tab, Role::Label, 16.0), "{name} at x{letters}: {:?}", tab.exact);
@@ -158,8 +167,10 @@ fn a_strip_s_words_are_whole() {
         for place in [LYING, tablet] {
             let window = over(place, letters, PageId::Decks);
             let strip = 56.0 * place.2;
-            let search = said(&window, "Search").into_iter().find(|r| r.exact[2] <= strip + 1.0);
-            let search = search.unwrap_or_else(|| panic!("no Search in the strip at x{letters}, {:?}", place.1));
+            // Lying down a phone has no room for Search beside its pages, and its More has it.
+            let word = if place == LYING { "Settings" } else { "Search" };
+            let search = said(&window, word).into_iter().find(|r| r.exact[2] <= strip + 1.0);
+            let search = search.unwrap_or_else(|| panic!("no {word} in the strip at x{letters}, {:?}", place.1));
             assert!(whole(&window, &search, Role::Label, 16.0), "x{letters}, {:?}: {:?}", place.1, search.exact);
         }
     }
@@ -523,6 +534,32 @@ fn both_of_a_monster_s_numbers_are_read_on_every_look() {
             let (least, most) = all.fold((1.0_f64, 0.0_f64), |(least, most), at| (least.min(at), most.max(at)));
             let seen = (most + 0.05) / (least + 0.05);
             assert!(seen >= 4.5, "{look}, {contrast}: {seen:.2}");
+        }
+    }
+}
+
+/// How many cards the deck has stands over it on a tablet and at a desk whatever the letters, and is told to whoever hears the screen
+/// on every window: with large ones it was not there at all (B1406).
+#[test]
+fn the_deck_s_counts_are_there_whatever_the_letters() {
+    let tablets = [((2_560, 1_600), 2.0), ((3_360, 2_100), 2.625), ((1_920, 1_200), 1.5)];
+    let mut places = tablets.map(|(size, density)| (Form::Tablet, size, density)).to_vec();
+    places.push((Form::Desk, (1_024, 680), 1.0));
+    let upright = (Form::Tablet, (1_600, 2_560), 2.0);
+    for (n, place) in places.iter().copied().chain([upright, UPRIGHT, LYING]).enumerate() {
+        for letters in LETTERS {
+            for groups in [false, true] {
+                let mut window = over(place, letters, PageId::Builder);
+                window.hands.app.builder.set_groups(groups);
+                (0..2).for_each(|_| window.settled());
+                let told = |r: &Reading| r.value.starts_with("Main ") && r.value.contains(", Extra ");
+                let told: Vec<Reading> = window.hands.page.readings().into_iter().filter(told).collect();
+                let on = format!("x{letters}, {:?}, groups {groups}", place.1);
+                assert!(told.len() == 1 && told[0].exact[2] > told[0].exact[0], "{on}: {told:?}");
+                // One narrow window at a desk keeps its switches whole at the letters' own size, as it always did.
+                let whole = n >= places.len() || letters <= 1.0;
+                assert!(whole || told[0].exact[2] - told[0].exact[0] > 40.0, "{on}: none is drawn");
+            }
         }
     }
 }

@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use neue_core::ai::held::Standing;
 use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
-use neue_core::edition;
+use neue_core::duel::matches::series::night_rest::Load;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::model::unknown_card;
@@ -24,6 +24,7 @@ use neue_store::shelf::Shelf;
 use crate::brought::Waits;
 use crate::library::{Every, Saving};
 
+use super::aloud::Aloud;
 use super::ambient::Ambient;
 use super::choosing;
 use super::dialog::{self, After, Dialog, Stands};
@@ -36,6 +37,7 @@ use super::waker::Waker;
 use crate::art_crop::ArtCrop;
 use crate::builder::{BuilderState, Preferences};
 use crate::desk::{Desk, Holding};
+use crate::edits::Hand;
 use crate::faces::Faces;
 use crate::foil::Shine;
 use crate::lists::{self, Lists};
@@ -52,6 +54,9 @@ pub trait Held: Any {
     where
         Self: Sized;
 }
+
+/// What reads the other programs' work; none where it could not be read just now.
+pub type Loads = Arc<dyn Fn() -> Option<Load> + Send + Sync>;
 
 /// What takes a file by its name and what it holds, and whether it did.
 type Takes = fn(&mut App, &str, &[u8]) -> bool;
@@ -85,7 +90,7 @@ pub(crate) const UNREACHED: &str = "Ai cannot work in this window: the app's dat
 
 /// The words for something of the Kotlin app's that is not here yet.
 pub(crate) fn not_here(what: &str) -> String {
-    edition::THIS.says(&format!("{what} is not in this version yet."), "The app you have now has it.")
+    format!("{what} is not in this version yet. The app you have now has it.")
 }
 
 /// The same of a key, which is kept in that folder.
@@ -140,6 +145,8 @@ pub struct App {
     pub keyboard: bool,
     /// What this device is called, for its backups (`Platform.deviceName`).
     pub device: String,
+    /// The Duel Companion's round clock, as the host last read it ([`crate::companion::RoundLeft`]).
+    pub round: Option<crate::companion::RoundLeft>,
     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
     pub zone: fn(i64) -> i64,
     /// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); always, on a desk.
@@ -178,6 +185,8 @@ pub struct App {
     pub ambient: Ambient,
     /// Whether a screen reader listens to the window.
     pub listened: bool,
+    /// What it is told of that the keys are not on.
+    pub aloud: Aloud,
     /// Zen's clock and its hands.
     pub zen: Zen,
     /// The phone's preview, while it is open (`NeueState.preview`).
@@ -191,6 +200,9 @@ pub struct App {
     pub meter: Option<FrameMeter>,
     /// The memory of the app and of the computer in words, where a window reads it.
     pub memory: Option<Arc<dyn Fn() -> String + Send + Sync>>,
+    /// What the other programs take of the computer now, where a window can read it: what plays by night asks it, and none plays
+    /// where nothing answers.
+    pub load: Option<Loads>,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
     pub waker: Waker,
     /// Held while a guide book is read, changed and written (`BookLocks`): an agent's write taken back on another thread and a
@@ -303,6 +315,7 @@ impl App {
         builder.lists = Lists::of(&settings);
         App {
             listened: false,
+            aloud: Aloud::default(),
             zen: Zen::on(builder.zen.clone()),
             builder,
             desk: Desk::new(),
@@ -321,6 +334,7 @@ impl App {
             android: false,
             keyboard: false,
             device: "This computer".into(),
+            round: None,
             zone: |_| 0,
             unmetered: || true,
             network: Cell::new(None),
@@ -345,6 +359,7 @@ impl App {
             start_again: false,
             meter: None,
             memory: None,
+            load: None,
             waker: Waker::default(),
             taking: None,
             waits: Waits::default(),
@@ -532,6 +547,8 @@ impl App {
     /// What was being changed when it broke down is let go of, and made again from what is kept when it is next asked for.
     pub(crate) fn mend(&mut self) {
         self.out = HashSet::new();
+        // What broke down may have been a call of Ai's: the next edit is the person's own.
+        self.builder.hand = Hand::Person;
     }
 
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
@@ -558,7 +575,11 @@ impl App {
         let taken = shot::follow(self);
         let paired = remote::follow(self);
         let listed = lists::follow(self);
-        let found = self.builder.seek() || listed;
+        let sought = self.builder.seek();
+        if sought && self.listened && self.builder.search_focused && self.builder.results().1 == 0 {
+            self.says("No matches.");
+        }
+        let found = sought || listed;
         field::beside(self) || cut || ruled || read || judged || written || presented || taken || paired || found
     }
 
@@ -575,7 +596,7 @@ impl App {
 
     /// Says `words` in a passing note (`neue.note`).
     pub fn note(&mut self, words: impl Into<String>) {
-        self.notes.say(Note::new(words));
+        self.notes.beside(Note::new(words));
     }
 
     /// A finger's screen the first time it opens the app: the three things a finger does to a card, once, with the way to
@@ -683,6 +704,18 @@ impl App {
         self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
         choosing::shut(self, self.dialogs.len());
         closed.map(|mut dialog| dialog.put_away(self)).is_some()
+    }
+
+    /// The dialog that hears a press now scrolled to its end, or to its top. It is off the list while it hears one, so its place is after the others'.
+    pub(crate) fn scroll_dialog(&mut self, end: bool) {
+        // Drawn at the end it has, wherever that is, and held to it as it is drawn.
+        const PAST_ANY: f32 = 1e8;
+        let name = dialog::scroll(self.dialogs.len());
+        if end {
+            self.scrolls.insert(name, PAST_ANY);
+        } else {
+            self.scrolls.remove(&name);
+        }
     }
 
     /// Whether a dialog has the whole window, so that nothing of the page under it is seen.

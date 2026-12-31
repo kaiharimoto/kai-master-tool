@@ -9,6 +9,7 @@ use crate::kotlin;
 
 use super::super::chat::Usage;
 use super::super::long_to_double;
+use crate::stored::generated::AiConnection;
 
 /// `Prices.AS_OF`.
 pub const AS_OF: &str = "Nov 2026";
@@ -207,6 +208,17 @@ const GROK: &[(&str, Price)] = &[
     ("grok-4.3", GROK_MID),
     (GROK_420, GROK_MID),
 ];
+
+/// What a run beside a conversation spent, priced when the conversation's own rounds, `among`, are: unpriced beside them it would count
+/// as nothing.
+#[must_use]
+pub fn beside(mut spent: Usage, among: &Usage, connection: &AiConnection) -> Usage {
+    if spent.cost_usd.is_none() && among.cost_usd.is_some() {
+        let price = of_connection(&connection.provider, connection.base_url.as_deref(), &connection.model);
+        spent.cost_usd = price.map(|p| cost(p, &spent));
+    }
+    spent
+}
 
 /// `Prices.of(connection, model)`: the model's list price on a connection, an OpenAI-compatible one priced by its host
 /// alone (`DeepSeek`'s and `Grok`'s own APIs), any other by its provider.

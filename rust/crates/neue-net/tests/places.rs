@@ -22,6 +22,8 @@ const WORD: &str = "a made-up password";
 enum Wrong {
     /// Answers with a status.
     Status(u16),
+    /// Answers with a status and one header.
+    Says(u16, String),
     /// Says nothing.
     Stall,
     /// Closes in the middle of the answer it promised.
@@ -118,6 +120,7 @@ fn answer(visitor: TcpStream, kept: &Mutex<Kept>) -> std::io::Result<()> {
     };
     match wrong {
         Some(Wrong::Status(status)) => return say(status, "", b"no"),
+        Some(Wrong::Says(status, header)) => return say(status, &format!("{header}\r\n"), b"no"),
         Some(Wrong::To(next)) => return say(302, &format!("Location: {next}\r\n"), b""),
         Some(Wrong::Stall) => {
             thread::sleep(Duration::from_secs(30));
@@ -242,4 +245,23 @@ fn a_file_asked_for_is_followed_and_the_password_goes_nowhere_else() {
     let put = Request::new("PUT", format!("{}/x", server.at)).with("text/plain", b"new".to_vec());
     assert_eq!(carrier.send(&put).expect("answered").status, 302);
     assert_eq!(server.kept.lock().expect("kept").files["/there"], b"moved");
+}
+
+/// Every way a server has of sending a request for a file on; and how long a busy one asked to be left alone.
+#[test]
+fn a_file_is_followed_by_whatever_status_and_a_busy_server_says_how_long() {
+    let server = Server::open();
+    server.kept.lock().expect("kept").files.insert("/there".into(), b"whole".to_vec());
+    let there = format!("Location: {}/there", server.at);
+    for status in [301, 302, 303, 307, 308] {
+        server.wrong("GET /here", Wrong::Says(status, there.clone()), false);
+        let got = server.carrier().send(&server.get("/here")).expect("answered");
+        assert_eq!((got.status, got.body.as_slice()), (200, &b"whole"[..]), "{status}");
+    }
+    // Where to look is no word to go there, where nobody was sent on.
+    server.wrong("GET /here", Wrong::Says(410, there), false);
+    assert_eq!(server.carrier().send(&server.get("/here")).expect("answered").status, 410);
+    server.wrong("GET /here", Wrong::Says(429, "Retry-After: 12".into()), false);
+    let busy = server.carrier().send(&server.get("/here")).expect("answered");
+    assert_eq!((busy.status, busy.retry_after.as_deref()), (429, Some("12")));
 }

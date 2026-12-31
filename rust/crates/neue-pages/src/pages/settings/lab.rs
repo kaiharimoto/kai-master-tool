@@ -20,6 +20,9 @@ use crate::shell::{App, Field, Held};
 const COMPARE: &str = "settings:lab:compare:";
 /// Stopping the trial that runs.
 const STOP: &str = "settings:lab:stop";
+/// What each is, for who hears it: the words round them are lines of their own.
+const NAMES: [&str; 5] =
+    ["A run, millions of tokens", "A run, dollars", "A day, millions of tokens", "A day, dollars", "In all, dollars"];
 /// The budget's fields: a run's and a day's tokens, in millions, and dollars, then the dollars of them all.
 const FIELDS: [&str; 5] = [
     "settings:lab:run",
@@ -233,7 +236,10 @@ impl Sheet<'_> {
         let field = |i: usize| {
             let (said, caret) = parts::written(writing, FIELDS[i], &said[i]);
             let field = kit.dense_typed(said, "", caret);
-            field.outside(vec![Modifier::Width(kit.px(SIZES[i].1)), Modifier::Press(Press::field(FIELDS[i]))])
+            field.outside(vec![
+                Modifier::Width(kit.px(SIZES[i].1)),
+                Modifier::Press(Press::field(FIELDS[i]).told(NAMES[i])),
+            ])
         };
         let day = app.held::<Lab>().map(|lab| &lab.day);
         let (tokens, today, all) = day.map_or((0, 0.0, 0.0), |day| (day.tokens, day.cents, day.all_cents));

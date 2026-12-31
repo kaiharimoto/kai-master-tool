@@ -5,3 +5,4 @@
 
 pub mod duel_results;
 pub mod duel_scores;
+pub mod hand_count;

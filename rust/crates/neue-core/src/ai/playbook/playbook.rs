@@ -8,6 +8,7 @@
 //! Parity lane: `ai-playbook`.
 
 use crate::ai::memory::ai_memory;
+use crate::ai::web::one_line;
 use crate::ai::{distinct, units};
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Map};
@@ -281,6 +282,29 @@ impl Play {
     #[must_use]
     pub fn unchecked(&self) -> bool {
         self.confidence == Confidence::Verified && !self.checked()
+    }
+
+    /// It with every field but its body on one line, as it is given out: one that is stored or came by a sync may hold a line end where a
+    /// newer one is let in without.
+    pub(super) fn on_lines(&self) -> Self {
+        let one = |text: &String| one_line::joined(text);
+        let all = |list: &[String]| list.iter().map(one).collect();
+        let step = |s: &Step| Step { card: one(&s.card), action: one(&s.action), result: one(&s.result) };
+        Self {
+            title: one(&self.title),
+            cards: all(&self.cards),
+            needs: all(&self.needs),
+            steps: self.steps.iter().map(step).collect(),
+            end_board: one(&self.end_board),
+            through: all(&self.through),
+            weak_to: all(&self.weak_to),
+            situation: one(&self.situation),
+            choice: one(&self.choice),
+            why: one(&self.why),
+            against: one(&self.against),
+            sources: self.sources.iter().map(|s| Source { ref_: one(&s.ref_), note: one(&s.note) }).collect(),
+            ..self.clone()
+        }
     }
 
     /// `allCards`: every card the entry touches, each once: what it is about, what it needs, what its steps use.

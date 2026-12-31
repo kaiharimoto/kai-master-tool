@@ -50,7 +50,7 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/crew/Claims.kt
   withLockSuspend: a step inside its own file, folded into what calls it there
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/crew/CrewEngine.kt
   endSaid, graceDue: a step inside its own file, folded into what calls it there
-  calledOff, jobOf: Rust's engine stops a whole tree in one step, and who was stopped starts nothing (`Crew::spawn` in neue-ai, B1124)
+  jobOf: Rust's engine stops a whole tree in one step, and who was stopped starts nothing (`Crew::spawn` in neue-ai, B1124)
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/crew/Routes.kt
   SEEN_JSON: how kotlinx reads or writes a document; Rust's stored shapes do
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/eval/AdvisorTrial.kt
@@ -240,8 +240,6 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/goldfish
   freeSpellZones: folded into what calls it, or under a name that says what Rust's does
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/goldfish/GoldfishWords.kt
   skeletonCards: folded into what calls it, or under a name that says what Rust's does
-core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/LineAlive.kt
-  LATE_MS: the guest's own in neue-pages' lounge/guest.rs, in the same words
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/Lounge.kt
   withMember, withRoom: folded into what calls it, or under a name that says what Rust's does
   LoungeResult: a type of the way Kotlin does it; Rust has another shape for the same
@@ -617,7 +615,6 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/ArtSources.kt
   ArtSource, CustomPictures: a type of the way Kotlin does it; Rust has another shape for the same
   LocalArtSource, LocalCustomPictures: Compose's way of handing a value down; Rust hands it to who asks
 table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/ArtWaits.kt
-  ArtWaits: a type of the way Kotlin does it; Rust has another shape for the same
   LocalArtWaits: Compose's way of handing a value down; Rust hands it to who asks
 table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/Foil.kt
   FoilStyle: a type of the way Kotlin does it; Rust has another shape for the same
@@ -774,12 +771,10 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeClient.kt
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt
   RoomPanel, ChatStrip, watchersLine: the Lounge's page in a browser, which stays Kotlin's
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt
-  netStatus, netCode, remoteLines, takeBackAsked, myWindows, askedToLeave, roomChanged: the Lounge's page in a browser, which stays Kotlin's
+  netStatus, netCode, remoteLines, takeBackAsked, myWindows, askedToLeave: the Lounge's page in a browser, which stays Kotlin's
   deckTold: the guest's own Deck is asked of the host in neue-pages' pages/duel/open_deck.rs
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/RoomTableArea.kt
   RoomTableArea: the Lounge's page in a browser, which stays Kotlin's
-table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/TableKeys.kt
-  onKey: the Lounge's page in a browser, which stays Kotlin's
 table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/GroundPixels.kt
   GroundPixels, groundPixelsWork: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
 table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/GroundRest.kt
@@ -926,9 +921,11 @@ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/ai/chessy/ChessyMesh.jvm.kt
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideArt.jvm.kt
   HEX_COLOR, relief: a step inside its own file, folded into what calls it there
   GUIDE_RELIEF: a number or a word that stands in Rust where it is used
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/browser/VideoListening.jvm.kt
+  PIECE_SECONDS: a number or a word that stands in Rust where it is used
+  VideoAudio: a type of the way Kotlin does it; Rust has another shape for the same
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/browser/WebSurfaces.jvm.kt
   onClose: what a Kotlin or platform interface asks of whoever implements it
-  WENT_ON: a number or a word that stands in Rust where it is used
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/companion/CompanionPlatform.jvm.kt
   companionElapsedMillis: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDoor.jvm.kt
@@ -1017,7 +1014,6 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueHolders.kt
   banlistsFrom: folded into what calls it, or under a name that says what Rust's does
   aiHolder: a holder's own state, under another name or worked out when asked
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueKeys.kt
-  onKey: folded into what calls it, or under a name that says what Rust's does
   spotlightOn, WINDOW_KEY_HOLD: a step inside its own file, folded into what calls it there
   SOUND_KEYS: neue-android's keys.rs names no such key, so it stays the system's
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeuePalette.kt
@@ -1031,6 +1027,8 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueState.kt
   LATE_SECOND_TAP, flushScope: a step inside its own file, folded into what calls it there
   onAction, afterText, listId, onlyList: what its class is made with; Rust hands it where it is used, under another name
   noteDrafts, suggestionDrafts: what is half written in a deck's guide is `left` in neue-pages' reader/page.rs (B895)
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/WhileWanted.kt
+  whileWanted: a reading nobody waits for any more is let go of with its `Work` (neue-pages' work.rs), and what it found is never heard
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ZenClockwork.kt
   zenMayFloat: folded into what calls it, or under a name that says what Rust's does
   ZEN_GAP_MIN, ZEN_GAP_MAX: a number or a word that stands in Rust where it is used
@@ -1126,13 +1124,8 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiVoice.kt
   askForListening, downloadForDuel, shutVoice, cutTalk: folded into what calls it, or under a name that says what Rust's does
   letGoOfMicrophone: a step inside its own file, folded into what calls it there
   SHUTS_MS: a number or a word that stands in Rust where it is used
-neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiWorld.kt
-  runIt: a step inside its own file, folded into what calls it there
-neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AnthropicAdvisor.kt
-  usageOf: folded into what calls it, or under a name that says what Rust's does
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AnthropicBackend.kt
   plainTurn: a step inside its own file, folded into what calls it there
-  usageOf: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/ChatBlocks.kt
   PendingBlock: drawn by Compose; the page lays the same part out where it stands
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideArtwork.kt
@@ -1289,6 +1282,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmScheduler.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmStartDialog.kt
   ModelPick: drawn by Compose; the page lays the same part out where it stands
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/Swarms.kt
+  UNCHECKABLE_HERE: Rust's units run a check of both kinds (`STUDY_DECISION` in neue-ai's swarm/scheduler.rs), and `G10` holds a Keep to it
   settledState: `settled_by` in neue-ai's swarm/judge.rs, and what is written of it there
   fileLock, draftRev, draftCache, keeperSpent, judgeThreeNow, feedNow: a step inside its own file, folded into what calls it there
   startDeck, journalOpen: a holder's own state, under another name or worked out when asked
@@ -1337,7 +1331,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardPointer.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardViewer.kt
   ViewerHead: `head` in neue-pages' viewer.rs (B1276)
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/DeckColumn.kt
-  GRID_PAD, SIDE_PAD, AUTOSCROLL_EDGE, AUTOSCROLL_STEP, ZoomGlide, ZIndexAsPlacedElement, copyNumbers, PaneLayout, bandCount: a step inside its own file, folded into what calls it there
+  GRID_PAD, SIDE_PAD, AUTOSCROLL_EDGE, AUTOSCROLL_STEP, ZIndexAsPlacedElement, copyNumbers, PaneLayout, bandCount: a step inside its own file, folded into what calls it there
   ArrangementSwitch, FoilToggle, BoxToggle: drawn by Compose; the page lays the same part out where it stands
   zIndexAsPlaced: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
   ZIndexAsPlacedNode, restOrigin: a holder's own state, under another name or worked out when asked
@@ -1765,14 +1759,13 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/KeptAside.kt
   KeptAside: neue-pages' sync keeps the same files in `sync/`
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt
   seatSession, readWeb: a step inside its own file, folded into what calls it there
-  webPath, privateToDevice: folded into what calls it, or under a name that says what Rust's does
-  standsNow: neue-pages' sync keeps the same files in `sync/`
+  webPath: folded into what calls it, or under a name that says what Rust's does
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncCenter.kt
   activeGuide, checkedVersion, checkedPlace, recoveryFiles, checkedPresent, toldNotEncrypted, manifestsAt: a holder's own state, under another name or worked out when asked
   followChanges, keptIfSame: folded into what calls it, or under a name that says what Rust's does
   newDevice: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncMemory.kt
-  placeFile, asideFile, readTextOrNull: a step inside its own file, folded into what calls it there
+  placeFile, asideFile: a step inside its own file, folded into what calls it there
   markFile, takenFile, listsFile: neue-pages' sync keeps the same files in `sync/`
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncQueue.kt
   canProbe: folded into what calls it, or under a name that says what Rust's does
@@ -1782,7 +1775,6 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncStores.kt
   agreedFile, prefixOf: neue-pages' sync keeps the same files in `sync/`
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/update/NeueUpdates.kt
   checkNow, openReleasePage, keepOwn: folded into what calls it, or under a name that says what Rust's does
-  NoWayBack: a type of the way Kotlin does it; Rust has another shape for the same
   toldNoWayBack: a holder's own state, under another name or worked out when asked
   sha256Of: a step inside its own file, folded into what calls it there
   handOn: neue-host's lib.rs keeps all of it (`closing`, `out_of_sight` and what is kept before an installer)

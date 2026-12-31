@@ -403,6 +403,14 @@ pub fn issue(version: &str, trace: Option<&str>, folders: &[(String, &str)]) -> 
     format!("{REPOSITORY}/issues/new?labels=neue&title={}&body={}", encoded(title), encoded(&body))
 }
 
+/// What the app does with what it knows, for anybody to read (`site/privacy.html`).
+const PRIVACY: &str = "https://kaiharimoto.github.io/kai-master-tool/privacy.html";
+
+/// That page, opened in the browser.
+pub fn privacy(app: &mut App) {
+    app.asked.push(Ask::Browse(PRIVACY.to_string()));
+}
+
 /// An issue begun in the browser.
 pub fn report(app: &mut App) {
     let url = issue(&app.version, None, &[]);

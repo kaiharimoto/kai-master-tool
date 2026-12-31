@@ -136,6 +136,16 @@ fn it_is_asked_nothing_more_once_it_is_ended() {
 
 /// A limit is the stricter of what it was and what the person has set since; one of a connection no longer kept stays, and says
 /// so elsewhere.
+/// The provider has begun and nothing is said yet: ended there it is paid for, and no refusal (LATER 39).
+#[test]
+fn one_that_has_begun_is_paid_for_before_its_first_word() {
+    let events = [BackendEvent::Begun(Usage::default()), text("a"), whole()];
+    let lost = BackendEvent::Lost { usage: None, whole: false };
+    let failed = |why: &str| BackendEvent::Failed { message: why.into(), auth: false, retryable: false };
+    let (out, _) = told(false, &events, 0, true);
+    assert_eq!(out, [events[0].clone(), lost, failed(held::AI_OFF), failed(held::AI_OFF)]);
+}
+
 #[test]
 fn a_limit_only_ever_tightens() {
     let of = |id: &str, outward: &str| -> AiConnection {

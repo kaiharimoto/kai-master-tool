@@ -890,7 +890,7 @@ pub(crate) fn backend_json(e: &BackendEvent) -> Value {
             let usage = usage.as_ref().map_or(Value::Null, |u| json!(usage_written(u)));
             json!({ "k": "Lost", "usage": usage, "whole": whole })
         }
-        BackendEvent::AsksToWait(_) | BackendEvent::Taken(_) => {
+        BackendEvent::AsksToWait(_) | BackendEvent::Taken(_) | BackendEvent::Begun(_) => {
             panic!("no provider's stream says it")
         }
         BackendEvent::Delivered(t) => json!({ "k": "Delivered", "turn": turn_written(t) }),

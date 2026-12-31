@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -131,12 +131,41 @@ fn format(os: &str) -> &'static str {
 /// What a camera is asked for, in turn: it refuses a size or a rate it has not got.
 const ASKS: [&[&str]; 3] = [&["-video_size", "1280x720", "-framerate", "30"], &["-framerate", "30"], &[]];
 
+/// Each picture's own time said beside it, in ms, where the errors go: `frame:7 pts:233`. The stream has none in it.
+const TIMES: &str = r"settb=1/1000,metadata=mode=add:key=at:value=1,metadata=mode=print:file=pipe\\:2:direct=1";
+
+/// Whether [`TIMES`] says `line`, and not what went wrong.
+fn is_time(line: &str) -> bool {
+    line == "at=1" || line.starts_with("frame:")
+}
+
+/// The number and the time of the picture `line` says; none where the picture has no time.
+fn time(line: &str) -> Option<(u64, i64)> {
+    let mut words = line.strip_prefix("frame:")?.split(' ').filter(|word| !word.is_empty());
+    let number = words.next()?.parse().ok()?;
+    Some((number, words.next()?.strip_prefix("pts:")?.parse().ok()?))
+}
+
 /// What the program is told to open `input` with, asking `asks` of it, and to hand its pictures over one by one.
 #[must_use]
 pub fn camera_arguments<'a>(os: &str, input: &'a str, asks: &[&'a str]) -> Vec<&'a str> {
     let mut all = vec!["-loglevel", "error", "-fflags", "nobuffer", "-f", format(os)];
     all.extend(asks);
-    all.extend(["-i", input, "-an", "-fps_mode", "passthrough", "-c:v", "mjpeg", "-q:v", "3", "-pix_fmt", "yuvj420p"]);
+    all.extend([
+        "-i",
+        input,
+        "-an",
+        "-fps_mode",
+        "passthrough",
+        "-vf",
+        TIMES,
+        "-c:v",
+        "mjpeg",
+        "-q:v",
+        "3",
+        "-pix_fmt",
+        "yuvj420p",
+    ]);
     all.extend(["-flush_packets", "1", "-f", "mpjpeg", "pipe:1"]);
     all
 }
@@ -150,14 +179,26 @@ fn nodes(names: &Path, devices: &Path) -> Vec<(String, String)> {
 }
 
 fn source(first: Vec<u8>, pictures: Receiver<Vec<u8>>, mut running: Running) -> Source {
-    let mut first = Some(first);
-    Box::new(move || match first.take() {
-        Some(first) => Next::Picture(first),
-        None => match pictures.recv_timeout(LOOKS) {
-            Ok(picture) => Next::Picture(picture),
-            Err(RecvTimeoutError::Timeout) => Next::Waiting,
-            Err(RecvTimeoutError::Disconnected) => Next::Gone(running.why()),
-        },
+    let (mut first, mut number, mut told) = (Some(first), 0, true);
+    let times = running.times.take();
+    Box::new(move || {
+        let picture = match first.take().map_or_else(|| pictures.recv_timeout(LOOKS), Ok) {
+            Ok(picture) => picture,
+            Err(RecvTimeoutError::Timeout) => return Next::Waiting,
+            Err(RecvTimeoutError::Disconnected) => return Next::Gone(running.why()),
+        };
+        // Its time is said before it is encoded, by another way. One that says none is not waited for again.
+        let of = number;
+        number += 1;
+        let wait = if told { LOOKS } else { Duration::ZERO };
+        let own = times
+            .as_ref()
+            .and_then(|times| std::iter::from_fn(|| times.recv_timeout(wait).ok()).find(|(number, _)| *number >= of));
+        told = own.is_some();
+        match own.filter(|(number, _)| *number == of) {
+            Some((_, at)) => Next::Taken(picture, at),
+            None => Next::Picture(picture),
+        }
     })
 }
 
@@ -166,6 +207,8 @@ pub(crate) struct Running {
     pub(crate) child: Child,
     said: Arc<Mutex<VecDeque<String>>>,
     listener: Option<std::thread::JoinHandle<()>>,
+    /// Each picture's number and its time, as it says them.
+    times: Option<Receiver<(u64, i64)>>,
 }
 
 impl Drop for Running {
@@ -179,18 +222,26 @@ impl Running {
     pub(crate) fn new(mut command: Command) -> io::Result<Self> {
         let mut child = command.stderr(Stdio::piped()).spawn()?;
         let (said, errors) = (Arc::new(Mutex::new(VecDeque::new())), child.stderr.take());
-        let mut running = Self { child, said: Arc::clone(&said), listener: None };
+        let (tells, times) = channel();
+        let mut running = Self { child, said: Arc::clone(&said), listener: None, times: Some(times) };
         if let Some(errors) = errors {
             // Read as it comes: a pipe nobody reads fills, and the program waits on it for ever.
             let listen = move || {
                 let mut errors = BufReader::new(errors);
                 let mut line = Vec::new();
                 while matches!((&mut errors).take(4_096).read_until(b'\n', &mut line), Ok(1..)) {
-                    let mut said = said.lock().unwrap_or_else(PoisonError::into_inner);
-                    if said.len() == LINES {
-                        said.pop_front();
+                    let words = String::from_utf8_lossy(&line);
+                    let words = kotlin::trim_end(&words);
+                    if is_time(words) {
+                        // Whoever does not ask for them has let go of the other end.
+                        let _ = time(words).map(|time| tells.send(time));
+                    } else {
+                        let mut said = said.lock().unwrap_or_else(PoisonError::into_inner);
+                        if said.len() == LINES {
+                            said.pop_front();
+                        }
+                        said.push_back(words.to_string());
                     }
-                    said.push_back(kotlin::trim_end(&String::from_utf8_lossy(&line)).to_string());
                     line.clear();
                 }
             };
