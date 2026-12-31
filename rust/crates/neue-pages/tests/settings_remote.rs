@@ -820,7 +820,7 @@ fn a_list_says_how_much_is_in_already() {
         (window.said(), all.into_iter().find(|name| name.starts_with("desk:ask-yes")))
     };
     let ((said, yes), (bare, same)) = (ask(r#","proved":12,"over":3"#), ask(""));
-    let head = "12 were proved and are in. 3 more were proved and wait, for a run puts in 20 at most. The rest is for you. Undo is on your desk.";
+    let head = "12 were proved and stay in. The rest is in too, until you say. Of that, 3 were proved as well: a run keeps 20 at most by itself. Undo for the 12 is on your desk.";
     assert!(said.iter().any(|s| s == head), "{said:?}");
     assert!(!bare.iter().any(|s| s.contains("proved")), "{bare:?}");
     assert!(yes.is_some() && yes == same);
