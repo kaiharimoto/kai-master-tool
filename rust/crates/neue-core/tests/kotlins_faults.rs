@@ -1,5 +1,6 @@
 //! What the port copied from Kotlin on purpose and answers otherwise now (improvements 89 and 91): Kotlin's own answers stay in the lanes.
 
+use neue_core::deck::deck_dependents::{self, Combo};
 use neue_core::deck::deck_editor::{self, DeckEdit};
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckSection};
@@ -62,4 +63,22 @@ fn a_card_that_is_not_there_is_not_moved_within_its_section() {
     assert!(!matches!(within(&Deck::default()), DeckEdit::Applied(_)));
     let held = Deck::default().with(DeckSection::Main, vec![CardId(900_000_002)]);
     assert!(matches!(within(&held), DeckEdit::Applied(deck) if deck == held), "as another printing it is");
+}
+
+/// A card is no longer said to have been used by a step that names another, whose name only holds its own.
+#[test]
+fn a_step_that_names_a_longer_name_names_that_card_alone() {
+    let named = |name: &str| Card { name: name.into(), ..Card::default() };
+    let gone = [named("Reed Otter")];
+    let pool = [named("Reed Otter"), named("Old Reed Otter Pup"), named("Reed Otters"), named("Bell")];
+    let longer = deck_dependents::longer_names(&gone, &pool);
+    assert_eq!(longer, ["old reed otter pup"]);
+    let used = |step: &str| {
+        let combo = Combo { name: "Opening".into(), needs: Vec::new(), steps: vec![step.into()] };
+        !deck_dependents::of(&gone, &longer, &[combo], &[], &[]).is_empty()
+    };
+    assert!(!used("summon Old Reed Otter Pup from the hand"));
+    for step in ["summon Reed Otter", "summon Old Reed Otter Pup, then Reed Otter", "Reed Otter Pup is no card"] {
+        assert!(used(step), "{step}");
+    }
 }

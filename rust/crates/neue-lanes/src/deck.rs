@@ -632,7 +632,9 @@ fn of_json(d: &Of) -> Value {
 }
 
 fn uses_json(input: &Value, gone: &[Card]) -> Value {
-    let used = deck_dependents::of(gone, &combos_of(input), &plays_of(input), &starters_of(input));
+    // Kotlin looks at no other names, so none are given.
+    let longer = deck_dependents::longer_names(gone, []);
+    let used = deck_dependents::of(gone, &longer, &combos_of(input), &plays_of(input), &starters_of(input));
     json!({
         "used": used.iter().map(of_json).collect::<Vec<_>>(),
         "report": deck_dependents::report(&used),

@@ -410,6 +410,8 @@ fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Said {
 pub(crate) struct Cut {
     deck: String,
     gone: Vec<Card>,
+    /// The names of other cards that hold one of theirs.
+    longer: Vec<String>,
     starters: Vec<StarterRow>,
 }
 
@@ -425,7 +427,8 @@ impl Cut {
         let mapped = app.held::<Mappers>().filter(|mapper| mapper.deck_id() == Some(deck));
         let rows = mapped.map(Mappers::starter_rows).unwrap_or_default();
         let starters = rows.iter().map(|r| StarterRow { cards: r.cards.clone(), ends: r.ends.clone() }).collect();
-        Some(Cut { deck: deck.to_string(), gone, starters })
+        let longer = deck_dependents::longer_names(&gone, cards.cards());
+        Some(Cut { deck: deck.to_string(), gone, longer, starters })
     }
 
     /// What it breaks of the deck's lines: the combos and the playbook's lines that used a card of it, and the boards.
@@ -444,7 +447,7 @@ impl Cut {
                 step_cards: p.steps.into_iter().map(|s| s.card).collect(),
             })
             .collect();
-        deck_dependents::of(&self.gone, &lines, &plays, &self.starters)
+        deck_dependents::of(&self.gone, &self.longer, &lines, &plays, &self.starters)
     }
 }
 
