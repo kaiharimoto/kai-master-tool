@@ -427,3 +427,25 @@ macro_rules! pages {
 pages! {
     ai building decks duel effects foil format frame mapper prep present reader rules settings setup shootout siding takes ways world zen
 }
+
+/// What it costs to ask a page how it stands, where it was just laid out and once more.
+#[test]
+#[ignore = "a measurement"]
+fn what_asking_costs() {
+    let only = std::env::var("NEUE_ONLY").unwrap_or_default();
+    for page in ["ai", "building", "decks", "duel", "frame", "reader", "settings", "shootout", "siding", "world"] {
+        for shot in shots_of(page).into_iter().filter(|shot| format!("{page}/{}", shot.name).contains(&only)).take(3) {
+            let own = Page::of(shot.scene().framed, true);
+            let (app, size) = (&own.framed.app, own.framed.size);
+            let ask = |placed: &Placed| {
+                let begun = std::time::Instant::now();
+                assert!(placed.stands_drawn(size, None).is_some());
+                begun.elapsed().as_secs_f64() * 1e3
+            };
+            let first = ask(&own.placed);
+            let again = ask(&own.placed);
+            let placed = own.framed.shell.lay_out(&own.kit, app, size.0, size.1);
+            println!("ASKED {page}/{} first {first:.2} again {again:.2} laid out again {:.2}", shot.name, ask(&placed));
+        }
+    }
+}
