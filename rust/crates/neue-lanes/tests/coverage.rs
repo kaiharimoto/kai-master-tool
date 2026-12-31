@@ -1552,14 +1552,14 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "a chapter written again is refused by it (`left_out`), in guide-writer; and the lab names by it what a Keep takes out",
     ),
     (
+        "ai/report/book/reader_guide_tool.rs",
+        "RESTORE",
+        "it is one of ACTIONS and of WRITES, which guide-writer asks, and `guide_rewrite` asks run for it",
+    ),
+    (
         "world/goals.rs",
         "listed",
         "goal_count::odds and DeckRead::members read any(\u{2026}) by it, which goal-count and world-study ask",
-    ),
-    (
-        "ai/report/book/book_writer.rs",
-        "lost",
-        "a chapter written again is refused by it (`left_out`), in guide-writer; and the lab names by it what a Keep takes out",
     ),
     ("duel/matches/series/player_series.rs", "chance", "judge says it in its words, which match-series asks"),
     ("everywhere.rs", "cos", "a graph is laid out by it, which world-layout asks"),

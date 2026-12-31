@@ -12,6 +12,9 @@ use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use neue_core::duel::log::{DuelCodec, DuelGame};
+use neue_core::duel::net::net_replay;
+use neue_core::duel::record::duel_results;
 use neue_core::kotlin;
 use neue_core::operator::{decision_log, operator_files};
 use neue_profile::DataRoot;
@@ -79,6 +82,13 @@ fn slashed(path: &Path) -> Option<String> {
     Some(path.iter().map(|part| part.to_str()).collect::<Option<Vec<_>>>()?.join("/"))
 }
 
+/// Whether `rel` is the duel in play, one half written or a copy beside it.
+fn of_the_duel(rel: &str) -> bool {
+    kotlin::lowercase(rel)
+        .strip_prefix("duel/")
+        .is_some_and(|name| !name.contains('/') && name.contains("current.json"))
+}
+
 impl Files {
     /// The folder of `root`, its words with none of `keys`.
     ///
@@ -93,6 +103,28 @@ impl Files {
         Ok(Self { root: root.clone(), real, keys })
     }
 
+    /// Why what stands at `rel` is not read, or none. A table of two devices is read through its player's own view.
+    fn refusal(&self, rel: &str) -> Option<String> {
+        operator_files::refusal(rel).or_else(|| {
+            // A copy beside it may be of another duel than the one in play, so none is read.
+            let copy = !kotlin::equals_ignore_case(rel, "duel/current.json");
+            let shut = of_the_duel(rel) && (copy || self.of_two_devices());
+            shut.then(|| format!("{rel} is two people's until the duel is over. Ask duel_state how the table stands"))
+        })
+    }
+
+    /// Whether the duel in play is one of two devices that is not over: by its own record, or by the table kept for it, which goes as the
+    /// table is left. One that cannot be read is held to be.
+    fn of_two_devices(&self) -> bool {
+        let there = |name: &str| fs::symlink_metadata(self.real.join("duel").join(name)).is_ok();
+        if there("net/current.json") {
+            return true;
+        }
+        let Ok(text) = fs::read(self.real.join("duel").join("current.json")) else { return there("current.json") };
+        let game = DuelCodec::decode(&kotlin::decode_to_string(&text)).and_then(|record| DuelGame::of(&record).ok());
+        game.is_none_or(|g| net_replay::networked(&g) && duel_results::ending(&g.state).is_none())
+    }
+
     /// `resolve(typed)`: what `typed` names, or why it is not read.
     ///
     /// # Errors
@@ -100,7 +132,7 @@ impl Files {
     /// It is no path of the folder's, one that is refused, or nothing is there.
     pub fn resolve(&self, typed: &str) -> Result<Found, String> {
         let rel = operator_files::normalise(typed)?;
-        if let Some(why) = operator_files::refusal(&rel) {
+        if let Some(why) = self.refusal(&rel) {
             return Err(why);
         }
         let mut asked = self.real.clone();
@@ -114,7 +146,7 @@ impl Files {
         let place = neue_profile::standing(&asked).map_err(|_| format!("{rel} leads nowhere"))?;
         let outside = || format!("{rel} leads outside the data folder");
         let own = place.strip_prefix(&self.real).ok().and_then(slashed).ok_or_else(outside)?;
-        if let Some(why) = operator_files::refusal(&own) {
+        if let Some(why) = self.refusal(&own) {
             return Err(why);
         }
         if !own.is_empty() {
@@ -135,7 +167,7 @@ impl Files {
             let rel = if folder.rel.is_empty() { name.clone() } else { format!("{}/{name}", folder.rel) };
             // The link itself, never what it leads to.
             let meta = entry.metadata().ok()?;
-            Some(if operator_files::refusal(&rel).is_some() {
+            Some(if self.refusal(&rel).is_some() {
                 Kid::Refused(name, meta.is_dir())
             } else if meta.file_type().is_symlink() {
                 Kid::Link(name)
