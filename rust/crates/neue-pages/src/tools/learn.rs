@@ -639,13 +639,12 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Reply {
 }
 
 /// What became the person's own word by their yes, and says another thing by this write, is Ai's account of them again, and they are asked anew.
-fn reworded(app: &App, asks: &Asks, out: &mut playbook_edits::Outcome) -> Result<(), String> {
+fn reworded(app: &App, asks: &Asks, book: &Playbook, out: &mut playbook_edits::Outcome) -> Result<(), String> {
     let folded = tool_spec::strings(&asks.i, "fold");
-    let was: Vec<&str> = ["id", "keep"]
-        .iter()
-        .filter_map(|k| tool_spec::string(&asks.i, k))
-        .chain(folded.iter().map(String::as_str))
-        .collect();
+    let named =
+        ["id", "keep"].iter().filter_map(|k| tool_spec::string(&asks.i, k)).chain(folded.iter().map(String::as_str));
+    // As the playbook finds them: in any case, and with blanks round them.
+    let was: Vec<&str> = named.filter_map(|id| book.entry(id)).map(|p| p.id.as_str()).collect();
     if was.is_empty() {
         return Ok(());
     }
@@ -668,7 +667,7 @@ fn put(
     unit: Unit<'_>,
 ) -> Said {
     let mut out = asks.done(book, &asks.adds, ran);
-    reworded(app, &asks, &mut out)?;
+    reworded(app, &asks, book, &mut out)?;
     let (out, broken) = match held(app, caller, &asks, book, out, (ran, unit.is_some()))? {
         Ok(held) => held,
         Err(why) => return Ok(Answer::fail(why)),

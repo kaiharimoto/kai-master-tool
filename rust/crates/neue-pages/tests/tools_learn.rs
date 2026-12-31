@@ -1454,7 +1454,9 @@ fn a_yes_counts_for_no_words_but_those_read_out() {
     assert_eq!(known(&w, "Hold one Lantern"), theirs);
     asked(&mut w, "playbook_write", &update("Never let go of both of them."));
     assert_eq!(known(&w, "Hold one Lantern"), theirs);
-    let said = asked(&mut w, "playbook_write", &update("Both Lanterns go at once."));
+    // However its id is typed.
+    let odd = update("Both Lanterns go at once.").replace(&id, &format!(" {} ", id.to_uppercase()));
+    let said = asked(&mut w, "playbook_write", &odd);
     assert!(said.content.contains("They are asked"), "{}", said.content);
     let account = ("Ai's account of the person, 2026-12-31".to_string(), "inferred");
     assert_eq!((known(&w, "Hold one Lantern"), questions(&w)), (account.clone(), vec![State::Yes, State::Open]));
@@ -1468,7 +1470,11 @@ fn a_yes_counts_for_no_words_but_those_read_out() {
     };
     other.entries.push(Play { body: "Both go at once.".into(), ..Play::new("principle-9", Kind::Principle, "Let go") });
     put(&w, &format!("ai/{}", playbook::path(&other.deck_id)), &playbook::write(&other).expect("written"));
-    let said = asked(&mut w, "playbook_write", &format!(r#"{{"op":"merge","keep":"principle-9","fold":["{id}"]}}"#));
+    let said = asked(
+        &mut w,
+        "playbook_write",
+        &format!(r#"{{"op":"merge","keep":"principle-9","fold":["{}"]}}"#, id.to_uppercase()),
+    );
     assert!(!said.is_error, "{}", said.content);
     assert_eq!(known(&w, "Let go").0, account.0, "{:?}", book(&w).entries);
 }
