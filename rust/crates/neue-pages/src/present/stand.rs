@@ -292,7 +292,7 @@ fn recorded(
 
 /// `picture` as a node `size` pixels wide and high; an empty one without it.
 fn framed(picture: Option<Picture>, size: (i32, i32)) -> Node {
-    let draw = Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+    let draw = Painter::still(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         if let Some(picture) = &picture {
             canvas.save();
             canvas.translate((bounds.x as f32, bounds.y as f32));
@@ -344,7 +344,7 @@ pub fn finished(
 /// `picture`, `whole` pixels large, as a node `size` pixels large.
 pub fn shrunk(picture: &Picture, whole: (i32, i32), size: (i32, i32)) -> Node {
     let picture = picture.clone();
-    let draw = Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+    let draw = Painter::still(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         canvas.save();
         canvas.translate((bounds.x as f32, bounds.y as f32));
         canvas.scale((size.0 as f32 / whole.0 as f32, size.1 as f32 / whole.1 as f32));
@@ -357,7 +357,7 @@ pub fn shrunk(picture: &Picture, whole: (i32, i32), size: (i32, i32)) -> Node {
 /// The pen's strokes on a slide `size` pixels large.
 pub fn strokes(playing: &Playing, size: (i32, i32)) -> Node {
     let (theme, ink) = (themes::of_presentation(&playing.of), playing.ink.clone());
-    let draw = Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+    let draw = Painter::still(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         canvas.save();
         canvas.translate((bounds.x as f32, bounds.y as f32));
         paint::camera::pen(canvas, &theme, &ink, bounds.width as f32 / Presentation::WIDTH);

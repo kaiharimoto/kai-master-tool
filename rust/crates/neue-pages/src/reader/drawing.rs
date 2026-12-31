@@ -29,7 +29,7 @@ use crate::faces::{self, Corner, Faces, Shown, Slot, skia_rect};
 pub fn link_mark(kit: &Kit, mark: &str) -> Node {
     let path = skia_safe::Path::from_svg(mark).map(|path| path.with_fill_type(skia_safe::PathFillType::EvenOdd));
     let ink = kit.colors.ink;
-    let paint = Painter(Rc::new(move |canvas: &Canvas, bounds| {
+    let paint = Painter::still(Rc::new(move |canvas: &Canvas, bounds| {
         let Some(path) = &path else { return };
         let mut paint = Paint::default();
         paint.set_anti_alias(true);
@@ -438,7 +438,7 @@ fn artwork(look: Look<'_>, name: &str, area: Area, slot: Slot, zoom: f32) -> Nod
     // Asked for as every card's picture is, and drawn from the best there is of it.
     let small = look.faces.decoded(slot, worn, at[2]);
     let picture = look.faces.best(worn).or(small);
-    let draw = Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+    let draw = Painter::still(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         let Some(picture) = &picture else { return };
         let mut paint = Paint::default();
         paint.set_anti_alias(true);
@@ -552,7 +552,7 @@ fn stands(kit: &Kit, words: &Words, scale: f32, range: std::ops::Range<usize>) -
 fn marks_painter(kit: &Kit, marks: &Rc<Vec<Mark>>, scale: f32) -> Painter {
     let (kit, marks) = (kit.clone(), Rc::clone(marks));
     let set: Vec<OnceCell<Paragraph>> = marks.iter().map(|_| OnceCell::new()).collect();
-    Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+    Painter::still(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         canvas.save();
         canvas.translate((bounds.x as f32, bounds.y as f32));
         for (mark, set) in marks.iter().zip(&set) {

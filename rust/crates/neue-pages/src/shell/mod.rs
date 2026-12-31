@@ -357,7 +357,9 @@ impl Shell {
             // Her room is paper from edge to edge. What is under it stands where it did, and is not drawn to be drawn over.
             let under = Node::stack((Bias::START, Bias::START), std::mem::take(&mut layers));
             layers.push(
-                under.with(Modifier::FillMaxSize).outside(vec![Modifier::Through(Through(Rc::new(|_, _, _| ())))]),
+                under
+                    .with(Modifier::FillMaxSize)
+                    .outside(vec![Modifier::Through(Through::unknown(Rc::new(|_, _, _| ())))]),
             );
         }
         layers.extend(hers);

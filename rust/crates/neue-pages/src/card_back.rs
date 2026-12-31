@@ -33,7 +33,7 @@ pub(crate) fn picture() -> Option<Image> {
 /// The back over the whole of a box, `opacity` of it seen: a set card wears it half see-through over its own face.
 pub(crate) fn back(opacity: f32) -> Painter {
     let art = picture();
-    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let Some(art) = &art else { return };
         let mut paint = Paint::default();
         paint.set_anti_alias(true);

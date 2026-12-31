@@ -64,11 +64,11 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
 use neue_kit::reader::Does;
 use neue_kit::tokens::{Look, tokens};
+use neue_pages::above::{self, Above};
 use neue_pages::art_library::{self, Library, Manners, Ways};
 use neue_pages::builder::Form;
 use neue_pages::chessy;
 use neue_pages::companion::{Ask, Companion, page as companion_page};
-use neue_pages::cursor;
 use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
@@ -83,7 +83,7 @@ use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, w
 use neue_store::Seen;
 use neue_store::prefs::{self, SaveError};
 use neue_store::shelf::{Answer, Asked};
-use skia_safe::{Canvas, Image};
+use skia_safe::{Canvas, IRect, Image};
 
 use crate::builder::Loaded;
 use crate::companion::Matches;
@@ -101,6 +101,9 @@ pub const TRY_AGAIN: Duration = Duration::from_secs(10);
 
 /// How long a picture that no network could bring is its card's name before it is asked for once more, while somebody is there.
 const MISSED_FOR_MS: i64 = 60_000;
+
+/// How long nothing is painted before a page that was painted in part is painted whole.
+const HEALS_AFTER: Duration = Duration::from_millis(1_500);
 
 /// How often at most the library's file is looked at for what the app's own threads wrote to it.
 const LOOKS_AGAIN: Duration = Duration::from_secs(30);
@@ -159,6 +162,8 @@ pub struct Laid {
     pub size: (u32, u32),
     /// The look on show, the companion's own while it is open.
     pub look: Look,
+    /// What stood over it as it was last painted; none while it was not yet, or that is not known.
+    above: Option<Above>,
 }
 
 impl Laid {
@@ -298,6 +303,8 @@ pub struct Host {
     metered: Option<Instant>,
     /// When the first picture failed for want of a network since they were last asked for, on the hands' clock.
     missed_at: Option<i64>,
+    /// When a page last painted in part is painted whole ([`Host::heals`]).
+    heals_at: Option<Instant>,
     /// What the device is by its own size, where the system says it: its window may be narrower (B794).
     device: Option<FormFactor>,
     /// The pictures this window's cards wait for.
@@ -395,6 +402,7 @@ impl Host {
             frame: Duration::from_secs_f64(1.0 / 60.0),
             metered: None,
             missed_at: None,
+            heals_at: None,
             device: None,
             wanted: Vec::new(),
             other: None,
@@ -994,7 +1002,7 @@ impl Host {
                 placed = self.placed(&kit, width, height);
                 self.app.faces.settle();
             }
-            let mut laid = Laid { placed, kit, size: (window.width, window.height), look };
+            let mut laid = Laid { placed, kit, size: (window.width, window.height), look, above: None };
             // What is under a pointer that did not move, and the caret a field follows, whatever changed the page: an input,
             // the other player, or something a thread brought.
             for _ in 0..SETTLES {
@@ -1154,15 +1162,48 @@ impl Host {
         let Some(laid) = &mut self.laid else { return };
         let size = (laid.size.0 as i32, laid.size.1 as i32);
         let material = (laid.look == Look::Material).then(|| &self.app.settings().material);
+        // What stood on it is not known by this one: whoever asks next is told all of it.
+        laid.above = None;
         self.app.faces.lights().paints(canvas);
         self.ground.paint(canvas, &laid.kit, material, size, &mut laid.placed);
+        self.painted(canvas);
+    }
+
+    /// Where the page, as last laid out, is another than when this was last asked, in the window's pixels, which is then to be painted by
+    /// [`Self::paint_changed`]; none where all of it may be (`docs/rust/handoff/painted-in-part.md`).
+    pub fn changed(&mut self) -> Option<Vec<IRect>> {
+        let laid = self.laid.as_mut()?;
+        let size = (laid.size.0 as i32, laid.size.1 as i32);
+        let material = (laid.look == Look::Material).then(|| &self.app.settings().material);
+        let of = (&self.shell, &self.app);
+        let changed = above::changed(&mut self.ground, &mut laid.above, (&laid.kit, material), of, &laid.placed, size);
+        // Two windows light the same cards, so neither knows how the other left them.
+        changed.filter(|_| self.other.is_none())
+    }
+
+    /// The page painted as [`Self::changed`] just found it: `boxes` of it, and whatever else that takes outside them, which is not to
+    /// be shown; all of it where there are none.
+    pub fn paint_changed(&mut self, canvas: &Canvas, boxes: Option<&[IRect]>) {
+        let Some(laid) = &mut self.laid else { return };
+        let lights = self.app.faces.lights();
+        self.heals_at = boxes.map(|_| Instant::now() + HEALS_AFTER);
+        if let Some(boxes) = boxes {
+            lights.paints_in(boxes);
+            self.ground.paint_in(canvas, &laid.kit, &mut laid.placed, boxes);
+            lights.painted_in();
+        } else {
+            lights.paints(canvas);
+            self.ground.paint_again(canvas, &laid.kit, &mut laid.placed);
+        }
+        self.painted(canvas);
+    }
+
+    /// What stands over the page painted, and what follows from a frame.
+    fn painted(&mut self, canvas: &Canvas) {
+        let Some(laid) = &self.laid else { return };
+        let size = (laid.size.0 as i32, laid.size.1 as i32);
         // The cursor's caption over everything; the triangle is the system's own pointer.
-        if let Some(at) = self.shell.focus_mark(&laid.placed) {
-            cursor::draw_focus(canvas, &laid.kit, at);
-        }
-        if let Some(caption) = self.shell.caption(&self.app) {
-            cursor::draw_caption(canvas, &laid.kit, caption, size);
-        }
+        above::draw(canvas, &laid.kit, (&self.shell, &self.app), &laid.placed, size);
         // Another card may be under a pointer that did not move.
         self.app.faces.lights().settle();
         chessy::stage::painted(&self.app, self.now());
@@ -1184,6 +1225,21 @@ impl Host {
         if a_second >= 1.0 {
             self.frame = Duration::from_secs_f64(1.0 / a_second);
         }
+    }
+
+    /// Once a page that was painted in part has stood still a moment it is painted whole, once: a point that was left as it was, by a part
+    /// that says nothing of a change, does not stay on the screen. When that is, where it is still to be.
+    fn heals(&mut self) -> Option<Instant> {
+        let at = self.heals_at?;
+        if Instant::now() < at {
+            return Some(at);
+        }
+        self.heals_at = None;
+        if let Some(laid) = &mut self.laid {
+            laid.above = None;
+            self.redraw = true;
+        }
+        None
     }
 
     /// The next frame for the frame meter, which has to see every one while it is shown; none while it is not.
@@ -1276,6 +1332,11 @@ impl Host {
         }
         // What moved is read as the page is painted: the page stands as it is laid out.
         self.redraw |= outcome.repaint;
+        let of = (&self.shell, &self.app);
+        self.redraw |= self
+            .laid
+            .as_ref()
+            .is_some_and(|laid| laid.above.as_ref().is_some_and(|above| !above.is_as(of, &laid.placed)));
         self.edited(outcome);
         self.follow();
         self.shine();
@@ -1968,6 +2029,7 @@ impl Host {
             self.ground.due(nanos(now), moves).map(|due| Instant::now() + Duration::from_nanos(due.unsigned_abs()));
         let due = sync::wait(&self.app).filter(|_| open).map(|wait| Instant::now() + wait);
         let meter = self.meter_tick();
+        let heals = self.heals();
         let leaves = takes::leaves_in(&self.app)
             .map(|left| Instant::now() + Duration::from_millis(u64::try_from(left).unwrap_or(0)));
         tick.into_iter()
@@ -1980,6 +2042,7 @@ impl Host {
             .chain(companion)
             .chain(again)
             .chain(meter)
+            .chain(heals)
             .min()
     }
 

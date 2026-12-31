@@ -208,7 +208,7 @@ impl Pen<'_> {
 
 pub(super) fn drawn(kit: &Kit, draw: impl Fn(&Pen<'_>, (f32, f32)) + 'static) -> Modifier {
     let kit = kit.clone();
-    Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+    Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         let saved = canvas.save();
         canvas.translate((at.x as f32, at.y as f32));
         draw(&Pen { kit: &kit, canvas }, (at.width as f32, at.height as f32));

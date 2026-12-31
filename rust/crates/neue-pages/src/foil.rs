@@ -513,7 +513,7 @@ pub fn face(kit: &Kit, faces: &Faces, card: &Card, (width, height): (i32, i32), 
     let plain = faces::picture(kit, faces, Slot::Reader, card, width);
     let ready = faces.has(card.id.0) || faces.has_whole(card.id.0);
     let frame = ArtFrame::of(&card.frame_type);
-    let draw = Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+    let draw = Painter::still(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         let size = (bounds.width as f32, bounds.height as f32);
         let saved = canvas.save();
         canvas.translate((bounds.x as f32, bounds.y as f32));
@@ -523,12 +523,12 @@ pub fn face(kit: &Kit, faces: &Faces, card: &Card, (width, height): (i32, i32), 
                 if *pose != LeanPose::REST {
                     canvas.concat_44(&lean(pose, size));
                 }
-                (plain.0)(canvas, at);
+                plain.draw(canvas, at);
                 if ready {
                     holo(canvas, size, pose.light(MAX_DEGREES), frame.as_ref());
                 }
             }
-            None => (plain.0)(canvas, at),
+            None => plain.draw(canvas, at),
         }
         canvas.restore_to_count(saved);
     }));

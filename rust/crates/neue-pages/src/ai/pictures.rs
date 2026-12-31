@@ -258,7 +258,7 @@ fn thumb(kit: &Kit, image: Option<&Image>, (wide, high): (i32, i32), tall: f32, 
     let ratio = if wide > 0 && high > 0 { (wide as f32 / high as f32).clamp(0.4, 2.5) } else { 1.0 };
     let mut outside = vec![Modifier::Width(kit.px(tall * ratio)), Modifier::Height(kit.px(tall))];
     if let Some(image) = image.cloned() {
-        outside.push(Modifier::Draw(Painter(Rc::new(move |canvas, at| {
+        outside.push(Modifier::Draw(Painter::still(Rc::new(move |canvas, at| {
             let (w, h) = (image.width().max(1) as f32, image.height().max(1) as f32);
             // `ContentScale.Crop`: the middle of it, as much as the box's shape shows.
             let times = (at.width as f32 / w).max(at.height as f32 / h);

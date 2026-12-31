@@ -241,7 +241,7 @@ fn canvas(size: (i32, i32), draw: impl Fn(&Canvas, (f32, f32)) + 'static) -> Nod
     Node::space().outside(vec![
         Modifier::Width(size.0),
         Modifier::Height(size.1),
-        Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+        Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
             canvas.save();
             canvas.translate((at.x as f32, at.y as f32));
             draw(canvas, (at.width as f32, at.height as f32));
@@ -724,7 +724,7 @@ impl Paints<'_> {
         let start = across + if colour.is_some() { band } else { 0 };
         let (paper, ink) = (self.kit.colors.paper, self.kit.colors.ink);
         let line = self.px(if hub { 2.0 } else { 1.0 }) as f32;
-        let ground = Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+        let ground = Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, r: Rect| {
             let (corner, size) = ((r.x as f32, r.y as f32), (r.width as f32, r.height as f32));
             block(canvas, corner, size, paper);
             canvas.save();
@@ -770,14 +770,14 @@ impl Paints<'_> {
         let heads = table.columns.iter().enumerate();
         let heads = heads.map(|(col, name)| cell(self.words(&self.caps(name), Tier::Micro, Some(1), align(col)), col));
         let (shade, line, down) = (c.ink06, c.ink12, self.px(7.0));
-        let ground = Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+        let ground = Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, r: Rect| {
             block(canvas, (r.x as f32, r.y as f32), (r.width as f32, r.height as f32), shade);
         })));
         let head = Node::row(0, Bias::START, heads.collect());
         let head = head.outside(vec![ground, Modifier::Padding(0, down, 0, down)]);
         let used = measure(&head, Constraints::up_to(INFINITY, INFINITY)).bounds.height;
         let density = self.kit.density;
-        let over = Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+        let over = Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, r: Rect| {
             let (x, y) = (r.x as f32, r.y as f32);
             rule(canvas, (x, y), (x + r.width as f32, y), line, density);
         })));
