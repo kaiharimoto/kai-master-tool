@@ -449,7 +449,14 @@ impl Crews {
         let cut_off = self.root_cut_off(conversation);
         // A night's run is its root's as well: the app may have closed between an answer and what comes after it.
         let night = fresh && cut_off == Some(false) && self.goes_on_by_itself(conversation);
-        if cut_off == Some(true) || night {
+        // So is any other that goes on after a restart; and one that waits for the person is not over while its parts are open: what they say
+        // there goes on under its budget (LATER 55).
+        let owed = fresh
+            && cut_off == Some(false)
+            && !night
+            && self.owes_a_look(conversation)
+            && (goes_on || self.has_open(conversation));
+        if cut_off == Some(true) || night || owed {
             // Before its agents go on, which may be done in a moment; and where they wait for the person's Go on, too: their
             // reports are its to join, whoever has them go on (B752).
             crew.taken_up(true);
@@ -462,7 +469,7 @@ impl Crews {
             }
         }
         // One that waits for the person's Go on is not over, though its root had answered.
-        if cut_off == Some(false) && !night && (goes_on || stopped.is_empty()) {
+        if cut_off == Some(false) && !night && !owed && (goes_on || stopped.is_empty()) {
             crew.taken_up(false);
         }
         // Its root was cut off too: cued to carry on when it is the panel's and idle, else Claude is told.
@@ -485,11 +492,15 @@ impl Crews {
                 continue;
             }
             let Some(text) = self.0.files.read(&log) else { continue };
-            let was = crew_fold::fold(&crew_log::read(&text), true);
+            let log = crew_log::read(&text);
+            let was = crew_fold::fold(&log, true);
             let unfinished = was.tasks.iter().any(|t| !t.state.ended() || t.state == TaskState::Stopped);
             // One that is to use its whole budget by itself goes on though none of its agents was at work just then.
             let night = was.profile.as_ref().is_some_and(by_itself);
-            if was.over || was.profile.is_none() || !(unfinished || night) || self.has(&conversation) {
+            // And one is not done whose root the app closed on before anybody looked at what comes after its answer.
+            let of_root = |kind: &str| kind == crew_log::ROOT_BUSY || kind == crew_log::ROOT_IDLE;
+            let looked = log.iter().rfind(|e| of_root(&e.kind)).is_none_or(|e| e.kind == crew_log::ROOT_IDLE);
+            if was.over || was.profile.is_none() || !(unfinished || night || !looked) || self.has(&conversation) {
                 continue;
             }
             self.0.app.event(&format!("crew {conversation} taken up again at launch"));
