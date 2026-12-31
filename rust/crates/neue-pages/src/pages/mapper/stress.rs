@@ -28,6 +28,8 @@ use crate::shell::{After, App, Dialog};
 
 /// Every press of the tab.
 pub(super) const STRESS: &str = "mapper:stress:";
+/// The suite on a phone, which runs across.
+const ALONG: &str = "scroll:across:mapper:suite";
 const SET: &str = "mapper:stress:set:";
 const HAND: &str = "mapper:stress:hand:";
 const RUN: &str = "mapper:stress:run";
@@ -289,10 +291,10 @@ impl Sheet<'_> {
         let (across, down) = (self.px(16.0), self.px(8.0));
         let row = self.row(8.0, sets.collect()).outside(vec![
             Modifier::FillMaxWidth,
-            Modifier::HorizontalScrolled(self.app.scrolled(SUITE_BODY)),
+            Modifier::HorizontalScrolled(self.app.scrolled(ALONG)),
             Modifier::Padding(across, down, across, down),
         ]);
-        row.named(SUITE_BODY)
+        row.named(ALONG)
     }
 
     /// `AddSet`: a card added by its name, alone or with the set on show, and the field's sets proposed.

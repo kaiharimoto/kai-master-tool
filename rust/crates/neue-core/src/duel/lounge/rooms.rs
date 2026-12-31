@@ -26,7 +26,30 @@ kotlinx_class! {
     }
 }
 
+/// What a host who has said no name is called in a list, where everybody has one.
+pub const NAMELESS: &str = "Host";
+/// And in a sentence.
+const THE_HOST: &str = "the host";
+
+/// How whoever goes by `nick` at the computer the Lounge runs on is spoken of in a sentence: by their name, once they gave one.
+#[must_use]
+pub fn spoken_of(nick: &str) -> &str {
+    if crate::kotlin::is_blank(nick) || nick == NAMELESS { THE_HOST } else { nick }
+}
+
+/// The same where a sentence begins with it.
+#[must_use]
+pub fn beginning(who: &str) -> &str {
+    if who == THE_HOST { "The host" } else { who }
+}
+
 impl Lounge {
+    /// Whose Lounge it is, as a sentence says it.
+    #[must_use]
+    pub fn host(&self) -> &str {
+        spoken_of(self.members.iter().find(|m| m.host).map_or("", |m| m.nick.as_str()))
+    }
+
     /// `member(id)`.
     #[must_use]
     pub fn member(&self, id: &str) -> Option<&Member> {
@@ -58,7 +81,7 @@ kotlinx_class! {
         "room" => pub room: Option<String> = None,
         /// `online`.
         "online" => pub online: bool = true,
-        /// `host`: kai, at the computer the Lounge runs on.
+        /// `host`: the person at the computer the Lounge runs on.
         "host" => pub host: bool = false,
     }
 }

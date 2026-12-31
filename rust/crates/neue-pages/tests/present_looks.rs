@@ -12,7 +12,7 @@ use skia_safe::{Color, surfaces};
 fn at(painter: &Painter, (w, h): (i32, i32), points: &[(f32, f32)]) -> Vec<Color> {
     let mut surface = surfaces::raster_n32_premul((w, h)).expect("a surface");
     surface.canvas().clear(Color::WHITE);
-    (painter.0)(surface.canvas(), Rect { x: 0, y: 0, width: w, height: h });
+    painter.draw(surface.canvas(), Rect { x: 0, y: 0, width: w, height: h });
     let pixels = surface.peek_pixels().expect("its pixels");
     points.iter().map(|(x, y)| pixels.get_color((*x as i32, *y as i32))).collect()
 }

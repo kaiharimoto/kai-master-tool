@@ -2,6 +2,7 @@
 //! type, the address they open, Cloudflare's tunnel that carries that address here, the local network, and what Ai may spend a
 //! day at the rooms' tables.
 
+use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_probe::{self, Verdict};
 use neue_core::kotlin;
@@ -13,7 +14,9 @@ use neue_kit::press::Press;
 use super::forms::{Forms, LINE, Line};
 use super::rows::Sheet;
 use crate::desk::Input;
+use crate::library::{ago, now};
 use crate::lounge::center::Center;
+use crate::lounge::host::guests::Guest;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote, is_figure, written};
 use crate::shell::{App, Field, Held};
@@ -35,6 +38,13 @@ const LAN: &str = "settings:lounge:lan:";
 const AI: &str = "settings:lounge:ai:";
 const PORT: &str = "settings:lounge:port";
 const NICK: &str = "settings:lounge:nick";
+/// A guest let go of, by their place in the list: asked, said yes to, and not after all; and the rest of the list shown.
+const LETS: &str = "settings:lounge:guest:";
+const LETS_YES: &str = "settings:lounge:guests:yes";
+const LETS_NO: &str = "settings:lounge:guests:no";
+const EVERYBODY: &str = "settings:lounge:guests:all";
+/// How many guests are listed before the rest are asked for.
+const FIRST: usize = 8;
 
 /// `AI_BUDGETS`: the days' tokens offered; none keeps Ai out.
 const BUDGETS: [i64; 5] = [0, 500_000, 2_000_000, 5_000_000, 20_000_000];
@@ -71,6 +81,11 @@ pub(super) struct Fields {
     /// What saving the passcode, and the token, came to.
     said: Option<String>,
     token_said: Option<String>,
+    /// Who has been at the Lounge, or why that is not known; the one asked about, by their number; and whether all are shown.
+    guests: Vec<Guest>,
+    unknown: Option<String>,
+    letting: Option<String>,
+    everybody: bool,
 }
 
 impl Held for Fields {
@@ -90,6 +105,13 @@ impl Fields {
         self.port = prefs.port.to_string();
     }
 
+    /// The guests as they are now.
+    fn look(&mut self, app: &App) {
+        let known = app.held::<Center>().map_or_else(|| Ok(Vec::new()), |center| center.known(app));
+        self.unknown = known.as_ref().err().cloned();
+        self.guests = known.unwrap_or_default();
+    }
+
     fn kept(&mut self, name: &str) -> Option<(&mut String, usize)> {
         Some(match name {
             PASSCODE => (&mut self.passcode, 128),
@@ -107,6 +129,7 @@ pub(super) fn opened(app: &mut App) {
     app.with(|fields: &mut Fields, app| {
         *fields = Fields::default();
         fields.read(app);
+        fields.look(app);
     });
 }
 
@@ -131,7 +154,8 @@ pub(super) fn lets_go(app: &mut App) -> bool {
     true
 }
 
-/// The address, the port or the name kept as it was typed; a port that is none goes back to the one there was.
+/// The address, the port or the name kept as it was typed; a port that is none goes back to the one there was, and a name is kept as the
+/// Lounge can say it.
 fn keep(app: &mut App, fields: &mut Fields, name: &str) {
     match name {
         ADDRESS => {
@@ -145,8 +169,8 @@ fn keep(app: &mut App, fields: &mut Fields, name: &str) {
             }
         }
         NICK => {
-            let nick = kotlin::trim(&fields.nick).to_string();
-            app.update_settings(|s| s.lounge.nick = if nick.is_empty() { "kai".into() } else { nick });
+            let nick = hosts_name::fitting(&fields.nick);
+            app.update_settings(|s| s.lounge.nick = nick);
         }
         _ => return,
     }
@@ -228,12 +252,22 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
         app.update_settings(|s| s.lounge.tunnel = on);
     } else if let Some(on) = on(LAN) {
         app.update_settings(|s| s.lounge.lan = on);
+    } else if let Some(at) = name.strip_prefix(LETS).and_then(|at| at.parse::<usize>().ok()) {
+        app.with(|fields: &mut Fields, _| fields.letting = fields.guests.get(at).map(|g| g.id.clone()));
     } else if let Some(at) = name.strip_prefix(AI).and_then(|at| at.parse::<usize>().ok()) {
         if let Some(most) = budgets(prefs.ai_daily_tokens).get(at).copied() {
             app.update_settings(|s| s.lounge.ai_daily_tokens = most);
         }
     } else {
         match name {
+            LETS_NO => app.with(|fields: &mut Fields, _| fields.letting = None),
+            EVERYBODY => app.with(|fields: &mut Fields, _| fields.everybody = true),
+            LETS_YES => app.with(|fields: &mut Fields, app| {
+                let Some(id) = fields.letting.take() else { return };
+                let went = app.with(|center: &mut Center, app| center.lets_go(app, &id));
+                fields.look(app);
+                fields.unknown = went.err().or(fields.unknown.take());
+            }),
             SAVE => app.with(|fields: &mut Fields, app| save(app, fields)),
             KEEP => app.with(|fields: &mut Fields, app| keep_token(app, fields)),
             REMOVE => app.with(|fields: &mut Fields, app| {
@@ -261,6 +295,23 @@ fn install_line(app: &App) -> Option<&'static str> {
 /// The passcode's field in the setup's step.
 static STEP: Line = Line { name: "start:lounge:passcode", secret: true, most: 128, ..LINE };
 
+/// The person's name, kept as it is left: what friends see them called, and whose Lounge the page says it is.
+static CALLED: Line = Line {
+    name: "start:lounge:nick",
+    most: 20,
+    kept: |app| &app.settings().lounge.nick,
+    done: keep_name,
+    left: keep_name,
+    ..LINE
+};
+
+fn keep_name(app: &mut App, forms: &mut Forms) {
+    let nick = hosts_name::fitting(forms.says(app, &CALLED));
+    if nick != app.settings().lounge.nick {
+        app.update_settings(|s| s.lounge.nick = nick);
+    }
+}
+
 /// The passcode friends come in by, as the setup asks for it (`StartStep.LOUNGE`), with what is written in it: kept nowhere
 /// but here until it is saved.
 #[derive(Default)]
@@ -276,19 +327,25 @@ impl LoungeStep {
         !self.forms.says(app, &STEP).is_empty()
     }
 
-    /// The field under its label, and what is wrong with what it says.
+    /// The fields under their labels, and what is wrong with the passcode.
     pub fn draw(&self, kit: &Kit, app: &App) -> Vec<Node> {
-        let field = self.forms.draw(kit, app, &STEP, "At least eight characters", false);
-        let field = field.outside(vec![Modifier::WidthIn(0, kit.px(280.0))]);
-        let mut parts = vec![Node::column(kit.px(6.0), Bias::START, vec![kit.label("Passcode", false), field])];
+        let field = |label: &str, line: &Line, empty: &str| {
+            let field = self.forms.draw(kit, app, line, empty, false);
+            let field = field.outside(vec![Modifier::WidthIn(0, kit.px(280.0))]);
+            Node::column(kit.px(6.0), Bias::START, vec![kit.label(label, false), field])
+        };
+        let mut parts = vec![
+            field("Your name", &CALLED, "What friends call you"),
+            field("Passcode", &STEP, "At least eight characters"),
+        ];
         parts.extend(self.said.as_ref().map(|why| kit.words(why, true, false)));
         parts
     }
 
     /// What pressing `name` does: the keys put in the field, or taken from it. Whether it was the field.
     pub fn chose(&mut self, app: &mut App, name: &str) -> bool {
-        if name == STEP.name {
-            self.forms.write(app, &STEP);
+        if let Some(line) = [&CALLED, &STEP].into_iter().find(|line| line.name == name) {
+            self.forms.write(app, line);
             return true;
         }
         self.forms.let_go(app);
@@ -305,7 +362,7 @@ impl LoungeStep {
     /// The keys, while the field has them. Whether it took them.
     pub fn takes(&mut self, app: &mut App, input: &Input<'_>) -> bool {
         let was = self.forms.says(app, &STEP).to_string();
-        let took = self.forms.takes(app, input, &[&STEP]).handled;
+        let took = self.forms.takes(app, input, &[&CALLED, &STEP]).handled;
         if self.forms.says(app, &STEP) != was {
             self.said = None;
         }
@@ -405,12 +462,12 @@ impl Sheet<'_> {
         self.row("Passcode", &help, None, parts);
 
         let set = !kotlin::is_blank(&prefs.address);
-        let mut parts = vec![self.dense(ADDRESS, &fields.address, "https://duel.labrynth.info", (200.0, 320.0), false)];
+        let mut parts = vec![self.dense(ADDRESS, &fields.address, "https://duel.example.com", (200.0, 320.0), false)];
         parts.extend(set.then(|| self.does(COPY, "Copy", None)));
         let parts = self.in_lines(parts);
         self.row(
             "Address",
-            "What friends open, such as https://duel.labrynth.info: a name on your domain that Cloudflare's tunnel carries to \
+            "What friends open, such as https://duel.example.com: a name on your domain that Cloudflare's tunnel carries to \
              this computer. docs/LOUNGE.md walks through setting it up.",
             None,
             parts,
@@ -503,7 +560,10 @@ impl Sheet<'_> {
 
         let mut parts = vec![
             parts::called(self.dense(PORT, &fields.port, "47380", (72.0, 96.0), false), "Port"),
-            parts::called(self.dense(NICK, &fields.nick, "kai", (120.0, 180.0), false), "What friends see you called"),
+            parts::called(
+                self.dense(NICK, &fields.nick, "Your name", (120.0, 180.0), false),
+                "What friends see you called",
+            ),
         ];
         if open {
             let client = self.app.held::<crate::lounge::client::Client>();
@@ -517,5 +577,46 @@ impl Sheet<'_> {
             prefs.port
         );
         self.row("Port and name", &help, None, parts);
+        self.guests(fields);
+    }
+
+    /// Who has been at the Lounge, and each let go of by two presses: their decks at it go with them.
+    fn guests(&mut self, fields: &Fields) {
+        let kit = self.kit;
+        let decks = |n: usize| match n {
+            0 => "no decks".to_string(),
+            1 => "one deck".to_string(),
+            n => format!("{n} decks"),
+        };
+        let mut lines = Vec::new();
+        lines.extend(fields.unknown.as_deref().map(|why| kit.words(why, true, false)));
+        if fields.guests.is_empty() && fields.unknown.is_none() {
+            lines.push(kit.words("Nobody yet", false, true));
+        }
+        let shown = if fields.everybody { fields.guests.len() } else { FIRST };
+        for (at, guest) in fields.guests.iter().enumerate().take(shown) {
+            let last = guest.at.map_or("a while ago".to_string(), |at| ago(at, now(), self.app.zone));
+            let about = format!("{last} \u{b7} {}", decks(guest.decks));
+            let mut line = vec![kit.words(&guest.nick, true, false), kit.words(&about, false, true)];
+            if fields.letting.as_ref() == Some(&guest.id) {
+                let theirs = if guest.decks == 0 { String::new() } else { format!(" and {} here", decks(guest.decks)) };
+                let asks = format!("Let go of {}{theirs}? It cannot be undone.", guest.nick);
+                line.extend([kit.words(&asks, true, false), self.does(LETS_YES, "Let go", None)]);
+                line.push(self.does(LETS_NO, "Keep", None));
+            } else {
+                line.push(self.does(&format!("{LETS}{at}"), "Let go\u{2026}", None));
+            }
+            lines.push(self.in_lines(line));
+        }
+        if fields.guests.len() > shown {
+            lines.push(self.does(EVERYBODY, &format!("Show all {}", fields.guests.len()), None));
+        }
+        self.row(
+            "Guests",
+            "Whoever has been at your tables is known again by their browser, with the decks they brought. Let go of, they come \
+             in as somebody new, and their decks at this Lounge are gone.",
+            None,
+            Node::column(kit.px(4.0), Bias::START, lines),
+        );
     }
 }

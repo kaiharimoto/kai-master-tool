@@ -99,7 +99,7 @@ impl Sheet<'_> {
         let up = kit.words(&up, false, false);
         self.row(
             "Your site",
-            "One guide at a time on your own site, such as labrynth.info: the reader's Publish puts the guide you choose \
+            "One guide at a time on your own site, such as example.com: the reader's Publish puts the guide you choose \
              there, in place of the one before. Nothing goes up, changes or comes down but by your click, and never your \
              notes or Heavy Swarm's chapters.",
             None,

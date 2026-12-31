@@ -197,3 +197,84 @@ Go on only when the lead writes, after Monday 28 December, 18:00 UTC. Everything
   raised for the pad, and on a phone lying down the top 24 of the question's 126 pixels are cut. `raised_for` (`pages/duel/mod.rs`) is to
   name the pad's field or the typed line only while `typing_over` names none; a test that falls first, and its row. 3. B1344 is open.
 
+
+## Made ready for after the switch (30 December, Rust alone, from `78dc1dadc1`)
+
+Each is a commit with a test that fell without it. What a person sees now, and the kept answers it moves (none, where none is named).
+
+- **B1409** A conversation deleted in the last second before the app closes takes its swarm's work with it, and does not come back half.
+- **B1425** What a sync deleted while another program held its record is still said, a moment later, once the record is free.
+- **B1386** An edit of a presentation that the disk refused waits until a restore is over, and never lands on what was put back.
+- **B1387** A question that takes another's place by itself takes no press for a second and a half; its presses say why.
+- **B1388** A campaign whose every part is marked *Enough* asks (and pays) for no plan, and says so.
+- **B1403** *Shuffle* stands whole on a phone, a little smaller where the row is short.
+- **B1405** A campaign begins no second unit for a part whose first is just ending.
+- **B1406** The deck's counts stay in their row whatever the letters, and a screen reader is always told them. Where the
+  letters are large, or the row runs on already, they stand where *Side* did, which is a swipe away in its row. Moves
+  `fixtures/ui/ways/narrower-column`, and the words of `fixtures/ui/frame/narrow`.
+- **B1408** A place that comes free in Heavy Swarm goes to the campaign that has fewer.
+- **49** A dialog in the middle of a phone with no action of its own has *Done*. Moves two scripts of `fixtures/pages/shootout.json` and
+  five pictures: `duel/records-phone`, `duel/library-phone`,
+  `mapper/stress-line-phone`, `shootout/hands-phone`, `shootout/trust-phone`.
+- **50** A swarm cut off, once its agents are done: "The agents are done, but the answer broke off before their reports were read. Say “go on” and
+  Ai reads them."
+- **51** A match of Ai against Ai is in the replays from its first turn, *(not finished)* in its name, written as each turn begins; it is no
+  result. At its end it is the same file under its last name, unless the person had changed that file: then there are two.
+- **53** The start after a restore that was cut off says which backup it was, with *Restore* and *Dismiss*, until one is pressed.
+- **41** A swarm's agent asks a busy provider again for a quarter of an hour, and its line says when. In the panel: "Nothing heard from the model for
+  2 minutes", with *Stop* there. Heavy Swarm's units are told at once as before: it waits an outage out itself.
+- **42** A *Start* from the phone is good for a day; later the phone reads why it was refused.
+- **43** The same *Start* within ten minutes begins nothing, and the phone reads which swarm was begun and when. It is kept in `ai/remote/started.json`.
+- **54** A second start asks the open window first, and only then waits for the library; closed while it waits, it writes no quit over an app that runs.
+- **57** A Deep sleep cut off while it is asked one at a time is gone on with at the next press: no tidying again, and only the answers that are
+  missing. Its cost line says how many are kept. They are in `deep.json` in the deck's own folder, beside its sleeps, until the reading is written.
+- **62** Ai's `undo` names each step as *History* does, and whose it was, and stops before one of the person's unless they asked. `run_action`'s too.
+  Claude's steps by `desk_ai_tool` are Claude's; by `desk_action` they are the person's, as all it does is. Moves the lane `ai-catalogue`,
+  and in `fixtures/tools/` the `undo` lines and those that count the tools' tokens. The tool's own words were cut by as much as its new switch takes:
+  the panel's *≈41k* stands.
+
+- **39**, its first piece: a call to a model that a stop, a *Stop* on an agent or the app's own end cut off counts against the swarm's budget, and so in a
+  campaign's. What the provider did not say is reckoned, and the swarm's block says so: "2 calls were cut off: counted at the most they can have cost."
+  The form, as reviewer A settled it, is `form-cut-calls.md`. A budget in dollars ends a little sooner where calls are cut off.
+
+- **39**, its second piece: the same call is in the run's trace, and so in *Usage*, the digest and the measures, and in its conversation's own count. The
+  form is `form-cut-calls-2.md`. **For the release's notes**: Ai's spend a run rises though nothing costs more, `desk_measures` sets each release against
+  the one before, and the day's ceiling between Ai and Claude is reached sooner.
+
+**Left of 39**: a second opinion or a helper cut off inside a tool is in its trace, and not in the swarm's budget.
+
+## The lead's list of 30 December, 19:25 UTC (Rust alone)
+
+- **71** A cost in a campaign's log says whose unit it was. A part of a seminar that is given up for want of a connection counts as one of its three tries where it was
+  paid for, so it is no longer given again every hour for good. A cost an older app wrote has no name, and counts for nobody.
+- **70** The campaign's own steps wait for the cards since `f2625a8982`, so the worst of this row was mended. What was left: a unit started by hand was begun and paid for
+  without them, and is refused in words now; and Settings says of a campaign that runs without cards that it waits, and what brings them. `SidingJudge`'s own words
+  ("still reading its cards") are Kotlin's and stand: with nothing begun, no unit hears them for want of a network.
+- **46** An empty account is told from a busy one however its maker says it, and a campaign goes on with the next account at once, as it does for 402. OpenAI's code was known to the
+  wire; Google's and Anthropic's are told by the maker's own words beside its own kind. The app's code puts "The connection has no credit left: " in front of such a failure, as it
+  puts *key* and *busy*, and the campaign goes by that alone. With Anthropic and Gemini a person now reads "There is no credit left with the provider: …" too.
+- **61** Ai writes nothing over a web's or an event's notes that are longer than an answer holds (15,000 characters and more): it says why, and to tell the person. It reads such notes with
+  their middle cut out too, so what it leaves out it may never have seen. It may still add to them, with all of them standing in what it writes.
+- **45** Ai World opens while its worlds are read away from the window: "Reading your worlds…" after a tenth of a second, and nothing where they are there by then. A new world asked for
+  meanwhile is made once they are. A tool of Ai's that needs a world before that still reads them where it stands. **Left out**: Duel's three files at its first look (half a second where each is
+  150 ms late), and the few of the one world that was open last, which are read as before.
+- **47** A friend's page asks by itself for a card's picture that could not be had just then: after 3, 5, 10, 20 and 40 seconds, and no more. The door says 503 for *later* and 404 for *none*.
+  While the pictures' maker does not answer, or says that it is asked too fast (429, and 408), it is left alone for as long as it says, else for 20 seconds,
+  40, 80 and so on until it answers, three minutes at the most; everybody is told *later* at once and in how long, no page asks before that, and nobody waits more than 3 seconds behind another's picture.
+- **58** The Mapper's training, turned off as it runs, pauses as its own *Pause* pauses it, and can be gone on with.
+- **63** Settings says by Ai's switch that Off stops it too. The studio's picture of that page (`fixtures/ui/settings/ai-connections`) is Kotlin's, with the old words: what is under them is
+  judged a line lower there.
+- **66**, the first: the app's own `NeueMasterTool`, chosen for sync in place of the folder it lies in, is met as the set it is, on the desk and by Android's picker, and no second one is made in it. A
+  device that is of such a second set by now goes on with it. Where an older app or Kotlin's makes one after that, a device whose own list is in the outer set stays there (reviewer A's); the older one is
+  alone in its own until it chooses the folder around it. Where two sets stand, *Status* says so on each device that sees them, which of the two it uses, and how to bring them together; the app moves nothing. An
+  inner set that nobody uses any more goes on being told of until it is taken away. `Ways::folder` is told the device's name for it. **Left out**: a WebDAV address that ends in it; and a set whose folder was
+  renamed, with a second inside it: *Status* calls both NeueMasterTool, and the folder around them would be given a third.
+- **66**, the small ones of the nine that need no redesign. An answer changed in Shootout from a loss to anything else lets *Bricked* go, and from a win *They bricked*, with their counts; the other reasons
+  may be so of either and stay, and so does one marked against the answer from the first. A situation with no hands shows no number, and "No hands dealt here yet." The end of a duel says whose
+  it was: "Logged to Prep: a loss for Tin Harbour against Paper Comet". And the words: "Imported 1 card.", "Ctrl Shift .", and all ten pages' keys. The studio's pictures `navigation` and `ai-teaching`
+  are Kotlin's, with the old words: all round those words is judged. Kotlin's kept answers of the lane `desk-shortcuts` stand as they are: that Kotlin writes `PERIOD` and we the
+  sign is the lane's one departure, said in `neue-lanes/src/input.rs` (`as_kotlin_names_it`), and anything else for that key falls.
+  **Left out, and why**: the other seat's dice and the winner's buttons that wait for Tab, changing a wrong Shootout answer from where it is seen, the estimates that move early and by leaving, and
+  the rest of the nine need a design. "kai" as the host's name is a stored setting's default and row 65's own.
+
+Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.

@@ -1,7 +1,7 @@
 //! The app ended by force in the middle of each thing Ai does with the person, and opened again: nothing of theirs is lost, nothing
 //! is asked of a model that nobody asked for, and nothing stands still.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -94,6 +94,31 @@ fn a_question_that_waited_is_gone_on_from() {
     let said: Vec<String> = talk.turns.iter().flat_map(ChatTurn::person_words).collect();
     assert_eq!(said, ["Pick one for me.", "Paper, please"]);
     assert_eq!(talk.turns.last().map(ChatTurn::text).as_deref(), Some("Paper it is."));
+}
+
+/// Ended before a word of the answer: one press asks the question again, as it was written and once (LATER 36).
+#[test]
+fn a_question_nobody_answered_is_asked_again_by_one_press() {
+    let (open, waits) = door();
+    let asks = Arc::new(AtomicUsize::new(0));
+    let (own, count) = (asks.clone(), || asks.load(Ordering::SeqCst));
+    let (mut room, _) = Room::new(move |_| {
+        own.fetch_add(1, Ordering::SeqCst);
+        waits();
+        Says::Words("Paper it is.")
+    });
+    room.says("Pick one for me.");
+    room.until("it is asked", |_| (count() == 1).then_some(()));
+    let mut after = ends(&mut room);
+    open.store(true, Ordering::SeqCst);
+    opens_the_one(&mut after);
+    ticks(&mut after, 200);
+    assert_eq!(count(), 1, "nobody is asked for having opened it");
+    after.press("ai:ask-again");
+    let talk = after.answered();
+    assert_eq!(count(), 2);
+    let said: Vec<String> = talk.turns.iter().flat_map(ChatTurn::person_words).collect();
+    assert_eq!((said, talk.turns.len()), (vec!["Pick one for me.".to_string()], 2));
 }
 
 /// Ended while an agent waited for the person's yes: nothing is asked of a model until they have it go on, and then it asks again.

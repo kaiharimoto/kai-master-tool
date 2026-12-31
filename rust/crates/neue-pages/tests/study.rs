@@ -643,6 +643,8 @@ struct Ran {
     log: Vec<Value>,
     left: BTreeMap<String, Value>,
     points: usize,
+    /// How far the scene's clock had gone ahead by its end.
+    late: i64,
 }
 
 fn new_same() -> Same {
@@ -848,7 +850,22 @@ fn play(cards: &CardIndex, given: &Value, cut: Option<usize>) -> Ran {
     let files = files_of(&root);
     drop((w, first));
     let mut seen = played.0.seen.lock().unwrap();
-    Ran { log: std::mem::take(&mut seen.log), left: files, points: seen.points }
+    Ran { log: std::mem::take(&mut seen.log), left: files, points: seen.points, late: seen.late }
+}
+
+/// [`play`], from beginning to end on one day of the scene's own clock, which goes ahead of this computer's: pages are counted by the day,
+/// so one that a midnight falls into is played again (B1450).
+fn on_one_day(cards: &CardIndex, given: &Value, cut: Option<usize>) -> Ran {
+    let day = |late: i64| library::now().saturating_add(late).div_euclid(86_400_000);
+    loop {
+        let begun = day(0);
+        let ran = play(cards, given, cut);
+        // No scene is long: one that is would be played until its midnight has passed.
+        assert!(ran.late < 600_000, "{} ms", ran.late);
+        if day(ran.late) == begun {
+            return ran;
+        }
+    }
 }
 
 /// The day a course's pages were counted on, said the same on every day.
@@ -935,7 +952,7 @@ fn a_course_is_studied_as_kotlin_studied_it() {
                                                     the study waits for the person."
                     .into();
         }
-        let ours = play(&cards, given, None);
+        let ours = on_one_day(&cards, given, None);
         let mut found = differ(theirs["log"].as_array().unwrap(), &ours.log);
         found.extend(files_differ(&left(&theirs["left"]), &ours.left));
         if !found.is_empty() {
@@ -953,10 +970,10 @@ fn a_study_cut_off_anywhere_goes_on_as_kotlins_does() {
     for (given, theirs) in scenes.iter().filter(|(given, _)| given["cuts"] == true) {
         let whole = left(&theirs["left"]);
         let cuts = theirs["cuts"].as_array().expect("cuts");
-        assert_eq!(play(&cards, given, None).points, cuts.len(), "as many places to be cut at");
+        assert_eq!(on_one_day(&cards, given, None).points, cuts.len(), "as many places to be cut at");
         for cut in cuts {
             let at = usize::try_from(cut["at"].as_u64().unwrap()).unwrap();
-            let ours = play(&cards, given, Some(at));
+            let ours = on_one_day(&cards, given, Some(at));
             let mut expected = whole.clone();
             expected.extend(left(&cut["left"]));
             for gone in cut["gone"].as_array().into_iter().flatten() {
@@ -1261,12 +1278,16 @@ fn a_study_is_not_gone_on_with_for_a_deck_that_is_gone() {
 /// No more pages a day than a person would read, whichever course reads them: it rests until tomorrow, and a Pause ends that.
 #[test]
 fn a_days_pages_spent_it_rests_until_tomorrow() {
+    const DAY: i64 = 86_400_000;
     let (cards, mut given, _) = short(&[("waits", true.into())]);
-    let today = library::now() / 86_400_000;
+    // The scene's clock stands an hour into tomorrow: no midnight comes near it.
+    let ahead = DAY - library::now().rem_euclid(DAY) + DAY / 24;
+    let today = (library::now() + ahead) / DAY;
     for (spent, rests) in [(149, false), (150, true)] {
         given["files"] = json!({ "ai/courses/pace.txt": format!("{today} {spent}") });
         // One more is loaded where one is left, and then it rests too: cut there.
         let (played, mut w) = begun(&cards, &given, None);
+        played.0.seen.lock().unwrap().late = ahead;
         begins(&mut w, &played, text(&given, "start"));
         settle(&mut w, &played, "the rest", |_| {
             played.0.seen.lock().unwrap().log.last().is_some_and(|l| l["did"] == "waits")
@@ -1313,7 +1334,7 @@ fn a_plans_app_studies_as_the_apps_own_loop_does() {
     let (mut given, theirs) = scenes.into_iter().next().expect("the long course");
     assert!(given["model"].to_string().contains("62%"));
     given["plan"] = true.into();
-    let ran = play(&cards, &given, None);
+    let ran = on_one_day(&cards, &given, None);
     let mut expected = left(&theirs["left"]);
     let mut ours = ran.left;
     // What it cost is the app's to say, and it says nothing here.

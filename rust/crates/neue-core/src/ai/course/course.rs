@@ -7,6 +7,7 @@
 use super::course_reading::replay_held;
 use super::{after, after_last, before, db_replay, study_queue};
 use crate::ai::memory::ai_memory;
+use crate::ai::web::one_line;
 use crate::ai::{take, text_of, units};
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure};
@@ -380,8 +381,8 @@ impl Course {
     }
 
     /// `deckName.ifBlank { other }`.
-    pub(crate) fn deck_or<'a>(&'a self, other: &'a str) -> &'a str {
-        if kotlin::is_blank(&self.deck_name) { other } else { &self.deck_name }
+    pub fn deck_or(&self, other: &str) -> String {
+        if kotlin::is_blank(&self.deck_name) { other.to_string() } else { one_line::joined(&self.deck_name) }
     }
 
     /// `author.ifBlank { "the author" }`.

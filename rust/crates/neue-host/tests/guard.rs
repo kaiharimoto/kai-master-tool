@@ -14,7 +14,7 @@ use neue_core::update::release_track::{Release, ReleaseAsset, Update};
 use neue_host::guard::{Guard, blockers};
 use neue_host::health::Memory;
 use neue_host::log::Log;
-use neue_host::system::{Answer, Opens, Pasted, Saves, System};
+use neue_host::system::{Answer, Installs, Opens, Pasted, Saves, System};
 use neue_host::{Host, builder, crash, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::backups;
@@ -266,17 +266,8 @@ fn a_match_under_way_is_not_cut_short_and_one_that_is_over_holds_nothing_up() {
     assert!(desk.minute(9_000), "over, it holds nothing up");
 }
 
-/// The installer of a newer version, half here: started again now, the app would leave it there.
-#[test]
-fn an_installer_on_its_way_is_not_cut_short() {
-    let mut desk = desk();
-    let (_gate, waits) = std::sync::mpsc::channel::<()>();
-    let waits = std::sync::Mutex::new(waits);
-    let fetch = move |_: &str, _: u64, _: neue_pages::installers::OnPiece<'_>| {
-        let _ = waits.lock().expect("the gate").recv();
-        Err("let go".to_string())
-    };
-    updates::installers_by(&mut desk.host.app, Arc::new(fetch));
+/// A made-up newer version, with an installer.
+fn newer() -> Update {
     let installer = ReleaseAsset {
         name: "neue-rs-preview-9.0.0.msi".into(),
         url: "https://example.invalid/9.0.0.msi".into(),
@@ -291,8 +282,68 @@ fn an_installer_on_its_way_is_not_cut_short() {
         pre_release: true,
         assets: Vec::new(),
     };
-    let newer = Update { version_name: "9.0.0".into(), release, installer: Some(installer) };
-    updates::offer(&mut desk.host.app, newer);
+    Update { version_name: "9.0.0".into(), release, installer: Some(installer) }
+}
+
+/// The download ends when it ends. What the person does by then is not cut short: the installer waits for another press, which goes on.
+#[test]
+fn an_update_that_came_in_the_middle_of_something_waits_for_the_person() {
+    let mut desk = desk();
+    desk.host.set_system(Box::new(Stands { by_itself: true }));
+    updates::goes_over(&mut desk.host.app, true);
+    let came = |desk: &mut Desk| {
+        desk.host.app.asked.push(neue_pages::menus::Ask::OpenInstaller("made-up-9.9.9.msi".into()));
+        desk.host.answer_asks();
+        desk.host.leaving()
+    };
+    desk.host.app.builder.prefs.auto_save = false;
+    desk.host.app.builder.dirty = true;
+    assert_eq!(came(&mut desk), None, "its window is closed: a note says so");
+    assert!(desk.note().is_some_and(|note| note.contains("The update is downloaded and waits")));
+    updates::offer(&mut desk.host.app, newer());
+    for _ in 0..2 {
+        assert_eq!(came(&mut desk), None);
+        let says = desk.host.app.top_dialog().and_then(|dialog| dialog.describes(&desk.host.app)).expect("its words");
+        assert!(says.contains("ends what goes on: unsaved changes to the deck. Press Install again"), "{says}");
+        // Put away and opened again, it is a new question.
+        desk.press("update:later");
+        updates::open(&mut desk.host.app);
+    }
+    assert_eq!(came(&mut desk), None);
+    assert_eq!(came(&mut desk), Some(neue_host::Leaves::HandedOver), "told once, the next press goes on");
+    desk.host.app.builder.dirty = false;
+    assert_eq!(came(&mut desk), Some(neue_host::Leaves::HandedOver), "nothing goes on: nothing is asked");
+}
+
+/// The person's own Update, which closes the app by a script's leave: a deck nobody saved, with Auto save off, is kept first and the next
+/// start names it, as by any other close.
+#[test]
+fn an_update_keeps_the_deck_nobody_saved() {
+    let mut desk = desk();
+    desk.host.set_system(Box::new(Stands { by_itself: true }));
+    desk.host.app.builder.prefs.auto_save = false;
+    desk.host.app.builder.name = "Lantern".into();
+    desk.host.app.builder.dirty = true;
+    desk.host.app.asked.push(neue_pages::menus::Ask::OpenInstaller("made-up-9.9.9.msi".into()));
+    desk.host.answer_asks();
+    assert_eq!(desk.host.leaving(), Some(neue_host::Leaves::HandedOver));
+    let kept = desk.root.files("recovered").expect("the folder");
+    assert!(kept.len() == 1 && kept[0].starts_with("recovered/Lantern 20"), "{kept:?}");
+    assert_eq!(desk.host.leaving(), None, "once");
+}
+
+/// The installer of a newer version, half here: started again now, the app would leave it there.
+#[test]
+fn an_installer_on_its_way_is_not_cut_short() {
+    let mut desk = desk();
+    let (_gate, waits) = std::sync::mpsc::channel::<()>();
+    let waits = std::sync::Mutex::new(waits);
+    let fetch = move |_: &str, _: u64, _: neue_pages::installers::OnPiece<'_>| {
+        let _ = waits.lock().expect("the gate").recv();
+        Err("let go".to_string())
+    };
+    updates::installers_by(&mut desk.host.app, Arc::new(fetch));
+    updates::offer(&mut desk.host.app, newer());
     desk.press("update:install");
     assert_eq!(updates::coming(&desk.host.app), Some(0), "on its way");
     assert_eq!(blockers(&desk.host.app), ["an update downloading"]);
@@ -437,7 +488,11 @@ fn minutes_that_waited_together_end_it_once() {
 }
 
 /// A system whose dialogs stand until the test says how they ended.
-struct Stands;
+#[derive(Default)]
+struct Stands {
+    /// An installer is put over the app by a script.
+    by_itself: bool,
+}
 
 impl System for Stands {
     fn keep(&mut self, _: &str, _: std::path::PathBuf) {}
@@ -464,8 +519,8 @@ impl System for Stands {
     fn words(&mut self) -> Result<Option<String>, String> {
         Ok(None)
     }
-    fn install(&mut self, _: &std::path::Path) -> Result<(), String> {
-        Ok(())
+    fn install(&mut self, _: &std::path::Path) -> Result<Installs, String> {
+        Ok(if self.by_itself { Installs::ByItself } else { Installs::ByHand })
     }
     fn show(&mut self, _: &DataRoot, _: &str) -> Result<(), String> {
         Ok(())
@@ -475,7 +530,7 @@ impl System for Stands {
 #[test]
 fn whoever_is_choosing_a_file_is_there() {
     let mut desk = desk();
-    desk.host.set_system(Box::new(Stands));
+    desk.host.set_system(Box::new(Stands::default()));
     desk.host.app.asked.push(Ask::ImportFile);
     desk.host.answer_asks();
     desk.left_for(11);

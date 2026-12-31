@@ -6,7 +6,7 @@ use neue_specimen::page;
 use neue_specimen::picture::Picture;
 
 use super::decks::{Part, Scene, Shot, folder_of};
-use super::{Read, answers, covering, frame, milli, ours, pixels, semantics_at, semantics_in_order};
+use super::{Read, answers, covering, milli, ours, pixels, semantics_in_order};
 
 /// Whether a word is a time or a day, which the studio's say of the moment they are shot.
 fn dated(words: &str) -> bool {
@@ -123,12 +123,6 @@ fn judged(shot: &Shot, scene: &Scene) -> Vec<String> {
     let had = rust.len();
     rust.retain(|r| !alone.iter().any(|a| holds(milli(*a), r.2)));
     assert!(rust.len() < had || alone.is_empty(), "{}: nothing is ours alone", shot.name);
-    if let Some(name) = shot.behind() {
-        let theirs = read(semantics_at(&frame::folder().join(format!("{name}.semantics.jsonl"))).into_iter().collect());
-        let ours = read(ours(&shot.without("start").scene().framed.lay_out()));
-        kotlin.retain(|r| !theirs.contains(r));
-        rust.retain(|r| !ours.contains(r));
-    }
     if shot.says_over_all() {
         // Behind the pop-out's own paper stands the page, whose words are read with it. The studio's search says it has the
         // keys to the pool too, whose first card is raised there, where nobody sees it.

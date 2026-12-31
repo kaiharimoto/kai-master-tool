@@ -47,7 +47,7 @@ use neue_kit::tokens::tokens;
 
 pub use ambient::{Ambient, IDLE_AFTER_MS};
 pub(crate) use app::Own;
-pub use app::{App, BookLock, Held, Tapped, Work};
+pub use app::{App, BookLock, Held, Loads, Tapped, Work};
 pub(crate) use app::{UNKEPT, UNREACHED};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
@@ -56,7 +56,7 @@ pub use menu::{Deed, MENU, Menu, Row};
 pub use meter::FrameMeter;
 pub use notes::{Note, Notes};
 pub use page::{Bar, Beside, Claim, Drawn, HOLD, Hold, Items, More, Page, PageId, Pointer, Room};
-pub use palette::{Command, keys};
+pub use palette::{Command, SETS, keys};
 pub(crate) use pointer::{MOUSE_SLOP, SWIPE, WALL};
 pub use waker::Waker;
 
@@ -78,6 +78,8 @@ pub const SETTLES: usize = 3;
 /// The window's own things to press: a veil, which closes what is over it; where you are, in the bar; Full screen; a newer
 /// version; what is being fetched; the help; the index pinned or let go; the palette; and the other theme.
 const VEIL: &str = "shell:veil";
+/// What closes a dialog that has no action of its own, on a phone.
+const DONE: &str = "shell:done";
 const PLACE: &str = "shell:place";
 const FULL: &str = "shell:full";
 const UPDATE: &str = "shell:update";
@@ -87,6 +89,9 @@ pub(crate) const CLEAR: f32 = 96.0;
 const HELP: &str = "shell:help";
 const PIN: &str = "shell:pin";
 const SEARCH: &str = "shell:search";
+/// How wide the index is out over the page, in dp, where each page also says what is done there. Pinned beside the page it is
+/// the grid's own width and says the names alone: what it takes there is the deck's.
+pub const INDEX_OUT: i32 = 400;
 const THEME: &str = "shell:theme";
 /// A phone's More, which is the window's there and a narrow builder's own on a tablet.
 const MORE: &str = crate::menus::MORE;
@@ -313,7 +318,7 @@ impl Shell {
     }
 
     /// Whether what a hand moves now has the window's frames, and Material's ground holds still for it (`GroundRest`): a card
-    /// carried, a list run by a finger, a phone's dock on its way, zen's cards arranged.
+    /// carried, a list run by a finger, a phone's dock or the deck's size on its way, zen's cards arranged.
     pub fn moves_something(&self, app: &App) -> bool {
         app.builder.carry.is_some() || app.zen.held() || self.hands.runs() || app.desk.moving(&app.builder)
     }
@@ -362,7 +367,9 @@ impl Shell {
             // Her room is paper from edge to edge. What is under it stands where it did, and is not drawn to be drawn over.
             let under = Node::stack((Bias::START, Bias::START), std::mem::take(&mut layers));
             layers.push(
-                under.with(Modifier::FillMaxSize).outside(vec![Modifier::Through(Through(Rc::new(|_, _, _| ())))]),
+                under
+                    .with(Modifier::FillMaxSize)
+                    .outside(vec![Modifier::Through(Through::unknown(Rc::new(|_, _, _| ())))]),
             );
         }
         layers.extend(hers);
@@ -426,7 +433,7 @@ impl Shell {
         let room = Room { left: beside, top, width: left, height: height - top - below };
         let index = |tall: i32| match form {
             _ if crate::GUESTS_ALONE => Node::space(),
-            Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on),
+            Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on, tall),
             // Out over the page, a phone's index is a finger's strip.
             Form::Phone { .. } | Form::Tablet => rail::strip(kit, app, &self.pages, self.on, tall),
             Form::Desk => rail::rail(kit, app, &self.pages, self.on),
@@ -611,9 +618,30 @@ impl Shell {
     /// One of the desk's actions done now, whoever asks (`NeueHolders.run`): all it leads to is done with it, and a change of
     /// the deck is an edit like any other.
     pub fn act(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
+        self.does(app, drawn, &|app: &mut App| app.run(action), time)
+    }
+
+    /// The palette's row that says `words`, in any case (improvement 28); else the words of those that are nearest.
+    pub fn command(&self, app: &App, words: &str) -> Result<palette::Command, Vec<String>> {
+        let asked = neue_core::kotlin::trim(words).to_lowercase();
+        let rows = self.commands(app);
+        if let Some(row) = rows.iter().find(|row| row.label.to_lowercase() == asked) {
+            return Ok(row.clone());
+        }
+        let near = |row: &&palette::Command| asked.split(' ').any(|word| word.chars().count() > 2 && row.answers(word));
+        Err(rows.iter().filter(near).map(|row| row.label.clone()).collect())
+    }
+
+    /// Every row of the palette with nothing typed.
+    pub fn commands(&self, app: &App) -> Vec<palette::Command> {
+        commands::commands(app, &self.pages, self.on, "")
+    }
+
+    /// `deed` done with no key pressed, as one of the desk's actions is ([`Shell::act`]).
+    pub fn does(&mut self, app: &mut App, drawn: &Drawn<'_>, deed: &dyn Fn(&mut App), time: i64) -> Outcome {
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
         let before = deck(app);
-        app.run(action);
+        deed(app);
         let mut outcome = Outcome::default();
         self.follow(app, drawn, time, &mut outcome);
         outcome.redraw |= self.one_field(app);

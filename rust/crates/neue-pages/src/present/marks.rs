@@ -25,7 +25,7 @@ const KNOB: f32 = 7.0;
 /// `slideEdge(chosen)`: `node`, a slide or a picture of one `size` pixels large, with its edge drawn inside it.
 pub fn edged(kit: &Kit, node: Node, size: (i32, i32), chosen: bool) -> Node {
     let (wide, colour) = (kit.density.max(1.0).round(), if chosen { kit.colors.ink } else { kit.colors.quiet });
-    let draw = Painter(Rc::new(move |canvas: &Canvas, b: Bounds| {
+    let draw = Painter::still(Rc::new(move |canvas: &Canvas, b: Bounds| {
         let r = Rect::from_xywh(b.x as f32, b.y as f32, b.width as f32, b.height as f32);
         canvas.draw_rect(r.with_inset((wide / 2.0, wide / 2.0)), &stroke(colour, wide));
     }));

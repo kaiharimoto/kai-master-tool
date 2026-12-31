@@ -7,6 +7,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use neue_core::ai::remote::remote_feed::Ask;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
 use crate::ai::crew::start::Proposal;
@@ -36,10 +37,14 @@ pub struct Seen {
     pub run_connection: Option<AiConnection>,
     /// The plan it keeps, each item with its mark.
     pub plan: Vec<String>,
+    /// The conversations that go on outside the panel, each with its plan.
+    pub aside: Vec<(Panel, Vec<String>)>,
     /// The saved deck open in the builder, by its id and its name.
     pub deck: Option<(String, String)>,
     /// The web that deck belongs to.
     pub web: Option<String>,
+    /// The tray's questions, as a phone is shown them.
+    pub asks: Arc<Vec<Ask>>,
 }
 
 /// One wish.
@@ -55,6 +60,8 @@ pub enum Wish {
         words: String,
         /// Who says it; empty for the person's own.
         by: String,
+        /// The connection its swarm began on, by its id: answered on another it is not said. Empty where none is known.
+        on: String,
         /// The plan its root begins with.
         plan: Option<Vec<String>>,
         /// Told whether it was said.
@@ -150,12 +157,14 @@ impl Wishes {
         from
     }
 
-    /// `what` done on the window's thread, and what it comes to; none once the window has closed. Never asked on the window's
-    /// own thread, which would wait for itself.
+    /// `what` done on the window's thread, and what it comes to; none once the window has closed. Whoever asked sees the window as that
+    /// left it ([`Self::seen`]). Never asked on the window's own thread, which would wait for itself.
     pub fn does<T: Send + 'static>(&self, what: impl FnOnce(&mut App) -> T + Send + 'static) -> Option<T> {
         let from = self.ask(|to| {
             Wish::Does(Box::new(move |app| {
-                let _ = to.send(what(app));
+                let came = what(app);
+                super::hears::tells(app);
+                let _ = to.send(came);
             }))
         });
         from.recv().ok()

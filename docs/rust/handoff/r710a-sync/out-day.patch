@@ -1,0 +1,1087 @@
+diff --git a/docs/rust/BUGS.md b/docs/rust/BUGS.md
+index 60051d9641..a1880a1fca 100644
+--- a/docs/rust/BUGS.md
++++ b/docs/rust/BUGS.md
+@@ -1477,5 +1477,3 @@ These need odd input, or are only words.
+ | The window of one of a World's apps closed while the disk refused its state: what it held since the last write was gone with it, without a word (B1299). | `neue-pages/src/world/apps.rs` | 26 December, Rust: it is kept until the disk takes it, is named at the close where it was not, and an app opened again meanwhile goes on with it. Kotlin loses it still: nothing there tries a refused write again. Test: `an_app_closed_while_the_disk_refuses_keeps_its_state_until_it_is_taken` |
+ | Where the soft keyboard leaves little, a number of the pool's filters was typed half seen or unseen: on a tablet lying down at 200 % letters, on a small phone upright (360 × 640) and on a phone lying down with 130 dp left; a group's name there too. On the small phone at 200 % the filters had no height at all, keyboard or none. And the box of the duel's log, low in its column on a phone lying down, lay under the keyboard (B1342). In Kotlin the filters' share is the same by reading; not tried there. | `neue-pages/src/builder.rs`, `pages/builder.rs`, `pages/duel/mod.rs`, `shell/page.rs` | 26 December, Rust alone: filters with less than a line of their own scroll with the search over them as one, the tabs of a phone lying down give up their room while there is less than a line under them, and the page is raised for the log. The filter typed in was never brought into sight, for the shell knew it by half its name; now it does. Not tried on a phone. Tests: `what_is_typed_on_the_builder_is_seen_over_the_keyboard`, `the_log_is_written_in_over_the_keyboard_of_a_phone_lying_down`, and the law over every page on a small phone and at 200 % as well |
+ | A list drawn on, away from the field that is typed in, was drawn back to it by a soft keyboard that only changed its height, as for a row of suggestions (B1343). Rust alone. | `neue-pages/src/shell/mod.rs` (`follow_field`) | 26 December, Rust: it stays where it was read; a keyboard that comes up still shows the field. Test: `a_page_is_read_away_from_the_field_typed_in_whatever_its_boxes_show` |
+-| On The day in Prep, one tap on a round's × took the round out for good: no question and no Undo, at the right edge of a phone where a thumb scrolls; a game of Practice went the same way. A round's result had no Undo either, and a round taken out of the middle could not be written again in its place, since the next was always one past the highest (B1486). Kotlin's the same, by reading: `Glyph("×", { prep.removeGame(r.id) })` for both lists, the round's note with no action, and `maxOf` the rounds plus one. | `PrepPage.kt` (721, 1030, 1033, 1053); `neue-pages/src/pages/prep/day.rs`, `practice.rs`, `prep.rs` | 31 December, Rust alone: a round or a game taken out says so, with Undo, which puts it back as it was; a result has the Undo that Practice's has; the next round is the first there is none of. Tests: `a_round_taken_out_comes_back_as_it_was_and_one_written_wrong_is_written_again`, `a_round_written_is_there_when_the_app_was_killed_in_the_middle_of_an_event` |
+-| The opponent chosen for the next round was forgotten as the page or its tab was turned, to look a siding plan up; the result pressed after it was kept as "Unknown", and nothing could change it (B1487). Kotlin's the same, by reading: `var against by remember { mutableStateOf("") }` in the tab, and `ifBlank { "Unknown" }`. | `PrepPage.kt` (986, 1046); `neue-pages/src/prep.rs`, `pages/prep/mod.rs` | 31 December, Rust alone: it is kept with its event for as long as the app runs, and a result pressed too early has its Undo. Where the system ends the app it is still lost: that wants a stored field. Tests: `who_a_round_is_against_stays_while_a_plan_is_looked_up_and_a_deck_saved_elsewhere_is_there`, `a_round_is_written_from_the_first_screen_of_the_day` |
+diff --git a/docs/rust/handoff/rust-work-r78a.md b/docs/rust/handoff/rust-work-r78a.md
+index 53e2d98fb0..34d664a099 100644
+--- a/docs/rust/handoff/rust-work-r78a.md
++++ b/docs/rust/handoff/rust-work-r78a.md
+@@ -58,20 +58,4 @@ On the lead's line of e79cc72105. The code is 8ab33809b9, 7a1d035e1a, 487675fbff
+ 7. **B1371 is mended already** (28 December, `keeping.rs`); its open row in BUGS.md is stale. At the largest letters with no installer the whole dialog scrolls.
+ 8. **B1437 is left, by my judgement:** it wants an Android 16 device with a real keyboard to show no letter is lost. The way would be to tell the input method where the caret stands, not to start it again (`NeueActivity.java`, `typing.rs`).
+ 9. **Held by** `neue-pages/tests/phone_room.rs`, eleven tests, at 320, 360 and 412 dp. `prep_asked` leaves the new line out of its scripts' count.
+-10. **hunt/pages says yes** to the four (31 December, 04:15 UTC); 56266c0c46 answers what it asked, and has its yes too. "Odds 54% and rounds" is kai's to see.
+-
+-## An event's day on a phone (31 December)
+-
+-Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. The findings went to the lead at 05:00 UTC.
+-
+-1. **Done, for The day (B1486, B1487, part of LATER 76):** a round or a game taken out has an Undo, and so has a result; a round taken out of the middle is written
+-   again in its place; who the round is against stays while a plan is looked up. On a phone the rounds stand first once the day has come or one is written, with
+-   the next one above those written, and *Siding plan* and *Round clock…* under it. On the event's day Prep opens on The day.
+-2. **The round's time** stands beside the round ("Round 4 · 32:10") by the Duel Companion's own clock, a frame a second only while it is on show. Its end is said
+-   once by a note, and as the phone is looked at again where it came meanwhile. No sound: the Companion has none. No notification of Android's, by the lead's word.
+-3. **The list alone:** on a phone *Show the list alone…* is the first thing on Decklist, over the whole window with the name and the ID, and the screen stays on.
+-4. **Taps, for a round:** two, with no scrolling upright at 360 × 740 (it was two, and two screens of scrolling). The siding plan: one more. The clock begun: two.
+-5. **Left:** the opponent chosen is lost where the system ends the app, and there is no bye. Both want something new stored in Prep: for the day the way back is
+-   closed, by the lead's word.
+-6. **Held by** `prep.rs`, `phone_room.rs`, `neue-host/tests/{killed,companion}.rs`. Whose yes: hunt/pages, for 38db567d80 and
+-   4c76970d8e (31 December, 06:44 UTC). The tests it asked for, and a desk that says the end once it is looked at, are the commit after. No real phone was tried.
++10. **hunt/pages says yes** to the four (31 December, 04:15 UTC), and asked for one mend and three tests: the commit after them, with the reader. "Odds 54% and rounds" is kai's to see, asked of the lead. Nothing else is in hand.
+diff --git a/rust/crates/neue-host/src/lib.rs b/rust/crates/neue-host/src/lib.rs
+index 32cf502d5b..d31f3f6a58 100644
+--- a/rust/crates/neue-host/src/lib.rs
++++ b/rust/crates/neue-host/src/lib.rs
+@@ -68,7 +68,7 @@ use neue_pages::above::{self, Above};
+ use neue_pages::art_library::{self, Library, Manners, Ways};
+ use neue_pages::builder::Form;
+ use neue_pages::chessy;
+-use neue_pages::companion::{Ask, Companion, RoundLeft, page as companion_page};
++use neue_pages::companion::{Ask, Companion, page as companion_page};
+ use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
+ use neue_pages::faces::whole;
+ use neue_pages::ground::WindowGround;
+@@ -196,8 +196,6 @@ struct Other {
+     companion: Option<Companion>,
+     pressed: Option<String>,
+     shown: Option<i64>,
+-    /// The same beside the round on Prep's day.
+-    day_round: Option<RoundLeft>,
+     /// The pictures its cards wait for.
+     wanted: Vec<(i32, String)>,
+ }
+@@ -300,12 +298,8 @@ pub struct Host {
+     focused: bool,
+     /// Whether nobody can see it.
+     hidden: bool,
+-    /// The round's end came, and is still to be said.
+-    round_over: bool,
+     /// The second the round clock last showed.
+     shown: Option<i64>,
+-    /// The same beside the round on Prep's day.
+-    day_round: Option<RoundLeft>,
+     /// How long the screen shows a frame, for the frame meter, and when the meter next wants one.
+     frame: Duration,
+     /// Whether the system said how long that is.
+@@ -411,10 +405,8 @@ impl Host {
+             copying: false,
+             pressed: None,
+             focused: true,
+-            round_over: false,
+             hidden: false,
+             shown: None,
+-            day_round: None,
+             frame: Duration::from_secs_f64(1.0 / 60.0),
+             told_frames: false,
+             metered: None,
+@@ -450,7 +442,6 @@ impl Host {
+         std::mem::swap(&mut self.companion, &mut other.companion);
+         std::mem::swap(&mut self.pressed, &mut other.pressed);
+         std::mem::swap(&mut self.shown, &mut other.shown);
+-        std::mem::swap(&mut self.day_round, &mut other.day_round);
+         std::mem::swap(&mut self.wanted, &mut other.wanted);
+         self.other = Some(other);
+         true
+@@ -487,7 +478,6 @@ impl Host {
+                     companion: None,
+                     pressed: None,
+                     shown: None,
+-                    day_round: None,
+                     wanted: Vec::new(),
+                 }));
+             }
+@@ -623,15 +613,14 @@ impl Host {
+ 
+     /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): while a presentation is shown, and
+     /// never for the companion, which lets it sleep, in Standby most of all. Deep zen keeps it on, a card shown full
+-    /// screen, a decklist shown alone, a duel with another device (`tableHoldsTheScreen`), and a take's video being made, which a phone gone to sleep
++    /// screen, a duel with another device (`tableHoldsTheScreen`), and a take's video being made, which a phone gone to sleep
+     /// would stop.
+     pub fn keeps_screen_on(&self) -> bool {
+         let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
+         let rests = self.app.zen.deep() || neue_pages::showcase::is_open(&self.app);
+-        let reads = neue_pages::pages::prep_list_is_alone(&self.app);
+         let renders = present::takes::renders(&self.app);
+         let duels = self.app.held::<Duels>().is_some_and(Duels::holds_the_screen);
+-        self.companion.is_none() && (shows || rests || reads || renders || duels)
++        self.companion.is_none() && (shows || rests || renders || duels)
+     }
+ 
+     /// The pointer over the window.
+@@ -792,38 +781,6 @@ impl Host {
+         next
+     }
+ 
+-    /// The match's round clock beside the round on Prep's day, by the companion's own time; and its end said once, on whatever page.
+-    /// When it should next be looked at: each second while it is on show and runs, else as the round ends. Nobody looking, it waits,
+-    /// and an end that came meanwhile is said when somebody looks again.
+-    fn round_tick(&mut self) -> Option<Instant> {
+-        if self.hidden || !(self.focused || self.app.builder.form == Form::Desk) {
+-            return None;
+-        }
+-        let (timer, now) = (self.matches.session.timer, (self.clocks)());
+-        let left = (!timer.fresh()).then(|| RoundLeft { seconds: timer.seconds_at(now), running: timer.running() });
+-        let was = std::mem::replace(&mut self.app.round, left);
+-        let seen = self.companion.is_none() && prep::day_on_show(&self.app);
+-        if seen && self.day_round != left {
+-            self.day_round = left;
+-            self.invalidate();
+-        }
+-        let left = left?;
+-        self.round_over |= left.seconds <= 0 && was.is_some_and(|was| was.seconds > 0) && self.companion.is_none();
+-        // A desk's window that is not looked at shows the time, and says the end once it is.
+-        if self.focused && std::mem::take(&mut self.round_over) {
+-            self.app.note("The round's time is over");
+-            self.invalidate();
+-        }
+-        // Under the companion nothing of it is on show, and the companion says itself that the time is over.
+-        if self.companion.is_some() || !left.running || !seen && left.seconds <= 0 {
+-            return None;
+-        }
+-        // The end is as many whole seconds after the next one.
+-        let whole = if seen { 0 } else { (left.seconds - 1) * 1000 };
+-        let wait = u64::try_from(timer.next_second(now).saturating_add(whole)).unwrap_or(1).max(1);
+-        Some(Instant::now() + Duration::from_millis(wait))
+-    }
+-
+     /// How the screen may turn (`MainActivity.applyOrientation`): lying down on Present and while a show stands, whose slides are
+     /// 16:9, else as [`Host::chosen_way`] has it.
+     pub fn orientation(&self) -> ScreenOrientation {
+@@ -2130,7 +2087,6 @@ impl Host {
+             self.hears();
+         }
+         let companion = self.companion_tick();
+-        let round = self.round_tick();
+         let again = self.asks_again();
+         // Last, since a note may have gone and a deck been saved by all this, and nothing may happen for an hour after.
+         if open {
+@@ -2168,7 +2124,6 @@ impl Host {
+             .chain(self.keep_at)
+             .chain(beside)
+             .chain(companion)
+-            .chain(round)
+             .chain(again)
+             .chain(meter)
+             .chain(heals)
+@@ -2191,8 +2146,7 @@ impl Host {
+         let step = self.ground.due(nanos(now), moves).map(|due| Duration::from_nanos(due.unsigned_abs()));
+         let next = self.shell.wakes(&self.app, now);
+         let next = next.map(|at| Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
+-        let next = step.into_iter().chain(next).min().map(|wait| Instant::now() + wait);
+-        next.into_iter().chain(self.round_tick()).min()
++        step.into_iter().chain(next).min().map(|wait| Instant::now() + wait)
+     }
+ 
+     /// The deck saved to the preview's own library, when it has changed: never a scene's, and never an empty deck that
+diff --git a/rust/crates/neue-host/tests/companion.rs b/rust/crates/neue-host/tests/companion.rs
+index db896dd15c..d20a878b64 100644
+--- a/rust/crates/neue-host/tests/companion.rs
++++ b/rust/crates/neue-host/tests/companion.rs
+@@ -9,7 +9,6 @@ use std::time::{Duration, Instant};
+ 
+ use neue_core::companion::session::RoundInstant;
+ use neue_core::layout::form_factor::ScreenOrientation;
+-use neue_core::stored::generated::PrepEvent;
+ use neue_host::companion::Matches;
+ use neue_host::{Host, builder, seed};
+ use neue_kit::fonts::Fonts;
+@@ -18,7 +17,6 @@ use neue_pages::builder::Form;
+ use neue_pages::companion::{Ask, Decks, Page};
+ use neue_pages::desk::Input;
+ use neue_pages::fingers::{Finger, FingerPhase};
+-use neue_pages::prep::{Prep, Tab};
+ use neue_pages::shell::PageId;
+ use neue_profile::DataRoot;
+ 
+@@ -396,98 +394,3 @@ fn a_whole_original_waits_for_a_network_that_costs_nothing() {
+     w.host.lay_out();
+     assert!(wanted.borrow().contains(&whole), "{:?}", wanted.borrow());
+ }
+-
+-/// The round's time stands beside the round on Prep's day by the companion's own clock; a second there is a frame there and
+-/// nowhere else; and its end is said once, to somebody who was away from it as well.
+-#[test]
+-fn the_round_s_time_is_on_prep_s_day_and_its_end_is_said_once() {
+-    let (_dir, root) = root();
+-    let mut window = Window::open(&root);
+-    // Ai's own face asks for steps of its own.
+-    neue_pages::ai::face::hold_still(&mut window.host.app, true);
+-    window.host.app.with(|prep: &mut Prep, app| {
+-        prep.new_event(app);
+-        let event = prep.active().expect("an event").clone();
+-        prep.put_event(app, PrepEvent { date: prep.today(), ..event }, true, false);
+-        prep.tab = Tab::Day;
+-    });
+-    window.tap("shell:go:prep");
+-    let _ = window.host.tick();
+-    assert!(window.says("Round 1"));
+-    window.host.open_companion();
+-    window.tap("c:start");
+-    window.tap("c:close");
+-    let wakes = |window: &mut Window| {
+-        let next = window.host.tick();
+-        next.map(|at| at.saturating_duration_since(Instant::now()))
+-    };
+-    window.now.set(window.now.get() + 61_000);
+-    assert!(wakes(&mut window).is_some_and(|wait| wait <= Duration::from_secs(1)), "the next second is looked for");
+-    assert!(window.says("Round 1 \u{b7} 48:59"));
+-    // Elsewhere no second is waited for.
+-    window.tap("shell:go:builder");
+-    for _ in 0..3 {
+-        let _ = window.host.tick();
+-        let _ = window.host.lay_out();
+-    }
+-    window.host.take_redraw();
+-    window.now.set(window.now.get() + 2_000);
+-    let _ = window.host.tick();
+-    assert!(wakes(&mut window).is_none_or(|wait| wait > Duration::from_secs(5)), "nor a second it wakes for");
+-    assert!(!window.host.take_redraw(), "another second is no frame of the builder's");
+-    // Put away in a pocket, the end is said as it is taken out.
+-    window.host.set_focused(false);
+-    window.now.set(window.now.get() + 50 * 60_000);
+-    let _ = window.host.tick();
+-    let over = "The round's time is over";
+-    assert!(!window.says(over));
+-    window.host.set_focused(true);
+-    let _ = window.host.tick();
+-    assert!(window.says(over));
+-    window.host.app.notes = neue_pages::shell::Notes::default();
+-    window.host.invalidate();
+-    window.now.set(window.now.get() + 5_000);
+-    let _ = window.host.tick();
+-    assert!(!window.says(over), "once");
+-    window.tap("shell:go:prep");
+-    let _ = window.host.tick();
+-    assert!(window.says("Round 1 \u{b7} \u{2212}01:08"));
+-}
+-
+-/// A judge reads the decklist shown alone, and the screen does not go to sleep under it.
+-#[test]
+-fn the_screen_stays_on_while_the_decklist_is_shown_alone() {
+-    let (_dir, root) = root();
+-    let mut window = Window::open(&root);
+-    neue_pages::library::save_builder(&mut window.host.app).expect("the deck is saved");
+-    window.host.app.with(|prep: &mut Prep, app| {
+-        prep.new_event(app);
+-        prep.tab = Tab::Decklist;
+-    });
+-    window.tap("shell:go:prep");
+-    let _ = window.host.tick();
+-    assert!(!window.host.keeps_screen_on());
+-    window.tap("prep:list-alone");
+-    assert!(window.host.keeps_screen_on());
+-    window.tap("prep:list-close");
+-    assert!(!window.host.keeps_screen_on());
+-}
+-
+-/// A desk's window beside another shows the time, and says the round's end when it is looked at: its note is gone in a moment.
+-#[test]
+-fn a_desk_says_the_round_s_end_to_somebody() {
+-    let (_dir, root) = root();
+-    let mut window = Window::open(&root);
+-    window.host.open_companion();
+-    window.tap("c:start");
+-    window.tap("c:close");
+-    window.host.app.builder.form = Form::Desk;
+-    let _ = window.host.tick();
+-    window.host.set_focused(false);
+-    window.now.set(window.now.get() + 51 * 60_000);
+-    let _ = window.host.tick();
+-    assert!(!window.says("The round's time is over"));
+-    window.host.set_focused(true);
+-    let _ = window.host.tick();
+-    assert!(window.says("The round's time is over"));
+-}
+diff --git a/rust/crates/neue-host/tests/killed.rs b/rust/crates/neue-host/tests/killed.rs
+index 3bc39f8f54..2d534da32e 100644
+--- a/rust/crates/neue-host/tests/killed.rs
++++ b/rust/crates/neue-host/tests/killed.rs
+@@ -4,12 +4,11 @@
+ use std::path::PathBuf;
+ 
+ use neue_core::duel::log::DuelHeader;
+-use neue_core::stored::generated::{PrepEvent, TestGame};
+ use neue_host::{Host, builder, seed};
+ use neue_kit::fonts::Fonts;
+ use neue_pages::ai::{face::hold_still, hands};
+ use neue_pages::pages::duel::Duels;
+-use neue_pages::prep::{Prep, Tab};
++use neue_pages::prep::Prep;
+ use neue_pages::webs::Webs;
+ use neue_pages::world::Worlds;
+ use neue_profile::DataRoot;
+@@ -105,40 +104,6 @@ fn is_there_again_after(leaves: fn(&mut Host), auto_save: bool) {
+     assert!(String::from_utf8_lossy(&unsent).contains("Half a question"));
+ }
+ 
+-/// An event's day on a phone that ends the app between two rounds: the rounds written are there, and it opens on the day.
+-#[test]
+-fn a_round_written_is_there_when_the_app_was_killed_in_the_middle_of_an_event() {
+-    let dir = tempfile::tempdir().expect("a folder");
+-    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+-    let mut host = open(&root);
+-    host.app.with(|prep: &mut Prep, app| {
+-        prep.new_event(app);
+-        let event = prep.active().expect("an event").clone();
+-        prep.put_event(app, PrepEvent { date: prep.today(), ..event }, true, false);
+-        let event = prep.active().map(|event| event.id.clone());
+-        let round =
+-            r#"{"id":"r-1","at":1,"deckId":null,"opponent":"","opponentName":"Paper Comet","turn":"","result":"W"}"#;
+-        let round: TestGame = neue_core::kotlinx::constant(round);
+-        prep.log(app, TestGame { event_id: event, round: Some(1), ..round });
+-    });
+-    host.out_of_sight();
+-    std::mem::forget(host);
+-
+-    let mut host = open(&root);
+-    host.app.with(|prep: &mut Prep, _| {
+-        assert_eq!(prep.doc().games.first().and_then(|game| game.round), Some(1), "the round");
+-        assert_eq!(prep.tab, Tab::Day);
+-    });
+-    // An event of another day opens on its plan.
+-    host.app.with(|prep: &mut Prep, app| {
+-        let event = prep.active().expect("the event").clone();
+-        prep.put_event(app, PrepEvent { date: "2031-05-04".into(), ..event }, true, false);
+-    });
+-    host.out_of_sight();
+-    drop(host);
+-    open(&root).app.with(|prep: &mut Prep, _| assert_eq!(prep.tab, Tab::Plan));
+-}
+-
+ /// A phone with no room left refuses the last move's file, and has room again before the app leaves: the move is kept.
+ #[test]
+ fn a_duel_the_disk_refused_is_written_as_the_app_leaves() {
+diff --git a/rust/crates/neue-pages/src/companion/mod.rs b/rust/crates/neue-pages/src/companion/mod.rs
+index fffbca3da8..eaf28820fe 100644
+--- a/rust/crates/neue-pages/src/companion/mod.rs
++++ b/rust/crates/neue-pages/src/companion/mod.rs
+@@ -48,15 +48,6 @@ pub const SCROLL: &str = "s:";
+ /// How long the search waits for the typing to stop (`delay(120)`), in milliseconds.
+ pub const SEARCH_WAIT: i64 = 120;
+ 
+-/// The match's round clock as Prep's day shows it beside the round, once it was begun.
+-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+-pub struct RoundLeft {
+-    /// The seconds left, below zero once the round is over.
+-    pub seconds: i64,
+-    /// Whether it runs, and is not paused.
+-    pub running: bool,
+-}
+-
+ /// Which of the companion's pages is on show (`CompanionPage`).
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+ pub enum Page {
+diff --git a/rust/crates/neue-pages/src/pages/mod.rs b/rust/crates/neue-pages/src/pages/mod.rs
+index 64c6492e5c..b522516b21 100644
+--- a/rust/crates/neue-pages/src/pages/mod.rs
++++ b/rust/crates/neue-pages/src/pages/mod.rs
+@@ -21,7 +21,6 @@ pub mod world;
+ 
+ use crate::shell::Page;
+ pub use mapper::{compare_change, save_puzzle, show_compare, show_line, show_ratios};
+-pub use prep::list_is_alone as prep_list_is_alone;
+ pub use shootout::{choose_substitute, list_hands, offer_write_up};
+ pub(crate) use siding::side_choice;
+ pub use siding::{choose_side, new_opponent};
+diff --git a/rust/crates/neue-pages/src/pages/prep/day.rs b/rust/crates/neue-pages/src/pages/prep/day.rs
+index 9c3542a8a1..a628ed5b60 100644
+--- a/rust/crates/neue-pages/src/pages/prep/day.rs
++++ b/rust/crates/neue-pages/src/pages/prep/day.rs
+@@ -1,7 +1,6 @@
+ //! The day (`DayTab`): what to bring and do, each ticked as it is done; the rounds as they are played, with what the odds
+ //! said before each; and how those calls have done (`PredictionsScored`).
+ 
+-use neue_core::companion::session::round_time;
+ use neue_core::kotlin;
+ use neue_core::prep::backtest::{self, Score};
+ use neue_core::prep::prep_model::{DRAW, LOSS, REASON_TIME, SOURCE_PERSON, WIN};
+@@ -12,20 +11,16 @@ use neue_kit::press::Press;
+ use neue_kit::reader::{Is, What};
+ use skia_safe::textlayout::TextAlign;
+ 
+-use super::{Foe, GOES, OPENS, PLAIN, Sheet, foes, game, played, practice, side, stands};
++use super::{PLAIN, Sheet, foes, game, played, practice, stands};
+ use crate::library::fixed;
+-use crate::menus::Ask;
+ use crate::prep::Prep as Kept;
+-use crate::shell::{App, Note};
++use crate::shell::App;
+ use crate::webs::Webs;
+ 
+ pub(super) const AGAINST: &str = "prep:in:round";
+ /// A deck of the field the round is against, and how it ended, by their places.
+ const FOE: &str = "prep:round-foe:";
+ const ENDED: &str = "prep:round:";
+-/// On a phone: the plan against that deck, and the round's clock, which the Duel Companion keeps.
+-const SIDING: &str = "prep:round-siding";
+-const CLOCK: &str = "prep:round-clock";
+ /// A thing to bring done (`on:`) or not (`off:`), by its id.
+ const DONE: &str = "prep:tick:";
+ 
+@@ -48,20 +43,11 @@ fn rounds<'g>(games: &'g [TestGame], event: &str) -> Vec<&'g TestGame> {
+     rounds
+ }
+ 
+-/// The next round to write down: the first there is none of, so one taken out is written again in its place.
+ fn next(rounds: &[&TestGame]) -> i32 {
+-    let last = rounds.iter().filter_map(|g| g.round).max().unwrap_or(0).saturating_add(1);
+-    (1..last).find(|n| rounds.iter().all(|g| g.round != Some(*n))).unwrap_or(last)
++    rounds.iter().filter_map(|g| g.round).max().unwrap_or(0) + 1
+ }
+ 
+-/// The deck of the field the next round is against, where it is one.
+-fn foe(app: &App) -> Option<Foe> {
+-    let (prep, webs) = (app.held::<Kept>()?, app.held::<Webs>()?);
+-    let (_, web, mine) = stands(prep, webs)?;
+-    foes(webs, web, mine.map(|d| d.entry.id.as_str())).into_iter().find(|foe| foe.name == prep.against())
+-}
+-
+-pub(super) fn chose(app: &mut App, name: &str) -> bool {
++pub(super) fn chose(against: &mut String, app: &mut App, name: &str) -> bool {
+     if let Some(item) = name.strip_prefix(DONE) {
+         let (on, item) = match item.split_once(':') {
+             Some(("on", item)) => (true, item),
+@@ -76,19 +62,11 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
+         let (Some(prep), Some(webs)) = (app.held::<Kept>(), app.held::<Webs>()) else { return true };
+         let Some((_, web, mine)) = stands(prep, webs) else { return true };
+         let Some(foe) = foes(webs, web, mine.map(|d| d.entry.id.as_str())).into_iter().nth(at) else { return true };
+-        app.with(|prep: &mut Kept, _| {
+-            let who = if prep.against() == foe.name { "" } else { &foe.name };
+-            prep.set_against(who);
+-        });
++        *against = if *against == foe.name { String::new() } else { foe.name };
+     } else if let Some((label, result)) =
+         name.strip_prefix(ENDED).and_then(|at| at.parse::<usize>().ok()).and_then(|at| RESULTS.get(at))
+     {
+-        record(app, label, result);
+-    } else if name == SIDING {
+-        let against = foe(app).map(|foe| foe.key);
+-        side(app, against.as_deref());
+-    } else if name == CLOCK {
+-        app.asked.push(Ask::Companion);
++        record(against, app, label, result);
+     } else {
+         return false;
+     }
+@@ -96,19 +74,18 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
+ }
+ 
+ /// The round kept as it ended, and what is to be done before the next.
+-fn record(app: &mut App, label: &str, result: &str) {
+-    let kept = app.with(|prep: &mut Kept, app| {
++fn record(against: &mut String, app: &mut App, label: &str, result: &str) {
++    let round = app.with(|prep: &mut Kept, app| {
+         let webs = app.held::<Webs>()?;
+         let (event, web, mine) = stands(prep, webs)?;
+         let round = next(&rounds(&prep.doc().games, &event.id));
+-        let against = prep.against().to_string();
+-        let who = kotlin::trim(&against);
++        let who = kotlin::trim(against);
+         let field = foes(webs, web, mine.map(|d| d.entry.id.as_str()));
+         let game = TestGame {
+             id: prep.new_id("r"),
+             at: (prep.clock)(),
+             deck_id: event.deck_id.clone(),
+-            opponent: field.into_iter().find(|f| f.name == against).map_or_else(|| who.to_string(), |f| f.key),
++            opponent: field.into_iter().find(|f| f.name == *against).map_or_else(|| who.to_string(), |f| f.key),
+             opponent_name: if who.is_empty() { "Unknown" } else { who }.to_string(),
+             result: result.to_string(),
+             reason: (label == "Time").then(|| REASON_TIME.to_string()),
+@@ -119,29 +96,17 @@ fn record(app: &mut App, label: &str, result: &str) {
+             source: Some(SOURCE_PERSON.to_string()),
+             ..game()
+         };
+-        let id = game.id.clone();
+         prep.log(app, game);
+-        prep.set_against("");
+-        Some((round, id, against))
++        Some(round)
+     });
+-    let Some((round, id, against)) = kept else { return };
+-    let note = Note::new(format!("Round {round}: {label}. Restore the deck to its registered list before the next."));
+-    app.notes.say(note.with("Undo", move |app| {
+-        app.with(|prep: &mut Kept, app| {
+-            prep.remove_game(app, &id);
+-            prep.set_against(&against);
+-        });
+-    }));
++    let Some(round) = round else { return };
++    *against = String::new();
++    app.note(format!("Round {round}: {label}. Restore the deck to its registered list before the next."));
+ }
+ 
+ // ---- how it is drawn -------------------------------------------------------------------------------------------------
+ 
+ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
+-    // Once the day has come a phone has the rounds first: they stood two screens under what to bring.
+-    let begun = sheet.today >= sheet.event.date && !sheet.event.date.is_empty();
+-    if sheet.phone && (begun || !rounds(&sheet.prep.doc().games, &sheet.event.id).is_empty()) {
+-        return sheet.two(width, log(sheet), list(sheet));
+-    }
+     sheet.two(width, list(sheet), log(sheet))
+ }
+ 
+@@ -178,8 +143,7 @@ fn log(sheet: &Sheet<'_>) -> Node {
+     let swiss = (e.attendance > 0).then(|| policy::swiss(e.tier, e.attendance));
+     figures.extend(swiss.map(|s| kit.figure("Rounds", &format!("{} of {}", rounds.len(), s.rounds))));
+     let mut lines = vec![kit.section("Rounds"), Node::row(sheet.px(32.0), Bias::START, figures)];
+-    let cut = swiss.map(|s| sheet.words(&format!("{}.", policy::cut_record(s, e.attendance))));
+-    let mut written: Vec<Node> = cut.into_iter().collect();
++    lines.extend(swiss.map(|s| sheet.words(&format!("{}.", policy::cut_record(s, e.attendance)))));
+     for r in &rounds {
+         let round = r.round.unwrap_or(0);
+         let who: Vec<&str> =
+@@ -198,30 +162,19 @@ fn log(sheet: &Sheet<'_>) -> Node {
+             );
+             kit.label(&format!("said {}", pct(call.said)), true).pressing(Press::hold().tip(&tip, None))
+         }));
+-        written.push(practice::row(sheet, cells, &r.id, &format!("round {round}")));
+-    }
+-    // On a phone the next round stands where it did an hour ago, however many are written.
+-    if !sheet.phone {
+-        lines.append(&mut written);
++        lines.push(practice::row(sheet, cells, &r.id, &format!("round {round}")));
+     }
+     let hint = format!("report it within {} minutes", policy::REPORT_MINUTES);
+-    lines.push(sheet.head(&format!("Round {}{}", next(&rounds), left(sheet.app)), Some(&hint)));
++    lines.push(sheet.head(&format!("Round {}", next(&rounds)), Some(&hint)));
+     let field = foes(sheet.webs, sheet.web, sheet.mine.map(|d| d.entry.id.as_str()));
+-    let against = sheet.prep.against();
++    let against = &sheet.page.against;
+     let picks = field.iter().enumerate().map(|(i, f)| {
+-        sheet.pick((&f.name, None), against == f.name, Press::new(format!("{FOE}{i}")).caption("Against"))
++        sheet.pick((&f.name, None), *against == f.name, Press::new(format!("{FOE}{i}")).caption("Against"))
+     });
+     lines.push(sheet.flow((0.0, 0.0), picks.collect()));
+     lines.push(sheet.named_deck(AGAINST, "Their deck"));
+     let results = RESULTS.iter().enumerate().map(|(i, (words, _))| sheet.act(words, PLAIN, &format!("{ENDED}{i}")));
+     lines.push(sheet.flow((0.0, 0.0), results.collect()));
+-    if sheet.phone {
+-        let mut ways = Vec::new();
+-        ways.extend(sheet.mine.map(|_| sheet.act("Siding plan", GOES, SIDING)));
+-        ways.push(sheet.act("Round clock", OPENS, CLOCK));
+-        lines.push(sheet.flow((0.0, 0.0), ways));
+-        lines.append(&mut written);
+-    }
+     let words = "After each round, take the side cards back out: the deck must match its registered list at the start of \
+                  every match.";
+     lines.push(sheet.quiet(words));
+@@ -229,13 +182,6 @@ fn log(sheet: &Sheet<'_>) -> Node {
+     sheet.column(10.0, lines)
+ }
+ 
+-/// What the Duel Companion's clock shows of the round, after its number; nothing before it is begun.
+-fn left(app: &App) -> String {
+-    let Some(round) = app.round else { return String::new() };
+-    let paused = if round.running { "" } else { " paused" };
+-    format!(" \u{b7} {}{paused}", round_time(round.seconds))
+-}
+-
+ /// `"%.3f".format(x)`.
+ fn three(x: f64) -> String {
+     fixed(x, 3)
+diff --git a/rust/crates/neue-pages/src/pages/prep/decklist.rs b/rust/crates/neue-pages/src/pages/prep/decklist.rs
+index 475973f061..595a32e133 100644
+--- a/rust/crates/neue-pages/src/pages/prep/decklist.rs
++++ b/rust/crates/neue-pages/src/pages/prep/decklist.rs
+@@ -5,17 +5,16 @@ use neue_core::kotlin;
+ use neue_core::prep::decklist_sheet::{self, Content, Line};
+ use neue_core::prep::prep_plan;
+ use neue_core::stored::generated::{PrepDoc, PrepProfile};
+-use neue_kit::kit::{Kit, Role};
++use neue_kit::kit::Role;
+ use neue_kit::layout::{Bias, Modifier, Node};
+-use neue_kit::press::Press;
+ use skia_safe::textlayout::TextAlign;
+ 
+-use super::{OPENS, PLAIN, PRIMARY, Prep, Sheet, plan, stands};
++use super::{PLAIN, PRIMARY, Sheet, plan, stands};
+ use crate::decklist_pdf;
+ use crate::menus::Ask;
+ use crate::parts::figures;
+ use crate::prep::Prep as Kept;
+-use crate::shell::{After, App, Dialog, Stands};
++use crate::shell::App;
+ use crate::webs::{self, Webs};
+ 
+ const NAME: &str = "prep:in:player";
+@@ -23,10 +22,6 @@ const GAME_ID: &str = "prep:in:game-id";
+ const COUNTRY: &str = "prep:in:country";
+ const COPY: &str = "prep:copy";
+ const PDF: &str = "prep:pdf";
+-const ALONE: &str = "prep:list-alone";
+-const CLOSE: &str = "prep:list-close";
+-/// What the list scrolls in, shown alone.
+-const LIST: &str = "scroll:prep:list";
+ 
+ pub(super) fn kept(doc: &PrepDoc, name: &str) -> Option<String> {
+     let p = &doc.profile;
+@@ -82,60 +77,11 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
+                 None => app.note("The decklist could not be made"),
+             }
+         }
+-        ALONE => app.open_dialog(Alone),
+         _ => return false,
+     }
+     true
+ }
+ 
+-/// The list over the whole window, for a judge or an opponent to read.
+-struct Alone;
+-
+-/// Whether the list is shown alone: the screen stays on while somebody reads it.
+-pub fn is_alone(app: &App) -> bool {
+-    app.dialog_is::<Alone>()
+-}
+-
+-impl Dialog for Alone {
+-    fn title(&self, _app: &App) -> String {
+-        "Decklist".to_string()
+-    }
+-
+-    fn stands(&self) -> Stands {
+-        Stands::Whole
+-    }
+-
+-    fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {
+-        let page = Prep::default();
+-        let sheet = Sheet::of(kit, app, &page)?;
+-        let pad = sheet.px(16.0);
+-        let close = kit.glyph("\u{d7}", false, false).pressing(Press::labelled(CLOSE, "Close"));
+-        let p = &sheet.prep.doc().profile;
+-        let who = [p.name.as_str(), p.card_game_id.as_str()].into_iter().filter(|w| !kotlin::is_blank(w));
+-        let who = kit.nu_text(
+-            &who.collect::<Vec<_>>().join(" \u{b7} "),
+-            Role::Text,
+-            kit.colors.ink,
+-            Some(2),
+-            TextAlign::Left,
+-        );
+-        let head = Node::row(sheet.px(8.0), Bias::CENTER, vec![who.weighted(1.0, true), close]);
+-        let head = head.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(2 * pad, 0, 0, 0)]);
+-        let list = preview(&sheet, &content(app)?, room - 2 * pad).outside(vec![
+-            Modifier::FillMaxWidth,
+-            Modifier::Named(LIST.to_string()),
+-            Modifier::VerticalScrolled(sheet.px(30.0), app.scrolled(LIST)),
+-            Modifier::Padding(pad, 0, pad, 0),
+-        ]);
+-        let parts = vec![head, list.weighted(1.0, true)];
+-        Some(Node::column(0, Bias::START, parts).with(Modifier::FillMaxSize))
+-    }
+-
+-    fn chose(&mut self, _app: &mut App, name: &str) -> After {
+-        if name == CLOSE { After::Closes } else { After::Stays }
+-    }
+-}
+-
+ // ---- how it is drawn -------------------------------------------------------------------------------------------------
+ 
+ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
+@@ -156,11 +102,6 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
+         lines.push(sheet.quiet("Choose your deck on Plan to make its decklist."));
+         return sheet.column(12.0, lines);
+     };
+-    // Asked for by a judge, it is the first thing there on a phone, lying down as well.
+-    if sheet.phone {
+-        let alone = sheet.act("Show the list alone", OPENS, ALONE).outside(vec![sheet.kit.flush_start()]);
+-        lines.insert(0, alone);
+-    }
+     let does = vec![sheet.act("Copy as text", PLAIN, COPY), sheet.act("Decklist \u{b7} PDF", PRIMARY, PDF)];
+     lines.push(Node::row(sheet.px(8.0), Bias::START, does).outside(vec![sheet.kit.flush_start()]));
+     if kotlin::is_blank(&p.name) || kotlin::is_blank(&p.card_game_id) {
+diff --git a/rust/crates/neue-pages/src/pages/prep/drills.rs b/rust/crates/neue-pages/src/pages/prep/drills.rs
+index ccec77c988..ba4ef7fec2 100644
+--- a/rust/crates/neue-pages/src/pages/prep/drills.rs
++++ b/rust/crates/neue-pages/src/pages/prep/drills.rs
+@@ -204,7 +204,7 @@ impl Drills {
+             self.moved(app, name, board::pressed);
+         } else {
+             match name {
+-                SIDING => side(app, None),
++                SIDING => side(app),
+                 AGAIN => self.picked = SidePlan::default(),
+                 CHECK => self.check(app),
+                 NEXT => {
+diff --git a/rust/crates/neue-pages/src/pages/prep/mod.rs b/rust/crates/neue-pages/src/pages/prep/mod.rs
+index 8958e5fdef..4d335976fa 100644
+--- a/rust/crates/neue-pages/src/pages/prep/mod.rs
++++ b/rust/crates/neue-pages/src/pages/prep/mod.rs
+@@ -9,7 +9,6 @@ mod ledger;
+ mod plan;
+ mod practice;
+ 
+-pub use decklist::is_alone as list_is_alone;
+ pub(super) use plan::{call_words, cut_words, games_words, next_words};
+ 
+ use neue_core::input::back_chain::{BackFlags, Unwind};
+@@ -57,6 +56,8 @@ pub(super) struct Prep {
+     on: Option<(Tab, Option<String>, Option<String>)>,
+     log: practice::Log,
+     drill: drills::Drills,
++    /// Who the next round is against, as it is typed.
++    against: String,
+ }
+ 
+ impl Page for Prep {
+@@ -180,7 +181,7 @@ impl Page for Prep {
+                 || self.log.chose(app, name)
+                 || self.drill.chose(app, name)
+                 || decklist::chose(app, name)
+-                || day::chose(app, name);
++                || day::chose(&mut self.against, app, name);
+             if !done {
+                 return Outcome::default();
+             }
+@@ -228,6 +229,7 @@ impl Prep {
+         if tab {
+             self.log = practice::Log::default();
+             self.drill = drills::Drills::default();
++            self.against = String::new();
+         }
+         self.log.moved(event, deck);
+         let drills = on.0 == Tab::Drills && self.drill.follow(app, deck);
+@@ -240,13 +242,13 @@ impl Prep {
+     /// What the field called `name` says when nothing is being typed in it.
+     fn kept(&self, app: &App, name: &str) -> Option<String> {
+         let prep = app.held::<Kept>()?;
+-        let log = self.log.kept(name).or_else(|| (name == day::AGAINST).then(|| prep.against().to_string()));
++        let log = self.log.kept(name).or_else(|| (name == day::AGAINST).then(|| self.against.clone()));
+         log.or_else(|| decklist::kept(prep.doc(), name)).or_else(|| plan::kept(prep.active()?, name))
+     }
+ 
+     fn wrote(&mut self, app: &mut App, name: &str, said: &str) {
+         if name == day::AGAINST {
+-            app.with(|prep: &mut Kept, _| prep.set_against(said));
++            self.against = said.to_string();
+         } else if !self.log.wrote(name, said) && !decklist::wrote(app, name, said) {
+             plan::wrote(app, name, said);
+         }
+@@ -527,10 +529,10 @@ impl<'a> Sheet<'a> {
+     }
+ }
+ 
+-/// Goes to the Siding page on the event's deck, `against` a deck of its field where one is given.
+-fn side(app: &mut App, against: Option<&str>) {
++/// Goes to the Siding page on the event's deck.
++fn side(app: &mut App) {
+     let Some(id) = app.held::<Kept>().and_then(|prep| prep.active()?.deck_id.clone()) else { return };
+-    app.with(|webs: &mut Webs, app| webs.side(app, &id, against));
++    app.with(|webs: &mut Webs, app| webs.side(app, &id, None));
+ }
+ 
+ /// A game kept, and the deck's print as it was played.
+diff --git a/rust/crates/neue-pages/src/pages/prep/practice.rs b/rust/crates/neue-pages/src/pages/prep/practice.rs
+index 5065ed3291..7d23490e14 100644
+--- a/rust/crates/neue-pages/src/pages/prep/practice.rs
++++ b/rust/crates/neue-pages/src/pages/prep/practice.rs
+@@ -151,7 +151,7 @@ impl Log {
+         } else if let Some((result, words)) = at(RESULT).and_then(|at| RESULTS.get(at)) {
+             self.record(app, result, words);
+         } else if let Some(id) = of(UNLOG) {
+-            take_out(app, id);
++            app.with(|prep: &mut Kept, app| prep.remove_game(app, id));
+         } else if name == PICKING {
+             self.picking = !self.picking;
+         } else if name == LOGGING {
+@@ -209,19 +209,6 @@ impl Log {
+     }
+ }
+ 
+-/// A game or a round taken out of the log, and a note that puts it back: the way to it stands where a thumb goes by.
+-fn take_out(app: &mut App, id: &str) {
+-    let Some(game) = app.held::<Kept>().and_then(|prep| prep.doc().games.iter().find(|g| g.id == id)).cloned() else {
+-        return;
+-    };
+-    app.with(|prep: &mut Kept, app| prep.remove_game(app, id));
+-    let what = game.round.map_or_else(|| "The game".to_string(), |round| format!("Round {round}"));
+-    let note = Note::new(format!("{what} against {} is taken out", game.opponent_name));
+-    app.notes.say(note.with("Undo", move |app| {
+-        app.with(|prep: &mut Kept, app| prep.put_back(app, game.clone()));
+-    }));
+-}
+-
+ /// The web's decks, then the matchups of the deck's own siding that none of them is.
+ fn opponents(app: &App) -> Vec<Foe> {
+     let (Some(prep), Some(webs)) = (app.held::<Kept>(), app.held::<Webs>()) else { return Vec::new() };
+diff --git a/rust/crates/neue-pages/src/prep.rs b/rust/crates/neue-pages/src/prep.rs
+index b85b27f73a..4fd70b8386 100644
+--- a/rust/crates/neue-pages/src/prep.rs
++++ b/rust/crates/neue-pages/src/prep.rs
+@@ -34,7 +34,7 @@ use neue_store::prefs;
+ use neue_store::shelf::{Answer, Asked};
+ 
+ use crate::library::{self, now};
+-use crate::shell::{App, Held, PageId};
++use crate::shell::{App, Held};
+ use crate::webs::Webs;
+ 
+ /// The page's tabs, in the order an event is prepared for (`PrepTab`).
+@@ -189,8 +189,6 @@ pub struct Prep {
+     /// A typed change is still to be written, and whether the window was told since it was made.
+     typed: bool,
+     told: bool,
+-    /// Who the next round is against, and the event it is of: kept while a siding plan is looked up.
+-    against: (String, String),
+     /// The page's tab, kept while another page is looked at.
+     pub tab: Tab,
+     /// The Drills tab shows the drills from one's own mistakes rather than the siding plans.
+@@ -215,14 +213,13 @@ impl Held for Prep {
+         let read = app.library.as_deref().map(prefs::prep);
+         let unread = matches!(read, Some(Err(_)));
+         let doc = read.and_then(Result::ok).map_or_else(|| neue_core::kotlinx::constant("{}"), |read| read.value);
+-        let mut prep = Prep {
++        Prep {
+             doc,
+             unread,
+             failed: false,
+             writing: None,
+             typed: false,
+             told: false,
+-            against: (String::new(), String::new()),
+             tab: Tab::Plan,
+             drill_mistakes: false,
+             clock: now,
+@@ -234,12 +231,7 @@ impl Held for Prep {
+             lines: Memo::default(),
+             scored: Memo::default(),
+             mistakes: Memo::default(),
+-        };
+-        // Opened again in the middle of an event, it is on the event's day.
+-        if prep.active().is_some_and(|event| event.date == prep.today()) {
+-            prep.tab = Tab::Day;
+         }
+-        prep
+     }
+ }
+ 
+@@ -363,21 +355,6 @@ impl Prep {
+         self.commit(app, PrepDoc { profile, ..self.doc.clone() }, true);
+     }
+ 
+-    /// A game taken out a moment ago put back as it was.
+-    pub fn put_back(&mut self, app: &mut App, game: TestGame) {
+-        self.commit(app, self.doc.record(game), false);
+-    }
+-
+-    /// Who the next round of the event is against, as it is chosen or typed; nothing for nobody yet.
+-    pub fn against(&self) -> &str {
+-        self.active().filter(|event| event.id == self.against.0).map_or("", |_| &self.against.1)
+-    }
+-
+-    /// The next round is against `who`.
+-    pub fn set_against(&mut self, who: &str) {
+-        self.against = (self.active().map(|event| event.id.clone()).unwrap_or_default(), who.to_string());
+-    }
+-
+     /// `check(event, item, on)`.
+     pub fn check(&mut self, app: &mut App, event: &str, item: &str, on: bool) {
+         let Some(mut event) = self.doc.event(Some(event)).cloned() else { return };
+@@ -668,11 +645,6 @@ pub fn print_of(app: &App, deck: &Deck) -> Option<String> {
+     (!deck.main.is_empty()).then(|| fingerprint(deck, Some(&|id| cards.by_id(id))))
+ }
+ 
+-/// Whether the event's day is what the window shows, with the time left beside its round.
+-pub fn day_on_show(app: &App) -> bool {
+-    app.page() == PageId::Prep && app.held::<Prep>().is_some_and(|prep| prep.tab == Tab::Day)
+-}
+-
+ /// The document read, for the pages that show it without asking: once the library is there.
+ pub fn start(app: &mut App) {
+     app.with(|_: &mut Prep, _| ());
+diff --git a/rust/crates/neue-pages/src/shell/app.rs b/rust/crates/neue-pages/src/shell/app.rs
+index d792636f77..e3a58c03cc 100644
+--- a/rust/crates/neue-pages/src/shell/app.rs
++++ b/rust/crates/neue-pages/src/shell/app.rs
+@@ -145,8 +145,6 @@ pub struct App {
+     pub keyboard: bool,
+     /// What this device is called, for its backups (`Platform.deviceName`).
+     pub device: String,
+-    /// The Duel Companion's round clock, as the host last read it ([`crate::companion::RoundLeft`]).
+-    pub round: Option<crate::companion::RoundLeft>,
+     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
+     pub zone: fn(i64) -> i64,
+     /// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); always, on a desk.
+@@ -334,7 +332,6 @@ impl App {
+             android: false,
+             keyboard: false,
+             device: "This computer".into(),
+-            round: None,
+             zone: |_| 0,
+             unmetered: || true,
+             network: Cell::new(None),
+diff --git a/rust/crates/neue-pages/tests/common/steps.rs b/rust/crates/neue-pages/tests/common/steps.rs
+index 8fb49c1025..b2e8cb7853 100644
+--- a/rust/crates/neue-pages/tests/common/steps.rs
++++ b/rust/crates/neue-pages/tests/common/steps.rs
+@@ -356,9 +356,7 @@ impl Steps {
+         let Some(note) = app.notes.said().cloned() else { return Value::Null };
+         app.notes = Notes::default();
+         let said = json!([note.words(), note.acts()]);
+-        // The scripts count the Undos Kotlin's page had: a round's, and one taken out's, are the Rust app's own.
+-        let ours = note.words().starts_with("Round ") || note.words().ends_with(" is taken out");
+-        if note.acts() && !ours {
++        if note.acts() {
+             self.notes.push(note);
+         }
+         said
+diff --git a/rust/crates/neue-pages/tests/phone_room.rs b/rust/crates/neue-pages/tests/phone_room.rs
+index 9cc0eeb8f8..53877688c7 100644
+--- a/rust/crates/neue-pages/tests/phone_room.rs
++++ b/rust/crates/neue-pages/tests/phone_room.rs
+@@ -334,66 +334,3 @@ fn the_pool_s_lines_stay_over_few_cards() {
+         );
+     }
+ }
+-
+-/// The day of an event with one thumb: the next round stands in the first screen however many are written, and its siding plan
+-/// and its clock are a tap from it.
+-#[test]
+-fn a_round_is_written_from_the_first_screen_of_the_day() {
+-    for size in UPRIGHT {
+-        let shots = shots_of("prep");
+-        let mut scene = shots.iter().find(|shot| shot.name == "day-phone").expect("the shot").scene();
+-        let w = &mut scene.framed;
+-        (w.size, w.density) = ((size.0 * 2, size.1 * 2), 2.0);
+-        settle(w);
+-        settle(w);
+-        let foot = (w.size.1 - 112) as f32;
+-        let at = |w: &neue_pages_common::frame::Framed, name: &str| w.lay_out().whole(name).expect("it is there");
+-        assert!(at(w, "prep:round-foe:0")[3] < foot, "{size:?}: who it is against");
+-        let stood = at(w, "prep:round:0");
+-        assert!(size.1 < 700 || stood[3] < foot, "{size:?}: how it ended, {stood:?}");
+-        w.app.scrolls.insert("scroll:prep".into(), 200.0);
+-        w.press("prep:round-foe:0");
+-        w.press("prep:round:0");
+-        settle(w);
+-        w.app.scrolls.insert("scroll:prep".into(), 0.0);
+-        settle(w);
+-        assert_eq!(at(w, "prep:round:0").map(f32::to_bits), stood.map(f32::to_bits), "{size:?}: it is where it was");
+-        // Its clock is the Duel Companion's.
+-        w.app.scrolls.insert("scroll:prep".into(), 400.0);
+-        w.press("prep:round-foe:1");
+-        w.press("prep:round-clock");
+-        assert!(w.app.asked.contains(&neue_pages::menus::Ask::Companion), "{size:?}");
+-        w.press("prep:round-siding");
+-        settle(w);
+-        assert_eq!(w.shell.page(), PageId::Siding, "{size:?}");
+-        let read = w.lay_out().readings();
+-        assert!(read.iter().any(|r| r.value == "vs Glass Heron"), "{size:?}: the plan against them");
+-    }
+-}
+-
+-/// A judge asks for the list: it is a tap from the first screen, upright and lying down, and has the whole window.
+-#[test]
+-fn a_decklist_is_shown_alone_from_the_first_screen() {
+-    for size in UPRIGHT.into_iter().chain(LYING) {
+-        let shots = shots_of("prep");
+-        let mut scene = shots.iter().find(|shot| shot.name == "decklist-phone").expect("the shot").scene();
+-        let w = &mut scene.framed;
+-        (w.size, w.density) = ((size.0 * 2, size.1 * 2), 2.0);
+-        w.app.builder.form = Form::Phone { tall: size.1 > size.0 };
+-        settle(w);
+-        settle(w);
+-        let asks = w.lay_out().press_at("prep:list-alone").unwrap_or_else(|| panic!("{size:?}: it is in sight"));
+-        assert!(asks[3] - asks[1] >= 88.0, "{size:?}: a finger's own height, {asks:?}");
+-        w.press("prep:list-alone");
+-        settle(w);
+-        let placed = w.lay_out();
+-        let list = placed.whole("scroll:prep:list").expect("the list");
+-        assert!(list[3] >= w.size.1 as f32 - 1.0 && list[1] <= 112.0, "{size:?}: {list:?}");
+-        assert!(placed.readings().iter().any(|r| r.value == "Made-up Lantern"), "{size:?}");
+-        drop(placed);
+-        assert!(neue_pages::pages::prep_list_is_alone(&w.app));
+-        w.press("prep:list-close");
+-        settle(w);
+-        assert!(!neue_pages::pages::prep_list_is_alone(&w.app));
+-    }
+-}
+diff --git a/rust/crates/neue-pages/tests/prep.rs b/rust/crates/neue-pages/tests/prep.rs
+index e30c704c09..c0737ae850 100644
+--- a/rust/crates/neue-pages/tests/prep.rs
++++ b/rust/crates/neue-pages/tests/prep.rs
+@@ -1334,28 +1334,6 @@ fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
+     let (id, rounds) = (game.id, doc(&window).games.iter().filter(|g| g.round.is_some()).count());
+     window.click(&format!("prep:unlog:{id}"));
+     assert_eq!(doc(&window).games.iter().filter(|g| g.round.is_some()).count(), rounds - 1);
+-    assert_eq!(note(&window), "Round 6 against Unknown is taken out");
+-}
+-
+-/// One tap where a thumb goes by took a round out for good, and one taken out of the middle had no way back to its place.
+-#[test]
+-fn a_round_taken_out_comes_back_as_it_was_and_one_written_wrong_is_written_again() {
+-    let mut window = on(Tab::Day);
+-    let was = doc(&window);
+-    let second = was.games.iter().find(|g| g.round == Some(2)).cloned().expect("a second round");
+-    window.click(&format!("prep:unlog:{}", second.id));
+-    assert!(!kept(&window).games.contains(&second));
+-    window.is_set(&[("l", "Round 2")]);
+-    window.click("shell:note");
+-    assert_eq!(kept(&window).games, was.games, "as it was, and in the library");
+-    window.is_set(&[("l", "Round 4")]);
+-    window.click(&format!("prep:unlog:{}", second.id));
+-    window.click("prep:round-foe:0");
+-    window.click("prep:round:0");
+-    window.is_set(&[("l", "Round 4")]);
+-    window.click("shell:note");
+-    assert_eq!(kept(&window).games.iter().filter(|g| g.round.is_some()).count(), 2);
+-    assert_eq!(field(&window, "prep:in:round"), "Marsh Choir", "who it was against is still chosen");
+ }
+ 
+ #[test]
+@@ -1689,23 +1667,12 @@ fn an_event_nobody_chose_is_changed_and_still_not_chosen() {
+ }
+ 
+ #[test]
+-fn who_a_round_is_against_stays_while_a_plan_is_looked_up_and_a_deck_saved_elsewhere_is_there() {
++fn what_is_typed_of_a_round_goes_with_its_tab_and_a_deck_saved_elsewhere_is_there() {
+     let mut window = on(Tab::Day);
+     write(&mut window, "prep:in:round", "Paper Comet");
+     tab(&mut window, 0);
+     tab(&mut window, 4);
+-    assert_eq!(field(&window, "prep:in:round"), "Paper Comet");
+-    window.go(PageId::Siding);
+-    window.go(PageId::Prep);
+-    assert_eq!(field(&window, "prep:in:round"), "Paper Comet");
+-    // At another event the round is against nobody yet; back at this one it is as it was.
+-    let event = doc(&window).active.expect("an event");
+-    window.hands.app.with(|prep: &mut Prep, app| prep.new_event(app));
+-    tab(&mut window, 4);
+     assert_eq!(field(&window, "prep:in:round"), "");
+-    window.hands.app.with(|prep: &mut Prep, app| prep.select(app, &event));
+-    window.settled();
+-    assert_eq!(field(&window, "prep:in:round"), "Paper Comet");
+     window.go(PageId::Builder);
+     let mut other = window.deck(&window.ids()[1]);
+     (other.entry.id, other.entry.name) = ("new".into(), "Kept elsewhere".into());
+diff --git a/rust/crates/neue-pages/tests/prep_asked.rs b/rust/crates/neue-pages/tests/prep_asked.rs
+index ab4e2b3bea..64564998b3 100644
+--- a/rust/crates/neue-pages/tests/prep_asked.rs
++++ b/rust/crates/neue-pages/tests/prep_asked.rs
+@@ -114,19 +114,12 @@ impl<'a> Played<'a> {
+     fn others(&self) -> Vec<(String, bool)> {
+         // Down to the odds is the Rust app's own, and is in no script's count of them.
+         let own = |name: &str| {
+-            let ours = name.starts_with(TICK)
+-                || ["prep:down", "prep:round-siding", "prep:round-clock", "prep:list-alone"].contains(&name);
++            let ours = name.starts_with(TICK) || name == "prep:down";
+             ["prep:", "siding:"].iter().any(|of| name.starts_with(of)) && !ours
+         };
+         let all = self.on.window.hands.page.presses();
+         let all = all.into_iter().filter(|(press, _)| own(&press.name) && !press.text && !is_field(&press.name));
+-        let mut all: Vec<(String, bool)> = all.map(|(press, _)| (press.name.clone(), !press.off)).collect();
+-        // On a phone the rounds written stand under the next one, and the scripts count them before it.
+-        if all.iter().any(|(name, _)| name.starts_with("prep:round:")) {
+-            let written = |name: &str| name.starts_with("prep:unlog:");
+-            all.sort_by_key(|(name, _)| if written(name) { 1 } else { 2 * i32::from(name.starts_with("prep:round")) });
+-        }
+-        all
++        all.map(|(press, _)| (press.name.clone(), !press.off)).collect()
+     }
+ 
+     fn away(&mut self, does: impl FnOnce(&mut Self)) {

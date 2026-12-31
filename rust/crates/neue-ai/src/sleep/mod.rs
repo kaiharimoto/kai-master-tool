@@ -10,6 +10,7 @@ mod sweep;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use neue_core::ai::brain::brain_checks::{self, BrainCheck};
 use neue_core::ai::brain::brain_items::{self, BrainItem};
@@ -25,6 +26,7 @@ use neue_core::stored::generated::{AiConnection, SleepProfile};
 use neue_net::live::Stop;
 
 use self::batches::Batches;
+use crate::awake::{Limit, of_minutes};
 use crate::crews::running::{App, Crews};
 use crate::remote::{Files, kept, unknown};
 
@@ -91,6 +93,9 @@ pub trait Home: Send + Sync {
 #[derive(Clone)]
 pub struct Sleep(Arc<Of>);
 
+/// How long so many minutes are: a test's may be over at once.
+pub type Lasts = Box<dyn Fn(i32) -> Duration + Send>;
+
 struct Of {
     crews: Crews,
     app: Arc<dyn App>,
@@ -99,6 +104,8 @@ struct Of {
     /// `crews.here`: on the desk its asks are a task of a crew's; on a phone or tablet they are asked where they stand.
     here: bool,
     jobs: AtomicU64,
+    /// How long so many minutes are.
+    lasts: Mutex<Lasts>,
     /// One Keep or Undo at a time: each reads the brain, and writes it whole.
     deciding: Mutex<()>,
 }
@@ -155,8 +162,18 @@ impl Sleep {
     pub fn new(crews: Crews, home: Arc<dyn Home>, here: bool) -> Self {
         let (app, files, _) = crews.desk();
         let (app, files) = (app.clone(), files.clone());
-        let of = Of { crews, app, home, files, here, jobs: AtomicU64::new(0), deciding: Mutex::new(()) };
-        Self(Arc::new(of))
+        let (jobs, lasts) = (AtomicU64::new(0), Mutex::new(Box::new(of_minutes) as Lasts));
+        Self(Arc::new(Of { crews, app, home, files, here, jobs, lasts, deciding: Mutex::new(()) }))
+    }
+
+    /// Another length for a minute: a test's.
+    pub fn minutes_last(&self, lasts: Lasts) {
+        *self.0.lasts.lock().unwrap_or_else(PoisonError::into_inner) = lasts;
+    }
+
+    /// So many minutes from now, of those this computer is awake (B1224).
+    fn limit(&self, minutes: i32) -> Limit {
+        Limit::begin((self.0.lasts.lock().unwrap_or_else(PoisonError::into_inner))(minutes))
     }
 
     fn now(&self) -> i64 {

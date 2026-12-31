@@ -62,8 +62,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-editor",
         file: EDITOR,
-        from: "    if from == to {\n        return DeckEdit::Applied(deck.clone());\n    }",
-        to: "",
+        from: "return if there { DeckEdit::Applied(deck.clone()) } else { not_present() };",
+        to: "let _ = there;",
         what: "a move within a section made as an edit",
     },
     Mutant {
@@ -357,14 +357,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-history",
         file: DEPENDENTS,
-        from: "c.steps.iter().any(|step| says(&kotlin::lowercase(step), &name))",
-        to: "c.steps.iter().any(|step| says(&step.to_ascii_lowercase(), &name))",
+        from: "c.steps.iter().any(|step| says(&kotlin::lowercase(step), &name, longer))",
+        to: "c.steps.iter().any(|step| says(&step.to_ascii_lowercase(), &name, longer))",
         what: "a combo's steps lowered in ASCII alone",
     },
     Mutant {
         lane: "deck-history",
         file: DEPENDENTS,
-        from: "c.steps.iter().any(|step| says(&kotlin::lowercase(step), &name))",
+        from: "c.steps.iter().any(|step| says(&kotlin::lowercase(step), &name, longer))",
         to: "c.steps.iter().any(|step| kotlin::lowercase(step) == name)",
         what: "a card found in a combo's step only as the whole step",
     },
