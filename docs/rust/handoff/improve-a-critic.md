@@ -838,4 +838,6 @@ only what is new since stays. Run on made-up decks. For one wrong deck, *Version
 **improve/a, read at 92c4a24f57:** yes to `2b907656f3` (B1449 is whole), `6b11b17040` (LATER 40 is whole), `7ac7d98beb` and `20a682891c` (132).
 So of the "one must each" above only hunt/ai's two are open.
 
+**improve/a's `205bfbabc0`** (usability's points on 132): yes. Only 132's kept answers are to come.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
