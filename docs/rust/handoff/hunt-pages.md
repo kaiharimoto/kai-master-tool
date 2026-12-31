@@ -267,7 +267,8 @@ Each is a commit with a test that fell without it. What a person sees now, and t
 - **66**, the first: the app's own `NeueMasterTool`, chosen for sync in place of the folder it lies in, is met as the set it is, on the desk and by Android's picker, and no second one is made in it. A
   device that is of such a second set by now goes on with it. Where an older app or Kotlin's makes one after that, a device whose own list is in the outer set stays there (reviewer A's); the older one is
   alone in its own until it chooses the folder around it. Where two sets stand, *Status* says so on each device that sees them, which of the two it uses, and how to bring them together; the app moves nothing. An
-  inner set that nobody uses any more goes on being told of until it is taken away. `Ways::folder` is told the device's name for it. **Left out**: a WebDAV address that ends in it.
+  inner set that nobody uses any more goes on being told of until it is taken away. `Ways::folder` is told the device's name for it. **Left out**: a WebDAV address that ends in it; and a set whose folder was
+  renamed, with a second inside it: *Status* calls both NeueMasterTool, and the folder around them would be given a third.
 - **66**, the small ones of the nine that need no redesign. An answer changed in Shootout from a loss to anything else lets *Bricked* go, and from a win *They bricked*, with their counts; the other reasons
   may be so of either and stay, and so does one marked against the answer from the first. A situation with no hands shows no number, and "No hands dealt here yet." The end of a duel says whose
   it was: "Logged to Prep: a loss for Tin Harbour against Paper Comet". And the words: "Imported 1 card.", "Ctrl Shift .", and all ten pages' keys. The studio's pictures `navigation` and `ai-teaching`
