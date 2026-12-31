@@ -444,3 +444,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     `2511af5d5`), clippy and formatting. NVDA and Orca themselves were not heard here.
 23. `hunt/duel` `998a2132a` and `r712` `d856f8e1a`, both begun again on the joined tree: what was read before, and a test of the duel's that also draws
     Prep. Nothing new in what ships. Yes, by the difference; not run again.
+24. Yes to `release-prep/installs` `6693f5878`, by the difference from the joined tree: the first start copies eight short files at once and waits for the
+    rest while the app is open. 15 mistakes planted in `adopt.rs`, 8 fell. No test holds that the wait for `syncfs` ends, the lock on the list of
+    copies not waited for, or that the rest's files are waited for: told to its builder. `takes.py` by reading; no emulator, no power cut.
