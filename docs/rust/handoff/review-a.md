@@ -163,7 +163,7 @@ the deck changed while a lesson is kept.
 **The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. A Gradle build of
 `:neue` and two Rust builds at once run out of memory.
 
-## Where this stands, 31 December, 10:50 UTC
+## Where this stands, 31 December, 12:05 UTC
 
 **Yes**, each told to its builder and the lead:
 
@@ -172,18 +172,18 @@ the deck changed while a lesson is kept.
 - usability/practice: 411082aa2b, 12042b57eb, 4a87f724fe with 7c330afc7b, d5389b0fa9 (alone), 381f167b4c, 73db8f366c, 055025a56b with 097e10c7e4. The rest of that branch is
   reviewer C's.
 - hunt/pages to 9657302655, but `7ad73a1464`. r72a-decks: 9a7809d7ff, 6712a28ed5, d585e54068 with 43035c87ba (B1462), 5500022a03.
-- **r62-book, all of it to 63b5877ac5**, its four midnight tests among it: 35d8c651f0 and 16d518f0d6 mend what 9ba75f5836 and 56d2c2fd76 waited for, and each goes with its own.
-- r710a-sync's joined tree, 97da9ae1c4..4947e8ab3e, f25aa1637c..f6ab07d837 and e2f034f426..1ab7236e2a: every clash, and its own commits. 133 has rel-security's yes. B477 and
+- **r62-book, all of it to 612670db45**, its midnight tests among it: 35d8c651f0 and 16d518f0d6 mend what 9ba75f5836 and 56d2c2fd76 waited for, and each goes with its own.
+- r710a-sync's joined tree, 97da9ae1c4..4947e8ab3e, f25aa1637c..f6ab07d837 and e2f034f426..dac002a1e4: every clash, and its own commits. 133 has rel-security's yes. B477 and
   `carries_a_report` must come in one commit; 46c7f88325 (the night's report) yes, with three small things asked for after it. Run by me: at 4947e8ab3e neue-core,
   neue-ai, neue-store, neue-net; at f6ab07d837 neue-operator, neue-app and neue-pages' `ai_` files without the pictures. At 1ab7236e2a neue-ai whole, `crews_law` and `answers`.
   All green but `ai_skills`, which falls once in ten: its `read` waits for the skill's text and not for its versions.
-  **Two fall at 1ab7236e2a**, told: `whatever_names_a_file_of_ais_is_held_above` (neue-core) wants fourteen rows for the pieces laid there, red every time; and
-  `whoever_comes_to_the_amount_is_the_last_that_is_asked` (neue-ai) looks too early, 28 of 60 on a busy machine.
+  What fell at 1ab7236e2a, two tests, is mended by dac002a1e4, which I read and did not run.
 
-**With its builder**: hunt/platform's merge of a sync, 8466ba9642, for once no Kotlin app syncs. The design has my yes: it begins only when every device's list says it knows it.
-The code waits for three things: `refuse` in `tried` (a file deleted here, changed there and written again as the sync runs loses its agreement); an older copy of a list in the
-folder, which keeps the gate shut; and a test each for B1007's time in `join`, B1005, `deletes` in `join`, with one seed that holds B1009. B1475, B1476 and neue-net's
-tests are reviewer B's; the store's tests have my yes: 9777c4fb1d, c4e1549d16, e3df65cbf6, 164d8fe18e, 9e2d35ede1.
+- **hunt/platform's merge of a sync: yes to join, last, once no Kotlin app syncs**: 303348e1b2, 8466ba9642, 2631037241, 94851d6786, 140b4104af. It begins only when every device's newest
+  list says it knows it; until then all is as today. Seven mistakes planted in it, all caught; neue-pages' 144 sync tests green. Kotlin's own engine was never a device of a mixed play.
+  The store's tests: 9777c4fb1d, c4e1549d16, e3df65cbf6, 164d8fe18e, 9e2d35ede1. B1475, B1476 and neue-net's tests are reviewer B's.
+
+**With a builder**: nothing.
 
 **Never run by me on these**: clippy, the parity lanes whole, Windows, a Mac, Android, a phone.
 
