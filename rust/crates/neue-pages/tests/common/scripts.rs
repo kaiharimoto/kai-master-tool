@@ -182,7 +182,13 @@ fn only_what_is_another_is_written_of_a_step() {
         Value::Null,
         state(&["one", "more"], "a"),
     );
-    own.step(2, &json!([["y"], null, null, { "view": "b" }]), (json!(["y"]), Value::Null), Value::Null, state(&["one", "more"], "b"));
+    own.step(
+        2,
+        &json!([["y"], null, null, { "view": "b" }]),
+        (json!(["y"]), Value::Null),
+        Value::Null,
+        state(&["one", "more"], "b"),
+    );
     let said: Vec<(usize, String)> = own
         .lines
         .iter()
