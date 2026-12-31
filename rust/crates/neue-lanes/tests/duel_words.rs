@@ -55,7 +55,23 @@ const FILES: [&str; 41] = [
 
 /// What this app says and Kotlin does not: a file left as it is, a write that failed, a thread that died, what is not here yet,
 /// and a stranger's or another duel's moves refused. Each hole of a sentence is `{}`.
-const OWN: [&str; 92] = [
+const OWN: [&str; 106] = [
+    "Read it out, or show the QR. The other player joins from New duel › A friend › Join their table, on the same Wi-Fi.",
+    "{} is still playing its turn.",
+    "{} has nothing it can play, and ends its turn.",
+    "Open a table here",
+    "Join their table",
+    "Plain monsters",
+    "The app plays slowly enough to follow, and sees its own hand alone. Both are under Table…",
+    "Your deck, shuffled, and five cards drawn. No one is across the table.",
+    "You play both seats on this screen. Both decks are shuffled and five cards drawn each. Tab sits you at the other seat.",
+    "You play both seats on this screen. Both decks are shuffled and five cards drawn each. Sit at the other seat from Table.",
+    "The app sits across from you and plays its own turns. It needs no account and no network.",
+    "A duel on two devices. One of you opens a table and gives the other its code.",
+    "Who you play",
+    "The app can play no card of this deck, so it would draw and pass. Choose another.",
+    "The app can play every card of this deck.",
+    "The app can play {} of this deck's {} cards. The others stay in its hand.",
     "is played as a blank",
     "are played as blanks",
     "{}: {} {}, so every share is what it says or higher.",
@@ -64,7 +80,6 @@ const OWN: [&str; 92] = [
     "The effect was not saved: {}",
     "Deals hands from a seed and searches the written effects for a line to an end board you name, in one turn with no opponent. Cards with no written effect are played as blanks, so the real number is this or higher.",
     "the cards the goldfish plays as blanks in {}",
-    "uses {}, played as {}",
     "Its warnings are answered. Run again to count it.",
     "{} warning{} to look at. If the effect is right, say why. If not, have it repaired.",
     "Played as blanks",
@@ -114,7 +129,6 @@ const OWN: [&str; 92] = [
     "no thread could be started: {}",
     "The playbook could not be written: {}",
     // The Mapper, the effects and the training. The words with no capital name a thread, and are said only as it dies.
-    "It could not be kept: {}",
     "a hand made again",
     "The deck's goldfish file could not be read: {}",
     "the library of effects",

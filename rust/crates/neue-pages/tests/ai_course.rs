@@ -155,7 +155,7 @@ fn a_paused_course_says_where_it_is_and_what_is_kept() {
     assert!(w.says("Studying \u{b7} Lanterns from the beginning"));
     assert!(w.says("Paused. \u{b7} 2 of 4 chapters \u{b7} 2 of 3 replays"), "{:?}", w.said());
     assert!(w.says("Kept on this computer: 3 of 4 pages, 6 pictures, 2 replays."));
-    assert!(w.mentions("Last exam: ") && w.mentions("1 chapter video without captions wait to be heard"));
+    assert!(w.mentions("Last exam: ") && w.mentions("1 chapter video without captions waits to be heard"));
     for name in ["resume", "exam", "control", "replays", "copy", "stop"] {
         assert!(w.has(&format!("ai:course:{name}")), "{name}");
     }

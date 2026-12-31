@@ -458,7 +458,7 @@ fn a_setup_put_away_keeps_no_key_and_says_so() {
     hands::set_open(&mut s.w.hands.app, true);
     s.w.settled();
     s.on("Get a key from Anthropic");
-    let gone = "The key you gave was let go of as this was closed. Paste it again.";
+    let gone = "Your key was not kept when this was closed. Paste it again.";
     assert!(!s.w.mentions("\u{2022}") && !s.w.mentions("in hand") && s.w.says(gone));
     s.nowhere(KEY);
     s.write(2, KEY);
