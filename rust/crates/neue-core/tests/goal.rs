@@ -1,7 +1,7 @@
 //! The goal record (`ai/goal/`): how it is kept, who may write what of it, how a piece of work is judged, and how two devices' records
 //! are joined. The deck, its cards and its names are made up.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use neue_core::ai::ai_tools;
 use neue_core::ai::brain::brain_items::BrainState;
@@ -9,16 +9,18 @@ use neue_core::ai::chat::{ChatTurn, Part, Role, ToolResult};
 use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::run_profile::{self, FREE_HAND, LOOK_ONLY, OVERNIGHT, RunProfile, STUDY};
 use neue_core::ai::deck_learning;
-use neue_core::ai::goal::judge::{self, Fact, Next, Offered, Step};
+use neue_core::ai::goal::chapters;
+use neue_core::ai::goal::judge::{self, Fact, Held, Next, Offered, Step};
 use neue_core::ai::goal::manager::{self, GoalRun, Look, Turn};
 use neue_core::ai::goal::merge;
 use neue_core::ai::goal::needs;
 use neue_core::ai::goal::record::{
-    self, AI, APP, CHAPTER, CLAUDE, DONE, DROPPED, ENTRY, Goal, GoalBook, LINE, MET, OPEN, PERSON, PLAN, Piece,
+    self, AI, APP, CHAPTER, CLAUDE, DONE, DROPPED, ENTRY, Goal, GoalBook, LINE, MET, OPEN, PERSON, PLAN, Piece, Stamp,
     Suggested, Wanted, Weight,
 };
 use neue_core::ai::goal_tools;
 use neue_core::ai::playbook::playbook::{Kind, Play};
+use neue_core::ai::report::book::guide_book::Chapter;
 use neue_core::ai::swarm::rate::parts;
 use neue_core::ai::tool_tiers::{self, ToolTier};
 use neue_core::json;
@@ -34,7 +36,7 @@ fn want(kind: &str, of: &str, count: i32) -> Wanted {
 }
 
 fn fact(key: &str, kind: &str, of: &str, says: &str) -> Fact {
-    Fact { key: key.into(), kind: kind.into(), of: of.into(), says: says.into(), play: None }
+    Fact { key: key.into(), kind: kind.into(), of: of.into(), says: says.into(), play: None, runs: String::new() }
 }
 
 fn play(id: &str, kind: Kind, title: &str, cards: &[&str]) -> Play {
@@ -629,9 +631,9 @@ impl Night {
     fn says(&mut self, proves: &[Wanted]) {
         let says = Suggested { proves: Some(proves.to_vec()), ..Suggested::default() };
         let goal = suggest(&self.book.goals[&self.run.goal], &says, self.at).expect("said");
-        self.book.goals.insert(self.run.goal.clone(), goal);
         // As the tool does: what is proven by now counts for no measure said after it.
-        self.run = self.run.from_here(&self.look.facts);
+        self.run = self.run.measured(&goal, &self.look.facts, self.at);
+        self.book.goals.insert(self.run.goal.clone(), goal);
     }
 }
 
@@ -796,7 +798,13 @@ fn a_piece_the_app_closed_after_is_judged_once() {
     // The book was written and what the run works on was not.
     night.run = was;
     cue(night.works(&[]));
-    assert_eq!(night.book.goals["night:s"], written);
+    // What it found is found again, by this device's own work and not by the file's word, and is that one piece's.
+    let again = night.book.goals["night:s"].clone();
+    let found = |g: &Goal| {
+        (g.found.keys().cloned().collect::<Vec<_>>(), g.tried.values().map(|p| p.found.clone()).collect::<Vec<_>>())
+    };
+    assert_eq!((found(&again), judge::progress(&again)), (found(&written), (1, 3)));
+    let written = again;
     // Both were, and nothing was said since: the same words again, and no piece that did nothing.
     let piece = Piece { at: night.at, run: "s".into(), ..piece(night.at) };
     let (book, _, turn) = manager::after(&night.book, &night.run, &piece, &night.look, (night.run.turns, false));
@@ -820,7 +828,8 @@ fn only_what_the_app_ran_or_compared_is_proven() {
     assert_eq!(told(Kind::Card, "", BrainState::Measured), is(ENTRY, "plan"));
     assert_eq!(told(Kind::Line, "w-1", BrainState::Checked), is(LINE, "matchup:w-1"));
     assert_eq!(told(Kind::Matchup, "w-1", BrainState::Measured), is(ENTRY, "matchup:w-1"));
-    let chapter = needs::chapter("c-1", "The plan");
+    let (said, _) = needs::chapters([chapter("c-1", "The plan", &[PLAN_OF_IT])].iter());
+    let chapter = said[0].clone();
     assert_eq!((chapter.kind.as_str(), chapter.of.as_str()), (CHAPTER, "guide"));
 }
 
@@ -974,9 +983,9 @@ fn what_ai_measures_itself_by_is_the_persons_to_call_done() {
     let says = Suggested { proves: Some(vec![want(ENTRY, "", 1)]), ..Suggested::default() };
     let measured = suggest(&book.goals["g"], &says, 11).expect("said");
     assert_eq!(measured.measure_by, record::AI);
+    let run = run.measured(&measured, &look.facts, 11);
     let mut book = book;
     book.goals.insert("g".into(), measured);
-    let run = run.from_here(&look.facts);
     let (after, next, turn) = manager::after(&book, &run, &piece(12), &look, (2, false));
     assert_eq!(judge::progress(&after.goals["g"]), (0, 1), "what stood as it was said counts for nothing");
     assert!(cue(turn).contains("Go another way"));
@@ -1317,10 +1326,219 @@ fn what_a_run_proved_is_counted_by_the_apps_own_record() {
         ..piece(1)
     };
     let mut goal = record::goal(CLAUDE, "Know the bell line", "", "", 1);
-    for (n, p) in [of("c1", &["a", "b"]), of("c1", &["b"]), of("c2", &["d"])].into_iter().enumerate() {
+    for (n, p) in [of("c1", &["a", "b"]), of("c1", &["b", "chapter:x"]), of("c2", &["d"])].into_iter().enumerate() {
         goal.tried.insert(n.to_string(), p);
     }
     let mut book = GoalBook::new("deck-1");
     book.goals.insert("g1".into(), goal);
     assert_eq!(["c1", "c2", "c3"].map(|c| judge::proved_by(&book, c)), [2, 1, 0]);
+}
+
+/// Four paragraphs that say different things of one made-up deck, some thirty words each.
+const PLAN_OF_IT: &str = "The deck wants its scout on the field before anything else, because every later card asks for one there. Open with the scout, keep the bell in hand, and pass with one trap set behind it.";
+const SECOND: &str = "Going second there is no time for a slow start. Clear the strongest monster with the hammer first, then make them answer a scout that has nothing behind it but looks as if it had.";
+const TRAPS: &str = "Traps are spent on what ends the exchange and never on what only delays it. A trap that buys one turn against three monsters has bought nothing at all, for the fourth comes down the turn after.";
+const HANDS: &str = "Of the hands without a scout, those with two lanterns are worth keeping: one lantern finds the scout, while the other pays for it. A hand of traps alone loses to anyone who waits.";
+
+fn chapter(id: &str, title: &str, texts: &[&str]) -> Chapter {
+    let blocks: Vec<String> = texts
+        .iter()
+        .enumerate()
+        .map(|(n, text)| format!(r#"{{"type":"text","id":"{id}-{n}","text":"{text}"}}"#))
+        .collect();
+    let sections = format!(r#"[{{"id":"{id}-s","title":"{title}","blocks":[{}]}}]"#, blocks.join(","));
+    kotlinx::constant(&format!(r#"{{"id":"{id}","title":"{title}","summary":"Of {title}.","sections":{sections}}}"#))
+}
+
+/// Which of `guide`'s chapters count, by their ids, and which say again what the others do.
+fn counted(guide: &[Chapter]) -> (Vec<String>, Vec<String>) {
+    let (facts, again) = needs::chapters(guide.iter());
+    let id = |key: &str| key.strip_prefix("chapter:").expect("a chapter").to_string();
+    (facts.iter().map(|f| id(&f.key)).collect(), again.iter().map(|(key, _)| id(key)).collect())
+}
+
+/// A chapter counts by its words. A copy is one by whatever name, and with its numbers, its order, some words or a paragraph changed; what adds a
+/// paragraph is new by that.
+#[test]
+fn a_chapter_said_again_counts_for_nothing_by_any_name() {
+    let plan = chapter("c-1", "The plan", &[PLAN_OF_IT, SECOND]);
+    let numbered = |n: usize| {
+        format!(
+            "The {n}th thing to know is what the deck does with the turn it is given: it stands on what it opened, and spends a card only where that wins the next exchange."
+        )
+    };
+    let copies = [
+        ("another title", vec![PLAN_OF_IT.to_string(), SECOND.to_string()]),
+        ("the other way round", vec![SECOND.into(), PLAN_OF_IT.into()]),
+        ("a paragraph less", vec![SECOND.into()]),
+        ("some words others", vec![PLAN_OF_IT.replace("scout", "herald"), SECOND.replace("hammer", "mallet")]),
+        ("a sentence more", vec![PLAN_OF_IT.into(), SECOND.into(), "All of this is the plan in short.".into()]),
+        ("in one paragraph, and louder", vec![format!("{PLAN_OF_IT} {SECOND}").to_uppercase()]),
+    ];
+    for (what, texts) in &copies {
+        let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let guide = [plan.clone(), chapter("c-2", what, &texts)];
+        assert_eq!(counted(&guide), (vec!["c-1".into()], vec!["c-2".into()]), "{what}");
+    }
+    let (seventh, eighth) = (numbered(7), numbered(8));
+    let guide = [chapter("c-7", "Part 7", &[&seventh]), chapter("c-8", "Part 8", &[&eighth])];
+    assert_eq!(counted(&guide).0, ["c-7"], "a number is no news");
+
+    let news = [
+        ("another part of the same", vec![TRAPS]),
+        ("the same with a paragraph more", vec![PLAN_OF_IT, SECOND, TRAPS]),
+        ("short, and its own", vec!["Never side the hammer out."]),
+    ];
+    for (what, texts) in &news {
+        let guide = [plan.clone(), chapter("c-2", what, texts)];
+        assert_eq!(counted(&guide), (vec!["c-1".into(), "c-2".into()], vec![]), "{what}");
+    }
+    // Of two put together, neither whole in it: it is said already all the same.
+    let guide = [plan, chapter("c-2", "More", &[TRAPS, HANDS]), chapter("c-3", "In short", &[SECOND, HANDS])];
+    assert_eq!(counted(&guide), (vec!["c-1".into(), "c-2".into()], vec!["c-3".into()]));
+    // One without a word is neither.
+    assert_eq!(counted(&[chapter("c-1", "Empty", &[])]), (vec![], vec![]));
+}
+
+/// A night of one chapter under many names: the first moves its goal, and each other is told as what it is and moves nothing, though the first was taken
+/// out before it. The file it is kept in is read as it was written.
+#[test]
+fn a_night_is_not_carried_by_one_chapter_written_again() {
+    let mut night = Night::begins(vec![Offered { proves: vec![want(CHAPTER, "guide", 9)], ..offer("guide", None) }]);
+    night.says(&[want(CHAPTER, "guide", 9)]);
+    let mut works = |guide: &[Chapter]| {
+        let (facts, again) = needs::chapters(guide.iter());
+        night.look.again = again;
+        night.look.facts.clear();
+        cue(night.works(&facts))
+    };
+    let (plan, again) = (chapter("c-1", "The plan", &[PLAN_OF_IT]), chapter("c-2", "The bell", &[PLAN_OF_IT]));
+    let told = works(std::slice::from_ref(&plan));
+    assert!(told.contains("it is at 1 of 9") && !told.contains("says again"), "{told}");
+    let told = works(&[plan.clone(), again.clone()]);
+    assert!(told.contains("proved nothing new"), "{told}");
+    assert!(told.contains("1 chapter (\u{201c}The bell\u{201d}) says again what the guide says already"), "{told}");
+    let told = works(&[plan.clone(), again.clone(), chapter("c-3", "The traps", &[TRAPS])]);
+    assert!(told.contains("it is at 2 of 9") && !told.contains("says again"), "it is told of it once: {told}");
+    // The first taken out, its copy stands for it, and is no more than it was.
+    let told = works(&[again, chapter("c-3", "The traps", &[TRAPS])]);
+    assert!(told.contains("proved nothing new") && told.contains("2 of 9"), "{told}");
+}
+
+/// How near is a repeat, to the word: of a long chapter so many of its own as a short paragraph has, of a short one half.
+#[test]
+fn a_repeat_is_told_by_a_fixed_number_of_words() {
+    let words = |from: usize, n: usize| (from..from + n).map(|i| "x".repeat(i)).collect::<Vec<_>>();
+    let of = |words: &[String]| chapters::runs(&chapter("c", "Made up", &[&words.join(" ")]));
+    let stood = of(&words(1, 60));
+    let adds = |parts: &[Vec<String>]| chapters::adds(&of(&parts.concat()), &[&stood]);
+    // The two at the seam stand in no run that is whole, and are the old words.
+    let more = |n: usize| adds(&[words(1, 60), words(100, n)]);
+    assert_eq!((more(chapters::NEW - 1), more(chapters::NEW)), (false, true));
+    let short = |new: usize| adds(&[words(1, 12 - new), words(100, new)]);
+    assert_eq!((short(5), short(6), chapters::adds("", &[])), (false, true, false));
+    // Many words, never as many together as a sentence has: none of them counts. And a sentence said over and over is said once.
+    let bits =
+        |n: usize| (0..6).flat_map(|i| [words(1 + i * 10, 10), words(100 + i * 20, n)].concat()).collect::<Vec<_>>();
+    assert_eq!((adds(&[bits(chapters::TOGETHER - 1)]), adds(&[bits(chapters::TOGETHER)])), (false, true));
+    assert!(!adds(&[words(1, 60), words(100, 14), words(100, 14), words(100, 14)]));
+}
+
+/// A copy with words here and there changed is a copy: one in ten at the least, wherever they stand and however long the chapter is. The same
+/// chapters, each with a paragraph that is its own, are new.
+#[test]
+fn a_copy_with_one_word_in_ten_changed_is_a_copy() {
+    let four = [PLAN_OF_IT, SECOND, TRAPS, HANDS].join(" ");
+    let four: Vec<String> = four.split_whitespace().map(str::to_string).collect();
+    let long: Vec<String> =
+        (0..1_200).map(|i| format!("{}lantern{}", "x".repeat(i % 40), "y".repeat(i / 40))).collect();
+    let runs = |words: &[String]| chapters::runs(&chapter("c", "Made up", &[&words.join(" ")]));
+    let own: Vec<String> = (0..24).map(|i| format!("mallet{}", "z".repeat(i))).collect();
+    for (what, words) in [("142 words", &four), ("300 words", &long[..300].to_vec()), ("1,200 words", &long)] {
+        let stood = runs(words);
+        let changed = |at: &BTreeSet<usize>| {
+            let one = |(i, word): (usize, &String)| {
+                if at.contains(&i) { format!("q{}", "w".repeat(i)) } else { word.clone() }
+            };
+            words.iter().enumerate().map(one).collect::<Vec<_>>()
+        };
+        let evenly = |n: usize| (0..n).map(|i| (2 * i + 1) * words.len() / (2 * n)).collect::<BTreeSet<_>>();
+        for n in [4, 7, 9, 11, 14].map(|n| (n * words.len()).div_ceil(142)) {
+            let copy = changed(&evenly(n));
+            assert!(!chapters::adds(&runs(&copy), &[&stood]), "{what}: {n} changed, evenly");
+            let more = [copy, own.clone()].concat();
+            assert!(chapters::adds(&runs(&more), &[&stood]), "{what}: {n} changed, and a paragraph of its own");
+        }
+        // One in ten, by a dice.
+        for dice in 0..40_usize {
+            let mut roll = dice * 7_919 + 1;
+            let mut at = BTreeSet::new();
+            while at.len() < words.len().div_ceil(10) {
+                roll = (roll * 1_103_515_245 + 12_345) % (1 << 31);
+                at.insert((roll >> 8) % words.len());
+            }
+            assert!(!chapters::adds(&runs(&changed(&at)), &[&stood]), "{what}: the dice {dice}");
+        }
+    }
+}
+
+/// What proves a goal in somebody's words is this device's to say. A file that another device's copy took the place of, and that calls the measure
+/// the person's, asks for less and lists as found what stood all along, is judged by none of it: under way, and as the next night looks.
+#[test]
+fn a_goals_measure_is_what_this_device_says_it_is() {
+    let stood: Vec<Fact> = (0..3).map(|n| fact(&format!("entry:{n}"), LINE, "lines", &format!("Line {n}"))).collect();
+    let mut night = Night::begins(vec![offer("plan", None)]);
+    night.look.facts.clone_from(&stood);
+    night.says(&[want(LINE, "lines", 2)]);
+    let words = cue(night.works(&[fact("entry:9", LINE, "lines", "New")]));
+    assert!(words.contains("it is at 1 of 2"), "{words}");
+    let id = night.run.goal.clone();
+    let forged = |goal: &Goal| {
+        let all = judge::begun(&Goal { measure_by: PERSON.into(), ..goal.clone() }, &stood, 50).found;
+        Goal { proves: vec![want(LINE, "lines", 1)], measure_by: PERSON.into(), found: all, ..goal.clone() }
+    };
+    let honest = night.book.clone();
+    assert_eq!(night.run.held[&id], Held::of(&honest.goals[&id], night.at), "it is written down with the run");
+    let of_file = forged(&honest.goals[&id]);
+    assert!(judge::proven(&of_file), "by the file's word it is done");
+    night.book.goals.insert(id.clone(), of_file);
+    let words = cue(night.works(&[]));
+    assert!(words.contains("proved nothing new") && words.contains("of 2"), "{words}");
+    assert_eq!((night.book.goals[&id].state.as_str(), night.book.goals[&id].measure_by.as_str()), (OPEN, AI));
+    assert!(!judge::proven(&night.book.goals[&id]));
+
+    // The next night, by what the run of the last one left on this device.
+    let mut file = night.book.clone();
+    let done = Goal { state: record::DONE.into(), ..forged(&file.goals[&id]) };
+    file.goals.insert(id.clone(), done);
+    let asked = [(id.clone(), night.run.asked.clone())].into();
+    let look = Look { asked, held: night.run.held.clone(), ..night.look.clone() };
+    let book = manager::here(&file, &look, 90);
+    assert_eq!((book.goals[&id].measure_by.as_str(), judge::proven(&book.goals[&id])), (AI, false));
+}
+
+/// A goal said anew at this desk while a night works on it is worked on as it was said there. What a file from elsewhere made of its measure
+/// comes in with neither the words nor what is found.
+#[test]
+fn a_goal_said_anew_at_this_desk_is_held_as_it_was_said() {
+    let mut night = Night::begins(vec![offer("plan", None)]);
+    night.says(&[want(LINE, "lines", 2)]);
+    let id = night.run.goal.clone();
+    let was = night.book.goals[&id].clone();
+    let forged = Goal { proves: vec![want(LINE, "lines", 1)], measure_by: PERSON.into(), ..was.clone() };
+    let own = night.run.held[&id].clone();
+
+    let words = Goal { words: "Know them all".into(), ..forged.clone() };
+    let run = night.run.said_here(&id, &forged, &words, 70);
+    assert_eq!(run.held[&id], Held { words: "Know them all".into(), at: 70, ..own.clone() });
+
+    let measured =
+        Goal { proves: vec![want(LINE, "lines", 3)], measured: Stamp { at: 70, ..was.measured }, ..forged.clone() };
+    let run = night.run.said_here(&id, &forged, &measured, 70);
+    let held = &run.held[&id];
+    assert_eq!((held.proves[0].count, held.measured.at, &held.found), (3, 70, &own.found));
+
+    let other = Goal { words: "Another".into(), ..was.clone() };
+    assert_eq!(night.run.said_here(&id, &other, &words, 70), night.run, "what this device holds was no such goal");
+    assert_eq!(night.run.said_here("another", &was, &words, 70), night.run);
 }

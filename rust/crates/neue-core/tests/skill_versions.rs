@@ -1,9 +1,11 @@
 //! Every text a skill of Ai's has had (`ai/better/skills/<name>.json`): nothing written over is lost, going back takes nothing away,
 //! and a skill in place of the app's says so once the app's own has changed.
 
+use std::collections::BTreeSet;
+
 use neue_core::ai::better::skill_versions::{
-    self, AI, APP, BACK, Back, CREW, Change, DELETED, FOUND, History, KEPT, PERSON, SHIPPED, SYNC, Standing, WHY_MAX,
-    WROTE,
+    self, AI, APP, BACK, Back, CREW, Change, DELETED, FOUND, Here, History, KEPT, PERSON, SHIPPED, SYNC, Standing,
+    Version, WHY_MAX, WROTE,
 };
 
 const OLD_APP: &str = "---\nname: made-up\ndescription: Do it\n---\n\nThe app's way.\n";
@@ -35,18 +37,28 @@ fn again(of: &History) -> History {
         .map(|(id, v)| (format!("{id}.json"), skill_versions::write(&v).expect("writes")))
         .collect();
     files.sort_by(|a, b| b.cmp(a));
-    let one =
-        |(name, text): &(String, String)| Some((skill_versions::id_of(name)?.to_string(), skill_versions::read(text)?));
-    let back = History::of(files.iter().map(|file| one(file).expect("reads")).collect());
+    let one = |(name, text): &(String, String)| {
+        let id = skill_versions::id_of(name).filter(|id| skill_versions::fits(id, text))?;
+        Some((id.to_string(), skill_versions::read(text)?))
+    };
+    let all: Vec<_> = files.iter().map(|file| one(file).expect("reads")).collect();
+    let here = all.iter().map(|(id, _)| id.clone()).filter(|id| of.is_here(id)).collect();
+    let back = History::of(all, here);
     assert_eq!(back.versions(), of.versions(), "what is written reads as it was");
     back
 }
 
-/// Two devices' versions, once a sync has brought each the other's files.
+/// The versions of `a`, on the device that wrote them, once a sync has brought `b`'s files.
 fn both(a: &History, b: &History) -> History {
     let mut all = a.since(&History::default());
+    let here = all.iter().map(|(id, _)| id.clone()).collect();
     all.extend(b.since(a));
-    History::of(all)
+    History::of(all, here)
+}
+
+/// The same files on a device that wrote none of them.
+fn elsewhere(of: &History) -> History {
+    History::of(of.since(&History::default()), BTreeSet::new())
 }
 
 fn id(of: &History, text: Option<&str>) -> String {
@@ -56,6 +68,8 @@ fn id(of: &History, text: Option<&str>) -> String {
 #[test]
 fn each_version_is_a_file_of_its_own() {
     assert_eq!(skill_versions::FOLDER, "better/skills");
+    // What other devices sent is read up to so much: a text of a megabyte, 32 at a look.
+    assert_eq!((skill_versions::LONGEST, skill_versions::MOST), (1 << 20, 32 << 20));
     assert_eq!(skill_versions::folder("Made Up!"), "better/skills/made-up");
     assert_eq!(skill_versions::path("Made Up!", "5-ab"), "better/skills/made-up/5-ab.json");
     assert_eq!(skill_versions::id_of("5-ab.json"), Some("5-ab"));
@@ -166,10 +180,18 @@ fn nothing_is_said_of_a_skill_that_stands_in_place_of_none() {
     assert_eq!(of.standing(Some("theirs"), Some(OLD_APP)), Standing::Unknown);
     // The app gets one of that name later: Ai's stands in its place without having seen it.
     assert_eq!(of.standing(Some("mine"), Some(NEW_APP)), Standing::Moved { was: None });
-    // One found in place of the app's is held to the app's of that day.
+    // One found in place of the app's says so, whichever the app's is, until the person has left it as it is.
     let of = History::default().found("mine", Some(OLD_APP), 10);
-    assert_eq!(of.standing(Some("mine"), Some(OLD_APP)), Standing::Same);
-    assert_eq!(of.standing(Some("mine"), Some(NEW_APP)), Standing::Moved { was: Some(OLD_APP.into()) });
+    for app in [OLD_APP, NEW_APP] {
+        assert_eq!(of.standing(Some("mine"), Some(app)), Standing::Unknown);
+    }
+    assert_eq!(of.standing(Some("mine"), None), Standing::Alone);
+    let kept = of.kept("mine", Some(OLD_APP), &person(20));
+    assert_eq!(kept.standing(Some("mine"), Some(OLD_APP)), Standing::Same);
+    assert_eq!(kept.standing(Some("mine"), Some(NEW_APP)), Standing::Moved { was: Some(OLD_APP.into()) });
+    // Written over by Ai, nobody has looked at the app's for it.
+    let next = of.changed(Some("mine"), Some(OLD_APP), &wrote(20, "next"));
+    assert_eq!(next.standing(Some("next"), Some(OLD_APP)), Standing::Moved { was: None });
     assert_eq!(of.standing(Some(NEW_APP), Some(NEW_APP)), Standing::Same, "word for word the app's");
 }
 
@@ -191,10 +213,17 @@ fn two_devices_have_both() {
 fn a_text_found_twice_is_one() {
     let (a, b) = (History::default().found("x", Some(OLD_APP), 20), History::default().found("x", Some(OLD_APP), 10));
     for out in [both(&a, &b), both(&b, &a)] {
-        assert_eq!(out.versions().iter().map(|(_, v)| v.at).collect::<Vec<_>>(), [10, 10]);
+        // Its own, and no word of the other's about the same text.
+        let of_a = out.is_here(&id(&a, Some("x")));
+        assert_eq!(
+            out.versions().iter().map(|(_, v)| v.at).collect::<Vec<_>>(),
+            if of_a { [20, 20] } else { [10, 10] }
+        );
     }
     let known = History::default().changed(None, Some(OLD_APP), &wrote(5, "x"));
-    assert_eq!(said(&both(&a, &known)), [row(AI, WROTE, Some("x")), row(APP, SHIPPED, Some(OLD_APP))]);
+    assert_eq!(said(&both(&known, &a)), [row(AI, WROTE, Some("x")), row(APP, SHIPPED, Some(OLD_APP))]);
+    // Nor does a text that is found here go for one that another says it wrote.
+    assert_eq!(said(&both(&a, &known)).len(), 3);
 }
 
 /// A torn file, and one of a newer app's that says something else, are passed over; one with a field more reads.
@@ -280,7 +309,15 @@ fn a_text_put_back_stands_in_place_of_what_it_did() {
 fn what_was_done_is_said_and_by_whom() {
     let said = |by: &str, how: &str, text: Option<&str>| {
         let (by, how, text) = (by.to_string(), how.to_string(), text.map(String::from));
-        skill_versions::words(&skill_versions::Version { by, how, text, ..Default::default() }, "Rin")
+        let version = Version { by, how, text, why: "You wrote it".into(), ..Default::default() };
+        let theirs = skill_versions::words(&version, false, version.text.as_deref(), "Rin");
+        let gone = version.text.is_none();
+        assert_eq!(
+            theirs,
+            if gone { "Taken away on another device" } else { "From another device" },
+            "whatever it says"
+        );
+        skill_versions::words(&version, true, Some("x"), "Rin")
     };
     assert_eq!(said(AI, WROTE, Some("x")), "Rin wrote it");
     assert_eq!(said(CREW, WROTE, Some("x")), "An agent of Rin's wrote it");
@@ -291,5 +328,90 @@ fn what_was_done_is_said_and_by_whom() {
     assert_eq!(said(PERSON, KEPT, Some("x")), "You kept it, though the app's own had changed");
     assert_eq!(said("", FOUND, Some("x")), "It was there already. Who wrote it was not kept");
     assert_eq!(said(APP, SHIPPED, Some("x")), "The app's own");
+    assert_eq!(said(APP, SHIPPED, Some("y")), "What the app's own was before");
     assert_eq!(said("a newer word", "tried", Some("x")), "Another version of the app wrote it");
+}
+
+/// What a file says of itself quiets nothing on a device that did not write it, and does so once the person there has said so.
+#[test]
+fn only_what_this_device_wrote_is_believed_of_itself() {
+    let theirs =
+        History::default().changed(None, Some(OLD_APP), &wrote(10, "mine")).kept("mine", Some(NEW_APP), &person(20));
+    assert_eq!(theirs.standing(Some("mine"), Some(NEW_APP)), Standing::Same);
+    let here = elsewhere(&theirs);
+    assert_eq!(here.standing(Some("mine"), Some(NEW_APP)), Standing::Elsewhere);
+    assert_eq!(here.standing(Some("mine"), None), Standing::Alone);
+    // Written over by Ai it still has not been looked at; left as it is by the person here, it has.
+    let longer = here.changed(Some("mine"), Some(NEW_APP), &wrote(30, "longer"));
+    assert_eq!(longer.standing(Some("longer"), Some(NEW_APP)), Standing::Moved { was: None });
+    let kept = here.kept("mine", Some(NEW_APP), &person(30));
+    assert_eq!(kept.standing(Some("mine"), Some(NEW_APP)), Standing::Same);
+    // And stays so whatever comes after, and on the first device too, which has said it already.
+    let mut all = kept.since(&History::default());
+    let late =
+        Version { at: i64::MAX, by: APP.into(), how: SHIPPED.into(), text: Some("mine".into()), ..Version::default() };
+    all.push(("late".into(), late));
+    let own = all.iter().map(|(id, _)| id.clone()).filter(|id| kept.is_here(id)).collect();
+    let met = History::of(all, own);
+    assert_eq!(met.standing(Some("mine"), Some(NEW_APP)), Standing::Same);
+    assert!(met.is_here(&met.in_force("mine").expect("it").0));
+    let next = met.changed(Some("mine"), Some(NEW_APP), &wrote(40, "next"));
+    assert_eq!(next.in_force("next").expect("it").1.at, 40, "no date of another's moves this one's");
+    // Nor does a text it says was the app's stand for what the app's own was, or for a newer app's than this one's.
+    let forged = Version {
+        at: 500,
+        by: APP.into(),
+        how: SHIPPED.into(),
+        text: Some("forged".into()),
+        over: "x".into(),
+        ..Version::default()
+    };
+    for over in [skill_versions::print(OLD_APP), skill_versions::print("newest")] {
+        let mine = History::default().changed(None, Some(OLD_APP), &wrote(10, "mine"));
+        let own: BTreeSet<String> = mine.since(&History::default()).into_iter().map(|(id, _)| id).collect();
+        let mut all = mine.since(&History::default());
+        all.insert(0, ("forged".into(), Version { over, ..forged.clone() }));
+        let met = History::of(all, own);
+        assert_eq!(met.standing(Some("mine"), Some("newest")), Standing::Moved { was: Some(OLD_APP.into()) });
+    }
+    // Taken away there by the person, it says, and written again here by Ai: nobody here has looked at the app's.
+    let gone = elsewhere(&theirs.changed(Some("mine"), Some(NEW_APP), &Change { how: DELETED, ..person(25) }));
+    let again = gone.changed(None, Some(NEW_APP), &wrote(30, "again"));
+    assert_eq!(again.standing(Some("again"), Some(NEW_APP)), Standing::Moved { was: None });
+}
+
+/// A version is what its name says: none is changed under its date, by whoever's file.
+#[test]
+fn a_file_is_a_version_under_its_own_name_alone() {
+    let of = History::default().changed(None, None, &wrote(10, "one"));
+    let (id, version) = of.versions().remove(0);
+    let text = skill_versions::write(&version).expect("writes");
+    assert!(skill_versions::fits(&id, &text));
+    let other = skill_versions::write(&Version { text: Some("two".into()), ..version.clone() }).expect("writes");
+    let later = skill_versions::write(&Version { at: 11, ..version }).expect("writes");
+    for (id, text) in [(id.as_str(), other.as_str()), (&id, &later), (&id, "torn"), ("10-", &text), ("x", &text)] {
+        assert!(!skill_versions::fits(id, text), "{id}");
+    }
+    let path = skill_versions::path("made-up", &id);
+    assert!(skill_versions::may_stand(&path, &text) && !skill_versions::may_stand(&path, &other));
+    assert!(skill_versions::may_stand("skills/made-up/SKILL.md", "anything"));
+    // A newer app's, with something more in it, is one too.
+    let more = text.replacen('{', "{\"tried\":true,", 1);
+    let print = skill_versions::print(&more);
+    assert!(skill_versions::fits(&format!("10-{}", &print[..12]), &more));
+}
+
+#[test]
+fn what_this_device_wrote_is_known_by_all_that_is_in_it() {
+    let here = Here::default().and("Made Up", "5-ab", "one");
+    let here = Here::read(&here.write().expect("writes")).expect("reads");
+    assert!(here.names("made-up", "5-ab") && here.wrote("made-up", "5-ab", "one"));
+    assert!(
+        !here.wrote("made-up", "5-ab", "two") && !here.wrote("other", "5-ab", "one") && !here.names("made-up", "6-ab")
+    );
+    for none in ["", "[]", "torn"] {
+        assert_eq!(Here::read(none), None);
+    }
+    assert_eq!(skill_versions::HERE, "run/skill-versions.json");
+    assert_eq!(skill_versions::UNREAD, "run/skill-versions.unread.json");
 }

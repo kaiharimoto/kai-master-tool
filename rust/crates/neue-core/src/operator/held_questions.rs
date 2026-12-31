@@ -40,9 +40,9 @@ fn came_of(was: &Question, next: &Question, state: State, claim: &str) -> Option
     if failed(now) {
         let what = if state == State::Yes { "asked for" } else { "had done" };
         let why = one_line::flat(&now.words, CLAIM);
-        return Some(format!("What kai's yes to {claim} {what} could not be {did}: {why}"));
+        return Some(format!("What the owner's yes to {claim} {what} could not be {did}: {why}"));
     }
-    before.is_some_and(failed).then(|| format!("What kai's yes to {claim} was for has been {did} now."))
+    before.is_some_and(failed).then(|| format!("What the owner's yes to {claim} was for has been {did} now."))
 }
 
 /// What Claude is told as the tray of the deck called `name` goes from `was` to `next` on this device: a question held, answered, its
@@ -60,22 +60,24 @@ pub fn told(name: &str, was: &Tray, next: &Tray) -> Vec<Told> {
                 let n = next.open().len();
                 let outside = if q.outside.is_empty() { "" } else { " Whoever asks had read from outside the app." };
                 format!(
-                    "Ai holds a question for kai on {on}: {claim}.{outside} {} wait{} there. Only kai answers it.",
+                    "Ai holds a question for the owner on {on}: {claim}.{outside} {} wait{} there. Only the owner answers it.",
                     telling::count(n),
                     if n == 1 { "s" } else { "" }
                 )
             }
             (Some(_), State::Open) if q.lapsed().is_some() => {
-                format!("kai's yes to {claim}, on {on}, no longer counts: more was found since, and it is asked again.")
+                format!(
+                    "The owner's yes to {claim}, on {on}, no longer counts: more was found since, and it is asked again."
+                )
             }
-            (Some(_), State::Open) => format!("kai took back the answer to {claim}, on {on}: it waits again."),
+            (Some(_), State::Open) => format!("The owner took back the answer to {claim}, on {on}: it waits again."),
             (_, State::Dropped) => format!("The question {claim}, on {on}, needs no answer any more."),
             (_, answer) => {
                 let word = if answer == State::Yes { YES } else { NO };
                 let more = next.answer(q).is_some_and(|a| !kotlin::is_blank(&a.words));
-                let more = if more { " held_questions has what kai wrote with it." } else { "" };
+                let more = if more { " held_questions has what the owner wrote with it." } else { "" };
                 let hold = if answer == State::No { HOLD_TO_IT } else { "" };
-                format!("kai said {word} to {claim}, on {on}.{more}{hold}")
+                format!("The owner said {word} to {claim}, on {on}.{more}{hold}")
             }
         };
         Some(words)

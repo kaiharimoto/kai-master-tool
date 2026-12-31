@@ -24,6 +24,7 @@ use neue_core::ai::eval::{self, EvalRun};
 use neue_core::ai::evidence::ledger::Proven;
 use neue_core::ai::exam::author_exam::ExamRun;
 use neue_core::ai::feedback::Tap;
+use neue_core::ai::goal::asked::AskedHere;
 use neue_core::ai::goal::manager::GoalRun;
 use neue_core::ai::goal::record::GoalBook;
 use neue_core::ai::lab::harness_variant::{self, HarnessVariant};
@@ -35,6 +36,7 @@ use neue_core::ai::remote::remote_devices::RemoteDevice;
 use neue_core::ai::remote::{remote_feed, remote_messages};
 use neue_core::ai::report::book::book_notes::Mark;
 use neue_core::ai::report::book::book_suggestions::{Pass, Suggestion};
+use neue_core::ai::report::book::chapter_past::ChapterPast;
 use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::ai::report::book::guide_home::{self, GuideHome};
 use neue_core::ai::report::book::review_record::ReviewRecord;
@@ -42,6 +44,7 @@ use neue_core::ai::report::session_report::SessionReport;
 use neue_core::ai::seminar::seminar::Seminar;
 use neue_core::ai::swarm::campaign::Campaign;
 use neue_core::ai::swarm::campaign_log::CampaignEntry;
+use neue_core::ai::swarm::day_stop::DayStop;
 use neue_core::ai::swarm::keep::draft::Draft;
 use neue_core::ai::swarm::keep::keep_journal::JournalEntry;
 use neue_core::ai::swarm::measure::gate_ledger::GateEntry;
@@ -70,6 +73,7 @@ use neue_core::duel::mapper::train::{gate_set, train_ladder, train_loop};
 use neue_core::duel::matches::series::nights::{Nights, Switch};
 use neue_core::duel::matches::series::playbook_series_record::PlaybookSeriesRecord;
 use neue_core::duel::matches::series::series_compare::SeriesRun;
+use neue_core::duel::net::net_match::OpenTable;
 use neue_core::duel::record::duel_results::DuelResult;
 use neue_core::duel::search::ladder::ladder::{self, LadderBook};
 use neue_core::duel::search::search_version::SearchVersion;
@@ -131,6 +135,7 @@ pub const FILES: &[(&str, Make)] = &[
         )
     }),
     ("ai/guides/*.suggestions.json", |m| parts(m, &[("passes", of::<Vec<Pass>>), ("items", of::<Vec<Suggestion>>)])),
+    ("ai/chapters/*.json", of::<ChapterPast>),
     ("ai/reports/*.json", of::<Vec<SessionReport>>),
     ("ai/evidence/*.json", of::<Vec<Proven>>),
     ("ai/playbooks/*.json", of::<Playbook>),
@@ -167,8 +172,10 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/schedules.json", of::<Vec<Schedule>>),
     ("ai/run/confirmed.json", of::<Confirmed>),
     ("ai/run/awake.json", of::<KeptAwake>),
+    ("ai/run/goals.json", of::<AskedHere>),
     ("ai/run/routes-seen.json", of::<Seen>),
     ("ai/swarm/*/campaign.json", of::<Campaign>),
+    ("ai/swarm/*/day-stop.json", of::<DayStop>),
     ("ai/swarm/*/log.jsonl", of::<CampaignEntry>),
     ("ai/swarm/*/journal.jsonl", of::<JournalEntry>),
     ("ai/swarm/*/gates.jsonl", of::<GateEntry>),
@@ -176,6 +183,7 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/remote/started.json", of::<Map<String, i64>>),
     ("ai/remote/devices.json", of::<Vec<RemoteDevice>>),
     ("duel/current.json", of::<DuelRecord>),
+    ("duel/net/current.json", of::<OpenTable>),
     ("duel/replays/*.json", of::<DuelRecord>),
     ("duel/rulings.json", of::<HouseRulingBook>),
     ("duel/records/*.json", of::<DuelResult>),
@@ -282,6 +290,12 @@ pub const HELD: &[(&str, &[&str], &[&str])] = &[
     ("ai/schedules.json", &["everyMinutes"], &["60"]),
     ("ai/swarm/*/campaign.json", &["state"], &[r#""running""#]),
     ("companion/match.json", &["version"], &["1"]),
+    // A score that a match can come to.
+    (
+        "duel/net/current.json",
+        &["before"],
+        &[r#"{"bestOf":3,"wins":[1,0],"games":1,"siding":true,"sided":[true,false],"chooser":1,"first":1}"#],
+    ),
     ("effects/*.json", &["vocab"], &["1"]),
     ("world/*/apps/*/app.json", &["size", "w"], &["500.0"]),
     ("world/*/apps/*/app.json", &["size", "h"], &["400.0"]),
@@ -292,6 +306,12 @@ pub const HELD: &[(&str, &[&str], &[&str])] = &[
     ("world/*/desk.json", &["tabs", "tabs", "id"], &[r#""t1""#]),
     ("BoardLibrary.decode", &["keys"], &["1"]),
     ("InboxMessage.ai", &["from"], &[r#""ai:w""#]),
+    // One of several alone is sent as itself, and a sample's list has one.
+    (
+        "RemoteFeed.decode",
+        &["asks", "parts"],
+        &["[]", r#"[{"deck":"d","deckName":"D","title":"one"},{"deck":"d","deckName":"D","title":"two"}]"#],
+    ),
 ];
 
 /// The fields no document of a kind holds set, by how they begin.

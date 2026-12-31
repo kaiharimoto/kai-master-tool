@@ -190,8 +190,7 @@ pub fn stops(app: &mut App) {
 
 /// [`stops`], where `conversation` is the one that is answered: a Stop from the phone or of Claude's is no other's.
 pub fn stops_on(app: &mut App, conversation: &str) {
-    let on = |ai: &AiState| ai.running() && ai.session().is_some_and(|s| s.id == conversation);
-    if app.held::<AiState>().is_some_and(on) {
+    if app.held::<AiState>().is_some_and(|ai| ai.answers_in(conversation)) {
         stops(app);
     }
     apart::within(app, conversation, stops);
@@ -328,6 +327,16 @@ pub fn open_brain(app: &mut App, path: &str) {
     // The games logged are what its hypotheses are held to.
     app.with(|_: &mut Prep, _| ());
     let brain = Memory::new(app, path);
+    app.open_dialog(brain);
+}
+
+/// The rules made of Ai's mistakes on `deck`, in its brain.
+pub(crate) fn open_rules(app: &mut App, deck: &str) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
+    app.with(|_: &mut Prep, _| ());
+    let brain = Memory::rules(app, deck);
     app.open_dialog(brain);
 }
 
@@ -591,6 +600,7 @@ pub fn hear(app: &mut App) -> bool {
     let run = app.held::<AiState>().is_some() && (AiState::hear(app) | lessons::wrapped(app));
     // After the run, whose answer talk mode reads.
     let spoken = hearing::hear(app);
+    super::aloud::follow(app);
     let courses = Studies::hear(app);
     let pictures = pictures::hear(app);
     let crews = crews::hear(app);
@@ -946,6 +956,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         talk::NO => joined::answers(app, Answer::Confirmed(false)),
         talk::ANSWER => answer(app),
         talk::FIX => set_up(app, false),
+        talk::ASK_AGAIN => app.with(|ai: &mut AiState, app| ai.asks_again(app)),
         talk::DEMO => demo::show(app, None),
         panel::CHAT | panel::GROUPS => {
             app.with(|ai: &mut AiState, _| {

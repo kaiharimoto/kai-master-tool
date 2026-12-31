@@ -179,7 +179,7 @@ pub fn refusal(patch: &Object) -> Option<String> {
     }
     if let Some(name) = REFUSED_PREFS.iter().find(|p| patch.get(p).is_some()) {
         return Some(if *name == "lab" {
-            "lab is kai's alone: the harness lab's budget changes only in Settings, never from here (AUTONOMY A5)."
+            "lab is the owner's alone: the harness lab's budget changes only in Settings, never from here (AUTONOMY A5)."
                 .to_string()
         } else {
             format!(

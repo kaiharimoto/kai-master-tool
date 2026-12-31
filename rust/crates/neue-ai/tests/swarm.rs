@@ -45,6 +45,7 @@ use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::report::book::{book_notes, book_suggestions, guide_book};
 use neue_core::ai::swarm::campaign::{self, Campaign, Lanes, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, UNIT_QUEUED, kinds};
+use neue_core::ai::swarm::day_stop::{self, DayStop};
 use neue_core::ai::swarm::keep::chapter as keep_chapter;
 use neue_core::ai::swarm::keep::draft::{
     self, AWAITING_KEEPER, Draft, DraftSource, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
@@ -1193,7 +1194,7 @@ fn a_draft_with_no_ruling_looked_up_is_held_to_the_rule_that_asks_for_one() {
     let source = |tool: &str| DraftSource {
         tool: tool.into(),
         input: "{\"card\":\"Made Starter\"}".into(),
-        content: "So.".into(),
+        content: format!("{}\u{201c}Made Starter\u{201d}, each with its section:\nSo.", claim::YUGIPEDIA),
     };
     for (n, (tool, kept)) in [("card_info", false), (claim::RULINGS, true)].into_iter().enumerate() {
         let one = Play { id: format!("principle-{}", n + 1), title: format!("Hold it {n}"), ..about.clone() };
@@ -1222,6 +1223,12 @@ fn a_campaign_waits_for_the_cards() {
     comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
     let kinds: Vec<String> = bed.swarms.log(&c.id).into_iter().map(|e| e.kind).collect();
     assert_eq!(kinds, [kinds::MADE], "after 20 steps");
+    // Where they do not come the person is told, once and no more (LATER 70).
+    let told = || held(&bed.desk.told).iter().filter(|t| t.contains("the app has no cards yet")).count();
+    comes("it is told", || told() == 1);
+    let by_now = steps.load(Ordering::SeqCst);
+    comes("it looked often again", || steps.load(Ordering::SeqCst) >= by_now + 40);
+    assert_eq!(told(), 1);
     *held(&bed.desk.refuses) = None;
     *held(&bed.desk.cards) = read_them;
     comes("it goes on", || bed.said(&c, kinds::UNIT_ENDED) > 0);
@@ -2446,8 +2453,32 @@ impl Bed {
         self.swarms.log(&c.id).iter().filter(|e| e.kind == kind).count()
     }
 
+    /// [`until`], that says what stands in the campaign's log and in the app's notes where it never comes.
+    fn until(&self, c: &Campaign, what: &str, is: impl Fn() -> bool) {
+        let began = Instant::now();
+        while !is() {
+            assert!(
+                began.elapsed() < Duration::from_mins(2),
+                "never: {what}\nits loop is over: {}\nits card says: {:?}\nheld: {}\nthe notes: {:#?}\nthe log: {:#?}",
+                self.swarms.is_over(),
+                self.review(c),
+                self.swarms.drafts(&c.id).iter().filter(|d| d.state == HELD).count(),
+                held(&self.desk.notes),
+                self.swarms.log(&c.id).iter().rev().take(40).collect::<Vec<_>>(),
+            );
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
     fn review(&self, c: &Campaign) -> String {
         self.swarms.feed().campaigns.into_iter().find(|card| card.id == c.id).expect("its card").review
+    }
+
+    /// What its card says of drafts that wait. The parts that rest stand after it, once the models here have answered nothing often
+    /// enough, and stay there: a test that waits for a card that says nothing at all may wait for ever.
+    fn to_review(&self, c: &Campaign) -> String {
+        let said = self.review(c);
+        said.split(". ").next().filter(|words| !words.starts_with("At rest: ")).unwrap_or_default().to_string()
     }
 }
 
@@ -2472,15 +2503,19 @@ fn a_campaign_tells_of_twenty_drafts_held_for_the_person_and_goes_on() {
         bed.swarms.log(&c.id).iter().any(|e| e.kind == kinds::UNIT_BEGAN && e.unit == "u-before")
     });
     assert_eq!(bed.swarms.view(&c.id).state, RUNNING);
-    assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_WAITS)), ("Waiting for you: 21 drafts to review".into(), 1));
-    assert_eq!(*held(&bed.desk.told), [format!("Lanterns. {words}. It goes on meanwhile.")]);
+    let words_now = "Waiting for you: 21 drafts to review";
+    assert_eq!((bed.to_review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (words_now.into(), 1));
+    // Its units bring nothing, so that a part may rest by now, which is told of too.
+    let told = held(&bed.desk.told).clone();
+    let of_review: Vec<&String> = told.iter().filter(|note| !note.contains(" rests: ")).collect();
+    assert_eq!(of_review, [&format!("Lanterns. {words}. It goes on meanwhile.")]);
     // Two of them settled by the person: the spell is over, and that is in the log.
     for n in [1, 2] {
         assert_eq!(bed.reverse(&c.id, n, JournalOutcome::Undone), "Undone.");
     }
     bed.again();
     bed.swarms.restore();
-    until("the spell is over", || bed.said(&c, kinds::REVIEW_OVER) == 1 && bed.review(&c).is_empty());
+    bed.until(&c, "the spell is over", || bed.said(&c, kinds::REVIEW_OVER) == 1 && bed.to_review(&c).is_empty());
     bed.swarms.stop(&c.id).expect("written");
 }
 
@@ -2490,7 +2525,7 @@ fn a_campaign_with_nineteen_drafts_held_works_on() {
     let (bed, c, asked) = for_review(19);
     bed.swarms.restore();
     until("a model asked", || asked.load(Ordering::SeqCst) > 0);
-    assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (String::new(), 0));
+    assert_eq!((bed.to_review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (String::new(), 0));
     bed.swarms.stop(&c.id).expect("written");
 
     let (bed, c, asked) = for_review(21);
@@ -4899,4 +4934,241 @@ fn one_that_waits_does_not_stand_the_night_still() {
     let went = log().iter().any(|e| e.n > from && e.kind == kinds::UNIT_BEGAN && e.unit != "u1" && e.crew.is_empty());
     bed.swarms.stop(&c.id).expect("written");
     assert!(went, "{after:#?}");
+}
+
+// ---- an amount a day at which a campaign stops (IMPROVEMENTS 122) ----
+
+/// A campaign on Rust's own evening clock that stops at `cents` a day, with a unit queued before it, over models that are counted.
+fn stops_at(deck: &str, cents: i64) -> (Bed, Campaign, Arc<AtomicUsize>) {
+    let bed = studies(deck, another);
+    let c = Campaign { name: "Lanterns".into(), ..bed.campaign(deck) };
+    bed.keep(&c);
+    bed.swarms.stops_at(&c.id, Some(DayStop { cents })).expect("written");
+    let queued = CampaignEntry {
+        unit: "u-before".into(),
+        unit_kind: STUDY_LINE.into(),
+        part: "lines".into(),
+        draft: "u-before".into(),
+        ..line(2, EVENING, kinds::UNIT_QUEUED)
+    };
+    bed.log(&c.id, &queued);
+    let asked: Arc<AtomicUsize> = Arc::default();
+    let count = asked.clone();
+    bed.room.mind(move |_, request, _| {
+        count.fetch_add(1, Ordering::SeqCst);
+        holds(request)
+    });
+    (bed, c, asked)
+}
+
+/// What was spent on a priced connection, or, with none, on one whose price is not known.
+fn spent(n: i32, at: i64, dollars: Option<f64>) -> CampaignEntry {
+    CampaignEntry { connection: "c-made".into(), dollars, ..line(n, at, kinds::SPENT) }
+}
+
+/// Each step of the loop counted, the clock on by a tick, and by an hour once `goes` is set.
+fn steps(bed: &Bed, goes: &Arc<AtomicBool>) -> Arc<AtomicUsize> {
+    let (steps, goes) = (Arc::new(AtomicUsize::new(0)), goes.clone());
+    let seen = steps.clone();
+    bed.paced(move || {
+        seen.fetch_add(1, Ordering::SeqCst);
+        if goes.load(Ordering::SeqCst) { HOUR } else { TICK_MS }
+    });
+    steps
+}
+
+/// At its amount nobody is asked, the person is told once, and the next day it goes on by itself.
+#[test]
+fn a_campaign_stops_at_its_amount_and_goes_on_the_next_day() {
+    let (bed, c, asked) = stops_at("deck-day", 500);
+    bed.log(&c.id, &spent(3, EVENING, Some(3.0)));
+    bed.log(&c.id, &spent(4, EVENING, Some(2.0)));
+    let goes = Arc::new(AtomicBool::new(false));
+    let steps = steps(&bed, &goes);
+    bed.swarms.restore();
+    comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    let words = "Stopped for today at $5: it goes on by itself tomorrow.";
+    assert_eq!(*held(&bed.desk.told), [format!("Lanterns. {words}")]);
+    assert_eq!((bed.said(&c, day_stop::SAID), bed.swarms.view(&c.id).state), (1, RUNNING));
+    let card = bed.swarms.feed().campaigns.remove(0);
+    assert_eq!(card.spend, "Today: $5 of your $150 line. Stopped for today at $5: it goes on by itself tomorrow");
+    goes.store(true, Ordering::SeqCst);
+    comes("the next day it goes on", || bed.said(&c, kinds::UNIT_BEGAN) > 0);
+    assert!(asked.load(Ordering::SeqCst) > 0);
+    let first = bed.swarms.log(&c.id).into_iter().find(|e| e.kind == kinds::UNIT_BEGAN).expect("a unit");
+    assert!(first.at / (24 * HOUR) > EVENING / (24 * HOUR), "not before midnight");
+}
+
+/// A cent below it goes on; and what has no price is no part of the count, though it is said.
+#[test]
+fn what_has_no_price_is_said_and_stops_nothing() {
+    let (bed, c, asked) = stops_at("deck-price", 500);
+    bed.log(&c.id, &spent(3, EVENING, Some(4.99)));
+    bed.log(&c.id, &spent(4, EVENING, None));
+    let _ = steps(&bed, &Arc::default());
+    let says = bed.swarms.feed().campaigns.remove(0).spend;
+    assert_eq!(says, "Today: $4.99 of your $150 line, plus unpriced calls on c-made. Stops for the day at $5");
+    bed.swarms.restore();
+    comes("it goes on", || asked.load(Ordering::SeqCst) > 0);
+    assert_eq!(bed.said(&c, day_stop::SAID), 0);
+}
+
+/// The units at work are counted before they end: they are cut as they come to it together, what they spent is written down, and each is
+/// queued again with its draft.
+#[test]
+fn units_at_work_are_cut_at_the_amount() {
+    let (bed, c, _) = stops_at("deck-work", 500);
+    let asked: Arc<AtomicUsize> = Arc::default();
+    let count = asked.clone();
+    bed.room.mind(move |_, request, stop| {
+        let plans = request.tools.iter().any(|t| t.name == plan_admit::TOOL);
+        if plans {
+            return vec![answers("Nothing.")];
+        }
+        count.fetch_add(1, Ordering::SeqCst);
+        if answered(request).is_empty() {
+            return vec![round(vec![crew_room::call("a", "get_deck", &[])], used(10, 10, Some(3.0)))];
+        }
+        let _ = stop.wait(Duration::from_mins(1));
+        Vec::new()
+    });
+    *held(&bed.desk.pace) = Some(Arc::new(|| {
+        thread::sleep(Duration::from_millis(5));
+        TICK_MS
+    }));
+    bed.swarms.restore();
+    comes("it stopped", || bed.said(&c, day_stop::SAID) > 0);
+    comes("nothing is at work", || bed.swarms.view(&c.id).running().next().is_none());
+    let (log, view) = (bed.swarms.log(&c.id), bed.swarms.view(&c.id));
+    let dollars: Vec<f64> = log.iter().filter(|e| e.kind == kinds::SPENT).filter_map(|e| e.dollars).collect();
+    assert_eq!(dollars, [3.0, 3.0], "two at once, and none after them");
+    let again = log.iter().filter(|e| e.kind == kinds::REQUEUED && e.why.starts_with("cut off")).count();
+    assert_eq!((again, view.queued().count(), view.ended().count()), (2, 2, 0));
+    let before = asked.load(Ordering::SeqCst);
+    let at = bed.room.time.now();
+    comes("many more steps", || bed.room.time.now() > at + 40 * TICK_MS);
+    assert_eq!((asked.load(Ordering::SeqCst), held(&bed.desk.told).len()), (before, 1));
+}
+
+/// A pause leaves the units at work to finish: they are counted and cut at the amount all the same, and nothing is said of its going on by
+/// itself. With none at work nothing is said at all.
+#[test]
+fn a_paused_campaigns_units_are_cut_at_the_amount_too() {
+    let (bed, c, _) = stops_at("deck-paused", 500);
+    let (asked, rounds) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+    let (count, goes) = (asked.clone(), rounds.clone());
+    bed.room.mind(move |_, request, stop| {
+        if asker(request) == "planner" {
+            return vec![answers("Nothing.")];
+        }
+        count.fetch_add(1, Ordering::SeqCst);
+        while !goes.load(Ordering::SeqCst) && !stop.wait(Duration::from_millis(2)) {}
+        // Several of the loop's steps to an answer.
+        let _ = stop.wait(Duration::from_millis(50));
+        vec![round(vec![crew_room::call("a", "get_deck", &[])], used(10, 10, Some(1.0)))]
+    });
+    let steps = Arc::new(AtomicUsize::new(0));
+    let seen = steps.clone();
+    // It goes on while units are at work.
+    *held(&bed.desk.pace) = Some(Arc::new(move || {
+        thread::sleep(Duration::from_millis(5));
+        seen.fetch_add(1, Ordering::SeqCst);
+        TICK_MS
+    }));
+    bed.swarms.restore();
+    comes("two at work", || asked.load(Ordering::SeqCst) >= 2);
+    bed.swarms.pause(&c.id).expect("written");
+    rounds.store(true, Ordering::SeqCst);
+    comes("it stopped", || bed.said(&c, day_stop::SAID) > 0);
+    comes("nothing is at work", || bed.swarms.view(&c.id).running().next().is_none());
+    // Two at a dollar an answer: five, and the one the other was at.
+    let known: f64 = bed.swarms.log(&c.id).iter().filter_map(|e| e.dollars).sum();
+    assert!((5.0..=7.0).contains(&known), "{known}");
+    let (before, now) = (asked.load(Ordering::SeqCst), steps.load(Ordering::SeqCst));
+    comes("many more steps", || steps.load(Ordering::SeqCst) > now + 20);
+    assert_eq!(asked.load(Ordering::SeqCst), before);
+    assert_eq!(*held(&bed.desk.told), ["Lanterns. Stopped for today at $5."]);
+    let (card, view) = (bed.swarms.feed().campaigns.remove(0), bed.swarms.view(&c.id));
+    assert!(card.spend.ends_with(". Stopped for today at $5"), "{}", card.spend);
+    assert_eq!((view.state, view.queued().count(), view.ended().count()), (PAUSED, 2, 0));
+    // None at work now: another amount that is reached already is nobody's news while it is paused.
+    bed.swarms.stops_at(&c.id, Some(DayStop { cents: 100 })).expect("written");
+    let now = steps.load(Ordering::SeqCst);
+    comes("many more steps", || steps.load(Ordering::SeqCst) > now + 20);
+    assert_eq!((bed.said(&c, day_stop::SAID), held(&bed.desk.told).len()), (1, 1));
+}
+
+/// One whose amount does not read asks nobody, and says so; set anew, or taken off, it goes on. It is written before the campaign is.
+#[test]
+fn an_amount_that_does_not_read_is_never_taken_for_none() {
+    for anew in [None, Some(DayStop { cents: 900 })] {
+        let (bed, c, asked) = stops_at("deck-torn", 500);
+        bed.files().write(&day_stop::path(&c.id), Some("{\"cents\":")).expect("torn");
+        let steps = steps(&bed, &Arc::default());
+        bed.swarms.restore();
+        comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
+        assert_eq!((asked.load(Ordering::SeqCst), held(&bed.desk.told).len()), (0, 1));
+        assert!(held(&bed.desk.told)[0].contains("could not be read, so nothing is asked for it"));
+        bed.swarms.stops_at(&c.id, anew).expect("written");
+        assert_eq!(bed.swarms.day_stop(&c.id), Ok(anew));
+        comes("it goes on", || asked.load(Ordering::SeqCst) > 0);
+    }
+    let bed = bed();
+    let stop = Some(DayStop { cents: 100 });
+    let c = bed.swarms.starts(("deck-new-stop", "", "Lanterns"), None, None, stop).expect("started");
+    assert_eq!(bed.swarms.day_stop(&c.id), Ok(stop));
+}
+
+/// A request's asker: the planner, the advisor, or a unit.
+fn asker(request: &TurnRequest) -> &'static str {
+    let offers = |name: &str| request.tools.iter().any(|t| t.name == name);
+    if offers(plan_admit::TOOL) {
+        "planner"
+    } else if offers(keeper_verdict::TOOL) {
+        "advisor"
+    } else {
+        "unit"
+    }
+}
+
+/// A unit whose last answer comes to the amount, or in whose time the amount is torn: its draft waits, and the advisor is not asked of it
+/// until the next day. The planner's own answer that comes to it begins no unit.
+#[test]
+fn whoever_comes_to_the_amount_is_the_last_that_is_asked() {
+    for (dear, torn) in [("unit", false), ("unit", true), ("planner", false)] {
+        let (bed, c, _) = stops_at("deck-last", if torn { 9_000 } else { 500 });
+        let asked: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+        let (files, path) = (bed.files().clone(), day_stop::path(&c.id));
+        let seen = asked.clone();
+        bed.room.mind(move |_, request, _| {
+            let who = asker(request);
+            held(&seen).push(who);
+            // As the unit is asked, and not before: a look in between would end the day, and rightly, with nobody asked.
+            if torn && who == "unit" {
+                files.write(&path, Some("{")).expect("torn");
+            }
+            let mut events = holds(request);
+            for event in &mut events {
+                if let BackendEvent::Finished { usage, .. } = event {
+                    *usage = Some(used(10, 10, Some(if who == dear { 3.0 } else { 0.0 })));
+                }
+            }
+            events
+        });
+        if dear == "planner" {
+            bed.swarms.stops_at(&c.id, Some(DayStop { cents: 300 })).expect("written");
+        }
+        let goes = Arc::new(AtomicBool::new(false));
+        let steps = steps(&bed, &goes);
+        bed.swarms.restore();
+        comes("it stopped", || bed.said(&c, day_stop::SAID) > 0);
+        let now = steps.load(Ordering::SeqCst);
+        comes("and stays so", || steps.load(Ordering::SeqCst) > now + 10);
+        let said = held(&asked).clone();
+        assert!(!said.contains(&"advisor"), "{dear} {torn}: {said:?}");
+        assert_eq!(said.contains(&"unit"), dear == "unit", "{dear} {torn}: {said:?}");
+        bed.swarms.stops_at(&c.id, None).expect("written");
+        comes("then the advisor is", || held(&asked).contains(&"advisor"));
+    }
 }

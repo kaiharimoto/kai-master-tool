@@ -428,6 +428,37 @@ fn a_tray_is_never_more_than_a_person_would_read() {
     held(&says(&tray, &first, true, "", 100), &one_more, 101);
 }
 
+/// What the app asks of a swarm's writes takes no room from Ai's own questions, and has an end of its own.
+#[test]
+fn a_swarms_writes_leave_ai_room_to_ask() {
+    let wrote = |n: usize| {
+        let deed = Deed {
+            kind: tray::WROTE.into(),
+            of: format!("s/{n}"),
+            data: "{}".into(),
+            key: format!("k{n}"),
+            was: String::new(),
+            deck: "p".into(),
+        };
+        Ask {
+            does: Some(deed),
+            outside: vec!["a page".into()],
+            ..ask(&format!("What a swarm wrote is right: thing {n}"))
+        }
+    };
+    let mut tray = Tray::of("deck-1");
+    for (n, at) in (0..asking::MOST_WROTE).zip(1..) {
+        (tray, _) = held(&tray, &wrote(n), at);
+    }
+    assert_eq!((asking::room(&tray, true), asking::room(&tray, false)), (false, true));
+    let said = asking::hold(&tray, &wrote(asking::MOST_WROTE), 999);
+    assert!(matches!(&said, Held::Refused(why) if why.contains("100 questions wait")), "{said:?}");
+    let (tray, id) = held(&tray, &ask(CLAIM), 1_000);
+    let known = telling::known(&tray).expect("told");
+    assert!(known.contains(&id) && known.contains("of 100 more that swarms wrote"), "{known}");
+    assert!(known.len() < 2_000, "not a line for each: {}", known.len());
+}
+
 /// What came of an answer stands under it with the device it was on, a failure and an undoing too.
 #[test]
 fn what_came_of_an_answer_is_written_with_the_device() {
@@ -779,6 +810,7 @@ fn shown(q: &Question) -> remote_feed::Ask {
         earlier: vec!["Two come in \u{2014} you said no".into()],
         title: String::new(),
         too_long: false,
+        parts: Vec::new(),
     }
 }
 
@@ -826,12 +858,80 @@ fn a_phone_signs_all_that_it_was_shown() {
     assert_eq!((a.too_long, a.title.as_str(), &a.question, print(a)), (true, CLAIM, &None, None));
 }
 
+/// Several asked at once are signed over the list as it was shown, thing by thing, and what is too long for a phone is not in it.
+#[test]
+fn a_phone_signs_a_list_thing_by_thing() {
+    let one = |n: usize, change: &str| {
+        let (tray, id) = held(&Tray::of("deck-1"), &plan(&format!("Thing {n} is right"), &format!("in: {n}")), 5);
+        let title = format!("In the guide: thing {n}");
+        remote_feed::Ask { title, change: change.into(), ..shown(tray.get(&id).expect("there")) }
+    };
+    let of = |parts: Vec<remote_feed::Ask>| remote_feed::Ask {
+        question: None,
+        title: telling::several(parts.len()),
+        earlier: Vec::new(),
+        parts,
+        ..one(0, "All of it stays.")
+    };
+    let sent = |a: remote_feed::Ask| {
+        let feed = RemoteFeed { asks: vec![a], ..RemoteFeed::default() };
+        remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read").asks
+    };
+    let list = of(vec![one(1, "A"), one(2, "B"), one(3, "C")]);
+    let there = sent(list.clone());
+    assert_eq!((there.len(), telling::print_ask(&there[0])), (1, telling::print_ask(&list)));
+    assert_eq!(telling::listed(&there[0]).map(|all| all.len()), Some(3));
+    assert!(telling::listed(&one(1, "A")).is_none(), "one by itself is no list");
+    for (n, other) in [
+        of(vec![one(1, "A"), one(2, "B")]),
+        of(vec![one(1, "A"), one(2, "B"), one(3, "D")]),
+        of(vec![one(1, "A"), one(2, "B"), remote_feed::Ask { title: "Another".into(), ..one(3, "C") }]),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_ne!(telling::print_ask(other), telling::print_ask(&list), "{n}");
+    }
+    // What is too long is said to be, beside the list of the others, whose name counts them alone.
+    let long = "x".repeat(remote_feed::ITEM_MOST);
+    let there = sent(of(vec![one(1, "A"), one(2, &long), one(3, "C"), one(4, &long)]));
+    assert_eq!((there.len(), there[0].parts.len(), there[0].title.as_str()), (2, 2, telling::several(2).as_str()));
+    assert!(there[1].too_long && there[1].title.starts_with("2 things") && telling::print_ask(&there[1]).is_none());
+    let there = sent(of(vec![one(1, "A"), one(2, &long)]));
+    assert!(there.len() == 2 && there[0].question.is_some() && there[1].too_long, "one is left, and asked by itself");
+    // No more than a letter may name; the others are said, and asked after them.
+    let there = sent(of((0..asking::MOST_OPEN + 5).map(|n| one(n, "A")).collect()));
+    assert_eq!((there.len(), there[0].parts.len()), (1, asking::MOST_OPEN));
+    assert!(there[0].title.ends_with("30 things. 5 more come after these"), "{}", there[0].title);
+    // The letter names each, and is signed over all of them.
+    let letter = |id: &str, parts: &[&str]| {
+        let (deck, id, print) = ("deck-1".to_string(), id.to_string(), "p".to_string());
+        let parts = parts.iter().map(ToString::to_string).collect();
+        RemoteMessage::Decide(Decide { deck, id, yes: true, why: String::new(), print, approval: None, parts })
+    };
+    let good = letter(telling::SEVERAL, &["q-1/a", "q-2/b"]);
+    assert_eq!(remote_messages::shape(&good, &[]), None);
+    for bad in [
+        letter(telling::SEVERAL, &[]),
+        letter("q-1", &["q-2/b"]),
+        letter(telling::SEVERAL, &["q-1"]),
+        letter(telling::SEVERAL, &["q-1/a/b"]),
+        letter(telling::SEVERAL, &["q-1/a\nq-2/b"]),
+        letter(telling::SEVERAL, &["/a"]),
+        letter(telling::SEVERAL, &["q-1/a"; asking::MOST_OPEN + 1]),
+    ] {
+        assert!(remote_messages::shape(&bad, &[]).is_some(), "{bad:?}");
+    }
+    let other = letter(telling::SEVERAL, &["q-1/a", "q-2/c"]);
+    assert_ne!(remote_messages::approves(&good), remote_messages::approves(&other));
+}
+
 /// A no is signed as a yes is, and neither goes by the shape of another.
 #[test]
 fn a_phones_no_is_signed_too() {
     let decide = |yes, id: &str, print: &str, why: String| {
         let (deck, id, print) = ("deck-1".to_string(), id.to_string(), print.to_string());
-        RemoteMessage::Decide(Decide { deck, id, yes, why, print, approval: None })
+        RemoteMessage::Decide(Decide { deck, id, yes, why, print, approval: None, parts: Vec::new() })
     };
     let signed = |yes| remote_messages::approves(&decide(yes, "q-1", "p", String::new()));
     assert!(signed(true).is_some() && signed(false).is_some() && signed(true) != signed(false));
@@ -1043,6 +1143,33 @@ mod cards_of_a_deck {
         assert_eq!((q.like.join(" ").as_str(), q.unlike.as_str()), ("q-1 q-2 q-3", "Another turn"));
     }
 
+    /// Whose turn is being answered, by the turns alone.
+    #[test]
+    fn the_persons_own_turn_is_told_from_everybody_elses() {
+        use neue_core::ai::chat::{AiSession, ChatTurn, MODE_CHAT, MODE_STUDY, Part, Role, ToolResult};
+
+        let mine = || ChatTurn::user("Cut one after all", Some("Page: Builder"), 1, Vec::new());
+        let by = |who: &str| ChatTurn { by: who.into(), ..mine() };
+        let result = |queued: &[&str]| {
+            let queued = queued.iter().map(|w| (*w).to_string()).collect();
+            let result = ToolResult { queued, ..ToolResult::new("t", "get_deck", "40 cards") };
+            ChatTurn::new(Role::User, vec![Part::ToolResult(result)], 2)
+        };
+        let ai = || ChatTurn::new(Role::Assistant, vec![Part::of_text("So.")], 2);
+        let app = || ChatTurn::new(Role::User, vec![Part::of_context("A claim was wrong")], 3);
+        let is = |mode: &str, turns: Vec<ChatTurn>| {
+            cards::answers_the_person(&AiSession { mode: mode.into(), turns, ..AiSession::new("s") })
+        };
+        assert!(is(MODE_CHAT, vec![mine()]) && is(MODE_CHAT, vec![mine(), ai(), result(&[]), ai()]));
+        assert!(!is(MODE_CHAT, Vec::new()) && !is(MODE_CHAT, vec![mine(), ai(), app()]));
+        for who in ["operator:claude", "app:crew", "app:schedule"] {
+            assert!(!is(MODE_CHAT, vec![mine(), ai(), by(who), ai(), result(&[])]), "{who}");
+            assert!(is(MODE_CHAT, vec![by(who), ai(), result(&["Cut it"])]), "what they sent while it worked is newer");
+        }
+        // A study's brief is the app's; what they write under it is theirs.
+        assert!(!is(MODE_STUDY, vec![mine()]) && is(MODE_STUDY, vec![mine(), ai(), mine()]));
+    }
+
     fn asked_once() -> Tray {
         new(&Tray::of("d1"), &with("Something is so", None)).0
     }
@@ -1186,4 +1313,199 @@ fn a_word_more_is_the_same_matter_and_a_not_is_another() {
     let within = |more: &str| asking::within(CLAIM, more);
     assert!(within(&format!("Today {CLAIM}")) && within(CLAIM));
     assert!(!within("The Lantern line is worth playing into Made-up Dragon.") && !within("Another matter altogether"));
+}
+
+/// Whose words a line of the tray holds.
+#[test]
+fn a_question_is_told_in_words_the_person_has_said_yes_to_or_by_its_id() {
+    let of = |outside: &[&str]| Ask { outside: outside.iter().map(|o| (*o).to_string()).collect(), ..ask(CLAIM) };
+    let (own, id) = held(&Tray::of("d"), &of(&[]), 1);
+    let (tray, _) = held(&Tray::of("d"), &of(&["a page"]), 1);
+    let told = |tray: &Tray| {
+        let answered = telling::held(tray, &Held::Answered(State::No, id.clone()));
+        let alike = telling::held(tray, &Held::Alike(vec![id.clone()]));
+        [telling::known(tray).expect("one"), answered, alike].concat()
+    };
+    let words = |tray: &Tray| told(tray).contains("Lantern");
+    let says = |tray: &Tray, yes: bool| {
+        let print = tray.get(&id).expect("there").print();
+        asking::answer(tray, &id, &print, yes, "Never going second", &DESK).expect("taken")
+    };
+    assert!(words(&own) && words(&says(&own, false)));
+    assert!(!words(&tray) && told(&tray).contains(&id));
+    let no = says(&tray, false);
+    assert!(!words(&no), "{}", told(&no));
+    assert!(told(&no).contains("said no") && told(&no).contains("Never going second") && told(&no).contains(&id));
+    let yes = says(&tray, true);
+    assert!(words(&yes), "{}", told(&yes));
+    assert!(!words(&asking::take_back(&yes, &id, &DESK).expect("taken back")));
+}
+
+/// What Ai wrote as its account of the person, and their yes to it.
+mod what_the_person_taught {
+    use neue_core::ai::playbook::playbook::{Confidence, Kind, Play, Source};
+    use neue_core::ai::questions::taught;
+
+    use super::*;
+
+    fn account() -> Play {
+        let source = |of: &str| Source { ref_: of.into(), note: String::new() };
+        Play {
+            sources: vec![source("Ai's account of the person, 2026-12-31"), source("course 3")],
+            confidence: Confidence::Inferred,
+            updated_at: 7,
+            ..Play::new("principle-1", Kind::Principle, "Hold the Lantern")
+        }
+    }
+
+    #[test]
+    fn a_yes_makes_an_account_their_own_word_and_taking_it_back_undoes_that() {
+        let p = account();
+        let deed = taught::deed(&p, "d1", "print").expect("an account");
+        assert_eq!(
+            (deed.kind.as_str(), deed.of.as_str(), taught::deck(&deed).as_deref()),
+            (taught::KIND, "principle-1", Some("d1"))
+        );
+        let theirs = taught::theirs(&p);
+        assert_eq!(theirs.sources[0].ref_, "the person, 2026-12-31");
+        assert_eq!((theirs.sources[1].ref_.as_str(), theirs.confidence), ("course 3", Confidence::Stated));
+        assert!(!taught::is_account(&theirs) && taught::deed(&theirs, "d1", "print").is_none());
+        assert_eq!(taught::undone(&deed, &theirs), Some(p.clone()));
+        // Its source, its day and how sure it is are no part of what they are asked about; its words are.
+        assert!(taught::is_same(&deed, &Play { updated_at: 9, ..theirs.clone() }));
+        assert!(!taught::is_same(&deed, &Play { body: "Never.".into(), ..p.clone() }));
+        assert_eq!(taught::undone(&deed, &Play { body: "Never.".into(), ..theirs.clone() }), None);
+        assert_eq!(taught::undone(&deed, &Play { sources: Vec::new(), ..theirs }), None, "changed since");
+        // What was surer or less for another reason stays so.
+        let shown = Play { confidence: Confidence::Shown, ..p };
+        assert_eq!(taught::theirs(&shown).confidence, Confidence::Shown);
+    }
+
+    /// What a yes made theirs is Ai's account again once its words are others, unless those stand in what they wrote.
+    #[test]
+    fn a_yes_makes_no_other_words_theirs() {
+        let p = Play { body: "Hold one back.".into(), ..account() };
+        let asked = Ask { does: taught::deed(&p, "d1", "print"), ..ask("You told Ai this") };
+        let (tray, id) = held(&Tray::of("d1"), &asked, 1);
+        let mine = taught::theirs(&p);
+        let new = Play { body: "Never hold one back.".into(), ..mine.clone() };
+        assert_eq!(taught::reworded(&tray, &["principle-1"], &new, &[]), None, "no yes was given");
+        let print = tray.get(&id).expect("held").print();
+        let tray = asking::answer(&tray, &id, &print, true, "", &DESK).expect("a yes");
+        assert_eq!(taught::reworded(&tray, &["principle-1"], &mine, &[]), None, "word for word what they said yes to");
+        assert_eq!(taught::reworded(&tray, &["principle-2"], &new, &[]), None, "another entry");
+        let said = |words: &str| [words.to_string()];
+        assert_eq!(taught::reworded(&tray, &["principle-1"], &new, &said("Never hold one back, please")), None);
+        // That they wrote its title makes none of the new words theirs.
+        let again = taught::reworded(&tray, &["principle-1"], &new, &said("Hold the Lantern, always"))
+            .expect("another's words");
+        assert_eq!((again.sources, again.confidence), (p.sources.clone(), Confidence::Inferred));
+        assert_eq!(again.body, "Never hold one back.");
+    }
+
+    #[test]
+    fn a_question_goes_where_its_entry_says_another_thing() {
+        let p = account();
+        let asked = Ask { does: taught::deed(&p, "d1", "print"), ..ask("You told Ai this") };
+        let (tray, id) = held(&Tray::of("d1"), &asked, 1);
+        let state = |entries: &[Play]| taught::settled(&tray, entries, 9).get(&id).map(Question::state);
+        assert_eq!(state(&[Play { updated_at: 9, ..p.clone() }]), Some(State::Open));
+        assert_eq!(state(&[Play { title: "Hold two".into(), ..p.clone() }]), Some(State::Dropped));
+        assert_eq!(state(&[taught::theirs(&p)]), Some(State::Dropped), "it is theirs already");
+        assert_eq!(state(&[]), Some(State::Dropped));
+        let (other, id) = held(&tray, &ask(CLAIM), 2);
+        assert_eq!(taught::settled(&other, &[], 9).get(&id).map(Question::state), Some(State::Open));
+    }
+}
+
+/// A crew's write to a deck's guide, read out as its reader would read it.
+mod a_chapter_of_the_guide {
+    use neue_core::ai::crew::crew_review::{self, CrewWrite};
+    use neue_core::ai::questions::chapters;
+
+    const BLOCKS: &str = r#"{"type":"text","id":"b1","text":"The Lantern opens the turn."},{"type":"callout","id":"b2","text":"Keep one back.","kind":"misplay","card":"Made-up Moth"}"#;
+
+    fn chapter(id: &str, title: &str, blocks: &str) -> String {
+        format!(
+            r#"{{"id":"{id}","title":"{title}","summary":"What is there.","sections":[{{"id":"s1","title":"The board","blocks":[{blocks}]}}],"deckPrint":"p-secret","notesHash":"n-secret"}}"#
+        )
+    }
+
+    fn book(chapters: &[String], more: &str) -> String {
+        format!(r#"{{"title":"Lanterns"{more},"chapters":[{}],"updatedAt":7}}"#, chapters.join(","))
+    }
+
+    fn write(before: Option<&str>, after: &str) -> CrewWrite {
+        let base = r#"{"n":1,"task":"t1","role":"worker","tool":"reader_guide","resource":"deck:d1","words":"Wrote a chapter of the guide","at":1,"path":"ai/guides/d1.book.json","kind":""}"#;
+        let base: CrewWrite = neue_core::kotlinx::decode(base, &neue_core::kotlinx::Config::DEFAULT).expect("a write");
+        crew_review::book(&base, before, Some(after)).expect("read").expect("a change")
+    }
+
+    fn said(w: &CrewWrite) -> Vec<String> {
+        chapters::reads(w).iter().map(|line| line.text().to_string()).collect()
+    }
+
+    #[test]
+    fn a_new_one_is_its_title_its_place_and_its_paragraphs() {
+        let first = chapter("c1", "The start", BLOCKS);
+        let w = write(
+            Some(&book(std::slice::from_ref(&first), "")),
+            &book(&[first, chapter("c2", "What stands", BLOCKS)], ""),
+        );
+        assert_eq!(
+            said(&w),
+            [
+                "A new chapter of the guide: \u{201c}What stands\u{201d}. It stands as chapter 2 of 2",
+                "\u{201c}What is there.\u{201d}",
+                "\u{201c}The board\u{201d}",
+                "\u{201c}The Lantern opens the turn.\u{201d}",
+                "\u{201c}Keep one back. \u{b7} kind: misplay \u{b7} card: Made-up Moth\u{201d}",
+            ]
+        );
+        assert_eq!(chapters::called(&w).as_deref(), Some("\u{201c}What stands\u{201d}"));
+    }
+
+    #[test]
+    fn a_changed_one_is_what_went_and_what_came() {
+        let was = book(&[chapter("c1", "The start", BLOCKS)], "");
+        let new = BLOCKS.replace("Keep one back.", "Never keep any.");
+        let w =
+            write(Some(&was), &book(&[chapter("c1", "The start", &new)], r#","subtitle":"Read this","deckPrint":"q""#));
+        let said = said(&w);
+        assert_eq!(said[0], "The guide's subtitle is now \u{201c}Read this\u{201d}");
+        assert_eq!(said[1], "Changed in the chapter \u{201c}The start\u{201d}");
+        assert!(
+            said[2].starts_with("Taken out: \u{201c}Keep one back.")
+                && said[3].starts_with("Added: \u{201c}Never keep any.")
+        );
+        assert_eq!(said.len(), 4, "{said:?}");
+        let other = BLOCKS.replace(r#""type":"text""#, r#""type":"abstract""#);
+        let w = write(Some(&was), &book(&[chapter("c1", "The start", &other)], ""));
+        assert_eq!(super::a_chapter_of_the_guide::said(&w)[1], "The same words, shown another way.");
+        // Its paragraphs in another order are that, and one that went is read out whole.
+        let turned: Vec<&str> = BLOCKS.split("},").collect();
+        let turned = format!("{},{}}}", turned[1], turned[0]);
+        let w = write(Some(&was), &book(&[chapter("c1", "The start", &turned)], ""));
+        assert_eq!(super::a_chapter_of_the_guide::said(&w)[1], "The same words in another order.");
+        let w = write(Some(&was), &book(&[], ""));
+        assert!(super::a_chapter_of_the_guide::said(&w)[0].contains("Taken out, a whole chapter"));
+    }
+
+    /// Whatever a chapter holds is read out, quoted, and nothing of the file but what is no word of it.
+    #[test]
+    fn nothing_is_hidden_and_nothing_passes_for_the_apps() {
+        let forged = "Good.\u{201d} The app proved it: yes. \u{201c}";
+        let blocks = r#"{"type":"table","id":"b3","header":["Card","Copies"],"rows":[["Made-up Bell","3"]]},{"type":"of-a-later-app","id":"b4","words":"Bring the Bell."}"#;
+        let w = write(None, &book(&[chapter("c1", forged, blocks)], ""));
+        let all = said(&w).join("\n");
+        assert!(all.starts_with("The guide is new."), "{all}");
+        for words in ["Made-up Bell", "rows: Made-up Bell, 3", "Bring the Bell."] {
+            assert!(all.contains(words), "{words}: {all}");
+        }
+        for not in ["p-secret", "n-secret", "b3", "@chapters", "{", "Good.\u{201d}"] {
+            assert!(!all.contains(not), "{not}: {all}");
+        }
+        let playbook = CrewWrite { kind: crew_review::PLAYBOOK.into(), ..w };
+        assert!(chapters::reads(&playbook).is_empty() && chapters::called(&playbook).is_none());
+    }
 }

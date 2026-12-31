@@ -1031,6 +1031,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/report/book/guide_review.rs", "guide_review"),
     ("ai/report/book/book_notes.rs", "book_notes"),
     ("ai/report/book/reader_guide_tool.rs", "reader_guide_tool"),
+    ("ai/report/book/book_writer.rs", "book_writer"),
     ("ai/report/book/write_brief.rs", "write_brief"),
     ("ai/report/book/book_upgrade.rs", "book_upgrade"),
     ("ai/report/book/book_freshness.rs", "book_freshness"),
@@ -1545,6 +1546,21 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "gone_on",
         "taking a lesson's change back asks it, by changes, which book-review asks",
     ),
+    (
+        "ai/report/book/book_writer.rs",
+        "lost",
+        "a chapter written again is refused by it (`left_out`), in guide-writer; and the lab names by it what a Keep takes out",
+    ),
+    (
+        "ai/report/book/reader_guide_tool.rs",
+        "RESTORE",
+        "it is one of ACTIONS and of WRITES, which guide-writer asks, and `guide_rewrite` asks run for it",
+    ),
+    (
+        "world/goals.rs",
+        "listed",
+        "goal_count::odds and DeckRead::members read any(\u{2026}) by it, which goal-count and world-study ask",
+    ),
     ("duel/matches/series/player_series.rs", "chance", "judge says it in its words, which match-series asks"),
     ("everywhere.rs", "cos", "a graph is laid out by it, which world-layout asks"),
     ("everywhere.rs", "exp", "Calc raises e by it and the fit weighs by it, which ai-calc and shootout-fit ask"),
@@ -1569,8 +1585,16 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/course/human_pace.rs", "spent_on", "spent is it of a course, which course-guard asks"),
     ("prep/drill.rs", "is_due", "due_words says it, which the prep lane asks"),
     ("prep/prep_plan.rs", "counts", "AiSpend.on goes by it, which lounge-gate asks"),
+    ("ai/web/one_line.rs", "joined", "every name told by named() goes through it, which names_told asks"),
+    ("ai/course/course.rs", "deck_or", "a course's briefs say its deck by it, which ai-course and names_told ask"),
+    (
+        "ai/providers/prices.rs",
+        "beside",
+        "what a summary and a chat read back spent is added by it, which talk and ai_reflect ask",
+    ),
     ("ai/check/fact_check.rs", "NOT_RUN", "fact_check::summary says it, which fact-check asks"),
     ("ai/playbook/playbook_edits.rs", "ACCOUNT", "playbook_edits::from_person says it, which ai-playbook asks"),
+    ("ai/playbook/playbook_edits.rs", "same_line", "adding an entry asks it, which tools_learn asks"),
     ("ai/playbook/playbook_edits.rs", "UNSAID", "playbook_write says it as it adds an entry, which tools_learn asks"),
     ("ai/check/fact_check.rs", "CORRECTS", "fact_check::correction begins with it, which fact-check asks"),
     ("ai/crew/crew_engine.rs", "again", "`CrewEngine::new` is it with no call cut off, which crew-engine asks"),
@@ -1615,6 +1639,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
     ("duel/ai/secrets.rs", "seen", "`secrets::names` and `secrets::redactor` read it, which duel-secrets asks"),
+    ("backup/paths.rs", "of_a_table", "route turns the seats at a table away by it, which backup-paths asks"),
+    ("duel/net/net_replay.rs", "named", "networked reads a duel's name by it, which duel-host asks"),
     ("duel/net/duel_host.rs", "MAX_ACTIONS", "resolve refuses more moves by it, which duel-host asks"),
     // The Lounge's seats.
     ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),
@@ -1636,6 +1662,10 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/lounge/rooms.rs", "AWAY", "Room::absent says it"),
     ("duel/lounge/rooms.rs", "LEFT", "Room::absent says it"),
     ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
+    ("duel/lounge/rooms.rs", "NAMELESS", "lounge_host's tests have a host who gave no name called by it"),
+    ("duel/lounge/rooms.rs", "spoken_of", "Lounge::host says it, in lounge_rules' refusals"),
+    ("duel/lounge/rooms.rs", "beginning", "lounge_host's tests have a guest told who closed the Lounge"),
+    ("duel/lounge/rooms.rs", "host", "lounge_rules' refusals name the host by it"),
     (
         "duel/lounge/lounge_auth.rs",
         "asks_again",
@@ -2243,6 +2273,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/backup.rs", "unwritten", "what a restore says of the files it left; keeping.rs holds its words"),
     ("store/backup.rs", "is_full", "whether the disk had no room; the file's own tests and keeping.rs hold it"),
     ("store/backup.rs", "restore_work", "restore's own first half, which the window has done on a thread of its own"),
+    (
+        "store/backup.rs",
+        "restore_work_but",
+        "restore_work with some files left out; neue-runs's read_back_tests.rs holds which",
+    ),
     ("store/backup.rs", "restore_settings", "restore's own second half, which the window does through what it holds"),
     ("data/pool_sync.rs", "checked_at", "pool_line says it, which offline-words asks"),
     (
@@ -2450,6 +2485,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/cli/unread.rs", "CROSSING_MS", "CliUnread::line weighs by it"),
     ("ai/crew/schedules.rs", "NO_REPORT", "report says it"),
     ("ai/crew/schedules.rs", "HOUR", "rhythm, rhythm_words, print and card read it"),
+    ("ai/crew/schedules.rs", "is_run", "read_outside answers by it, which neue-runs plays"),
     ("ai/crew/schedules.rs", "DAY", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/schedules.rs", "WEEK", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/schedules.rs", "MOST", "rhythm, rhythm_words, print and card read it"),
@@ -2811,8 +2847,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("backup/mod.rs", "CONFIG", "manifest, deck and their texts read and write through it"),
     ("backup/mod.rs", "WEEK", "due waits a week by it"),
     ("backup/paths.rs", "DEVICE_FOLDERS", "safe refuses every one of them"),
-    ("backup/paths.rs", "ai_private", "safe refuses Ai's private files through it"),
-    ("backup/paths.rs", "brain_synced", "ai_private lets a brain's items and archive through it"),
     ("backup/paths.rs", "swarm_backed_up", "restorable takes a campaign's record through it"),
     ("ai/swarm/campaign_log.rs", "RESTORED", "neue-store's backup pauses a restored campaign for it"),
     ("ai/swarm/campaign_log.rs", "paused", "neue-store's backup and way back put a campaign's log back through it"),
@@ -2841,6 +2875,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/tool_spec.rs", "NAME_MOST", "problem refuses a longer name by it"),
     ("ai/tool_spec.rs", "NAMES", "problem holds each of them to a length"),
     ("backup/paths.rs", "take_syncs", "route leaves a take through it"),
+    ("backup/paths.rs", "duel_syncs", "the sync leaves the duel in play through it (NeueSyncLocal, pinned)"),
     (
         "backup/paths.rs",
         "world_syncs",
@@ -3790,12 +3825,20 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "questions",
         "sync_engine::joined joins two trays with it, which neue-core's questions asks",
     ),
+    ("siding/deck_siding.rs", "beside", "Webs::in_use asks it, which neue-pages' siding_second asks"),
+    ("siding/side_coverage.rs", "second_words", "words says it, which neue-pages' siding_second asks"),
+    (
+        "ai/check/fact_check.rs",
+        "deck_words",
+        "neue-ai's helper hands the checker its deck by it, which its own tests ask",
+    ),
     ("sync/sync_merges.rs", "goals", "sync_engine::joined, by its rule; neue-core's tests/goal.rs asks it"),
     (
         "operator/operator_tools.rs",
         "REPORT",
         "the Rust app's own tool: all lists it by its name, which the operator-door lane asks",
     ),
+    ("ai/agent_loop.rs", "ended_by_hand", "ended_there and unanswered::words ask it"),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character
@@ -3946,16 +3989,23 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
+    ("crash/crash_again.rs", "crash_again", "../neue-core/tests/crash_again.rs"),
+    ("crash/crash_again.rs", "Again", "../neue-core/tests/crash_again.rs"),
     // Kotlin's `KnowledgeReach` came with it, and its words are held to Kotlin's by the crews played (`fixtures/crews`).
     ("ai/crew/knowledge_reach.rs", "knowledge_reach", "../neue-core/tests/knowledge_reach.rs"),
     ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
     ("ai/crew/crew_clearing.rs", "crew_clearing", "../neue-core/tests/crew_clearing.rs"),
     ("ai/brain/sleep/sleep_half.rs", "sleep_half", "../neue-core/tests/sleep_half.rs"),
+    ("ai/swarm/day_stop.rs", "day_stop", "../neue-core/tests/day_stop.rs"),
+    ("ai/swarm/day_stop.rs", "DayStop", "../neue-core/tests/day_stop.rs"),
     // Kotlin has it too, and its lines are held by `builder_pins`.
     ("model/unknown_card.rs", "unknown_card", "../neue-core/tests/unknown_card.rs"),
     ("ai/crew/crew_clearing.rs", "Looks", "../neue-core/tests/crew_clearing.rs"),
     ("ai/crew/crew_clearing.rs", "EndedCrew", "../neue-core/tests/crew_clearing.rs"),
     ("duel/voice/duel_aloud.rs", "duel_aloud", "../neue-core/tests/duel_aloud.rs"),
+    ("ai/report/book/guide_aloud.rs", "guide_aloud", "../neue-core/tests/guide_aloud.rs"),
+    ("ai/report/book/guide_aloud.rs", "Aloud", "../neue-core/tests/guide_aloud.rs"),
+    ("ai/report/book/guide_aloud.rs", "Heard", "../neue-core/tests/guide_aloud.rs"),
     ("ai/report/book/said_again.rs", "said_again", "../neue-core/tests/said_again.rs"),
     ("ai/code/code_mounts.rs", "code_mounts", "../neue-core/tests/code_mounts.rs"),
     ("ai/unsent.rs", "unsent", "../neue-core/tests/unsent.rs"),
@@ -4007,6 +4057,12 @@ const OWN: &[(&str, &str, &str)] = &[
     ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
+    ("remote/real_lists.rs", "real_lists", "../neue-core/tests/real_lists.rs"),
+    ("ai/playbook/play_numbers.rs", "play_numbers", "../neue-core/tests/play_numbers.rs"),
+    ("ai/check/disputed.rs", "disputed", "../neue-core/tests/disputed.rs"),
+    ("ai/memory/remembered.rs", "remembered", "../neue-core/tests/remembered.rs"),
+    ("ai/memory/remembered.rs", "Mark", "../neue-core/tests/remembered.rs"),
+    ("ai/memory/remembered.rs", "Marks", "../neue-core/tests/remembered.rs"),
     ("ai/questions/siding.rs", "siding", "../neue-core/tests/questions.rs"),
     ("ai/questions/siding.rs", "Planned", "../neue-core/tests/questions.rs"),
     ("ai/questions/siding.rs", "Copies", "../neue-core/tests/questions.rs"),
@@ -4015,6 +4071,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/questions/tray.rs", "Tray", "../neue-core/tests/questions.rs"),
     ("ai/questions/asking.rs", "asking", "../neue-core/tests/questions.rs"),
     ("ai/questions/cards.rs", "cards", "../neue-core/tests/questions.rs"),
+    ("ai/questions/chapters.rs", "chapters", "../neue-core/tests/questions.rs"),
+    ("ai/questions/taught.rs", "taught", "../neue-core/tests/questions.rs"),
     ("ai/questions/telling.rs", "telling", "../neue-core/tests/questions.rs"),
     ("ai/report/night/report.rs", "night", "../neue-core/tests/nights.rs"),
     ("ai/report/night/report.rs", "Place", "../neue-core/tests/nights.rs"),
@@ -4029,8 +4087,11 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/crew/proven_alone.rs", "proven_alone", "../neue-core/tests/proven_alone.rs"),
     ("ai/playbook/own_line.rs", "own_line", "../neue-core/tests/own_line.rs"),
     // The goal record, which Kotlin never had.
+    ("ai/crew/crew_undo.rs", "crew_undo", "../neue-core/tests/crew_undo.rs"),
+    ("ai/goal/chapters.rs", "chapters", "../neue-core/tests/goal.rs"),
     ("ai/goal/judge.rs", "judge", "../neue-core/tests/goal.rs"),
     ("ai/goal/judge.rs", "Fact", "../neue-core/tests/goal.rs"),
+    ("ai/goal/judge.rs", "Held", "../neue-core/tests/goal.rs"),
     ("ai/goal/record.rs", "record", "../neue-core/tests/goal.rs"),
     ("ai/goal/record.rs", "GoalBook", "../neue-core/tests/goal.rs"),
     ("ai/goal/merge.rs", "merge", "../neue-core/tests/goal.rs"),
@@ -4076,6 +4137,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/better/skill_versions.rs", "Standing", "../neue-core/tests/skill_versions.rs"),
     ("ai/better/skill_versions.rs", "Back", "../neue-core/tests/skill_versions.rs"),
     ("ai/better/skill_versions.rs", "History", "../neue-core/tests/skill_versions.rs"),
+    ("ai/better/skill_versions.rs", "Here", "../neue-core/tests/skill_versions.rs"),
     ("ai/better/weak.rs", "weak", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Kind", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "About", "../neue-core/tests/weak.rs"),
@@ -4087,6 +4149,21 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/better/weak.rs", "Group", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Cost", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Absent", "../neue-core/tests/weak.rs"),
+    // A room of the Lounge kept through a crash: Kotlin has it in memory alone.
+    ("duel/lounge/room_kept.rs", "room_kept", "../neue-core/tests/room_kept.rs"),
+    ("duel/lounge/room_kept.rs", "Player", "../neue-core/tests/room_kept.rs"),
+    ("duel/lounge/room_kept.rs", "Cards", "../neue-core/tests/room_kept.rs"),
+    ("duel/lounge/room_kept.rs", "RoomKept", "../neue-core/tests/room_kept.rs"),
+    ("duel/battle_sent.rs", "battle_sent", "../neue-core/tests/battle_sent.rs"),
+    ("duel/battle_sent.rs", "BattleSent", "../neue-core/tests/battle_sent.rs"),
+    ("duel/lounge/hosts_name.rs", "hosts_name", "../neue-core/tests/hosts_name.rs"),
+    ("ai/report/book/read_back.rs", "read_back", "../neue-core/tests/read_back.rs"),
+    ("duel/net/net_match.rs", "net_match", "../neue-core/tests/net_match.rs"),
+    ("duel/net/net_match.rs", "NetMatch", "../neue-core/tests/net_match.rs"),
+    ("duel/net/net_match.rs", "Ended", "../neue-core/tests/net_match.rs"),
+    ("ai/report/book/chapter_past.rs", "chapter_past", "../neue-core/tests/guide_rewrite.rs"),
+    ("ai/report/book/chapter_past.rs", "ChapterPast", "../neue-core/tests/guide_rewrite.rs"),
+    ("hand/further.rs", "further", "../neue-core/tests/hand_further.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
@@ -4308,16 +4385,20 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     }
     let (own, port): (Vec<_>, Vec<_>) =
         port.into_iter().partition(|(file, _)| OWN.iter().any(|(named, _, _)| named == file));
+    // All of it at once: one gap hides no other.
+    let mut all = String::new();
     for one in own {
         let named: Vec<(&str, &str)> =
             OWN.iter().filter(|(file, _, _)| *file == one.0).map(|(file, path, _)| (*file, *path)).collect();
         let test = OWN.iter().find(|(file, _, _)| *file == one.0).expect("named").2;
         let asked = fs::read_to_string(here.join(test)).expect("the test of what is Rust's own");
         let wrong = unasked(&[one], &[], &asked, &named, &[]);
-        assert!(wrong.is_empty(), "\nof {test}:\n{}\n", wrong.join("\n"));
+        if !wrong.is_empty() {
+            all += &format!("\nof {test}:\n{}\n", wrong.join("\n"));
+        }
     }
     let wrong = unasked(&port, &users, &runners, NAMED_AS, THROUGH);
-    assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));
+    assert!(all.is_empty() && wrong.is_empty(), "{all}\n{}\n", wrong.join("\n"));
 
     // And the scan saw the port: a scan that read nothing would agree with everything.
     let seen: usize = port.iter().map(|(_, text)| offered(&shipped(&tokens(text))).len()).sum();

@@ -9,6 +9,8 @@
 | The disk is full | "There is no room on the disk. The installer takes 42 MB" | `installers.rs` |
 | What came is not what was published | Throws it away. It never gets an installer's name | `installers.rs` |
 | The download is changed on the disk afterwards | Fetches it again | `installers.rs` |
+| The person presses *Install* | On Windows and a Mac the app closes, a script puts the new one in place and opens it again. What an answer, a take or a crew would lose by it is said first, and the second press goes on. On Linux the system opens the installer, and the person goes on in it | `updates.rs` (`goes_over`), `rust-update-walk.yml` |
+| Claude at your desk installs one | The same, unattended; the old one comes back if the new one stays silent for two minutes (`alive.json`) | `rust-operator-walk.yml` |
 | Going back | See below | [The switch](../rust/R8.md), its trial |
 
 **Every installer is checked.** GitHub works out each file's SHA-256 when it is uploaded and gives it with the release. The
@@ -23,11 +25,6 @@ The live check: `cargo test -p neue-net -- --ignored`. It passed on 23 December 
 
 ## Still open
 
-- **Putting the new version in place by itself.** Today the installer opens and the person goes on in it. Kotlin's way (the app
-  closes, a script installs and starts the new one, and puts the old one back if it stays silent) comes with the port of
-  its scripts in R6.8a. `installers::take` has the place for the old installer that is kept to go back with.
-- **`alive.json`, the quit file and Keep Neue running** come with it. Without `alive.json` the old app's operator update
-  puts the Rust app out again.
 - **Android** installs its own updates in the switch's build alone (`v*` tags; `NeueActivity.install`): fetched and checked as on a desk, then
   handed to the system's installer. The first time, Android has to be told that the app may. **It has not run**: an emulator has to show it.
 - **B108**: one release with a number too long to read stops the look for updates, in both apps.

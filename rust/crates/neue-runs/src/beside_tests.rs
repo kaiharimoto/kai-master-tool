@@ -66,7 +66,11 @@ fn profile(preset: &str) -> RunProfile {
 
 /// The night begun, and at work: its conversation.
 fn begins(room: &mut Room, preset: &str) -> String {
-    let (runs, profile) = (room.runs.clone(), profile(preset));
+    begins_as(room, profile(preset))
+}
+
+fn begins_as(room: &mut Room, profile: RunProfile) -> String {
+    let runs = room.runs.clone();
     let start = thread::spawn(move || runs.starts("Learn the lanterns", &profile, operator_words::BY));
     room.until("it is begun", |_| start.is_finished().then_some(()));
     let id = start.join().expect("ended").expect("begun");
@@ -344,4 +348,84 @@ fn another_swarm_waits_for_its_conversation_after_a_restart() {
         thread::sleep(Duration::from_millis(5));
     }
     assert!(!apart::is(&again.host.app, &id) && !says(&kept(&again, &id), "The lanterns are learned."));
+}
+
+/// Closed in the moment between an answer and the cue that follows it (LATER 55), no other swarm than a night's ends there either with a part of
+/// it open: opened again it goes on, by itself where it is to go on after a restart, and else at the person's word, under its budget.
+#[test]
+fn a_swarm_closed_before_its_cue_is_not_over() {
+    for by_itself in [true, false] {
+        let (gate, cued) = (Gate::default(), Gate::default());
+        gate.open();
+        let mut room = night(holds_twice(&gate, &cued));
+        let id = begins_as(&mut room, RunProfile { resume: by_itself, ..profile(run_profile::FREE_HAND) });
+        room.until("its first answer", |room| says(&kept(room, &id), "I looked at them.").then_some(()));
+        room.runs.crews().settle();
+        room.runs.window().talks.settle();
+        let mut again = room.cut();
+        cued.open();
+        drop(room);
+        let stored = kept(&again, &id);
+        again.host.app.with(|ai: &mut AiState, _| ai.show(Some(stored)));
+        if !by_itself {
+            let until = Instant::now() + Duration::from_millis(2_500);
+            while Instant::now() < until {
+                again.host.dispatch(neue_pages::desk::Input::Tick);
+                thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(kept(&again, &id).turns.len(), 2, "nobody goes on for the person");
+            assert!(!is_over(&again, &id), "its budget still holds it");
+            again.says("Go on");
+        }
+        again.until("it is done", |room| {
+            (says(&kept(room, &id), "The lanterns are learned.") && is_over(room, &id)).then_some(())
+        });
+    }
+}
+
+/// While the app was closed the conversation's file became another device's, on another of the person's connections: the night is not carried on there by
+/// itself, and nobody is asked.
+#[test]
+fn a_night_whose_file_names_another_connection_is_not_carried_on() {
+    let gate = Gate::default();
+    let mut room = night(holds_then_does(&gate));
+    let mut other = room.host.app.settings().ai.connections[0].clone();
+    other.id = "other".into();
+    room.host.app.update_settings(|s| s.ai.connections.push(other));
+    let id = begins(&mut room, OVERNIGHT);
+    room.runs.crews().settle();
+    room.runs.window().talks.settle();
+    let came = AiSession { connection: Some("other".into()), ..kept(&room, &id) };
+    let text = neue_core::kotlinx::encode(&came, &neue_core::ai::chat::SESSION_JSON).expect("written");
+    room.root.write(&format!("ai/sessions/{id}.json"), text.as_bytes()).expect("kept");
+    let mut again = room.cut();
+    gate.open();
+    drop(room);
+    again.until("its run is over", |room| room.runs.crews().shown(&id).is_some_and(|crew| crew.over).then_some(()));
+    let night = kept(&again, &id);
+    assert!(!says(&night, "The lanterns are learned."), "{:?}", night.turns);
+    assert_eq!(night.turns.len(), came.turns.len(), "nothing was said in it");
+}
+
+/// What another device made of a night's conversation waits until the night is over, in the moment between two answers too: it goes on from what was said here.
+#[test]
+fn what_comes_from_another_device_waits_until_the_night_is_over() {
+    let (gate, cued) = (Gate::default(), Gate::default());
+    gate.open();
+    let mut room = night(holds_twice(&gate, &cued));
+    let id = begins(&mut room, OVERNIGHT);
+    hands::new_chat(&mut room.host.app);
+    room.until("its first answer is kept", |room| {
+        (says(&kept(room, &id), "I looked at them.") && !apart::answers(&room.host.app)).then_some(())
+    });
+    room.runs.window().talks.settle();
+    let came = AiSession { connection: Some("other".into()), ..kept(&room, &id) };
+    let text = neue_core::kotlinx::encode(&came, &neue_core::ai::chat::SESSION_JSON).expect("written");
+    let takes = |room: &mut Room| apart::came_elsewhere(&mut room.host.app, &id, &text);
+    assert!(apart::is(&room.host.app, &id) && !apart::answers(&room.host.app), "it is at rest beside the panel");
+    assert!(!takes(&mut room));
+    cued.open();
+    room.until("the night is over", |room| (is_over(room, &id) && !apart::is(&room.host.app, &id)).then_some(()));
+    room.runs.window().talks.settle();
+    assert!(says(&kept(&room, &id), "The lanterns are learned.") && takes(&mut room));
 }

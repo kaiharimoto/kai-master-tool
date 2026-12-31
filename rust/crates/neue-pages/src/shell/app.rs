@@ -24,6 +24,7 @@ use neue_store::shelf::Shelf;
 use crate::brought::Waits;
 use crate::library::{Every, Saving};
 
+use super::aloud::Aloud;
 use super::ambient::Ambient;
 use super::choosing;
 use super::dialog::{self, After, Dialog, Stands};
@@ -144,6 +145,8 @@ pub struct App {
     pub keyboard: bool,
     /// What this device is called, for its backups (`Platform.deviceName`).
     pub device: String,
+    /// The Duel Companion's round clock, as the host last read it ([`crate::companion::RoundLeft`]).
+    pub round: Option<crate::companion::RoundLeft>,
     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
     pub zone: fn(i64) -> i64,
     /// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); always, on a desk.
@@ -182,6 +185,8 @@ pub struct App {
     pub ambient: Ambient,
     /// Whether a screen reader listens to the window.
     pub listened: bool,
+    /// What it is told of that the keys are not on.
+    pub aloud: Aloud,
     /// Zen's clock and its hands.
     pub zen: Zen,
     /// The phone's preview, while it is open (`NeueState.preview`).
@@ -310,6 +315,7 @@ impl App {
         builder.lists = Lists::of(&settings);
         App {
             listened: false,
+            aloud: Aloud::default(),
             zen: Zen::on(builder.zen.clone()),
             builder,
             desk: Desk::new(),
@@ -328,6 +334,7 @@ impl App {
             android: false,
             keyboard: false,
             device: "This computer".into(),
+            round: None,
             zone: |_| 0,
             unmetered: || true,
             network: Cell::new(None),
@@ -568,7 +575,11 @@ impl App {
         let taken = shot::follow(self);
         let paired = remote::follow(self);
         let listed = lists::follow(self);
-        let found = self.builder.seek() || listed;
+        let sought = self.builder.seek();
+        if sought && self.listened && self.builder.search_focused && self.builder.results().1 == 0 {
+            self.says("No matches.");
+        }
+        let found = sought || listed;
         field::beside(self) || cut || ruled || read || judged || written || presented || taken || paired || found
     }
 
@@ -585,7 +596,7 @@ impl App {
 
     /// Says `words` in a passing note (`neue.note`).
     pub fn note(&mut self, words: impl Into<String>) {
-        self.notes.say(Note::new(words));
+        self.notes.beside(Note::new(words));
     }
 
     /// A finger's screen the first time it opens the app: the three things a finger does to a card, once, with the way to
@@ -693,6 +704,18 @@ impl App {
         self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
         choosing::shut(self, self.dialogs.len());
         closed.map(|mut dialog| dialog.put_away(self)).is_some()
+    }
+
+    /// The dialog that hears a press now scrolled to its end, or to its top. It is off the list while it hears one, so its place is after the others'.
+    pub(crate) fn scroll_dialog(&mut self, end: bool) {
+        // Drawn at the end it has, wherever that is, and held to it as it is drawn.
+        const PAST_ANY: f32 = 1e8;
+        let name = dialog::scroll(self.dialogs.len());
+        if end {
+            self.scrolls.insert(name, PAST_ANY);
+        } else {
+            self.scrolls.remove(&name);
+        }
     }
 
     /// Whether a dialog has the whole window, so that nothing of the page under it is seen.

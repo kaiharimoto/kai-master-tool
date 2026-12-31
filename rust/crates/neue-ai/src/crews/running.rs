@@ -141,7 +141,9 @@ pub trait App: Send + Sync {
     fn plan(&self, conversation: &str) -> Vec<String>;
     /// `ai.sendTurn(words, CrewCarryOn.BY)`: the supervisor's turn sent to `conversation`, by
     /// [`neue_core::ai::crew::crew_carry_on::BY`] and never as the person's words. Whether it was.
-    fn cue(&self, conversation: &str, words: &str) -> bool;
+    ///
+    /// `on` is the connection it is to be answered on, by its id: on another nothing is said. Empty where that is not known.
+    fn cue(&self, conversation: &str, words: &str, on: &str) -> bool;
     /// `ai.listModelsOf(c)`: its models as its provider lists them; none when they cannot be read.
     fn models(&self, connection: &AiConnection) -> Option<Vec<String>>;
     /// `newBackend(connection, served)`: a model of its own, its requests ended by `stop`, what it says of a failure less
@@ -265,6 +267,10 @@ pub(super) struct Shared {
     pub full: Mutex<BTreeSet<String>>,
     /// `carryMemos`: what the supervisor remembers of each run's cues.
     pub memos: Mutex<BTreeMap<String, Memo>>,
+    /// The runs whose guide was read back to their root: it is told what stands twice in it once.
+    pub read_back: Mutex<BTreeSet<String>>,
+    /// The conversations whose run is being ended: taken out of what is looked at by then, and not over yet.
+    pub ending: Mutex<BTreeSet<String>>,
     /// The budget each root answers under now, for as long as its answer lasts.
     pub spent: Mutex<BTreeMap<String, Spent>>,
     /// The look at each conversation's root that is still to come, by its number.
@@ -387,9 +393,10 @@ impl Hosting {
         let current =
             held(&shared.open).get(&self.conversation).is_none_or(|o| std::ptr::eq(Arc::as_ptr(&o.hosting), self));
         {
-            // Checked and written under one lock with forget's clear: an old crew never shows again after it.
+            // Checked and written under one lock with forget's clear and with what a deletion takes out: an old crew never shows again
+            // after it, nor one whose conversation went while this was worked out.
             let mut shown = held(&shared.shown);
-            if shared.era.load(Ordering::SeqCst) != self.era {
+            if shared.era.load(Ordering::SeqCst) != self.era || shared.is_gone(&folder(&self.conversation)) {
                 return;
             }
             if current {
@@ -525,9 +532,14 @@ impl Crews {
             let told = told.clone();
             leaks.put(move || told.event(&line));
         };
+        let reviews = Reviews::new(files.clone());
+        // Before anything is shown, kept or written: what stood as the app was ended is as it was then.
+        for why in reviews.finishes() {
+            app.event(&format!("crews: a write the app was closed in could not be put in its review: {why}"));
+        }
         Self(Arc::new(Shared {
             app,
-            reviews: Reviews::new(files.clone()),
+            reviews,
             schedules: Schedules::new(files.clone()),
             ticking: AtomicBool::new(false),
             files,
@@ -552,6 +564,8 @@ impl Crews {
             reopened: AtomicBool::new(false),
             full: Mutex::default(),
             memos: Mutex::default(),
+            read_back: Mutex::default(),
+            ending: Mutex::default(),
             spent: Mutex::default(),
             looks: Mutex::default(),
             waits: Mutex::default(),
@@ -759,6 +773,8 @@ impl Crews {
         }
         let made = self.engine(conversation, Some(profile.sanitised()), Vec::new(), None).map_err(|why| why.what)?;
         held(&self.0.open).insert(conversation.to_string(), made.clone());
+        // Nor is the one before it shown until this one's first agent.
+        held(&self.0.shown).remove(conversation);
         Ok(made.crew)
     }
 

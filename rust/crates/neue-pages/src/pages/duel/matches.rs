@@ -49,6 +49,7 @@ use super::reviews::{field_of, prior_of, version_in_use};
 use super::seat_calls::{Bounds, SeatCalls};
 use super::store::{Kept, Store};
 use crate::ai::context::runs_as_cli;
+use crate::ai::crews;
 use crate::effects;
 use crate::shell::{App, Held, PageId, UNREACHED};
 use crate::tools::Host;
@@ -290,6 +291,8 @@ struct Input {
     root: Option<DataRoot>,
     /// What the field plays, for a search's guess at the other hand.
     field: Vec<(i32, f64)>,
+    /// What makes a model's cues tasks of the match's own crew; none in a scene.
+    crews: Option<crews::Seats>,
     clock: fn() -> i64,
 }
 
@@ -401,6 +404,8 @@ pub(crate) struct Clock {
     late: AtomicBool,
     millis: i64,
     ender: Mutex<Option<Ender>>,
+    /// The cue's task was stopped, and not the match.
+    task_over: AtomicBool,
 }
 
 impl Clock {
@@ -413,6 +418,7 @@ impl Clock {
             late: AtomicBool::new(false),
             millis,
             ender: Mutex::new(None),
+            task_over: AtomicBool::new(false),
         })
     }
 
@@ -452,13 +458,18 @@ impl Clock {
         }
     }
 
+    /// The same, for the model whose cue it is: its task's own Stop ends it as well.
+    fn cut_of_cue(&self) -> Option<Cut> {
+        self.cut().or_else(|| self.task_over.load(Ordering::Relaxed).then_some(Cut::Stopped))
+    }
+
     fn ender(&self, ender: Option<Ender>) {
         *self.ender.lock().unwrap_or_else(PoisonError::into_inner) = ender;
     }
 
     /// Ends the request under way, if its time is up.
     fn looks(&self) {
-        if self.cut().is_some() {
+        if self.cut_of_cue().is_some() {
             self.stops();
         }
     }
@@ -474,7 +485,7 @@ impl Clock {
     /// So long and no longer: Stop ends it, and so does the end of the cue's time.
     pub(crate) fn waits(&self, pace: Duration) {
         let until = Instant::now() + pace;
-        while self.cut().is_none() {
+        while self.cut_of_cue().is_none() {
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return;
@@ -510,7 +521,7 @@ impl ModelBackend for Timed {
         emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
         // Its time may have run out while it waited to ask again: nothing is asked then.
-        if self.clock.cut().is_some() {
+        if self.clock.cut_of_cue().is_some() {
             return ControlFlow::Break(());
         }
         let (mut backend, ender) = self.model.open();
@@ -535,7 +546,7 @@ impl ModelBackend for Timed {
         let clock = Arc::clone(&self.clock);
         let bounds = Bounds {
             most: request.max_turns.and_then(|n| usize::try_from(n).ok()).unwrap_or(0).saturating_mul(CALLS_A_ROUND),
-            over: &|| clock.cut().is_some(),
+            over: &|| clock.cut_of_cue().is_some(),
             ends: &|| clock.stops(),
         };
         calls.answered(tools, emit, &bounds, move |emit| self.turn(request, None, emit))
@@ -596,7 +607,49 @@ impl DoorPlayer for Searching {
     }
 }
 
-fn played(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64) -> (Player, Learned) {
+/// A seat whose every cue is a task of its match's crew. That one's Stop is over with its cue.
+struct Tasked {
+    seat: Box<dyn MatchPlayer>,
+    clock: Arc<Clock>,
+}
+
+impl MatchPlayer for Tasked {
+    fn cue(&mut self, text: &str, tools: &mut dyn ToolRunner) -> Result<CueResult, Cut> {
+        self.clock.task_over.store(false, Ordering::Relaxed);
+        let answered = self.seat.cue(text, tools);
+        self.clock.task_over.store(false, Ordering::Relaxed);
+        answered
+    }
+
+    fn spent_in_cue(&self) -> Usage {
+        self.seat.spent_in_cue()
+    }
+}
+
+/// `seated`, the player at `seat` of the match called `of`, as a task of its crew at each cue where there are crews.
+fn tasked(
+    seated: Seated,
+    clock: &Arc<Clock>,
+    crews: Option<&crews::Seats>,
+    (of, seat): (&str, usize),
+) -> Box<dyn MatchPlayer> {
+    let Some(crews) = crews else { return Box::new(seated) };
+    let over = clock.clone();
+    let ends = Arc::new(move || {
+        over.task_over.store(true, Ordering::Relaxed);
+        over.looks();
+    });
+    Box::new(Tasked { seat: crews(Box::new(seated), of, seat, ends), clock: clock.clone() })
+}
+
+fn played(
+    sits: Sits,
+    clock: &Arc<Clock>,
+    field: &[(i32, f64)],
+    now: fn() -> i64,
+    crews: Option<&crews::Seats>,
+    at: (&str, usize),
+) -> (Player, Learned) {
     match sits {
         Sits::Search(version, strength) => {
             let (field, over) = (field.to_vec(), clock.clone());
@@ -607,7 +660,7 @@ fn played(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64
         }
         Sits::Model(seat) => {
             let (seated, learned) = seated(*seat, clock, now);
-            (Player::Told(Box::new(seated)), learned)
+            (Player::Told(tasked(seated, clock, crews, at)), learned)
         }
     }
 }
@@ -624,7 +677,7 @@ pub(crate) fn seated(seat: Seat, clock: &Arc<Clock>, now: fn() -> i64) -> (Seate
         player.trace = Box::new(move |event| writing(&traces).hears(event));
     }
     let over = clock.clone();
-    player.cut = Box::new(move || over.cut());
+    player.cut = Box::new(move || over.cut_of_cue());
     let still = clock.clone();
     player.waits = Rc::new(move |ms| still.waits(Duration::from_millis(u64::try_from(ms).unwrap_or(0))));
     (Seated { player, clock: clock.clone(), traces }, learned)
@@ -632,14 +685,16 @@ pub(crate) fn seated(seat: Seat, clock: &Arc<Clock>, now: fn() -> i64) -> (Seate
 
 /// The match played, on its thread.
 fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
-    let Input { id, seed, seats, at, rules, sits, engines, cards, root, field, clock: now } = input;
+    let Input { id, seed, seats, at, rules, sits, engines, cards, root, field, crews, clock: now } = input;
     let header = match_table::header(&id, seed, &seats, at);
     let game = DuelGame::start(&header, at).unwrap_or_else(|thrown| panic!("{}", thrown.what));
     let kit = effects::kit(root.as_ref(), &cards);
     let printed = cards.clone();
     let clock = Clock::new(asked.clone(), rules.cue_millis);
     let _watch = clock.watched();
-    let [one, two] = sits.map(|sits| played(sits, &clock, &field, now));
+    let [one, two] = sits;
+    let of = |sits, seat| played(sits, &clock, &field, now, crews.as_ref(), (&id, seat));
+    let (one, two) = (of(one, 0), of(two, 1));
     let (players, learned) = (vec![one.0, two.0], Rc::new([one.1, two.1]));
     let of = |seat: i32| usize::try_from(seat).unwrap_or(usize::MAX);
     let (books, studied) = (learned.clone(), learned);
@@ -892,6 +947,7 @@ impl Duels {
             cards: app.builder.cards.clone(),
             root: app.folder.clone(),
             field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
+            crews: crews::seats(app),
             clock: self.clock,
         };
         let begun = Work::begin("Ai vs Ai", app.waker.clone(), move |asked, tell| play(input, asked, tell));

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use neue_ai::crews::reviews::Writer;
+use neue_ai::crews::reviews::{BookWrite, Writer};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, PENDING, UNDONE};
 use neue_core::ai::crew::proven_alone;
 use neue_core::ai::questions::tray::{self, Question, State, Tray};
@@ -15,6 +15,8 @@ use neue_pages::ai::crews::Engine;
 use neue_store::decks::{self, StoredDeck};
 
 use crate::crews::tests::{Room, Says};
+
+mod one_evening_tests;
 
 const DECK: &str = "deck-1";
 const GUIDE: &str = "ai/guides/deck-1.md";
@@ -80,6 +82,16 @@ fn writes(room: &Room, crew: &'static str, entries: &[&str]) {
     reviews
         .wrote(Writer { crew, ..WORKER }, ("memory", "Wrote what the page says"), &before, None, 7)
         .expect("put down");
+}
+
+/// The write `n` kept in the swarm's own block, as its Keep does it.
+fn keeps_in_the_chat(room: &Room, n: i32) {
+    Engine::keep(&*room.runs, "s", n).expect("kept");
+}
+
+/// The swarm's conversation deleted.
+fn deletes_its_chat(room: &Room) {
+    Engine::gone(&*room.runs, "s").expect("gone");
 }
 
 fn trays(room: &Room) -> Tray {
@@ -159,15 +171,23 @@ fn a_no_takes_it_out_and_holds_for_the_apps_own_words_too() {
     assert_eq!(review(&room)[1].state, PENDING);
 }
 
-/// A conversation this desk does not know the whole of puts nothing in, nor does one that took something out.
+/// A conversation this desk does not know the whole of puts nothing in, nor does one that took something out: not one begun elsewhere, and
+/// not one begun here that a sync has brought back since (B1456).
 #[test]
 fn nothing_goes_in_by_itself_where_the_app_does_not_know_all() {
-    let mut room = room();
-    room.runs.crews().reviews().outside().taint("t", "t1", &["web_fetch a page".to_string()]).expect("kept");
-    writes(&room, "t", &[OWN]);
-    let q = asked(&mut room);
-    assert!(q.does.as_ref().is_some_and(|d| d.data.contains("Opening hand")), "{q:?}");
-    assert_eq!(room.runs.crews().reviews().of("t")[0].state, PENDING);
+    for (crew, begun_here) in [("t", false), ("u", true)] {
+        let mut room = room();
+        let outside = room.runs.crews().reviews().outside();
+        if begun_here {
+            outside.mark_here(crew);
+            outside.arrived(crew).expect("kept");
+        }
+        outside.taint(crew, "t1", &["web_fetch a page".to_string()]).expect("kept");
+        writes(&room, crew, &[OWN]);
+        let q = asked(&mut room);
+        assert!(q.does.as_ref().is_some_and(|d| d.data.contains("Opening hand")), "{q:?}");
+        assert_eq!(room.runs.crews().reviews().of(crew)[0].state, PENDING, "{crew}");
+    }
 }
 
 /// Decided in the crew's review, it is not asked any more.
@@ -343,4 +363,372 @@ fn the_change_on_show_is_the_write_itself() {
     put(&room, &path, &there);
     Engine::undo(&*room.runs, "s", 1).expect("undone");
     assert!(!shown(&mut room).contains(&line), "nor held once the review has changed");
+}
+
+const BOOK: &str = "ai/guides/deck-1.book.json";
+
+/// A chapter of the deck's guide written after `there`, as `reader_guide` puts it down.
+fn adds_chapter(room: &Room, title: &str, words: &str) {
+    let reviews = room.runs.crews().reviews();
+    let before = reviews.snapshot("reader_guide", &[format!("deck:{DECK}")]).expect("read");
+    let was = Some(read(room, BOOK)).filter(|was| !was.is_empty());
+    let mut book = neue_core::ai::report::book::guide_book::read(was.as_deref()).unwrap_or_else(|| {
+        neue_core::ai::report::book::guide_book::read(Some(r#"{"title":"Lanterns"}"#)).expect("a book")
+    });
+    let id = format!("c{}", book.chapters.len() + 1);
+    let text = format!(
+        r#"{{"title":"x","chapters":[{{"id":"{id}","title":"{title}","sections":[{{"id":"s-{id}","title":"The board","blocks":[{{"type":"text","id":"b-{id}","text":"{words}"}}]}}],"deckPrint":"p-secret"}}]}}"#
+    );
+    book.chapters.extend(neue_core::ai::report::book::guide_book::read(Some(&text)).expect("a book").chapters);
+    let is = neue_core::ai::report::book::guide_book::write(&book).expect("written");
+    put(room, BOOK, &is);
+    let wrote = BookWrite { before: was, after: Some(is) };
+    reviews
+        .wrote(WORKER, ("reader_guide", "Wrote a chapter of the guide"), &before, Some(&wrote), 7)
+        .expect("put down");
+}
+
+/// All that is said in the window now.
+fn on_show(room: &mut Room) -> Vec<String> {
+    room.ticks(3);
+    // Made a little higher, so that it is laid out anew.
+    let was = room.host.window().expect("a window");
+    room.host.set_window(was.width, was.height + 1, was.density);
+    let drawn = room.host.lay_out().expect("drawn");
+    drawn.placed.readings().into_iter().map(|r| r.value).collect()
+}
+
+/// A chapter is asked of as its reader would read it, under the deck it is of, with no reason where none was given.
+#[test]
+fn a_chapter_is_asked_as_a_person_reads_it() {
+    let mut room = room();
+    adds_chapter(&room, "What stands", "The Lantern stands until they act.");
+    let q = asked(&mut room);
+    assert!(
+        q.claim.ends_with("in the guide after reading outside the app is right: \u{201c}What stands\u{201d}"),
+        "{}",
+        q.claim
+    );
+    press(&mut room, "ai:tray");
+    let said = on_show(&mut room);
+    let all = said.join("\n");
+    for words in [
+        "Lanterns",
+        "A new chapter of the guide: \u{201c}What stands\u{201d}",
+        "\u{201c}The Lantern stands until they act.\u{201d}",
+    ] {
+        assert!(all.contains(words), "{words}: {all}");
+    }
+    for not in ["No saved deck", "p-secret", "@", "thinks so", "Nothing was given", "Wrote a chapter"] {
+        assert!(!all.contains(not), "{not}: {all}");
+    }
+}
+
+/// Three writes of one swarm after one page: a note, and two chapters.
+fn three(room: &mut Room) {
+    writes(room, "s", &[WORDS]);
+    adds_chapter(room, "What stands", "The Lantern stands until they act.");
+    adds_chapter(room, "What falls", "The Moth falls first.");
+    room.until("three questions", |room| (trays(room).open().len() == 3).then_some(()));
+}
+
+fn names(room: &mut Room) -> Vec<String> {
+    room.until("drawn", |room| {
+        let drawn = room.host.lay_out()?;
+        Some(drawn.placed.presses().iter().map(|(p, _)| p.name.clone()).collect())
+    })
+}
+
+fn states(room: &Room) -> Vec<String> {
+    review(room).iter().map(|w| w.state.clone()).collect()
+}
+
+/// What one swarm wrote after reading a page is one question: each thing by its name, opened by a press, one yes to all of it, and that yes taken back.
+#[test]
+fn what_one_swarm_wrote_is_asked_at_once() {
+    let mut room = room();
+    three(&mut room);
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("1 question for you"), "{all}");
+    press(&mut room, "ai:tray");
+    let all = on_show(&mut room).join("\n");
+    for words in [
+        "is right: 3 things",
+        "In the guide: \u{201c}What stands\u{201d}",
+        "In the guide: \u{201c}What falls\u{201d}",
+        "In the guide: \u{201c}Always side",
+    ] {
+        assert!(all.contains(words), "{words}: {all}");
+    }
+    assert!(!all.contains("The Moth falls first."), "closed until it is opened: {all}");
+    let last = trays(&room).all().find(|q| q.claim.contains("What falls")).map(|q| q.id.clone()).expect("asked");
+    press(&mut room, &format!("tray:open:{last}"));
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("\u{201c}The Moth falls first.\u{201d}") && !all.contains("The Lantern stands"), "{all}");
+    press(&mut room, "tray:yes:@");
+    assert_eq!(states(&room), [KEPT, KEPT, KEPT]);
+    assert!(trays(&room).all().all(|q| q.state() == State::Yes));
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("You said yes to all 3."), "{all}");
+    press(&mut room, "tray:back-all");
+    assert_eq!(states(&room), [UNDONE, UNDONE, UNDONE]);
+    assert!(!read(&room, GUIDE).contains(WORDS) && !read(&room, BOOK).contains("The Moth"), "{}", read(&room, BOOK));
+    room.ticks(5);
+    assert!(trays(&room).open().is_empty(), "there is nothing left to say yes or no to");
+    assert!(on_show(&mut room).join("\n").contains("Taken back"));
+}
+
+/// A no takes all of it out, the newest first.
+#[test]
+fn a_no_to_all_takes_all_of_it_out() {
+    let mut room = room();
+    three(&mut room);
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:no:@");
+    assert_eq!(states(&room), [UNDONE, UNDONE, UNDONE]);
+    assert!(!read(&room, GUIDE).contains(WORDS) && !read(&room, BOOK).contains("The "), "{}", read(&room, BOOK));
+    assert!(trays(&room).all().all(|q| q.state() == State::No));
+    assert!(!names(&mut room).iter().any(|n| n == "tray:back-all"), "what a no took out stays out");
+}
+
+/// The yes is to the list as it was drawn. What was decided since is none of it, and what was written since is asked after it.
+#[test]
+fn a_yes_to_all_is_to_what_was_listed_and_to_nothing_else() {
+    let mut room = room();
+    three(&mut room);
+    press(&mut room, "ai:tray");
+    let yes = |names: Vec<String>| names.into_iter().find(|n| n.starts_with("tray:yes:@")).expect("a yes");
+    let first = yes(names(&mut room));
+    adds_chapter(&room, "Written since", "Nobody was shown this.");
+    room.until("a fourth", |room| (trays(room).open().len() == 4).then_some(()));
+    assert_eq!(yes(names(&mut room)), first, "the list stays as it is under their hand");
+    assert!(!on_show(&mut room).join("\n").contains("Written since"));
+    Engine::undo(&*room.runs, "s", 1).expect("taken out in the review");
+    // Looked at as the window is laid out, which the person's own press in the review has it do.
+    room.until("not asked", |room| {
+        on_show(room);
+        (trays(room).open().len() == 3).then_some(())
+    });
+    let all = on_show(&mut room).join("\n");
+    assert!(
+        all.contains("What falls") && !all.contains("Always side") && !all.contains("decided in the swarm"),
+        "decided, it is not listed: {all}"
+    );
+    press(&mut room, "tray:yes:@");
+    assert_eq!(states(&room), [UNDONE, KEPT, KEPT, PENDING]);
+    press(&mut room, "tray:next");
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("Nobody was shown this."), "by itself now: {all}");
+}
+
+/// Whoever wants them one by one gets each as it was.
+#[test]
+fn one_by_one_opens_them_singly() {
+    let mut room = room();
+    three(&mut room);
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:singly");
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("3 left") && all.contains("is right: \u{201c}Always side"), "{all}");
+    press(&mut room, "tray:no:q");
+    assert_eq!(states(&room), [UNDONE, PENDING, PENDING]);
+    press(&mut room, "tray:next");
+    press(&mut room, "tray:yes:q");
+    assert_eq!(states(&room), [UNDONE, KEPT, PENDING]);
+}
+
+/// A phone's letter over the list is taken for each as the phone showed it.
+#[test]
+fn a_phone_answers_for_what_its_list_showed() {
+    use neue_core::ai::questions::telling;
+    use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
+    use neue_core::ai::remote::remote_messages::Decide;
+    let mut room = room();
+    three(&mut room);
+    let feed = RemoteFeed { asks: room.runs.phone_asks(), ..RemoteFeed::default() };
+    let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read");
+    let list = &there.asks[0];
+    let parts: Vec<String> =
+        telling::listed(list).expect("several").iter().map(|(id, print)| format!("{id}/{print}")).collect();
+    let print = telling::print_ask(list).expect("whole");
+    let letter = Decide {
+        deck: DECK.into(),
+        id: telling::SEVERAL.into(),
+        yes: true,
+        why: String::new(),
+        print,
+        approval: None,
+        parts: parts.clone(),
+    };
+    // One of them says another thing now.
+    let mut other = letter.clone();
+    other.parts[0] = format!("{}/another", parts[0].split('/').next().expect("an id"));
+    let said = neue_pages::remote::decided(&mut room.host.app, &other, "phone-1").expect("taken");
+    assert!(said.contains("yes to all 2") && said.contains("1 of the list is not as you were shown"), "{said}");
+    assert_eq!(states(&room).iter().filter(|s| *s == KEPT).count(), 2);
+    let twice = neue_pages::remote::decided(&mut room.host.app, &other, "phone-1");
+    assert!(twice.is_err(), "a letter that comes twice is no answer the second time");
+}
+
+/// A write on top of another is taken out before it, whichever way they were asked.
+#[test]
+fn what_rests_on_another_goes_first() {
+    let mut room = room();
+    adds_chapter(&room, "What stands", "The Lantern stands.");
+    let reviews = room.runs.crews().reviews();
+    let before = reviews.snapshot("reader_guide", &[format!("deck:{DECK}")]).expect("read");
+    let was = read(&room, BOOK);
+    let is = was.replace("The Lantern stands.", "The Moth stands.");
+    put(&room, BOOK, &is);
+    let wrote = BookWrite { before: Some(was), after: Some(is) };
+    reviews.wrote(WORKER, ("reader_guide", "Wrote it again"), &before, Some(&wrote), 8).expect("put down");
+    room.until("two questions", |room| (trays(room).open().len() == 2).then_some(()));
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:no:@");
+    assert_eq!(states(&room), [UNDONE, UNDONE]);
+    assert!(!read(&room, BOOK).contains("stands."), "{}", read(&room, BOOK));
+}
+
+/// A yes taken back takes out what they were shown, and nothing that is another by now.
+#[test]
+fn only_what_a_yes_let_in_is_taken_out() {
+    let mut room = room();
+    writes(&room, "s", &[WORDS]);
+    asked(&mut room);
+    assert!(Engine::takes_out(&*room.runs, "s", 1).is_err(), "nobody has kept it");
+    assert_eq!(states(&room), [PENDING]);
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:yes:");
+    let path = format!("ai/{}", neue_core::ai::crew::crew_review::path("s"));
+    let there = read(&room, &path);
+    let other = there.replace("Wrote what the page says", "Wrote another thing");
+    assert_ne!(there, other);
+    put(&room, &path, &other);
+    press(&mut room, "tray:back:");
+    assert_eq!(states(&room), [KEPT]);
+    assert!(on_show(&mut room).join("\n").contains("not as you were shown it any more"));
+    put(&room, &path, &there);
+    press(&mut room, "tray:do:");
+    assert_eq!(states(&room), [UNDONE]);
+    assert!(!read(&room, GUIDE).contains(WORDS));
+}
+
+/// A whole night's writes are one question, answered at one press, and Ai's own is asked beside them.
+#[test]
+fn a_nights_writes_are_one_question_beside_ais_own() {
+    use neue_core::ai::questions::asking::{self, Ask, Held};
+    use neue_core::ai::questions::tray::Asker;
+    const MANY: usize = 40;
+    let mut room = room();
+    for n in 0..MANY {
+        writes(&room, "s", &[&format!("Always side Harbour number {n} out.")]);
+    }
+    room.until("asked", |room| {
+        on_show(room);
+        (trays(room).open().len() == MANY).then_some(())
+    });
+    let own = Ask {
+        claim: "The Moth comes first".into(),
+        why: "It won.".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "The first line.".into(),
+        does: None,
+        by: Asker { who: "ai".into(), run: "s".into(), task: String::new() },
+        outside: Vec::new(),
+        unlike: String::new(),
+    };
+    assert!(matches!(asking::hold(&trays(&room), &own, 9), Held::New(..)));
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:yes:@");
+    assert!(states(&room).iter().all(|s| s == KEPT));
+    press(&mut room, "tray:back-all");
+    assert!(states(&room).iter().all(|s| s == UNDONE));
+}
+
+/// What found no room is asked once there is some.
+#[test]
+fn what_found_no_room_is_asked_when_there_is_some() {
+    use neue_core::ai::questions::asking::MOST_WROTE;
+    let mut room = room();
+    for n in 0..=MOST_WROTE {
+        writes(&room, "s", &[&format!("Always side Harbour number {n} out.")]);
+    }
+    room.until("asked", |room| {
+        on_show(room);
+        (trays(room).open().len() == MOST_WROTE).then_some(())
+    });
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:yes:@");
+    room.until("the last", |room| {
+        on_show(room);
+        (trays(room).open().len() == 1).then_some(())
+    });
+    assert_eq!(states(&room).iter().filter(|s| *s == PENDING).count(), 1);
+}
+
+/// A line that finds no room is followed by the engine once: the window comes to rest, what was written after it is asked about, and the line is asked
+/// with what was found of it once there is room.
+#[test]
+fn a_line_with_no_room_is_followed_once() {
+    use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook, Step};
+    use neue_core::ai::questions::asking::{self, Ask, Held, MOST_WROTE};
+    use neue_core::ai::questions::tray::{Asker, Deed};
+    let full = |most: usize| {
+        (0..most).fold(Tray::of(DECK), |tray, n| {
+            let (of, key) = (format!("another/{n}"), format!("k{n}"));
+            let (kind, data) = (tray::WROTE.to_string(), "[]".to_string());
+            let ask = Ask {
+                claim: format!("Thing {n} is right"),
+                why: "It says so.".into(),
+                pro: Vec::new(),
+                con: Vec::new(),
+                changes: "It stays.".into(),
+                does: Some(Deed { kind, of, data, key, was: String::new(), deck: String::new() }),
+                by: Asker { who: "crew".into(), run: "another".into(), task: String::new() },
+                outside: Vec::new(),
+                unlike: String::new(),
+            };
+            let Held::New(tray, _) = asking::hold(&tray, &ask, 5) else { panic!("held") };
+            tray
+        })
+    };
+    let mut room = room();
+    put(&room, &tray_file(), &tray::encode(&full(MOST_WROTE)).expect("written"));
+    let line = Play {
+        cards: vec!["Made-up Harbour".into()],
+        needs: vec!["Made-up Harbour".into()],
+        steps: vec![Step { card: "Made-up Harbour".into(), action: "activate".into(), result: "draws a card".into() }],
+        end_board: "Made-up Harbour".into(),
+        ..Play::new("line-1", Kind::Line, "The Harbour opens")
+    };
+    let book = Playbook { entries: vec![line], ..Playbook::new(DECK) };
+    let reviews = room.runs.crews().reviews();
+    let before = reviews.snapshot("playbook_write", &[format!("playbook:{DECK}")]).expect("read");
+    put(&room, &format!("ai/{}", playbook::path(DECK)), &playbook::write(&book).expect("written"));
+    reviews.wrote(WORKER, ("playbook_write", "Wrote a line"), &before, None, 7).expect("put down");
+    let web = |room: &Room, n: usize| {
+        let reviews = room.runs.crews().reviews();
+        let before = reviews.snapshot("memory", &["web:w-1".to_string()]).expect("read");
+        let text: Vec<String> = (1..=n).map(|n| format!("- The field is slow, {n}.\n")).collect();
+        put(room, "ai/webs/w-1.md", &text.concat());
+        reviews.wrote(WORKER, ("memory", "Wrote of the field"), &before, None, 7).expect("put down");
+    };
+    web(&room, 1);
+    let general = |room: &Room| {
+        let file = read(room, &format!("ai/{}", tray::path("")));
+        tray::read(&file).map_or(0, |tray| tray.open().len())
+    };
+    room.until("what came after the line", |room| {
+        on_show(room);
+        (general(room) == 1).then_some(())
+    });
+    assert_eq!(trays(&room).open().len(), MOST_WROTE, "the line found no room");
+    put(&room, &tray_file(), &tray::encode(&full(MOST_WROTE - 1)).expect("written"));
+    web(&room, 2);
+    let line = room.until("the line", |room| {
+        on_show(room);
+        trays(room).open().iter().find(|q| q.claim.contains("The Harbour opens")).map(|q| (*q).clone())
+    });
+    assert!(line.con.iter().any(|p| p.text.contains("line-1")), "what the engine found is with it: {line:?}");
 }

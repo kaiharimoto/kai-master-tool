@@ -277,7 +277,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-predict",
         file: FEEDBACK,
-        from: "None => out += \". kai has never tapped feedback\",",
+        from: "None => out += \". The owner has never tapped feedback\",",
         to: "None => {}",
         what: "a person who never tapped said nothing of",
     },

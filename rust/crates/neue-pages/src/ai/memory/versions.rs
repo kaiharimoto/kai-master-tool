@@ -2,9 +2,10 @@
 //! and, over the skill itself, that a release has changed the app's own of that name since this one took its place. Nothing here goes back by
 //! itself: each is the person's press.
 
-use neue_core::ai::better::skill_versions::{self, AI, Change, KEPT, PERSON, Standing, Version};
+use neue_core::ai::better::skill_versions::{self, AI, Change, KEPT, PERSON, Standing, Version, WHY_MAX};
 use neue_core::ai::skills::skills;
 use neue_core::ai::text::chat_markdown::{self, Block};
+use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
@@ -36,6 +37,8 @@ pub(super) const ROWS: &str = "scroll:dialog:memory:versions";
 /// What was read of it.
 struct Kept {
     versions: Vec<(String, Version)>,
+    /// Which of them this device wrote, in their order.
+    here: Vec<bool>,
     unread: usize,
     /// The skill as it stands; none once it was taken away.
     now: Option<String>,
@@ -54,6 +57,7 @@ impl Kept {
         Ok(Kept {
             in_force: held.and_then(|held| versions.iter().position(|(id, _)| *id == held)),
             standing: of.standing(now.as_deref(), app.as_deref()),
+            here: versions.iter().map(|(id, _)| of.is_here(id)).collect(),
             versions,
             unread,
             now,
@@ -134,7 +138,11 @@ impl Versions {
         let Some(root) = app.folder.clone() else { return false };
         let by_hand = Change { at: library::now(), by: PERSON, ..Change::default() };
         let done = if let Some(at) = at(BACK) {
-            let Some((id, _)) = self.kept().and_then(|kept| kept.versions.get(at)) else { return false };
+            let Some(kept) = self.kept() else { return false };
+            let Some((id, _)) = kept.versions.get(at) else { return false };
+            if kept.here.get(at) != Some(&true) && !self.open.contains(&Some(at)) {
+                return false;
+            }
             skill_files::back(&root, &self.name, id, &by_hand).map(|there| {
                 if there {
                     format!("{} is back as it was", self.name)
@@ -159,8 +167,18 @@ impl Versions {
     /// Over the skill: that the app's own is another than the one this stands in place of.
     pub fn moved(&self, kit: &Kit) -> Option<Node> {
         let kept = self.kept()?;
-        let Standing::Moved { .. } = &kept.standing else { return None };
-        let words = "The app's own skill of this name has other words than the one this took the place of. A release may have changed it.";
+        let words = match &kept.standing {
+            Standing::Moved { .. } => {
+                "The app's own skill of this name has other words than the one this took the place of. A release may have changed it."
+            }
+            Standing::Unknown => {
+                "This stands in the place of the app's own skill of this name, and where it came from was not written down."
+            }
+            Standing::Elsewhere => {
+                "This came from another device, and stands in the place of the app's own skill of this name."
+            }
+            _ => return None,
+        };
         let ways = vec![action(kit, "See both", BOTH), action(kit, "Keep this one", STAYS)];
         let ways = Node::flow_across(0, Bias::CENTER, 0, ways).outside(vec![kit.flush_start()]);
         Some(Node::column(0, Bias::START, vec![kit.words(words, false, false), ways]))
@@ -206,9 +224,13 @@ impl Versions {
     fn row(&self, kit: &Kit, app: &App, kept: &Kept, at: usize, laid: Laid<'_>) -> Node {
         let Some((_, version)) = kept.versions.get(at) else { return Node::column(0, Bias::START, Vec::new()) };
         let day = format!("{}, {}", library::written_day(app, version.at), app.clock(version.at));
-        let words = skill_versions::words(version, app.assistant());
+        let here = kept.here.get(at) == Some(&true);
+        let words = skill_versions::words(version, here, kept.app.as_deref(), app.assistant());
         let why = (!kotlin::is_blank(&version.why)).then(|| {
             // Whoever gave it is said, since it is their word and nothing checked it.
+            if !here {
+                return format!("Its file says of it: {}", one_line::quoted(&version.why, WHY_MAX));
+            }
             let whose = if version.by == AI { app.assistant() } else { "it" };
             format!("Why, as {whose} said: {}", version.why)
         });
@@ -219,8 +241,11 @@ impl Versions {
         }
         if kept.in_force == Some(at) {
             ways.push(kit.label("This is what it says now", true));
-        } else if version.text.is_some() {
+        } else if version.text.is_some() && (here || shown) {
             ways.push(action(kit, "Go back to this", &format!("{BACK}{at}")));
+        } else if version.text.is_some() {
+            // It would be put in force as what Ai goes by: whoever does that has seen it.
+            ways.push(kit.label("Shown first, it can be gone back to", true));
         }
         one(
             kit,

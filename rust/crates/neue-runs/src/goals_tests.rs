@@ -20,11 +20,14 @@ use neue_core::model::deck::Deck;
 use neue_core::operator::goal_seat::{self, Said};
 use neue_core::operator::held_questions::Told;
 use neue_core::search::card_index::CardIndex;
+use neue_pages::ai::crews::Engine as _;
 use neue_pages::ai::{AiState, hands};
 use neue_pages::goals;
 use neue_pages::library;
 use neue_pages::operator::{self, AtDesk, View};
+use neue_pages::tools::crews::{Crews as _, Wrote};
 
+use crate::crew_tools::Policy;
 use crate::crews::tests::{Room, Says};
 use crate::table_tests::cards;
 
@@ -364,9 +367,16 @@ fn keeps_to_its_deck(preset: &str) {
     assert!(book(&room, &other).is_none());
 }
 
-/// Work that comes before its measure counts for nothing, and words of work that read outside the app are marked so.
+/// Work that comes before its measure counts for nothing, and words of work that read outside the app are marked so; those of a conversation that came
+/// from another device too, for nobody here knows what was read in it.
 #[test]
 fn a_measure_said_after_the_work_measures_none_of_it() {
+    for came in [false, true] {
+        measured_after_the_work(came);
+    }
+}
+
+fn measured_after_the_work(came: bool) {
     let (on, gate) = (Arc::<Mutex<String>>::default(), Gate::default());
     let (its, opens) = (on.clone(), gate.clone());
     let mut room = room(move |_, last| {
@@ -385,7 +395,8 @@ fn a_measure_said_after_the_work_measures_none_of_it() {
     on.lock().expect("held").clone_from(&id);
     let talk = begins(&mut room, overnight(&id));
     let read = ["web_fetch https://lanterns.example.com/".to_string()];
-    room.runs.crews().reviews().outside().taint(&talk, crew_log::ROOT, &read).expect("kept");
+    let outside = room.runs.crews().reviews().outside();
+    if came { outside.arrived(&talk) } else { outside.taint(&talk, crew_log::ROOT, &read) }.expect("kept");
     gate.0.store(true, Ordering::SeqCst);
     let goal = room.until("a piece of work is judged", |room| {
         let goal = book(room, &id)?.goals.get(&format!("night:{talk}"))?.clone();
@@ -394,6 +405,57 @@ fn a_measure_said_after_the_work_measures_none_of_it() {
     assert_eq!((goal.state.as_str(), judge::progress(&goal), goal.measure_by.as_str()), (OPEN, (0, 1), AI));
     assert_eq!(goal.outside, ["next", "why"], "{goal:?}");
     assert!(goal.tried.values().all(|piece| piece.outside));
+}
+
+/// What the policy says of a write under way is what this device keeps of it: there from before the tool runs, and gone with its end, however that comes.
+#[test]
+fn a_write_under_way_is_kept_on_this_device_until_it_ends() {
+    let mut room = room(|_, _| Says::Words("All of it is done."));
+    let id = deck(&mut room);
+    let mut policy = Policy::new(room.runs.clone());
+    let (by, path) = (Wrote::Root("s"), format!("guides/{id}.md"));
+    let under_way = |room: &Room| room.root.read("ai/crews/writing/s.root.json").is_ok();
+    let needs = [format!("guide:{id}")];
+    for ends in ["nothing", "cut off"] {
+        let before = policy.snapshot(&room.host.app, "memory", &needs).expect("read");
+        policy.begins_write(by, "memory", &before).expect("begun");
+        assert!(under_way(&room), "{ends}");
+        if ends == "nothing" {
+            policy.failed(by);
+        } else {
+            room.root.create_dir("ai/guides").expect("a folder");
+            room.root.write(&format!("ai/{path}"), b"- Ai's own.\n").expect("written");
+            policy.cut_off(by);
+        }
+        assert!(!under_way(&room), "{ends}");
+    }
+    let reviews = room.runs.crews().reviews().of("s");
+    assert_eq!(reviews.iter().map(|w| w.path.as_str()).collect::<Vec<_>>(), [path.as_str()]);
+}
+
+/// The app ended by force in that very moment, after a tool wrote and before its review has it: opened again, it is there to be kept or undone, resting
+/// on what was read outside, and an Undo takes it back.
+#[test]
+fn a_write_the_app_is_ended_in_can_be_undone_when_it_opens_again() {
+    let mut room = room(|_, _| Says::Words("All of it is done."));
+    let id = deck(&mut room);
+    let mut policy = Policy::new(room.runs.clone());
+    let (by, guide) = (Wrote::Root("s"), format!("ai/guides/{id}.md"));
+    room.root.create_dir("ai/guides").expect("a folder");
+    room.root.write(&guide, b"- The person's own.\n").expect("written");
+    let read = ["web_fetch https://lanterns.example.com/".to_string()];
+    room.runs.crews().reviews().outside().taint("s", crew_log::ROOT, &read).expect("kept");
+    let before = policy.snapshot(&room.host.app, "memory", &[format!("guide:{id}")]).expect("read");
+    policy.begins_write(by, "memory", &before).expect("begun");
+    room.root.write(&guide, b"- The person's own.\n- From the page.\n").expect("written");
+    let again = room.cut();
+    drop(room);
+    let crews = again.runs.crews();
+    let all = crews.reviews().of("s");
+    let [one] = &all[..] else { panic!("{all:?}") };
+    assert!(one.pending() && one.outside == read && one.task == crew_log::ROOT, "{one:?}");
+    again.runs.undo("s", one.n).expect("undone");
+    assert_eq!(again.root.read(&guide).expect("read"), b"- The person's own.\n");
 }
 
 /// The parts the person ticked are asked after, though the goals are over.

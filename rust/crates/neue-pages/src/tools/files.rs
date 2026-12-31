@@ -116,6 +116,7 @@ pub(crate) fn write(app: &App, path: &str, text: &str) -> Result<(), String> {
 
 /// `files.write(path, text, whole = true)`: whatever is there; for what is new and whole, never for what was made from the old words.
 pub(super) fn overwrite(app: &App, path: &str, text: &str) -> Result<(), String> {
+    crate::lint::wrote(path);
     app.unread.borrow_mut().remove(path);
     let Some(root) = &app.folder else { return Err("there is no folder to keep it in".into()) };
     let path = format!("{FOLDER}/{path}");

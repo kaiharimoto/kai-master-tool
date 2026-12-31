@@ -18,6 +18,7 @@ use neue_core::kotlin;
 
 use super::crews;
 use super::joined;
+use super::run::Asked;
 use super::state::{self, AiState};
 use crate::shell::{App, Held};
 use crate::tools::{Host, Talk};
@@ -114,9 +115,16 @@ fn kept_as(app: &App, file: &str) -> Option<String> {
 
 /// The conversation kept as `file` has come as `text` from another device: whether it may take the file's place now
 /// ([`AiState::came_elsewhere`]), asked of the panel, or of the run beside it that would write what it holds over what came.
-pub(crate) fn came_elsewhere(app: &mut App, file: &str, text: &str) -> bool {
+pub fn came_elsewhere(app: &mut App, file: &str, text: &str) -> bool {
     let asks = |app: &mut App| app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, file, text));
-    match kept_as(app, file) {
+    let beside = kept_as(app, file);
+    // While a swarm goes on in it, at rest between two answers too, it is this device's: what came waits, and is kept beside it then.
+    let on = app.held::<AiState>().and_then(AiState::session).map(|s| s.id.clone());
+    let on = on.filter(|id| neue_core::ai::memory::ai_memory::safe_id(id) == file);
+    if crews::outlives(app, beside.as_deref().or(on.as_deref()).unwrap_or(file)) {
+        return false;
+    }
+    match beside {
         Some(id) => within(app, &id, asks).unwrap_or(false),
         None => asks(app),
     }
@@ -166,10 +174,43 @@ pub(super) fn tells(app: &mut App) {
             app.held::<AiState>().is_none_or(|ai| !ai.running())
         });
         if over == Some(true) && !crews::outlives(app, &id) {
-            let of = takes(app, &id).and_then(|(_, one)| one.ai.session().map(named));
-            app.note(format!("The swarm in {} has ended: its answer is in that conversation.", of.unwrap_or_default()));
+            let of = takes(app, &id).and_then(|(_, one)| one.ai.session().map(named)).unwrap_or_default();
+            // It takes the place of the note that said why, so it says it too.
+            let why = crews::why_stopped(app, &id);
+            app.note(match why {
+                Some(why) => {
+                    let why = why.trim_end_matches('.');
+                    format!("The swarm in {of} stopped: {why}. What it said is in that conversation.")
+                }
+                None => format!("The swarm in {of} has ended: its answer is in that conversation."),
+            });
         }
     }
+}
+
+/// What one of them asks the person now.
+pub(crate) struct Asks {
+    /// Its conversation.
+    pub id: String,
+    /// What that is called.
+    pub name: String,
+    /// The question.
+    pub what: String,
+}
+
+/// What they ask the person now, each in its own conversation, where it is answered.
+pub(crate) fn asks(app: &App) -> Vec<Asks> {
+    if crate::GUESTS_ALONE {
+        return Vec::new();
+    }
+    let one = |one: &Apart| {
+        let what = match one.ai.asked()? {
+            Asked::Question { question, .. } => question.clone(),
+            Asked::Confirm { title, .. } => title.clone(),
+        };
+        Some(Asks { id: one.id.clone(), name: one.ai.session().map(named).unwrap_or_default(), what })
+    };
+    app.held::<Aparts>().map(|all| all.0.iter().filter_map(one).collect()).unwrap_or_default()
 }
 
 /// A conversation, as the person is told of it.

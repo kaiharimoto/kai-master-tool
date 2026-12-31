@@ -1120,7 +1120,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-decisions",
         file: DECIDE,
-        from: "let source = one_line::of(source, one_line::MAX, false);",
+        from: "let source = one_line::called(source, one_line::MAX);",
         to: "",
         what: "a file's name that starts a line of its own",
     },

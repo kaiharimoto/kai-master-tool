@@ -57,9 +57,13 @@ mod match_bar;
 mod match_dialog;
 pub mod matches;
 pub mod net;
-mod online;
+mod net_again;
+mod net_games;
+mod net_siding;
+pub(crate) mod online;
 mod open_deck;
 mod opening;
+mod own_match;
 mod picking;
 mod picks;
 mod rails;
@@ -69,7 +73,7 @@ pub mod replays;
 pub mod reviews;
 pub(crate) use reviews::version_of;
 pub(crate) mod room;
-mod saves;
+pub(crate) mod saves;
 mod scene;
 pub mod search_seat;
 pub mod seat_calls;
@@ -126,6 +130,8 @@ pub(crate) struct Duel {
     card_read: Option<i32>,
     /// How many lines the log had when it was last laid out.
     read: Option<(i32, usize)>,
+    /// How far whoever listens was told of the table; none while nobody does.
+    heard: Option<log::Heard>,
     /// The Shortcut window's field the keys were last given to, and how many answers stood then.
     fielded: Option<(&'static str, usize)>,
     /// The seat whose life points' pad was open last.
@@ -711,7 +717,7 @@ impl Duel {
                 }
             }
             chrome::ATTACK_CANCEL => duels.attacking = None,
-            chrome::BATTLE_NO => duels.battle_let_go = Some(duels.turn()),
+            chrome::BATTLE_NO => duels.lets_the_battle_go(),
             chrome::BATTLE_APPLY => duels.apply_battle(app),
             around::FIRST | around::SECOND => {
                 if let Some(winner) = s.opening.as_ref().and_then(|o| o.winner) {
@@ -735,6 +741,8 @@ impl Duel {
                     duels.spot_recent(app, at);
                 } else {
                     return online::chose(app, duels, name)
+                        || net_games::chose(app, duels, name)
+                        || own_match::chose(app, duels, name)
                         || picks::chose(app, duels, name)
                         || rails::chose(app, duels, name)
                         || log::chose(app, duels, name)
@@ -1030,6 +1038,14 @@ impl Page for Duel {
                 let was = (duels.focus(), duels.picked);
                 duels.refocus(app);
                 moved = was != (duels.focus(), duels.picked);
+            }
+            if app.listened {
+                let scene = page.scene(app, duels, drawn);
+                let viewer =
+                    scene.as_ref().and_then(|scene| if let [one] = scene.viewers[..] { Some(one) } else { None });
+                log::heard(app, duels, (&page.log, &page.dice), viewer, &mut page.heard);
+            } else {
+                page.heard = None;
             }
             // What is under a pointer that did not move is another card once the table is.
             if let Some(at) = page.at.filter(|_| !page.hands.busy() && !app.builder.form.touch())

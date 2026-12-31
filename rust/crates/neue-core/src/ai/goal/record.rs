@@ -143,6 +143,8 @@ kotlinx_class! {
         "gone" => pub gone: Option<i64> = None,
         /// What of a playbook's entry tells a repetition of it, so that one taken out and written again is nothing new.
         "play" => pub play: Option<Play> = None,
+        /// The runs of a chapter's own words, for the same.
+        "runs" => pub runs: String = String::new(),
     }
 }
 

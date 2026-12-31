@@ -10,6 +10,7 @@ use neue_core::ai::lint::notice::{self, DRAFT, LONGEST, REMINDER, SIDING};
 use neue_core::ai::lint::rule::{self, Mistake};
 use neue_core::ai::lint::standing::{Made, Standing};
 use neue_core::ai::memory::reflection;
+use neue_core::ai::questions::tray::Asker;
 use neue_core::ai::tool_spec;
 use neue_core::json::Object;
 use neue_core::kotlin;
@@ -19,6 +20,7 @@ use super::decks::{DECK_IS_GONE, is_gone};
 use super::{Answer, Desk, Group, Reply, files, learn, webs};
 use crate::library::now;
 use crate::lint::{self, drafted};
+use crate::tray::ruling;
 
 /// The tool.
 pub(super) struct Ruled;
@@ -58,10 +60,20 @@ fn drafts(at: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
     let says = forms::fill(i, &at.app.builder.cards, &|_| across.clone())?;
     let (claim, place) = mistaken(at, &deck, (field("mistake"), field("going")), across.as_ref())?;
     let mistake = Mistake { claim, place, why: whole, when: now() };
+    let (asked, why) = (says.clone(), mistake.why.clone());
     let new = drafted::by_ai(at.app, &deck, says, mistake)?;
+    // One that only watches is no use until the person has seen it, so it asks. Where there is no room it is found in the list.
+    let watches = !matches!(new.made, Made::Refused(_)) && new.stands == Standing::Watches;
+    let run = at.talk.session.as_ref().map_or_else(String::new, |s| s.id.clone());
+    let by = Asker { who: "ai".into(), run, task: String::new() };
+    let waits = watches && ruling::asks(at.app, &deck, &asked, (&why, by, caller.outside.clone())).unwrap_or(false);
     let words = match (&new.made, &new.stands) {
         (Made::Refused(_), _) => "The person took this rule away before, and it stays so. Do not draft it again.".to_string(),
         (_, Standing::Counts) => "This rule was there already, and refuses it.".to_string(),
+        (_, Standing::Watches) if waits => {
+            "Drafted: it watches, and refuses nothing until the person says yes to it. They are asked, under Your yes or no. Tell them so."
+                .to_string()
+        }
         (_, Standing::Watches) => {
             "Drafted: it watches, and refuses nothing until the person says yes to it in your brain, under Rules. Tell them so.".to_string()
         }
@@ -111,7 +123,7 @@ fn mistaken(
             return Err(format!("{} is the person's own word: ask them, and change it if they say so", p.id));
         }
         // A run stands behind some of it, which the rule is held to as any is.
-        return Ok((claim::of_run(p, false, false), format!("playbook:{}", p.id)));
+        return Ok((claim::of_run(p, &[], false), format!("playbook:{}", p.id)));
     }
     let turns = at.talk.session.as_ref().map_or(&[][..], |s| &s.turns);
     let own = turns.iter().rev().filter(|t| t.role == Role::Assistant).map(ChatTurn::text);

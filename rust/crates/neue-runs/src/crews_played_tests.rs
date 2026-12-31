@@ -65,8 +65,16 @@ const PRICED: &str = "o3";
 // What this app has that Kotlin never had, and so never wrote down: the question tray. It is left out of what is compared,
 // each thing by its name, and nothing else is. What the tray does with a crew is `proving_tests`'.
 
-/// The files the tray leaves, by the scene that leaves them: none until what a crew wrote after it read outside is asked about too.
-const LEFT_HERE: [(&str, &str); 0] = [];
+/// The files the tray leaves, by the scene that leaves them.
+const LEFT_HERE: [(&str, &str); 7] = [
+    ("a write after reading outside waits for the person", "ai/questions/_general.json"),
+    ("a write after reading outside waits for the person", "ai/questions/lantern-deck.json"),
+    ("a write after reading outside waits for the person", "ai/run/desk-id"),
+    ("a self-study as a crew waits beside a worker of the same deck", "ai/questions/lantern-deck.json"),
+    ("a self-study as a crew waits beside a worker of the same deck", "ai/run/desk-id"),
+    ("a self-study goes on beside a worker of the same deck", "ai/questions/lantern-deck.json"),
+    ("a self-study goes on beside a worker of the same deck", "ai/run/desk-id"),
+];
 
 /// The scenes whose run comes to its end as the app looks for it, and so has a morning report (IMPROVEMENTS 129), which Kotlin never had.
 const REPORTED: [&str; 2] = [
@@ -845,6 +853,22 @@ fn differs(at: &str, theirs: &Value, ours: &Value, out: &mut Vec<String>) {
     }
 }
 
+/// A question's place in Settings, whose name Kotlin's Settings no longer has (B950), said as Kotlin says it. Whether one was.
+fn places_as_kotlin_names_them(ours: &mut Value) -> bool {
+    let mut met = false;
+    for ask in ours["asks"].as_array_mut().into_iter().flatten() {
+        for words in ask.as_array_mut().into_iter().flatten() {
+            let Some(said) = words.as_str() else { continue };
+            let kotlins = said.replace("Assistant \u{203a} Permissions.", "Ai.");
+            if kotlins != said {
+                met = true;
+                *words = json!(kotlins);
+            }
+        }
+    }
+    met
+}
+
 /// The scenes in which a call is cut off, and whose.
 const CUT_OFF: [&str; 4] = [
     "one that stalls beside one that ends: t1",
@@ -864,11 +888,12 @@ fn whole_crews_run_as_kotlin_ran_them() {
     let only = std::env::var("NEUE_CREWS_ONLY").unwrap_or_default();
     let mut wrong = Vec::new();
     let mut here = BTreeSet::new();
-    let (mut seen, mut cut_off) = (0, Vec::new());
+    let (mut seen, mut cut_off, mut placed) = (0, Vec::new(), false);
     for scene in list(&given, "scenes").iter().filter(|s| word(s, "name").contains(&only)) {
         let theirs = list(&kept, "scenes").iter().find(|s| s["name"] == scene["name"]).expect("played by Kotlin");
         let (mut ours, left_out) = played(scene, &cards);
         let cut = without_cut_calls(&mut ours);
+        placed |= places_as_kotlin_names_them(&mut ours);
         if !cut.is_empty() {
             cut_off.push(format!("{}: {}", word(scene, "name"), cut.join(" ")));
         }
@@ -893,6 +918,7 @@ fn whole_crews_run_as_kotlin_ran_them() {
     );
     // What is left out by name is there to be: an allowance nothing needs is taken out.
     if only.is_empty() {
+        assert!(placed, "no question sends to a place of Settings any more");
         for name in only_here::TOOLS.iter().chain(only_here::SAID.iter().map(|(ours, _)| ours)) {
             assert!(here.contains(*name), "nothing says {name:?} any more");
         }

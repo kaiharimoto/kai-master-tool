@@ -70,6 +70,12 @@ pub fn quoted(text: &str, max: usize) -> String {
     format!("\u{201c}{}\u{201d}", kotlin::trim(&bare))
 }
 
+/// A name out of a file, which a sync may have brought: as it is where it is one plain word, and else inside quotation marks on one line.
+pub(crate) fn called(name: &str, max: usize) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_:/.~#@".contains(c);
+    if !name.is_empty() && name.len() <= max && name.chars().all(plain) { name.to_string() } else { quoted(name, max) }
+}
+
 fn is_blank(c: u16) -> bool {
     kotlin::is_whitespace(c) || c < 0x20 || (0x7f..0xa0).contains(&c) || c == 0x2028 || c == 0x2029
 }

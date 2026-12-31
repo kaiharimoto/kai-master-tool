@@ -1,6 +1,7 @@
 //! What is asked of the crews (`Crews.kt`): an agent started, waited for, taken up again or stopped; the app's own work run as
 //! a task; a question that needs the person; and all of them let go of.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -261,11 +262,21 @@ impl Crews {
 
     /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
+        // Until it is over it goes on ([`Self::goes_on`]), for whoever asks between the two; and no longer, should something here break down.
+        struct Over<'a>(&'a Mutex<BTreeSet<String>>, &'a str);
+        impl Drop for Over<'_> {
+            fn drop(&mut self) {
+                held(self.0).remove(self.1);
+            }
+        }
+        held(&self.0.ending).insert(conversation.to_string());
+        let _over = Over(&self.0.ending, conversation);
         held(&self.0.looks).remove(conversation);
         held(&self.0.waits).remove(conversation);
         held(&self.0.waits_in_row).remove(conversation);
         // What the supervisor remembers of its cues is this run's.
         held(&self.0.memos).remove(conversation);
+        held(&self.0.read_back).remove(conversation);
         if let Some(crew) = self.budgeted(conversation) {
             // The root's last words are on the disk before the log says that it is done: an app ended between the two would take
             // the run for over and never ask for them again.
@@ -435,17 +446,33 @@ impl Crews {
 
     /// `restore(conversation)`: its crew as the app left it, read again: the tasks it closed under stopped, a Go on beside
     /// each, and going on by themselves when its profile says so.
+    ///
+    /// One whose run is over is only shown again, as its log leaves it: nothing of it goes on, and what its agents wrote stays to be kept
+    /// or undone (B1463). The next that is started there is another.
     pub fn restore(&self, conversation: &str) {
+        if self.shows_ended(conversation) {
+            return;
+        }
         let crew = self.of(conversation);
         if self.0.app.panel_is(conversation) == Panel::Working {
             // Nothing was closed under one that answers: it is only shown again.
             return;
         }
-        let goes_on = self.profile_of(conversation).is_some_and(|profile| profile.resume);
+        // One left for longer than [`REOPEN_WINDOW_MS`] is opened to be read: it waits for the person, and spends nothing by itself.
+        let began = self.latest_log(&folder(conversation)).map(|(began, _)| began);
+        let fresh = began.is_none_or(|began| self.now().saturating_sub(began) <= REOPEN_WINDOW_MS);
+        let goes_on = fresh && self.profile_of(conversation).is_some_and(|profile| profile.resume);
         let cut_off = self.root_cut_off(conversation);
         // A night's run is its root's as well: the app may have closed between an answer and what comes after it.
-        let night = cut_off == Some(false) && self.goes_on_by_itself(conversation);
-        if cut_off == Some(true) || night {
+        let night = fresh && cut_off == Some(false) && self.goes_on_by_itself(conversation);
+        // So is any other that goes on after a restart; and one that waits for the person is not over while its parts are open: what they say
+        // there goes on under its budget (LATER 55).
+        let owed = fresh
+            && cut_off == Some(false)
+            && !night
+            && self.owes_a_look(conversation)
+            && (goes_on || self.has_open(conversation));
+        if cut_off == Some(true) || night || owed {
             // Before its agents go on, which may be done in a moment; and where they wait for the person's Go on, too: their
             // reports are its to join, whoever has them go on (B752).
             crew.taken_up(true);
@@ -458,13 +485,43 @@ impl Crews {
             }
         }
         // One that waits for the person's Go on is not over, though its root had answered.
-        if cut_off == Some(false) && !night && (goes_on || stopped.is_empty()) {
+        if cut_off == Some(false) && !night && !owed && (goes_on || stopped.is_empty()) {
             crew.taken_up(false);
         }
         // Its root was cut off too: cued to carry on when it is the panel's and idle, else Claude is told.
-        if !crew.is_over() {
+        if fresh && !crew.is_over() {
             self.resume_root(conversation);
         }
+    }
+
+    /// Whether the run of `conversation` that its latest log tells of is over, and nothing of a later one is open: it is shown then.
+    fn shows_ended(&self, conversation: &str) -> bool {
+        if self.opened(conversation).is_some() {
+            return false;
+        }
+        let era = self.0.era.load(Ordering::SeqCst);
+        let Ok(Some(mut ended)) = self.left(conversation) else { return false };
+        if !ended.over {
+            return false;
+        }
+        // Its run is no more, so none of its tasks is at work or can be taken up in it.
+        for task in &mut ended.tasks {
+            task.resumable = false;
+            if !task.state.ended() {
+                (task.state, task.why) = (TaskState::Stopped, "The app closed while it worked.".to_string());
+            }
+        }
+        {
+            let mut shown = held(&self.0.shown);
+            // Forgotten or deleted meanwhile, it is not brought back. One begun anew says itself what is shown.
+            let gone = self.0.is_gone(&folder(conversation));
+            if era != self.0.era.load(Ordering::SeqCst) || gone {
+                return true;
+            }
+            shown.entry(conversation.to_string()).or_insert(ended);
+        }
+        self.0.app.changed();
+        true
     }
 
     /// `reopen(now)`: at launch, every crew started under a profile whose newest log is not over, begun within
@@ -475,24 +532,50 @@ impl Crews {
             return;
         }
         let now = self.now();
+        let mut waiting = Vec::new();
         for conversation in self.0.files.list(crew_log::FOLDER) {
             let Some((began, log)) = self.latest_log(&format!("{}/{conversation}", crew_log::FOLDER)) else { continue };
             if now.saturating_sub(began) > REOPEN_WINDOW_MS {
                 continue;
             }
             let Some(text) = self.0.files.read(&log) else { continue };
-            let was = crew_fold::fold(&crew_log::read(&text), true);
+            let log = crew_log::read(&text);
+            let was = crew_fold::fold(&log, true);
             let unfinished = was.tasks.iter().any(|t| !t.state.ended() || t.state == TaskState::Stopped);
             // One that is to use its whole budget by itself goes on though none of its agents was at work just then.
             let night = was.profile.as_ref().is_some_and(by_itself);
-            if was.over || was.profile.is_none() || !(unfinished || night) || self.has(&conversation) {
+            // And one is not done whose root the app closed on before anybody looked at what comes after its answer.
+            let of_root = |kind: &str| kind == crew_log::ROOT_BUSY || kind == crew_log::ROOT_IDLE;
+            let looked = log.iter().rfind(|e| of_root(&e.kind)).is_none_or(|e| e.kind == crew_log::ROOT_IDLE);
+            if was.over || was.profile.is_none() || !(unfinished || night || !looked) || self.has(&conversation) {
                 continue;
             }
-            self.0.app.event(&format!("crew {conversation} taken up again at launch"));
             self.restore(&conversation);
-            let words =
-                format!("swarm {conversation} was taken up again at launch (it was working when the app closed)");
+            // One that does not go on by itself has only been read again.
+            let waits = was.profile.as_ref().is_some_and(|p| !p.resume) && self.budgeted(&conversation).is_some();
+            let (log, words) = if waits {
+                waiting.push(conversation.clone());
+                ("waits for the person since the app closed", "waits for the person: the app closed while it worked")
+            } else {
+                ("taken up again at launch", "was taken up again at launch (it was working when the app closed)")
+            };
+            self.0.app.event(&format!("crew {conversation} {log}"));
+            let words = format!("swarm {conversation} {words}");
             self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
+        }
+        let named = |id: &String| self.0.app.session(id).map(|s| s.title).filter(|title| !kotlin::is_blank(title));
+        match waiting.as_slice() {
+            [] => {}
+            [one] => {
+                let of = named(one).map(|title| format!(" in \u{201c}{title}\u{201d}")).unwrap_or_default();
+                self.0.app.note(&format!(
+                    "The swarm{of} waits for you: the app closed while it worked. Open its conversation to go on with it."
+                ));
+            }
+            many => self.0.app.note(&format!(
+                "{} swarms wait for you: the app closed while they worked. Open their conversations to go on with them.",
+                many.len()
+            )),
         }
     }
 
@@ -829,6 +912,14 @@ impl Crews {
         }
     }
 
+    /// Stopped as [`Self::stop`] does, and cut off as [`Self::stop_all`]'s are: its work is not done, nor stopped by the person.
+    pub fn cut(&self, conversation: &str) {
+        if self.working(conversation) {
+            held(&self.0.cut_off).insert(conversation.to_string());
+            self.stop(conversation);
+        }
+    }
+
     /// `stopAll()`: every crew stopped, whichever conversation began it, waiting tasks and all: Ai turned off.
     pub fn stop_all(&self) {
         // Counted before they are looked for: a crew that begins now is either among them or finds that it was (B1407).
@@ -848,7 +939,7 @@ impl Crews {
         self.0.stops.load(Ordering::SeqCst)
     }
 
-    /// `wasCutOff(conversation)`: whether [`Self::stop_all`] cut its crew off, said once: its work is not done, nor stopped by
+    /// `wasCutOff(conversation)`: whether [`Self::stop_all`] or [`Self::cut`] cut its crew off, said once: its work is not done, nor stopped by
     /// the person.
     pub fn was_cut_off(&self, conversation: &str) -> bool {
         held(&self.0.cut_off).remove(conversation)
@@ -923,6 +1014,7 @@ impl Crews {
             || answers()
             || held(&self.0.looks).contains_key(conversation)
             || held(&self.0.waits).contains_key(conversation)
+            || held(&self.0.ending).contains(conversation)
     }
 
     /// Each run under a profile that is here and does not go on ([`Self::goes_on`]), by its conversation and how far its log has come.

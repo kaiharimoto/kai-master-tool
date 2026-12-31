@@ -15,6 +15,7 @@ use neue_ai::crews::agent::CrewRun;
 use neue_ai::crews::carry_on;
 use neue_ai::crews::reviews::Follows;
 use neue_ai::crews::running::{App, Crews, Panel};
+use neue_ai::crews::seat::CrewSeat;
 use neue_ai::mcp_desk::McpHandle;
 use neue_ai::nights::{self, About, Nights};
 use neue_ai::remote::ai_files::AiFiles;
@@ -44,6 +45,7 @@ use neue_core::ai::report::night::report::Report;
 use neue_core::ai::report::night::taking::Read;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::duel::matches::ai_match::MatchPlayer;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
@@ -242,10 +244,10 @@ impl App for Window {
         self.wishes.does(move |app| apart::takes_up(app, &id)).unwrap_or(false)
     }
 
-    fn cue(&self, conversation: &str, words: &str) -> bool {
-        let (conversation, words) = (conversation.to_string(), words.to_string());
+    fn cue(&self, conversation: &str, words: &str, on: &str) -> bool {
+        let (conversation, words, on) = (conversation.to_string(), words.to_string(), on.to_string());
         let by = crew_carry_on::BY.to_string();
-        self.asks(|to| Wish::Say { conversation, words, by, plan: None, to }).unwrap_or(false)
+        self.asks(|to| Wish::Say { conversation, words, by, on, plan: None, to }).unwrap_or(false)
     }
 
     fn models(&self, connection: &AiConnection) -> Option<Vec<String>> {
@@ -281,10 +283,11 @@ impl App for Window {
     fn confirm(&self, title: &str, detail: &str, action: &str, stop: &Stop) -> bool {
         let (to, said) = channel();
         let gone = Arc::new(AtomicBool::new(false));
-        let (ends, over, wishes) = (to.clone(), gone.clone(), self.wishes.clone());
+        let (over, wishes) = (gone.clone(), self.wishes.clone());
+        // The window lets go of a question that is over, and of all of them as it closes: the only end there is to answer by goes with it, or
+        // this would wait for ever.
         let ended = stop.also(move || {
             over.store(true, Ordering::Release);
-            let _ = ends.send(false);
             wishes.wake();
         });
         let (title, detail, action) = (title.to_string(), detail.to_string(), action.to_string());
@@ -355,6 +358,13 @@ impl Window {
         let id = self.asks(Wish::Fresh).ok_or(CLOSED)??;
         crews.reviews().outside().mark_here(&id);
         crews.begin(&id, profile)?;
+        // The connection the person chose is the run's to its end, whatever becomes of the conversation's file.
+        let on = App::chosen(self).map(|connection| connection.id).unwrap_or_default();
+        if on.is_empty() || !crews.begins_on(&id, &on) {
+            crews.stop(&id);
+            crews.forget_crew(&id);
+            return Err("What the swarm runs on could not be kept on this computer, so it was not begun.".to_string());
+        }
         // The phone's next default for this profile: the minutes the person just chose.
         desk::remember(&*self.files, profile);
         let open = self.wishes.seen().deck;
@@ -372,7 +382,7 @@ impl Window {
         let parts = profile.sanitised().parts;
         let plan = (!parts.is_empty()).then(|| crew_carry_on::seed(&parts));
         let (conversation, by) = (id.clone(), by.unwrap_or_default().to_string());
-        let said = self.asks(|to| Wish::Say { conversation, words, by, plan, to });
+        let said = self.asks(|to| Wish::Say { conversation, words, by, on, plan, to });
         if said == Some(true) {
             return Ok(id);
         }
@@ -420,8 +430,8 @@ pub struct Runs {
     standing: Arc<Standing>,
     /// The reports of the nights: made on a desk, read anywhere.
     nights: Nights,
-    /// Whether agents run here.
-    desk: bool,
+    /// Whether agents run here (`Crews.here`): on a desk.
+    agents: bool,
 }
 
 /// Made for `app`'s window, whose folder is `root`: nothing of a crew runs until the person or Ai starts one, but what the app
@@ -468,7 +478,7 @@ pub fn runs(
         let standing = Arc::new(Standing { root: window.root.clone(), made: swarms.clone(), makes });
         let asleep = Asleep { sleep, wishes: window.wishes.clone() };
         let nights = Nights::new(crews.clone(), window.clone());
-        let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone(), nights, desk });
+        let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone(), nights, agents: desk });
         made = Some(runs.clone());
         page::Made {
             engine: runs,
@@ -490,6 +500,12 @@ pub fn runs(
 }
 
 impl Runs {
+    /// What waits in the tray, as a paired phone is sent it.
+    #[cfg(test)]
+    pub(crate) fn phone_asks(&self) -> Vec<Ask> {
+        self.window.wishes.seen().asks.to_vec()
+    }
+
     /// The crews themselves.
     pub fn crews(&self) -> &Crews {
         &self.crews
@@ -558,7 +574,7 @@ impl Runs {
     ///
     /// `heavy`: Heavy Swarm's switch is on, and the campaigns that ran are taken up too.
     pub fn launch(&self, heavy: bool) {
-        let (nights, desk) = (self.nights.clone(), self.desk);
+        let (nights, desk) = (self.nights.clone(), self.agents);
         let (crews, standing, root) = (self.crews.clone(), self.standing.clone(), self.window.root.clone());
         away("ai-crews-launch", move || {
             crews.reopen();
@@ -619,6 +635,13 @@ impl page::Engine for Runs {
 
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot> {
         self.crews.shown(conversation)
+    }
+
+    fn arrived(&self, conversations: &[String]) -> Result<(), String> {
+        if !self.agents {
+            return Ok(());
+        }
+        self.crews.reviews().outside().all_arrived(conversations)
     }
 
     fn waits(&self, conversation: &str) -> Option<i64> {
@@ -754,6 +777,12 @@ impl page::Engine for Runs {
         Ok(())
     }
 
+    fn takes_out(&self, conversation: &str, n: i32) -> Result<(), String> {
+        self.crews.reviews().takes_out(conversation, n, &*self.window, now())?;
+        self.window.beat.changed();
+        Ok(())
+    }
+
     fn elsewhere(&self, conversation: &str) -> Vec<CrewHistory> {
         self.crews.elsewhere(conversation)
     }
@@ -809,6 +838,20 @@ impl page::Engine for Runs {
 
     fn nights(&self) -> Option<Read> {
         self.nights.read()
+    }
+
+    fn take_over(&self, schedule: &str, device: &str) -> Result<bool, String> {
+        self.crews.take_schedule_over(schedule, device, &Stop::new())
+    }
+
+    fn seat(
+        &self,
+        player: Box<dyn MatchPlayer>,
+        of: &str,
+        seat: usize,
+        ends: Arc<dyn Fn() + Send + Sync>,
+    ) -> Box<dyn MatchPlayer> {
+        Box::new(CrewSeat::new(player, self.crews.clone(), of, seat, ends))
     }
 
     fn forget(&self) {

@@ -106,6 +106,36 @@ fn the_data_folder_is_lent_to_the_system_alone_and_only_to_be_read() {
     }
 }
 
+/// *Play* on a take's video opens it in the player the person chooses, as Kotlin's does (B1488): that one file is lent, only to be
+/// read, and of the data folder nothing but what Kotlin lends, where the app keeps it and where the preview does.
+#[test]
+fn a_takes_video_is_opened_in_a_player() {
+    let plain = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let asks = plain(include_str!("../src/asks.rs"));
+    assert!(asks.contains("Ask::Show(path) => plays(app, host, &path),"));
+    assert!(asks.contains("Some(from) => ask(app, what::PLAY, from, \"\"),"));
+    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueState.kt");
+    assert!(
+        asks.contains("Nothing on this device opens {name}")
+            && kotlin.contains("Nothing on this device opens ${file.name}")
+    );
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let play = java.split("private void play(File video) {").nth(1).and_then(|rest| rest.split("\n    }").next());
+    let play = play.expect("it plays");
+    for line in ["Intent.ACTION_VIEW", "FLAG_GRANT_READ_URI_PERMISSION", "Intent.createChooser(view, null)"] {
+        assert_eq!(play.matches(line).count(), 1, "{line}");
+    }
+    assert!(!play.contains("WRITE") && plain(java).contains("case PLAY: play(new File(first)); break;"));
+    let lent = |xml: &str| {
+        let of = xml.split("<files-path name=").skip(1);
+        of.filter_map(|rest| rest.split("path=\"").nth(1)?.split('"').next().map(str::to_string)).collect::<Vec<_>>()
+    };
+    let kotlin = lent(include_str!("../../../../app/androidApp/src/main/res/xml/file_paths.xml"));
+    assert_eq!(kotlin, ["present/"]);
+    let ours = lent(include_str!("../apk/src/main/res/xml/file_paths.xml"));
+    assert_eq!(ours, ["present/".to_string(), format!("{}/present/", neue_profile::FOLDER_LINUX)]);
+}
+
 /// Android's own turning of an app that opens the camera stops the app and starts it again, and a take ends with the app out of
 /// sight: twice on the emulator's tablet, two seconds after the camera opened. Neither word goes on an activity.
 #[test]

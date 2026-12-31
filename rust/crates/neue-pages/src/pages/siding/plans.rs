@@ -7,9 +7,10 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
-use super::{AGAIN, ASKED, IN, OUT, Sheet, TURN, WHY, holds};
+use super::{AGAIN, ASKED, IN, OUT, RULES, Sheet, TURN, WHY, holds};
 use crate::builder::CARD_RATIO;
 use crate::cursor;
 use crate::faces::{self, Shown, Slot};
@@ -45,11 +46,16 @@ pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
     let head = head.outside(vec![
         Modifier::FillMaxWidth,
         Modifier::HeightIn(kit.px(40.0), INFINITY),
+        Modifier::Is(Box::new(Is::a(What::Choice).on(active))),
         Modifier::Press(if active { press } else { press.caption("Side this turn") }),
     ]);
     let mut parts = vec![head];
     // Over the cards: under the reason it would be out of sight.
-    if sheet.model.is_ais(turn) {
+    if sheet.model.is_refused(turn) {
+        let see = kit.action("See the rules", ActionStyle::default()).pressing(Press::new(RULES));
+        let row = vec![kit.label("A rule stands against this plan", true), see];
+        parts.push(Node::row(kit.px(8.0), Bias::CENTER, row));
+    } else if sheet.model.is_ais(turn) {
         let again = kit.action("Never again", ActionStyle::default()).pressing(Press::new(format!("{AGAIN}{at}")));
         let row = vec![kit.label(&format!("{} chose this", sheet.app.assistant()), true), again];
         parts.push(Node::row(kit.px(8.0), Bias::CENTER, row));
@@ -80,7 +86,8 @@ pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
     );
     let name = format!("{WHY}{at}");
     let why = parts::written(sheet.page.writing.as_ref(), &name, &plan.note);
-    let why = parts::notes(kit, sheet.app, &name, why, WHY_SAYS);
+    let of = if at == 0 { "Why, going first" } else { "Why, going second" };
+    let why = parts::called(parts::notes(kit, sheet.app, &name, why, WHY_SAYS), of);
     parts.push(why.outside(vec![Modifier::Padding(0, 0, 0, down)]));
     Node::column(0, Bias::START, parts)
 }

@@ -33,6 +33,7 @@ use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
 
 use crate::ai::again::Again;
+use crate::ai::hands;
 use crate::cursor;
 use crate::desk::{Input, Outcome};
 use crate::groups::pct_bare;
@@ -83,6 +84,8 @@ const WHY: &str = "siding:why:";
 const OUT: &str = "siding:out:";
 /// A plan of Ai's marked wrong, by its turn.
 const AGAIN: &str = "siding:again:";
+/// The rules one of which stands against a plan.
+const RULES: &str = "siding:rules";
 /// What Ai asks of a plan, shown, by its turn.
 const ASKED: &str = "siding:asked:";
 const IN: &str = "siding:in:";
@@ -299,6 +302,10 @@ impl Siding {
             self.writing = Some(Writing::new(name, &why, true));
         } else if let Some(turn) = of(AGAIN).and_then(turn_at) {
             never_again(app, turn);
+        } else if name == RULES {
+            if let Some(deck) = read(app, |m| Some(m.me.entry.id.clone())) {
+                hands::open_rules(app, &deck);
+            }
         } else if let Some((turn, card)) = of(OUT).and_then(copy_at) {
             change_plan(app, turn, |plan| plan.minus_out(card, None));
         } else if let Some((turn, card)) = of(IN).and_then(copy_at) {
@@ -424,6 +431,11 @@ impl<'a> Model<'a> {
             let moves = lint::moves_of(&self.app.builder.cards, turn, m.plan(turn));
             m.plan(turn).sided() && self.webs.is_ais(self.app, &self.me.entry.id, &lint::plan_at(&m.id, turn), &moves)
         })
+    }
+
+    /// Whether a plan of Ai's is one that a rule refuses: it was saved before the rule was made, and stays until the person changes it.
+    fn is_refused(&self, turn: Turn) -> bool {
+        self.is_ais(turn) && self.webs.is_refused(self.app, &self.me.entry.id, &self.claim(turn))
     }
 
     /// Ai's question whether to change a turn's plan, by its deck and id.
@@ -702,16 +714,19 @@ fn marks(m: Option<&Matchup>) -> String {
     format!("{} {}", mark(Turn::First), mark(Turn::Second))
 }
 
-/// A matchup's name and what its marks mean, for who hears them.
+/// A matchup's name and what its marks mean, for who hears them; the row of the Side Deck's coverage says its own words.
 fn marked(name: &str, marks: &str) -> String {
     let word = |mark: &str| match mark {
-        "\u{2022}" => "sided with a reason",
-        "\u{b7}" => "sided",
-        _ => "not sided yet",
+        "\u{2022}" => Some("sided with a reason"),
+        "\u{b7}" => Some("sided"),
+        "\u{2013}" => Some("not sided yet"),
+        _ => None,
     };
-    match marks.split_once(' ') {
-        Some((first, second)) => format!("{name}, going first {}, going second {}", word(first), word(second)),
-        None => name.to_string(),
+    let turns = marks.split_once(' ').and_then(|(first, second)| Some((word(first)?, word(second)?)));
+    match turns {
+        Some((first, second)) => format!("{name}, going first {first}, going second {second}"),
+        None if marks.is_empty() => name.to_string(),
+        None => format!("{name}, {marks}"),
     }
 }
 
@@ -897,7 +912,8 @@ impl<'a> Sheet<'a> {
         let model = &self.model;
         let note = model.matchup().map(|m| m.note.clone()).unwrap_or_default();
         let note = parts::written(self.page.writing.as_ref(), NOTE, &note);
-        let mut out = vec![opponent::header(self), parts::notes(self.kit, self.app, NOTE, note, NOTE_SAYS)];
+        let note = parts::called(parts::notes(self.kit, self.app, NOTE, note, NOTE_SAYS), "The matchup");
+        let mut out = vec![opponent::header(self), note];
         if narrow {
             let turns = Turn::ENTRIES.iter().enumerate().map(|(i, t)| {
                 let on = *t == model.turn;

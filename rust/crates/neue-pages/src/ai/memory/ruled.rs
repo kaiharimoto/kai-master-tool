@@ -5,11 +5,11 @@ use neue_core::ai::lint::rule::{AI, NOTICED, OFF, PERSON, PROVED, Refused, Remin
 use neue_core::ai::lint::standing::Standing;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, Node};
+use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
-use crate::lint::by_hand::{self, Hand, Listed, Ruled};
+use crate::lint::by_hand::{self, Hand, Listed, Ruled, Whole};
 use crate::shell::App;
 
 /// Every control of it begins with this.
@@ -22,6 +22,8 @@ const STOP: &str = "ai:rule:off:";
 const UNDO: &str = "ai:rule:undo:";
 /// Then the rule's place and the refused thing's, a colon between them.
 const BACK: &str = "ai:rule:back:";
+/// The same, for one that is only read.
+const READ: &str = "ai:rule:read:";
 /// Then the reminder's place.
 const FORGET: &str = "ai:rule:forget:";
 
@@ -32,16 +34,23 @@ pub(super) struct Rulebook {
     /// They stand in the place of what is known.
     shown: bool,
     note: Option<String>,
+    /// The refused thing that stands open to be read, by its rule and its key.
+    open: Option<(String, String)>,
 }
 
 impl Rulebook {
     pub fn of(app: &App, deck: &str) -> Self {
-        Self { deck: deck.to_string(), all: by_hand::listed(app, deck), shown: false, note: None }
+        Self { deck: deck.to_string(), all: by_hand::listed(app, deck), shown: false, note: None, open: None }
     }
 
     /// They are read again.
     pub fn look(&mut self, app: &App) {
         self.all = by_hand::listed(app, &self.deck);
+    }
+
+    /// The list put in the place of what is known.
+    pub fn show(&mut self) {
+        self.shown = true;
     }
 
     /// Whether the list stands in the place of what is known.
@@ -56,7 +65,12 @@ impl Rulebook {
 
     pub fn chose(&mut self, app: &mut App, name: &str) {
         if name == SHOW {
-            (self.shown, self.note) = (!self.shown, None);
+            (self.shown, self.note, self.open) = (!self.shown, None, None);
+            return;
+        }
+        if let Some(thing) = name.strip_prefix(READ) {
+            let of = self.refused(thing);
+            self.open = of.filter(|of| self.open.as_ref() != Some(of));
             return;
         }
         let at = |start: &str| name.strip_prefix(start)?.parse::<usize>().ok();
@@ -81,6 +95,14 @@ impl Rulebook {
         };
         self.note = Some(said.unwrap_or_else(|why| format!("Not done: {why}"))).filter(|w| !kotlin::is_blank(w));
         self.look(app);
+    }
+
+    /// The refused thing at "rule:thing": its rule's id and its own key.
+    fn refused(&self, at: &str) -> Option<(String, String)> {
+        let (rule, thing) = at.split_once(':')?;
+        let r = self.all.as_ref().ok()?.rules.get(rule.parse::<usize>().ok()?)?;
+        let (key, _) = *r.rule.to_put_back().get(thing.parse::<usize>().ok()?)?;
+        Some((r.id.clone(), key.to_string()))
     }
 
     /// What stands over the list: its own action, and what came of the last press.
@@ -121,7 +143,7 @@ impl Rulebook {
             return kit.words(&about, false, true);
         };
         match all.rules.get(at) {
-            Some(of) => rule(kit, name, of, at),
+            Some(of) => rule(kit, name, of, (at, self.open.as_ref())),
             None => all
                 .reminders
                 .get(at - all.rules.len())
@@ -169,9 +191,9 @@ fn about(name: &str, of: &Ruled) -> String {
     format!("{from}{every} \u{b7} {refused}{why}")
 }
 
-fn rule(kit: &Kit, name: &str, of: &Ruled, at: usize) -> Node {
+fn rule(kit: &Kit, name: &str, of: &Ruled, (at, open): (usize, Option<&(String, String)>)) -> Node {
     let ink = kit.nu_text(&of.says, Role::Text, kit.colors.ink, Some(4), TextAlign::Left);
-    let counts = of.stands == Standing::Counts;
+    let (counts, rule_id) = (of.stands == Standing::Counts, of.id.clone());
     let mut parts = vec![
         Node::row(kit.px(8.0), Bias::CENTER, vec![kit.label(word(&of.stands), !counts), ink.weighted(1.0, true)]),
         kit.words(&about(name, of), false, true),
@@ -194,15 +216,43 @@ fn rule(kit: &Kit, name: &str, of: &Ruled, at: usize) -> Node {
         parts.push(Node::flow_across(0, Bias::CENTER, 0, actions).outside(vec![kit.flush_start()]));
     }
     // While it refuses there is nothing to put back, only what it stopped to read.
-    let kept = |(thing, (_, r)): (usize, (&str, &Refused))| {
+    // It is written only by a press under all of it.
+    let kept = |(thing, (key, r)): (usize, (&str, &Refused))| {
         let words = kit.words(&format!("Refused: {}{}", by_hand::gist(r), times(r)), false, true).weighted(1.0, true);
-        let put = (!counts).then(|| press(kit, "Write it", format!("{BACK}{at}:{thing}")));
-        Node::row(kit.px(8.0), Bias::CENTER, std::iter::once(words).chain(put).collect())
+        let whole = by_hand::whole(r);
+        let shown = open.is_some_and(|(rule, of)| *rule == rule_id && of == key);
+        let read =
+            whole.is_some().then(|| press(kit, if shown { "Close" } else { "Read it" }, format!("{READ}{at}:{thing}")));
+        let row = Node::row(kit.px(8.0), Bias::CENTER, std::iter::once(words).chain(read).collect());
+        let Some(whole) = whole.filter(|_| shown) else { return row };
+        let mut parts =
+            vec![row, kit.words(&came_from(&whole, of.another_devices.iter().any(|of| of == key)), false, false)];
+        let line = |(deep, words): &(usize, String)| {
+            let pad = Modifier::Padding(kit.px(12.0) * i32::try_from(*deep).unwrap_or(0), 0, 0, 0);
+            kit.words(words, false, false).outside(vec![pad])
+        };
+        parts.extend(whole.lines.iter().map(line));
+        if !counts {
+            let put = press(kit, "Write it", format!("{BACK}{at}:{thing}"));
+            parts.push(Node::row(0, Bias::START, vec![put]).outside(vec![kit.flush_start()]));
+        }
+        Node::column(kit.px(4.0), Bias::START, parts)
     };
     parts.extend(of.rule.to_put_back().into_iter().enumerate().map(kept));
     let long = of.rule.refused.0.iter().filter(|(_, r)| r.alone && r.held.is_empty());
     parts.extend(long.map(|(_, r)| kit.words(&format!("Refused: {}{}", by_hand::gist(r), times(r)), false, true)));
     Node::column(kit.px(4.0), Bias::START, parts)
+}
+
+/// Whose a refused thing is, and what they had read.
+fn came_from(whole: &Whole, elsewhere: bool) -> String {
+    let read = if whole.outside.is_empty() {
+        String::new()
+    } else {
+        format!(", after reading outside the app: {}", whole.outside.join("; "))
+    };
+    let says = if elsewhere { "It was refused on another device, which says: " } else { "" };
+    format!("{says}{} wrote it{read}. All of it:", whole.by)
 }
 
 fn times(r: &Refused) -> String {

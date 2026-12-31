@@ -10,6 +10,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use super::playbook_twins;
+use crate::ai::better::skill_versions;
 use crate::ai::brain::sleep::sleep::{self, Archived, BrainMarks};
 use crate::ai::crew::schedules::{self, Schedule};
 use crate::ai::distinct_by;
@@ -18,6 +19,7 @@ use crate::ai::feedback;
 use crate::ai::goal::{merge, record};
 use crate::ai::lint;
 use crate::ai::memory::ai_memory::{self, MemoryDoc};
+use crate::ai::memory::remembered;
 use crate::ai::playbook::playbook::{self, Play, Playbook, Source};
 use crate::ai::playbook::playbook_ids;
 use crate::ai::predict::predictions::{self, Prediction};
@@ -151,6 +153,10 @@ pub fn goals(mine: &str, theirs: &str) -> Result<Option<String>, Failure> {
 /// person or a script wrote under that ending ([`judged`]) is theirs.
 #[must_use]
 pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
+    // A version of a skill is written once: another text never takes the place of one, whoever sends it.
+    if let Some(of) = path.strip_prefix("ai/").filter(|of| of.starts_with(skill_versions::FOLDER)) {
+        return std::str::from_utf8(bytes).is_ok_and(|text| skill_versions::may_stand(of, text));
+    }
     let own = path.strip_suffix(".json").is_some() && judged(path);
     if rule == ConflictRule::KeepBoth || (rule == ConflictRule::Newer && !own) {
         return true;
@@ -168,6 +174,7 @@ pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
         ConflictRule::Suggestions => suggestions(None, bytes, bytes).is_ok_and(|out| out.is_some()),
         ConflictRule::GuideBook | ConflictRule::GuideNotes => guide_merge::read(rule, bytes).is_some(),
         ConflictRule::Questions => tray::read(text).is_some(),
+        ConflictRule::Remembered => remembered::read(Some(text)).is_some(),
         ConflictRule::Merge => matches!(json::parse_strict(text), Ok(Element::Object(_))),
         ConflictRule::Shootout => shootout_log::decode(Some(text)).is_some(),
         ConflictRule::Goals => record::read(text).is_some(),

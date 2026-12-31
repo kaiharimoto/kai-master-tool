@@ -8,7 +8,7 @@ use neue_core::kotlin;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::{AiConnection, SleepProfile};
 use neue_kit::kit::{ActionStyle, Role};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
@@ -20,6 +20,7 @@ use crate::ai::crews::{self, Engine, Standing};
 use crate::desk::{Input, Outcome};
 use crate::parts::{self, Writing};
 use crate::shell::{App, Drawn, Field, Held, Menu, Row};
+use crate::sync::device_name;
 
 const AGENTS: &str = "settings:ai:agents";
 const MINUTES: &str = "settings:sleep:minutes";
@@ -32,6 +33,7 @@ const CONFIRM: &str = "settings:schedule:confirm:";
 const PAUSE: &str = "settings:schedule:pause:";
 const RESUME: &str = "settings:schedule:resume:";
 const DELETE: &str = "settings:schedule:delete:";
+const HERE: &str = "settings:schedule:here:";
 
 const MINUTES_OFFERED: [i32; 7] = [5, 10, 20, 30, 60, 120, 240];
 const DOLLARS_OFFERED: [f64; 6] = [0.0, 0.25, 0.5, 1.0, 2.0, 5.0];
@@ -145,7 +147,7 @@ impl Sheet<'_> {
         let name = ai.connections.iter().find(|c| c.id == *own).map(called).unwrap_or_default();
         let gap = self.px(6.0);
         let parts = vec![
-            Node::flow(gap, neue_kit::layout::Along::Start, 0, menus),
+            Node::flow(gap, Along::Start, 0, menus),
             self.choice(DOES, &WAYS.map(|(said, ..)| said), Some(way)),
             self.kit.words(&sleep_profile::words(&shown, name), false, false),
         ];
@@ -175,9 +177,14 @@ impl Sheet<'_> {
             if waits {
                 ways.push(act("Confirm", CONFIRM));
             }
+            // The app cannot tell a computer that is gone from one that is asleep: it offers, and never asks by itself.
+            if !standing.here {
+                ways.push(act("Run it here instead", HERE));
+            }
             ways.push(if standing.schedule.paused { act("Resume", RESUME) } else { act("Pause", PAUSE) });
             ways.push(act("Delete", DELETE));
-            parts.push(Node::row(self.px(8.0), Bias::START, ways).outside(vec![kit.flush_start()]));
+            let ways = Node::flow(self.px(8.0), Along::Start, 0, ways);
+            parts.push(ways.outside(vec![kit.flush_start()]));
         }
         Node::column(self.px(6.0), Bias::START, parts).with(Modifier::FillMaxWidth)
     }
@@ -259,6 +266,11 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
         _ => {
             if let Some((_, merges, distils)) = at(name, DOES).and_then(|at| WAYS.get(at)) {
                 sleeps(app, |s| (s.merges, s.distils) = (*merges, *distils));
+                return true;
+            }
+            if let Some(id) = name.strip_prefix(HERE).map(str::to_string) {
+                let device = device_name(app);
+                crews::does(app, "ai-schedule-yes", move |engine| engine.take_over(&id, &device).err());
                 return true;
             }
             let ways: [(&str, Does); 4] = [

@@ -15,10 +15,11 @@ use crate::ai::exam::author_exam;
 use crate::ai::goal::record;
 use crate::ai::lint::rule;
 use crate::ai::memory::ai_memory::{self, MemoryKind, safe_id};
+use crate::ai::memory::remembered;
 use crate::ai::playbook::playbook;
 use crate::ai::proposals::proposals;
 use crate::ai::questions::tray;
-use crate::ai::report::book::{book_notes, book_suggestions, guide_book};
+use crate::ai::report::book::{book_notes, book_suggestions, chapter_past, guide_book};
 use crate::ai::report::night::report as night;
 use crate::ai::seminar::seminar;
 use crate::ai::swarm::swarm_paths;
@@ -68,6 +69,9 @@ pub fn paths(deck_id: &str, exam_files: &[String]) -> Vec<String> {
         rule::path(deck_id),
         record::path(deck_id),
         swarm_paths::taught(deck_id),
+        remembered::path(&ai_memory::path(MemoryKind::Deck, Some(deck_id))),
+        remembered::path(&ai_memory::path(MemoryKind::Guide, Some(deck_id))),
+        chapter_past::path(deck_id),
     ];
     out.extend(
         exam_files
@@ -117,7 +121,7 @@ pub fn carried(from: &str, to: &str) -> Vec<(String, String)> {
 }
 
 /// `DeckLearning.FORGOTTEN`: the folders under `<data>/ai/` that Forget everything empties.
-pub const FORGOTTEN: [&str; 22] = [
+pub const FORGOTTEN: [&str; 24] = [
     "decks",
     "guides",
     "reports",
@@ -140,6 +144,8 @@ pub const FORGOTTEN: [&str; 22] = [
     record::FOLDER,
     night::FOLDER,
     skill_versions::FOLDER,
+    remembered::FOLDER,
+    chapter_past::FOLDER,
 ];
 
 /// `DeckLearning.outside(deckId)`: the deck's files outside `<data>/ai/` that Ai's learning reads: its combos.

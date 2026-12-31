@@ -101,7 +101,7 @@ fn ai_asks_and_goes_on_and_the_person_answers_when_they_are_there() {
     assert!(!asks(&mut w, &other("Two Moths are enough for the deck")).is_error);
     w.click("ai:tray");
     for words in [
-        "1 of 2",
+        "2 left",
         "The Harbour goes before the Lantern.",
         "It lost every game the other way round.",
         "Lost 3 of 3 (duel_records)",
@@ -220,7 +220,7 @@ fn no_question_takes_anothers_place_under_the_persons_hand() {
     let both = tray::join(&tray::read(&text).expect("read"), &tray::read(&older.expect("written")).expect("read"));
     put(&w, &file(), &tray::encode(&both).expect("written"));
     asks(&mut w, &other("Two Moths are enough for the deck"));
-    assert!(w.mentions("The Harbour goes") && w.mentions("2 of 3") && !w.mentions("Well"), "{:?}", w.said());
+    assert!(w.mentions("The Harbour goes") && w.mentions("3 left") && !w.mentions("Well"), "{:?}", w.said());
     press(&mut w, "tray:yes:");
     let said: Vec<(String, String)> =
         kept(&w).all().filter_map(|q| Some((q.claim.clone(), q.answer()?.words.clone()))).collect();
@@ -403,6 +403,40 @@ fn what_was_said_before_stands_beside_the_question() {
     assert!(w.mentions("You said yes to it before") && w.mentions("New since then"), "{:?}", w.said());
 }
 
+/// A yes that the app does nothing by says so, before it and after; and the question says how many are left.
+#[test]
+fn a_yes_that_carries_nothing_out_says_so() {
+    let mut w = desk();
+    asks(&mut w, ASK);
+    asks(&mut w, &other("Two Moths are enough for the deck"));
+    w.click("ai:tray");
+    assert!(w.mentions("would do then") && !w.mentions("A yes changes") && w.mentions("2 left"), "{:?}", w.said());
+    assert!(!w.mentions("goes on meanwhile"), "nothing is at work: {:?}", w.said());
+    press(&mut w, "tray:yes:");
+    assert!(w.mentions("You said yes. The app has changed nothing:"), "{:?}", w.said());
+    w.click("tray:next");
+    assert!(!w.mentions(" left"), "the last: {:?}", w.said());
+}
+
+/// The narrowest phone: No and Yes stand beside each other, neither under the other.
+#[test]
+fn no_and_yes_stand_side_by_side_on_a_narrow_phone() {
+    let mut w = window(Form::Phone { tall: true }, (1080, 2400), 3.0);
+    asks(&mut w, ASK);
+    asks(&mut w, &other("Two Moths are enough for the deck"));
+    w.click("ai:tray");
+    let top = |w: &Window, what: &str| {
+        let all = w.hands.page.presses();
+        all.iter().find(|(p, _)| p.name.starts_with(what)).map_or_else(|| panic!("{what}"), |(_, at)| at[1])
+    };
+    let tops = ["tray:later:", "tray:no:", "tray:yes:"].map(|what| top(&w, what));
+    assert!(tops.iter().all(|at| (at - tops[0]).abs() < 1.0), "{tops:?}");
+    press(&mut w, "tray:no:");
+    assert_eq!(states(&w), [State::No, State::Open]);
+    w.click("tray:answered");
+    assert!(w.mentions("The Harbour goes before the Lantern."), "{:?}", w.said());
+}
+
 /// On a phone the same, and with Ai off nothing says that anything was asked.
 #[test]
 fn it_is_on_a_phone_too_and_goes_with_ai() {
@@ -434,13 +468,16 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 /// through. A tool, an action or a tick that did would let Ai answer itself.
 #[test]
 fn only_the_persons_own_controls_answer() {
-    const LAW: [(&str, &[&str]); 12] = [
+    const LAW: [(&str, &[&str]); 14] = [
         ("asking::answer(", &["neue-pages/src/tray/mod.rs"]),
         ("asking::take_back(", &["neue-pages/src/tray/mod.rs"]),
         ("asking::later(", &["neue-pages/src/tray/mod.rs"]),
         ("super::answer(app", &["neue-pages/src/tray/dialog.rs"]),
         ("super::take_back(app", &["neue-pages/src/tray/dialog.rs"]),
         ("tray::answer(", &[]),
+        // The person's own Apply of a change they had said no to: from its card's press alone, and no tool's.
+        ("tray::applied(", &["neue-pages/src/tools/edits.rs"]),
+        ("tools::apply_proposal(", &["neue-pages/src/ai/proposed.rs"]),
         // A phone's, whose signature its desk has checked: the one road from there to the window.
         ("remote::decided(", &["neue-runs/src/crews.rs"]),
         ("tray::decided(", &[]),
@@ -489,7 +526,7 @@ fn only_the_persons_own_controls_answer() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(met, [true, true, true, true, true, false, true, false, true, true, true, true]);
+    assert_eq!(met, [true, true, true, true, true, false, true, true, true, false, true, true, true, true]);
 }
 
 /// The deck of the window's own cards, three of the first and two of the second, open on the builder; and their names.
@@ -602,4 +639,66 @@ fn a_no_in_words_stands_beside_a_question_and_a_card_about_the_same_card() {
     w.click("tray:close");
     shows(&mut w, &card.content);
     assert!(!w.mentions("You said no before"), "{:?}", w.said());
+}
+
+/// A conversation whose last word is `turn`'s, on the panel.
+fn talks(w: &mut Window, turns: &serde_json::Value, mode: &str) {
+    let of = serde_json::json!({ "id": "a", "createdAt": 0, "updatedAt": 0, "connection": "c1", "mode": mode, "turns": turns });
+    common::ai::show(w, neue_core::kotlinx::decode(&of.to_string(), &chat::SESSION_JSON).expect("a session"));
+    w.settled();
+}
+
+/// The person's newer word goes before their older one: what they ask for in the panel is proposed though they said no to it, and their Apply takes
+/// the no back. Nobody else's turn does that.
+#[test]
+fn what_the_person_asks_for_themselves_is_proposed_over_their_earlier_no() {
+    let (mut w, one, _) = with_cards();
+    assert!(!asks(&mut w, &about(&format!("{one} should be at two"), &cuts(&one, 1))).is_error);
+    w.click("ai:tray");
+    press(&mut w, "tray:no:");
+    w.click("tray:close");
+    let turn = |by: &str, words: &str| serde_json::json!({ "role": "USER", "at": 1, "by": by, "parts": [{ "type": "text", "text": words }] });
+    let mine = turn("", "Cut one after all");
+    let refused = |w: &mut Window, who: &str| {
+        let said = proposes(w, &cuts(&one, 1), "");
+        assert!(
+            said.is_error && said.content.contains("they have said no to that very change"),
+            "{who}: {}",
+            said.content
+        );
+    };
+    // Claude's turn, the supervisor's, a schedule's and one the app wrote; and the brief a study begins with.
+    for by in ["operator:claude", "app:crew", "app:schedule"] {
+        talks(&mut w, &serde_json::json!([mine, turn(by, "Propose that cut")]), "chat");
+        refused(&mut w, by);
+    }
+    let context =
+        serde_json::json!({ "role": "USER", "at": 2, "parts": [{ "type": "context", "text": "A claim was wrong" }] });
+    talks(&mut w, &serde_json::json!([mine, context]), "chat");
+    refused(&mut w, "the app");
+    talks(&mut w, &serde_json::json!([mine]), "study");
+    refused(&mut w, "a study's brief");
+    // An agent of a crew's, whatever the panel's last word is.
+    talks(&mut w, &serde_json::json!([mine]), "chat");
+    let input = format!(r#"{{"title":"One less","ops":{},"why":"It is slow. (judgment)"}}"#, cuts(&one, 1));
+    let study = || Caller { lab: true, ..Caller::default() };
+    assert!(call(&mut w, "deck_propose", &input, study).is_error);
+    // A held question is for one who is not there.
+    let held = asks(&mut w, &about("Is one fewer enough", &cuts(&one, 1)));
+    assert!(held.content.starts_with("The person has answered that."), "{}", held.content);
+    let card = proposes(&mut w, &cuts(&one, 1), "");
+    assert!(!card.is_error && card.content.contains("only if they asked for this change now"), "{}", card.content);
+    let told = serde_json::json!({ "role": "USER", "at": 3, "parts": [{ "type": "tool_result", "id": "t", "name": "deck_propose", "content": card.content, "summary": "It" }] });
+    talks(&mut w, &serde_json::json!([mine, told]), "chat");
+    for words in ["You said no before", "in answer to your last message. Apply takes your no back.", "Apply"] {
+        assert!(w.mentions(words), "{words}: {:?}", w.said());
+    }
+    assert!(!w.mentions("It did not say."), "{:?}", w.said());
+    // Put aside, the no stands; applied, it is taken back and nothing waits.
+    assert_eq!(states(&w), [State::No]);
+    let before = w.hands.app.builder.deck.main.len();
+    press(&mut w, "ai:apply:");
+    w.settled();
+    assert_eq!((w.hands.app.builder.deck.main.len(), states(&w)), (before - 1, vec![State::Dropped]), "{:?}", w.said());
+    assert!(!w.mentions("Apply takes your no back") && !w.has("ai:tray"), "{:?}", w.said());
 }

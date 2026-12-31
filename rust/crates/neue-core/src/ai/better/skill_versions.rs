@@ -6,10 +6,15 @@
 //!   one that is torn or that a newer app wrote loses no other: it is passed over and left as it is.
 //! - **What was there before is kept first** ([`History::changed`]): a text nobody wrote down, an older app's or another device's, goes
 //!   in as [`FOUND`] before it is written over, and the app's own text goes in when Ai's first stands in its place.
+//! - **Only what this device wrote is believed of itself** ([`Here`]). A file that came from elsewhere is a text, and its words of who wrote it,
+//!   why, and what it stands in place of are its own: it is said to be from another device, and quiets nothing.
+//! - **A file is a version only under its own name** ([`fits`]), which holds what it says: none is changed under the date it had.
 //! - **Each knows which text of the app's it stands in place of** ([`Version::over`]), so that when a release changes the app's own, the
 //!   skill can say so ([`History::standing`]). Only the person makes it stop saying so: nothing Ai writes, or deletes and writes again, does.
 //!
 //! No file is touched and no clock is read here. Tested by `tests/skill_versions.rs`.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ai::skills::skills;
 use crate::ai::web::one_line;
@@ -20,6 +25,16 @@ use crate::sync::sha256;
 
 /// The folder, under Ai's.
 pub const FOLDER: &str = "better/skills";
+
+/// Which versions this device wrote itself, under Ai's folder: in `run`, which no sync and no backup takes.
+pub const HERE: &str = "run/skill-versions.json";
+/// Where what stood at [`HERE`] and did not read is kept when that is begun anew.
+pub const UNREAD: &str = "run/skill-versions.unread.json";
+
+/// The longest file of a version from elsewhere that is read, and how much of all of them is, in bytes.
+pub const LONGEST: u64 = 1 << 20;
+/// How much of the versions of one skill that came from elsewhere is read, in bytes.
+pub const MOST: u64 = 32 << 20;
 
 /// [`Version::by`]: Ai, in a conversation or a run of its own.
 pub const AI: &str = "ai";
@@ -50,6 +65,7 @@ pub const SHIPPED: &str = "shipped";
 /// The longest reason kept, in UTF-16 units.
 pub const WHY_MAX: usize = 300;
 
+const DAY_MS: i64 = 24 * 3_600_000;
 const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
 
 kotlinx_class! {
@@ -94,6 +110,51 @@ pub struct Change<'a> {
     pub text: Option<&'a str>,
 }
 
+kotlinx_class! {
+    /// The versions this device wrote: each file under [`FOLDER`], by its skill and its id, with the print of all that is in it.
+    #[derive(Debug, Clone, PartialEq, Eq, Default)]
+    pub struct Here {
+        /// The print by the file.
+        "wrote" => pub wrote: BTreeMap<String, String> = BTreeMap::new(),
+    }
+}
+
+impl Here {
+    /// As the file holds it; none where it does not read, which is never taken for an empty one by who writes.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        kotlinx::decode(text, &JSON).ok()
+    }
+
+    /// Its file.
+    ///
+    /// # Errors
+    ///
+    /// Never, for what this class holds.
+    pub fn write(&self) -> Result<String, Failure> {
+        kotlinx::encode(self, &JSON)
+    }
+
+    /// Whether this device wrote a version of `name` under `id`, whatever is there now.
+    #[must_use]
+    pub fn names(&self, name: &str, id: &str) -> bool {
+        self.wrote.contains_key(&path(name, id))
+    }
+
+    /// Whether `text` is what this device wrote for the version `id` of `name`.
+    #[must_use]
+    pub fn wrote(&self, name: &str, id: &str, text: &str) -> bool {
+        self.wrote.get(&path(name, id)).is_some_and(|held| *held == print(text))
+    }
+
+    /// With one more, `text` being its file.
+    #[must_use]
+    pub fn and(mut self, name: &str, id: &str, text: &str) -> Self {
+        self.wrote.insert(path(name, id), print(text));
+        self
+    }
+}
+
 /// How a skill of Ai's stands to the app's own of its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Standing {
@@ -101,8 +162,10 @@ pub enum Standing {
     Alone,
     /// It stands in place of the app's, which has not changed since.
     Same,
-    /// Nobody has written down yet which text of the app's it stands in place of.
+    /// It stands in place of the app's, and nobody has written down where it came from.
     Unknown,
+    /// Another device wrote it, and it stands in place of the app's: nobody has looked at that here.
+    Elsewhere,
     /// It stands in place of the app's, and a release has changed the app's own since.
     Moved {
         /// What the app's own said then, where that was kept.
@@ -119,9 +182,12 @@ pub enum Back {
     Remove,
 }
 
-/// What a skill's file has been: the versions that read, each under its id.
+/// What a skill's file has been: the versions that read, each under its id, and which of them this device wrote.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct History(Vec<(String, Version)>);
+pub struct History {
+    all: Vec<(String, Version)>,
+    here: BTreeSet<String>,
+}
 
 /// Where the versions of `name` are kept, under Ai's folder: a file each, `<id>.json`.
 #[must_use]
@@ -139,6 +205,25 @@ pub fn path(name: &str, id: &str) -> String {
 #[must_use]
 pub fn id_of(name: &str) -> Option<&str> {
     name.strip_suffix(".json").filter(|id| !id.is_empty() && !id.contains(['/', '.']))
+}
+
+/// Whether the file of a version that says `text` is called what it has to be: its moment, and the print of all that is in it.
+#[must_use]
+pub fn fits(id: &str, text: &str) -> bool {
+    read(text).is_some_and(|version| id == called(version.at, text))
+}
+
+/// The id of a version of the moment `at` whose file says `text`.
+fn called(at: i64, text: &str) -> String {
+    format!("{at}-{}", crate::ai::take(&print(text), 12))
+}
+
+/// Whether what came for the file `path`, under Ai's folder, may stand there: anything where that is no version's, and else only what is
+/// called by its own name.
+#[must_use]
+pub fn may_stand(path: &str, text: &str) -> bool {
+    let of = path.strip_prefix(FOLDER).and_then(|rest| rest.strip_prefix('/')?.split_once('/'));
+    of.is_none_or(|(_, file)| id_of(file).is_none_or(|id| fits(id, text)))
 }
 
 /// The print of a skill's text: what tells one from another.
@@ -162,9 +247,13 @@ pub fn write(version: &Version) -> Result<String, Failure> {
     kotlinx::encode(version, &JSON)
 }
 
-/// What was done, in words, `ai` being what the assistant is called.
+/// What was done, in words, `ai` being what the assistant is called and `app` what the app's own skill of that name says now. Of one that this
+/// device did not write (`here`) nothing it says of itself is told.
 #[must_use]
-pub fn words(version: &Version, ai: &str) -> String {
+pub fn words(version: &Version, here: bool, app: Option<&str>, ai: &str) -> String {
+    if !here {
+        return if version.text.is_some() { "From another device" } else { "Taken away on another device" }.to_string();
+    }
     let who = match version.by.as_str() {
         AI => ai.to_string(),
         CREW => format!("An agent of {ai}'s"),
@@ -176,7 +265,8 @@ pub fn words(version: &Version, ai: &str) -> String {
     };
     match (version.how.as_str(), &version.text) {
         (FOUND, _) => "It was there already. Who wrote it was not kept".to_string(),
-        (SHIPPED, _) => "The app's own".to_string(),
+        (SHIPPED, text) if text.as_deref() == app => "The app's own".to_string(),
+        (SHIPPED, _) => "What the app's own was before".to_string(),
         (KEPT, _) => format!("{who} kept it, though the app's own had changed"),
         (BACK, Some(_)) => format!("{who} went back to an earlier text"),
         (_, None) => format!("{who} took it away"),
@@ -186,64 +276,80 @@ pub fn words(version: &Version, ai: &str) -> String {
 
 /// What a version is called: when it was, and what it says, so that no two devices ever give one name to two.
 fn id(version: &Version) -> String {
-    format!("{}-{}", version.at, crate::ai::take(&print(&write(version).unwrap_or_default()), 12))
+    called(version.at, &write(version).unwrap_or_default())
 }
 
 impl History {
-    /// Of the versions that are kept, each with its id.
+    /// Of the versions that are kept, each with its id, those of `here` written by this device.
     #[must_use]
-    pub fn of(versions: Vec<(String, Version)>) -> Self {
-        Self(versions)
+    pub fn of(versions: Vec<(String, Version)>, here: BTreeSet<String>) -> Self {
+        Self { all: versions, here }
+    }
+
+    /// Whether this device wrote the version `id`.
+    #[must_use]
+    pub fn is_here(&self, id: &str) -> bool {
+        self.here.contains(id)
     }
 
     /// The versions that are here and were not in `before`: what is to be written.
     #[must_use]
     pub fn since(&self, before: &History) -> Vec<(String, Version)> {
-        self.0.iter().filter(|(id, _)| before.0.iter().all(|(held, _)| held != id)).cloned().collect()
+        self.all.iter().filter(|(id, _)| before.all.iter().all(|(held, _)| held != id)).cloned().collect()
     }
 
     /// Every version, the newest first. A text that was found, or that the app shipped, is one however many devices wrote it down: the
-    /// earliest; and one found that somebody had written before then is that one.
+    /// earliest; and one found that somebody had written before then is that one. One of this device's goes before any other's.
     #[must_use]
     pub fn versions(&self) -> Vec<(String, Version)> {
-        let place = |(id, v): &(String, Version)| (v.at, id.clone());
+        let place = |(id, v): &(String, Version)| (!self.is_here(id), v.at, id.clone());
         let twice = |of: &(String, Version)| {
             let v = &of.1;
-            self.0.iter().any(|o| match v.how.as_str() {
+            self.all.iter().any(|o| match v.how.as_str() {
                 FOUND if o.1.text != v.text => false,
-                FOUND if o.1.how != FOUND => o.1.at <= v.at,
+                FOUND if o.1.how != FOUND => (!self.is_here(&o.0), o.1.at) <= (!self.is_here(&of.0), v.at),
                 FOUND => place(o) < place(of),
                 SHIPPED => o.1.how == SHIPPED && o.1.text == v.text && place(o) < place(of),
                 _ => false,
             })
         };
-        let mut out: Vec<(String, Version)> = self.0.iter().filter(|of| !twice(of)).cloned().collect();
+        let mut out: Vec<(String, Version)> = self.all.iter().filter(|of| !twice(of)).cloned().collect();
         out.sort_by(|a, b| b.1.at.cmp(&a.1.at).then_with(|| kotlin::compare(&b.0, &a.0)));
         out
     }
 
-    /// The version `text` is, the newest that says it; none when nobody wrote it down.
+    /// The version `text` is, the newest of this device's that says it, or else of any; none when nobody wrote it down.
     #[must_use]
     pub fn in_force(&self, text: &str) -> Option<(String, Version)> {
-        self.versions().into_iter().find(|(_, v)| v.text.as_deref() == Some(text))
+        self.own(text).or_else(|| self.versions().into_iter().find(|(_, v)| v.text.as_deref() == Some(text)))
     }
 
-    /// What is there now, `text`, written down where nobody has: with the app's own of that name as it is today, `app`, for which of the
-    /// app's it was made from can no longer be known.
+    /// The same among those this device wrote.
+    fn own(&self, text: &str) -> Option<(String, Version)> {
+        self.versions().into_iter().find(|(id, v)| self.is_here(id) && v.text.as_deref() == Some(text))
+    }
+
+    /// Which text of the app's the version `id` stands in place of; as if of none that is known where another device says so.
+    fn over(&self, id: &str, version: Version) -> String {
+        if self.is_here(id) { version.over } else { String::new() }
+    }
+
+    /// What is there now, `text`, written down where nobody has, with the app's own of that name as it is today, `app`. Which of the app's it
+    /// was made from can no longer be known, nor who put it there: it may have come by a sync with no version beside it, and says so
+    /// ([`Standing::Unknown`]) until the person leaves it as it is.
     #[must_use]
     pub fn found(&self, text: &str, app: Option<&str>, at: i64) -> History {
         if self.in_force(text).is_some() {
             return self.clone();
         }
-        let (how, over) = (FOUND.to_string(), app.map(print).unwrap_or_default());
-        let version = Version { at, how, text: Some(text.to_string()), over, ..Version::default() };
+        let version = Version { at, how: FOUND.to_string(), text: Some(text.to_string()), ..Version::default() };
         self.with(version).shipped(app, at)
     }
 
     /// The app's own text, kept once.
     fn shipped(&self, app: Option<&str>, at: i64) -> History {
         let Some(app) = app else { return self.clone() };
-        if self.0.iter().any(|(_, v)| v.by == APP && v.text.as_deref() == Some(app)) {
+        if self.all.iter().any(|(id, v)| self.is_here(id) && v.by == APP && v.text.as_deref() == Some(app)) {
             return self.clone();
         }
         let (by, how) = (APP.to_string(), SHIPPED.to_string());
@@ -270,8 +376,8 @@ impl History {
             Some(was) => before.in_force(was),
             None => before.versions().into_iter().find(|(_, v)| v.by != APP),
         };
-        let held = held.filter(|(_, v)| v.text.is_some() || v.by != PERSON);
-        let over = held.map_or_else(|| app.map(print).unwrap_or_default(), |(_, v)| v.over);
+        let held = held.filter(|(id, v)| !before.is_here(id) || v.text.is_some() || v.by != PERSON);
+        let over = held.map_or_else(|| app.map(print).unwrap_or_default(), |(id, v)| before.over(&id, v));
         before.then(change, over)
     }
 
@@ -287,6 +393,7 @@ impl History {
     #[must_use]
     pub fn back(&self, id: &str, was: Option<&str>, app: Option<&str>, change: &Change<'_>) -> Option<(History, Back)> {
         let version = self.versions().into_iter().find(|(held, _)| held == id)?.1;
+        let over = self.over(id, version.clone());
         let text = version.text.filter(|text| version.by != APP || app != Some(text.as_str()));
         let before = match was {
             Some(was) => self.found(was, app, change.at),
@@ -299,12 +406,14 @@ impl History {
         if text.as_deref() == was {
             return Some((before, done));
         }
-        Some((before.then(&Change { how: BACK, text: text.as_deref(), ..*change }, version.over), done))
+        Some((before.then(&Change { how: BACK, text: text.as_deref(), ..*change }, over), done))
     }
 
-    /// One more, after every other: a clock that went back never puts what was done last below what it was done to.
+    /// One more, after every other: a clock that went back never puts what was done last below what it was done to. Another device's that is
+    /// more than a day ahead has no say in when this is.
     fn then(&self, change: &Change<'_>, over: String) -> History {
-        let last = self.0.iter().map(|(_, v)| v.at).max();
+        let near = change.at.saturating_add(DAY_MS);
+        let last = self.all.iter().filter(|(id, v)| self.is_here(id) || v.at <= near).map(|(_, v)| v.at).max();
         let at = last.map_or(change.at, |last| change.at.max(last.saturating_add(1)));
         self.with(Version {
             at,
@@ -319,9 +428,11 @@ impl History {
     }
 
     fn with(&self, version: Version) -> History {
-        let mut all = self.0.clone();
-        all.push((id(&version), version));
-        History(all)
+        let mut next = self.clone();
+        let id = id(&version);
+        next.here.insert(id.clone());
+        next.all.push((id, version));
+        next
     }
 
     /// How Ai's skill, whose file says `text`, stands to the app's own of its name, `app`.
@@ -331,12 +442,20 @@ impl History {
         if text == app {
             return Standing::Same;
         }
-        let Some((_, held)) = self.in_force(text) else { return Standing::Unknown };
+        let Some((_, held)) = self.own(text) else {
+            return if self.in_force(text).is_some() { Standing::Elsewhere } else { Standing::Unknown };
+        };
         if held.over == print(app) {
             return Standing::Same;
         }
+        if held.how == FOUND {
+            return Standing::Unknown;
+        }
         let versions = self.versions();
-        let shipped = |over: &str| versions.iter().map(|(_, v)| v).find(|v| v.by == APP && v.over == over);
+        let shipped = |over: &str| {
+            let own = versions.iter().filter(|(id, _)| self.is_here(id)).map(|(_, v)| v);
+            own.into_iter().find(|v| v.by == APP && v.over == over)
+        };
         let was = shipped(&held.over);
         // The app here says what it said before the one this stands in place of: this device is behind, and nothing has changed.
         if was.zip(shipped(&print(app))).is_some_and(|(was, here)| here.at < was.at) {

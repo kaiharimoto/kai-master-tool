@@ -22,7 +22,7 @@ use super::sync_merges;
 use super::sync_plan::{self, LocalMeta, Step};
 use super::taken::Was;
 use crate::ai::lint;
-use crate::ai::memory::ai_memory;
+use crate::ai::memory::{ai_memory, remembered};
 use crate::backup::paths::guide_deck;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
@@ -985,11 +985,22 @@ impl Pass<'_> {
     fn began(&mut self, base: Option<&Version>) -> Result<Option<Vec<u8>>, SyncError> {
         let Some(hash) = base.and_then(Version::content) else { return Ok(None) };
         if self.holds(hash)? {
-            return Ok(self.fetch(&Version { hash: hash.to_string(), ..Version::default() }).ok());
+            return self.older(hash);
         }
         let whole =
             self.listed.iter().flatten().find(|held| held.starts_with(hash) && hash.len() < held.len()).cloned();
-        Ok(whole.and_then(|hash| self.fetch(&Version { hash, ..Version::default() }).ok()))
+        whole.map_or(Ok(None), |hash| self.older(&hash))
+    }
+
+    /// An older content, where the store still has it whole. A store that went away is no word that it is gone: with nothing to begin from, of
+    /// two edits the whole of one would be taken for newer.
+    fn older(&self, hash: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        let bytes = match self.engine.store.read(&format!("{BLOBS}/{hash}")) {
+            // Kotlin's takes it for gone (B1475), and the lanes hold one of no app's to that.
+            Err(_) if self.engine.local.app().is_none() => None,
+            read => read?,
+        };
+        Ok(bytes.filter(|bytes| sha256::hex(bytes) == hash))
     }
 
     /// What this device holds as it was agreed, and the place has no longer, put there again under the version it has (B1162): every other
@@ -1071,6 +1082,7 @@ pub fn joined(
         ConflictRule::BrainArchive => sync_merges::brain_archive(b, &m, &t),
         ConflictRule::Shootout => sync_merges::shootout(b, &m, &t),
         ConflictRule::Questions => sync_merges::questions(&m, &t),
+        ConflictRule::Remembered => remembered::joined(&m, &t),
         ConflictRule::Feedback => Some(sync_merges::feedback(&m, &t)),
         ConflictRule::Goals => sync_merges::goals(&m, &t)?,
         _ => settings(b, &m, &t, mine_newer)?,

@@ -14,7 +14,7 @@ use crate::ai::{distinct, distinct_by, take};
 use crate::kotlin;
 
 use super::playbook::{Confidence, Going, Kind, Play, Playbook, Source, Step, line_print};
-use super::{playbook_ids, playbook_search};
+use super::{playbook_ids, playbook_search, spoken};
 
 /// `PlaybookEdits.Draft`: an entry as written, every field optional.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -69,16 +69,21 @@ pub const ACCOUNT: &str = "Ai's account of the person";
 pub fn from_person(d: &Draft, said: &[String], kept: &[Source]) -> (Draft, Option<String>) {
     let lower = |reference: &str| kotlin::lowercase(kotlin::trim(reference));
     let heard: Vec<String> = said.iter().map(|s| format!(" {} ", playbook_search::norm(s))).collect();
-    let spoken = |words: &str| {
+    let theirs_are = |words: &str| {
         let words = playbook_search::norm(words);
-        words.split(' ').count() >= 3 && heard.iter().any(|said| said.contains(&format!(" {words} ")))
+        let whole = || heard.iter().any(|said| said.contains(&format!(" {words} ")));
+        words.split(' ').count() >= 3 && whole() || heard.iter().any(|said| spoken::by_letters(&words, said))
     };
     let fields = [&d.title, &d.body, &d.situation, &d.choice, &d.why, &d.end_board];
-    let whole = fields.into_iter().flatten().flat_map(|text| text.split(['.', '!', '?', '\n'])).any(spoken);
+    let whole = fields
+        .into_iter()
+        .flatten()
+        .flat_map(|text| text.split(['.', '!', '?', '\n', '\u{3002}', '\u{ff01}', '\u{ff1f}']))
+        .any(theirs_are);
     let mut out = d.clone();
     let mut claimed = false;
     for s in out.sources.iter_mut().flatten() {
-        let theirs = whole || spoken(&s.note) || kept.iter().any(|k| lower(&k.ref_) == lower(&s.ref_));
+        let theirs = whole || theirs_are(&s.note) || kept.iter().any(|k| lower(&k.ref_) == lower(&s.ref_));
         if said_by_person(&s.ref_) && !theirs {
             let rest: String = kotlin::trim(&s.ref_).chars().skip(PERSON.chars().count()).collect();
             s.ref_ = format!("{ACCOUNT}{rest}");
@@ -214,7 +219,7 @@ pub fn add(book: &Playbook, drafts: &[Draft], now: i64, sourced: bool) -> Outcom
 #[must_use]
 pub fn same_line<'a>(book: &'a Playbook, play: &Play) -> Option<&'a Play> {
     let print = (play.kind == Kind::Line && !play.steps.is_empty()).then(|| line_print(play))?;
-    book.entries.iter().find(|e| e.kind == Kind::Line && e.id != play.id && line_print(e) == print)
+    book.entries.iter().find(|e| e.kind == Kind::Line && line_print(e) == print)
 }
 
 /// A field given, trimmed and cut, or the one there was.

@@ -3,6 +3,7 @@
 
 pub mod ablation;
 pub(crate) mod again;
+mod aloud;
 pub mod answer;
 pub mod apart;
 pub(crate) mod at_table;
@@ -29,6 +30,7 @@ pub mod ladder;
 mod lazy;
 mod lessons;
 mod living;
+mod marks;
 pub(crate) mod memory;
 pub mod nights;
 pub mod notice;

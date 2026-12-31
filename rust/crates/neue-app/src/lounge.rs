@@ -147,13 +147,21 @@ impl Behind for Doorman {
             return Art::Here(kept);
         }
         // Kept while its turn is still its own, so that whoever waited for the same one finds it.
-        let ask = || neue_net::get(&url).inspect(|bytes| self.keep(id, (&folder, &file), bytes));
+        let ask = || neue_net::get_or_wait(&url).inspect(|bytes| self.keep(id, (&folder, &file), bytes));
         match self.turns.get(kept, ask) {
             // Only a picture is handed on.
             Got::Here(bytes) if faces::decode(id, &bytes).is_ok() => Art::Here(bytes),
             Got::Here(_) | Got::None => Art::None,
-            Got::Later => Art::Later,
+            Got::Later(wait) => Art::Later(wait),
         }
+    }
+
+    fn knows(&self, token: &str) -> bool {
+        self.house.knows_friend(token)
+    }
+
+    fn came(&self, guest: u64, token: &str) {
+        self.house.came(guest, token);
     }
 
     fn opened(&self, guest: u64, says: ws::Says) {

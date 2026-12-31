@@ -308,8 +308,13 @@ fn it_opens_nothing_but_its_door_on_this_computer_and_runs_nothing() {
 fn a_version_is_put_in_place_by_the_operators_own_tool_and_by_nothing_of_ais() {
     let named =
         holding(&["neue-core/", "neue-operator/src/"], &["launch.put_back(", "launch.install(", "Leaves::HandedOver"]);
-    // The app puts out a version that crashed, at its start.
-    assert_eq!(named, ["neue-app/src/versions.rs"]);
+    // The app puts out a version that crashed, at its start; and it closes for the person's own Update, whose press in the update's window is
+    // the one thing that hands an installer on.
+    assert_eq!(named, ["neue-app/src/versions.rs", "neue-host/src/system.rs"]);
+    let hands_on = holding(&[], &["asked.push(Ask::OpenInstaller("]);
+    assert_eq!(hands_on, ["neue-pages/src/updates.rs"]);
+    let begins = holding(&[], &["launch.update("]);
+    assert_eq!(begins, ["neue-app/src/system.rs"]);
     let own = holding(&["neue-core/", "neue-app/"], &["launch.install(", "host.leaves = "]);
     assert_eq!(own, ["neue-operator/src/operate/versions.rs"]);
 }

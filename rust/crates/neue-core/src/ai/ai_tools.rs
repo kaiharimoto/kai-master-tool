@@ -886,7 +886,7 @@ fn calculate() -> ToolSpec {
 fn hand_odds() -> ToolSpec {
     let mut spec = ToolSpec::new(
         "hand_odds",
-        &["The exact chance of an opening hand, from a deck's own counts: at least `at_least` of `cards` ", "(and, if given, at least `and_at_least` of `and_cards`). Cards by name; each counts every copy in the Main Deck, ", "any artwork; a card in both sets counts for each. ", "Or name one of the deck's groups instead of listing cards. Or ask any `condition` in the instruments' grammar — ", "groups and cards by name, & and |, at most (<=), none (=0), any(a, b)>=1, reach(X)>=1 (X or a card whose text ", "searches it), Ungrouped<=1. `with` and `without` add or cut one copy per name and `deck_size` pads with blanks, ", "so a change is asked about without saving it. Going first draws 5, second 6."].concat(),
+        &["The exact chance of an opening hand, from a deck's own counts: at least `at_least` of `cards` ", "(and, if given, at least `and_at_least` of `and_cards`). Cards by name; each counts every copy in the Main Deck, ", "any artwork; a card in both sets counts for each. ", "Or name one of the deck's groups instead of listing cards. Or ask any `condition` in the instruments' grammar — ", "groups and cards by name, & and |, at most (<=), none (=0), any(a, b)>=1, reach(X)>=1 (X or a card whose text ", "searches it), Ungrouped<=1. In the one count: draw(X) of `draws` more cards, seen(X) of both, look(X) of the next `look` (an excavation). `with` and `without` add or cut one copy per name and `deck_size` pads with blanks, ", "so a change is asked about without saving it. Going first draws 5, second 6."].concat(),
         schema(|b| {
             b.string("deck_id", "Omit for the open deck", false);
             b.strings("cards", "The cards that count (their Main Deck copies all count)", false, None);
@@ -899,6 +899,8 @@ fn hand_odds() -> ToolSpec {
             b.string("as_of", "A day, yyyy-MM-dd: the odds of the deck as that day's banlist allowed it (copies over its limits taken out first)", false);
             b.enumeration("format", "Which region's banlist for as_of; default the builder's", &["tcg", "ocg"], false);
             b.string("condition", "Instead of the sets: a condition, e.g. \"Starters>=1 & Hand traps>=1 | Extenders>=2\"", false);
+            b.integer("draws", "Cards drawn after the hand", false, None, None);
+            b.integer("look", "Cards looked at then", false, None, None);
             b.strings("with", "Cards added for this question, one copy per name (repeat a name for more)", false, None);
             b.strings("without", "Cards cut for this question, one copy per name", false, None);
             b.integer("deck_size", "Pad the Main Deck with blanks to this size", false, Some(1), Some(60));
@@ -1196,7 +1198,7 @@ fn reader_guide() -> ToolSpec {
         "reader_guide",
         &["Open deck’s guide. Sentence-case headings and table headers. Lowercase kinds (note displays as Note). ", "Notes use memory scope guide. outline lists chapters and private writing_style or names (for=names). set_outline sets titles and summaries. ", "set_front edits cover, roles, writing_style, reader_theme, card_aliases, archetypes or key_tagline. read_home gives the ", "design (join via next_from). write_chapter: JSON {title, ", "summary, sections: [{title, blocks}]}, each block a \"type\" (text, lesson, odds, cells, engine, line, lanes, board, ", "ledger, hands, checklist, table, cards, callout, claim, choice, chart, formula, worked, matrix, lookup, stepper, ", "abstract, objectives, term, caption, note; see write-guide). read_chapter: whole blocks from `from`, ", "last gives `base` required by write_chapter and revise_prose. replace_block (id, block, with). ", "add_section (id, section, after, base). plan_upgrade: possible additions. ", "review_queue reads pending excerpts, ids and signals. No signoff. ", "Use facts for odds and counts. Never invent sums. suggestions (`pass` or latest) only when asked. ", "answer_suggestion done after the edit or declined with why. ", "comment_suggestion."].concat(),
         schema(|b| {
-            b.enumeration("action", "What to do", &["outline", "set_outline", "set_front", "read_home", "write_chapter", "read_chapter", "replace_block", "add_section", "remove_chapter", "facts", "revise_prose", "plan_upgrade", "suggestions", "answer_suggestion", "comment_suggestion", "review_queue"], true);
+            b.enumeration("action", "What to do", &["outline", "set_outline", "set_front", "read_home", "write_chapter", "read_chapter", "replace_block", "add_section", "remove_chapter", "facts", "revise_prose", "plan_upgrade", "suggestions", "answer_suggestion", "comment_suggestion", "review_queue", "restore_chapter"], true);
             b.objects("chapters", "set_outline: the chapters in order", false, |b| {
                 b.string("title", "The chapter's title", true);
                 b.string("summary", "What it will hold, in a sentence", false);
@@ -1207,6 +1209,8 @@ fn reader_guide() -> ToolSpec {
             b.integer("from", "Continue a chapter, home, review, names or writing style read at the previous page's next_from.", false, Some(0), None);
             b.string("for", "outline with \"names\" reads card_aliases and archetypes. Use \"writing_style\" for the full private style. Join chunks via next_from. read_chapter with \"prose\" gives style guidance on the last page.", false);
             b.string("base", "write_chapter, revise_prose or add_section over a written chapter: the base its read's last page gave", false);
+            b.strings("drops", "write_chapter: ids of the blocks meant to go", false, None);
+            b.integer("version", "restore_chapter: 1 the latest; omit to list", false, None, None);
             b.string("block", "replace_block: the block's id", false);
             b.any("with", "replace_block: the new block, as an object with its \"type\"", false);
             b.any("section", "add_section: the new section, {title, blocks}, its title a claim of its own", false);

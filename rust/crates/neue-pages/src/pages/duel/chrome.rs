@@ -414,13 +414,8 @@ pub(super) fn attack_band(v: &View<'_>, out: &mut Layers<'_>, attacker: i32) {
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
 pub(super) fn battle_chip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
-    let Some(game) =
-        v.duels.in_play().filter(|_| v.duels.replay.is_none() && v.duels.battle_let_go != Some(v.duels.turn()))
-    else {
-        return;
-    };
     let pool = v.pool();
-    let Some(outcome) = DuelBattle::pending(game, &pool) else { return };
+    let Some(outcome) = v.duels.battle_owed(v.app) else { return };
     // Beside the life points it changes, in the column's middle when it changes none.
     let anchor = outcome.damaged.and_then(|seat| l.score_of(seat)).unwrap_or(l.turn);
     let words = DuelBattle::words(s, &outcome, &pool)
@@ -726,9 +721,10 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
     let at = lp_pad_slot(v.layout(), seat, kit.touch, kit.text_scale);
     let lp = s.seat(seat).map(|st| st.lp).unwrap_or_default();
     let (text, caret) = parts::written(v.writing, LP_FIELD, &v.duels.lp_typed);
-    let field = kit
-        .dense_typed(text, "-1000", caret)
-        .outside(vec![Modifier::Press(Press::field(LP_FIELD)), Modifier::Named(LP_FIELD.into())]);
+    let field = kit.dense_typed(text, "-1000", caret).outside(vec![
+        Modifier::Press(Press::field(LP_FIELD).told("Life points, or a change to them")),
+        Modifier::Named(LP_FIELD.into()),
+    ]);
     let mut rows = vec![Node::row(
         kit.px(8.0),
         Bias::CENTER,

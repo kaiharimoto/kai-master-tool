@@ -6,6 +6,7 @@ use common::crews::{Acts, over};
 use common::window::Window;
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::playbook::playbook::{Kind, Play};
 use neue_core::ai::questions::{asking, tray};
@@ -228,6 +229,27 @@ fn only_what_was_made_here_is_taken_back_from_here() {
     acts.changes(|kept| kept.nights = Some(after));
     settles(&mut w);
     assert!(undoes(&w).is_empty() && w.mentions("aken back"), "{:?}", w.said());
+}
+
+/// What the app kept by itself nobody has decided: its Undo is on the page as on the crew's own.
+#[test]
+fn what_the_app_kept_by_itself_can_be_taken_back_from_here() {
+    let (mut w, acts) = desk();
+    let why = format!("{}a run passes it", proven_alone::PROVED);
+    let alone = CrewWrite {
+        state: crew_review::KEPT.into(),
+        why,
+        outside: vec!["a page".into()],
+        ..write(1, "Lantern into the Harbour")
+    };
+    there(&mut w, &acts, read(vec![("c1", 1_000, vec![alone], HERE)]));
+    w.click("ai:nights");
+    settles(&mut w);
+    let of = undoes(&w);
+    assert_eq!(of.len(), 1, "{:?}", w.said());
+    acts.done();
+    w.click(&of[0]);
+    crews_did(&mut w, &acts, "undo c1 1");
 }
 
 fn crews_did(w: &mut Window, acts: &Acts, what: &str) {
@@ -550,20 +572,20 @@ fn what_the_tray_asks_about_is_answered_there() {
     assert!(w.has("nights:close"), "the page stands where it stood");
 }
 
-/// A hundred of them cost the pointer little: the tray is read once for each time the page is laid out.
+/// A hundred and thirty of them cost the pointer little: the tray is read once for each time the page is laid out.
 #[test]
-fn a_hundred_that_wait_are_laid_out_quickly() {
+fn more_than_the_tray_holds_are_laid_out_quickly() {
     let (mut w, acts) = desk();
     let outside = |n| CrewWrite { outside: vec!["web_fetch https://lamps.example.com".into()], ..write(n, "The Moth") };
-    let all: Vec<CrewWrite> = (1..=100).map(outside).collect();
+    let all: Vec<CrewWrite> = (1..=130).map(outside).collect();
     acts.changes(|kept| {
         (kept.desk, kept.outside, kept.reviewed) = (Some("desk-1".into()), vec![("c1".into(), all.clone())], 1);
     });
     there(&mut w, &acts, read(vec![("c1", 1_000, all.clone(), HERE)]));
     w.click("ai:nights");
     settles(&mut w);
-    // It asks thirty at a time, and the rest are seen where they stand.
-    assert!(w.mentions("Answer 30 changes") && w.mentions("See 70 changes"), "{:?}", w.said());
+    // It asks about a hundred at a time, and the rest are seen where they stand.
+    assert!(w.mentions("Answer 100 changes") && w.mentions("See 30 changes"), "{:?}", w.said());
     let began = std::time::Instant::now();
     // Onto a press and off it again, which lays the page out each time.
     let answer = w.hands.page.presses().iter().find(|(p, _)| p.name.starts_with("nights:see:")).expect("it").1;
@@ -573,7 +595,7 @@ fn a_hundred_that_wait_are_laid_out_quickly() {
         w.settled();
     }
     let took = began.elapsed();
-    println!("a hundred: {took:?}");
+    println!("a hundred and thirty: {took:?}");
     assert!(took < std::time::Duration::from_secs(5), "{took:?}");
 }
 

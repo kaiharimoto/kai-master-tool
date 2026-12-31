@@ -1,6 +1,7 @@
 //! What Ai learned of a deck, as data (`AiLearn`): its playbook searched, read, written and checked on the written effects, the
 //! courses studied for it as a reference, and the replays kept. A course's replays held out for its exam are never shown.
 
+use neue_core::ai::web::one_line;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::task::Poll;
@@ -9,6 +10,7 @@ use std::time::{Duration, Instant};
 use neue_core::ai::brain::brain_checks;
 use neue_core::ai::brain::brain_items::BrainState;
 use neue_core::ai::chat::MODE_DUEL;
+use neue_core::ai::check::disputed;
 use neue_core::ai::course::course::{self, ChapterState, Course};
 use neue_core::ai::course::course_reading::{self, Doc};
 use neue_core::ai::course::replay_library::{self, Entry};
@@ -18,11 +20,15 @@ use neue_core::ai::learn_tools;
 use neue_core::ai::lint::claim;
 use neue_core::ai::playbook::line_check::{self, Verdict};
 use neue_core::ai::playbook::matchup_words;
+use neue_core::ai::playbook::play_numbers;
 use neue_core::ai::playbook::playbook::{Check, Confidence, Going, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits::{self, Draft};
 use neue_core::ai::playbook::playbook_names::{self, Read};
 use neue_core::ai::playbook::playbook_review;
 use neue_core::ai::playbook::playbook_search::{self, Asked};
+use neue_core::ai::questions::taught;
+use neue_core::ai::questions::tray::Asker;
+use neue_core::ai::swarm::keep::keep_gates::text;
 use neue_core::ai::tool_spec;
 use neue_core::ai::web::untrusted;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
@@ -192,9 +198,9 @@ pub(crate) fn courses(app: &App) -> Vec<Course> {
 pub(crate) fn deck_name(app: &App, deck: &str) -> String {
     let named = |name: String| Some(name).filter(|n| !kotlin::is_blank(n));
     let name = if app.builder.deck_id.as_deref() == Some(deck) {
-        named(app.builder.name.clone())
+        named(app.builder.named())
     } else {
-        courses(app).into_iter().find(|c| c.deck_id == deck).and_then(|c| named(c.deck_name))
+        courses(app).into_iter().find(|c| c.deck_id == deck).and_then(|c| named(c.deck_or("")))
     };
     name.unwrap_or_else(|| "this deck".into())
 }
@@ -202,7 +208,7 @@ pub(crate) fn deck_name(app: &App, deck: &str) -> String {
 /// `deckNames[deck]`: a deck's name in the library; none where it is not there.
 pub(crate) fn known_name(app: &App, deck: &str) -> Option<String> {
     let kept = decks::by_id(app.library.as_deref()?, deck).ok()??;
-    Some(kept.entry.name)
+    Some(kept.entry.named())
 }
 
 /// Whether `reference` names a replay a course holds out for its exam.
@@ -414,14 +420,10 @@ fn draft(o: &Object) -> Draft {
     }
 }
 
-/// An entry's words, every field: what its numbers are judged in.
-fn text(p: &Play) -> String {
-    let steps: Vec<String> = p.steps.iter().map(|s| format!("{} {}", s.action, s.result)).collect();
-    let (through, weak) = (p.through.join(" "), p.weak_to.join(" "));
-    let steps = steps.join(" ");
-    [&p.title, &p.body, &p.situation, &p.choice, &p.why, &p.end_board, &through, &weak, &steps]
-        .map(String::as_str)
-        .join("\n")
+/// The lines of an entry that did not stand in the one it takes the place of.
+fn new_words(p: &Play, before: Option<&Play>) -> String {
+    let was = before.map(text).unwrap_or_default();
+    text(p).lines().filter(|line| !was.lines().any(|had| had == *line)).collect::<Vec<_>>().join("\n")
 }
 
 /// How entries of one deck are read as the model wrote them.
@@ -496,10 +498,10 @@ fn reader<'a>(desk: &'a Desk<'_>, of: &str, book: &Playbook) -> Result<Reader<'a
     let known = book.entries.iter().flat_map(Play::all_cards).filter(|name| app.builder.cards.by_name(name).is_some());
     near.extend(known);
     let library = app.library.as_deref().and_then(|l| decks::all(l).ok()).unwrap_or_default();
-    let decks: Vec<(String, String)> = library.into_iter().map(|d| (d.entry.id, d.entry.name)).collect();
+    let decks: Vec<(String, String)> = library.into_iter().map(|d| (d.entry.id.clone(), d.entry.named())).collect();
     let run = against.map(|(id, s)| {
         let kept = || decks.iter().find(|(kept, _)| *kept == id).map(|(_, name)| name.clone()).unwrap_or_default();
-        let name = s.against_name.clone().unwrap_or_else(kept);
+        let name = s.against_name.as_deref().map_or_else(kept, one_line::joined);
         (id, name)
     });
     let theirs = evidence::sources(desk.proof());
@@ -519,13 +521,22 @@ struct Asks {
     change: Option<Draft>,
     notes: Vec<String>,
     said_by: Vec<evidence::Source>,
+    /// What the advisor disputes and nothing was run on.
+    disputed: Vec<String>,
     /// What the person said here, with when.
     heard: Vec<(i64, String)>,
+    /// The person's words that an entry of theirs may stand on.
+    theirs: Vec<String>,
+    /// Who writes it.
+    by: Asker,
 }
 
 impl Asks {
     /// None of it where the call says too little, in words.
     fn read(desk: &Desk<'_>, of: &str, i: &Object, book: &Playbook) -> Result<Result<Self, &'static str>, String> {
+        let mut said_by = evidence::sources(desk.proof());
+        // The rates the app measured of the deck's lines, on the deck as it is, as for the guide.
+        said_by.extend(super::memory::measured(desk.app, of)?);
         let mut asks = Self {
             of: of.to_string(),
             i: i.clone(),
@@ -533,8 +544,11 @@ impl Asks {
             adds: Vec::new(),
             change: None,
             notes: Vec::new(),
-            said_by: evidence::sources(desk.proof()),
+            said_by,
+            disputed: disputed::open(desk.proof()),
             heard: lint::said_in(desk.proof()),
+            theirs: Vec::new(),
+            by: super::questions::asker(desk),
         };
         let reader = reader(desk, of, book)?;
         let word = |key: &str| tool_spec::string(i, key).is_some();
@@ -562,6 +576,7 @@ impl Asks {
             Some("merge" | "remove") => {}
             _ => return Ok(Err("op is add, update, merge or remove.")),
         }
+        asks.theirs = reader.theirs;
         Ok(Ok(asks))
     }
 
@@ -620,25 +635,45 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Reply {
     if tool_spec::bool(i, "run") == Some(true) {
         return run_first(desk, &book, asks, unit.is_some());
     }
-    put(desk.app, desk.caller, asks, (&stored, &book), &[], unit).into()
+    put(desk.app, desk.caller, &asks, (&stored, &book), &[], unit).into()
+}
+
+/// What became the person's own word by their yes, and says another thing by this write, is Ai's account of them again, and they are asked anew.
+fn reworded(app: &App, asks: &Asks, book: &Playbook, out: &mut playbook_edits::Outcome) -> Result<(), String> {
+    let folded = tool_spec::strings(&asks.i, "fold");
+    let named =
+        ["id", "keep"].iter().filter_map(|k| tool_spec::string(&asks.i, k)).chain(folded.iter().map(String::as_str));
+    // As the playbook finds them: in any case, and with blanks round them.
+    let was: Vec<&str> = named.filter_map(|id| book.entry(id)).map(|p| p.id.as_str()).collect();
+    if was.is_empty() {
+        return Ok(());
+    }
+    let tray = crate::tray::of(app, &asks.of)?;
+    for p in out.book.entries.iter_mut().filter(|p| out.changed.contains(&p.id)) {
+        if let Some(account) = taught::reworded(&tray, &was, p, &asks.theirs) {
+            *p = account;
+        }
+    }
+    Ok(())
 }
 
 /// What `asks` asks, let through every check and rule and written. `ran`: the lines among it that a run passed.
 fn put(
     app: &mut App,
     caller: &Caller,
-    asks: Asks,
+    asks: &Asks,
     (stored, book): (&Playbook, &Playbook),
     ran: &[Ran],
     unit: Unit<'_>,
 ) -> Said {
-    let out = asks.done(book, &asks.adds, ran);
-    let (out, broken) = match held(app, caller, &asks, book, out, (ran, unit.is_some()))? {
+    let mut out = asks.done(book, &asks.adds, ran);
+    reworded(app, asks, book, &mut out)?;
+    let (out, broken) = match held(app, caller, asks, book, out, (ran, unit.is_some()))? {
         Ok(held) => held,
         Err(why) => return Ok(Answer::fail(why)),
     };
     let mut said = out.message();
-    for note in asks.notes.into_iter().chain(broken) {
+    for note in asks.notes.iter().chain(&broken) {
         said += &format!("\n{note}");
     }
     if let Some(unit) = unit {
@@ -658,7 +693,19 @@ fn put(
         [one] => one.clone(),
         _ => format!("Playbook: {} entries written", out.changed.len()),
     };
-    Ok(Answer::ok(said, did))
+    Ok(Answer::ok(said + asked(app, caller, asks, &out.changed), did))
+}
+
+/// What `playbook_write` adds where the person is asked about an account of them it has `changed`.
+///
+/// Only they can say whether it is fair, and only while they are there is it worth asking. What came after reading outside waits for them in the
+/// review whole, and what another's work wrote is not what they told anybody.
+fn asked(app: &mut App, caller: &Caller, asks: &Asks, changed: &[String]) -> &'static str {
+    let theirs = if caller.for_the_person && caller.outside.is_empty() { changed } else { &[] };
+    if crate::tray::taught::asks(app, &asks.of, theirs, &asks.by) == 0 {
+        return "";
+    }
+    "\nThey are asked, where they have it before them, whether that account is what they told you. Go on meanwhile."
 }
 
 /// Lines followed on the written effects before they are written: one whose run passes is written with the check on it, through every other
@@ -729,7 +776,7 @@ fn past_mending(
     };
     rules.hears(app, &asks.heard);
     let as_if_run =
-        |p: &Play| claim::of_run(p, claim::looked_up(asks.said_by.iter().map(looked), &p.all_cards()), true);
+        |p: &Play| claim::of_run(p, &claim::looked_up(asks.said_by.iter().map(looked), &p.all_cards()), true);
     let changed = || out.changed.iter().filter_map(|id| out.book.entry(id));
     if changed().all(|p| rules.lets(app, &as_if_run(p))) {
         return Ok(None);
@@ -771,7 +818,7 @@ fn after_run(app: &mut App, caller: &Caller, mut asks: Asks, print: &str, ran: F
         return Ok(Answer::fail("The playbook changed while they ran: nothing is written \u{2014} send them again."));
     }
     asks.notes.extend(passed.iter().map(words).chain(not));
-    put(app, caller, asks, (&book, &book), &passed, None)
+    put(app, caller, &asks, (&book, &book), &passed, None)
 }
 
 /// Why a call that sides what cannot be played, or tells of an opponent nobody read about, is written in no part.
@@ -799,8 +846,13 @@ fn unfounded(
 }
 
 /// A source as a claim's look-up is told it.
-fn looked(s: &evidence::Source) -> (&str, &str, &str) {
-    (&s.tool, &s.input, &s.content)
+fn looked(s: &evidence::Source) -> (&str, &str) {
+    (&s.tool, &s.content)
+}
+
+/// Whether an entry has the person for a source, which it had not: then the deck's rules are asked of it as of a new one.
+fn is_theirs_now(was: Option<&Play>, p: &Play) -> bool {
+    drafted::persons(p) && !was.is_some_and(drafted::persons)
 }
 
 /// What is left of `out` once every check has let it through, and what a rule left out, in words; or why nothing is written.
@@ -814,9 +866,9 @@ fn held(
     mut out: playbook_edits::Outcome,
     (ran, drafts): (&[Ran], bool),
 ) -> Result<Result<(playbook_edits::Outcome, Vec<String>), String>, String> {
-    // One that is merged says nothing new.
+    // One that is merged says nothing new to the checks; to the rules it may, for it has the sources of those folded into it.
     let merges = asks.word("op") == "merge";
-    let mut rules = if merges { Ok(lint::Deck::none()) } else { lint::of(app, &asks.of) };
+    let mut rules = lint::of(app, &asks.of);
     if let Ok(rules) = &mut rules {
         rules.hears(app, &asks.heard);
     }
@@ -831,7 +883,6 @@ fn held(
         }
         // The deck's rules speak last, of an entry alone: what one refuses is left out, and the others are written.
         let rules = match &mut rules {
-            _ if merges => return Ok(Ok((out, broken))),
             Ok(rules) => rules,
             Err(why) => return Ok(Err(why.clone())),
         };
@@ -850,9 +901,18 @@ fn held(
     }
 }
 
-/// Why nothing of a call is written: a number with nothing behind it, siding that cannot be played or an opponent nobody read about
-/// (B1391, B1393), whoever writes them. A unit's draft is refused for a name that is no card's too, as its gate would, while it can still
-/// be mended.
+/// Why an entry is not written for what it states: a number nothing computed, or a claim the advisor disputes that nothing was run on.
+fn unproved(asks: &Asks, p: &Play, before: Option<&Play>) -> Option<String> {
+    let why = match play_numbers::judge(p, before, &asks.said_by, "", asks.at) {
+        Judged::Refused(why) => why,
+        Judged::Words | Judged::Proved(_) => disputed::refused(&new_words(p, before), &asks.disputed)?,
+    };
+    Some(format!("{}: {why}", p.id))
+}
+
+/// Why nothing of a call is written: a number with nothing behind it, a claim that is disputed, siding that cannot be played or an opponent
+/// nobody read about (B1391, B1393), whoever writes them. A unit's draft is refused for a name that is no card's too, as its gate would,
+/// while it can still be mended.
 fn unheld(
     app: &App,
     asks: &Asks,
@@ -861,12 +921,8 @@ fn unheld(
 ) -> Result<Option<String>, String> {
     // A number in an entry carries its proof, as in the guide; only words that are new are judged.
     let fresh = |p: &&Play| book.entry(&p.id).map(text) != Some(text(p));
-    let mut refused = Vec::new();
-    for p in out.changed.iter().filter_map(|id| out.book.entry(id)).filter(fresh) {
-        if let Judged::Refused(why) = evidence::judge(&text(p), &asks.said_by, "", asks.at, &[], &|_| false) {
-            refused.push(format!("{}: {why}", p.id));
-        }
-    }
+    let new = out.changed.iter().filter_map(|id| out.book.entry(id)).filter(fresh);
+    let refused: Vec<String> = new.filter_map(|p| unproved(asks, p, book.entry(&p.id))).collect();
     if !refused.is_empty() {
         return Ok(Some(format!("Not written \u{2014} {}", refused.join("; "))));
     }
@@ -891,13 +947,16 @@ fn refused(
         so_far = one.book;
     }
     let mut refused = Vec::new();
-    let new = |p: &&Play| matchup_words::changed(book.entry(&p.id), p);
+    let new = |p: &&Play| {
+        let was = book.entry(&p.id);
+        matchup_words::changed(was, p) || is_theirs_now(was, p)
+    };
     for p in out.changed.iter().filter_map(|id| out.book.entry(id)).filter(new) {
         let found = claim::looked_up(asks.said_by.iter().map(looked), &p.all_cards());
-        let mut whys = rules.asks(app, &claim::of_play(p, found));
+        let mut whys = rules.asks(app, &claim::of_play(p, &found));
         // Told only where a run is all that is lacking.
         let runs = p.kind == Kind::Line && !p.checked() && !drafts;
-        if !whys.is_empty() && runs && rules.lets(app, &claim::of_run(p, found, true)) {
+        if !whys.is_empty() && runs && rules.lets(app, &claim::of_run(p, &found, true)) {
             whys.push(RUN_IT.to_string());
         }
         let place = places.iter().find(|(id, _)| *id == p.id).map(|(_, place)| *place);
@@ -923,14 +982,14 @@ fn drafted(
     said: &str,
 ) -> Said {
     let written = || out.changed.iter().filter_map(|id| out.book.entry(id));
-    let proved = written().filter_map(|p| match evidence::judge(&text(p), said_by, "", at, &[], &|_| false) {
+    let proved = written().filter_map(|p| match play_numbers::judge(p, stored.entry(&p.id), said_by, "", at) {
         Judged::Proved(proven) => Some(proven.proofs),
         _ => None,
     });
     let proofs: Vec<_> = proved.flatten().collect();
     let rests = |s: &&evidence::Source| proofs.iter().any(|p| p.tool == s.tool && p.input == s.input);
     let cards: Vec<String> = written().flat_map(Play::all_cards).collect();
-    let ruling = |s: &&evidence::Source| claim::looked_up(std::iter::once(looked(s)), &cards);
+    let ruling = |s: &&evidence::Source| !claim::looked_up(std::iter::once(looked(s)), &cards).is_empty();
     let rests: Vec<_> = said_by.iter().filter(|s| rests(s) || ruling(s)).cloned().collect();
     unit.drafted(stored, &out.book, &out.changed, &rests)?;
     let word = if out.changed.len() == 1 { "entry" } else { "entries" };

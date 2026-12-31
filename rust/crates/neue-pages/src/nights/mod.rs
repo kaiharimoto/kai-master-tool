@@ -7,6 +7,7 @@
 pub(crate) mod dialog;
 pub use dialog::open;
 
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::report::night::own::{self, Own, Seen};
 use neue_core::ai::report::night::report::{CHANGED, CREW, Report};
 use neue_core::ai::report::night::taking::{self, Read};
@@ -101,7 +102,12 @@ fn shown(read: &Read, paths: Vec<String>) -> Shown {
         let undo = row.line.part == CHANGED && row.line.from.kind == CREW && read.own.as_ref().is_some_and(mine);
         let stands = || {
             let crew = read.records.crews.iter().find(|c| c.conversation == row.line.from.of)?;
-            crew.writes.as_ref()?.iter().find(|w| w.n == row.line.from.n).filter(|w| w.pending()).map(|w| w.n)
+            crew.writes
+                .as_ref()?
+                .iter()
+                .find(|w| w.n == row.line.from.n)
+                .filter(|w| proven_alone::undoable(w))
+                .map(|w| w.n)
         };
         Line {
             opens: telling::opens(&row.line.from, &row.on, &read.here),

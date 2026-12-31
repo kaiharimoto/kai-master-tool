@@ -50,8 +50,9 @@ impl Group for Edits {
         let said: Said = match name {
             "show_in_pool" => Ok(show_in_pool(desk.app, i)),
             "open_deck" => must("deck_id").and_then(|id| open_deck(desk.app, id)),
-            "new_deck" => must("name")
-                .and_then(|name| new_deck(desk.app, name, &strings("main"), &strings("extra"), &strings("side"))),
+            "new_deck" => must("name").and_then(|name| {
+                new_deck(desk.app, &one_line::joined(name), &strings("main"), &strings("extra"), &strings("side"))
+            }),
             "edit_deck" => edit_deck(desk, &tool_spec::objects(i, "ops")),
             "set_groups" => {
                 let replace = tool_spec::bool(i, "replace").unwrap_or(false);
@@ -59,9 +60,10 @@ impl Group for Edits {
                 Ok(set_groups(desk.app, &tool_spec::objects(i, "groups"), replace, show))
             }
             "rename_deck" => must("name").map(|name| {
+                let name = one_line::joined(name);
                 let state = &mut desk.app.builder;
                 if state.name != name {
-                    state.name = name.to_string();
+                    state.name.clone_from(&name);
                     state.dirty = true;
                 }
                 Answer::ok(
@@ -70,14 +72,15 @@ impl Group for Edits {
                 )
             }),
             "save_deck" => save(desk.app).map(|id| {
-                Answer::ok(format!("Saved as {id}."), format!("Saved \u{201c}{}\u{201d}", desk.app.builder.name))
+                Answer::ok(format!("Saved as {id}."), format!("Saved \u{201c}{}\u{201d}", desk.app.builder.named()))
             }),
             "undo" => {
                 let steps = tool_spec::int(i, "steps").unwrap_or(1);
                 let of = |name| tool_spec::bool(i, name) == Some(true);
                 Ok(undo(desk, steps, of("redo"), of("all")))
             }
-            "import_deck" => must("text").and_then(|text| import_deck(desk.app, text, string("name"))),
+            "import_deck" => must("text")
+                .and_then(|text| import_deck(desk.app, text, string("name").map(one_line::joined).as_deref())),
             "export_deck" => must("format").map(|format| export_deck(desk.app, format)),
             "delete_deck" => must("deck_id").and_then(|id| delete_deck(desk, id)),
             "deck_propose" => deck_propose(desk, i),
@@ -146,12 +149,12 @@ fn open_deck(app: &mut App, id: &str) -> Said {
     };
     library::open_kept(app, id);
     follow(app);
-    let (name, state) = (&s.entry.name, &app.builder);
+    let (name, state) = (&s.entry.named(), &app.builder);
     // Said as it is: "Opened" only once it is.
-    if state.deck_id.as_deref() != Some(id) || state.name != *name {
+    if state.deck_id.as_deref() != Some(id) || state.named() != *name {
         return Ok(Answer::fail(format!(
             "\u{201c}{name}\u{201d} did not open in time: the builder still shows \u{201c}{}\u{201d}. app_state says what is open.",
-            state.name
+            state.named()
         )));
     }
     let said = format!("Opened \u{201c}{name}\u{201d}");
@@ -407,6 +410,8 @@ fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Said {
 pub(crate) struct Cut {
     deck: String,
     gone: Vec<Card>,
+    /// The names of other cards that hold one of theirs.
+    longer: Vec<String>,
     starters: Vec<StarterRow>,
 }
 
@@ -422,7 +427,8 @@ impl Cut {
         let mapped = app.held::<Mappers>().filter(|mapper| mapper.deck_id() == Some(deck));
         let rows = mapped.map(Mappers::starter_rows).unwrap_or_default();
         let starters = rows.iter().map(|r| StarterRow { cards: r.cards.clone(), ends: r.ends.clone() }).collect();
-        Some(Cut { deck: deck.to_string(), gone, starters })
+        let longer = deck_dependents::longer_names(&gone, cards.cards());
+        Some(Cut { deck: deck.to_string(), gone, longer, starters })
     }
 
     /// What it breaks of the deck's lines: the combos and the playbook's lines that used a card of it, and the boards.
@@ -441,7 +447,7 @@ impl Cut {
                 step_cards: p.steps.into_iter().map(|s| s.card).collect(),
             })
             .collect();
-        deck_dependents::of(&self.gone, &lines, &plays, &self.starters)
+        deck_dependents::of(&self.gone, &self.longer, &lines, &plays, &self.starters)
     }
 }
 
@@ -549,24 +555,48 @@ pub(super) fn change(app: &App, id: &str, raw: &[&Object]) -> Result<Deed, Strin
         .ok_or_else(|| "Nothing was held. The ops leave the deck as it is.".to_string())
 }
 
-/// What the person has said about the change `deed` or its cards: why it is not proposed, or what stands beside it on its card.
-fn said_of(app: &App, id: &str, deed: Option<&Deed>, unlike: &str) -> Result<Option<(Beside, String)>, String> {
+/// The change `p` proposes, on its deck as it stands; none where it would change nothing there any more.
+pub(crate) fn deed_of(app: &App, p: &Proposal) -> Option<Deed> {
+    let ops: Vec<Object> = p.ops.iter().map(op_of).collect();
+    let (base, tried) = tried(app, &p.deck_id, &ops.iter().collect::<Vec<_>>()).ok()?;
+    let cards = &app.builder.cards;
+    cards::deed(&cards::moved(&base, &tried.deck, cards), &print(cards, &base))
+}
+
+/// What the person has said about the change `deed` or its cards: why it is not proposed, or what stands beside it on its card. `there`: they are,
+/// and their newer word goes before their older one, so a no to the very change is shown and refuses nothing.
+fn said_of(
+    app: &App,
+    id: &str,
+    deed: Option<&Deed>,
+    (unlike, there): (&str, bool),
+) -> Result<Option<(Beside, String)>, String> {
     // A tray that does not read refuses nothing: Apply is the person's own.
     let (Some(deed), Ok(tray)) = (deed, crate::tray::of(app, id)) else { return Ok(None) };
-    match cards::asked(&tray, deed) {
+    let asked = cards::asked(&tray, deed);
+    match asked {
+        Some((q, State::No)) if there => {
+            let noes = std::iter::once(q).chain(cards::noes(&tray, "", Some(deed), &app.builder.cards));
+            let told = format!(
+                "\nThey have said no to this very change before: {}. The card is made with that no on it, for this answers a turn of theirs. That is right only if they asked for this change now: if they did not, say so to them and leave it.",
+                telling::line(&tray, q)
+            );
+            let noes = noes.map(|q| q.id.clone()).collect();
+            return Ok(Some((Beside { noes, unlike: String::new(), in_answer: true }, told)));
+        }
         Some((q, State::No)) => {
             return Err(format!(
                 "Not proposed: they have said no to that very change. {}. Go by it.",
                 telling::line(&tray, q)
             ));
         }
-        Some((q, _)) => {
+        Some((q, _)) if !there => {
             return Err(format!(
                 "Not proposed: that very change waits for them as a question already, [{}]. Go on with other work.",
                 q.id
             ));
         }
-        None => {}
+        _ => {}
     }
     let noes = cards::noes(&tray, "", Some(deed), &app.builder.cards);
     if noes.is_empty() {
@@ -579,7 +609,10 @@ fn said_of(app: &App, id: &str, deed: Option<&Deed>, unlike: &str) -> Result<Opt
         ""
     };
     let told = format!("\nThe card shows what they have said no to about its cards:\n{}{how}", lines.join("\n"));
-    Ok(Some((Beside { noes: noes.iter().map(|q| q.id.clone()).collect(), unlike: unlike.to_string() }, told)))
+    Ok(Some((
+        Beside { noes: noes.iter().map(|q| q.id.clone()).collect(), unlike: unlike.to_string(), in_answer: false },
+        told,
+    )))
 }
 
 fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
@@ -604,7 +637,8 @@ fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
     };
     let unlike = one_line::flat(string("unlike").unwrap_or_default(), asking::LINE);
     let deed = cards::deed(&cards::moved(&base, &tried.deck, &state.cards), &before);
-    let (beside, told) = match said_of(desk.app, &id, deed.as_ref(), &unlike) {
+    let there = desk.caller.for_the_person;
+    let (beside, told) = match said_of(desk.app, &id, deed.as_ref(), (&unlike, there)) {
         Ok(said) => said.map_or((None, String::new()), |(beside, told)| (Some(beside), told)),
         Err(why) => return no(why),
     };
@@ -689,11 +723,11 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
         if app.builder.dirty {
             return format!(
                 "\u{201c}{}\u{201d} has unsaved changes on the builder: save them first, then Apply.",
-                app.builder.name
+                app.builder.named()
             );
         }
         if !library::load(app, &p.deck_id) {
-            return format!("\u{201c}{}\u{201d} did not open: nothing changed.", target.entry.name);
+            return format!("\u{201c}{}\u{201d} did not open: nothing changed.", target.entry.named());
         }
     }
     let before = app.builder.deck.clone();
@@ -708,7 +742,10 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
     // The deck is changed whatever becomes of the book (a full disk, a drive that went).
     app.with(|ai: &mut AiState, _| ai.made.insert(p.id.clone()));
     app.go(PageId::Builder, None);
-    let cards = &app.builder.cards;
+    let cards = app.builder.cards.clone();
+    let deed = cards::deed(&cards::moved(&before, &a.deck, &cards), &print(&cards, &before));
+    let taken = deed.map_or(Ok(()), |deed| crate::tray::applied(app, &p.deck_id, &deed));
+    let cards = &cards;
     let applied = Proposal {
         state: proposals::APPLIED.into(),
         decided_at: Some(now()),
@@ -721,7 +758,8 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
         return format!("Applied, but the proposal could not be kept: {why}");
     }
     let problems = if a.problems.is_empty() { String::new() } else { format!(" ({})", a.problems.join(" ")) };
-    format!("Applied: {}{problems}", a.done.join("; "))
+    let no = taken.map_or_else(|why| format!(" Your earlier no to it stands still: {why}"), |()| String::new());
+    format!("Applied: {}{problems}{no}", a.done.join("; "))
 }
 
 fn op_of(o: &ProposalOp) -> Object {
@@ -1001,6 +1039,6 @@ fn delete_deck(desk: &mut Desk<'_>, id: &str) -> Said {
     library::delete(desk.app, id)?;
     library::reread(desk.app);
     follow(desk.app);
-    let said = format!("Deleted \u{201c}{}\u{201d}", s.entry.name);
+    let said = format!("Deleted \u{201c}{}\u{201d}", s.entry.named());
     Ok(Answer::ok(format!("{said}."), said))
 }

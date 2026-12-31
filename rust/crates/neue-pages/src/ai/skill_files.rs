@@ -4,13 +4,15 @@
 //! The version is written before the skill: were the app to end between the two, a text is kept that was never in force, and none is
 //! lost. Where a version cannot be written the skill is not either, and it is said why.
 //!
+//! Which versions this device wrote is written down with them, in a file that never leaves it: all else in the folder came from elsewhere.
+//!
 //! What changes a skill without coming through here (a sync, a restore, an older app) finds what it writes over kept already: a sync and a
 //! restore begin with [`settle`], and so does the app.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
-use neue_core::ai::better::skill_versions::{self as versions, Back, Change, History};
+use neue_core::ai::better::skill_versions::{self as versions, Back, Change, Here, History, LONGEST, MOST};
 use neue_core::ai::skills::{built_in_skills, skills};
 use neue_profile::DataRoot;
 
@@ -38,28 +40,75 @@ fn path_of(name: &str) -> String {
 /// The folder is there and does not list, or a file of it cannot be read just now.
 pub(crate) fn kept(root: &DataRoot, name: &str) -> Result<(History, usize), String> {
     let folder = place(&versions::folder(name));
-    let mut all = Vec::new();
-    let mut unread = 0;
-    for file in root.files(&folder).map_err(|why| why.to_string())? {
-        let Some(id) = file.strip_prefix(&folder).and_then(|file| versions::id_of(file.strip_prefix('/')?)) else {
+    let (wrote, _) = here(root)?;
+    let of = |file: &String| Some(versions::id_of(file.strip_prefix(&folder)?.strip_prefix('/')?)?.to_string());
+    let files = root.files(&folder).map_err(|why| why.to_string())?;
+    let mut files: Vec<(bool, String, String)> =
+        files.into_iter().filter_map(|file| of(&file).map(|id| (wrote.names(name, &id), id, file))).collect();
+    // This device's own first, and the newest: what is too much is another's, and the oldest of it.
+    let at = |id: &str| id.split('-').next().and_then(|at| at.parse::<i64>().ok());
+    files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| at(&b.1).cmp(&at(&a.1))));
+    let (mut all, mut own, mut unread, mut much) = (Vec::new(), BTreeSet::new(), 0, 0);
+    for (named, id, file) in files {
+        if !named {
+            let (long, _) = root.stamp(&file).map_err(|why| why.to_string())?;
+            much = u64::saturating_add(much, long);
+            if long > LONGEST || much > MOST {
+                unread += 1;
+                continue;
+            }
+        }
+        let bytes = root.read(&file).map_err(|why| why.to_string())?;
+        let text = std::str::from_utf8(&bytes).ok().filter(|text| versions::fits(&id, text));
+        let Some((text, version)) = text.and_then(|text| Some((text, versions::read(text)?))) else {
+            unread += 1;
             continue;
         };
-        let bytes = root.read(&file).map_err(|why| why.to_string())?;
-        match std::str::from_utf8(&bytes).ok().and_then(versions::read) {
-            Some(version) => all.push((id.to_string(), version)),
-            None => unread += 1,
+        if wrote.wrote(name, &id, text) {
+            own.insert(id.clone());
         }
+        all.push((id, version));
     }
-    Ok((History::of(all), unread))
+    Ok((History::of(all, own), unread))
+}
+
+/// Which versions this device wrote, and what stands in the file of it where that does not read: then it is said of none.
+///
+/// # Errors
+///
+/// The file is there and cannot be read just now.
+fn here(root: &DataRoot) -> Result<(Here, Option<Vec<u8>>), String> {
+    let at = place(versions::HERE);
+    if root.is_none(&at) {
+        return Ok((Here::default(), None));
+    }
+    let bytes = root.read(&at).map_err(|why| why.to_string())?;
+    Ok(match std::str::from_utf8(&bytes).ok().and_then(Here::read) {
+        Some(wrote) => (wrote, None),
+        None => (Here::default(), Some(bytes)),
+    })
 }
 
 /// What `next` has and `was` had not, written, a file each. One whose name is taken by a file that does not read is that file's.
 fn keep(root: &DataRoot, name: &str, was: &History, next: &History) -> Result<(), String> {
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let (mut wrote, damaged) = here(root)?;
+    let mut files = Vec::new();
     for (id, version) in next.since(was) {
         let text = versions::write(&version).map_err(|why| why.what)?;
-        to_disk(root, &versions::path(name, &id), &text)?;
+        wrote = wrote.and(name, &id, &text);
+        files.push((versions::path(name, &id), text));
     }
-    Ok(())
+    if files.is_empty() {
+        return Ok(());
+    }
+    if let Some(bytes) = damaged {
+        root.write(&place(versions::UNREAD), &bytes).map_err(|why| why.to_string())?;
+    }
+    // First that they are this device's: closed between the two, it knows of one that is not there, which says nothing of any other.
+    to_disk(root, versions::HERE, &wrote.write().map_err(|why| why.what)?)?;
+    files.iter().try_for_each(|(path, text)| to_disk(root, path, text))
 }
 
 fn unkept(why: &str) -> String {
@@ -208,6 +257,48 @@ mod tests {
         }
         settle(&root, 4);
         assert_eq!(versions().len(), 1);
+    }
+
+    /// What came from elsewhere is read up to a bound, and what this device wrote whatever its length.
+    #[test]
+    fn a_version_from_elsewhere_that_is_too_long_is_not_read() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let long = "x".repeat(usize::try_from(LONGEST).expect("short"));
+        put(&root, AT, &long);
+        settle(&root, 1);
+        let read = || {
+            let (of, unread) = kept(&root, "Pond Folding").expect("read");
+            (of.versions().len(), unread)
+        };
+        assert_eq!(read(), (1, 0));
+        root.remove_file(&place(versions::HERE)).expect("gone");
+        assert_eq!(read(), (0, 1));
+    }
+
+    /// Which versions are this device's is never begun anew over a file that says it: damaged it is kept beside, and one that cannot be read
+    /// now stops the change, and says so.
+    #[test]
+    fn what_says_which_versions_are_this_devices_is_not_written_over() {
+        fn to(text: &str) -> Change<'_> {
+            Change { at: 2, by: "ai", how: "edit", why: "", mode: "", session: "", text: Some(text) }
+        }
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        put(&root, AT, "Fold once.");
+        settle(&root, 1);
+        for torn in [&b"{\"wrote\":{\"a"[..], &[0xff, 0xfe]] {
+            root.write(&place(versions::HERE), torn).expect("written");
+            let text = format!("Fold {} times.", torn.len());
+            change(&root, "Pond Folding", &to(&text)).expect("made");
+            assert_eq!(root.read(&place(versions::UNREAD)).expect("kept"), torn);
+            assert!(here(&root).is_ok_and(|(wrote, damaged)| wrote != Here::default() && damaged.is_none()));
+        }
+        root.remove_file(&place(versions::HERE)).expect("gone");
+        root.create_dir(&place(versions::HERE)).expect("in its way");
+        let (was, files) = (root.read(AT).expect("there"), root.files(VERSIONS).expect("listed"));
+        assert!(change(&root, "Pond Folding", &to("Fold no more.")).is_err_and(|why| why.contains("not changed")));
+        assert_eq!((root.read(AT).expect("there"), root.files(VERSIONS).expect("listed")), (was, files));
     }
 
     /// One whose folder is no name the app would give is still in place, and stands under none taken away until it is.

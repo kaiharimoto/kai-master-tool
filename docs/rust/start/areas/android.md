@@ -10,6 +10,8 @@ only what Android gives to nobody else: the pickers, the camera, the share sheet
 | File | What |
 | --- | --- |
 | `neue-android/src/shell.rs` | The activity's events run into the host |
+| `neue-android/src/keys.rs`, `typing.rs` | A plugged-in keyboard's keys; the soft one's words, told apart by the number of the telling they were made from |
+| `neue-android/src/stops.rs` | Android kept waiting, as the app goes out of sight, until all is kept |
 | `neue-android/src/platform.rs` | Every call between Rust and Java, in one file, with the only `unsafe` code beside the browser page's |
 | `neue-android/src/asks.rs` | What the app asks of Java, by number, and what comes back |
 | `neue-android/apk/src/main/java/rs/neue/preview/` | The Java. `NeueActivity.ask` answers a number |
@@ -35,6 +37,10 @@ dialog does so by itself; what is a page's own it says in `unwinds` and puts awa
 
 - **The app gone at any moment.** Android ends it without a word once it is out of sight. What must not be lost is written as it changes, or as
   the activity stops.
+- **A letter lost, or twice.** What a field holds is told to the input method by `NeueActivity.tells` and comes back by `Rust.wrote`, each with its
+  number, and never by the library's own way, which gives none. A keyboard's own keys go past the input method where a letter is a key
+  (`goesStraight`). `typing/tests.rs` plays both sides: put a new case there first.
+- **Android's thread waited for** in what is done as the activity stops: it is waiting for that itself, and both stand still for five seconds.
 - **Work out of sight** without the service and its notification (`neue-android/src/work.rs`): it is soon frozen.
 - **The launcher's name changed**: `com.kaiharimoto.mastertool.MainActivity` is what an icon on a home screen points at.
 - **The two builds mixed up.** `-PneueTakesOver=<version>` makes the APK that replaces the app, with its id and its key. Without it the build is

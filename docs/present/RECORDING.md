@@ -25,6 +25,21 @@ presentation later never changes a take.
 
 ## Where it is
 
+**In the Rust app** (paths under `rust/crates/`), which this page is not written from: the design, the keys, what is stored and the encoders are the
+same; the tables and sections on JavaCV, CameraX's Kotlin and `TakeRenderer` are the Kotlin app's.
+
+| Part | Where |
+|---|---|
+| Events, clock, replay, chapters, encoder choice, crop, camera names, paths | `neue-core/src/present/record/` |
+| The holder: takes, one under way, the camera on show | `neue-pages/src/present/takes.rs`; the video drawn: `render.rs` |
+| The bar and the count-in; the devices; the takes | `neue-pages/src/pages/present/recording.rs`, `devices.rs`, `taken.rs` |
+| The camera, the microphone and their files | `neue-takes/src/camera.rs`, `frames.rs`, `microphone.rs`, `sound.rs` |
+| A desk's FFmpeg, a program beside the app; the video | `neue-takes/src/program.rs`, `video.rs` |
+| A phone's or tablet's | `neue-takes/src/phone.rs`, `TakeCamera.java`, `TakeMicrophone.java`, `TakeVideo.java` in `neue-android/apk/` |
+| Tests | `neue-takes/tests/`, `neue-pages/tests/present_takes.rs`, `present_takes_shots.rs`, `present_render.rs` |
+
+**In the Kotlin app**:
+
 | Part | Where |
 |---|---|
 | Events, clock, replay, chapters, encoder choice, crop, WAV, camera names, paths, settings | `core/present/record/` (commonTest `RecordTest`, `TakeTest`) |
@@ -44,7 +59,8 @@ presentation later never changes a take.
 - While presenting: **R** records, pauses and carries on; **M** marks a chapter; **Shift R** stops and keeps the take
   (the show goes on); **Esc** ends the show and keeps the take. The recording bar (top left, the presenter's only — the
   audience's window never draws it, and the video never has it) does the same by mouse and finger: the light (click or
-  tap pauses, right-click or a held finger marks), Pause, Mark, Stop. `PresentMouse`/`PresentTouch` hold the rows.
+  tap pauses, right-click or a held finger marks), Pause, Mute, Mark, Stop. **Mute** (Shift M, in the Rust app) goes on without the voice
+  until *Unmute*: the sound's file holds silence for as long, and the take in the list says from when to when. `PresentMouse`/`PresentTouch` hold the rows.
 - **The live camera** stands in each slide's camera zone while presenting, recording or not, when the presentation's
   webcam is on and "Show my camera while presenting" is (the camera dialog). Mirrored by the Theme tab's switch
   (`WebcamZone.mirror`). Cropped to fill the zone's shape; the zone's own outline and border clip it.

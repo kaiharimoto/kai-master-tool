@@ -41,6 +41,7 @@ use super::queue::{Checks, FULL_MS, Queue, Request};
 use super::stores::{self, HELD};
 use super::window::{self, Came, DeckCame, Here, Put};
 use super::{Who, memory, run_once};
+use crate::ai::crews::{self, Arrivals};
 use crate::kept_pages;
 use crate::library;
 use crate::prep::Prep;
@@ -159,6 +160,8 @@ struct Synced {
     art: Art,
     /// The other devices' stamps, where the place has any.
     stamps: Option<std::collections::HashMap<String, String>>,
+    /// Which of two sets of files this device is in, where a second lies in its folder ([`SyncStore::beside`]).
+    beside: Option<&'static str>,
     /// The guides' originals that are kept.
     originals: Vec<String>,
     /// The broken copies of a device's list that sync goes on without from now on.
@@ -171,6 +174,8 @@ struct Synced {
 struct Remote {
     to: Sender<Told>,
     waker: Waker,
+    /// Whoever keeps what this device knows of a conversation, where anybody does.
+    arrivals: Option<Arrivals>,
 }
 
 impl Remote {
@@ -204,6 +209,9 @@ impl Window for Remote {
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
         self.ask(|done| Told::Open(path.to_string(), text.to_string(), done))
+    }
+    fn arrive(&self, talks: &[String]) -> Result<(), SyncError> {
+        self.arrivals.as_ref().map_or(Ok(()), |told| told(talks)).map_err(SyncError::Said)
     }
     fn mark(&self) -> Result<String, SyncError> {
         self.ask(Told::Mark)
@@ -263,6 +271,8 @@ pub struct SyncCenter {
     /// The same of the presentations.
     presents: i32,
     checked_presents: Option<i32>,
+    /// Which of two sets this device was in at the last sync, where there are two.
+    beside: Option<&'static str>,
     originals: Vec<String>,
     /// What the app before this one agreed could not be read as this one opened, and is asked for again before anything syncs.
     untaken: bool,
@@ -301,6 +311,7 @@ impl Held for SyncCenter {
             checked: None,
             presents: 0,
             checked_presents: None,
+            beside: None,
             originals: Vec::new(),
             untaken: false,
             unread: None,
@@ -397,6 +408,7 @@ impl Job {
             waiting: 0,
             art: Art::default(),
             stamps: None,
+            beside: None,
             originals: Vec::new(),
             passed: Vec::new(),
             held: Vec::new(),
@@ -406,7 +418,11 @@ impl Job {
             FOLDER => {
                 let device = memory::on_disk(&self.root).map(|state| state.device).unwrap_or_default();
                 let folder = self.ways.folder(self.prefs.folder.as_deref().unwrap_or_default(), &device);
-                Some(folder.and_then(|place| self.with(&*place, window, &mut out)))
+                Some(folder.and_then(|place| {
+                    let done = self.with(&*place, window, &mut out);
+                    out.beside = place.beside();
+                    done
+                }))
             }
             WEB_DAV => {
                 let http = self.ways.web_dav(&self.prefs.webdav_url).map_err(SyncError::Said);
@@ -533,7 +549,7 @@ impl SyncCenter {
     }
 
     fn remote(&self, app: &App) -> Remote {
-        Remote { to: self.told.0.clone(), waker: app.waker.clone() }
+        Remote { to: self.told.0.clone(), waker: app.waker.clone(), arrivals: crews::arrivals(app) }
     }
 
     fn request(&mut self, app: &mut App, request: Request) {
@@ -630,6 +646,7 @@ impl SyncCenter {
                 self.checks.complete(report.at, ended.stamps);
                 self.checked = Some((ended.books, ended.at));
                 self.checked_presents = Some(ended.presents);
+                self.beside = ended.beside;
                 self.originals = ended.originals;
                 self.art = self.art.and(ended.art);
                 if ended.changed.contains("guides") && ended.books == self.books {
@@ -1204,11 +1221,22 @@ pub fn status(app: &App) -> String {
                 1 => " One edit here waits until this app is updated: a newer one changed the same thing.".to_string(),
                 n => format!(" {n} edits here wait until this app is updated: a newer one changed the same things."),
             };
-            describe(app, report) + &waits + &art(centre.art)
+            describe(app, report) + &two_sets(centre.beside) + &waits + &art(centre.art)
         }
         None if p.auto => "Checks on opening, after saves and while you work.".to_string(),
         None => "Tap Sync now to check both devices.".to_string(),
     }
+}
+
+/// What is said where a second set of the app's files lies in the synced folder: an older app makes one inside the first where that is chosen
+/// itself, and the devices of the one never meet those of the other (LATER 66). Nothing is moved: which to keep is the person's to say.
+fn two_sets(beside: Option<&str>) -> String {
+    let Some(this) = beside else { return String::new() };
+    let other = if this == "inner" { "outer" } else { "inner" };
+    format!(
+        " There are two NeueMasterTool folders there, one inside the other. This device uses the {this} one and doesn't meet devices that use \
+         the {other} one. To bring them together, choose the folder around both on every device."
+    )
 }
 
 /// What is said of the guides' artwork after the rest.

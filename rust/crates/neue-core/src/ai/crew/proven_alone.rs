@@ -190,6 +190,21 @@ pub fn proved(w: &CrewWrite) -> bool {
     w.state == KEPT && w.why.starts_with(PROVED)
 }
 
+/// Whether the person can still take `w` back: it waits, or the app kept it by itself.
+#[must_use]
+pub fn undoable(w: &CrewWrite) -> bool {
+    w.pending() || proved(w)
+}
+
+/// The kind of change the tray's question about a write makes.
+pub const KIND: &str = tray::WROTE;
+
+/// Which write that question is about: the one numbered `n` of `conversation`.
+#[must_use]
+pub fn asked_of(conversation: &str, n: i32) -> String {
+    format!("{conversation}/{n}")
+}
+
 /// Of the write `n`, what is `proven` (its entries, or a playbook's by their ids) kept by the app as a write of its own, with `why`; the rest waits on
 /// under its number, and with nothing left of it the whole is kept. The same list where nothing of it is, or it does not wait.
 #[must_use]

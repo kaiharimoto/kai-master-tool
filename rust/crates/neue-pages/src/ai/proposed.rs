@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use neue_core::ai::proposals::proposals::{self, APPLIED, DECLINED, OPEN, Proposal, ProposalBook};
+use neue_core::ai::questions::cards;
 use neue_core::ai::questions::tray::State;
 use neue_core::kotlin;
 use neue_profile::DataRoot;
@@ -14,7 +15,19 @@ use super::stored;
 use crate::library;
 use crate::prep::Prep;
 use crate::shell::App;
+use crate::tools::edits;
 use crate::{tools, tray};
+
+/// How the noes beside a proposal stand to it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(super) enum No {
+    /// They are to others about its cards: Ai's word on how it is another.
+    Others(String),
+    /// One is to this very change, and it was proposed all the same in answer to the person.
+    Before,
+    /// One is to this very change, and was given while it stood here.
+    Since,
+}
 
 /// Where `deck`'s book is, in the app's folder.
 fn at(deck: &str) -> String {
@@ -49,7 +62,7 @@ fn keep(root: &DataRoot, p: Proposal) -> Result<(), String> {
     root.create_dir(&folder).and_then(|()| root.write(&path, text.as_bytes())).map_err(|why| unkept(why.to_string()))
 }
 
-/// `Not now` on the proposal at `row`: put aside in its deck's book, and only then on its card.
+/// `Not now` on the proposal at `row`: put aside in its deck's book, and only then on its card. A question of the same change is not asked beside it.
 pub(super) fn decline(app: &mut App, row: usize) {
     let said = app.with(|ai: &mut AiState, app| {
         let Some(Entry::Proposed(p)) = ai.rows().get(row) else { return None };
@@ -59,8 +72,9 @@ pub(super) fn decline(app: &mut App, row: usize) {
         {
             return Some(why);
         }
-        ai.became_of(vec![(row, aside)]);
-        None
+        ai.became_of(vec![(row, aside.clone())]);
+        let deed = edits::deed_of(app, &aside)?;
+        tray::settled(app, &aside.deck_id, &deed, "You said not now to that change on its card.").err()
     });
     if let Some(why) = said {
         app.note(why);
@@ -146,12 +160,26 @@ pub(super) fn settle(app: &mut App) -> bool {
 fn beside(app: &mut App) -> bool {
     let of = |ai: &AiState| {
         let on = ai.rows().iter().filter_map(|row| if let Entry::Proposed(p) = row { Some(p) } else { None });
-        on.filter_map(|p| Some((p.id.clone(), p.deck_id.clone(), p.beside.clone()?))).collect::<Vec<_>>()
+        on.filter(|p| p.beside.is_some() || p.state == OPEN).map(|p| (**p).clone()).collect::<Vec<_>>()
     };
     let all = app.held::<AiState>().map(of).unwrap_or_default();
     let mut now = HashMap::new();
-    for (id, deck, beside) in all {
-        let noes = match tray::of(app, &deck) {
+    for p in all {
+        let (id, tray) = (p.id.clone(), tray::of(app, &p.deck_id));
+        let answered = p.beside.as_ref().is_some_and(|b| b.in_answer);
+        if p.state == OPEN
+            && !answered
+            && let Ok(tray) = &tray
+        {
+            let deed = tray.all().next().and_then(|_| edits::deed_of(app, &p));
+            let same = deed.as_ref().and_then(|deed| cards::asked(tray, deed)).filter(|(_, state)| *state == State::No);
+            if let Some((q, _)) = same {
+                now.insert(id, (vec![tray::earlier(tray, q)], No::Since));
+                continue;
+            }
+        }
+        let Some(beside) = p.beside else { continue };
+        let noes = match tray {
             Ok(tray) => {
                 let stands = beside.noes.iter().filter_map(|id| tray.get(id)).filter(|q| tray.state(q) == State::No);
                 stands.map(|q| tray::earlier(&tray, q)).collect::<Vec<_>>()
@@ -160,7 +188,7 @@ fn beside(app: &mut App) -> bool {
         };
         if !noes.is_empty() {
             let unlike = if kotlin::is_blank(&beside.unlike) { "It did not say.".into() } else { beside.unlike };
-            now.insert(id, (noes, unlike));
+            now.insert(id, (noes, if beside.in_answer { No::Before } else { No::Others(unlike) }));
         }
     }
     app.with(|ai: &mut AiState, _| {

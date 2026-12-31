@@ -85,7 +85,7 @@ pub fn refusal(
         return Some("decision: adopt, reject or revert.".to_string());
     }
     if kotlin::is_blank(&d.evidence) {
-        return Some("evidence: the reading's numbers and kai's pick, in a line.".to_string());
+        return Some("evidence: the reading's numbers and the owner's pick, in a line.".to_string());
     }
     let Some(r) = reading else {
         return Some(format!("The trial {} has no reading yet: a decision rests on a named trial's numbers.", d.trial));
@@ -97,7 +97,7 @@ pub fn refusal(
         let (mine, theirs) = if d.variant == r.arm_b { (r.kai_b, r.kai_a) } else { (r.kai_a, r.kai_b) };
         if !d.kai_picked || mine <= theirs {
             return Some(format!(
-                "Adopting needs kai's own pick: kai chose {}'s book {mine} times and the other's {theirs}.",
+                "Adopting needs the owner's own pick: the owner chose {}'s book {mine} times and the other's {theirs}.",
                 d.variant
             ));
         }
@@ -114,7 +114,7 @@ pub fn refusal(
     }
     let twice = of_variant().any(|x| x.decision == d.decision && d.at.wrapping_sub(x.at) < THIRTY_DAYS);
     if twice && d.by != "kai" {
-        return Some(format!("The same decision on {} within thirty days goes to kai (A3).", d.variant));
+        return Some(format!("The same decision on {} within thirty days goes to the owner (A3).", d.variant));
     }
     (d.decision == ADOPT && last.is_some_and(|l| l.decision == ADOPT))
         .then(|| format!("{} is already adopted.", d.variant))

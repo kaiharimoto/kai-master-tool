@@ -7,6 +7,8 @@
 //! written. Here is when one is made, the list of them, and what is said. Each is made and put back on a thread of its own,
 //! one at a time, on a connection of its own; what it ended with waits for the window's next tick ([`follow`]).
 
+mod whose;
+
 use std::collections::HashMap;
 use std::fs::File;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -32,6 +34,7 @@ use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
 use neue_store::start::{self, Began};
 
+use crate::ai::crews::{self, Arrivals};
 use crate::builder::Form;
 use crate::kept_pages;
 use crate::library::{self, civil};
@@ -164,6 +167,8 @@ struct Work {
     root: DataRoot,
     version: String,
     device: String,
+    /// Told of the conversations another device's backup brings, where anybody keeps what is known of them.
+    arrivals: Option<Arrivals>,
     zone: fn(i64) -> i64,
     clock: fn() -> i64,
     came_from: Arc<Mutex<Option<String>>>,
@@ -210,6 +215,7 @@ impl Backups {
             root,
             version: app.version.clone(),
             device: app.device.clone(),
+            arrivals: crews::arrivals(app),
             zone: app.zone,
             clock: self.clock,
             came_from: Arc::clone(&self.came_from),
@@ -452,7 +458,8 @@ impl Work {
         // A disk that takes no line of it takes none of the backup either, and that is said.
         let _ = self.root.write(HALF, name.as_bytes());
         self.say(Told::PutsBack);
-        let done = store::restore_work(&connection, &self.root, &backup, now);
+        let unmarked = self.arrive(&backup);
+        let done = store::restore_work_but(&connection, &self.root, &backup, now, &unmarked);
         // One cut short does not say when it was made.
         let made = if backup.manifest.at == 0 { "the backup".into() } else { date(backup.manifest.at, self.zone, now) };
         let out = lost.unwrap_or_default().to_string()
@@ -461,6 +468,16 @@ impl Work {
             + &same(&done.folded());
         let said = format!("Restored {} decks from {made}{out}", done.decks);
         Ok((backup, done, said))
+    }
+}
+
+impl Work {
+    /// The conversations that come from another device by `backup` marked so, all at once, before any is in its place. Where they
+    /// cannot be, they are not to be put there, for they would pass for ones this device knows all of: their entries' names.
+    fn arrive(&self, backup: &Backup) -> Vec<String> {
+        let Some(told) = &self.arrivals else { return Vec::new() };
+        let (talks, entries): (Vec<_>, Vec<_>) = whose::arriving(backup, &self.root, &self.device).into_iter().unzip();
+        if talks.is_empty() || told(&talks).is_ok() { Vec::new() } else { entries }
     }
 }
 
@@ -1144,7 +1161,8 @@ pub fn follow(app: &mut App) -> bool {
 }
 
 /// Said after a restore where Ai was connected and here it is not.
-const CONNECT: &str = "Connect Ai again in Settings: a backup does not bring that";
+const CONNECT: &str =
+    "Connect Ai again in Settings \u{203a} Assistant \u{203a} Connections: a backup does not bring that";
 
 /// Whether the settings of a restore are on their way into the library, or there and not yet heard of: what the window holds of them is
 /// the older, and an app that closes now does not write it over them.

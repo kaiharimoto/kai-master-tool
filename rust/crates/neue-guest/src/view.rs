@@ -30,6 +30,9 @@ const MOST: i64 = 8_192;
 /// How long after a picture could not be had it is asked for again, the first time and each after it (LATER 47).
 const AGAIN: [i64; 5] = [3_000, 5_000, 10_000, 20_000, 40_000];
 
+/// The most seconds the door is believed.
+const LONGEST: i64 = 600;
+
 /// What a chosen file is given as (`FILE`, page.js): no passcode is less than one.
 const FILE: i32 = -1;
 
@@ -165,7 +168,10 @@ impl View {
                 // The field that has the keys is brought out from under the keyboard.
                 self.settles();
             }
-            "me" => self.answered(Answer::Me(whole(v, "status") as u16)),
+            "me" => {
+                self.answered(Answer::Known(is(v, "known")));
+                self.answered(Answer::Me(whole(v, "status") as u16));
+            }
             "entered" => self.answered(Answer::Entered(whole(v, "status") as u16, word(v, "words").to_string())),
             "opened" => self.answered(Answer::Opened),
             "heard" if guest::beats(&mut self.app, word(v, "text")) => {}
@@ -177,7 +183,7 @@ impl View {
             "heard" => self.answered(Answer::Heard(word(v, "text").to_string())),
             "closed" if whole(v, "code") == i64::from(NOT_LET_IN) => self.answered(Answer::NotLetIn),
             "closed" => self.answered(Answer::Closed(whole(v, "ago").max(0))),
-            "later" => self.comes_later(whole(v, "id") as i32),
+            "later" => self.comes_later(whole(v, "id") as i32, whole(v, "after")),
             // Its bytes are given next.
             "file" => self.chosen = word(v, "name").to_string(),
             "time" => self.answered(Answer::Time),
@@ -314,14 +320,15 @@ impl View {
         self.changed();
     }
 
-    /// A picture could not be had just now: its card is its name, and it is asked for again in a while, a few times.
-    fn comes_later(&mut self, passcode: i32) {
+    /// A picture could not be had just now: its card is its name, and it is asked for again in a while, a few times:
+    /// not before the `after` seconds the door says.
+    fn comes_later(&mut self, passcode: i32, after: i64) {
         self.fetching.remove(&passcode);
         let tries = self.late.entry(passcode).or_default();
         if let Some(wait) = AGAIN.get(*tries) {
             *tries += 1;
-            let at = self.now + wait;
-            self.again = Some(self.again.map_or(at, |again| again.min(at)));
+            let at = self.now + (*wait).max(after.clamp(0, LONGEST) * 1_000);
+            self.again = self.again.max(Some(at));
             self.app.faces.miss(passcode);
         } else {
             self.app.faces.fail(passcode);
@@ -358,6 +365,7 @@ impl View {
                 Asks::Shut => json!({ "do": "shut" }),
                 Asks::Reload => json!({ "do": "reload" }),
                 Asks::Keep(name, kept) => json!({ "do": "keep", "name": name, "kept": kept }),
+                Asks::Remember(token) => json!({ "do": "remember", "body": json!({ "token": token }).to_string() }),
                 Asks::Choose => json!({ "do": "choose" }),
                 Asks::Save { name, text } => json!({ "do": "save", "name": name, "text": text }),
                 Asks::Wait(ms) => json!({ "do": "wait", "ms": ms }),
@@ -617,6 +625,30 @@ mod tests {
         }
         view.told(&json!({ "is": "later", "id": 900_000_001, "at": at }));
         assert!(drawn(&mut view, at + 600_000).is_empty(), "and then it stands as it is");
+        // All that wait are asked for at once, so none sooner than it was told: that would cost it one of its times.
+        let mut view = opened(&json!({}));
+        let _ = drawn(&mut view, 1_000);
+        view.told(&json!({ "is": "later", "id": 900_000_001, "after": 41, "at": 1_000 }));
+        view.told(&json!({ "is": "later", "id": 900_000_002, "at": 1_000 }));
+        assert!(drawn(&mut view, 41_999).is_empty());
+        assert_eq!(drawn(&mut view, 42_000), [900_000_001, 900_000_002]);
+        // Where the door says for how long, it is not asked before that, nor for ever later whatever it says.
+        for (after, waits) in [(41, 41_000), (1, 3_000 + 2_000), (1_000_000, 600_000)] {
+            let mut view = opened(&json!({}));
+            let _ = drawn(&mut view, 1_000);
+            view.given(900_000_002, Vec::new());
+            let mut at = 1_000;
+            if after == 1 {
+                // The second time its own pause is the longer.
+                view.told(&json!({ "is": "later", "id": 900_000_001, "at": at }));
+                at += 3_000;
+                assert_eq!(drawn(&mut view, at), [900_000_001]);
+            }
+            let waits = if after == 1 { 5_000 } else { waits };
+            view.told(&json!({ "is": "later", "id": 900_000_001, "after": after, "at": at }));
+            assert!(drawn(&mut view, at + waits - 1).is_empty(), "{after}");
+            assert_eq!(drawn(&mut view, at + waits), [900_000_001], "{after}");
+        }
     }
 
     #[test]

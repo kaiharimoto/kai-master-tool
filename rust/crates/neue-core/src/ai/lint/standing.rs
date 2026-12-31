@@ -2,6 +2,7 @@
 //! what the app has proved and what the person said.
 
 use crate::ai::take;
+use crate::ai::web::one_line;
 use crate::kotlin;
 use crate::search::card_index::CardIndex;
 
@@ -18,6 +19,8 @@ pub struct Kept {
     pub name: String,
     /// The thing.
     pub claim: Claim,
+    /// Where it stands, as a [`Mistake`] says it.
+    pub place: String,
     /// When it was last written.
     pub when: i64,
     /// Whether it was said aloud or in passing, and not written down as what is so: then only a plain instruction is a word against a rule.
@@ -96,7 +99,9 @@ pub fn stands(rule: &Rule, held: &Held, index: &CardIndex) -> Standing {
         _ if k.spoken => forms::instructs(s, &k.claim, index),
         _ => refuses(s, &k.claim, index),
     };
-    let against = held.said.iter().filter(|k| k.when >= rule.yes).find(contrary);
+    // And the mistake itself is no word against the rule made of it, whatever is said of where it comes from since.
+    let itself = |k: &&Kept| !k.place.is_empty() && rule.mistakes.iter().any(|m| m.place == k.place);
+    let against = held.said.iter().filter(|k| k.when >= rule.yes && !itself(k)).find(contrary);
     if let Some(said) = against {
         return waits(format!("it would refuse what you said yourself: {}", said.name), true);
     }
@@ -185,7 +190,7 @@ pub fn make(
             // The person's newest word: it is theirs now, and on.
             (rule.from, rule.yes) = (PERSON.into(), now);
             if set {
-                (rule.hand, rule.hand_at) = (String::new(), now);
+                hand(&mut rule, "", now);
             }
         } else if rule::rank(from) > rule::rank(&rule.from) {
             rule.from = from.into();
@@ -203,7 +208,9 @@ pub fn make(
         let other = forms::sentence(&other.says);
         return Err(format!("it goes against a rule there is: \u{201c}{other}\u{201d}"));
     }
-    rules.put(&id, Rule { says, from: from.into(), made: now, mistakes: vec![mistake], ..Rule::default() });
+    // The person's own is their word from the moment they made it.
+    let yes = if from == PERSON { now } else { 0 };
+    rules.put(&id, Rule { says, from: from.into(), made: now, yes, mistakes: vec![mistake], ..Rule::default() });
     Ok(Made::New(id))
 }
 
@@ -252,13 +259,13 @@ pub fn heard(rules: &mut Rules, text: &str, index: &CardIndex, when: i64) -> Vec
 pub fn yes(rule: &mut Rule, now: i64) {
     rule.yes = now;
     if !rule.hand.is_empty() {
-        (rule.hand, rule.hand_at) = (String::new(), now);
+        hand(rule, "", now);
     }
 }
 
-/// The person's Off or Undo.
+/// The person's Off or Undo. It is their newest word, whatever another device's clock said of the one before.
 pub fn hand(rule: &mut Rule, hand: &str, now: i64) {
-    (rule.hand, rule.hand_at) = (hand.to_string(), now);
+    (rule.hand, rule.hand_at) = (hand.to_string(), now.max(rule.hand_at.saturating_add(1)));
 }
 
 /// The rules as whoever writes for the deck is told them before it begins: what counts, and the reminders, which refuse nothing.
@@ -269,15 +276,19 @@ pub fn brief(rules: &Rules, held: &Held, index: &CardIndex, most: usize) -> Stri
     counts.sort_by_key(|(_, r)| std::cmp::Reverse((r.times(), r.made)));
     let over = counts.len().saturating_sub(most);
     let mut out: Vec<String> =
-        counts.iter().take(most).map(|(_, r)| format!("- {}", forms::sentence(&r.says))).collect();
+        counts.iter().take(most).map(|(_, r)| format!("- {}", one_line::joined(&forms::sentence(&r.says)))).collect();
     if !out.is_empty() {
         out.insert(0, "Rules of this deck. Code refuses what breaks one, so do not write it:".into());
     }
     if over > 0 {
         out.push(format!("({over} more: what breaks one of them is refused with the rule's words.)"));
     }
-    let told: Vec<String> =
-        rules.reminders.iter().filter(|(_, r)| r.gone == 0).map(|(_, r)| format!("- {}", r.words)).collect();
+    let told: Vec<String> = rules
+        .reminders
+        .iter()
+        .filter(|(_, r)| r.gone == 0)
+        .map(|(_, r)| format!("- {}", one_line::joined(&r.words)))
+        .collect();
     if !told.is_empty() {
         out.push("Mistakes made before, which no code can catch. Keep them in mind:".into());
         out.extend(told.into_iter().rev().take(most));

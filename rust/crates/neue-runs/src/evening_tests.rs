@@ -6,6 +6,8 @@
 #[cfg(target_os = "linux")]
 pub(crate) mod plans;
 mod talking;
+#[cfg(target_os = "linux")]
+mod whole_night_tests;
 
 use std::collections::{BTreeSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -381,6 +383,11 @@ impl App {
 
     /// Opened over `root`, new or left by another, its connections at `at`.
     fn opens(root: &DataRoot, at: &str) -> Self {
+        Self::opens_on(root, at, &|_| {})
+    }
+
+    /// The same, each connection changed by `change` before anything goes on where the app was ended.
+    fn opens_on(root: &DataRoot, at: &str, change: &dyn Fn(&mut AiConnection)) -> Self {
         let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
         host.set_window(1400, 2400, 1.0);
         // Nothing is judged while the app has no cards.
@@ -390,7 +397,8 @@ impl App {
             kotlinx::constant(&words.to_string())
         };
         // Anthropic's address is its server's, and its version is the wire's to say.
-        let connections = vec![of("like", "custom", at), of("wire", "anthropic", at.trim_end_matches("/v1"))];
+        let mut connections = vec![of("like", "custom", at), of("wire", "anthropic", at.trim_end_matches("/v1"))];
+        connections.iter_mut().for_each(change);
         host.app.update_settings(|s| {
             s.ai.enabled = true;
             s.ai.panel_open = true;
@@ -704,7 +712,7 @@ fn the_app_that_is_ended() {
         let swarm = crews::swarm(&app.host.app).expect("it runs here");
         let on = std::env::var(PLAN_USED).unwrap_or_else(|_| "like".into());
         let steps = move || vec![RouteStep::new(&on, "")];
-        spawned(move || swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun"));
+        spawned(move || swarm.start((&deck, "Lanterns"), steps(), steps(), None).expect("begun"));
         // And the person talks to Ai meanwhile.
     }
     // A campaign's app is ended once its settings are kept, however long a busy computer takes to keep them.
@@ -781,23 +789,37 @@ fn the_app_closed_after_an_answer_has_kept_it() {
     }
 }
 
-/// A conversation long in the writing is on the disk once the app has closed: its process ends right after.
+/// A conversation long in the writing is on the disk once the app has closed: its process ends right after. The app waits five seconds
+/// (`CLOSING_MS`) and no longer, so it is made as long as this machine writes well within them (B1451).
 #[test]
 fn the_app_closed_waits_for_a_slow_save() {
     let models = Models::serve(evening());
     let folder = DataRoot::scratch().expect("a folder");
     let mut app = App::opens(folder.root(), &models.at);
     app.says("How many lanterns?");
-    let mut long = app.answered();
-    app.until("it is kept", |app| app.kept().contains(&long).then_some(()));
-    long.turns.push(ChatTurn::assistant(&"lantern ".repeat(4_000_000), 1));
+    let said = app.answered();
+    app.until("it is kept", |app| app.kept().contains(&said).then_some(()));
     let talks = app.runs.window().talks.clone();
+    let (mut long, mut lanterns) = (said.clone(), 4_000_000);
+    loop {
+        long.turns.truncate(said.turns.len());
+        long.turns.push(ChatTurn::assistant(&"lantern ".repeat(lanterns), 1));
+        let begun = Instant::now();
+        talks.save(&long);
+        talks.settle();
+        if begun.elapsed() < Duration::from_secs(1) {
+            break;
+        }
+        lanterns /= 2;
+    }
+    long.turns.push(ChatTurn::assistant("And one more.", 2));
     talks.save(&long);
     assert!(!talks.settle_within(Duration::ZERO), "it takes its time");
     app.closes();
     assert!(talks.settle_within(Duration::ZERO), "nothing is on its way any more");
     let kept = folder.root().read(&format!("ai/sessions/{}.json", long.id)).expect("read");
-    assert!(kept.len() > 32_000_000, "{}", kept.len());
+    let kept = String::from_utf8(kept).expect("words");
+    assert!(kept.len() > lanterns * 8 && kept.contains("And one more."), "{}", kept.len());
 }
 
 /// One that cannot be kept as the app closes: nobody asks any more, so the log says it by itself, and before `closes` is over.
@@ -1353,7 +1375,7 @@ fn campaigns_by(app: &mut App, decks: &[String], on: &str) {
     let begun = spawned(move || {
         for deck in decks {
             let steps = || vec![RouteStep::new(&on, "")];
-            swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun");
+            swarm.start((&deck, "Lanterns"), steps(), steps(), None).expect("begun");
             // A campaign is named by the moment it was made.
             thread::sleep(Duration::from_millis(5));
         }

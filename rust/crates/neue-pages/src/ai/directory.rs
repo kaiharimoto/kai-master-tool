@@ -540,7 +540,7 @@ pub(super) fn delete(root: &DataRoot, id: &str) -> bool {
 }
 
 /// The day a moment falls on here.
-fn day(app: &App, at: i64) -> String {
+pub(super) fn day(app: &App, at: i64) -> String {
     prep_plan::iso_of((at + (app.zone)(at)).div_euclid(86_400_000))
 }
 

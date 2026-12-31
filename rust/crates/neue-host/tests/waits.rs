@@ -20,6 +20,7 @@ use neue_core::ai::eval::eval_sets;
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes as Reads, Watched};
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::day_stop::DayStop;
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::effects::fx_codec::FxCodec;
@@ -28,6 +29,7 @@ use neue_core::duel::effects::goldfish::goldfish::GoldfishSetup;
 use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::mapper::train::trainer::Found;
+use neue_core::duel::matches::ai_match::MatchPlayer;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::duel::matches::series::match_series::SeriesDeck;
@@ -651,7 +653,20 @@ impl crews::Engine for Busy {
     fn confirm(&self, _: &str) -> Result<bool, String> {
         Err(NEVER.into())
     }
+    fn seat(
+        &self,
+        player: Box<dyn MatchPlayer>,
+        _: &str,
+        _: usize,
+        _: Arc<dyn Fn() + Send + Sync>,
+    ) -> Box<dyn MatchPlayer> {
+        player
+    }
+
     fn forget(&self) {}
+    fn take_over(&self, _: &str, _: &str) -> Result<bool, String> {
+        Err(NEVER.into())
+    }
 }
 
 impl crews::Campaigns for Busy {
@@ -667,7 +682,10 @@ impl crews::Campaigns for Busy {
         None
     }
     fn study_line(&self, _: &str) {}
-    fn start(&self, _: &str, _: &str, _: Vec<RouteStep>, _: Vec<RouteStep>) -> Result<(), String> {
+    fn start(&self, _: (&str, &str), _: Vec<RouteStep>, _: Vec<RouteStep>, _: Option<DayStop>) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn stops_at(&self, _: &str, _: Option<DayStop>) -> Result<(), String> {
         Err(NEVER.into())
     }
     fn pause(&self, _: &str) -> Result<(), String> {
