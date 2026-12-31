@@ -550,9 +550,9 @@ mod tests {
                 sheet: n % 11 == 0,
             };
             let (turn, eye) = (of(-0.4, 0.4), 0.5 / (w * 2.2));
-            let back = [turn.cos(), turn.sin(), of(-4.0, 4.0), -turn.sin(), turn.cos(), of(-4.0, 4.0)];
-            let [a, b, c, d, e, f] = back;
-            let back = [a, b, c, d, e, f, of(-eye, eye), of(-eye, eye), 1.0];
+            let (sin, cos) = turn.sin_cos();
+            let off = [of(-4.0, 4.0), of(-4.0, 4.0)];
+            let back = [cos, sin, off[0], -sin, cos, off[1], of(-eye, eye), of(-eye, eye), 1.0];
             let place =
                 Place { at: (of(-60.0, 5.0) as i32, of(-60.0, 5.0) as i32), size: (w as usize + 60, h as usize + 60) };
             assert_eq!(shade(&foil, &back, place), each(&foil, &back, place), "{foil:?} {back:?} {place:?}");
