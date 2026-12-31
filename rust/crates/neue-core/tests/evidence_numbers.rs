@@ -62,6 +62,11 @@ fn a_share_is_one_however_it_is_written() {
         ("nine of ten hands", 0.9),
         ("9 of 10 hands", 0.9),
         ("23 of the 31 games", 23.0 / 31.0),
+        ("nine games in ten", 0.9),
+        ("three of five hands", 0.6),
+        ("**two** in\u{a0}three", 2.0 / 3.0),
+        ("one in every three", 1.0 / 3.0),
+        ("62 out of every hundred", 0.62),
         ("43,5 %", 0.435),
         ("in 43,5% of hands", 0.435),
     ] {
@@ -77,6 +82,30 @@ fn a_share_is_one_however_it_is_written() {
     assert_eq!(range.iter().map(|c| (c.value * 1000.0).round()).collect::<Vec<_>>(), [405.0, 435.0]);
 }
 
+/// A share beside its own percentage is one number, asked for once; another number is another.
+#[test]
+fn a_share_and_its_percentage_are_one_number() {
+    let written = |text: &str| claimed(text).into_iter().map(|c| c.written).collect::<Vec<_>>();
+    assert_eq!(written("One in three: 33.3%"), ["33.3%"]);
+    assert_eq!(written("33 % of hands, one in three"), ["33 %"]);
+    for (text, first, second) in [
+        ("One in three, not 40%", "One in three", "40%"),
+        ("One in three\n33.3%", "One in three", "33.3%"),
+        ("One in three. 33.3%", "One in three", "33.3%"),
+        ("33.3%! One in three", "33.3%", "One in three"),
+        ("Two in three; open one in 85.1% of hands", "Two in three", "85.1%"),
+    ] {
+        assert_eq!(written(text), [first, second]);
+    }
+}
+
+/// A long guide is read in the time its length takes.
+#[test]
+fn a_long_text_is_read_word_by_word() {
+    let text = "Two in three hands hold it: nine of ten hands, \u{e9}-one, sixty per cent. ".repeat(4000);
+    assert_eq!(claimed(&text).len(), 12_000);
+}
+
 #[test]
 fn what_counts_no_share_is_none() {
     for text in [
@@ -90,6 +119,19 @@ fn what_counts_no_share_is_none() {
         "One of three choices",
         "Someone in ten minutes",
         "Two hands in three games",
+        "You need to win two of the three games in a match",
+        "Win two of three games",
+        "Win three of five matches",
+        "Win two games in three",
+        "They open it in one of the two games",
+        "Play it in one of two duels",
+        "He has nine hands in ten minutes",
+        "two in 2 minutes",
+        "Two hands in three weeks",
+        "The best two in three",
+        "3.two in three",
+        "one, in three",
+        "Three in two",
         "Sixty cards, ten of them traps",
         "It negates one per century",
     ] {
