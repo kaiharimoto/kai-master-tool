@@ -15,7 +15,8 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 7. **Read**: critic A and reviewer B have said yes to all of it but `9b7bf75724`, reviewer B's own small wish: a model that gave no summary is asked for one again only after six more turns.
 8. **What today's app has from its libraries unasked** (31 December, evening): B1593, B1594 and B1595 are mended for 1.90.3, four commits in [one file for the line](b1593-to-b1595-on-the-line.patch) and on this branch. Release-prep/security reads B1593 and B1595,
    reviewer B B1594. After the week: B1596 to B1598 (rows by the lead), and **B1617**, an agent begun after a Stop, which is mine.
-9. Else nothing is in hand. What is left is written at the end of the chapter.
+9. **The night of 31 December, on `789b4229e4`** ([the chapter](#the-plans-apps-and-a-swarms-reports-31-december-night)): B1617, B1621, B1622 and B1627 are made; the crash's note's test is cut where it waits. **In hand, in the lead's order**: B1631 with B1632,
+   B1628, then Codex's own gate, B1624, whose trials are done and written down there.
 
 ## As the branch stands (29 December, for 1.3.9 and 1.5.15)
 
@@ -542,3 +543,27 @@ cut off; this is what it had.)", "(The helper's model refused to go on; this is 
 - A swarm begun as the app opens is told from one the app closed on by whether it is open: beginning one writes its log and opens it under one lock (critic A's MUST). Of a campaign's unit or a course's study, which the app begins again by itself, nobody
   is told.
 - An agent that is taken up after a restart, whose last answer had been cut off, still hands it on as its report: its transcript does not say how an answer ended.
+
+## The plans' apps, and a swarm's reports (31 December, night)
+
+On the joined tree (`rust-work/r710a-sync` at `789b4229e4`, one merge). Every mend had mistakes planted in it, and each fell; nothing here was run on Windows, a Mac or Android.
+
+- **B1617**, `836c1521a3`: a helper or an advisor asked for by an answer that is stopped is not begun, and one at work ends with it. Two advisors asked for in one round are counted one after the other.
+- **B1621**, `22aa2041af`. *What was found out*: Claude Code (2.1.358 was tried, with a made-up model and a made-up key on this machine, nothing paid) started with `--replay-user-messages` says each message back, with the `uuid` its line
+  was written under and `"isReplay":true`, as it takes it in: before the `message_start` of the message that has read it, words written while a tool runs and while it writes among them. Asked to end (SIGTERM) it prints its last lines, writes its session
+  down and is gone within a tenth of a second. Killed outright within about a tenth of a second of saying a message back it has **not** written it down: so a message counts as read when one of the model's begins after it, and not as it is said back.
+  *What is made*: the app names each message, believes what is said back over the clock, hears a stopped program out (two seconds at the most) and lets the next run of that conversation wait for it (`last_words.rs`). A program that says nothing back is judged as before.
+  Tests: `what_a_stopped_program_had_read_is_not_told_it_again` holds the lines back by hand; the evening's test takes 20 ms a step in place of 110, and 24 runs of it with other dice, three at once beside six busy loops, passed.
+  **What a person may notice**: a message sent right after a Stop begins once the stopped program is gone, which was a tenth of a second here and is two seconds at the worst.
+- **B1622**, `37534186ed`: a refused call is read from the program's own line, which says what the tool answered; Claude Code always does, Codex since 0.60 at the latest (tried). Where it does not, twelve refusals end it, as before for one that is silent.
+  A program that is slow to print its refusal may ask once more than before.
+- **B1627**, a commit of its own that is meant for the line too: `agent_wait` hands each report over once, whole ones in their order, names those there is no room for, and gives one that is longer than an answer in parts; `agent_inbox` the same with messages. "The first
+  that ends" is the first since it was last asked. By its id a report is handed over again. What was handed over is known for as long as the app runs, as which messages are read was already: after a restart each comes once more.
+- **The crash's note on a slow machine**, `9220c3ee9b`, a test alone: cut before the night's question, and under it. Cut under it, the night is told that nobody answered, goes on, and what it asks again is said beside the note.
+- **B1624, Codex's own gate, not made yet.** Tried with the real program and a made-up model, nothing paid. Since a version between 0.100 and 0.120 `codex exec` refuses by itself every tool of an MCP server that is not marked as reading only ("user cancelled MCP tool call"; from 0.150 "MCP tool
+  call requires approval, but approval policy is never"), so on Codex Ai looks and changes nothing. Kotlin's app is started the same way. With `-c mcp_servers.neue.default_tools_approval_mode=approve` the call reaches the app's server on 0.150 and 0.180; on 0.120 it is refused all the same. 0.60, 0.100, 0.120, 0.150 and
+  0.180 all start with the key. A second server of the person's own, without the key, is refused as before beside it. A call that the app's server refuses is taken by Codex as a failed call, with the app's words.
+- **The rare three of `ureq`'s connecting** (reviewer B): `first.rs` goes on to the next address after every error; it should after a time-out and an error of the address alone, so that a Stop ends it. Not made yet, one line.
+
+**Words that are new**, for the model alone: "[No room here for t3, t4, ended too: the next agent_wait hands over what there is room for]", "[N more letters of t4's report: agent_wait with its id hands over the next of it]", "[N more notes: agent_inbox]", "[N more: agent_inbox again]" and
+"You have the reports of all N agents you started. agent_wait with ids hands one over again."
