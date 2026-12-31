@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::table::{NAMES, Table, clock_at};
+use neue_core::ai::asked::Asked;
 use neue_core::ai::chat::{AiSession, MODE_CHAT, MODE_DUEL, ToolUse};
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::fork::DuelFork;
@@ -700,5 +701,43 @@ fn what_it_works_at_names_no_card_at_the_table() {
             "{line:?} {:?}",
             t.window.said()
         );
+    }
+}
+
+/// What it asks the person first for may name a card of its hand too: its card at the table says that it does not say.
+#[test]
+fn what_it_asks_first_for_names_no_card_at_the_table() {
+    for (mode, thinking, shows) in [(MODE_DUEL, true, true), (MODE_DUEL, false, false), (MODE_CHAT, false, true)] {
+        let mut t = dealt_to(SCREENS[0], 1, "Trap Card", 0);
+        let held = t.hand(1).first().map(|uid| t.name(*uid)).expect("a card");
+        let app = &mut t.window.hands.app;
+        hold_still(app, false);
+        app.update_settings(|s| (s.duel.ai_thinking, s.ai.tiers.write) = (thinking, "ask".into()));
+        app.with(|host: &mut Host, _| {
+            host.talk.session = Some(AiSession { mode: mode.into(), ..AiSession::new("s") });
+        });
+        let Ok(Element::Object(input)) = neue_core::json::parse(&format!(r#"{{"ops": ["set {held}"]}}"#)) else {
+            panic!()
+        };
+        let made =
+            ToolUse { id: "call".into(), name: "duel_act".into(), input, extra: None, extra_from: String::new() };
+        let waiting = app.with(|h: &mut Host, _| h.calls()).ask(made, Caller::default);
+        let mut said = None;
+        let mut came = None;
+        for _ in 0..2_000 {
+            t.window.settled();
+            came = came.or(waiting.now().map(|r| r.content));
+            let app = &mut t.window.hands.app;
+            said = app.with(|h: &mut Host, _| match h.asking() {
+                Some((_, Asked::Confirm { detail, .. })) => Some(detail.clone()),
+                _ => None,
+            });
+            if said.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let said = said.unwrap_or_else(|| panic!("{mode}: {came:?}"));
+        assert_eq!((said.contains(&held), said.contains("stays its own")), (shows, !shows), "{mode}: {said}");
     }
 }
