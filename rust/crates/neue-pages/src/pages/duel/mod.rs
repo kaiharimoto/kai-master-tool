@@ -270,7 +270,10 @@ impl Duel {
         let wide = kit.px(card.right());
         let rows = match self.replay_bar(kit, app, duels, wide, true) {
             Some(bar) => vec![bar],
-            None => bar::own_rows(kit, app, Some(duels), wide),
+            None => {
+                duels.layout.replace(Some(scene.layout.clone()));
+                bar::own_rows(kit, app, Some(duels), wide)
+            }
         };
         let most = kit.px((card.top + card.height - CARD_LEFT).max(0.0));
         let (rows, used) = held(kit, app, rows, wide, most);

@@ -257,7 +257,9 @@ pub(super) fn own_rows(kit: &Kit, app: &App, duels: Option<&Duels>, width: i32) 
             one.extend(phone_log(kit, d));
             return vec![line(PHONE_ROWS.0, one)];
         }
-        row.extend(own.and_then(|d| phone_log(kit, d)));
+        // A match watched beside its rows has the log at hand in them: a second Log stood on a line of its own.
+        let there = |d: &&Duels| d.spectating() && d.log_place() == Some(LogPlace::Tab);
+        row.extend(own.filter(|d| !there(d)).and_then(|d| phone_log(kit, d)));
         let flow = Node::flow(0, Along::Between, 0, row).with(Modifier::FillMaxWidth);
         rows.push(Node::stack((Bias::START, Bias::CENTER), vec![flow]).outside(vec![
             Modifier::FillMaxWidth,

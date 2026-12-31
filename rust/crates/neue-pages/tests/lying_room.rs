@@ -439,6 +439,10 @@ fn a_replay_and_a_match_watched_leave_the_table_its_room() {
                 if let (Some(near), Some(far)) = (placed.whole("duel:score:0"), placed.whole("duel:score:1")) {
                     assert!(near[1] >= far[3] || far[1] >= near[3], "{at}: life points at {near:?} and {far:?}");
                 }
+                if name.starts_with("match") && least > 160.0 && size.0 > size.1 {
+                    let logs = [placed.whole("duel:bar:log"), placed.whole("duel:tab:1")];
+                    assert_eq!(logs.iter().flatten().count(), 1, "{at}: one Log, {logs:?}");
+                }
                 for ends in ["duel:replay:close", "duel:replay:better", "duel:match:stop"] {
                     let Some(r) = placed.whole(ends) else { continue };
                     assert!(r[0] >= 0.0 && r[2] <= size.0 as f32 + 1.0, "{at}: {ends} is at {r:?}");
