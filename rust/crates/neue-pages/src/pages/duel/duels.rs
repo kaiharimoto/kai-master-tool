@@ -19,7 +19,7 @@ use std::rc::Rc;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{self, DuelAction, Ping, Place, Zone};
-use neue_core::duel::battle::DuelBattle;
+use neue_core::duel::battle::{BattleOutcome, DuelBattle};
 use neue_core::duel::effects::card_script::FxTag;
 use neue_core::duel::effects::fx_facts::FxFacts;
 use neue_core::duel::effects::fx_scribe::FactsCatalog;
@@ -1291,11 +1291,29 @@ impl Duels {
         self.act(app, &[DuelAction::Shuffle(action::Shuffle { seat, pile: PileKind::Deck, salt: 0 })], Some(seat));
     }
 
+    /// What the attack declared last comes to, by the numbers on the cards, for this seat to press: all of it at a table of one's own,
+    /// and at a room's what is this player's part.
+    pub(super) fn battle_owed(&self, app: &App) -> Option<BattleOutcome> {
+        if self.replay.is_some() || self.battle_let_go == Some(self.turn()) {
+            return None;
+        }
+        if self.in_room() {
+            let battle = self.net.battle.as_ref().filter(|_| !self.watching())?;
+            return battle.part(self.state()?, self.my_seat());
+        }
+        DuelBattle::pending(self.in_play()?, &self.pool(app))
+    }
+
+    /// Settled by hand instead: it is not offered again.
+    pub(super) fn lets_the_battle_go(&mut self) {
+        self.net.battle = None;
+        self.battle_let_go = Some(self.turn());
+    }
+
     /// What an attack declared does, by the numbers on the cards, once its player applies it.
     pub fn apply_battle(&mut self, app: &App) {
-        let Some(game) = self.in_play() else { return };
-        let Some(outcome) = DuelBattle::pending(game, &self.pool(app)) else { return };
-        let actions = DuelBattle::actions(&game.state, &outcome);
+        let (Some(outcome), Some(state)) = (self.battle_owed(app), self.state()) else { return };
+        let actions = DuelBattle::actions(state, &outcome);
         self.act(app, &actions, Some(self.bottom));
     }
 
