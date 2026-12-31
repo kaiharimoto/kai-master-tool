@@ -13,6 +13,7 @@ On Windows and the Macs, in this order:
  3. the one that ends at once is put back;
  4. on Windows, a file of the app's is held open by another program as the installer runs;
  5. the older again, and *Update* and *Install* pressed with the mouse, as a person does: it closes, and the newer opens.
+    An installer that is broken as it was published first: the older opens again.
 On Linux the app does not install itself: the system's own tool puts half a package, then the whole one, over the running app, and the
 app is started again by its own word.
 
@@ -332,7 +333,7 @@ def by_itself(app, github, of):
     github.releases.pop()
     if sys.platform == "win32":
         held_open(app, old, new, decks)
-    by_its_button(app, old, new, decks)
+    by_its_button(app, github, old, new, decks)
 
 
 def updates(app, to, seconds=300):
@@ -358,12 +359,34 @@ def older_again(app, old, decks):
     stands(app, old.version, decks, "The older again")
 
 
-def by_its_button(app, old, new, decks):
-    """The person's own Update, by the mouse: its button says *Install* where the app does it by itself, and *Download* where it cannot. It
-    closes, and the newer one opens in its place."""
+def by_its_button(app, github, old, new, decks):
+    """The person's own Update, by the mouse: its button says *Install* where the app does it by itself, and *Download* where it cannot. An
+    installer that is broken as it was published opens the older one again; the whole one the newer, in its place."""
     older_again(app, old, decks)
     hand = Hand(NAME, HERE.program, getattr(HERE, "bundle", None), Path(tempfile.mkdtemp(prefix="pressed-")))
-    hand.presses(app, rf"Update( to)?( {re.escape(new.version)})?", lambda: hand.stands(app, "Install"))
+    of = [int(n) for n in new.version.split(".")]
+    later = ".".join(str(n) for n in (of[0], of[1], of[2] + 50))
+    broken = new.file.with_name(new.file.name.replace(new.version, later))
+    broken.write_bytes(new.file.read_bytes()[: new.file.stat().st_size // 2])
+    github.publishes(later, broken)
+    app.closes()
+    app.comes_up()
+    was = sum_of(HERE.program)
+    pressed(app, hand, later, broken=True)
+    if sum_of(HERE.program) != was:
+        fail("half an installer changed the program")
+    stands(app, old.version, decks, "A broken installer, by its own button: the older again")
+
+    github.releases.pop()
+    app.closes()
+    app.comes_up()
+    pressed(app, hand, new.version)
+    stands(app, new.version, decks, "The newer over the older, by its own button")
+
+
+def pressed(app, hand, version, broken=False):
+    """*Update* and *Install* pressed for `version`, until an app is open again."""
+    hand.presses(app, rf"Update( to)?( {re.escape(version)})?", lambda: hand.stands(app, "Install"))
     before, began, gone, closed = app.reads("operator/alive.json"), app.ran(), app.pid, app.log().count("closed")
 
     def begun():
@@ -376,12 +399,19 @@ def by_its_button(app, old, new, decks):
     hand.presses(app, "Install", begun)
     app.waits("closed for its update", lambda: not THIS.alive(gone), 300)
     app.ends(began)
+    if app.log().count("closed") <= closed:
+        fail("the app did not say that it closed")
+    # Windows Installer may say in a box of its own that it cannot read a package, and the script waits for it to be put away.
+    until = time.monotonic() + 60
+    while app.reads("operator/alive.json") == before and time.monotonic() < until:
+        time.sleep(1)
+    if sys.platform == "win32" and app.reads("operator/alive.json") == before:
+        print("  Windows Installer stands after a minute, with a box or its work", flush=True)
+        if broken:
+            run("taskkill", "/F", "/IM", "msiexec.exe", fails=True)
     comes_back(app, before)
     if app.reads("operator/quit"):
         fail("the update's hold was not let go")
-    if app.log().count("closed") <= closed:
-        fail("the older one did not say that it closed")
-    stands(app, new.version, decks, "The newer over the older, by its own button")
 
 
 def held_open(app, old, new, decks):
