@@ -8,7 +8,7 @@ over, each time on a fresh copy of one folder.
 <a> and <b> are two `neue-preview`, <night> is `cargo build --release -p neue-host --example night` of the older one: it fills the folder
 with a made-up library of 14,000 cards. Linux alone, as root, with Xvfb, openbox and xdotool; the app has no network but this computer.
 
-What is read is the system's own count, never the app's: how long a thread ran (`/proc`), and what of its memory is the process's alone.
+What is read is the system's own count, never the app's: how long a thread ran (`/proc`), and what memory it asked for and wrote.
 `window` is what the window's thread ran for a thing done, in ms; `all` every thread, to 10 ms; `until` a time by the clock. The app has two cores, the hands the others. The middle of the rounds is told, and the least and the most.
 """
 import json
@@ -53,9 +53,9 @@ class App:
         return (int(words[11]) + int(words[12])) * 1000 / os.sysconf("SC_CLK_TCK")
 
     def held(self):
-        """What is the process's alone, in MB."""
+        """What it asked for and wrote, in MB. The program's own file is left out: how much of that is in memory is the system's doing."""
         told = pathlib.Path(f"/proc/{self.pid}/smaps_rollup").read_text()
-        return sum(int(n) for n in re.findall(r"^Private_\w+: +(\d+) kB", told, re.M)) / 1024
+        return int(re.search(r"^Anonymous: +(\d+) kB", told, re.M).group(1)) / 1024
 
     def stills(self, most=20.0, still=STILL):
         """Waits until the window's thread lies still: when it last ran, in seconds from now."""
