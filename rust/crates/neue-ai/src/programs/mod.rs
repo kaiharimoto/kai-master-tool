@@ -387,7 +387,8 @@ impl Lines {
         if let Some(line) = self.crossed.take() {
             return Some(line);
         }
-        while self.over.is_none() {
+        // Looked at before each line: one that left its group and prints on without pause is read no longer either.
+        while self.over.is_none() && Instant::now() < until {
             match self.come.recv_timeout(until.saturating_duration_since(Instant::now())) {
                 Ok(Next::Line(line)) => return Some(line),
                 Ok(over @ Next::Exit { .. }) => self.over = Some(over),

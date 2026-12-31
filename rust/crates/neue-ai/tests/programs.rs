@@ -285,6 +285,11 @@ fn what_a_stopped_one_had_printed_is_still_read() {
         assert_eq!(said, (0..200).map(|n| n.to_string()).collect::<Vec<_>>(), "round {round}");
         assert!(Instant::now() < until, "it is read to its end, and no longer");
     }
+    // Nobody listens past the time there is, though it prints without pause.
+    let one = StandIn::new("flood lines");
+    let mut lines = programs::lines(&launch(&one.program, &[]), false, &Stop::new());
+    assert!(matches!(lines.next(None), Next::Line(_)));
+    assert_eq!(lines.last(Instant::now()), None);
 }
 
 /// The next run of a conversation waits until the one before it was heard out, and no longer than that; a Stop of its own ends the wait.
