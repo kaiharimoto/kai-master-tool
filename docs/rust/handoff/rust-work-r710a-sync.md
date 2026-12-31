@@ -42,6 +42,7 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 30 | hunt/duel whole (B1341, B1453, a room's deck); hunt/platform's B1475 for Rust and B1476; hunt/ai's B1494 | 3cd23de54d |
 | 31 | usability's words of the setup (`055025a56b`, `097e10c7e4`) | 76cddc8186 |
 | 32 | r62-book's `332a98f831` and `b0bd7f3a06`; hunt/platform's tests of the storage | 141eed5b90 |
+| 33 | hunt/duel's `0228a768f6`; r68a's four on its own LATER 55 and 56; hunt/ai's `561cb6c484`, with which B1494 is whole | 1a62c607db |
 
 **Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and
 notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), until kai says yes. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
