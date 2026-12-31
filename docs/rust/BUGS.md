@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 59.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 64.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -44,6 +44,9 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1035** The app's own player (*Search*) never attacks a face-down monster, so one card Set in a Monster Zone holds it off for as long as its player likes
 - **B1203** Two desks on one place, each with a phone paired, write each other's `mail/desk/feed.json` over for ever
 - **B1341** The host's app ended in the middle of a duel over the local network, by a crash or by Android while it was out of sight
+- **B1455** (Rust alone) On Windows and a Mac the Rust app's own *Download* fetches the new version, opens its installer and says "Close Neue, then go on in it"
+- **B1456** (Rust alone) A conversation that comes to this device by sync is not written down as come from another, as Kotlin writes it before the file is in its place
+- **B1457** (Rust alone) In the app itself, not the preview, an update by Claude at the desk (`desk_update`) looks for the preview's releases, is refused, and so never installs one
 
 *Small*
 
@@ -85,6 +88,8 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1425** Where the journal of a sync that did not end (`sync/taken.jsonl`) is held for more than a tenth of a second as the app opens, B1285's look is not made
 - **B1437** (Rust alone) In a language the input method makes of several keys to a letter (Chinese, Japanese, Korean, Vietnamese and others), a letter typed on a keyboard plugged into a phone or…
 - **B1430** A guide in the reader is drawn, and a screen reader is told its buttons and the titles of its chapters alone
+- **B1453** In a room of the Lounge that is not held to legal decks, a deck with over 60 cards in the Main Deck, over 15 in the Extra, or an Extra Deck card in the Main passes at…
+- **B1454** (Rust alone) In the setup a finger that comes down on Sync's row of servers or places moves neither the row nor the page
 
 *In tests, CI and tools*
 
@@ -576,6 +581,9 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B1322 | In Kotlin, a room of the Lounge left from its second seat left kai's own table turned round, and what was picked or laid open in the one stayed so in the other. A replay left open lay over the room's table that was sat down at. | `lounge/LoungeClient.kt` | Kotlin only. Mended: as Rust has it. Tests: `theOwnTableIsSeenFromItsOwnSeatAgain`, `theTableSatDownAtIsTheOneShown` |
 | B1341 | The host's app ended in the middle of a duel over the local network, by a crash or by Android while it was out of sight: the duel is in its file, but nobody can go on with it. The host reads *You left this table*, though nobody left. The guest reads *Join again with the same code*, and that code leads nowhere. By reading, both apps. | `duel/DuelNetTable.kt` (`readBack`, `join`); `neue-pages/src/pages/duel/net.rs` (`read_back`) | Open in both, a row alone: the words are small. Going on needs the table opened again with the same seat, token and code, which is after the switch |
 | B1420 | A version of a deck made again over itself in the moment its file cannot be read loses the name, the date and the version before it that the file had. The cards are kept. By reading (hunt/platform). | `neue/versions/DeckVersionStore.kt` (`of`, `record`); Rust `neue-pages/src/library.rs` (`holds`, `versions_unless`) | Open in Kotlin alone, left there, for it asks that the same cards are saved again just then. Mended in Rust: the one that cannot be read is not made again, and any later one is made all the same. Test: `a_version_that_cannot_be_read_now_is_not_made_again` |
+| B1455 | On Windows and a Mac the Rust app's own *Download* fetches the new version, opens its installer and says "Close Neue, then go on in it". Kotlin's closes Neue, installs and opens it again by itself. The scripts for it are ported and held to Kotlin's; nothing in the app calls them. | `neue-pages/src/updates.rs`, `neue-host/src/system.rs`, `neue-app/src/launch.rs` | Open in Rust alone. Being mended before kai's week (release-prep/installs) |
+| B1456 | A conversation that comes to this device by sync is not written down as come from another, as Kotlin writes it before the file is in its place. | `neue-ai/src/crews/outside.rs`, `neue-pages/src/sync/` | Open in Rust alone. Being mended before kai's week (release-prep/security) |
+| B1457 | In the app itself, not the preview, an update by Claude at the desk (`desk_update`) looks for the preview's releases, is refused, and so never installs one. The person's own button is right. | `neue-net/src/releases.rs`, `neue-app/src/versions.rs` | Open in Rust alone. Mended on release-prep/installs (8e5dbb16dd), being read, for before kai's week |
 
 
 ## Small
@@ -1032,6 +1040,8 @@ These need odd input, or are only words.
 | B1429 | A download of an update that is cut off says that GitHub closed the connection before it had answered. It had, and half of the file was here. Seen on the stand-in (release-prep/installs). | `neue/platform/` (`downloadSaid`); Rust `neue-pages/src/installers.rs` (`take`) | Open in Kotlin alone, left there, where the file is fetched from its beginning again. Mended in Rust: "the download was cut off. It goes on from there next time" |
 | B1430 | A guide in the reader is drawn, and a screen reader is told its buttons and the titles of its chapters alone: whoever listens cannot read a guide in the app. The same guide saved as a page (HTML) is ordinary text. By reading (release-prep/installs). | `neue/ai/reader/`; Rust `neue-pages/src/reader/` | Open in both. After the switch, in the Rust app |
 | B792 | Cards whose pictures failed with no network stay names after it is back, for as long as they are on the screen. | `cards/NeueCard.kt`; Rust `neue-pages/src/faces.rs`, `neue-host/src/lib.rs` (`asks_again`) | Open in Kotlin alone, left there; mended in Rust. [More](bugs/B792.md) |
+| B1453 | In a room of the Lounge that is not held to legal decks, a deck with over 60 cards in the Main Deck, over 15 in the Extra, or an Extra Deck card in the Main passes at the table and can never be sided: in a best of three the match stops after game 1, and ending it is the way out. | `core/duel/lounge` `LoungeMatch.check`; `neue-core/src/duel/lounge/`, `neue-pages/src/lounge/host.rs` | Open in both. Read by reviewer C, not run. After the switch, with B176 |
+| B1454 | In the setup a finger that comes down on Sync's row of servers or places moves neither the row nor the page. The Mapper's two rows of the phone were named the same way, as if they ran down. | The setup's dialog and the phone's Mapper | Open in Rust alone. Mended on rust-work/r67b-apps, for after the switch |
 
 ## In tests, CI and tools
 

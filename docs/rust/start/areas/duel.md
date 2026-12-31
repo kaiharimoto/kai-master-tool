@@ -36,8 +36,9 @@ two devices always one's own; for whoever watches Ai against Ai both, and in a r
    the typed forms together.
 5. The right-click and the inspector take it from `offered` by themselves, and Ai's `duel_act` takes the typed line. **These have lists of their
    own, and pass a new verb by without a word**: a card nobody was shown (`BLIND` in `text/reader.rs`, `blind_verbs` in `selection.rs`: only a verb
-   that need not know what the card is, or its refusal tells it), several cards at once (`SEVERAL` and `MANY`, in the same two), and what Ai is
-   told it may do now (`HAND`, `FIELD`, `PILE`, `EXTRA` and `THEIRS` in `duel/ai/duel_moves.rs`).
+   that need not know what the card is, or its refusal tells it), several cards at once (`SEVERAL` and `MANY`, in the same two), the
+   words the line offers to finish as they are typed (`VERBS` in `text/complete.rs`), and what Ai is told it may do now (`HAND`, `FIELD`, `PILE`,
+   `EXTRA` and `THEIRS` in `duel/ai/duel_moves.rs`).
 
 ## Add to what an effect can do
 
