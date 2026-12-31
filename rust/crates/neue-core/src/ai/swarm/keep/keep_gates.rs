@@ -194,19 +194,15 @@ pub fn apart(draft: &Draft, refusals: &[Refusal]) -> Option<(Draft, Draft)> {
 /// `KeepGates.text(p)`: the words a number may hide in.
 #[must_use]
 pub fn text(p: &Play) -> String {
+    fields(p).join("\n")
+}
+
+/// The same, field by field.
+pub(crate) fn fields(p: &Play) -> [String; 9] {
     let steps: Vec<String> = p.steps.iter().map(|s| format!("{} {}", s.action, s.result)).collect();
-    [
-        p.title.as_str(),
-        &p.body,
-        &p.situation,
-        &p.choice,
-        &p.why,
-        &p.end_board,
-        &p.through.join(" "),
-        &p.weak_to.join(" "),
-        &steps.join(" "),
-    ]
-    .join("\n")
+    let own = [&p.title, &p.body, &p.situation, &p.choice, &p.why, &p.end_board].map(String::clone);
+    let [title, body, situation, choice, why, end_board] = own;
+    [title, body, situation, choice, why, end_board, p.through.join(" "), p.weak_to.join(" "), steps.join(" ")]
 }
 
 /// `KeepGates.shapeText(p)`: all of an entry an instruction may hide in.

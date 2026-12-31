@@ -307,7 +307,7 @@ fn a_disputed_claim_is_written_nowhere_until_a_tool_was_run_on_it() {
     }
 }
 
-/// The rate the app measured of a line counts in the playbook as it does in the guide, on the deck it was measured on (IMPROVEMENTS 5).
+/// The rate the app measured of a line counts in that line's entry as it does in the guide, on the deck it was measured on (IMPROVEMENTS 5).
 #[test]
 fn a_rate_the_app_measured_may_be_written() {
     let mut w = learning("Look at the line.");
@@ -315,7 +315,22 @@ fn a_rate_the_app_measured_may_be_written() {
     let (id, cards) = (app.builder.deck_id.clone().expect("a deck"), &app.builder.cards);
     let by_id = |id: CardId| cards.by_id(id);
     let print = ledger::fingerprint(&app.builder.deck, Some(&by_id));
-    let write = r#"{"op":"add","entry":{"kind":"principle","title":"Lead with it","body":"Followed, it gets there in 61.4% of hands.","source":"Ai's own study"}}"#;
+    let step =
+        |card: &str| playbook::Step { card: card.into(), action: "Normal Summon".into(), result: "It stands.".into() };
+    let line = |id: &str| Play {
+        needs: vec!["Made-up Lantern".into()],
+        steps: ["Made-up Lantern", "Made-up Heron"].map(step).into(),
+        end_board: "Made-up Lantern on the field".into(),
+        body: "The Lantern first, then what it finds.".into(),
+        ..Play::new(id, Kind::Line, "Lead with it")
+    };
+    let kept = Playbook { entries: vec![line("line-1"), line("line-2")], ..Playbook::new(&id) };
+    put(&w, &format!("ai/{}", playbook::path(&id)), &playbook::write(&kept).expect("written"));
+    let write = |id: &str| {
+        format!(
+            r#"{{"op":"update","id":"{id}","entry":{{"why":"Followed, it gets there in 61.4% of hands.","source":"Ai's own study"}}}}"#
+        )
+    };
     let measured = |w: &Window, deck: &str| {
         let one = format!(
             r#"[{{"item":"p:line-1","kind":"line","print":"x","deck":"{deck}","state":"checked","why":"","at":5,"followed":614,"decided":1000}}]"#
@@ -323,16 +338,17 @@ fn a_rate_the_app_measured_may_be_written() {
         put(w, &format!("ai/{}", brain_checks::path(&id)), &one);
     };
     measured(&w, "another");
-    let refused = asked(&mut w, "playbook_write", write);
+    let refused = asked(&mut w, "playbook_write", &write("line-1"));
     assert!(refused.is_error && refused.content.contains("61.4%"), "{}", refused.content);
     measured(&w, &print);
-    let kept = asked(&mut w, "playbook_write", write);
+    let refused = asked(&mut w, "playbook_write", &write("line-2"));
+    assert!(refused.is_error && refused.content.contains("61.4%"), "another line's rate: {}", refused.content);
+    let kept = asked(&mut w, "playbook_write", &write("line-1"));
     assert!(!kept.is_error, "{}", kept.content);
     // Worked on in a conversation that computed nothing.
-    let id = book(&w).entries[0].id.clone();
     measured(&w, "another");
-    let more = format!(r#"{{"op":"update","id":"{id}","entry":{{"why":"Nothing else is as safe."}}}}"#);
-    let kept = asked(&mut w, "playbook_write", &more);
+    let more = r#"{"op":"update","id":"line-1","entry":{"weak_to":["Nothing we have seen."]}}"#;
+    let kept = asked(&mut w, "playbook_write", more);
     assert!(!kept.is_error, "{}", kept.content);
 }
 
