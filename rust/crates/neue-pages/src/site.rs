@@ -934,8 +934,7 @@ impl Dialog for Whole {
         let from = if came.line.is_empty() { String::new() } else { format!(": {}", came.line) };
         let mut said = vec![
             format!("This deck came from YGOPRODeck{from}."),
-            "YGOPRODeck asks that its deck lists are not put up on other sites. They ask apps not to, and may shut out one that \
-             does. Neue would then get no cards and no pictures from there."
+            "They ask apps not to put their deck lists up on other sites, and may shut out one that does. Neue would then get no cards and no pictures from there."
                 .to_string(),
             "The guide shows the whole list to anyone with the address. Publish it only if this is your own deck, or if they \
              have said yes."

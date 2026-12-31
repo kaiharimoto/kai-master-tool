@@ -797,6 +797,8 @@ fn a_list_from_ygoprodeck_goes_up_by_a_second_yes_alone() {
     assert!(asked(&desk) && desk.window.says("Publish a list from YGOPRODeck?"));
     let from = "This deck came from YGOPRODeck: 1st of 412 at Regional Example (2026-12-01), piloted by A. Player.";
     assert!(desk.window.says(from), "{:?}", desk.window.said());
+    let why = "They ask apps not to put their deck lists up on other sites, and may shut out one that does. Neue would then get no cards and no pictures from there.";
+    assert!(desk.window.says(why), "{:?}", desk.window.said());
     assert!(!desk.holds("since."), "nothing was changed: {:?}", desk.window.said());
     desk.window.click("site:not-whole");
     desk.rest();
