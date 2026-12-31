@@ -23,6 +23,9 @@ pub(super) struct Focus {
     led: bool,
     /// What they were on when something opened over it, which they are on again once that is closed.
     under: Option<String>,
+    /// The field that had the caret when the keys were last put somewhere, or an input came. A dialog's goes on showing its own
+    /// as they go on from it, so only one that has come since has taken them.
+    caret: Option<String>,
 }
 
 impl Focus {
@@ -37,7 +40,7 @@ impl Focus {
         let stops = stops(placed);
         let there = |name: &str| stops.iter().any(|press| press.name == name);
         let under = [self.under.take(), self.on.take()].into_iter().flatten().find(|name| !there(name));
-        *self = Focus { on: Some(name.to_string()), led, under };
+        *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name() };
     }
 
     /// A screen reader pressed `name`: it is there, and Enter, which it did not ask for, presses nothing.
@@ -45,15 +48,29 @@ impl Focus {
         self.put(placed, name, false);
     }
 
-    /// What of the page the keys are on: the field with the caret, however it came by them, and else what they were walked to;
-    /// what they were on before something opened, once that is closed.
-    fn stands(&self, placed: &Placed) -> Option<String> {
-        let stops = stops(placed);
-        if let Some(field) = placed.caret_name().filter(|name| stops.iter().any(|press| press.name == *name)) {
-            return Some(field);
+    /// The field the caret has come to since, by a key of its own or as something opened: the keys are its.
+    fn taken(&self, placed: &Placed) -> Option<String> {
+        let caret = placed.caret_name().filter(|name| self.caret.as_ref() != Some(name))?;
+        stops(placed).iter().any(|press| press.name == caret).then_some(caret)
+    }
+
+    /// An input has come: a field that has taken the keys since the last one has Enter and the space too, and what they were
+    /// walked to before it is pressed no more (B1477).
+    pub(super) fn follows(&mut self, placed: &Placed) {
+        match self.taken(placed).filter(|field| self.on.as_ref() != Some(field)) {
+            Some(field) => self.put(placed, &field, false),
+            None => self.caret = placed.caret_name(),
         }
-        let mut both = [&self.on, &self.under].into_iter().flatten();
-        both.find(|name| stops.iter().any(|press| press.name == **name)).cloned()
+    }
+
+    /// What of the page the keys are on: a field that has just taken them, what they were put on, or what they were on before
+    /// something opened, once that is closed.
+    fn stands(&self, placed: &Placed) -> Option<String> {
+        self.taken(placed).or_else(|| {
+            let stops = stops(placed);
+            let mut both = [&self.on, &self.under].into_iter().flatten();
+            both.find(|name| stops.iter().any(|press| press.name == **name)).cloned()
+        })
     }
 
     /// The keys on nothing.
