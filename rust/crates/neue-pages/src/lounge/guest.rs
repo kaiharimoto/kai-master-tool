@@ -19,7 +19,7 @@ use neue_kit::press::Press;
 use serde_json::json;
 
 use super::cards;
-use super::client::Client;
+use super::client::{AWAY, Client};
 use super::guest_decks::Decks;
 use super::lobby::{Lobby, Went};
 use crate::builder::BuilderState;
@@ -597,7 +597,10 @@ impl Guest {
                 self.knocks = None;
                 self.line = Line::opened(app.with(|duels: &mut Duels, _| duels.now()));
                 self.decks.away = false;
-                app.with(|client: &mut Client, _| client.ask(LoungeWire::Decks));
+                app.with(|client: &mut Client, _| {
+                    client.is_back();
+                    client.ask(LoungeWire::Decks);
+                });
             }
             LoungeWire::Rejected(w) => {
                 // The one mark there is of it, in both apps' words.
@@ -674,6 +677,7 @@ impl Guest {
     fn closed(&mut self, app: &mut App, ago: i64) {
         (self.open, self.opening) = (false, Opening::No);
         self.decks.lost();
+        app.with(|client: &mut Client, _| client.away = true);
         let now = app.with(|duels: &mut Duels, _| duels.now());
         if let Some(room) = app.held::<Client>().and_then(Client::dueling).filter(|_| self.left.is_none()) {
             self.left = Some(Left { room, at: now.saturating_sub(ago) });
@@ -725,6 +729,10 @@ pub(crate) fn follow(app: &mut App) -> bool {
     app.with(|guest: &mut Guest, app| {
         let asked = app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, app| client.asks(app, duels)));
         for wire in &asked {
+            // A watcher's words at the table: a move that was lost is told by the table itself.
+            if let (LoungeWire::Say(said), false) = (wire, guest.open) {
+                app.notes.say(Note::new(format!("{AWAY}: \u{201c}{}\u{201d} was not said", said.text)).lasting(8_000));
+            }
             guest.send(wire);
         }
         app.with(|duels: &mut Duels, _| {
