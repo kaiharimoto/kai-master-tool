@@ -318,3 +318,21 @@ fn a_dialogs_buttons_are_told_though_its_field_shows_its_caret() {
     host.dispatch(Input::Key("tab", false, false, false));
     assert_eq!(role(&host.telling().expect("its first button")), Some(Role::Button));
 }
+
+/// What is picked out says so, and what is not says nothing of it (B1512): NVDA says "not selected" of each card that is told as one
+/// that could be and is not.
+#[test]
+fn what_is_not_picked_out_says_nothing_of_it() {
+    let mut host = scene();
+    host.listens(true);
+    host.dispatch(Input::Key("right", false, false, false));
+    let page = host.telling().expect("a card picked");
+    let cards: Vec<Option<bool>> = page
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == Role::ListBoxOption)
+        .map(|(_, node)| node.is_selected())
+        .collect();
+    assert!(cards.len() > 40 && cards.iter().filter(|on| **on == Some(true)).count() == 1, "{cards:?}");
+    assert!(cards.iter().all(|on| *on != Some(false)), "{cards:?}");
+}
