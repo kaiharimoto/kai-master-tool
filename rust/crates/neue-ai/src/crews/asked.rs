@@ -436,7 +436,13 @@ impl Crews {
 
     /// `restore(conversation)`: its crew as the app left it, read again: the tasks it closed under stopped, a Go on beside
     /// each, and going on by themselves when its profile says so.
+    ///
+    /// One whose run is over is only shown again, as its log leaves it: nothing of it goes on, and what its agents wrote stays to be kept
+    /// or undone (B1463). The next that is started there is another.
     pub fn restore(&self, conversation: &str) {
+        if self.shows_ended(conversation) {
+            return;
+        }
         let crew = self.of(conversation);
         if self.0.app.panel_is(conversation) == Panel::Working {
             // Nothing was closed under one that answers: it is only shown again.
@@ -476,6 +482,36 @@ impl Crews {
         if fresh && !crew.is_over() {
             self.resume_root(conversation);
         }
+    }
+
+    /// Whether the run of `conversation` that its latest log tells of is over, and nothing of a later one is open: it is shown then.
+    fn shows_ended(&self, conversation: &str) -> bool {
+        if self.opened(conversation).is_some() {
+            return false;
+        }
+        let era = self.0.era.load(Ordering::SeqCst);
+        let Ok(Some(mut ended)) = self.left(conversation) else { return false };
+        if !ended.over {
+            return false;
+        }
+        // Its run is no more, so none of its tasks is at work or can be taken up in it.
+        for task in &mut ended.tasks {
+            task.resumable = false;
+            if !task.state.ended() {
+                (task.state, task.why) = (TaskState::Stopped, "The app closed while it worked.".to_string());
+            }
+        }
+        {
+            let mut shown = held(&self.0.shown);
+            // Forgotten or deleted meanwhile, it is not brought back. One begun anew says itself what is shown.
+            let gone = held(&self.0.gone).contains_key(&folder(conversation));
+            if era != self.0.era.load(Ordering::SeqCst) || gone {
+                return true;
+            }
+            shown.entry(conversation.to_string()).or_insert(ended);
+        }
+        self.0.app.changed();
+        true
     }
 
     /// `reopen(now)`: at launch, every crew started under a profile whose newest log is not over, begun within

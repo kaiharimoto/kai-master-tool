@@ -221,6 +221,33 @@ fn a_swarm_s_budget_is_said_with_what_the_runs_used() {
     assert!(said.ends_with(&ends), "{said}");
 }
 
+/// A swarm that is over says so, not that its budget cannot be measured; and what waits is there though nothing of the swarm is.
+#[test]
+fn what_waits_is_there_when_the_swarm_is_over() {
+    let (mut w, _, acts) = desk(TALL);
+    show(&mut w, long(1));
+    let profile = run_profile::preset(run_profile::LOOK_ONLY, ASK, None, None);
+    acts.changes(|kept| {
+        let mut of = crew(vec![task("t1", TaskState::Done, "", "")], Some(profile.clone()));
+        of.over = true;
+        kept.shown = vec![("long".into(), of)];
+    });
+    let words = format!("'{}' \u{b7} Budget {}. It has ended.", profile.name, profile.budget.words());
+    until(&mut w, "that it has ended", |w| w.says(&words));
+    acts.changes(|kept| {
+        kept.shown = Vec::new();
+        kept.writes = vec![write(1, "root", &["web_search: lanterns"], PENDING), write(2, "t1", &[], KEPT)];
+        kept.reviewed = 1;
+    });
+    until(&mut w, "what waits", |w| w.says("What the agents wrote \u{b7} 1 to review"));
+    assert!(w.has("ai:crew:keep:1") && w.has("ai:crew:undo:1") && !w.mentions("Agents \u{b7}"), "{:?}", w.said());
+    acts.changes(|kept| {
+        kept.writes = vec![write(1, "root", &[], KEPT)];
+        kept.reviewed = 2;
+    });
+    until(&mut w, "nothing waits", |w| !w.mentions("What the agents wrote"));
+}
+
 #[test]
 fn what_the_agents_wrote_is_kept_or_taken_back_one_at_a_time() {
     let (mut w, _, acts) = desk(TALL);
