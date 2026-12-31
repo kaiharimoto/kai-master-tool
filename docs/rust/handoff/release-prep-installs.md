@@ -377,21 +377,17 @@ In 1.3.7's update window the notes begin with what to do before updating and scr
 
 **LATER 13 is mended already too**, by another road (B562, `neue-host/src/session_end.rs`): the next start asks Windows' own log whether the session ended then, and counts no crash. A hidden window was not built, and I
 advise against it: hearing Windows needs `unsafe`, which no crate here may have, or one more library that has it; what it would add is the last second and a half of typing, which Kotlin loses as well. What was missing is a real Windows saying yes.
-90cd2e621c has the test for that; it runs only where asked. The step for the lead, in `rust-soak.yml`'s job `first-start`, after *On Windows' other disk*, so that one start with `first_start` ticked asks both:
+90cd2e621c has the test for that; it runs only where asked, by a step in `installs-workflows.patch`.
 
-```yaml
-      # A shutdown asked for an hour ahead and called off again is written in Windows' log at once, as the real one is.
-      - name: Windows' own log tells of a shutdown
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          shutdown /r /t 3600 /c "Neue asks Windows' own log"
-          shutdown /a
-          if ($LASTEXITCODE) { throw "The shutdown was not called off." }
-          # How a sign-out is written down is named by no page of Microsoft's: whether this machine has one is only said.
-          wevtutil qe System "/q:*[System[Provider[@Name='Microsoft-Windows-Winlogon'] and EventID=7002]]" /c:2 /f:text
-          Set-Location rust
-          $test = 'session_end::tests::windows_says_that_a_shutdown_was_asked_for'
-          cargo test --locked -p neue-host --lib -- --ignored --exact $test | Tee-Object said.txt
-          if ($LASTEXITCODE -or -not (Select-String -Quiet '1 passed' said.txt)) { throw "Windows' log did not tell of it." }
-```
+**`installs-workflows.patch`** (beside this page) has the lines of three workflows, for the lead to lay: Windows' log and the first start in `rust-soak.yml` (one start with `first_start` ticked asks both); a later Rust installer over
+one nobody opened, and back, in `rust-switch-trial.yml`; and the mouse on a Mac for `rust-update-walk.yml`.
+
+## Two faults on the road from 1.90.n to 2.0.0, and after it (31 December; before the week)
+
+- **Claude's update at the desk never found a version in the app itself** (8e5dbb16dd): it asked for the preview's tags, which that build may not ask for. The walks build the preview, where it is right. From 1.90.n it is refused still,
+  since 1.90.n is not published and its installer cannot be fetched as the way back; it says so now and sends Claude to ask the person (421beda5e0). From 2.0.0 on it can.
+- **The person's own Update only opened the installer on Windows and a Mac**, and said to close Neue (274b3f0117). It does what the Kotlin app does now, by the same scripts: the app closes by its own close, everything kept, the
+  script waits for it, installs and opens the newer one. The window about it says *Install* and "It installs over this one and reopens." Where it cannot (a program that is not installed, a Mac's app run from its image, or a folder
+  another user owns) the installer is opened as before; so on Linux. Android is as it was.
+- Held: neue-app's `launch` tests (the very script, on each system), neue-host's `system` (it closes for the script, stays for the hand, stays where nothing starts), neue-pages' `keeping`.
+- **Driven**: `update-walk.py` presses *Update* and *Install* with the mouse on Windows and the Macs, over the preview's packages (ad2d8d30b5). Here on Linux both presses landed and the download began; the rest is Windows' and the Mac's to say.
