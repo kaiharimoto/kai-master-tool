@@ -12,7 +12,20 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
   that opens and finds it says once that it was not installed, with *Try again*. On Windows and a Mac, where a script puts it over; an
   installer opened by hand the person sees for themselves. *Why* is not said: by this button Windows' script writes no reason down.
 - **For kai to see before it joins**: that sentence: "Neue 2.0.1 was not installed, so this is still 2.0.0. Your decks are as they were."
-- **Next.** The notices and licences of what the joined tree brought.
+- **The notices: done.** The joined tree brought no new package: `cargo xtask notices --check` was green as it stood (386). By hand five
+  things were missing, none of them new, and all are in now:
+  - the C that lies inside a crate, whose own licence says nothing of it: whisper.cpp and QuickJS among them. The tool looks in the folders too;
+  - four of Present's fonts: Bebas Neue, Oswald, Playfair Display, Permanent Marker. A test asks for the words of every font that is built in;
+  - Rust's own standard library, as 1.97.0 has it (from the toolchain's own list; to be looked at when the toolchain is raised);
+  - what makes the Lounge's page run in a browser: Emscripten, musl and LLVM's libraries (musl's words are of Debian's 3.1.6, we build by 4.0.23);
+  - Android's Java libraries. And **the APK carried no notices at all**: they are in its assets now (`licences/THIRD-PARTY.txt`). Its assets were
+    merged here for debug and release, without the certificate verifier's library, which this session may not fetch; the whole APK
+    was not built.
+- **For the lead or kai**:
+  - Settings' row *Licences* names three fonts and says nothing of the rest, nor where the file is. To say more there is a thing a person sees.
+  - The Kotlin app ships the same four fonts, and `app/neue/licenses` has the words of two others alone. Not mine to touch.
+  - A friend's browser is handed the Lounge's page without the notices. One link on it to the file would do.
+- **Next.** Reviewer B's word on LATER 73 and 75 and on the notices.
 
 # Before the joined tree
 
