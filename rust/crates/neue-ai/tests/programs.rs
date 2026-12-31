@@ -11,6 +11,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::{SOON, StandIn, alive, eventually, launch};
+use neue_ai::last_words::{self, AtWork};
 use neue_ai::programs::find::{self, Places};
 use neue_ai::programs::{self, Launch, Lines, Next};
 use neue_net::live::Stop;
@@ -254,6 +255,64 @@ fn letting_go_of_one_ends_it() {
     assert!(alive(&one.read("pid")) && alive(&one.read("child")));
     drop(lines);
     eventually("gone", || !alive(&one.read("pid")) && !alive(&one.read("child")));
+}
+
+/// What it had printed as it was stopped is there to be read, whole and in order: the line that came in that very moment too.
+#[test]
+fn what_a_stopped_one_had_printed_is_still_read() {
+    let plan = (0..200).map(|n| format!("out {n}")).chain(["pid pid".into(), "rest".into()]).collect::<Vec<_>>();
+    for round in 0..60u32 {
+        let one = StandIn::new(&plan.join("\n"));
+        let stop = Stop::new();
+        let mut lines = programs::lines(&launch(&one.program, &[]), false, &stop);
+        eventually("all said", || one.at("pid").exists());
+        // Both at once, and the Stop a little later each time: somewhere among the lines, all of which are here.
+        let both = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let ready = both.clone();
+        let hand = std::thread::spawn(move || {
+            ready.wait();
+            (0..round * 20).for_each(|_| std::hint::spin_loop());
+            stop.stop();
+        });
+        let mut said = Vec::new();
+        both.wait();
+        while let Next::Line(line) = lines.next(None) {
+            said.push(line);
+        }
+        let until = Instant::now() + SOON;
+        said.extend(std::iter::from_fn(|| lines.last(until)));
+        hand.join().expect("stopped");
+        assert_eq!(said, (0..200).map(|n| n.to_string()).collect::<Vec<_>>(), "round {round}");
+        assert!(Instant::now() < until, "it is read to its end, and no longer");
+    }
+}
+
+/// The next run of a conversation waits until the one before it was heard out, and no longer than that; a Stop of its own ends the wait.
+#[test]
+fn the_next_run_waits_for_the_last_words_of_the_one_before() {
+    let of = |id: &str, stop: &Stop| last_words::of(id, stop);
+    let at_work = AtWork::on("waited for");
+    let hand = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        at_work.had_read(vec!["Keep three".into()]);
+    });
+    assert_eq!(of("waited for", &Stop::new()), ["Keep three"]);
+    hand.join().expect("over");
+    // Said until the conversation has it.
+    assert_eq!(of("waited for", &Stop::new()), ["Keep three"]);
+    last_words::told("waited for");
+    assert!(of("waited for", &Stop::new()).is_empty());
+
+    let (_hangs, began) = (AtWork::on("hangs"), Instant::now());
+    let stop = Stop::new();
+    let its = stop.clone();
+    let hand = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        its.stop();
+    });
+    assert!(of("hangs", &stop).is_empty() && began.elapsed() < last_words::HEARD_OUT / 2);
+    hand.join().expect("stopped");
+    assert!(of("hangs", &Stop::new()).is_empty() && began.elapsed() >= last_words::HEARD_OUT);
 }
 
 /// What it left running holds its output open: Kotlin waits for that for ever, here it has two seconds.

@@ -255,7 +255,7 @@ fn person(line: &str) -> Value {
     let mut words: String = blocks.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n");
     let pictures = blocks.iter().filter(|b| b["source"]["data"].as_str().is_some_and(|d| !d.is_empty())).count();
     let _ = write!(words, "{}", " [a picture]".repeat(pictures));
-    json!({ "role": "user", "content": words })
+    json!({ "role": "user", "content": words, "uuid": said["uuid"] })
 }
 
 /// How often the person queues and stops.
@@ -296,6 +296,7 @@ fn a_plan_s_app() {
         turns: after(&args, "--max-turns").map(|n| n.parse().expect("a number")),
         used: (0, 0),
         trouble,
+        says_back: args.iter().any(|a| a == "--replay-user-messages"),
         begun: false,
     };
     one.runs(resume, &server);
@@ -352,6 +353,7 @@ struct One {
     turns: Option<usize>,
     used: (i64, i64),
     trouble: String,
+    says_back: bool,
     /// Its first message is begun on. Words queued behind it are taken up later, when it turns to them.
     begun: bool,
 }
@@ -390,10 +392,19 @@ impl One {
         let tools: Vec<Value> = listed["result"]["tools"].as_array().expect("tools").iter().map(|t| json!({ "type": "function", "function": { "name": t["name"], "description": t["description"], "parameters": t["inputSchema"] } })).collect();
         // Its input closed after its answer is its end; a line that came after it is a turn of its own.
         while let Ok(first) = self.says.recv() {
-            kept.adds(first);
+            self.takes_in(&mut kept, first);
             if !self.answers(&mut kept, server, &Value::Array(tools.clone())) {
                 std::process::exit(1);
             }
+        }
+    }
+
+    /// A message the model is handed next. Claude Code says it back then, by the name it was written under, where it was asked to.
+    fn takes_in(&self, kept: &mut Kept, mut message: Value) {
+        let name = message.as_object_mut().and_then(|m| m.remove("uuid")).filter(Value::is_string);
+        kept.adds(message.clone());
+        if let Some(name) = name.filter(|_| self.says_back) {
+            out(&json!({ "type": "user", "message": message, "uuid": name, "isReplay": true }));
         }
     }
 
@@ -408,7 +419,7 @@ impl One {
             }
             // What was written to it meanwhile is read before its next step.
             while let Ok(more) = self.says.try_recv() {
-                kept.adds(more);
+                self.takes_in(kept, more);
             }
             if n == 1 && !self.troubled() {
                 return false;
@@ -755,10 +766,10 @@ fn stop_at_any_moment_leaves_a_conversation_on_a_plan_that_goes_on() {
 #[test]
 fn queued_stopped_and_queued_again_nothing_is_lost_or_told_twice() {
     for on in BOTH {
-        // A step takes its time before it answers, long beside what a line needs to reach the app: where the two are alike, words
-        // written in the moment a tool answers may have been read or not, and nobody can tell (`CliUnread`).
+        // A step takes no longer than a line needs to reach the app on a busy computer: what tells the two apart is what the program says
+        // back, and that it is heard out after a Stop (B1621).
         let models = Models::serve(Arc::new(|_, tools| {
-            thread::sleep(Duration::from_millis(110));
+            thread::sleep(Duration::from_millis(20));
             if tools < 3 { call("calculate", json!({ "expression": "1+2" })) } else { words("There are three.") }
         }));
         let plans = Plans::installed(&models);

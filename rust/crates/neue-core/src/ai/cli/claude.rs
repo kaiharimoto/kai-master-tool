@@ -34,6 +34,8 @@ pub struct ClaudeRun<'a> {
     pub max_turns: Option<i32>,
     /// Its messages come as lines, so more can be written while it works.
     pub stream_input: bool,
+    /// What the program is to call its first message, where they come as lines: it says each back as it takes it in.
+    pub name: &'a str,
 }
 
 impl ClaudeRun<'_> {
@@ -47,6 +49,10 @@ impl ClaudeRun<'_> {
         put(&mut args, &["--include-partial-messages"]);
         if lines {
             put(&mut args, &["--input-format", "stream-json"]);
+        }
+        // Each message said back as the model is handed it, by the name it was written under.
+        if self.stream_input {
+            put(&mut args, &["--replay-user-messages"]);
         }
         put(&mut args, &["--system-prompt-file", self.system_file]);
         put(&mut args, &["--mcp-config", self.mcp_file, "--strict-mcp-config"]);
@@ -80,7 +86,7 @@ impl ClaudeRun<'_> {
         }
         CliLaunch {
             args,
-            stdin: if lines { user_line(prompt, images) } else { prompt.to_string() },
+            stdin: if lines { user_line(prompt, images, self.name) } else { prompt.to_string() },
             env: vec![("MCP_TOOL_TIMEOUT".to_string(), TOOL_WAIT_MS.to_string())],
         }
     }
@@ -94,9 +100,10 @@ fn object<const N: usize>(entries: [(&str, Element); N]) -> Element {
     Element::Object(out)
 }
 
-/// `ClaudeCli.userLine(prompt, images)`: one message as a line: the words, then each picture.
+/// `ClaudeCli.userLine(prompt, images)`: one message as a line: the words, then each picture. Under `name`, a UUID, it is said back as it is
+/// taken in; blank for none.
 #[must_use]
-pub fn user_line(prompt: &str, images: &[Image]) -> String {
+pub fn user_line(prompt: &str, images: &[Image], name: &str) -> String {
     let mut content = Vec::new();
     if !kotlin::is_blank(prompt) {
         content.push(object([("type", Element::string("text")), ("text", Element::string(prompt))]));
@@ -110,7 +117,13 @@ pub fn user_line(prompt: &str, images: &[Image]) -> String {
         Some(object([("type", Element::string("image")), ("source", source)]))
     }));
     let message = object([("role", Element::string("user")), ("content", Element::Array(content))]);
-    json::to_text(&object([("type", Element::string("user")), ("message", message)])) + "\n"
+    let mut line = Object::default();
+    line.put("type", Element::string("user"));
+    line.put("message", message);
+    if !kotlin::is_blank(name) {
+        line.put("uuid", Element::string(name));
+    }
+    json::to_text(&Element::Object(line)) + "\n"
 }
 
 /// `ClaudeCli.mcpConfig(url, token)`: the configuration file's contents: the app's server with its token.
@@ -162,6 +175,7 @@ pub struct ClaudeStream {
     begins: bool,
     turnings: usize,
     calls: usize,
+    said_back: Vec<String>,
     /// The plan said no more for now: its own word, never the model's.
     limited: bool,
 }
@@ -204,6 +218,12 @@ impl ClaudeStream {
         self.calls
     }
 
+    /// The names of the messages it has said back, each as the model was handed it: before the message that has read it begins.
+    #[must_use]
+    pub fn said_back(&self) -> &[String] {
+        &self.said_back
+    }
+
     /// `begun`: whether the model has begun to answer: somebody is signed in and the conversation is there. The app's own
     /// first line (`init`) does not say so, nor does a message of its own words (`<synthetic>`): no login, a limit reached.
     #[must_use]
@@ -241,6 +261,10 @@ impl ClaudeStream {
                 }
             }
             Some("assistant") => self.message(o.get("message").and_then(Element::as_object), &mut out),
+            // The person's own words said back are no tool's answer.
+            Some("user") if truth(o.get("isReplay")) == Some(true) => {
+                self.said_back.extend(str(&o, "uuid").map(str::to_string));
+            }
             Some("user") => self.turnings += 1,
             Some("result") => {
                 self.turnings += 1;
