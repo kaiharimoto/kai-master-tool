@@ -22,7 +22,7 @@ fn a_decision_from_a_file_says_nothing_in_the_apps_voice() {
     };
     let told = decision_log::lines(&[of(NOW, &forged)], NOW, |_| "today".to_string());
     let ours = Decision { subject: "deck:d1".into(), source: forged.clone(), ..of(NOW - 1, &forged) };
-    let law = decision_log::deleting("d1", &[ours], NOW).expect("kai's own").said();
+    let law = decision_log::deleting("d1", &[ours], NOW).expect("the owner's own").said();
     let set = Decision {
         kind: SETTING,
         subject: "pref:theme".into(),
@@ -38,5 +38,5 @@ fn a_decision_from_a_file_says_nothing_in_the_apps_voice() {
         assert!(!own.contains("nobody said") && !said.contains("\nThe app"), "{said}");
     }
     let plain = decision_log::lines(&[of(NOW, "p-1")], NOW, |_| "today".to_string());
-    assert!(plain.ends_with("today \u{b7} proposal \u{b7} p-1 \u{b7} \u{201c}p-1\u{201d} \u{b7} p-1 \u{b7} by kai \u{b7} kai's until today \u{b7} ai/proposals/d1.json p-1\n"), "{plain}");
+    assert!(plain.ends_with("today \u{b7} proposal \u{b7} p-1 \u{b7} \u{201c}p-1\u{201d} \u{b7} p-1 \u{b7} by the owner \u{b7} the owner's until today \u{b7} ai/proposals/d1.json p-1\n"), "{plain}");
 }

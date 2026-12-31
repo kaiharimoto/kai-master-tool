@@ -59,9 +59,10 @@ impl Center {
         let words = book.goals.get(&id).map(|g| one_line::quoted(&g.words, NAME)).unwrap_or_default();
         let on = one_line::quoted(&name, NAME);
         let (did, then) = match op.as_str() {
-            "set" => {
-                ("set a goal", "An Overnight crew on this deck works on it, after the owner's own and those set before it.")
-            }
+            "set" => (
+                "set a goal",
+                "An Overnight crew on this deck works on it, after the owner's own and those set before it.",
+            ),
             "say" => ("said more of a goal", "A run that works on it goes by this from its next answer on."),
             "drop" => (
                 "put a goal aside",

@@ -66,7 +66,9 @@ pub fn told(name: &str, was: &Tray, next: &Tray) -> Vec<Told> {
                 )
             }
             (Some(_), State::Open) if q.lapsed().is_some() => {
-                format!("The owner's yes to {claim}, on {on}, no longer counts: more was found since, and it is asked again.")
+                format!(
+                    "The owner's yes to {claim}, on {on}, no longer counts: more was found since, and it is asked again."
+                )
             }
             (Some(_), State::Open) => format!("The owner took back the answer to {claim}, on {on}: it waits again."),
             (_, State::Dropped) => format!("The question {claim}, on {on}, needs no answer any more."),

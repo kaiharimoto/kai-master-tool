@@ -94,7 +94,7 @@ fn claude_goes_on_from_its_own_pause_and_from_one_nobody_could_help() {
         [theirs.as_slice(), &[(kinds::PAUSED, Claude, 4)], &[(kinds::PAUSED, Code("paused: HTTP 404"), 3)]].concat();
     for of in [theirs.to_vec(), over] {
         let why = may(&of).expect("theirs");
-        assert!(why.code == LAW && why.words.contains("would reverse a decision of kai's"), "{why:?}");
+        assert!(why.code == LAW && why.words.contains("would reverse a decision of the owner's"), "{why:?}");
     }
     let old = WINDOW_MS / HOUR;
     assert_eq!(may(&[(kinds::MADE, Person, old + 90), (kinds::PAUSED, Person, old)]), None);
@@ -110,7 +110,8 @@ fn a_campaign_from_another_desk_or_a_backup_waits_for_the_persons_own_go_on() {
     for by in [Code(RESTORED), other] {
         let all = log(&[(kinds::MADE, Person, 90), (kinds::PAUSED, by, 5)]);
         assert!(
-            campaign_seat::going_on(&on(&c, &all), HERE, NOW).is_some_and(|why| why.words.contains("kai's own Go on"))
+            campaign_seat::going_on(&on(&c, &all), HERE, NOW)
+                .is_some_and(|why| why.words.contains("the owner's own Go on"))
         );
     }
     let all = log(&[(kinds::MADE, Person, 90), (kinds::PAUSED, Claude, 5)]);
@@ -208,5 +209,5 @@ fn a_mark_of_the_persons_stands_and_wrong_is_never_claudes() {
         assert_eq!(mark("plan", of), None, "{of}: over Claude's own");
         assert_eq!(mark("siding", of), None, "{of}: nobody's yet");
     }
-    assert!(mark("siding", "WRONG").is_some_and(|why| why.words.contains("kai's own word")));
+    assert!(mark("siding", "WRONG").is_some_and(|why| why.words.contains("the owner's own word")));
 }

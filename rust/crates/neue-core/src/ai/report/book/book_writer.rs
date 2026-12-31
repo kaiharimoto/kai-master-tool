@@ -6,7 +6,7 @@
 //!
 //! Parity lane: `guide-writer`.
 
-use super::book_checks::{check, dangling, number_texts, repeated, ruled, ruled_front, version_guard, TYPES};
+use super::book_checks::{TYPES, check, dangling, number_texts, repeated, ruled, ruled_front, version_guard};
 use super::guide_book::{self, Block, Chapter, GuideBook, Section, from_tree, guide_name_key, is_iso_control};
 use super::guide_facts;
 use super::guide_home::{self, GuideHome};

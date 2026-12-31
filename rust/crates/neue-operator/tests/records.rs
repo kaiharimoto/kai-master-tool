@@ -340,7 +340,7 @@ fn decisions_are_told_by_their_days_their_kind_and_their_deck() {
     desk.write("ai/swarm/c-1/log.jsonl", (1..).zip(&log).map(line).collect::<String>());
     let campaigns = of(r#"{"kind":"campaign"}"#);
     assert!(campaigns.contains("started") && campaigns.contains("by kai"), "{campaigns}");
-    assert!(campaigns.contains("paused") && campaigns.contains("by Claude, for kai at the desk"), "{campaigns}");
+    assert!(campaigns.contains("paused") && campaigns.contains("by Claude, for the owner at the desk"), "{campaigns}");
     // What kai answered to a question held for them, read off its tray.
     let empty = Tray::of("d1");
     let asked = Ask {

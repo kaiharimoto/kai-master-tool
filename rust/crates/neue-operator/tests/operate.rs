@@ -1681,7 +1681,7 @@ fn desk_campaign_works_a_campaign_in_claudes_own_name() {
     h.campaigns(&["anthropic"], true);
     let started = h.ok(names::CAMPAIGN, r#"{"op":"start","why":"The field moved."}"#);
     assert!(started.contains("Started campaign c-new"), "{started}");
-    assert!(started.contains("no amount a day to stop at: kai sets one in Settings."), "{started}");
+    assert!(started.contains("no amount a day to stop at: the owner sets one in Settings \u{203a} Assistant \u{203a} Studies & memory \u{203a} Campaigns."), "{started}");
     assert!(h.note().starts_with("Claude started a Heavy Swarm campaign on "), "{}", h.note());
     let again = h.no(names::CAMPAIGN, r#"{"op":"start"}"#);
     assert!(again.contains("has a campaign already: c-new, which is running"), "{again}");
@@ -1694,7 +1694,7 @@ fn desk_campaign_works_a_campaign_in_claudes_own_name() {
     let mark = r#"{"op":"mark","campaign":"c-new","part":"lines","mark":"DEEPER","why":"Thin."}"#;
     let marked = h.ok(names::CAMPAIGN, mark);
     assert!(marked.starts_with(&format!("c-new lines DEEPER {}", operator_words::led("Thin."))), "{marked}");
-    assert!(h.no(names::CAMPAIGN, &mark.replace("DEEPER", "WRONG")).contains("kai's own word"));
+    assert!(h.no(names::CAMPAIGN, &mark.replace("DEEPER", "WRONG")).contains("the owner's own word"));
     h.ok(names::CAMPAIGN, &on("end"));
     assert!(h.no(names::CAMPAIGN, &on("go_on")).contains("ended for good"));
     let log = h.read("ai/swarm/c-new/log.jsonl").expect("a log");
@@ -1712,7 +1712,10 @@ fn desk_campaign_never_turns_it_on_nor_takes_the_persons_word_back() {
     let c = Campaign { name: "Lanterns".into(), desk: "desk-a".into(), ..Campaign::new("c-1", DECK) };
     h.crew.campaigns.puts(&c, campaign::START_WORDS);
     for op in ["start", "go_on", "mark"] {
-        assert!(h.no(names::CAMPAIGN, &format!(r#"{{"op":"{op}","campaign":"c-1"}}"#)).contains("is kai's"), "{op}");
+        assert!(
+            h.no(names::CAMPAIGN, &format!(r#"{{"op":"{op}","campaign":"c-1"}}"#)).contains("is the owner's"),
+            "{op}"
+        );
     }
     // What only narrows is open while it is off too.
     h.ok(names::CAMPAIGN, r#"{"op":"pause","campaign":"c-1"}"#);
@@ -2492,7 +2495,7 @@ fn desk_goal_steers_a_decks_goals_and_never_kais() {
     root.write(&at, goal_record::write(&book).expect("written").as_bytes()).expect("written");
     for op in ["say", "drop", "again"] {
         let said = h.no(names::GOAL, &format!(r#"{{"op":"{op}","goal":"k1","words":"Easier"}}"#));
-        assert!(said.starts_with("[refused_law]") && said.contains("kai's own"), "{said}");
+        assert!(said.starts_with("[refused_law]") && said.contains("the owner's own"), "{said}");
     }
     // Nor by Ai's own tool, in Ai's name.
     let ais = r#"{"tool":"goal","input":{"action":"suggest","deck_id":"d","why":"x"}}"#;

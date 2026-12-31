@@ -47,9 +47,9 @@ fn there<'a>(book: &'a GoalBook, id: &str) -> Result<&'a Goal, String> {
 /// One that waits for the person's word on whether it is reached, or was reached, is not Claude's to change.
 fn not_over(goal: &Goal) -> Result<(), String> {
     match goal.state.as_str() {
-        MET => {
-            Err(law("What Ai said would prove this goal is there, and whether it is reached is the owner's to say.".into()))
-        }
+        MET => Err(law(
+            "What Ai said would prove this goal is there, and whether it is reached is the owner's to say.".into(),
+        )),
         DONE => Err("This goal is reached. Set another.".to_string()),
         _ => Ok(()),
     }

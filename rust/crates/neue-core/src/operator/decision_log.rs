@@ -315,8 +315,11 @@ fn days_since(at: i64, now: i64) -> i64 {
 }
 
 pub(super) fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
-    let whose =
-        if d.who == DecidedWho::Unknown { "its record names no one, so it is read as the owner's" } else { "the owner decided it" };
+    let whose = if d.who == DecidedWho::Unknown {
+        "its record names no one, so it is read as the owner's"
+    } else {
+        "the owner decided it"
+    };
     let words = format!(
         "{doing} would reverse a decision of the owner's: {} {} {} {} days ago ({} {}; {whose}). Within {} days only the owner reverses it: ask the owner (desk_note).",
         d.kind,

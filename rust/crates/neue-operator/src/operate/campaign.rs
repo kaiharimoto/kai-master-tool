@@ -23,7 +23,7 @@ use crate::files::Files;
 /// The most of Claude's own words beside what it does.
 const WHY_CAP: usize = 400;
 const DECIDING: &str = "deciding on this campaign";
-const OFF: &str = "Heavy Swarm is off in this app: turning it on is the owner's (Settings \u{203a} Ai).";
+const OFF: &str = "Heavy Swarm is off in this app: turning it on is the owner's (Settings \u{203a} Assistant \u{203a} Studies & memory \u{203a} Heavy Swarm).";
 const NOT_HERE: &str = "Heavy Swarm does not run in this app: nothing was done.";
 
 /// A campaign as its files say it now.
@@ -164,7 +164,7 @@ impl Center {
 }
 
 /// Said of each campaign Claude starts: the amount a day at which one stops is the person's to set.
-const NO_AMOUNT: &str = "It has no amount a day to stop at: the owner sets one in Settings.";
+const NO_AMOUNT: &str = "It has no amount a day to stop at: the owner sets one in Settings \u{203a} Assistant \u{203a} Studies & memory \u{203a} Campaigns.";
 
 /// No unit or advisor asked on a connection whose app has a shell of its own.
 fn asks_no_shell(runs: &dyn CampaignRuns, c: Option<&Campaign>, what: &str) -> Result<(), String> {

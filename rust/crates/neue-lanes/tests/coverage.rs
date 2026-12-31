@@ -1551,6 +1551,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "lost",
         "a chapter written again is refused by it (`left_out`), in guide-writer; and the lab names by it what a Keep takes out",
     ),
+    (
         "world/goals.rs",
         "listed",
         "goal_count::odds and DeckRead::members read any(\u{2026}) by it, which goal-count and world-study ask",

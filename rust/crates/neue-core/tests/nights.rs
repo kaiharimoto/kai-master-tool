@@ -1672,7 +1672,7 @@ fn a_week_without_a_tap_is_said_and_holds_nothing_back() {
     assert_eq!(quiet(6), "Feedback: no tap in the window. [ai/feedback.jsonl]");
     assert_eq!(quiet(7), "Feedback: no tap in the window. The last tap was 7 days ago. [ai/feedback.jsonl]");
     let never = feedback::digest(&[], 0, day);
-    assert_eq!(never, "Feedback: no tap in the window. kai has never tapped feedback. [ai/feedback.jsonl]");
+    assert_eq!(never, "Feedback: no tap in the window. The owner has never tapped feedback. [ai/feedback.jsonl]");
     let tool = operator_tools::all().into_iter().find(|t| t.name == operator_tools::FEEDBACK).expect("the tool");
     for said in [quiet(30), never, tool.description] {
         assert!(!said.contains("A14") && !said.contains("hold the loop") && !said.contains("is held to"), "{said}");

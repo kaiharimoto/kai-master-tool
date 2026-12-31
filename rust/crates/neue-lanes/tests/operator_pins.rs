@@ -532,6 +532,11 @@ fn snake(name: &str) -> String {
     out
 }
 
+/// Tests of Kotlin's whose rule is another here, and the test that holds ours.
+const OTHERWISE: [(&str, &str); 1] =
+    // A thread goes on while more of its work is kept (IMPROVEMENTS 130), and no count of turns closes it.
+    [("aThreadClosesAtItsHops", "a_thread_that_moves_nothing_stops_after_three_exchanges")];
+
 #[test]
 fn every_kotlin_test_of_it_is_here_by_its_name() {
     let crates = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -555,7 +560,11 @@ fn every_kotlin_test_of_it_is_here_by_its_name() {
         );
         for name in *names {
             assert!(source.contains(&format!("fun {name}(")), "{file}.{name} is gone");
-            assert!(ours.contains(&format!("fn {}", snake(name))), "{file}.{name} is not here");
+            let ours_is = OTHERWISE
+                .iter()
+                .find(|(kotlins, _)| kotlins == name)
+                .map_or_else(|| snake(name), |(_, is)| (*is).to_string());
+            assert!(ours.contains(&format!("fn {ours_is}(")), "{file}.{name} is not here");
         }
     }
 }
