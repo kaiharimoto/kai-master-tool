@@ -541,8 +541,8 @@ neue-lanes and neue-pages that read these files, clippy over the crates touched,
   less; **that is reckoned, not measured**. Fast took 36 seconds for the same 14 minutes.
 - **What is good to know.** The computer is busy while it writes out. Pause and Stop end it at once. Nothing of the sound leaves the computer, and no file
   of it is kept. Names of cards may come out as they sound, so the first notes made of a video are worth a look.
-- **When it goes wrong.** The chapter's text says so in brackets at its end ("What was heard ends soon after 12:30. The video's sound could not be read:
-  …"), and the study goes on with the next. The page itself does not show that yet.
+- **When it goes wrong.** The chapter's text and the course's page say so ("Part of chapter 3's video was not heard, so its notes may miss something. Its sound could not be read."),
+  and the study goes on with the next. In 1.90.3 only the chapter's text says it.
 - **Tried**: once whole on Linux, with a made-up film on a page of that machine. **Not tried**: Windows, a Mac, a real course.
 
 ## For whoever goes on with it
@@ -554,4 +554,15 @@ neue-lanes and neue-pages that read these files, clippy over the crates touched,
   `cargo test -p neue-app --bin neue-preview a_recording -- --ignored --nocapture`.
 - **Open**: `FFmpeg` ends without an error on a recording that is damaged or cut short, so what is missing is not said. The seconds that came of it, held
   against how far the video played over its pace, would tell.
-- **Open**: `video_note` keeps why a video was not heard whole, and no page shows it, in Kotlin's app neither.
+
+# Courses that behave badly, 31 December
+
+- **Done**, each with a test in a real Chromium or in the study's own: words counted in a writing without spaces (d50d2b4d0e); a login in a frame, a shadow root or another
+  language (e9213f9ef4); a page that brings its next part as one scrolls (c8aae4f9b0); a film with no sound, or whose site keeps it back, played for its pictures
+  (5ded06744b); one that does not say how long it is (090de14172); what was not heard told on the course's page (0a8bb8a4d8). Reviewer B has them.
+- **Looked at and right as they were**: a page that drips, one that grows by itself, one that loads itself again, one that puts up an alert, redirects in a circle. A page that hangs
+  or never stops working is given up after its tries and passed over.
+- **What to know**: the scripts in `neue-net/src/browser/scripts/` were Kotlin's to the letter and are not any more: the login, the links, the pictures and the listening. `whole.js` goes
+  before the links and the pictures and scrolls once a page, as long as it grows, 20 seconds and 60,000 pixels at most: an answer is waited for 30.
+- **Not looked at**: a login that opens in a window of its own, a video inside another site's frame that has no sound, Windows, a Mac, any real course.
+- A seminar that hears nothing (kai's yes, 15) and a match of Ai against Ai kept as it goes (LATER 51) were in the joined tree already.
