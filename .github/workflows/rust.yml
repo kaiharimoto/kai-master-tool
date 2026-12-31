@@ -254,17 +254,10 @@ jobs:
       # The only whole games there are, as Kotlin last played them.
       - name: The whole games that are kept
         run: |
-          for file in trace/trace.jsonl trace/kotlin.txt ladder/games.jsonl ladder/cues.jsonl ladder/kotlin.txt; do
+          for file in trace/trace.jsonl trace/kotlin.txt; do
             mkdir -p "$RUNNER_TEMP/whole/${file%/*}"
             gzip -dc "../fixtures/whole/$file.gz" > "$RUNNER_TEMP/whole/$file"
           done
-
-      # RUST-PLAN.md's proof for the search: the ladder's players make Kotlin's moves on Kotlin's seeds, at the app's
-      # own Fast strength, which only a release build plays in time. Every call, decision and ending is held, with
-      # floors, and a copy with one move changed must be refused. Linux alone, as the release parity is.
-      - name: The ladder's players against Kotlin's at Fast and Strong
-        if: ${{ !cancelled() && matrix.name == 'linux' }}
-        run: cargo run --quiet --locked --release --package xtask -- ladder-gate --trace "$RUNNER_TEMP/whole/ladder"
 
       - name: Licences, one network client, the toolkit only where it draws, names of its own
         if: ${{ !cancelled() }}

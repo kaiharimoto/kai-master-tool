@@ -64,7 +64,7 @@ of today show card art. **The six there now are still Kotlin's**, of real cards:
 Without the jobs `kotlin`, `exchange` and `specimen`, and without the fresh copy the others waited for, so Linux, Windows and both Macs begin at
 once. `mapper` stays, on the maps that are kept. `app/**` leaves its paths. The wrong ports still run, at every push.
 
-**Whole games**, on Linux at every push: the kept ones played again (`trace-gate`, `ladder-gate`, `mapper-gate`), and 400 duels between the app's own
+**Whole games**, on Linux at every push: the kept ones played again (`trace-gate`, `mapper-gate`; `ladder-gate` is asked no more since the referee's mends changed how the players play), and 400 duels between the app's own
 players with 1,000 tables played by hand (`duel-gate --to 400`, `duel-gate --hands`), each held to its print and the duels to the game's rules. Those two
 are the job `duels`, which stays as it is: the prints are kept in `fixtures/duel-evening/`, and no Kotlin runs for them.
 The other 600 are asked by hand before a release that changes the engine: `duel-gate` with nothing after it.
