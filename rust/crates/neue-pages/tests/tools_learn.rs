@@ -1173,7 +1173,11 @@ fn a_units_draft_keeps_the_ruling_it_looked_up() {
             let Element::Object(input) = input else { panic!("an object") };
             let id = format!("t{n}");
             let call = ToolUse { id: id.clone(), name: (*tool).into(), input, extra: None, extra_from: String::new() };
-            let said = ToolResult::new(&id, tool, "It is so.");
+            let said = format!(
+                "{}\u{201c}{card}\u{201d}, each with its section (TCG or OCG) and source:\nIt is so.",
+                neue_core::ai::lint::claim::YUGIPEDIA
+            );
+            let said = ToolResult::new(&id, tool, &said);
             [
                 ChatTurn::new(Role::Assistant, vec![Part::ToolUse(call)], 1),
                 ChatTurn::new(Role::User, vec![Part::ToolResult(said)], 2),

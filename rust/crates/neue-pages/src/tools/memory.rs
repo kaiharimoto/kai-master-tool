@@ -276,6 +276,19 @@ fn by_the_rules(
     if broken.is_empty() { Ok(()) } else { Err(format!("Not saved: {}", broken.join(" "))) }
 }
 
+/// The deck whose rules are asked of what is written to `on`. A deck in a web has its notes in the web's file, and its rules are its own
+/// there too.
+fn whose_rules(desk: &Desk<'_>, on: &Target, in_web: bool) -> Option<String> {
+    match on.0 {
+        MemoryKind::Guide | MemoryKind::Deck => on.1.clone(),
+        MemoryKind::Web if in_web => match &desk.caller.read_back {
+            Some(back) => back.about.as_ref().and_then(|stood| stood.deck.clone()),
+            None => desk.app.builder.deck_id.clone(),
+        },
+        _ => None,
+    }
+}
+
 fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     let no = |why: &str| Ok(Answer::fail(why));
     let (text, old) = (tool_spec::string(i, "text"), tool_spec::string(i, "old_text"));
@@ -362,8 +375,8 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
             return no(&why);
         }
     }
-    if let (MemoryKind::Guide | MemoryKind::Deck, Some(id)) = (kind, on.1.as_deref())
-        && let Err(why) = by_the_rules(desk, id, (&doc, &next), i)
+    if let Some(id) = whose_rules(desk, &on, in_web)
+        && let Err(why) = by_the_rules(desk, &id, (&doc, &next), i)
     {
         return no(&why);
     }

@@ -59,7 +59,7 @@ pub fn of_run(p: &Play, at: i32, found: &str, now: i64, index: &CardIndex) -> Op
         return None;
     }
     let says = Says { form: PROOF.into(), cards, proof: ENGINE.into(), ..Says::default() };
-    let claim = claim::of_run(p, false, false);
+    let claim = claim::of_run(p, &[], false);
     let why = take(kotlin::trim(found), 400);
     Some((says, Mistake { claim, place: format!("playbook:{}", p.id), why, when: now }))
 }
