@@ -13,6 +13,7 @@ use neue_kit::kit::ActionStyle;
 use neue_kit::layout::{Bias, Modifier, Node};
 
 use neue_core::duel::lounge::lounge_probe::Verdict;
+use neue_core::edition;
 use neue_core::kotlin;
 use neue_core::operator::operator_door::{self, CLAUDE_RANGE};
 
@@ -125,8 +126,10 @@ impl Sheet<'_> {
         let control = self.line(control);
         self.row(
             "On this computer",
-            "Claude Code on this computer adds the app with the line below. It never stands where the app you have now does, \
-             so both may be on.",
+            &edition::THIS.says(
+                "Claude Code on this computer adds the app with the line below.",
+                "It never stands where the app you have now does, so both may be on.",
+            ),
             None,
             control,
         );

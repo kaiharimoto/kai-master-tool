@@ -9,6 +9,7 @@
 pub(super) mod assistant;
 
 use neue_core::data::pool_sync::PoolCheck;
+use neue_core::edition;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::touch_metrics::SETTING_ROW;
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
@@ -30,9 +31,6 @@ use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
 use crate::{art_library, backups, diagnostics, offline, start, updates};
-
-/// Said in the place of a control whose part is not here yet.
-const ABSENT: &str = "Not in this version yet. The app you have now has it.";
 
 /// The choices of a setting, each called by this and its place, and the settings with one thing to press.
 const LOOK: &str = "settings:look:";
@@ -358,7 +356,8 @@ impl Sheet<'_> {
 
     /// One whose part is not here yet: the line that says so stands as tall as its control would.
     pub(super) fn not_here(&mut self, label: &str, help: &str) {
-        let words = self.kit.words(ABSENT, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
+        let absent = edition::THIS.says("Not in this version yet.", "The app you have now has it.");
+        let words = self.kit.words(&absent, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
         self.row(label, help, None, words);
     }
 
