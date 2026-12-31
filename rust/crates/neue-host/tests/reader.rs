@@ -239,3 +239,24 @@ fn a_guide_s_headings_are_told_with_their_depth() {
     let show = neue_host::reader::Asked::Of(Does::Stands("told".into()), neue_pages::desk::Ask::Show);
     assert_eq!(asks(Action::ScrollIntoView), Some(show));
 }
+
+/// While the search keeps the keys, a listener follows the result the arrows are at.
+#[test]
+fn the_result_the_arrows_are_at_is_followed_from_the_search() {
+    let mut host = scene();
+    host.listens(true);
+    host.dispatch(Input::Key("slash", false, false, false));
+    host.dispatch(Input::Typed("made-up c"));
+    host.lay_out();
+    let at = |host: &Host| {
+        let page = host.tell();
+        let (_, field) = page.nodes.iter().find(|(id, _)| *id == page.focus).expect("the keys").clone();
+        assert_eq!(field.role(), Role::TextInput);
+        let row = field.active_descendant().expect("a result");
+        page.nodes.iter().find(|(id, _)| *id == row).and_then(|(_, node)| node.label().map(str::to_string))
+    };
+    let first = at(&host);
+    host.dispatch(Input::Key("down", false, false, false));
+    host.lay_out();
+    assert!(first.is_some() && at(&host).is_some() && at(&host) != first, "{first:?}");
+}

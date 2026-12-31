@@ -18,6 +18,7 @@ use super::rail::turned_by;
 use crate::ai::hands;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+use crate::pages::duel::Duels;
 use crate::seminars::Seminars;
 
 /// A seminar is being recorded.
@@ -40,6 +41,13 @@ impl Shell {
     fn begins_hold(&self, app: &App, chord: &KeyChord<'_>) -> Option<DeskAction> {
         let elsewhere = self.context(app).overlay_open || app.overlaid() || ai_is_written_in(app);
         self.shown().holds(app, chord).filter(|_| !elsewhere)
+    }
+
+    /// Whether `chord` is a Tab with no duel on the table: there is no other seat to sit at then, and it goes over the page's own
+    /// words as it does everywhere.
+    fn walks_an_empty_table(&self, app: &App, chord: &KeyChord<'_>) -> bool {
+        let tab = chord.key == "tab" && !(chord.ctrl || chord.alt) && self.on == PageId::Duel;
+        tab && app.held::<Duels>().is_none_or(|duels| duels.shown().is_none())
     }
 
     /// A key: what the shortcut table says it does where it was pressed, else the field's that has the keys.
@@ -75,7 +83,8 @@ impl Shell {
         if ai_takes(app, (key, ctrl, shift, alt)) {
             return Outcome::done();
         }
-        if let Some(row) = desk_shortcuts::resolve_shortcut(&chord, &self.context(app)) {
+        let row = desk_shortcuts::resolve_shortcut(&chord, &self.context(app));
+        if let Some(row) = row.filter(|_| !self.walks_an_empty_table(app, &chord)) {
             // The key's own repeats are nothing but where a row says they are.
             if matches!(input, Input::Again(..)) && !row.repeatable {
                 return Outcome::taken();

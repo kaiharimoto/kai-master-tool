@@ -1031,6 +1031,10 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
         None if state.pool_away() && matches!(direction, StepDirection::Up | StepDirection::Down) => {
             state.focus_search();
         }
+        // Nothing is picked out: across goes to the deck's first card, which no other key comes to.
+        None if !state.search_focused && matches!(direction, StepDirection::Left | StepDirection::Right) => {
+            choose(state, DeckSection::Main, 0);
+        }
         None => {
             let count = state.results().0.len();
             let before = state.pool_cursor;
