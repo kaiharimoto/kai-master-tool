@@ -86,6 +86,12 @@ usability's five, `411082aa2b` `12042b57eb` `d5389b0fa9` (kai is asked first) `3
 r78a's phone: `8ab33809b9` `7a1d035e1a` `487675fbff` `2f7335e744` (hunt/pages; kai is shown Prep's new line first). **133's `67a5fc8c32` owes a row for its two constants in `neue-lanes`' `coverage.rs` before it is joined** (critic A).
 The joined tree stands on rust-work/r710a-sync, its tests under way.
 
+**Yeses up to 06:00 UTC, 31 December.** Whole branches: r67b-apps at `62a302afaf` (107, B950, B1454, LATER 37 and 74) and r67c at `68f716e2cc` (LATER 68 and 69, one question for all that one swarm wrote), both reviewer B's; the look of the tray's list is shown to kai first.
+r68a: IMPROVEMENTS 28 `04d84391fb` `9fe9dbae21`, 24 `4764adf0db` `b87afafbc3`, 27 `17b05e7a85`, 89 to 94 `3175e1ae7f` `9685c49fe9` `680b782747` `206a9a8b37` `d63f1d828a` (critic A; `9685c49fe9` and `b87afafbc3` are small and read by nobody yet). improve-a's 132 to its kept answers `ba94a8894c`, one must of words left (critic A).
+r72a-decks: `9a7809d7ff` `6712a28ed5`, B1462 `d585e54068` with `43035c87ba`, the scripts `621f913ef2`. hunt/platform's B1475 `2137ec4a98`; its merge `303348e1b2` **not yet**. r62-book's IMPROVEMENTS 17, 23, 8 and 19; `9ba75f5836` and `56d2c2fd76` **not yet**. usability's `73db8f366c`. hunt/pages up to `9657302655`, still without `7ad73a1464` (reviewer A).
+hunt/duel's B176 to `f36e89f41b`, IMPROVEMENTS 105 near its yes; r712 to `4d1c7b84aa` (B1473) and the evening's own mend `061a8df9b8` (reviewer C). r76b's LATER 24: `81cccee7f2` `5c373d213a` (together) `bc43b10df9` `079fbae0aa` `8c79ce7715` (hunt/pages).
+**At the join**: B477 and `carries_a_report` in one commit; r712's rule for the host's name stands over 107's, and only "no guest may take the host's name" of 107's stays beside it; `crews/carry_on.rs` asks `is_known` too once r67c is in; IMPROVEMENTS 122 comes out again if kai says no.
+
 ## How to begin
 
 Your branch holds older work. Take the lead's tree whole and keep your history, so that your push needs no force:
