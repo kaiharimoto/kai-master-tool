@@ -406,6 +406,14 @@ fn what_the_settings_search_finds_is_said() {
         |w: &Walker| -> Vec<String> { w.told().into_iter().filter(|s| s.what == What::Note).map(|s| s.name).collect() };
     w.typed("foil");
     assert!(notes(&w).iter().any(|note| note.contains(" matching setting")), "{:?}", notes(&w));
+    // And walked: down to the first, on to the next, and opened.
+    w.key("down");
+    let first = w.stands_on();
+    w.key("tab");
+    assert!(!first.is_empty() && !w.stands_on().is_empty() && w.stands_on() != first, "{first} {}", w.stands_on());
+    w.key("enter");
+    assert!(w.said().iter().any(|said| w.names().iter().any(|name| said.ends_with(name.as_str()))), "{:?}", w.said());
+    w.key("slash");
     w.typed("zzz");
     assert!(notes(&w).iter().any(|note| note.starts_with("No settings match")), "{:?}", notes(&w));
 }

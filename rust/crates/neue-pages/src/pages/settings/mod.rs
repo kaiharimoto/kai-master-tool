@@ -204,6 +204,8 @@ impl Settings {
         (self.opened, self.picking, self.at, self.writing) = (Some(found), false, None, None);
         self.bring = found.row.map(|row| format!("{ROW}{row}"));
         rows::turned(app);
+        // The page turned under the keys, which are on nothing of it yet.
+        app.says(&format!("{}. {}", found.topic.title(), found.label));
     }
 
     /// Whether there is anything of the navigator's to put away (`hasBack`).
@@ -306,6 +308,10 @@ impl Settings {
 }
 
 impl Page for Settings {
+    fn stands(&self, _app: &App) -> Option<String> {
+        self.at.filter(|_| self.searching() && !self.picking).map(|at| format!("{RESULT}{at}"))
+    }
+
     fn id(&self) -> PageId {
         PageId::Settings
     }
