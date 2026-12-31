@@ -46,6 +46,8 @@ kotlinx_class! {
         "turns" => pub turns: i32 = 0,
         /// How many pieces this run has done.
         "pieces" => pub pieces: i32 = 0,
+        /// The chapters that said again what others do, by their keys: it was told of each once.
+        "again" => pub again: Vec<String> = Vec::new(),
     }
 }
 
@@ -71,7 +73,14 @@ impl GoalRun {
 
     /// The next piece of work, on `goal`.
     fn on(&self, goal: &str, look: &Look, turns: i32) -> Self {
-        Self { goal: goal.to_string(), turns, pieces: self.pieces.saturating_add(1), ..self.from_here(&look.facts) }
+        let again = look.again.iter().map(|(key, _)| key.clone()).collect();
+        Self {
+            goal: goal.to_string(),
+            turns,
+            again,
+            pieces: self.pieces.saturating_add(1),
+            ..self.from_here(&look.facts)
+        }
     }
 }
 
@@ -106,6 +115,8 @@ pub struct Look {
     pub print: String,
     /// The goals that were asked for on this device, by their ids, each in the words of then.
     pub asked: BTreeMap<String, String>,
+    /// The guide's chapters that say again what others before them do, by their keys, with their titles: none of them is proven work.
+    pub again: Vec<(String, String)>,
 }
 
 /// What the orchestrator is told next.
@@ -231,9 +242,10 @@ pub fn after(
     };
     // What the person did to it meanwhile stands: one they put aside is judged no more.
     let ours = |g: &Goal| judge::is_ours(&run.goal, g, &look.offers, &asked);
+    let again = said_again(run, piece, look);
     let open = book.goals.get(&run.goal).filter(|g| g.state == OPEN);
     if open.is_some_and(|g| !ours(g)) {
-        told = LEFT.to_string();
+        told = joined(&[LEFT, &again]);
     } else if let Some(goal) = open {
         let id = format!("{}/{}", piece.run, run.pieces + 1);
         let worked = judge::worked(goal, &id, piece, (&run.known, &look.facts));
@@ -244,7 +256,8 @@ pub fn after(
         let step = judge::step(&goal);
         let settled = judge::settled(&goal, &step, &look.print, now);
         let ended = matches!(step, Step::Done | Step::Met | Step::Drop(_));
-        told = if counts || ended { came(&settled, &step) } else { String::new() };
+        let what = if counts || ended { came(&settled, &step) } else { String::new() };
+        told = joined(&[&what, &again]);
         book.goals.insert(run.goal.clone(), settled);
         if last {
             return over(book);
@@ -291,6 +304,26 @@ pub fn after(
 
 /// What is said of a goal under way that says something else than it was begun with, or that the deck needs no more.
 const LEFT: &str = "The goal you worked on was changed meanwhile, on another device or by a change of the deck's field: leave it. It waits for a run begun on it here.";
+
+/// So many titles are told at the most.
+const TITLES: usize = 3;
+
+/// What is said of the chapters written since that say again what the guide says already: nobody refused them, and they count for nothing. Their
+/// titles are the writer's own words, and are not told on where that had read outside.
+fn said_again(run: &GoalRun, piece: &Piece, look: &Look) -> String {
+    let new: Vec<&str> =
+        look.again.iter().filter(|(key, _)| !run.again.contains(key)).map(|(_, title)| title.as_str()).collect();
+    if new.is_empty() {
+        return String::new();
+    }
+    let titles: Vec<String> = new.iter().take(TITLES).map(|title| one_line::quoted(title, DID_MAX)).collect();
+    let which = if piece.outside || new.len() > TITLES { String::new() } else { format!(" ({})", titles.join(", ")) };
+    let (many, says) = if new.len() == 1 { ("chapter", "says") } else { ("chapters", "say") };
+    format!(
+        "{} {many}{which} {says} again what the guide says already, so that counts for nothing: a chapter counts by what it says that no other does, whatever its title.",
+        new.len()
+    )
+}
 
 /// What came of the goal, for whoever worked on it.
 fn came(goal: &Goal, step: &Step) -> String {
@@ -342,4 +375,4 @@ fn joined(words: &[&str]) -> String {
 }
 
 /// What the orchestrator of a night on goals is told as it begins, after the person's words.
-pub const OPENING: &str = "This is kept as a goal of the deck's, and the app judges it: say first, before any work, with the goal tool (action suggest), why it matters for winning and what would prove it done: only what is proven after that counts. After each of your answers the app looks at what is newly proven, not at your plan: it has you go on, go another way or drop the goal, and gives you the next one until your time is up. Set out each piece of work with todo_write, prove what you write (playbook_check for a line, brain_check for any other entry, a siding plan that can be played, a chapter that passes), and look up what hardly ever comes up once at most.";
+pub const OPENING: &str = "This is kept as a goal of the deck's, and the app judges it: say first, before any work, with the goal tool (action suggest), why it matters for winning and what would prove it done: only what is proven after that counts. After each of your answers the app looks at what is newly proven, not at your plan: it has you go on, go another way or drop the goal, and gives you the next one until your time is up. Set out each piece of work with todo_write, prove what you write (playbook_check for a line, brain_check for any other entry, a siding plan that can be played, a chapter that says what no other does), and look up what hardly ever comes up once at most.";

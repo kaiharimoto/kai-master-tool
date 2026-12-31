@@ -4,11 +4,13 @@
 //! **Only what the app itself compared or ran is proven**: a run of the engine, the person's games, a ruling's own words. How sure Ai says
 //! it is, whose words it says they are and what a check through its own scripts shows are none of it.
 
+use super::chapters;
 use super::judge::{self, Fact, Offered};
 use super::record::{CHAPTER, ENTRY, LINE, PLAN, Wanted, Weight};
 use crate::ai::brain::brain_items::BrainState;
 use crate::ai::distinct;
 use crate::ai::playbook::playbook::{Kind, Play};
+use crate::ai::report::book::guide_book::Chapter;
 use crate::ai::swarm::rate::parts::{self, Part};
 use crate::kotlin;
 use crate::model::card::CardId;
@@ -39,10 +41,26 @@ pub fn entry(play: &Play, state: BrainState) -> Option<Fact> {
     Some(Fact { play: Some(Fact::entry(play)), ..fact(&format!("entry:{}", play.id), kind, of, &play.title) })
 }
 
-/// A chapter of the guide.
+/// The chapters of the guide that say something, in its order, and those that say again what the ones before them do: each of these by its key
+/// and its title, for whoever wrote it is told that it counts for nothing.
 #[must_use]
-pub fn chapter(id: &str, title: &str) -> Fact {
-    fact(&format!("chapter:{id}"), CHAPTER, parts::GUIDE.to_string(), title)
+pub fn chapters<'a>(guide: impl Iterator<Item = &'a Chapter>) -> (Vec<Fact>, Vec<(String, String)>) {
+    let (mut facts, mut again): (Vec<Fact>, Vec<_>) = (Vec::new(), Vec::new());
+    for chapter in guide {
+        let runs = chapters::runs(chapter);
+        // One with no words of its own says nothing, new or old.
+        if runs.is_empty() {
+            continue;
+        }
+        let known: Vec<&str> = facts.iter().map(|f| f.runs.as_str()).collect();
+        let key = format!("chapter:{}", chapter.id);
+        if chapters::adds(&runs, &known) {
+            facts.push(Fact { runs, ..fact(&key, CHAPTER, parts::GUIDE.to_string(), &chapter.title) });
+        } else {
+            again.push((key, chapter.title.clone()));
+        }
+    }
+    (facts, again)
 }
 
 /// A deck's plans against one opponent, where cards move for a turn, and as many come in as go out into a deck that may be played.
@@ -62,7 +80,7 @@ pub fn siding(deck: &Deck, matchup: &Matchup, is_extra: impl Fn(CardId) -> Optio
 }
 
 fn fact(key: &str, kind: &str, of: String, says: &str) -> Fact {
-    Fact { key: key.to_string(), kind: kind.to_string(), of, says: says.to_string(), play: None }
+    Fact { key: key.to_string(), kind: kind.to_string(), of, says: says.to_string(), play: None, runs: String::new() }
 }
 
 /// The parts of a deck a proof may be asked of: each kind of them whole, and those the app knows of now.

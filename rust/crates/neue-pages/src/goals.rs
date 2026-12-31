@@ -9,7 +9,7 @@ use neue_core::ai::brain::sleep::sleep::BrainView;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::goal::asked::{self, AskedHere};
 use neue_core::ai::goal::judge::Offered;
-use neue_core::ai::goal::manager::{self, Fact, GoalRun, Look, Turn};
+use neue_core::ai::goal::manager::{self, GoalRun, Look, Turn};
 use neue_core::ai::goal::needs;
 use neue_core::ai::goal::record::{self, CLAUDE, GoalBook, OPEN, Piece};
 use neue_core::ai::playbook::playbook::{Play, Playbook};
@@ -90,12 +90,12 @@ fn written(app: &mut App, deck: &str) -> Option<Look> {
     };
     let own = [regional_view::ID, progress_chapter::ID];
     let chapters = guide.iter().filter(|ch| !own.contains(&ch.id.as_str()) && !ch.sections.is_empty());
-    let mut facts: Vec<Fact> = chapters.map(|ch| needs::chapter(&ch.id, &ch.title)).collect();
+    let (mut facts, again) = needs::chapters(chapters);
     let web = brain_work::web_of(app, deck);
     let (cards, list) = (&app.builder.cards, webs::deck_of(app, &kept));
     let is_extra = |id| cards.by_id(id).map(Card::is_extra_deck);
     facts.extend(webs::in_use(app, &kept).matchups.iter().filter_map(|m| needs::siding(list, m, is_extra)));
-    Some(Look { facts, offers: offers(web, deck), print: learn::deck_print(app, deck), asked: asked(app, deck) })
+    Some(Look { facts, offers: offers(web, deck), print: learn::deck_print(app, deck), asked: asked(app, deck), again })
 }
 
 fn offers(web: Vec<parts::WebDeck>, deck: &str) -> Vec<Offered> {

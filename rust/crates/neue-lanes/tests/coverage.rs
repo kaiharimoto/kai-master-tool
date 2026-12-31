@@ -4062,6 +4062,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/playbook/own_line.rs", "own_line", "../neue-core/tests/own_line.rs"),
     // The goal record, which Kotlin never had.
     ("ai/crew/crew_undo.rs", "crew_undo", "../neue-core/tests/crew_undo.rs"),
+    ("ai/goal/chapters.rs", "chapters", "../neue-core/tests/goal.rs"),
     ("ai/goal/judge.rs", "judge", "../neue-core/tests/goal.rs"),
     ("ai/goal/judge.rs", "Fact", "../neue-core/tests/goal.rs"),
     ("ai/goal/record.rs", "record", "../neue-core/tests/goal.rs"),
