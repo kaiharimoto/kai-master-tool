@@ -1186,7 +1186,7 @@ fn a_slide_is_known_by_ear() {
     let named = |at: usize| format!("Slide {} of {}, {}", at + 1, p.slides.len(), p.slides[at].title);
     let in_view = |w: &Window| -> Vec<String> {
         let page = w.hands.page.said();
-        page.all().iter().filter_map(|said| said.name.strip_suffix(", in view").map(str::to_string)).collect()
+        page.all().iter().filter(|said| said.more.as_deref() == Some("In view")).map(|said| said.name.clone()).collect()
     };
     assert_eq!(in_view(&window), [named(0)]);
     assert_eq!(heard(&mut window, "down"), format!("{}.", named(1)));

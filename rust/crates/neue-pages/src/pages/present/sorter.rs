@@ -85,9 +85,12 @@ pub(super) fn draw(
             Node::space().outside(vec![Modifier::Width(wide), Modifier::Height(row_high)])
         };
         let press = Press::labelled(format!("{ROW}{}", slide.id), format!("Slide {}", i + 1)).with_menu();
-        // Which is in view is in its name: chosen in a list, Orca says it by itself as it changes, beside what is said of it anyway.
-        let open = if slide.id == current { ", in view" } else { "" };
-        item.push(row.pressing(press.told(format!("{}{open}", aloud::slide(p, i)))));
+        // Which is in view is said beside its name: a name that changes under the keys is read out again, after the slide turned to.
+        let mut press = press.told(aloud::slide(p, i));
+        if app.listened && slide.id == current {
+            press = press.caption("In view");
+        }
+        item.push(row.pressing(press));
         rows.push(Node::column(0, Bias::START, item));
     }
     let new = kit.action("New slide", ActionStyle::default()).pressing(Press::new(NEW));
