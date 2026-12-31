@@ -436,7 +436,8 @@ fn match_row(kit: &Kit, client: &Client, room: &Room, me: &Member) -> Node {
     let score = room.score.as_ref().filter(|m| m.games > 0 || m.best_of > 1);
     parts.extend(score.map(|m| kit.words(&lounge_match::words(m, &names), false, false)));
     if room.legal_only {
-        let rules = if client.rules.is_empty() { "kai's rules" } else { &client.rules };
+        let theirs = format!("{}'s rules", client.lounge.host());
+        let rules = if client.rules.is_empty() { &theirs } else { &client.rules };
         parts.push(quiet(kit, &format!("Only decks legal in {rules}")));
     }
     Node::flow(kit.px(12.0), Along::Start, 0, parts)
@@ -458,7 +459,7 @@ fn seat_row(
     } else if room.siding() {
         Some(if sided { format!("Ready for game {game}") } else { format!("Siding for game {game}") })
     } else if seat.ai {
-        Some(format!("Ai, on kai's connection \u{b7} plays {}", seat.deck_name))
+        Some(format!("Ai, on {}'s connection \u{b7} plays {}", lounge.host(), seat.deck_name))
     } else if seat.ready {
         Some(format!("Ready with {}", seat.deck_name))
     } else {
@@ -517,7 +518,7 @@ fn ai_row(kit: &Kit, lounge: &Lounge, room: &Room, me: &Member) -> Node {
              your connection, within today's budget."
                 .to_string()
         }
-        _ if !room.ai => "Ai is not in this room. kai can let it in.".to_string(),
+        _ if !room.ai => format!("Ai is not in this room. {} can let it in.", rooms::beginning(lounge.host())),
         Some(why) => format!("Ai is allowed here, but cannot play now: {why}."),
         None => "Ai is here. Ask it anything in the duel's log (to everyone, or just you from a seat), or press Ai sits here on \
                  an empty seat to play against it."

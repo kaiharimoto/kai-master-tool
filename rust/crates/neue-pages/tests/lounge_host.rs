@@ -879,10 +879,12 @@ fn a_stranger_and_another_version_are_told_so() {
 fn the_host_sends_someone_away_and_their_token_with_them() {
     let mut l = Lounge::new();
     l.with(|host, around| host.host_joins(9, " ", around));
-    assert_eq!(l.host.lounge.member(HOST).unwrap().nick, "kai");
+    assert_eq!(l.host.lounge.member(HOST).unwrap().nick, "Host", "who gave no name is called by none");
     let (ash, token) = l.joins(ASH, "Ash");
     let (_, _) = l.joins(MIRA, "Mira");
-    assert!(l.refusal(MIRA, &LoungeWire::Kick(Kick { who: ash.clone() })).contains("Only kai"));
+    assert!(l.refusal(MIRA, &LoungeWire::Kick(Kick { who: ash.clone() })).contains("Only the host"));
+    l.with(|host, around| host.host_joins(9, "Rowan", around));
+    assert!(l.refusal(MIRA, &LoungeWire::Kick(Kick { who: ash.clone() })).contains("Only Rowan"));
     l.say(9, &LoungeWire::Kick(Kick { who: ash.clone() }));
     assert!(l.took(ASH).iter().any(|w| matches!(w, LoungeWire::Rejected(_))) && l.shut.contains(&ASH));
     assert_ne!(l.back(5, "Ash", Some(&token)).0, ash, "a token let go of is nobody's");
@@ -894,7 +896,7 @@ fn guests_are_known_again_when_the_app_was_closed_and_their_tokens_are_kept_as_h
     let (ash, token) = l.joins(ASH, "Ash");
     let deck = l.deck(ASH, &deck(1));
     l.with(LoungeHost::close);
-    assert!(matches!(&l.took(ASH)[..], [.., LoungeWire::Rejected(r)] if r.reason == "kai closed the Lounge"));
+    assert!(matches!(&l.took(ASH)[..], [.., LoungeWire::Rejected(r)] if r.reason == "The host closed the Lounge"));
     let file = String::from_utf8(l.root.read("lounge/members.json").unwrap()).unwrap();
     assert!(file.contains(&ash) && !file.contains(&token));
     l.host = LoungeHost::new(Some(l.root.clone()), chance);

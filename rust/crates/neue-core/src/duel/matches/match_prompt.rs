@@ -46,7 +46,7 @@ pub fn system(who: &Playing<'_>, rules: &MatchRules) -> String {
     let mut out = vec![
         match against {
             None => format!("You are {name}, playing one seat of a Yu-Gi-Oh! duel against another Ai: a separate session with its own deck that sees only its own seat, as you see only yours. A referee keeps the turn and cues each of you when it is your move. This is a match the person watches; they do not take part."),
-            Some(against) => format!("You are {name}, playing one seat of a Yu-Gi-Oh! duel against {against}, a person, at a table in kai's Lounge where friends play and watch from their browsers. You see only your own seat. The table cues you when it is your move; the person moves at their own pace, and you wait for them. Play to give them a real game."),
+            Some(against) => format!("You are {name}, playing one seat of a Yu-Gi-Oh! duel against {against}, a person, at a table in the Lounge where friends play and watch from their browsers. You see only your own seat. The table cues you when it is your move; the person moves at their own pace, and you wait for them. Play to give them a real game."),
         },
         String::new(),
         "## You".to_string(),

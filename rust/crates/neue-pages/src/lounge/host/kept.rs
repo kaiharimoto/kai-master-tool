@@ -19,9 +19,9 @@ use crate::pages::duel::store::Kept;
 use crate::shell::Waker;
 
 /// What a room says once it stands again.
-const AGAIN: &str = "kai's app was opened again, and the duel goes on as it was last kept. The last moves may be missing: look at the log.";
+const AGAIN: &str = "The host's app was opened again, and the duel goes on as it was last kept. The last moves may be missing: look at the log.";
 /// The same between two games of a match.
-const SIDING: &str = "kai's app was opened again, and the match goes on.";
+const SIDING: &str = "The host's app was opened again, and the match goes on.";
 
 /// The rooms' files.
 #[derive(Default)]

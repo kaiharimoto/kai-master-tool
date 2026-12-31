@@ -244,7 +244,7 @@ const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1280, 800), 1.0);
 fn come_in(t: &mut Table, door: &Door, (form, size, density): (Form, (i32, i32), f32)) -> Browser {
     let mut b = Browser::open(door, form, size, density, HashMap::new());
     b.runs(t);
-    assert!(b.says("Type the passcode kai gave you"), "{:?}", b.said());
+    assert!(b.says("Type the passcode they gave you"), "{:?}", b.said());
     b.types("not it");
     assert!(!b.says("not it"), "the passcode is not written out");
     assert!(b.hands.page.keys_shown().iter().map(|(_, words)| *words).eq(["not it"]), "and says that it holds it");
@@ -516,7 +516,7 @@ fn a_dropped_page_comes_back_to_its_seat_by_itself() {
         }
         b.told(Answer::Time);
     }
-    assert!(b.says("The connection to kai's computer closed"), "{:?}", b.said());
+    assert!(b.says("The connection to the host's computer closed"), "{:?}", b.said());
     assert!(b.waits[4..].iter().sum::<i64>() >= 180_000);
     b.reaches = true;
     b.click("guest:again");
@@ -607,7 +607,7 @@ fn a_move_into_a_dead_line_is_said_to_be_lost_and_can_be_made_again() {
     draws(&mut b, &mut t);
     back(&mut b, &mut t);
     assert_eq!(held(&b), was);
-    assert!(b.says("What you did last did not reach kai's computer"), "{:?}", b.said());
+    assert!(b.says("What you did last did not reach the host's computer"), "{:?}", b.said());
     draws(&mut b, &mut t);
     assert_eq!(held(&b), was + 1, "made again: {:?}", b.said());
     pass(60_000);
@@ -972,7 +972,7 @@ fn another_passcode_since_is_asked_for_when_joining_again() {
     assert_eq!(b.client().member().map(|m| m.nick.as_str()), Some("Mira"), "with no name asked: {:?}", b.said());
     // A computer that says nothing has not asked for a passcode.
     b.told(Answer::Me(0));
-    assert!(b.says("kai's computer did not answer") && b.has("guest:again"), "{:?}", b.said());
+    assert!(b.says("The host's computer did not answer") && b.has("guest:again"), "{:?}", b.said());
 }
 
 /// What was changed in a deck is lost by no answer and by no silence.
@@ -1486,7 +1486,11 @@ fn a_line_is_heard_where_it_was_said_and_a_code_is_taken_when_it_is_one() {
     b.click("decks:code");
     b.enters();
     b.runs(&mut t);
-    assert!(b.says("ydke://") && b.says("Not connected to kai's computer"), "it stays in its field: {:?}", b.said());
+    assert!(
+        b.says("ydke://") && b.says("Not connected to the host's computer"),
+        "it stays in its field: {:?}",
+        b.said()
+    );
     assert_eq!(b.sent("ydke"), 0);
     b.reaches = true;
     b.told(Answer::Time);
@@ -1566,7 +1570,7 @@ fn a_passcode_on_its_way_is_given_once() {
     let given = guest::asks(&mut b.hands.app);
     assert_eq!(given.iter().filter(|ask| matches!(ask, Asks::Enter(_))).count(), 1, "{given:?}");
     b.told(Answer::Entered(0, String::new()));
-    assert!(b.says("kai's computer did not answer") && !b.off("guest:enter"), "{:?}", b.said());
+    assert!(b.says("The host's computer did not answer") && !b.off("guest:enter"), "{:?}", b.said());
 }
 
 /// Each deck is asked about by itself: a yes to one is no yes to another (B961).
@@ -1617,7 +1621,7 @@ fn what_is_asked_at_the_door_is_over_the_keyboard_on_a_phone_s_side() {
     over(&mut b, ["guest:code", "guest:enter"]);
     b.hands.app.ime = 0;
     b.hands.lay_out();
-    assert!(b.says("Type the passcode kai gave you"), "said again once there is room");
+    assert!(b.says("Type the passcode they gave you"), "said again once there is room");
     b.hands.app.ime = KEYBOARD;
     for _ in 0..6 {
         b.hands.dispatch(Input::Key("backspace", false, false, false));
@@ -1959,7 +1963,7 @@ fn a_passcode_nobody_refused_stays_in_its_field() {
     let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, HashMap::new());
     b.runs(&mut t);
     b.types("made-up");
-    let silent = "kai's computer did not answer";
+    let silent = "The host's computer did not answer";
     for (status, words, says) in [
         (429, "Too many wrong passcodes: wait a little and try again", "wait a little"),
         (503, "The Lounge has no passcode set", "no passcode set"),

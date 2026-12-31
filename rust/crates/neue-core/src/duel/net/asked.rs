@@ -16,11 +16,11 @@ pub const ON_ITS_WAY: &str = "That is on its way: the table has not answered yet
 pub const MAY_BE_LOST: &str = " Your last move may not have reached it.";
 
 /// `Asked.LOST`: said once a line is back whose other end never heard what was asked last.
-pub const LOST: &str = "What you did last did not reach kai's computer. Do it again if you still mean to.";
+pub const LOST: &str = "What you did last did not reach the host's computer. Do it again if you still mean to.";
 
 /// `Asked.LOOK`: the same, where that end does not know what it had heard before.
 pub const LOOK: &str =
-    "What you did last may not have reached kai's computer. Look, and do it again if it is not there.";
+    "What you did last may not have reached the host's computer. Look, and do it again if it is not there.";
 
 /// `Asked`.
 #[derive(Debug, Clone, Default)]
