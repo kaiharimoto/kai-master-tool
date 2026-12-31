@@ -290,9 +290,10 @@ fn a_card_going_out_is_fainter_and_an_empty_zone_stands_where_a_card_would() {
 }
 
 /// The words the studio reads in the panel of the picture `name`, from the first of an answer's blocks to the last, and
-/// where each stands from the answer's own corner.
+/// where each stands from the answer's own corner. They are kept apart from the picture (`answers/<name>.jsonl`): one written anew says whole
+/// pixels, and these are held to a tenth.
 fn studios(name: &str, (left, top): (f32, f32), last: &str) -> Vec<(String, [i64; 4])> {
-    let file = common::folder().join(format!("../ai/{name}.semantics.jsonl"));
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/answers/{name}.jsonl"));
     let whole = |v: f64| (v * 10.0).round() as i64;
     let mut out = Vec::new();
     for line in std::fs::read_to_string(file).expect("the studio's words").lines() {
