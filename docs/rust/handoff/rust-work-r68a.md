@@ -833,4 +833,14 @@ Not run: `day_five.py` with a Kotlin device. Beside one of the old app the first
 - **B1550's test** of who allows Python, as critic A and rel-security asked: a09b33f4ea counts every naming of the field, a file at a time; both their ways round it are red.
 - **B1236, its first half alone**: the commit before this one. Critic A was right on both: a third device kept a deck of its own, and a backup put back was taken away. Their probes are tests, red with the second half.
 - b74a14954f (yes) is here as 0a6f18623c.
-- **In hand**: kai's 28 (a connection's model and effort, through `desk_set_prefs`) and 29 (`desk_note`, and one line in Settings), as the lead sent them at 18:10 UTC.
+
+**19:40 UTC, the note of the day** (it stands for the one of 16:50): critic A's yes to 459e529fa9, a09b33f4ea, 2a5262fc91 and 84cf62241e. What it asked besides is 03a254ab9f and df1f0a32ac.
+
+- **28, IMPROVEMENTS 2**: a89befdf0f. `{"ai":{"connections":{"<id>":{"model":"..."}}}}`, by the connection's id and never as the list: `desk_prefs` leaves the addresses out, so that a list sent back whole would
+  take them away. Anything else beside it refuses the whole patch. A connection has no effort of its own: that is `ai.effort`, which a patch could change before. A model is one word, no flag, nothing with `..`.
+  What is kept of it (`operator/settings.json`) names the model alone, never the address. The 30-day law holds a connection at a time.
+- **29, IMPROVEMENTS 7**: cf61a4e7ec. By the protocol a tool that says nothing of itself is one that destroys, so `desk_note` says `destructiveHint: false`; whether the Claude app asks less for it, only the app shows.
+  The line stands under *On claude.ai*: `r68a/on-claude-ai.png` beside this page, on a made-up address. *Always allow* and *Tool permissions* are the words of claude.com/docs/connectors/getting-started, read today.
+- Run: neue-operator whole, `connection_model`, `ai_servers`, `kotlins_faults`, the settings' tests, `stale`, `coverage`, clippy on the four crates, whole parity 0 of 71,714. Six planted mistakes in 28 and 29, each red.
+- Not run: Windows, Mac, Android, neue-pages whole; no Claude app was connected.
+- **Both wait for critic A, and 28 for rel-security; 29's picture for the lead. In hand: nothing.**
