@@ -50,7 +50,8 @@ fn plain(folder: &str) -> bool {
 
 /// Ai's folders that are a device's own, or in part: a file by the name of one would stand in its place, and the app could write nothing
 /// there.
-const AI_FOLDERS: [&str; 9] = ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses", "better"];
+const AI_FOLDERS: [&str; 10] =
+    ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses", "better", "chapters"];
 
 /// `InboundPath.aiPrivate`: what in Ai's folder (`rel` below it) is this device's alone, however it is spelt.
 #[must_use]
@@ -68,6 +69,8 @@ pub fn ai_private(rel: &str) -> bool {
         || (rel.starts_with("brain/") && !brain_synced(given))
         || rel.starts_with("remote/")
         || rel.starts_with("swarm/")
+        // What a chapter of the guide was before Ai wrote over it (IMPROVEMENTS 17): the way back on the device where it was written over.
+        || rel.starts_with("chapters/")
         || rel.starts_with("sessions/seat-")
         // Whether the person has turned *What is weak* on here (improvement 133), which Kotlin has no word for; nor may a folder stand in
         // its place.
@@ -392,7 +395,7 @@ mod tests {
 
     #[test]
     fn what_is_this_devices_own_is_so_however_it_is_spelt() {
-        for own in ["run", "remote", "crews", "swarm", "cache", "traces"] {
+        for own in ["run", "remote", "crews", "swarm", "cache", "traces", "chapters"] {
             refused(&format!("ai/{own}/x.json"));
             for folder in spellings(own) {
                 refused(&format!("ai/{folder}/x.json"));
@@ -464,22 +467,26 @@ mod tests {
     /// Every file the app writes in Ai's folder, by the function that names it: the source it is in, the name, and whether it travels. **A new one has a
     /// row here**, or the test after this falls.
     fn ais_own() -> Vec<(&'static str, String, bool)> {
-        use crate::ai::brain::{brain_checks, insight::hypotheses, sleep::sleep};
+        use crate::ai::better::skill_versions;
+        use crate::ai::brain::{brain_checks, insight::hypotheses, sleep::sleep, sleep::sleep_half};
         use crate::ai::code::{code_package, code_reading, code_tools};
         use crate::ai::course::{course, replay_library};
-        use crate::ai::crew::{crew_clearing, crew_history, crew_log, crew_review, routes, schedules};
+        use crate::ai::crew::{crew_awake, crew_clearing, crew_history, crew_log, crew_review, routes, schedules};
         use crate::ai::evidence::ledger;
         use crate::ai::exam::author_exam;
+        use crate::ai::goal::{asked, manager, record};
+        use crate::ai::lint::rule;
         use crate::ai::memory::ai_memory::{self, MemoryKind};
-        use crate::ai::memory::persona;
+        use crate::ai::memory::{persona, remembered};
         use crate::ai::playbook::playbook;
         use crate::ai::predict::predictions;
         use crate::ai::proposals::proposals;
+        use crate::ai::questions::{doing, tray};
         use crate::ai::remote::remote_devices;
-        use crate::ai::report::{book, session_report};
+        use crate::ai::report::{book, night, session_report};
         use crate::ai::seminar::seminar;
         use crate::ai::trace::run_trace;
-        use crate::ai::{deck_learning, eval, feedback, skills::skills, swarm::swarm_paths, unsent};
+        use crate::ai::{deck_learning, eval, feedback, skills::skills, swarm::day_stop, swarm::swarm_paths, unsent};
 
         const DECK: &str = "My_Deck-2";
         let deck = Some(DECK);
@@ -524,7 +531,25 @@ mod tests {
             ("brain/sleep/sleep.rs", sleep::marks_path(DECK), true),
             ("code/code_package.rs", two(&code_package::dir(DECK), "odds.js"), true),
             ("code/code_reading.rs", code_reading::path(DECK, "odds"), true),
+            // The Rust app's own, which an older app passes by.
+            ("memory/remembered.rs", remembered::path(&ai_memory::path(MemoryKind::Deck, deck)), true),
+            ("questions/tray.rs", tray::path(DECK), true),
+            ("lint/rule.rs", rule::path(DECK), true),
+            ("goal/record.rs", record::path(DECK), true),
+            ("report/night/report.rs", two(&night::report::dir(DECK), "1-abc.json"), true),
+            ("better/skill_versions.rs", skill_versions::path("Opening Hands", "1-abc"), true),
             // What is this device's alone.
+            ("questions/doing.rs", doing::PATH.into(), false),
+            ("goal/asked.rs", asked::PATH.into(), false),
+            ("goal/manager.rs", manager::path("conv-1"), false),
+            ("crew/crew_awake.rs", crew_awake::PATH.into(), false),
+            ("report/night/own.rs", night::own::PATH.into(), false),
+            ("report/night/own.rs", night::own::SEEN.into(), false),
+            ("report/book/chapter_past.rs", book::chapter_past::path(DECK), false),
+            ("better/skill_versions.rs", skill_versions::HERE.into(), false),
+            ("better/skill_versions.rs", skill_versions::UNREAD.into(), false),
+            ("brain/sleep/sleep_half.rs", sleep_half::path(DECK), false),
+            ("swarm/day_stop.rs", day_stop::path("c1"), false),
             ("brain/sleep/sleep.rs", sleep::sleeps_path(DECK), false),
             ("brain/sleep/sleep.rs", sleep::record_path(DECK, 1), false),
             ("brain/insight/hypotheses.rs", hypotheses::path(DECK), false),
@@ -549,6 +574,8 @@ mod tests {
             ("guide-recovery/My_Deck/1.json", true),
             ("credentials.json", false),
             ("cache/page.txt", false),
+            ("better/device.json", false),
+            ("remote/started.json", false),
         ] {
             all.push(("", name.to_string(), travels));
         }

@@ -5139,10 +5139,15 @@ fn whoever_comes_to_the_amount_is_the_last_that_is_asked() {
     for (dear, torn) in [("unit", false), ("unit", true), ("planner", false)] {
         let (bed, c, _) = stops_at("deck-last", if torn { 9_000 } else { 500 });
         let asked: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+        let (files, path) = (bed.files().clone(), day_stop::path(&c.id));
         let seen = asked.clone();
         bed.room.mind(move |_, request, _| {
             let who = asker(request);
             held(&seen).push(who);
+            // As the unit is asked, and not before: a look in between would end the day, and rightly, with nobody asked.
+            if torn && who == "unit" {
+                files.write(&path, Some("{")).expect("torn");
+            }
             let mut events = holds(request);
             for event in &mut events {
                 if let BackendEvent::Finished { usage, .. } = event {
@@ -5153,10 +5158,6 @@ fn whoever_comes_to_the_amount_is_the_last_that_is_asked() {
         });
         if dear == "planner" {
             bed.swarms.stops_at(&c.id, Some(DayStop { cents: 300 })).expect("written");
-        }
-        let (files, path) = (bed.files().clone(), day_stop::path(&c.id));
-        if torn {
-            bed.at(Moment::UnitStarts, move || files.write(&path, Some("{")).expect("torn"));
         }
         let goes = Arc::new(AtomicBool::new(false));
         let steps = steps(&bed, &goes);
