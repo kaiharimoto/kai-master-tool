@@ -6,6 +6,7 @@
 
 use crate::ai::rules::rules_primer;
 use crate::ai::tool_spec::{ToolSpec, schema};
+use crate::ai::web::one_line;
 use crate::duel::Thrown;
 use crate::duel::ai::brief;
 use crate::duel::log::DuelGame;
@@ -38,7 +39,8 @@ pub struct Playing<'a> {
 #[must_use]
 pub fn system(who: &Playing<'_>, rules: &MatchRules) -> String {
     let Playing { name, seat, seat_name, deck_name, guide, against } = *who;
-    let deck = if kotlin::is_blank(deck_name) { "your deck" } else { deck_name };
+    let deck = if kotlin::is_blank(deck_name) { "your deck".to_string() } else { one_line::joined(deck_name) };
+    let seat_name = one_line::joined(seat_name);
     let windows = windows(&rules.windows);
     let (moves, cap) = (rules.cue_moves, rules.turn_cap);
     let mut out = vec![

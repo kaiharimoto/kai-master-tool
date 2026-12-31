@@ -11,6 +11,7 @@
 //!
 //! Parity lane: `hand-odds`, bit for bit.
 
+pub mod further;
 pub mod goal_count;
 pub mod hand_goal;
 

@@ -648,9 +648,7 @@ impl Desk {
             if pixels.is_nan() || pixels.abs() < 0.5 {
                 return Outcome::default();
             }
-            let before = grid.pixels(&state.pool_scroll);
-            state.pool_scroll = grid.scrolled(&state.pool_scroll, pixels);
-            let moved = grid.pixels(&state.pool_scroll) != before;
+            let moved = state.run_pool(&grid, pixels);
             if moved && state.carry.is_none() && self.press.as_ref().is_none_or(|press| !press.waiting) {
                 // The card that comes under the pointer is read with the page the turn lays out, and not with one more after it.
                 let origin = view.page.targets(POOL_WHEEL).into_iter().find(|(name, _)| name == POOL_WHEEL);
@@ -1036,6 +1034,10 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
         }
         None if state.pool_away() && matches!(direction, StepDirection::Up | StepDirection::Down) => {
             state.focus_search();
+        }
+        // Nothing is picked out: across goes to the deck's first card, which no other key comes to.
+        None if !state.search_focused && matches!(direction, StepDirection::Left | StepDirection::Right) => {
+            choose(state, DeckSection::Main, 0);
         }
         None => {
             let count = state.results().0.len();

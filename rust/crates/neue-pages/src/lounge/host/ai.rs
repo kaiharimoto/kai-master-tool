@@ -230,7 +230,9 @@ impl LoungeHost {
             }
         }
         let plays = |r: &&Room| here(r) && r.playing && r.seats.iter().any(|s| s.ai);
-        let rooms: Vec<Room> = self.lounge.rooms.iter().filter(plays).cloned().collect();
+        // One that stands again after a crash has nobody at it yet, and nothing is spent on that.
+        let rooms = self.lounge.rooms.iter().filter(plays).filter(|r| !self.nobody_back(&r.id));
+        let rooms: Vec<Room> = rooms.cloned().collect();
         for room in rooms {
             if self.ai.tables.get(&room.id).is_none_or(|playing| !playing.busy) {
                 self.ai_moves(&room, around);

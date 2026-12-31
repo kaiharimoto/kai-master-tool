@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Context, Part, Role, SESSION_JSON, ToolUse};
 use neue_core::ai::check::fact_check::{self, Check};
 use neue_core::ai::crew::crew_log::{self, CrewEntry, PROFILE, ROOT, SPAWNED, SUPERVISOR};
+use neue_core::ai::crew::schedules;
 use neue_core::ai::crew::unwatched::Unwatched;
 use neue_core::json::Object;
 use neue_core::kotlinx;
@@ -128,6 +129,13 @@ fn a_conversation_that_read_from_outside_the_app_is_not_read_back_by_itself() {
     reads(&mut room, &cut, false, "a log that does not read");
     reads(&mut room, &scouts, true, "scouts");
     reads(&mut room, &talk("swarm-x", Vec::new()), false, "a swarm's");
+    // A scheduled run gone on with on another device: its report is all it holds of what was read, and nothing is on record here.
+    let mut run = talk("run", Vec::new());
+    run.turns
+        .insert(1, ChatTurn { by: schedules::BY.to_string(), ..ChatTurn::user("Count them.", None, 0, Vec::new()) });
+    reads(&mut room, &run, false, "a scheduled run's");
+    room.runs.crews().reviews().outside().begun_here("run-here").expect("written");
+    reads(&mut room, &AiSession { id: "run-here".into(), ..run }, false, "a scheduled run's, watched here");
     // It carries on from one that did, or that is not there to say.
     let from = |id: &str, from: &str| AiSession { carried_from: Some(from.into()), ..talk(id, Vec::new()) };
     reads(&mut room, &from("next", "tool"), false, "carried on from it");
@@ -140,8 +148,8 @@ fn a_conversation_that_read_from_outside_the_app_is_not_read_back_by_itself() {
 struct Folder;
 
 impl Ways for Folder {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
-        Ok(Box::new(FolderPlace::new(std::path::Path::new(folder))))
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(std::path::Path::new(folder)).of(device)))
     }
     fn folder_label(&self, folder: &str) -> String {
         folder.to_string()
@@ -197,6 +205,8 @@ fn a_conversation_that_a_sync_brings_back_is_no_longer_wholly_known() {
         there(room, "lantern 3.")
     });
     assert_eq!(outside(&desk), []);
+    let alone = |room: &Room| room.runs.crews().reviews().is_known("lantern");
+    assert!(alone(&desk), "what is proven in it goes in by itself");
     let words = Part::Activity(Activity { name: "web_fetch".into(), summary: "gone on".into(), is_error: false });
     kept(&other, &talk("lantern", vec![words]));
     desk.until("it came back", |room| {
@@ -205,6 +215,7 @@ fn a_conversation_that_a_sync_brings_back_is_no_longer_wholly_known() {
         there(room, "gone on")
     });
     assert_eq!(outside(&desk), [Unwatched::Arrived]);
+    assert!(!alone(&desk), "and from now on the person is asked");
 }
 
 /// A backup of everything of `room`, made by the device called `device`.

@@ -5,9 +5,13 @@
 
 use std::fmt::Write as _;
 
+use super::super::super::matches::match_table;
 use super::super::search_version::{self, GateRecord, SearchVersion, round_to_int};
 use super::ladder::{self, COUNT, GREEDY, LadderBook, LadderRoster, fast};
 use super::ladder_ratings::{self, LadderReading};
+
+/// Said of a version that passed its gate by games played before the referee and the players were mended.
+pub const EARLIER_RULES: &str = " It won under earlier rules, and is asked again when the ladder is next played.";
 
 /// `LadderWords.of(r, puzzles, puzzleCount)`, `r` read for `roster`; `puzzles` is what Greedy and the search solve of
 /// `count`.
@@ -53,6 +57,7 @@ fn ratings(out: &mut String, r: &LadderReading, roster: &LadderRoster) {
     out.push_str("By the sign test on paired deals:\n");
     for (q, v) in &r.verdicts {
         let after = match (q.gate, v.pass) {
+            (true, false) if roster.won_under_earlier_rules(&q.candidate) => EARLIER_RULES,
             (false, _) => "",
             (true, true) => " It replaces the version in use.",
             (true, false) => " The version in use stays.",
@@ -71,7 +76,8 @@ pub fn judge(book: &LadderBook, versions: &[SearchVersion], bench: &str, at: i64
     let roster = LadderRoster::new(versions.to_vec());
     let pairs = roster.pairs();
     let judged = |v: SearchVersion| {
-        if v.source == search_version::BUILT_IN || v.verdict.is_some() {
+        // One judged by games of earlier rules is asked again.
+        if v.source == search_version::BUILT_IN || v.verdict.as_ref().is_some_and(GateRecord::current) {
             return None;
         }
         let (own, parent) = (fast(v.n), fast(v.parent?));
@@ -90,6 +96,7 @@ pub fn judge(book: &LadderBook, versions: &[SearchVersion], bench: &str, at: i64
             pass: g.pass,
             bench: bench.to_string(),
             at,
+            pairing: match_table::PAIRING,
         };
         Some(SearchVersion { verdict: Some(verdict), ..v })
     };

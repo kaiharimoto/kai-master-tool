@@ -103,8 +103,8 @@ final class Rust {
     /** What a thing asked for a take came to ({@link Takes}; {@code neue-takes/src/phone.rs}'s {@code told}). */
     static native void takes(long number, int kind, int value, String words);
 
-    /** A camera's picture, a JPEG: the first {@code length} of {@code bytes}. */
-    static native void picture(long number, byte[] bytes, int length);
+    /** A camera's picture, a JPEG: the first {@code length} of {@code bytes}; {@code taken} by the camera's own clock, in ns. */
+    static native void picture(long number, byte[] bytes, int length, long taken);
 
     /** A piece of a microphone's sound: the first {@code count} of {@code samples}. */
     static native void samples(long number, short[] samples, int count);

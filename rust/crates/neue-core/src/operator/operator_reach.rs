@@ -5,7 +5,7 @@
 
 use super::operator_lock::boolean;
 use crate::ai::tool_spec;
-use crate::ai::{blind_work, claude_tools, crew_tools, tool_tiers};
+use crate::ai::{blind_work, claude_tools, crew_tools, goal_tools, tool_tiers};
 use crate::input::desk_shortcuts::DeskAction;
 use crate::json::{Element, Object};
 use crate::kotlin;
@@ -116,6 +116,9 @@ pub fn tool_refusal(tool: &str, input: &Object) -> Option<String> {
         )),
         _ if named(claude_tools::names()) => {
             Some(format!("{tool} is Ai's word to you: Claude never writes it for Ai."))
+        }
+        goal_tools::GOAL => {
+            Some("goal is Ai's word on the goal its run works on: yours is desk_goal, in your own name.".to_string())
         }
         "world_run" => {
             let lang = kotlin::lowercase(kotlin::trim(tool_spec::string(input, "lang").unwrap_or_default()));

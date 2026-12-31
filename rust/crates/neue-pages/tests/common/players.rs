@@ -10,6 +10,7 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolUse, Usage};
 use neue_core::ai::held::{HeldBackend, Standing};
 use neue_core::ai::queued::Queued;
+use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::duel::log::SeatSetup;
 use neue_core::json::{Element, Object};
 use neue_core::stored::generated::AiConnection;
@@ -85,7 +86,7 @@ impl Script {
 pub struct Made(pub Arc<Script>);
 
 impl Connect for Made {
-    fn model(&self, app: &App, connection: &AiConnection) -> Result<Box<dyn Model>, String> {
+    fn model(&self, app: &App, connection: &AiConnection, _: &[ToolSpec]) -> Result<Box<dyn Model>, String> {
         let id = usize::try_from(self.0.models.fetch_add(1, Ordering::SeqCst)).unwrap();
         Ok(Box::new(Opens(id, self.0.clone(), connection.clone(), app.ai_now.clone())))
     }

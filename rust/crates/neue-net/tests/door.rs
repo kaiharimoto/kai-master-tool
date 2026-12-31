@@ -17,6 +17,14 @@ use quick::quick;
 
 const SOON: Duration = Duration::from_secs(20);
 
+/// What a request may be at most, where nobody says otherwise.
+#[test]
+fn the_doors_own_bounds() {
+    let its = Bounds::default();
+    let bytes = (its.head, its.body, its.at_once);
+    assert_eq!((bytes, its.within), ((65_536, 16_777_216, 64), Duration::from_secs(30)));
+}
+
 /// Says back what it was asked; a word in the path has it do something else.
 struct Echo {
     asked: Sender<(Head, Vec<u8>)>,
@@ -43,6 +51,8 @@ impl Serves for Echo {
             let _ = self.asked.send((Head { method: format!("gone {}", there.gone()), ..head.clone() }, body.clone()));
         }
         let headers = vec![("X-Said".into(), "yes".into()), ("X-Bad".into(), "a\r\nX-Worse: b".into())];
+        let more = ["a\rb", "a\nb", "a\0b"].map(|bad| ("X-Bad".to_string(), bad.to_string()));
+        let headers = headers.into_iter().chain(more).chain([(String::new(), "nameless".into())]).collect();
         Answer { status: 200, headers, body }
     }
 }
@@ -136,6 +146,9 @@ fn a_request_is_heard_whole_and_answered_once() {
         ask(&one.door, format!("GET / HTTP/1.0\r\n{KEY}\r\n").as_bytes())
             .ends_with("Content-Length: 0\r\nConnection: close\r\n\r\n")
     );
+    // Which knows of no word before the answer.
+    let older = format!("POST / HTTP/1.0\r\n{KEY}Expect: 100-continue\r\nContent-Length: 2\r\n\r\nok");
+    assert_eq!(status(&ask(&one.door, older.as_bytes())), "200");
     // One that asks first whether it may is told so, and only once it has been judged.
     let mut socket = connect(&one.door);
     socket

@@ -7,6 +7,7 @@ use neue_core::ai::swarm::campaign;
 use neue_core::ai::tool_spec;
 use neue_core::ai::trace::run_trace::{self, RunTrace};
 use neue_core::ai::web::untrusted;
+use neue_core::crash::crash_again;
 use neue_core::crash::crash_entry::{self, CrashEntry, crash_journal};
 use neue_core::crash::crash_status::{self, release_notes_book};
 use neue_core::json::Object;
@@ -189,7 +190,16 @@ impl Tools {
                 format!("No crash with the fingerprint {asked}: desk_crashes with no input lists them.")
             })?;
             let from = format!("the crash journal's entry {}", e.id);
-            return Ok(untrusted::wrap(&from, &self.page(&self.crash(e), input)).into());
+            let its: Vec<&CrashEntry> = entries.iter().filter(|other| other.id == e.id).collect();
+            let mut out = String::new();
+            if its.len() > 1 {
+                let often = pattern(&its).map(|said| format!(": {said}")).unwrap_or_default();
+                let rows = crash_again::side_by_side(&its, neue_host::log::began, |at| self.when(at));
+                out =
+                    format!("Kept {} times{often}. The newest first, and the newest whole below:\n{rows}\n", its.len());
+            }
+            out += &self.crash(e);
+            return Ok(untrusted::wrap(&from, &self.page(&out, input)).into());
         }
         if entries.is_empty() {
             return Ok("No crashes kept. (The journal is crashes/ in the data folder; it began with Phase K.1b.)"
@@ -261,13 +271,14 @@ impl Tools {
             let status = crash_status::of(&newest.id, &newest.fingerprint, &seen, &notes);
             let per: Vec<String> = versions.iter().map(|(v, n)| format!("v{v} \u{d7}{n}")).collect();
             out.push_str(&format!(
-                "- {} \u{b7} {status} \u{b7} {}\n  {}\n  first {} \u{b7} last {} \u{b7} {}\n",
+                "- {} \u{b7} {status} \u{b7} {}\n  {}\n  first {} \u{b7} last {} \u{b7} {}{}\n",
                 newest.id,
                 newest.kind,
                 newest.fingerprint,
                 self.when(group[group.len() - 1].at),
                 self.when(newest.at),
-                per.join(", ")
+                per.join(", "),
+                pattern(&group).map(|said| format!(" \u{b7} {said}")).unwrap_or_default()
             ));
         }
         out
@@ -309,4 +320,10 @@ impl Tools {
         });
         Ok(out)
     }
+}
+
+/// How often a crash came, of which `kept` are the entries: the memory guard's notes are none.
+fn pattern(kept: &[&CrashEntry]) -> Option<String> {
+    let times: Vec<i64> = kept.iter().filter(|e| e.kind != crash_entry::GUARD).map(|e| e.at).collect();
+    crash_again::pattern(&times)
 }

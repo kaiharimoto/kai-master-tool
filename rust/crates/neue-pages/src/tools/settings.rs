@@ -26,7 +26,8 @@ use crate::shell::{App, PageId};
 const MAX_NAME: usize = 24;
 
 /// The person's own actions that record them.
-const RECORDS: [DeskAction; 3] = [DeskAction::PresentRecord, DeskAction::SeminarRecord, DeskAction::SeminarMark];
+const RECORDS: [DeskAction; 4] =
+    [DeskAction::PresentRecord, DeskAction::PresentMute, DeskAction::SeminarRecord, DeskAction::SeminarMark];
 
 /// The tools for the app itself.
 pub(super) struct Settings;
@@ -90,6 +91,7 @@ fn run_action(desk: &mut Desk<'_>, name: &str) -> Answer {
     if steps
         && desk.app.page() != PageId::Present
         && let Some(why) = edits::held_back(desk, action == DeskAction::Redo, 1)
+            .or_else(|| edits::not_yours(desk, action == DeskAction::Redo))
     {
         return Answer::fail(why);
     }

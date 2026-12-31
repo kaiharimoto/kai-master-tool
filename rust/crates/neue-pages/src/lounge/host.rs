@@ -12,6 +12,8 @@
 //! stands for ten seconds before it is written down, so a slip of the life points can be taken back (B211).
 
 mod ai;
+pub mod guests;
+pub mod kept;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -29,6 +31,7 @@ use neue_core::duel::lounge::room_table::{self, RoomTable, Viewer};
 use neue_core::duel::lounge::rooms::{Lounge, NAMELESS, Room, Seat, beginning};
 use neue_core::duel::net::duel_host;
 use neue_core::duel::net::duel_wire::{self, Wire};
+use neue_core::duel::net::net_match;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::record::duel_results::{self, DuelResult};
 use neue_core::duel::verbs::{CardKind, DuelCatalog};
@@ -112,6 +115,8 @@ struct Known {
     id: String,
     nick: String,
     token: String,
+    /// When they were last there; none for one kept by a version that did not write it.
+    at: Option<i64>,
 }
 
 /// A kept deck as its member's list says it, for as long as neither its file nor the rules are others.
@@ -176,7 +181,12 @@ pub struct LoungeHost {
     keeps_none: bool,
     rooms_made: u32,
     told: Vec<Told>,
+    /// Whom a connection's browser names by its cookie (B1474).
+    came: HashMap<u64, String>,
+    /// Whether the list of those known has changed since it was last asked for.
+    known_anew: bool,
     ai: ai::RoomsAi,
+    rooms: kept::RoomsKept,
     /// Duels put away, by the name they are kept under: for the replays.
     pub kept: Vec<(String, DuelGame)>,
     /// Duels that have ended: for the records.
@@ -255,6 +265,8 @@ impl LoungeHost {
             awake: None,
             dirty: BTreeSet::new(),
             known,
+            came: HashMap::new(),
+            known_anew: true,
             stale: None,
             unread,
             chats: HashMap::new(),
@@ -269,6 +281,7 @@ impl LoungeHost {
             rooms_made: 0,
             told: Vec::new(),
             ai: ai::RoomsAi::default(),
+            rooms: kept::RoomsKept::default(),
             kept: Vec::new(),
             results: Vec::new(),
             unsaid,
@@ -361,6 +374,7 @@ impl LoungeHost {
             self.change(&LoungeAsk::Drop { id: id.clone(), now: around.now });
             self.away.insert(id, around.now);
         }
+        self.waits_anew(around.now);
     }
 
     /// Time went by: seats held too long are let go of, and whoever has been away as long.
@@ -490,13 +504,18 @@ impl LoungeHost {
             self.send(session, rejected(&why));
             return self.shut(session);
         }
-        let hash = w.token.as_deref().map(hex_text);
+        // What the page kept itself goes first: it is the newer.
+        let given = w.token.clone().or_else(|| self.came.get(&session).cloned());
+        let hash = given.as_deref().map(hex_text);
         let back = self.known.iter().find(|k| Some(&k.token) == hash.as_ref()).cloned();
         let id = match &back {
             Some(back) => back.id.clone(),
             None => format!("m{}", letters((self.chance)() >> 1)),
         };
-        let token = match (&back, &w.token) {
+        if back.is_none() && kotlin::is_blank(&w.nick) {
+            return self.send(session, refused("Type a name first"));
+        }
+        let token = match (&back, &given) {
             (Some(_), Some(token)) => token.clone(),
             _ => letters((self.chance)() >> 1) + &letters((self.chance)() >> 1),
         };
@@ -536,7 +555,7 @@ impl LoungeHost {
         self.seen.remove(&id);
         let nick = self.lounge.member(&id).map(|m| m.nick.clone()).unwrap_or_default();
         self.known.retain(|k| k.id != id);
-        self.known.push(Known { id: id.clone(), nick, token: hex_text(&token) });
+        self.known.push(Known { id: id.clone(), nick, token: hex_text(&token), at: Some(around.now) });
         // Someone new is written down before they are told their token. That someone is back is not worth the disk each time
         // they say hi, as often as they like.
         if back.is_some() {
@@ -589,6 +608,7 @@ impl LoungeHost {
 
     /// `dropped(s)`: the connection went.
     pub fn gone(&mut self, session: u64, around: &Around<'_>) {
+        self.came.remove(&session);
         let Some(id) = self.member_of(session) else { return };
         self.after_a_sleep(around);
         self.leaves(&id, around);
@@ -601,6 +621,10 @@ impl LoungeHost {
         self.seen.remove(id);
         self.sent_to.remove(id);
         self.away.insert(id.to_string(), around.now);
+        if let Some(known) = self.known.iter_mut().find(|k| k.id == id) {
+            known.at = Some(around.now);
+            self.stale = self.stale.or(Some(around.now));
+        }
         self.change(&LoungeAsk::Drop { id: id.into(), now: around.now });
     }
 
@@ -628,9 +652,13 @@ impl LoungeHost {
         if !self.act(session, &LoungeAsk::Kick { by: me.into(), who: who.into() }) {
             return;
         }
+        self.forgets(who, &format!("{} asked you to leave", beginning(self.lounge.host())));
+    }
+
+    /// Nothing kept of somebody any more but their decks: whoever is here is told `why` and sent away.
+    fn forgets(&mut self, who: &str, why: &str) {
         if let Some(theirs) = self.session_of(who) {
-            let why = format!("{} asked you to leave", beginning(self.lounge.host()));
-            self.send(theirs, rejected(&why));
+            self.send(theirs, rejected(why));
             self.shut(theirs);
         }
         self.sessions.retain(|(_, m)| m != who);
@@ -913,7 +941,7 @@ impl LoungeHost {
         };
         let proposed = Deck { main: cards(&w.main), extra: cards(&w.extra), side: cards(&w.side) };
         let extra = |id: CardId| around.catalog.info(id.0).map(|info| info.kind == CardKind::ExtraMonster);
-        if let Some(why) = lounge_match::check(kept, &proposed, &extra) {
+        if let Some(why) = net_match::check(kept, &proposed, &extra) {
             return self.send(session, refused(why));
         }
         if !self.act(session, &LoungeAsk::Sided { by: me.into(), first: w.first }) {
@@ -960,6 +988,7 @@ impl LoungeHost {
         }
         self.ended.remove(room_id);
         self.recorded.insert(id.clone());
+        self.room_changed(room_id);
         let winner = result.winner;
         if self.keeps(&id, around.now) {
             self.results.push(DuelResult { kind: Some(duel_results::LOUNGE.into()), ..result });
@@ -1001,9 +1030,8 @@ impl LoungeHost {
             let words = format!("This duel is not kept: more than {KEEPS} were played here within an hour.");
             return self.room_says(room_id, words, around);
         }
-        let names: Vec<&str> = game.header.seats.iter().map(|s| s.name.as_str()).collect();
         let room = self.lounge.room(Some(room_id)).map_or("room", |r| r.name.as_str());
-        self.kept.push((format!("Lounge \u{b7} {room} \u{b7} {}", names.join(" v ")), game));
+        self.kept.push((kept::replay_name(room, &game), game));
     }
 
     /// Every seat of a duel is asked about as much as whoever sits there chose: a seat may be another's since.
@@ -1134,6 +1162,7 @@ impl LoungeHost {
     /// `push()`: everyone sent what changed: the Lounge, each member's place at the table, and each room's duel as each member
     /// there may see it: the whole log to whoever just sat down or came back, only the new lines to everyone else.
     fn push(&mut self, around: &Around<'_>) {
+        self.see_who_is_back();
         self.asks_as_chosen();
         self.drive_ai(around);
         // A duel the table has ended is written down once, whether or not anyone presses End.
@@ -1179,6 +1208,7 @@ impl LoungeHost {
             self.looks.remove(&id);
         }
         for room_id in std::mem::take(&mut self.dirty) {
+            self.room_changed(&room_id);
             self.send_table(&room_id, around, None);
         }
     }
@@ -1335,22 +1365,46 @@ impl LoungeHost {
         true
     }
 
+    /// The browser of a connection that opens now names its friend by a token, which counts where its page says none.
+    pub fn came(&mut self, session: u64, token: String) {
+        self.came.insert(session, token);
+    }
+
+    /// Everybody known, by their tokens' hashes, where that has changed.
+    pub fn friends(&mut self) -> Option<HashSet<String>> {
+        std::mem::take(&mut self.known_anew).then(|| self.known.iter().map(|k| k.token.clone()).collect())
+    }
+
     fn write_known(&mut self) {
         self.stale = None;
+        self.known_anew = true;
         if self.unread {
             return;
         }
-        let known = self.known.iter().map(|k| json!({ "id": k.id, "nick": k.nick, "token": k.token }));
-        let text = Value::Array(known.collect()).to_string();
+        let text = known_text(&self.known);
         if let Err(why) = self.files.write(MEMBERS, &text) {
             self.unsaid.push(format!("The Lounge's list of guests could not be kept: {why}"));
         }
     }
 }
 
+/// The list as it is kept: bare, as every version reads it, and what is newer only beside what was there.
+fn known_text(known: &[Known]) -> String {
+    let one = |k: &Known| {
+        let mut one = json!({ "id": k.id, "nick": k.nick, "token": k.token });
+        if let Some(at) = k.at {
+            one["at"] = at.into();
+        }
+        one
+    };
+    Value::Array(known.iter().map(one).collect()).to_string()
+}
+
 fn read_known(text: &str) -> Option<Vec<Known>> {
     let all: Value = serde_json::from_str(text).ok()?;
     let word = |v: &Value, key: &str| v.get(key)?.as_str().map(str::to_string);
-    let one = |v: &Value| Some(Known { id: word(v, "id")?, nick: word(v, "nick")?, token: word(v, "token")? });
+    let at = |v: &Value| v.get("at").and_then(Value::as_i64);
+    let one =
+        |v: &Value| Some(Known { id: word(v, "id")?, nick: word(v, "nick")?, token: word(v, "token")?, at: at(v) });
     all.as_array()?.iter().map(one).collect()
 }

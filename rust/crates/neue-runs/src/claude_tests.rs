@@ -325,15 +325,15 @@ fn the_person_speaking_closes_claudes_thread() {
 }
 
 #[test]
-fn a_thread_closes_at_its_hops() {
+fn a_thread_that_moves_nothing_stops_after_three_exchanges() {
     let mut s = Seat::new();
-    s.persons("s-hops");
+    s.persons("s-still");
     for n in 1..=3 {
         s.say(&format!(r#"{{"words":"Turn {n}"}}"#)).expect("said");
         s.idle();
         s.until("its answer", |s| (s.of_kind(AI_REPLY).len() == n).then_some(()));
     }
-    let fourth = s.say(r#"{"words":"One more"}"#).expect_err("the seventh hop");
+    let fourth = s.say(r#"{"words":"One more"}"#).expect_err("nothing was kept in three");
     assert!(fourth.starts_with(&format!("[{}]", operator_codes::GOVERNOR)), "{fourth}");
     assert_eq!(s.of_kind(AI_TURN).len(), 3, "a turn refused holds nothing");
 }

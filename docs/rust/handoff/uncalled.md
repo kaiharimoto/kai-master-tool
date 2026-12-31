@@ -1,8 +1,11 @@
 # What nothing in the Rust app calls
 
-31 December, by r72a-decks, on the lead's line at dc9b48d358 with this branch's own on it. Made by `tools/rewrite/uncalled.sh`: the desk's program built without
+31 December, by r72a-decks, on the lead's line at dc9b48d358 with this branch's own on it. Made by `tools/release/uncalled.sh`: the desk's program built without
 inlining, as the preview and as the app itself, and the Lounge's page, and every function of our crates that the linker left out of all three. It
 found the two already known by itself.
+
+**What it cannot see.** Some 400 of `neue-core`'s were judged by their names and words, and not one by one. A function that is called, and called at the wrong
+moment, is not here either. Android's library and the Lounge's page were asked afterwards, each alone: [part 5](#5-android-and-the-lounges-page-each-alone).
 
 **1,118 are named**, and by a reading of the text some 76 more, generic ones no crate has made one of. The page in the browser has none of its own: all of
 `lounge/guest.rs` and `guest_decks.rs` is reached there. `neue-pages/tests/seams.rs` already holds the seams a window has to fill, on both
@@ -17,10 +20,64 @@ systems; it cannot see what is not a seam, which each of these was.
 | `neue-pages/src/world/desk.rs` `Worlds::waiting`, with `world_notices::waiting` | `WorldPage.kt`, `LaunchedEffect(asking)` | Ai asks something on the World page: its figure does not walk to Thoughts, and the notice never comes. `world_pins.rs:105` pins Kotlin's line, which is not a caller | Gap 1, mended (B1458) |
 | `neue-pages/src/present/stand.rs` `Stands::forget` | None: Compose draws again by itself | A card's picture changed, and Present's slides show the old one until something of the presentation is edited. Tried: ten slides of ten | Gap 2, mended (B1459): `forget` is gone, and a kept slide knows by itself whether its faces are still those |
 | `neue-core/src/layout/deck_zoom.rs` `approach` | `DeckColumn.kt`, `ZoomGlide` | The wheel sizes the deck in jumps, where Kotlin's glides | Gap 3, mended (B1460) |
-| `neue-ai/src/crews/seat.rs` `CrewSeat` | `DuelMatches.kt`, `players` | A seat of Ai vs Ai is no task of a crew: not in the crew's log nor `desk_runs`, in no lane. The match plays the same | Gap 4 |
+| `neue-ai/src/crews/seat.rs` `CrewSeat` | `DuelMatches.kt`, `players` | A seat of Ai vs Ai is no task of a crew: not in the crew's log nor `desk_runs`, in no lane. The match plays the same | Gap 4, mended for after the switch (B1462) |
 | `neue-core/src/input/desk_touch.rs` `LABEL_LINGER_MS` | `Overlays.android.kt`, `PlatformTip` | On a phone or a tablet a finger held on a control names it no more: Kotlin shows the control's tip clear of the finger, the lift then clicks nothing, and the words stay a second and a half. `start/unnamed.txt:601` says Rust's half is in `neue-android`; there is none | Gap 5, by reading: no device here |
 
-Nothing here is mended: who does each is the lead's to say.
+Gaps 1 to 4 are mended, each in a commit of its own; the fourth is for after the switch. **Gap 5** is B1465, left:
+
+- **Gap 5's form.** Kotlin's `PlatformTip`: a finger or a pen held on what has a tip, for the platform's long press and with nothing moved past the slop, shows
+  the tip over the control, 12 dp clear, or under it where there is no room. From then the press is the tip's: the lift clicks nothing, and the words stay
+  `LABEL_LINGER_MS`. A pen that hovers shows it after 300 ms. The place for it is `fingers.rs` `tick`, beside the hold, with the caption the cursor
+  draws. What has a hold of its own (a card, a row, a menu) keeps it. To be tried on a device by `rust-android`'s walks.
+
+### What moves in Kotlin and jumps here
+
+Every `animate…`, `Animatable`, `Crossfade` and `withFrame…` of `neue` and `table` was read and looked for. Nothing is lost by any of these, and the look at rest is the
+same. NEUE-UI §5 asks chrome to change at once and leaves the page's crossfade to kai (`Nu.kt`), so the fades of the chrome are a question of kai's and no fault.
+
+| Kotlin | What moves there | Here |
+| --- | --- | --- |
+| `DeckColumn.kt` `crack` | The groups' gaps open and close over 320 ms | At once |
+| `NeueCard.kt` `raise` | A selected card stands up over 180 ms | At once |
+| `CardViewer.kt` `shown` | The veil of a card opened large, 120 ms | At once, with Kotlin's line pinned |
+| `NeueApp.kt` `page` | A page fades into the next, 100 ms | At once |
+| `NeueApp.kt` `top`, `left` | The bar and the index come out over the page, 180 ms | At once |
+| `WindowFrame.kt` | A window of the World appears and fades back | At once ([known](rust-work-r76b.md)) |
+| `DeskAvatar.kt` `fade` | The plate beside Ai's figure | At once |
+| `Overlays.kt` | A note's and a hint's fade, 120 ms | At once |
+| `Palette.kt`, `CourseMonitor.kt` | The list glides to its row | It is there at once, with the palette's line pinned |
+| Compose's own wheel | A notch scrolls a list over about a tenth of a second | At once |
+
+There, and as in Kotlin: the deck's lean and lift, the press that rises, the card in the air, the light, a phone's dock, the wheel's size, all of zen, the
+card shown whole, the duel's cards, the reader's lines, dice, faces. **There is no glide for a card moved in the deck**: R3.md names one, and Kotlin has none now.
+
+#### The form of the first two, for the day kai says yes
+
+Each in a commit of its own, Rust alone, one after the other: the card first, for it is the smaller. At rest both are pixel for pixel as they are today, so no picture
+is drawn again. Where the device asks for no motion both are there at once, and a page left ends them (`Desk::put_down`), as `sizing.rs` does.
+
+- **The selected card stands up** (`NeueCard.kt`, `raiseState`; 180 ms on the family's ease).
+  - *Where.* `lean.rs` has a card's rise under a press by its name already (`Lean::pressed`). Beside it, a `motion::Glide` a name for whoever is chosen, and for whoever
+    was until it is down. `leaning` reads it where it now takes `SELECT_RAISE` or nothing; `Motion::follow` aims it from the selection, `step` and `moves` run it.
+  - *As in Kotlin.* The line round the card and its place over its neighbours come and go at once; only the size glides. What is pressed is the card's own place and
+    never the raised picture. Two cards move at a change of selection.
+  - *Held by.* The one chosen grows and the one before shrinks, in frames, and both rest; no frame is asked for after; a press on a neighbour's edge meanwhile is the neighbour's.
+- **The groups' gaps open** (`DeckColumn.kt`, `crack`; 320 ms on the same ease).
+  - *Where.* `Pieces::of` in `builder.rs` sets `crack` to 1 or 0, and everything after it reads that number already: the fit, the places, the names' room. It becomes a
+    `Glide` of the builder's own beside `sizing`, aimed at `groups_on`, stepped in `Desk::tick` and named in `Desk::moving`.
+  - *What is more than a number.* As the groups are put away the cards have no groups any more, and the gaps would close at once. Kotlin keeps the pieces and
+    the bands as they were last drawn until the gap is under a hundredth (`previous`, `keptBands`), unless a card came or went. So the last `Pieces` stay in the state for as long.
+    The outlines and the name tabs are drawn by `crack` as well (`alphaOf`), and are gone below a hundredth.
+  - *As in Kotlin.* A change between As is, Fitted and Separate does not glide. A card dropped meanwhile lands by the places at rest.
+  - *What it costs.* The deck is fitted anew at each of some twenty frames, as under the wheel. `BandCache` has to answer for the bands: they are to be cut once for the
+    whole way and not at each frame, which a count holds.
+  - *Held by.* Out and in, in frames, monotone, and at rest equal to a deck opened that way; a card taken out on the way; the count of the bands' cuts; `gestures` and `zen` as they are.
+
+### A pin of Kotlin's with nothing of ours behind it
+
+`world_pins.rs:105` held Kotlin's `LaunchedEffect(asking)` while ours did nothing. The 80 pinned lines of the kind (an effect, an animation, a flow watched) were
+each looked for in Rust. **Two more** are like it, both in the table above: `builder_pins.rs:185` and `:186`, the viewer's veil, and `frame_pins.rs:227`, the palette's
+list, whose place is ours and whose glide is not. The other 14,700 pinned lines were not asked.
 
 ## 2. Nothing lost
 
@@ -73,8 +130,28 @@ ours does. Looked for and found:
 - **The Builder and the rest**: the groups shown over the chat as one is drawn up, the dock after typing, the first words to a finger, the reader's look at sync.
 - **After a sync and a restore**: `SyncCenter.reload` against `centre.rs` `reload`, and `BackupCenter.restore` against `backups.rs` `read_back`, folder by folder.
 
-Missing: gap 1, and two lines of the log that a person never sees: which faces are live, in the minute's line, and *the pool on screen*, with how long opening took.
+Missing: gap 1 (mended since), and two lines of the log that a person never sees: which faces are live, in the minute's line, and *the pool on screen*, with how long opening took.
 
 **Constants** say what the linker cannot. 59 of ours are named by nothing but a lane. Most are a table's half or a number written again where it is used. `LABEL_LINGER_MS` was gap 5.
 `PRESS_ECHO_MS` is a row's pressed look, held a moment after a quick tap (Decks, Format, Siding, the reader's margin): whether ours shows a press there
 at all was not looked at.
+
+## 5. Android and the Lounge's page, each alone
+
+31 December. The list above is of what **no** program reaches; this is of what the desk does and one of the others does not.
+
+**Android**, by `tools/release/uncalled-android.sh`, which builds the library to be read and never run, with neither SDK nor NDK. The desk reaches 27,017 of
+our functions and the library 25,607. Of the phone's own code nothing is left unreached but `Lean::begin`, a second way to a fresh reading.
+
+1,990 are reached on the desk alone. Read by name, all of them, and held to Kotlin's 57 Android files. By design they are the desk's: Claude at your desk, the Lounge's door, the
+remote's desk end, the lab, Python, training, the browser of a study, FFmpeg, Whisper, the desk's own crash screen, the memory guard. **Three are not:**
+
+| What | Kotlin's place | What the person meets |
+| --- | --- | --- |
+| `Ask::Show` for a take's video, let fall in `neue-android/src/asks.rs` | `Platform.android.kt` `openNow`; `file_paths.xml`, `present/` | *Play* on a finished video, and *Play* on the note that says it is made, do nothing and say nothing. *Share* works. **B1488**, being mended by the lead for before kai's week |
+| `cursor::triangle_image` | `NeueCursor.android.kt` | With a mouse on a tablet the pointer is Android's arrow, not the triangle. **B1489**, after the switch |
+| (a line of its own) | `MainActivity.kt`, `calm` | In deep zen a 90 or 120 Hz screen is not asked for 60: battery alone. **B1490**, after the switch |
+
+**The Lounge's page**, by the program that stands for it on this machine (`uncalled.sh` makes it): 4,847 functions. What the desk and the phone reach of the duel's table, of `lounge`
+and of the kit and the page does not was read beside `GuestApp.kt`, `GuestHost.kt` and `:table`. Nothing is missing: what it lacks is kai's computer's end of a room, saving, replays, Ai's
+own table, voice, and the builder. A screen reader's press on a place of the table (`Hands::others`, `wiring::enter_at`) reaches no page, in Kotlin's either.

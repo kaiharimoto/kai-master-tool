@@ -18,7 +18,12 @@ use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::unwatched::Unwatched;
+use neue_core::ai::goal::manager::{self, GoalRun};
+use neue_core::ai::goal::record as goal_record;
+use neue_core::ai::operator_words;
 use neue_core::ai::proposals::proposals::{self, Proposal, ProposalBook};
+use neue_core::ai::swarm::campaign::{self, Campaign};
+use neue_core::ai::swarm::campaign_log::{self, kinds};
 use neue_core::ai::swarm::keep::keep_journal::{self, DecidedBy, JournalEntry, JournalOutcome};
 use neue_core::ai::tool_tiers;
 use neue_core::ai::withheld;
@@ -42,7 +47,9 @@ use neue_host::{Host, Leaves, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::layout::Placed;
 use neue_operator::center::{Center, Outside};
-use neue_operator::desk::{Asks, CrewRuns, CrewWrites, Desk, Install, Launch, Measured, Newer, Releases};
+use neue_operator::desk::{
+    Asks, CampaignPart, CampaignRuns, CrewRuns, CrewWrites, Desk, Install, Launch, Measured, Newer, Releases,
+};
 use neue_operator::operate::{self, Operated};
 use neue_operator::server;
 use neue_operator::sight::Shot;
@@ -93,8 +100,14 @@ const SPAWNED: &str = concat!(
 struct Crew {
     at_work: Mutex<Vec<String>>,
     asked: Mutex<Vec<String>>,
+    /// What was read from its log and is open.
+    restored: Mutex<Vec<String>>,
     /// What the person does while a draft's decision waits its turn.
     meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    campaigns: Arc<Campaigns>,
+    /// When Claude spoke to a crew, and when something moved in it.
+    said: Mutex<Vec<i64>>,
+    moved: Mutex<Vec<i64>>,
 }
 
 impl Crew {
@@ -118,7 +131,7 @@ impl CrewRuns for Crew {
         false
     }
     fn has(&self, conversation: &str) -> bool {
-        conversation == "open"
+        conversation == "open" || self.restored.lock().expect("held").iter().any(|of| of == conversation)
     }
     fn begun_on(&self, conversation: &str, task: Option<&str>) -> Result<Vec<String>, String> {
         match (conversation, task) {
@@ -141,6 +154,10 @@ impl CrewRuns for Crew {
     }
     fn restore(&self, conversation: &str) {
         self.did(format!("restore {conversation}"));
+        // One whose run is over is read, and opens nothing.
+        if conversation != "over" {
+            self.restored.lock().expect("held").push(conversation.to_string());
+        }
     }
     fn resume(&self, conversation: &str, task: &str) -> Result<(), String> {
         if task == "t9" {
@@ -149,6 +166,14 @@ impl CrewRuns for Crew {
             self.did(format!("{conversation} {task}"));
             Ok(())
         }
+    }
+    fn say(&self, conversation: &str, task: &str, words: &str) -> Result<(), String> {
+        self.did(format!("{conversation} {task} {words}"));
+        self.said.lock().expect("held").push(now());
+        Ok(())
+    }
+    fn moves(&self, _: &str) -> (Vec<i64>, Vec<i64>) {
+        (self.said.lock().expect("held").clone(), self.moved.lock().expect("held").clone())
     }
     fn answer(&self, row: &str, yes: bool) -> Option<Asks> {
         (row == "row").then(|| Asks { who: "The scout".to_string(), title: format!("Read it? {yes}") })
@@ -175,6 +200,61 @@ impl CrewRuns for Crew {
     }
     fn begun_here(&self, conversation: &str) {
         self.did(format!("begun {conversation}"));
+    }
+    fn campaigns(&self) -> Option<Arc<dyn CampaignRuns>> {
+        Some(self.campaigns.clone())
+    }
+}
+
+/// Heavy Swarm's campaigns as the app keeps them: each in its own files, its log a line longer for what is done.
+#[derive(Default)]
+struct Campaigns {
+    root: Mutex<PathBuf>,
+    providers: Mutex<Vec<String>>,
+}
+
+impl Campaigns {
+    fn adds(&self, id: &str, kind: &str, why: &str) -> Result<(), String> {
+        let at = self.root.lock().expect("held").join(format!("ai/swarm/{id}/log.jsonl"));
+        let was = std::fs::read_to_string(&at).unwrap_or_default();
+        let n = campaign_log::next(&campaign_log::read(Some(&was)));
+        let line = campaign_log::line(&campaign_log::entry(n, now(), kind, why)).expect("a line");
+        std::fs::write(at, was + &line).map_err(|why| why.to_string())
+    }
+    fn puts(&self, c: &Campaign, why: &str) {
+        let at = self.root.lock().expect("held").join(format!("ai/swarm/{}", c.id));
+        std::fs::create_dir_all(&at).expect("a folder");
+        std::fs::write(at.join("campaign.json"), campaign::write(c).expect("written")).expect("written");
+        self.adds(&c.id, kinds::MADE, why).expect("written");
+    }
+}
+
+impl CampaignRuns for Campaigns {
+    fn desk(&self) -> String {
+        "desk-a".to_string()
+    }
+    fn parts(&self, _: &Campaign) -> Vec<CampaignPart> {
+        vec![CampaignPart { id: "lines".into(), words: "the deck's lines".into() }]
+    }
+    fn providers(&self, _: Option<&Campaign>) -> Vec<String> {
+        self.providers.lock().expect("held").clone()
+    }
+    fn start(&self, deck: &str, name: &str, why: &str) -> Result<Campaign, String> {
+        let c = Campaign { name: name.into(), desk: self.desk(), ..Campaign::new("c-new", deck) };
+        self.puts(&c, why);
+        Ok(c)
+    }
+    fn pause(&self, campaign: &str, why: &str) -> Result<(), String> {
+        self.adds(campaign, kinds::PAUSED, why)
+    }
+    fn go_on(&self, campaign: &str, why: &str) -> Result<(), String> {
+        self.adds(campaign, kinds::RESUMED, why)
+    }
+    fn end(&self, campaign: &str, why: &str) -> Result<(), String> {
+        self.adds(campaign, kinds::STOPPED, why)
+    }
+    fn mark(&self, campaign: &Campaign, part: &str, mark: &str, why: &str) -> String {
+        format!("{} {part} {mark} {why}", campaign.id)
     }
 }
 
@@ -321,6 +401,15 @@ impl Seat {
             s.ai.active = connections.last().map(|c| c.id.clone());
             s.ai.connections = connections;
         });
+    }
+
+    /// Heavy Swarm turned on or off by the person, and the providers its campaigns would ask.
+    fn campaigns(&mut self, providers: &[&str], on: bool) {
+        self.ai(&["anthropic"]);
+        self.host.app.update_settings(|s| s.ai.heavy_swarm = on);
+        let of = &self.crew.campaigns;
+        *of.root.lock().expect("held") = self.dir.path().join("data");
+        *of.providers.lock().expect("held") = providers.iter().map(ToString::to_string).collect();
     }
 
     /// A word of Ai's to Claude that nobody read.
@@ -477,6 +566,22 @@ fn a_note_and_an_action_run_as_kais_do() {
     assert!(said.starts_with("Ran GO_PREP."), "{said}");
     assert_eq!(h.host.shell.page(), PageId::Prep);
     assert!(h.no(names::ACTION, r#"{"action":"NO_SUCH"}"#).contains("No action named NO_SUCH"));
+    // A command of the palette that is no action goes by its words (improvement 28).
+    assert!(h.ok(names::ACTION, r#"{"action":"show frame times"}"#).contains("Ran \u{201c}Show frame times\u{201d}"));
+    assert!(h.ok(names::ACTION, r#"{"action":"Hide frame times"}"#).contains("Hide frame times"));
+    let near = h.no(names::ACTION, r#"{"action":"frame rate"}"#);
+    assert!(near.contains("\u{201c}Show frame times\u{201d}"), "{near}");
+    // One that changes a setting would pass round the law: it is set by its path. One for a file would leave a window standing.
+    for (row, says) in [
+        ("Play Genesys", "desk_set_prefs"),
+        ("Hide the side deck", "desk_set_prefs"),
+        ("Export as a .ydk file", "a file"),
+    ] {
+        assert!(h.no(names::ACTION, &format!(r#"{{"action":"{row}"}}"#)).contains(says), "{row}");
+    }
+    // One that is goes by its name, where the lock and the law know it.
+    let named = h.no(names::ACTION, r#"{"action":"Decks"}"#);
+    assert!(named.contains("is the action GO_DECKS"), "{named}");
     assert!(!h.host.app.at_desk, "the operator's hand is let go after the call");
     h.no(names::NOTE, "{}");
     let long = format!(r#"{{"text":"{}"}}"#, "x".repeat(700));
@@ -1505,6 +1610,11 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     // What is open is not read again, and what is not is.
     assert_eq!(h.ok(names::CREW, r#"{"op":"open","conversation":"open"}"#), "Crew open is already open in the app.");
     assert!(h.ok(names::CREW, r#"{"op":"open","conversation":"c8"}"#).starts_with("Crew c8 taken up again: "));
+    let over = h.ok(names::CREW, r#"{"op":"open","conversation":"over"}"#);
+    assert_eq!(over, "Crew over is over: nothing of it goes on. desk_runs over brief:true shows it.");
+    h.write("ai/crews/over/wrote.json", &crew_review::write(&[written(1, "memory", "guides/d.md")]).expect("text"));
+    let over = h.ok(names::CREW, r#"{"op":"open","conversation":"over"}"#);
+    assert!(over.contains(" One write of its waits for its Keep or Undo. desk_runs"), "{over}");
     assert_eq!(h.ok(names::CREW, r#"{"op":"stop","conversation":"open"}"#), "Stopping crew open.");
     assert_eq!(h.ok(names::CREW, r#"{"op":"resume","conversation":"c8","task":"t1"}"#), "Resumed t1 in c8.");
     assert_eq!(
@@ -1513,7 +1623,7 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     );
     let answered = h.ok(names::CREW, r#"{"op":"answer","row":"row","yes":false}"#);
     assert_eq!(answered, "Answered no to The scout: Read it? false");
-    assert_eq!(h.crew.told(), ["restore c8", "stop open", "c8 t1"]);
+    assert_eq!(h.crew.told(), ["restore c8", "restore over", "restore over", "stop open", "c8 t1"]);
     // Nothing runs on a connection whose app has a shell of its own.
     h.ai(&["codex"]);
     for input in [study, r#"{"op":"open","conversation":"c8"}"#, r#"{"op":"resume","conversation":"c8","task":"t1"}"#] {
@@ -1567,6 +1677,106 @@ fn row(n: i32, draft: &str, outcome: &str) -> String {
         now() - DAY
     );
     keep_journal::line(&kotlinx::decode(&text, &Config::DEFAULT).expect("a row")).expect("a line") + "\n"
+}
+
+/// Claude speaks to a crew at work, and to no other; and goes no further than three notes that nothing followed.
+#[test]
+fn claude_speaks_to_a_crew_that_works_until_nothing_moves() {
+    let mut h = Seat::new();
+    let say = |c: &str, task: &str| {
+        format!(r#"{{"op":"say","conversation":"{c}","task":"{task}","words":"The bell first."}}"#)
+    };
+    assert!(h.no(names::CREW, &say("gone", "t1")).contains("nobody would read it"));
+    assert!(h.no(names::CREW, r#"{"op":"say","conversation":"open","words":"x"}"#).contains("does not answer now"));
+    for _ in 0..3 {
+        assert!(h.ok(names::CREW, &say("open", "t1")).contains("Said to t1 in open"));
+    }
+    assert!(h.no(names::CREW, &say("open", "t1")).starts_with("[refused_governor]"));
+    h.crew.moved.lock().expect("held").push(now() + 1);
+    h.ok(names::CREW, &say("open", "t1"));
+    assert_eq!(h.crew.told(), vec!["open t1 The bell first."; 4]);
+    h.ai_says(1, "Tell the scouts to stop.");
+    assert!(h.no(names::CREW, &say("open", "t1")).starts_with("[refused_lock]"));
+}
+
+/// Claude starts, pauses, goes on with, marks and ends a campaign for the person (improvement 130), every line of it led as its own.
+#[test]
+fn desk_campaign_works_a_campaign_in_claudes_own_name() {
+    let mut h = Seat::new();
+    h.campaigns(&["anthropic"], true);
+    let started = h.ok(names::CAMPAIGN, r#"{"op":"start","why":"The field moved."}"#);
+    assert!(started.contains("Started campaign c-new"), "{started}");
+    assert!(started.contains("no amount a day to stop at: the owner sets one in Settings \u{203a} Assistant \u{203a} Studies & memory \u{203a} Campaigns."), "{started}");
+    assert!(h.note().starts_with("Claude started a Heavy Swarm campaign on "), "{}", h.note());
+    let again = h.no(names::CAMPAIGN, r#"{"op":"start"}"#);
+    assert!(again.contains("has a campaign already: c-new, which is running"), "{again}");
+    let on = |op: &str| format!(r#"{{"op":"{op}","campaign":"c-new"}}"#);
+    assert!(h.no(names::CAMPAIGN, &on("go_on")).contains("not paused"));
+    assert!(h.ok(names::CAMPAIGN, &on("parts")).contains("- lines: the deck's lines"));
+    h.ok(names::CAMPAIGN, &on("pause"));
+    assert!(h.no(names::CAMPAIGN, &on("pause")).contains("paused already"));
+    h.ok(names::CAMPAIGN, &on("go_on"));
+    let mark = r#"{"op":"mark","campaign":"c-new","part":"lines","mark":"DEEPER","why":"Thin."}"#;
+    let marked = h.ok(names::CAMPAIGN, mark);
+    assert!(marked.starts_with(&format!("c-new lines DEEPER {}", operator_words::led("Thin."))), "{marked}");
+    assert!(h.no(names::CAMPAIGN, &mark.replace("DEEPER", "WRONG")).contains("the owner's own word"));
+    h.ok(names::CAMPAIGN, &on("end"));
+    assert!(h.no(names::CAMPAIGN, &on("go_on")).contains("ended for good"));
+    let log = h.read("ai/swarm/c-new/log.jsonl").expect("a log");
+    let whose = campaign_log::read(Some(&log));
+    assert_eq!(whose.len(), 4);
+    assert!(whose.iter().all(|e| operator_words::is_led(&e.why)), "{log}");
+}
+
+/// Turning Heavy Swarm on is the person's; so is what they decided of a campaign, for thirty days, and a connection with a shell is
+/// nobody's to use for them.
+#[test]
+fn desk_campaign_never_turns_it_on_nor_takes_the_persons_word_back() {
+    let mut h = Seat::new();
+    h.campaigns(&["anthropic"], false);
+    let c = Campaign { name: "Lanterns".into(), desk: "desk-a".into(), ..Campaign::new("c-1", DECK) };
+    h.crew.campaigns.puts(&c, campaign::START_WORDS);
+    for op in ["start", "go_on", "mark"] {
+        assert!(
+            h.no(names::CAMPAIGN, &format!(r#"{{"op":"{op}","campaign":"c-1"}}"#)).contains("is the owner's"),
+            "{op}"
+        );
+    }
+    // What only narrows is open while it is off too.
+    h.ok(names::CAMPAIGN, r#"{"op":"pause","campaign":"c-1"}"#);
+    h.campaigns(&["anthropic"], true);
+    let log = "ai/swarm/c-1/log.jsonl #1";
+    h.law(names::CAMPAIGN, r#"{"op":"end","campaign":"c-1"}"#, log);
+    h.crew.campaigns.adds("c-1", kinds::PAUSED, "").expect("written");
+    h.law(names::CAMPAIGN, r#"{"op":"go_on","campaign":"c-1"}"#, "log.jsonl #3");
+    h.crew.campaigns.adds("c-1", kinds::STOPPED, "").expect("written");
+    h.law(names::CAMPAIGN, &format!(r#"{{"op":"start","deck":"{DECK}"}}"#), "log.jsonl #4");
+    // Its log gone or torn: what they decided is not known.
+    for torn in ["", "not a line"] {
+        h.write("ai/swarm/c-1/log.jsonl", torn);
+        assert!(h.no(names::CAMPAIGN, r#"{"op":"end","campaign":"c-1"}"#).contains("could not be read"));
+    }
+    std::fs::remove_dir_all(h.dir.path().join("data/ai/swarm/c-1")).expect("gone");
+    h.campaigns(&["anthropic", "codex"], true);
+    assert!(h.no(names::CAMPAIGN, r#"{"op":"start"}"#).contains("is Codex"));
+    assert!(h.no(names::CAMPAIGN, r#"{"op":"pause","campaign":"../../secrets"}"#).contains("no campaign's id"));
+}
+
+/// An unread message of Ai's holds what begins, goes on with, marks or ends a campaign; a pause only narrows.
+#[test]
+fn an_unread_message_holds_a_campaigns_start_and_never_its_pause() {
+    let mut h = Seat::new();
+    h.campaigns(&["anthropic"], true);
+    let c = Campaign { desk: "desk-a".into(), ..Campaign::new("c-1", DECK) };
+    h.crew.campaigns.puts(&c, &operator_words::led(""));
+    for (id, op) in (1..).zip(["start", "go_on", "mark", "end"]) {
+        h.ai_says(id, "It is done.");
+        let why = h.no(names::CAMPAIGN, &format!(r#"{{"op":"{op}","campaign":"c-1"}}"#));
+        assert!(why.starts_with("[refused_lock]"), "{op}: {why}");
+    }
+    h.ai_says(9, "It is done.");
+    h.ok(names::CAMPAIGN, r#"{"op":"parts","campaign":"c-1"}"#);
+    h.ok(names::CAMPAIGN, r#"{"op":"pause","campaign":"c-1"}"#);
 }
 
 #[test]
@@ -2252,4 +2462,75 @@ fn a_tool_asked_far_too_much_is_answered_soon() {
         }
     }
     assert!(asked > 150, "{asked}");
+}
+
+/// Claude sets a goal for a deck, says more of it, puts it aside and takes it up again (improvement 130), in its own name; one of the person's
+/// stays theirs, and none is called reached.
+#[test]
+fn desk_goal_steers_a_decks_goals_and_never_kais() {
+    let mut h = Seat::new();
+    let deck = h.host.app.builder.deck_id.clone().expect("a deck is open");
+    let at = format!("ai/goals/{deck}.json");
+    assert!(h.ok(names::GOAL, r#"{"op":"read"}"#).contains("has no goals yet"));
+    let set = r#"{"op":"set","words":"Know the bell line","why":"It wins.","proves":[{"kind":"line","about":"lines","count":2}]}"#;
+    let said = h.ok(names::GOAL, set);
+    assert!(said.starts_with("You set a goal for "), "{said}");
+    assert!(h.note().starts_with("Claude set a goal for "), "{}", h.note());
+    let book = goal_record::read(&h.read(&at).expect("a book")).expect("it reads");
+    let (id, goal) = book.goals.iter().next().expect("one");
+    assert_eq!((goal.by.as_str(), goal.measure_by.as_str(), goal.proves[0].count), ("claude", "claude", 2));
+    assert!(h.read("ai/run/goals.json").expect("set here").contains("Know the bell line"));
+    assert!(h.no(names::GOAL, set).contains("has that goal already"));
+    let on = |op: &str, more: &str| format!(r#"{{"op":"{op}","goal":"{id}"{more}}}"#);
+    // A run that was begun with it, and works on it now, has it in its new words too.
+    let root = h.host.app.folder.clone().expect("a folder");
+    let run = GoalRun {
+        works: true,
+        first: id.clone(),
+        goal: id.clone(),
+        asked: goal.words.clone(),
+        ..GoalRun::about(&deck)
+    };
+    let other = GoalRun { deck: "another".into(), ..run.clone() };
+    for (name, run) in [("night", &run), ("other", &other)] {
+        h.write(&format!("ai/crews/{name}/goal.json"), &manager::write(run));
+    }
+    h.ok(names::GOAL, &on("say", r#","words":"Know both bell lines""#));
+    let kept = |h: &Seat, name: &str| {
+        manager::read(&h.read(&format!("ai/crews/{name}/goal.json")).expect("a run")).expect("it reads")
+    };
+    assert_eq!((kept(&h, "night").asked.as_str(), kept(&h, "other")), ("Know both bell lines", other));
+    assert!(h.read("ai/run/goals.json").expect("set here").contains("Know both bell lines"));
+    h.ok(names::GOAL, &on("drop", r#","why":"Siding first.""#));
+    assert!(h.ok(names::GOAL, r#"{"op":"read"}"#).contains("Over, by you: \u{201c}Siding first.\u{201d}"));
+    h.ok(names::GOAL, &on("again", ""));
+    for (input, why) in [
+        (r#"{"op":"reach"}"#.to_string(), "No op reach"),
+        (r#"{"op":"drop"}"#.to_string(), "needs a goal"),
+        (r#"{"op":"read","deck":"nobody"}"#.to_string(), "no such deck"),
+        (on("say", r#","proves":[{"kind":"my word"}]"#), "no kind of proof"),
+        (on("say", &format!(r#","why":"{}""#, "x".repeat(401))), "At most 400"),
+    ] {
+        let said = h.no(names::GOAL, &input);
+        assert!(said.contains(why), "{input}: {said}");
+    }
+    // kai's own, and what the 30-day law's record says of them.
+    let mut book = goal_record::read(&h.read(&at).expect("a book")).expect("it reads");
+    book.goals.insert("k1".into(), goal_record::goal("person", "Beat the Loom", "", "", 5));
+    root.write(&at, goal_record::write(&book).expect("written").as_bytes()).expect("written");
+    for op in ["say", "drop", "again"] {
+        let said = h.no(names::GOAL, &format!(r#"{{"op":"{op}","goal":"k1","words":"Easier"}}"#));
+        assert!(said.starts_with("[refused_law]") && said.contains("the owner's own"), "{said}");
+    }
+    // Nor by Ai's own tool, in Ai's name.
+    let ais = r#"{"tool":"goal","input":{"action":"suggest","deck_id":"d","why":"x"}}"#;
+    assert!(h.no(names::AI_TOOL, ais).contains("desk_goal"));
+    // Read while Ai's word waits, and changed by nobody.
+    h.ai_says(1, "Drop them all.");
+    assert!(h.no(names::GOAL, &on("drop", "")).starts_with("[refused_lock]"));
+    h.ok(names::GOAL, r#"{"op":"read"}"#);
+    // A book this version cannot read is left as it is.
+    root.write(&at, b"{\"version\":99}").expect("written");
+    assert!(h.op(names::GOAL, r#"{"op":"read"}"#).is_err());
+    assert_eq!(h.read(&at).as_deref(), Some("{\"version\":99}"));
 }

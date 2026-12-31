@@ -224,13 +224,48 @@ into_files() {
   adb push "$1" "/data/local/tmp/$2" > /dev/null 2>&1 && adb shell run-as "$pkg" cp "/data/local/tmp/$2" "files/$2"
 }
 # The middle of the node whose resource id ends `:id/<name>` in the screen's accessibility tree, as `x y`: the
-# permission controller's package is Google's on one image and Android's on another, its ids the same.
+# permission controller's package is Google's on one image and Android's on another, its ids the same. The last look is taken away
+# first: one that fails says nothing, and never where a button stood a step ago.
 ui_centre() {
-  adb shell uiautomator dump /sdcard/neue-ui.xml > /dev/null 2>&1
+  adb shell "rm -f /sdcard/neue-ui.xml; uiautomator dump /sdcard/neue-ui.xml" > /dev/null 2>&1
   adb shell cat /sdcard/neue-ui.xml 2>/dev/null | tr '>' '\n' | grep -E "resource-id=\"[^\"]*:id/$1\"" | head -1 |
     sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
     awk '{ printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }'
 }
+# Android's question answered with yes, and a <picture> of it: pressed again, twice at the most, while it stands there and the app has said
+# no <heard> under <tag> since <n>. Whether the app hears of the yes is the caller's to judge. Fails where no question came.
+press_yes() {
+  local n=$1 tag=$2 heard=$3 picture=$4 pressed=0 ax ay
+  for _ in 1 2 3 4 5 6 7 8; do
+    read -r ax ay <<< "$(ui_centre permission_allow_foreground_only_button)"
+    [ -n "${ax:-}" ] || read -r ax ay <<< "$(ui_centre permission_allow_button)"
+    [ "$pressed" -gt 0 ] || shot "$picture"
+    # Heard while the screen was read: what stands there may be the next question, which is not this one's to answer.
+    if [ "$pressed" -gt 0 ] && cwait "$n" "$tag" "$heard" 1; then return 0; fi
+    if [ -n "${ax:-}" ] && [ "$pressed" -lt 3 ]; then
+      [ "$pressed" -eq 0 ] || note "- Android's question stands there after a yes at $ax,$ay, and is pressed again"
+      adb shell input tap "$ax" "$ay"
+      pressed=$((pressed + 1))
+      cwait "$n" "$tag" "$heard" 5 && return 0
+    fi
+    sleep 1
+  done
+  [ "$pressed" -gt 0 ]
+}
+# Android's questions are a process of its own, frozen while nothing is asked. As it wakes it can believe what was allowed before: it then
+# closes its question before anybody can answer it, and the answer is no, for the right is gone (once, on 31 December). Only this shell
+# changes a right behind its back, so after it did, that process is ended here and reads what is allowed afresh.
+asks_afresh() {
+  local asker was
+  for asker in $(adb shell pm list packages | tr -d '\r' | sed -n 's/^package:\(.*\.permissioncontroller\)$/\1/p'); do
+    was=$(adb shell pidof "$asker" | tr -d '\r')
+    adb shell am kill "$asker"
+    note "- Android's questions, $asker: process ${was:-none} before, $(adb shell pidof "$asker" | tr -d '\r' | grep . || echo none) after"
+  done
+}
+# A new process's page is laid out before Android gives its window the touches and the keys: one pressed in between is nobody's (run
+# 52365141491). Asked after `fresh`, so that the word is this process's.
+takes_presses() { wait_for 0 NeueLife 'focus gained' 20 || note "- after 20 s Android has given the app's window no presses"; }
 # Import's menu opened from the bar: Import itself on a tablet's full bar, else More, then More's Import.
 open_import() {
   if [ -n "$(centre action:import)" ]; then
@@ -603,11 +638,13 @@ fi
 # system's own dialog; frames are analysed; Back puts the scanner away with nothing read. Taking a permission away ends
 # the app's process, so the app is opened again first, on a cleared log.
 adb shell pm revoke "$pkg" android.permission.CAMERA > /dev/null 2>&1
+asks_afresh
 adb shell am force-stop "$pkg"
 sleep 1
 fresh before-camera
 adb shell am start -W -n "$activity" > /dev/null 2>&1
 expect 0 NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "opened again after the camera was taken away"
+takes_presses
 sleep 2
 open_import
 n=$(count NeueScan)
@@ -615,14 +652,7 @@ na=$(count NeueAsk)
 tap_name menu:import:camera
 cexpect "$na" NeueAsk 'camera: asked' 10 "Import's camera entry asks for the scanner"
 cexpect "$n" NeueScan 'the camera is asked for' 15 "the scanner asks for the camera"
-sleep 2
-shot 15-camera-asked
-read -r ax ay <<< "$(ui_centre permission_allow_foreground_only_button)"
-if [ -z "${ax:-}" ]; then
-  read -r ax ay <<< "$(ui_centre permission_allow_button)"
-fi
-if [ -n "${ax:-}" ]; then
-  adb shell input tap "$ax" "$ay"
+if press_yes "$n" NeueScan 'the camera was granted' 15-camera-asked; then
   cexpect "$n" NeueScan 'the camera was granted' 15 "the walk granted the camera on the system's dialog"
 else
   fail "the system's camera dialog was not found to answer (uiautomator)"
@@ -973,17 +1003,9 @@ wait_named() {
 }
 # Android's own dialog, the <first|second> of the two, answered with yes.
 allow() {
-  local n=$1 which=$2 ax ay
-  for _ in 1 2 3 4 5 6 7 8; do
-    read -r ax ay <<< "$(ui_centre permission_allow_foreground_only_button)"
-    [ -n "${ax:-}" ] || read -r ax ay <<< "$(ui_centre permission_allow_button)"
-    [ -n "${ax:-}" ] && break
-    sleep 1
-  done
-  shot "33-asks-$which"
-  if [ -z "${ax:-}" ]; then fail "Android's $which dialog was not found to answer (on top: $(top | cut -c1-160))"; return 1; fi
-  adb shell input tap "$ax" "$ay"
-  cexpect "$n" NeueTakes "android\.permission\.[A-Z_]+ was allowed" 15 "the walk's yes on Android's $which dialog"
+  local n=$1 which=$2 heard='android\.permission\.[A-Z_]+ was allowed'
+  if ! press_yes "$n" NeueTakes "$heard" "33-asks-$which"; then fail "Android's $which dialog was not found to answer (on top: $(top | cut -c1-160))"; return 1; fi
+  cexpect "$n" NeueTakes "$heard" 15 "the walk's yes on Android's $which dialog"
 }
 # The take's folder, as the app's own files have it (the star is the app's own user's to read), and how many bytes <file> in it holds.
 take_folder() { adb shell "run-as $pkg sh -c 'ls -d files/neue-rs-preview/present/*/takes/*'" 2>/dev/null | tr -d '\r' | tail -1; }
@@ -991,11 +1013,13 @@ taken() { adb shell run-as "$pkg" stat -c %s "$(take_folder)/$1" 2>/dev/null | t
 
 adb shell pm revoke "$pkg" android.permission.CAMERA > /dev/null 2>&1
 adb shell pm revoke "$pkg" android.permission.RECORD_AUDIO > /dev/null 2>&1
+asks_afresh
 adb shell am force-stop "$pkg"
 sleep 1
 fresh before-take
 adb shell am start -W -n "$activity" > /dev/null 2>&1
 expect 0 NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "opened again after the camera and the microphone were taken away"
+takes_presses
 sleep 2
 adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_6
 if wait_named present:new 20; then pass "Present opened by its key, laid out as $(form_now)"; else fail "Present did not open (layout: $(layout | cut -c1-200 | tr '\n' ' '))"; fi
@@ -1089,6 +1113,7 @@ sleep 1
 fresh before-ai
 adb shell am start -W $carrying -n "$activity" --ez neue.seed true --es neue.ai "http://10.0.2.2:$port/v1" > /dev/null 2>&1
 expect 0 NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "opened with Ai on a made-up model"
+takes_presses
 sleep 2
 adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_I
 if wait_named ai:box 15; then pass "the panel opened by its key"; else fail "the panel did not open (layout: $(layout | tr ' ' '\n' | grep '^ai:' | sed 's/=.*//' | tr '\n' ' '))"; fi

@@ -57,7 +57,7 @@ impl QrDialog {
         let square = vec![
             Modifier::Width(kit.px(side)),
             Modifier::Height(kit.px(side)),
-            Modifier::Draw(Painter(Rc::new(move |canvas, r| code.draw(canvas, faces::skia_rect(r))))),
+            Modifier::Draw(Painter::still(Rc::new(move |canvas, r| code.draw(canvas, faces::skia_rect(r))))),
         ];
         let mut said = vec![Node::space().outside(square)];
         if self.codes.len() > 1 {

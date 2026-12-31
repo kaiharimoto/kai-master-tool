@@ -21,20 +21,13 @@ use neue_pages::world::Worlds;
 use neue_specimen::picture::{Picture, distance};
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo, surfaces};
 
-/// The boards of cards, a field, a line and words, which the chat draws (R7.8), by their numbers; and one that does not read,
+/// The boards of cards, a field, a line and words, which the chat draws, by their numbers: judged in their window above; and one that does not read,
 /// where Kotlin shows its reader's own exception and this says it in words (`boards::why`).
 const OTHERS: [usize; 5] = [10, 11, 12, 14, 16];
 
-/// Whether a shot is of what is here: of the desktop's programs the ones brought over; and what Ai thinks and asks is Ai's to
-/// have said (R7.8).
-fn here(shot: &Shot) -> bool {
-    let ai = matches!(shot.arg("world-status"), Some("thinking" | "waiting"));
-    !ai
-}
-
 #[test]
 fn every_window_drawn_is_as_the_studio_draws_it() {
-    let shots: Vec<Shot> = shots_of("world").into_iter().filter(here).collect();
+    let shots: Vec<Shot> = shots_of("world");
     let shots = shots.iter();
     let mut wrong: Vec<String> = shots.clone().flat_map(compare::window).collect();
     for shot in shots {
@@ -47,7 +40,7 @@ fn every_window_drawn_is_as_the_studio_draws_it() {
 #[test]
 fn every_scene_is_drawn() {
     // With `NEUE_SHOTS_OUT` naming a folder, each is kept there to be looked at.
-    for shot in shots_of("world").into_iter().filter(here) {
+    for shot in shots_of("world") {
         let drawn = shot.scene().framed.drawn();
         if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
             std::fs::write(format!("{out}/{}.png", shot.name), drawn.encode().expect("a picture")).expect("kept");
@@ -83,6 +76,12 @@ fn board_placed(i: usize, (look, form): (Look, Form), size: (i32, i32), density:
 
 /// What a board of `kind` whose text is `payload` says, `change` made to the app first.
 fn says(kind: &str, payload: &str, change: impl FnOnce(&mut neue_pages::shell::App)) -> Vec<String> {
+    let placed = of_text(kind, payload, change);
+    placed.readings().into_iter().filter(|r| !r.value.is_empty()).map(|r| r.value).collect()
+}
+
+/// That board as it is laid out.
+fn of_text(kind: &str, payload: &str, change: impl FnOnce(&mut neue_pages::shell::App)) -> Placed {
     let mut app = common::scene();
     worlds::seed(&mut app, false);
     change(&mut app);
@@ -92,8 +91,7 @@ fn says(kind: &str, payload: &str, change: impl FnOnce(&mut neue_pages::shell::A
     (board.kind, board.payload) = (kind.into(), payload.into());
     app.with(|w: &mut Worlds, app| {
         let node = Paints { kit: &kit, app, worlds: w, pictures: &pictures }.body(&board, (600, 400));
-        let placed = measure(&node, Constraints::fixed(600, 400));
-        placed.readings().into_iter().filter(|r| !r.value.is_empty()).map(|r| r.value).collect()
+        measure(&node, Constraints::fixed(600, 400))
     })
 }
 
@@ -119,6 +117,17 @@ fn a_board_that_is_not_drawn_says_why() {
     };
     assert_eq!(says("table", table, named(" "))[..2], ["Ai WINS", "LAMP"]);
     assert_eq!(says("table", table, named("Lamp"))[..2], ["Ai WINS", "Lamp"]);
+}
+
+#[test]
+fn a_chart_on_a_board_is_heard_by_its_values() {
+    for kind in ["bar", "hbar"] {
+        let chart =
+            serde_json::json!({"type": kind, "labels": ["Lamp", "Kettle"], "series": [{"values": [3, 5]}]}).to_string();
+        let said = of_text("chart", &chart, |_| {}).said();
+        let heard: Vec<String> = said.all().into_iter().map(|s| s.name.clone()).collect();
+        assert!(heard.iter().any(|name| name == "Chart. Lamp: 3; Kettle: 5"), "{kind}: {heard:?}");
+    }
 }
 
 /// A forbidden card of a board has its mark, by the list of the format played (B773).

@@ -6,7 +6,7 @@ use common::window::Window;
 use neue_core::deck::deck_groups_codec;
 use neue_core::json::Element;
 use neue_pages::builder::{Arrangement, Form};
-use neue_pages::desk::Input;
+use neue_pages::desk::{Input, Wheel, WheelSystem};
 use neue_pages::library;
 use neue_pages::shell::PageId;
 
@@ -144,6 +144,17 @@ fn a_phone_has_them_under_more() {
     w.tap("action:more");
     let row = w.menu().into_iter().find(|row| row.starts_with("Sets of groups"));
     assert_eq!(row.as_deref(), Some("Sets of groups\u{2026} | Set 1"));
+    // More holds more rows than a phone is high.
+    let (wide, high) = w.hands.size;
+    for _ in 0..40 {
+        if w.at("menu:more:sets").1 > 0.0 {
+            break;
+        }
+        w.point((wide as f32 / 2.0, high as f32 * 0.7));
+        let wheel = Wheel { notches: 1.0, shift: false, system: WheelSystem::Windows, lines: 3.0 };
+        w.hands.dispatch(Input::Wheel(wheel));
+        w.settled();
+    }
     w.tap("menu:more:sets");
     assert_eq!(w.menu()[1], "Set 1 | In use");
     w.tap("menu:sets:new");

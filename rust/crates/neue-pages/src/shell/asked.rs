@@ -59,6 +59,15 @@ impl Shell {
                 let by = (r[3] - r[1]) * if ask == Ask::On { MOST_OF } else { -MOST_OF };
                 self.scrolled_by(app, drawn, (name, middle(r)), by, time)
             }
+            (Does::Stands(name), Ask::Show) => {
+                let Some((list, room, own)) = drawn.placed.told_at(name) else { return Outcome::default() };
+                // Seen as it is, it stays; else it comes a quarter down the list, clear of whatever stands over its top.
+                if own[1] >= room[1] && own[3] <= room[3] {
+                    return Outcome::taken();
+                }
+                let by = own[1] - room[1] - (room[3] - room[1]) / 4.0;
+                self.scrolled_by(app, drawn, (&list, middle(room)), by, time)
+            }
             _ => Outcome::default(),
         }
     }

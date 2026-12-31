@@ -92,7 +92,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 }
 
 /// `unhex(s)`: plain hex, two digits a byte; none for anything else.
-fn unhex(text: &str) -> Option<Vec<u8>> {
+pub(super) fn unhex(text: &str) -> Option<Vec<u8>> {
     let digit = |unit: u8| char::from(unit).to_digit(16).and_then(|n| u8::try_from(n).ok());
     let (pairs, []) = text.as_bytes().as_chunks::<2>() else { return None };
     pairs.iter().map(|[a, b]| Some(digit(*a)? << 4 | digit(*b)?)).collect()

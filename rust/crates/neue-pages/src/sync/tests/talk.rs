@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::ai::run::{Answer, Begin, Run, Told};
-use crate::ai::{AiState, Standing};
+use crate::ai::{AiState, Standing, apart};
 use neue_core::ai::chat::{AiSession, ChatTurn};
 
 const AT: &str = "ai/sessions/s1.json";
@@ -143,4 +143,27 @@ fn one_whose_last_words_are_on_their_way_to_the_disk_waits() {
         pair.settle();
         pair.same();
     }
+}
+
+/// A swarm that goes on beside the panel, in the conversation the phone has gone on with: not written over while it works, and what
+/// came is what it goes on from once it does not.
+#[test]
+fn one_that_goes_on_beside_the_panel_is_not_written_over() {
+    let pair = gone_on_with();
+    let mut own = AiState::default();
+    own.show(Some(said(&["One"], 1)));
+    own.stand(Standing { working: Some("Thinking".into()), ..Default::default() });
+    pair.desk.app.borrow_mut().with(|ai: &mut AiState, _| ai.show(Some(AiSession::new("s2"))));
+    apart::stands_beside(&mut pair.desk.app.borrow_mut(), own);
+    let beside = |does: &mut dyn FnMut(&mut AiState)| {
+        apart::within(&mut pair.desk.app.borrow_mut(), "s1", |app| app.with(|ai: &mut AiState, _| does(ai)))
+            .expect("beside");
+    };
+    pair.sync(&pair.desk);
+    assert!(!pair.desk.read(AT).expect("there").contains("on the phone"));
+    beside(&mut |ai| ai.stand(Standing::default()));
+    pair.sync(&pair.desk);
+    assert!(pair.desk.read(AT).expect("there").contains("on the phone"));
+    beside(&mut |ai| assert_eq!(ai.session().map(|s| s.turns.len()), Some(2)));
+    assert!(pair.desk.app.borrow_mut().with(|ai: &mut AiState, _| ai.session().is_some_and(|s| s.id == "s2")));
 }
