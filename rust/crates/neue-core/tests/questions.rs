@@ -777,6 +777,7 @@ fn shown(q: &Question) -> remote_feed::Ask {
         earlier: vec!["Two come in \u{2014} you said no".into()],
         title: String::new(),
         too_long: false,
+        parts: Vec::new(),
     }
 }
 
@@ -824,12 +825,76 @@ fn a_phone_signs_all_that_it_was_shown() {
     assert_eq!((a.too_long, a.title.as_str(), &a.question, print(a)), (true, CLAIM, &None, None));
 }
 
+/// Several asked at once are signed over the list as it was shown, thing by thing, and what is too long for a phone is not in it.
+#[test]
+fn a_phone_signs_a_list_thing_by_thing() {
+    let one = |n: usize, change: &str| {
+        let (tray, id) = held(&Tray::of("deck-1"), &plan(&format!("Thing {n} is right"), &format!("in: {n}")), 5);
+        let title = format!("In the guide: thing {n}");
+        remote_feed::Ask { title, change: change.into(), ..shown(tray.get(&id).expect("there")) }
+    };
+    let of = |parts: Vec<remote_feed::Ask>| remote_feed::Ask {
+        question: None,
+        title: telling::several(parts.len()),
+        earlier: Vec::new(),
+        parts,
+        ..one(0, "All of it stays.")
+    };
+    let sent = |a: remote_feed::Ask| {
+        let feed = RemoteFeed { asks: vec![a], ..RemoteFeed::default() };
+        remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read").asks
+    };
+    let list = of(vec![one(1, "A"), one(2, "B"), one(3, "C")]);
+    let there = sent(list.clone());
+    assert_eq!((there.len(), telling::print_ask(&there[0])), (1, telling::print_ask(&list)));
+    assert_eq!(telling::listed(&there[0]).map(|all| all.len()), Some(3));
+    assert!(telling::listed(&one(1, "A")).is_none(), "one by itself is no list");
+    for (n, other) in [
+        of(vec![one(1, "A"), one(2, "B")]),
+        of(vec![one(1, "A"), one(2, "B"), one(3, "D")]),
+        of(vec![one(1, "A"), one(2, "B"), remote_feed::Ask { title: "Another".into(), ..one(3, "C") }]),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_ne!(telling::print_ask(other), telling::print_ask(&list), "{n}");
+    }
+    // What is too long is said to be, beside the list of the others, whose name counts them alone.
+    let long = "x".repeat(remote_feed::ITEM_MOST);
+    let there = sent(of(vec![one(1, "A"), one(2, &long), one(3, "C"), one(4, &long)]));
+    assert_eq!((there.len(), there[0].parts.len(), there[0].title.as_str()), (2, 2, telling::several(2).as_str()));
+    assert!(there[1].too_long && there[1].title.starts_with("2 things") && telling::print_ask(&there[1]).is_none());
+    let there = sent(of(vec![one(1, "A"), one(2, &long)]));
+    assert!(there.len() == 2 && there[0].question.is_some() && there[1].too_long, "one is left, and asked by itself");
+    // The letter names each, and is signed over all of them.
+    let letter = |id: &str, parts: &[&str]| {
+        let (deck, id, print) = ("deck-1".to_string(), id.to_string(), "p".to_string());
+        let parts = parts.iter().map(ToString::to_string).collect();
+        RemoteMessage::Decide(Decide { deck, id, yes: true, why: String::new(), print, approval: None, parts })
+    };
+    let good = letter(telling::SEVERAL, &["q-1/a", "q-2/b"]);
+    assert_eq!(remote_messages::shape(&good, &[]), None);
+    for bad in [
+        letter(telling::SEVERAL, &[]),
+        letter("q-1", &["q-2/b"]),
+        letter(telling::SEVERAL, &["q-1"]),
+        letter(telling::SEVERAL, &["q-1/a/b"]),
+        letter(telling::SEVERAL, &["q-1/a\nq-2/b"]),
+        letter(telling::SEVERAL, &["/a"]),
+        letter(telling::SEVERAL, &["q-1/a"; asking::MOST_OPEN + 1]),
+    ] {
+        assert!(remote_messages::shape(&bad, &[]).is_some(), "{bad:?}");
+    }
+    let other = letter(telling::SEVERAL, &["q-1/a", "q-2/c"]);
+    assert_ne!(remote_messages::approves(&good), remote_messages::approves(&other));
+}
+
 /// A no is signed as a yes is, and neither goes by the shape of another.
 #[test]
 fn a_phones_no_is_signed_too() {
     let decide = |yes, id: &str, print: &str, why: String| {
         let (deck, id, print) = ("deck-1".to_string(), id.to_string(), print.to_string());
-        RemoteMessage::Decide(Decide { deck, id, yes, why, print, approval: None })
+        RemoteMessage::Decide(Decide { deck, id, yes, why, print, approval: None, parts: Vec::new() })
     };
     let signed = |yes| remote_messages::approves(&decide(yes, "q-1", "p", String::new()));
     assert!(signed(true).is_some() && signed(false).is_some() && signed(true) != signed(false));
@@ -1237,6 +1302,9 @@ mod a_chapter_of_the_guide {
                 && said[3].starts_with("Added: \u{201c}Never keep any.")
         );
         assert_eq!(said.len(), 4, "{said:?}");
+        let other = BLOCKS.replace(r#""type":"text""#, r#""type":"abstract""#);
+        let w = write(Some(&was), &book(&[chapter("c1", "The start", &other)], ""));
+        assert_eq!(super::a_chapter_of_the_guide::said(&w)[1], "The same words, shown another way.");
         // Its paragraphs in another order are that, and one that went is read out whole.
         let turned: Vec<&str> = BLOCKS.split("},").collect();
         let turned = format!("{},{}}}", turned[1], turned[0]);

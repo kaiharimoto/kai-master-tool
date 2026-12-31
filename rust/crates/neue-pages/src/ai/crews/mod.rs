@@ -185,6 +185,14 @@ pub trait Engine: Send + Sync {
     ///
     /// Why it stands, in words.
     fn undo(&self, conversation: &str, n: i32) -> Result<(), String>;
+    /// The write `n`, which the person kept by a yes they take back now, taken out again.
+    ///
+    /// # Errors
+    ///
+    /// Why it stands, in words.
+    fn takes_out(&self, _conversation: &str, _n: i32) -> Result<(), String> {
+        Err("The swarm's review is not here.".to_string())
+    }
     /// Its finished crews from the person's other devices.
     fn elsewhere(&self, conversation: &str) -> Vec<CrewHistory>;
     /// Its crews that were cleared thirty days after they ended, by the line kept of each.

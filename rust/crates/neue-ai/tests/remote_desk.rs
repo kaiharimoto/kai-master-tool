@@ -193,6 +193,7 @@ impl App for Desk {
             earlier: Vec::new(),
             title: String::new(),
             too_long: false,
+            parts: Vec::new(),
         }]
     }
 

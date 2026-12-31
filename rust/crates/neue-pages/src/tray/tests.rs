@@ -409,7 +409,15 @@ impl Here {
         let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read").asks;
         let a = there.iter().find(|a| a.question.as_ref().is_some_and(|q| q.id == id)).expect("shown");
         let print = telling::print_ask(a).expect("whole");
-        Decide { deck: a.deck.clone(), id: id.into(), yes, why: "Said on the train".into(), print, approval: None }
+        Decide {
+            deck: a.deck.clone(),
+            id: id.into(),
+            yes,
+            why: "Said on the train".into(),
+            print,
+            approval: None,
+            parts: Vec::new(),
+        }
     }
 }
 

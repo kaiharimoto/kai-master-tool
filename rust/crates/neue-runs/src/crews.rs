@@ -390,6 +390,12 @@ pub fn runs(
 }
 
 impl Runs {
+    /// What waits in the tray, as a paired phone is sent it.
+    #[cfg(test)]
+    pub(crate) fn phone_asks(&self) -> Vec<Ask> {
+        self.window.wishes.seen().asks.to_vec()
+    }
+
     /// The crews themselves.
     pub fn crews(&self) -> &Crews {
         &self.crews
@@ -617,6 +623,12 @@ impl page::Engine for Runs {
 
     fn undo(&self, conversation: &str, n: i32) -> Result<(), String> {
         self.crews.reviews().undo(conversation, n, &*self.window, now())?;
+        self.window.beat.changed();
+        Ok(())
+    }
+
+    fn takes_out(&self, conversation: &str, n: i32) -> Result<(), String> {
+        self.crews.reviews().takes_out(conversation, n, &*self.window, now())?;
         self.window.beat.changed();
         Ok(())
     }

@@ -345,7 +345,7 @@ fn the_change_on_show_is_the_write_itself() {
     assert!(!shown(&mut room).contains(&line), "nor held once the review has changed");
 }
 
-const BOOK: &str = "guides/deck-1.book.json";
+const BOOK: &str = "ai/guides/deck-1.book.json";
 
 /// A chapter of the deck's guide written after `there`, as `reader_guide` puts it down.
 fn adds_chapter(room: &Room, title: &str, words: &str) {
@@ -402,4 +402,141 @@ fn a_chapter_is_asked_as_a_person_reads_it() {
     for not in ["No saved deck", "p-secret", "@", "thinks so", "Nothing was given", "Wrote a chapter"] {
         assert!(!all.contains(not), "{not}: {all}");
     }
+}
+
+/// Three writes of one swarm after one page: a note, and two chapters.
+fn three(room: &mut Room) {
+    writes(room, "s", &[WORDS]);
+    adds_chapter(room, "What stands", "The Lantern stands until they act.");
+    adds_chapter(room, "What falls", "The Moth falls first.");
+    room.until("three questions", |room| (trays(room).open().len() == 3).then_some(()));
+}
+
+fn names(room: &mut Room) -> Vec<String> {
+    room.until("drawn", |room| {
+        let drawn = room.host.lay_out()?;
+        Some(drawn.placed.presses().iter().map(|(p, _)| p.name.clone()).collect())
+    })
+}
+
+fn states(room: &Room) -> Vec<String> {
+    review(room).iter().map(|w| w.state.clone()).collect()
+}
+
+/// What one swarm wrote after reading a page is one question: each thing by its name, opened by a press, one yes to all of it, and that yes taken back.
+#[test]
+fn what_one_swarm_wrote_is_asked_at_once() {
+    let mut room = room();
+    three(&mut room);
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("1 question for you"), "{all}");
+    press(&mut room, "ai:tray");
+    let all = on_show(&mut room).join("\n");
+    for words in [
+        "is right: 3 things",
+        "In the guide: \u{201c}What stands\u{201d}",
+        "In the guide: \u{201c}What falls\u{201d}",
+        "In the guide: \u{201c}Always side",
+    ] {
+        assert!(all.contains(words), "{words}: {all}");
+    }
+    assert!(!all.contains("The Moth falls first."), "closed until it is opened: {all}");
+    let last = trays(&room).all().find(|q| q.claim.contains("What falls")).map(|q| q.id.clone()).expect("asked");
+    press(&mut room, &format!("tray:open:{last}"));
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("\u{201c}The Moth falls first.\u{201d}") && !all.contains("The Lantern stands"), "{all}");
+    press(&mut room, "tray:yes:@");
+    assert_eq!(states(&room), [KEPT, KEPT, KEPT]);
+    assert!(trays(&room).all().all(|q| q.state() == State::Yes));
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("You said yes to all 3."), "{all}");
+    press(&mut room, "tray:back-all");
+    assert_eq!(states(&room), [UNDONE, UNDONE, UNDONE]);
+    assert!(!read(&room, GUIDE).contains(WORDS) && !read(&room, BOOK).contains("The Moth"), "{}", read(&room, BOOK));
+    room.ticks(5);
+    assert!(trays(&room).open().is_empty(), "there is nothing left to say yes or no to");
+    assert!(on_show(&mut room).join("\n").contains("Taken back"));
+}
+
+/// A no takes all of it out, the newest first.
+#[test]
+fn a_no_to_all_takes_all_of_it_out() {
+    let mut room = room();
+    three(&mut room);
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:no:@");
+    assert_eq!(states(&room), [UNDONE, UNDONE, UNDONE]);
+    assert!(!read(&room, GUIDE).contains(WORDS) && !read(&room, BOOK).contains("The "), "{}", read(&room, BOOK));
+    assert!(trays(&room).all().all(|q| q.state() == State::No));
+    assert!(!names(&mut room).iter().any(|n| n == "tray:back-all"), "what a no took out stays out");
+}
+
+/// The yes is to the list as it was drawn. What was decided since is none of it, and what was written since is asked after it.
+#[test]
+fn a_yes_to_all_is_to_what_was_listed_and_to_nothing_else() {
+    let mut room = room();
+    three(&mut room);
+    press(&mut room, "ai:tray");
+    let yes = |names: Vec<String>| names.into_iter().find(|n| n.starts_with("tray:yes:@")).expect("a yes");
+    let first = yes(names(&mut room));
+    adds_chapter(&room, "Written since", "Nobody was shown this.");
+    room.until("a fourth", |room| (trays(room).open().len() == 4).then_some(()));
+    assert_eq!(yes(names(&mut room)), first, "the list stays as it is under their hand");
+    assert!(!on_show(&mut room).join("\n").contains("Written since"));
+    Engine::undo(&*room.runs, "s", 1).expect("taken out in the review");
+    room.until("not asked", |room| (trays(room).open().len() == 3).then_some(()));
+    press(&mut room, "tray:yes:@");
+    assert_eq!(states(&room), [UNDONE, KEPT, KEPT, PENDING]);
+    press(&mut room, "tray:next");
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("Nobody was shown this."), "by itself now: {all}");
+}
+
+/// Whoever wants them one by one gets each as it was.
+#[test]
+fn one_by_one_opens_them_singly() {
+    let mut room = room();
+    three(&mut room);
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:singly");
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("3 left") && all.contains("is right: \u{201c}Always side"), "{all}");
+    press(&mut room, "tray:no:q");
+    assert_eq!(states(&room), [UNDONE, PENDING, PENDING]);
+    press(&mut room, "tray:next");
+    press(&mut room, "tray:yes:q");
+    assert_eq!(states(&room), [UNDONE, KEPT, PENDING]);
+}
+
+/// A phone's letter over the list is taken for each as the phone showed it.
+#[test]
+fn a_phone_answers_for_what_its_list_showed() {
+    use neue_core::ai::questions::telling;
+    use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
+    use neue_core::ai::remote::remote_messages::Decide;
+    let mut room = room();
+    three(&mut room);
+    let feed = RemoteFeed { asks: room.runs.phone_asks(), ..RemoteFeed::default() };
+    let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read");
+    let list = &there.asks[0];
+    let parts: Vec<String> =
+        telling::listed(list).expect("several").iter().map(|(id, print)| format!("{id}/{print}")).collect();
+    let print = telling::print_ask(list).expect("whole");
+    let letter = Decide {
+        deck: DECK.into(),
+        id: telling::SEVERAL.into(),
+        yes: true,
+        why: String::new(),
+        print,
+        approval: None,
+        parts: parts.clone(),
+    };
+    // One of them says another thing now.
+    let mut other = letter.clone();
+    other.parts[0] = format!("{}/another", parts[0].split('/').next().expect("an id"));
+    let said = neue_pages::remote::decided(&mut room.host.app, &other, "phone-1").expect("taken");
+    assert!(said.contains("yes to all 2") && said.contains("1 of the list is not as you were shown"), "{said}");
+    assert_eq!(states(&room).iter().filter(|s| *s == KEPT).count(), 2);
+    let twice = neue_pages::remote::decided(&mut room.host.app, &other, "phone-1");
+    assert!(twice.is_err(), "a letter that comes twice is no answer the second time");
 }

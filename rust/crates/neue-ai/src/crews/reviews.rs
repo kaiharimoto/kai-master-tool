@@ -472,10 +472,29 @@ impl Reviews {
     /// Why not: it is decided already, a later write to the same place waits, or what it wrote changed since, which is never
     /// written over.
     pub fn undo(&self, conversation: &str, n: i32, follows: &dyn Follows, now: i64) -> Result<(), String> {
+        // What the app kept by itself nobody has decided: the person takes that back too.
+        self.takes(conversation, n, (follows, now), &|w| w.pending() || proven_alone::proved(w))
+    }
+
+    /// What the person kept by their yes in the tray taken out again, their yes having been taken back.
+    ///
+    /// # Errors
+    ///
+    /// Why not, as [`Self::undo`]: what it wrote changed since, for one, and stands.
+    pub fn takes_out(&self, conversation: &str, n: i32, follows: &dyn Follows, now: i64) -> Result<(), String> {
+        self.takes(conversation, n, (follows, now), &|w| w.state == KEPT)
+    }
+
+    fn takes(
+        &self,
+        conversation: &str,
+        n: i32,
+        (follows, now): (&dyn Follows, i64),
+        may: &dyn Fn(&CrewWrite) -> bool,
+    ) -> Result<(), String> {
         let _turn = self.turn();
         let all = self.known(conversation)?;
-        // What the app kept by itself nobody has decided: the person takes that back too.
-        let found = all.iter().find(|w| w.n == n && (w.pending() || proven_alone::proved(w)));
+        let found = all.iter().find(|w| w.n == n && may(w));
         let w = found.ok_or(DECIDED)?;
         // Later writes to the same file go first: an undo takes back one write, as it was made.
         // Entries that were only added are taken out by themselves, whatever was added after them: a no to one waits for no other.

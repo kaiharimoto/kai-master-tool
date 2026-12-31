@@ -22,11 +22,13 @@ const SLEEP: &str = "ai/memory/sleep.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
-const LAW: [(&str, &[&str]); 26] = [
+const LAW: [(&str, &[&str]); 27] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     // The review's own controls, and the person's yes and no in the tray (`tray.rs` holds who gives those).
     ("engine.keep(", &[BLOCK, TRAY]),
     ("engine.undo(", &[BLOCK, TRAY]),
+    // The person's yes in the tray taken back.
+    ("engine.takes_out(", &[TRAY]),
     // What goes in with nobody's Keep: the app's own judge of what it would have written itself, and no other.
     ("engine.proves(", &[TRAY]),
     ("engine.reply(", &[BLOCK]),

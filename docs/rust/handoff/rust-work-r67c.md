@@ -2,10 +2,10 @@
 
 1. **126, the question tray**, whole: up to 0f2346d7ec with reviewer B's yes, its point on what Ai read outside with release-prep/security's (e27eeee8c8).
 2. fd6c4a1647 and 92f53ad327 are one mend: the first does not build by itself.
-3. 126's kept answers are 8464c33c72: made anew where it is joined. **Waits for reviewer B's word.**
-4. **LATER 68**, a siding plan's wordings and sources nobody read: b6b08f67e2. **Waits for reviewer B's word.**
-5. **LATER 69**, what the person taught: 488bd58839. **Waits for reviewer B's word.**
-6. In hand: the kept answers of 68 and 69, one lane (`swarm-keep`), in the last commit alone.
+3. 126's kept answers are 8464c33c72, with reviewer B's yes: made anew where it is joined.
+4. **LATER 68**, a siding plan's wordings and sources nobody read: reviewer B's yes to 3669c102b3.
+5. **LATER 69**, what the person taught: 488bd58839, aa99d912c1 and the commit after ad611c3b91. **Waits for reviewer B's word on the last.**
+6. **One question for all that a swarm wrote**, a chapter read as words: ad611c3b91 and the last commits. **Waits for reviewer B.** Then the kept answers of `swarm-keep`, alone.
 7. *Taint means Keep* stands everywhere until 126 is joined whole.
 8. Known and left: a line is always a question; a taking back is forgotten once its review is cleared; the app's own form is not told to Ai as it writes.
 9. For kai, before it joins: the tray's look, and the new question whether an entry is what they told Ai. Nothing here can only be settled by them.
@@ -563,7 +563,7 @@ question). *Taint means Keep* stands as it is until this is joined.
   out. What the app kept the person can take back in the review. A no holds for the words, and for what `hand_odds` was asked behind them. Decided in the review, it is not
   asked any more. The twenty are counted a conversation and a deck, guide and lines together; a line has none today.
 - **Only the desk that holds the write** keeps it, takes it back or says that it is decided: the question names that desk by its own id, and every other device says where it is
-  answered. A phone signs to that desk as to any question. What a yes or a no did here is for good, so that answer is not taken back.
+  answered. A phone signs to that desk as to any question. What a no took out stays out, so that answer is not taken back.
 - **Where a tray or a review does not read**, a no may stand in it: nothing goes in by itself. What the app kept is shown in the review with why and an Undo, is
   the app's decision and not kai's in the decision log, and counts in no keep rate.
 - **A line is always a question**: an effect no test has looked at proves nothing (reviewer B), and neither app runs a script's tests. The question says what the engine found.
@@ -575,6 +575,18 @@ question). *Taint means Keep* stands as it is until this is joined.
 - **It is said**: "the app proved it: …" with its proofs under the write, apart from the person's own Keep; the report counts them.
 - **The rest**: one question a write (kind `crew-write`, `of` its conversation and number, `key` its content), the words whole, where they are from, and before and
   after. Yes keeps it. **No undoes it**, for which `Kind` gets a row of its own; a write is one question and not one for each entry. More than thirty wait in the review as today.
+
+# One question for all that a swarm wrote (31 December, the lead's word)
+
+- **The file is as it was**: a question a write. `tray::items` shows those of one run and one deck that came after reading outside as one, at the desk and to the phone, and
+  the count counts it as one. "One by one" shows them singly.
+- **What is listed is what is answered**: id and print, thing by thing (`telling::listed`), from what was drawn. One that changed or was decided since is left out, and that is said; what was
+  written since is asked after it. The phone signs the same list (`Decide.parts`, id "@").
+- **A chapter is read as words** (`ai/questions/chapters.rs`): title, place, paragraphs, a table's cells; what changed by what went and what came. Ids and stamps are left out.
+- **No** takes all of it out, the newest first. **A yes can be taken back** now, for one question too: what it let in is taken out as long as it stands as written (`Reviews::takes_out`), and
+  what cannot be is named. What a no took out stays out.
+- **Left**: thirty questions a deck wait at most, so of a swarm that wrote more the rest waits in its review; what is too long for a phone is left out of its list and counted beside it;
+  "Your answers" lists each by itself.
 
 # LATER 68 (from 31 December): a siding plan's other wordings, and sources nobody read
 
