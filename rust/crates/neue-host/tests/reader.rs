@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use accesskit::{Action, ActionData, ActionRequest, Live, Node, NodeId, Role, Toggled, TreeId, TreeUpdate};
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::desk::Input;
@@ -299,4 +300,21 @@ fn a_step_of_the_setup_is_said_as_it_is_turned_to() {
     ask(&mut host, next, Action::Click, None);
     let said = live(&host.telling().expect("the next step"));
     assert!(matches!(&said[..], [one] if one.starts_with("What do you play? ")), "{said:?}");
+}
+
+/// A dialog's field shows its caret for as long as the dialog stands, and its buttons are said as they are come to.
+#[test]
+fn a_dialogs_buttons_are_told_though_its_field_shows_its_caret() {
+    let mut host = scene();
+    host.listens(true);
+    host.dispatch(Input::Chosen(DeskAction::Palette));
+    host.lay_out();
+    host.dispatch(Input::Typed("Rename this set of groups"));
+    host.lay_out();
+    host.dispatch(Input::Key("enter", false, false, false));
+    host.lay_out();
+    let role = |page: &TreeUpdate| page.nodes.iter().find(|(id, _)| *id == page.focus).map(|(_, node)| node.role());
+    assert_eq!(role(&host.telling().expect("the dialog")), Some(Role::TextInput));
+    host.dispatch(Input::Key("tab", false, false, false));
+    assert_eq!(role(&host.telling().expect("its first button")), Some(Role::Button));
 }
