@@ -1,16 +1,16 @@
 # improve/a: the builder of improvement pair A
 
-**Where it stands** (31 December, 08:30 UTC; ten lines, kept as it goes on).
-1. **132** (a rule for every mistake) is built and read whole: critic A's yes up to `205bfbabc0`, release-prep/security's to its three points at `7ac7d98beb`. usability/practice's four points are in `205bfbabc0`.
-2. **126**, picked from r67c up to `a257865609`: reviewer B's yes. The picks fall away where r67c is joined.
-3. **B1446** and **B1449** are mended, critic A's yes to both. B1449: `90f0cfaeea`, `6b51290cd0`, `1c6f764b01`, `d393f2c850`, `2b907656f3`.
-4. **LATER 40** (what Ai does by itself after a chat): critic A's yes to `415d0f50d3`, `dd82013695`, `9748402719`, `cd2fc747ad`, `6b11b17040`; `bda660513b` is the small change critic A asked for and did not need to see.
-5. **LATER 56** (the panel says a duel's conversation is Ai's own words): critic A's yes to `674ef3df77`. On an upright phone too since `5f9d463f11`, critic A's yes.
-6. **IMPROVEMENTS 29** (every reader of a journal says what it does with each kind): `75259d35d5`, one test, critic A's yes. Joined with r68a's 24 and 27 it is red, and rightly: write a line for `again` in `crash_again.rs` and in `neue-host`'s `crash.rs`, for `of` and `crashes` in `operator_digest.rs`, and for `side_by_side`. All leave the guard's word out. 115 was done on 25 December (`345173ea53`). 30 to 35 were only looked through; the lead has a line on each.
-7. **Kai is shown before it joins**: the brain's "From a chat on <day> · Undo" and "Taken out · Put back · Leave it out"; the panel's line of LATER 56; Siding's "A rule stands against this plan · See the rules"; the question a drafted rule asks in the tray. Pictures: [improve-a/](improve-a/).
-8. **The kept answers** are `ba94a8894c` and, for one sentence of the brain's, `2af951d545`. Critic A compared each case. Made anew at the join. After the switch: give the draft of `swarm-keep` a line of its own, for it is now the very line the playbook holds.
-9. **Full check**: whole on `c8cce209cd`, one red: the law that only the operator makes an `OperatorRun` met the words of a pattern in `lint.rs` that only reads one (there since `7ac7d98beb`). `32ff77abdb` writes it as the rest of the code does, the law untouched and green; the joined tree has the same mend (`025397982d`), so this one falls away there. Nothing else was red.
-10. **Android's walks** (the lead's of 08:15): `ee50ba3edb`, `8bfc780518`, `22b9b96edb` and `d326e874c7`, made on the lead's line at `9b72892fbe` and to be picked from there; this branch's own files do not have them. Reviewer B's yes to all four, the second only together with the fourth; the first and the third are on the lead's line. Tried against a made-up phone, not on an emulator. **Next step**: what the lead gives. Nothing is half built and nothing is unpushed.
+**Where it stands** (31 December, 17:15 UTC; ten lines, kept as it goes on). The branch is laid on the joined tree at `3903b9609f`; all before it is in that tree.
+1. **Kai's yes to 4, 5 and 6** (the brain's lines, the line over a duel's talk, siding rules): each looked at in the joined tree, on a desk and a phone, and as shown. Nothing to build.
+2. **What Ai is told of siding and plays**, held to the code: `6a2d56e287`, reviewer B's yes. `tests/told_of_siding.rs` runs each example plan through the reader that judges it.
+3. **B1547**: `40dc17ece5`. By a test it was no fault; both places ask one function now. Reviewer B reads.
+4. **LATER 79**: `709d1130f2`. A play is no siding, a card's name makes nothing the person's word, what was theirs before a yes stays theirs. Reviewer B reads.
+5. **B1534**: `93ab7e5325`, and **B1535**: `52e22d443d`. Two departures from Kotlin in what proves a number, held by `tests/evidence_numbers.rs`. Reviewer B reads. "62*1" and "C(62,1)" still prove a number that was put in; thirds and halves in words are not read as shares.
+6. **Moves kept answers**: `ai-catalogue` and `ai-skills` (Ai's words), and in `fixtures/tools` the calls that give their size. They are written last, in one commit alone.
+7. **Before this tree**: 132, 126, B1446, B1449, LATER 40 and 56, IMPROVEMENTS 29, each with its yes, are in the joined tree.
+8. **The Android walks** `ee50ba3edb`, `8bfc780518`, `22b9b96edb`, `d326e874c7`: reviewer B's yes, taken by the lead. Not tried on an emulator by me.
+9. **Full check**: runs on `52e22d443d`; its outcome is written here.
+10. **Next step**: 9, the kept answers, what reviewer B finds. Then nothing is in hand.
 
 **30 December: 132, a rule for every mistake.** The branch began again from the lead's line at `78dc1dadc1`. What is built and decided is in
 [its page](../../improve/a-rule-for-every-mistake.md). The form (`neue-core/src/ai/lint/`, held by
