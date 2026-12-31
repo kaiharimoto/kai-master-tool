@@ -7,12 +7,13 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 1. **This branch lies on the joined tree since the evening of 31 December** (`rust-work/r710a-sync` at `3903b9609f`, by one merge that takes that tree whole). All that hunt/ai had made till then is in it, read, by its joiner's hand;
    the two patches of the scripted night named below are laid there too and are no files any more.
 2. **B1533, for kai's week** (`5dacfb77eb`): a summary Ai asked for goes with the answer it was asked in, and never into another conversation. For the line there is [a patch](b1533-on-the-line.patch). Reviewer B's yes is there.
-3. **Reviewer B's five**, on the joined tree alone: B1519 (`a summary cut off or refused is kept nowhere`), B1520, B1521 and B1522 in one commit, and the lines of a summary's transcript. Reviewer B reads.
+3. **Reviewer B's five**, on the joined tree alone: B1519 (`a summary cut off or refused is kept nowhere`), B1520, B1521 and B1522 in one commit, and the lines of a summary's transcript. Reviewer B's yes is there.
 4. **The week of scripted nights, and a restart in every state** ([the chapter](#a-week-of-nights-and-a-restart-in-every-state-31-december)): B1575 (`ddce01383c`), B1576 (`e1b0a10f97` and the commit that mends it) and B1577 (`a7ef43dfff`), and the nights themselves. Critic A's yes is
-   there for all but B1576's second commit. B1576 is in Kotlin too.
+   there for all of it. B1576 is in Kotlin too.
 5. **New words for kai to see before they join**: in the chapter, and under "Words" at its end.
 6. **LATER 41, 46 and 61 are done already**, on the joined tree: `c1fe6ec561`, `016604e267` with `46b2a6e9d6`, and `0a6074acf3`. Nothing was made of them here.
-7. **Next**: the rest of the places a night can be ended at, played through; then rest.
+7. **Read**: critic A and reviewer B have said yes to all of it but `9b7bf75724`, reviewer B's own small wish: a model that gave no summary is asked for one again only after six more turns.
+8. **Nothing is in hand.** What is left is written at the end of the chapter.
 
 ## As the branch stands (29 December, for 1.3.9 and 1.5.15)
 
@@ -516,6 +517,7 @@ What is done twice, lost, or never told, on made-up cards and with a scripted mo
   the account runs empty as another maker says it; all goes well. Nothing was there twice and nothing was lost, the hours slept were not counted, and the page tells of every change once.
 - **A restart in every state** (`a_restart_in_any_state`): `tools/rewrite/walk_clock.c` counts each file the app puts in its place and each line it adds to a log, and ends the app at the one that is named. `NEUE_ENDS="17b 17a w9t 17b,3a"`: before the
   seventeenth file, right after it, in the middle of the ninth line, and a second time as it was opened again. A small night has some 145 files and 61 lines. `NEUE_NIGHT_TELLS=1` prints all there is. Three are played each time.
+  **All were played on 31 December**: each file on both sides, each line of a log before, in and after it, and 48 with a second end soon after the app was opened again. None is done twice, lost or left untold with the mends in.
 - **The same under a campaign** (`a_campaign_ended_in_any_state_goes_on_to_a_keep`, `NEUE_CAMPAIGN_ENDS`): what the journal says is kept is in the playbook, once. All 440 places of its first minute were played, a file or a line each, and each went on to a Keep. With the app made to forget a Keep it was ended in the middle of, four of the forty places tried again fell, each between the two lines of the journal.
 
 | Found | Was | Is |
