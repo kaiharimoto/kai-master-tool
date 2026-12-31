@@ -5,7 +5,7 @@
 //! Parity lane: `remote-feed`.
 
 use crate::ai::crew::schedules::{self, Schedule};
-use crate::ai::questions::tray;
+use crate::ai::questions::{telling, tray};
 use crate::ai::swarm::swarm_feed::SwarmFeed;
 use crate::ai::take;
 use crate::kotlin;
@@ -140,10 +140,13 @@ kotlinx_class! {
         "change" => pub change: String = String::new(),
         /// The earlier ones it is like, each in a line with what the person said.
         "earlier" => pub earlier: Vec<String> = Vec::new(),
-        /// What it asks, cut, where it is too long.
+        /// What it is called: the line that stands for it where several are asked at once, or what it asks, cut, where it is too long.
         "title" => pub title: String = String::new(),
         /// Too long to show whole.
         "tooLong" => pub too_long: bool = false,
+        /// Several that are asked at once, each whole and called by its title: what one swarm wrote of one deck after reading outside the app. This
+        /// is none by itself then, and says in `title` and `change` what all of them are.
+        "parts" => pub parts: Vec<Ask> = Vec::new(),
     }
 }
 
@@ -201,10 +204,29 @@ fn question(q: &Question) -> Question {
     }
 }
 
+/// Several asked at once are sent without what is too long for a phone, whose yes is to what it shows; that is counted beside them.
+fn asked(a: &Ask) -> Vec<Ask> {
+    if a.parts.is_empty() {
+        return vec![ask(a)];
+    }
+    let (long, parts): (Vec<Ask>, Vec<Ask>) = a.parts.iter().map(ask).partition(|a| a.too_long);
+    let left = match &long[..] {
+        [] => None,
+        [one] => Some(one.clone()),
+        [one, ..] => Some(Ask { title: format!("{} things a swarm wrote", long.len()), ..one.clone() }),
+    };
+    let short = match parts.len() {
+        0 => None,
+        1 => parts.into_iter().next(),
+        _ => Some(Ask { title: telling::several(parts.len()), parts, ..a.clone() }),
+    };
+    short.into_iter().chain(left).collect()
+}
+
 fn ask(a: &Ask) -> Ask {
     let Some(q) = &a.question else { return a.clone() };
     let points = q.pro.iter().chain(&q.con).flat_map(|p| [p.text.as_str(), &p.from]);
-    let its = [a.deck_name.as_str(), &a.change, &q.claim, &q.why, &q.changes, &q.unlike].into_iter();
+    let its = [a.deck_name.as_str(), &a.title, &a.change, &q.claim, &q.why, &q.changes, &q.unlike].into_iter();
     // The change as data is signed with the rest and has to come with it, so it counts as the words do.
     let data = q.does.iter().flat_map(|d| [d.data.as_str(), &d.was, &d.key, &d.of]);
     let events = q.events.iter().map(|e| e.words.as_str());
@@ -220,6 +242,7 @@ fn ask(a: &Ask) -> Ask {
         earlier: Vec::new(),
         title: take(&q.claim, 160),
         too_long: true,
+        parts: Vec::new(),
     }
 }
 
@@ -259,7 +282,7 @@ impl RemoteFeed {
             questions: self.questions.iter().take(most).map(question).collect(),
             schedules: self.schedules.iter().take(most).map(schedule).collect(),
             reviews: self.reviews.iter().take(most).map(change).collect(),
-            asks: self.asks.iter().take(most).map(ask).collect(),
+            asks: self.asks.iter().flat_map(asked).take(most).collect(),
             ..self.clone()
         }
     }

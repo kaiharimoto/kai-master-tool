@@ -246,7 +246,7 @@ impl Swarms {
     #[must_use]
     pub fn today(&self, c: &neue_core::ai::swarm::campaign::Campaign) -> String {
         let day = self.0.home.local(self.now()).day;
-        failover::warn_words(&failover::warn_read(&self.view(&c.id), &day, c.warn_at))
+        self.day_words(c, failover::warn_words(&failover::warn_read(&self.view(&c.id), &day, c.warn_at)))
     }
 }
 

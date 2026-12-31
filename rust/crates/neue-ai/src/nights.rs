@@ -314,16 +314,22 @@ impl Nights {
         let _turn = held(&self.0.turn);
         let files = &**self.0.crews.desk().1;
         let decks = self.0.about.decks()?;
-        let (reports, unread) = reports(files, &decks);
+        let here = self.0.crews.schedules().this_desk().unwrap_or_default();
+        let own = as_it_is(files, own::PATH, Own::default(), own::read);
+        let (mut reports, mut unread) = reports(files, &decks);
+        // One that calls itself this device's is so only where this device remembers having written it, letter for letter.
+        let all = reports.len();
+        reports.retain(|(path, text, r)| r.on != here || own.as_ref().is_some_and(|own| own.is_mine(path, text)));
+        unread += all - reports.len();
         // Where nothing was ever told there is nothing to ask what stands of.
         let records = if reports.is_empty() { Records::default() } else { self.gathered(&decks) };
         Some(Read {
             reports,
             unread,
-            own: as_it_is(files, own::PATH, Own::default(), own::read),
+            own,
             seen: as_it_is(files, own::SEEN, Seen::default(), Seen::read),
             records,
-            here: self.0.crews.schedules().this_desk().unwrap_or_default(),
+            here,
         })
     }
 

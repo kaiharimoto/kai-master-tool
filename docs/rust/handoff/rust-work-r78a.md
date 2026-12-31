@@ -44,3 +44,18 @@ as it stands. **Before it goes out**:
   to spare, but whoever wants figures measures again first.
 - "By itself" and its order go if no device below 1.3.7 can be left.
 - Take out what [LATER](../LATER.md) has closed by then: 15 (a picture from a browser), and zen on a 4K screen.
+
+## The phone (31 December)
+
+On the lead's line of e79cc72105. The code is 8ab33809b9, 7a1d035e1a, 487675fbff and 2f7335e744; the kept answers are 426cd5600e and 3f967520ef.
+
+1. **Large letters (LATER 30, 31, 32):** *Update* and *More…* give way before the deck's name, and the deck's row shrinks as one, never under its own size. An empty Side Deck's long hint is still cut in its second line at 320 and 360 dp, as it is at ordinary letters.
+2. **LATER 33 is not worth it:** the counts would need letters at 1.13 times. A screen reader says them.
+3. **LATER 48:** Settings is named once lying down. Decks is r72a-decks'. The replays and the stress results are reached by drawing the page up.
+4. **LATER 52:** the pool's tabs, the search over the keyboard, the cards over the pool's lines and the siding's hint. The duel's part is on `usability/practice`.
+5. **Not done of 52:** the setup's *Next* stands under what each step says, so at another height each time. It is nobody's trap, and fixing it moves every picture of the setup.
+6. **B182:** the top of an event's plan has a line to its odds, on any phone. Duel in the tabs is on `usability/practice`.
+7. **B1371 is mended already** (28 December, `keeping.rs`); its open row in BUGS.md is stale. At the largest letters with no installer the whole dialog scrolls.
+8. **B1437 is left, by my judgement:** it wants an Android 16 device with a real keyboard to show no letter is lost. The way would be to tell the input method where the caret stands, not to start it again (`NeueActivity.java`, `typing.rs`).
+9. **Held by** `neue-pages/tests/phone_room.rs`, eleven tests, at 320, 360 and 412 dp. `prep_asked` leaves the new line out of its scripts' count.
+10. **hunt/pages says yes** to the four (31 December, 04:15 UTC), and asked for one mend and three tests: the commit after them, with the reader. "Odds 54% and rounds" is kai's to see, asked of the lead. Nothing else is in hand.

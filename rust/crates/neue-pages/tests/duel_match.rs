@@ -8,17 +8,19 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::ops::ControlFlow;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::bench::{self, until};
+use common::crews::Acts;
 use common::table::Table;
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, StopReason, ToolUse, Usage};
 use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
 use neue_core::ai::providers::prices;
 use neue_core::ai::queued::Queued;
+use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::log::SeatSetup;
 use neue_core::duel::matches::ai_match;
@@ -34,7 +36,7 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_kit::kit::Role as Set;
-use neue_pages::ai::AiState;
+use neue_pages::ai::{AiState, crews};
 use neue_pages::builder::Form;
 use neue_pages::pages::duel::duels::{Duels, Placed};
 use neue_pages::pages::duel::matches::{
@@ -86,6 +88,9 @@ enum Plays {
     Stumbles,
 }
 
+/// The last turn the scripts may play yet: a test that looks at a match in its middle holds it there.
+type May = Arc<AtomicI32>;
+
 /// When a model that stumbles was asked.
 type AskedAt = Arc<Mutex<Vec<Instant>>>;
 
@@ -97,6 +102,7 @@ struct Scripted {
     mine: Vec<String>,
     sent: Sent,
     asked: AskedAt,
+    may: May,
     stopped: Arc<AtomicBool>,
     calls: usize,
 }
@@ -151,6 +157,12 @@ impl ModelBackend for Scripted {
         let head = said.lines().next().unwrap_or_default();
         let turn = head.split_once("turn ").map_or("", |(_, rest)| rest);
         let turn: i32 = turn.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0);
+        while head.contains("\u{b7} play]") && turn > self.may.load(Ordering::SeqCst) {
+            if self.stopped.load(Ordering::Relaxed) {
+                return ControlFlow::Break(());
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
         let loud = format!("say I hold {}", self.mine.join(" and "));
         let ops: Vec<&str> = match () {
             () if head.contains("\u{b7} choose]") => vec!["go first"],
@@ -189,6 +201,7 @@ struct Opens {
     mine: Vec<String>,
     sent: Sent,
     asked: AskedAt,
+    may: May,
 }
 
 impl Model for Opens {
@@ -201,7 +214,7 @@ impl Model for Opens {
         let ends = stopped.clone();
         let calls = self.sent.lock().expect("whole").len() * 10;
         let (mine, sent, asked) = (self.mine.clone(), self.sent.clone(), self.asked.clone());
-        let backend = Scripted { plays: self.plays, mine, sent, asked, stopped, calls };
+        let backend = Scripted { plays: self.plays, mine, sent, asked, may: self.may.clone(), stopped, calls };
         (Box::new(backend), Arc::new(move || ends.store(true, Ordering::Relaxed)))
     }
 }
@@ -230,19 +243,21 @@ struct Made {
     plays: [Plays; 2],
     sent: [Sent; 2],
     asked: AskedAt,
+    may: May,
     kept: Arc<Mutex<Vec<AiSession>>>,
     runs: Runs,
 }
 
 impl Connect for Made {
-    fn model(&self, _: &App, connection: &AiConnection) -> Result<Box<dyn Model>, String> {
+    fn model(&self, _: &App, connection: &AiConnection, _: &[ToolSpec]) -> Result<Box<dyn Model>, String> {
         let at = match connection.id.as_str() {
             "c0" => 0,
             "c1" => 1,
             _ => return Err("it is not there".into()),
         };
         let mine = names(if at == 0 { ALPHA } else { BETA });
-        Ok(Box::new(Opens { plays: self.plays[at], mine, sent: self.sent[at].clone(), asked: self.asked.clone() }))
+        let (sent, asked, may) = (self.sent[at].clone(), self.asked.clone(), self.may.clone());
+        Ok(Box::new(Opens { plays: self.plays[at], mine, sent, asked, may }))
     }
 
     fn keeps(&self) -> Arc<dyn Fn(&AiSession) + Send + Sync> {
@@ -302,6 +317,7 @@ struct Played {
     t: Table,
     sent: [Sent; 2],
     asked: AskedAt,
+    may: May,
     kept: Arc<Mutex<Vec<AiSession>>>,
     runs: Runs,
 }
@@ -311,15 +327,22 @@ fn within_reach(form: Form, size: (i32, i32), plays: [Plays; 2]) -> Played {
     let mut t = Table::bare(form, size, 1.0);
     t.window.hands.app.builder.renew_pool(CardIndex::build(cards()));
     let (kept, runs, asked) = (Arc::default(), Runs::default(), AskedAt::default());
-    let made = Made { plays, sent: Default::default(), asked, kept, runs };
+    let may = Arc::new(AtomicI32::new(i32::MAX));
+    let made = Made { plays, sent: Default::default(), asked, may: may.clone(), kept, runs };
     let (sent, asked, kept, runs) = (made.sent.clone(), made.asked.clone(), made.kept.clone(), made.runs.clone());
     t.window.hands.app.update_settings(|s| s.ai.enabled = true);
     t.window.hands.app.with(|c: &mut Connections, _| c.0 = Some(Rc::new(made)));
-    Played { t, sent, asked, kept, runs }
+    Played { t, sent, asked, may, kept, runs }
 }
 
 fn begun(plays: [Plays; 2], rules: MatchRules) -> Played {
+    begun_until(plays, rules, i32::MAX)
+}
+
+/// The same, played no further than turn `last` until the test says so.
+fn begun_until(plays: [Plays; 2], rules: MatchRules, last: i32) -> Played {
     let mut p = within_reach(Form::Desk, (1920, 1080), plays);
+    p.may.store(last, Ordering::SeqCst);
     assert_eq!(matches::start(&mut p.t.window.hands.app, &choice(rules)), None);
     p.t.window.settled();
     p
@@ -502,6 +525,120 @@ fn stop_ends_both_runs_where_they_stand() {
     assert!(!kept.is_empty() && kept.iter().all(|s| !s.turns.is_empty()));
 }
 
+/// LATER 51: a match the app is ended under leaves what was played of it, marked as not finished and counted for nobody; one that
+/// goes on to its end is one replay, and one the person had in hand meanwhile is left as they left it.
+#[test]
+fn a_match_is_kept_as_it_goes() {
+    let named = |t: &Table, how: &str| files(t, "replays").iter().filter(|r| r.contains(how)).count();
+    let folder = |t: &Table| t.window.dir.path().join("data/duel/replays");
+    for theirs in [false, true] {
+        let Played { mut t, may, .. } = begun_until([Plays::Script; 2], rules(), 1);
+        until(&mut t, "it is written", |t| named(t, "(not finished)") == 1);
+        assert!(t.duel().matches.running() && files(&t, "records").is_empty(), "it counts for nobody");
+        if theirs {
+            let file = fs::read_dir(folder(&t)).expect("the replays").flatten().next().expect("one").path();
+            let text = fs::read_to_string(&file).expect("read").replace("(not finished)", "my own words");
+            fs::write(&file, text).expect("written");
+        }
+        may.store(i32::MAX, Ordering::SeqCst);
+        over(&mut t);
+        assert_eq!((named(&t, "(not finished)"), named(&t, "my own words")), (0, usize::from(theirs)));
+        assert_eq!(files(&t, "replays").len(), 1 + usize::from(theirs));
+        assert_eq!(files(&t, "records").len(), 1);
+    }
+}
+
+/// A turn whose write another program refused goes in at the next, in the same place; one refused to the end leaves the match whole
+/// beside what was written of it.
+#[test]
+fn a_match_whose_file_is_held_for_a_turn_is_one_replay() {
+    for to_the_end in [false, true] {
+        let Played { mut t, may, .. } = begun_until([Plays::Script; 2], rules(), 0);
+        until(&mut t, "it is written", |t| files(t, "replays").len() == 1);
+        let there = fs::read_dir(t.window.dir.path().join("data/duel/replays")).expect("the replays");
+        let name = there.flatten().next().expect("one").file_name();
+        let file = format!("duel/replays/{}", name.to_string_lossy());
+        let turn = |t: &Table| t.duel().matches.live().expect("the match's table").state.turn;
+        let (root, was) = (t.window.hands.app.folder.clone().expect("a folder"), turn(&t));
+        root.refuse_place(&file, true);
+        may.store(1, Ordering::SeqCst);
+        until(&mut t, "a turn is refused", |t| turn(t) > was);
+        if !to_the_end {
+            root.refuse_place(&file, false);
+        }
+        may.store(i32::MAX, Ordering::SeqCst);
+        over(&mut t);
+        root.refuse_place(&file, false);
+        let kept = files(&t, "replays");
+        assert_eq!(kept.len(), 1 + usize::from(to_the_end), "{kept:?}");
+        assert_eq!(kept.iter().filter(|r| r.contains("(not finished)")).count(), usize::from(to_the_end));
+    }
+}
+
+/// The same as [`begun`], where the crews are run as well.
+fn begun_with_crews(plays: [Plays; 2], rules: MatchRules) -> (Played, Acts) {
+    let (mut p, acts) = (within_reach(Form::Desk, (1920, 1080), plays), Acts::default());
+    let app = &mut p.t.window.hands.app;
+    let engine = Arc::new(acts.clone());
+    crews::runs(app, |_, _| crews::Made { engine, sleep: None, swarm: None, learns: None });
+    assert_eq!(matches::start(app, &choice(rules)), None);
+    p.t.window.settled();
+    (p, acts)
+}
+
+/// B1462: where the crews are run, each cue of a model's seat is a task of its match's own crew, and the match is the one it
+/// would have been. A seat the app's own search plays has no task.
+#[test]
+fn each_cue_is_a_task_of_the_matchs_own_crew() {
+    let Played { mut t, sent, .. } = begun([Plays::Script; 2], rules());
+    over(&mut t);
+    let bare = (t.duel().matches.ended.clone(), sent.map(|s| s.lock().expect("whole").len()));
+
+    let (Played { mut t, sent, .. }, acts) = begun_with_crews([Plays::Script; 2], rules());
+    over(&mut t);
+    assert_eq!((t.duel().matches.ended.clone(), sent.map(|s| s.lock().expect("whole").len())), bare);
+    let id = t.duel().records.results[0].id.clone();
+    let cues: Vec<String> = acts.done().into_iter().filter(|did| did.starts_with("cue ")).collect();
+    let of = |seat: usize| cues.iter().filter(|cue| **cue == format!("cue {id} {seat}")).count();
+    assert!(of(0) > 0 && of(1) > 0 && of(0) + of(1) == cues.len(), "{cues:?}");
+    assert_eq!(acts.at(|kept| kept.seats.len()), 2);
+
+    let p = within_reach(Form::Desk, (1920, 1080), [Plays::Script; 2]);
+    let (mut t, acts) = (p.t, Acts::default());
+    let app = &mut t.window.hands.app;
+    let engine = Arc::new(acts.clone());
+    crews::runs(app, |_, _| crews::Made { engine, sleep: None, swarm: None, learns: None });
+    let searched = MatchChoice { connections: [search(), search()], ..choice(MatchRules { turn_cap: 1, ..rules() }) };
+    assert_eq!(matches::start(app, &searched), None);
+    over(&mut t);
+    assert_eq!(acts.at(|kept| kept.seats.len()), 0, "the app's own search is a seat and no agent");
+}
+
+/// The Stop of a match's crew ends the cue it is in, however long its model would think; the match goes on without it.
+#[test]
+fn the_crews_own_stop_ends_a_cue_and_not_the_match() {
+    let slow = MatchRules { cue_millis: 40_000, ..rules() };
+    let (Played { mut t, sent, .. }, acts) = begun_with_crews([Plays::Hangs, Plays::Script], slow);
+    let asked = |n: usize| move |_: &Table| sent_to(&sent[0]) >= n;
+    let since = Instant::now();
+    for n in 1..=2 {
+        until(&mut t, "the first seat asked", asked.clone()(n));
+        assert!(t.duel().matches.running(), "the match goes on");
+        let stop = acts.at(|kept| kept.seats[0].clone());
+        stop();
+    }
+    over(&mut t);
+    // Two cues nobody ended would have taken their own time, more than a minute.
+    assert!(since.elapsed() < Duration::from_mins(1), "a stopped cue ran on: {:?}", since.elapsed());
+    let ended = t.duel().matches.ended.clone().expect("said");
+    assert!(!ended.starts_with("Stopped by the person"), "{ended}");
+    assert!(notes(&t).iter().any(|n| n.contains("The check was stopped.")), "{:?}", notes(&t));
+}
+
+fn sent_to(sent: &Sent) -> usize {
+    sent.lock().expect("whole").len()
+}
+
 #[test]
 fn a_model_that_never_answers_is_not_waited_for() {
     let quick = MatchRules { cue_millis: 60, ..rules() };
@@ -667,9 +804,13 @@ fn what_cannot_play_a_seat_says_why() {
     assert!(says(app, &good).is_empty());
     let mut plan = good.clone();
     plan.connections[1] = connection("c1", "claude-code", "", "");
-    assert!(says(app, &plan)[0].contains("cannot be held to one seat"), "{:?}", says(app, &plan));
+    assert!(says(app, &plan).is_empty(), "it has a server of its seat's own: {:?}", says(app, &plan));
+    app.android = true;
+    assert!(says(app, &plan)[0].contains("runs on the desktop app only"), "{:?}", says(app, &plan));
+    app.android = false;
+    // One with a shell could read the other hand off this computer.
     plan.connections[1] = connection("c1", "codex", "", "");
-    assert!(says(app, &plan)[0].contains("cannot be held to one seat"), "{:?}", says(app, &plan));
+    assert!(says(app, &plan)[0].contains("can read this computer's files"), "{:?}", says(app, &plan));
     for side in [Side::Host, Side::Guest] {
         app.with(|d: &mut Duels, _| d.net.role = Some(side));
         assert_eq!(says(app, &good), ["This is a networked table: Ai vs Ai is never played on one."]);

@@ -182,6 +182,27 @@ fn a_matchup_rides_on_the_lesson_and_what_a_full_one_left_begins_the_next() {
     );
 }
 
+/// A skill Ai rewrote in a lesson that the person takes back whole: what it was stands again, and what Ai wrote is kept (improvement 133).
+#[test]
+fn a_skill_put_back_with_a_lesson_keeps_what_the_lesson_made_of_it() {
+    const SKILL: &str = "skills/pond-folding/SKILL.md";
+    let (mut w, made) = begun(&[(SKILL, "Fold once.\n")], "tune");
+    answers(&mut w, &made, 3);
+    put(&w, SKILL, "Fold twice.\n");
+    press(&mut w, "ai:finish");
+    let filed = report(&w);
+    talk(&mut w, |talk| talk.report = Some(filed));
+    answers(&mut w, &made, 1);
+    press(&mut w, "ai:review:undo-all");
+    assert_eq!(get(&w, SKILL).as_deref(), Some("Fold once.\n"));
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let kept = root.files("ai/better/skills/pond-folding").expect("listed");
+    let texts: Vec<String> =
+        kept.iter().map(|at| String::from_utf8(root.read(at).expect("read")).expect("words")).collect();
+    assert!(texts.iter().any(|t| t.contains("Fold twice.") && t.contains("found")), "{texts:?}");
+    assert!(texts.iter().any(|t| t.contains("Fold once.") && t.contains("back") && t.contains("person")), "{texts:?}");
+}
+
 #[test]
 fn finish_asks_for_the_report_and_shows_it_with_what_was_learned() {
     let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "tune");

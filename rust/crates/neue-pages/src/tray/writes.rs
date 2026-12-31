@@ -1,0 +1,571 @@
+//! What Ai wrote after reading outside the app (kai's second answer, IMPROVEMENTS 126): the app keeps by itself what it can prove whole
+//! ([`proven_alone`]), and the rest of a write is one question. A yes keeps it, by the function the person's own Keep calls; a no takes it out again.
+//!
+//! A line is always a question today: it is proven only by effects that a test has looked at ([`own_line`]), and neither app runs a script's
+//! tests. The question says what the engine found.
+//!
+//! Heavy Swarm's drafts are none of this: two advisors stand there.
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+
+use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::crew_log;
+use neue_core::ai::crew::crew_review::{self, CrewWrite};
+use neue_core::ai::crew::proven_alone::{self, Here};
+use neue_core::ai::evidence::ledger::{self, Proof};
+use neue_core::ai::memory::ai_memory;
+use neue_core::ai::playbook::line_check;
+use neue_core::ai::playbook::own_line::{self, Judged};
+use neue_core::ai::playbook::playbook::{Kind as PlayKind, Play};
+use neue_core::ai::questions::asking::{self, Ask};
+use neue_core::ai::questions::chapters;
+use neue_core::ai::questions::reading::{self, Reading};
+use neue_core::ai::questions::tray::{Asker, Deed, Question, State};
+use neue_core::json::{self, Element};
+use neue_core::kotlin;
+use neue_core::kotlinx::{self, Config};
+use neue_core::kotlinx_class;
+use neue_core::model::card::CardId;
+use neue_core::sync::sha256;
+
+use super::Trays;
+use crate::ai::crews;
+use crate::library::now;
+use crate::shell::{App, Held};
+use crate::tools::learn::{self, Lines};
+use crate::tools::{odds, read_file};
+use crate::work::{Asked as Stop, Came, Work};
+
+pub(super) use neue_core::ai::crew::proven_alone::KIND;
+
+kotlinx_class! {
+    /// The change as the question keeps it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct Data {
+        /// The id of the desk whose review it waits in: that one alone keeps it or takes it back.
+        "desk" => desk: String,
+        /// What that desk is called.
+        "at" => at: String,
+        /// The crew's conversation.
+        "of" => of: String,
+        /// The write's number in it.
+        "n" => n: i32,
+        /// What it wrote to.
+        "resource" => resource: String,
+        /// The entries it added, whole.
+        "added" => added: Vec<String> = Vec::new(),
+        /// What `hand_odds` was asked for them: a no holds for the same question in the app's own words.
+        "asked" => asked: Vec<String> = Vec::new(),
+    }
+}
+
+const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
+
+fn data(q: &Question) -> Option<Data> {
+    kotlinx::decode(&q.does.as_ref()?.data, &JSON).ok()
+}
+
+/// The deck a write is about; empty for what belongs to none.
+fn deck_of(resource: &str) -> &str {
+    match resource.split_once(':') {
+        // A deck's guide is written under the deck itself.
+        Some(("deck" | "guide" | "playbook" | "notes" | "book" | "brain", deck)) => deck,
+        _ => "",
+    }
+}
+
+/// The writes that wait here as a question of the tray, each by its crew's conversation and its number there. It reads every such question: it is
+/// asked for once where many are looked for.
+pub(crate) fn asked(app: &App) -> HashSet<(String, i32)> {
+    let Some(trays) = app.held::<super::Trays>() else { return HashSet::new() };
+    let open = trays.all.iter().flat_map(|one| super::mine(app, one));
+    let of = open.filter(|q| q.does.as_ref().is_some_and(|d| d.kind == KIND)).filter_map(data);
+    of.map(|d| (d.of, d.n)).collect()
+}
+
+/// What a write is known by from now until it is decided.
+fn key(w: &CrewWrite) -> String {
+    sha256::hex_text(&kotlinx::encode(w, &JSON).unwrap_or_default())
+}
+
+/// A change read out, and what it is called.
+type Read = (Reading, String);
+
+/// What is judged, and what was: held by the window.
+#[derive(Default)]
+pub(crate) struct Writes {
+    /// The reviews' number when they were last looked at.
+    seen: Option<u64>,
+    /// The writes judged already, each as it was then.
+    judged: HashSet<String>,
+    /// The lines the engine follows now, for the write whose question waits for it.
+    follows: Option<(String, CrewWrite, Work<Vec<String>>)>,
+    /// The changes read out, and what each is called, by their questions, for one number of the reviews: they are asked for each time the window is
+    /// laid out, and a review may hold a guide's chapters.
+    read: RefCell<(u64, HashMap<String, Read>)>,
+}
+
+impl Held for Writes {
+    fn make(_: &App) -> Self {
+        Self::default()
+    }
+}
+
+/// The window's tick: what waits in the crews' reviews judged, once each time they change. Whether any of what it changed is drawn.
+pub(crate) fn settle(app: &mut App) -> bool {
+    let Some(engine) = crews::engine(app).filter(|_| app.settings().ai.enabled && !app.android) else { return false };
+    let followed = followed(app);
+    let now = engine.reviewed();
+    let changed = app.held::<Writes>().is_none_or(|w| w.seen != Some(now));
+    // One line's run at a time: the others wait their turn, and so does everything written after them.
+    let busy = app.held::<Writes>().is_some_and(|w| w.follows.is_some());
+    if busy || !changed && !followed {
+        return followed;
+    }
+    drops(app);
+    let waits = engine.outside_waits();
+    for (of, w) in waits.iter().flat_map(|(of, all)| all.iter().map(move |w| (of, w))) {
+        let known = app.held::<Writes>().is_some_and(|had| had.judged.contains(&key(w)));
+        if known || of.starts_with(crate::tools::SWARM) {
+            continue;
+        }
+        if w.kind == crew_review::PLAYBOOK && begins(app, of, w) {
+            return true;
+        }
+        if let Some(rest) = goes_in(app, of, w) {
+            asks(app, of, &rest, &[]);
+        }
+    }
+    // A write that was judged again and went in by half has a question of its own now, and the one before it is none.
+    drops(app);
+    // Read after what it did itself, which is no news to it.
+    let now = engine.reviewed();
+    app.with(|writes: &mut Writes, _| writes.seen = Some(now));
+    true
+}
+
+/// A question of this desk's whose write is decided in the crew's own review, or is another by now, needs no answer any more. One of another desk's is
+/// that desk's to say, and where the review does not read nothing is known of it.
+fn drops(app: &mut App) {
+    let Some(engine) = crews::engine(app) else { return };
+    let mine = engine.desk();
+    let gone = |q: &Question| {
+        let deed = q.does.as_ref().filter(|d| d.kind == KIND);
+        deed.zip(data(q)).filter(|(_, d)| Some(&d.desk) == mine.as_ref()).is_some_and(|(deed, d)| {
+            let all = engine.review(&d.of);
+            all.is_some_and(|all| !all.iter().any(|w| w.n == d.n && w.pending() && key(w) == deed.key))
+        })
+    };
+    let all: Vec<(String, Vec<String>)> = app.held::<Trays>().map_or_else(Vec::new, |trays| {
+        let of = |of: &super::Of| {
+            (of.deck.clone(), of.tray.open().into_iter().filter(|q| gone(q)).map(|q| q.id.clone()).collect())
+        };
+        trays.all.iter().map(of).collect()
+    });
+    for (deck, ids) in all.into_iter().filter(|(_, ids)| !ids.is_empty()) {
+        let Ok(was) = super::of(app, &deck) else { continue };
+        let next = ids.iter().fold(was.clone(), |tray, id| {
+            asking::drop(&tray, id, "It was decided in the swarm's review, or asked again as it is now.", now())
+        });
+        let _ = super::keep(app, &deck, &was, &next);
+    }
+}
+
+/// What the person has said no to in this place: the entries, and what was asked for their numbers. None where the tray or a review does not read: a no
+/// may stand in it, so nothing goes in by itself.
+fn refused(app: &App, deck: &str, resource: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let tray = super::of(app, deck).ok()?;
+    let mut entries = crews::engine(app)?.taken_back(resource)?;
+    let mut asked = Vec::new();
+    let noes = tray.all().filter(|q| tray.state(q) == State::No).filter_map(data);
+    for d in noes.filter(|d| d.resource == resource) {
+        entries.extend(d.added);
+        asked.extend(d.asked);
+    }
+    Some((entries, asked))
+}
+
+/// What `hand_odds` was asked for `entry`, by the deck's ledger: the question alone, never what it is said to have come to.
+fn asked_for(app: &App, deck: &str, entry: &str) -> Vec<Proof> {
+    let all = ledger::read(read_file(app, &ledger::path(deck)).as_deref());
+    all.into_iter().filter(|p| p.entry == entry).flat_map(|p| p.proofs).collect()
+}
+
+/// What of `w` is proven whole kept by the app. The rest of it, which is all of it where nothing is; none where nothing is left to ask.
+fn goes_in(app: &mut App, of: &str, w: &CrewWrite) -> Option<CrewWrite> {
+    let deck = deck_of(&w.resource).to_string();
+    let all = Some(w.clone());
+    let Some(list) = learn::deck_of(app, &deck).ok().flatten().filter(|_| w.resource.starts_with("guide:")) else {
+        return all;
+    };
+    let Some(engine) = crews::engine(app) else { return all };
+    let cards = app.builder.cards.clone();
+    let card = |name: &str| cards.by_name(name).filter(|c| c.name == name);
+    let counted = |names: &[String], at_least: i32| {
+        let ids: Vec<CardId> = names.iter().filter_map(|n| card(n)).map(|c| c.id).collect();
+        let odds = odds::of(&list.main, &[odds::Need { cards: &ids, at_least }], &cards).ok()?;
+        Some((odds.first, odds.second))
+    };
+    let text = |name: &str| card(name).map(|c| c.description.clone());
+    let held = |name: &str| card(name).is_some_and(|c| list.main.iter().any(|id| c.passcodes().contains(id)));
+    let before = ai_memory::parse(&read_file(app, w.path.as_str()).unwrap_or_default()).entries;
+    let stood: Vec<String> = before.iter().filter(|e| !w.added.contains(e)).cloned().collect();
+    let Some((mut no, asked)) = refused(app, &deck, &w.resource) else { return all };
+    let bare = Here { odds: &counted, text: &text, held: &held, refused: &[], stood: &[] };
+    no.extend(asked.iter().filter_map(|i| json::parse_strict(i).ok()).flat_map(|input| match input {
+        Element::Object(input) => proven_alone::odds_sentences(&input, &bare),
+        _ => Vec::new(),
+    }));
+    let here = Here { refused: &no, stood: &stood, ..bare };
+    // Guide and lines are one count, a deck in a run; a line has none today.
+    let had: usize = engine
+        .writes(of)
+        .iter()
+        .filter(|k| proven_alone::proved(k) && k.resource == w.resource)
+        .map(|k| k.added.len())
+        .sum();
+    let room = proven_alone::MOST.saturating_sub(had);
+    let proofs = |entry: &str| asked_for(app, &deck, entry);
+    let parted = proven_alone::guide(w, &proofs, (room, !engine.knows(of)), &here);
+    if parted.proven.is_empty() {
+        return all;
+    }
+    let print = learn::deck_print(app, &deck);
+    let words = "the app worked it out again on the deck as it is";
+    // Judged and put in on the window's own thread, one after the other: the deck is the one that was read, and the review looks at the place again.
+    let stands = |place: &str| {
+        let there = ai_memory::parse(place).entries;
+        parted.proven.iter().all(|e| there.contains(e))
+    };
+    if engine.proves(of, w, (&parted.proven, words), &stands).is_err() {
+        return all;
+    }
+    records(app, &deck, &print, &|entry, proof| {
+        parted.proven.iter().any(|e| e == entry) && proven_alone::stands_on(entry, proof, &here)
+    });
+    // The app is asked for the rest as the review has it now.
+    let rest = engine.writes(of).into_iter().find(|k| k.n == w.n && k.pending());
+    rest.filter(|k| !k.added.is_empty() || !k.removed.is_empty() || !k.entries.is_empty())
+}
+
+/// The proven entries' records in the deck's ledger, each resting on the one proof that was worked out again (`again`) and on no other: a deck that
+/// changes afterwards marks them stale like any other. A card's text rests on none, and its record is left as it is.
+fn records(app: &App, deck: &str, print: &str, again: &dyn Fn(&str, &Proof) -> bool) {
+    let path = ledger::path(deck);
+    let Some(mut all) = ledger::read_or_none(read_file(app, &path).as_deref()) else { return };
+    let mut any = false;
+    for p in &mut all {
+        let Some(proof) = p.proofs.iter().find(|proof| again(&p.entry, proof)).cloned() else { continue };
+        p.proofs = vec![Proof { deck: print.to_string(), at: now(), excerpt: p.entry.clone(), ..proof }];
+        (p.status, p.checked_at, any) = (ledger::Status::Checked, now(), true);
+    }
+    if any && let Ok(text) = ledger::write(&all) {
+        // One that is not kept leaves the record that was there, which goes stale with the deck too.
+        let _ = crate::tools::write_file(app, &path, &text);
+    }
+}
+
+/// A playbook's entry with every field that says anything: nothing of it is left for the person to find out later.
+pub(super) fn whole(p: &Play) -> Reading {
+    let steps = p.steps.iter().map(|s| format!("{}: {} {}", s.card, s.action, s.result)).collect::<Vec<_>>().join("; ");
+    let sources = p.sources.iter().map(|s| format!("{} {}", s.ref_, s.note)).collect::<Vec<_>>().join("; ");
+    let fields = [
+        (". It says: ", p.body.clone()),
+        (". Needs: ", p.needs.join(", ")),
+        (". Steps: ", steps),
+        (". Ends on: ", p.end_board.clone()),
+        (". Through: ", p.through.join("; ")),
+        (". Weak to: ", p.weak_to.join("; ")),
+        (". When: ", p.situation.clone()),
+        (". Do: ", p.choice.clone()),
+        (". Why: ", p.why.clone()),
+        (". Against: ", [p.against.as_str(), &p.against_id].join(" ")),
+        (". Cards: ", p.cards.join(", ")),
+        (". From: ", sources),
+    ];
+    let mut out = Reading::says("a ").and(p.kind.word()).and(" called ").quotes(&p.title);
+    for (label, words) in fields.iter().filter(|(_, words)| !kotlin::is_blank(words)) {
+        out = out.and(label).quotes(words);
+    }
+    out = out.and(". How sure: ").and(p.confidence.word());
+    if p.kind == PlayKind::Line {
+        out = out.and(". Going: ").and(p.going.word());
+    }
+    match &p.check {
+        Some(run) => out.and(". A run is recorded with it, by ").quotes(&run.tool).and(": ").quotes(&run.note),
+        None => out.and(". No run is recorded with it"),
+    }
+}
+
+/// The write in words, whole, from the write itself.
+pub(super) fn reads(w: &CrewWrite) -> Reading {
+    let entry = |text: &str| {
+        kotlinx::decode::<Play>(text, &JSON).map_or_else(|_| Reading::says("").quotes(text), |play| whole(&play))
+    };
+    let mut lines: Vec<Reading> = Vec::new();
+    lines.extend(w.added.iter().map(|e| Reading::says("Added: ").quotes(e)));
+    lines.extend(w.removed.iter().map(|e| Reading::says("Taken out: ").quotes(e)));
+    for e in &w.entries {
+        lines.push(match (&e.before, &e.after) {
+            (None, Some(after)) => Reading::says("Added ").quotes(&e.id).and(", ").with(&entry(after)),
+            (Some(before), Some(after)) => {
+                let (was, is) = (entry(before), entry(after));
+                let changed = Reading::says("Changed ").quotes(&e.id).and(", which was ").with(&was);
+                let changed = changed.line(&Reading::says("It is now ").with(&is));
+                let hidden =
+                    "Nothing that is read out here is another. Read it in the swarm's review before you say yes.";
+                if was == is { changed.line(&Reading::says(hidden)) } else { changed }
+            }
+            (_, None) => Reading::says("Taken out: ").quotes(&e.id),
+        });
+    }
+    let book = chapters::reads(w);
+    let mut lines = if book.is_empty() { lines } else { book }.into_iter();
+    let Some(first) = lines.next() else {
+        return Reading::says("")
+            .quotes(&w.path)
+            .and(" is written whole. Read it in the swarm's review before you say yes.");
+    };
+    lines.fold(first, |all, next| all.line(&next))
+}
+
+/// What the question is called by: the first of what was written, or its title.
+fn first(w: &CrewWrite) -> String {
+    if let Some(called) = chapters::called(w) {
+        return called;
+    }
+    let title = |text: &String| kotlinx::decode::<Play>(text, &JSON).ok().map(|play| play.title);
+    let entry = || w.entries.first().map(|e| e.after.as_ref().and_then(title).unwrap_or_else(|| e.id.clone()));
+    let said = w.added.first().or(w.removed.first()).cloned().or_else(entry).unwrap_or_else(|| w.path.clone());
+    reading::quote(&said, 160)
+}
+
+/// Where a write went, as the person knows it.
+fn place(w: &CrewWrite) -> &'static str {
+    match w.resource.split_once(':') {
+        Some(("guide" | "book", _)) => "the guide",
+        _ if w.kind == crew_review::BOOK => "the guide",
+        Some(("playbook", _)) => "the playbook",
+        _ => "what it knows",
+    }
+}
+
+/// What is left of `w` asked of the person, once, with what the app `found` of it.
+fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
+    app.with(|writes: &mut Writes, _| writes.judged.insert(key(w)));
+    let deck = deck_of(&w.resource).to_string();
+    // A deck that is gone has no tray: what was written of it waits in the review.
+    if !deck.is_empty() && crate::tools::is_gone(app, &deck) {
+        return;
+    }
+    let Some(here) = crews::engine(app).and_then(|engine| engine.names_desk()) else { return };
+    let proofs = w.added.iter().flat_map(|e| asked_for(app, &deck, e));
+    let mut asked: Vec<String> = proofs.filter(|p| p.tool == "hand_odds").map(|p| p.input).collect();
+    asked.sort_unstable();
+    asked.dedup();
+    let change = Data {
+        desk: here,
+        at: crate::sync::device_name(app),
+        of: of.to_string(),
+        n: w.n,
+        resource: w.resource.clone(),
+        added: w.added.clone(),
+        asked,
+    };
+    let Ok(text) = kotlinx::encode(&change, &JSON) else { return };
+    let place = place(w);
+    let who = match agent_role::named(Some(&w.role)) {
+        _ if w.task == crew_log::ROOT => "the orchestrator".to_string(),
+        Some(role) => format!("a {}", role.name),
+        None => "an agent".to_string(),
+    };
+    let ask = Ask {
+        claim: format!("What {who} wrote in {place} after reading outside the app is right: {}", first(w)),
+        why: if kotlin::is_blank(&w.words) { "It did not say.".into() } else { w.words.clone() },
+        pro: Vec::new(),
+        con: found
+            .iter()
+            .map(|f| super::tray::Point { text: f.clone(), from: "the app".into(), outside: false, at: 0 })
+            .collect(),
+        changes: format!("It stays in {place}. A no takes it out again."),
+        does: Some(Deed {
+            kind: KIND.into(),
+            of: proven_alone::asked_of(of, w.n),
+            data: text,
+            key: key(w),
+            was: String::new(),
+            deck: learn::deck_print(app, &deck),
+        }),
+        by: Asker { who: "crew".into(), run: of.to_string(), task: w.task.clone() },
+        outside: w.outside.clone(),
+        unlike: String::new(),
+    };
+    // One that is not held, there being thirty already or its deck gone, waits in the crew's review as it does today.
+    let _ = super::hold(app, &deck, &ask);
+}
+
+/// The lines of `w` given to the engine, off the window's thread. Whether there are any it can be asked of.
+fn begins(app: &mut App, of: &str, w: &CrewWrite) -> bool {
+    let deck = deck_of(&w.resource).to_string();
+    let ids: Vec<String> = w.entries.iter().filter(|e| e.after.is_some()).map(|e| e.id.clone()).collect();
+    let Ok(Ok(lines)) = learn::lines(app, &deck, ids, None) else { return false };
+    if !lines.plays.iter().any(|(_, p)| p.as_ref().is_some_and(|p| p.kind == PlayKind::Line)) {
+        return false;
+    }
+    let mine = w.entries.iter().map(|e| e.id.clone()).collect::<Vec<_>>();
+    let stood: Vec<Play> = crate::tools::files::playbook(app, &deck)
+        .map(|b| b.entries.into_iter().filter(|p| !mine.contains(&p.id)).collect())
+        .unwrap_or_default();
+    let run = move |stop: &Stop| judged(&lines, &stood, stop);
+    let begun = Work::begin("lines judged", app.waker.clone(), move |stop, tell| tell.say(run(stop)));
+    let Ok(work) = begun else { return false };
+    app.with(|writes: &mut Writes, _| writes.follows = Some((of.to_string(), w.clone(), work)));
+    true
+}
+
+/// What the app finds of each line, in words.
+fn judged(lines: &Lines, stood: &[Play], stop: &Stop) -> Vec<String> {
+    let kit = crate::effects::kit(lines.root.as_ref(), &lines.cards);
+    let by_name = |name: &str| lines.cards.by_name(name).map(|c| c.id.0);
+    let until =
+        std::time::Instant::now() + std::time::Duration::from_secs(u64::try_from(line_check::SECONDS).unwrap_or(0));
+    let cancelled = || stop.stopped() || std::time::Instant::now() > until;
+    let here = own_line::Here {
+        deck: &lines.deck,
+        print: &lines.deck.fingerprint,
+        kit: &kit,
+        by_name: &by_name,
+        refused: &[],
+        stood,
+        at: now(),
+    };
+    // An id stands in the playbook's file, and that comes by a sync too.
+    let called = |id: &str| reading::quote(id, usize::MAX);
+    let one = |(id, play): &(String, Option<Play>)| {
+        let play = play.as_ref().filter(|p| p.kind == PlayKind::Line)?;
+        Some(match own_line::judge(play, &here, &cancelled) {
+            Judged::Asks(why) => format!("{}: {why}", called(id)),
+            Judged::Stands => format!("{}: The same line stands in the playbook already.", called(id)),
+            Judged::Proven(_) => format!("{}: The engine follows it to its board.", called(id)),
+        })
+    };
+    lines.plays.iter().filter_map(one).collect()
+}
+
+/// The engine's word heard, and its write asked about.
+fn followed(app: &mut App) -> bool {
+    let came = app.with(|writes: &mut Writes, _| {
+        let came = writes.follows.as_ref()?.2.next()?;
+        let (of, w, _) = writes.follows.take()?;
+        Some((of, w, came))
+    });
+    let Some((of, w, came)) = came else { return false };
+    let found = if let Came::Found(found) = came { found } else { Vec::new() };
+    asks(app, &of, &w, &found);
+    true
+}
+
+/// A yes: the write kept as the person's own Keep keeps it, as long as it is the one they were shown.
+pub(super) fn does(app: &mut App, _: &str, q: &Question) -> Result<Vec<String>, String> {
+    let (engine, d, _) = of(app, q)?;
+    engine.keep(&d.of, d.n)?;
+    Ok(vec![format!("{}/{}", d.of, d.n)])
+}
+
+/// The yes taken back: what it let in is taken out again, as long as it stands as it was written and is the write they were shown.
+pub(super) fn undoes(app: &mut App, _: &str, q: &Question, _: &[String]) -> Result<(), String> {
+    let engine = crews::engine(app).ok_or(AT_THE_DESK)?;
+    let d = data(q).ok_or(UNREAD)?;
+    let w = engine.writes(&d.of).into_iter().find(|w| w.n == d.n).ok_or(NOT_THERE)?;
+    let was = CrewWrite { state: crew_review::PENDING.to_string(), why: String::new(), ..w };
+    if q.does.as_ref().is_none_or(|deed| deed.key != key(&was)) {
+        return Err(ANOTHER.into());
+    }
+    engine.takes_out(&d.of, d.n)
+}
+
+/// A no: the write taken back.
+pub(super) fn refuses(app: &mut App, _: &str, q: &Question) -> Result<(), String> {
+    let (engine, d, _) = of(app, q)?;
+    engine.undo(&d.of, d.n)
+}
+
+/// The change as the app reads it: from the write as it waits in the review of this desk, which is what a yes keeps, and never from the
+/// question's own file.
+pub(super) fn shows(app: &App, q: &Question) -> Reading {
+    read(app, q).0
+}
+
+/// What the change of `q` is called in a list, by the write itself: none for a question of anything else.
+pub(super) fn called(app: &App, q: &Question) -> Option<String> {
+    q.does.as_ref().filter(|deed| deed.kind == KIND).map(|_| read(app, q).1)
+}
+
+fn read(app: &App, q: &Question) -> Read {
+    let read = || match of(app, q) {
+        Ok((_, _, w)) => (reads(&w), format!("In {}: {}", place(&w), first(&w))),
+        Err(why) => (Reading::says(why), why.to_string()),
+    };
+    let (Some(engine), Some(held)) = (crews::engine(app), app.held::<Writes>()) else { return read() };
+    let now = engine.reviewed();
+    let kept = Some(held.read.borrow()).filter(|had| had.0 == now).and_then(|had| had.1.get(&q.id).cloned());
+    kept.unwrap_or_else(|| {
+        let said = read();
+        let mut had = held.read.borrow_mut();
+        if had.0 != now {
+            *had = (now, HashMap::new());
+        }
+        had.1.insert(q.id.clone(), said.clone());
+        said
+    })
+}
+
+/// The run a question is one of several of: what one swarm wrote after reading outside the app. None for one that is asked by itself.
+pub(super) fn run(q: &Question) -> Option<String> {
+    data(q).filter(|_| !q.outside.is_empty() && q.does.as_ref().is_some_and(|deed| deed.kind == KIND)).map(|d| d.of)
+}
+
+/// Whether any crew has a task at work now.
+pub(super) fn at_work(app: &App) -> bool {
+    crews::engine(app).is_some_and(|engine| !engine.working().is_empty())
+}
+
+/// In what order several are answered: the newest write first, for one that rests on another is taken out before it.
+pub(super) fn order(q: &Question) -> i32 {
+    data(q).map_or(0, |d| d.n)
+}
+
+const UNREAD: &str = "This question cannot be read by this version.";
+const AT_THE_DESK: &str = "The swarm's review is on your desk: answer it there.";
+const NOT_THERE: &str = "What it is about is not in the swarm's review any more.";
+const ANOTHER: &str = "What was written is not as you were shown it any more.";
+
+/// Where its answer is given, where that is not here. One that does not read is answered nowhere here.
+pub(super) fn elsewhere(app: &App, q: &Question) -> Option<Reading> {
+    let Some(d) = data(q) else { return Some(Reading::says(UNREAD)) };
+    let here = crews::engine(app).filter(|_| !app.android).and_then(|engine| engine.desk());
+    (here.as_ref() != Some(&d.desk)).then(|| there(&d.at))
+}
+
+pub(super) fn there(desk: &str) -> Reading {
+    Reading::says("Answer it on ").quotes(desk).and(", where it was written.")
+}
+
+type Engine = std::sync::Arc<dyn crews::Engine>;
+
+/// The review it waits in, what the question says of it, and the write as it stands there; or why it cannot be answered.
+fn of(app: &App, q: &Question) -> Result<(Engine, Data, CrewWrite), &'static str> {
+    let engine = crews::engine(app).ok_or(AT_THE_DESK)?;
+    let d = data(q).ok_or(UNREAD)?;
+    let asked = q.does.as_ref().map(|deed| deed.key.as_str()).unwrap_or_default();
+    let w = engine.writes(&d.of).into_iter().find(|w| w.n == d.n);
+    let w = w.ok_or(NOT_THERE)?;
+    if !w.pending() {
+        return Err("It was decided in the swarm's review already.");
+    }
+    if key(&w) != asked {
+        return Err(ANOTHER);
+    }
+    Ok((engine, d, w))
+}

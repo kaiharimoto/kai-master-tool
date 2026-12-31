@@ -747,7 +747,7 @@ fn a_question_of_the_tray_is_answered_from_the_phone() {
     opened(&mut window, &pocket);
     for words in [
         "Your yes or no",
-        "Lanterns \u{b7} 1 of 3",
+        "Lanterns \u{b7} 3 left",
         "The Harbour comes in",
         "It lost twice.",
         "Lost 3 of 3",
@@ -797,6 +797,47 @@ fn a_question_of_the_tray_is_answered_from_the_phone() {
     assert!(!window.hands.page.presses().iter().any(|(p, _)| p.name.starts_with("desk:ask-yes")));
 }
 
+/// What one swarm wrote is one question on the phone too, with each thing to read, and one letter for the list; or one by one.
+#[test]
+fn a_list_is_answered_at_once_from_the_phone() {
+    let part = |id: &str, title: &str, change: &str| {
+        format!(
+            r#"{{"deck":"d1","deckName":"Lanterns","title":"{title}","change":"{change}","question":{{"id":"{id}","at":1,"claim":"It is right","why":"w","changes":"It stays.","outside":["a page"],"against":[{{"text":"{change} It cannot be followed.","from":"the app"}}]}}}}"#
+        )
+    };
+    let (one, two) = (part("q-1", "The start", "It opens the turn."), part("q-2", "The end", "It ends the turn."));
+    let feed = format!(
+        r#"{{"asks":[{{"deck":"d1","deckName":"Lanterns","title":"Two things are right","change":"All of it stays.","parts":[{one},{two}]}}]}}"#
+    );
+    let (mut window, pocket) = with_feed(&feed);
+    opened(&mut window, &pocket);
+    assert!(says(&window, "Two things are right") && says(&window, "The start") && says(&window, "The end"));
+    let shown = |window: &Window, words: &str| window.said().iter().any(|said| said == words);
+    assert!(!shown(&window, "It opens the turn."));
+    assert!(
+        says(&window, "Against it, by the app: It ends the turn. It cannot be followed."),
+        "said though it is shut"
+    );
+    window.click("desk:ask-open:q-1");
+    assert!(shown(&window, "It opens the turn.") && !shown(&window, "It ends the turn."));
+    let yes = |window: &Window| {
+        let all: Vec<_> = window.hands.page.presses().iter().map(|(p, _)| p.name.clone()).collect();
+        all.into_iter().find(|name| name.starts_with("desk:ask-yes")).expect("to press")
+    };
+    let press = yes(&window);
+    let (said, asked) = sent(&mut window, &pocket, &press);
+    assert!(said.contains(r#""id":"@""#) && said.contains(r#""parts":["q-1/"#) && said.contains(r#","q-2/"#), "{said}");
+    assert!(asked.contains("The start") && asked.contains("The end"), "{asked}");
+    assert!(asked.contains("The end: Against it, by the app: It ends the turn. It cannot be followed."), "{asked}");
+    let (mut window, pocket) = with_feed(&feed);
+    opened(&mut window, &pocket);
+    window.click("desk:ask-singly");
+    assert!(says(&window, "2 left") && says(&window, "It opens the turn.") && !says(&window, "The end"));
+    let press = yes(&window);
+    let (said, _) = sent(&mut window, &pocket, &press);
+    assert!(said.contains(r#""id":"q-1""#) && !said.contains("parts"), "{said}");
+}
+
 /// What comes to the desk while a question is read on the phone does not take its place; one that is gone says so, and its words go with it.
 #[test]
 fn a_question_on_the_phone_stays_until_the_next_is_asked_for() {
@@ -813,7 +854,7 @@ fn a_question_on_the_phone_stays_until_the_next_is_asked_for() {
     window.typed("Only the Harbour");
     held(&pocket.live).feed = Some(of(&[two.clone(), one]));
     settled(&mut window);
-    assert!(says(&window, "The Harbour comes in") && says(&window, "2 of 2") && !says(&window, "The Moth"));
+    assert!(says(&window, "The Harbour comes in") && says(&window, "2 left") && !says(&window, "The Moth"));
     held(&pocket.live).feed = Some(of(&[two]));
     settled(&mut window);
     assert!(says(&window, "needs no answer from you any more") && !says(&window, "The Moth"));
@@ -1114,8 +1155,8 @@ fn what_to_do_is_no_longer_than_the_desk_reads() {
 struct Folder;
 
 impl sync::Ways for Folder {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
-        Ok(Box::new(FolderPlace::new(std::path::Path::new(folder))))
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(std::path::Path::new(folder)).of(device)))
     }
     fn folder_label(&self, folder: &str) -> String {
         folder.to_string()

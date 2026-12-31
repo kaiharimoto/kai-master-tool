@@ -198,9 +198,9 @@ pub fn file(base: &CrewWrite, before: Option<&str>, after: Option<&str>) -> Opti
 }
 
 /// What an entry of a [`BOOK`] that is no chapter begins with: a part of the front, the chapters' order, or the book itself.
-const FRONT: &str = "@";
-const ORDER: &str = "@chapters";
-const WHOLE: &str = "@book";
+pub(crate) const FRONT: &str = "@";
+pub(crate) const ORDER: &str = "@chapters";
+pub(crate) const WHOLE: &str = "@book";
 
 /// Stamps of every write, which say nothing of what it wrote.
 const STAMPS: [&str; 3] = ["chapters", "updatedAt", "notesHash"];
@@ -230,7 +230,7 @@ fn ids(of: &Said) -> String {
     json::to_text(&Element::Array(of.iter().map(|(id, _)| Element::string(id)).collect()))
 }
 
-fn listed(text: Option<&str>) -> Option<Vec<String>> {
+pub(crate) fn listed(text: Option<&str>) -> Option<Vec<String>> {
     let Some(text) = text else { return Some(Vec::new()) };
     let Ok(Element::Array(ids)) = json::parse_strict(text) else { return None };
     ids.iter().map(|id| id.content().map(str::to_string)).collect()
@@ -515,7 +515,8 @@ fn grouped<'a>(
 /// `CrewReview.keepRate(all)`: per role, how many were kept of those decided.
 #[must_use]
 pub fn keep_rate(all: &[CrewWrite]) -> Vec<(String, (usize, usize))> {
-    grouped(all.iter().filter(|w| !w.pending()), |w| &w.role)
+    // What the app kept by itself nobody has weighed.
+    grouped(all.iter().filter(|w| !w.pending() && !super::proven_alone::proved(w)), |w| &w.role)
         .into_iter()
         .map(|(role, ws)| (role, (ws.iter().filter(|w| w.state == KEPT).count(), ws.len())))
         .collect()

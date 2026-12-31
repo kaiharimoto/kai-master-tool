@@ -26,7 +26,7 @@ use skia_safe::{
 use crate::art_library::Library;
 use crate::decode;
 use crate::foil::{self, Mask, Shine, Style};
-use crate::light::{Foil, Key, Lies, Lights};
+use crate::light::{Foil, Key, Lies, Lights, Lit};
 
 /// The width of the full-size original (`ORIGINAL_WIDTH`).
 const ORIGINAL_WIDTH: i32 = 813;
@@ -150,6 +150,10 @@ pub struct Faces {
     /// The one card shown alone, its whole original by its passcode (`ArtLibrary`'s file), as its file decodes.
     whole: Option<(i32, Image)>,
     drawn: RefCell<(Vec<i32>, HashSet<i32>)>,
+    /// Which change each picture came by, counted from 1: what keeps a picture of a face looks whether it is still that one
+    /// ([`Faces::print`]).
+    came: HashMap<i32, u64>,
+    changes: u64,
     /// Every card's original on this device, where they are kept ([`crate::art_library`]).
     library: Option<Arc<Library>>,
     /// Their decodes, by passcode: how wide each was asked for, itself, and when it was last drawn.
@@ -234,7 +238,7 @@ pub fn pixels(encoded: &[u8]) -> Option<Image> {
 /// `picture` drawn whole in the middle of its box, as large as it fits (`ContentScale.Fit`).
 pub(crate) fn whole_in(picture: &Image) -> Modifier {
     let picture = picture.clone();
-    Modifier::Draw(Painter(Rc::new(move |canvas, at| {
+    Modifier::Draw(Painter::still(Rc::new(move |canvas, at| {
         let (wide, tall) = (picture.width().max(1) as f32, picture.height().max(1) as f32);
         let times = (at.width as f32 / wide).min(at.height as f32 / tall);
         let (width, height) = (wide * times, tall * times);
@@ -281,6 +285,28 @@ impl Faces {
         Self::forget_shown(self.reach.get_mut(), |p| p == passcode);
         self.seen.insert(passcode, self.settled);
         self.originals.insert(passcode, image);
+        self.comes(passcode);
+    }
+
+    /// Another picture of `passcode` is here than was.
+    fn comes(&mut self, passcode: i32) {
+        self.changes += 1;
+        self.came.insert(passcode, self.changes);
+    }
+
+    /// What the card `passcode` is drawn with now: the picture it wears, and which change that came by.
+    pub(crate) fn print(&self, passcode: i32) -> (i32, u64) {
+        let worn = self.worn(passcode);
+        (worn, self.came.get(&worn).copied().unwrap_or_default())
+    }
+
+    /// The picture `passcode` is on screen in something painted before, though no box draws it: it is fetched, sharpened and
+    /// kept as any other that is.
+    pub(crate) fn stands(&self, passcode: i32) {
+        let mut asked = self.drawn.borrow_mut();
+        if asked.1.insert(passcode) {
+            asked.0.push(passcode);
+        }
     }
 
     /// The picture for `passcode` failed (`AsyncImagePainter.State.Error`): its face is its name, until it is drawn
@@ -501,6 +527,12 @@ impl Faces {
         self.sharp.borrow().get(&passcode).is_some_and(|made| !made.is_empty())
     }
 
+    /// Whether a wider decode of its original than any here has been asked for since the last frame was settled: what was drawn
+    /// of it is to be drawn again.
+    pub(crate) fn sharpens(&self, passcode: i32) -> bool {
+        self.sharper.borrow().iter().any(|(asked, _)| *asked == passcode)
+    }
+
     /// An original decoded `width` pixels wide, or (`None`) one that does not read. Whether it changes what is drawn.
     pub(crate) fn put_sharp(&mut self, passcode: i32, width: i32, image: Option<Image>) -> bool {
         let Some(image) = image else {
@@ -511,6 +543,7 @@ impl Faces {
         let made = self.sharp.get_mut().entry(passcode).or_default();
         made.retain(|(had, ..)| *had != width);
         made.push((width, image, self.frame.get()));
+        self.comes(passcode);
         self.on.contains(&passcode) || self.beside.contains(&passcode) || self.waited(passcode)
     }
 
@@ -691,12 +724,7 @@ impl Faces {
     /// (`isCacheValueValidForSize`, `Precision.INEXACT`), else decodes the file at that width and the card's height,
     /// scaled down by Skia's nearest pixel when it is larger, as `makeFromImage` does, and puts it in the cache.
     pub fn decoded(&self, slot: Slot, passcode: i32, drawn: i32) -> Option<Image> {
-        {
-            let mut asked = self.drawn.borrow_mut();
-            if asked.1.insert(passcode) {
-                asked.0.push(passcode);
-            }
-        }
+        self.stands(passcode);
         // The box's reach grows as it is drawn, picture or not, so a picture that arrives later is decoded for the
         // widest the box has been (`onSizeChanged`).
         let mut boxes = self.reach.borrow_mut();
@@ -889,7 +917,7 @@ fn within(canvas: &skia_safe::Canvas, bounds: Rect, draw: impl FnOnce()) {
 pub(crate) fn picture(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32) -> Painter {
     let print = Print::of(faces, slot, card, width);
     let ground = kit.colors.ink06;
-    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         grounded(canvas, bounds, ground);
         if let Some(print) = &print {
             within(canvas, bounds, || print.draw(canvas, bounds));
@@ -941,11 +969,17 @@ struct Foiled {
 }
 
 impl Foiled {
+    /// How it would be lit now.
+    fn says(&self) -> impl Fn() -> Lit + 'static {
+        let (lights, slot, eased) = (Rc::clone(&self.lights), self.slot, self.eased);
+        move || lights.lit(slot, eased)
+    }
+
     /// The card over `bounds`: `print` and the foil on it, under the light on it now. The processor keeps one whose light stands
     /// still as it came out, and only puts it down again. One upright is drawn where it is and read back, since Skia
     /// rounds a scaled picture's pixels by where on the page it stands; one turned or scaled is drawn on a sheet of its own
     /// first. A graphics chip has nothing to save by either.
-    fn draw(&self, canvas: &skia_safe::Canvas, bounds: Rect, print: impl Fn(&skia_safe::Canvas, Rect)) {
+    fn draw(&self, canvas: &skia_safe::Canvas, bounds: Rect, lit: &Lit, print: impl Fn(&skia_safe::Canvas, Rect)) {
         let place = skia_rect(bounds);
         let mut seen = canvas.local_clip_bounds().unwrap_or_default();
         if !seen.intersect(place) {
@@ -962,7 +996,7 @@ impl Foiled {
         if raster && seen.is_empty() {
             return;
         }
-        let (light, still) = self.lights.on(self.slot, self.eased);
+        let (light, still) = (lit.light, lit.still);
         let (lies, corner) = Lies::of(&matrix, (place.left, place.top));
         let key = Key {
             picture,
@@ -1022,6 +1056,7 @@ impl Foiled {
         }
         self.stamped(canvas, bounds, (light, &key, true), print);
         if let Some([left, top, right, bottom]) = part
+            && self.lights.is_whole((corner.0 + left, corner.1 + top, corner.0 + right, corner.1 + bottom))
             && let Some(image) = read(canvas, (corner.0 + left, corner.1 + top), (right - left, bottom - top))
         {
             self.lights.keep(self.slot, key, (image, (left, top)));
@@ -1088,13 +1123,15 @@ fn foiled(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32) -> Pain
         ground: Some(kit.colors.ink06),
         picture: print.as_ref().map(|print| print.picture.unique_id()),
     };
-    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
-        foil.draw(canvas, bounds, |canvas, bounds| {
+    let says = foil.says();
+    let draws = move |canvas: &skia_safe::Canvas, bounds: Rect, lit: &Lit| {
+        foil.draw(canvas, bounds, lit, |canvas, bounds| {
             if let Some(print) = &print {
                 print.draw(canvas, bounds);
             }
         });
-    }))
+    };
+    Painter::tells(says, draws).within()
 }
 
 /// The back of the card `uid` of a table (`ClassicCardBack`), its outer border in the faces' foil: a back has no art frame.
@@ -1114,10 +1151,12 @@ pub(crate) fn back(faces: &Faces, uid: i32) -> Painter {
         ground: None,
         picture: Some(0),
     };
-    let Painter(print) = crate::card_back::back(1.0);
-    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
-        foil.draw(canvas, bounds, |canvas, bounds| print(canvas, bounds));
-    }))
+    let print = crate::card_back::back(1.0);
+    let says = foil.says();
+    let draws = move |canvas: &skia_safe::Canvas, bounds: Rect, lit: &Lit| {
+        foil.draw(canvas, bounds, lit, |canvas, bounds| print.draw(canvas, bounds));
+    };
+    Painter::tells(says, draws).within()
 }
 
 /// `card`'s face in `slot` as a node `width` × `height` pixels, read as the card's name.
@@ -1180,7 +1219,7 @@ pub fn targeted(mut face: Node, name: String) -> Node {
 /// middle of the card (`NeueCard.kt:362-367`).
 fn unavailable(kit: &Kit, name: &str) -> Node {
     let paper = kit.colors.paper;
-    let block = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    let block = Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let mut paint = Paint::default();
         paint.set_color(paper);
         canvas.draw_rect(skia_rect(bounds), &paint);
@@ -1196,7 +1235,7 @@ fn unavailable(kit: &Kit, name: &str) -> Node {
 /// The hover's ring: one line of ink a dp wide just inside the card's edge.
 fn ring(kit: &Kit) -> Painter {
     let (ink, w) = (kit.colors.ink, kit.density);
-    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let mut paint = Paint::default();
         paint.set_color(ink);
         paint.set_anti_alias(true);
@@ -1214,7 +1253,7 @@ fn ring(kit: &Kit) -> Painter {
 fn frame(kit: &Kit) -> Painter {
     let ink = kit.colors.ink;
     let (line, out) = (kit.density * SELECTED_LINE, kit.density * SELECTED_OUT + kit.density * SELECTED_LINE / 2.0);
-    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let mut paint = Paint::default();
         paint.set_color(ink);
         paint.set_anti_alias(true);
@@ -1236,7 +1275,7 @@ fn block(kit: &Kit, words: &str, turned: bool, least: f32) -> Node {
     let (paper, ink) = (kit.colors.paper, kit.colors.ink);
     // A border is never thinner than it was asked for.
     let edge = kit.density.ceil();
-    let ground = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    let ground = Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let mut paint = Paint::default();
         paint.set_color(if turned { ink } else { paper });
         canvas.draw_rect(skia_rect(bounds), &paint);
@@ -1278,7 +1317,7 @@ const MARK_LEAST: f32 = 16.0;
 fn crossed(kit: &Kit) -> Node {
     let (paper, ink) = (kit.colors.paper, kit.colors.ink);
     let (reach, weight) = (kit.density * 3.25, kit.density * 1.3);
-    let cross = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    let cross = Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let r = skia_rect(bounds);
         let mut paint = Paint::default();
         paint.set_color(ink);
@@ -1316,7 +1355,7 @@ fn corner(kit: &Kit, mark: Corner) -> Node {
 
 /// A card's group, its colour in the corner (`MarkerChip` with no letters).
 fn chip(kit: &Kit, colour: skia_safe::Color) -> Node {
-    let ground = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    let ground = Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let mut paint = Paint::default();
         paint.set_color(colour);
         canvas.draw_rect(skia_rect(bounds), &paint);

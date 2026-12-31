@@ -26,7 +26,7 @@ use crate::world::instruments;
 
 use super::ai_modes;
 use super::chat::{MODE_COURSE, MODE_PRINCIPLES};
-use super::tool_spec::{ToolGroup, ToolSpec, schema};
+use super::tool_spec::{SchemaBuilder, ToolGroup, ToolSpec, schema};
 use super::{
     brain_tools, claude_tools, course_tools, crew_tools, fx_tools, goal_tools, learn_tools, mapper_tools,
     question_tools, schedule_tools, seminar_tools, shootout_tools, train_tools, usage_tools,
@@ -303,6 +303,17 @@ fn new_deck() -> ToolSpec {
     )
 }
 
+/// Changes to a deck's cards, `what` they are for.
+pub(super) fn ops(b: &mut SchemaBuilder, what: &str, required: bool) {
+    b.objects("ops", what, required, |b| {
+        b.enumeration("op", "What to do", &["add", "remove", "set", "move"], true);
+        b.string("card", "The card", true);
+        b.integer("count", "How many copies", false, Some(0), Some(3));
+        b.enumeration("section", "Where (default: main, or extra for Extra Deck monsters)", SECTIONS, false);
+        b.enumeration("to_section", "For move: where to", SECTIONS, false);
+    });
+}
+
 fn edit_deck() -> ToolSpec {
     ToolSpec::new(
         "edit_deck",
@@ -315,13 +326,7 @@ fn edit_deck() -> ToolSpec {
         ]
         .concat(),
         schema(|b| {
-            b.objects("ops", "The changes, in order", true, |b| {
-                b.enumeration("op", "What to do", &["add", "remove", "set", "move"], true);
-                b.string("card", "The card", true);
-                b.integer("count", "How many copies", false, Some(0), Some(3));
-                b.enumeration("section", "Where (default: main, or extra for Extra Deck monsters)", SECTIONS, false);
-                b.enumeration("to_section", "For move: where to", SECTIONS, false);
-            });
+            ops(b, "The changes, in order", true);
         }),
         ToolGroup::Build,
     )
@@ -360,13 +365,7 @@ fn deck_propose() -> ToolSpec {
         schema(|b| {
             b.string("deck_id", "The deck (default: the builder's)", false);
             b.string("title", "The change in a few words, e.g. \"Ash over Droll\"", true);
-            b.objects("ops", "The changes, in order, as edit_deck takes them", true, |b| {
-                b.enumeration("op", "What to do", &["add", "remove", "set", "move"], true);
-                b.string("card", "The card", true);
-                b.integer("count", "How many copies", false, Some(0), Some(3));
-                b.enumeration("section", "Where (default: main, or extra for Extra Deck monsters)", SECTIONS, false);
-                b.enumeration("to_section", "For move: where to", SECTIONS, false);
-            });
+            ops(b, "The changes, in order, as edit_deck takes them", true);
             b.string("why", "Why, in a few sentences, with the numbers the evidence gave", true);
             b.strings("evidence", "What it rests on: each a tool and what it gave, e.g. \"hand_odds: Starters>=1 first 71.2% → 76.4%\"", false, None);
             b.objects("expect", "What the change should do", false, |b| {
@@ -379,6 +378,7 @@ fn deck_propose() -> ToolSpec {
                 b.enumeration("measured_by", "What measured it: series (simulated matches: give run, and the app fills the numbers from it), goldfish, shootout, games or exact", proposals::proposals::KINDS, false);
                 b.string("run", "With measured_by series: the comparison's id from match_results", false);
             });
+            b.string("unlike", "Only when you were told that they have said no about one of its cards: how this is another. They see it on the card", false);
         }),
         ToolGroup::Build,
     )
@@ -431,10 +431,11 @@ fn save_deck() -> ToolSpec {
 fn undo() -> ToolSpec {
     ToolSpec::new(
         "undo",
-        "Undoes the last changes to the open deck (or redoes them with redo: true).",
+        "Undoes the open deck's last changes.",
         schema(|b| {
-            b.integer("steps", "How many steps (default 1)", false, Some(1), Some(50));
+            b.integer("steps", "Default 1", false, Some(1), Some(50));
             b.boolean("redo", "Redo instead", false);
+            b.boolean("all", "The person's too", false);
         }),
         ToolGroup::Build,
     )
@@ -682,6 +683,11 @@ fn skill_manage() -> ToolSpec {
             b.string("body", "The skill, in markdown", false);
             b.string("old_text", "For patch: the text to replace", false);
             b.string("new_text", "For patch: the new text", false);
+            b.string(
+                "why",
+                "One line: what went wrong or was missing, and why this betters it. It is kept beside the old text",
+                false,
+            );
         }),
         ToolGroup::Memory,
     );
@@ -1201,6 +1207,7 @@ fn reader_guide() -> ToolSpec {
             b.integer("from", "Continue a chapter, home, review, names or writing style read at the previous page's next_from.", false, Some(0), None);
             b.string("for", "outline with \"names\" reads card_aliases and archetypes. Use \"writing_style\" for the full private style. Join chunks via next_from. read_chapter with \"prose\" gives style guidance on the last page.", false);
             b.string("base", "write_chapter, revise_prose or add_section over a written chapter: the base its read's last page gave", false);
+            b.strings("drops", "write_chapter: ids of the blocks meant to go", false, None);
             b.string("block", "replace_block: the block's id", false);
             b.any("with", "replace_block: the new block, as an object with its \"type\"", false);
             b.any("section", "add_section: the new section, {title, blocks}, its title a claim of its own", false);
@@ -2223,6 +2230,7 @@ static ALL: LazyLock<Vec<ToolSpec>> = LazyLock::new(|| {
     out.extend(seminar_tools::all());
     out.extend(claude_tools::all());
     out.extend(question_tools::all());
+    out.push(crate::ai::lint::notice::tool());
     out.extend(goal_tools::all());
     out
 });

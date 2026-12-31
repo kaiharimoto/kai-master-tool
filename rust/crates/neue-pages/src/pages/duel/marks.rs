@@ -46,7 +46,7 @@ fn stroke(colour: Color, width: f32) -> Paint {
 /// Outlines a dp wide at exact places, in pixels from the box's own corner: every zone and pile of the table.
 pub(super) fn outlines(kit: &Kit, boxes: Vec<[f32; 4]>) -> Painter {
     let line = stroke(kit.colors.quiet, kit.density);
-    Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+    Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         for [x, y, w, h] in &boxes {
             canvas.draw_rect(skia_safe::Rect::from_xywh(at.x as f32 + x, at.y as f32 + y, *w, *h), &line);
         }
@@ -57,7 +57,7 @@ pub(super) fn outlines(kit: &Kit, boxes: Vec<[f32; 4]>) -> Painter {
 pub(super) fn border(kit: &Kit, width: f32, colour: Color) -> Modifier {
     let line = (width * kit.density).ceil();
     let paint = stroke(colour, line);
-    Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+    Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         let (r, half) = (skia_rect(at), line / 2.0);
         canvas.draw_rect(skia_safe::Rect::new(r.left + half, r.top + half, r.right - half, r.bottom - half), &paint);
     })))
@@ -65,7 +65,7 @@ pub(super) fn border(kit: &Kit, width: f32, colour: Color) -> Modifier {
 
 /// A block of one colour behind what stands on a card.
 pub(super) fn block(colour: Color) -> Modifier {
-    Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+    Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         let mut paint = Paint::default();
         paint.set_color(colour);
         canvas.draw_rect(skia_rect(at), &paint);
@@ -75,7 +75,7 @@ pub(super) fn block(colour: Color) -> Modifier {
 /// The table's arrows: ink over a paper edge, so they read on any art, each with its head at what it points at.
 pub(super) fn arrows(kit: &Kit, shafts: Vec<Shaft>) -> Painter {
     let (ink, paper, density) = (kit.colors.ink, kit.colors.paper, kit.density);
-    Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+    Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         let on = |p: (f32, f32)| (at.x as f32 + p.0, at.y as f32 + p.1);
         for s in &shafts {
             let (from, to) = (on(s.from), on(s.to));
@@ -134,7 +134,7 @@ fn veiled(canvas: &Canvas, kit: (Color, f32), at: Rect, holes: &[Slot]) {
 pub(super) fn spot_dim(kit: &Kit, lit: Vec<Slot>, dest: Vec<Slot>) -> Painter {
     let (ink, veil, density) = (kit.colors.ink, kit.colors.veil, kit.density);
     let holes: Vec<Slot> = lit.iter().chain(&dest).copied().collect();
-    Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+    Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         veiled(canvas, (veil, density), at, &holes);
         let line = stroke(ink, 2.0 * density);
         for slot in &lit {
@@ -182,7 +182,7 @@ pub(super) fn shortcut_marks(kit: &Kit, lit: Lit) -> Painter {
     let (c, density) = (&kit.colors, kit.density);
     let (ink, paper, quiet, veil) = (c.ink, c.paper, c.quiet, c.veil);
     let holes = lit.all();
-    Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+    Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         veiled(canvas, (veil, density), at, &holes);
         let ring = |slot: &Slot, by: f32, line: &Paint| {
             canvas.draw_rect(grown(density, at, slot, by), line);
@@ -217,7 +217,7 @@ pub(super) fn shortcut_marks(kit: &Kit, lit: Lit) -> Painter {
 /// `PositionGlyph`: a battle position as a line drawing, `size` dp, on the pixel grid.
 pub(super) fn position_glyph(kit: &Kit, position: CardPosition, size: f32, colour: Color) -> Node {
     let px = kit.px(size);
-    let draw = Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+    let draw = Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         let mut paint = Paint::default();
         paint.set_anti_alias(true);
         paint.set_color(colour);

@@ -25,6 +25,8 @@ use neue_core::ai::providers::providers;
 use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::ai::text::chat_markdown::Block;
 use neue_core::ai::text::markdown_memo::MarkdownMemo;
+use neue_core::ai::unanswered;
+use neue_core::ai::web::one_line;
 use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
@@ -107,7 +109,12 @@ pub(super) struct Ask {
     pub picked: Vec<String>,
     /// What is typed in answer.
     pub own: Field,
+    /// Until when, on the window's clock, it is only read, where it took another's place with nobody's press ([`SETTLES`]).
+    pub settles: Option<i64>,
 }
+
+/// How long what comes in another's place by itself takes no answer: a hand may be on its way to the one that stood there (B1387).
+pub(super) const SETTLES: i64 = 1_500;
 
 /// What the run has said and not yet put in the conversation.
 #[derive(Default)]
@@ -204,6 +211,30 @@ pub(super) type LastWritten = (String, i64, bool, Option<i64>);
 /// The answers nothing checked, and what they were read from: the turns' own count and whether a run is on.
 type Unchecked = ((u64, bool), Rc<Vec<Check>>);
 
+/// A minute, in milliseconds.
+const MINUTE: i64 = 60_000;
+
+/// How long nothing has been heard of the model while it is what is waited for, on the window's clock (LATER 41).
+#[derive(Default)]
+struct Silence {
+    /// Since when; none while nothing of its is waited for.
+    since: Option<i64>,
+    /// How many whole minutes of it are said.
+    minutes: i64,
+}
+
+impl Silence {
+    /// `waits` for its provider's words at `time`, some of them just `heard`. Whether what is said of it is another.
+    fn passes(&mut self, waits: bool, heard: bool, time: i64) -> bool {
+        if heard || !waits {
+            self.since = None;
+        }
+        let was = self.minutes;
+        self.minutes = if waits { (time - *self.since.get_or_insert(time)) / MINUTE } else { 0 };
+        self.minutes != was
+    }
+}
+
 /// Ai's panel.
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What is open and what is under way, each read alone.
@@ -212,6 +243,7 @@ pub struct AiState {
     pub(super) opened_at: i64,
     /// How many runs are over, for talk mode to follow ([`super::hearing`]).
     pub(super) ends: Ends,
+    silence: Silence,
     session: Option<AiSession>,
     /// Whether another device wrote the conversation last, and what that was asked for ([`super::talk`]).
     pub(super) elsewhere: RefCell<Option<(LastWritten, bool)>>,
@@ -268,6 +300,9 @@ pub struct AiState {
     pub(crate) made: HashSet<String>,
     /// What the games since say of the proposals applied, by the proposal.
     pub(super) since: HashMap<String, String>,
+    /// What the person said no to about the cards of each proposal on screen, and Ai's word on how it is another: none for one that they
+    /// said no to itself.
+    pub(super) beside: HashMap<String, (Vec<String>, Option<String>)>,
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
     /// The answers nothing checked ([`AiState::not_checked`]), and what they were read from.
@@ -488,7 +523,14 @@ impl AiState {
             self.queue.push(&words, pictures, now());
         }
         self.served = served;
-        self.asks = asked.map(|what| Ask { id: 0, what, of_tool: false, picked: Vec::new(), own: Field::default() });
+        self.asks = asked.map(|what| Ask {
+            id: 0,
+            what,
+            of_tool: false,
+            picked: Vec::new(),
+            own: Field::default(),
+            settles: None,
+        });
         self.problem = problem;
         self.notice = notice;
     }
@@ -581,6 +623,11 @@ impl AiState {
         self.reflections.end();
     }
 
+    /// Whether an answer or a check is under way in the conversation called `id`, which holds it as it was when it began.
+    pub(super) fn works_in(&self, id: &str) -> bool {
+        self.answering.as_deref() == Some(id) || self.checking && self.session().is_some_and(|on| on.id == id)
+    }
+
     /// Whether a connection's model runs its own loop.
     pub(super) fn own_loop(&self, connection: &AiConnection) -> bool {
         self.run.as_ref().is_some_and(|run| run.own_loop(connection))
@@ -632,6 +679,16 @@ impl AiState {
     /// Whether an answer is on its way.
     pub fn running(&self) -> bool {
         self.answering.is_some()
+    }
+
+    /// For how many whole minutes nothing has come of the model that is waited for; none under one.
+    pub(super) fn silent_for(&self) -> Option<i64> {
+        Some(self.silence.minutes).filter(|minutes| *minutes > 0)
+    }
+
+    /// When the next whole minute of it is over.
+    pub(super) fn silent_until(&self) -> Option<i64> {
+        self.silence.since.map(|since| since + (self.silence.minutes + 1) * MINUTE)
     }
 
     /// What it is doing while it answers, where it says.
@@ -1020,8 +1077,10 @@ impl AiState {
         self.demo = None;
         (self.history_open, self.wizard_open, self.groups_shown) = (false, false, false);
         self.todos = Vec::new();
-        let (deck_id, deck_name) = deck.unzip();
-        let (against_id, against_name) = against.unzip();
+        // Kept with the conversation to be told to Ai: on one line, as every name is.
+        let on_a_line = |(id, name): (String, String)| (id, one_line::joined(&name));
+        let (deck_id, deck_name) = deck.map(on_a_line).unzip();
+        let (against_id, against_name) = against.map(on_a_line).unzip();
         let of = AiSession { deck_id, deck_name, against_id, against_name, ..begun(&connection, now()) };
         let session = AiSession { mode: mode.to_string(), ..of };
         let id = session.id.clone();
@@ -1046,6 +1105,31 @@ impl AiState {
         let said = self.says(app, words, "");
         (self.draft, self.attached) = box_of;
         said
+    }
+
+    /// Whether the conversation on screen was held on the connection the panel uses.
+    pub(super) fn is_on_its_own(&self, app: &App) -> bool {
+        let on = app.settings().ai.connection().map(|c| &c.id);
+        on.is_some() && self.session.as_ref().and_then(|s| s.connection.as_ref()) == on
+    }
+
+    /// The person's press under a question the app ended on (LATER 36): it is asked as it stands, so that it is not written twice. Where an
+    /// answer broke off, they say that it is to go on, as they would have typed it.
+    pub(super) fn asks_again(&mut self, app: &mut App) {
+        if self.running() || !self.is_on_its_own(app) {
+            return;
+        }
+        let words = self.session.as_ref().and_then(|s| unanswered::words(&s.turns, &s.mode, self.opened_at));
+        if words == Some(unanswered::BROKE_OFF) {
+            self.goes_on_with(app, "Go on");
+            return;
+        }
+        let connection = app.settings().ai.connection().cloned();
+        if let Some((session, connection)) = self.session.clone().zip(connection).filter(|_| words.is_some()) {
+            (self.problem, self.notice) = (None, None);
+            super::claude::person_spoke(app, &session);
+            self.begin(app, session, connection, Work::Answer);
+        }
     }
 
     /// Whether there is anything that answers.
@@ -1105,7 +1189,7 @@ impl AiState {
         match begun {
             Ok(()) => {
                 self.queue.reads(true);
-                self.answering = Some(id);
+                (self.answering, self.silence.since) = (Some(id), Some(app.time));
                 (self.runs, self.handed) = (self.runs + 1, false);
                 self.calls = Some(its_calls);
             }
@@ -1121,6 +1205,11 @@ impl AiState {
         if self.does.0 == Work::Answer {
             *if short { &mut self.ends.short } else { &mut self.ends.landed } += 1;
         }
+    }
+
+    /// Whether an answer is under way in `conversation`.
+    pub(super) fn answers_in(&self, conversation: &str) -> bool {
+        self.running() && self.session().is_some_and(|s| s.id == conversation)
     }
 
     /// Stops the answer: what was written is kept, and the queue goes back to the box.
@@ -1241,6 +1330,8 @@ impl AiState {
                 heard = true;
                 ai.take(app, told);
             }
+            let waits = ai.running() && ai.live.working.is_none() && ai.asks.is_none();
+            let silent = ai.silence.passes(waits, heard, app.time);
             if let Some((title, why)) = ai.run.as_mut().and_then(|run| run.unkept()) {
                 heard = true;
                 let which = if kotlin::is_blank(&title) {
@@ -1253,7 +1344,12 @@ impl AiState {
             if ai.history_open && ai.directory.is_behind(app) {
                 super::hands::look(ai, app);
             }
-            heard | ai.hears_the_check(app) | ai.directory.hear() | setup::hear(ai, app) | reflect::hear(ai, app)
+            heard
+                | silent
+                | ai.hears_the_check(app)
+                | ai.directory.hear()
+                | setup::hear(ai, app)
+                | reflect::hear(ai, app)
         })
     }
 
@@ -1276,7 +1372,8 @@ impl AiState {
                 }
             }
             Told::Asks { id, what } => {
-                self.asks = Some(Ask { id, what, of_tool: false, picked: Vec::new(), own: Field::default() });
+                self.asks =
+                    Some(Ask { id, what, of_tool: false, picked: Vec::new(), own: Field::default(), settles: None });
             }
             Told::Over { problem, .. } => {
                 let ran = self.answering.take();
@@ -1355,6 +1452,14 @@ impl AiState {
         }
         self.checking = false;
         let Checked::Done(session, corrected) = checked else { return true };
+        // Of a talk about the deck, a wrong claim of a card becomes a rule that waits for the person's yes.
+        if session.mode == MODE_CHAT
+            && let Some((deck, check)) = crate::tools::learn::deck_in_view(app, false).zip(session.checks.last())
+        {
+            for said in crate::lint::drafted::answer_checked(app, &deck, check) {
+                app.note(said);
+            }
+        }
         self.show(Some(*session));
         let connection = self.connection(app);
         if let Some((corrected, connection)) = corrected.zip(connection).filter(|_| !self.running()) {
@@ -1439,7 +1544,7 @@ impl AiState {
     pub(super) fn answered(&mut self, answer: &Answer) -> Option<u64> {
         // A yes is no answer to a question, nor words to a card: the one pressed may have gone as another came.
         let fits = |ask: &Ask| joined::is_question(&ask.what) == matches!(answer, Answer::Said(_));
-        let ask = self.asks.take_if(|ask| fits(ask))?;
+        let ask = self.asks.take_if(|ask| fits(ask) && ask.settles.is_none())?;
         if self.writing == Some(Writing::Own) {
             self.writing = None;
         }

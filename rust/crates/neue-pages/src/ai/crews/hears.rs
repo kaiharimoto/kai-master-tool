@@ -1,8 +1,9 @@
 //! What the window does of the crews at each tick: tells them of itself, grants what they wish, and takes in what they show.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use super::{Beat, Crews, Engine, Job, Made, Panel, Read, Seen, Wish, Wishes, does};
+use super::{Beat, Crews, Engine, Job, Made, Panel, REVIEW, Read, Seen, Wish, Wishes, does};
 use crate::ai::AiState;
 use crate::ai::apart;
 use crate::ai::crew::start;
@@ -21,13 +22,35 @@ pub fn runs(app: &mut App, made: impl FnOnce(Wishes, Beat) -> Made) {
     });
 }
 
+/// How long the app's close waits for what the person did to a conversation's crew.
+const CLOSING: Duration = Duration::from_secs(2);
+
+/// The app closes: what was pressed in a review, and a conversation deleted, is done first, or its files stayed with no row left to
+/// delete them by (B1409). For two seconds at most: another program may hold one of them.
+pub fn settles(app: &mut App) {
+    if app.held::<Crews>().is_none() {
+        return;
+    }
+    let since = Instant::now();
+    app.with(|crews: &mut Crews, app| {
+        let waits = |crews: &Crews| {
+            crews.doing.iter().any(|(lane, _)| lane == REVIEW) || crews.next.iter().any(|(lane, _)| lane == REVIEW)
+        };
+        while waits(crews) && since.elapsed() < CLOSING {
+            if !crews.came(app) {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+    });
+}
+
 /// The window as an engine may know it.
 pub(super) fn sees(app: &App) -> Seen {
     let ai = app.held::<AiState>();
     let session = ai.and_then(AiState::session);
     let host = app.held::<Host>();
     let builder = &app.builder;
-    let deck = builder.deck_id.clone().map(|id| (id, builder.name.clone()));
+    let deck = builder.deck_id.clone().map(|id| (id, builder.named()));
     let web = deck.as_ref().and_then(|(id, _)| Some(app.held::<Webs>()?.library().web_of(Some(id))?.id.clone()));
     Seen {
         prefs: Some(Arc::new(app.settings().ai.clone())),
@@ -90,7 +113,9 @@ pub fn hear(app: &mut App) -> bool {
             let shown =
                 on.as_ref().and_then(|id| engine.shown(id)).filter(|crew| waits.is_some() || !crew.tasks.is_empty());
             let used = on.as_ref().and_then(|id| engine.used(id));
-            let tray = engine.tray();
+            let (tray, cut_off) = (engine.tray(), on.as_ref().and_then(|id| engine.cut_off(id)));
+            changed |= cut_off != crews.cut_off;
+            crews.cut_off = cut_off;
             changed |= shown != crews.shown || used != crews.used || waits != crews.waits || tray != crews.tray;
             (crews.shown, crews.used, crews.waits, crews.tray) = (shown, used, waits, tray);
         }
@@ -185,7 +210,7 @@ impl Crews {
             return;
         }
         let (engine, conversation) = (engine.clone(), now.0.clone());
-        let work = Work::begin("ai-crew-review", app.waker.clone(), move |_, tell| {
+        let work = Work::begin(REVIEW, app.waker.clone(), move |_, tell| {
             tell.say(Read {
                 of: None,
                 writes: engine.writes(&conversation),

@@ -46,6 +46,8 @@ struct Desk {
     heard: Option<Vec<i16>>,
     /// How many of its blocks are still to come before it stops.
     blocks: Arc<AtomicUsize>,
+    /// It is muted.
+    muted: Arc<AtomicBool>,
     /// Someone else listens.
     taken: AtomicBool,
     /// After how many windows someone else begins to listen, as the model answers the last of them.
@@ -65,6 +67,7 @@ impl Desk {
             now: AtomicI64::new(BEGAN),
             heard,
             blocks: Arc::new(AtomicUsize::new(usize::MAX)),
+            muted: Arc::default(),
             taken: AtomicBool::new(false),
             taken_after: AtomicUsize::new(usize::MAX),
             ear: Mutex::new(Ear::None),
@@ -83,6 +86,7 @@ impl Desk {
 struct Mic {
     block: Vec<i16>,
     left: Arc<AtomicUsize>,
+    muted: Arc<AtomicBool>,
 }
 
 impl Microphone for Mic {
@@ -101,7 +105,7 @@ impl Microphone for Mic {
             return None;
         }
         self.left.store(left - 1, Ordering::SeqCst);
-        Some(self.block.clone())
+        Some(if self.muted.load(Ordering::SeqCst) { vec![0; self.block.len()] } else { self.block.clone() })
     }
 }
 
@@ -109,7 +113,7 @@ impl Ways for Desk {
     fn microphone(&self, _: Option<&str>) -> Option<Box<dyn Microphone>> {
         self.opened.fetch_add(1, Ordering::SeqCst);
         let block = self.heard.clone()?;
-        Some(Box::new(Mic { block, left: Arc::clone(&self.blocks) }))
+        Some(Box::new(Mic { block, left: Arc::clone(&self.blocks), muted: Arc::clone(&self.muted) }))
     }
 
     fn taken(&self) -> bool {
@@ -491,11 +495,13 @@ fn only_the_working_copy_is_written_while_it_records_and_the_whole_when_it_stops
     desk.pass(5_000);
     assert_eq!(its(&w).elapsed(), 20_000, "a pause stops the clock");
     with(&mut w, Seminars::mark);
-    // What is heard while it is paused is not written.
-    std::thread::sleep(Duration::from_millis(60));
+    // What is heard while it is paused is not written: the sound stands still, once what was on its way is down.
+    until(&mut w, "a sound that stands still", |w| {
+        let long = raw(w);
+        std::thread::sleep(Duration::from_millis(120));
+        raw(w) == long
+    });
     let long = raw(&w);
-    std::thread::sleep(Duration::from_millis(120));
-    assert_eq!(raw(&w), long);
     with(&mut w, |s, _| s.resume());
     until(&mut w, "the sound again", |w| raw(w) > long);
     desk.pass(1_000);
@@ -1085,4 +1091,42 @@ fn a_sound_deleted_as_it_is_made_small_is_not_put_back() {
         let told = w.said().iter().any(|said| said.starts_with("Seminar kept"));
         assert!(with_it == "nothing" || !told, "it is not kept, with {with_it}");
     }
+}
+
+/// Time goes by for the seminar, a second at a time, and its microphone listens meanwhile.
+fn listens(w: &mut Window, computer: &Desk, seconds: i64) {
+    for _ in 0..seconds {
+        computer.pass(1_000);
+        std::thread::sleep(Duration::from_millis(12));
+        w.settled();
+    }
+}
+
+const NOTHING: &str = "The microphone hears nothing";
+
+/// Improvements 4 and 21: a microphone that is muted is said while there is still time to do something about it.
+#[test]
+fn a_microphone_that_hears_nothing_is_said_while_it_records() {
+    let computer = Desk::new(Some(vec![6_000, -6_000, 6_000, -6_000]));
+    computer.muted.store(true, Ordering::SeqCst);
+    let mut w = window(&computer);
+    with(&mut w, Seminars::start);
+    until(&mut w, "it open", |_| computer.opened.load(Ordering::SeqCst) == 1);
+    listens(&mut w, &computer, 15);
+    assert!(!its(&w).hears_nothing(), "a moment's quiet is no trouble");
+    listens(&mut w, &computer, 10);
+    until(&mut w, "it said", |w| its(w).hears_nothing());
+    assert!(w.mentions("is it muted, or the wrong one?") && w.says(NOTHING), "{:?}", w.said());
+    // Unmuted, the bar says so no more.
+    computer.muted.store(false, Ordering::SeqCst);
+    until(&mut w, "it heard", |w| !its(w).hears_nothing());
+    listens(&mut w, &computer, 30);
+    assert!(!its(&w).hears_nothing());
+    // Muted later on, the bar says it again; paused, there is nothing to hear.
+    computer.muted.store(true, Ordering::SeqCst);
+    listens(&mut w, &computer, 25);
+    until(&mut w, "it said again", |w| its(w).hears_nothing());
+    with(&mut w, Seminars::pause);
+    w.settled();
+    assert!(!its(&w).hears_nothing() && !w.says(NOTHING));
 }

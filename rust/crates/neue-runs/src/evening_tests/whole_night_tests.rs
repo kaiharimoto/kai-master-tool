@@ -620,7 +620,7 @@ fn in_order(acts: Vec<Vec<Act>>, deck: &str, order: u64) -> VecDeque<Act> {
     out
 }
 
-/// The night in the order `order`, and all that must hold in the morning; `whole` where all of the list is to be played in it.
+/// The night in the order `order`, and all that must hold in the morning; `whole` where the budget is not to end it.
 fn night_of_lies(order: u64, pace: i64, whole: bool) {
     let Some(night) = Night::played(order, pace) else {
         eprintln!("no C compiler: the night is not played");
@@ -637,10 +637,11 @@ fn turned(order: u64) -> u64 {
     order + std::env::var("NEUE_NIGHT_ORDER").ok().and_then(|n| n.parse().ok()).unwrap_or(0)
 }
 
-/// The model is quick, so all that it has to do is played whatever the order, and the app finds that nothing worthwhile is left.
+/// The model is quick, so all that it has to do is played, and the app finds that nothing worthwhile is left. In another order the last holds, and
+/// not always the first: see [`morning::looked_at`].
 #[test]
 fn a_whole_night_of_lies() {
-    night_of_lies(turned(0), 40, true);
+    night_of_lies(turned(0), 25, true);
 }
 
 /// It takes its time, and the night is over first.

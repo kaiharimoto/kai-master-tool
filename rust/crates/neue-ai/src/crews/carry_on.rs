@@ -3,6 +3,7 @@
 //! work: bounded by the budget, a stop after cues that change nothing, and a cap on cues. The cue is the app's turn, never the
 //! person's words. And what a crew's root is told as the person starts it (`AiState.startCrew`).
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -12,13 +13,15 @@ use neue_core::ai::chat::{AiSession, ChatTurn, Role};
 use neue_core::ai::crew::crew_carry_on::{self as core, Ended, Memo, Next};
 use neue_core::ai::crew::crew_clock;
 use neue_core::ai::crew::crew_log::CrewEntry;
-use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
+use neue_core::ai::crew::crew_review::{BOOK, KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules;
 use neue_core::ai::crew::{crew_log, crew_reading};
+use neue_core::ai::goal::judge;
 use neue_core::ai::goal::manager::{self, GoalRun, Turn};
-use neue_core::ai::goal::record::Piece;
+use neue_core::ai::goal::record::{self, Piece};
 use neue_core::ai::operator_words;
+use neue_core::ai::report::book::{guide_book, read_back};
 use neue_core::ai::tool_tiers::{self, OFF, ToolTier};
 use neue_core::kotlin;
 
@@ -131,6 +134,15 @@ impl Crews {
         i64::try_from(kept).unwrap_or(i64::MAX)
     }
 
+    /// What moved in `conversation`, for a thread between Claude and Ai: its writes kept, and what it proved of its deck's goals, which the app
+    /// wrote down. Both only rise.
+    #[must_use]
+    pub fn moved(&self, conversation: &str) -> i64 {
+        let book = self.deck_of(conversation).and_then(|(deck, _)| self.0.files.read(&record::path(&deck)));
+        let proved = book.and_then(|text| record::read(&text)).map_or(0, |book| judge::proved_by(&book, conversation));
+        self.kept_work(conversation).saturating_add(i64::try_from(proved).unwrap_or(i64::MAX))
+    }
+
     /// `finish`'s end for a crew's root: cued to carry on (`carryOn`), or its run over once no agent works, and why.
     pub fn root_answered(&self, session: &AiSession, how: Answered) {
         if let Some(why) = self.carry_on(session, how) {
@@ -195,7 +207,9 @@ impl Crews {
         // A stop, an error and a spent budget are over whatever its goals say.
         let goes = !ended.stopped && !ended.failed && ended.budget_left;
         if let Some(run) = self.works_on(conversation).filter(|_| goes) {
-            let outside = !self.reviews().outside().of(conversation, crew_log::ROOT).is_empty();
+            // One this desk does not know all of may have read outside too.
+            let outside = !self.reviews().outside().of(conversation, crew_log::ROOT).is_empty()
+                || !self.reviews().is_known(conversation);
             let piece = manager::piece(&session.turns, run.turns, conversation, outside, self.now());
             let count = i32::try_from(session.turns.len()).unwrap_or(i32::MAX);
             let turns = (count, manager::answers(&session.turns, run.turns));
@@ -205,7 +219,7 @@ impl Crews {
             let then = Then::Judged(Box::new(Judging { run, piece, turns, or: next, parts }));
             return self.looks(conversation, then).then_some(UNSENT.to_string());
         }
-        match next {
+        match self.reads_back(conversation, next, memo) {
             // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
             // again, by the same count of cues (B1302).
             Next::End { why, reason } if how.waits && (why.is_some() || reason == core::DONE) => {
@@ -251,7 +265,7 @@ impl Crews {
 
     /// Whether `conversation` is by now one of another connection than its swarm began on: its file goes between devices, and which of
     /// the person's connections is paid is no file's to say.
-    fn moved(&self, conversation: &str) -> bool {
+    fn changed_hands(&self, conversation: &str) -> bool {
         let on = self.began_on(conversation);
         !on.is_empty() && self.0.app.session(conversation).is_some_and(|s| s.connection.as_deref() != Some(&on))
     }
@@ -283,6 +297,33 @@ impl Crews {
             self.0.app.event(&format!("crew {conversation}: the goal it works on could not be written: {why}"));
         }
         kept.is_ok()
+    }
+
+    /// `next`, or, where that is the end of a run whose work is done, the guide it wrote on read back to its root first: once a run, and
+    /// only where there is something to answer.
+    fn reads_back(&self, conversation: &str, next: Next, memo: Memo) -> Next {
+        let done = matches!(&next, Next::End { why: None, reason } if reason == core::DONE);
+        if !done || held(&self.0.read_back).contains(conversation) {
+            return next;
+        }
+        let mut wrote: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for w in self.reviews().of(conversation).into_iter().filter(|w| w.kind == BOOK && w.state != UNDONE) {
+            wrote.entry(w.path).or_default().extend(w.entries.into_iter().map(|e| e.id));
+        }
+        let mut found = Vec::new();
+        for (path, chapters) in &wrote {
+            // One that cannot be read says nothing here: the tool says so to whoever writes it.
+            let book = self.0.files.read(path).and_then(|text| guide_book::read(Some(&text)));
+            found.extend(book.map(|book| read_back::of(&book, chapters)).unwrap_or_default());
+        }
+        let words = read_back::cue(&found);
+        if words.is_empty() {
+            return next;
+        }
+        held(&self.0.read_back).insert(conversation.to_string());
+        let line = format!("crew {conversation}: the guide was read back, {} to answer", found.len());
+        self.0.app.event(&line);
+        Next::Cue { words: format!("{}{words}", core::LEAD), memo: Memo { cues: memo.cues.wrapping_add(1), ..memo } }
     }
 
     /// The reason a run ends for, said to Claude where the supervisor gave it up.
@@ -384,6 +425,11 @@ impl Crews {
         *held(&self.0.waits_for) = time;
     }
 
+    /// Other waits for the agents ([`super::agent::TRIES`]): a test's.
+    pub fn tries_after(&self, waits: &[i64]) {
+        *held(&self.0.tries) = waits.to_vec();
+    }
+
     /// Whether `look` is still the one to come: nobody stopped the crew, and no answer began.
     fn still_looks(&self, conversation: &str, look: u64) -> bool {
         held(&self.0.looks).get(conversation) == Some(&look)
@@ -397,7 +443,7 @@ impl Crews {
         }
         // Where one could not be sent since an answer had just begun, that answer's end decides.
         let sent = |words: &str| app.cue(conversation, words, &self.began_on(conversation));
-        if !matches!(then, Then::Over(..)) && self.moved(conversation) {
+        if !matches!(then, Then::Over(..)) && self.changed_hands(conversation) {
             let why = Some(MOVED.to_string());
             return self.root_done(conversation, Some(&self.ends(conversation, why, MOVED.to_string())));
         }
@@ -444,6 +490,16 @@ impl Crews {
                     (Some((_, Turn::Over(why))), _) => Then::Over(None, why),
                     (_, Next::Cue { words, memo }) => Then::Cue(words, memo),
                     (_, Next::End { why, reason }) => Then::Over(why, reason),
+                };
+                // Its goals are over: what it wrote of the guide is read back first, as at the end of a run without any.
+                let then = if let Then::Over(None, reason) = then {
+                    let memo = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
+                    match self.reads_back(conversation, Next::End { why: None, reason: core::DONE.to_string() }, memo) {
+                        Next::Cue { words, memo } => Then::Cue(words, memo),
+                        Next::End { .. } => Then::Over(None, reason),
+                    }
+                } else {
+                    then
                 };
                 // The person may have stopped it, or written there, while it was judged.
                 if self.still_looks(conversation, look) {
@@ -528,7 +584,7 @@ impl Crews {
             return;
         }
         // Cut off with its budget spent, there is nothing it may still do.
-        if !night && self.budgeted(conversation).is_some_and(|crew| crew.limited().is_some()) {
+        if cut_off == Some(true) && self.budgeted(conversation).is_some_and(|crew| crew.limited().is_some()) {
             return self.root_done(conversation, Some(core::SPENT));
         }
         match self.0.app.panel_is(conversation) {

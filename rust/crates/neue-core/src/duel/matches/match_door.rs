@@ -69,6 +69,12 @@ impl SeatDoor for MatchDoor<'_> {
         let Some(o) = DuelBattle::owed(game, &*self.table.catalog).filter(|o| o.attack.seat == self.seat) else {
             return false;
         };
+        if let Some((why, said)) = DuelBattle::held_back(game, &*self.table.catalog, &self.kit.book) {
+            if !said {
+                let _ = self.table.say(&why);
+            }
+            return false;
+        }
         let eyes = Eyes { seat: self.seat, catalog: &*self.table.catalog, secret: game.header.seed };
         let Some(line) = spotlight::battle_line(&game.state, &o, eyes) else { return false };
         !self.ops(&[&line]).1

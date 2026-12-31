@@ -1,7 +1,7 @@
 //! The tools of the question tray ([`super::questions`], IMPROVEMENTS 126): one that has a question held for the person, and one that
 //! reads what they answered.
 
-use super::ai_tools::names_of;
+use super::ai_tools::{self, names_of};
 use super::tool_spec::{ToolGroup, ToolSpec, schema};
 
 /// Holds a question.
@@ -30,7 +30,13 @@ fn hold() -> ToolSpec {
             b.strings("against", "What speaks against it, the same way", false, None);
             b.string(
                 "unlike",
-                "Only when you were told it reads like another: how it is a different question. They see this",
+                "Only when you were told it reads like another, or stands beside a no of theirs: how it is a different question. They see this",
+                false,
+            );
+            ai_tools::ops(
+                b,
+                "Only when it is about the deck's cards: the change itself, in order, as edit_deck takes it. Nothing is changed by \
+                 it, now or by a yes. The app works out what it comes to, so that their no holds for it in any words",
                 false,
             );
         }),

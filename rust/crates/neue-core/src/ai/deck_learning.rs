@@ -6,19 +6,23 @@
 //!
 //! Parity lane: `ai-words`.
 
+use crate::ai::better::skill_versions;
 use crate::ai::brain::brain_checks;
 use crate::ai::brain::sleep::sleep;
 use crate::ai::code::code_package;
 use crate::ai::evidence::ledger;
 use crate::ai::exam::author_exam;
 use crate::ai::goal::record;
+use crate::ai::lint::rule;
 use crate::ai::memory::ai_memory::{self, MemoryKind, safe_id};
+use crate::ai::memory::remembered;
 use crate::ai::playbook::playbook;
 use crate::ai::proposals::proposals;
 use crate::ai::questions::tray;
 use crate::ai::report::book::{book_notes, book_suggestions, guide_book};
 use crate::ai::report::night::report as night;
 use crate::ai::seminar::seminar;
+use crate::ai::swarm::swarm_paths;
 use crate::kotlin;
 
 /// `ReportLog.path(deckId)`.
@@ -62,7 +66,11 @@ pub fn paths(deck_id: &str, exam_files: &[String]) -> Vec<String> {
         author_exam::path(deck_id),
         brain_checks::path(deck_id),
         tray::path(deck_id),
+        rule::path(deck_id),
         record::path(deck_id),
+        swarm_paths::taught(deck_id),
+        remembered::path(&ai_memory::path(MemoryKind::Deck, Some(deck_id))),
+        remembered::path(&ai_memory::path(MemoryKind::Guide, Some(deck_id))),
     ];
     out.extend(
         exam_files
@@ -94,10 +102,10 @@ pub fn sitting(deck_id: &str, path: &str) -> bool {
 }
 
 /// `DeckLearning.carried(from, to)`: what a copy of a deck takes with it, `from` path to `to` path: its guide, reader's
-/// guide, marks and suggestions, reports, proofs and playbook.
+/// guide, marks and suggestions, reports, proofs and playbook, and the rules made of Ai's mistakes.
 #[must_use]
 pub fn carried(from: &str, to: &str) -> Vec<(String, String)> {
-    let each: [fn(&str) -> String; 8] = [
+    let each: [fn(&str) -> String; 9] = [
         |d| ai_memory::path(MemoryKind::Guide, Some(d)),
         guide_book::path,
         book_notes::path,
@@ -106,12 +114,13 @@ pub fn carried(from: &str, to: &str) -> Vec<(String, String)> {
         ledger::path,
         playbook::path,
         playbook_words,
+        rule::path,
     ];
     each.iter().map(|f| (f(from), f(to))).collect()
 }
 
 /// `DeckLearning.FORGOTTEN`: the folders under `<data>/ai/` that Forget everything empties.
-pub const FORGOTTEN: [&str; 20] = [
+pub const FORGOTTEN: [&str; 23] = [
     "decks",
     "guides",
     "reports",
@@ -130,8 +139,11 @@ pub const FORGOTTEN: [&str; 20] = [
     brain_checks::FOLDER,
     code_package::FOLDER,
     tray::FOLDER,
-    night::FOLDER,
+    rule::FOLDER,
     record::FOLDER,
+    night::FOLDER,
+    skill_versions::FOLDER,
+    remembered::FOLDER,
 ];
 
 /// `DeckLearning.outside(deckId)`: the deck's files outside `<data>/ai/` that Ai's learning reads: its combos.

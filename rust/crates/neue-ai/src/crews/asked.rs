@@ -13,10 +13,11 @@ use neue_core::ai::crew::crew_carry_on::STOPPED;
 use neue_core::ai::crew::crew_engine::{Outcome, Spawn, Spawned};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_history::{self, CrewHistory};
-use neue_core::ai::crew::crew_log;
+use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::routes::{self, Resolved};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::{assumptions, claim_scope, claims, consult_brief, crew_rules};
+use neue_core::ai::operator_words;
 use neue_core::ai::tool_tiers;
 use neue_core::ai::web::one_line;
 use neue_core::kotlin;
@@ -203,6 +204,14 @@ impl Crews {
         self.budgeted(conversation).map_or(Ok(()), |crew| crew.root_spent(&priced(used, on), stop))
     }
 
+    /// A model call of the root's that nobody took to its end, in the log of the crew the person started: also of one whose run is over,
+    /// since what it spent is read later.
+    pub(crate) fn root_cut(&self, conversation: &str, used: &Usage, words: &str) {
+        if let Some(open) = self.opened(conversation).filter(|open| open.profile.is_some()) {
+            open.crew.cut_call(crew_log::ROOT, used, words);
+        }
+    }
+
     /// `budgeted(conversation)?.beforeRootTool()`: why the crew's root may use no more tools, once its budget is known.
     ///
     /// # Errors
@@ -257,11 +266,16 @@ impl Crews {
         held(&self.0.waits_in_row).remove(conversation);
         // What the supervisor remembers of its cues is this run's.
         held(&self.0.memos).remove(conversation);
+        held(&self.0.read_back).remove(conversation);
         if let Some(crew) = self.budgeted(conversation) {
             // The root's last words are on the disk before the log says that it is done: an app ended between the two would take
             // the run for over and never ask for them again.
             let app = self.0.app.clone();
             self.0.keeper.put(move || app.saved());
+            if crew.unread_from(crew_log::ROOT, operator_words::BY) > 0 {
+                let words = format!("Your note to the root of crew {conversation} was not read: its run ended first.");
+                self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
+            }
             crew.root_done(why);
         }
     }
@@ -422,7 +436,13 @@ impl Crews {
 
     /// `restore(conversation)`: its crew as the app left it, read again: the tasks it closed under stopped, a Go on beside
     /// each, and going on by themselves when its profile says so.
+    ///
+    /// One whose run is over is only shown again, as its log leaves it: nothing of it goes on, and what its agents wrote stays to be kept
+    /// or undone (B1463). The next that is started there is another.
     pub fn restore(&self, conversation: &str) {
+        if self.shows_ended(conversation) {
+            return;
+        }
         let crew = self.of(conversation);
         if self.0.app.panel_is(conversation) == Panel::Working {
             // Nothing was closed under one that answers: it is only shown again.
@@ -464,6 +484,36 @@ impl Crews {
         }
     }
 
+    /// Whether the run of `conversation` that its latest log tells of is over, and nothing of a later one is open: it is shown then.
+    fn shows_ended(&self, conversation: &str) -> bool {
+        if self.opened(conversation).is_some() {
+            return false;
+        }
+        let era = self.0.era.load(Ordering::SeqCst);
+        let Ok(Some(mut ended)) = self.left(conversation) else { return false };
+        if !ended.over {
+            return false;
+        }
+        // Its run is no more, so none of its tasks is at work or can be taken up in it.
+        for task in &mut ended.tasks {
+            task.resumable = false;
+            if !task.state.ended() {
+                (task.state, task.why) = (TaskState::Stopped, "The app closed while it worked.".to_string());
+            }
+        }
+        {
+            let mut shown = held(&self.0.shown);
+            // Forgotten or deleted meanwhile, it is not brought back. One begun anew says itself what is shown.
+            let gone = held(&self.0.gone).contains_key(&folder(conversation));
+            if era != self.0.era.load(Ordering::SeqCst) || gone {
+                return true;
+            }
+            shown.entry(conversation.to_string()).or_insert(ended);
+        }
+        self.0.app.changed();
+        true
+    }
+
     /// `reopen(now)`: at launch, every crew started under a profile whose newest log is not over, begun within
     /// [`REOPEN_WINDOW_MS`], is restored, so that an update or a crash in the night never leaves one dead until the person
     /// opens its conversation. Once a run of the app.
@@ -472,7 +522,6 @@ impl Crews {
             return;
         }
         let now = self.now();
-        let mut waiting = Vec::new();
         for conversation in self.0.files.list(crew_log::FOLDER) {
             let Some((began, log)) = self.latest_log(&format!("{}/{conversation}", crew_log::FOLDER)) else { continue };
             if now.saturating_sub(began) > REOPEN_WINDOW_MS {
@@ -490,32 +539,11 @@ impl Crews {
             if was.over || was.profile.is_none() || !(unfinished || night || !looked) || self.has(&conversation) {
                 continue;
             }
+            self.0.app.event(&format!("crew {conversation} taken up again at launch"));
             self.restore(&conversation);
-            // One that does not go on by itself has only been read again.
-            let waits = was.profile.as_ref().is_some_and(|p| !p.resume) && self.budgeted(&conversation).is_some();
-            let (log, words) = if waits {
-                waiting.push(conversation.clone());
-                ("waits for the person since the app closed", "waits for the person: the app closed while it worked")
-            } else {
-                ("taken up again at launch", "was taken up again at launch (it was working when the app closed)")
-            };
-            self.0.app.event(&format!("crew {conversation} {log}"));
-            let words = format!("swarm {conversation} {words}");
+            let words =
+                format!("swarm {conversation} was taken up again at launch (it was working when the app closed)");
             self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
-        }
-        let named = |id: &String| self.0.app.session(id).map(|s| s.title).filter(|title| !kotlin::is_blank(title));
-        match waiting.as_slice() {
-            [] => {}
-            [one] => {
-                let of = named(one).map(|title| format!(" in \u{201c}{title}\u{201d}")).unwrap_or_default();
-                self.0.app.note(&format!(
-                    "The swarm{of} waits for you: the app closed while it worked. Open its conversation to go on with it."
-                ));
-            }
-            many => self.0.app.note(&format!(
-                "{} swarms wait for you: the app closed while they worked. Open their conversations to go on with them.",
-                many.len()
-            )),
         }
     }
 
@@ -852,6 +880,14 @@ impl Crews {
         }
     }
 
+    /// Stopped as [`Self::stop`] does, and cut off as [`Self::stop_all`]'s are: its work is not done, nor stopped by the person.
+    pub fn cut(&self, conversation: &str) {
+        if self.working(conversation) {
+            held(&self.0.cut_off).insert(conversation.to_string());
+            self.stop(conversation);
+        }
+    }
+
     /// `stopAll()`: every crew stopped, whichever conversation began it, waiting tasks and all: Ai turned off.
     pub fn stop_all(&self) {
         // Counted before they are looked for: a crew that begins now is either among them or finds that it was (B1407).
@@ -871,7 +907,7 @@ impl Crews {
         self.0.stops.load(Ordering::SeqCst)
     }
 
-    /// `wasCutOff(conversation)`: whether [`Self::stop_all`] cut its crew off, said once: its work is not done, nor stopped by
+    /// `wasCutOff(conversation)`: whether [`Self::stop_all`] or [`Self::cut`] cut its crew off, said once: its work is not done, nor stopped by
     /// the person.
     pub fn was_cut_off(&self, conversation: &str) -> bool {
         held(&self.0.cut_off).remove(conversation)
@@ -882,6 +918,39 @@ impl Crews {
         if let Some(open) = self.opened(conversation) {
             open.crew.cancel(&[task.to_string()]);
         }
+    }
+
+    /// A note of Claude's at the person's desk to a task that works, or to its crew's root: led as Claude's, read as any note is, and
+    /// no more than a note: what they may do is what they were given.
+    ///
+    /// # Errors
+    ///
+    /// Nobody would read it, and why.
+    pub fn claude_says(&self, conversation: &str, task: &str, words: &str) -> Result<(), String> {
+        let open = self.opened(conversation).ok_or_else(|| format!("No crew {conversation} is open in the app."))?;
+        if task != crew_log::ROOT && open.crew.snapshot().task(task).is_some_and(|t| t.state.ended()) {
+            return Err(format!("{task} has ended: nobody would read it."));
+        }
+        open.crew.send(operator_words::BY, task, &operator_words::led(words)).map_or(Ok(()), Err)
+    }
+
+    /// When Claude at the desk spoke to its crew, and when something moved in it: a task began or ended, or something was
+    /// written.
+    #[must_use]
+    pub fn claude_and_moves(&self, conversation: &str) -> (Vec<i64>, Vec<i64>) {
+        let entries = self.opened(conversation).map(|open| open.crew.entries()).unwrap_or_default();
+        let of = |is: &dyn Fn(&CrewEntry) -> bool| entries.iter().filter(|e| is(e)).map(|e| e.at).collect::<Vec<_>>();
+        let said = of(&|e| e.kind == crew_log::NOTE && e.from == operator_words::BY);
+        let mut moved = of(&|e| [crew_log::SPAWNED, crew_log::ENDED].contains(&e.kind.as_str()));
+        moved.extend(self.reviews().of(conversation).iter().map(|w| w.at));
+        (said, moved)
+    }
+
+    /// What a tool's answer to its root says of a note of Claude's that waits there: nobody else would tell it.
+    #[must_use]
+    pub fn claudes_note(&self, conversation: &str) -> String {
+        let waits = |open: &Open| open.crew.unread_from(crew_log::ROOT, operator_words::BY);
+        crew_fold::footer(self.opened(conversation).as_ref().map_or(0, waits))
     }
 
     /// `has(conversation)`: whether its crew is open in the app.

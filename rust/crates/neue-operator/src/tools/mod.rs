@@ -94,7 +94,7 @@ impl std::fmt::Debug for Tools {
 }
 
 /// `safeId(id)`: an id as the app writes them, with nothing in it that leaves its folder.
-fn safe_id(id: &str) -> bool {
+pub(crate) fn safe_id(id: &str) -> bool {
     (1..=128).contains(&kotlin::length(id))
         && id != "."
         && id != ".."
@@ -582,7 +582,7 @@ impl Tools {
                 if prefs.door { "open" } else { "shut" }
             ),
             format!("Read: {}", named(names::all())),
-            format!("Operate, as kai (each asks first): {}", named(operate::served())),
+            format!("Operate, as the owner (each asks first): {}", named(operate::served())),
             format!(
                 "Limits: pages of {} characters \u{b7} desk_wait at most {} s here, {} s through the tunnel \u{b7} {WAITS} \
                  waits at once",

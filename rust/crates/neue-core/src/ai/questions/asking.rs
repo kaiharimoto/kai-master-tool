@@ -68,6 +68,13 @@ pub enum Held {
 /// never held in the tray of what belongs to none.
 #[must_use]
 pub fn hold(tray: &Tray, ask: &Ask, now: i64) -> Held {
+    hold_beside(tray, ask, &[], now)
+}
+
+/// [`hold`], with the ids of the person's noes that are about a card it is about too ([`super::cards::noes`]). They stand beside it, and that is
+/// all: nothing is refused for them, and they count for nothing in [`MOST_NOES`], or a card could never be asked about again.
+#[must_use]
+pub fn hold_beside(tray: &Tray, ask: &Ask, beside: &[String], now: i64) -> Held {
     let line = |text: &str| one_line::flat(text, LINE);
     let (claim, why, changes) = (line(&ask.claim), line(&ask.why), line(&ask.changes));
     let missing = [
@@ -87,11 +94,11 @@ pub fn hold(tray: &Tray, ask: &Ask, now: i64) -> Held {
         return Held::Answered(tray.state(q), q.id.clone());
     }
     let id = tray::id(&claim, ask.does.as_ref());
+    let unlike = line(&ask.unlike);
     if let Some(q) = matter.waits() {
-        return again(tray, q, ask, now);
+        return again(tray, q, ask, (&unlike, beside), now);
     }
     let noes = matter.noes();
-    let unlike = line(&ask.unlike);
     let alike = matter.alike();
     let of_this_list = |q: &&&Question| q.does.as_ref().map(|d| &d.deck) == ask.does.as_ref().map(|d| &d.deck);
     let refused = alike.iter().filter(|q| tray.state(q) == State::No).count();
@@ -123,8 +130,8 @@ pub fn hold(tray: &Tray, ask: &Ask, now: i64) -> Held {
         does: ask.does.clone(),
         by: ask.by.clone(),
         outside: tray::places(ask.outside.iter().map(|o| line(o)).chain(bare.iter().flat_map(|q| q.outside.clone()))),
-        like: noes.iter().chain(&alike).map(|q| q.id.clone()).collect(),
-        unlike: if alike.is_empty() { String::new() } else { unlike },
+        unlike: if alike.is_empty() && beside.is_empty() { String::new() } else { unlike },
+        like: tray::places(noes.iter().chain(&alike).map(|q| q.id.clone()).chain(beside.iter().cloned())),
         events: Vec::new(),
         claim,
     };
@@ -134,10 +141,13 @@ pub fn hold(tray: &Tray, ask: &Ask, now: i64) -> Held {
 }
 
 /// It waits already, or was dropped.
-fn again(tray: &Tray, q: &Question, ask: &Ask, now: i64) -> Held {
+fn again(tray: &Tray, q: &Question, ask: &Ask, (unlike, beside): (&str, &[String]), now: i64) -> Held {
     let outside = q.outside.iter().cloned().chain(ask.outside.iter().map(|o| one_line::flat(o, LINE)));
     let ((pro, all_for), (con, all_against)) = (points(&q.pro, &ask.pro, now), points(&q.con, &ask.con, now));
-    let next = Question { pro, con, outside: tray::places(outside), ..q.clone() };
+    let like = tray::places(q.like.iter().chain(beside).cloned());
+    // Its word on how it is another is asked for once, and may come now. One that is there stands.
+    let unlike = if kotlin::is_blank(&q.unlike) && !like.is_empty() { unlike.to_string() } else { q.unlike.clone() };
+    let next = Question { pro, con, outside: tray::places(outside), like, unlike, ..q.clone() };
     let next = if q.state() == State::Dropped { next.with(event(tray::ASKED, "", now)) } else { next };
     Held::Waits(tray.put(next), q.id.clone(), all_for && all_against)
 }
@@ -225,7 +235,8 @@ const TURNS: [&str; 10] = ["not", "no", "never", "nobody", "nothing", "none", "w
 
 /// One is the other with words put to it: its own stand in the other in their order, each as often, and none that was put to it turns it round or
 /// gives a number another worth. What wins over what, and how many of which, are said by the order alone.
-fn within(a: &str, b: &str) -> bool {
+#[must_use]
+pub fn within(a: &str, b: &str) -> bool {
     let (words_a, words_b) = (tray::words(a), tray::words(b));
     let (short, long) = if words_a.len() <= words_b.len() { (&words_a, &words_b) } else { (&words_b, &words_a) };
     let mut left = short.iter().peekable();

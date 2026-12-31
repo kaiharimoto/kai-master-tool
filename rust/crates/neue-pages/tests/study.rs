@@ -643,6 +643,8 @@ struct Ran {
     log: Vec<Value>,
     left: BTreeMap<String, Value>,
     points: usize,
+    /// How far the scene's clock had gone ahead by its end.
+    late: i64,
 }
 
 fn new_same() -> Same {
@@ -848,7 +850,22 @@ fn play(cards: &CardIndex, given: &Value, cut: Option<usize>) -> Ran {
     let files = files_of(&root);
     drop((w, first));
     let mut seen = played.0.seen.lock().unwrap();
-    Ran { log: std::mem::take(&mut seen.log), left: files, points: seen.points }
+    Ran { log: std::mem::take(&mut seen.log), left: files, points: seen.points, late: seen.late }
+}
+
+/// [`play`], from beginning to end on one day of the scene's own clock, which goes ahead of this computer's: pages are counted by the day,
+/// so one that a midnight falls into is played again (B1450).
+fn on_one_day(cards: &CardIndex, given: &Value, cut: Option<usize>) -> Ran {
+    let day = |late: i64| library::now().saturating_add(late).div_euclid(86_400_000);
+    loop {
+        let begun = day(0);
+        let ran = play(cards, given, cut);
+        // No scene is long: one that is would be played until its midnight has passed.
+        assert!(ran.late < 600_000, "{} ms", ran.late);
+        if day(ran.late) == begun {
+            return ran;
+        }
+    }
 }
 
 /// The day a course's pages were counted on, said the same on every day.
@@ -935,7 +952,7 @@ fn a_course_is_studied_as_kotlin_studied_it() {
                                                     the study waits for the person."
                     .into();
         }
-        let ours = play(&cards, given, None);
+        let ours = on_one_day(&cards, given, None);
         let mut found = differ(theirs["log"].as_array().unwrap(), &ours.log);
         found.extend(files_differ(&left(&theirs["left"]), &ours.left));
         if !found.is_empty() {
@@ -953,10 +970,10 @@ fn a_study_cut_off_anywhere_goes_on_as_kotlins_does() {
     for (given, theirs) in scenes.iter().filter(|(given, _)| given["cuts"] == true) {
         let whole = left(&theirs["left"]);
         let cuts = theirs["cuts"].as_array().expect("cuts");
-        assert_eq!(play(&cards, given, None).points, cuts.len(), "as many places to be cut at");
+        assert_eq!(on_one_day(&cards, given, None).points, cuts.len(), "as many places to be cut at");
         for cut in cuts {
             let at = usize::try_from(cut["at"].as_u64().unwrap()).unwrap();
-            let ours = play(&cards, given, Some(at));
+            let ours = on_one_day(&cards, given, Some(at));
             let mut expected = whole.clone();
             expected.extend(left(&cut["left"]));
             for gone in cut["gone"].as_array().into_iter().flatten() {

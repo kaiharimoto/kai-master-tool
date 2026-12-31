@@ -247,3 +247,95 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - The column beside the table (`chrome.rs`, `beside`) sets its words no larger than it has room for (B1241). *End turn* on a phone lying down: B1257.
 - Played again on 26 December, after the kept steps, the drag and B1258: 22 duels between the Rust app and neue-v1.3.6, each hosting 11, 2,624
   steps, none at fault; and 280 more duels of the seven old releases (numbers 201 to 240), 26,341 steps, read alike by both of today's apps.
+
+## Entry 131: whether a night made Ai play better
+
+**Where it stands (30 December 2026).** Both halves are whole and read: Reviewer A's yes up to ca9b1fc703, the lead's for 6463cd1169. It joins
+after kai's week, in its place in `docs/harness/EARLY.md`, after r62-book. From 2498ec9d00 on the commits can be taken one by one; the merge
+a702c850e5 below them is the lead's line and holds nothing of this. Never run: Windows, a Mac, the real Claude Code, the studio's
+`restFps`.
+
+- **The form** is `neue-core/src/duel/matches/series/nights.rs` (what is kept and how it is judged) and `night_rest.rs` (when it
+  may be played), with `neue-core/tests/nights.rs` and `night_rest.rs`. What it keeps is `ai/brain/<deck>/nights.json`, one
+  file a deck, and the switch `ai/brain/nights.json`.
+- **For the morning report and the goals.** `nights::read` gives a deck's `Nights`. `last()` is the last answer: `says()` is
+  better, worse or not shown, `words(day)` says it with its count, its range and since when it is measured (`day` says a moment as
+  the page does), `came` and `went` are the lines that changed, and
+  `losses` are the games lost by opponent and turn, each with its seed, its opener and its place in the match, so it can be dealt again.
+  Those hands may be studied: no later run ever plays them.
+- **What is compared.** The app's own search reads the lines a run proved (`Play.check`) and nothing else of a playbook. So a
+  night that brought principles alone has nothing to play, and that is no answer about it. This is the search with the lines
+  against the search with the lines before; it is not Ai itself, and no model is asked.
+- **What it is held against** is what was known when a night last was better or worse, or at the first look at the deck. After a "not
+  shown" it stays, and the next night is weighed with all that came since: Reviewer A played 960 deals on the bench and found that a
+  change right four times in five shows in about one night in eleven, so ten small gains would else be ten times nothing. What
+  was weighed is not weighed again by itself.
+- **An edited deck** is begun with anew: a night of it would weigh the edit. Its lines lose their proof with the edit and are proved again one
+  by one; those are no news, and are counted as known before (`former`).
+- **The answer** is of 48 deals (24 seeds, both openers), each a best of three played by both. Better or worse only where the whole
+  exact 95 % range of the deals that differed lies on one side of even: six to nothing is the least. Declared before the
+  first, judged once. The two deals of a seed lean the same way more often than not, so the range is a little narrower than it says
+  (2 to 6 % false answers by resampling, against 5 %).
+- **When.** Ten minutes without a hand on the app, a round of the decks an hour, one deck at a time, one thread. Not beside
+  what `restartBlockers` names, but for the few of `guard.rs`'s `BESIDE` (an open Lounge would else keep it from ever playing).
+  A deal is stopped after three looks, a quarter of a minute, at other programs taking two processors or 35 % of a small computer,
+  and played again after three quiet minutes. What cannot be read counts as heavy.
+- **Decided here, the smaller choice each time.** On until the person says no. Kept on this device alone and in no backup, as
+  `playbook-series.json` beside it. Not in the memory guard's list, which is Kotlin's: a restart costs a deal. Android and a friend's
+  browser play none. Where it is shown is Test scores, after the playbook's series.
+- **On a second device.** Each plays its own nights of a synced deck, held against what it last knew itself, and shows its own answer:
+  the file does not travel. One that has played none says that nothing is weighed on this computer yet. The two answers are of
+  other hands, so they may differ, and neither is wrong.
+- **What a night leaves alone.** Nobody's games: the test compares the whole data folder before and after a night, and Prep's games. It draws
+  nothing while its section is not on show, not even as a deal ends.
+- **Left out.** A laptop on its battery is not told from one on the mains, and a game that asks the graphics chip for more than
+  the processor is not seen.
+- **Still to do.** Laying it on the referee's patches, which change how both play and so nothing here: a run is
+  declared under the search's name, the app's version and a print of the effects of every card in it, and another of any begins it anew.
+  Tried on `rust-work/r62-book` at 99dd4e83ea: `nights`, `ai_vs_ai`, `match_mends`, `ai_nights`, `duel_match`, `lounge_ai` and the seats all pass; one
+  conflict, in `coverage.rs`, where both add rows at the end.
+
+### The second half: a plan's command-line app at a seat of Ai against Ai
+
+- **How.** Each such seat has a tool server of its own for as long as the match lasts, as a course's step has one, with the seat's tools and no
+  other. A call comes in on the server's thread and is answered on the match's, which alone holds the table
+  (`neue-pages/src/pages/duel/seat_calls.rs`, `neue-runs/src/seats.rs`). So what a seat reads is what the table shows that seat, whoever
+  asks. Outside its own cue nothing it asks is run.
+- **Bounded** as any seat is: the cue's time, after which the program is ended; the match's rounds as `--max-turns`; and four calls a round
+  at most. Its conversation is its own (`--resume`), and a new page begins another.
+- **Who may.** Claude Code, whose own tools are turned off (`--tools=`). Not Codex, which has a shell (`BlindWork`), in words of its own: the duel
+  is kept on this computer, the other hand in it. Not on a phone, and not in the Lounge, where what a guest types would reach a program here.
+- **Core's part** is small: `ModelBackend::turn_with` hands a run's tools to a backend whose loop is its own, and is `turn` for every other;
+  `AgentPlayer` keeps the program's conversation. No lane moved. Kotlin plays no such seat, and its words for why are gone here.
+- **Left out.** What a program had spent when its cue was cut is not known, so it is not counted. Neither real app was ever run: the tests' program
+  is made up and speaks Claude Code's lines.
+
+## B176: a match between two devices
+
+**Where it stands (31 December 2026).** Done whole: Reviewer C's yes to the form and the page, every commit from 3a93ba1dff up to f36e89f41b,
+one by one. Nothing of it joins before kai's week has ended well, and kai sees its pictures first.
+
+1. **What it is**: `two-device-match.md`. Rules in `neue-core/src/duel/net/net_match.rs`; the page in `neue-pages/src/pages/duel/net_games.rs`
+   and `net_siding.rs`; the strip of the board is `lounge/sides.rs`, a room's too. Kotlin needs nothing.
+2. **Tests**: `neue-core/tests/net_match.rs`; `neue-pages/tests/duel_net.rs` from "game after game" (two apps over a socket) and
+   `duel_link.rs`. Some forty mistakes were planted in the rules and the page, and each now falls.
+3. **Pairs**: `pair-duel.py` plays a match of three first. Against Kotlin 1.3.9 40 duels and against itself 26, none at fault.
+4. **Pictures**: `NEUE_SHOTS_OUT=<folder> cargo test -p neue-pages --test duel_net a_match_as_it_is_seen`: seven, made-up cards.
+5. **Records**: the host's stay in memory until another match begins, the table is left or the app closes; one that crashes in a match loses
+   those replays.
+6. **In hand**: nothing of it.
+7. **Left as it is**: a slide on practice (`present/module_data.rs`) names the opponent without quotation marks, for its audience; the name is one
+   plain line by then.
+
+## IMPROVEMENTS 105: a match at one table
+
+**Where it stands (31 December 2026).** Built and pushed, three commits after f36e89f41b; Reviewer C has not read it yet.
+
+1. **What it is**: where a duel of two decks ends on this screen, the next game, by the rules of B176 (`NetMatch`), both seats readied by one hand:
+   `neue-pages/src/pages/duel/own_match.rs`. Who lost says who goes first; the board lays out the plan its Siding holds for that matchup and turn.
+2. **Nothing new is kept.** A deck's Side Deck is found in the builder or the library as the game ends, by its very cards; a deck changed since is
+   played on with, unsided. The score lives as long as the app: one started again counts the ended duel on its table as the first game.
+3. **Prep** has each game as before, now with its number in the match; "the match as one" would have needed a field, so it is not there.
+4. **Ai across the table** plays the next game as it plays a new duel; the person sides its deck, or leaves it.
+5. **Tests**: `neue-pages/tests/duel_own_match.rs`; sixteen mistakes planted, each falls. Pictures: `NEUE_SHOTS_OUT=<folder>` with its last test.
+6. **Next**: B1341, then B1453.

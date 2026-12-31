@@ -1,18 +1,18 @@
 //! `core/ai/Unanswered.kt`: what is said under a conversation the app ended in the middle of (LATER 36): the question stands there, or
 //! some steps toward its answer, and nothing is on its way any more. It is worked out from the turns alone; nothing is stored, and
-//! nothing asks again.
+//! nothing asks again but the person's press.
 
-use super::agent_loop::ended_there;
+use super::agent_loop::{ended_by_hand, ended_there};
 use super::chat::{
     ChatTurn, MODE_CHAT, MODE_EFFECTS, MODE_PRESENT, MODE_PRINCIPLES, MODE_PROFILE, MODE_REFACTOR, MODE_RESTYLE,
-    MODE_RUBRIC, MODE_SEMINAR, MODE_STUDY, MODE_TUNE, MODE_WORLD, MODE_WRITE, Part, Role,
+    MODE_RUBRIC, MODE_SEMINAR, MODE_STUDY, MODE_TUNE, MODE_WORLD, MODE_WRITE, Role,
 };
 use crate::sync::sync::SyncState;
 
 /// `NONE`.
-pub const NONE: &str = "No answer came to this, and none will. Send it again to ask.";
+pub const NONE: &str = "No answer came to this, and none will.";
 /// `BROKE_OFF`.
-pub const BROKE_OFF: &str = "The answer broke off here. Say \u{201c}go on\u{201d} to have the rest.";
+pub const BROKE_OFF: &str = "The answer broke off here.";
 
 /// `TALKS`: the conversations somebody has with Ai: never a study's step, a seat, the duel's own, an agent's or Heavy Swarm's.
 const TALKS: [&str; 13] = [
@@ -50,7 +50,9 @@ pub fn words(turns: &[ChatTurn], mode: &str, opened: i64) -> Option<&'static str
         return None;
     }
     // Ended in the middle of a call by the model, a refusal's for one, or by the person's Stop: there is no rest of it.
-    if last.parts.iter().any(|p| matches!(p, Part::ToolResult(r) if ended_there(r))) {
+    // Where one call of the step had its result and the next was never begun, the app went between the two, and there is a rest.
+    let results = last.tool_results();
+    if results.iter().any(|r| ended_by_hand(r)) || !results.is_empty() && results.iter().all(|r| ended_there(r)) {
         return None;
     }
     let steps = last.is_tool_results() || (last.role == Role::Assistant && !last.tool_uses().is_empty());

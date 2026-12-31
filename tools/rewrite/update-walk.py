@@ -1,6 +1,6 @@
 """A release of the Rust preview put over the release before it, with the real installers, as it happens on somebody's computer.
 
-    update-walk.py --old <installer> --new <installer> --ends <installer> [--data <folder>]
+    update-walk.py --old <installer> --new <installer> --ends <installer> [--button] [--data <folder>]
 
 `--old` is installed as a person installs it and given a folder of made-up things. `--new` differs from it in its version alone, and
 `--ends` is a newer one still, whose program ends as soon as it is started. The app then puts the newer over itself by its own road:
@@ -11,7 +11,10 @@ On Windows and the Macs, in this order:
  1. the download is cut off half way: nothing changes, and what came of it is gone on with;
  2. the newer version stands in the old one's place, and says so;
  3. the one that ends at once is put back;
- 4. on Windows, a file of the app's is held open by another program as the installer runs.
+ 4. on Windows, a file of the app's is held open by another program as the installer runs;
+ 5. the older again, and *Update* and *Install* pressed with the mouse, as a person does: it closes, and the newer opens.
+    An installer that is broken as it was published first: the older opens again.
+With `--button` the fifth alone.
 On Linux the app does not install itself: the system's own tool puts half a package, then the whole one, over the running app, and the
 app is started again by its own word.
 
@@ -24,6 +27,7 @@ preview for this user, so it runs only on a machine made to be thrown away: NEUE
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -37,6 +41,7 @@ from pathlib import Path
 
 import walk_pretends as pretends
 from walk_app import App, comes_back, fail, said
+from walk_press import Hand
 from walk_systems import THIS, run
 
 # Longer than an update's script waits for a new version to be alive (`SERVER_SECONDS`), with two installers after it.
@@ -172,7 +177,10 @@ $said = @{ held = $held; listed = $listed; opens = $opens } | ConvertTo-Json -Co
     def holds(self, path):
         """Another program that has `path` open and lets nobody else change it, as one that looks through files does."""
         words = f"$f = [IO.File]::Open('{path}', 'Open', 'Read', 'Read'); 'held'; Start-Sleep 3600"
-        holder = subprocess.Popen(["powershell", "-NoProfile", "-Command", words], stdout=subprocess.PIPE, text=True)
+        # In a console of its own: an installer asks a program that holds a file to end by a Ctrl C to everything in its console, and this
+        # walk and whatever began it would end with it, without a word.
+        apart = subprocess.CREATE_NO_WINDOW
+        holder = subprocess.Popen(["powershell", "-NoProfile", "-Command", words], stdout=subprocess.PIPE, text=True, creationflags=apart)
         if holder.stdout.readline().strip() != "held":
             fail(f"{path} could not be held open")
         return holder
@@ -323,9 +331,10 @@ def by_itself(app, github, of):
         fail("what was put back is not the program that was there")
     stands(app, new.version, decks, "One that ends at once, put back")
 
+    github.releases.pop()
     if sys.platform == "win32":
-        github.releases.pop()
         held_open(app, old, new, decks)
+    by_its_button(app, github, old, new, decks)
 
 
 def updates(app, to, seconds=300):
@@ -343,14 +352,73 @@ def updates(app, to, seconds=300):
     print("\n".join(f"  update.log: {line}" for line in app.reads("operator/update.log")[len(written):].splitlines() if line.strip()), flush=True)
 
 
-def held_open(app, old, new, decks):
-    """The older again, and a file of the app's open in another program as the newer is put over it. Whatever comes of that, what is said
-    is what is so."""
+def older_again(app, old, decks):
     app.closes()
     HERE.removes()
     HERE.installs(old.file)
     app.comes_up()
     stands(app, old.version, decks, "The older again")
+
+
+def by_its_button(app, github, old, new, decks):
+    """The person's own Update, by the mouse: its button says *Install* where the app does it by itself, and *Download* where it cannot. An
+    installer that is broken as it was published opens the older one again; the whole one the newer, in its place."""
+    older_again(app, old, decks)
+    hand = Hand(NAME, HERE.program, getattr(HERE, "bundle", None), Path(tempfile.mkdtemp(prefix="pressed-")))
+    of = [int(n) for n in new.version.split(".")]
+    later = ".".join(str(n) for n in (of[0], of[1], of[2] + 50))
+    broken = new.file.with_name(new.file.name.replace(new.version, later))
+    broken.write_bytes(new.file.read_bytes()[: new.file.stat().st_size // 2])
+    github.publishes(later, broken)
+    app.closes()
+    app.comes_up()
+    was = sum_of(HERE.program)
+    pressed(app, hand, later, broken=True)
+    if sum_of(HERE.program) != was:
+        fail("half an installer changed the program")
+    stands(app, old.version, decks, "A broken installer, by its own button: the older again")
+
+    github.releases.pop()
+    app.closes()
+    app.comes_up()
+    pressed(app, hand, new.version)
+    stands(app, new.version, decks, "The newer over the older, by its own button")
+
+
+def pressed(app, hand, version, broken=False):
+    """*Update* and *Install* pressed for `version`, until an app is open again."""
+    hand.presses(app, rf"Update( to)?( {re.escape(version)})?", lambda: hand.stands(app, "Install"))
+    before, began, gone, closed = app.reads("operator/alive.json"), app.ran(), app.pid, app.log().count("closed")
+
+    def begun():
+        # It says "Downloading", or the app is gone already.
+        try:
+            return not hand.stands(app, "Install")
+        except (OSError, http.client.HTTPException):
+            return True
+
+    hand.presses(app, "Install", begun)
+    app.waits("closed for its update", lambda: not THIS.alive(gone), 300)
+    app.ends(began)
+    if app.log().count("closed") <= closed:
+        fail("the app did not say that it closed")
+    # Windows Installer may say in a box of its own that it cannot read a package, and the script waits for it to be put away.
+    until = time.monotonic() + 60
+    while app.reads("operator/alive.json") == before and time.monotonic() < until:
+        time.sleep(1)
+    if sys.platform == "win32" and app.reads("operator/alive.json") == before:
+        print("  Windows Installer stands after a minute, with a box or its work", flush=True)
+        if broken:
+            run("taskkill", "/F", "/IM", "msiexec.exe", fails=True)
+    comes_back(app, before)
+    if app.reads("operator/quit"):
+        fail("the update's hold was not let go")
+
+
+def held_open(app, old, new, decks):
+    """The older again, and a file of the app's open in another program as the newer is put over it. Whatever comes of that, what is said
+    is what is so."""
+    older_again(app, old, decks)
     of = next((one for one in sorted(HERE.program.parent.rglob("*")) if one.is_file() and one != HERE.program), HERE.program)
     holder = HERE.holds(of)
     try:
@@ -401,6 +469,7 @@ def main():
     ask = argparse.ArgumentParser()
     for name in ("old", "new", "ends"):
         ask.add_argument(f"--{name}", type=Path, required=True)
+    ask.add_argument("--button", action="store_true", help="on Windows and the Macs, the person's own Update alone")
     ask.add_argument("--data", type=Path, help="where the app's folder is copied to at the end, without its keys")
     given = ask.parse_args()
     if os.environ.get("NEUE_THROWAWAY") != "1":
@@ -431,7 +500,12 @@ def main():
         app.comes_up()
         decks = app.decks()
         stands(app, of["old"].version, decks, "Installed")
-        (by_the_system if sys.platform == "linux" else by_itself)(app, github, of)
+        if sys.platform == "linux":
+            by_the_system(app, github, of)
+        elif given.button:
+            by_its_button(app, github, of["old"], of["new"], decks)
+        else:
+            by_itself(app, github, of)
         app.closes()
         HERE.removes()
         if HERE.there() != ([], []) or HERE.program.exists():

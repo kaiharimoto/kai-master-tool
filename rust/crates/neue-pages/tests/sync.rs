@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::quick::quick;
 use common::window::Window;
 use neue_core::ai::brain::brain_checks;
 use neue_core::ai::playbook::playbook;
@@ -231,14 +232,21 @@ impl SyncStore for Slow {
     fn delete(&self, name: &str) -> Result<(), SyncError> {
         self.0.delete(name)
     }
+    fn beside(&self) -> Option<&'static str> {
+        self.0.beside()
+    }
 }
 
 impl Ways for Test {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
         if folder == "falls" {
             return Ok(Box::new(Falls));
         }
-        Ok(Box::new(Slow(FolderPlace::new(Path::new(folder)), Arc::clone(&self.held), Arc::clone(&self.ending))))
+        Ok(Box::new(Slow(
+            FolderPlace::new(Path::new(folder)).of(device),
+            Arc::clone(&self.held),
+            Arc::clone(&self.ending),
+        )))
     }
     fn folder_label(&self, folder: &str) -> String {
         format!("~{folder}")
@@ -610,25 +618,29 @@ fn a_setting_that_does_not_travel_sends_nothing() {
 
 #[test]
 fn nothing_the_person_does_waits_for_it() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let mut desk = Device::new("Desk", &Made::default());
-    desk.held.store(true, Ordering::SeqCst);
-    sync::folder_chosen(desk.app(), folder.path().to_str().expect("its name"));
-    let began = Instant::now();
-    for _ in 0..100 {
-        sync::follow(desk.app());
-    }
-    assert!(sync::running(desk.app()) && began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
-    // Asked for again and again meanwhile, it goes once more.
-    for _ in 0..5 {
-        sync::sync_now(desk.app());
-    }
-    desk.window.keep("d1", "Lantern Parade", &[0], None);
-    desk.held.store(false, Ordering::SeqCst);
-    desk.rest();
-    let mut phone = Device::new("Phone", &Made::default());
-    phone.folder(folder.path());
-    assert_eq!(phone.names(), ["Lantern Parade"]);
+    quick(Duration::from_secs(5), || {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut desk = Device::new("Desk", &Made::default());
+        desk.held.store(true, Ordering::SeqCst);
+        sync::folder_chosen(desk.app(), folder.path().to_str().expect("its name"));
+        let began = Instant::now();
+        for _ in 0..100 {
+            sync::follow(desk.app());
+        }
+        let took = began.elapsed();
+        assert!(sync::running(desk.app()));
+        // Asked for again and again meanwhile, it goes once more.
+        for _ in 0..5 {
+            sync::sync_now(desk.app());
+        }
+        desk.window.keep("d1", "Lantern Parade", &[0], None);
+        desk.held.store(false, Ordering::SeqCst);
+        desk.rest();
+        let mut phone = Device::new("Phone", &Made::default());
+        phone.folder(folder.path());
+        assert_eq!(phone.names(), ["Lantern Parade"]);
+        took
+    });
 }
 
 #[test]
@@ -1700,6 +1712,45 @@ impl SyncStore for Falls {
     fn delete(&self, _: &str) -> Result<(), SyncError> {
         Ok(())
     }
+}
+
+/// The set that lies in the shared folder, chosen itself: this device stays in it where an older app makes a second one inside (LATER 66).
+#[test]
+fn another_devices_second_set_takes_nobody_out_of_the_first() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.folder(folder.path());
+    let set = folder.path().join("NeueMasterTool");
+    desk.folder(&set);
+    assert!(!desk.status().contains("two"), "{}", desk.status());
+    let inner = set.join("NeueMasterTool/devices");
+    // An older app's, made in a folder of its own and put there.
+    let elsewhere = tempfile::tempdir_in(folder.path()).expect("a folder");
+    Device::new("Old", &Made::default()).folder(elsewhere.path());
+    std::fs::rename(elsewhere.path().join("NeueMasterTool"), set.join("NeueMasterTool")).expect("put there");
+    let blobs = || std::fs::read_dir(set.join("blobs")).expect("there").count();
+    let was = blobs();
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(desk.status().starts_with("Synced at"), "{}", desk.status());
+    assert!(blobs() > was, "what is saved goes where it went");
+    assert_eq!(std::fs::read_dir(&inner).expect("there").count(), 1);
+    // And it is said, whichever of the two a device is in, until there is one.
+    let told = |this: &str, other: &str| {
+        format!(
+            "There are two NeueMasterTool folders there, one inside the other. This device uses the {this} one and doesn't meet devices \
+             that use the {other} one. To bring them together, choose the folder around both on every device."
+        )
+    };
+    assert!(desk.status().contains(&told("outer", "inner")), "{}", desk.status());
+    let mut new = Device::new("New", &Made::default());
+    new.folder(&set);
+    assert!(new.status().contains(&told("inner", "outer")), "{}", new.status());
+    std::fs::remove_dir_all(set.join("NeueMasterTool")).expect("gone");
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(!desk.status().contains("two"), "{}", desk.status());
 }
 
 #[test]

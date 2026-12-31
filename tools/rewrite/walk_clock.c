@@ -3,21 +3,16 @@
 
    Where the clocks begin is in the environment (this computer's own two clocks, and the hour it is to be), so that a program started
    later, or by the first one, goes on in the same night. The processor's own time, and what a server or a disk takes, are as ever:
-   an answer that took a millisecond has taken so many.
-
-   Or the day's clock is turned by hand: WALK_CLOCK_TURNED names a file of eight bytes, a count of nanoseconds that is put to it, which
-   whoever turns it writes while the program runs. The steady clock and the waits go on as they were. */
+   an answer that took a millisecond has taken so many. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <linux/futex.h>
 #include <poll.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <sys/epoll.h>
-#include <sys/mman.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
@@ -32,8 +27,7 @@ typedef __int128 wide;
     static __typeof__(&name) real; \
     if (!real) real = REAL(name)
 
-static long long faster = 1, wall, steady, begins, unturned;
-static volatile const long long *turned = &unturned;
+static long long faster = 1, wall, steady, begins;
 
 static long long nanos(const struct timespec *t) { return t->tv_sec * NANOS + t->tv_nsec; }
 static struct timespec spec(long long n) { return (struct timespec){n / NANOS, n % NANOS}; }
@@ -45,12 +39,6 @@ __attribute__((constructor)) static void starts(void) {
     wall = said("WALK_CLOCK_WALL");
     steady = said("WALK_CLOCK_STEADY");
     begins = said("WALK_CLOCK_BEGINS");
-    const char *by = getenv("WALK_CLOCK_TURNED");
-    int file = by ? open(by, O_RDONLY) : -1;
-    if (file < 0) return;
-    void *there = mmap(0, sizeof *turned, PROT_READ, MAP_SHARED, file, 0);
-    if (there != MAP_FAILED) turned = there;
-    close(file);
 }
 
 static int of_day(clockid_t c) { return c == CLOCK_REALTIME || c == CLOCK_REALTIME_COARSE; }
@@ -58,7 +46,7 @@ static int of_wait(clockid_t c) { return c == CLOCK_MONOTONIC || c == CLOCK_MONO
 
 /* A moment of the night as this computer's own clock has it: rounded up, so that nobody who waited wakes before it. */
 static struct timespec moment(clockid_t c, const struct timespec *t) {
-    long long from = of_day(c) ? begins : steady, own = of_day(c) ? wall : steady, past = nanos(t) - from - (of_day(c) ? *turned : 0);
+    long long from = of_day(c) ? begins : steady, own = of_day(c) ? wall : steady, past = nanos(t) - from;
     return spec(own + (past > 0 ? (past + faster - 1) / faster : past));
 }
 static struct timespec shorter(const struct timespec *t) { return spec((nanos(t) + faster - 1) / faster); }
@@ -68,7 +56,7 @@ int clock_gettime(clockid_t c, struct timespec *t) {
     NEXT(clock_gettime);
     int came = real(c, t);
     if (came || !(of_day(c) || of_wait(c))) return came;
-    long long own = of_day(c) ? wall : steady, from = of_day(c) ? begins + *turned : steady;
+    long long own = of_day(c) ? wall : steady, from = of_day(c) ? begins : steady;
     *t = spec((long long)(from + (wide)(nanos(t) - own) * faster));
     return 0;
 }

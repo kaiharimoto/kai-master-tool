@@ -17,6 +17,8 @@ const REFUSED_COPIES: &[&str] = &["before-", "replaced"];
 /// Under `ai/`: the keys' old place, the phones' pins and a run's token.
 const REFUSED_AI: &[&str] = &["credentials.", ".credentials", "remote/", "run/"];
 const REFUSED_NAMES: &[&str] = &["credentials.json", ".credentials.tmp", "members.json"];
+/// Under `lounge/`: the duels on in its rooms, with both players' hands in them.
+const REFUSED_LOUNGE: &str = "rooms";
 const REFUSED_EXTENSIONS: &[&str] = &["jks", "p12", "pfx", "pem", "key", "keystore"];
 const LONGEST: usize = 1024;
 
@@ -49,13 +51,20 @@ pub fn normalise(typed: &str) -> Result<String, &'static str> {
     Ok(parts.join("/"))
 }
 
-/// Whether what stands at `rel` holds keys, or the hashes of them: of what [`refusal`] refuses, the part that is nobody's to
+/// Whether a path is of the Lounge's rooms.
+fn rooms(segments: &[&str]) -> bool {
+    matches!(segments, [lounge, rooms, ..] if kotlin::equals_ignore_case(lounge, "lounge")
+        && kotlin::equals_ignore_case(rooms, REFUSED_LOUNGE))
+}
+
+/// Whether what stands at `rel` holds keys, or the hashes of them, or the hands of a duel that is on: of what [`refusal`] refuses, the part that is nobody's to
 /// read. A guide's review and Ai's messages are the person's own, and are refused to the operator alone.
 #[must_use]
 pub fn keys(rel: &str) -> bool {
     let segments: Vec<&str> = rel.split('/').collect();
     let name = kotlin::lowercase(segments[segments.len() - 1]);
     REFUSED_FOLDERS.contains(&segments[0])
+        || rooms(&segments)
         || rel.strip_prefix("ai/").is_some_and(|i| REFUSED_AI.iter().any(|r| i.starts_with(r)))
         || REFUSED_NAMES.contains(&name.as_str())
         || name.starts_with("credentials.")
@@ -98,6 +107,9 @@ pub fn refusal(rel: &str) -> Option<String> {
     }
     if !keys(rel) {
         return None;
+    }
+    if rooms(&segments) {
+        return Some(format!("{rel} is never opened: a duel that is on is there, both hands with it"));
     }
     let name = kotlin::lowercase(segments[segments.len() - 1]);
     if REFUSED_NAMES.contains(&name.as_str()) || name.starts_with("credentials.") {

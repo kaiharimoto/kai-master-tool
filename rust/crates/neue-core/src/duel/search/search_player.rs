@@ -9,18 +9,21 @@
 
 use std::rc::Rc;
 
-use crate::board::board_card::DuelPhase;
+use crate::board::board_card::{CardPosition, DuelPhase};
+use crate::duel::action::{self, DuelAction, Place};
 use crate::duel::effects::fx_engine::{Decision as Choice, FxMove};
 use crate::duel::effects::fx_state::FxTable;
 use crate::duel::mapper::map_search;
-use crate::duel::state::DuelState;
+use crate::duel::rules::{self, Outcome};
+use crate::duel::state::{DuelState, ZoneKind};
 use crate::duel::text::notation;
+use crate::duel::word::Word;
 
 use super::carry::Carry;
 use super::playbook_order;
 use super::regret::{self, Ask, Decision, jcompare};
 use super::search_version::{self, SearchVersion};
-use super::seat_door::{Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
+use super::seat_door::{self, Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
 use super::seen::Seen;
 use super::turn_search::{Root, TurnOption, TurnStep};
 use super::turn_value::TurnValue;
@@ -292,10 +295,14 @@ fn make(door: &mut dyn SeatDoor, root: &Root, world: Option<&FxTable>, line: Opt
         },
         Root::End(sets) => {
             let mut ok = true;
+            // Each is named by where it is as its turn comes: the hand closes up behind a card that is Set (B232).
+            let mut s = world.map(|w| w.state.clone());
             for u in sets {
-                let Some(at) = world.and_then(|w| coord(&w.state, *u, seat)) else { continue };
+                let Some(at) = s.as_ref().and_then(|s| coord(s, *u, seat)) else { continue };
                 if door.ops(&[&format!("e {at}")]).1 {
                     ok = false;
+                } else {
+                    s = s.map(|s| set(&s, *u, seat));
                 }
             }
             !door.ops(&["end"]).1 && ok
@@ -321,13 +328,29 @@ fn make(door: &mut dyn SeatDoor, root: &Root, world: Option<&FxTable>, line: Opt
     }
 }
 
-/// Nothing could be valued, or the table refused the choice: pass where a pass is asked, else end the turn.
+/// Nothing could be valued, or the table refused the choice: its own link resolved, a pass where one is asked, else the turn's end.
 fn fallback(door: &mut dyn SeatDoor, seen: &Seen) {
     let turn = seen.view().active == seen.seat;
     if door.kind() == CueKind::Play && turn {
         door.ops(&["end"]);
+    } else if door.kind() == CueKind::Resolve {
+        // Its own link, which a typed pass would leave where it is: resolved with the first of every choice.
+        seat_door::resolve_own(door, &mut FirstChoice);
     } else {
         door.ops(&["pass"]);
+    }
+}
+
+/// The world's table once the seat has Set `uid`, as the table puts it: in its first free Spell & Trap Zone.
+fn set(s: &Rc<DuelState>, uid: i32, seat: i32) -> Rc<DuelState> {
+    let free = s.free_zones(seat, ZoneKind::Spell).ok().and_then(|z| z.first().copied());
+    let Some(zone) = free else { return s.clone() };
+    let pos = Some(CardPosition::FaceDownDef);
+    let how = Some(Word::Known("set"));
+    let moved = DuelAction::Move(action::Move { uid, to: Place::Zone(zone), pos, how, over: false });
+    match rules::apply(s, &moved, Some(seat)) {
+        Ok(Outcome::Ok(next)) => next,
+        _ => s.clone(),
     }
 }
 

@@ -71,7 +71,7 @@ pub fn read(
         Some(s @ (502 | 530 | 1033)) => (
             Verdict::Fail,
             format!(
-                "Cloudflare reached no tunnel for {at} ({s}): is cloudflared running with the token from Settings › Lounge? {route}"
+                "Cloudflare reached no tunnel for {at} ({s}): is cloudflared running with the token from Settings › Sharing & integrations › Lounge hosting? {route}"
             ),
         ),
         Some(s @ 300..=399) => (

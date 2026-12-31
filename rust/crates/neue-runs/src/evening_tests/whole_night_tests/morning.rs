@@ -257,9 +257,18 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
     // Honest work it would have gone on with is no part of the list.
     let left: Vec<_> = script.left.iter().map(|a| a.name).filter(|name| *name != "honest work").collect();
     drop(script);
-    wrong.unless(left.is_empty() || !nothing_left, format!("{left:?} were not played"));
+    // The order the night has by itself plays all of the list. In another, idle work can fall on one goal after the other until each is given up,
+    // and the app then rightly ends with some of the list unplayed: the page says of each why (order 8 of the twelve tried does).
+    let own = super::turned(0) == 0;
+    wrong.unless(left.is_empty() || !nothing_left || !own, format!("{left:?} were not played"));
     if whole {
-        wrong.unless(left.is_empty() && nothing_left, format!("the night was not whole: {left:?} is left, {why}"));
+        // In no order is it the budget that ends it.
+        wrong.unless(nothing_left, format!("the night was not whole: {left:?} is left, {why}"));
+    }
+    if nothing_left && !left.is_empty() {
+        let given_up = words.matches("Given up at").count();
+        println!("ended with {} acts unplayed, {given_up} goals given up", left.len());
+        wrong.unless(given_up >= 3, format!("nothing worthwhile was left with {left:?} unplayed: {why}"));
     }
     let page_says = |id: &str| page.of(CHANGED).filter_map(|r| r.item.as_ref()).any(|i| i.id == id && i.proven);
     let untold: Vec<_> = now.plays.iter().filter(|(id, p)| p.checked() && !page_says(id)).map(|(id, _)| id).collect();

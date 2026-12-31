@@ -2081,8 +2081,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-words",
         file: LEARNING,
-        from: "        playbook::path,\n        playbook_words,\n    ];",
-        to: "        playbook::path,\n        playbook::path,\n    ];",
+        from: "        playbook::path,\n        playbook_words,\n        rule::path,",
+        to: "        playbook::path,\n        playbook::path,\n        rule::path,",
         what: "a copy leaves the playbook's words behind",
     },
     Mutant {

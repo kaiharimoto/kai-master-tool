@@ -4,6 +4,17 @@ Slices R7.6b, the World's scripts, desktop and programs ([the brief](../../harne
 that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Browser
 ([its brief](../../harness/briefs/r76c.md)). R7.6c has its own part at the end.
 
+**31 December, where it stands** (LATER 24, only what changed is painted; [the form](painted-in-part.md)):
+
+- **Done, pushed**: a page that stands as it was laid out is painted only where it changed: the words by the pointer, a card's light, Ai's face, a lean. The
+  same picture to the last point: every state of 21 pages in random boxes, and twins under one random hand (`neue-pages/tests/partly.rs`).
+- **Measured** at 3840 by 2160, the middle move of the pointer, before and now: builder 19.3 to 0.5 ms, in Material 29.1 to 0.6, siding 12 to 0.8, reader 14.4 to 1.9.
+- **Whose yes**: `hunt/pages` to the form of points 1 to 5, with eight changes, all made. The code is with them to read.
+- **In hand**: whether the tests notice the six planted mistakes the twins did not.
+- **Next**: a page laid out again held to the one before it (point 6 of the form), which waits for the reader's word. Then what the table names.
+- **Not tried**: a real window on Windows, a Mac or Wayland. A Mac, Android and the Lounge's page are painted whole, as before.
+- `81cccee7f2` does not build one test file by itself (`present_looks`); the commit after it does. They join together.
+
 - **Done**: all six pieces. `neue-script` runs JavaScript (QuickJS) and the desk's Python. `neue-pages/src/world` is the holder:
   files, runs, Ai's arrivals and its avatar's loop. `neue-pages/src/pages/world` is what is drawn: the desktop, its windows, the
   launcher, the taskbar, the phone, Files, the Editor, the Terminal and the boards.

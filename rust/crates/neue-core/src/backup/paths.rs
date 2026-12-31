@@ -36,18 +36,41 @@ pub fn guide_deck(path: &str) -> Option<&str> {
     (held && !id.is_empty() && id == ai_memory::safe_id(id)).then_some(id)
 }
 
-/// `InboundPath.aiPrivate`: what in Ai's folder (`rel` below it) is this device's alone.
+/// A name as it reads to every disk the app is on. Windows' and a Mac's have one file for several spellings: in capitals or not, with
+/// the long s for an s, on an older Mac with signs that are not shown, and on Windows with spaces after it.
+fn told(name: &str) -> String {
+    let name: String = kotlin::lowercase(&kotlin::uppercase(name)).chars().filter(char::is_ascii).collect();
+    name.trim_end_matches(' ').to_string()
+}
+
+/// Whether a folder of Ai's is spelt as the app spells its own, in plain small letters: no other is one of Ai's.
+fn plain(folder: &str) -> bool {
+    folder.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b' ')
+}
+
+/// Ai's folders that are a device's own, or in part: a file by the name of one would stand in its place, and the app could write nothing
+/// there.
+const AI_FOLDERS: [&str; 9] = ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses", "better"];
+
+/// `InboundPath.aiPrivate`: what in Ai's folder (`rel` below it) is this device's alone, however it is spelt.
 #[must_use]
 pub fn ai_private(rel: &str) -> bool {
+    let (folder, file) = rel.split_once('/').map_or((None, rel), |(folder, file)| (Some(folder), file));
+    if folder.is_some_and(|folder| !plain(folder)) || (folder.is_none() && AI_FOLDERS.contains(&&*told(file))) {
+        return true;
+    }
+    let (given, rel) = (rel, folder.map_or_else(|| told(file), |folder| format!("{}/{}", told(folder), told(file))));
     rel.starts_with("credentials.")
         || rel.starts_with("run/")
         || rel.starts_with("cache/")
         || rel.starts_with("traces/")
         || rel.starts_with("crews/")
-        || (rel.starts_with("brain/") && !brain_synced(rel))
+        || (rel.starts_with("brain/") && !brain_synced(given))
         || rel.starts_with("remote/")
         || rel.starts_with("swarm/")
         || rel.starts_with("sessions/seat-")
+        // Whether the person has turned *What is weak* on here (improvement 133), which Kotlin has no word for.
+        || rel == "better/device.json"
 }
 
 /// `InboundPath.brainSynced`: a deck brain's items and archive, which travel.
@@ -127,10 +150,16 @@ pub fn safe(path: &str) -> Option<&str> {
         return None;
     }
     let (first, rest) = path.split_once('/').map_or((path, None), |(first, rest)| (first, Some(rest)));
-    if DEVICE_FOLDERS.contains(&first) {
+    let own = &*told(first);
+    if DEVICE_FOLDERS.contains(&own) {
         return None;
     }
-    if first == "ai" && ai_private(rest.unwrap_or("")) {
+    if own == "ai" && (first != "ai" || ai_private(rest.unwrap_or(""))) {
+        return None;
+    }
+    // A show's takes have one spelling, which [`take_syncs`] knows.
+    let inside = rest.filter(|_| own == "present").and_then(|rest| rest.split('/').nth(1));
+    if inside.is_some_and(|folder| folder != "takes" && told(folder) == "takes") {
         return None;
     }
     Some(path)
@@ -150,6 +179,13 @@ pub fn restorable(path: &str) -> Option<&str> {
     }
     let rel = path.strip_prefix("ai/")?;
     (shaped(path) && swarm_backed_up(rel)).then_some(path)
+}
+
+/// Whether the file `rel`, below the duel's folder, travels: not what this device has on its table and has written down of it, nor
+/// anything in a folder by the name of one, which would stand in its place.
+#[must_use]
+pub fn duel_syncs(rel: &str) -> bool {
+    !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt"))
 }
 
 /// `TakePaths.syncs`: whether `rel`, below Present's folder, is anything but a take.
@@ -294,5 +330,98 @@ pub fn route(name: &str) -> Route {
         Route::File
     } else {
         Route::None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `name` as a disk that has one file for several spellings could be asked for it: each letter in capitals, all of them, an s that is
+    /// long, a sign that is not shown anywhere in it, and a space after it.
+    fn spellings(name: &str) -> Vec<String> {
+        let mut out = vec![name.to_uppercase(), format!("{name} "), format!("{name}\u{200c}")];
+        for (at, letter) in name.char_indices() {
+            let (before, after) = (&name[..at], &name[at + letter.len_utf8()..]);
+            out.push(format!("{before}\u{200c}{letter}{after}"));
+            if letter.is_ascii_lowercase() {
+                out.push(format!("{before}{}{after}", letter.to_ascii_uppercase()));
+            }
+            if letter == 's' {
+                out.push(format!("{before}\u{17f}{after}"));
+            }
+        }
+        out
+    }
+
+    fn refused(path: &str) {
+        assert_eq!((safe(path), route(path)), (None, Route::None), "{path}");
+    }
+
+    #[test]
+    fn what_is_this_devices_own_is_so_however_it_is_spelt() {
+        for own in ["run", "remote", "crews", "swarm", "cache", "traces"] {
+            refused(&format!("ai/{own}/x.json"));
+            for folder in spellings(own) {
+                refused(&format!("ai/{folder}/x.json"));
+            }
+        }
+        for folder in spellings("brain") {
+            refused(&format!("ai/{folder}/deck/admitted.json"));
+        }
+        for folder in spellings("better") {
+            refused(&format!("ai/{folder}/device.json"));
+        }
+        for name in spellings("device.json") {
+            refused(&format!("ai/better/{name}"));
+        }
+        refused("ai/better/device.json");
+        for own in super::AI_FOLDERS {
+            refused(&format!("ai/{own}"));
+            for name in spellings(own).into_iter().filter(|name| !name.ends_with(' ')) {
+                refused(&format!("ai/{name}"));
+            }
+        }
+        for name in spellings("credentials.").into_iter().filter(|name| !name.ends_with(' ')) {
+            refused(&format!("ai/{name}json"));
+        }
+        for name in spellings("seat-").into_iter().filter(|name| !name.ends_with(' ')) {
+            refused(&format!("ai/sessions/{name}1.json"));
+        }
+        for folder in spellings("ai") {
+            refused(&format!("{folder}/run/x.json"));
+        }
+        for folder in spellings("secrets") {
+            refused(&format!("{folder}/x.json"));
+        }
+        for name in spellings("current.json") {
+            assert!(!duel_syncs(&name) && !duel_syncs(&format!("{name}/x")), "{name}");
+        }
+        for folder in spellings("takes") {
+            refused(&format!("present/show/{folder}/t.json"));
+        }
+        assert_eq!(route("present/show/takes/t.json"), Route::None);
+    }
+
+    #[test]
+    fn what_the_app_names_itself_is_taken() {
+        for path in [
+            "ai/SOUL.md",
+            "ai/guides/My_Deck-2.book.json",
+            "ai/guide-recovery/My_Deck/1.json",
+            "ai/brain/My_Deck/items.json",
+            "ai/sessions/Seats.json",
+            "ai/skills/Opening Hands/SKILL.md",
+            "ai/better/skills/opening-hands/5-a1b2c3d4e5f6.json",
+            "ai/questions/My_Deck.json",
+            "ai/rules/My_Deck.json",
+            "ai/goals/My_Deck.json",
+            "ai/remembered/decks/My_Deck.json",
+            "duel/replays/Current one.json",
+            "present/Takes/slides.json",
+        ] {
+            assert_eq!(safe(path), Some(path));
+        }
+        assert!(duel_syncs("replays/Current one.json") && take_syncs("Takes/slides.json"));
     }
 }

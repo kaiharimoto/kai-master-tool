@@ -145,6 +145,10 @@ impl Crews for Policy {
         }))
     }
 
+    fn claudes_note(&self, conversation: &str) -> String {
+        self.0.crews().claudes_note(conversation)
+    }
+
     fn claims_of(&self, agent: &Agent) -> Vec<Claim> {
         self.0.crews().claims_of(&run_of(agent, &Stop::new()))
     }

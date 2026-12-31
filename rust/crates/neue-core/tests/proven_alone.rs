@@ -18,12 +18,13 @@ fn text(name: &str) -> Option<String> {
     match name {
         "Made-up Harbour" => Some(TEXT.into()),
         "Made-up Moth" => Some("Draw 2 cards.".into()),
+        "Made-up Well" => Some("Banish 1 card.".into()),
         _ => None,
     }
 }
 
 fn here(refused: &[String]) -> Here<'_> {
-    Here { odds: &odds, text: &text, refused }
+    Here { odds: &odds, text: &text, held: &|name| name != "Made-up Well", refused, stood: &[] }
 }
 
 fn asked(input: &str) -> Proof {
@@ -80,6 +81,16 @@ fn the_apps_own_sentence_goes_in_and_no_other_does() {
     }
 }
 
+/// The one proof whose sentence it is, and none that stands beside it.
+#[test]
+fn an_entry_stands_on_the_proof_that_was_worked_out() {
+    let of = |tool: &str, code: &str| Proof { tool: tool.into(), code: code.into(), ..asked(HARBOUR) };
+    assert!(proven_alone::stands_on(OWN, &asked(HARBOUR), &here(&[])));
+    let not =
+        [of("goldfish", ""), of("hand_odds", "odds@1#aa"), asked(&HARBOUR.replace("first", "second")), asked("{")];
+    assert!(!not.iter().any(|p| proven_alone::stands_on(OWN, p, &here(&[]))));
+}
+
 /// A number is worked out here, now: what a file says that a check once found decides nothing.
 #[test]
 fn a_ledger_that_came_from_elsewhere_proves_nothing() {
@@ -102,6 +113,9 @@ fn a_question_the_sentence_would_not_tell_has_none() {
         r#"{"cards":["Made-up Harbour"],"and_cards":["Made-up Moth"]}"#,
         r#"{"cards":["Made-up Harbour","Made-up Harbour"]}"#,
         r#"{"cards":["Harbour"]}"#,
+        // Not in this deck: true odds of nothing.
+        r#"{"cards":["Made-up Well"]}"#,
+        r#"{"cards":["Made-up Harbour","Made-up Well"]}"#,
         r#"{"cards":["Made-up Harbour"],"at_least":0}"#,
         r#"{"cards":["Made-up Harbour"],"at_least":4}"#,
         r#"{"cards":[]}"#,
@@ -165,22 +179,90 @@ fn one_that_is_not_proven_holds_no_other_back() {
     assert_eq!(judged, Parted { proven: vec![OWN.into(), quote.into()], rest: vec!["It beats everything.".into()] });
 }
 
-#[test]
-fn a_night_puts_no_more_in_by_itself_than_a_person_would_look_over() {
-    let quote = "Made-up Moth: \u{201c}Draw 2 cards.\u{201d}";
-    let many = write(&[quote; 25]);
-    assert_eq!(
-        (parted(&many, &[]).proven.len(), parted(&many, &[]).rest.len()),
-        (proven_alone::MOST, 25 - proven_alone::MOST)
-    );
-    let judged = proven_alone::guide(&many, &|_| Vec::new(), (1, false), &here(&[]));
-    assert_eq!(judged.proven.len(), 1);
+/// So many lines of one card's text, each another.
+fn long(n: usize) -> String {
+    (0..n).map(|n| format!("Line {n} of it.")).collect::<Vec<_>>().join("\n")
 }
 
 #[test]
+fn a_night_puts_no_more_in_by_itself_than_a_person_would_look_over() {
+    let text = |_: &str| Some(long(25));
+    let here = Here { text: &text, ..here(&[]) };
+    let lines: Vec<String> = (0..25).map(|n| format!("Made-up Moth: \u{201c}Line {n} of it.\u{201d}")).collect();
+    let many = write(&lines.iter().map(String::as_str).collect::<Vec<_>>());
+    let judged = |room| proven_alone::guide(&many, &|_| Vec::new(), (room, false), &here);
+    assert_eq!((judged(99).proven.len(), judged(99).rest.len()), (proven_alone::MOST, 25 - proven_alone::MOST));
+    assert_eq!((judged(1).proven.len(), judged(0).proven.len()), (1, 0));
+}
+
+/// The same twice is one, and what stands there already is neither put in nor asked about.
+#[test]
+fn an_entry_goes_in_once() {
+    assert_eq!(
+        parted(&write(&[OWN, OWN, "It wins.", "It wins."]), &[]),
+        Parted { proven: vec![OWN.into()], rest: vec!["It wins.".into()] }
+    );
+    let stood = [OWN.to_string(), "It wins.".to_string()];
+    let here = Here { stood: &stood, ..here(&[]) };
+    let judged = proven_alone::guide(&write(&[OWN, "It wins."]), &|_| vec![asked(HARBOUR)], (20, false), &here);
+    assert_eq!(judged, Parted::default());
+}
+
+/// A no is to what was asked: a card changed in the deck makes another number of it, and no other question.
+#[test]
 fn what_the_person_said_no_to_does_not_go_in_by_the_check() {
-    let no = [proven_alone::content("guide:d1", &OWN.to_uppercase())];
-    assert_eq!(parted(&write(&[OWN]), &no).rest, [OWN]);
-    let of_another = [proven_alone::content("guide:d2", OWN)];
-    assert_eq!(parted(&write(&[OWN]), &of_another).proven, [OWN]);
+    let two = r#"{"cards":["Made-up Moth","Made-up Harbour"],"turn":"first"}"#;
+    let goes = |entry: &str, input: &str, no: &str| {
+        let judged =
+            proven_alone::guide(&write(&[entry]), &|_| vec![asked(input)], (20, false), &here(&[no.to_string()]));
+        !judged.proven.is_empty()
+    };
+    assert!(goes(OWN, HARBOUR, "Something else"));
+    assert!(!goes(OWN, HARBOUR, OWN));
+    assert!(!goes(OWN, HARBOUR, &OWN.replace("30.0", "31.2")), "the number then was another");
+    assert!(goes(OWN, HARBOUR, &OWN.replace("first", "second")), "the other turn is another question");
+    assert!(goes(OWN, HARBOUR, &OWN.replace("least 1", "least 2")));
+    let of_two = "Opening hand, going first: at least 1 of \u{201c}Made-up Moth\u{201d}, \u{201c}Made-up Harbour\u{201d}, 40.0% of the time.";
+    let turned = "Opening hand, going first: at least 1 of \u{201c}Made-up Harbour\u{201d}, \u{201c}Made-up Moth\u{201d}, 9.0% of the time.";
+    assert!(!goes(of_two, two, turned), "its cards in another order");
+    assert!(goes(of_two, two, OWN), "and of one of them alone it is another question");
+    // Of a card's text, whether more of it is quoted or less.
+    let quote = |text: &str| format!("Made-up Harbour: \u{201c}{text}\u{201d}");
+    let (short, longer) = (quote("This card cannot be destroyed by battle."), quote(TEXT));
+    assert!(!goes(&short, HARBOUR, &longer) && !goes(&longer, HARBOUR, &short));
+    assert!(goes(&short, HARBOUR, &quote("If this card is Normal Summoned: You can draw 1 card.")));
+    assert!(goes(&short, HARBOUR, &short.replace("Harbour", "Moth")));
+}
+
+/// A write in two: what is proven kept as one of its own, the rest under the number it had. Whatever was taken out waits with the rest.
+#[test]
+fn a_write_is_parted_and_nothing_of_it_is_lost() {
+    let mut w = write(&[OWN, "It wins."]);
+    w.removed = vec!["Old".into()];
+    let all = [w.clone(), CrewWrite { n: 5, ..write(&["Other"]) }];
+    let parted = proven_alone::part(&all, 1, &[OWN.to_string()], "so");
+    let of = |w: &CrewWrite| (w.n, w.added.clone(), w.removed.len(), w.state.clone());
+    assert_eq!(
+        parted.iter().map(of).collect::<Vec<_>>(),
+        [
+            (1, vec!["It wins.".to_string()], 1, PENDING.to_string()),
+            (5, vec!["Other".to_string()], 0, PENDING.to_string()),
+            (6, vec![OWN.to_string()], 0, crew_review::KEPT.to_string()),
+        ]
+    );
+    assert!(proven_alone::proved(&parted[2]) && parted[2].why == format!("{}so", proven_alone::PROVED));
+    assert!(
+        !proven_alone::proved(&CrewWrite { state: crew_review::KEPT.into(), ..w.clone() }),
+        "the person's own Keep"
+    );
+    // What waits and what the app kept by itself is the person's to take back; what they kept or took back is not.
+    let stands = |state: &str| proven_alone::undoable(&CrewWrite { state: state.into(), ..w.clone() });
+    assert!(proven_alone::undoable(&parted[2]) && stands(PENDING));
+    assert!(!stands(crew_review::KEPT) && !stands(crew_review::UNDONE));
+    // As every question that waits on a device has them already: other words, and a write is asked about anew and told twice.
+    assert_eq!((proven_alone::KIND, proven_alone::asked_of("c1", 7)), ("crew-write", "c1/7".to_string()));
+    assert_eq!(proven_alone::part(&all, 1, &["Nothing".to_string()], "so"), all);
+    assert_eq!(proven_alone::part(&all, 9, &[OWN.to_string()], "so"), all);
+    let decided = [CrewWrite { state: "undone".into(), ..w }];
+    assert_eq!(proven_alone::part(&decided, 1, &[OWN.to_string()], "so"), decided);
 }

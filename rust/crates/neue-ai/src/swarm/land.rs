@@ -10,11 +10,12 @@ use neue_core::ai::crew::crew_review::EntryChange;
 use neue_core::ai::playbook::line_check;
 use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
 use neue_core::ai::swarm::keep::draft::{
-    CLAIM, DECK, Draft, ENGINE, HELD, KEPT, READ, REFUSED, SITTING, UNDONE, WAITING,
+    CLAIM, DECK, Draft, DraftKind, ENGINE, HELD, KEPT, READ, REFUSED, SITTING, UNDONE, WAITING,
 };
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_gates::{G7, G10};
 use neue_core::ai::swarm::keep::keep_journal::{DecidedBy, JournalEntry, JournalOutcome, KEEPING};
+use neue_core::ai::swarm::rate::proved::Known;
 
 use super::{Swarms, held};
 use crate::crews::take;
@@ -46,7 +47,7 @@ struct Landed {
 }
 
 /// `refusal(decided, gate, why)`: a gate's line, never the person's reversal or the advisor's.
-fn refusal(decided: &JournalEntry, gate: &str, why: String) -> JournalEntry {
+pub(super) fn refusal(decided: &JournalEntry, gate: &str, why: String) -> JournalEntry {
     JournalEntry {
         outcome: JournalOutcome::Refused,
         by: by_gate(gate),
@@ -86,6 +87,9 @@ impl Swarms {
         decided: &JournalEntry,
         recovered: Option<&JournalEntry>,
     ) -> Result<String, String> {
+        if Self::is_chapter(d) {
+            return self.land_chapter(d, decided);
+        }
         let waits = |why: &str, wait_for: &str| self.waits(d, WAITING, why, wait_for, Some(decided));
         if !self.on() {
             return waits(OFF_LANDS, READ);
@@ -238,15 +242,33 @@ impl Swarms {
     /// prove is taken back out and the draft refused; when it cannot run, the Keep is taken back and the draft waits.
     fn prove_and_settle(&self, d: &Draft, decided: &JournalEntry, landed: &Landed) -> Result<String, String> {
         let kept = self.stored(&d.deck);
-        let is_line = |id: &&String| kept.as_ref().and_then(|b| b.entry(id)).is_some_and(checked_kind);
-        let lines: Vec<String> = landed.ids.iter().filter(is_line).cloned().collect();
-        if !lines.is_empty() {
+        let of = |id: &String| kept.as_ref().and_then(|b| b.entry(id)).cloned();
+        let run: Vec<Play> = landed.ids.iter().filter_map(of).filter(checked_kind).collect();
+        if !run.is_empty() {
             let most = usize::try_from(line_check::MOST).unwrap_or(1);
-            let refused: Vec<String> =
+            // A line's check is on its entry; a decision and a ruling have a record of their own beside the playbook.
+            let ids = |line: bool| -> Vec<String> {
+                run.iter().filter(|p| (p.kind == Kind::Line) == line).map(|p| p.id.clone()).collect()
+            };
+            let (lines, others) = (ids(true), ids(false));
+            let mut refused: Vec<String> =
                 lines.chunks(most).filter_map(|chunk| self.0.home.check(&d.deck, chunk).refused).collect();
+            refused.extend(others.chunks(most).filter_map(|chunk| self.0.home.prove(&d.deck, chunk).refused));
             let after = self.stored(&d.deck);
-            let proven = |id: &&String| after.as_ref().and_then(|b| b.entry(id)).is_some_and(Play::checked);
-            let unproven: Vec<&str> = lines.iter().filter(|id| !proven(id)).map(String::as_str).collect();
+            let states = if others.is_empty() { None } else { self.brain(&d.deck).map(|view| view.states) };
+            let stands = |id: &String| {
+                let known = Known { entries: &run, states: states.as_deref().unwrap_or_default() };
+                run.iter().find(|p| p.id == *id).is_some_and(|p| known.proven(p))
+            };
+            let proven = |id: &&String| {
+                if lines.contains(id) {
+                    after.as_ref().and_then(|b| b.entry(id)).is_some_and(Play::checked)
+                } else {
+                    stands(id)
+                }
+            };
+            let unproven: Vec<&str> =
+                lines.iter().chain(&others).filter(|id| !proven(id)).map(String::as_str).collect();
             if let Some(why) = refused.first().filter(|_| !unproven.is_empty()) {
                 if !self.take_back(d, decided, landed, "the check at Keep could not run")? {
                     return Ok(
@@ -278,5 +300,5 @@ impl Swarms {
 
 /// `CHECKED_KINDS`: what a Keep is held to a check of.
 fn checked_kind(p: &Play) -> bool {
-    p.kind == Kind::Line
+    DraftKind::of_play(p.kind).checked()
 }

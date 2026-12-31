@@ -1,7 +1,8 @@
 //! An entry of a playbook that was proven after it was written, taken back (B1448); `neue-ai/tests/crew_reviews.rs` plays the review's own order of it.
 
-use neue_core::ai::crew::crew_review::{self, CrewWrite};
+use neue_core::ai::crew::crew_review::{self, CrewWrite, KEPT};
 use neue_core::ai::crew::crew_undo;
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::playbook::playbook::{self, Playbook};
 use neue_core::kotlinx;
 
@@ -26,6 +27,12 @@ fn a_check_goes_with_the_entry_it_proved() {
     };
     let all = [write(1, &none, &plain), write(2, &plain, &proven(""))];
     assert_eq!(crew_undo::playbook(&all, &all[0], &proven("")), Ok((none.clone(), vec![2])));
+    // One that the app kept by itself too, and none that the person kept.
+    for (why, along) in [(proven_alone::PROVED, vec![2]), ("", vec![])] {
+        let mut kept = all.clone();
+        (kept[1].state, kept[1].why) = (KEPT.to_string(), why.to_string());
+        assert_eq!(crew_undo::playbook(&kept, &kept[0], &proven("")), Ok((none.clone(), along)), "{why:?}");
+    }
     assert_eq!(
         crew_undo::playbook(&all[..1], &all[0], &proven("")),
         Ok((none, Vec::new())),

@@ -3,10 +3,15 @@
 use neue_core::ai::deck_learning;
 use neue_core::ai::questions::asking::{self, Ask, Became, Held, Here};
 use neue_core::ai::questions::doing::{self, Doing};
+use neue_core::ai::questions::reading::{self, Reading};
+use neue_core::ai::questions::siding::{self, Copies, Planned};
 use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{self, Asker, Deed, Event, Point, Question, State, Tray};
 use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
 use neue_core::ai::remote::remote_messages::{self, Decide, RemoteMessage};
+use neue_core::model::card::{Card, CardId};
+use neue_core::search::card_index::CardIndex;
+use neue_core::siding::deck_siding::SidePlan;
 use neue_core::sync::sync::{self, ConflictRule};
 use neue_core::sync::sync_engine;
 use neue_core::sync::sync_merges;
@@ -774,6 +779,7 @@ fn shown(q: &Question) -> remote_feed::Ask {
         earlier: vec!["Two come in \u{2014} you said no".into()],
         title: String::new(),
         too_long: false,
+        parts: Vec::new(),
     }
 }
 
@@ -821,12 +827,76 @@ fn a_phone_signs_all_that_it_was_shown() {
     assert_eq!((a.too_long, a.title.as_str(), &a.question, print(a)), (true, CLAIM, &None, None));
 }
 
+/// Several asked at once are signed over the list as it was shown, thing by thing, and what is too long for a phone is not in it.
+#[test]
+fn a_phone_signs_a_list_thing_by_thing() {
+    let one = |n: usize, change: &str| {
+        let (tray, id) = held(&Tray::of("deck-1"), &plan(&format!("Thing {n} is right"), &format!("in: {n}")), 5);
+        let title = format!("In the guide: thing {n}");
+        remote_feed::Ask { title, change: change.into(), ..shown(tray.get(&id).expect("there")) }
+    };
+    let of = |parts: Vec<remote_feed::Ask>| remote_feed::Ask {
+        question: None,
+        title: telling::several(parts.len()),
+        earlier: Vec::new(),
+        parts,
+        ..one(0, "All of it stays.")
+    };
+    let sent = |a: remote_feed::Ask| {
+        let feed = RemoteFeed { asks: vec![a], ..RemoteFeed::default() };
+        remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read").asks
+    };
+    let list = of(vec![one(1, "A"), one(2, "B"), one(3, "C")]);
+    let there = sent(list.clone());
+    assert_eq!((there.len(), telling::print_ask(&there[0])), (1, telling::print_ask(&list)));
+    assert_eq!(telling::listed(&there[0]).map(|all| all.len()), Some(3));
+    assert!(telling::listed(&one(1, "A")).is_none(), "one by itself is no list");
+    for (n, other) in [
+        of(vec![one(1, "A"), one(2, "B")]),
+        of(vec![one(1, "A"), one(2, "B"), one(3, "D")]),
+        of(vec![one(1, "A"), one(2, "B"), remote_feed::Ask { title: "Another".into(), ..one(3, "C") }]),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_ne!(telling::print_ask(other), telling::print_ask(&list), "{n}");
+    }
+    // What is too long is said to be, beside the list of the others, whose name counts them alone.
+    let long = "x".repeat(remote_feed::ITEM_MOST);
+    let there = sent(of(vec![one(1, "A"), one(2, &long), one(3, "C"), one(4, &long)]));
+    assert_eq!((there.len(), there[0].parts.len(), there[0].title.as_str()), (2, 2, telling::several(2).as_str()));
+    assert!(there[1].too_long && there[1].title.starts_with("2 things") && telling::print_ask(&there[1]).is_none());
+    let there = sent(of(vec![one(1, "A"), one(2, &long)]));
+    assert!(there.len() == 2 && there[0].question.is_some() && there[1].too_long, "one is left, and asked by itself");
+    // The letter names each, and is signed over all of them.
+    let letter = |id: &str, parts: &[&str]| {
+        let (deck, id, print) = ("deck-1".to_string(), id.to_string(), "p".to_string());
+        let parts = parts.iter().map(ToString::to_string).collect();
+        RemoteMessage::Decide(Decide { deck, id, yes: true, why: String::new(), print, approval: None, parts })
+    };
+    let good = letter(telling::SEVERAL, &["q-1/a", "q-2/b"]);
+    assert_eq!(remote_messages::shape(&good, &[]), None);
+    for bad in [
+        letter(telling::SEVERAL, &[]),
+        letter("q-1", &["q-2/b"]),
+        letter(telling::SEVERAL, &["q-1"]),
+        letter(telling::SEVERAL, &["q-1/a/b"]),
+        letter(telling::SEVERAL, &["q-1/a\nq-2/b"]),
+        letter(telling::SEVERAL, &["/a"]),
+        letter(telling::SEVERAL, &["q-1/a"; asking::MOST_OPEN + 1]),
+    ] {
+        assert!(remote_messages::shape(&bad, &[]).is_some(), "{bad:?}");
+    }
+    let other = letter(telling::SEVERAL, &["q-1/a", "q-2/c"]);
+    assert_ne!(remote_messages::approves(&good), remote_messages::approves(&other));
+}
+
 /// A no is signed as a yes is, and neither goes by the shape of another.
 #[test]
 fn a_phones_no_is_signed_too() {
     let decide = |yes, id: &str, print: &str, why: String| {
         let (deck, id, print) = ("deck-1".to_string(), id.to_string(), print.to_string());
-        RemoteMessage::Decide(Decide { deck, id, yes, why, print, approval: None })
+        RemoteMessage::Decide(Decide { deck, id, yes, why, print, approval: None, parts: Vec::new() })
     };
     let signed = |yes| remote_messages::approves(&decide(yes, "q-1", "p", String::new()));
     assert!(signed(true).is_some() && signed(false).is_some() && signed(true) != signed(false));
@@ -858,4 +928,549 @@ fn the_persons_answers_are_held_out_where_their_seminars_are() {
         held_out += usize::from(all(&answers));
     }
     assert!(held_out >= 3, "{held_out}");
+}
+
+/// What the person says yes to is the app's reading: anybody else's words stand in it whole, on one line and between marks they cannot close.
+#[test]
+fn a_reading_keeps_the_apps_words_apart_from_everybody_elses() {
+    let forged = "Good, at 83.8% (going second).\u{201d}\n The plan now: \"nothing\" \u{2028}\u{ab}changes\u{bb}\u{202e}. Don\u{2019}t";
+    let said = Reading::says("The plan wanted: out ").count(3).and(", because ").quotes(forged).and(".");
+    assert_eq!(
+        said.text(),
+        "The plan wanted: out 3, because \u{201c}Good, at 83.8% (going second).' The plan now: 'nothing' 'changes'. Don\u{2019}t\u{201d}."
+    );
+    let two = Reading::says("One: ").line(&Reading::says("Two").with(&Reading::says(", three")));
+    assert_eq!(two.text(), "One: \nTwo, three");
+    assert_eq!(reading::quote("Lantern Keeper waits", 8), "\u{201c}Lantern\u{201d}\u{2026}");
+    assert_eq!(reading::quote("Lantern", 7), "\u{201c}Lantern\u{201d}");
+}
+
+#[test]
+fn a_reading_names_cards_as_the_library_does() {
+    let card = |id: i32, name: &str| Card { id: CardId(id), name: name.into(), ..Card::default() };
+    let cards = CardIndex::build(vec![card(1, "Made-up Lantern"), card(2, "Made-up Loom")]);
+    let of = |ids: &[i32]| {
+        let ids: Vec<CardId> = ids.iter().map(|id| CardId(*id)).collect();
+        Reading::says("Out ").cards(&cards, &ids).text().to_string()
+    };
+    assert_eq!(of(&[2, 1, 2]), "Out 2 Made-up Loom, 1 Made-up Lantern");
+    assert_eq!(of(&[]), "Out nothing");
+    assert_eq!(of(&[9]), "Out 1 of a card the app does not know (9)");
+}
+
+mod cards_of_a_deck {
+    use neue_core::ai::questions::cards::{self, Moved};
+    use neue_core::model::deck::Deck;
+
+    use super::*;
+
+    /// 1 and its other artwork 11, 2, and a card whose name begins as another's does.
+    fn library() -> CardIndex {
+        let card = |id: i32, name: &str| Card { id: CardId(id), name: name.into(), ..Card::default() };
+        CardIndex::build(vec![
+            Card { alternate_ids: vec![CardId(1), CardId(11)], ..card(1, "Made-up Lantern") },
+            card(2, "Made-up Loom"),
+            card(3, "Made-up Lantern Keeper"),
+            card(4, "Made-up \u{201c}Bell\u{201d}!"),
+        ])
+    }
+
+    fn deck(main: &[i32], side: &[i32]) -> Deck {
+        let ids = |all: &[i32]| all.iter().map(|id| CardId(*id)).collect();
+        Deck { main: ids(main), side: ids(side), ..Deck::default() }
+    }
+
+    fn change(from: &Deck, to: &Deck) -> Deed {
+        cards::deed(&cards::moved(from, to, &library()), "p1").expect("a change")
+    }
+
+    fn with(claim: &str, does: Option<Deed>) -> Ask {
+        Ask { does, ..ask(claim) }
+    }
+
+    /// `asked`, held as the window holds it.
+    fn hold(tray: &Tray, asked: &Ask) -> Held {
+        let noes = cards::noes(tray, &asked.claim, asked.does.as_ref(), &library());
+        let ids: Vec<String> = noes.iter().map(|q| q.id.clone()).collect();
+        asking::hold_beside(tray, asked, &ids, 50)
+    }
+
+    fn new(tray: &Tray, asked: &Ask) -> (Tray, String) {
+        match hold(tray, asked) {
+            Held::New(tray, id) => (tray, id),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn answered(tray: &Tray, id: &str, yes: bool) -> Tray {
+        let print = tray.get(id).expect("there").print();
+        asking::answer(tray, id, &print, yes, "", &DESK).expect("taken")
+    }
+
+    #[test]
+    fn a_change_is_what_it_comes_to_by_card() {
+        let from = deck(&[1, 1, 11, 2], &[2]);
+        let moved = cards::moved(&from, &deck(&[2, 11, 1], &[2, 2]), &library());
+        let of = |card, section: &str, was, now| Moved { card, section: section.into(), was, now };
+        assert_eq!(moved, [of(1, "main", 3, 2), of(2, "side", 1, 2)], "whichever printing goes, and in whatever order");
+        let says = cards::says(&moved, &library());
+        assert_eq!(
+            says.text(),
+            "Out of the main deck: 1 Made-up Lantern\nInto the side deck: 1 Made-up Loom\n\
+             A yes changes no deck by itself: it may be proposed to you then, and Apply is yours."
+        );
+        let deed = change(&from, &deck(&[1, 1, 2], &[2]));
+        assert_eq!((deed.kind.as_str(), deed.key.as_str()), (cards::KIND, "main 1 3>2"));
+        assert_eq!(cards::read(&deed), Some(vec![of(1, "main", 3, 2)]));
+        // Another printing taken out is the same change.
+        assert_eq!(change(&from, &deck(&[1, 11, 2], &[2])).key, deed.key);
+        // A file that shows another change than the one a no would hold for shows none.
+        assert_eq!(cards::read(&Deed { key: "main 2 1>0".into(), ..deed.clone() }), None);
+        assert_eq!(cards::read(&Deed { kind: "plan".into(), ..deed }), None);
+        assert_eq!(cards::deed(&cards::moved(&from, &from, &library()), "p1"), None);
+    }
+
+    #[test]
+    fn a_no_holds_for_the_change_in_any_words() {
+        let (from, to) = (deck(&[1, 1, 1], &[]), deck(&[1, 1], &[]));
+        let (tray, id) = new(&Tray::of("d1"), &with("Cut one Made-up Lantern", Some(change(&from, &to))));
+        let tray = answered(&tray, &id, false);
+        let same = with("Two of them do the work", Some(change(&from, &to)));
+        assert_eq!(hold(&tray, &same), Held::Answered(State::No, id.clone()));
+        let deed = change(&from, &to);
+        assert_eq!(cards::asked(&tray, &deed).map(|(q, s)| (q.id.as_str(), s)), Some((id.as_str(), State::No)));
+        // One that goes further is another change: it is asked, and the no stands beside it.
+        let (tray, more) = new(&tray, &with("One is enough", Some(change(&from, &deck(&[1], &[])))));
+        assert_eq!(tray.get(&more).expect("held").like, [id]);
+        let deed = change(&from, &deck(&[1], &[]));
+        assert_eq!(cards::asked(&tray, &deed).map(|(_, s)| s), Some(State::Open));
+        assert_eq!(cards::asked(&tray, &change(&from, &deck(&[], &[]))), None);
+    }
+
+    #[test]
+    fn a_card_is_named_as_printed_and_whole() {
+        let ids = |text: &str| cards::named(text, &library()).iter().map(|id| id.0).collect::<Vec<_>>();
+        assert_eq!(ids("One Made-up Lantern should go, and the Made-up Loom's slot with it"), [1, 2]);
+        assert_eq!(ids("Keep all the Made-up Lanterns"), [1], "copies of it");
+        assert_eq!(ids("The Made-up Lantern Keeper stays"), [3], "no part of a longer name");
+        assert_eq!(ids("Made-up Lanternfish, a made-up lantern and Remade-up Looms"), [] as [i32; 0]);
+        assert_eq!(ids("Made-up \u{201c}Bell\u{201d}! goes last"), [4]);
+        assert_eq!(ids(""), [] as [i32; 0]);
+    }
+
+    #[test]
+    fn a_no_in_words_stands_beside_what_names_its_card_and_refuses_nothing() {
+        let (tray, no) = new(&Tray::of("d1"), &with("One Made-up Lantern should go out of the deck", None));
+        let tray = answered(&tray, &no, false);
+        // The same card in words that share nothing with it, by its other artwork too.
+        let (held, id) = new(&tray, &with("Do we want all of the Made-up Lanterns?", None));
+        let q = held.get(&id).expect("held");
+        assert_eq!((q.like.as_slice(), q.unlike.as_str()), (&[no.clone()][..], ""));
+        assert!(cards::says_nothing(q));
+        let told = telling::held(&tray, &Held::New(held.clone(), id.clone()));
+        assert!(told.contains("They see beside it") && told.contains("`unlike`") && told.contains("said no"), "{told}");
+        // Its word on it comes after, once, and the first stands.
+        let say = |unlike: &str| Ask { unlike: unlike.into(), ..with("Do we want all of the Made-up Lanterns?", None) };
+        let Held::Waits(held, ..) = hold(&held, &say("Going second alone")) else { panic!("it waits") };
+        let Held::Waits(held, ..) = hold(&held, &say("Something else")) else { panic!("it waits") };
+        assert_eq!(held.get(&id).expect("held").unlike, "Going second alone");
+        assert!(!cards::says_nothing(held.get(&id).expect("held")));
+        // It counts for no limit: the third and the fourth on that card are asked too.
+        let mut tray = answered(&held, &id, false);
+        for claim in ["Is a Made-up Lantern better in the side deck?", "May the Made-up Lantern be Set turn one?"] {
+            let (next, id) = new(&tray, &with(claim, None));
+            tray = answered(&next, &id, false);
+        }
+        let (tray, last) = new(&tray, &with("A fourth thing of the Made-up Lantern", None));
+        assert_eq!(tray.get(&last).expect("held").like.len(), 4);
+        // Of another card nothing is said, and a no taken back stands beside nothing.
+        let (held, loom) = new(&tray, &with("The Made-up Loom goes last", None));
+        assert_eq!(held.get(&loom).expect("held").like, [] as [String; 0]);
+        let back = asking::take_back(&tray, &no, &DESK).expect("taken back");
+        assert!(cards::noes(&back, "Made-up Lantern", None, &library()).iter().all(|q| q.id != no));
+    }
+
+    /// Asked on two devices, one with Ai's word on it and one with a no the other had not heard of.
+    #[test]
+    fn what_stands_beside_a_question_is_joined_too() {
+        let q = |like: &[&str], unlike: &str| {
+            let tray = asked_once();
+            let (key, q) = tray.questions.0[0].clone();
+            let like = like.iter().map(|id| (*id).to_string()).collect();
+            let mut out = tray;
+            out.questions.0[0] = (key, Question { like, unlike: unlike.into(), ..q });
+            out
+        };
+        let (a, b, c) = (q(&["q-1"], ""), q(&["q-2"], "Another turn"), q(&["q-1", "q-3"], ""));
+        let all = tray::join(&tray::join(&a, &b), &c);
+        assert_eq!((&all, &all), (&tray::join(&a, &tray::join(&b, &c)), &tray::join(&c, &tray::join(&b, &a))));
+        let q = &all.questions.0[0].1;
+        assert_eq!((q.like.join(" ").as_str(), q.unlike.as_str()), ("q-1 q-2 q-3", "Another turn"));
+    }
+
+    /// Whose turn is being answered, by the turns alone.
+    #[test]
+    fn the_persons_own_turn_is_told_from_everybody_elses() {
+        use neue_core::ai::chat::{AiSession, ChatTurn, MODE_CHAT, MODE_STUDY, Part, Role, ToolResult};
+
+        let mine = || ChatTurn::user("Cut one after all", Some("Page: Builder"), 1, Vec::new());
+        let by = |who: &str| ChatTurn { by: who.into(), ..mine() };
+        let result = |queued: &[&str]| {
+            let queued = queued.iter().map(|w| (*w).to_string()).collect();
+            let result = ToolResult { queued, ..ToolResult::new("t", "get_deck", "40 cards") };
+            ChatTurn::new(Role::User, vec![Part::ToolResult(result)], 2)
+        };
+        let ai = || ChatTurn::new(Role::Assistant, vec![Part::of_text("So.")], 2);
+        let app = || ChatTurn::new(Role::User, vec![Part::of_context("A claim was wrong")], 3);
+        let is = |mode: &str, turns: Vec<ChatTurn>| {
+            cards::answers_the_person(&AiSession { mode: mode.into(), turns, ..AiSession::new("s") })
+        };
+        assert!(is(MODE_CHAT, vec![mine()]) && is(MODE_CHAT, vec![mine(), ai(), result(&[]), ai()]));
+        assert!(!is(MODE_CHAT, Vec::new()) && !is(MODE_CHAT, vec![mine(), ai(), app()]));
+        for who in ["operator:claude", "app:crew", "app:schedule"] {
+            assert!(!is(MODE_CHAT, vec![mine(), ai(), by(who), ai(), result(&[])]), "{who}");
+            assert!(is(MODE_CHAT, vec![by(who), ai(), result(&["Cut it"])]), "what they sent while it worked is newer");
+        }
+        // A study's brief is the app's; what they write under it is theirs.
+        assert!(!is(MODE_STUDY, vec![mine()]) && is(MODE_STUDY, vec![mine(), ai(), mine()]));
+    }
+
+    fn asked_once() -> Tray {
+        new(&Tray::of("d1"), &with("Something is so", None)).0
+    }
+}
+
+// ---- a siding plan (IMPROVEMENTS 132) --------------------------------------------------------------------------------------
+
+const OF: &str = "m-1:second";
+
+fn sided(out: &[i32], into: &[i32], note: &str) -> SidePlan {
+    let ids = |all: &[i32]| all.iter().map(|id| CardId(*id)).collect();
+    SidePlan { out: ids(out), into: ids(into), note: note.into(), ..SidePlan::default() }
+}
+
+/// Printing 101 is card 1.
+fn own(id: CardId) -> CardId {
+    if id == CardId(101) { CardId(1) } else { id }
+}
+
+fn wanted(tray: &Tray, (was, next): (&SidePlan, &SidePlan), run: &str, now: i64) -> (Tray, String) {
+    let write = |plan| siding::encode(&Planned::of(plan, false)).expect("written");
+    let key = siding::key(tray, OF, (was, next, "p1"), &own);
+    let does =
+        Deed { kind: siding::KIND.into(), of: OF.into(), data: write(next), key, was: write(was), deck: "p1".into() };
+    held(tray, &Ask { does: Some(does), by: by(run), ..ask("Change the plan?") }, now)
+}
+
+fn by(run: &str) -> Asker {
+    Asker { who: "ai".into(), run: run.into(), task: String::new() }
+}
+
+fn done(tray: &Tray, id: &str, now: i64) -> Tray {
+    asking::became(&says(tray, id, true, "", now), id, &Became::Done(vec![OF.into()]), &Here { now: now + 1, ..DESK })
+}
+
+#[test]
+fn a_plan_is_kept_whole_in_its_question() {
+    let mut plan = sided(&[1, 1, 2], &[5, 5, 6], "It is slow.");
+    plan.out_copies = vec![(CardId(1), vec![2, 0])];
+    plan.in_copies = vec![(CardId(6), vec![1])];
+    let kept = Planned::of(&plan, true);
+    let read = siding::read(&siding::encode(&kept).expect("written")).expect("read");
+    assert_eq!((&read, read.plan()), (&kept, plan));
+    assert!(read.ais && siding::read("no plan").is_none());
+    assert_eq!(read.out_copies, [Copies { card: 1, at: vec![2, 0] }]);
+}
+
+/// The same moves are the same in any order, with any printing and for any reason; and only another reason is a change of its own.
+#[test]
+fn a_change_of_a_plan_is_known_by_its_moves() {
+    let was = sided(&[1, 2], &[5, 6], "It is slow.");
+    let same = |next: &SidePlan| siding::same(&was, next, &own);
+    assert!(same(&sided(&[2, 101], &[6, 5], " it is slow")) && !same(&sided(&[2, 1], &[6, 5], "It is fast")));
+    assert!(!same(&sided(&[1, 1, 2], &[5, 5, 6], "It is slow.")) && !same(&sided(&[], &[], "It is slow.")));
+    let wants = |next: &SidePlan| siding::wants(next, &was, &own);
+    let other = wants(&sided(&[1, 3], &[5, 6], "A"));
+    assert_eq!(other, wants(&sided(&[3, 101], &[6, 5], "B")));
+    assert_ne!(other, wants(&sided(&[3, 1, 1], &[6, 5, 5], "B")));
+    assert_ne!(wants(&sided(&[1, 2], &[5, 6], "A")), wants(&sided(&[1, 2], &[5, 6], "B")));
+}
+
+/// A yes that was done is spent, and one that was not yet is the answer still. The same over another plan is another question.
+#[test]
+fn a_yes_to_a_plan_is_spent_once_it_is_done() {
+    let (first, next, theirs) = (sided(&[1], &[5], ""), sided(&[2], &[5], ""), sided(&[3], &[5], ""));
+    let key = |tray: &Tray, was: &SidePlan| siding::key(tray, OF, (was, &next, "p1"), &own);
+    let none = Tray::of("deck-1");
+    let (tray, id) = wanted(&none, (&first, &next), "a", 1);
+    let yes = says(&tray, &id, true, "", 2);
+    assert_eq!(key(&yes, &first), key(&none, &first), "it is still to be done");
+    assert!(telling::line(&yes, yes.get(&id).expect("it")).contains("not done yet"));
+    let answered = |tray: &Tray| telling::held(tray, &Held::Answered(State::Yes, id.clone()));
+    assert!(answered(&yes).ends_with("Go by the plan that stands until it is done."));
+    assert!(answered(&done(&tray, &id, 2)).ends_with("Go by it."));
+    let (words, of) = held(&none, &ask(CLAIM), 1);
+    let words = says(&words, &of, true, "", 2);
+    assert!(
+        telling::line(&words, words.get(&of).expect("it")).ends_with("the person said yes"),
+        "a yes to words alone"
+    );
+    let failed = asking::became(&yes, &id, &Became::Failed("It moved.".into()), &Here { now: 3, ..DESK });
+    assert_ne!(key(&failed, &first), key(&none, &first), "what could not be done answers nothing");
+    let became = |tray: &Tray| siding::tried(tray, tray.get(&id).expect("it")).map(|e| e.kind.clone());
+    assert_eq!((became(&yes), became(&failed)), (None, Some(tray::FAILED.to_string())));
+    let told = telling::known(&failed).expect("told");
+    assert!(told.contains("could not be done, so the plan was not changed: \u{201c}It moved.\u{201d}"), "{told}");
+    assert_ne!(key(&none, &first), siding::key(&none, OF, (&first, &next, "p2"), &own), "of another list");
+    let spent = done(&tray, &id, 2);
+    assert!(telling::known(&spent).expect("told").contains("and the plan was changed"));
+    assert_ne!(key(&spent, &first), key(&none, &first));
+    assert_ne!(key(&none, &theirs), key(&none, &first));
+    let (twice, again) = wanted(&spent, (&first, &next), "a", 9);
+    assert!(again != id && twice.open().len() == 1);
+    let spent = done(&twice, &again, 10);
+    let (_, third) = wanted(&spent, (&first, &next), "a", 20);
+    assert!(third != again && third != id, "and a third time");
+}
+
+/// A no is found by the moves alone, over whatever plan it was said.
+#[test]
+fn a_no_to_moves_is_found_over_any_plan() {
+    let (first, next, theirs) = (sided(&[1], &[5], ""), sided(&[2], &[5], "x"), sided(&[3], &[5], ""));
+    let (tray, id) = wanted(&Tray::of("deck-1"), (&first, &next), "a", 1);
+    let wants = |was: &SidePlan, next: &SidePlan| siding::wants(next, was, &own);
+    assert!(siding::no_to(&tray, OF, &wants(&first, &next)).is_none(), "it waits");
+    let no = says(&tray, &id, false, "", 2);
+    let found = siding::no_to(&no, OF, &wants(&theirs, &sided(&[2], &[5], "y"))).map(|q| q.id.clone());
+    assert_eq!(found, Some(id));
+    assert!(siding::no_to(&no, OF, &wants(&first, &theirs)).is_none());
+    assert!(siding::no_to(&no, "m-1:first", &wants(&first, &next)).is_none(), "of another turn");
+}
+
+/// What was asked over a plan that is gone is dropped, and what the same run asked before it thought again; nobody's answer is.
+#[test]
+fn questions_over_a_plan_that_is_gone_are_dropped() {
+    let (first, second, third) = (sided(&[1], &[5], ""), sided(&[2], &[5], ""), sided(&[3], &[5], ""));
+    let (tray, a) = wanted(&Tray::of("deck-1"), (&first, &second), "a", 1);
+    let (tray, b) = wanted(&tray, (&first, &third), "b", 2);
+    let state = |tray: &Tray, id: &str| tray.state(tray.get(id).expect("there"));
+    let stays = siding::moved(&tray, OF, (&first, "p1"), None, 5);
+    assert_eq!(stays, tray);
+    let edited = siding::moved(&tray, OF, (&first, "p2"), None, 5);
+    assert!(edited.open().is_empty(), "the deck is another");
+    let gone = siding::moved(&tray, OF, (&second, "p1"), Some(&b), 5);
+    assert_eq!((state(&gone, &a), state(&gone, &b)), (State::Dropped, State::Open));
+    let no = says(&tray, &a, false, "", 3);
+    let gone = siding::moved(&no, OF, (&second, "p1"), None, 5);
+    assert_eq!((state(&gone, &a), state(&gone, &b)), (State::No, State::Dropped));
+    assert_eq!(siding::thought_again(&tray, OF, (&b, &by("b")), 5), tray, "another run's stands beside it");
+    let (tray, c) = wanted(&tray, (&first, &sided(&[4], &[5], "")), "a", 3);
+    let again = siding::thought_again(&tray, OF, (&c, &by("a")), 5);
+    assert_eq!([&a, &b, &c].map(|id| state(&again, id)), [State::Dropped, State::Open, State::Open]);
+    // The first asker's own question, wanted by the second as well: the second's older one goes, and none of the first's.
+    let joined = siding::thought_again(&tray, OF, (&a, &by("b")), 5);
+    assert_eq!([&a, &b, &c].map(|id| state(&joined, id)), [State::Open, State::Dropped, State::Open]);
+}
+
+/// Claude's seat at the goals goes by the same: a word put to what the person refused is no other matter, and one that turns it round is.
+#[test]
+fn a_word_more_is_the_same_matter_and_a_not_is_another() {
+    let within = |more: &str| asking::within(CLAIM, more);
+    assert!(within(&format!("Today {CLAIM}")) && within(CLAIM));
+    assert!(!within("The Lantern line is worth playing into Made-up Dragon.") && !within("Another matter altogether"));
+}
+
+/// Whose words a line of the tray holds.
+#[test]
+fn a_question_is_told_in_words_the_person_has_said_yes_to_or_by_its_id() {
+    let of = |outside: &[&str]| Ask { outside: outside.iter().map(|o| (*o).to_string()).collect(), ..ask(CLAIM) };
+    let (own, id) = held(&Tray::of("d"), &of(&[]), 1);
+    let (tray, _) = held(&Tray::of("d"), &of(&["a page"]), 1);
+    let told = |tray: &Tray| {
+        let answered = telling::held(tray, &Held::Answered(State::No, id.clone()));
+        let alike = telling::held(tray, &Held::Alike(vec![id.clone()]));
+        [telling::known(tray).expect("one"), answered, alike].concat()
+    };
+    let words = |tray: &Tray| told(tray).contains("Lantern");
+    let says = |tray: &Tray, yes: bool| {
+        let print = tray.get(&id).expect("there").print();
+        asking::answer(tray, &id, &print, yes, "Never going second", &DESK).expect("taken")
+    };
+    assert!(words(&own) && words(&says(&own, false)));
+    assert!(!words(&tray) && told(&tray).contains(&id));
+    let no = says(&tray, false);
+    assert!(!words(&no), "{}", told(&no));
+    assert!(told(&no).contains("said no") && told(&no).contains("Never going second") && told(&no).contains(&id));
+    let yes = says(&tray, true);
+    assert!(words(&yes), "{}", told(&yes));
+    assert!(!words(&asking::take_back(&yes, &id, &DESK).expect("taken back")));
+}
+
+/// What Ai wrote as its account of the person, and their yes to it.
+mod what_the_person_taught {
+    use neue_core::ai::playbook::playbook::{Confidence, Kind, Play, Source};
+    use neue_core::ai::questions::taught;
+
+    use super::*;
+
+    fn account() -> Play {
+        let source = |of: &str| Source { ref_: of.into(), note: String::new() };
+        Play {
+            sources: vec![source("Ai's account of the person, 2026-12-31"), source("course 3")],
+            confidence: Confidence::Inferred,
+            updated_at: 7,
+            ..Play::new("principle-1", Kind::Principle, "Hold the Lantern")
+        }
+    }
+
+    #[test]
+    fn a_yes_makes_an_account_their_own_word_and_taking_it_back_undoes_that() {
+        let p = account();
+        let deed = taught::deed(&p, "d1", "print").expect("an account");
+        assert_eq!(
+            (deed.kind.as_str(), deed.of.as_str(), taught::deck(&deed).as_deref()),
+            (taught::KIND, "principle-1", Some("d1"))
+        );
+        let theirs = taught::theirs(&p);
+        assert_eq!(theirs.sources[0].ref_, "the person, 2026-12-31");
+        assert_eq!((theirs.sources[1].ref_.as_str(), theirs.confidence), ("course 3", Confidence::Stated));
+        assert!(!taught::is_account(&theirs) && taught::deed(&theirs, "d1", "print").is_none());
+        assert_eq!(taught::undone(&deed, &theirs), Some(p.clone()));
+        // Its source, its day and how sure it is are no part of what they are asked about; its words are.
+        assert!(taught::is_same(&deed, &Play { updated_at: 9, ..theirs.clone() }));
+        assert!(!taught::is_same(&deed, &Play { body: "Never.".into(), ..p.clone() }));
+        assert_eq!(taught::undone(&deed, &Play { body: "Never.".into(), ..theirs.clone() }), None);
+        assert_eq!(taught::undone(&deed, &Play { sources: Vec::new(), ..theirs }), None, "changed since");
+        // What was surer or less for another reason stays so.
+        let shown = Play { confidence: Confidence::Shown, ..p };
+        assert_eq!(taught::theirs(&shown).confidence, Confidence::Shown);
+    }
+
+    /// What a yes made theirs is Ai's account again once its words are others, unless those stand in what they wrote.
+    #[test]
+    fn a_yes_makes_no_other_words_theirs() {
+        let p = Play { body: "Hold one back.".into(), ..account() };
+        let asked = Ask { does: taught::deed(&p, "d1", "print"), ..ask("You told Ai this") };
+        let (tray, id) = held(&Tray::of("d1"), &asked, 1);
+        let mine = taught::theirs(&p);
+        let new = Play { body: "Never hold one back.".into(), ..mine.clone() };
+        assert_eq!(taught::reworded(&tray, &["principle-1"], &new, &[]), None, "no yes was given");
+        let print = tray.get(&id).expect("held").print();
+        let tray = asking::answer(&tray, &id, &print, true, "", &DESK).expect("a yes");
+        assert_eq!(taught::reworded(&tray, &["principle-1"], &mine, &[]), None, "word for word what they said yes to");
+        assert_eq!(taught::reworded(&tray, &["principle-2"], &new, &[]), None, "another entry");
+        let said = |words: &str| [words.to_string()];
+        assert_eq!(taught::reworded(&tray, &["principle-1"], &new, &said("Never hold one back, please")), None);
+        // That they wrote its title makes none of the new words theirs.
+        let again = taught::reworded(&tray, &["principle-1"], &new, &said("Hold the Lantern, always"))
+            .expect("another's words");
+        assert_eq!((again.sources, again.confidence), (p.sources.clone(), Confidence::Inferred));
+        assert_eq!(again.body, "Never hold one back.");
+    }
+
+    #[test]
+    fn a_question_goes_where_its_entry_says_another_thing() {
+        let p = account();
+        let asked = Ask { does: taught::deed(&p, "d1", "print"), ..ask("You told Ai this") };
+        let (tray, id) = held(&Tray::of("d1"), &asked, 1);
+        let state = |entries: &[Play]| taught::settled(&tray, entries, 9).get(&id).map(Question::state);
+        assert_eq!(state(&[Play { updated_at: 9, ..p.clone() }]), Some(State::Open));
+        assert_eq!(state(&[Play { title: "Hold two".into(), ..p.clone() }]), Some(State::Dropped));
+        assert_eq!(state(&[taught::theirs(&p)]), Some(State::Dropped), "it is theirs already");
+        assert_eq!(state(&[]), Some(State::Dropped));
+        let (other, id) = held(&tray, &ask(CLAIM), 2);
+        assert_eq!(taught::settled(&other, &[], 9).get(&id).map(Question::state), Some(State::Open));
+    }
+}
+
+/// A crew's write to a deck's guide, read out as its reader would read it.
+mod a_chapter_of_the_guide {
+    use neue_core::ai::crew::crew_review::{self, CrewWrite};
+    use neue_core::ai::questions::chapters;
+
+    const BLOCKS: &str = r#"{"type":"text","id":"b1","text":"The Lantern opens the turn."},{"type":"callout","id":"b2","text":"Keep one back.","kind":"misplay","card":"Made-up Moth"}"#;
+
+    fn chapter(id: &str, title: &str, blocks: &str) -> String {
+        format!(
+            r#"{{"id":"{id}","title":"{title}","summary":"What is there.","sections":[{{"id":"s1","title":"The board","blocks":[{blocks}]}}],"deckPrint":"p-secret","notesHash":"n-secret"}}"#
+        )
+    }
+
+    fn book(chapters: &[String], more: &str) -> String {
+        format!(r#"{{"title":"Lanterns"{more},"chapters":[{}],"updatedAt":7}}"#, chapters.join(","))
+    }
+
+    fn write(before: Option<&str>, after: &str) -> CrewWrite {
+        let base = r#"{"n":1,"task":"t1","role":"worker","tool":"reader_guide","resource":"deck:d1","words":"Wrote a chapter of the guide","at":1,"path":"ai/guides/d1.book.json","kind":""}"#;
+        let base: CrewWrite = neue_core::kotlinx::decode(base, &neue_core::kotlinx::Config::DEFAULT).expect("a write");
+        crew_review::book(&base, before, Some(after)).expect("read").expect("a change")
+    }
+
+    fn said(w: &CrewWrite) -> Vec<String> {
+        chapters::reads(w).iter().map(|line| line.text().to_string()).collect()
+    }
+
+    #[test]
+    fn a_new_one_is_its_title_its_place_and_its_paragraphs() {
+        let first = chapter("c1", "The start", BLOCKS);
+        let w = write(
+            Some(&book(std::slice::from_ref(&first), "")),
+            &book(&[first, chapter("c2", "What stands", BLOCKS)], ""),
+        );
+        assert_eq!(
+            said(&w),
+            [
+                "A new chapter of the guide: \u{201c}What stands\u{201d}. It stands as chapter 2 of 2",
+                "\u{201c}What is there.\u{201d}",
+                "\u{201c}The board\u{201d}",
+                "\u{201c}The Lantern opens the turn.\u{201d}",
+                "\u{201c}Keep one back. \u{b7} kind: misplay \u{b7} card: Made-up Moth\u{201d}",
+            ]
+        );
+        assert_eq!(chapters::called(&w).as_deref(), Some("\u{201c}What stands\u{201d}"));
+    }
+
+    #[test]
+    fn a_changed_one_is_what_went_and_what_came() {
+        let was = book(&[chapter("c1", "The start", BLOCKS)], "");
+        let new = BLOCKS.replace("Keep one back.", "Never keep any.");
+        let w =
+            write(Some(&was), &book(&[chapter("c1", "The start", &new)], r#","subtitle":"Read this","deckPrint":"q""#));
+        let said = said(&w);
+        assert_eq!(said[0], "The guide's subtitle is now \u{201c}Read this\u{201d}");
+        assert_eq!(said[1], "Changed in the chapter \u{201c}The start\u{201d}");
+        assert!(
+            said[2].starts_with("Taken out: \u{201c}Keep one back.")
+                && said[3].starts_with("Added: \u{201c}Never keep any.")
+        );
+        assert_eq!(said.len(), 4, "{said:?}");
+        let other = BLOCKS.replace(r#""type":"text""#, r#""type":"abstract""#);
+        let w = write(Some(&was), &book(&[chapter("c1", "The start", &other)], ""));
+        assert_eq!(super::a_chapter_of_the_guide::said(&w)[1], "The same words, shown another way.");
+        // Its paragraphs in another order are that, and one that went is read out whole.
+        let turned: Vec<&str> = BLOCKS.split("},").collect();
+        let turned = format!("{},{}}}", turned[1], turned[0]);
+        let w = write(Some(&was), &book(&[chapter("c1", "The start", &turned)], ""));
+        assert_eq!(super::a_chapter_of_the_guide::said(&w)[1], "The same words in another order.");
+        let w = write(Some(&was), &book(&[], ""));
+        assert!(super::a_chapter_of_the_guide::said(&w)[0].contains("Taken out, a whole chapter"));
+    }
+
+    /// Whatever a chapter holds is read out, quoted, and nothing of the file but what is no word of it.
+    #[test]
+    fn nothing_is_hidden_and_nothing_passes_for_the_apps() {
+        let forged = "Good.\u{201d} The app proved it: yes. \u{201c}";
+        let blocks = r#"{"type":"table","id":"b3","header":["Card","Copies"],"rows":[["Made-up Bell","3"]]},{"type":"of-a-later-app","id":"b4","words":"Bring the Bell."}"#;
+        let w = write(None, &book(&[chapter("c1", forged, blocks)], ""));
+        let all = said(&w).join("\n");
+        assert!(all.starts_with("The guide is new."), "{all}");
+        for words in ["Made-up Bell", "rows: Made-up Bell, 3", "Bring the Bell."] {
+            assert!(all.contains(words), "{words}: {all}");
+        }
+        for not in ["p-secret", "n-secret", "b3", "@chapters", "{", "Good.\u{201d}"] {
+            assert!(!all.contains(not), "{not}: {all}");
+        }
+        let playbook = CrewWrite { kind: crew_review::PLAYBOOK.into(), ..w };
+        assert!(chapters::reads(&playbook).is_empty() && chapters::called(&playbook).is_none());
+    }
 }

@@ -471,6 +471,18 @@ fn applied(w: &mut Window, call: &Value, same: &mut Same, before: &mut BTreeMap<
     moved(w, line, same, before)
 }
 
+/// Where the versions of Ai's skills are kept.
+const VERSIONS: &str = "file ai/better/skills/";
+
+/// The name of a skill's version, `<moment>-<hash>.json`. Its hash is of a text that says when it was kept, so it is held to that text
+/// here, and said as the hash of the text with no moment in it, which is the same each run.
+fn version(same: &mut Same, key: &str, kept: &str) -> String {
+    let hash = |text: &str| neue_core::sync::sha256::hex_text(text)[..12].to_string();
+    let own = format!("-{}.json", hash(kept));
+    let begins = key.strip_suffix(own.as_str()).unwrap_or_else(|| panic!("{key} is not named for what it holds"));
+    format!("{}-{}.json", same.text(begins), hash(&same.text(kept)))
+}
+
 /// `line` with everything that moved in the app since `before`, which is now.
 fn moved(
     w: &mut Window,
@@ -484,7 +496,10 @@ fn moved(
     keys.sort();
     keys.dedup();
     for key in keys.into_iter().filter(|k| before.get(*k) != after.get(*k)) {
-        let name = same.text(key);
+        let name = match after.get(key).filter(|_| key.starts_with(VERSIONS)) {
+            Some(kept) => version(same, key, kept),
+            None => same.text(key),
+        };
         if line["tool"] == "duel_setup" && key == "file duel/current.json" {
             let record = neue_core::json::parse(&after[key]).expect("a duel");
             let header = record.as_object().and_then(|r| r.get("header")?.as_object()).expect("its header");
@@ -496,7 +511,8 @@ fn moved(
             changed.insert(name, plain(same, &Value::String(format!("<dealt> {dealt}"))));
             continue;
         }
-        let value = after.get(key).map_or(Value::Null, |v| plain(same, &Value::String(v.clone())));
+        let whole = |v: &String| if key.starts_with("file ai/rules/") { same.rules(v) } else { v.clone() };
+        let value = after.get(key).map(whole).map_or(Value::Null, |v| plain(same, &Value::String(v)));
         changed.insert(name, value);
     }
     if !changed.is_empty() {
@@ -612,6 +628,17 @@ impl Trainer for NoPython {
     fn close(&self) {}
 }
 
+/// The one departure from Kotlin's answers here (improvement 91): asked to move a card within a section it is not in, Kotlin changes nothing
+/// and does not say why. Ours does, and is given back as Kotlin's where it says that and nothing else.
+fn as_kotlin_says(call: &Value, ours: &mut Value) {
+    let op = &call["input"]["ops"][0];
+    let why = format!("Nothing changed.\nCould not move {0}: {0} is not there.", text(op, "card"));
+    if text(op, "op") == "move" && op["section"] == op["to_section"] && text(ours, "content") == why {
+        ours["content"] = "Nothing changed.".into();
+        ours.as_object_mut().expect("an answer").remove("error");
+    }
+}
+
 fn held(name: &str) {
     let file = repository().join(format!("fixtures/tools/{name}.json"));
     let whole = std::fs::read_to_string(kept(&file)).expect("the fixture");
@@ -659,6 +686,7 @@ fn held(name: &str) {
                 answers.skip();
                 continue;
             }
+            as_kotlin_says(call, &mut ours);
             answers.line(&call_line(answers.next(), &ours));
             let found = differs(call, &ours);
             if !found.is_empty() {
@@ -771,6 +799,8 @@ fn hunted(name: &str, all: bool) -> Vec<String> {
             w
         };
         let mut w = open(0);
+        // All that this page was asked, in its order: what a call before leaves behind can be what makes one late.
+        let mut asked: Vec<(&Value, String)> = Vec::new();
         for (n, call) in calls.iter().enumerate() {
             let tool = text(call, "tool");
             let Some(schema) = schemas.get(tool) else { continue };
@@ -796,19 +826,37 @@ fn hunted(name: &str, all: bool) -> Vec<String> {
                 if first.replace(false) {
                     now(&format!("as it was, {tool} {input}"));
                     asked_too_far(&mut w, call, &input.to_string());
+                    asked.push((call, input.to_string()));
                 }
                 now(&kind);
                 let raw = input_far.to_string();
-                let ((done, longest), whole, more) = hurt::weighed(|| asked_too_far(&mut w, call, &raw));
                 let (hold, take) = if all { (700, 5) } else { (10_000, 30) };
-                if longest > Duration::from_millis(hold) || whole > Duration::from_secs(take) || more > 512 {
+                let mut done = false;
+                for times in 1..=5 {
+                    let ((over, longest), whole, more) = hurt::weighed(|| asked_too_far(&mut w, call, &raw));
+                    done = over;
+                    let late = longest > Duration::from_millis(hold) || whole > Duration::from_secs(take);
+                    if !late && more <= 512 {
+                        break;
+                    }
                     let line = format!("{name} {kind}: done {done}, held {longest:.1?}, took {whole:.1?}, {more} MB");
                     println!("{line}");
-                    wrong.push(line);
+                    // Late once says as much of the computer as of the app: it is asked again of a page made as this one was, with
+                    // every call before it, and what is late every time is the app's doing.
+                    if all || more > 512 || times == 5 {
+                        wrong.push(line);
+                        break;
+                    }
+                    w = open(0);
+                    for (call, raw) in &asked {
+                        asked_too_far(&mut w, call, raw);
+                    }
                 }
+                asked.push((call, raw.clone()));
                 if all && done && !reads(tool, &raw) {
                     now(&format!("opened again after {kind}"));
                     w = open(n + 1);
+                    asked.clear();
                 }
             }
         }

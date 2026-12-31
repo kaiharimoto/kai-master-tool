@@ -11,12 +11,31 @@ use neue_core::ai::crew::run_profile::{self, PLAN, RunBudget, RunProfile};
 use neue_core::ai::operator_words;
 
 use super::*;
+use crate::quick::quick;
 
 const PLAN_HOME: &str = "NEUE_PLAN_HOME";
 const PLAN_ARGS: &str = "NEUE_PLAN_ARGS";
 const PLAN_MODELS: &str = "NEUE_PLAN_MODELS";
 /// The two, by their connections.
 const BOTH: [&str; 2] = ["claude-code", "codex"];
+
+/// The one of `name` put in `base`, asking the made-up models at `models`; its conversations are in `home` beside it.
+pub(crate) fn program(base: &Path, name: &str, models: &str) -> PathBuf {
+    let own = std::env::current_exe().expect("this program");
+    // What a shell would hand on is handed on as it was given, a word a line.
+    let script = format!(
+        "#!/bin/sh\n{PLAN_ARGS}=$(printf '%s\\n' \"$0\" \"$@\")\nexport {PLAN_ARGS}\n{PLAN_HOME}='{}' {PLAN_MODELS}='{models}' \
+         exec '{}' evening_tests::plans::a_plan_s_app --exact --ignored --nocapture --test-threads=1\n",
+        base.join("home").display(),
+        own.display()
+    );
+    let at = base.join(name);
+    // By another process: a file this one holds open to write as another test starts a program cannot be run then.
+    let written = Command::new("sh").args(["-c", "printf '%s' \"$1\" > \"$0\""]).arg(&at).arg(script).status();
+    assert!(written.expect("a shell").success());
+    fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).expect("its owner's to run");
+    at
+}
 
 /// Both apps, installed for a test.
 pub(super) struct Plans {
@@ -27,21 +46,8 @@ impl Plans {
     pub(super) fn installed(models: &Models) -> Self {
         let base = tempfile::tempdir().expect("a folder");
         fs::create_dir(base.path().join("home")).expect("made");
-        let own = std::env::current_exe().expect("this program");
         for name in ["claude", "codex"] {
-            // What a shell would hand on is handed on as it was given, a word a line.
-            let script = format!(
-                "#!/bin/sh\n{PLAN_ARGS}=$(printf '%s\\n' \"$0\" \"$@\")\nexport {PLAN_ARGS}\n{PLAN_HOME}='{}' {PLAN_MODELS}='{}' \
-                 exec '{}' evening_tests::plans::a_plan_s_app --exact --ignored --nocapture --test-threads=1\n",
-                base.path().join("home").display(),
-                models.at,
-                own.display()
-            );
-            let at = base.path().join(name);
-            // By another process: a file this one holds open to write as another test starts a program cannot be run then.
-            let written = Command::new("sh").args(["-c", "printf '%s' \"$1\" > \"$0\""]).arg(&at).arg(script).status();
-            assert!(written.expect("a shell").success());
-            fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).expect("its owner's to run");
+            program(base.path(), name, &models.at);
         }
         Self { base }
     }
@@ -574,46 +580,55 @@ fn an_evening_adds_up_on_each_plan() {
 #[test]
 fn whatever_becomes_of_the_program_the_conversation_goes_on() {
     for on in BOTH {
-        let models = Models::serve(evening());
-        let plans = Plans::installed(&models);
-        let folder = DataRoot::scratch().expect("a folder");
-        let mut app = App::opens(folder.root(), &models.at);
-        plans.used_by(&mut app, on);
-        let limit = if on == "codex" { CODEX_LIMIT } else { LIMIT };
-        let name = if on == "codex" { "codex stopped" } else { "claude stopped" };
-        for (n, (trouble, why)) in
-            [("limit", limit), ("dies", name), ("half", name), ("hangs", ""), ("long", "")].into_iter().enumerate()
-        {
-            plans.meets(trouble);
-            app.says(&format!("How many lanterns, time {n}?"));
-            if trouble == "hangs" {
-                app.until("it hangs", |app| app.ai(AiState::running).then_some(()));
-                thread::sleep(Duration::from_millis(700));
-                assert!(app.ai(AiState::running));
-                let began = Instant::now();
-                hands::stops(&mut app.host.app);
-                app.host.dispatch(Input::Tick);
-                assert!(began.elapsed() < Duration::from_secs(2) && !app.ai(AiState::running));
-            } else {
-                app.until("it is over", |app| app.ai(|ai| (!ai.running() && ai.waiting().is_empty()).then_some(())));
+        quick(Duration::from_secs(2), || {
+            let models = Models::serve(evening());
+            let plans = Plans::installed(&models);
+            let folder = DataRoot::scratch().expect("a folder");
+            let mut app = App::opens(folder.root(), &models.at);
+            plans.used_by(&mut app, on);
+            let mut took = Duration::MAX;
+            let limit = if on == "codex" { CODEX_LIMIT } else { LIMIT };
+            let name = if on == "codex" { "codex stopped" } else { "claude stopped" };
+            for (n, (trouble, why)) in
+                [("limit", limit), ("dies", name), ("half", name), ("hangs", ""), ("long", "")].into_iter().enumerate()
+            {
+                plans.meets(trouble);
+                app.says(&format!("How many lanterns, time {n}?"));
+                if trouble == "hangs" {
+                    app.until("it hangs", |app| app.ai(AiState::running).then_some(()));
+                    thread::sleep(Duration::from_millis(700));
+                    assert!(app.ai(AiState::running));
+                    let began = Instant::now();
+                    hands::stops(&mut app.host.app);
+                    app.host.dispatch(Input::Tick);
+                    took = began.elapsed();
+                    assert!(!app.ai(AiState::running));
+                } else {
+                    app.until("it is over", |app| {
+                        app.ai(|ai| (!ai.running() && ai.waiting().is_empty()).then_some(()))
+                    });
+                }
+                let wrong = app.ai(|ai| ai.wrong().map(String::from)).unwrap_or_default();
+                assert!(
+                    if why.is_empty() { wrong.is_empty() } else { wrong.contains(why) },
+                    "{on}, {trouble}: {wrong}"
+                );
+                app.says(&format!("Go on, time {n}"));
+                let talk = app.answered();
+                for words in [format!("How many lanterns, time {n}?"), format!("Go on, time {n}")] {
+                    let holds = |t: &&ChatTurn| t.person_words().iter().any(|w| w.contains(&words));
+                    assert_eq!(talk.turns.iter().filter(holds).count(), 1, "{on}, {trouble}: {words}");
+                }
+                // It is the same conversation of the program's: what was said before is before it.
+                let last = models.asked.lock().expect("asked").last().cloned().expect("asked");
+                assert!(last.contains("How many lanterns, time 0?"), "{on}, {trouble}");
+                nothing_begun_is_told_again(&models, &format!("How many lanterns, time {n}?"));
+                models.refused_nothing();
             }
-            let wrong = app.ai(|ai| ai.wrong().map(String::from)).unwrap_or_default();
-            assert!(if why.is_empty() { wrong.is_empty() } else { wrong.contains(why) }, "{on}, {trouble}: {wrong}");
-            app.says(&format!("Go on, time {n}"));
-            let talk = app.answered();
-            for words in [format!("How many lanterns, time {n}?"), format!("Go on, time {n}")] {
-                let holds = |t: &&ChatTurn| t.person_words().iter().any(|w| w.contains(&words));
-                assert_eq!(talk.turns.iter().filter(holds).count(), 1, "{on}, {trouble}: {words}");
-            }
-            // It is the same conversation of the program's: what was said before is before it.
-            let last = models.asked.lock().expect("asked").last().cloned().expect("asked");
-            assert!(last.contains("How many lanterns, time 0?"), "{on}, {trouble}");
-            nothing_begun_is_told_again(&models, &format!("How many lanterns, time {n}?"));
-            models.refused_nothing();
-        }
-        app.nobody_is_left_at_work();
-        plans.left_nothing(folder.root());
-        let _ = app;
+            app.nobody_is_left_at_work();
+            plans.left_nothing(folder.root());
+            took
+        });
     }
 }
 
