@@ -1790,6 +1790,16 @@ impl DataRoot {
     /// [`DataRoot::append`] for a journal: a last line that a crash cut off is ended first, so that it alone is lost, and what
     /// is added is on the disk before this returns.
     pub fn append_line(&self, relative: &str, line: &[u8]) -> Result<(), Refusal> {
+        self.adds_line(relative, line, true)
+    }
+
+    /// The same for a log that gains many lines, which does not wait for the disk: a last line that was cut off, by a disk that was full or
+    /// a computer that lost its power, is ended first. Added to it, the next would be lost with it.
+    pub fn append_entry(&self, relative: &str, line: &[u8]) -> Result<(), Refusal> {
+        self.adds_line(relative, line, false)
+    }
+
+    fn adds_line(&self, relative: &str, line: &[u8], settles: bool) -> Result<(), Refusal> {
         let target = self.inside(relative)?;
         let opened = fs::OpenOptions::new().read(true).append(true).create(true).open(&target);
         let mut file = opened.map_err(|error| io(&target, &error))?;
@@ -1805,6 +1815,9 @@ impl DataRoot {
             let whole = if last == *b"\n" { line.to_vec() } else { [b"\n", line].concat() };
             let new = file.metadata()?.len() == 0;
             io::Write::write_all(&mut file, &whole)?;
+            if !settles {
+                return Ok(());
+            }
             file.sync_all()?;
             if new {
                 let _ = names_settled(&target);

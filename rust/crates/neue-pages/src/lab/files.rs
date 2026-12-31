@@ -67,7 +67,7 @@ impl Files {
 
     pub fn append(&self, path: &str, line: &str) -> Result<(), String> {
         let path = self.made(path)?;
-        self.root.append(&path, format!("{line}\n").as_bytes()).map_err(|why| why.to_string())
+        self.root.append_entry(&path, format!("{line}\n").as_bytes()).map_err(|why| why.to_string())
     }
 
     /// What was kept of the guide, and undone, gaining `line`, whole or not at all: half a line would spoil the next. How long
