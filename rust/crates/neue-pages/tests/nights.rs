@@ -522,9 +522,15 @@ fn what_the_tray_asks_about_is_answered_there() {
     w.click("ai:nights");
     settles(&mut w);
     assert!(w.mentions("See 2 changes"), "{:?}", w.said());
-    acts.changes(|kept| {
-        (kept.desk, kept.outside, kept.reviewed) = (Some("desk-1".into()), vec![("c1".into(), all.clone())], 1);
-    });
+    let asks = |outside: &[CrewWrite], reviewed| {
+        let outside = vec![("c1".to_string(), outside.to_vec())];
+        acts.changes(|kept| (kept.desk, kept.outside, kept.reviewed) = (Some("desk-1".into()), outside, reviewed));
+    };
+    // One the tray does not ask about is not said to be answered there.
+    asks(&all[..1], 1);
+    settles(&mut w);
+    assert!(!w.mentions("Answer 2 changes") && !w.mentions("See 2 changes"), "{:?}", w.said());
+    asks(&all, 2);
     settles(&mut w);
     assert!(w.mentions("Answer 2 changes") && !w.mentions("See 2 changes"), "{:?}", w.said());
     let presses = w.hands.page.presses();
@@ -535,6 +541,33 @@ fn what_the_tray_asks_about_is_answered_there() {
     w.click("tray:close");
     settles(&mut w);
     assert!(w.has("nights:close"), "the page stands where it stood");
+}
+
+/// A hundred of them cost the pointer little: the tray is read once for each time the page is laid out.
+#[test]
+fn a_hundred_that_wait_are_laid_out_quickly() {
+    let (mut w, acts) = desk();
+    let outside = |n| CrewWrite { outside: vec!["web_fetch https://lamps.example.com".into()], ..write(n, "The Moth") };
+    let all: Vec<CrewWrite> = (1..=100).map(outside).collect();
+    acts.changes(|kept| {
+        (kept.desk, kept.outside, kept.reviewed) = (Some("desk-1".into()), vec![("c1".into(), all.clone())], 1);
+    });
+    there(&mut w, &acts, read(vec![("c1", 1_000, all.clone(), HERE)]));
+    w.click("ai:nights");
+    settles(&mut w);
+    // It asks thirty at a time, and the rest are seen where they stand.
+    assert!(w.mentions("Answer 30 changes") && w.mentions("See 70 changes"), "{:?}", w.said());
+    let began = std::time::Instant::now();
+    // Onto a press and off it again, which lays the page out each time.
+    let answer = w.hands.page.presses().iter().find(|(p, _)| p.name.starts_with("nights:see:")).expect("it").1;
+    for _ in 0..5 {
+        w.point((answer[0] + 4.0, answer[1] + 4.0));
+        w.point((answer[0] + 4.0, answer[1] - 60.0));
+        w.settled();
+    }
+    let took = began.elapsed();
+    println!("a hundred: {took:?}");
+    assert!(took < std::time::Duration::from_secs(5), "{took:?}");
 }
 
 /// What does not read is said, and is never said to be nothing.

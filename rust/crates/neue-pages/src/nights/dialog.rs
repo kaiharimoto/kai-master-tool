@@ -4,6 +4,8 @@
 //! **It is read in five minutes**: the person's own goal first, then what waits for them, then what changed. Where a sentence counts more than a few
 //! things, they are shown a kind at a time, once asked for. What is taken back stays in its place, so the second click of two finds no other thing.
 
+use std::collections::HashSet;
+
 use neue_core::ai::goal::record as goal;
 use neue_core::ai::report::night::report::{Aim, CHANGED, CREW, GOAL, SWARM, TRAY, UNDONE, WAITS};
 use neue_core::ai::report::night::telling::{self, Opens, Said};
@@ -141,10 +143,18 @@ fn opens(line: &Line) -> bool {
     line.opens == Opens::Here && [CREW, SWARM, TRAY].contains(&line.row.line.from.kind.as_str())
 }
 
-/// Whether the tray asks about the write `line` is of: it is answered there.
-fn in_tray(app: &App, line: &Line) -> bool {
+/// What is answered by one press: where, what kind of thing, and of which record.
+type Kind = (String, String, String);
+
+/// Whether the write `line` is of is one of those the tray asks about (`asked`): it is answered there.
+fn in_tray(asked: &HashSet<(String, i32)>, line: &Line) -> bool {
     let (of, from) = (&line.row.line, &line.row.line.from);
-    of.part == WAITS && from.kind == CREW && of.what == "write" && opens(line) && tray::writes::asked(app, &from.of) > 0
+    let n = || line.row.item.as_ref()?.id.parse().ok();
+    of.part == WAITS
+        && from.kind == CREW
+        && of.what == "write"
+        && opens(line)
+        && n().is_some_and(|n| asked.contains(&(from.of.clone(), n)))
 }
 
 /// Whether `line` stands under the sentence of `part`: what was taken back of a swarm's stays where it stood.
@@ -156,7 +166,7 @@ fn stands_under(line: &Line, part: &str) -> bool {
 /// What a thing is by, whatever becomes of it.
 fn place(line: &Line) -> String {
     let id = line.row.item.as_ref().map_or(line.row.line.from.of.as_str(), |i| i.id.as_str());
-    format!("{}:{}:{id}", line.row.deck, line.row.line.what)
+    format!("{}:{}:{}:{id}", line.row.on, line.row.deck, line.row.line.what)
 }
 
 fn column(kit: &Kit, parts: Vec<Node>) -> Node {
@@ -249,31 +259,37 @@ impl Report {
     fn waiting(kit: &Kit, app: &App, its: &[&Line]) -> Vec<Node> {
         let mut ways: Vec<Node> = Vec::new();
         let mut out: Vec<Node> = Vec::new();
-        let mut told: Vec<(String, String, String)> = Vec::new();
         // The tray holds the questions of every deck; a swarm's writes stand in its own conversation, but where the tray asks about them.
+        let asked = tray::writes::asked(app);
         let key = |line: &Line| {
             let from = &line.row.line.from;
-            if from.kind == TRAY || in_tray(app, line) {
+            if from.kind == TRAY || in_tray(&asked, line) {
                 return (TRAY.to_string(), String::new(), String::new());
             }
             (from.kind.clone(), line.row.line.what.clone(), from.of.clone())
         };
+        // Each kind once, in the order they stand in, with all of its lines.
+        let mut kinds: Vec<(Kind, Vec<&Line>)> = Vec::new();
         for line in its {
             let one = key(line);
-            let many = its.iter().filter(|l| key(l) == one).count();
-            if !opens(line) || many == 1 {
-                out.push(thing(kit, app, line));
-            } else if !told.contains(&one) {
-                let what = line.row.line.what.as_str();
-                let alike = its.iter().filter(|l| key(l) == one).all(|l| l.row.line.what == what);
-                let words = match one.0 == TRAY {
-                    true if alike => format!("Answer {}", telling::some(many, what)),
-                    true => format!("Answer all {many}"),
-                    false => format!("See {}", telling::some(many, what)),
-                };
-                ways.push(does(kit, &words, format!("{SEE}{}", keyed(line))));
-                told.push(one);
+            match kinds.iter_mut().find(|(kind, _)| *kind == one && opens(line)) {
+                Some((_, all)) => all.push(line),
+                None => kinds.push((one, vec![line])),
             }
+        }
+        for ((kind, ..), all) in &kinds {
+            let [first, _, ..] = all[..] else {
+                out.extend(all.iter().map(|line| thing(kit, app, line)));
+                continue;
+            };
+            let (many, what) = (all.len(), first.row.line.what.as_str());
+            let alike = all.iter().all(|l| l.row.line.what == what);
+            let words = match kind == TRAY {
+                true if alike => format!("Answer {}", telling::some(many, what)),
+                true => format!("Answer all {many}"),
+                false => format!("See {}", telling::some(many, what)),
+            };
+            ways.push(does(kit, &words, format!("{SEE}{}", keyed(first))));
         }
         let ways = (!ways.is_empty()).then(|| row_of(kit, ways));
         ways.into_iter().chain(out).collect()
@@ -450,7 +466,7 @@ impl Dialog for Report {
         }
         if let Some(line) = self.named(app, name, SEE) {
             let from = line.row.line.from.clone();
-            if in_tray(app, line) {
+            if in_tray(&tray::writes::asked(app), line) {
                 self.left = true;
                 tray::dialog::open(app);
                 return After::Stays;
