@@ -22,7 +22,7 @@ use neue_core::update::app_version::AppVersion;
 use super::runs::{CrewLog, CrewRun};
 use super::{Answer, DAY_MS, Tools, safe_id, said, trimmed};
 use neue_host::crash;
-use neue_host::log::Stamps;
+use neue_host::log::{self, Stamps};
 
 use crate::center::{ALIVE, BEFORE, REFUSED};
 use crate::decisions;
@@ -241,11 +241,7 @@ impl Tools {
         say("What ran:\n", &ran.join("\n"), "\n");
         say("Native report: crashes/", &e.report, "\n");
         say("\nTrace:\n", &e.trace, "\n");
-        say(
-            &format!("\nThe log's last {} lines:\n", e.log.len()),
-            &e.log.iter().map(|line| stamps.here(line)).collect::<Vec<_>>().join("\n"),
-            "\n",
-        );
+        say(&format!("\nThe log's last {} lines:\n", e.log.len()), &log::entry_here(e, self.desk.zone()), "\n");
         out
     }
 
