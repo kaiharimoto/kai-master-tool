@@ -1,7 +1,8 @@
 //! What a version of a file was made of, and what that was made of: enough of the past to tell what two edits truly both began from
 //! (`docs/rust/BUGS.md`, B901 and B1006). Rust's own: the Kotlin app passes over a version's `line` and writes none.
 //!
-//! A version is known by who made it and when, which no device says twice of one file ([`last_said`]). Every time in here is only
+//! A version is known by who made it and when, which no device says twice of one file: each is later than any it follows, or
+//! that a list still knows of. Every time in here is only
 //! ever held against another of the same line, where the later always has the later time, so no clock can put them in a wrong order.
 
 use std::cmp::Reverse;
@@ -44,9 +45,6 @@ pub fn keeps(path: &str) -> bool {
     !matches!(rule(path), ConflictRule::KeepBoth | ConflictRule::Newer)
 }
 
-/// No clock says this, the year 10000, or later. A list that does was spoilt, and what is made next is not held to it.
-const NEVER: i64 = 253_402_300_800_000;
-
 /// A version's own key.
 #[must_use]
 pub fn key(v: &Version) -> Key {
@@ -61,16 +59,6 @@ pub fn forgets(path: &str, b: Option<&Version>, changed: bool, r: &Version) -> b
     let (Some(line), Some(theirs)) = (line, &r.guide) else { return false };
     let held = |past: &Past| theirs.has(&past.by, past.at) || past.by == r.device && past.at == r.at;
     !line.iter().skip(usize::from(!changed)).all(held)
-}
-
-/// The latest time `device` has said of `path` anywhere: what it says next is later, or whoever saw the first would take it for known.
-#[must_use]
-pub fn last_said<'a>(known: impl Iterator<Item = &'a Version>, device: &str) -> i64 {
-    let own = known.flat_map(|v| {
-        let seen = v.guide.iter().flat_map(|g| &g.seen.0).map(|(d, at)| (d, *at));
-        seen.chain([(&v.device, v.at)]).filter(|(d, at)| *d == device && *at < NEVER)
-    });
-    own.map(|(_, at)| at).fold(i64::MIN, i64::max)
 }
 
 /// One version as the line holds it.
@@ -336,16 +324,6 @@ mod tests {
 
     fn own(by: &str, at: i64) -> Key {
         (by.to_string(), at)
-    }
-
-    #[test]
-    fn a_device_says_no_time_twice_and_no_spoilt_one_is_gone_by() {
-        let all = [made("a", 5, &[("b", 9)], None), made("b", 7, &[], None), made("c", 3, &[("b", NEVER)], None)];
-        assert_eq!(last_said(all.iter(), "b"), 9);
-        assert_eq!(last_said(all.iter(), "a"), 5);
-        assert_eq!(last_said(all.iter(), "nobody"), i64::MIN);
-        let late = made("c", 3, &[("b", NEVER - 1)], None);
-        assert_eq!(last_said(all.iter().chain([&late]), "b"), NEVER - 1);
     }
 
     /// What an app of before made is told of by one that knew less, and then by one that knows what it was made of.

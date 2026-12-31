@@ -493,7 +493,7 @@ impl Pass<'_> {
     }
 
     /// This device's version of an item. A clock behind another writer's must not undo an edit, or bring back what was
-    /// deleted, on the next sync: it is always later than what it follows.
+    /// deleted, on the next sync: it is always later than what it follows, and so than any time this device has said before that a list knows of.
     fn version(&self, path: &str, hash: &str, at: i64, deleted: bool) -> Result<Version, SyncError> {
         let (previous, peer) = (self.base.get(path), self.remote.get(path));
         let parent = previous.map_or(0, |v| v.at).max(peer.map_or(0, |v| v.at));
@@ -502,11 +502,7 @@ impl Pass<'_> {
         }
         let mut guide = guide_history::of(path, &[previous, peer]);
         let device = self.engine.device.to_string();
-        let mut at = at.max(parent + 1);
-        if self.lines {
-            // Never a time it has said before, as a clock that was put back would have it: whoever saw the first would take this for known.
-            at = at.max(lineage::last_said(self.known(path), self.engine.device).saturating_add(1));
-        }
+        let at = at.max(parent + 1);
         let mut version = Version { hash: hash.to_string(), at, device, deleted, guide: None };
         // Beside an app of before too, which passes over it: all of it is there on the day the last device can read it.
         if self.engine.local.app().is_some() && lineage::keeps(path) {

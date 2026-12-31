@@ -7,11 +7,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use neue_core::json::parse_strict;
 use neue_core::kotlinx::Map;
+use neue_core::sync::guide_history::GuideHistory;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{
     LocalItem, Manifest, SyncError, SyncLocal, SyncReport, SyncState, SyncStore, Version, decode, encode,
 };
 use neue_core::sync::sync_engine::SyncEngine;
+use neue_core::sync::sync_plan::{LocalMeta, Step, plan};
 use neue_core::sync::taken::{self, Taken, Undone, Was};
 
 type Files = BTreeMap<String, Vec<u8>>;
@@ -38,6 +40,8 @@ struct Device {
     now: Cell<i64>,
     /// The app ends as the next thing is deleted here: before it is, or after.
     falls: Cell<Option<bool>>,
+    /// The same as the next thing is written here.
+    ends: Cell<Option<bool>>,
     /// It is an app of before, from now on.
     before: Cell<bool>,
 }
@@ -79,6 +83,12 @@ impl SyncLocal for Device {
             self.falls.set(None);
             if after {
                 self.put(path, None);
+            }
+            return Err(SyncError::said("The app was ended."));
+        }
+        if let Some(after) = self.ends.take() {
+            if after {
+                self.put(path, bytes.map(|b| std::str::from_utf8(b).expect("words")));
             }
             return Err(SyncError::said("The app was ended."));
         }
@@ -130,6 +140,7 @@ impl Device {
             left: Cell::new(u32::MAX),
             now: Cell::new(1_000),
             falls: Cell::default(),
+            ends: Cell::default(),
         }
     }
 
@@ -1210,5 +1221,103 @@ fn an_older_deletion_met_while_the_list_with_the_change_is_away_takes_it_nowhere
             settled(&all);
             assert_eq!(desk.holds(path).as_deref(), Some(is), "{path}, ended after it: {ends:?}");
         }
+    }
+}
+
+/// B1007: what is made of two edits is just later than the later of them, and never as new as the moment it was made: it would pass for newer than
+/// what somebody changed in between.
+#[test]
+fn what_is_made_of_two_edits_is_no_newer_than_they_are() {
+    for (path, was, one, other) in [
+        (SETTINGS, r#"{"k":1,"n":0}"#, r#"{"k":2,"n":0}"#, r#"{"k":1,"n":5}"#),
+        (MEMORY, "- a\n", "- a\n- b\n", "- a\n- c\n"),
+    ] {
+        let (desk, tablet) = two(path, was);
+        both(&desk, &tablet, path, Some(one), Some(other));
+        desk.now.set(90_000);
+        carried(&[&desk, &tablet]);
+        desk.sync().expect("a sync");
+        let list = desk.list("Desk");
+        let made = list.items.0.iter().find(|(p, _)| p == path).map(|(_, v)| (v.device.as_str(), v.at));
+        assert_eq!(made, Some(("desk", 6_001)), "{path}");
+        settled(&[&desk, &tablet]);
+    }
+}
+
+/// B1009: an edit is later than what it was made over, whatever the clock it was made by says, and so never gives way to one older than that.
+#[test]
+fn an_edit_is_later_than_what_it_was_made_over() {
+    let of = |hash: &str, at: i64, device: &str, seen: &[(&str, i64)]| Version {
+        hash: hash.into(),
+        at,
+        device: device.into(),
+        deleted: false,
+        guide: Some(GuideHistory {
+            seen: Map(seen.iter().map(|(d, at)| ((*d).to_string(), *at)).collect()),
+            ..GuideHistory::default()
+        }),
+    };
+    let one = |v: Version| HashMap::from([(DECK.to_string(), v)]);
+    let (base, theirs) = (of("b", 1_000, "desk", &[]), of("p", 500, "phone", &[]));
+    let local = HashMap::from([(DECK.to_string(), LocalMeta { hash: "l".into(), at: 5 })]);
+    let stands = |lines: bool| match &plan(&one(base.clone()), &local, &one(theirs.clone()), "tablet", lines)[..] {
+        [Step::Conflict { local, local_wins, .. }] => (local.at, *local_wins),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((stands(true), stands(false)), ((1_001, true), (5, false)));
+}
+
+/// `desk` as it was `kept`, by a backup of its own.
+fn put_back(desk: &Device, kept: &(Files, SyncState), now: i64) {
+    desk.items.replace(kept.0.iter().map(|(path, bytes)| (path.clone(), (bytes.clone(), 1_000))).collect());
+    desk.state.replace(kept.1.clone());
+    desk.now.set(now);
+}
+
+fn copy_of(desk: &Device) -> (Files, SyncState) {
+    let items = desk.items.borrow().iter().map(|(path, (bytes, _))| (path.clone(), bytes.clone())).collect();
+    (items, desk.state.borrow().clone())
+}
+
+/// A device put back to an older copy of itself had said something before that nobody else has seen, and another has said something newer
+/// since: its next list takes that one's place, and holds it too.
+#[test]
+fn what_a_device_said_before_it_was_put_back_and_nobody_saw_is_kept() {
+    let (desk, tablet) = two(MEMORY, "- a\n");
+    let kept = copy_of(&desk);
+    desk.now.set(5_000);
+    desk.put(MEMORY, Some("- a\n- b\n"));
+    desk.sync().expect("a sync");
+    tablet.now.set(6_000);
+    tablet.put(MEMORY, Some("- a\n- t\n"));
+    tablet.sync().expect("a sync");
+    carry(&tablet, &desk, |_| true);
+    put_back(&desk, &kept, 7_000);
+    desk.put(MEMORY, Some("- a\n- c\n"));
+    desk.sync().expect("a sync");
+    settled(&[&desk, &tablet]);
+    let held = tablet.holds(MEMORY).expect("there");
+    assert!(["- a", "- b", "- c", "- t"].iter().all(|line| held.contains(line)), "{held}");
+}
+
+/// B906: the app ends just as what it made of two edits is put here, before or after. What the other device's lines are is known still, and one
+/// that it takes out then is gone everywhere.
+#[test]
+fn an_app_ended_as_it_puts_two_edits_made_one_knows_whose_they_are() {
+    for after in [false, true] {
+        let (desk, tablet) = two(MEMORY, "- a\n");
+        desk.put(MEMORY, Some("- a\n- b\n- c\n"));
+        desk.sync().expect("sent");
+        tablet.put(MEMORY, Some("- a\n- t\n"));
+        carried(&[&desk, &tablet]);
+        tablet.ends.set(Some(after));
+        assert!(tablet.sync().is_err() && tablet.ends.get().is_none(), "it ended");
+        assert_eq!(tablet.holds(MEMORY).expect("there").contains("- b"), after);
+        desk.put(MEMORY, Some("- a\n- c\n"));
+        desk.sync().expect("sent");
+        settled(&[&desk, &tablet]);
+        let held = tablet.holds(MEMORY).expect("there");
+        let has = ["- a", "- b", "- c", "- t"].map(|line| held.contains(line));
+        assert_eq!(has, [true, false, true, true], "after {after}: {held}");
     }
 }

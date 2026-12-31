@@ -9,7 +9,7 @@
   5. **What it does beside an app of 1.3.9**: nothing else than today, to the letter in 55,200 plays; Kotlin's own answers in the lanes stand as they are.
   6. **For kai, when it joins, and nothing before**: may a device whose files were put back from a backup, without what it had agreed, lose what cannot be told from
      its person taking it out? Recommended: yes, as today; Neue's own way back puts both back and loses nothing.
-  7. **Not run**: anything of this on Windows or a Mac; Kotlin's engine as one of the devices of a mixed play (the lanes and `play.sh` say the two are alike).
+  7. **Not run**: anything of this on Windows or a Mac; Kotlin's engine as one of the devices of a mixed play (it and the older Rust one end 32,200 plays alike).
   8. **Next step for whoever comes after**: reviewer A's answer on the design; then `tools/mistakes/pages.py` with `MISTAKES_CRATE=neue-host`.
   9. Nothing here waits for a machine, a key or an account. Nothing is half joined: what is pushed builds and its tests pass, unless the commit says otherwise.
   10. **The two are kept apart**: the merge is every commit whose subject says "for once no Kotlin app syncs", and the plays' tool; the rest may be joined without them.
@@ -227,8 +227,7 @@ gave it anew and a wrong clock gives wrong.
    back to what they began from: Git's way. So one that put a thing back is heard (B901, B1006, B904), and a clock has no part in it.
 3. Of a setting both changed, the later is the one set later: each value's time is that of the first version of its line to hold it, not that of a merge since
    (B1007). What this device sets now is later than all it said before, whatever its clock says (B1005).
-4. A merge is as old as the newer of the two, no longer as new as the moment it was made (B1007). An edit is later than what it was made of (B1009). A device never
-   gives two versions of one file the same time.
+4. A merge is just later than the newer of the two, no longer as new as the moment it was made (B1007). An edit is later than what it was made of (B1009).
 5. What two devices hold alike by chance is not agreed as it stands where one of them had made something else between: it says so, once.
 6. A device put back to an older copy of itself makes its own newer list one with what is here first, since its next list takes that one's place.
 7. A joined file is in the store and written down as this device's before it is put here (B906), as a deletion is since B907.
@@ -242,7 +241,9 @@ The first form of this (`303348e1b2`) had no such gate. Beside an older engine i
 A's first question): without a device put back always a setting, back at its old value, but for four of a deck and four of Ai's voice, one version of several not kept;
 with one put back also a line of Ai's memory in 7 plays and a game of Prep's in 12. That is not a trade to make, so it is not made.
 
-**What is said of one that was not asked**: a time past the year 9999 in somebody's list is passed over; every file's versions are looked up in a table made once a sync.
+**Taken out since** (reviewer A's fifth point): a rule of its own that a device says no time twice. No test noticed it gone, and rightly: every version is made later than the
+newest that any list holds, so it never had anything to add. Without it the plays end the same to the letter, and a spoilt time in somebody's list has one place
+less to come in by. Every file's versions are looked up in a table made once a sync (the fourth).
 
 **What was played** (`tools/sync-clocks/mixed.sh`: two and three devices, every clock there is, the store going away at any request in half of the syncs where it is cut;
 eight kinds, a setting that all may set and a guide's marks among them):
@@ -253,7 +254,7 @@ eight kinds, a setting that all may set and a guide's marks among them):
 | The same, cut off anywhere | 4,661 | the same, to the letter | 0 |
 
 "To the letter": what every device holds at the end is the same file, compared for 55,200 plays each with the desk, the tablet, or both on the older engine, whole and cut
-off. The older engine is the Rust one of `be93a77b00`. That Kotlin's does the same is held by the lane `sync-engine`: the gate shut, its 397 scripts pass again as they
+off. The older engine is the Rust one of `be93a77b00`. Kotlin's of 1.3.9 does the same: 32,200 whole plays of the two end alike to the letter (`play.sh`), and the lane `sync-engine` holds it: the gate shut, its 397 scripts pass again as they
 stand, with Kotlin's own answers, and so do the five other lanes of sync (1,333 cases, none differs). So nothing has to be rewritten there.
 
 Of 1,000 plays with one setting that every device sets, clocks agreeing, the last word is lost in 268, where it was 632: of two settings changed on one device and not
@@ -284,5 +285,5 @@ said in the sync's own line, and the rest goes on. Before, the whole sync ended 
 **An older app that starts between two writes** (reviewer A's last): `join` says what it is about to put here with what stood there (`was`), as a deletion does since B1285.
 Kotlin's 1.3.9 reads that too and takes it back where what stood is there still. Only an app of before 1.3.9 would not, and one that was gone back to by hand.
 
-**Where it stands**: built whole, with its tests: `sync_apart` with the five that waited for B901 and B906, `sync_plays` (a few seeds of each play; that beside an app of
+**Where it stands**: built whole, with its tests: `sync_apart` with the five that waited for B901 and B906 and a small test for each rule, `sync_plays` (a few seeds of each play; that beside an app of
 before all goes as before; that no list loses a thing while the devices are updated), `neue-pages`' sync tests. Clippy is clean over every target of the crates touched. **To join**: after a yes, once no Kotlin app syncs, though with the gate the day matters less. **Then**: the bug list's rows.
