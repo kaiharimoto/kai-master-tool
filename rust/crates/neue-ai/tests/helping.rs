@@ -135,6 +135,28 @@ fn an_end_is_heard_by_a_model_that_says_nothing() {
     assert_eq!(reaching.delegate(&asker(Some("c-1")), ("Read it", 4), &mut no_tools(), &ending), None);
 }
 
+/// Stopped as it is written, or in the moment it is answered: what it cost is in the traces, once.
+#[test]
+fn a_draft_that_is_stopped_is_in_the_traces_once() {
+    let (by, asks) = (asker(Some("c-1")), Plain { traced: ("d", "w"), system: "Edit.".into(), words: "Words.".into() });
+    for answered in [false, true] {
+        let (room, ending) = (Room::new(), Ending::default());
+        let ends = ending.clone();
+        let round: Round = Box::new(move |_, stop, emit| {
+            ends.end();
+            assert!(stop.wait(Duration::from_mins(1)), "nobody stopped it");
+            if answered {
+                return emit(finished(StopReason::End, vec![Part::of_text("Edited.")]));
+            }
+            ControlFlow::Break(())
+        });
+        assert_eq!(room.reaching(vec![round], "", &[]).writes(&by, &asks, &ending), None);
+        let trace = room.traces.recent().remove(0);
+        assert_eq!((trace.end.as_str(), trace.rounds.len()), ("stopped", 1), "{answered}: {trace:?}");
+        assert!(trace.usage.read() > 0 && (trace.usage.input == 10) == answered, "{trace:?}");
+    }
+}
+
 #[test]
 fn a_video_is_watched_with_the_key_for_videos_else_a_gemini_connection_s() {
     let models = r#"{"models":[{"name":"models/gemini-2.5-pro","supportedGenerationMethods":["generateContent"]}]}"#;

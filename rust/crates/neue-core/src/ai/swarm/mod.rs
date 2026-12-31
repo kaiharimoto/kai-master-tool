@@ -14,6 +14,7 @@
 //!
 //! The amount a day at which a campaign stops, where the person set one, is [`day_stop`]. Running a unit is R6.7's.
 
+pub mod brief;
 pub mod campaign;
 pub mod campaign_decisions;
 pub mod campaign_log;

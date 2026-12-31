@@ -152,7 +152,7 @@ fn untold(at: &Listener, of: &str) -> Vec<String> {
         .iter()
         .filter_map(|said| match &said.does {
             Does::Press(name) | Does::Hands(name) | Does::Scrolls(name) => Some(name.as_str()),
-            Does::Nothing => None,
+            Does::Nothing | Does::Stands(_) => None,
         })
         .collect();
     let presses = at.hands.page.presses();

@@ -57,6 +57,8 @@ const SAVE_MS: i64 = 20_000;
 const CLOSING: Duration = Duration::from_secs(1);
 
 const NOT_HERE: &str = "A seminar cannot be recorded here yet.";
+const HEARS_NOTHING: &str = "The microphone hears nothing: is it muted, or the wrong one? Present\u{2019}s \
+                             \u{201c}Camera and microphone\u{2026}\u{201d} chooses it, for the next recording";
 const DEAF: &str =
     "To write a seminar out, download the voice model first (Settings \u{203a} Assistant \u{203a} Voice & teaching)";
 
@@ -84,6 +86,8 @@ struct Live {
     _hold: Option<Hold>,
     /// Its microphone is open, and where on its clock the sound begins is known.
     open: bool,
+    /// Its microphone hears nothing, and has for a while.
+    quiet: bool,
     /// When its working copy was last written.
     saved: i64,
     seen: Seen,
@@ -213,6 +217,11 @@ impl Seminars {
         self.live.as_ref().is_some_and(|live| live.recorder.paused())
     }
 
+    /// Its microphone is open and hears nothing, and has for a while.
+    pub fn hears_nothing(&self) -> bool {
+        self.live.as_ref().is_some_and(|live| live.quiet && !live.recorder.paused())
+    }
+
     /// `elapsed`: the seminar's clock.
     pub fn elapsed(&self) -> i64 {
         self.live.as_ref().map_or(0, |live| live.recorder.elapsed())
@@ -298,6 +307,7 @@ impl Seminars {
             line,
             _hold: hold,
             open: false,
+            quiet: false,
             saved: now,
             seen,
             watch,
@@ -432,7 +442,7 @@ impl Seminars {
 
     /// What the microphone's thread says, and the working copy kept each while.
     fn hears_sound(&mut self, app: &mut App) -> bool {
-        let mut trouble = None;
+        let (mut trouble, mut told, mut never) = (None, false, false);
         let (Some(live), Some(files)) = (&mut self.live, &self.files) else { return false };
         while let Some(came) = live.sound.as_ref().and_then(Work::next) {
             match came {
@@ -442,6 +452,10 @@ impl Seminars {
                     live.line.writes.store(!live.recorder.paused(), Ordering::SeqCst);
                 }
                 Came::Found(Heard::Beat) => {}
+                Came::Found(of @ (Heard::Quiet { .. } | Heard::Sounds)) => {
+                    (live.quiet, told) = (of != Heard::Sounds, true);
+                    never |= of == Heard::Quiet { ever: false };
+                }
                 Came::Found(why) => trouble = Some(why),
                 Came::Died(_) => trouble = Some(Heard::Lost),
                 Came::Over => live.sound = None,
@@ -453,7 +467,10 @@ impl Seminars {
             live.saved = now;
             files.keep_working(&live.recorder.finish(Vec::new()));
         }
-        let Some(why) = trouble else { return false };
+        if never {
+            app.note(HEARS_NOTHING);
+        }
+        let Some(why) = trouble else { return told };
         self.silent(app, why);
         true
     }
@@ -526,6 +543,10 @@ impl Seminars {
             drawn = true;
             match came {
                 Came::Found(Told::At(done, total)) => (at.done, at.total) = (done, total),
+                // Its sound stays, whatever the settings have: it may be read again, by another model.
+                Came::Found(Told::Written { lines: 0, .. }) => {
+                    app.note("The seminar was written out, and no words were heard in it: its sound is kept");
+                }
                 Came::Found(Told::Written { lines, whole }) => {
                     if let Some(files) = self.files.as_ref().filter(|_| whole && !app.settings().ai.seminar.keep_audio)
                     {

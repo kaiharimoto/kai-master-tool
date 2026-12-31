@@ -127,7 +127,7 @@ impl Name {
             Modifier::Width(width),
             Modifier::Height(height),
             Modifier::Says(SPOKEN.to_string()),
-            Modifier::Draw(Painter(Rc::new(paints))),
+            Modifier::Draw(Painter::unknown(Rc::new(paints))),
         ])
     }
 }

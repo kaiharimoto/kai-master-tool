@@ -221,6 +221,7 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
                 "The harness lab",
                 "Allow trials",
                 "Its budget",
+                "What is weak",
             ],
         ),
         (SettingsTopic::Sync, &["Sync"]),
@@ -238,10 +239,12 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
                 "Local network",
                 "Ai at the tables",
                 "Port and name",
+                // Rust's own (IMPROVEMENTS 120).
+                "Guests",
             ],
         ),
         (SettingsTopic::Site, &["Your site", "Repository", "Token", "The guide that is up"]),
-        (SettingsTopic::Updates, &["Version", "Setup", "Report an issue"]),
+        (SettingsTopic::Updates, &["What Neue asks for by itself", "Version", "Setup", "Report an issue"]),
         (SettingsTopic::Diagnostics, &["Diagnostics", "Phone preview", "Data folder"]),
         (SettingsTopic::Licences, &["Licences"]),
     ];
@@ -607,6 +610,10 @@ fn an_issue_the_data_folder_and_the_setup_are_opened_from_here() {
     let asked = window.asked();
     let [Ask::Browse(url)] = &asked[..] else { panic!("{asked:?}") };
     assert!(url.contains("/issues/new?") && url.contains("0.4.0"), "{url}");
+    // What the app asks for by itself is said here, with the page that says all of it.
+    assert!(window.mentions("Card dates and banlists, from Yugipedia"));
+    window.click("settings:privacy");
+    assert!(matches!(&window.asked()[..], [Ask::Browse(url)] if url.ends_with("/privacy.html")));
     window.click("settings:setup");
     assert!(start::open(&window.hands.app));
     window.key("escape");
@@ -1017,11 +1024,15 @@ fn a_page_with_no_room_for_both_lists_its_topics_in_the_settings_place() {
     window.click("settings:family:5");
     assert!(rows(&window).is_empty());
     window.click(&topic_name(SettingsTopic::Updates));
-    assert_eq!(rows(&window), ["Version", "Setup", "Report an issue"]);
+    assert_eq!(rows(&window), ["What Neue asks for by itself", "Version", "Setup", "Report an issue"]);
     assert!(window.says("Topics"));
     window.click("settings:topics");
     window.click("settings:topics");
-    assert_eq!(rows(&window), ["Version", "Setup", "Report an issue"], "Done leaves it as it was");
+    assert_eq!(
+        rows(&window),
+        ["What Neue asks for by itself", "Version", "Setup", "Report an issue"],
+        "Done leaves it as it was"
+    );
     window.click("settings:topics");
     window.key("escape");
     assert!(!rows(&window).is_empty(), "and so does Esc");
@@ -1133,7 +1144,7 @@ fn a_tablet_and_a_phone_have_what_is_theirs() {
     turn(&mut window, SettingsTopic::Memory);
     assert!(!rows(&window).iter().any(|row| row == "Heavy Swarm" || row == "Studies as swarms"));
     turn(&mut window, SettingsTopic::Runs);
-    assert_eq!(rows(&window), ["Test scores", "Usage", "Remote", "Ai World follows", "Typing"]);
+    assert_eq!(rows(&window), ["Test scores", "Usage", "Remote", "Ai World follows", "Typing", "What is weak"]);
     window.hands.app.update_settings(|s| s.ai.enabled = false);
     window.settled();
     assert_eq!(rows(&window), ["Remote"]);
@@ -1173,4 +1184,20 @@ fn material_s_motion_is_a_switch_of_its_own_and_no_other_look_s() {
         let expected = with(window.hands.app.settings(), |s| s.material_motion = on);
         assert_eq!(chosen(&mut window, name), expected);
     }
+}
+
+/// Every key that reaches a page is told of, and a full stop is the sign on the key: it said seven of the ten pages, and
+/// "Ctrl Shift PERIOD" (LATER 66). A Mac's signs are the other way of saying the same.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn the_keys_named_are_all_there_are_and_as_the_keyboard_has_them() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Navigation);
+    assert!(
+        window.mentions("Ctrl 1 to Ctrl 9, and Ctrl Shift M for the Mapper, reach the pages either way."),
+        "{:?}",
+        window.said()
+    );
+    turn(&mut window, SettingsTopic::Teaching);
+    assert!(window.mentions("Ctrl Shift .") && !window.mentions("PERIOD"), "{:?}", window.said());
 }

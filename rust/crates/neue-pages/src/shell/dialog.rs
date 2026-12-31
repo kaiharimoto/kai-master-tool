@@ -7,7 +7,7 @@ use std::any::Any;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::key_chord::KeyChord;
 use neue_kit::grounds::Ground;
-use neue_kit::kit::{Kit, Role};
+use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
@@ -138,7 +138,7 @@ pub trait Dialog: Any {
     /// The menu of something on it asked for, `at` a point of the window, as a page's is ([`super::Page::menu`]).
     fn opens_menu(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _name: &str, _at: (f32, f32)) {}
 
-    /// Its actions, the one to press last. Each says its name with a [`Press`].
+    /// Its actions, the one to press last. Each says its name with a [`Press`]. One in the middle with none has *Done* on a phone.
     fn footer(&self, _kit: &Kit, _app: &App) -> Vec<Node> {
         Vec::new()
     }
@@ -377,7 +377,11 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
         )));
     }
     let room = outer - 2 * kit.px(field);
-    let footer = dialog.footer(kit, app);
+    let mut footer = dialog.footer(kit, app);
+    if footer.is_empty() && app.builder.form.phone() {
+        // A phone has no Esc, and a tall one leaves no veil to press (LATER 49).
+        footer.push(kit.action("Done", ActionStyle::default()).pressing(Press::new(super::DONE)));
+    }
     let footer = (!footer.is_empty()).then(|| {
         Node::flow(kit.px(8.0), Along::At(Bias::END), kit.px(8.0), footer)
             .with(Modifier::FillMaxWidth)
@@ -492,7 +496,6 @@ impl Dialog for Confirm {
     }
 
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
-        use neue_kit::kit::ActionStyle;
         let primary = ActionStyle { primary: true, ..ActionStyle::default() };
         vec![
             kit.action("Cancel", ActionStyle::default()).outside(vec![Modifier::Press(Press::new("confirm:cancel"))]),

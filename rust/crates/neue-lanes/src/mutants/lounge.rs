@@ -239,7 +239,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-rules",
         file: RULES,
-        from: "if !r.ai {\n        return no(\"Ai is not on in this room: kai turns it on\");\n    }",
+        from: "if !r.ai {\n        return no(format!(\"Ai is not on in this room: {} turns it on\", l.host()));\n    }",
         to: "",
         what: "Ai sat in a room where it is off",
     },
@@ -260,8 +260,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-rules",
         file: RULES,
-        from: "if !m.host && r.by != m.id {\n            return no(\"Only the room's maker or kai chooses",
-        to: "if false {\n            return no(\"Only the room's maker or kai chooses",
+        from: "if !m.host && r.by != m.id {\n            return no(format!(\"Only the room's maker or {} chooses",
+        to: "if false {\n            return no(format!(\"Only the room's maker or {} chooses",
         what: "anyone choosing how many games",
     },
     Mutant {

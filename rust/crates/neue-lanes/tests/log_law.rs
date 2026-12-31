@@ -103,6 +103,8 @@ fn the_log_names_nothing_a_person_named() {
         let text = fs::read_to_string(&file).expect("a source");
         // What a file's own tests write goes to no log.
         let text = text.split("#[cfg(test)]\nmod tests").next().unwrap_or_default();
+        // What the window says to a screen reader goes to none either.
+        let text = &text.replace("app.says(", "app.spoken(");
         let place = file.strip_prefix(&crates).expect("a crate's").to_string_lossy().replace('\\', "/");
         read += WRITES.iter().map(|head| text.matches(head).count()).sum::<usize>();
         let allowed = |what: &String| OWN.iter().any(|(at, own)| *at == place && own == what);

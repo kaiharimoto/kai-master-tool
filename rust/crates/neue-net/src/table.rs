@@ -86,14 +86,16 @@ pub fn lan_address() -> Option<Ipv4Addr> {
 }
 
 /// `DuelHosting.open()`: this device open to the local network for guests, each handed over as it connects. Why it cannot be,
-/// or none when there is no network to open it on.
-pub fn open(guests: Guests) -> Result<Option<Open>, String> {
-    lan_address().map(|at| open_at(at, guests)).transpose()
+/// or none when there is no network to open it on. On `port` where one is given and it is free: a table opened again.
+pub fn open(guests: Guests, port: Option<u16>) -> Result<Option<Open>, String> {
+    lan_address().map(|at| open_at(at, guests, port)).transpose()
 }
 
 /// [`open`], at an address already known.
-pub fn open_at(at: Ipv4Addr, mut guests: Guests) -> Result<Open, String> {
-    let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|why| why.to_string())?;
+pub fn open_at(at: Ipv4Addr, mut guests: Guests, port: Option<u16>) -> Result<Open, String> {
+    let on = |port: u16| TcpListener::bind((Ipv4Addr::UNSPECIFIED, port));
+    let same = port.and_then(|port| on(port).ok());
+    let listener = same.map_or_else(|| on(0), Ok).map_err(|why| why.to_string())?;
     let port = listener.local_addr().map_err(|why| why.to_string())?.port();
     let shut = Arc::new(AtomicBool::new(false));
     let over = Arc::clone(&shut);

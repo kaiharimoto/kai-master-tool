@@ -10,6 +10,7 @@ use common::window::Window;
 use neue_kit::layout::Placed;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::library;
 use neue_pages::shell::PageId;
 use neue_pages::world::Worlds;
 
@@ -56,7 +57,7 @@ fn seen(placed: &Placed) -> Vec<(String, f32)> {
             "scroll:siding:note",
         ]
         .iter()
-        .chain(&["scroll:siding:why", "scroll:dialog:across:", "scroll:mapper:asks", "scroll:settings:sync:"])
+        .chain(&["scroll:siding:why", "scroll:dialog:across:"])
         .any(|not| name.starts_with(not))
     };
     let boxes = placed.targets("scroll:").into_iter().filter(|(name, _)| counts(name));
@@ -124,6 +125,47 @@ fn a_field_typed_in_is_seen_over_the_keyboard_of_a_phone_lying_down() {
         let now = window.hands.page.whole(field).expect("the field");
         assert!((now[1] - stood[1]).abs() < 1.0, "{field}, the keyboard gone: {now:?}");
     }
+}
+
+/// The deck on the builder saved, and eight copies of it.
+fn saved(window: &mut Window) {
+    let app = &mut window.hands.app;
+    library::save_builder(app).expect("saved");
+    let id = app.builder.deck_id.clone().expect("its id");
+    for _ in 0..8 {
+        library::duplicate(app, &id).expect("a copy");
+    }
+    window.settled();
+}
+
+/// The page's own lines left Decks 80 of 360 dp for its decks (LATER 48): they scroll away with them, and come back as they are wanted.
+#[test]
+fn decks_has_its_whole_page_for_its_decks_on_a_phone_lying_down() {
+    for (form, size, lines) in [(LYING, SIZE, true), (Form::Phone { tall: true }, (360, 640), false)] {
+        let mut window = Window::over(form, size, 1.0, PageId::Decks);
+        saved(&mut window);
+        let field = window.hands.page.whole("decks:find").expect("the field, as it opens");
+        let list = |w: &Window| w.hands.page.targets("scroll:decks").remove(0).1;
+        assert!(field[3] < size.1 as f32, "{form:?}: {field:?}");
+        window.hands.app.scrolls.insert("scroll:decks".into(), 2_000.0);
+        window.settled();
+        let (field, list) = (window.hands.page.whole("decks:find").expect("the field"), list(&window));
+        // Under the list's head they are drawn away with it; upright they stand over it.
+        assert_eq!(field[1] < 0.0, lines, "{form:?}: {field:?} and a list drawn up, {list:?}");
+        assert!(list[3] - list[1] > 200.0, "{form:?}: the decks have {list:?}");
+    }
+    // Typed in from below, the field comes back into sight.
+    let mut window = Window::over(LYING, SIZE, 1.0, PageId::Decks);
+    saved(&mut window);
+    window.tap("decks:find");
+    window.hands.app.scrolls.insert("scroll:decks".into(), 90.0);
+    window.settled();
+    window.typed("a");
+    window.settled();
+    window.settled();
+    let bar = window.hands.page.targets("scroll:decks").first().map_or(0.0, |(_, at)| at[1]);
+    let field = window.hands.page.whole("decks:find").expect("the field");
+    assert!(field[1] >= bar - 1.0 && field[3] <= SIZE.1 as f32, "{field:?} under {bar}");
 }
 
 /// However wide it is held upright: there is height enough for the two there, and no width (critic A on B1262).

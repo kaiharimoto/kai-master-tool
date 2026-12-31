@@ -6,6 +6,8 @@
 //! - `trace-gate --trace <folder>`: the duel's physics in neue-core against Kotlin's engine trace, the counts held.
 //! - `ladder-gate --trace <folder>`: the ladder's players in neue-core against Kotlin's at the app's own strength, every
 //!   call and decision held; built in release.
+//! - `ladder-play --book <file>`: the ladder of the bench played by neue-core's own players, every game its book lacks, and what
+//!   it then reads; built in release.
 //! - `mapper-gate --trace <folder>`: the Gameplay Mapper in neue-core against Kotlin's at the app's own budgets, every
 //!   map, library, stress result and puzzle answer held; built in release.
 //! - `duel-gate`: a thousand whole duels between the app's own players, held to the prints of Kotlin's, and
@@ -55,6 +57,7 @@ mod guest;
 mod kept;
 mod kit_page;
 mod ladder;
+mod ladder_play;
 mod mapper;
 mod mutants;
 mod notices;
@@ -96,6 +99,7 @@ fn fresh(given: &str, committed: &Path, how: &str) -> Result<PathBuf, String> {
 const USAGE: &str = "cargo xtask parity [--fresh <folder> | --lane <name>[,<name>…] [--write | --words] | --stirred <folder>]
 cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo run --release -p xtask -- ladder-gate --trace <folder> [--min-games <n>] [--min-cues <n>] [--min-decisions <n>] [--jobs <n>]
+cargo run --release -p xtask -- ladder-play --book <file> [--jobs <n>]
 cargo run --release -p xtask -- mapper-gate --trace <folder> [--min-hands <n>] [--min-moves <n>] [--jobs <n>] [--show <n>]
 cargo run --release -p xtask -- duel-gate [--from <n>] [--to <n>] [--jobs <n>] [--out <file>] [--logs <folder>] [--hands] [--rules] [--write]
 cargo xtask deps
@@ -122,6 +126,7 @@ fn main() -> ExitCode {
         Some("parity") => parity::run(&args[1..]),
         Some("trace-gate") => trace::run(&args[1..]),
         Some("ladder-gate") => ladder::run(&args[1..]),
+        Some("ladder-play") => ladder_play::run(&args[1..]),
         Some("mapper-gate") => mapper::run(&args[1..]),
         Some("duel-gate") => duel::run(&args[1..]),
         Some("deps") => deps::run(&args[1..]),

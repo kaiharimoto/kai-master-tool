@@ -333,7 +333,8 @@ impl Duels {
     /// `say(text)`: said aloud, where that is asked for. Its words are through the seat's own eyes.
     pub(super) fn read_out(&mut self, app: &App, words: &str) {
         let settings = app.settings();
-        if !settings.duel.speak || kotlin::is_blank(words) {
+        // Whoever's own reader says it is not told in two voices.
+        if !settings.duel.speak || app.listened || kotlin::is_blank(words) {
             return;
         }
         self.finds_the_voice(app);
@@ -345,6 +346,7 @@ impl Duels {
     /// The other player's moves as this seat may see them, for whom that is asked for: how far the log goes, and whose table it is.
     fn followed(&self, app: &App) -> Option<((String, Option<Role>), usize)> {
         let on = app.settings().duel.speak
+            && !app.listened
             && self.voice.is_here()
             && self.replay.is_none()
             && !self.spectating()

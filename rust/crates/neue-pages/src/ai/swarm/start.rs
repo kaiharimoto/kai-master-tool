@@ -214,7 +214,7 @@ impl Dialog for Start {
             return After::Closes;
         } else if name == START && self.why(app).is_none() {
             let Some(deck) = app.builder.deck_id.clone() else { return After::Stays };
-            let name = app.builder.name.clone();
+            let name = app.builder.named();
             let [decides, writes] = [0, 1].map(|order| start_orders::steps(&self.orders[order]));
             let Ok(stop) = self.amount.read() else { return After::Stays };
             crews::swarms(app, move |swarm| swarm.start((&deck, &name), decides, writes, stop).err());

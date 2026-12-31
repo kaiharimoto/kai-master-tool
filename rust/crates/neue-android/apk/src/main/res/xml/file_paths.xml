@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- What the app's FileProvider may hand to another app: a deck written to the cache's shared/ folder for the share sheet
-     (NeueActivity.shareFile), as the Kotlin APK's file_paths shares its own. Nothing of the preview's folder. -->
+     (NeueActivity.shareFile), as the Kotlin APK's file_paths shares its own. Of the data folder, a take's video and nothing else. -->
 <paths>
     <cache-path name="shared" path="shared/" />
     <!-- A newer version for the system's installer (NeueActivity.install). -->
     <cache-path name="updates" path="updates/" />
+    <!-- A take's video lent to the player chosen (NeueActivity.play), a file at a time: as the Kotlin APK does, and where the preview
+         keeps its own. -->
+    <files-path name="present" path="present/" />
+    <files-path name="present-preview" path="neue-rs-preview/present/" />
 </paths>

@@ -19,8 +19,17 @@ pub const TOOL: &str = "swarm_propose";
 /// `PlanAdmit.MOST`.
 pub const MOST: usize = 12;
 /// `PlanAdmit.PROPOSABLE`: the unit kinds a planner may propose, in the order of their letters.
-pub const PROPOSABLE: &[&str] =
-    &["chapter", "check", "map", "matchup-study", "opponent-read", "seminar-read", "study-decision", "study-line"];
+pub const PROPOSABLE: &[&str] = &[
+    "chapter",
+    "check",
+    "map",
+    "matchup-study",
+    "opponent-read",
+    "seminar-read",
+    "study-decision",
+    "study-line",
+    "study-plan",
+];
 /// `PlanAdmit.NEVER`: what it may never start.
 pub const NEVER: &[&str] = &["series", "exam", "teach-back", "effects", "plan", "league"];
 

@@ -5,7 +5,7 @@ mod crew_room;
 #[path = "../../neue-sound/tests/common/quick.rs"]
 mod quick;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -221,6 +221,41 @@ fn a_stopped_scout_goes_on_from_its_transcript_and_never_repeats_a_call() {
     let after = turns(&room.read("s-res/t1/session.json").expect("kept"));
     let ids: Vec<&str> = after.iter().flat_map(ChatTurn::tool_uses).map(|c| c.id.as_str()).collect();
     assert_eq!(ids, ["r1", "r2", "r3"], "each call asked once");
+}
+
+/// The app was opened again after a swarm was over: it is shown as it ended, nothing of it goes on or can, and the next one there is
+/// another (B1463).
+#[test]
+fn a_swarm_that_is_over_is_shown_again_after_a_restart() {
+    let room = Room::new();
+    room.mind(|_, _, _| panic!("nobody is asked"));
+    killed(&room, "s-over", "");
+    let over =
+        CrewEntry { seq: 4, state: Some(crew_log::OVER.into()), ..CrewEntry::new(2_000, ROOT, crew_log::BUDGET) };
+    let log = room.read("s-over/log-1000.jsonl").expect("its log");
+    let whole = format!("{log}{}\n", crew_log::line(&over).expect("a line"));
+    room.put("s-over/log-1000.jsonl", &whole);
+    room.crews.restore("s-over");
+    let shown = room.crews.shown("s-over").expect("it is shown");
+    let of = shown.task("t1").expect("its agent");
+    assert!(shown.over && of.state == TaskState::Stopped && !of.resumable, "{shown:?}");
+    assert!(!room.crews.has("s-over"), "and nothing was begun");
+    assert!(room.crews.resume("s-over", "t1").is_some());
+    assert_eq!(room.read("s-over/log-1000.jsonl").as_ref(), Some(&whole));
+    // Deleted, it is not brought back by what is written late; and it is there again where its conversation is.
+    room.crews.delete("s-over").expect("deleted");
+    room.put("s-over/log-1000.jsonl", &whole);
+    room.crews.restore("s-over");
+    assert!(room.crews.shown("s-over").is_none());
+    room.put("../sessions/s-over.json", "{}");
+    room.crews.restore("s-over");
+    assert!(room.crews.shown("s-over").is_some_and(|crew| crew.over));
+
+    killed(&room, "s-next", "");
+    room.put("s-next/log-1000.jsonl", &whole);
+    room.crews.restore("s-next");
+    room.crews.begin("s-next", &preset(run_profile::LOOK_ONLY)).expect("another");
+    assert!(room.crews.shown("s-next").is_none_or(|crew| !crew.over && crew.tasks.is_empty()), "the old one is gone");
 }
 
 /// The app ended between a scout's last words and its log's: they are its report, and its model is not asked again.
@@ -899,6 +934,40 @@ fn how_an_agent_ends_is_said() {
     assert_eq!(lines, 2, "those that ended short of done");
 }
 
+/// A provider busy for some minutes ends no agent of a swarm: it is asked again, the person reads why nothing comes, and once it answers
+/// the work is done; one that never does ends it after a quarter of an hour in all. Heavy Swarm is told at once (LATER 41).
+#[test]
+fn an_agent_goes_on_trying_a_busy_provider() {
+    let room = Room::new();
+    let asked: Arc<Mutex<BTreeMap<String, usize>>> = Arc::default();
+    let count = asked.clone();
+    room.mind(move |_, request, _| {
+        let brief = brief(request);
+        let mut count = held(&count);
+        let times = count.entry(brief.clone()).or_default();
+        *times += 1;
+        if brief == "comes back" && *times == 6 {
+            return vec![round(vec![Part::of_text("Three lanterns.")], used(1, 1, None))];
+        }
+        vec![BackendEvent::Failed { message: "Busy".into(), auth: false, retryable: true }]
+    });
+    room.crews.tries_after(&[1, 2, 3, 4, 5, 6]);
+    let ends = |conversation: &str, brief: &str| {
+        let input = format!(r#"{{"role":"scout","brief":"{brief}","steps":2}}"#);
+        assert!(!room.tool(conversation, "agent_spawn", &input).is_error);
+        let _ = room.tool(conversation, "agent_wait", "{}");
+        let task = room.crews.of(conversation).snapshot().tasks.remove(0);
+        (task.state, task.report, held(&asked)[brief])
+    };
+    assert_eq!(ends("s", "comes back"), (TaskState::Done, "Three lanterns.".into(), 6));
+    room.crews.settle();
+    let log = room.root.read(&format!("ai/crews/{}", log_of(&room, "s"))).expect("its log");
+    let log = String::from_utf8_lossy(&log);
+    assert!(log.contains("The provider is busy or out of reach: asked again in"), "{log}");
+    assert_eq!(ends("t", "never"), (TaskState::Failed, String::new(), 7));
+    assert_eq!(ends("swarm-made", "a unit's"), (TaskState::Failed, String::new(), 3));
+}
+
 /// A stop ends every agent within a second, whatever each is in, and leaves none at work.
 #[test]
 fn a_stop_ends_every_agent_within_a_second() {
@@ -1049,6 +1118,67 @@ fn a_crew_cut_off_in_the_night_is_taken_up_at_launch() {
     assert_eq!(taken(), 1, "once a run of the app");
 }
 
+/// A conversation deleted while its crew is worked out for the panel, wherever that has got to: it is not shown again, as if somebody
+/// still worked for it.
+#[test]
+fn a_crew_deleted_as_it_is_worked_out_is_not_shown_again() {
+    let room = Room::new();
+    let transcript = write(&[ChatTurn::user("read three", None, 0, Vec::new())]);
+    for ms in 0..24 {
+        let of = format!("s-{ms}");
+        killed(&room, &of, &transcript);
+        // Long enough that working it out takes a while.
+        let mut log = std::fs::read_to_string(room.path(&format!("{of}/log-1000.jsonl"))).expect("a log");
+        for seq in 4..12_000 {
+            let spent = CrewEntry { seq, input: 1, output: 1, ..CrewEntry::new(1_500, "t1", crew_log::SPENT) };
+            log += &(crew_log::line(&spent).expect("a line") + "\n");
+        }
+        room.put(&format!("{of}/log-1000.jsonl"), &log);
+        assert!(room.crews.of(&of).snapshot().tasks.iter().any(|t| t.id == "t1"));
+        thread::sleep(Duration::from_millis(ms));
+        room.crews.delete(&of).expect("deleted");
+        room.crews.settle();
+        assert_eq!(room.crews.all_shown().into_iter().map(|(id, _)| id).collect::<Vec<_>>(), [""; 0], "after {ms} ms");
+    }
+}
+
+/// One that is not to go on by itself is not said to: the person is told in one note that it waits for them, however many there are.
+#[test]
+fn a_crew_that_waits_for_the_person_after_a_restart_says_so() {
+    let line = |seq: i32, e: CrewEntry| crew_log::line(&CrewEntry { seq, ..e }).expect("a line") + "\n";
+    for (names, said) in
+        [(&["s-one"][..], "The swarm waits for you: "), (&["s-one", "s-two"], "2 swarms wait for you: ")]
+    {
+        let mut room = Room::new();
+        *held(&room.time.0) = Some(5_000);
+        let words = run_profile::encode(&preset(run_profile::LOOK_ONLY)).expect("written");
+        let spawned = CrewEntry {
+            text: "read three".into(),
+            role: Some("scout".into()),
+            parent: Some(ROOT.into()),
+            lane: Some("api:c-made".into()),
+            ..CrewEntry::new(2_000, "t1", crew_log::SPAWNED)
+        };
+        let log = line(1, CrewEntry { text: words, ..CrewEntry::new(1_000, "person", crew_log::PROFILE) })
+            + &line(2, spawned)
+            + &line(3, CrewEntry::new(3_000, "t1", crew_log::STARTED));
+        for name in names {
+            room.put(&format!("{name}/log-1000.jsonl"), &log);
+            room.put(&format!("{name}/t1/session.json"), &write(&[ChatTurn::user("read three", None, 0, Vec::new())]));
+        }
+        room.again();
+        room.crews.reopen();
+        let notes = held(&room.desk.notes).clone();
+        assert!(notes.len() == 1 && notes[0].starts_with(said), "{notes:?}");
+        let told = held(&room.desk.told).clone();
+        assert!(
+            told.len() == names.len() && told.iter().all(|(_, words, _)| words.contains("waits for the person")),
+            "{told:?}"
+        );
+        assert!(!held(&room.desk.events).iter().any(|e| e.contains("taken up again")));
+    }
+}
+
 /// `forget`: nothing a crew writes after it is kept, and one begun after it writes again.
 #[test]
 fn what_is_forgotten_leaves_no_log() {
@@ -1133,6 +1263,14 @@ impl Begins for Window {
     }
 
     fn stops(&self, _: &str) {}
+
+    fn asks(&self) -> Vec<neue_core::ai::remote::remote_feed::Ask> {
+        Vec::new()
+    }
+
+    fn decide(&self, _: &neue_core::ai::remote::remote_messages::Decide, _: &str) -> Result<String, String> {
+        Err("none".to_string())
+    }
 }
 
 /// A start that is refused as it is pressed says why, and nothing of it is kept; the routes are read again as it is pressed.

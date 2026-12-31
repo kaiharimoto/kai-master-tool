@@ -7,7 +7,7 @@
 use super::crew_log;
 use crate::ai::memory::ai_memory::safe_id;
 use crate::ai::memory::memory_review::{self, MemoryChange};
-use crate::ai::playbook::playbook::{Play, Playbook};
+use crate::ai::playbook::playbook::{Confidence, Play, Playbook};
 use crate::ai::report::book::guide_book::{self, Chapter, GuideBook};
 use crate::ai::web::one_line;
 use crate::json::{self, Element, Object};
@@ -198,9 +198,9 @@ pub fn file(base: &CrewWrite, before: Option<&str>, after: Option<&str>) -> Opti
 }
 
 /// What an entry of a [`BOOK`] that is no chapter begins with: a part of the front, the chapters' order, or the book itself.
-const FRONT: &str = "@";
-const ORDER: &str = "@chapters";
-const WHOLE: &str = "@book";
+pub(crate) const FRONT: &str = "@";
+pub(crate) const ORDER: &str = "@chapters";
+pub(crate) const WHOLE: &str = "@book";
 
 /// Stamps of every write, which say nothing of what it wrote.
 const STAMPS: [&str; 3] = ["chapters", "updatedAt", "notesHash"];
@@ -230,7 +230,7 @@ fn ids(of: &Said) -> String {
     json::to_text(&Element::Array(of.iter().map(|(id, _)| Element::string(id)).collect()))
 }
 
-fn listed(text: Option<&str>) -> Option<Vec<String>> {
+pub(crate) fn listed(text: Option<&str>) -> Option<Vec<String>> {
     let Some(text) = text else { return Some(Vec::new()) };
     let Ok(Element::Array(ids)) = json::parse_strict(text) else { return None };
     ids.iter().map(|id| id.content().map(str::to_string)).collect()
@@ -277,16 +277,39 @@ pub fn book(base: &CrewWrite, before: Option<&str>, after: Option<&str>) -> Resu
 }
 
 /// `CrewReview.after(w, other)`: whether a later write to the same file must be decided before `w`: a book's only where
-/// they changed one chapter or part.
+/// they changed one chapter or part, and (B1448) a playbook's only where they changed one entry. A check of what `w` wrote is taken back
+/// with it, and stands in no way.
 #[must_use]
 pub fn after(w: &CrewWrite, other: &CrewWrite) -> bool {
     if !other.pending() || other.path != w.path || other.n <= w.n {
         return false;
     }
+    if w.kind == PLAYBOOK && other.kind == PLAYBOOK {
+        let its = |c: &EntryChange| w.entries.iter().find(|own| own.id == c.id);
+        return other.entries.iter().any(|c| its(c).is_some_and(|own| !proves(c) || proves(own)));
+    }
     if w.kind != BOOK || other.kind != BOOK {
         return true;
     }
     other.entries.iter().any(|o| o.id != ORDER && w.entries.iter().any(|c| c.id == o.id))
+}
+
+/// Whether `a` and `b` are one entry and say the same, but for what a check of the app's own set or let go: that, the confidence that comes
+/// with it, and the time.
+fn same_but_for_a_check(a: &Play, b: &Play) -> bool {
+    let checked = |p: &Play| p.check.is_some() && p.confidence == Confidence::Verified;
+    let words = |p: &Play| Play { check: None, updated_at: 0, confidence: a.confidence, ..p.clone() };
+    words(a) == words(b) && (a.confidence == b.confidence || checked(a) || checked(b))
+}
+
+pub(super) fn play(words: Option<&str>) -> Option<Play> {
+    kotlinx::decode::<Play>(words?, &JSON).ok()
+}
+
+/// Whether a change of a playbook's entry only proves it, or lets its proof go.
+pub(super) fn proves(c: &EntryChange) -> bool {
+    let sides = play(c.before.as_deref()).zip(play(c.after.as_deref()));
+    sides.is_some_and(|(was, is)| was.check != is.check && same_but_for_a_check(&was, &is))
 }
 
 /// `CrewReview.chapters(w)`: what a write changed of a book, its chapters by title.
@@ -408,7 +431,8 @@ pub fn undo_memory(w: &CrewWrite, now: Option<&str>) -> Option<String> {
     memory_review::revert(now, &change)
 }
 
-/// `CrewReview.undoPlaybook(w, now)`: each entry put back as it was, all or nothing.
+/// `CrewReview.undoPlaybook(w, now)`: each entry put back as it was, all or nothing. A check that only proved since what the write left goes with
+/// it (B1448).
 ///
 /// # Errors
 ///
@@ -416,9 +440,15 @@ pub fn undo_memory(w: &CrewWrite, now: Option<&str>) -> Option<String> {
 pub fn undo_playbook(w: &CrewWrite, now: &Playbook) -> Result<Playbook, String> {
     let told = |f: Failure| f.what;
     let here = entries(Some(now)).map_err(told)?;
-    let as_left =
-        |c: &&EntryChange| here.iter().find(|(id, _)| *id == c.id).map(|(_, words)| words) != c.after.as_ref();
-    if let Some(c) = w.entries.iter().find(as_left) {
+    let changed = |c: &&EntryChange| {
+        let stands = here.iter().find(|(id, _)| *id == c.id).map(|(_, words)| words);
+        let proven = || {
+            let both = play(stands.map(String::as_str)).zip(play(c.after.as_deref()));
+            !proves(c) && both.is_some_and(|(is, left)| same_but_for_a_check(&is, &left))
+        };
+        stands != c.after.as_ref() && !proven()
+    };
+    if let Some(c) = w.entries.iter().find(changed) {
         return Err(format!("{} changed since this write: undo it by hand, or keep it.", c.id));
     }
     let mut left = now.entries.clone();
@@ -485,7 +515,8 @@ fn grouped<'a>(
 /// `CrewReview.keepRate(all)`: per role, how many were kept of those decided.
 #[must_use]
 pub fn keep_rate(all: &[CrewWrite]) -> Vec<(String, (usize, usize))> {
-    grouped(all.iter().filter(|w| !w.pending()), |w| &w.role)
+    // What the app kept by itself nobody has weighed.
+    grouped(all.iter().filter(|w| !w.pending() && !super::proven_alone::proved(w)), |w| &w.role)
         .into_iter()
         .map(|(role, ws)| (role, (ws.iter().filter(|w| w.state == KEPT).count(), ws.len())))
         .collect()

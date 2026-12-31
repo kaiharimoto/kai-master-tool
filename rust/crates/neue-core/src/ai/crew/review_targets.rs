@@ -76,6 +76,7 @@ pub const UNREVIEWED: &[(&str, &[&str])] = &[
         "the duel table's own log keeps it and takes it back",
         &["duel_act", "duel_peek", "duel_setup", "duel_watch", "duel_opponent"],
     ),
+    ("what a run says of its own goal: it changes nothing of the deck, and the app alone judges the goal", &["goal"]),
     ("judged by the package's own gates on this device", &["code_admit", "code_apply"]),
     (
         "Ai's own computer: files the person sees there",

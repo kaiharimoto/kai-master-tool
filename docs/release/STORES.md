@@ -12,7 +12,7 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 6 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 77 |
+| The Rust app opens these | 85 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 4 |
 
@@ -47,14 +47,20 @@ another thing's own id.
 | `ai/sessions/*.json` | Conversations with Ai | `neue-ai/src/talks.rs` |
 | `ai/images/` | Pictures shown to Ai in a conversation | `neue-ai/src/talks.rs` |
 | `ai/skills/*/SKILL.md` | Skills written for Ai | `neue-pages/src/tools/memory.rs` |
+| `ai/better/skills/*/*.json` | Every text a skill of Ai's has had | `neue-pages/src/ai/skill_files.rs` |
+| `ai/chapters/*.json` | A guide's chapters as they were before Ai wrote over them | `neue-pages/src/tools/guide.rs` |
 | `ai/reports/*.json` | Fine Tuning's reports | `neue-pages/src/tools/memory.rs` |
 | `ai/evidence/*.json` | The proof behind each number in a guide | `neue-pages/src/tools/memory.rs` |
 | `ai/evals/*.json` | Test scores | `neue-pages/src/ai/exams.rs` |
 | `ai/playbooks/*.json` | What Ai knows of a deck, play by play, with the same in words beside it | `neue-pages/src/playbooks.rs` |
 | `ai/exams/` | Ai's exams on a course's author | `neue-pages/src/ai/course/studies.rs` |
+| `ai/goals/*.json` | What is being worked towards for a deck: each goal, what proves it, what was tried and why it was dropped | `neue-pages/src/goals.rs` |
 | `ai/proposals/*.json` | Changes to a deck that Ai proposed | `neue-pages/src/tools/edits.rs` |
+| `ai/rules/*.json` | What Ai is not to write again, made of its mistakes | `neue-pages/src/lint.rs` |
 | `ai/predictions.json` | Chances Ai gave, and how they came out | `neue-pages/src/tools/predict.rs` |
 | `ai/feedback.jsonl` | Good, not good and not now | `neue-pages/src/ai/feedback.rs` |
+| `ai/questions/*.json` | What Ai asked and waits for the person's yes or no on, and their answers | `neue-pages/src/tray/mod.rs` |
+| `ai/nights/*/*.json` | What a night of Ai's work came to for a deck | `neue-ai/src/nights.rs` |
 | `ai/traces/*.jsonl` | What each run of Ai did and cost | `neue-ai/src/traces.rs` |
 | `ai/brain/*/` | Sleep's marks, archive and records | `neue-ai/src/sleep/mod.rs` |
 | `ai/brain/*.checks.json` | The brain's own checks | `neue-pages/src/tools/brain.rs` |
@@ -66,12 +72,12 @@ another thing's own id.
 | `ai/courses/pace.txt` | How fast the study reads pages | `neue-pages/src/study/engine.rs` |
 | `ai/replays/` | The person's own DuelingBook replays | `neue-pages/src/ai/course/replays.rs` |
 | `ai/seminars/*/*.json` | A deck taught aloud, on one clock | `neue-pages/src/seminars/files.rs` |
-| `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote, and (Rust alone) when old ones were last looked for | `neue-ai/src/crews/reviews.rs` |
+| `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote, (Rust alone) the goal it works on, and (Rust alone) when old ones were last looked for | `neue-ai/src/crews/reviews.rs` |
 | `ai/crewhistory/*/*.json` | Crews that ended, for the other devices, and (Rust alone) `ended-*.jsonl`: a line of each that was cleared | `neue-ai/src/crews/running.rs` |
 | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal, and (Rust alone) `day-stop.json`: the amount a day at which one stops | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
-| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and what is half written to Ai (`unsent.json`, the same in both apps) | `neue-ai/src/crews/start.rs` |
+| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, and which versions of the skills it wrote | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/logged.txt` | The practice game last logged from the duel in play | `neue-pages/src/pages/duel/records.rs` |
@@ -85,6 +91,7 @@ another thing's own id.
 | `duel/search/value-*.json` | Versions of the app's own player | `neue-pages/src/ai/ladder.rs` |
 | `duel/ladder.json` | The app's own players, rated | `neue-pages/src/ai/ladder.rs` |
 | `duel/puzzles/*.json` | Positions saved as puzzles | `neue-pages/src/mapper/puzzles.rs` |
+| `duel/net/current.json` | A table open to another device, for an app that ends in the middle of its duel; this device's own, and Rust alone | `neue-pages/src/pages/duel/net_again.rs` |
 | `duel/net/seat-*.txt` | The seat held at somebody's table | `neue-pages/src/pages/duel/net.rs` |
 | `effects/*.js, asked.json, played.json` | Card effects written, asked for and marked | `neue-pages/src/effects/mod.rs` |
 | `effects/goldfish/*.json` | A deck's opening hands tried, and what came of them | `neue-pages/src/effects/goldfish.rs` |
@@ -106,6 +113,7 @@ another thing's own id.
 | `sync/state.json, seen.json, place.txt, copies.txt, folders.json` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
 | `sync/kept/` | The older of two versions of a file that two devices changed | `neue-pages/src/sync/items.rs` |
 | `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |
+| `lounge/rooms/*.room` | The duels on in the Lounge's rooms, sealed, for the next opening after a crash; gone with the duel | `neue-pages/src/lounge/host/kept.rs` |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left | `neue-pages/src/lounge/host.rs` |
 | `recovered/*.ydkx` | A deck nobody had saved, as the app closed or started again | `neue-host/src/guard.rs` |
 | `banlists/*.json` | Banlists by date, and where cards were printed | `neue-pages/src/banlists.rs` |
