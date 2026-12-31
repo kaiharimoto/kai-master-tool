@@ -497,3 +497,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     `every_action`, `tabbing`. Tried besides: *New group* with the panel shut and with Ai's panel open shows its name and has the keys; Delete there takes no card out. F1 does not
     name Shift Space: the table of keys is Kotlin's until the switch.
 43. `r67b-apps` `4683a861f` (B1630) and `09e50c59e`: yes; `neue-net` 71 pass here, on Linux alone. Item 40's patch still stands beside them, for the tests' own five seconds.
+44. `r712` to `d32fba953`: `1b31d32d6` (no black box while the page loads) and `d32fba953` (the words of a lost line cover no others): yes by reading, not run here. Its list of 96 small
+    mistakes read against the code at `c44e7796b`: 90 change nothing or only what its note says. Six, in four places, do change something no test holds, the code being right in
+    each: what a kept room's file is sealed under (`room_kept.rs` 127, 137), whose Deck lies open (`duel_mirror.rs` 150), a name of joining signs and a blank (`lounge_words.rs` 42),
+    and a Deck shuffled though every card's place is known (`duel_host.rs` 282). Told to its builder.
