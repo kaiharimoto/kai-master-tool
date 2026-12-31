@@ -1439,6 +1439,44 @@ fn the_day_turns_at_the_person_s_midnight() {
     assert_eq!(today(&mut window, || 20_000 * DAY - 3_600_000), "2024-10-04");
 }
 
+thread_local! {
+    /// The clock of a page that is left open; each test has its own thread, and so its own.
+    static OPEN: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+/// Prep left open over midnights: each day it says how far off the event is then, and what was being typed, the event and its day stay.
+#[test]
+fn a_page_left_open_says_the_new_day_and_keeps_what_was_being_typed() {
+    for (of, lists) in [(on as fn(Tab) -> Window, true), (phone, false)] {
+        let mut window = of(Tab::Plan);
+        OPEN.set(20_000 * DAY - 60_000);
+        let dated = PrepEvent { date: "2024-10-04".to_string(), ..event(&window) };
+        window.hands.app.with(|prep: &mut Prep, app| {
+            (prep.clock, prep.zone) = (|| OPEN.get(), |_| 0);
+            prep.put_event(app, dated, true, false);
+        });
+        window.settled();
+        window.click("prep:in:name");
+        window.typed("Half a na");
+        let days = ["tomorrow", "today", "yesterday", "2 days ago"];
+        for (gone, words) in (0..).zip(days) {
+            OPEN.set(20_000 * DAY - 60_000 + gone * DAY);
+            // Nothing is pressed: the window is only drawn again, as it is when the day turns under it.
+            window.hands.lay_out();
+            says(&window, &format!("2024-10-04 \u{b7} {words} \u{b7} Tier 2"));
+            for other in days.iter().filter(|other| **other != words) {
+                never(&window, &format!("2024-10-04 \u{b7} {other} \u{b7}"));
+            }
+            // A phone has no list of them.
+            assert_eq!(window.says("past"), gone > 1 && lists, "in the list of events");
+            let event = event(&window);
+            assert!(event.name.ends_with("Half a na") && event.date == "2024-10-04", "{event:?}");
+        }
+        window.typed("me");
+        assert!(event(&window).name.ends_with("Half a name"), "the keys were still its own");
+    }
+}
+
 #[test]
 fn a_rate_is_quiet_until_five_games_and_a_card_s_too() {
     let mut window = on(Tab::Practice);
