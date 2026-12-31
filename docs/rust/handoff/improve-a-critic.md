@@ -895,5 +895,10 @@ failed is compared like one cut off. neue-ai `crews` 38, `crew_disk` 13, `tools_
 tree, by hunt/ai's word: its scripted night has to be compiled there and played in every order, and after a page read outside the app's own
 questions fill the thirty places, so Ai's are refused (with r67c).
 
-Expected: word of the night's orders on the joined tree, and r67c's mend of the thirty places. Nothing waits to be read.
+**The scripted night on the joined tree has a yes**: `the-night-on-the-joined-tree.patch` of `hunt/ai` (`476bf3e70b`), laid on `6de65a0dca`.
+Played here: orders 0 and 4, green. With r67c's `0bc77630ed` in as well, orders 4 and 7 are green with the exception for thirty waiting
+questions forbidden, so *should*: where both join, take `full` out of `morning.rs` and ask that no question is refused. `KIND` in
+`tray/writes.rs` meets there: `proven_alone::KIND` and `tray::WROTE` are the same word, and one of the two is enough.
+
+Expected: nothing by name. Nothing waits to be read.
 B477 is right as built and waits for kai's own yes.
