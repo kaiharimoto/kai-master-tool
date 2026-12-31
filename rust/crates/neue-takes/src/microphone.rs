@@ -164,6 +164,8 @@ struct Shared {
     running: AtomicBool,
     /// Whether another app has it, and the system gives silence for it.
     silenced: AtomicBool,
+    /// Whether the person muted it: silence is written for as long.
+    muted: AtomicBool,
     /// Whether somebody looks at how loud it is.
     metered: AtomicBool,
     /// Its samples a second; 0 until it is open.
@@ -191,6 +193,7 @@ impl Microphone {
         let shared = Arc::new(Shared {
             running: AtomicBool::new(true),
             silenced: AtomicBool::new(false),
+            muted: AtomicBool::new(false),
             metered: AtomicBool::new(false),
             rate: AtomicU32::new(0),
             level: AtomicU32::new(0),
@@ -213,6 +216,17 @@ impl Microphone {
     #[must_use]
     pub fn silenced(&self) -> bool {
         self.shared.silenced.load(Ordering::Acquire)
+    }
+
+    /// Muted from now on, or heard again: what is written meanwhile is silence, so the sound stays in step.
+    pub fn mute(&self, on: bool) {
+        self.shared.muted.store(on, Ordering::Release);
+    }
+
+    /// Whether the person muted it.
+    #[must_use]
+    pub fn muted(&self) -> bool {
+        self.shared.muted.load(Ordering::Acquire)
     }
 
     /// How loud it is is shown from now on. While a take records nobody sees it, and a window is not woken for every piece.
@@ -321,7 +335,9 @@ impl Shared {
         let mut file = held(&self.file);
         let Some(own) = file.as_mut() else { return true };
         let Some(at) = (own.moment)() else { return true };
-        let sound = own.step.push(samples, at);
+        // A piece half heard as it is muted is silence whole.
+        let quiet = self.muted.load(Ordering::Acquire).then(|| vec![0; samples.len()]);
+        let sound = own.step.push(quiet.as_deref().unwrap_or(samples), at);
         if let Err(why) = own.writer.write(&sound) {
             *file = None;
             *held(&self.error) = Some(broken(&why));

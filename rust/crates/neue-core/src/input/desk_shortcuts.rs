@@ -580,6 +580,8 @@ kotlin_enum! {
         MapperPuzzles = "MAPPER_PUZZLES",
         /// Training: the network that orders the search, on this computer.
         MapperTraining = "MAPPER_TRAINING",
+        /// The microphone off while a take goes on, and on again.
+        PresentMute = "PRESENT_MUTE",
     }
 }
 
@@ -629,6 +631,7 @@ impl DeskAction {
         Self::SeminarRecord,
         Self::SeminarMark,
         Self::PresentRecord,
+        Self::PresentMute,
         Self::DuelDefault,
         Self::DuelActivate,
         Self::DuelSummon,
@@ -1419,6 +1422,12 @@ pub static ALL: &[DeskShortcut] = &[
         DeskAction::MapperTraining,
         DeskScope::Mapper,
         "Training: the network that orders the search, on this computer",
+    ),
+    row(
+        shift("m"),
+        DeskAction::PresentMute,
+        DeskScope::Presenting,
+        "Mute the microphone while a take records, or unmute it",
     ),
 ];
 
