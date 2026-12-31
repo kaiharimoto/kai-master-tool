@@ -190,7 +190,10 @@ the deck changed while a lesson is kept.
      line makes calls of one round look like two, and the answer is ended a round early, before the root has written up. By reading, Claude Code's can be too. A cure sets each refused call beside
      the line that asked for it, for both programs; a call refused before the budget is looked at is not counted today.
    - **A red run with one of these words, and no other, is this.** Any other words are not.
-   **Next**: mistakes planted in usability's ten; then the rest of neue-profile and neue-store as a stranger reads them.
+   Both go to hunt/ai for after the switch (the lead, 31 December); I read them then.
+   **usability's ten, with mistakes planted** (at 9d5a3eabd8): three of seven caught. Not caught, told to usability: a hand heard under the cover, undo from under it, a deck whose cards were all taken
+   out, a pasted list with too many cards. `a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it` falls there with nothing planted: it still asks for "Brier".
+   **Next**: usability's mended cover, by its hash; then the rest of neue-profile and neue-store as a stranger reads them.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
