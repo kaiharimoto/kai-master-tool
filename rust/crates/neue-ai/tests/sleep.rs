@@ -380,6 +380,56 @@ fn ai_proposes_with_one_tool_and_writes_nothing() {
     }
 }
 
+/// A merge and a distil of one sleep: each has a number of its own, in order after the code's, and is kept by it; a profile without
+/// distils asks for none.
+#[test]
+fn a_merge_and_a_distil_each_have_a_number_of_their_own() {
+    let (bed, deck) = (bed(), "sleep-both");
+    bed.book(deck, alike());
+    let old = ["open with the engine first.", "lead with the engine.", "start with the engine when you can."];
+    let entries = old.map(|e| format!("Game plan: {e}")).to_vec();
+    let guide = ai_memory::path(MemoryKind::Guide, Some(deck));
+    let doc = MemoryDoc { preamble: Vec::new(), entries }.render();
+    bed.brains.files.write(&guide, Some(&doc)).expect("kept");
+    let systems: Arc<Mutex<Vec<String>>> = Arc::default();
+    let seen = systems.clone();
+    bed.room.mind(move |_, request, _| {
+        held(&seen).push(request.system.clone());
+        if !answered(request).is_empty() {
+            return vec![answers("Proposed.")];
+        }
+        let asked = request.history[0].text();
+        let with = if asked.contains("Distil the guide's \"Game plan\"") {
+            r#"{"action":"distil","why":"one thing said three ways","entries":["Game plan: open with the engine."],
+                "carries":["1:1","2:1","3:1"]}"#
+        } else {
+            assert!(asked.contains("Merge these 2"), "{asked}");
+            r#"{"action":"merge","why":"they say the same","title":"Save Made Fusion for going second",
+                "body":"Best answer to a board."}"#
+        };
+        let mut one = call("s1", sleep_brief::TOOL, &[]);
+        if let (Part::ToolUse(one), Element::Object(with)) = (&mut one, json::parse(with).expect("json")) {
+            one.input = with;
+        }
+        vec![round(vec![one], used(10, 5, None))]
+    });
+    let without = bed.sleep.with_ai(deck, 5, &SleepProfile { distils: false, ..profile() }, &Stop::new());
+    assert_eq!(without.expect("a sleep").ai_shown, 1, "no label is shown where the profile leaves distils out");
+    let r = bed.sleep.with_ai(deck, 5, &profile(), &Stop::new()).expect("a sleep");
+    assert_eq!((r.ai_shown, r.not_reached), (2, 0));
+    assert!(held(&systems).iter().all(|s| s.contains("You tidy one deck's notes")));
+    let numbers: Vec<i32> = r.ops.iter().map(|o| o.n).collect();
+    let mut each = numbers.clone();
+    each.sort_unstable();
+    each.dedup();
+    assert_eq!(numbers, each, "in order, and none twice");
+    let of_ai: Vec<_> = r.ops.iter().filter(|o| o.by == AI).map(|o| (o.kind.as_str(), o.status.as_str())).collect();
+    assert_eq!(of_ai, [(MERGE, PROPOSED), (DISTIL, PROPOSED)], "{:?}", r.ops);
+    let distil = r.ops.iter().find(|o| o.kind == DISTIL).expect("it").n;
+    bed.sleep.decide(deck, r.n, distil, true).expect("kept");
+    assert_eq!((bed.guide(deck), bed.read(deck).entries.len()), (vec!["Game plan: open with the engine.".into()], 2));
+}
+
 /// A second proposal in one ask, and any other tool, are refused in words.
 #[test]
 fn a_sleep_takes_one_proposal_an_ask_and_nothing_else() {
