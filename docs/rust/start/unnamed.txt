@@ -486,7 +486,6 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/CloudStores.kt
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/SyncMerges.kt
   scheduleJson, entryJson, ledgerJson: how kotlinx reads or writes a document; Rust's stored shapes do
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/WebDavStore.kt
-  NOT_ENCRYPTED: `web_dav` in neue-net's places.rs refuses the same address in its own words
   PROPFIND_BODY: a number or a word that stands in Rust where it is used
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/text/Words.kt
   isProse: nothing in Kotlin's app calls it
@@ -902,8 +901,6 @@ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/CrashReport.kt
   LibraryUnopened, LibraryWords, wayOn: the library that cannot be opened is a window of neue-host's crash_screen.rs and neue-app's main.rs (B1087)
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/MacChrome.kt
   handleAppMenu: folded into what calls it, or under a name that says what Rust's does
-  MacMenuBar: neue-app's menu.rs, without Ai's one row in View, which Kotlin has under Ai's name while Ai is on
-  MacTitleBar: not in Rust: the Mac's title bar follows the system's light or dark there, and not the app's own look
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt
   MainWindow: drawn by Compose; the page lays the same part out where it stands
   buildDependencies, ReleasePageUpdater, dockIcon: a step inside its own file, folded into what calls it there
@@ -1020,7 +1017,6 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueHolders.kt
   banlistsFrom: folded into what calls it, or under a name that says what Rust's does
   aiHolder: a holder's own state, under another name or worked out when asked
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueKeys.kt
-  onKey: folded into what calls it, or under a name that says what Rust's does
   spotlightOn, WINDOW_KEY_HOLD: a step inside its own file, folded into what calls it there
   SOUND_KEYS: neue-android's keys.rs names no such key, so it stays the system's
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeuePalette.kt
@@ -1035,6 +1031,8 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueState.kt
   onAction, afterText, listId, onlyList: what its class is made with; Rust hands it where it is used, under another name
   noteDrafts, suggestionDrafts: what is half written in a deck's guide is `left` in neue-pages' reader/page.rs (B895)
   renameList: called by nothing: no page of either app renames a list
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/WhileWanted.kt
+  whileWanted: a coroutine's own trap; a page of Rust's asks for a reading by its number, and an older answer is let go as it comes
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ZenClockwork.kt
   zenMayFloat: folded into what calls it, or under a name that says what Rust's does
   ZEN_GAP_MIN, ZEN_GAP_MAX: a number or a word that stands in Rust where it is used
@@ -1342,7 +1340,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardPointer.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardViewer.kt
   ViewerHead: `head` in neue-pages' viewer.rs (B1276)
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/DeckColumn.kt
-  GRID_PAD, SIDE_PAD, AUTOSCROLL_EDGE, AUTOSCROLL_STEP, ZoomGlide, ZIndexAsPlacedElement, copyNumbers, PaneLayout, bandCount: a step inside its own file, folded into what calls it there
+  GRID_PAD, SIDE_PAD, AUTOSCROLL_EDGE, AUTOSCROLL_STEP, ZIndexAsPlacedElement, copyNumbers, PaneLayout, bandCount: a step inside its own file, folded into what calls it there
   ArrangementSwitch, FoilToggle, BoxToggle: drawn by Compose; the page lays the same part out where it stands
   zIndexAsPlaced: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
   ZIndexAsPlacedNode, restOrigin: a holder's own state, under another name or worked out when asked
@@ -1525,7 +1523,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsNavigator.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsPage.kt
   SettingsHost: a type of the way Kotlin does it; Rust has another shape for the same
   hasRemoteSettings, policyWords, checkedClock: a step inside its own file, folded into what calls it there
-  StudioSettingsCapture, SettingsControls, OfflineSettings, DiagnosticsSettings, PermissionRow, WorldSettings: drawn by Compose; the page lays the same part out where it stands
+  StudioSettingsCapture, SettingsControls, OfflineSettings, DiagnosticsSettings, PermissionRow: drawn by Compose; the page lays the same part out where it stands
   onCheckUpdates, onReportIssue, onOpenDataDir, onSearchEffects, onSetupAgain: what its class is made with; Rust hands it where it is used, under another name
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SideChoice.kt
   SideChoiceDialog: drawn by Compose; the page lays the same part out where it stands
@@ -1779,7 +1777,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncCenter.kt
   followChanges, keptIfSame: folded into what calls it, or under a name that says what Rust's does
   newDevice: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncMemory.kt
-  placeFile, asideFile, readTextOrNull: a step inside its own file, folded into what calls it there
+  placeFile, asideFile: a step inside its own file, folded into what calls it there
   markFile, takenFile, listsFile: neue-pages' sync keeps the same files in `sync/`
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncQueue.kt
   canProbe: folded into what calls it, or under a name that says what Rust's does
