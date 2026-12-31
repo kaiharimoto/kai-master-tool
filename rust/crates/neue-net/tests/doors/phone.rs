@@ -256,7 +256,12 @@ fn strangers(server: &RemoteServer, at: SocketAddr, (who, told): (&Arc<Identity>
         let Some(mut one) = line(at, &Arc::new(tls), None) else { return };
         if says(&mut one, b"{}\n").contains("refused") {
             let_in.fetch_add(1, Ordering::SeqCst);
-            let its_key = identity::public_key(s).map(<[u8]>::to_vec);
+            // A point's first byte says how it is written: 6 and 7 are 4 with a side of the curve named beside it, the same key.
+            let its_key = identity::public_key(s).map(|key| {
+                let mut key = key.to_vec();
+                key[26] = if matches!(key[26], 6 | 7) { 4 } else { key[26] };
+                key
+            });
             assert_eq!(its_key, key.public().ok(), "a key it does not have: {}", shown(s));
         }
         assert!(*its(&told.devices) == before, "paired: {}", shown(s));
