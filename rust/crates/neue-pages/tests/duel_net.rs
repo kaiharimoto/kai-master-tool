@@ -46,6 +46,7 @@ use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
 use neue_pages::world::Worlds;
 use neue_parity::hurt::{self, Dice};
+use neue_specimen::picture::Picture;
 use neue_store::secrets::Secrets;
 
 /// A window with a way to the network, as the app gives it one: this machine's own.
@@ -1860,6 +1861,10 @@ fn a_match_is_played_between_two_devices() {
     assert!(practised(&mut host).iter().all(|g| g.3 == "Player 1"), "and taken only when it is pressed");
     host.click("shell:note");
     assert!(practised(&mut host).iter().all(|g| g.3 == "Lantern Parade"));
+    // To Ai it is the other's word, in quotation marks.
+    host.window.hands.app.library = None;
+    let (_, table) = common::mapper::asked(&mut host.window, "matchup_matrix", r#"{"deck_id":"deck-Tin Harbour"}"#);
+    assert!(table.contains("| \u{201c}Lantern Parade\u{201d} |"), "{table}");
     // Another match, with the decks as they were brought.
     goes_on(&mut host, &mut guest);
     let deals = host.duel().game.as_ref().expect("a game").header.seats[1].main.clone();
@@ -2052,6 +2057,7 @@ fn a_phone_sides_by_its_own_plan() {
         assert!(at[0] >= 0.0 && at[2] <= 1080.0, "{name} on the screen: {at:?}");
     }
     phone.click("duel:games:side");
+    assert!(phone.window.mentions("your deck and your Side Deck are there"));
     assert!(phone.window.says("River Clock, going second") && !phone.window.says("River Clock, going first"));
     phone.click("duel:siding:plan:0");
     assert!(phone.window.says("2 out \u{b7} 2 in"), "{:?}", phone.window.said());
@@ -2072,6 +2078,8 @@ fn a_phone_sides_by_its_own_plan() {
     goes_on(&mut host, &mut phone);
     let dealt = &host.duel().game.as_ref().expect("a game").header.seats[1].main;
     assert!(into.iter().all(|id| dealt.contains(&id.0)) && dealt.len() == deck.main.len(), "the deck it sided");
+    let stands = "Player 1 \u{b7} 1\u{2013}0 to you, game 2 of 3";
+    assert!(phone.window.says(stands), "all through the game: {:?}", phone.window.said());
     common::table::clock_at(was);
 }
 
@@ -2126,4 +2134,42 @@ fn an_answer_to_the_last_game_moves_nothing_in_the_next() {
     stranger.says(&Wire::Intent(Intent::new(1, vec![DuelAction::Draw(action::Draw { seat: 1, n: 1 })], false)));
     until(&mut [&mut host], "the draw", |two| two[0].hand(1).len() == 6);
     assert_eq!(host.state().seats[0].lp, 7_900, "the move of this game stands");
+}
+
+/// What a person sees between two games, on both forms: drawn over the made-up cards, and written where `NEUE_SHOTS_OUT` says.
+#[test]
+fn a_match_as_it_is_seen() {
+    const DESK: (i32, i32) = (1920, 1080);
+    const PHONE: (i32, i32) = (1080, 2400);
+    fn seen(t: &mut Table, size: (i32, i32), name: &str) {
+        t.still();
+        let page = &mut t.window.hands.page;
+        let pixels = common::window::painted(size, |canvas| page.paint(canvas));
+        let colours: std::collections::HashSet<_> = pixels.as_chunks::<4>().0.iter().collect();
+        assert!(colours.len() > 100, "{name}: {}", colours.len());
+        if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
+            let picture = Picture::new(size.0.unsigned_abs(), size.1.unsigned_abs(), pixels).expect("a picture");
+            let png = picture.encode().expect("a PNG");
+            std::fs::write(std::path::Path::new(&out).join(format!("match-{name}.png")), png).expect("written");
+        }
+    }
+    let mut phone = Table::over(common::window::Window::bare(Form::Phone { tall: true }, PHONE, 2.625));
+    wired(&mut phone);
+    let (mut host, mut phone, _) = matched_on(app(), phone);
+    loses(&mut host, &mut phone, 1);
+    seen(&mut host, DESK, "between-desk");
+    seen(&mut phone, PHONE, "between-phone");
+    host.click("duel:games:side");
+    host.click("lounge:pile:0:0");
+    host.click("lounge:pile:2:0");
+    phone.click("duel:games:side");
+    seen(&mut host, DESK, "siding-desk");
+    seen(&mut phone, PHONE, "siding-phone");
+    phone.click("lounge:side:done");
+    host.click("lounge:side:done");
+    until(&mut [&mut host, &mut phone], "game 2", dealt_anew);
+    seen(&mut phone, PHONE, "game-two-phone");
+    loses(&mut host, &mut phone, 1);
+    seen(&mut host, DESK, "over-desk");
+    seen(&mut phone, PHONE, "over-phone");
 }

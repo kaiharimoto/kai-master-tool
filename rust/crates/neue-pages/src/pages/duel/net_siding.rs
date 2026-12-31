@@ -12,6 +12,9 @@ use crate::shell::{After, App, Dialog};
 use crate::webs::{self, Webs};
 
 const PLAN: &str = "duel:siding:plan:";
+/// What a guest ought to know of where its deck is.
+const THEIRS: &str = "The host's device deals the games, so your deck and your Side Deck are there. Its app shows them to nobody; one that \
+                      somebody changed could.";
 
 /// A plan of the deck's own: what it is against, and which turn.
 struct Plan {
@@ -53,6 +56,10 @@ impl Dialog for Board {
     fn title(&self, app: &App) -> String {
         let game = app.held::<Duels>().and_then(Duels::siding).map(|s| s.game);
         game.map_or("Side your deck".into(), |game| format!("Side for game {game}"))
+    }
+
+    fn describes(&self, app: &App) -> Option<String> {
+        app.held::<Duels>().filter(|duels| duels.net.guest()).map(|_| THEIRS.to_string())
     }
 
     fn width(&self) -> f32 {

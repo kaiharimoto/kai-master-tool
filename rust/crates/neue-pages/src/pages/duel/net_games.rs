@@ -6,6 +6,7 @@
 //!   the other is still to play. Kept or read before, it would be theirs laid open.
 //! - **Each device counts its own games**, on its own Prep, from its own table; the host's score is a line to show.
 
+use neue_core::ai::web::one_line;
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::Siding;
@@ -512,8 +513,8 @@ impl Duels {
         }
         let Some((mine, _)) = &games.mine else { return };
         let (Some(game), Some(deck_id)) = (self.playing(), mine.deck_id.as_deref()) else { return };
-        let them = self.net.them().to_string();
-        let id = logged.map_or_else(|| format!("g-net-{}-{}", self.now(), games.deal), |l| l.id.clone());
+        let them = one_line::flat(self.net.them(), usize::MAX);
+        let id = logged.map_or_else(|| net_match::logged(self.now(), games.deal), |l| l.id.clone());
         let print = (!mine.main.is_empty()).then(|| prep::print_of(app, &deck(&mine.main, &mine.extra, &[]))).flatten();
         let with = Practised {
             id: &id,

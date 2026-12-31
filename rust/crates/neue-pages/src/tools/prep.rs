@@ -6,6 +6,7 @@ use neue_core::ai::evidence::evidence;
 use neue_core::ai::tool_spec;
 use neue_core::deck::deck_validator;
 use neue_core::duel::coach::misplay_drills::{self, Item};
+use neue_core::duel::net::net_match;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
@@ -386,7 +387,7 @@ fn matrix(app: &mut App, deck_id: Option<&str>) -> Said {
     let field = active.filter(|e| e.deck_id == id).and_then(|e| web(app, e.web_id.as_deref()));
     let (read, sources) =
         prep(app, |p, app| (p.read_ledger(app, id.as_deref(), field.as_ref()), p.doc().sources.clone()));
-    let games: Vec<TestGame> = read.games.iter().filter(|g| g.round.is_none()).cloned().collect();
+    let games = net_match::as_told(read.games.iter().filter(|g| g.round.is_none()).cloned().collect());
     if games.is_empty() {
         let with = id.map(|id| format!(" with deck {id}")).unwrap_or_default();
         return Ok(Answer::ok(format!("No games logged{with} yet."), "Matchup table: empty"));
@@ -434,7 +435,8 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
     let (read, sources) = prep(app, |p, app| (p.read_ledger(app, own, Some(&web)), p.doc().sources.clone()));
     let name = mine.as_ref().map(|d| d.entry.name.as_str());
     let called = |id: &str| deck(app, Some(id)).ok().flatten().map(|d| d.entry.name);
-    let reading = event_odds::read(&read.games, &web.entries, &e, own, name, DRAWS).named(called);
+    let games = net_match::as_told(read.games.clone());
+    let reading = event_odds::read(&games, &web.entries, &e, own, name, DRAWS).named(called);
     let chance = |of: &[(String, i32)]| test_stats::expected(&reading.rows, of, Prior::default(), None, false);
     let total = reading.interval.map_or_else(|| chance(&shares), |i| i.point);
     let range = reading.interval.map(|i| format!(" (95% range {}\u{2013}{})", pct(i.low), pct(i.high)));
@@ -489,7 +491,7 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
         Few games are pulled toward 50%: log more against the big shares to firm these up.\n\
         The rate is only as good as the web's shares: if they were taken from ygopro_field_snapshot they are shares of \
         top cuts, which over-represent strong decks \u{2014} say so, or ask the person what the event's field looks like.";
-    let out = nobodys(app, &out, &read.games)?;
+    let out = nobodys(app, &out, &games)?;
     Ok(Answer::ok(out, format!("Expected match win {}%", rounded(total * 100.0))))
 }
 
