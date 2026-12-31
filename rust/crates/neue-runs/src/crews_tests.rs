@@ -452,7 +452,8 @@ fn nights(room: &Room) -> Vec<String> {
 /// works, nor a second as the app is opened again.
 #[test]
 fn a_swarm_that_ends_has_a_report_to_read() {
-    let (mut room, id) = parts(|_| None);
+    let (mut room, id, first) = parts(|_| None);
+    first.store(true, Ordering::SeqCst);
     room.runs.launch(false);
     room.until("its parts are done", |room| {
         let done = over(room, &id);
