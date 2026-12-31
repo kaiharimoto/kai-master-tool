@@ -683,3 +683,19 @@ Each point, read in the Rust code. fixtures/parity is Kotlin's still: where ours
 - **92** (B15): mended before; every way a deck changes goes through `follow_selection`. **94** (B4, B14): mended before.
 - **Seen and not touched (for B1469, if it is wanted)**: "If this card is Normal or Special Summoned: …" counts as Special Summoning, in both apps. That is
   many more cards than the locks, and it changes what the filter finds enough for kai to be asked.
+
+**The second part (IMPROVEMENTS 28, 24, 27 and 14), 05:45 UTC**:
+
+- **28**, 04d84391fb: `desk_action` runs a palette command that is no action by its words, and names the nearest where it has none. One that is an action is
+  sent to its name, where the lock and the law know it; one that may ask a model is refused while Codex is connected.
+- **24**: a note as the app starts, at the third crash of a kind in a day and then once a day, read off the journal with nothing new stored; it stands with
+  the note of the last crash and that one's *Copy report*. `desk_crashes` says "17 in 42 h, about every 2 h 41 m"; the digest leads with the crashes. **Not
+  built: Keep Neue running waiting longer.** Two crashes at the start in a row show the report in place of the app already, and for a slow one,
+  every few hours, a wait only makes a night's work stand still.
+- **27**: `desk_crashes` with a fingerprint sets up to twenty entries side by side (how long it had run, its memory, the page, what ran); `desk_status` says
+  the processor's threads, Windows' commit limit and the screen's rate. No graphics card: the Rust app draws with the processor.
+- **14**: closed already by the carrying on (1.3.0). A run with budget left is cued on while its plan has something open, while it has none, or while nothing was
+  written. The review pass it also asks for is entry 8, r62-book's.
+
+Where Kotlin answers otherwise, the lane says so by a function of its own (`operator-tools`, `operator-digest`).
+**Whole parity**: 0 of 71,714 differ at 3f95212111, the first part; for the second, those two lanes alone.
