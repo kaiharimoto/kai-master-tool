@@ -35,6 +35,41 @@ A piece's **form comes first**: its types, how it is stored and read, its rules 
 reader reads that before the rest is built, and whoever needs it takes it by its commits. Do not build your own copy of another's form.
 Where two pieces meet, the one named first in the table decides.
 
+## The next jobs, from 31 December, 01:20 UTC
+
+kai asked on 31 December for this to go faster. So nobody waits: whoever is done takes the job below, and the one after it, without asking.
+The order of what counts has not changed: the switch and kai's week first, then what is in the table above, then these. All of it is
+in Rust alone and stays on the sessions' own branches; what is new for a person to see is shown to kai before it joins. Only useful
+work counts: where a row turns out to be done, not worth it or wrong, say so in one line and take the next.
+
+| Session | Now | After it | Reader |
+| --- | --- | --- | --- |
+| r710a-sync | **The joined tree**: every piece with its reader's yes laid on the line in the order below, on this branch alone. `midnight.md`'s patch first. Each clash is a commit that says how it was settled; tests and laws after each piece; the kept answers once, last. Pushed piece by piece, so that others can stand on it | The whole tests on it, and a note: what clashed, what fell, what order would have been better | Reviewer A, the clashes |
+| hunt/ai | What it has: the night's five places, the chapter written again (127), B1448 | The scripted night on the joined tree, in every order; what falls goes to its builder | Critic A |
+| improve-a | What it has: the rest of B1449, the kept answers | LATER 40 (what Ai does by itself after a chat) and 56, IMPROVEMENTS 115 | Critic A |
+| r67c | What it has: the person's newer word, the kept answer | LATER 68 and 69 | Reviewer B |
+| r62-book | IMPROVEMENTS 8, 17 and 23: first whether each still holds in the Rust app, then those that do | IMPROVEMENTS 22 and 19, the same way | Reviewer A |
+| r64b | IMPROVEMENTS 16, 13 and 5: first whether each still holds, then those that do | IMPROVEMENTS 6 and 14, the same way | Reviewer B |
+| r68a | IMPROVEMENTS 108 and B477 | LATER 36's *Ask again*, 55 and 67; IMPROVEMENTS 4 and 21 where they still hold | Critic A |
+| hunt/duel | B176, by [its design](../rust/handoff/two-device-match.md) | IMPROVEMENTS 105 on the same rules, then B1341 | Reviewer C |
+| r712 | LATER 60 (the Lounge's rooms kept through a crash), then 65 | LATER 38 and 44, IMPROVEMENTS 120 and 121 | Reviewer C |
+| r76b | LATER 24: only what changed is painted. Its form first, and each picture the same to the last point | What its own table names next | hunt/pages |
+| r78a | The phone: B1371, LATER 48 and 52, what is left of B182 | LATER 30 to 33, B1437 | hunt/pages |
+| r713 | The screen reader: B1430, B944 | A walk of every page by its spoken names alone, at a desk and as a phone; what cannot be done that way | hunt/pages |
+| r72a-decks | **Are the pages for afterwards enough?** `switched.sh` in a copy, then IMPROVEMENTS 119 built from `docs/rust/start/` alone, as one who knows nothing else. Every place where the pages were wrong or silent is the result, as much as the feature | LATER 72 and 48's Decks | The lead |
+| r67b-apps | IMPROVEMENTS 107, all of it, and B950 | LATER 37, its words are ready | Reviewer B |
+| release-prep/security | The early builds read as an attacker would: a page of the web, a friend at the Lounge, a synced file, a phone, a model that lies. 126, 127, 129, 130, 132 and 133 on their branches, then joined. **What could be used against somebody goes to the lead by message** | IMPROVEMENTS 122 | Critic A |
+| release-prep/installs | LATER 27 (the first start on a slow disk) and the gap beside it, B608 | LATER 13: written here, tried on Windows by the lead | Reviewer C |
+| hunt/platform | Planted mistakes in `neue-store`, `neue-host`, `neue-net` and `neue-runs`, where none were tried; a test for each that nobody noticed | The merge of a sync: B901, B1005, B1006, B1007, B1009, B904, B906, LATER 22 and 26, by its design first and the made-up plays. It joins last of all, once no Kotlin app syncs any more | Reviewer A |
+| usability/practice | The tray, the report, the goal and the rules as a stranger meets them, at a desk and on a phone, on their branches | On the joined tree: its pictures made anew and looked at; then the two guides that waited, writing a guide and using Ai | Reviewer A, the redesigns |
+| hunt/pages | 7ad73a146 taken back, the departure said in the lane's own test | Reads for three sessions; then its random runs over the joined tree | Reviewer A |
+
+- **Two jobs in one file**: the one named first in the table decides, the other waits for its commits.
+- **A reader with three pieces waiting says so**, and the lead gives one to somebody who builds.
+- **By 1 January, 18:00 UTC**: whatever only kai can settle, to the lead, with your recommendation.
+- **By 2 January, 00:00 UTC**: a note of ten lines in your handoff page, pushed: what is done, with whose yes, what is in hand, the next
+  step. From then on nothing is begun that would take longer than an hour to leave tidy. Work may stop at any moment after it: what is not pushed is lost.
+
 ## How to begin
 
 Your branch holds older work. Take the lead's tree whole and keep your history, so that your push needs no force:
