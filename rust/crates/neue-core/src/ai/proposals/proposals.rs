@@ -66,8 +66,9 @@ kotlinx_class! {
         "noes" => pub noes: Vec<String> = Vec::new(),
         /// Ai's word on how this is another. Empty where it gave none, which is shown.
         "unlike" => pub unlike: String = String::new(),
-        /// One of them is to this very change, and the person asked for it since. Code says so, from whose turn was being answered.
-        "asked" => pub asked: bool = false,
+        /// One of them is to this very change, and it was proposed all the same in answer to a turn of the person's. **No more than that**: what they
+        /// asked for in it code does not know, and the card does not say.
+        "inAnswer" => pub in_answer: bool = false,
     }
 }
 

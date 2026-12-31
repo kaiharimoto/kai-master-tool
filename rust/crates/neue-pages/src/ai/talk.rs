@@ -676,7 +676,12 @@ impl Talk<'_> {
                 parts.push(kit.label(&format!("How this is another, says {}", self.app.assistant()), false));
                 parts.push(kit.words(unlike, false, false));
             } else if p.state == OPEN {
-                parts.push(kit.words("You have asked for it since. Apply takes that no back.", false, false));
+                // What is known, and no answer put in their mouth.
+                let said = format!(
+                    "You said no to this very change. {} proposes it in answer to your last message. Apply takes your no back.",
+                    self.app.assistant()
+                );
+                parts.push(kit.words(&said, false, false));
             }
         }
         match p.state.as_str() {
