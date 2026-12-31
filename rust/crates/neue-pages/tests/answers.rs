@@ -308,6 +308,11 @@ fn studios(file: &Path, (left, top): (i64, i64), last: &str) -> Vec<(String, [i6
     panic!("{}: nothing says {last:?}", file.display());
 }
 
+/// The same as the studio said it, kept apart from the picture: one written anew says whole pixels, and an answer is held to a tenth.
+fn studios_own(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/answers/{name}.jsonl"))
+}
+
 fn words_of(name: &str) -> PathBuf {
     common::folder().join(format!("../ai/{name}.semantics.jsonl"))
 }
@@ -345,6 +350,6 @@ fn every_word_stands_where_the_studio_has_it() {
             .filter(|r| r.property == neue_kit::layout::Property::Text)
             .map(|r| (r.value, r.exact.map(|v| (f64::from(v) * 10.0).round() as i64)))
             .collect();
-        assert_eq!(ours, studios(&words_of(name), CORNER, last), "{name}");
+        assert_eq!(ours, studios(&studios_own(name), CORNER, last), "{name}");
     }
 }
