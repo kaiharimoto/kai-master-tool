@@ -260,6 +260,8 @@ fn a_helper_asks_in_the_name_of_whoever_asked_for_it() {
     let by = move || Caller { agent: Some(agent), ..Caller::default() };
     let said = room.by("delegate", r#"{"task":"get_deck"}"#, by);
     assert_eq!(said.content, format!("It says: {label}"));
+    // And what its model costs is its crew's (B1632).
+    assert_eq!(room.asked().0.crew, Some(("made-up".to_string(), "t2".to_string())));
 }
 
 #[test]
@@ -410,6 +412,7 @@ fn a_package_goes_in_past_the_gates_and_the_critic_and_runs_only_as_it_was_admit
     assert!(said.content.contains("Passed: tests catch mutants") && said.content.contains("Mutants caught: "));
     // The critic judges on the connection of whoever wrote it, and both models are on the record.
     assert_eq!(room.asked().0.connection.map(|c| c.id).as_deref(), Some("the-answer-s"));
+    assert_eq!(room.asked().0.crew, None, "nobody's, where there is no conversation");
     let file = room.kept(&code_package::version("made-up", "odds", 1));
     let records = code_tools::read_admitted(Some(&room.kept(&code_tools::admitted_path("made-up"))));
     let record = code_tools::admitted_here(&records, &file).expect("by its file's hash");
@@ -480,6 +483,24 @@ fn an_agent_proposes_only_for_a_deck_it_claimed() {
     let by = move || Caller { agent: Some(writes), ..Caller::default() };
     fails(&room.by("code_propose", ODDS, by), "which this agent did not claim");
     assert!(!room.at(&code_package::dir("made-up")).exists());
+}
+
+/// A package of an agent's is judged for its crew, and one of the conversation's own run for the crew it is the root of (B1632).
+#[test]
+fn a_critic_is_asked_for_the_crew_of_whoever_wrote_the_package() {
+    let mut room = Room::with_code();
+    let mut role = agent_role::worker();
+    role.tools.push("code_propose".into());
+    let writer = agent(role, Some(connection("the-agent-s")));
+    let said = room.by("code_propose", ODDS, move || Caller { agent: Some(writer), ..Caller::default() });
+    assert!(!said.is_error, "{}", said.content);
+    assert_eq!(room.asked().0.crew, Some(("made-up".to_string(), "t2".to_string())));
+    let talk = common::ai::long(1);
+    let id = talk.id.clone();
+    room.host(|h, _| h.talk.session = Some(talk));
+    let said = room.said("code_propose", ODDS);
+    assert!(!said.is_error, "{}", said.content);
+    assert_eq!(room.asked().0.crew, Some((id, "root".to_string())));
 }
 
 #[test]
