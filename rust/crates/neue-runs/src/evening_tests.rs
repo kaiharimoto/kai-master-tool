@@ -7,7 +7,7 @@
 mod plans;
 mod talking;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -17,31 +17,41 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use neue_core::ai::chat::{AiSession, ChatTurn};
+use neue_ai::remote::standing::Runs as OnPhone;
+use neue_core::ai::asked::Said;
+use neue_core::ai::chat::{AiSession, ChatTurn, Part};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_log;
-use neue_core::ai::crew::run_profile::{CLOCK, OVERNIGHT};
+use neue_core::ai::crew::run_profile::{CLOCK, FREE_HAND, OVERNIGHT};
+use neue_core::ai::crew::{assumptions, crew_carry_on};
 use neue_core::ai::playbook::playbook::{self, Play, Playbook};
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalOutcome};
 use neue_core::ai::swarm::keep::keeper_verdict;
 use neue_core::ai::swarm::{plan_admit, swarm_paths};
+use neue_core::ai::tool_tiers::DENIED;
 use neue_core::ai::trace::run_trace;
 use neue_core::kotlinx;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
-use neue_pages::ai::crews::{self, Engine};
+use neue_operator::desk::CrewRuns;
+use neue_pages::ai::crews::{self, Engine, Wish};
 use neue_pages::ai::setup::secret_name;
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::{Button, Input};
 use neue_pages::library;
+use neue_pages::tools::Host as Tools;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 use serde_json::{Value, json};
 
 use super::crews::Runs;
+use super::desk_crews::AtDesk;
+use super::table_tests::cards;
+use super::whole_tests::door;
 use super::{Place, talk};
 
 /// Set for the process that is ended by force: its folder, and where its models are.
@@ -70,6 +80,8 @@ struct Models {
     /// How many of the next requests are answered as a provider in trouble does, and where its troubles have got to.
     trouble: Arc<AtomicI64>,
     seed: Arc<AtomicI64>,
+    /// What the next requests are refused with, a status and its words each.
+    refuses: Arc<Mutex<VecDeque<(u16, &'static str)>>>,
 }
 
 /// The last messages of a request, for when it is refused.
@@ -106,6 +118,7 @@ impl Models {
             gave: Arc::default(),
             trouble: Arc::default(),
             seed: Arc::default(),
+            refuses: Arc::default(),
         };
         let own = models.clone();
         spawned(move || {
@@ -154,6 +167,13 @@ impl Models {
             let _ = who.write_all(
                 format!("HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{said}", said.len()).as_bytes(),
             );
+            return;
+        }
+        if let Some((status, words)) = self.refuses.lock().expect("refuses").pop_front() {
+            let said = json!({ "error": { "message": words } }).to_string();
+            let head =
+                format!("HTTP/1.1 {status} No\r\nContent-Type: application/json\r\nContent-Length: {}", said.len());
+            let _ = who.write_all(format!("{head}\r\nConnection: close\r\n\r\n{said}").as_bytes());
             return;
         }
         let says = mind(&body, tools);
@@ -362,6 +382,8 @@ impl App {
     fn opens(root: &DataRoot, at: &str) -> Self {
         let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
         host.set_window(1400, 2400, 1.0);
+        // Nothing is judged while the app has no cards.
+        host.app.builder.renew_pool(CardIndex::build(cards()));
         let of = |id: &str, provider: &str, at: &str| -> AiConnection {
             let words = json!({ "id": id, "provider": provider, "label": id, "model": "lamp", "baseUrl": at });
             kotlinx::constant(&words.to_string())
@@ -405,7 +427,7 @@ impl App {
     }
 
     fn until<T>(&mut self, what: &str, mut has: impl FnMut(&mut Self) -> Option<T>) -> T {
-        let over = Instant::now() + Duration::from_secs(40);
+        let over = Instant::now() + Duration::from_mins(3);
         while Instant::now() < over {
             self.host.dispatch(Input::Tick);
             if let Some(found) = has(self) {
@@ -802,8 +824,9 @@ fn a_save_that_fails_as_the_app_closes_is_in_the_log() {
 #[test]
 fn the_app_closed_in_an_answer_keeps_what_waited() {
     let by_day = evening();
+    let (closed, waits) = door();
     let models = Models::serve(Arc::new(move |body, tools| {
-        thread::sleep(Duration::from_millis(300));
+        waits();
         by_day(body, tools)
     }));
     let folder = DataRoot::scratch().expect("a folder");
@@ -812,6 +835,7 @@ fn the_app_closed_in_an_answer_keeps_what_waited() {
     app.says("And paper ones?");
     assert_eq!(app.ai(|ai| ai.waiting().len()), 1);
     app.closes();
+    closed.store(true, Ordering::SeqCst);
     let mut app = App::opens(folder.root(), &models.at);
     let kept = app.kept();
     assert_eq!(kept.iter().map(|s| s.turns.len()).collect::<Vec<_>>(), [1], "{kept:?}");
@@ -875,16 +899,246 @@ fn a_swarm_the_app_was_ended_under_is_carried_on() {
     }
 }
 
+/// What the orchestrator asks of the person stands no longer than it may in a night's swarm, which goes on without; in any other
+/// swarm it stands until somebody comes.
+#[test]
+fn what_nobody_answers_at_night_is_gone_on_without() {
+    let asks: Mind = Arc::new(|_, tools| match tools {
+        0 => call("ask_user", json!({ "question": "Which lantern first?", "options": ["Left", "Right"] })),
+        1 => call("memory", json!({ "action": "add", "scope": "agent", "text": "Lanterns hang in threes." })),
+        _ => words("There are three."),
+    });
+    let models = Models::serve(asks);
+    for preset in [OVERNIGHT, FREE_HAND] {
+        let home = Home::new();
+        let mut app = App::opens(&home.root(), &models.at);
+        app.host.app.update_settings(|s| s.ai.tiers.write = "ask".into());
+        app.runs.crews().stands_for(Duration::from_millis(60));
+        let asked = |app: &App| app.host.app.held::<Tools>().is_some_and(|host| host.asking().is_some());
+        let runs = app.runs.clone();
+        spawned(move || runs.start(&Fields { preset: preset.into(), ..swarm_form() }).expect("begun"));
+        if preset == FREE_HAND {
+            app.until("its question", |app| asked(app).then_some(()));
+            let later = Instant::now() + Duration::from_millis(400);
+            while Instant::now() < later {
+                app.host.dispatch(Input::Tick);
+                thread::sleep(Duration::from_millis(5));
+            }
+            assert!(app.ai(AiState::running) && asked(&app), "it waits for the person");
+            continue;
+        }
+        let talk = app.answered();
+        assert!(!asked(&app), "its card is gone");
+        let results: Vec<_> = talk
+            .turns
+            .iter()
+            .flat_map(|turn| &turn.parts)
+            .filter_map(|part| match part {
+                Part::ToolResult(r) => Some((r.name.as_str(), r.is_error, r.content.as_str(), r.summary.as_str())),
+                _ => None,
+            })
+            .collect();
+        let [(_, false, question, _), ("memory", true, card, said)] = results[..] else { panic!("{results:#?}") };
+        assert_eq!(question, assumptions::UNANSWERED);
+        assert!(card.starts_with(assumptions::PREFIX) && !card.contains(DENIED), "{card}");
+        assert!(said.starts_with("Nobody answered in ten minutes"), "{said}");
+        let notes = |app: &App| {
+            app.root.read("ai/MEMORY.md").is_ok_and(|text| String::from_utf8_lossy(&text).contains("threes"))
+        };
+        assert!(!notes(&app), "what the card asked for is not done");
+        models.refused_nothing();
+
+        // Behind another swarm's card, which stands until the person comes, its time goes too, and that card stands on.
+        let home = Home::new();
+        let mut app = App::opens(&home.root(), &models.at);
+        app.runs.crews().stands_for(Duration::from_millis(60));
+        app.host.app.update_settings(|s| s.ai.tiers.write = "ask".into());
+        app.host.dispatch(Input::Tick);
+        let gone = Arc::default();
+        let budget = app.runs.window().wishes.ask(|to| Wish::Confirm {
+            title: "Go on with the swarm?".into(),
+            detail: "It used most of it.".into(),
+            action: "crew_budget".into(),
+            to,
+            gone,
+        });
+        app.until("the other's card", |app| asked(app).then_some(()));
+        let runs = app.runs.clone();
+        spawned(move || runs.start(&swarm_form()).expect("begun"));
+        app.answered();
+        assert!(!notes(&app) && asked(&app) && budget.try_recv().is_err(), "another swarm's card waits for the person");
+
+        // Answered in the time it has, it is done, as ever.
+        let home = Home::new();
+        let mut app = App::opens(&home.root(), &models.at);
+        app.host.app.update_settings(|s| s.ai.tiers.write = "ask".into());
+        app.host.dispatch(Input::Tick);
+        let runs = app.runs.clone();
+        spawned(move || runs.start(&swarm_form()).expect("begun"));
+        for said in [Said::Words("Left".into()), Said::Confirmed(true)] {
+            let asked = app.until("its question", |app| {
+                app.host.app.held::<Tools>().and_then(|host| host.asking().map(|(id, _)| id))
+            });
+            app.host.app.with(|host: &mut Tools, app| host.say(app, asked, said));
+        }
+        app.answered();
+        assert!(notes(&app), "it was answered");
+    }
+}
+
+/// A night's swarm waits for a provider at its limit and goes on, by a cue that is not counted; another ends there, and so does one
+/// whose account has nothing left. Stop, Ai turned off and its connection removed each end the wait.
+#[test]
+fn a_provider_at_its_limit_is_waited_for_at_night() {
+    // One busy is asked three times before its answer has failed.
+    const BUSY: [(u16, &str); 3] = [(429, "Too many requests"); 3];
+    let begun = |preset: &str, refuses: &[(u16, &'static str)], time: Duration| {
+        let models = Models::serve(Arc::new(|_, _| words("There are three.")));
+        models.refuses.lock().expect("refuses").extend(refuses);
+        let home = Home::new();
+        let mut app = App::opens(&home.root(), &models.at);
+        app.runs.crews().waits_for(time);
+        app.host.dispatch(Input::Tick);
+        let (runs, form) = (app.runs.clone(), Fields { preset: preset.into(), ..swarm_form() });
+        spawned(move || runs.start(&form).expect("begun"));
+        let id = app.until("it is asked", |app| {
+            app.ai(|ai| ai.session().filter(|s| !s.turns.is_empty()).map(|s| s.id.clone()))
+        });
+        (home, models, app, id)
+    };
+    let over = |app: &mut App, id: &str| {
+        app.until("the run over", |app| {
+            let logs = app.crew_logs(id);
+            (!app.ai(AiState::running) && logs.iter().any(|crew| crew.over)).then_some(())
+        });
+        app.ai(|ai| ai.session().cloned()).expect("it")
+    };
+    let cues = |talk: &AiSession| -> Vec<String> {
+        // What it is asked for want of a list (B1399) is no wait's.
+        let waited = |turn: &&ChatTurn| turn.by == crew_carry_on::BY && turn.text() == crew_carry_on::waited();
+        talk.turns.iter().filter(waited).map(ChatTurn::text).collect()
+    };
+    for (preset, refuses, goes_on) in [
+        (OVERNIGHT, &BUSY[..], true),
+        (FREE_HAND, &BUSY, false),
+        (OVERNIGHT, &[(402, "Your credit balance is too low")], false),
+        (OVERNIGHT, &[(400, "This model takes no such thing")], false),
+    ] {
+        let (_home, _models, mut app, id) = begun(preset, refuses, Duration::from_millis(40));
+        let talk = over(&mut app, &id);
+        let expected = if goes_on { vec![crew_carry_on::waited()] } else { Vec::new() };
+        assert_eq!(cues(&talk), expected, "{preset}: {refuses:?}");
+        assert_eq!(
+            talk.turns.last().map(ChatTurn::text).as_deref() == Some("There are three."),
+            goes_on,
+            "{refuses:?}"
+        );
+        assert!(app.runs.crews().waits(&id).is_none());
+    }
+    // Another conversation opened meanwhile does not end it: it is cued once its own is in the panel again.
+    let (_home, _models, mut app, id) = begun(OVERNIGHT, &BUSY, Duration::from_millis(40));
+    app.until("its wait", |app| app.runs.crews().waits(&id));
+    hands::new_chat(&mut app.host.app);
+    let later = Instant::now() + Duration::from_millis(2_500);
+    while Instant::now() < later {
+        app.host.dispatch(Input::Tick);
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(app.runs.crews().budgeted(&id).is_some() && app.runs.crews().waits(&id).is_some(), "it waits on");
+    hands::open_kept(&mut app.host.app, &id);
+    app.until("its wait is over", |app| app.runs.crews().waits(&id).is_none().then_some(()));
+    // Read again before its cue is written, it is not told that the app closed (B1412).
+    app.runs.crews().restore(&id);
+    let talk = over(&mut app, &id);
+    assert_eq!(
+        (cues(&talk), talk.turns.last().map(ChatTurn::text)),
+        (vec![crew_carry_on::waited()], Some("There are three.".into()))
+    );
+
+    // One that never answers ends it after so many waits in a row.
+    let silent: Vec<_> = BUSY.iter().copied().cycle().take(12).collect();
+    let (_home, _models, mut app, id) = begun(OVERNIGHT, &silent, Duration::from_millis(40));
+    app.runs.crews().waits_most(1);
+    let talk = over(&mut app, &id);
+    assert_eq!(cues(&talk).len(), 1);
+    let why = app.crew_logs(&id).iter().find_map(|crew| crew.over_why.clone());
+    assert_eq!(why.as_deref(), Some(crew_carry_on::SILENT));
+
+    let ends: [fn(&mut App, &str); 3] = [
+        |app, id| app.runs.crews().stop(id),
+        |app, _| app.host.app.update_settings(|s| s.ai.enabled = false),
+        |app, _| app.host.app.update_settings(|s| s.ai.connections.clear()),
+    ];
+    for end in ends {
+        let (_home, _models, mut app, id) = begun(OVERNIGHT, &BUSY, Duration::from_mins(10));
+        app.until("its wait", |app| app.runs.crews().waits(&id));
+        assert!(app.runs.crews().budgeted(&id).is_some());
+        end(&mut app, &id);
+        let talk = app.until("the wait over", |app| {
+            let over = app.crew_logs(&id).iter().any(|crew| crew.over) && app.runs.crews().waits(&id).is_none();
+            over.then(|| app.kept().into_iter().find(|talk| talk.id == id)).flatten()
+        });
+        assert!(cues(&talk).is_empty());
+    }
+    // Forgotten with everything else (B1400), it leaves no wait that looks for ever, and nothing is written of it again.
+    let (_home, _models, mut app, id) = begun(OVERNIGHT, &BUSY, Duration::from_mins(10));
+    app.until("its wait", |app| app.runs.crews().waits(&id));
+    app.runs.crews().forget();
+    app.until("the wait over", |app| app.runs.crews().waits(&id).is_none().then_some(()));
+    assert!(app.runs.crews().budgeted(&id).is_none());
+}
+
+/// Stopped from the phone or by Claude at the desk, an orchestrator that is answering stops too: it went on, free to start others, after
+/// the person had stopped it (B1399). Another swarm's Stop is nothing to it.
+#[test]
+fn a_stop_from_elsewhere_stops_the_orchestrator_too() {
+    for claude in [false, true] {
+        let asked = Arc::new(AtomicI64::new(0));
+        let counts = asked.clone();
+        let (stopped, waits) = door();
+        let models = Models::serve(Arc::new(move |_, _| {
+            counts.fetch_add(1, Ordering::SeqCst);
+            waits();
+            words("There are three.")
+        }));
+        let home = Home::new();
+        let mut app = App::opens(&home.root(), &models.at);
+        let runs = app.runs.clone();
+        spawned(move || runs.start(&swarm_form()).expect("begun"));
+        app.until("it is asked", |app| (app.ai(AiState::running) && asked.load(Ordering::SeqCst) == 1).then_some(()));
+        let id = app.ai(|ai| ai.session().map(|s| s.id.clone())).expect("a conversation");
+        for (at, runs_on) in [("s-another", true), (id.as_str(), false)] {
+            let (runs, at) = (app.runs.clone(), at.to_string());
+            let stops = thread::spawn(move || {
+                if claude { CrewRuns::stop(&AtDesk(runs), &at) } else { OnPhone::stop(&runs.on_desk(), &at) }
+            });
+            app.until("the stop", |_| stops.is_finished().then_some(()));
+            assert_eq!(app.ai(AiState::running), runs_on, "by Claude: {claude}");
+        }
+        // Its model answers after all, and nobody listens.
+        stopped.store(true, Ordering::SeqCst);
+        let later = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < later {
+            app.host.dispatch(Input::Tick);
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "it is not cued again");
+        let why = app.crew_logs(&id).iter().find_map(|crew| crew.over_why.clone());
+        assert_eq!(why.as_deref(), Some(crew_carry_on::STOPPED), "by Claude: {claude}");
+    }
+}
+
 /// A conversation deleted takes what its crew left with it, whether the crew is done or at work under its budget in another
 /// conversation's shadow, and nothing of it comes back.
 #[test]
 fn a_conversation_deleted_takes_its_crew_with_it() {
     for at_work in [false, true] {
         let by_day = evening();
-        // An agent that takes long to answer is still at work as its conversation is deleted.
+        // An agent whose model answers only once its conversation is gone is still at work as that is deleted.
+        let (gone, waits) = door();
         let models = Models::serve(Arc::new(move |body, tools| {
             if at_work && body.contains("You are a helper") {
-                thread::sleep(Duration::from_millis(1500));
+                waits();
             }
             by_day(body, tools)
         }));
@@ -913,6 +1167,12 @@ fn a_conversation_deleted_takes_its_crew_with_it() {
             app.press("ai:directory:delete");
             app.press("ai:directory:really");
             app.until("it is gone", |app| app.kept().is_empty().then_some(()));
+            // Its crew's files go on a thread of their own, begun when the machine comes to it.
+            app.until("its crew is gone", |app| {
+                let files = app.root.files(&format!("ai/crews/{id}")).unwrap_or_default();
+                files.is_empty().then_some(())
+            });
+            gone.store(true, Ordering::SeqCst);
             let over = Instant::now() + Duration::from_millis(if at_work { 2500 } else { 200 });
             while Instant::now() < over {
                 app.host.dispatch(Input::Tick);
@@ -1499,6 +1759,8 @@ fn a_week(models: &Models, home: &Home) {
 fn an_answer_under_way_as_its_window_goes_keeps_what_it_said() {
     let door = TcpListener::bind("127.0.0.1:0").expect("a port");
     let at = format!("http://{}/v1", door.local_addr().expect("its address"));
+    // It says no more for as long as the test lasts.
+    let (_lasts, over) = std::sync::mpsc::channel::<()>();
     thread::spawn(move || {
         for came in door.incoming() {
             let mut came = came.expect("a caller");
@@ -1507,21 +1769,23 @@ fn an_answer_under_way_as_its_window_goes_keeps_what_it_said() {
             let said = json!({ "choices": [{ "delta": { "content": "Three " } }] });
             let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
             let _ = std::io::Write::write_all(&mut came, format!("{head}data: {said}\n\n").as_bytes());
-            thread::sleep(Duration::from_secs(20));
+            let _ = over.recv();
         }
     });
     let folder = DataRoot::scratch().expect("a folder");
     let mut app = App::opens(folder.root(), &at);
     app.says("How many lanterns?");
-    let begun = Instant::now();
-    app.until("it began", |app| {
-        let on = app.ai(AiState::running);
-        (on && begun.elapsed() > Duration::from_secs(2)).then_some(())
+    // Once they stand on the page, however long they were on their way: what had not come yet cannot be kept.
+    app.until("the first words, on the page", |app| {
+        app.host.invalidate();
+        app.host.lay_out()?;
+        app.host.tell().nodes.iter().any(|(_, said)| said.value() == Some("Three")).then_some(())
     });
+    assert!(app.ai(AiState::running), "it answers still");
     let talks = app.runs.window().talks.clone();
     drop(app);
     assert!(talks.settle_within(Duration::from_secs(20)), "on its way to the disk still");
     let file = folder.root().files("ai/sessions").expect("kept");
     let kept = String::from_utf8(folder.root().read(&file[0]).expect("read")).expect("text");
-    assert!(kept.contains("\"Three \u{2026}\""), "the words so far, and that they stop there");
+    assert!(kept.contains("\"Three \u{2026}\""), "the words so far, and that they stop there: {kept}");
 }

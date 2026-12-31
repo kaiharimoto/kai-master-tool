@@ -69,6 +69,8 @@ pub trait Home: Send + Sync {
     /// `AiBrainTools.measure(deck, stale)`: those run again by the app's own checks, their records and nothing written. A
     /// line is never verified by it.
     fn measure(&self, deck: &str, stale: &[Play]) -> Vec<BrainCheck>;
+    /// Whether the app has read its cards: until then its checks find none, and every item reads as stale.
+    fn has_cards(&self) -> bool;
     /// Whether a course study or Fine Tuning works on `deck` now.
     fn learning(&self, deck: &str) -> Option<Learning>;
     /// `AiLearn.save(book)`: the playbook written, and in words beside it, where it still reads as `was`, which `book` was
@@ -125,6 +127,7 @@ impl Sight {
 }
 
 const UNREAD: &str = "This deck's brain could not be read.";
+const NO_CARDS: &str = "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
 const MOVED: &str = "The deck's brain changed while this was worked out: nothing was written. Try again.";
 const STOPPED: &str = "The sleep was stopped.";
 const NO_CONNECTION: &str = "Set up a connection first.";
@@ -209,10 +212,13 @@ impl Sleep {
     }
 
     fn light_now(&self, deck: &str) -> Result<SleepRecord, String> {
+        if !self.0.home.has_cards() {
+            return Err(NO_CARDS.to_string());
+        }
         let sight = self.sight(deck).ok_or(UNREAD)?;
         let n = self.last(deck).wrapping_add(1);
         // Where the folder could not be listed for a moment, none is seen in it: never written where one stands.
-        if self.0.files.size(&sleep::record_path(deck, n)).is_some() {
+        if !self.0.files.is_none(&sleep::record_path(deck, n)) {
             return Err("This deck's sleeps could not be read just now, so none was made. Try again.".to_string());
         }
         let print = self.0.home.open_print(deck);
@@ -251,6 +257,9 @@ impl Sleep {
             return Err("Only the latest sleep's changes can be kept or undone: the ones before are folded in.".into());
         }
         let o = record.ops.iter().find(|o| o.n == op).ok_or("That change is not in the sleep.")?;
+        if keep && !self.0.home.has_cards() {
+            return Err(NO_CARDS.to_string());
+        }
         self.written_whole(deck)?;
         let was = self.stores(deck)?;
         let sight = self.sight(deck).ok_or(UNREAD)?;
@@ -302,6 +311,10 @@ impl Sleep {
     /// What a decision changed of the brain, each store that did.
     fn write(&self, deck: &str, before: &BrainView, after: &BrainView) -> Result<(), String> {
         let files = &self.0.files;
+        // First, since it alone can say that another hand was before it: then nothing is written.
+        if after.book != before.book {
+            self.0.home.save(&before.book, &after.book)?.then_some(()).ok_or(MOVED)?;
+        }
         // A distil's guide is written beside the marks and forwards it goes with, or they would point at entries the guide
         // never held, and every later Keep would be refused.
         if after.guide != before.guide {
@@ -312,9 +325,6 @@ impl Sleep {
         }
         if after.ledger != before.ledger {
             files.write(&ledger::path(deck), Some(&ledger::write(&after.ledger).map_err(|why| why.what)?))?;
-        }
-        if after.book != before.book {
-            self.0.home.save(&before.book, &after.book)?.then_some(()).ok_or(MOVED)?;
         }
         if after.marks != before.marks {
             files.write(&sleep::marks_path(deck), Some(&sleep::write_marks(&after.marks)?))?;

@@ -39,6 +39,7 @@ use crate::own_art;
 use crate::pages::duel::duels::Duels;
 use crate::shell::{After, App, Dialog, Held, Menu, Note, Row, Waker};
 use crate::webs::{self, Webs};
+use crate::world::Worlds;
 use crate::{prep, present, world};
 
 /// The folder in the preview's own, and the file in it that says which version last opened it.
@@ -1057,6 +1058,9 @@ fn read_back(app: &mut App, from: kept_pages::From) {
     app.with(|prep: &mut prep::Prep, app| *prep = prep::Prep::make(app));
     webs::reread(app);
     own_art::reread(app);
+    if app.held::<Worlds>().is_some() {
+        app.with(|worlds: &mut Worlds, _| worlds.owes_nothing());
+    }
     kept_pages::read_again(app, |_| true, from);
     if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
         library::load(app, &id);
@@ -1215,6 +1219,7 @@ impl Dialog for Restoring {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neue_core::model::deck::Deck;
 
     /// How many files were cut off in their saving, and where they are, are in the note of the first start.
     #[test]
@@ -1282,6 +1287,38 @@ mod tests {
         }
     }
 
+    /// The disk filled as a backup was put back: what came back is shown, the settings stay, and Auto save goes on.
+    #[test]
+    fn a_restore_the_disk_ran_out_under_is_over() {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let mut app = crate::sync::app_in(&root);
+        at_once(&mut app, || 1_000);
+        let save = |app: &App, name: &str| {
+            let library = app.library.as_deref().expect("a library");
+            decks::save(library, "d1", name, &Deck::default(), None, "", 5).expect("a deck");
+        };
+        save(&app, "Lantern Parade");
+        app.update_settings(|settings| settings.scale = 1.5);
+        back_up(&mut app);
+        let file = app.with(|backups: &mut Backups, _| backups.kept()[0].file.clone());
+        let backup = store::read(&root.read(&format!("{DIR}/{file}")).expect("there")).expect("one");
+        app.update_settings(|settings| settings.scale = 1.25);
+        save(&app, "Marsh Choir");
+        assert!(library::load(&mut app, "d1") && edits_kept(&mut app) && restoring(&app));
+        // As the thread does.
+        save(&app, "Lantern Parade");
+        app.with(|backups: &mut Backups, _| {
+            backups.told.0.send(Told::Full(Box::new(backup), 1)).expect("told");
+        });
+        assert!(follow(&mut app));
+        assert!(!restoring(&app));
+        assert_eq!(app.builder.name, "Lantern Parade");
+        assert!((app.settings().scale - 1.25).abs() < f32::EPSILON);
+        let said = app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+        assert!(said.starts_with(&full(1)), "{said}");
+    }
+
     /// An edit the disk refused as a restore began was written over the presentation it put back, at the next write of any (B1337). It is
     /// the step Undo goes back to where it is open, and a copy where it is not.
     #[test]
@@ -1312,6 +1349,9 @@ mod tests {
                 assert!(present.saving(), "refused");
                 if !open {
                     present.close();
+                    // It is tried once more as it closes, away from the window, which a restore waits for before it begins.
+                    present.flush_now();
+                    assert!(present.saving(), "refused again");
                 }
             });
             std::fs::remove_dir_all(root.file_path("present/p.json").expect("inside")).expect("out of the way");

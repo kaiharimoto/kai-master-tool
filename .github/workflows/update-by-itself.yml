@@ -4,6 +4,7 @@
 # the walk said and its pictures.
 #
 # By hand, or by a push to a `claude/**` branch that changes this file or the walk.
+# Asked on 29 December of 1.3.7 to 1.3.8.
 name: Update a released app by itself
 
 on:
@@ -82,7 +83,7 @@ jobs:
         if: matrix.name == 'linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q xvfb openbox xdotool imagemagick
+          sudo apt-get install -y -q xvfb openbox xdotool x11-utils imagemagick
           # As every desktop has them, and a server has not: the package's own script asks for them.
           sudo mkdir -p /etc/xdg/menus/applications-merged /usr/share/desktop-directories /usr/share/applications
       - name: What the walk needs on a Mac

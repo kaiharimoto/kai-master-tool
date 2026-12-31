@@ -67,3 +67,24 @@ jobs:
     assert_eq!(paths(workflow, "pull_request"), ["a/**"]);
     assert!(paths(workflow, "workflow_dispatch").is_empty());
 }
+
+/// Every workflow is one a release asks, or one it does not ask, with why (`tools/release/must-pass.json`): a new one with tests in
+/// it would be asked by nobody, and nothing would say so.
+#[test]
+fn a_release_knows_every_workflow() {
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let list = fs::read_to_string(repository.join("tools/release/must-pass.json")).expect("the list");
+    let list: serde_json::Value = serde_json::from_str(&list).expect("the list is JSON");
+    let mut read = 0;
+    for file in fs::read_dir(repository.join(".github/workflows")).expect("the workflows") {
+        let name = file.expect("a workflow").file_name().into_string().expect("a name in letters");
+        let asked = list["workflows"].get(&name).is_some();
+        let why = list["not_asked"].get(&name).and_then(|why| why.as_str()).is_some_and(|why| !why.is_empty());
+        assert!(
+            asked != why,
+            "{name} belongs under `workflows` or under `not_asked`, with why, in tools/release/must-pass.json"
+        );
+        read += 1;
+    }
+    assert!(read > 4, "{read} workflows were read");
+}

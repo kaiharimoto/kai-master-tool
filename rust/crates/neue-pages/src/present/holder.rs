@@ -417,12 +417,12 @@ impl Presentations {
         let Some(open) = &self.open else { return };
         let fresh = self.library.iter().find(|p| p.id == open.id && p.updated_at > open.updated_at).cloned();
         if let Some(fresh) = fresh.filter(|fresh| self.pending.iter().all(|p| p.of.id != fresh.id)) {
-            self.shows(fresh);
+            self.follows(fresh);
         }
     }
 
-    /// `fresh`, from another device, in the editor in place of the one there, whose steps of Undo are of what is no more.
-    fn shows(&mut self, fresh: Arc<Presentation>) {
+    /// `follows(fresh)`: in the editor, in place of what it was made of.
+    fn follows(&mut self, fresh: Arc<Presentation>) {
         self.history.clear();
         if self.slide_id.as_deref().is_none_or(|id| fresh.slide(id).is_none()) {
             self.slide_id = fresh.slides.first().map(|slide| slide.id.clone());
@@ -432,18 +432,22 @@ impl Presentations {
         self.open = Some(fresh);
     }
 
-    /// `cameElsewhere(id, text)`: the file of `id` is about to hold `text`, from another device: the list and the editor have it from now
-    /// on, or an edit made before the sync has ended would be written over it. False where an edit here is not written yet.
+    /// `cameElsewhere(id, text)`: the presentation `id` as another device saved it, about to be put in its file: in the editor from now
+    /// on where it is open there. A sync goes on for a while after, and an edit made meanwhile was written over it. False while an
+    /// edit made here is not written yet.
     pub(crate) fn came_elsewhere(&mut self, id: &str, text: &str) -> bool {
         if self.pending.iter().any(|pending| pending.of.id == id) {
             return false;
         }
-        let Some(fresh) = present_codec::decode(Some(text)).filter(|p| p.id == id).map(Arc::new) else { return true };
+        let here = self.open.as_ref().is_some_and(|open| open.id == id);
+        let Some(fresh) = present_codec::decode(Some(text)).filter(|p| p.id == id).map(Arc::new) else { return !here };
+        // What was written here before is no longer the newest of it.
+        self.written.remove(id);
         for p in self.library.iter_mut().filter(|p| p.id == id) {
             *p = Arc::clone(&fresh);
         }
-        if self.open.as_ref().is_some_and(|open| open.id == id && *open != fresh) {
-            self.shows(fresh);
+        if here {
+            self.follows(fresh);
         }
         true
     }
@@ -795,7 +799,7 @@ impl Presentations {
             while let Some(came) = work.next() {
                 match came {
                     Came::Found(done) => {
-                        // A write that went well changes nothing of what is seen.
+                        // A write that went well changes nothing of what is seen, but in the check ([`follow`]).
                         let problem = self.save_problem.is_some();
                         let quiet = matches!(done, Done::Wrote(_, Ok(())));
                         said.extend(self.did(done));
@@ -960,13 +964,17 @@ pub fn follow(app: &mut App) -> bool {
     if app.held::<Presentations>().is_none_or(|present| present.busy.is_empty()) {
         return false;
     }
-    let (said, changed) = app.with(|present: &mut Presentations, _| present.follow());
+    let ((said, changed), saved) = app.with(|present: &mut Presentations, _| {
+        let saving = present.saving();
+        (present.follow(), saving && !present.saving())
+    });
     let spoke = !said.is_empty();
     for words in said {
         app.note(words);
     }
     told_sync(app);
-    changed || spoke
+    // The check of its sources says "Saving here\u{2026}" until then, and no other place does.
+    changed || spoke || (saved && app.dialog_open())
 }
 
 /// `onSaved`: what was written or taken away is to travel.

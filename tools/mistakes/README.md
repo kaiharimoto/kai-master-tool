@@ -43,7 +43,8 @@ python3 tools/mistakes/pages.py build pages/duel shell --from origin/claude/luci
 python3 tools/mistakes/pages.py try --of 150 --seed 3
 ```
 
-The build takes about eight minutes, and 150 mistakes about thirteen on four cores.
+The build takes about eight minutes, and 150 mistakes about thirteen on four cores. `MISTAKES_CRATE=neue-ai` before either
+does it to another crate, against that crate's own tests, in `rust/target/mistakes-ai`.
 
 ## Random inputs
 

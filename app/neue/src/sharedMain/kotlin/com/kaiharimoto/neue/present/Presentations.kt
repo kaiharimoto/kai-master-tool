@@ -398,11 +398,12 @@ class Presentations(
 
     /**
      * The file of [id] is about to hold [text], from another device: the list and the editor have it from now on, or an edit made before
-     * the sync has ended would be written over it. False where an edit here is not written yet.
+     * the sync has ended would be written over it. False where an edit here is not written yet, and where
+     * it is open and what came cannot be read.
      */
     internal fun cameElsewhere(id: String, text: String): Boolean {
         if (pending?.id == id || id in owed) return false
-        val fresh = read(text, id) ?: return true
+        val fresh = read(text, id) ?: return open?.id != id
         library = library.map { if (it.id == id) fresh else it }
         if (open?.id == id && open != fresh) shows(fresh)
         return true

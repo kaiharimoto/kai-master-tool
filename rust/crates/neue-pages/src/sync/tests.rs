@@ -97,8 +97,8 @@ impl Window for Device {
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         window::copy(&self.app.borrow(), &deck, from, now())
     }
-    fn may_take(&self, path: &str, text: &str) -> Result<bool, SyncError> {
-        Ok(window::may_take(&mut self.app.borrow_mut(), path, text))
+    fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
+        Ok(window::open_here(&mut self.app.borrow_mut(), path, text))
     }
     fn mark(&self) -> Result<String, SyncError> {
         window::mark(&self.app.borrow())
@@ -821,7 +821,7 @@ fn a_line_under_another_librarys_mark_is_passed_over() {
     memory::took(root, &before, vec![("decks/a.json".to_string(), version(was.at - 1))]);
     let resumed = |state: &SyncState| {
         let mut state = state.clone();
-        assert!(memory::resume(root, &mut state, "here", &mark).is_some());
+        assert!(memory::resume(root, &mut state, "here", &mark).expect("read").is_some());
         state.items.0
     };
     assert_eq!(resumed(&kept), kept.items.0);
@@ -1183,6 +1183,26 @@ fn what_a_person_cleared_stays_cleared() {
             assert_eq!(device.read(at).as_deref(), Some("\n"), "{at}");
         }
     }
+}
+
+/// The voice open in its editor while a sync brings another device's: what each changed stays, and two changes of the words above the
+/// entries are not laid together.
+#[test]
+fn a_voice_changed_on_both_loses_neither() {
+    let pair = Pair::new();
+    let saves =
+        |loaded: &str, text: &str| crate::ai::memory::save_by_hand(&pair.desk.root, "SOUL.md", Some(loaded), text);
+    let there = || pair.desk.read("ai/SOUL.md").expect("there");
+    let (opened, came) = ("Be calm.\n\n- Short\n", "Be calm, by the phone.\n\n- Short\n");
+    pair.desk.write("ai/SOUL.md", came);
+    saves(opened, "Be calm.\n\n- Short\n- Kind\n").expect("saved");
+    assert_eq!(there(), "Be calm, by the phone.\n\n- Short\n- Kind\n");
+    pair.desk.write("ai/SOUL.md", "Be calm.\n\n- Long\n");
+    saves(opened, "Be quick.\n\n- Short\n").expect("saved");
+    assert_eq!(there(), "Be quick.\n\n- Long\n");
+    pair.desk.write("ai/SOUL.md", came);
+    assert!(saves(opened, "Be quick.\n\n- Short\n").is_err_and(|why| why.contains("Copy your words")));
+    assert_eq!(there(), came);
 }
 
 /// The place written to as a device with a newer app would write.
@@ -2058,7 +2078,7 @@ fn a_conversation_is_asked_whose_it_is_once_while_it_stands() {
     const AT: &str = "ai/sessions/one.json";
     let (chat, seat) = (r#"{"mode":"chat","x":"y"}"#, r#"{"mode":"ai-vs-ai","x":1}"#);
     let pair = Pair::new();
-    let seen = || seen::SeenTimes::read(&pair.desk.root, Rc::new(now));
+    let seen = || seen::SeenTimes::read(&pair.desk.root, Rc::new(now)).expect("read");
     pair.desk.write(AT, chat);
     assert!(!seen().open(AT, &listed(&pair.desk.root, AT)));
     pair.settle();
@@ -2089,7 +2109,7 @@ fn a_conversation_that_does_not_read_ends_the_sync_and_is_asked_again() {
     pair.desk.write(AT, seat);
     let meta = listed(root, AT);
     let items = Items::new(&pair.desk, root, "1", Rc::new(now), &BookLock::default()).expect("read");
-    let mut seen = seen::SeenTimes::read(root, Rc::new(now));
+    let mut seen = seen::SeenTimes::read(root, Rc::new(now)).expect("read");
     root.remove_file(AT).expect("away for a moment");
     let said = items.conversation(&mut seen, AT, AT, &meta).err().expect("refused").to_string();
     assert_eq!(said, "A conversation on this device could not be read: one.json. Sync again.");
@@ -2105,14 +2125,14 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
     let pair = Pair::new();
     let root = &pair.desk.root;
     pair.desk.write("ai/a.txt", "one");
-    let mut times = seen::SeenTimes::read(root, Rc::new(now));
+    let mut times = seen::SeenTimes::read(root, Rc::new(now)).expect("read");
     let first = times.at("prefs/x", "h");
     assert_eq!(times.at("prefs/x", "h"), first);
     let item = times.file("ai/a.txt", "ai/a.txt", &listed(root, "ai/a.txt")).expect("read");
     times.save();
     let taken = times.agree("prefs/y", "h");
     times.save();
-    let mut times = seen::SeenTimes::read(root, Rc::new(now));
+    let mut times = seen::SeenTimes::read(root, Rc::new(now)).expect("read");
     assert_eq!(times.at("prefs/x", "h"), first, "as it was kept");
     assert_eq!(times.at("prefs/y", "h"), taken, "and what was taken from another device");
     assert!(times.at("prefs/x", "other") > first);
@@ -2126,13 +2146,13 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
 fn what_was_agreed_is_one_places_and_one_librarys() {
     let pair = Pair::new();
     let root = &pair.desk.root;
-    let fresh = memory::read(root, "folder:/a", "m1", false);
+    let fresh = memory::read(root, "folder:/a", "m1", false).expect("read");
     assert!(fresh.items.0.is_empty() && fresh.device.starts_with("rs-"));
     let state = neue_core::sync::sync::SyncState { last_sync: 5, ..fresh };
     memory::write(root, &state, "folder:/a", ("m0", "m1"), &[], || Ok(true)).expect("written");
-    assert_eq!(memory::read(root, "folder:/a", "m1", false), state);
+    assert_eq!(memory::read(root, "folder:/a", "m1", false).as_ref(), Ok(&state));
     for (place, mark) in [("folder:/b", "m1"), ("folder:/a", "m2")] {
-        let other = memory::read(root, place, mark, false);
+        let other = memory::read(root, place, mark, false).expect("read");
         assert_eq!((other.device, other.last_sync), (state.device.clone(), 0), "its name is kept");
     }
 }
@@ -2496,9 +2516,10 @@ fn what_cannot_be_written_down_as_deleted_is_not_deleted() {
     pair.settle();
     pair.desk.drop_deck("a");
     pair.sync(&pair.desk);
-    // As on a full disk, where a file can go and no word be written.
+    // As on a disk that filled up once the sync had begun, where a file can go and no word be written.
     let taken = pair.phone.dir.path().join("data/sync/taken.jsonl");
-    std::fs::create_dir(&taken).expect("in the way");
+    let at = taken.clone();
+    pair.phone.meanwhile.replace(Some(Box::new(move |_: &Device| std::fs::create_dir(&at).expect("in the way"))));
     let why = pair.phone.sync(&pair.place()).expect_err("not written down").to_string();
     assert!(why.starts_with("What was synced could not be written down"), "{why}");
     assert_eq!(pair.phone.decks(), ["Fern", "Moss"]);

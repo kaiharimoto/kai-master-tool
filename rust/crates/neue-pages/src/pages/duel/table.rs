@@ -258,11 +258,16 @@ pub(super) fn tagged(kit: &Kit, words: &str, quiet: bool, across: f32, down: f32
     kit.label(words, quiet).outside(vec![over(kit), Modifier::Padding(x, y, x, y)])
 }
 
+/// How large this device's letters are where nobody asked for larger.
+fn own_letters(v: &View<'_>) -> f32 {
+    let form = v.app.builder.form;
+    NeuePreferences::own_text_scale(form.touch(), form.phone())
+}
+
 /// The kit a pile's words are set with: larger letters no larger than keeps `word` whole in `room`, wide and high in dp, since a pile
 /// cannot grow and its count would hide it (B1376); never under their own size.
 fn on_pile(v: &View<'_>, word: &str, (wide, high): (f32, f32)) -> Kit {
-    let form = v.app.builder.form;
-    let own = NeuePreferences::own_text_scale(form.touch(), form.phone());
+    let own = own_letters(v);
     if v.kit.text_scale <= own {
         return v.kit.clone();
     }
@@ -288,12 +293,10 @@ fn pile_labels(v: &View<'_>, out: &mut Layers<'_>) {
             // Two figures whatever it holds, so that both ends of the table are counted in one size, over half the card at most.
             let kit = &on_pile(v, "00", (slot.width - 2.0 * COUNT_PAD, slot.height / 2.0));
             let words = n.to_string();
-            // A pile too narrow for its figures and the room beside them, the other seat's on a phone lying down, gives up the room.
-            // A hair's breadth over is as Kotlin has it, and is read.
-            let (wide, room) = (kit.width_of(&words, Role::Label), kit.px(slot.width));
-            let narrow = ((room - 2 * kit.px(COUNT_PAD)) as f32) < 0.9 * wide as f32;
-            let pad = if narrow { ((room - wide).max(0) / 2) as f32 / kit.density } else { COUNT_PAD };
-            let count = tagged(kit, &words, false, pad.min(COUNT_PAD), 0.0);
+            // A pile too narrow for its figures and the room beside them, the other seat's on a phone lying down, gives up the room:
+            // figures a hair too wide for theirs are not drawn at all.
+            let spare = (kit.px(slot.width) - kit.width_of(&words, Role::Label)).max(0) / 2;
+            let count = tagged(kit, &words, false, COUNT_PAD.min(spare as f32 / kit.density), 0.0);
             let count = Node::stack((Bias::END, Bias::END), vec![count]);
             let count = count.outside(vec![Modifier::Width(kit.px(slot.width)), Modifier::Height(kit.px(slot.height))]);
             out.put(3.0, (slot.left, slot.top), pile_told(v, count, *seat, *kind, n));
@@ -308,7 +311,12 @@ fn pile_labels(v: &View<'_>, out: &mut Layers<'_>) {
             PileKind::Banished => "Ban",
             PileKind::Hand => "Hand",
         };
-        let empty = boxed(kit, *slot, vec![kit.label(name, true)]);
+        let over = kit.width_of(name, Role::Label) - kit.px(slot.width);
+        let label = kit.label(name, true);
+        // Nor is a short name a hair too wide, where larger letters left the table less room.
+        let hair = v.kit.text_scale > own_letters(v) && (1..=kit.px(2.0)).contains(&over);
+        let label = if hair { label.outside(vec![Modifier::Unbounded]) } else { label };
+        let empty = boxed(kit, *slot, vec![label]);
         out.put(0.0, (slot.left, slot.top), pile_told(v, empty, *seat, *kind, 0));
     }
 }

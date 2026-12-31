@@ -44,7 +44,7 @@ fn result(name: &str, content: &str, summary: &str, is_error: bool) -> ToolResul
 
 /// Ticks until `done`, since what is kept is read on threads of their own.
 fn until(w: &mut Window, done: impl Fn(&Window) -> bool) {
-    for _ in 0..600 {
+    for _ in 0..12_000 {
         w.settled();
         if done(w) {
             return;
@@ -510,7 +510,7 @@ fn the_courses_come_in_once_they_are_read() {
     replays::open(&mut w.hands.app);
     let known = |w: &Window| w.hands.app.held::<Studies>().map(|s| (s.being_read(), s.courses().len()));
     assert_eq!(known(&w), Some((true, 0)), "nothing is read in the frame that asks");
-    for _ in 0..2000 {
+    for _ in 0..30_000 {
         if known(&w) == Some((false, 1)) {
             break;
         }

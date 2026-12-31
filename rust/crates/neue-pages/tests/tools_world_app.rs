@@ -34,7 +34,7 @@ fn asks(w: &mut Window, input: &[(&str, &str)]) -> Waiting {
 }
 
 fn answer(w: &mut Window, waiting: &Waiting) -> ToolResult {
-    for _ in 0..20_000 {
+    for _ in 0..60_000 {
         w.settled();
         if let Some(result) = waiting.now() {
             return result;

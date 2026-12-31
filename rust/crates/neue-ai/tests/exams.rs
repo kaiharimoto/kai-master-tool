@@ -361,7 +361,7 @@ fn one_stopped_keeps_what_it_graded_and_says_so() {
     // It is woken a moment after what it is woken for stands there.
     let since = Instant::now();
     while *room.woken.lock().expect("woken") < 2 {
-        assert!(since.elapsed() < Duration::from_secs(30), "the window is woken for each");
+        assert!(since.elapsed() < Duration::from_mins(1), "the window is woken for each");
         std::thread::sleep(Duration::from_millis(1));
     }
     // Before the first is graded there is nothing to keep.

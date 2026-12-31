@@ -304,6 +304,13 @@ fn put(window: &mut Window, p: &Arc<Presentation>, prefs: &PresentPrefs, state: 
         window.hands.clock += 60_000;
         window.settled();
     }
+    // What the last press changed is in its file: on a slow disk "Saving here\u{2026}" stood among the words of the next.
+    let until = Instant::now() + Duration::from_mins(1);
+    while present(window).saving() {
+        assert!(Instant::now() < until, "{}: what was changed before never reached its file", state.called);
+        std::thread::sleep(Duration::from_millis(2));
+        window.settled();
+    }
     assert!(!window.hands.app.dialog_open(), "{}: {:#?}", state.called, window.said());
     come(window, state.steps);
     waited(window);

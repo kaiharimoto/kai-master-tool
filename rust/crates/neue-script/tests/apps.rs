@@ -687,3 +687,32 @@ fn a_state_whose_copy_cannot_be_written_stays_where_it_is() {
     let there = data.root().read("world/w1/apps/odds/state.json").expect("still there");
     assert_eq!(there, b"{\"v\":1}");
 }
+
+/// An app whose files are held for a moment is not begun again over, nor is the version it had kept empty (B1419).
+#[test]
+fn an_app_that_cannot_be_read_now_is_not_written_over() {
+    const FIRST: &str = "function init(){return {};}";
+    let data = DataRoot::scratch().expect("a folder");
+    let root = data.root();
+    let store = AppStore::new(root, "world/w1");
+    let at = |file: &str| format!("world/w1/apps/odds/{file}");
+    let all =
+        || root.files("world/w1").expect("listed").iter().map(|f| root.read(f).expect("read")).collect::<Vec<_>>();
+    store.make(&AppManifest { name: "Odds".into(), ..AppManifest::new("odds") }, FIRST, 1).expect("made");
+    let (made, new) = (all(), "function init(){return {n:1};}");
+    // As often as it may be asked for on the way: whichever of them is refused, all of it is as it was, or all of it is done.
+    for file in ["main.js", "app.json"] {
+        root.refuse(&at(file), u32::MAX);
+        store.make(&AppManifest::new("odds"), new, 2).expect_err("it is there");
+        store.change("odds", new, 2, "ai", None).expect_err("what it was is not known");
+        root.refuse(&at(file), 0);
+        assert!(all() == made, "{file}");
+        root.refuse(&at(file), 1);
+        store.make(&AppManifest::new("odds"), new, 2).expect_err("it is there");
+        root.refuse(&at(file), 0);
+        assert!(all() == made, "{file}, held once");
+    }
+    let (next, _) = store.change("odds", new, 3, "ai", None).expect("changed");
+    assert_eq!((next.version, next.name.as_str(), next.created), (2, "Odds", 1));
+    assert_eq!(root.read(&at("versions/1.js")).expect("kept"), FIRST.as_bytes());
+}

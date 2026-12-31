@@ -41,6 +41,7 @@ use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_pages::ai::AiState;
 use neue_pages::ai::crews::{self as page, Beat, Campaigns, Routed, Row, Wish, Wishes};
+use neue_pages::ai::hands;
 use neue_pages::playbooks;
 use neue_pages::reader::shelf;
 use neue_pages::shell::{self, BookLock};
@@ -290,6 +291,18 @@ impl Begins for Window {
     fn begin(&self, brief: &str, profile: &RunProfile) -> Result<(), String> {
         self.started(brief, profile, None).map(|_| ())
     }
+
+    fn stops(&self, conversation: &str) {
+        let conversation = conversation.to_string();
+        let done = self.asks(|to| {
+            Wish::Does(Box::new(move |app| {
+                hands::stops_on(app, &conversation);
+                let _ = to.send(());
+            }))
+        });
+        // None: the window closed, and its answer with it.
+        done.unwrap_or_default();
+    }
 }
 
 /// The crews, as the page and the conversation's run have them.
@@ -383,6 +396,13 @@ impl Runs {
         self.window.started(brief, profile, Some(by))
     }
 
+    /// `AiState.stopCrew(conversation)`: its crew stopped from elsewhere than the panel: its agents, and its orchestrator where that is
+    /// answering. It waits for the window.
+    pub fn stops(&self, conversation: &str) {
+        self.window.stops(conversation);
+        self.crews.stop(conversation);
+    }
+
     /// A draft of Heavy Swarm's decided by Claude at the desk, for the person.
     pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str, law: &dyn Fn() -> Option<String>) -> String {
         self.standing.decides(row, to, why, law)
@@ -463,6 +483,10 @@ impl page::Engine for Runs {
 
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot> {
         self.crews.shown(conversation)
+    }
+
+    fn waits(&self, conversation: &str) -> Option<i64> {
+        self.crews.waits(conversation)
     }
 
     fn used(&self, conversation: &str) -> Option<f64> {

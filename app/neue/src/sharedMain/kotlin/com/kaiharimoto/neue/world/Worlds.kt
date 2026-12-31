@@ -282,7 +282,7 @@ class Worlds(val dir: File) {
         val known = list.firstOrNull { File(root(it), "world.json").isIt() }
         if (known != null) {
             if (unsaved(known.id) != null) return false
-            val fresh = WorldCodec.decode(text)?.takeIf { it.id == known.id } ?: return true
+            val fresh = WorldCodec.decode(text)?.takeIf { it.id == known.id } ?: return open?.id != known.id
             list = list.map { if (it.id == fresh.id) fresh else it }
             if (open?.id == fresh.id) open = fresh
             return true

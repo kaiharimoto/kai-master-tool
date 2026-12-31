@@ -64,6 +64,23 @@ fn said(root: &DataRoot, name: &str) -> String {
     kotlin::trim(&text).to_string()
 }
 
+/// The same where what is done next goes by it: asked for again for a moment where another program holds it, and never taken for one that
+/// says nothing. The app before this one would else be another's, and a way back that was asked for let go of (B1423).
+fn surely_said(root: &DataRoot, name: &str) -> Result<String, Stops> {
+    let mut tries = 0;
+    loop {
+        match root.read(name) {
+            Err(_) if root.is_none(name) => return Ok(String::new()),
+            Err(_) if tries < 5 => std::thread::sleep(Duration::from_millis(40)),
+            read => {
+                let text = String::from_utf8(read.map_err(refused)?).unwrap_or_default();
+                return Ok(kotlin::trim(&text).to_string());
+            }
+        }
+        tries += 1;
+    }
+}
+
 /// Whether the database at `path` is one this app made ([`OURS`]), read from its header and nothing of it touched.
 fn made_here(path: &std::path::Path) -> bool {
     use std::io::Read;
@@ -233,8 +250,8 @@ pub fn came_back(root: &DataRoot, version: &str) -> Result<(), Stops> {
 /// What a start does but for a way back.
 fn keep(root: &DataRoot, version: &str, watch: &Watch) -> Result<Began, Stops> {
     let (folder, database) = places(root)?;
-    let last = said(root, LAST);
-    let mut by: Vec<String> = said(root, TAKEN_BY).lines().map(str::to_string).collect();
+    let last = surely_said(root, LAST)?;
+    let mut by: Vec<String> = surely_said(root, TAKEN_BY)?.lines().map(str::to_string).collect();
     let ours = by.contains(&last);
     if !ours && is_asked(root) {
         // The Kotlin app was used after it was asked for: what was made there since is not to be written over.
@@ -251,7 +268,7 @@ fn keep(root: &DataRoot, version: &str, watch: &Watch) -> Result<Began, Stops> {
         // Away for one start (a synced folder not down yet, a file in quarantine): once it is back it is kept as at any first start,
         // though the window makes an empty database in its place and writes this version down as the last.
         if !last.is_empty() || !adopt::files_in(&folder)?.is_empty() {
-            if root.read(GONE).is_err() {
+            if root.is_none(GONE) {
                 write(GONE, &last)?;
             }
             if !by.iter().any(|one| one == version) {
@@ -265,8 +282,8 @@ fn keep(root: &DataRoot, version: &str, watch: &Watch) -> Result<Began, Stops> {
         write(LAST, version)?;
         return Ok(Began::AsEver);
     }
-    let gone = root.read(GONE).is_ok() && !made_here(&database);
-    let from = if gone { said(root, GONE) } else { last };
+    let gone = !root.is_none(GONE) && !made_here(&database);
+    let from = if gone { surely_said(root, GONE)? } else { last };
     let began = if ours && !gone {
         Began::AsEver
     } else {

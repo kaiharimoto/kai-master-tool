@@ -13,7 +13,7 @@ use neue_store::{decks, prefs};
 
 use super::memory;
 use crate::ai::AiState;
-use crate::pages::duel::duels::Duels;
+use crate::pages::duel::Duels;
 use crate::prep::{self, Prep};
 use crate::present::holder::Presentations;
 use crate::shell::App;
@@ -22,6 +22,10 @@ use crate::world::Worlds;
 
 /// `NeueSyncLocal.WEBS`.
 pub(super) const WEBS: &str = "webs/";
+/// `NeueSyncLocal.REPLAYS`.
+const REPLAYS: &str = "duel/replays/";
+/// What the World's editor writes in: its own folders, and that of the written effects.
+const EDITED: [&str; 2] = ["world/", "effects/"];
 /// `NeueSyncLocal.PREP`.
 pub(super) const PREP: &str = "prefs/prep.json";
 /// `SyncedPrefs.PATH` and `SyncedPrefs.FORMAT_PATH`.
@@ -277,40 +281,32 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     Ok(put)
 }
 
-/// The name of the file at `path` where it is one of `folder`'s own `.json`.
-fn named<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
+/// The name of a document right in `folder`, where `path` is one.
+fn document<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
     path.strip_prefix(folder)?.strip_suffix(".json").filter(|name| !name.contains('/'))
 }
 
-const TALKS: &str = "ai/sessions/";
-const SLIDES: &str = "present/";
-const REPLAYS: &str = "duel/replays/";
-/// The World's editor writes in its own folders, and in that of the written effects.
-const EDITED: [&str; 2] = ["world/", "effects/"];
-
-/// Whether the file of `path` is of a kind that a page holds open, and writes whole.
-pub(super) fn may_be_open(path: &str) -> bool {
-    [TALKS, SLIDES, REPLAYS].iter().any(|folder| named(path, folder).is_some())
-        || EDITED.iter().any(|folder| path.starts_with(folder))
+/// `standsOpen(path)`: whether `path` is of a kind that may stand open here: the screen holds what the file does, and writes all of
+/// it back.
+pub(super) fn stands_open(path: &str) -> bool {
+    ["ai/sessions/", "present/", REPLAYS].iter().chain(&EDITED).any(|folder| path.starts_with(folder))
 }
 
-/// `mayTake`: whether `text`, from another device, may take the place of the file of `path`. What is open on a page is on the screen as
-/// it came from this moment, and not once the sync has ended: the next edit there would be made on the old one and written over it. Not
-/// where words here have not been saved yet, or while Ai works in it: it is looked at again by the next sync.
-pub(super) fn may_take(app: &mut App, path: &str, text: &str) -> bool {
-    if let Some(name) = named(path, TALKS).filter(|_| app.held::<AiState>().is_some()) {
-        return app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, name, text));
+/// `openHere(path, bytes)`: what came for `path` put on screen where that is what is open there, so that the next change is made to it
+/// and not written over it (B1380). False while the screen holds what its file does not: it waits.
+pub(super) fn open_here(app: &mut App, path: &str, text: &str) -> bool {
+    if let Some(file) = document(path, "ai/sessions/") {
+        return app.held::<AiState>().is_none() || app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, file, text));
     }
-    if let Some(id) = named(path, SLIDES).filter(|_| app.held::<Presentations>().is_some()) {
-        return app.with(|present: &mut Presentations, _| present.came_elsewhere(id, text));
+    if let Some(id) = document(path, "present/") {
+        let held = app.held::<Presentations>().is_some();
+        return !held || app.with(|present: &mut Presentations, _| present.came_elsewhere(id, text));
     }
-    if let Some(id) = named(path, REPLAYS).filter(|_| app.held::<Duels>().is_some()) {
-        return app.with(|duels: &mut Duels, _| duels.came_elsewhere(id, text));
+    if let Some(id) = document(path, REPLAYS) {
+        return app.held::<Duels>().is_none() || app.with(|duels: &mut Duels, _| duels.replay_came(id, text));
     }
-    if EDITED.iter().any(|folder| path.starts_with(folder)) && app.held::<Worlds>().is_some() {
-        return app.with(|worlds: &mut Worlds, _| worlds.came_elsewhere(path, text));
-    }
-    true
+    let edited = EDITED.iter().any(|folder| path.starts_with(folder)) && app.held::<Worlds>().is_some();
+    !edited || app.with(|worlds: &mut Worlds, _| worlds.came_elsewhere(path, text))
 }
 
 /// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)". Its id is made of what is in it: where two devices

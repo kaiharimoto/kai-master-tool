@@ -798,6 +798,35 @@ fn a_deck_of_many_cards_scrolls_in_the_picker_to_its_last() {
 
 // ---- versions --------------------------------------------------------------------------------------------------------
 
+/// A version whose file is held as the deck is saved is not made again over itself, whichever look at it is refused; and one that never
+/// reads again keeps no later version from being made (B1420).
+#[test]
+fn a_version_that_cannot_be_read_now_is_not_made_again() {
+    let mut shelf = Shelf::desk();
+    while library::sweep_versions(&mut shelf.hands.app) {}
+    library::load(&mut shelf.hands.app, "b");
+    let root = shelf.hands.app.folder.clone().expect("a folder");
+    let mut first = library::versions(&root, "b").remove(0);
+    let at = neue_core::deck::deck_versions::path("b", &first.print);
+    first.label = "Before the regional".into();
+    let kept = neue_core::deck::deck_versions::encode(&first).expect("written");
+    root.write(&at, kept.as_bytes()).expect("written");
+    let as_kept = |root: &DataRoot| String::from_utf8(root.read(&at).expect("there")).expect("words") == kept;
+    for times in [1, 2, 3, u32::MAX] {
+        root.refuse(&at, times);
+        library::save_builder(&mut shelf.hands.app).expect("saved");
+        root.refuse(&at, 0);
+        assert!(as_kept(&root), "written over, refused {times} times");
+    }
+    let more = ids(&shelf.hands, &[7])[0];
+    shelf.hands.app.builder.deck.main.push(more);
+    root.refuse(&at, u32::MAX);
+    library::save_builder(&mut shelf.hands.app).expect("saved");
+    root.refuse(&at, 0);
+    assert_eq!(library::versions(&root, "b").len(), 2, "the next is made all the same");
+    assert!(as_kept(&root));
+}
+
 #[test]
 fn versions_say_what_changed_and_one_put_back_is_one_step_of_undo() {
     let mut shelf = Shelf::desk();

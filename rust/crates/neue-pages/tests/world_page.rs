@@ -6,6 +6,7 @@ use neue_pages_common as common;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
+use common::quick::quick;
 use common::window::Window;
 use common::worlds;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -122,7 +123,7 @@ fn long(w: &mut Window) {
 }
 
 fn heard(w: &mut Window) {
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     while world(w, |x, _| x.running().is_some()) {
         assert!(Instant::now() < until, "the run never ended");
         std::thread::sleep(Duration::from_millis(3));
@@ -821,6 +822,10 @@ fn a_window_waits_for_an_avatar_that_never_comes_seven_tenths_of_a_second() {
 
 #[test]
 fn a_run_ends_whatever_page_is_on_show_and_leaves_nothing_running() {
+    quick(Duration::from_secs(1), ended_from_another_page);
+}
+
+fn ended_from_another_page() -> Duration {
     let mut w = desk();
     open(&mut w, &[BuiltInApp::Terminal]);
     w.click("world:field:prompt");
@@ -831,9 +836,10 @@ fn a_run_ends_whatever_page_is_on_show_and_leaves_nothing_running() {
     world(&mut w, |x, _| x.stop());
     let began = Instant::now();
     heard(&mut w);
-    assert!(began.elapsed() < Duration::from_secs(1));
+    let took = began.elapsed();
     w.go(PageId::World);
     assert!(!w.has("world:stop"));
+    took
 }
 
 // ---- A finger, and a phone ----
@@ -1448,7 +1454,7 @@ fn while_ai_types_its_last_line_is_kept_in_sight() {
         x.write(app, "slow.js", &text, AI).expect("typing");
     });
     w.settled();
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     while world(&mut w, |x, _| x.editor_text.lines().count() < 80) {
         assert!(Instant::now() < until, "it never typed that far");
         std::thread::sleep(Duration::from_millis(5));

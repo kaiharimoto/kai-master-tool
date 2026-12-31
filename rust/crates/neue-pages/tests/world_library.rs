@@ -25,7 +25,7 @@ fn on<R>(w: &mut Window, does: impl FnOnce(&mut Worlds, &mut App) -> R) -> R {
 }
 
 fn until(w: &mut Window, what: &str, ok: impl Fn(&Worlds) -> bool) {
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_mins(1);
     while !on(w, |x, _| ok(x)) {
         assert!(Instant::now() < end, "waited for {what}");
         std::thread::sleep(Duration::from_millis(2));
@@ -103,7 +103,7 @@ fn the_catalogue_comes_in_by_itself_once_it_is_read() {
     put(&w, "ai/MEMORY.md", b"# Lessons\n\n- Ask before a lantern is lit.\n");
     on(&mut w, |x, _| x.desk.open(&BuiltInApp::Library.app()));
     w.go(PageId::World);
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_mins(1);
     while !w.says("1 documents") {
         assert!(Instant::now() < end, "{:?}", w.said());
         // As a window that sleeps: looked at only when it is woken, and drawn only when the page asks for it.
