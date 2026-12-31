@@ -28,6 +28,9 @@ pub(super) struct Focus {
     caret: Option<String>,
     /// Whether they are on a field that took them by itself: nobody walked to it or pressed it.
     came: bool,
+    /// Whether an arrow has moved what the page's own keys stand on since they were put here: that has them then, and this is only
+    /// where Tab goes on from (B1505).
+    aside: bool,
 }
 
 /// The most that is remembered under what is open: more than ever stands one over another.
@@ -41,6 +44,8 @@ struct Under {
     led: bool,
     /// The field that had the caret then. One that has it as they come back has not taken them.
     caret: Option<String>,
+    /// Whether the page's own keys had them.
+    aside: bool,
 }
 
 impl Focus {
@@ -54,13 +59,13 @@ impl Focus {
     fn put(&mut self, placed: &Placed, name: &str, led: bool) {
         let stops = stops(placed);
         let there = |name: &str| stops.iter().any(|press| press.name == name);
-        let (led_there, caret) = (self.led, self.caret.take());
-        let on = self.on.take().map(|name| Under { name, led: led_there, caret });
+        let (led_there, caret, aside) = (self.led, self.caret.take(), self.aside);
+        let on = self.on.take().map(|name| Under { name, led: led_there, caret, aside });
         let mut under = std::mem::take(&mut self.under);
         under.extend(on);
         under.retain(|under| !there(&under.name));
         under.drain(..under.len().saturating_sub(DEEP));
-        *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name(), came: false };
+        *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name(), came: false, aside: false };
     }
 
     /// A screen reader pressed `name`: it is there, and Enter, which it did not ask for, presses nothing.
@@ -94,8 +99,8 @@ impl Focus {
         {
             let mut under = std::mem::take(&mut self.under);
             under.truncate(at + 1);
-            if let Some(Under { name, led, caret }) = under.pop() {
-                *self = Focus { on: Some(name), led, under, caret, came: false };
+            if let Some(Under { name, led, caret, aside }) = under.pop() {
+                *self = Focus { on: Some(name), led, under, caret, came: false, aside };
             }
             return;
         }
@@ -103,7 +108,8 @@ impl Focus {
             Some(field) => {
                 // One beside what they were on, not over it, gives them back too as it goes: Ai's box, its panel closed.
                 let beside = self.on.clone().filter(|name| stops(placed).iter().any(|press| press.name == *name));
-                let beside = beside.map(|name| Under { name, led: self.led, caret: self.caret.clone() });
+                let (led, caret, aside) = (self.led, self.caret.clone(), self.aside);
+                let beside = beside.map(|name| Under { name, led, caret, aside });
                 self.put(placed, &field, false);
                 self.came = true;
                 self.under.extend(beside);
@@ -125,6 +131,11 @@ impl Focus {
             let on = self.on.as_ref().filter(|name| stops(placed).iter().any(|press| press.name == **name));
             on.or_else(|| self.newest(placed).map(|at| &self.under[at].name)).cloned()
         })
+    }
+
+    /// Whether the page's own keys have them: an arrow moved those last.
+    fn aside(&self, placed: &Placed) -> bool {
+        self.back(placed).map_or(self.aside, |under| under.aside)
     }
 
     /// The keys on nothing.
@@ -178,9 +189,13 @@ impl Shell {
         // A field the keys were walked to and that has let them go has them no more.
         let left = |name: &String| self.field(app).is_none() && stops(placed).iter().any(|p| p.text && p.name == *name);
         let opened = app.overlaid() && self.focus.came(placed);
+        let of_the_page = || self.shown().stands(app).filter(|_| !app.overlaid());
+        if let Some(own) = of_the_page().filter(|_| self.focus.aside(placed)) {
+            return Some(own);
+        }
         let on = self.focus.stands(placed).filter(|name| !opened && !left(name));
         let on = on.or_else(|| search.map(str::to_string));
-        on.or_else(|| self.shown().stands(app).filter(|_| !app.overlaid()))
+        on.or_else(of_the_page)
     }
 
     /// What Enter in the field that has the keys would take, of a list the arrows walk while it is written in: the pool's
@@ -190,6 +205,15 @@ impl Shell {
             return Some(format!("{}{}", palette::ROW, open.at));
         }
         self.shown().among(app).filter(|_| !app.overlaid())
+    }
+
+    /// After `key` has done what it does: an arrow the page took moves what its own keys stand on, and has the keys with that, as Tab
+    /// has them with what it comes to. The control they were on is pressed no more, and Tab goes on from it.
+    pub(super) fn arrowed(&mut self, app: &App, key: &str, handled: bool) {
+        let arrow = ["up", "down", "left", "right"].contains(&key) && handled;
+        if arrow && !app.covered() && self.field(app).is_none() && self.shown().stands(app).is_some() {
+            (self.focus.led, self.focus.aside) = (false, true);
+        }
     }
 
     /// Whether the keys were walked to what they are on, and no pointer has pressed anything since.

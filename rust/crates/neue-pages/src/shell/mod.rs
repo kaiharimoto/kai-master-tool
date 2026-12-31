@@ -669,6 +669,7 @@ impl Shell {
                 let newer = writes(key, ctrl) && self.field(app).is_some() && choosing::written(app);
                 let mut outcome = self.key(app, drawn, input, time);
                 outcome.redraw |= newer;
+                self.arrowed(app, key, outcome.handled);
                 outcome
             }
             Input::LetGo(key) => self.let_go(app, key),

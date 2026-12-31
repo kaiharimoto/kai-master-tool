@@ -435,3 +435,31 @@ fn an_events_controls_say_what_they_are_of() {
         w.told().iter().filter(|s| s.name.starts_with("Going ") && s.what == What::Choice).map(|s| s.on).collect();
     assert_eq!(turns, [Some(true), Some(false)]);
 }
+
+/// What was moved last has the keys, by the arrows as by Tab (B1505): a card the arrows pick lets the button go that Tab was at, so
+/// the space opens the card; and Tab goes on from where the button was. In Kotlin the space is the card's from the first, and nothing
+/// Tab reaches can be pressed by it: the departure is Tab's alone.
+#[test]
+fn an_arrow_takes_the_keys_from_the_button_tab_was_at() {
+    for at in FORMS {
+        let mut w = Walker::over(PageId::Builder, at);
+        w.to("Legal in TCG");
+        w.key("right");
+        assert_eq!(w.stands_on(), "Made-up Lantern", "and a reader is told");
+        assert_eq!(w.0.hands.shell.focus_mark(&w.0.hands.page), None);
+        w.key("space");
+        assert!(w.0.hands.app.desk.viewing.is_some() && !w.0.hands.app.dialog_open(), "the card is opened large");
+        w.key("escape");
+        assert!(w.0.hands.app.desk.viewing.is_none());
+        assert_eq!(w.stands_on(), "Made-up Lantern", "and has the keys again");
+        // The same at the deck's end, where the arrow finds no other card.
+        w.to("Legal in TCG");
+        w.key("left");
+        assert_eq!(w.stands_on(), "Made-up Lantern");
+        w.key("tab");
+        let on = w.stands_on();
+        w.to("Legal in TCG");
+        w.key("tab");
+        assert_eq!(w.stands_on(), on, "Tab goes on from the button");
+    }
+}
