@@ -6,6 +6,7 @@ use neue_pages_common as common;
 use common::window::Window;
 use neue_core::input::desk_shortcuts::{self, DeskAction};
 use neue_pages::builder::{Form, SEARCH};
+use neue_pages::desk::Input;
 use neue_pages::shell::PageId;
 
 const TABLET: Form = Form::Tablet;
@@ -67,4 +68,38 @@ fn the_arrows_place_in_the_results_is_seen_on_a_tablet_with_a_keyboard() {
         assert_eq!(at(0) != at(1), keyboard, "drawn where it stands");
         assert!(w.hands.app.builder.selection.is_none());
     }
+}
+
+/// What the pointer says of the card it rests on is not said over what a key opens there, or on the page a key turns to (B1636).
+#[test]
+fn a_cards_caption_is_not_said_over_what_a_key_opens() {
+    let over = || {
+        let mut w = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Builder);
+        let (x, y) = w.hands.middle("card:main:0");
+        w.hands.dispatch(Input::Moved(x, y));
+        w.settled();
+        assert_eq!(said(&w), Some("Select"));
+        w
+    };
+    fn said(w: &Window) -> Option<&str> {
+        w.hands.shell.caption(&w.hands.app).map(|caption| caption.words.as_str())
+    }
+    let opens = [("f1", false), ("k", true), ("space", false), ("i", false)];
+    for (key, ctrl) in opens {
+        let mut w = over();
+        if key == "space" {
+            w.key("right");
+        }
+        w.hands.dispatch(Input::Key(key, ctrl, false, false));
+        w.settled();
+        assert!(w.hands.app.covered(), "{key} opens nothing");
+        assert_ne!(said(&w), Some("Select"), "{key}");
+        w.key("escape");
+        w.settled();
+        assert_eq!(said(&w), Some("Select"), "{key} closed again");
+    }
+    let mut w = over();
+    w.hands.dispatch(Input::Key("2", true, false, false));
+    w.settled();
+    assert_ne!(said(&w), Some("Select"), "another page");
 }
