@@ -783,3 +783,17 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - **IMPROVEMENTS 120 and 121** (kai's yes to 15) are both in the joined tree: Settings, *Lounge hosting*, Guests, with *Let go*; and in the room, *When the other player
   moves*, for whoever has a seat, also while a duel is on. The page has no Table menu to put it in, which is where 121 wanted it.
 - **Reviewer C's yes**: to the bad line's six; to fff305f4b8 by reading. The four since wait. Planted: every mistake in them is caught but one that changed nothing, whose line is gone.
+
+# Every small mistake in `duel/lounge` and `duel/net` (31 December, the third job)
+
+- **2,698 mistakes** in one build of `tools/mistakes`, 28 of which do not compile. The seven lanes caught 2,146. The 524 left were tried again under the app's own tests, each by a
+  switch in the environment (the core's, `hidden_net`, `lounge_pins`, `lounge_door`, and the pages' Lounge and duel tests): 392 more. **36 were seen by nothing**
+  until the cases made here (c97878c21a and the two after it, in `duel_net_edges.rs`, `room_kept.rs`, `hosts_name.rs`, `net_match.rs`).
+- **What nothing held**: a room kept through a crash could have lost its Side Decks; a move with the engine's tags from the network; who is asked on which
+  setting; what a window says it is for; a table larger than a duel; a passcode's hash of no rounds; a name given to two; what was said to have gone with the line.
+  **No fault was found in the code itself**: each passed as it is.
+- **96 are left.** By reading they change nothing: a default written out, a search from the other end among what is there once, the words of an `expect`, room for one
+  more in a guard far from its end. Four do something and are left: a move into the *other* player's Deck in one message with a card named out of one's own is not
+  refused (`duel_host.rs` 408), a Set of a card one sees in one's own Deck (148), a line that takes a card to the other's hand (`duel_mirror.rs` 62), and a
+  few cards more or less in what a table may hold (87 to 96). Each only refuses more, or less near a limit; none shows a card.
+- The switch by the environment is five lines in the copy's `mutate::on`, not kept. It would be a good addition to `run.py`: `--tests`.

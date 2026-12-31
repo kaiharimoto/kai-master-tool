@@ -258,6 +258,22 @@ fn with_an_app_of_before_the_host_goes_on_alone() {
     assert_eq!(m.score().map(|s| s.sided), Some(vec![false, false]), "while a game is on nobody is ready for the next");
 }
 
+/// The same said over again is no change of mind, however often it comes.
+#[test]
+fn a_mind_is_changed_by_what_is_new_alone() {
+    let changes = |times: usize| {
+        let mut m = table();
+        m.ends(LOST);
+        let not = Next { ready: false, ..ready(1, 2, 0) };
+        let changes = |_: &usize| {
+            (0..times).for_each(|_| drop(m.next(1, &ready(1, 2, 0), &extra)));
+            (0..times).all(|_| m.next(1, &not, &extra).is_ok())
+        };
+        (0..200).filter(changes).count()
+    };
+    assert_eq!((changes(1), changes(3)), (30, 30));
+}
+
 /// The host's whole record holds the other's deck: it waits until they have no more of this match to play with it.
 #[test]
 fn a_duels_record_waits_for_the_end_of_its_match() {
@@ -290,8 +306,9 @@ fn a_score_is_believed_only_where_it_can_be_one() {
         sided: vec![false, false],
     };
     assert_eq!(net_match::believed(&sound), Some(MatchScore { first: None, ..sound.clone() }));
-    let wrong: [&dyn Fn(&mut MatchScore); 10] = [
+    let wrong: [&dyn Fn(&mut MatchScore); 11] = [
         &|s| s.wins = vec![3, 0],
+        &|s| (s.wins, s.games) = (vec![0, 3], 3),
         &|s| s.wins = vec![2, 2],
         &|s| s.wins = vec![-1, 0],
         &|s| s.wins = vec![i32::MAX, i32::MAX],
