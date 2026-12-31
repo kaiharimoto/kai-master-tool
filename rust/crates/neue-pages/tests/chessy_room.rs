@@ -675,3 +675,32 @@ fn a_hand_on_her_is_told_what_it_does() {
         }
     }
 }
+
+/// Her room closed, the page says what the pointer is over now, and not the card it was over before she came.
+#[test]
+fn the_page_under_her_is_told_where_the_pointer_went() {
+    fn said(window: &Window) -> Option<&str> {
+        window.hands.shell.caption(&window.hands.app).map(|caption| caption.words.as_str())
+    }
+    let mut window = Window::desk(PageId::Builder);
+    let card = window.hands.middle("card:main:0");
+    window.point(card);
+    window.settled();
+    assert_eq!(said(&window), Some("Select"));
+    let mut window = out(window);
+    let [x, _, w, _] = window.hands.page.whole("card:main:0").expect("the card");
+    let (edge, _) = window.hands.size;
+    let clear = ((edge - 3) as f32, card.1);
+    assert!(clear.0 > x.max(w));
+    window.point(clear);
+    window.key("escape");
+    window.settled();
+    assert!(window.hands.app.held::<Petting>().is_some_and(|petting| !petting.is_open()), "she went");
+    assert_ne!(said(&window), Some("Select"), "the pointer is on no card");
+    // And where it is on one, that one is said at once.
+    let mut window = out(window);
+    window.point(card);
+    window.key("escape");
+    window.settled();
+    assert_eq!(said(&window), Some("Select"));
+}

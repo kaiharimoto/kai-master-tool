@@ -104,6 +104,15 @@ fn turn(page: PageId) -> String {
     format!("{TURN}{}", page.title().to_lowercase())
 }
 
+/// What was so a moment ago, for the shell to see that it has changed.
+#[derive(Default)]
+struct Before {
+    /// A field of Ai's had the keys when an input was last answered (`one_field`).
+    ai_wrote: bool,
+    /// Chessy had the whole window as it was last laid out (`comes_back`).
+    under_her: bool,
+}
+
 /// The window's own state (`NeueState`): the page on show and every page there is, whether the index is out, and what the
 /// hands are doing to the window's own chrome.
 pub struct Shell {
@@ -113,8 +122,7 @@ pub struct Shell {
     revealed: Revealed,
     /// The index held out by its place in the bar (`railHeld`).
     held: bool,
-    /// Whether a field of Ai's had the keys when an input was last answered (`one_field`).
-    ai_wrote: bool,
+    before: Before,
     /// Whether it is the palette, and what the field a list is walked from said as the arrows last walked it: what is typed since is
     /// not walked yet.
     walked: Option<(bool, String)>,
@@ -186,7 +194,7 @@ impl Shell {
             on,
             revealed: Revealed::NONE,
             held: false,
-            ai_wrote: false,
+            before: Before::default(),
             walked: None,
             found: None,
             folded: Cell::new(0),
@@ -562,11 +570,11 @@ impl Shell {
     /// for a press in the box (B788). Whether it had them.
     fn one_field(&mut self, app: &mut App) -> bool {
         let writes = crate::ai::hands::field(app).is_some();
-        let took = writes && !self.ai_wrote && self.shown().field(app).is_some();
+        let took = writes && !self.before.ai_wrote && self.shown().field(app).is_some();
         if took {
             self.shown_mut().unwind(app, Unwind::Focus);
         }
-        self.ai_wrote = writes;
+        self.before.ai_wrote = writes;
         took
     }
 
@@ -778,6 +786,21 @@ impl Shell {
         self.shown_mut().prepare(app);
     }
 
+    /// The page come back to from under Chessy, who had the whole window, told where the pointer has gone since: what it said of the card
+    /// it left stood there until the pointer moved again. Whether that changes anything.
+    fn comes_back(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        let covers = stage::covers(app);
+        if !std::mem::replace(&mut self.before.under_her, covers) || covers {
+            return false;
+        }
+        let time = app.time;
+        let outcome = match self.hands.pointer {
+            Some(at) if !app.builder.form.touch() => self.moved(app, drawn, at, time),
+            _ => self.left(app, drawn, time),
+        };
+        outcome.redraw || outcome.repaint
+    }
+
     /// After the window is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         self.within_reach(app, drawn);
@@ -795,7 +818,8 @@ impl Shell {
         let panel = crate::ai::hands::settle(app) | face::settle(app, drawn);
         let at = self.pointer().filter(|_| !app.covered() && !app.builder.form.touch());
         let rests = at.is_some_and(|at| self.shown_mut().rests(app, drawn, at));
-        let settled = self.shown_mut().settle(app, drawn);
+        let back = self.comes_back(app, drawn);
+        let settled = self.shown_mut().settle(app, drawn) || back;
         let stood = app.keys_on.take().filter(|_| !app.covered());
         let stood = stood.is_some_and(|(name, text)| self.stand(app, drawn, &name, text).redraw);
         settled || stood || rests || led || dressed || moved || over || panel
