@@ -1002,7 +1002,7 @@ index 9cc0eeb8f8..53877688c7 100644
 -    }
 -}
 diff --git a/rust/crates/neue-pages/tests/prep.rs b/rust/crates/neue-pages/tests/prep.rs
-index e30c704c09..c0737ae850 100644
+index 5997b1c3f0..172e67eb77 100644
 --- a/rust/crates/neue-pages/tests/prep.rs
 +++ b/rust/crates/neue-pages/tests/prep.rs
 @@ -1334,28 +1334,6 @@ fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
@@ -1034,7 +1034,7 @@ index e30c704c09..c0737ae850 100644
  }
  
  #[test]
-@@ -1689,23 +1667,12 @@ fn an_event_nobody_chose_is_changed_and_still_not_chosen() {
+@@ -1727,23 +1705,12 @@ fn an_event_nobody_chose_is_changed_and_still_not_chosen() {
  }
  
  #[test]
