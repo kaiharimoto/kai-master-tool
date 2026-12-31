@@ -198,5 +198,9 @@
   last. Tried on a made-up `adb` and a made-up installer; nothing on an emulator.
 - **A swarm's writes counted apart from Ai's questions**, on `rust-work/r67c`: yes to `0bc77630ed` only with `21fad9e7e2`. Without it a line that finds no
   room in the tray is followed by the engine without end (136 runs in eight seconds; one with it).
+- **Takes on Android 16** (the lead's page of that name): the emulator's driver it is, and kai's week need not wait. Its mend is not taken yet: one failure of
+  the driver has the whole take unjudged. A take's clock begins after the count-in, some 3.3 s after `startedAt`; laid so, sound stops as the driver
+  fails, and the tenths a second or more from any failure can be judged (two takes of 16 can, and hold). Not shown on 16 by any run: sound that comes back after the
+  phone's own microphone switch.
 - **Waits for me**: nothing. The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
