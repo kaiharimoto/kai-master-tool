@@ -255,7 +255,8 @@ pub(super) fn bar(kit: &Kit, r: &Replay, around: &Around<'_>) -> Node {
                 Modifier::HeightIn(kit.px(PHONE_ROW), INFINITY),
                 Modifier::Padding(side, 0, side, 0),
             ]);
-            if narrow {
+            // Beside the table they stand over the judgement, which a finger draws up: nothing said that they were under it.
+            if narrow && !(around.beside && kit.text_scale <= 1.0) {
                 last = Some(edits);
             } else {
                 rows.push(edits);

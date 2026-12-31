@@ -452,33 +452,46 @@ fn a_replay_and_a_match_watched_leave_the_table_its_room() {
     }
 }
 
-/// What is done with the replay stands under what is said of the moment there, and a finger draws it up.
+/// What is done with the replay is in sight there with letters of their own size, and what is said of the moment goes on under a
+/// finger; with large letters a finger draws them all up.
 #[test]
-fn a_replay_s_rows_are_drawn_up_by_a_finger_beside_the_table() {
+fn a_replay_s_rows_are_a_finger_s_beside_the_table() {
     let shots = shots_of("duel");
-    let mut scene = shots.iter().find(|shot| shot.name == "replay-review-phone").expect("the shot").scene();
-    let w = &mut scene.framed;
-    (w.size, w.density) = ((740, 360), 1.0);
-    w.app.builder.form = LYING;
-    settle(w);
-    settle(w);
-    let rows = w.lay_out().whole("scroll:duel:rows").expect("they scroll");
-    assert!(w.lay_out().press_at("duel:replay:solve").is_none_or(|r| r[3] <= r[1]), "under what is said");
-    let (x, low) = (f32::midpoint(rows[0], rows[2]), rows[3] - 10.0);
-    for step in 0..=10_i16 {
-        let phase = match step {
-            0 => FingerPhase::Down,
-            10 => FingerPhase::Up,
-            _ => FingerPhase::Moved,
+    for (size, letters) in [((740, 360), 1.0), ((892, 412), 1.0), ((740, 360), 2.0)] {
+        let mut scene = shots.iter().find(|shot| shot.name == "replay-review-phone").expect("the shot").scene();
+        let w = &mut scene.framed;
+        (w.size, w.density, w.app.font_scale) = (size, 1.0, letters);
+        w.app.builder.form = LYING;
+        settle(w);
+        settle(w);
+        let rows = w.lay_out().whole("scroll:duel:rows").expect("they scroll");
+        let sight = |w: &common::frame::Framed, what: &str| {
+            w.lay_out().press_at(what).is_some_and(|r| r[3] - r[1] > 30.0 && r[2] <= rows[2] + 1.0)
         };
-        let y = low - f32::from(step) * 12.0;
-        let time = 5_000 + i64::from(step) * 16;
-        w.dispatch_at(Input::Finger(Finger { id: 0, phase, x, y, time }), time);
+        let ways = ["note", "cut", "branch", "review", "solve"].map(|way| format!("duel:replay:{way}"));
+        if letters <= 1.0 {
+            for way in &ways {
+                assert!(sight(w, way), "{size:?}: {way} is in sight");
+            }
+        }
+        let (x, low) = (f32::midpoint(rows[0], rows[2]), rows[3] - 10.0);
+        for step in 0..=10_i16 {
+            let phase = match step {
+                0 => FingerPhase::Down,
+                10 => FingerPhase::Up,
+                _ => FingerPhase::Moved,
+            };
+            let y = low - f32::from(step) * 12.0;
+            let time = 5_000 + i64::from(step) * 16;
+            w.dispatch_at(Input::Finger(Finger { id: 0, phase, x, y, time }), time);
+        }
+        settle(w);
+        assert!(w.app.scrolled("scroll:duel:rows") > 60, "{size:?}: {}", w.app.scrolled("scroll:duel:rows"));
+        w.app.scrolls.insert("scroll:duel:rows".into(), 4_000.0);
+        settle(w);
+        settle(w);
+        assert!(letters <= 1.0 || ways.iter().any(|way| sight(w, way)), "{size:?}, letters x{letters}");
     }
-    settle(w);
-    assert!(w.app.scrolled("scroll:duel:rows") > 60, "{}", w.app.scrolled("scroll:duel:rows"));
-    let solve = w.lay_out().press_at("duel:replay:note").expect("Note");
-    assert!(solve[3] - solve[1] > 30.0, "{solve:?}");
 }
 
 /// Ai's conversation had ninety of a phone's 360 dp lying down, and forty with letters twice their size: the box stands beside it (LATER
