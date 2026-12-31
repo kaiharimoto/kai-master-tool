@@ -195,7 +195,7 @@ impl Said {
             for inner in &said.inside {
                 match inner.what {
                     What::Words | What::Heading if inner.name != title && !inner.name.is_empty() => {
-                        out.push(&inner.name)
+                        out.push(&inner.name);
                     }
                     What::List if !inner.name.is_empty() => {}
                     _ => within(inner, title, out),

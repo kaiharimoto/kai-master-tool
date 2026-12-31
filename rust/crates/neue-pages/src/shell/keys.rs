@@ -187,7 +187,8 @@ impl Shell {
                 (if dialog.over() { After::Closes } else { After::Stays }, took)
             })
         {
-            let moves = !took && !(ctrl || shift || alt) && scrolls_a_dialog(app, drawn, key);
+            let held = ctrl || shift || alt;
+            let moves = !(took || held) && scrolls_a_dialog(app, drawn, key);
             return if took || moves { Outcome::done() } else { Outcome::default() };
         }
         // A key of what is written in Ai's panel is a letter of it, whatever the page beside it does by that key: it is not taken,

@@ -6,7 +6,10 @@ use std::cell::{Cell, RefCell};
 use neue_core::kotlin;
 use neue_kit::reader::{Said, What};
 
+use super::Shell;
 use super::app::App;
+use super::palette::Command;
+use crate::builder::copies_said;
 
 /// How long one stands on the page for the reader to find, in milliseconds.
 const STANDS_MS: i64 = 4_000;
@@ -52,6 +55,46 @@ impl App {
             self.aloud.changed.set(true);
         }
     }
+}
+
+impl Shell {
+    /// To whoever listens, the first of what the search or the palette has found, and how many there are, each time either is
+    /// another: the keys are in the field, and are not taken from it to say so.
+    pub(super) fn tells_found(&mut self, app: &App) {
+        let now = if app.listened { found(app) } else { None };
+        // A card added is the same first card, though the deck holds one more of it.
+        let is = now.as_ref().map(|(id, _, count)| (id.clone(), *count));
+        if is == self.found {
+            return;
+        }
+        self.found = is;
+        if let Some((_, first, count)) = &now {
+            match count {
+                0 => app.says("No matches."),
+                1 => app.says(first),
+                _ => app.says(&format!("{first}, 1 of {count}")),
+            }
+        }
+    }
+}
+
+/// The first of what is found of the words written in the palette or in the builder's search, by its name and as it is said, and
+/// how many there are; none where nothing is
+/// sought.
+fn found(app: &App) -> Option<(String, String, usize)> {
+    if let Some(open) = &app.palette {
+        let sought = !kotlin::is_blank(open.field.text());
+        let first = open.rows.first().map(Command::called).unwrap_or_default();
+        return sought.then(|| (first.clone(), first, open.rows.len()));
+    }
+    let builder = &app.builder;
+    if app.overlaid() || !builder.search_focused || kotlin::is_blank(&builder.query) {
+        return None;
+    }
+    let (cards, count) = builder.results();
+    let first = cards.first().map(|card| (card.name.clone(), copies_said(&card.name, builder.copies_in_deck(card))));
+    let (name, said) = first.unwrap_or_default();
+    Some((name, said, count))
 }
 
 impl Aloud {

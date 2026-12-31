@@ -114,6 +114,10 @@ pub struct Shell {
     held: bool,
     /// Whether a field of Ai's had the keys when an input was last answered (`one_field`).
     ai_wrote: bool,
+    /// What the field a list is walked from said as the arrows last walked it: what is typed since is not walked yet.
+    walked: Option<String>,
+    /// What the search and the palette had found when a listener was last told: the first of it, and how many.
+    found: Option<(String, usize)>,
     /// How tall the bar is, in pixels (`FoldedBars.topOr`).
     folded: Cell<i32>,
     /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
@@ -181,6 +185,8 @@ impl Shell {
             revealed: Revealed::NONE,
             held: false,
             ai_wrote: false,
+            walked: None,
+            found: None,
             folded: Cell::new(0),
             echo: ActionEcho::new(),
             passed_by: None,
@@ -541,6 +547,7 @@ impl Shell {
         let took = self.one_field(app);
         let mut outcome = self.answer(app, drawn, input, time);
         outcome.redraw |= took | self.one_field(app);
+        self.tells_found(app);
         outcome.redraw |= crate::start::follow(app);
         outcome.with(face::follow(app, drawn, self.hands.pointer(), time));
         outcome
@@ -670,6 +677,9 @@ impl Shell {
                 let mut outcome = self.key(app, drawn, input, time);
                 outcome.redraw |= newer;
                 self.arrowed(app, key, outcome.handled);
+                if ["up", "down"].contains(&key) && outcome.handled {
+                    self.walked = self.field(app).map(str::to_string);
+                }
                 outcome
             }
             Input::LetGo(key) => self.let_go(app, key),

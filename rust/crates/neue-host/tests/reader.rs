@@ -256,10 +256,21 @@ fn the_result_the_arrows_are_at_is_followed_from_the_search() {
         let row = field.active_descendant().expect("a result");
         page.nodes.iter().find(|(id, _)| *id == row).and_then(|(_, node)| node.label().map(str::to_string))
     };
+    // Followed from the first arrow on, and never while letters are typed, which NVDA would say none of (B1509).
+    let typing = host.tell();
+    let (_, field) = typing.nodes.iter().find(|(id, _)| *id == typing.focus).expect("the keys");
+    assert_eq!(field.active_descendant(), None);
+    host.dispatch(Input::Key("down", false, false, false));
+    host.lay_out();
     let first = at(&host);
     host.dispatch(Input::Key("down", false, false, false));
     host.lay_out();
     assert!(first.is_some() && at(&host).is_some() && at(&host) != first, "{first:?}");
+    host.dispatch(Input::Typed("h"));
+    host.lay_out();
+    let typing = host.tell();
+    let (_, field) = typing.nodes.iter().find(|(id, _)| *id == typing.focus).expect("the keys");
+    assert_eq!(field.active_descendant(), None);
 }
 
 #[test]

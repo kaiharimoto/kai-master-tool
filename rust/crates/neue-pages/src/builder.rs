@@ -2121,7 +2121,7 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
 }
 
 /// A pool card's name to a screen reader, with how many copies of it the deck holds, which a chip says on it.
-fn copies_said(name: &str, copies: usize) -> String {
+pub(crate) fn copies_said(name: &str, copies: usize) -> String {
     if copies == 0 { name.to_string() } else { format!("{name}, {copies} in the deck") }
 }
 

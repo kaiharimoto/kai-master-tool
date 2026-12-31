@@ -129,9 +129,14 @@ fn a_deck_is_changed() {
         w.to("Search");
         assert_eq!(w.among(), None, "nothing is sought yet");
         w.typed("made-up c");
-        let first = w.among().expect("the first result");
+        assert_eq!(w.among(), None, "the field alone has the keys while it is typed in");
+        let first = w.said().last().cloned().expect("the first result is said");
         w.key("down");
         let second = w.among().expect("the next");
+        assert!(first.contains(", 1 of ") && !first.starts_with(&second), "{first}, then {second}");
+        w.key("up");
+        let first = w.among().expect("the first again");
+        w.key("down");
         assert_ne!(first, second);
         assert_eq!(w.stands_on(), "Search 60 cards", "the field keeps the keys");
         // The one there is room for is come to by its name.
@@ -170,9 +175,15 @@ fn a_deck_is_changed() {
 fn a_command_is_heard_as_it_is_come_to() {
     let mut w = Walker::over(PageId::Builder, FORMS[0]);
     w.chord("k", true, false);
-    let first = w.among().expect("the first command");
+    assert_eq!(w.among(), None);
     w.key("down");
-    assert_ne!(w.among(), Some(first));
+    assert!(w.among().is_some(), "the next command");
+    w.typed("dec");
+    assert_eq!(w.among(), None, "what is typed is said, letter by letter");
+    let found = w.said().last().cloned().expect("and what it finds");
+    assert!(found.starts_with("Decks, Go, 1 of "), "{found}");
+    w.key("down");
+    assert!(w.among().is_some());
 }
 
 #[test]
@@ -350,7 +361,7 @@ fn what_comes_by_itself_is_said() {
     w.to("Search");
     w.typed("made-up chisel");
     w.key("enter");
-    assert_eq!(w.said(), ["Added Made-up Chisel. 71 cards"]);
+    assert_eq!(w.said().last().map(String::as_str), Some("Added Made-up Chisel. 71 cards"), "{:?}", w.said());
     w.key("escape");
     w.chord("z", true, false);
     assert!(w.said().iter().any(|said| said.starts_with("Removed Made-up Chisel")), "{:?}", w.said());

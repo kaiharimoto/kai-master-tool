@@ -576,11 +576,7 @@ impl App {
         let taken = shot::follow(self);
         let paired = remote::follow(self);
         let listed = lists::follow(self);
-        let sought = self.builder.seek();
-        if sought && self.listened && self.builder.search_focused && self.builder.results().1 == 0 {
-            self.says("No matches.");
-        }
-        let found = sought || listed;
+        let found = self.builder.seek() || listed;
         field::beside(self) || cut || ruled || read || judged || written || presented || taken || paired || found
     }
 
