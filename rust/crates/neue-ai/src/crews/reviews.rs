@@ -490,7 +490,7 @@ impl Reviews {
             return Err("A later write to the same place waits: decide it first.".to_string());
         }
         let stands = kept(&*self.files, &w.path)?;
-        let mut along = Vec::new();
+        let mut with_it = Vec::new();
         match w.kind.as_str() {
             MEMORY => self.files.write(&w.path, core::undo_memory(w, stands.as_deref()).as_deref())?,
             PLAYBOOK => {
@@ -499,7 +499,7 @@ impl Reviews {
                 let book = book.ok_or("The playbook could not be read; nothing was undone.")?;
                 let (left, checks) = crew_undo::playbook(&all, w, &book)?;
                 follows.playbook(&left)?;
-                along = checks;
+                with_it = checks;
             }
             // Read again under its own lock: a chapter anyone wrote meanwhile stays.
             BOOK => {
@@ -517,7 +517,7 @@ impl Reviews {
         follows.undone(w);
         // Whoever kept them, the app too: this is the person's own no.
         let mut next = all.clone();
-        for w in next.iter_mut().filter(|w| w.n == n || along.contains(&w.n)) {
+        for w in next.iter_mut().filter(|w| w.n == n || with_it.contains(&w.n)) {
             let why = if w.n == n { String::new() } else { format!("taken back with write {n}, which it checked") };
             (w.state, w.why) = (UNDONE.to_string(), why);
         }

@@ -24,7 +24,9 @@ fn taken_along(all: &[CrewWrite], w: &CrewWrite, left: &Playbook) -> Vec<i32> {
     let gone = |c: &EntryChange| {
         proves(c) && !play(c.after.as_deref()).zip(left.entry(&c.id)).is_some_and(|(is, now)| is.check == now.check)
     };
-    let later = |o: &&CrewWrite| o.n > w.n && (o.pending() || proven_alone::proved(o)) && o.kind == PLAYBOOK && o.path == w.path;
+    let later = |o: &&CrewWrite| {
+        o.n > w.n && (o.pending() || proven_alone::proved(o)) && o.kind == PLAYBOOK && o.path == w.path
+    };
     let along = all.iter().filter(later).filter(|o| o.entries.iter().any(of_it) && o.entries.iter().all(gone));
     along.map(|o| o.n).collect()
 }
