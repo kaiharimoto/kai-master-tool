@@ -1155,8 +1155,8 @@ fn what_to_do_is_no_longer_than_the_desk_reads() {
 struct Folder;
 
 impl sync::Ways for Folder {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
-        Ok(Box::new(FolderPlace::new(std::path::Path::new(folder))))
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(std::path::Path::new(folder)).of(device)))
     }
     fn folder_label(&self, folder: &str) -> String {
         folder.to_string()

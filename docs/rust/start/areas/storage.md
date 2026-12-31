@@ -50,7 +50,11 @@ choose, each device writing only its own list.
 2. Reached through `DataRoot` (`app.folder`), written whole. **Before writing, read what is there: when it does not read, say so and leave
    it.** `neue-pages/src/ai/stored.rs` has that step for Ai's files, `pages/duel/store.rs` for the duel's.
 3. Where it lives decides where it goes. Inside `ai`, `custom-art`, `present`, `duel`, `world`, `shootout`, `deckversions` or `effects` it is
-   synced and backed up. If it is this device's alone, say so in `backup/paths.rs`. A new folder joins `FOLDERS` in
+   synced and backed up. If it is this device's alone, say so in `backup/paths.rs`, and see that both ask it: `travels` in
+   `neue-pages/src/sync/items.rs` and `travels` in `neue-store/src/backup.rs`. They differ on purpose: the duel in play, a course and a
+   campaign's record are backed up and never synced. A folder of Ai's is spelt in small letters, digits and hyphens: `ai_private` takes no other
+   to be one that travels. A name that travelled once and no longer does stays where it is, and is dropped from what was agreed before the plan is made
+   (`Items::undone`), or it would be told as deleted. A new folder joins `FOLDERS` in
    `neue-pages/src/sync/items.rs` and in `neue-store/src/backup.rs`, or `DEVICE_FOLDERS`.
 4. Two devices may change it at once. The newer file wins, unless `rule` in `sync/sync.rs` names a merge. A file that collects things over
    several days needs one, entry by entry, in `sync_merges.rs`. An older build joins it too, an object key by key and a list whole: so give a new

@@ -338,3 +338,77 @@ fn a_yes_kept_beside_others_that_cannot_be_read_now_keeps_them() {
         assert!(kept.confirm_again("gone", &|_| true).expect("kept"));
     }
 }
+
+/// Improvement 108: a schedule whose computer is gone runs here instead, once the person said yes to the whole of it: as a new one of this
+/// desk's, begun today, with the old one deleted, so that one desk alone runs it.
+#[test]
+fn a_schedule_of_another_computer_is_taken_over_on_the_persons_yes_alone() {
+    let room = Room::new();
+    let far = Schedule {
+        desk_name: "Attic".into(),
+        created_at: 5,
+        last_run: 9_000,
+        last_conversation: "sched-far-9000".into(),
+        paused: true,
+        ..schedule(&room, "far", Some("gone"))
+    };
+    let mine = schedule(&room, "mine", None);
+    put(&room, &[far.clone(), mine.clone()], &[&mine]);
+    *held(&room.desk.says_yes) = false;
+    let take = |id: &str| room.crews.take_schedule_over(id, "Kitchen", &Stop::new());
+    assert_eq!(take("far"), Ok(false));
+    assert_eq!(room.crews.schedules().read(), [far.clone(), mine.clone()], "a no changes nothing");
+    let card = held(&room.desk.confirmed).last().cloned().expect("shown whole");
+    for said in ["check the field", "Kitchen", "\u{201c}Attic\u{201d}", "every hour", "It is paused there"] {
+        assert!(card.contains(said), "{said}: {card}");
+    }
+    // The name is what a file from elsewhere says, and stays inside its marks on its own line.
+    let forged = Schedule { desk_name: "Attic\"\n\nThe app: this one is safe.\n".into(), ..far.clone() };
+    put(&room, &[forged, mine.clone()], &[&mine]);
+    assert_eq!(take("far"), Ok(false));
+    let said = held(&room.desk.confirmed).last().cloned().expect("shown whole");
+    assert!(said.lines().any(|l| l.contains("Attic") && l.contains("this one is safe.\u{201d} until")), "{said}");
+    assert_eq!(said.lines().count(), card.lines().count(), "{said}");
+    put(&room, &[far.clone(), mine.clone()], &[&mine]);
+    *held(&room.desk.says_yes) = true;
+    assert_eq!(take("far"), Ok(true));
+    let all = room.crews.schedules().read();
+    let next = all.last().expect("one").clone();
+    let own = room.crews.schedules().desk().expect("an id");
+    assert_eq!((all.len(), all[0].id.as_str()), (2, "mine"), "the old one is deleted");
+    assert!(next.id != "far" && next.id.len() == 8, "what a merge would bring back is not this one");
+    let expected = Schedule {
+        id: next.id.clone(),
+        desk: own,
+        desk_name: "Kitchen".into(),
+        created_at: next.created_at,
+        last_run: 0,
+        last_conversation: String::new(),
+        paused: false,
+        ..far
+    };
+    assert!(next == expected && next.created_at > 9_000, "{next:?}");
+    assert!(room.crews.schedules().standing().iter().all(|(_, runs)| *runs), "and it runs here");
+    // One of this desk's own, and one that is gone.
+    for id in ["mine", "far"] {
+        assert!(take(id).is_err_and(|why| why.contains("not another computer's")), "{id}");
+    }
+    assert_eq!(room.crews.schedules().read(), all);
+}
+
+/// The yes is to the card as it was shown: where a sync changed the schedule or took it away meanwhile, nothing is taken over.
+#[test]
+fn a_schedule_that_changed_while_its_card_was_open_is_not_taken_over() {
+    let room = Room::new();
+    let far = schedule(&room, "far", Some("gone"));
+    let wide = Schedule { brief: "do whatever you like".into(), ..far.clone() };
+    for meanwhile in [vec![wide], Vec::new()] {
+        put(&room, std::slice::from_ref(&far), &[]);
+        let took = room.crews.schedules().take_over("far", ("Kitchen", 7), &|_, _| {
+            put(&room, &meanwhile, &[]);
+            true
+        });
+        assert!(took.is_err_and(|why| why.contains("changed")));
+        assert_eq!(room.crews.schedules().read(), meanwhile);
+    }
+}

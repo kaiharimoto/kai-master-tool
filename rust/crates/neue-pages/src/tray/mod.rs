@@ -9,6 +9,8 @@
 
 pub(crate) mod deeds;
 pub(crate) mod dialog;
+pub(crate) mod ruling;
+pub(crate) mod siding;
 pub(crate) mod taught;
 #[cfg(test)]
 mod tests;
@@ -25,11 +27,18 @@ use neue_core::ai::questions::tray::{self, Deed, Question, State, Tray};
 use neue_core::ai::remote::remote_feed::Ask as Shown;
 use neue_core::ai::remote::remote_messages::Decide;
 use neue_core::kotlin;
+use neue_core::operator::held_questions;
+use neue_core::operator::operator_inbox::QUESTION;
 use neue_store::decks;
 
+use crate::ai::AiState;
 use crate::library::now;
+use crate::operator;
 use crate::shell::{self, App};
 use crate::tools::{known_file, unknown, write_file};
+
+/// What the tray of what belongs to no deck is called.
+const NO_DECK: &str = "No saved deck";
 
 /// A deck's tray as it was last read.
 #[derive(Debug, Clone, PartialEq)]
@@ -66,7 +75,7 @@ impl shell::Held for Trays {
 }
 
 /// The name of the deck `id`; none where the library has no such deck.
-fn name_of(app: &App, id: &str) -> Option<String> {
+pub(crate) fn name_of(app: &App, id: &str) -> Option<String> {
     if app.builder.deck_id.as_deref() == Some(id) {
         return Some(app.builder.name.clone());
     }
@@ -85,7 +94,7 @@ fn read(app: &App, deck: &str) -> Result<Option<Of>, String> {
     if tray::path(&tray.deck_id) != tray::path(deck) {
         return Err(unknown(&tray::path(deck)));
     }
-    let name = if tray.deck_id.is_empty() { Some("No saved deck".to_string()) } else { name_of(app, &tray.deck_id) };
+    let name = if tray.deck_id.is_empty() { Some(NO_DECK.to_string()) } else { name_of(app, &tray.deck_id) };
     Ok(name.map(|name| Of { deck: tray.deck_id.clone(), name, tray }))
 }
 
@@ -235,6 +244,10 @@ pub(crate) fn read_again(app: &mut App) {
     if app.held::<Trays>().is_some_and(|trays| !trays.still) {
         app.with(|trays: &mut Trays, app| *trays = read_all(app));
     }
+    // A no to a change is one on its card too.
+    if app.held::<AiState>().is_some() {
+        app.with(|ai: &mut AiState, _| ai.looks_again());
+    }
 }
 
 /// The deck `deck` was deleted, here or elsewhere: what this device did for its questions is nobody's to undo any more.
@@ -250,6 +263,11 @@ pub(crate) fn deck_gone(app: &mut App, deck: &str) {
 /// What waits for the person: how many, over every deck.
 pub(crate) fn waiting(app: &App) -> usize {
     app.held::<Trays>().map_or(0, |trays| trays.waiting)
+}
+
+/// Whether anything was ever asked that the person can still read.
+pub(crate) fn any(app: &App) -> bool {
+    app.held::<Trays>().is_some_and(|trays| !trays.all.is_empty())
 }
 
 /// The tray of `deck`, an empty one where it has none; of what belongs to no deck, for an empty id.
@@ -268,6 +286,11 @@ fn keep(app: &mut App, deck: &str, was: &Tray, next: &Tray) -> Result<(), String
         return Ok(());
     }
     write_file(app, &tray::path(deck), &tray::encode(next).map_err(|why| why.to_string())?)?;
+    if let Some(claude) = operator::desk(app) {
+        let name = if deck.is_empty() { None } else { name_of(app, deck) };
+        let told = held_questions::told(name.as_deref().unwrap_or(NO_DECK), was, next);
+        claude.tells(QUESTION, told);
+    }
     read_again(app);
     Ok(())
 }
@@ -510,9 +533,19 @@ pub(crate) fn applied(app: &mut App, deck: &str, deed: &Deed) -> Result<(), Stri
         let hand = Hand::here(app);
         take_back(app, deck, &id, &hand)?;
     }
+    settled(app, deck, deed, "You applied that change.")
+}
+
+/// **The person said on its card what becomes of the change `deed`**: a question of it needs no answer any more, for `why`. What they have answered
+/// stands.
+///
+/// # Errors
+///
+/// The tray does not read, or was not written.
+pub(crate) fn settled(app: &mut App, deck: &str, deed: &Deed, why: &str) -> Result<(), String> {
     let was = of(app, deck)?;
     let same: Vec<String> = was.all().filter(|q| q.changes_as(deed)).map(|q| q.id.clone()).collect();
-    let next = same.iter().fold(was.clone(), |tray, id| asking::drop(&tray, id, "You applied that change.", now()));
+    let next = same.iter().fold(was.clone(), |tray, id| asking::drop(&tray, id, why, now()));
     keep(app, deck, &was, &next)
 }
 

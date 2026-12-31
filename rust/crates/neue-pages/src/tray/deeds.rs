@@ -44,6 +44,8 @@ const KINDS: &[Kind] = &[
         elsewhere: writes::elsewhere,
         lasting: true,
     },
+    super::siding::ROW,
+    super::ruling::ROW,
     taught::ROW,
 ];
 

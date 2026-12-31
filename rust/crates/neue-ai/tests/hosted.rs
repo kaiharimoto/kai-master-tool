@@ -331,6 +331,34 @@ fn a_question_is_taken_back_when_the_crew_is_stopped() {
     assert_eq!(state(&crew, &id), TaskState::Cancelled);
 }
 
+/// Answered in the moment it is called off: the answer is paid for, and in the log, once and whole. Of a crew that was closed nothing
+/// is written any more.
+#[test]
+fn an_answer_that_came_as_its_task_was_called_off_is_counted_once() {
+    for closed in [false, true] {
+        let done = Arc::new(AtomicBool::new(false));
+        let over = done.clone();
+        let room = Room::new(move |task| {
+            assert!(task.stop.wait(Duration::from_mins(1)));
+            assert_eq!(task.spent(&dollars(0.3), "m"), Err(Stopped));
+            over.store(true, Ordering::SeqCst);
+            reports("too late")
+        });
+        let crew = crew(Made::new("c"), &room, &Arc::new(Hand::default()));
+        let _ = begun(&crew, "api");
+        until("at work", || crew.snapshot().active().any(|t| t.state == TaskState::Running));
+        if closed {
+            crew.close();
+        }
+        assert_eq!(crew.cancel_all(), 1);
+        until("told", || done.load(Ordering::SeqCst));
+        let log = crew.entries();
+        let spent: Vec<_> = log.iter().filter(|e| e.kind == crew_log::SPENT).collect();
+        assert_eq!(spent.len(), usize::from(!closed), "{log:?}");
+        assert!(spent.iter().all(|e| e.cost_usd == Some(0.3) && e.text.is_empty()));
+    }
+}
+
 /// A budget that cannot be measured is one that is spent.
 #[test]
 fn a_budget_nobody_can_measure_stops_it() {
@@ -453,10 +481,12 @@ fn a_wait_is_over_in_its_time_and_an_idle_crew_sleeps() {
     });
     let crew = Crew::new(Made::new("c"), room.clone(), clock.clone(), quiet()).expect("a crew");
     let id = begun(&crew, "api");
-    let (began, awake) = (Instant::now(), Awake::begin());
+    // By the crew's own clock, which says whole milliseconds: 200 of them may be a little less than 200 by a finer one.
+    let (began, awake) = (clock.now(), Awake::begin());
     let views = crew.wait(std::slice::from_ref(&id), true, 200, Some(crew_log::ROOT), &Stop::new()).expect("over");
     assert_eq!(views[0].state, TaskState::Running);
-    assert!(began.elapsed().as_millis() >= 200, "{:?}", began.elapsed());
+    let waited = clock.now() - began;
+    assert!(waited >= 200, "{waited} ms");
     assert!(awake.passed().as_millis() < 1500, "{:?}", awake.passed());
     crew.cancel_all();
     crew.wait(&[id], true, 60_000, None, &Stop::new()).expect("over");

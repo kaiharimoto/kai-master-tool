@@ -22,7 +22,7 @@ use neue_core::ai::playbook::playbook::{Kind as PlayKind, Play};
 use neue_core::ai::questions::asking::{self, Ask, Held as Asked};
 use neue_core::ai::questions::chapters;
 use neue_core::ai::questions::reading::{self, Reading};
-use neue_core::ai::questions::tray::{self, Asker, Deed, Question, State};
+use neue_core::ai::questions::tray::{Asker, Deed, Question, State};
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
@@ -38,8 +38,7 @@ use crate::tools::learn::{self, Lines};
 use crate::tools::{odds, read_file};
 use crate::work::{Asked as Stop, Came, Work};
 
-/// The kind of change a question of these makes.
-pub(super) const KIND: &str = tray::WROTE;
+pub(super) use neue_core::ai::crew::proven_alone::KIND;
 
 kotlinx_class! {
     /// The change as the question keeps it.
@@ -75,6 +74,15 @@ fn deck_of(resource: &str) -> &str {
         Some(("deck" | "guide" | "playbook" | "notes" | "book" | "brain", deck)) => deck,
         _ => "",
     }
+}
+
+/// The writes that wait here as a question of the tray, each by its crew's conversation and its number there. It reads every such question: it is
+/// asked for once where many are looked for.
+pub(crate) fn asked(app: &App) -> HashSet<(String, i32)> {
+    let Some(trays) = app.held::<super::Trays>() else { return HashSet::new() };
+    let open = trays.all.iter().flat_map(|one| super::mine(app, one));
+    let of = open.filter(|q| q.does.as_ref().is_some_and(|d| d.kind == KIND)).filter_map(data);
+    of.map(|d| (d.of, d.n)).collect()
 }
 
 /// What a write is known by from now until it is decided.
@@ -400,7 +408,7 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
         changes: format!("It stays in {place}. A no takes it out again."),
         does: Some(Deed {
             kind: KIND.into(),
-            of: format!("{of}/{}", w.n),
+            of: proven_alone::asked_of(of, w.n),
             data: text,
             key: key(w),
             was: String::new(),

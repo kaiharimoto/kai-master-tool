@@ -73,6 +73,12 @@ final class Rust {
     /** How an ask of Rust's ended ({@code NeueActivity.ask}'s numbers), with a document's name and words. */
     static native void answered(int ask, int outcome, String name, String text);
 
+    /**
+     * What the text input beside the page holds, and what of it is chosen and still being made: made from the telling {@code telling},
+     * and heard after the finger that came at {@code after} ({@code src/typing.rs}).
+     */
+    static native void wrote(long telling, String text, int from, int to, int making, int made, long after);
+
     /** The most the file an ask of {@code NeueActivity}'s brings may hold, in bytes ({@code src/limits.rs}). */
     static native long most(int ask);
 
@@ -97,8 +103,8 @@ final class Rust {
     /** What a thing asked for a take came to ({@link Takes}; {@code neue-takes/src/phone.rs}'s {@code told}). */
     static native void takes(long number, int kind, int value, String words);
 
-    /** A camera's picture, a JPEG: the first {@code length} of {@code bytes}. */
-    static native void picture(long number, byte[] bytes, int length);
+    /** A camera's picture, a JPEG: the first {@code length} of {@code bytes}; {@code taken} by the camera's own clock, in ns. */
+    static native void picture(long number, byte[] bytes, int length, long taken);
 
     /** A piece of a microphone's sound: the first {@code count} of {@code samples}. */
     static native void samples(long number, short[] samples, int count);
@@ -129,6 +135,12 @@ final class Rust {
      * the adapter needs one of the APK's.
      */
     static native void reads(View page);
+
+    /** How many stops Rust's thread has done with: asked before the next is handed on. */
+    static native long stops();
+
+    /** Waits until Rust's thread has done with one more stop than {@code before}, and kept what it keeps ({@code src/stops.rs}). */
+    static native void kept(long before);
 
     /** The device is on a network, another than before or the first. */
     static native void network();

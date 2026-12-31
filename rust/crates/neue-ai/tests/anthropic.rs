@@ -16,8 +16,11 @@ use neue_core::ai::wire::anthropic;
 use neue_core::ai::wire::anthropic_stream::AnthropicStream;
 use neue_core::json::{self, Element, Object};
 use neue_net::live::Stop;
+use quick::quick;
 use server::{answer, server};
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 mod server;
 
 const KEY: &str = "made-up/key+1";
@@ -91,11 +94,17 @@ fn an_advisor_iteration_is_priced_at_the_advisors_model() {
         r#"{"type":"message_delta","delta":{},"usage":{"output_tokens":2000,"iterations":[{"type":"message","input_tokens":10000,"output_tokens":2000},{"type":"advisor_message","model":"claude-opus-5-5","input_tokens":20000,"output_tokens":1000,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}]}}"#,
         r#"{"type":"message_stop"}"#,
     ];
+    let mut begun = Vec::new();
     for event in said {
         for line in ["event: message_delta", &format!("data: {event}"), ""] {
-            assert_eq!(stream.line(line), Ok(Vec::new()));
+            begun.extend(stream.line(line).expect("read").into_iter().map(|told| {
+                let BackendEvent::Begun(used) = told else { panic!("{told:?}") };
+                (used.input, used.output)
+            }));
         }
     }
+    // What it has cost so far, as it begins and once more with all it wrote, before its end (LATER 39).
+    assert_eq!(begun, [(10_000, 1), (10_000, 2_000)]);
     let told = stream.finish(0);
     let Some(BackendEvent::Finished { usage: Some(used), .. }) = told.last() else { panic!("{told:?}") };
     assert_eq!(used.input, 30_000);
@@ -127,7 +136,14 @@ fn hi() -> TurnRequest {
     TurnRequest::new("sys", vec![user("hi")], Vec::new())
 }
 
+/// What it told, but for what it has cost so far.
 fn events(backend: &mut AnthropicBackend, request: &TurnRequest) -> (Vec<BackendEvent>, ControlFlow<()>) {
+    let (mut out, end) = all(backend, request);
+    out.retain(|e| !matches!(e, BackendEvent::Begun(_)));
+    (out, end)
+}
+
+fn all(backend: &mut AnthropicBackend, request: &TurnRequest) -> (Vec<BackendEvent>, ControlFlow<()>) {
     let mut out = Vec::new();
     let end = backend.turn(request, None, &mut |event| {
         out.push(event);
@@ -366,25 +382,32 @@ fn a_stop_ends_it_at_once_before_a_word_and_in_the_middle() {
     let begun = format!("hold:HTTP/1.1 200 OK\r\nContent-Length: 9000\r\n\r\n{}", said(&[START, BLOCK, WORDS]));
     let refused = "hold:HTTP/1.1 500 Oh\r\nContent-Length: 900\r\n\r\nsome".to_string();
     for (held, words) in [(None, 0), (Some(begun), 1), (Some(refused), 0)] {
-        let (at, asked) = server(held.into_iter().collect());
-        let stop = Stop::new();
-        let by = stop.clone();
-        let stopped = thread::spawn(move || {
-            asked.recv().expect("asked");
-            thread::sleep(Duration::from_millis(100));
-            by.stop();
-            Instant::now()
+        quick(Duration::from_millis(500), || {
+            let (at, asked) = server(held.clone().into_iter().collect());
+            let stop = Stop::new();
+            let by = stop.clone();
+            let stopped = thread::spawn(move || {
+                asked.recv().expect("asked");
+                thread::sleep(Duration::from_millis(100));
+                by.stop();
+                Instant::now()
+            });
+            let mut backend = backend(&at, &stop);
+            // What it has cost is told as it begins, before its first word and before any stop.
+            let (mut all, end) = all(&mut backend, &hi());
+            if words == 1 {
+                assert!(matches!(all.remove(0), BackendEvent::Begun(told) if told.input > 0));
+            }
+            assert_eq!((all.len(), end), (words, ControlFlow::Break(())), "{all:?}");
+            let took = stopped.join().expect("stopped").elapsed();
+            assert_eq!(events(&mut backend, &hi()), (Vec::new(), ControlFlow::Break(())), "it stays stopped");
+            assert_eq!(backend.models().map_err(|why| why.message), Err("Stopped.".to_string()));
+            let (at, _asked) = server(vec![hello()]);
+            let mut again = self::backend(&at, &stop);
+            again.under(Stop::new());
+            assert_eq!(events(&mut again, &hi()).0.len(), 2);
+            took
         });
-        let mut backend = backend(&at, &stop);
-        let (all, end) = events(&mut backend, &hi());
-        assert_eq!((all.len(), end), (words, ControlFlow::Break(())), "{all:?}");
-        assert!(stopped.join().expect("stopped").elapsed() < Duration::from_millis(500));
-        assert_eq!(events(&mut backend, &hi()), (Vec::new(), ControlFlow::Break(())), "it stays stopped");
-        assert_eq!(backend.models().map_err(|why| why.message), Err("Stopped.".to_string()));
-        let (at, _asked) = server(vec![hello()]);
-        let mut again = self::backend(&at, &stop);
-        again.under(Stop::new());
-        assert_eq!(events(&mut again, &hi()).0.len(), 2);
     }
 }
 

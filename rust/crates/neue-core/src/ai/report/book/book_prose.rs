@@ -107,6 +107,26 @@ pub fn paragraphs(c: &Chapter) -> Result<Vec<String>, Failure> {
     Ok(out)
 }
 
+/// Everything a block says, a table's cells and a line's steps too: each text of it but what the app reads of it. None of one this
+/// build cannot read.
+pub(super) fn words_of(b: &Block) -> Vec<String> {
+    const READ: [&str; 6] = ["type", "id", "kind", "imageAsset", "representativeCard", "tone"];
+    fn all(e: &Element, out: &mut Vec<String>) {
+        match e {
+            Element::Object(o) => o.entries().filter(|(k, _)| !READ.contains(k)).for_each(|(_, v)| all(v, out)),
+            Element::Array(items) => items.iter().for_each(|x| all(x, out)),
+            Element::Primitive { .. } => out.extend(e.content().map(str::to_string)),
+            Element::Null => {}
+        }
+    }
+    let mut out = Vec::new();
+    if let (false, Ok(o)) = (matches!(b, Block::Unknown(_)), object(b)) {
+        all(&Element::Object(o), &mut out);
+    }
+    out.retain(|t| !kotlin::is_blank(t));
+    out
+}
+
 /// A block's prose, and the block without it: what else it holds.
 ///
 /// # Errors

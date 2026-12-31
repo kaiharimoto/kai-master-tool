@@ -88,7 +88,7 @@ pub(super) fn draw(kit: &Kit, app: &App, out: &Out, all: Option<&Rc<Assets>>, (w
         Modifier::Padding(inside, inside, inside, inside),
     ]);
     let veil = at(kit.colors.paper, 0.86);
-    let veil = Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+    let veil = Painter::unknown(Rc::new(move |canvas: &Canvas, r: Rect| {
         canvas.draw_rect(sized(r.x as f32, r.y as f32, r.width as f32, r.height as f32), &filled(veil));
     }));
     // Nothing under the drawer hears a press while it is open.
@@ -103,7 +103,7 @@ pub(super) fn draw(kit: &Kit, app: &App, out: &Out, all: Option<&Rc<Assets>>, (w
 /// A border `width` pixels wide, inside its box.
 fn border(colour: Color, width: i32) -> Painter {
     let width = width as f32;
-    Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+    Painter::unknown(Rc::new(move |canvas: &Canvas, r: Rect| {
         let half = width / 2.0;
         let own = sized(r.x as f32 + half, r.y as f32 + half, r.width as f32 - width, r.height as f32 - width);
         canvas.draw_rect(own, &line(colour, width));
@@ -120,7 +120,7 @@ fn head(kit: &Kit, out: &Out, compact: bool) -> Node {
     )
     .weighted(1.0, true);
     let (ink, share, edge) = (kit.colors.ink, have.share(), kit.density.ceil());
-    let bar = Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+    let bar = Painter::unknown(Rc::new(move |canvas: &Canvas, r: Rect| {
         let (x, y, w, h) = (r.x as f32, r.y as f32, r.width as f32, r.height as f32);
         canvas.draw_rect(sized(x, y, w * share, h), &filled(ink));
         canvas.draw_rect(sized(x + edge / 2.0, y + edge / 2.0, w - edge, h - edge), &line(ink, edge));
@@ -212,7 +212,7 @@ fn tile(
     let art = item.kind != GiftKind::Card || app.faces.has(item.passcode) || app.faces.has_whole(item.passcode);
     let key: Key = (item.id.clone(), owned, [argb(colours.ink), argb(colours.paper)], inner, art && all.is_some());
     let still = if looked { None } else { out.tiles.of(key, inner, &draws) };
-    let shows = Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+    let shows = Painter::unknown(Rc::new(move |canvas: &Canvas, r: Rect| {
         let saved = canvas.save();
         canvas.translate((r.x as f32, r.y as f32));
         match &still {

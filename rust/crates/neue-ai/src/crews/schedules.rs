@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use neue_core::ai::crew::schedules::{self as core, CONFIRMED_PATH, Confirmed, PATH, Schedule};
 use neue_core::kotlin;
 
-use super::uuid;
+use super::{take, uuid};
 use crate::remote::{Files, kept, unknown};
 
 /// `DESK_FILE`: under Ai's folder, this device's alone.
@@ -161,6 +161,48 @@ impl Schedules {
         }
         let _turn = self.turn();
         self.keep_yes(&s).map(|()| true)
+    }
+
+    /// *Run it here instead* (improvement 108): the schedule `id` of another computer, which may be gone, shown whole by `ask` as it would run
+    /// here, and on the person's yes made anew as this desk's, `name`, begun `now`, with the old one deleted: one desk alone runs it. Its id is a
+    /// new one, for a schedule changed in place could be changed back where two devices' lists meet. Whether they said so.
+    ///
+    /// # Errors
+    ///
+    /// It is no other computer's, it changed while its card was open, or it was not kept: the old one stands then.
+    pub fn take_over(
+        &self,
+        id: &str,
+        (name, now): (&str, i64),
+        ask: &dyn Fn(&Schedule, &str) -> bool,
+    ) -> Result<bool, String> {
+        let desk = self.desk()?;
+        let was = self.read().into_iter().find(|s| s.id == id && s.desk != desk);
+        let was = was.ok_or("That schedule is not another computer's any more.")?;
+        let next = Schedule {
+            id: take(&uuid()?, 8),
+            desk,
+            desk_name: name.to_string(),
+            created_at: now,
+            last_run: 0,
+            last_conversation: String::new(),
+            paused: false,
+            ..was.clone()
+        };
+        if !ask(&was, &core::card(&next)) {
+            return Ok(false);
+        }
+        let _turn = self.turn();
+        let mut all = self.known()?;
+        if !all.iter().any(|s| s.id == was.id && core::print(s) == core::print(&was)) {
+            return Err("That schedule was changed or deleted while you looked at it. Look at it again.".to_string());
+        }
+        all.retain(|s| s.id != was.id);
+        all.push(next.clone());
+        // Its yes first: a list that could not be written leaves the old one as it was.
+        self.keep_yes(&next)?;
+        self.write(&all)?;
+        Ok(true)
     }
 
     /// The yes to `id` taken back, where there is one.

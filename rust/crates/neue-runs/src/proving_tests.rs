@@ -16,6 +16,8 @@ use neue_store::decks::{self, StoredDeck};
 
 use crate::crews::tests::{Room, Says};
 
+mod one_evening_tests;
+
 const DECK: &str = "deck-1";
 const GUIDE: &str = "ai/guides/deck-1.md";
 const WORKER: Writer<'static> = Writer { crew: "s", task: "t1", role: "worker" };
@@ -80,6 +82,16 @@ fn writes(room: &Room, crew: &'static str, entries: &[&str]) {
     reviews
         .wrote(Writer { crew, ..WORKER }, ("memory", "Wrote what the page says"), &before, None, 7)
         .expect("put down");
+}
+
+/// The write `n` kept in the swarm's own block, as its Keep does it.
+fn keeps_in_the_chat(room: &Room, n: i32) {
+    Engine::keep(&*room.runs, "s", n).expect("kept");
+}
+
+/// The swarm's conversation deleted.
+fn deletes_its_chat(room: &Room) {
+    Engine::gone(&*room.runs, "s").expect("gone");
 }
 
 fn trays(room: &Room) -> Tray {
@@ -159,15 +171,23 @@ fn a_no_takes_it_out_and_holds_for_the_apps_own_words_too() {
     assert_eq!(review(&room)[1].state, PENDING);
 }
 
-/// A conversation this desk does not know the whole of puts nothing in, nor does one that took something out.
+/// A conversation this desk does not know the whole of puts nothing in, nor does one that took something out: not one begun elsewhere, and
+/// not one begun here that a sync has brought back since (B1456).
 #[test]
 fn nothing_goes_in_by_itself_where_the_app_does_not_know_all() {
-    let mut room = room();
-    room.runs.crews().reviews().outside().taint("t", "t1", &["web_fetch a page".to_string()]).expect("kept");
-    writes(&room, "t", &[OWN]);
-    let q = asked(&mut room);
-    assert!(q.does.as_ref().is_some_and(|d| d.data.contains("Opening hand")), "{q:?}");
-    assert_eq!(room.runs.crews().reviews().of("t")[0].state, PENDING);
+    for (crew, begun_here) in [("t", false), ("u", true)] {
+        let mut room = room();
+        let outside = room.runs.crews().reviews().outside();
+        if begun_here {
+            outside.mark_here(crew);
+            outside.arrived(crew).expect("kept");
+        }
+        outside.taint(crew, "t1", &["web_fetch a page".to_string()]).expect("kept");
+        writes(&room, crew, &[OWN]);
+        let q = asked(&mut room);
+        assert!(q.does.as_ref().is_some_and(|d| d.data.contains("Opening hand")), "{q:?}");
+        assert_eq!(room.runs.crews().reviews().of(crew)[0].state, PENDING, "{crew}");
+    }
 }
 
 /// Decided in the crew's review, it is not asked any more.

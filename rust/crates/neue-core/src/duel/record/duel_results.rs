@@ -17,6 +17,8 @@ use crate::kotlinx_class;
 use crate::model::card::{Card, CardId};
 use crate::model::deck::Deck;
 
+use super::hand_count::HandCount;
+
 /// `DuelResult.VERSION`.
 pub const VERSION: i32 = 1;
 /// `DuelResult.ROLL`: the dice chose who went first.
@@ -126,6 +128,8 @@ kotlinx_class! {
         "deckPrint" => pub deck_print: Option<String> = None,
         /// `noBrain`: it played without its brain.
         "noBrain" => pub no_brain: bool = false,
+        /// Not Kotlin's: what its typed moves came to past the rules' own, in a match of Ai against Ai (B1068).
+        "byHand" => pub by_hand: Option<HandCount> = None,
     }
 }
 
@@ -309,6 +313,7 @@ pub fn of<'a>(
                     .filter(|h| !h.main.is_empty())
                     .map(|h| ledger::fingerprint(&deck(&h.main, &h.extra), cards)),
                 no_brain: false,
+                by_hand: None,
             }
         })
         .collect();

@@ -14,7 +14,7 @@ use crate::stored::generated::LabPrefs;
 pub const MAX_ROUNDS: i32 = 240;
 
 /// `LabBudget.NOT_ALLOWED`.
-pub const NOT_ALLOWED: &str = "kai has not allowed trials on this computer yet: Settings \u{203a} The harness lab \u{203a} Allow trials. Nothing runs before that.";
+pub const NOT_ALLOWED: &str = "Trials are not allowed on this computer yet: Settings \u{203a} Assistant \u{203a} Runs & usage \u{203a} Allow trials. Nothing runs before that.";
 
 /// `LabBudget.tokens(u)`: every token a usage counts.
 #[must_use]
@@ -47,21 +47,21 @@ pub fn start_refusal(prefs: &LabPrefs, day: &Day) -> Option<String> {
         Some(NOT_ALLOWED.to_string())
     } else if day.tokens.wrapping_add(prefs.run_tokens) > prefs.day_tokens {
         Some(format!(
-            "The lab's day: {} of {} tokens spent, and a run may take {}. It waits for tomorrow, or kai's Settings.",
+            "The lab's day: {} of {} tokens spent, and a run may take {}. It waits for tomorrow, or a larger budget in Settings \u{203a} Assistant \u{203a} Runs & usage \u{203a} Its budget.",
             grouped(day.tokens),
             grouped(prefs.day_tokens),
             grouped(prefs.run_tokens)
         ))
     } else if day.cents + run > f64::from(prefs.day_cents) {
         Some(format!(
-            "The lab's day: {} of {} spent at list price, and a run may take {}. It waits for tomorrow, or kai's Settings.",
+            "The lab's day: {} of {} spent at list price, and a run may take {}. It waits for tomorrow, or a larger budget in Settings \u{203a} Assistant \u{203a} Runs & usage \u{203a} Its budget.",
             dollars(day.cents),
             dollars(f64::from(prefs.day_cents)),
             dollars(run)
         ))
     } else if day.all_cents + run > f64::from(prefs.total_cents) {
         Some(format!(
-            "The lab's total: {} of {} spent at list price, and a run may take {}. Nothing more runs unless kai raises it in Settings.",
+            "The lab's total: {} of {} spent at list price, and a run may take {}. Nothing more runs unless the owner raises it in Settings \u{203a} Assistant \u{203a} Runs & usage \u{203a} Its budget.",
             dollars(day.all_cents),
             dollars(f64::from(prefs.total_cents)),
             dollars(run)

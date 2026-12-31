@@ -719,7 +719,7 @@ impl Sheet<'_> {
         let slide = marks::edged(self.kit, stand::node(&cards, open, present.slide_index(), size, &look), size, false);
         let marks = self.marks(&on);
         let (ink, paper) = (self.kit.colors.ink, self.kit.colors.paper);
-        let draw = Painter(Rc::new(move |canvas: &skia_safe::Canvas, b: Bounds| {
+        let draw = Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, b: Bounds| {
             canvas.save();
             canvas.translate((b.x as f32 + corner.0, b.y as f32 + corner.1));
             marks.draw(canvas, s, (ink, paper));

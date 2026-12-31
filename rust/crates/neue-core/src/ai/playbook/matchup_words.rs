@@ -71,7 +71,7 @@ pub fn on<T>(deck: Option<&Deck>, across: &[Deck], index: &CardIndex, does: impl
 }
 
 /// `MatchupWords.aboutThem(p)`: whether it is about what an opponent plays: a matchup, or a card of theirs.
-fn about_them(p: &Play) -> bool {
+pub(in crate::ai) fn about_them(p: &Play) -> bool {
     p.kind == Kind::Matchup
         || p.kind == Kind::Card && !(kotlin::is_blank(&p.against) && kotlin::is_blank(&p.against_id))
 }
@@ -516,7 +516,7 @@ fn undated(w: Vec<String>) -> Vec<String> {
 }
 
 /// The runs of letters and digits, a UTF-16 unit at a time.
-fn words(s: &str) -> Vec<String> {
+pub(in crate::ai) fn words(s: &str) -> Vec<String> {
     let units: Vec<u16> = s.encode_utf16().collect();
     let runs = units.split(|u| !kotlin::is_letter_or_digit(*u));
     runs.filter(|r| !r.is_empty()).map(String::from_utf16_lossy).collect()

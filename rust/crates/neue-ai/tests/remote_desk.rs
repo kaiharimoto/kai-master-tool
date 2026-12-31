@@ -334,6 +334,33 @@ fn without_it_the_phones_start_is_as_it_was() {
     assert!(!profile.inside_only && !profile.bars_outside("web_search") && profile.tiers.outward != OFF);
 }
 
+/// The same Start pressed twice on the phone, its first answer lost: the second begins nothing for ten minutes and says what is at work;
+/// one that began nothing, or asks for something else, is no first (LATER 43).
+#[test]
+fn a_start_pressed_twice_begins_one_swarm() {
+    const MINUTE: i64 = 60_000;
+    let (desk, files) = (Desk::default(), Kept::default());
+    let start = |brief: &str, profile: &str, at: i64| {
+        let text = format!(r#"{{"type":"start","profile":"{profile}","brief":"{brief}","minutes":20}}"#);
+        RemoteDesk::new(&desk, &files).at(1_000_000 + at * MINUTE).apply(&phone(), &m(&text))
+    };
+    desk.busy.store(true, Ordering::SeqCst);
+    assert!(start("Find what beats the deck.", "look-only", 0).is_err());
+    desk.busy.store(false, Ordering::SeqCst);
+    let begun = |said: Result<String, String>| said.is_ok_and(|words| words.starts_with("Started under"));
+    assert!(begun(start("Find what beats the deck.", "look-only", 0)));
+    let twice = "Your desk began this swarm 3 minutes ago: \u{201c}Find what beats the deck.\u{201d}, under 'look-only'. To begin another \
+                 like it, change its words or wait ten minutes.";
+    assert_eq!(start(" Find what beats the deck. ", "look-only", 3), no(twice));
+    assert!(begun(start("Find what beats the deck.", "free-hand", 3)));
+    assert!(begun(start("Find what the deck beats.", "look-only", 3)));
+    assert!(
+        start("Find what beats the deck.", "look-only", 9).is_err()
+            && begun(start("Find what beats the deck.", "look-only", 10))
+    );
+    assert_eq!(desk.done().len(), 4);
+}
+
 #[test]
 fn a_start_is_of_the_deck_and_the_budget_the_phone_signed() {
     let desk = Desk::default();

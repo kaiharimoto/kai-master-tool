@@ -30,6 +30,7 @@ use super::{Answer, Desk, Group, Reply, files, units};
 use crate::ai::AiState;
 use crate::builder::BuilderState;
 use crate::deck_files::{self, Format, Which};
+use crate::edits::Hand;
 use crate::library::{self, base36, now};
 use crate::mapper::Mappers;
 use crate::prep::Prep;
@@ -49,8 +50,9 @@ impl Group for Edits {
         let said: Said = match name {
             "show_in_pool" => Ok(show_in_pool(desk.app, i)),
             "open_deck" => must("deck_id").and_then(|id| open_deck(desk.app, id)),
-            "new_deck" => must("name")
-                .and_then(|name| new_deck(desk.app, name, &strings("main"), &strings("extra"), &strings("side"))),
+            "new_deck" => must("name").and_then(|name| {
+                new_deck(desk.app, &one_line::joined(name), &strings("main"), &strings("extra"), &strings("side"))
+            }),
             "edit_deck" => edit_deck(desk, &tool_spec::objects(i, "ops")),
             "set_groups" => {
                 let replace = tool_spec::bool(i, "replace").unwrap_or(false);
@@ -58,9 +60,10 @@ impl Group for Edits {
                 Ok(set_groups(desk.app, &tool_spec::objects(i, "groups"), replace, show))
             }
             "rename_deck" => must("name").map(|name| {
+                let name = one_line::joined(name);
                 let state = &mut desk.app.builder;
                 if state.name != name {
-                    state.name = name.to_string();
+                    state.name.clone_from(&name);
                     state.dirty = true;
                 }
                 Answer::ok(
@@ -69,13 +72,15 @@ impl Group for Edits {
                 )
             }),
             "save_deck" => save(desk.app).map(|id| {
-                Answer::ok(format!("Saved as {id}."), format!("Saved \u{201c}{}\u{201d}", desk.app.builder.name))
+                Answer::ok(format!("Saved as {id}."), format!("Saved \u{201c}{}\u{201d}", desk.app.builder.named()))
             }),
             "undo" => {
                 let steps = tool_spec::int(i, "steps").unwrap_or(1);
-                Ok(undo(desk, steps, tool_spec::bool(i, "redo") == Some(true)))
+                let of = |name| tool_spec::bool(i, name) == Some(true);
+                Ok(undo(desk, steps, of("redo"), of("all")))
             }
-            "import_deck" => must("text").and_then(|text| import_deck(desk.app, text, string("name"))),
+            "import_deck" => must("text")
+                .and_then(|text| import_deck(desk.app, text, string("name").map(one_line::joined).as_deref())),
             "export_deck" => must("format").map(|format| export_deck(desk.app, format)),
             "delete_deck" => must("deck_id").and_then(|id| delete_deck(desk, id)),
             "deck_propose" => deck_propose(desk, i),
@@ -144,12 +149,12 @@ fn open_deck(app: &mut App, id: &str) -> Said {
     };
     library::open_kept(app, id);
     follow(app);
-    let (name, state) = (&s.entry.name, &app.builder);
+    let (name, state) = (&s.entry.named(), &app.builder);
     // Said as it is: "Opened" only once it is.
-    if state.deck_id.as_deref() != Some(id) || state.name != *name {
+    if state.deck_id.as_deref() != Some(id) || state.named() != *name {
         return Ok(Answer::fail(format!(
             "\u{201c}{name}\u{201d} did not open in time: the builder still shows \u{201c}{}\u{201d}. app_state says what is open.",
-            state.name
+            state.named()
         )));
     }
     let said = format!("Opened \u{201c}{name}\u{201d}");
@@ -405,6 +410,8 @@ fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Said {
 pub(crate) struct Cut {
     deck: String,
     gone: Vec<Card>,
+    /// The names of other cards that hold one of theirs.
+    longer: Vec<String>,
     starters: Vec<StarterRow>,
 }
 
@@ -420,7 +427,8 @@ impl Cut {
         let mapped = app.held::<Mappers>().filter(|mapper| mapper.deck_id() == Some(deck));
         let rows = mapped.map(Mappers::starter_rows).unwrap_or_default();
         let starters = rows.iter().map(|r| StarterRow { cards: r.cards.clone(), ends: r.ends.clone() }).collect();
-        Some(Cut { deck: deck.to_string(), gone, starters })
+        let longer = deck_dependents::longer_names(&gone, cards.cards());
+        Some(Cut { deck: deck.to_string(), gone, longer, starters })
     }
 
     /// What it breaks of the deck's lines: the combos and the playbook's lines that used a card of it, and the boards.
@@ -439,7 +447,7 @@ impl Cut {
                 step_cards: p.steps.into_iter().map(|s| s.card).collect(),
             })
             .collect();
-        deck_dependents::of(&self.gone, &lines, &plays, &self.starters)
+        deck_dependents::of(&self.gone, &self.longer, &lines, &plays, &self.starters)
     }
 }
 
@@ -545,6 +553,14 @@ pub(super) fn change(app: &App, id: &str, raw: &[&Object]) -> Result<Deed, Strin
     let cards = &app.builder.cards;
     cards::deed(&cards::moved(&base, &tried.deck, cards), &print(cards, &base))
         .ok_or_else(|| "Nothing was held. The ops leave the deck as it is.".to_string())
+}
+
+/// The change `p` proposes, on its deck as it stands; none where it would change nothing there any more.
+pub(crate) fn deed_of(app: &App, p: &Proposal) -> Option<Deed> {
+    let ops: Vec<Object> = p.ops.iter().map(op_of).collect();
+    let (base, tried) = tried(app, &p.deck_id, &ops.iter().collect::<Vec<_>>()).ok()?;
+    let cards = &app.builder.cards;
+    cards::deed(&cards::moved(&base, &tried.deck, cards), &print(cards, &base))
 }
 
 /// What the person has said about the change `deed` or its cards: why it is not proposed, or what stands beside it on its card. `there`: they are,
@@ -707,11 +723,11 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
         if app.builder.dirty {
             return format!(
                 "\u{201c}{}\u{201d} has unsaved changes on the builder: save them first, then Apply.",
-                app.builder.name
+                app.builder.named()
             );
         }
         if !library::load(app, &p.deck_id) {
-            return format!("\u{201c}{}\u{201d} did not open: nothing changed.", target.entry.name);
+            return format!("\u{201c}{}\u{201d} did not open: nothing changed.", target.entry.named());
         }
     }
     let before = app.builder.deck.clone();
@@ -908,24 +924,66 @@ pub(super) fn held_back(desk: &Desk<'_>, redo: bool, steps: usize) -> Option<Str
     steps_refused(desk.app, &*desk.law()?, redo, steps)
 }
 
-fn undo(desk: &mut Desk<'_>, steps: i32, redo: bool) -> Answer {
-    let steps = steps.clamp(1, 50);
-    if let Some(why) = held_back(desk, redo, usize::try_from(steps).unwrap_or(1)) {
+/// How many of the steps are said one by one.
+const SAID: usize = 10;
+
+/// Whose a step is, as whoever asks through a tool is told, and whether it is not theirs to take back unasked: Claude at the desk
+/// acts for the person, and tidies what Ai did.
+fn whose(desk: &Desk<'_>, by: Hand) -> (&'static str, bool) {
+    match (by, desk.caller.operator.is_some()) {
+        (Hand::Person, _) => ("the person's", true),
+        (Hand::Ai, false) | (Hand::Claude, true) => ("yours", false),
+        (Hand::Ai, true) => ("Ai's", false),
+        (Hand::Claude, false) => ("Claude's, for the person", true),
+    }
+}
+
+/// The steps undo or redo would take next, the first first: each in the words of History, and whose it was.
+fn steps_ahead(state: &BuilderState, redo: bool) -> Vec<(String, Hand)> {
+    let (done, undone) = state.told();
+    let (words, entries) = if redo { (undone, &state.history.redo) } else { (done, &state.history.undo) };
+    words.into_iter().zip(entries.iter().rev().map(|entry| entry.by)).collect()
+}
+
+/// Why the next step is not taken back or put back by a tool: somebody else's, and nobody asked for that (B1333).
+pub(super) fn not_yours(desk: &Desk<'_>, redo: bool) -> Option<String> {
+    let (what, by) = steps_ahead(&desk.app.builder, redo).into_iter().next()?;
+    let (whose, theirs) = whose(desk, by);
+    let does = if redo { "Put it back" } else { "Take it back" };
+    theirs.then(|| {
+        format!(
+            "The next step is {whose}: \u{201c}{what}\u{201d}. {does} only if the person asked for that, with undo and all: true."
+        )
+    })
+}
+
+/// `steps` taken back or put back, up to the first that is somebody else's unless `all` were asked for, and each said (LATER 62).
+fn undo(desk: &mut Desk<'_>, steps: i32, redo: bool, all: bool) -> Answer {
+    let steps = usize::try_from(steps.clamp(1, 50)).unwrap_or(1);
+    let mut ahead = steps_ahead(&desk.app.builder, redo);
+    ahead.truncate(steps);
+    let own = ahead.iter().take_while(|(_, by)| all || !whose(desk, *by).1).count();
+    let stopped = own < ahead.len();
+    ahead.truncate(own);
+    if let Some(why) = held_back(desk, redo, own) {
         return Answer::fail(why);
     }
-    let state = &mut desk.app.builder;
-    let mut n = 0;
-    for _ in 0..steps {
-        if redo && state.history.can_redo() {
-            state.redo();
-            n += 1;
-        } else if !redo && state.history.can_undo() {
-            state.undo();
-            n += 1;
-        }
+    for _ in 0..own {
+        if redo { desk.app.builder.redo() } else { desk.app.builder.undo() }
+    }
+    let left = if stopped { not_yours(desk, redo) } else { None };
+    if let Some(why) = left.as_ref().filter(|_| own == 0) {
+        return Answer::fail(why.clone());
     }
     let did = if redo { "Redid" } else { "Undid" };
-    Answer::ok(format!("{did} {n} step{}.", if n == 1 { "" } else { "s" }), format!("{did} {n}"))
+    let one = |(what, by): &(String, Hand)| format!("\u{201c}{what}\u{201d} ({})", whose(desk, *by).0);
+    let mut said = ahead.iter().take(SAID).map(one).collect::<Vec<_>>().join(", ");
+    if own > SAID {
+        said.push_str(&format!(" and {} more", own - SAID));
+    }
+    let said = if own == 0 { ".".to_string() } else { format!(": {said}.") };
+    let left = left.map(|why| format!(" {why}")).unwrap_or_default();
+    Answer::ok(format!("{did} {own} step{}{said}{left}", if own == 1 { "" } else { "s" }), format!("{did} {own}"))
 }
 
 fn import_deck(app: &mut App, text: &str, name: Option<&str>) -> Said {
@@ -981,6 +1039,6 @@ fn delete_deck(desk: &mut Desk<'_>, id: &str) -> Said {
     library::delete(desk.app, id)?;
     library::reread(desk.app);
     follow(desk.app);
-    let said = format!("Deleted \u{201c}{}\u{201d}", s.entry.name);
+    let said = format!("Deleted \u{201c}{}\u{201d}", s.entry.named());
     Ok(Answer::ok(format!("{said}."), said))
 }

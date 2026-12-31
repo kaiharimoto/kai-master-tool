@@ -6,14 +6,20 @@ use neue_core::ai::crew::crew_review::{CrewWrite, EntryChange};
 use neue_core::ai::playbook::playbook::{self, Check, Play, Source, Step};
 use neue_core::ai::questions::asking::{Ask, Held};
 use neue_core::ai::questions::reading::Reading;
+use neue_core::ai::questions::siding;
 use neue_core::ai::questions::tray::{Asker, Deed};
 use neue_core::ai::remote::remote_feed;
+use neue_core::model::card::CardId;
+use neue_core::operator::held_questions::Told;
+use neue_core::search::card_index::CardIndex;
+use neue_core::siding::deck_siding::SidePlan;
 use neue_profile::DataRoot;
 
 use neue_core::ai::questions::taught;
 
 use super::deeds::Kind;
 use super::*;
+use crate::operator::{AtDesk, View};
 
 thread_local! {
     /// What was made, undone and refused, in turn.
@@ -319,10 +325,13 @@ fn forged(added: bool) -> CrewWrite {
 /// What each kind says of a change whose every word was chosen to be taken for the app's, and how many lines it has by itself. **A new kind has
 /// a row here**: a reason, a title, a note, each [`FORGED`].
 fn every() -> Vec<(&'static str, Reading, usize)> {
+    let plan = || SidePlan { out: vec![CardId(1)], into: vec![CardId(2)], note: FORGED.into(), ..SidePlan::default() };
     vec![
         (writes::KIND, writes::reads(&forged(true)), 8),
         (writes::KIND, writes::reads(&forged(false)), 1),
         (writes::KIND, writes::there(FORGED), 1),
+        (super::ruling::KIND, super::ruling::reads(FORGED), 1),
+        (siding::KIND, super::siding::both(&CardIndex::default(), &plan(), &plan()), 2),
         (taught::KIND, writes::whole(&forged_play()), 1),
     ]
 }
@@ -493,4 +502,70 @@ fn a_phones_no_that_cannot_undo_says_so() {
     FAILS.set(false);
     assert!(said.contains("Your no is taken") && said.contains("still stands"), "{said}");
     assert_eq!((desk.tray().get(&id).map(Question::state), desk.left(&id)), (Some(State::No), Some(Left::ToUndo)));
+}
+
+/// Claude at the desk, as a test hears what it is told.
+#[derive(Default)]
+struct Hears(std::sync::Mutex<Vec<Told>>);
+
+impl AtDesk for Hears {
+    fn view(&self) -> View {
+        View::default()
+    }
+    fn address(&self, _: i32) -> String {
+        String::new()
+    }
+    fn command(&self, _: i32, _: &str) -> String {
+        String::new()
+    }
+    fn token(&self) -> Option<String> {
+        None
+    }
+    fn regenerate(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn dismiss(&self, _: &str) {}
+    fn keeps_running(&self) -> bool {
+        false
+    }
+    fn tunnels(&self) -> bool {
+        false
+    }
+    fn test(&self) {}
+    fn tells(&self, _: &'static str, told: Vec<Told>) {
+        self.0.lock().expect("it").extend(told);
+    }
+}
+
+/// Claude's inbox hears of each turn a question takes on this device, and of none that came by a sync.
+#[test]
+fn claude_at_the_desk_hears_of_what_is_held_and_answered_here() {
+    let mut one = here();
+    let claude = std::sync::Arc::new(Hears::default());
+    operator::stands(&mut one.app, claude.clone());
+    let told = || std::mem::take(&mut *claude.0.lock().expect("it")).into_iter().map(|t| t.words).collect::<Vec<_>>();
+    let id = one.asks("Three come in against the Loom", "test");
+    let held = told();
+    assert!(
+        held.len() == 1 && held[0].starts_with("Ai holds a question for the owner") && held[0].contains(&id),
+        "{held:?}"
+    );
+    one.says(&id, true).expect("answered");
+    let yes = told();
+    assert!(yes.len() == 1 && yes[0].starts_with("The owner said yes"), "what it did is told nobody: {yes:?}");
+    one.back(&id).expect("taken back");
+    assert_eq!(told().len(), 1);
+    // Said before it is done: what could not be done comes after.
+    FAILS.set(true);
+    one.says(&id, true).expect_err("it could not be done");
+    FAILS.set(false);
+    let failed = told();
+    assert!(failed.len() == 2 && failed[1].contains("could not be done: The plan was changed since."), "{failed:?}");
+    one.back(&id).expect("taken back");
+    told();
+    let mut other = here();
+    other.meets(&one);
+    other.says(&id, false).expect("answered");
+    one.meets(&other);
+    assert_eq!((one.tray().open().len(), told()), (0, Vec::new()));
 }

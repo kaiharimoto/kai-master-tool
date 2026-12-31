@@ -4,6 +4,7 @@
 //!
 //! Parity lanes: `crash-journal` and `crash-status`.
 
+pub mod crash_again;
 pub mod crash_entry;
 pub mod crash_status;
 

@@ -10,12 +10,16 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use super::playbook_twins;
+use crate::ai::better::skill_versions;
 use crate::ai::brain::sleep::sleep::{self, Archived, BrainMarks};
 use crate::ai::crew::schedules::{self, Schedule};
 use crate::ai::distinct_by;
 use crate::ai::evidence::ledger::{self, Proven};
 use crate::ai::feedback;
+use crate::ai::goal::{merge, record};
+use crate::ai::lint;
 use crate::ai::memory::ai_memory::{self, MemoryDoc};
+use crate::ai::memory::remembered;
 use crate::ai::playbook::playbook::{self, Play, Playbook, Source};
 use crate::ai::playbook::playbook_ids;
 use crate::ai::predict::predictions::{self, Prediction};
@@ -133,12 +137,26 @@ pub fn questions(mine: &str, theirs: &str) -> Option<String> {
     tray::encode(&tray::join(&tray::read(mine)?, &tray::read(theirs)?)).ok()
 }
 
+/// A deck's goals, each once: [`merge::books`]. None when either side does not read.
+///
+/// # Errors
+///
+/// A weight is no number.
+pub fn goals(mine: &str, theirs: &str) -> Result<Option<String>, Failure> {
+    let (Some(mine), Some(theirs)) = (record::read(mine), record::read(theirs)) else { return Ok(None) };
+    record::write(&merge::books(&mine, &theirs)).map(Some)
+}
+
 /// `reads(path, rule, bytes)`: whether they read as what `rule` merges. What does not, on either side, is never merged, written
 /// over or sent: it waits as it is, and everything else syncs (`docs/rust/BUGS.md`, B145, B146). Nor does a document of the app's
 /// own that is not merged and is not whole, a presentation cut off in the middle: the newer would stand over the good one. What a
 /// person or a script wrote under that ending ([`judged`]) is theirs.
 #[must_use]
 pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
+    // A version of a skill is written once: another text never takes the place of one, whoever sends it.
+    if let Some(of) = path.strip_prefix("ai/").filter(|of| of.starts_with(skill_versions::FOLDER)) {
+        return std::str::from_utf8(bytes).is_ok_and(|text| skill_versions::may_stand(of, text));
+    }
     let own = path.strip_suffix(".json").is_some() && judged(path);
     if rule == ConflictRule::KeepBoth || (rule == ConflictRule::Newer && !own) {
         return true;
@@ -149,14 +167,17 @@ pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
         ConflictRule::Predictions => predictions::read_or_none(Some(text)).is_some(),
         ConflictRule::Playbook => playbook::read(Some(text), "").is_some(),
         ConflictRule::Ledger => proven(text).is_some(),
+        ConflictRule::Rules => lint::rule::read(Some(text)).is_some(),
         ConflictRule::Schedules => schedules(None, text, text).is_ok_and(|out| out.is_some()),
         ConflictRule::BrainMarks => sleep::read_marks(Some(text)).is_some(),
         ConflictRule::BrainArchive => sleep::read_archive(Some(text)).is_some(),
         ConflictRule::Suggestions => suggestions(None, bytes, bytes).is_ok_and(|out| out.is_some()),
         ConflictRule::GuideBook | ConflictRule::GuideNotes => guide_merge::read(rule, bytes).is_some(),
         ConflictRule::Questions => tray::read(text).is_some(),
+        ConflictRule::Remembered => remembered::read(Some(text)).is_some(),
         ConflictRule::Merge => matches!(json::parse_strict(text), Ok(Element::Object(_))),
         ConflictRule::Shootout => shootout_log::decode(Some(text)).is_some(),
+        ConflictRule::Goals => record::read(text).is_some(),
         ConflictRule::Newer => json::parse_strict(text).is_ok(),
         _ => true,
     }
