@@ -25,7 +25,11 @@ ARCH = "arm64" if platform.machine() == "arm64" else "x64"
 
 
 def run(*words, fails=False):
-    came = subprocess.run(words, capture_output=True, text=True, errors="replace")
+    try:
+        came = subprocess.run(words, capture_output=True, text=True, errors="replace", timeout=600)
+    except subprocess.TimeoutExpired as why:
+        # An installer with a box that nobody answers never ends.
+        raise SystemExit(f"FAILED: {' '.join(map(str, words))[:300]} is not over after ten minutes: {why.stdout} {why.stderr}") from None
     if came.returncode and not fails:
         raise SystemExit(f"FAILED: {words[0]} ended {came.returncode}: {came.stdout[-1000:]}{came.stderr[-1000:]}")
     return came
