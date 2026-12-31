@@ -495,19 +495,16 @@ fn a_way_back_refused_after_it_was_cut_off_is_not_said_to_have_changed_nothing()
             assert!(matches!(start::begin(&root, "2.0.0"), Err(Stops::Midway(_))));
             NAMED.set(None);
         } else {
-            let at = (1..).find(|at| {
-                let asked = fs::read(folder.join("backups/put-back.txt")).expect("asked for");
-                assert!(ended(folder, *at), "never half done");
-                if !half() {
-                    // From the beginning, for the next moment.
-                    for file in ["ai/decks/d1.md", "present/p1/show.json"] {
-                        put(folder, file, b"since");
-                    }
-                    fs::write(folder.join("backups/put-back.txt"), asked).expect("asked again");
+            let mut at = 1;
+            while !half() {
+                // From the beginning, for the next moment.
+                for file in ["ai/decks/d1.md", "present/p1/show.json"] {
+                    put(folder, file, b"since");
                 }
-                half()
-            });
-            assert!(at.is_some());
+                start::ask_back(&root, "backups/before-1.3.3").expect("asked again");
+                assert!(ended(folder, at), "never half done");
+                at += 1;
+            }
         }
         assert!(half(), "{by_the_disk}");
         // What the person made since is gone from its place, and the copy cannot be read this once.

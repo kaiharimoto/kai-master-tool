@@ -266,8 +266,11 @@ fn the_passcode_lets_in_and_guesses_wait() {
         set.starts_with("lounge=") && set.contains("; HttpOnly; SameSite=Strict; ") && !set.contains("Secure"),
         "{set}"
     );
+    assert!(set.contains(&format!("; Max-Age={}", neue_core::duel::lounge::lounge_gate::MAX_AGE_MS / 1000)), "{set}");
     // Through the tunnel the cookie goes back over https alone.
     let body = format!("{{\"passcode\":\"{RIGHT}\"}}");
+    let through = ask(port, "POST", "/api/enter", &[("CF-Visitor", "{\"scheme\":\"https\"}")], &body);
+    assert!(through.header("Set-Cookie").unwrap().ends_with("; Secure"));
     let through = ask(port, "POST", "/api/enter", &[("X-Forwarded-Proto", "https")], &body);
     assert!(through.header("Set-Cookie").unwrap().ends_with("; Secure"));
     // A right one clears the count; then six wrong ones make the address wait, even for the right one.
@@ -279,6 +282,39 @@ fn the_passcode_lets_in_and_guesses_wait() {
     *house.passcode.lock().unwrap() = None;
     house.clock.store(WINDOW_MS * 10, Ordering::SeqCst);
     assert_eq!(enter(port, "", None).status, 503);
+}
+
+/// What a friend is known by is guessed by nobody, and is no other's.
+#[test]
+fn every_visit_has_a_word_of_its_own() {
+    let (_house, holds) = opened();
+    let words = [cookie(holds.port, RIGHT), cookie(holds.port, RIGHT)];
+    let plain = words.each_ref().map(|word| word.trim_start_matches("lounge=").to_string());
+    assert!(plain[0] != plain[1] && plain[0].len() >= 40, "{plain:?}");
+    let kinds = |word: &str| word.chars().collect::<std::collections::BTreeSet<_>>().len();
+    assert!(plain.iter().all(|word| kinds(word) > 6), "{plain:?}");
+}
+
+#[test]
+fn a_right_passcode_lets_go_of_the_wrong_ones_before_it() {
+    let (_house, holds) = opened();
+    for _ in 0..3 {
+        for n in 0..5 {
+            assert_eq!(enter(holds.port, &format!("wrong-{n}"), None).status, 403);
+        }
+        assert_eq!(enter(holds.port, RIGHT, None).status, 204);
+    }
+}
+
+/// Only where it was asked to be is it there for the rest of the network.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_door_for_this_computer_is_at_its_own_address_alone() {
+    for lan in [false, true] {
+        let house = Arc::new(House::default());
+        let holds = door::open(Box::new(Doorman(house)), "door-test", 0, lan).unwrap();
+        assert_eq!(TcpStream::connect(("127.0.0.2", holds.port)).is_ok(), lan);
+    }
 }
 
 #[test]
