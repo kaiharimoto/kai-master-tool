@@ -1049,6 +1049,43 @@ fn a_crew_cut_off_in_the_night_is_taken_up_at_launch() {
     assert_eq!(taken(), 1, "once a run of the app");
 }
 
+/// One that is not to go on by itself is not said to: the person is told in one note that it waits for them, however many there are.
+#[test]
+fn a_crew_that_waits_for_the_person_after_a_restart_says_so() {
+    let line = |seq: i32, e: CrewEntry| crew_log::line(&CrewEntry { seq, ..e }).expect("a line") + "\n";
+    for (names, said) in
+        [(&["s-one"][..], "The swarm waits for you: "), (&["s-one", "s-two"], "2 swarms wait for you: ")]
+    {
+        let mut room = Room::new();
+        *held(&room.time.0) = Some(5_000);
+        let words = run_profile::encode(&preset(run_profile::LOOK_ONLY)).expect("written");
+        let spawned = CrewEntry {
+            text: "read three".into(),
+            role: Some("scout".into()),
+            parent: Some(ROOT.into()),
+            lane: Some("api:c-made".into()),
+            ..CrewEntry::new(2_000, "t1", crew_log::SPAWNED)
+        };
+        let log = line(1, CrewEntry { text: words, ..CrewEntry::new(1_000, "person", crew_log::PROFILE) })
+            + &line(2, spawned)
+            + &line(3, CrewEntry::new(3_000, "t1", crew_log::STARTED));
+        for name in names {
+            room.put(&format!("{name}/log-1000.jsonl"), &log);
+            room.put(&format!("{name}/t1/session.json"), &write(&[ChatTurn::user("read three", None, 0, Vec::new())]));
+        }
+        room.again();
+        room.crews.reopen();
+        let notes = held(&room.desk.notes).clone();
+        assert!(notes.len() == 1 && notes[0].starts_with(said), "{notes:?}");
+        let told = held(&room.desk.told).clone();
+        assert!(
+            told.len() == names.len() && told.iter().all(|(_, words, _)| words.contains("waits for the person")),
+            "{told:?}"
+        );
+        assert!(!held(&room.desk.events).iter().any(|e| e.contains("taken up again")));
+    }
+}
+
 /// `forget`: nothing a crew writes after it is kept, and one begun after it writes again.
 #[test]
 fn what_is_forgotten_leaves_no_log() {

@@ -472,6 +472,7 @@ impl Crews {
             return;
         }
         let now = self.now();
+        let mut waiting = Vec::new();
         for conversation in self.0.files.list(crew_log::FOLDER) {
             let Some((began, log)) = self.latest_log(&format!("{}/{conversation}", crew_log::FOLDER)) else { continue };
             if now.saturating_sub(began) > REOPEN_WINDOW_MS {
@@ -489,11 +490,32 @@ impl Crews {
             if was.over || was.profile.is_none() || !(unfinished || night || !looked) || self.has(&conversation) {
                 continue;
             }
-            self.0.app.event(&format!("crew {conversation} taken up again at launch"));
             self.restore(&conversation);
-            let words =
-                format!("swarm {conversation} was taken up again at launch (it was working when the app closed)");
+            // One that does not go on by itself has only been read again.
+            let waits = was.profile.as_ref().is_some_and(|p| !p.resume) && self.budgeted(&conversation).is_some();
+            let (log, words) = if waits {
+                waiting.push(conversation.clone());
+                ("waits for the person since the app closed", "waits for the person: the app closed while it worked")
+            } else {
+                ("taken up again at launch", "was taken up again at launch (it was working when the app closed)")
+            };
+            self.0.app.event(&format!("crew {conversation} {log}"));
+            let words = format!("swarm {conversation} {words}");
             self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
+        }
+        let named = |id: &String| self.0.app.session(id).map(|s| s.title).filter(|title| !kotlin::is_blank(title));
+        match waiting.as_slice() {
+            [] => {}
+            [one] => {
+                let of = named(one).map(|title| format!(" in \u{201c}{title}\u{201d}")).unwrap_or_default();
+                self.0.app.note(&format!(
+                    "The swarm{of} waits for you: the app closed while it worked. Open its conversation to go on with it."
+                ));
+            }
+            many => self.0.app.note(&format!(
+                "{} swarms wait for you: the app closed while they worked. Open their conversations to go on with them.",
+                many.len()
+            )),
         }
     }
 
