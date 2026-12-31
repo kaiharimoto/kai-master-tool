@@ -1,8 +1,4 @@
-(async () => {
-  document.querySelectorAll('img[loading=lazy]').forEach(i => { try { i.loading = 'eager'; } catch (e) {} });
-  await nmtWhole();
-  scrollTo(0, 0);
-  await Promise.all(Array.from(document.images).filter(i => !i.complete).map(i => new Promise(r => { i.onload = i.onerror = r; setTimeout(r, 4000); })));
+(() => {
   document.querySelectorAll('[data-nmt-pic]').forEach(e => e.removeAttribute('data-nmt-pic'));
   const out = [];
   let n = 0;
