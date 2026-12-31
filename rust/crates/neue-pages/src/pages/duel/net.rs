@@ -666,11 +666,12 @@ impl Duels {
             }
             Wire::Next(next) => self.guest_ready(app, next),
             Wire::Played(played) => self.hears_played(played),
+            // Said again, it is nothing.
+            Wire::SetWindows(set) if set.windows == self.net.guest_windows => {}
             Wire::SetWindows(set) => {
                 self.net.guest_windows.clone_from(&set.windows);
                 self.keeps_the_table();
             }
-            // Said again, it is nothing.
             Wire::Look(look) if look.open == self.net.guest_looks => {}
             Wire::Look(look) => {
                 self.net.guest_looks = look.open;
