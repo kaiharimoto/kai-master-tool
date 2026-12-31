@@ -144,7 +144,11 @@ impl Stamps {
     /// As the run wrote them that `entry` is of.
     #[must_use]
     pub fn of_entry(entry: &CrashEntry, zone: Zone) -> Self {
-        let kotlins = entry.system.contains("\u{b7} Java ") || entry.log.iter().any(|line| line.contains(KOTLINS));
+        // A crash soon after a start has the last lines of the run before in its log, which may be another app's: its own begin
+        // with the last start there, or are all of them where that is further back.
+        let own = entry.log.iter().rposition(|line| starts(line)).unwrap_or(0);
+        let kotlins =
+            entry.system.contains("\u{b7} Java ") || entry.log[own..].iter().any(|line| line.contains(KOTLINS));
         Self::of(&entry.version, kotlins, zone)
     }
 
@@ -198,6 +202,18 @@ pub fn all_here(text: &str, before: Option<&str>, zone: Zone) -> String {
         out.push(stamps.map_or_else(|| line.to_string(), |stamps| stamps.here(line)));
     }
     out.join("\n")
+}
+
+/// The log's last lines that `entry` keeps, in the person's time: each run's by its own first line, and those above the first as
+/// they are, unless they are the entry's own.
+#[must_use]
+pub fn entry_here(entry: &CrashEntry, zone: Zone) -> String {
+    let lines = entry.log.join("\n");
+    if entry.log.iter().any(|line| starts(line)) {
+        return all_here(&lines, None, zone);
+    }
+    let stamps = Stamps::of_entry(entry, zone);
+    entry.log.iter().map(|line| stamps.here(line)).collect::<Vec<_>>().join("\n")
 }
 
 /// The log of this run.
@@ -515,6 +531,31 @@ mod tests {
         assert!(Stamps::of_entry(&entry("Neue Master Tool 2.0.1 \u{b7} here", &ours), PLACE).utc);
         assert!(!Stamps::of_entry(&entry("Neue Master Tool 2.0.1 \u{b7} here \u{b7} Java 21.0.5", "said"), PLACE).utc);
         assert!(!Stamps::of_entry(&entry("Neue Master Tool 2.0.1 \u{b7} Android 15", &kotlins), PLACE).utc);
+    }
+
+    /// The first start after the switch crashes, with the Kotlin app's last minutes in the log still.
+    #[test]
+    fn the_run_before_does_not_say_whose_a_crash_is() {
+        let kotlins = "2026-12-20 11:59:00  memory heap 90 of 4096 MB";
+        let entry = |before: &[&str], version: &str, about: &str| CrashEntry {
+            version: version.into(),
+            log: before
+                .iter()
+                .map(ToString::to_string)
+                .chain([format!("2026-12-20 17:00:00  started \u{b7} Neue Master Tool {version} \u{b7} {about}")])
+                .chain(["2026-12-20 17:00:01  said".to_string()])
+                .collect(),
+            ..CrashEntry::default()
+        };
+        let ours = entry(&[kotlins, "2026-12-20 12:00:00  closed"], "2.0.0", "here");
+        assert!(Stamps::of_entry(&ours, PLACE).utc);
+        let read = entry_here(&ours, PLACE);
+        let times: Vec<_> = read.lines().map(|line| &line[11..19]).collect();
+        assert_eq!(times, ["11:59:00", "12:00:00", "12:00:00", "12:00:01"], "one time");
+        assert!(!Stamps::of_entry(&entry(&[], "2.0.1", "memory heap 90 of 4096 MB"), PLACE).utc);
+        // Its start further back than what is kept: all of it is its own.
+        let long = CrashEntry { log: vec!["2026-12-20 17:00:01  said".into()], ..ours };
+        assert_eq!(entry_here(&long, PLACE), "2026-12-20 12:00:01  said");
     }
 
     /// A line is written every minute, so what a run was is hours back before long.
