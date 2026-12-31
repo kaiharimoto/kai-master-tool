@@ -513,6 +513,33 @@ fn a_picture_goes_to_claude_code_in_its_words_and_to_codex_as_a_file_of_ais() {
     assert_eq!(given, [want.as_str()]);
 }
 
+/// Whatever Codex does by a tool of its own is told of, once, also what this app does not know and what is told of only once it is over; its
+/// words, its list and a call of the app's own tools are not.
+#[test]
+fn every_tool_of_codexs_own_is_told_of() {
+    let item = |line: &str, of: &str| format!(r#"out {{"type":"item.{line}","item":{{{of}}}}}"#);
+    let plan = [
+        r#"out {"type":"thread.started","thread_id":"t1"}"#.to_string(),
+        item("started", r#""id":"1","type":"todo_list","items":[]"#),
+        item("started", r#""id":"2","type":"made_up_call","tool":"look_around""#),
+        item("updated", r#""id":"2","type":"made_up_call","tool":"look_around""#),
+        item("completed", r#""id":"2","type":"made_up_call","tool":"look_around""#),
+        item("completed", r#""id":"3","type":"file_change""#),
+        item("completed", r#""id":"4","type":"command_execution","command":"ls""#),
+        item("started", r#""id":"5","type":"mcp_tool_call","server":"neue","tool":"get_deck""#),
+        item("completed", r#""id":"5","type":"mcp_tool_call","server":"neue","tool":"get_deck""#),
+        item("completed", r#""id":"6","type":"mcp_tool_call","server":"theirs","tool":"read""#),
+        item("completed", r#""id":"7","type":"agent_message","text":"So.""#),
+        r#"out {"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":3}}"#.to_string(),
+    ];
+    let events = One::codex(&plan.iter().map(String::as_str).collect::<Vec<_>>()).turn(&request("x"));
+    let seen: Vec<&str> = events
+        .iter()
+        .filter_map(|e| if let BackendEvent::ToolSeen { name, .. } = e { Some(&**name) } else { None })
+        .collect();
+    assert_eq!(seen, ["look_around", "file_change", "command", "read"]);
+}
+
 /// Codex's own gate is open for the tools of the app's own server and for nothing else, in every kind of run: it is in its read-only sandbox,
 /// asks nobody, and no other server's tools are named (B1624). One too old for it says that it refused, and the person hears it once.
 #[test]
@@ -536,6 +563,8 @@ fn codex_is_let_at_the_apps_own_tools_and_at_nothing_else() {
             args.iter().map(String::as_str).filter(|a| a.contains("approv") || a.contains("bypass")).collect();
         assert_eq!(gates, ["approval_policy=never", "mcp_servers.neue.default_tools_approval_mode=approve"]);
         assert_eq!(after(&args, "-s").as_deref(), Some("read-only"));
+        let features: Vec<&str> = args.iter().map(String::as_str).filter(|a| a.starts_with("features.")).collect();
+        assert_eq!(features, ["features.multi_agent=false", "features.multi_agent_v2=false"]);
         assert!(
             args.iter().filter(|a| a.contains("mcp_servers.")).all(|a| a.starts_with("mcp_servers.neue.")),
             "{args:?}"
