@@ -114,6 +114,11 @@ fn a_takes_video_is_opened_in_a_player() {
     let asks = plain(include_str!("../src/asks.rs"));
     assert!(asks.contains("Ask::Show(path) => plays(app, host, &path),"));
     assert!(asks.contains("Some(from) => ask(app, what::PLAY, from, \"\"),"));
+    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueState.kt");
+    assert!(
+        asks.contains("Nothing on this device opens {name}")
+            && kotlin.contains("Nothing on this device opens ${file.name}")
+    );
     let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
     let play = java.split("private void play(File video) {").nth(1).and_then(|rest| rest.split("\n    }").next());
     let play = play.expect("it plays");

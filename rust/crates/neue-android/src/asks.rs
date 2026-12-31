@@ -648,17 +648,17 @@ fn plays(app: &AndroidApp, host: &mut Host, path: &Path) {
     if path.is_dir() {
         return say(ASK, "play: a folder, which a desk alone shows");
     }
-    match path.to_str().filter(|_| path.is_file()) {
+    match path.to_str() {
         Some(from) => ask(app, what::PLAY, from, ""),
-        None => played(host, false, "The video", "it is not there"),
+        None => played(host, false, "the video", "its place is no text"),
     }
 }
 
-/// How a video's opening ended: Android's own sheet shows that it did, and that it did not is said, as at a desk (B1488).
+/// How a video's opening ended: Android's own sheet shows that it did, and that it did not is said in Kotlin's words (`notOpened`).
 fn played(host: &mut Host, shown: bool, name: &str, why: &str) {
     say(ASK, &format!("play: {}", if shown { "the players were shown" } else { why }));
     if !shown {
-        host.app.note(format!("{name} could not be opened: {why}"));
+        host.app.note(format!("Nothing on this device opens {name}"));
     }
 }
 

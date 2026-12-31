@@ -1343,7 +1343,8 @@ public final class NeueActivity extends GameActivity {
             startActivity(Intent.createChooser(view, null));
             Rust.answered(PLAY, DONE, video.getName(), "");
         } catch (RuntimeException e) {
-            Rust.answered(PLAY, FAILED, video.getName(), "nothing here can play it");
+            // For the log, by its kind alone: its words may hold the video's name.
+            Rust.answered(PLAY, FAILED, video.getName(), e.getClass().getSimpleName());
         }
     }
 
