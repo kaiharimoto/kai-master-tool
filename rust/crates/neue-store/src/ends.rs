@@ -47,6 +47,21 @@ pub(super) fn cut(from: &Path, to: &Path) {
     }
 }
 
+thread_local! {
+    /// How many more files the disk gives their names, before it refuses every one: none where it refuses none.
+    static NAMED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+pub(super) fn may_be_named() -> std::io::Result<()> {
+    match NAMED.get() {
+        Some(0) => Err(std::io::Error::other("the disk said no")),
+        left => {
+            NAMED.set(left.map(|left| left - 1));
+            Ok(())
+        }
+    }
+}
+
 /// What the child does: a start, as the app's.
 #[test]
 fn a_child_starts() {
@@ -407,6 +422,51 @@ fn who_was_here_last_held_is_asked_again_and_never_taken_for_another() {
     root.refuse("backups/last-version.txt", 2);
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
     assert_eq!(start::kept(&root), kept);
+}
+
+/// A disk that refuses a way back in its middle, and the undoing of it: it is asked for still at the next start and at the one after that,
+/// and only then left, said, so that the app opens again some time. What stood there is kept either way.
+#[test]
+fn a_way_back_stopped_in_the_middle_is_gone_on_with_twice_and_then_left() {
+    for mended in [1, 2, 3] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = &dir.path().join("data");
+        home(folder);
+        let files: Vec<String> = (0..5).map(|n| format!("ai/decks/f{n}.md")).collect();
+        files.iter().for_each(|file| put(folder, file, b"kept"));
+        let root = taken(folder);
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
+        root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+        files.iter().for_each(|file| put(folder, file, format!("since, {file}").as_bytes()));
+        start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+        for start in 1..=3 {
+            // One file has its name, and then none: neither the next nor the one before it, given back.
+            NAMED.set((start < mended || mended == 3).then_some(1));
+            let began = start::begin(&root, "2.0.0");
+            NAMED.set(None);
+            if start == mended && mended < 3 {
+                assert!(matches!(&began, Ok(Began::PutBack(_))), "start {start} of {mended}: {began:?}");
+                assert!(files.iter().all(|file| data(folder)[Path::new(file)] == b"kept"));
+                break;
+            }
+            if start < 3 {
+                assert!(matches!(&began, Err(Stops::Midway(_))), "start {start}: {began:?}");
+                assert_eq!(start::asked(&root).as_deref(), Some("backups/before-1.3.3"), "start {start}");
+            } else {
+                assert!(matches!(&began, Ok(Began::NotPutBack(Stops::Midway(_)))), "{began:?}");
+            }
+        }
+        assert!(!start::is_asked(&root) && matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+        let kept = everything(folder);
+        for file in &files {
+            let since = format!("since, {file}").into_bytes();
+            assert!(
+                kept.iter().any(|(path, bytes)| path.starts_with("backups") && *bytes == since),
+                "{mended}: {file}"
+            );
+        }
+        tidy(&kept, "after");
+    }
 }
 
 /// The kept copy of `folder` is what its sums say, and goes back over a library and a file that were spoilt since.

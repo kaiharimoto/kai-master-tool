@@ -1001,6 +1001,15 @@ fn a_start_keeps_what_the_kotlin_app_left_and_only_that() {
     let since = i64::try_from(now).expect("a day") - start::began(&root).expect("it did");
     assert!((-60_000..600_000).contains(&since), "{since}");
 
+    // Its own version is a line, however it is ended, and one that is no plain name makes no other folder.
+    used(&root, "2.0.1\n");
+    assert!(matches!(began("2.0.1"), Began::AsEver));
+    for (odd, place) in [("1.4.0/../x y", "before-1.4.0---x-y"), ("1.4.0\n", "before-1.4.0"), ("..", "before--")] {
+        used(&root, odd);
+        assert!(matches!(began("2.0.1"), Began::Kept(kept) if kept.place == format!("backups/{place}")), "{odd:?}");
+        used(&root, "2.0.1");
+    }
+
     // The library is the Kotlin app's own file, so that it finds what this app made.
     let library = neue_store::open(&root).expect("opened");
     neue_store::decks::save(&library, "d2", "Made since", &Deck::default(), None, "", 9).expect("saved");
@@ -1063,6 +1072,11 @@ fn a_start_that_cannot_keep_the_data_stops_and_leaves_it() {
     let elsewhere = tempfile::tempdir().expect("a scratch folder");
     let own = DataRoot::open_at(&elsewhere.path().join("own")).expect("its own");
     own.create_dir("backups/before-1.3.3").expect("a folder");
+    own.write("backups/before-1.3.3/sums.txt", b"").expect("written");
+    own.write("backups/last-version.txt", b"1.3.3").expect("written");
+    let as_it_was = everything(&elsewhere.path().join("own"));
+    start::came_back(&own, "2.0.0").expect("nothing to do");
+    assert_eq!(everything(&elsewhere.path().join("own")), as_it_was);
     own.write("backups/put-back.txt", b"backups/before-1.3.3").expect("written");
     assert!(matches!(start::begin(&own, "2.0.0"), Ok(Began::AsEver)));
     assert!(!start::is_asked(&own) && start::kept(&own).is_empty());
@@ -1106,7 +1120,15 @@ fn a_library_that_comes_back_is_kept_where_the_kotlin_app_was_last() {
         start::came_back(&root, "2.0.0").expect("kept");
         assert_eq!(start::kept(&root), ["backups/before-1.3.3"]);
         assert_eq!(root.read("backups/last-version.txt").expect("read"), b"2.0.0");
+        assert_eq!(root.read("backups/taken-by.txt").expect("read"), b"2.0.0", "a line each, once");
     }
+    // The folder itself away, as on a drive that is not in: said, with nothing made in its place.
+    let away = dir.path().with_extension("away");
+    fs::rename(dir.path(), &away).expect("away");
+    let why = start::came_back(&root, "2.0.0");
+    let made = dir.path().exists();
+    fs::rename(&away, dir.path()).expect("back");
+    assert!(matches!(why, Err(Stops::Away(_))) && !made, "{why:?}");
 }
 
 /// The library of a folder taken over is asked whether it opens before a byte of the folder is written: a newer app's is refused, one
@@ -1119,6 +1141,10 @@ fn whether_the_library_opens_is_asked_with_nothing_written() {
     let before = everything(dir.path());
     start::opens(&root).expect("it opens");
     assert_eq!(everything(dir.path()), before);
+    let bare = tempfile::tempdir().expect("done");
+    let nothing = DataRoot::open_taken_at(bare.path()).expect("a made-up one");
+    start::opens(&nothing).expect("a library that is not there is not one that does not open");
+    assert!(everything(bare.path()).is_empty());
 
     // A write cut off: the file and its journal as they stood in the middle of one.
     let cut = tempfile::tempdir().expect("done");
