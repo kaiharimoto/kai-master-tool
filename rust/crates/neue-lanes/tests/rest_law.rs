@@ -108,14 +108,14 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-ai/src/crews/tray.rs", 1, "for the person's answer, no longer than its time, or until it is stopped"),
     (
-        "neue-ai/src/nights.rs",
-        2,
-        "ten minutes between two looks at whether a morning came, or until a run ends, and then a few seconds for what it wrote last",
-    ),
-    (
         "neue-ai/src/last_words.rs",
         1,
         "for a stopped app's last lines before the next run of its conversation, two seconds at most",
+    ),
+    (
+        "neue-ai/src/nights.rs",
+        2,
+        "ten minutes between two looks at whether a morning came, or until a run ends, and then a few seconds for what it wrote last",
     ),
     (
         "neue-ai/src/programs/mod.rs",

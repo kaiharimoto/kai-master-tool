@@ -1451,9 +1451,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "            Some(\"user\") => self.turnings += 1,\n",
-        to: "",
+        from: "            Some(\"user\") => {\n                self.turnings += 1;\n",
+        to: "            Some(\"user\") => {\n",
         what: "a tool's answer that settles nothing",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: "Some(\"user\") if truth(o.get(\"isReplay\")) == Some(true) =>",
+        to: "Some(\"user\") if o.get(\"isReplay\").is_some() =>",
+        what: "a tool's answer that is no replay taken for the person's own words",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: UNREAD,
+        from: "return !(words.said_back && stepped);",
+        to: "return !words.said_back;",
+        what: "words read as they are said back, though nothing was begun on them",
     },
     Mutant {
         lane: "ai-cli",
