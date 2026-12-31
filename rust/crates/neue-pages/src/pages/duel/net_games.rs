@@ -11,7 +11,7 @@ use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::Siding;
 use neue_core::duel::net::duel_wire::{Next, Played, Refused, Wire};
-use neue_core::duel::net::net_match::{self, Ended, NetMatch};
+use neue_core::duel::net::net_match::{self, Brought, Ended, NetMatch};
 use neue_core::duel::net::net_replay;
 use neue_core::duel::record::duel_results;
 use neue_core::duel::record::duel_scores::{self, Practised};
@@ -122,6 +122,27 @@ impl Games {
     pub(super) fn leaves(&mut self) {
         self.owed.append(&mut self.held);
         *self = Games { owed: std::mem::take(&mut self.owed), ..Games::default() };
+    }
+
+    /// The host's match as its table is kept: the game on it, both decks as brought with the score before it, and whether both know of
+    /// matches.
+    pub(super) fn kept(&self) -> Option<(i32, (Vec<Brought>, MatchScore), bool)> {
+        let host = self.host.as_ref()?;
+        Some((i32::try_from(self.deal).ok()?, host.kept(), host.plays()))
+    }
+
+    /// A match gone on with by an app that ended: `game` is on the table, and whether it was `over` by then, which was counted.
+    pub(super) fn goes_on(&mut self, rules: NetMatch, mine: (SeatSetup, Vec<i32>), game: i32, over: bool) {
+        let deal = u32::try_from(game).unwrap_or(1);
+        let logs = over.then(|| Logged { deal, id: String::new(), result: String::new() }).into_iter().collect();
+        *self = Games {
+            host: Some(rules),
+            mine: Some(mine),
+            deal,
+            logs,
+            owed: std::mem::take(&mut self.owed),
+            ..Games::default()
+        };
     }
 
     /// The host's table has its guest, whose deck and Side Deck these are; `side` none from an app of before.

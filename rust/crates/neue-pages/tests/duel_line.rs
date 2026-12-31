@@ -97,7 +97,7 @@ thread_local! {
 struct AtHost(usize);
 
 #[allow(clippy::unnecessary_wraps)] // As the app has them.
-fn open(guests: Guests) -> Result<Option<Open>, String> {
+fn open(guests: Guests, _: Option<u16>) -> Result<Option<Open>, String> {
     LINE.with_borrow_mut(|line| line.door = Some(guests));
     Ok(Some(("192.0.2.7".into(), 4_321, Box::new(()))))
 }

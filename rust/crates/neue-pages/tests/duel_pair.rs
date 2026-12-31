@@ -36,11 +36,26 @@ use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::net::{Network, table_over};
-use neue_pages::shell::App;
+use neue_pages::shell::{App, PageId};
 use serde_json::{Value, json};
 
 fn app(o: &Value) -> Table {
     let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    set_up(&mut t, o);
+    t
+}
+
+/// The app ended with no word to anybody and started again over its folder.
+fn started_again(t: &mut Table, o: &Value) {
+    let folder = t.window.hands.app.folder.clone();
+    t.window.hands = common::hands::Hands::new(Form::Desk, 1920, 1080, 1.0);
+    t.window.hands.app.folder = folder;
+    set_up(t, o);
+    t.window.go(PageId::Duel);
+    t.still();
+}
+
+fn set_up(t: &mut Table, o: &Value) {
     let app = &mut t.window.hands.app;
     app.builder.renew_pool(CardIndex::build(fx_ref::cards()));
     let i = usize::try_from(o["deck"].as_u64().expect("a deck")).expect("small");
@@ -52,13 +67,12 @@ fn app(o: &Value) -> Table {
     let side = fx_ref::cards().iter().filter(new).map(|c| c.id).take(sided).collect();
     app.builder.deck = Deck { main: ids(&deck.main), extra: ids(&deck.extra), side };
     app.builder.name = "A made-up deck".into();
-    let open = |guests| table::open_at(Ipv4Addr::LOCALHOST, guests).map(Some);
+    let open = |guests, port| table::open_at(Ipv4Addr::LOCALHOST, guests, port).map(Some);
     table_over(app, Network { open, dial: table::dial, talk: table::talk });
     app.update_settings(|s| {
         s.duel.opening_roll = o["roll"] == true;
         s.duel.windows = o["windows"].as_str().unwrap_or("activations").to_string();
     });
-    t
 }
 
 /// One thing told, and whether it was taken.
@@ -127,6 +141,7 @@ fn does(t: &mut Table, o: &Value) -> bool {
             d.leave_table();
             true
         }),
+        "again" => press(t, "duel:net:again"),
         "next" => press(t, "duel:games:next"),
         "unready" => press(t, "duel:games:not-yet"),
         "goes" => press(t, if yes { "duel:games:first:0" } else { "duel:games:first:1" }),
@@ -300,6 +315,7 @@ fn does_as_it_is_told() {
         }
     });
     let mut t: Option<Table> = None;
+    let mut set = Value::Null;
     loop {
         let line = match told.try_recv() {
             Ok(line) => line,
@@ -316,6 +332,11 @@ fn does_as_it_is_told() {
         let answer = match o["do"].as_str() {
             Some("reset") => {
                 t = Some(app(&o));
+                set = o;
+                json!({})
+            }
+            Some("ends") => {
+                started_again(t.as_mut().expect("a table"), &set);
                 json!({})
             }
             Some("names") => {

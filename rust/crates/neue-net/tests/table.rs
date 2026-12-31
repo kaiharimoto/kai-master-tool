@@ -21,7 +21,7 @@ fn open() -> (Open, Receiver<(Socket, String)>) {
     let came = move |guest: Result<_, String>| {
         let _ = to.send(guest.expect("a guest"));
     };
-    (table::open_at(Ipv4Addr::LOCALHOST, Box::new(came)).expect("a table"), guests)
+    (table::open_at(Ipv4Addr::LOCALHOST, Box::new(came), None).expect("a table"), guests)
 }
 
 fn talk(socket: Socket) -> (Says, Heard) {

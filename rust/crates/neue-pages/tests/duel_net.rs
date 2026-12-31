@@ -29,7 +29,7 @@ use neue_core::duel::dice::throw::DiceThrow;
 use neue_core::duel::lounge::lounge_wire::{Create, Enter, LoungeWire};
 use neue_core::duel::net::duel_host::MOVED_ON;
 use neue_core::duel::net::duel_wire::{self, Hello, Intent, Look, Next, Played, TakeBack, Wire};
-use neue_core::duel::net::{net_replay, pair_code};
+use neue_core::duel::net::{net_match, net_replay, pair_code};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
@@ -58,7 +58,7 @@ fn app() -> Table {
 }
 
 fn wired(t: &mut Table) {
-    let open = |guests| table::open_at(Ipv4Addr::LOCALHOST, guests).map(Some);
+    let open = |guests, port| table::open_at(Ipv4Addr::LOCALHOST, guests, port).map(Some);
     table_over(&mut t.window.hands.app, Network { open, dial: table::dial, talk: table::talk });
     // Every table is dealt alike. Nobody rolls: the first seat goes first.
     t.duels(|d, _| d.net.chance = || 41);
@@ -849,7 +849,7 @@ fn a_seat_at_one_table_is_offered_at_no_other() {
         // Whoever holds the way to answer holds the link.
         std::mem::forget(table::talk(socket, hears));
     });
-    let next = table::open_at(Ipv4Addr::LOCALHOST, guests).expect("a door");
+    let next = table::open_at(Ipv4Addr::LOCALHOST, guests, None).expect("a door");
     let code = pair_code::encode(&pair_code::Table { host: next.0.clone(), port: i32::from(next.1), secret: 70 });
     joins(&mut guest, &code.expect("a code"));
     let begun = Instant::now();
@@ -1066,7 +1066,7 @@ fn with_no_way_to_a_network_that_is_said() {
     t.click("duel:setup:open");
     assert_eq!(t.note(), "There is no network here to open a table on");
     assert!(t.duel().net.role.is_none());
-    let (open, dial, talk) = (|_| Ok(None), table::dial, table::talk);
+    let (open, dial, talk) = (|_, _| Ok(None), table::dial, table::talk);
     table_over(&mut t.window.hands.app, Network { open, dial, talk });
     t.click("duel:setup:open");
     assert_eq!(t.note(), "No local network to open a table on. Join the same Wi-Fi as the other player.");
@@ -1599,7 +1599,7 @@ fn spoilt(socket: table::Socket, mut hears: table::Hears) -> Result<table::Says,
 fn a_table_whose_other_end_says_anything_at_all_goes_on() {
     let (mut host, mut guest) = (app(), app());
     for t in [&mut host, &mut guest] {
-        let open = |guests| table::open_at(Ipv4Addr::LOCALHOST, guests).map(Some);
+        let open = |guests, port| table::open_at(Ipv4Addr::LOCALHOST, guests, port).map(Some);
         table_over(&mut t.window.hands.app, Network { open, dial: table::dial, talk: spoilt });
     }
     // What was spoilt may stand for a moment before what is good.
@@ -1688,7 +1688,7 @@ fn sleeps(socket: table::Socket, hears: table::Hears) -> Result<table::Says, Str
 fn a_host_that_slept() {
     let (mut host, mut guest) = (app(), app());
     for t in [&mut host, &mut guest] {
-        let open = |guests| table::open_at(Ipv4Addr::LOCALHOST, guests).map(Some);
+        let open = |guests, port| table::open_at(Ipv4Addr::LOCALHOST, guests, port).map(Some);
         table_over(&mut t.window.hands.app, Network { open, dial: table::dial, talk: sleeps });
     }
     let code = hosted(&mut host);
@@ -2205,4 +2205,140 @@ fn a_name_from_the_other_device_is_one_plain_line() {
     host.played("lp -8000");
     until(&mut [&mut host], "the end", |two| two[0].window.has("duel:games:next"));
     assert_eq!(practised(&mut host).first().map(|g| g.3.clone()).as_deref(), Some("Robin Say this now"));
+}
+
+// ---- a host's app that ended (B1341)
+
+/// The app ended with no word to anybody, as by a crash, and started over its folder: the duel is on the table from its file.
+fn ends_and_starts(t: Table) -> Table {
+    let mut settings = t.window.hands.app.settings().clone();
+    settings.duel.log_games = true;
+    let mut t = starts_again(t);
+    t.window.hands.app.update_settings(|s| *s = settings);
+    t.still();
+    t
+}
+
+/// The host's app ends in the middle of the second game of a match. It says so, opens the table again when it is pressed and not
+/// before, on the port and with the code it had; the guest comes back by the code it knows, and the duel and the match go on.
+#[test]
+fn a_host_whose_app_ended_opens_the_table_again() {
+    let (mut host, mut guest, code) = matched();
+    loses(&mut host, &mut guest, 0);
+    // The host sides a card, which is in the deck dealt and not in the one it brought.
+    guest.click("duel:games:next");
+    until(&mut [&mut host, &mut guest], "ready", |two| ready_for(two, 2));
+    for name in ["duel:games:side", "lounge:pile:0:0", "lounge:pile:2:0", "lounge:side:done"] {
+        host.click(name);
+    }
+    until(&mut [&mut host, &mut guest], "game 2", dealt_anew);
+    let sided = host.duel().game.as_ref().expect("a game").header.seats[0].main.clone();
+    let uid = host.held(0, true, 0);
+    both(&mut host, &mut guest, "a monster", |host, _| host.put(uid, zone(0, ZoneKind::Monster, 2)));
+    let (state, hand) = (host.state(), guest.hand(1).len());
+    let mut host = ends_and_starts(host);
+    until(&mut [&mut guest], "the line's end", |two| two[0].duel().net.gone);
+    assert_eq!(host.duel().game.as_ref().expect("the duel").state.seats[0].lp, state.seats[0].lp);
+    assert!(host.window.mentions("The app closed during this duel"), "{:?}", host.window.said());
+    assert!(!host.window.says("You left this table"));
+    let port = u16::try_from(pair_code::decode(&code).expect("a code").port).expect("a port");
+    assert!(table::dial("127.0.0.1", port).is_err(), "nothing is opened by itself");
+    host.click("duel:net:again");
+    assert_eq!(host.duel().net.code.as_deref(), Some(code.as_str()), "the same port and the same secret");
+    assert!(host.window.says(&code) && host.window.mentions("Player 1 can come back with this code"));
+    // Somebody with the code and no token is not let into the seat.
+    let mut other = app();
+    joins(&mut other, &code);
+    until(&mut [&mut host, &mut other], "the answer", |two| two[1].note().contains("in play"));
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "the guest", |two| {
+        two[1].duel().net.status.is_some() && level(two) && !two[1].duel().net.gone
+    });
+    assert_eq!((guest.hand(1).len(), guest.zone(0, ZoneKind::Monster, 2).is_some()), (hand, true));
+    assert!(
+        !host.window.mentions("can come back with this code")
+            && host.window.mentions("1\u{2013}0 to Player 1, game 2 of 3")
+    );
+    // The game is the one the guest knows, so what it does is taken; and the match goes on to its third.
+    both(&mut host, &mut guest, "the guest's draw", |_, guest| guest.played("draw"));
+    loses(&mut host, &mut guest, 1);
+    assert!(host.window.mentions("1\u{2013}1, game 3 of 3"), "{:?}", host.window.said());
+    guest.click("duel:games:next");
+    until(&mut [&mut host, &mut guest], "ready", |two| ready_for(two, 3));
+    host.click("duel:games:next");
+    until(&mut [&mut host, &mut guest], "game 3", dealt_anew);
+    let sorted = |mut main: Vec<i32>| {
+        main.sort_unstable();
+        main
+    };
+    let dealt = host.duel().game.as_ref().expect("a game").header.seats[0].main.clone();
+    assert_ne!(sorted(dealt), sorted(sided), "as it was brought: what was sided went with the app");
+}
+
+/// A table its host left, or put another duel over, is not opened again; and one that ended between two games goes on from there, with no
+/// game counted twice.
+#[test]
+fn only_a_table_that_nobody_left_is_opened_again() {
+    let (mut host, mut guest, code) = matched();
+    loses(&mut host, &mut guest, 0);
+    let mut host = ends_and_starts(host);
+    host.pass(10);
+    assert!(practised(&mut host).is_empty(), "it was counted before the app ended");
+    host.click("duel:net:again");
+    host.pass(10);
+    until(&mut [&mut guest], "the line's end", |two| two[0].duel().net.gone);
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "the guest", |two| {
+        two[1].window.mentions("game 2 of 3") && !two[1].duel().net.gone
+    });
+    assert_eq!((practised(&mut host), practised(&mut guest).len()), (Vec::new(), 1));
+    goes_on(&mut host, &mut guest);
+    host.duels(|d, _| d.leave_table());
+    let host = ends_and_starts(host);
+    assert!(!host.window.has("duel:net:again") && host.duel().net.status.as_deref() == Some("You left this table"));
+    assert!(!kept_table(&host).exists());
+}
+
+fn kept_table(t: &Table) -> std::path::PathBuf {
+    t.window.dir.path().join("data").join("duel").join("net").join("current.json")
+}
+
+/// The table kept is of one duel, and says which game of it was on the table; of another duel, or in no words this app knows, it is nothing.
+#[test]
+fn a_table_of_another_duel_is_not_opened_over_this_one() {
+    let (mut host, mut guest, _) = matched();
+    loses(&mut host, &mut guest, 0);
+    goes_on(&mut host, &mut guest);
+    let file = kept_table(&host);
+    let text = std::fs::read_to_string(&file).expect("kept");
+    assert_eq!(net_match::read_table(&text).map(|t| t.game), Some(2));
+    let duel = host.duel().game.as_ref().expect("a game").header.id.clone();
+    let mut host = host;
+    for other in [text.replace(&duel, "n1700000000000"), "{".into()] {
+        std::fs::write(&file, other).expect("written");
+        host = ends_and_starts(host);
+        assert!(!host.window.has("duel:net:again") && host.window.has("duel:bar:new"));
+    }
+    std::fs::write(&file, text).expect("written");
+    let mut host = ends_and_starts(host);
+    host.click("duel:net:again");
+    let text = std::fs::read_to_string(&file).expect("kept");
+    assert_eq!(net_match::read_table(&text).map(|t| t.game), Some(2), "and kept on as it was");
+}
+
+/// The port it had is another program's by now: the table opens on another, and says the code it has.
+#[test]
+fn a_port_that_is_taken_gives_the_table_another_code() {
+    let (host, mut guest, code) = matched();
+    let mut host = ends_and_starts(host);
+    let port = u16::try_from(pair_code::decode(&code).expect("a code").port).expect("a port");
+    let taken = table::open_at(Ipv4Addr::LOCALHOST, Box::new(|_| {}), Some(port)).expect("a door");
+    assert_eq!(taken.1, port, "free since the app ended");
+    host.click("duel:net:again");
+    let now = host.duel().net.code.clone().expect("a code");
+    assert!(now != code && host.window.says(&now));
+    until(&mut [&mut guest], "the line's end", |two| two[0].duel().net.gone);
+    joins(&mut guest, &now);
+    until(&mut [&mut host, &mut guest], "the guest", |two| !two[1].duel().net.gone && two[1].duel().net.peer.is_some());
+    assert_eq!(guest.hand(1).len(), 5);
 }
