@@ -255,7 +255,10 @@
 - **The nights' reports and what runs beside the panel** (`neue-ai/src/nights.rs`, `ai/apart.rs` in both crates): read, nothing wrong found.
   `night/taking.rs` is read to its middle. Nothing waits for me.
 - **hunt/platform's tests of `neue-ai`** to `c6f6ed3169`: yes, all of `neue-ai` run (624), and what they ask held against Kotlin.
-- **r67c's `b499f4caad`** (the words over a swarm's question): no yes yet. Where a write took something out or changed it, "No takes it out again" is not
-  what No does.
+- **r67c's words over a swarm's question**: yes to `b499f4caad`, `48de9d7a5f` and `20460ba750` together: added, changed and taken out are each told as
+  they are.
+- **`improve/a`** (B1634): yes to `540cbd2cc7`, `330a6ea8c4`, `410953d65e`, `58f0092e94` with `51f0bf4dc3`, and the kept answers `8575485c71`.
+- **hunt/platform's** `c61c7665e6`: yes. **hunt/ai's** `836c1521a3` (B1617): yes; `13b56efaa6` (B1627): not yet. Without ids each report comes once
+  now. With ids named the same call hands over the first ones each time, and never those there was no room for.
   The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
