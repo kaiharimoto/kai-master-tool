@@ -40,6 +40,7 @@ use neue_core::duel::house_rulings::HouseRulingBook;
 use neue_core::duel::log::DuelCodec;
 use neue_core::duel::mapper::mapper_files;
 use neue_core::duel::matches::series::{playbook_series_record, series_compare};
+use neue_core::duel::net::net_match;
 use neue_core::duel::record::duel_results;
 use neue_core::duel::search::search_version;
 use neue_core::json::{self, Element};
@@ -137,6 +138,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/swarm/*/drafts/*.json", Whole, |t| draft::write(&draft::read(Some(t))?).ok()),
     ("ai/remote/devices.json", Whole, |t| remote_devices::write(&remote_devices::read(Some(t))).ok()),
     ("duel/current.json", Whole, |t| DuelCodec::encode(&DuelCodec::decode(t)?).ok()),
+    ("duel/net/current.json", Whole, |t| Some(net_match::write_table(&net_match::read_table(t)?))),
     ("duel/replays/*.json", Whole, |t| DuelCodec::encode(&DuelCodec::decode(t)?).ok()),
     ("duel/rulings.json", Whole, |t| Some(HouseRulingBook::read(t)?.encode())),
     ("duel/records/*.json", Whole, |t| Some(duel_results::encode(&duel_results::decode(t)?))),

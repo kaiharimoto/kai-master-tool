@@ -391,7 +391,7 @@ fn a_table_is_kept_and_gone_on_with() {
         says(&mut m, seat, &ready(seat, 2, 1));
     }
     m.deals(true, 3).expect("dealt");
-    let (brought, before) = m.kept();
+    let ([host, guest], before) = m.kept();
     let (port, secret, windows) = (40_000, 70, String::new());
     let kept = OpenTable {
         duel: "n1".into(),
@@ -400,13 +400,14 @@ fn a_table_is_kept_and_gone_on_with() {
         token: "t".into(),
         windows,
         game: 2,
-        brought,
+        host,
+        guest,
         plays: true,
         before,
     };
     let read = net_match::read_table(&net_match::write_table(&kept)).expect("read");
     assert_eq!(read, kept);
-    let mut again = NetMatch::again(&read).expect("a match");
+    let mut again = NetMatch::again(&read);
     assert!(
         again.score().is_some_and(|s| s.wins == [1, 0] && s.games == 1) && again.plays() && again.waits_for().is_none()
     );
@@ -416,7 +417,6 @@ fn a_table_is_kept_and_gone_on_with() {
     for spoil in [
         OpenTable { token: String::new(), ..kept.clone() },
         OpenTable { game: 0, ..kept.clone() },
-        OpenTable { brought: kept.brought[..1].to_vec(), ..kept.clone() },
         OpenTable { before: MatchScore { wins: vec![2, 2], games: 4, ..kept.before.clone() }, ..kept.clone() },
     ] {
         assert!(net_match::read_table(&net_match::write_table(&spoil)).is_none(), "{spoil:?}");

@@ -126,7 +126,7 @@ impl Games {
 
     /// The host's match as its table is kept: the game on it, both decks as brought with the score before it, and whether both know of
     /// matches.
-    pub(super) fn kept(&self) -> Option<(i32, (Vec<Brought>, MatchScore), bool)> {
+    pub(super) fn kept(&self) -> Option<(i32, ([Brought; 2], MatchScore), bool)> {
         let host = self.host.as_ref()?;
         Some((i32::try_from(self.deal).ok()?, host.kept(), host.plays()))
     }
