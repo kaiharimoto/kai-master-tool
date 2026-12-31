@@ -135,7 +135,9 @@ fn told(said: &Said, title: &str, written: Option<&Written>, nodes: &mut Vec<(No
         node.set_description(more.as_str());
     }
     match (said.what, said.on) {
-        (What::Item, Some(on)) => node.set_selected(on),
+        (What::Item, Some(true)) => node.set_selected(true),
+        // One that is not says nothing of it: NVDA would say "not selected" of each card of a hand (B1512).
+        (What::Item, Some(false)) => {}
         (_, Some(on)) => node.set_toggled(if on { Toggled::True } else { Toggled::False }),
         _ => {}
     }
