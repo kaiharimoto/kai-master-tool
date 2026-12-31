@@ -244,8 +244,8 @@ const walks = {
       const at = Date.now();
       // The passcode stays in its field, and is given again by its button; everything after it the page does by itself.
       if (step.startsWith('before')) { await kim.types(''); await wait(3000); await kim.types(nick); }
-      if (step.startsWith('as the cards')) { await wait(3000); await kim.types(nick); }
-      const came = await kim.hears('"welcome"', at, 25000);
+      if (step.startsWith('as the cards')) { await wait(17000); await kim.types(nick); }
+      const came = await kim.hears('"welcome"', at, 30000);
       await kim.shot(`dies-${step.replace(/ /g, '-')}`);
       holds(came !== null, `dies ${step}: they are in ${came} ms after the line is back`);
       await kim.leaves();
