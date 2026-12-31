@@ -751,6 +751,49 @@ fn a_summary_that_did_not_come_whole_is_kept_nowhere() {
     }
 }
 
+/// A model that would not sum a long conversation up is not asked for it again before each answer: it is paid for each time. It is after a few
+/// more turns, another model is at once, and so is the same one where only the line had broken down.
+#[test]
+fn a_model_that_gives_no_summary_is_not_asked_before_each_answer() {
+    let refuses =
+        || -> Round { Box::new(|_, _, emit| emit(finished(StopReason::Refusal, vec![Part::of_text("I cannot.")]))) };
+    let breaks = || -> Round {
+        Box::new(|_, _, emit| {
+            emit(BackendEvent::Failed { message: "It broke off.".into(), auth: false, retryable: false })
+        })
+    };
+    let mut room = Room::new();
+    room.connection.window = Some(6_000);
+    let mut session = long(12, 200);
+    session.context = 5_900;
+    let asks = |room: &Room, session: &AiSession, rounds: Vec<Round>| {
+        let before = room.asked().len();
+        let told = room.all(session, rounds);
+        let mut next = last(&told).clone();
+        (next.context, next.summary) = (5_900, String::new());
+        next.turns.push(ChatTurn::user("And then?", None, 1, Vec::new()));
+        (room.asked().len() - before, next)
+    };
+    let (n, mut session) = asks(&room, &session, vec![breaks(), answer("One.")]);
+    assert_eq!(n, 2);
+    let mut asked = Vec::new();
+    for _ in 0..5 {
+        // It answers whatever it is asked; the first of two rounds is the summary's.
+        let tries = room.asked().len();
+        let rounds: Vec<Round> = vec![Box::new(move |request, stop, emit| {
+            let sums = request.tools.is_empty() && request.history.len() == 1;
+            if sums { refuses()(request, stop, emit) } else { answer("So.")(request, stop, emit) }
+        })];
+        let (_, next) = asks(&room, &session, rounds);
+        asked.push(room.asked().len() - tries);
+        session = next;
+    }
+    assert_eq!(asked, [2, 1, 1, 2, 1], "two turns a message, and again after six");
+    room.connection.model = "another".into();
+    let (n, _) = asks(&room, &session, vec![refuses(), answer("So.")]);
+    assert_eq!(n, 2, "another model may do it");
+}
+
 #[test]
 fn a_trace_holds_no_word_of_the_conversation() {
     let mut room = Room::new();
