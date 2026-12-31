@@ -1,6 +1,6 @@
 # Before strangers get Neue
 
-31 December 2026. This is about telling the public, not about 2.0.0 on your own devices, which does not wait for any of it. Written by a program, **not a lawyer**.
+31 December 2026. This is about telling the public, not about 2.0.0 on your own devices, which does not wait for any of it. Only 5 is worth doing now, for your own devices too. Written by a program, **not a lawyer**.
 
 ## Yours, kai
 
@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | 8 | Real card pictures stand in some 600 pictures of the project itself (screenshots of the design work, the README, the guides, `legacy/`). Take them out before the launch? | Yes: made-up cards in their place, as in the help pages already. The project's history would still have them, so ask the lawyer whether that matters |
 | 9 | Should the public version be able to study a paid course, and read replays from DuelingBook? | No. Metafy's rules forbid visits by a program. Keep it for yourself |
-| 10 | Ai's own web search reads a page of DuckDuckGo's, and they ask programs to stay off it | Leave it out for the public, and let the provider's own search do it |
+| 10 | Ai's own web search reads DuckDuckGo's plain page. On their main site they ask programs to stay off it; the address the app uses does not say so. We could not read their terms | Leave it out for the public, and let the provider's own search do it |
 | 11 | Sign the updates with a key kept off GitHub? | Yes, in the months after. It makes 5 less frightening |
 
 **Nice to have:** a private address for questions about privacy, and two sentences of the privacy page a lawyer should see first.
@@ -31,7 +31,7 @@
 
 | | |
 | --- | --- |
-| ☑ | [Every library looked up](known-faults.md) on the public lists of faults: nothing a stranger could use. A script asks again before each release |
+| ☑ | [Every library looked up](known-faults.md) on the public lists of faults: we found nothing that gives a stranger a way in. One long list, of the library that draws, could not be checked line by line. A script asks again before each release |
 | ☑ | The app says what it asks for by itself, in the setup and in Settings, and no large picture is fetched without a yes |
 | ☑ | A privacy page and terms, up and true to what the app does. A robot watches at every release that it asks for nothing more |
 | ☑ | The doors attacked, each on the app while it ran: the phone's, Claude's at the desk, the Lounge's |
