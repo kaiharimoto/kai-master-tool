@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use neue_core::duel::net::asked::ON_ITS_WAY;
 use neue_core::duel::net::{duel_wire, pair_code};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Painter, measure};
@@ -56,7 +57,8 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
         return Some(leaving(kit, words, across, over_table));
     }
     let absent = duels.absent();
-    if over_table && !asked && waiting.is_none() && absent.is_none() {
+    let slow = duels.on_its_way();
+    if over_table && !asked && waiting.is_none() && absent.is_none() && !slow {
         return None;
     }
     // In a Lounge room the table is named for the room, and whoever asks is the other seat's player.
@@ -76,6 +78,8 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
         said.push(kit.words(&format!("{them} waits: respond, or pass"), true, false));
         answers.push(action(kit, RESPOND, "Respond", plain(), None));
         answers.push(action(kit, PASS, "Pass", plain(), None));
+    } else if slow {
+        said.push(kit.words(ON_ITS_WAY, true, false));
     } else if waiting.is_some() || absent.is_some() {
         // Nobody responds who is not there.
         let words = absent.unwrap_or_else(|| format!("Waiting for {them} to respond"));
