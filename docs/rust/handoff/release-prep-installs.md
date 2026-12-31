@@ -342,3 +342,56 @@ In 1.3.7's update window the notes begin with what to do before updating and scr
     the number of the session; that was not looked up.
   - The walk on Android 16 was green before the first mend because the letters then went through the library's input alone, where one side holds the text, and the walk waited 1.5 s after each tap. Where that was
     too short the first letter was lost, and none in the middle.
+
+## The first start with many files, faster (31 December; LATER 27 and its gap, B608, LATER 13)
+
+**f9b64c85e2, Rust alone, not for kai's week.** The copy the first start makes, on a disk made slow (every request waits; ext4; seconds from the start to the library opened):
+
+| Disk | Files | Before | Now |
+| --- | --- | --- | --- |
+| Cheap flash, eight requests at once | 1,000 | 3.9 | 0.9 |
+| | 6,000 | 20.0 | 3.1 |
+| | 20,000 | 65.6 | 8.5 (before the order of inodes) |
+| A drive that turns, one request after another | 1,000 | 20.3 | 10.2 |
+| | 6,000 | 87.1 | 44.7 |
+| | 20,000 | 254.6 | 163.4 |
+| The same, taking the nearest of what waits | 1,000 | 10.9 | 4.2 |
+| | 6,000 | 47.4 | 21.2 |
+| 80 requests a second, whatever they are | 1,000 | 36.6 | 20.7 (before the order of inodes) |
+| | 6,000 | 135.8 | 120.6 |
+
+- Eight short files are copied at once; one of 1 MB or more is copied alone, so that a drive that turns does not go back and forth between two long ones. Two files are compared 64 KB at a time, where both were read
+  whole into the memory: eight at once hold 1 MB, whatever the files are.
+- On Linux and the Mac the files are read in the order of their inodes. The made-up files lay so on a new disk, so a folder used for years gains less from this than the table says.
+- **A drive that answers one request after another, however near they lie, gains the wait alone** (136 to 121 s): a file is a read, and nothing short of keeping all files in one changes that. 6,000 files there are over an update's
+  120 seconds as before, which is that update's own limit; the first start itself goes on to its end.
+- On Linux the system is told once to write everything (`syncfs`), for half of the time at most; each file is still waited for by itself after it. Windows, the Mac and Android have no such call for the app.
+- **The gap**: a copy that needs more than 45 seconds is on the list the next start looks at, as since B1062. Now the same run also waits for the rest while the app is open already, and takes the copy off the list when all of it
+  is on the disk. What is left of the gap: the power cut within those moments, *and* a file of the person's changed in them. The next start then makes again all the others.
+- `power-cut.sh` on its three homes (plain, hot, wal): nothing lost, stopped or left half made, the same as before.
+- **Not measured: Windows and a Mac.** *The soak* (`rust-soak.yml`) with `first_start` ticked does it on this branch; the figures of before are in `rust-work-r76b.md` (Windows' system disk: 7.0, 24.6 and 57.8 s; the Mac 0.8, 3.0 and 13.9).
+
+**B608 is mended already**, in both apps, as B547 (6d3f5c70ec, d119da34e7): the app is offered for a file by its name's ending or by one of nine kinds a deck's file comes as, never for a picture, a film or a PDF.
+`wiring.rs` holds it, and on the emulator `NeueSmokeTest.aDecksFileIsOfferedTheAppAndAPictureIsNot` for Kotlin's. Left on purpose: a file of words (`text/*`) is offered too, since many an app gives a deck so. The row and line 11 of
+`docs/release/what-is-left.md` can say so.
+
+**LATER 13 is mended already too**, by another road (B562, `neue-host/src/session_end.rs`): the next start asks Windows' own log whether the session ended then, and counts no crash. A hidden window was not built, and I
+advise against it: hearing Windows needs `unsafe`, which no crate here may have, or one more library that has it; what it would add is the last second and a half of typing, which Kotlin loses as well. What was missing is a real Windows saying yes.
+90cd2e621c has the test for that; it runs only where asked. The step for the lead, in `rust-soak.yml`'s job `first-start`, after *On Windows' other disk*, so that one start with `first_start` ticked asks both:
+
+```yaml
+      # A shutdown asked for an hour ahead and called off again is written in Windows' log at once, as the real one is.
+      - name: Windows' own log tells of a shutdown
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          shutdown /r /t 3600 /c "Neue asks Windows' own log"
+          shutdown /a
+          if ($LASTEXITCODE) { throw "The shutdown was not called off." }
+          # How a sign-out is written down is named by no page of Microsoft's: whether this machine has one is only said.
+          wevtutil qe System "/q:*[System[Provider[@Name='Microsoft-Windows-Winlogon'] and EventID=7002]]" /c:2 /f:text
+          Set-Location rust
+          $test = 'session_end::tests::windows_says_that_a_shutdown_was_asked_for'
+          cargo test --locked -p neue-host --lib -- --ignored --exact $test | Tee-Object said.txt
+          if ($LASTEXITCODE -or -not (Select-String -Quiet '1 passed' said.txt)) { throw "Windows' log did not tell of it." }
+```
