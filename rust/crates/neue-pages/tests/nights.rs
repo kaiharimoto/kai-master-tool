@@ -572,6 +572,44 @@ fn what_the_tray_asks_about_is_answered_there() {
     assert!(w.has("nights:close"), "the page stands where it stood");
 }
 
+/// What one swarm wrote is one question of the tray's, so the page counts it as one with what else is asked there.
+#[test]
+fn what_one_swarm_wrote_is_counted_as_the_one_question_it_is() {
+    let (mut w, acts) = desk();
+    let outside = |n| CrewWrite { outside: vec!["web_fetch https://lamps.example.com".into()], ..write(n, "The Moth") };
+    let all: Vec<CrewWrite> = (1..=3).map(outside).collect();
+    acts.changes(|kept| {
+        (kept.desk, kept.outside, kept.reviewed) = (Some("desk-1".into()), vec![("c1".into(), all.clone())], 1);
+    });
+    settles(&mut w);
+    let kept =
+        w.hands.app.folder.as_ref().expect("a folder").read(&format!("ai/{}", tray::path(DECK))).expect("a tray");
+    let asked = tray::read(&String::from_utf8(kept).expect("text")).expect("read");
+    assert_eq!(asked.open().len(), 3);
+    let records = Records {
+        crews: vec![crew("c1", 1_000, Vec::new())],
+        trays: vec![(DECK.into(), Some(asked))],
+        traces: Some(Vec::new()),
+        ..Records::default()
+    };
+    let here = Here { on: HERE, name: "Desk", now: i64::MAX / 2, begun: 1_000 };
+    let (report, _) = taking::take(&records, DECK, None, &here);
+    let text = night::encode(&report).expect("written");
+    let read = Read {
+        reports: vec![(report.path(), text, report)],
+        own: Some(Own::default()),
+        seen: Some(Seen::default()),
+        records,
+        here: HERE.into(),
+        ..Read::default()
+    };
+    there(&mut w, &acts, read);
+    w.click("ai:nights");
+    settles(&mut w);
+    assert!(w.mentions("Waits for you: 1 question."), "{:?}", w.said());
+    assert!(w.mentions("Answer 1 question") && !w.mentions("Answer 3 questions"), "{:?}", w.said());
+}
+
 /// A hundred and thirty of them cost the pointer little: the tray is read once for each time the page is laid out.
 #[test]
 fn more_than_the_tray_holds_are_laid_out_quickly() {

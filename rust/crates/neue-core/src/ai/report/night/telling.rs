@@ -443,7 +443,10 @@ pub fn ran(run: &Run, begun: &str) -> String {
         0 => String::new(),
         all => format!(" {} of {all} pieces of work ended done.", run.done),
     };
-    format!("{what} from {begun}: {}.{tasks}", stands(run))
+    let stands = stands(run);
+    // Its reason may be a sentence with an end of its own.
+    let end = if stands.ends_with(['.', '!', '?', '\u{2026}']) { "" } else { "." };
+    format!("{what} from {begun}: {stands}{end}{tasks}")
 }
 
 /// What a tool changes of which nothing keeps what it was; none for one that is not of those.
