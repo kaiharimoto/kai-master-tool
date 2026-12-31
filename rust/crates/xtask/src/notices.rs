@@ -95,17 +95,33 @@ fn words(path: &Path) -> Result<String, String> {
     Ok(lines.join("\n").trim_matches('\n').to_string())
 }
 
-/// The licence files `package` was published with, by name.
+/// A package's folders whose licences are of nothing that is built.
+const ASIDE: [&str; 5] = ["tests", "test", "testdata", "examples", "benches"];
+
+/// The licence files `package` was published with, by name: its own, and further in those of the work of others that it is built with (the
+/// C of `whisper.cpp` and of `QuickJS` lies in a crate whose own licence says nothing of it).
 fn files(package: &Package) -> Result<Vec<PathBuf>, String> {
-    let entries = fs::read_dir(&package.folder)
-        .map_err(|e| format!("{} {}: {e} (cargo fetch brings it)", package.name, package.version))?;
-    let mut files: Vec<PathBuf> = entries
-        .filter_map(|entry| Some(entry.ok()?.path()))
-        .filter(|path| {
-            let name = path.file_name().unwrap_or_default().to_string_lossy().to_uppercase();
-            path.is_file() && NAMES.iter().any(|begins| name.starts_with(begins))
-        })
-        .collect();
+    let read = |folder: &Path| {
+        fs::read_dir(folder).map_err(|e| format!("{} {}: {e} (cargo fetch brings it)", package.name, package.version))
+    };
+    let (mut files, mut folders) = (Vec::new(), vec![package.folder.clone()]);
+    while let Some(folder) = folders.pop() {
+        for path in read(&folder)?.filter_map(|entry| Some(entry.ok()?.path())) {
+            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            if path.is_symlink() {
+                continue;
+            }
+            if path.is_dir() {
+                if !ASIDE.contains(&name.as_str()) {
+                    folders.push(path);
+                }
+            } else if NAMES.iter().any(|begins| name.to_uppercase().starts_with(begins))
+                && !path.extension().is_some_and(|kind| ["rs", "go", "py", "c", "h"].iter().any(|code| kind == *code))
+            {
+                files.push(path);
+            }
+        }
+    }
     files.sort();
     Ok(files)
 }
@@ -128,7 +144,7 @@ fn notices(packages: &BTreeSet<Package>, kept: &Path) -> Result<String, String> 
     for package in packages {
         let called = format!("{} {}", package.name, package.version);
         let files = files(package)?;
-        if files.is_empty() {
+        if !files.iter().any(|file| file.parent() == Some(package.folder.as_path())) {
             silent.push(package);
         }
         for file in files {
@@ -221,6 +237,10 @@ mod tests {
         make("a/LICENSE-MIT", "The same words  \r\n");
         make("b/licence.md", "The same words\n\n");
         make("b/src.rs", "code");
+        // The work of others inside it: what lies in a test of theirs is built into nothing.
+        make("b/deep/engine/LICENSE", "The engine's words\n");
+        make("b/tests/LICENSE", "code of a test");
+        make("c/engine/COPYING", "Of the engine in c\n");
         make("c/Cargo.toml", "");
         let package = |name: &str| Package {
             name: name.into(),
@@ -233,6 +253,47 @@ mod tests {
         let text = notices(&packages, &dir.path().join("kept")).expect("written");
         assert_eq!(text.matches("The same words").count(), 1);
         assert!(text.contains("a 1.0.0, b 1.0.0\n\nThe same words\n") && text.contains("A font\n\nIts own words\n"));
+        assert!(text.contains("b 1.0.0\n\nThe engine's words\n") && text.contains("c 1.0.0\n\nOf the engine in c\n"));
         assert!(text.contains("  c 1.0.0, by Some One (MIT)") && !text.contains("code"), "{text}");
+    }
+
+    /// A font is no package: whoever takes one in puts its words beside the others'.
+    #[test]
+    fn every_font_that_is_built_in_has_its_words() {
+        let kept = repository().join("rust/packaging/licences");
+        let mut read = 0;
+        for of in ["app/table", "app/neue"] {
+            let folder = repository().join(of).join("src/commonMain/composeResources/font");
+            for entry in fs::read_dir(folder).expect("the fonts") {
+                let file = entry.expect("one").file_name().to_string_lossy().into_owned();
+                let family = file.trim_start_matches("slide_").trim_start_matches("guide_");
+                let name = match family.split('_').next().expect("a family") {
+                    "instrumentsans" => "Instrument Sans",
+                    "inter" => "Inter",
+                    "jetbrainsmono" => "JetBrains Mono",
+                    "bebas" => "Bebas Neue",
+                    "oswald" => "Oswald",
+                    "playfair" => "Playfair Display",
+                    "marker" => "Permanent Marker",
+                    other => panic!("{file}: put the words of {other} into packaging/licences, and its name here"),
+                };
+                assert!(kept.join(format!("{name}.txt")).is_file(), "{file}: {name}");
+                read += 1;
+            }
+        }
+        assert!(read >= 14, "{read}");
+    }
+
+    /// Every package of the app carries them, the APK too.
+    #[test]
+    fn whatever_is_shipped_carries_the_notices() {
+        let packaging =
+            ["app/linux/package.sh", "app/macos/package.sh", "app/windows/package.ps1", "app/windows/neue.wxs"];
+        let packaging = packaging.map(|of| format!("rust/packaging/{of}"));
+        let apk = "rust/crates/neue-android/apk/build.gradle.kts".to_string();
+        for of in packaging.into_iter().chain([apk]) {
+            let text = fs::read_to_string(repository().join(&of)).expect("a script");
+            assert!(text.contains("THIRD-PARTY.txt"), "{of}");
+        }
     }
 }
