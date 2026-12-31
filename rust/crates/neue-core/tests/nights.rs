@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::review_targets::{NONE_YET, UNREVIEWED};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::deck_learning;
@@ -14,7 +15,7 @@ use neue_core::ai::goal::record::{self, Goal, GoalBook};
 use neue_core::ai::playbook::playbook::{Check, Kind, Play, Playbook, line_print};
 use neue_core::ai::proposals::proposals;
 use neue_core::ai::questions::asking::{self, Ask, Held};
-use neue_core::ai::questions::tray::{self, Asker, Tray};
+use neue_core::ai::questions::tray::{self, Asker, Deed, Tray};
 use neue_core::ai::report::night::own::{self, Own, Reach, Seen};
 use neue_core::ai::report::night::report::{self as night, Report};
 use neue_core::ai::report::night::taking::{self, Campaign, Crew, Here, Records};
@@ -1404,6 +1405,73 @@ fn what_is_taken_back_after_it_was_told_is_told_to_be() {
     let gone = of(vec![crew(Vec::new(), all_undone.into())]);
     let (last, _) = take(&gone, Some(&reach), 900);
     assert_eq!(rows(&page(&[&last]), night::UNDONE), [("line-2".into(), night::NEW.into())]);
+}
+
+/// A write that the app kept by itself (IMPROVEMENTS 126) is the person's to take back, and a later night tells that they did. One that they
+/// kept themselves is not.
+#[test]
+fn what_the_app_kept_by_itself_is_told_when_it_is_taken_back() {
+    let line = |n: i32, state: &str, why: &str| {
+        let id = format!("line-{n}");
+        let entries = vec![change(&id, None, Some(&play(&id, "The Moth")))];
+        let outside = vec!["a page".to_string()];
+        CrewWrite { state: state.into(), why: why.into(), outside, ..wrote(n, 110 + i64::from(n), entries) }
+    };
+    let alone = format!("{}a run passes it", proven_alone::PROVED);
+    let then = of(vec![crew(
+        Vec::new(),
+        vec![line(1, crew_review::KEPT, &alone), line(2, crew_review::KEPT, "The app proved nothing of it.")],
+    )]);
+    let (first, reach) = take(&then, None, 150);
+    says(&page(&[&first]), "Changed: 2 lines of play.");
+    assert_eq!(reach.marks.0[0].1.told, [1]);
+    let after = of(vec![crew(
+        Vec::new(),
+        vec![line(1, crew_review::UNDONE, ""), line(2, crew_review::KEPT, "The app proved nothing of it.")],
+    )]);
+    let (second, _) = take(&after, Some(&reach), 200);
+    assert_eq!(rows(&page(&[&second]), night::UNDONE), [("line-1".into(), night::NEW.into())]);
+    let both = page(&[&second, &first]);
+    assert_eq!((rows(&both, night::CHANGED).len(), rows(&both, night::UNDONE).len()), (1, 1));
+}
+
+/// A write that the tray asks about is one thing to say yes or no to, not two; once that question is answered or withdrawn and the write still
+/// waits, it is told by itself.
+#[test]
+fn a_write_that_is_asked_about_waits_once() {
+    let waits = |n: i32| CrewWrite {
+        outside: vec!["a page".into()],
+        ..wrote(n, 110 + i64::from(n), vec![change(&format!("line-{n}"), None, Some(&play("line", "The Moth")))])
+    };
+    let one = crew(Vec::new(), vec![waits(1), waits(2)]);
+    let ask = Ask {
+        claim: "Two lines of play go in".into(),
+        why: "They read a page.".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "The playbook.".into(),
+        does: Some(Deed {
+            kind: proven_alone::KIND.into(),
+            of: proven_alone::asked_of(&one.conversation, 1),
+            data: String::new(),
+            key: "one".into(),
+            was: String::new(),
+            deck: String::new(),
+        }),
+        by: Asker { who: "crew".into(), run: one.conversation.clone(), task: String::new() },
+        outside: vec!["a page".into()],
+        unlike: String::new(),
+    };
+    let Held::New(tray, id) = asking::hold(&Tray::of(DECK), &ask, 120) else { panic!("held") };
+    let told = |tray: &Tray| {
+        let all = Records { trays: vec![(DECK.into(), Some(tray.clone()))], ..of(vec![one.clone()]) };
+        let lines = take(&all, None, 150).0.lines.into_iter().filter(|l| l.part == night::WAITS);
+        lines.map(|l| (l.what, l.items.into_iter().map(|i| i.id).collect())).collect::<Vec<(String, Vec<String>)>>()
+    };
+    assert_eq!(told(&tray), [("write".into(), vec!["2".into()]), ("question".into(), vec![id.clone()])]);
+    let print = tray.get(&id).expect("there").print();
+    let tray = asking::answer(&tray, &id, &print, false, "", &asking::Here { now: 130, on: "Desk", via: "desk" });
+    assert_eq!(told(&tray.expect("taken")), [("write".into(), vec!["1".into(), "2".into()])]);
 }
 
 /// Critic A's third: of two that changed one thing, the one that was not taken back stands.

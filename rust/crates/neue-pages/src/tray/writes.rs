@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
-use neue_core::ai::crew::proven_alone::{self, Here};
+use neue_core::ai::crew::proven_alone::{self, Here, KIND};
 use neue_core::ai::evidence::ledger::{self, Proof};
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::playbook::line_check;
@@ -35,9 +35,6 @@ use crate::shell::{App, Held};
 use crate::tools::learn::{self, Lines};
 use crate::tools::{odds, read_file};
 use crate::work::{Asked as Stop, Came, Work};
-
-/// The kind of change a question of these makes.
-pub(super) const KIND: &str = "crew-write";
 
 kotlinx_class! {
     /// The change as the question keeps it.
@@ -368,7 +365,7 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
         changes: format!("It stays in {place}. A no takes it out again."),
         does: Some(Deed {
             kind: KIND.into(),
-            of: format!("{of}/{}", w.n),
+            of: proven_alone::asked_of(of, w.n),
             data: text,
             key: key(w),
             was: String::new(),
