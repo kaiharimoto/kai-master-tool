@@ -124,9 +124,10 @@ impl<'a> Block<'a> {
         Some(Block { kit, app, crews, conversation })
     }
 
-    /// Whether its agents are to be shown.
+    /// Whether anything of it is to be shown: its agents, or what waits for the person's Keep or Undo, which waits though the swarm is
+    /// over, is not open here or had no agent (B1463).
     pub(in crate::ai) fn stands(&self) -> bool {
-        self.crews.shown.is_some()
+        self.crews.shown.is_some() || self.crews.read.writes.iter().any(CrewWrite::pending)
     }
 
     /// Whether the crew's root is carried on by itself, as its profile has it.
@@ -159,7 +160,7 @@ impl<'a> Block<'a> {
 
     /// `CrewBlock`.
     pub(in crate::ai) fn draw(&self) -> Node {
-        let Some(crew) = &self.crews.shown else { return Node::space() };
+        let Some(crew) = &self.crews.shown else { return self.review().unwrap_or_else(Node::space) };
         let kit = self.kit;
         let working = crew.active().count();
         let head = kit.label(&format!("Agents \u{b7} {working} working of {}", crew.tasks.len()), false);
@@ -177,7 +178,12 @@ impl<'a> Block<'a> {
             parts.push(kit.words(&format!("{} tokens", grouped(used)), false, true));
         }
         if let Some(p) = &crew.profile {
-            let words = format!("'{}' \u{b7} {}", p.name, budget(&p.budget, self.crews.used));
+            let budget = if crew.over {
+                format!("Budget {}. It has ended.", p.budget.words())
+            } else {
+                budget(&p.budget, self.crews.used)
+            };
+            let words = format!("'{}' \u{b7} {budget}", p.name);
             parts.push(kit.words(&words, false, false));
         }
         parts.extend(crew.asking.as_ref().map(|asks| kit.words(asks, true, false)));

@@ -756,6 +756,8 @@ impl Crews {
         }
         let made = self.engine(conversation, Some(profile.sanitised()), Vec::new(), None).map_err(|why| why.what)?;
         held(&self.0.open).insert(conversation.to_string(), made.clone());
+        // Nor is the one before it shown until this one's first agent.
+        held(&self.0.shown).remove(conversation);
         Ok(made.crew)
     }
 

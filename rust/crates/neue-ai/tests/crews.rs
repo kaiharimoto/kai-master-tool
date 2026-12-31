@@ -223,6 +223,37 @@ fn a_stopped_scout_goes_on_from_its_transcript_and_never_repeats_a_call() {
     assert_eq!(ids, ["r1", "r2", "r3"], "each call asked once");
 }
 
+/// The app was opened again after a swarm was over: it is shown as it ended, nothing of it goes on or can, and the next one there is
+/// another (B1463).
+#[test]
+fn a_swarm_that_is_over_is_shown_again_after_a_restart() {
+    let room = Room::new();
+    room.mind(|_, _, _| panic!("nobody is asked"));
+    killed(&room, "s-over", "");
+    let over =
+        CrewEntry { seq: 4, state: Some(crew_log::OVER.into()), ..CrewEntry::new(2_000, ROOT, crew_log::BUDGET) };
+    let log = room.read("s-over/log-1000.jsonl").expect("its log");
+    let whole = format!("{log}{}\n", crew_log::line(&over).expect("a line"));
+    room.put("s-over/log-1000.jsonl", &whole);
+    room.crews.restore("s-over");
+    let shown = room.crews.shown("s-over").expect("it is shown");
+    let of = shown.task("t1").expect("its agent");
+    assert!(shown.over && of.state == TaskState::Stopped && !of.resumable, "{shown:?}");
+    assert!(!room.crews.has("s-over"), "and nothing was begun");
+    assert!(room.crews.resume("s-over", "t1").is_some());
+    assert_eq!(room.read("s-over/log-1000.jsonl").as_ref(), Some(&whole));
+    // Deleted, it is not brought back.
+    room.crews.delete("s-over").expect("deleted");
+    room.crews.restore("s-over");
+    assert!(room.crews.shown("s-over").is_none());
+
+    killed(&room, "s-next", "");
+    room.put("s-next/log-1000.jsonl", &whole);
+    room.crews.restore("s-next");
+    room.crews.begin("s-next", &preset(run_profile::LOOK_ONLY)).expect("another");
+    assert!(room.crews.shown("s-next").is_none_or(|crew| !crew.over && crew.tasks.is_empty()), "the old one is gone");
+}
+
 /// The app ended between a scout's last words and its log's: they are its report, and its model is not asked again.
 #[test]
 fn a_scout_that_had_answered_is_not_asked_again() {
