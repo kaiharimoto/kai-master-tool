@@ -64,6 +64,10 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
 - **B1580 has hunt/pages' yes** (31 December, 19:38), `50fdf75279` and `1064725c9d` with it. Kai's word on the button is out.
 - **B1587** (`57dcf9a7c8`), reviewer C reads: Explorer is always handed a path in quotation marks (`handed`, neue-app/src/system.rs). Its test
   runs on Windows alone and has not run yet; here the lines were compiled for Windows by themselves.
+- **B1630** (`4683a861fe`), reviewer C reads: a ping's answer has ten seconds as every other write there, and not what the reader has left. One
+  never taken ends the line; on the phone it was taken for a quiet one, and the line went on with a frame cut in its middle.
+- **Both ends saying much at once** (`09e50c59e0`), reviewer C reads: held by a test and said at `Line::say`, and nothing changed. A phone's
+  longest letter (24,000 bytes) is taken though the desk reads nothing: with 8 KB asked for at each end, and not with 4 KB.
 - **Next.** Nothing is in hand. hunt/platform's B1604 (`69cd3053e3`) is read, with a yes; it has not run on Windows. Reviewer C's yes to B1587 and reviewer B's to B1103, the backup tests and
   `013ea0a861` are in, and r78a's B1589 is read, with a yes. Waiting: kai's word on B1560, B1580 and 75's sentence; B1587's test on Windows.
 
