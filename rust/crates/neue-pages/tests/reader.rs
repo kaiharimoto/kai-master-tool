@@ -1674,6 +1674,21 @@ fn a_page_that_cannot_be_made_is_said_in_the_editor_that_asked() {
     assert!(reading.hands.app.notes.said().is_none_or(|note| !note.words().contains("art pack")));
 }
 
+const EMPTY: &str = " cannot be empty.";
+
+/// A heading that has no words yet is opened to be given some, and is not scolded for it before anything is typed.
+#[test]
+fn a_heading_without_words_is_not_scolded_as_it_is_opened() {
+    let mut reading = Reading::desk();
+    reading.rewrite(|book| book.title = String::new());
+    let mut reading = writing(reading);
+    reading.click("reader:title");
+    assert!(reading.has("editor:field:title") && !reading.mentions(EMPTY), "{:?}", reading.said());
+    reading.click("editor:field:title");
+    reading.typed("Dusk");
+    assert!(!reading.off("editor:save"));
+}
+
 #[test]
 fn ctrl_s_saves_a_passage_and_never_one_with_a_problem_and_esc_asks_first() {
     let mut reading = writing(Reading::desk());
@@ -1686,6 +1701,7 @@ fn ctrl_s_saves_a_passage_and_never_one_with_a_problem_and_esc_asks_first() {
     }
     reading.key_with("s", (true, false));
     assert!(reading.has("editor:save") && reading.file(&path) == before, "a guide has a title");
+    assert!(reading.mentions(EMPTY), "{:?}", reading.said());
     reading.typed("Dusk");
     reading.key("escape");
     assert!(reading.says("Discard your unsaved changes?"));
