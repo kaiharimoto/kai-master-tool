@@ -5,6 +5,7 @@
 //!   A plan's command-line app reaches them through a server of the run's own, gone when it ends.
 //! - **A conversation may have a crew** ([`super::crews`]): the run is its root, and what it spends and reads is its crew's.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -220,6 +221,8 @@ struct Desktop {
 
 /// A check under way: of which conversation's answer, what it comes to, and what ends it.
 struct Checks {
+    /// It looks, and waits for no run's end any more.
+    looks: Arc<AtomicBool>,
     session: String,
     at: usize,
     from: Receiver<Option<Found>>,
@@ -398,6 +401,8 @@ impl Run for Desktop {
         let (session, traces, ends) = (of.session.id.clone(), self.talker.traces().clone(), stop.clone());
         let mut tools_of = runner(&of.calls, &stop);
         let clock = self.talker.traces().clock();
+        let begun = Arc::new(AtomicBool::new(run.is_none()));
+        let looking = begun.clone();
         let looks = move || {
             let mut model: Box<dyn ModelBackend> = match &run {
                 Some(crews) => crews.beside((&of.session.id, ROOT), &of.connection, model, clock),
@@ -427,6 +432,8 @@ impl Run for Desktop {
                     Some(Found { claims: vec![why], spent: Usage::default(), complete: true })
                 }
                 Some(crews) => {
+                    looking.store(true, Ordering::SeqCst);
+                    of.waker.wake();
                     crews.settles_with(id);
                     looks(&mut helper)
                 }
@@ -438,7 +445,7 @@ impl Run for Desktop {
             event(&format!("an answer could not be checked: {why}"));
             return false;
         }
-        self.checks = Some(Checks { session, at, from, stop: ends });
+        self.checks = Some(Checks { looks: begun, session, at, from, stop: ends });
         true
     }
 
@@ -463,6 +470,10 @@ impl Run for Desktop {
         let (kept, corrected) = helper::kept(on, checks.at, &found, !spent, now);
         self.talker.talks().save(&kept);
         Checked::Done(Box::new(kept), corrected.map(Box::new))
+    }
+
+    fn check_waits(&self) -> bool {
+        self.checks.as_ref().is_some_and(|checks| !checks.looks.load(Ordering::SeqCst))
     }
 
     fn uncheck(&mut self) {

@@ -1,7 +1,10 @@
 //! A swarm under the app's own settings, whose answers are looked at (B1631): its run's last alone, by a helper that its budget pays for. Every
 //! request the made-up model got is in the crew's log, and a conversation of the person's own is as it always was.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use neue_core::ai::chat::{AiSession, ChatTurn, Role};
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
@@ -9,7 +12,7 @@ use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::run_profile::{self, LOOK_ONLY, OVERNIGHT, RunBudget, RunProfile};
 use neue_core::ai::operator_words;
 use neue_core::stored::generated::AiPrefs;
-use neue_pages::ai::AiState;
+use neue_pages::ai::{AiState, apart, hands};
 
 use crate::crews::tests::{Room, Says, begun};
 
@@ -119,4 +122,88 @@ fn an_answer_nobody_can_pay_to_look_at_says_so() {
     assert_eq!(check.claims[0].claim, "The check could not be made");
     assert_eq!(check.claims[0].source, "the swarm's budget is spent");
     assert_eq!(logged(&room, &id).0, asked.lock().expect("held").len());
+}
+
+fn stored(room: &Room, id: &str) -> AiSession {
+    room.runs.window().talks.settle();
+    room.runs.window().talks.stored(id).expect("kept")
+}
+
+/// The person is in another conversation as the night ends: its last answer is looked at all the same, and it is let go of after that. Where
+/// nobody can pay for a look, the line says so there too.
+#[test]
+fn a_night_beside_the_panel_has_its_last_answer_looked_at() {
+    for pays in [true, false] {
+        let (mut room, asked) = room();
+        let budget = if pays { RunBudget::of_minutes(60) } else { RunBudget::of_dollars(1.0) };
+        let parts = vec!["The lantern".to_string()];
+        let id = begins(&mut room, RunProfile { parts, budget, ..run_profile::preset(OVERNIGHT, "ask", None, None) });
+        hands::new_chat(&mut room.host.app);
+        assert!(apart::is(&room.host.app, &id));
+        room.until("it is let go of", |room| (!apart::is(&room.host.app, &id)).then_some(()));
+        let night = stored(&room, &id);
+        let last = night.turns.iter().rposition(|t| t.text() == ANSWER).expect("an answer");
+        let [check] = &night.checks[..] else { panic!("{:?}", night.checks) };
+        assert_eq!(usize::try_from(check.turn).expect("a turn"), last);
+        assert_eq!(check.claims[0].source == "the swarm's budget is spent", !pays);
+        assert_eq!(asked.lock().expect("held").iter().any(|body| corrects(body)), pays);
+        assert_eq!(logged(&room, &id).0, asked.lock().expect("held").len());
+        assert!(room.host.app.notes.said().is_some_and(|n| n.words().starts_with("The swarm in ")));
+    }
+}
+
+/// The root has answered and an agent of it still works: nothing is looked at yet, and the panel does not say that it is.
+#[test]
+fn the_panel_says_what_the_look_waits_for() {
+    let (open, looked) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    let gates = (open.clone(), looked.clone());
+    let holds = |gate: &AtomicBool| {
+        let until = Instant::now() + Duration::from_mins(1);
+        while !gate.load(Ordering::SeqCst) && Instant::now() < until {
+            thread::sleep(Duration::from_millis(3));
+        }
+    };
+    let (mut room, asked) = Room::new(move |body| match () {
+        () if checks(body) => {
+            holds(&gates.1);
+            Says::Words(r#"{\"claims\": []}"#)
+        }
+        () if body.contains("You are a helper") => {
+            holds(&gates.0);
+            Says::Words("There were three.")
+        }
+        () if !body.contains("\"role\":\"tool\"") => {
+            Says::Calls("agent_spawn", r#"{"role":"scout","brief":"Count the lanterns"}"#)
+        }
+        () => Says::Words(ANSWER),
+    });
+    room.host.app.update_settings(|s| s.ai.fact_check = true);
+    let id = begins(
+        &mut room,
+        RunProfile { budget: RunBudget::of_minutes(60), ..run_profile::preset(LOOK_ONLY, "ask", None, None) },
+    );
+    room.until("the root answered", |room| {
+        let ai = room.host.app.held::<AiState>()?;
+        (ai.is_checked_now() && ai.check_waits()).then_some(())
+    });
+    let reads = |room: &mut Room| {
+        room.host.invalidate();
+        room.host.lay_out();
+        format!("{:?}", room.host.tell()).to_lowercase()
+    };
+    room.ticks(20);
+    let said = reads(&mut room);
+    assert!(said.contains("waiting for its agents") && !said.contains("checking its answer"), "{said}");
+    assert!(!asked.lock().expect("held").iter().any(|body| checks(body)));
+    open.store(true, Ordering::SeqCst);
+    room.until("it looks", |room| {
+        let ai = room.host.app.held::<AiState>()?;
+        (ai.is_checked_now() && !ai.check_waits()).then_some(())
+    });
+    room.ticks(20);
+    let said = reads(&mut room);
+    assert!(said.contains("checking its answer") && !said.contains("waiting for its agents"), "{said}");
+    looked.store(true, Ordering::SeqCst);
+    over(&mut room, &id);
+    assert_eq!(asked.lock().expect("held").iter().filter(|body| checks(body)).count(), 1);
 }

@@ -497,7 +497,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         2,
         "a question of Test scores was graded, or the last; a crew's trial is over",
     ),
-    ("wake(", "neue-runs/src/talk.rs", 2, "the run said something, or an answer was looked at"),
+    ("wake(", "neue-runs/src/talk.rs", 3, "the run said something, or an answer is looked at from now on, or was"),
     ("wake(", "neue-takes/src/phone.rs", 1, "Java is asked for a camera, a microphone or a video"),
 ];
 
