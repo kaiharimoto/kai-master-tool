@@ -196,6 +196,7 @@ impl App for Desk {
             parts: Vec::new(),
             proved: 0,
             over: 0,
+            mixed: false,
         }]
     }
 

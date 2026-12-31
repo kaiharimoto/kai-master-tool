@@ -813,6 +813,7 @@ fn shown(q: &Question) -> remote_feed::Ask {
         parts: Vec::new(),
         proved: 0,
         over: 0,
+        mixed: false,
     }
 }
 
@@ -1555,7 +1556,10 @@ fn what_went_in_by_itself_is_told_over_the_rest() {
             ),
         ),
     ] {
-        assert_eq!(telling::went_in(inside, over, wait).as_deref(), said);
+        assert_eq!(telling::went_in(inside, over, (wait, true)).as_deref(), said);
+        // Where some of it was taken out or changed, nothing says that all of it is in.
+        let done = said.map(|said| said.replace("is in too", "is done too").replace("are in too", "are done too"));
+        assert_eq!(telling::went_in(inside, over, (wait, false)), done);
     }
     assert_eq!([1, 12].map(telling::undoes), ["Undo the proved one", "Undo the 12 proved"]);
     let one = ["Hold\u{201d} one.".to_string()];

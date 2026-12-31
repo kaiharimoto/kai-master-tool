@@ -11,6 +11,7 @@ use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{self, Point, Question, State};
 use neue_core::ai::remote::remote_feed::Ask as Shown;
 use neue_core::kotlin;
+use neue_kit::kit::Role;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -291,7 +292,10 @@ pub(crate) fn several(kit: &Kit, shown: &Shown, opened: &[String], press: &str) 
         let open = opened.contains(&q.id);
         let words = if open { "Close it" } else { "Read it" };
         let opens = does(kit, words, format!("{press}{}", q.id));
-        let name = Node::weighted(kit.words(&a.title, false, false), 1.0, true);
+        // The press is as high as a finger needs, and its word in the middle of that: the title's first line stands beside it.
+        let down = (((kit.line() as f32 - kit.tall(Role::Text)) / 2.0).round() as i32).max(0);
+        let name = kit.words(&a.title, false, false).outside(vec![Modifier::Padding(0, down, 0, 0)]);
+        let name = Node::weighted(name, 1.0, true);
         let mut lines = vec![Node::row(kit.px(8.0), Bias::START, vec![name, opens]).with(Modifier::FillMaxWidth)];
         // What speaks against it stands there unopened: a yes to all of them is a yes to this one with it.
         lines.extend(q.con.iter().map(|p| kit.words(&against(p), false, false)));
@@ -409,7 +413,7 @@ impl Ask {
         let run = super::writes::run(q)?;
         let inside = super::writes::inside(app, &run, &of.deck);
         let over = usize::try_from(shown.over).unwrap_or(0);
-        let words = telling::went_in(inside, over, shown.parts.len().max(1));
+        let words = telling::went_in(inside, over, (shown.parts.len().max(1), !shown.mixed));
         head(kit, (words, inside), self.came_out(&run, &of.deck), (&run, &of.deck))
     }
 
@@ -422,7 +426,7 @@ impl Ask {
         let one = |(run, deck): (String, String)| {
             let name = super::name_of(app, &deck)?;
             let inside = super::writes::inside(app, &run, &deck);
-            let words = telling::went_in(inside, 0, 0);
+            let words = telling::went_in(inside, 0, (0, true));
             let head = head(kit, (words, inside), self.came_out(&run, &deck), (&run, &deck))?;
             let of = kit.words(&format!("What a swarm wrote of {name}:"), false, true);
             Some(Node::column(0, Bias::START, vec![of, head]).with(Modifier::FillMaxWidth))

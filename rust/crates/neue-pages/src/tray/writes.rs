@@ -99,8 +99,8 @@ type Known = HashMap<String, Rc<Vec<CrewWrite>>>;
 /// What the app kept by itself, by the conversations whose crews wrote it.
 type Proved = Rc<Vec<(String, Vec<CrewWrite>)>>;
 
-/// A change read out, and what it is called.
-type Read = (Reading, String);
+/// A change read out, what it is called, and what it did.
+type Read = (Reading, String, Did);
 
 /// What the app found of a write that it asks about.
 #[derive(Debug, Clone, Default)]
@@ -409,9 +409,38 @@ fn place(w: &CrewWrite) -> &'static str {
     }
 }
 
-/// Whether `w` only took something out.
-pub(super) fn only_out(w: &CrewWrite) -> bool {
-    w.added.is_empty() && w.entries.iter().all(|e| e.after.is_none()) && !(w.removed.is_empty() && w.entries.is_empty())
+/// What a write did to the place it went to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Did {
+    Added,
+    TookOut,
+    Changed,
+}
+
+pub(super) fn did(w: &CrewWrite) -> Did {
+    let put = !w.added.is_empty() || w.after.is_some() || w.entries.iter().any(|e| e.after.is_some());
+    let took = !w.removed.is_empty() || w.before.is_some() || w.entries.iter().any(|e| e.before.is_some());
+    match (put, took) {
+        (true, false) => Did::Added,
+        (false, true) => Did::TookOut,
+        _ => Did::Changed,
+    }
+}
+
+/// Whether the write that `q` asks about put something in, and neither changed anything nor took it out.
+pub(super) fn adds(app: &App, q: &Question) -> bool {
+    read(app, q).2 == Did::Added
+}
+
+/// Where `w` stands now, and what each answer does.
+fn answers(w: &CrewWrite, place: &str) -> String {
+    match did(w) {
+        Did::Added => format!("It is in {place} already. Yes keeps it. No takes it out again."),
+        Did::TookOut => format!("It is out of {place} already. Yes leaves it out. No puts it back."),
+        Did::Changed => {
+            format!("It is changed in {place} already. Yes keeps the change. No puts back what stood before.")
+        }
+    }
 }
 
 /// What is left of `w` asked of the person, once, with what the app `found` of it.
@@ -453,11 +482,7 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &Found) {
             .iter()
             .map(|f| super::tray::Point { text: f.clone(), from: "the app".into(), outside: false, at: 0 })
             .collect(),
-        changes: if only_out(w) {
-            format!("It is out of {place} already. Yes leaves it out. No puts it back.")
-        } else {
-            format!("It is in {place} already. Yes keeps it. No takes it out again.")
-        },
+        changes: answers(w, place),
         does: Some(Deed {
             kind: KIND.into(),
             of: proven_alone::asked_of(of, w.n),
@@ -593,8 +618,16 @@ pub(super) fn called(app: &App, q: &Question) -> Option<String> {
 
 fn read(app: &App, q: &Question) -> Read {
     let read = || match of_all(app, q, &known(app)) {
-        Ok((_, _, w)) => (reads(&w), format!("In {}: {}", place(&w), first(&w))),
-        Err(why) => (Reading::says(why), why.to_string()),
+        Ok((_, _, w)) => {
+            let (does, place, first) = (did(&w), place(&w), first(&w));
+            let called = match does {
+                Did::Added => format!("In {place}: {first}"),
+                Did::TookOut => format!("Taken out of {place}: {first}"),
+                Did::Changed => format!("Changed in {place}: {first}"),
+            };
+            (reads(&w), called, does)
+        }
+        Err(why) => (Reading::says(why), why.to_string(), Did::Changed),
     };
     let (Some(engine), Some(held)) = (crews::engine(app), app.held::<Writes>()) else { return read() };
     let now = engine.reviewed();

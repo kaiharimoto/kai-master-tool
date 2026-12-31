@@ -152,6 +152,8 @@ kotlinx_class! {
         "proved" => pub proved: i32 = 0,
         /// How much of what is asked was proved too and waits, for a run puts in so much at most.
         "over" => pub over: i32 = 0,
+        /// Not all of what is asked was put in: some of it changed something or took it out.
+        "mixed" => pub mixed: bool = false,
     }
 }
 
@@ -255,6 +257,7 @@ fn ask(a: &Ask) -> Ask {
         parts: Vec::new(),
         proved: a.proved,
         over: a.over,
+        mixed: a.mixed,
     }
 }
 
