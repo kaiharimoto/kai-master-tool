@@ -341,13 +341,12 @@ one by one. Nothing of it joins before kai's week has ended well, and kai sees i
 
 ## B1341: the host's app ended in the middle of a duel
 
-**Where it stands (31 December 2026).** Done but for a last look: Reviewer C's yes to dae930b52c "with two small mends", which are 31e8c2b876 and
-bb9ea7c94c.
+**Where it stands (31 December 2026).** Done but for a last look: Reviewer C's yes to dae930b52c "with two small mends", which are 31e8c2b876,
+bb9ea7c94c and the commit after 69237a4ff4.
 
 1. **What it is**: `neue-pages/src/pages/duel/net_again.rs`, with `OpenTable` in `neue-core/src/duel/net/net_match.rs`. The table is written as the guest sits
    down, at each deal and as their setting for waiting changes, and goes when the table is left or another duel is dealt.
-2. **The file** is `duel/net/current.json`: the port, the secret, the guest's token, both decks as brought and the score. Sync passes every
-   `current.json` by already, in both apps; a backup takes it, as it takes the duel in play.
+2. **The file** is `duel/net/current.json`, on this device alone: no sync takes it along and no backup carries it, either way.
 3. **Not by itself**: nothing is opened to the network until the person presses *Open the table again*.
 4. **Lost all the same**: who was ready between two games, and the replays of a match's earlier games, which only memory held.
 5. **Tests**: four in `duel_net.rs`, and `pair-duel.py`'s scripted duel ends the host's app, a Kotlin guest coming back among them.
