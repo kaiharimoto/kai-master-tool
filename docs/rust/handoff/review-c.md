@@ -524,3 +524,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     pass. Clippy and the other files were not run with the mend.
 52. `r713` `8a39e4701`, which mends the older slip of 50: yes. Run here: `chessy_room`, `keyboard`, `zen` and `duel_hands`, all pass; with the mend out its test falls.
     The duel goes the same way by reading alone; no test holds it there.
+53. `rust-work/r67b-apps` `aaef570c3` (51's patch, line for line) and `c33249cc5` (the shot `licences`: one card set aside by the lead's word, its words held in
+    `settings.rs`): yes both. Run at `9de54138d`: `gutter`, `settings`, `settings_shots` and `builder_words`, all pass. No picture holds how that one card looks.
