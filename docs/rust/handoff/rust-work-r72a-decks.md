@@ -248,3 +248,7 @@ the screen's own density. `lying` sets the far Decks' counts aside, for Kotlin's
 9. **LATER 48's Decks** is e908538569, in Rust alone: on a phone lying down the search and the tags scroll away with the decks, 304 dp for them in place of 80. As it
    opens nothing moved, and no picture did.
 10. A folder of pictures with no test for undrawn states (`takes`) lets one pass unseen: a small test for every folder is worth a row.
+11. **The pages' mends are one patch**, `docs/rust/handoff/pages.patch`, for the line before the switch: `git apply` it from the root. It holds this branch's
+    own and reviewer C's `tests/areas.patch` (do not lay that too), and nothing of *Mute*, whose words in `RECORDING.md` come with its code. Against
+    C's, two things changed: `lounge/desk.rs` has a row of its own, for it is the lobby and not Ai's, and `VERBS` in `text/complete.rs` is one more
+    list that passes a new verb by.

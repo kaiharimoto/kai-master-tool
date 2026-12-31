@@ -1,0 +1,265 @@
+diff --git a/docs/present/RECORDING.md b/docs/present/RECORDING.md
+index 69ceace74d..9503d993fe 100644
+--- a/docs/present/RECORDING.md
++++ b/docs/present/RECORDING.md
+@@ -25,6 +25,21 @@ presentation later never changes a take.
+ 
+ ## Where it is
+ 
++**In the Rust app** (paths under `rust/crates/`), which this page is not written from: the design, the keys, what is stored and the encoders are the
++same; the tables and sections on JavaCV, CameraX's Kotlin and `TakeRenderer` are the Kotlin app's.
++
++| Part | Where |
++|---|---|
++| Events, clock, replay, chapters, encoder choice, crop, camera names, paths | `neue-core/src/present/record/` |
++| The holder: takes, one under way, the camera on show | `neue-pages/src/present/takes.rs`; the video drawn: `render.rs` |
++| The bar and the count-in; the devices; the takes | `neue-pages/src/pages/present/recording.rs`, `devices.rs`, `taken.rs` |
++| The camera, the microphone and their files | `neue-takes/src/camera.rs`, `frames.rs`, `microphone.rs`, `sound.rs` |
++| A desk's FFmpeg, a program beside the app; the video | `neue-takes/src/program.rs`, `video.rs` |
++| A phone's or tablet's | `neue-takes/src/phone.rs`, `TakeCamera.java`, `TakeMicrophone.java`, `TakeVideo.java` in `neue-android/apk/` |
++| Tests | `neue-takes/tests/`, `neue-pages/tests/present_takes.rs`, `present_takes_shots.rs`, `present_render.rs` |
++
++**In the Kotlin app**:
++
+ | Part | Where |
+ |---|---|
+ | Events, clock, replay, chapters, encoder choice, crop, WAV, camera names, paths, settings | `core/present/record/` (commonTest `RecordTest`, `TakeTest`) |
+diff --git a/docs/rust/start/CLAUDE.md b/docs/rust/start/CLAUDE.md
+index e29b1ff31e..5282e8ebea 100644
+--- a/docs/rust/start/CLAUDE.md
++++ b/docs/rust/start/CLAUDE.md
+@@ -35,7 +35,7 @@ Everything is in `rust/crates/`. A rule goes as far down this list as it can.
+ 
+ | Area | Its page |
+ | --- | --- |
+-| Builder, Decks, Siding, Format, Prep, Shootout, Settings; the frame round every page | [builder](areas/builder.md) |
++| Builder, Decks, Siding, Format, Prep, Shootout, Settings; the frame round every page; **a key**, a setting's row and a page, wherever they are | [builder](areas/builder.md) |
+ | The look and its controls | [kit](areas/kit.md) |
+ | Duel, the effects engine, the search, Gameplay Mapper | [duel](areas/duel.md) |
+ | Ai: the panel, tools, memory, providers | [ai](areas/ai.md) |
+@@ -110,13 +110,14 @@ NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test tools            # only the
+ NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test shootout_asked   # only the steps that say or leave something else
+ ```
+ 
+-Which test holds a page's pictures: `grep -l '"shootout"' rust/crates/neue-pages/tests/*.rs`, by the page's folder in `fixtures/ui/`. The steps of
++Which test holds a page's pictures: `grep -l '"shootout"' rust/crates/neue-pages/tests/*.rs`, by the page's folder in `fixtures/ui/`; a part of
++a page may have a folder of its own (`takes` is Present's). The steps of
+ Decks, Format, Prep, Present, Shootout, Siding and World are in the page's `_asked`; the builder's in `cargo test -p neue-pages --lib builder_asked`. A step
+ presses by place ("the third there is"), so a new thing to press moves the presses after it, and the script goes another way from there: read whether
+ it still does something worth keeping, and where a place is no more, give the step another number in the file by hand.
+ 
+ Run the test again without it: it has to pass. (While a state that was never drawn is written, the test that asks for every state's picture
+-may be red once.) **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
++may be red once. A folder with no such test says nothing of a state nobody drew: see that the picture is there.) **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
+ a line in its `shots.json`, most often with a flag of its own that `neue-pages/tests/common/<page>.rs` reads to bring the page there; and a new call a line in the conversation's file with its `tool` and `input` alone; the same command draws and
+ answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
+ `tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
+diff --git a/docs/rust/start/areas/android.md b/docs/rust/start/areas/android.md
+index 8e3989451d..58246d7174 100644
+--- a/docs/rust/start/areas/android.md
++++ b/docs/rust/start/areas/android.md
+@@ -10,6 +10,8 @@ only what Android gives to nobody else: the pickers, the camera, the share sheet
+ | File | What |
+ | --- | --- |
+ | `neue-android/src/shell.rs` | The activity's events run into the host |
++| `neue-android/src/keys.rs`, `typing.rs` | A plugged-in keyboard's keys; the soft one's words, told apart by the number of the telling they were made from |
++| `neue-android/src/stops.rs` | Android kept waiting, as the app goes out of sight, until all is kept |
+ | `neue-android/src/platform.rs` | Every call between Rust and Java, in one file, with the only `unsafe` code beside the browser page's |
+ | `neue-android/src/asks.rs` | What the app asks of Java, by number, and what comes back |
+ | `neue-android/apk/src/main/java/rs/neue/preview/` | The Java. `NeueActivity.ask` answers a number |
+@@ -35,6 +37,10 @@ dialog does so by itself; what is a page's own it says in `unwinds` and puts awa
+ 
+ - **The app gone at any moment.** Android ends it without a word once it is out of sight. What must not be lost is written as it changes, or as
+   the activity stops.
++- **A letter lost, or twice.** What a field holds is told to the input method by `NeueActivity.tells` and comes back by `Rust.wrote`, each with its
++  number, and never by the library's own way, which gives none. A keyboard's own keys go past the input method where a letter is a key
++  (`goesStraight`). `typing/tests.rs` plays both sides: put a new case there first.
++- **Android's thread waited for** in what is done as the activity stops: it is waiting for that itself, and both stand still for five seconds.
+ - **Work out of sight** without the service and its notification (`neue-android/src/work.rs`): it is soon frozen.
+ - **The launcher's name changed**: `com.kaiharimoto.mastertool.MainActivity` is what an icon on a home screen points at.
+ - **The two builds mixed up.** `-PneueTakesOver=<version>` makes the APK that replaces the app, with its id and its key. Without it the build is
+diff --git a/docs/rust/start/areas/builder.md b/docs/rust/start/areas/builder.md
+index c6bb1a6dca..00ec648579 100644
+--- a/docs/rust/start/areas/builder.md
++++ b/docs/rust/start/areas/builder.md
+@@ -28,15 +28,17 @@ in `Page::chose`. What several pages share is a type with `Held`, made the first
+ 1. `neue-core/src/input/desk_shortcuts.rs`: the action at the end of `DeskAction` with its name in capitals, and its row at the end of
+    `ALL`: the chord, the scope it lives in, its words. `.typing()` lets it work while somebody types, which a
+    chord with Ctrl may and a bare letter never.
+-   The same file says who may run it: if it answers or decides for the person, put it in `PERSON_ONLY_LISTED`, or Ai can.
++   The same file says who may run it: if it answers or decides for the person, or opens a microphone or a camera, put it in `PERSON_ONLY_LISTED`,
++   or Ai can. What Ai is told then is in `run_action`, `neue-pages/src/tools/settings.rs`, which takes every action it does not name for a
++   move at the duel table; `--test tools_law` holds the words by each action's name.
+ 2. What it does: in the page's `run` when it is a page's (`neue-pages/src/pages/builder.rs` for the deck), in `shell/keys.rs` when it is the
+    window's.
+-3. Its palette row in `neue-pages/src/shell/commands.rs`: `act("Deck", "Export", DeskAction::Export)`. The palette
++3. Its palette row, where it is wanted there: a page's own in the page's `commands`, the window's in `neue-pages/src/shell/commands.rs`: `act("Deck", "Export", DeskAction::Export)`. The palette
+    shows the key beside it by itself. The help and Ai's `run_action` take it from the table.
+    An action that already has a palette row gains its key there, so the row's words have less room.
+ 4. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law --test window_ways --test frame`, then the
+-   [kept answers](../CLAUDE.md#the-kept-answers): `desk-shortcuts` and `ai-catalogue` move, and `desk-menu-bar` when it stands in the
+-   Mac's menus. `frame` holds a picture of the palette, to be written anew when your row is among those it shows.
++   [kept answers](../CLAUDE.md#the-kept-answers): `desk-shortcuts` and `desk-menu-bar` move, which name every action, and `ai-catalogue` where Ai
++   may run it. `frame` holds a picture of the palette, to be written anew when your row is among those it shows.
+ 
+ Goes wrong when: two rows of one scope share a chord (the first wins, silently: search the table for yours first); a bare letter has
+ `.typing()`; the words in the palette and the table say different things.
+diff --git a/docs/rust/start/areas/duel.md b/docs/rust/start/areas/duel.md
+index 876c0c63f5..a58ce7ce5d 100644
+--- a/docs/rust/start/areas/duel.md
++++ b/docs/rust/start/areas/duel.md
+@@ -21,18 +21,24 @@ what a deck can end on.
+ | `neue-pages/src/pages/duel/mod.rs`, `around.rs`, `bar.rs` | The page; what stands round the table; the row over it with its menus |
+ | `neue-pages/src/pages/duel/hands.rs`, `table.rs`, `wiring.rs` | The one place the table hears a press; the table drawn; its keys |
+ 
+-**Whose eyes the table is drawn through** is `Duels::viewers`: both seats' or the bottom one's, by the setting `knowledge`, and at a table of
+-two devices always one's own. `Duels::swap` sits the person at the other seat.
++**Whose eyes the table is drawn through** is `Duels::viewers`: both seats' or the bottom one's, by the setting `knowledge`; at a table of
++two devices always one's own; for whoever watches Ai against Ai both, and in a room of the Lounge what they chose to see of what they were sent.
++`Duels::swap` sits the person at the other seat, but not at a table of two devices, nor where Ai plays that seat.
+ 
+ ## Add something a player does to a card
+ 
+ 1. `neue-core/src/duel/verbs.rs`: the verb in `DuelVerb`, its words, where it is offered (`offered`), and the ordinary `DuelAction`s it makes.
+    If those cannot say it, a new action in `action.rs` and what it does in `rules.rs`.
+-2. Its letter in `text/letters.rs`: that is both its key and its typed form. Its reading in `text/reader.rs`.
++2. Its letter in `text/letters.rs`: that is both its key and its typed form. Its words in `VERBS`, `text/command.rs`; what else it takes on the
++   line in `text/reader.rs`.
+ 3. Its key's row in `neue-core/src/input/desk_shortcuts.rs` and what the row does in `pages/duel/wiring.rs`.
+ 4. `text/coverage.rs`: everything a mouse does at the table has words that do it. The lane `duel-vocabulary` holds the letters, the keys and
+    the typed forms together.
+-5. The right-click, the inspector and Ai's `duel_act` take it from the list by themselves.
++5. The right-click and the inspector take it from `offered` by themselves, and Ai's `duel_act` takes the typed line. **These have lists of their
++   own, and pass a new verb by without a word**: a card nobody was shown (`BLIND` in `text/reader.rs`, `blind_verbs` in `selection.rs`: only a verb
++   that need not know what the card is, or its refusal tells it), several cards at once (`SEVERAL` and `MANY`, in the same two), the
++   words the line offers to finish as they are typed (`VERBS` in `text/complete.rs`), and what Ai is told it may do now (`HAND`, `FIELD`, `PILE`,
++   `EXTRA` and `THEIRS` in `duel/ai/duel_moves.rs`).
+ 
+ ## Add to what an effect can do
+ 
+diff --git a/docs/rust/start/areas/lounge.md b/docs/rust/start/areas/lounge.md
+index dfa2fa90ee..abc88229d6 100644
+--- a/docs/rust/start/areas/lounge.md
++++ b/docs/rust/start/areas/lounge.md
+@@ -14,6 +14,9 @@ their browser, at the app's own table. Two devices on one network can also duel
+ | `neue-net/src/lounge_door.rs`, `ws.rs`, `tunnel.rs`, `table.rs` | The sockets |
+ | `neue-pages/src/lounge/host.rs`, `center.rs` | The Lounge on the person's computer, and its door opened and shut |
+ | `neue-pages/src/lounge/client.rs`, `lobby.rs`, `guest.rs` | A member's side, the same in a browser and in the app |
++| `neue-pages/src/lounge/desk.rs` | The person's own way in from the duel page, and the lobby as they see it |
++| `neue-pages/src/lounge/host/ai.rs` | Ai at a room's seat or in its talk: a session each, with nothing of another's |
++| `neue-pages/src/pages/duel/net.rs` | Two devices, as the app holds them: the host's side and the guest's |
+ | `neue-guest/` | The page's window in a browser, and its little script |
+ 
+ The page is the app: `neue-pages` built for WebAssembly. What a friend never comes to is left out by `crate::GUESTS_ALONE`, which is true there
+@@ -39,4 +42,4 @@ alone.
+ - **The person's own things in the page**: the name of a file, a deck nobody brought, what Ai knows.
+ 
+ Its tests: in `neue-pages/tests/` `lounge_*`, `duel_net`, `duel_link`; in `neue-net/tests/` `lounge_door`, `table`, `tunnel`; the lanes that
+-start `lounge-`.
++start `lounge-`; `neue-lanes --test guest_law`, for what is in the page at all.
+diff --git a/docs/rust/start/areas/present.md b/docs/rust/start/areas/present.md
+index b2473e0caa..2981d02574 100644
+--- a/docs/rust/start/areas/present.md
++++ b/docs/rust/start/areas/present.md
+@@ -1,6 +1,6 @@
+ # Present
+ 
+-Paths are under `rust/crates/`. Recording: `docs/present/RECORDING.md`.
++Paths are under `rust/crates/`. Recording, and why it is made as it is: `docs/present/RECORDING.md`.
+ 
+ **What it does.** A deck profile as slides: made by hand, by modules from the app's data, or by Ai; shown on one screen or two; handed out as a
+ PDF, pictures or an offline page; recorded with a camera and made into a video.
+@@ -17,7 +17,9 @@ PDF, pictures or an offline page; recorded with a camera and made into a video.
+ | `neue-pages/src/present/holder.rs` | What is open, over the app's life |
+ | `neue-pages/src/present/paint/` | **One way of drawing a slide**, for the editor, the show and every export |
+ | `neue-pages/src/pages/present/` | The page and its editor |
+-| `neue-pages/src/present/takes.rs`, `neue-takes/` | A talk recorded; FFmpeg run beside the app |
++| `neue-pages/src/present/takes.rs`, `neue-core/src/present/record/` | A take under way and those kept; what is written down of it, and what a take in the list says of itself |
++| `neue-pages/src/pages/present/recording.rs`, `devices.rs`, `taken.rs` | The bar over a show, for desk and phone and for the presenter's own window; the devices' dialog; the takes' |
++| `neue-takes/src/camera.rs`, `microphone.rs`, `video.rs` | The camera and the microphone as they record, and the video. `program.rs` runs FFmpeg for a desk; `phone.rs` with `TakeCamera.java`, `TakeMicrophone.java` and `TakeVideo.java` is Android's |
+ 
+ ## Add something to an element
+ 
+@@ -33,6 +35,16 @@ PDF, pictures or an offline page; recorded with a camera and made into a video.
+ A function in `modules/mod.rs` that makes elements from plain data. Each has an id made of its slide's and a slot, so that a refresh finds
+ what it made and leaves what a hand changed. What it needs of the app is gathered in `neue-pages/src/present/module_data.rs`.
+ 
++## Add something to a show or to a take
++
++1. A key while presenting lives in `DeskScope::Presenting` ([add a key](builder.md#add-a-key)); none of a show's has a palette row. What it does: `run` in `pages/present/show.rs`, and for a take in `recording.rs`.
++2. A word in the bar: `bar` and `chose` in `recording.rs`. The bar stands on an upright phone too, where its words wrap. What a click, a
++   right-click and a held finger do on the bar's light is a row of `neue-core/src/input/present_input.rs`.
++3. What a take has to remember is an event in `neue-core/src/present/record/take.rs`, written by `take_log.rs`. An older app passes over a
++   kind it does not know, so the video must still make sense there.
++4. A device is made up in tests: `neue-pages/tests/common/takes.rs`. Try it: `--test present_takes`. The pictures are in `fixtures/ui/takes/`, not in
++   `present/`, held by `--test present_takes_shots`; a state is a word of `--present-record=`, read by `take` in `tests/common/present.rs`.
++
+ ## What breaks when done wrong
+ 
+ - **A size from outside used as it is.** A file or Ai may say a box is a million wide, and drawing it ends the app. Every way in goes through
+diff --git a/docs/rust/start/areas/storage.md b/docs/rust/start/areas/storage.md
+index ade729ec8a..9ea1a34809 100644
+--- a/docs/rust/start/areas/storage.md
++++ b/docs/rust/start/areas/storage.md
+@@ -50,7 +50,9 @@ choose, each device writing only its own list.
+ 2. Reached through `DataRoot` (`app.folder`), written whole. **Before writing, read what is there: when it does not read, say so and leave
+    it.** `neue-pages/src/ai/stored.rs` has that step for Ai's files, `pages/duel/store.rs` for the duel's.
+ 3. Where it lives decides where it goes. Inside `ai`, `custom-art`, `present`, `duel`, `world`, `shootout`, `deckversions` or `effects` it is
+-   synced and backed up. If it is this device's alone, say so in `backup/paths.rs`. A new folder joins `FOLDERS` in
++   synced and backed up. If it is this device's alone, say so in `backup/paths.rs`, and see that both ask it: `travels` in
++   `neue-pages/src/sync/items.rs` and `travels` in `neue-store/src/backup.rs`. They differ on purpose: the duel in play, a course and a
++   campaign's record are backed up and never synced. A new folder joins `FOLDERS` in
+    `neue-pages/src/sync/items.rs` and in `neue-store/src/backup.rs`, or `DEVICE_FOLDERS`.
+ 4. Two devices may change it at once. The newer file wins, unless `rule` in `sync/sync.rs` names a merge. A file that collects things over
+    several days needs one, entry by entry, in `sync_merges.rs`. An older build joins it too, an object key by key and a list whole: so give a new
+diff --git a/docs/rust/start/proof.md b/docs/rust/start/proof.md
+index d007aaa7d1..b838447722 100644
+--- a/docs/rust/start/proof.md
++++ b/docs/rust/start/proof.md
+@@ -47,6 +47,23 @@ feature (no. 118 of the improvements: Shootout says which card looks best before
+ 
+ Not walked: whatever needs GitHub or kai. Those steps are marked in the list.
+ 
++## A third stranger
++
++On 31 December 2026, in a copy `switched.sh` had made: *Mute* while a take records (no. 119 of the improvements), by the pages alone. **They were enough**: a
++word, a key, its tests, four states drawn and the kept answers, with nobody asked. Read, written and checked in an hour, most of it the checks. The
++kit's page warned of the one fault (a row that fits a desk is cut on a phone: the bar was), and the whole of `parity` named the two lanes. What was missing:
++
++| Where | What | Now |
++| --- | --- | --- |
++| Present | Nothing of the recording bar, the devices, the camera and the microphone but "FFmpeg run beside the app" | The files, and *Add something to a show or to a take* |
++| Present | A take's pictures are in `fixtures/ui/takes/`, which the line that finds a page's pictures does not | Said in both places |
++| `docs/present/RECORDING.md` | Present's page sends there, and every path in it was the Kotlin app's | A table of the Rust app's |
++| A key | The person's alone: Ai was told to move "with `duel_act`" when it asked for *Mute*, and `tools_law` was red | Said where the words are |
++| A key | The palette's rows of a page are in the page, not in `commands.rs`; `desk-menu-bar` moves with every key; `ai-catalogue` only with one that Ai may run | Said |
++| The first page | Nothing said that a key is in the builder's page, whatever page it is for | Said |
++| Kept answers | A state added to a `shots.json` that nobody drew passes without a word where the folder has no test for it (`takes`) | Said. A test for every folder would be better |
++| `switched.sh` | Its head did not say that `fixtures/whole/` comes first, or how to try it without | Said |
++
+ ## What needs no Kotlin and holds the most
+ 
+ - **Whole duels**: `cargo run --release -p xtask -- duel-gate` plays 1,000 duels between the app's own players, each again at a Lounge table, and has to
+diff --git a/tools/rewrite/switched.sh b/tools/rewrite/switched.sh
+index b9023128bf..a8295afbd3 100755
+--- a/tools/rewrite/switched.sh
++++ b/tools/rewrite/switched.sh
+@@ -5,6 +5,9 @@
+ #   tools/rewrite/switched.sh             says what it is, and changes nothing
+ #   tools/rewrite/switched.sh --do-it     changes the working tree, and commits nothing
+ #
++# It wants Kotlin's last whole games committed first (tools/rewrite/whole-games.sh, half an hour). To try it on a copy without them:
++# empty files by their names, as tools/rewrite/try-the-switch.sh lays them.
++#
+ # When: the day kai's week has ended well (docs/rust/R8.md), which only kai says. What goes and what stays:
+ # docs/rust/start/switch.md. It stops at the first thing that is not as it was when this was written, and
+ #   git reset --hard && git clean -fd fixtures rust docs tools .github
+@@ -21,7 +24,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
+ cd "$root"
+ 
+ if [ "${1:-}" != "--do-it" ]; then
+-    sed -n '2,20p' "$0"
++    sed -n '2,23p' "$0"
+     exit 2
+ fi
+ [ -z "$(git status --porcelain)" ] || { echo "switched: the tree has changes of its own. Commit them first; if they are a run's that stopped: git reset --hard && git clean -fd fixtures rust docs tools .github" >&2; exit 1; }
