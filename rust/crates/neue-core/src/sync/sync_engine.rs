@@ -177,9 +177,9 @@ impl SyncEngine<'_> {
             None => guide_history::peers(&manifests, &base, self.device),
         };
         let app = self.local.app();
-        let mut others = manifests.iter().filter(|m| m.device != self.device).peekable();
         // An app of before would be told by one that goes by lines what it cannot know, and undo it.
-        let lines = app.is_some() && others.peek().is_some() && others.all(|m| m.lines == Some(true));
+        let older = if app.is_some() { without_lines(&manifests, self.device) } else { Vec::new() };
+        let lines = app.is_some() && older.is_empty() && manifests.iter().any(|m| m.device != self.device);
         if lines {
             guide_history::own_first(&manifests, &base, self.device, &mut remote);
         }
@@ -211,11 +211,11 @@ impl SyncEngine<'_> {
             lengths: HashMap::new(),
             read: RefCell::default(),
             agreed: HashOrdered::of(base.0),
-            report: SyncReport::default(),
+            report: SyncReport { older, ..SyncReport::default() },
         };
         // Where its own list is not what it left there, the place may be an older one of itself, and hold less than that names.
-        let older = rewritten || mine.is_some_and(|m| !same(&m.items, &pass.agreed));
-        if older || known.as_ref().is_none_or(|known| known.looks_now((self.clock)())) {
+        let rolled_back = rewritten || mine.is_some_and(|m| !same(&m.items, &pass.agreed));
+        if rolled_back || known.as_ref().is_none_or(|known| known.looks_now((self.clock)())) {
             pass.send_missing()?;
             if let Some(known) = known {
                 known.looked = Some((self.clock)());
@@ -417,6 +417,20 @@ fn runs(others: &[&Manifest]) -> Vec<Runs> {
 }
 
 /// Each other device's name by its id, the last of two that say they are one.
+/// The names of the devices but `me` whose newest list says nothing of lines. An older copy of one may lie beside it, left there by a
+/// folder's own program.
+fn without_lines(manifests: &[Manifest], me: &str) -> Vec<String> {
+    let mut newest: Vec<&Manifest> = Vec::new();
+    for m in manifests.iter().filter(|m| m.device != me) {
+        match newest.iter_mut().find(|held| held.device == m.device) {
+            Some(held) if held.at < m.at => *held = m,
+            Some(_) => {}
+            None => newest.push(m),
+        }
+    }
+    newest.iter().filter(|m| m.lines != Some(true)).map(|m| m.called().to_string()).collect()
+}
+
 fn peer_names(others: &[&Manifest]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for m in others {
@@ -593,14 +607,8 @@ impl Pass<'_> {
     /// not hold is not agreed, or its absence would go out as a deletion.
     fn waits(&mut self, path: &str) {
         self.report.unread.push(path.to_string());
-        self.refuse(path);
-    }
-
-    /// What this device did not place is not agreed, or its absence would go out as a deletion. What it holds keeps the agreement it had.
-    fn refuse(&mut self, path: &str) {
-        match self.base.get(path) {
-            Some(before) if self.snapshot.contains_key(path) => self.agreed.put(path.to_string(), before.clone()),
-            _ => self.agreed.remove(path),
+        if !self.snapshot.contains_key(path) {
+            self.agreed.remove(path);
         }
     }
 
@@ -891,13 +899,12 @@ impl Pass<'_> {
         }
     }
 
-    /// One step; what changed here meanwhile waits for the next sync, and no other thing with it. The Kotlin app's whole sync ends there, and
+    /// One step; what changed here meanwhile waits for the next sync, with what was agreed of it as it was, and no other thing with it. The Kotlin app's whole sync ends there, and
     /// so does one of no app's, which the lanes hold to it.
     fn tried(&mut self, step: Step) -> Result<(), SyncError> {
         let path = step.path().to_string();
         match self.step(step) {
             Err(SyncError::Moved(_)) if self.engine.local.app().is_some() => {
-                self.refuse(&path);
                 self.report.moved.push(path);
                 Ok(())
             }

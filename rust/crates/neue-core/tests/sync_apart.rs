@@ -42,6 +42,8 @@ struct Device {
     falls: Cell<Option<bool>>,
     /// The same as the next thing is written here.
     ends: Cell<Option<bool>>,
+    /// What the person writes here as the next content is fetched.
+    meanwhile: RefCell<Option<(&'static str, &'static str)>>,
     /// It is an app of before, from now on.
     before: Cell<bool>,
 }
@@ -58,6 +60,9 @@ impl SyncStore for Device {
     }
     fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
         self.asked()?;
+        if let Some((path, text)) = self.meanwhile.borrow_mut().take_if(|_| name.starts_with("blobs/")) {
+            self.put(path, Some(text));
+        }
         Ok(self.store.borrow().get(name).cloned())
     }
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
@@ -141,6 +146,7 @@ impl Device {
             now: Cell::new(1_000),
             falls: Cell::default(),
             ends: Cell::default(),
+            meanwhile: RefCell::default(),
         }
     }
 
@@ -1320,4 +1326,51 @@ fn an_app_ended_as_it_puts_two_edits_made_one_knows_whose_they_are() {
         let has = ["- a", "- b", "- c", "- t"].map(|line| held.contains(line));
         assert_eq!(has, [true, false, true, true], "after {after}: {held}");
     }
+}
+
+/// A guide's marks that were taken out here, changed there, and written here again just as those came: they wait for the next sync, and what was
+/// agreed of them stays what it was, or that sync would meet them as if for the first time and bring back what the other took out.
+#[test]
+fn what_is_written_again_while_its_newer_version_comes_is_two_edits_of_one() {
+    const NOTES: &str = "ai/guides/fox.notes.json";
+    let of = |ids: &str| {
+        let marks: Vec<String> = ids.chars().map(|id| format!(r#"{{"block":"{id}"}}"#)).collect();
+        format!(r#"{{"marks":[{}]}}"#, marks.join(","))
+    };
+    let (desk, tablet) = two(NOTES, &of("ab"));
+    tablet.put(NOTES, None);
+    desk.now.set(5_000);
+    desk.put(NOTES, Some(&of("bd")));
+    desk.sync().expect("a sync");
+    carried(&[&desk, &tablet]);
+    tablet.now.set(6_000);
+    tablet.meanwhile.replace(Some((NOTES, r#"{"marks":[{"block":"a"},{"block":"b"},{"block":"c"}]}"#)));
+    let report = tablet.sync().expect("a sync");
+    assert_eq!(report.moved, [NOTES]);
+    settled(&[&desk, &tablet]);
+    let held = tablet.holds(NOTES).expect("there");
+    let has = ["a", "b", "c", "d"].map(|id| held.contains(&format!(r#""{id}""#)));
+    assert_eq!(has, [false, true, true, true], "{held}");
+}
+
+/// A folder's program may leave a copy of a device's list from before its update beside the good one: the newest is asked whether that device goes
+/// by lines, and one that does not is named.
+#[test]
+fn an_old_copy_of_a_list_keeps_no_device_from_going_by_lines() {
+    let (desk, tablet) = two(MEMORY, "- a\n");
+    let mut old = desk.list("Desk");
+    (old.lines, old.at) = (None, old.at - 1);
+    let left = |device: &Device, list: &Manifest| {
+        let text = encode(list).expect("written").into_bytes();
+        device.store.borrow_mut().insert("devices/desk 2.json".into(), text);
+    };
+    left(&tablet, &old);
+    let goes = |device: &Device| {
+        device.put(MEMORY, Some(&format!("{}- n{}\n", device.holds(MEMORY).expect("there"), device.now.get())));
+        device.sync().expect("a sync").older
+    };
+    assert_eq!(goes(&tablet), Vec::<String>::new());
+    old.at += 1_000_000;
+    left(&tablet, &old);
+    assert_eq!(goes(&tablet), ["Desk"]);
 }

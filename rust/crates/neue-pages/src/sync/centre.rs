@@ -648,6 +648,14 @@ impl SyncCenter {
                         ways.log(&format!("sync: {path} cannot be read on one of its sides: it waits as it is"));
                     }
                 }
+                let known = self.last.as_ref().map_or(&[][..], |last| &last.older);
+                for name in report.older.iter().filter(|name| !known.contains(name)) {
+                    if let Some(ways) = &self.ways {
+                        ways.log(&format!(
+                            "sync: {name} has an older Neue: two edits are made one as that one does it"
+                        ));
+                    }
+                }
                 if let Some(first) = report.aside.first() {
                     app.note(aside(first, report.aside.len()));
                 }

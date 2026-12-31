@@ -573,6 +573,8 @@ pub struct SyncReport {
     pub presentation_peers: Vec<(String, Vec<String>)>,
     /// Every other device's name, by its id.
     pub peer_names: Vec<(String, String)>,
+    /// The other devices, by name, whose app does not go by the lines of versions yet: while there is one, no device does.
+    pub older: Vec<String>,
 }
 
 impl SyncReport {
