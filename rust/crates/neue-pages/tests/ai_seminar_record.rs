@@ -458,7 +458,8 @@ fn lists(r: &mut Room, key: &str) {
 fn its_sound_is_written_out_a_window_at_a_time_and_goes_on_from_where_it_was_stopped() {
     let (mut r, key) = with_a_sound(60);
     r.mouth.kept().lacks = false;
-    r.mouth.kept().windows = [Ok("Three lanterns, because"), Ok("they are the engine."), Ok("That is the plan.")].into();
+    r.mouth.kept().windows =
+        [Ok("Three lanterns, because"), Ok("they are the engine."), Ok("That is the plan.")].into();
     r.mouth.kept().lets = Some(1);
     lists(&mut r, &key);
     assert!(
