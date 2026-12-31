@@ -32,6 +32,7 @@ pub mod crew_log;
 pub mod crew_reading;
 pub mod crew_review;
 pub mod crew_rules;
+pub mod crew_undo;
 pub mod knowledge_reach;
 pub mod proven_alone;
 pub mod review_targets;
