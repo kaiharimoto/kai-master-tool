@@ -406,8 +406,12 @@ impl<'a> Items<'a> {
         Ok(())
     }
 
-    /// The document at `path` as this device writes it.
+    /// The document at `path` as this device writes it. Of anything else the window is not asked: it reads the whole library to
+    /// answer, and a first sync asks here for every deck and file that comes.
     fn ours(&self, path: &str) -> Result<Option<String>, SyncError> {
+        if !self.has_fields(path) {
+            return Ok(None);
+        }
         let here = self.window.here()?;
         Ok(match path {
             SETTINGS => Some(here.settings),
