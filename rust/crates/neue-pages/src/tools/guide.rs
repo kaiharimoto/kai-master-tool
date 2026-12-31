@@ -23,7 +23,7 @@ use super::decks::{print, stored};
 use super::memory::{about, admitted_source};
 use super::{Answer, Desk, Group, Reply, files};
 use crate::library::now;
-use crate::remote;
+use crate::{brain_work, remote};
 
 /// The reader's guide.
 pub(super) struct Guide;
@@ -54,6 +54,12 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
             "Another deck was opened meanwhile: nothing is written. Say which deck's guide this is for, and try again.",
         );
     }
+    // The web's shares are the app's own numbers, as the person set them.
+    let field: Vec<(String, f64)> = brain_work::web_of(desk.app, &id)
+        .into_iter()
+        .filter(|d| !d.mine && d.share > 0.0)
+        .map(|d| (d.name, d.share * 100.0))
+        .collect();
     let app = &*desk.app;
     let action = tool_spec::string(i, "action").unwrap_or_default();
     let path = guide_book::path(&id);
@@ -131,6 +137,7 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
         sources: &held.sources,
         calculated: &held.calculated,
         heard: &held.heard,
+        field: &field,
         review_notes: review.as_ref(),
     };
     let result = reader_guide_tool::run(&book, i, &ctx, &proofs).map_err(|why| why.what)?;

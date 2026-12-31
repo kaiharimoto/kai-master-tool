@@ -118,7 +118,7 @@ pub fn answer(answer: Answer, book: &GuideBook) -> Value {
 fn runs(input: &Value) -> Value {
     let book = book_of(text(input, "book"));
     let (sources, calculated, heard) = (list(input, "sources"), list(input, "calculated"), list(input, "heard"));
-    let proofs = Proofs { sources: &sources, calculated: &calculated, heard: &heard, review_notes: None };
+    let proofs = Proofs { sources: &sources, calculated: &calculated, heard: &heard, ..Proofs::default() };
     Setting::read(input).judge(None, |ctx| {
         Value::Array(
             list(input, "inputs")
