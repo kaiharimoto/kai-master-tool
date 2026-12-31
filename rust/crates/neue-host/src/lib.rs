@@ -305,6 +305,8 @@ pub struct Host {
     metered: Option<Instant>,
     /// When the first picture failed for want of a network since they were last asked for, on the hands' clock.
     missed_at: Option<i64>,
+    /// The page that was last painted, once another is to be laid out in its place ([`Host::unlays`]).
+    was: Option<Laid>,
     /// Since when no page was painted whole; none while the last was.
     parted_since: Option<Instant>,
     /// When a page last painted in part is painted whole ([`Host::heals`]).
@@ -406,6 +408,7 @@ impl Host {
             frame: Duration::from_secs_f64(1.0 / 60.0),
             metered: None,
             missed_at: None,
+            was: None,
             parted_since: None,
             heals_at: None,
             device: None,
@@ -425,6 +428,7 @@ impl Host {
         std::mem::swap(&mut self.shell, &mut other.shell);
         std::mem::swap(&mut self.window, &mut other.window);
         std::mem::swap(&mut self.laid, &mut other.laid);
+        self.was = None;
         std::mem::swap(&mut self.ground, &mut other.ground);
         std::mem::swap(&mut self.read, &mut other.heard.0);
         std::mem::swap(&mut self.heard_whole, &mut other.heard.1);
@@ -835,11 +839,18 @@ impl Host {
     }
 
     fn invalidate_own(&mut self) {
-        self.laid = None;
+        self.unlays();
         self.heard_whole = false;
         self.redraw = true;
         // What changed here may stand there too.
         self.app.beside_changed = true;
+    }
+
+    /// The page is to be laid out again. One that was painted is kept until the next is, to be held to it.
+    fn unlays(&mut self) {
+        if let Some(laid) = self.laid.take().filter(|laid| laid.above.is_some()) {
+            self.was = Some(laid);
+        }
     }
 
     fn invalidate_other(&mut self) {
@@ -1168,7 +1179,8 @@ impl Host {
         let size = (laid.size.0 as i32, laid.size.1 as i32);
         let material = (laid.look == Look::Material).then(|| &self.app.settings().material);
         // What stood on it is not known by this one: whoever asks next is told all of it.
-        laid.above = None;
+        (laid.above, self.was) = (None, None);
+        self.app.faces.lights().is_not_told();
         self.app.faces.lights().paints(canvas);
         self.ground.paint(canvas, &laid.kit, material, size, &mut laid.placed);
         self.painted(canvas);
@@ -1181,7 +1193,12 @@ impl Host {
         let size = (laid.size.0 as i32, laid.size.1 as i32);
         let material = (laid.look == Look::Material).then(|| &self.app.settings().material);
         let of = (&self.shell, &self.app);
-        let changed = above::changed(&mut self.ground, &mut laid.above, (&laid.kit, material), of, &laid.placed, size);
+        // The page before it, where it was laid out by the same kit.
+        let mut was =
+            self.was.take().filter(|was| was.size == laid.size && was.look == laid.look && was.kit.is_as(&laid.kit));
+        let before = was.as_mut().and_then(|was| Some((&was.placed, was.above.take()?)));
+        let placed = (&laid.placed, before);
+        let changed = above::changed(&mut self.ground, &mut laid.above, (&laid.kit, material), of, placed, size);
         // Two windows light the same cards, so neither knows how the other left them.
         changed.filter(|_| self.other.is_none())
     }
@@ -1224,7 +1241,7 @@ impl Host {
         let now = i64::try_from(self.started.elapsed().as_nanos()).unwrap_or(i64::MAX).max(1);
         if self.app.meter.as_mut().is_some_and(|meter| meter.drew(now)) {
             // Its line is set anew with the frame it asks for next.
-            self.laid = None;
+            self.unlays();
         }
     }
 
@@ -1243,6 +1260,7 @@ impl Host {
             return Some(at);
         }
         self.heals_at = None;
+        self.was = None;
         if let Some(laid) = &mut self.laid {
             laid.above = None;
             self.redraw = true;
@@ -1642,6 +1660,7 @@ impl Host {
     /// The system wants memory back, `some` of it or all there is: the pictures kept so that the next look is quicker, and what
     /// Skia keeps for the same. Nothing the person made is kept there.
     pub fn short_of_memory(&mut self, some: bool) {
+        self.was = None;
         self.app.faces.let_go(some);
         skia_safe::graphics::purge_all_caches();
     }

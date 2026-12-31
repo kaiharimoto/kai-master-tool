@@ -42,7 +42,8 @@ impl Page {
     fn changed(&mut self) -> Option<Vec<IRect>> {
         let app = &self.framed.app;
         let material = (app.look().0 == Look::Material).then(|| &app.settings().material);
-        self.ground.changed(&self.kit, material, self.framed.size, (&self.placed, true))
+        self.framed.app.faces.lights().asks();
+        self.ground.changed(&self.kit, material, self.framed.size, (&self.placed, Some(&self.placed)))
     }
 
     fn whole(&mut self) -> Vec<u32> {
@@ -134,6 +135,8 @@ fn painted_in_boxes(page: &str, tries: i32) {
 struct Window {
     page: Page,
     above: Option<Above>,
+    /// The page that was painted before this one was laid out, and what stood over it.
+    was: Option<(Placed, Above)>,
     shows: Vec<u32>,
     /// Whether it is painted whole every time.
     whole: bool,
@@ -144,7 +147,7 @@ struct Window {
 impl Window {
     fn of(framed: Framed, whole: bool) -> Self {
         let (page, shows) = (Page::of(framed, true), Vec::new());
-        Window { page, above: None, shows, whole, frames: (0, 0, 0.0) }
+        Window { page, above: None, was: None, shows, whole, frames: (0, 0, 0.0) }
     }
 
     /// Laid out again, until nothing more is asked.
@@ -152,14 +155,14 @@ impl Window {
         let Page { framed, kit, placed, .. } = &mut self.page;
         let size = framed.size;
         for _ in 0..SETTLES {
-            *placed = framed.shell.lay_out(kit, &framed.app, size.0, size.1);
+            let before = std::mem::replace(placed, framed.shell.lay_out(kit, &framed.app, size.0, size.1));
+            self.was = self.above.take().map(|above| (before, above)).or(self.was.take());
             framed.app.faces.settle();
             let drawn = Drawn { placed, size, density: kit.density };
             if !framed.shell.settle(&mut framed.app, &drawn) {
                 break;
             }
         }
-        self.above = None;
     }
 
     /// One input, and the frame it leads to.
@@ -191,7 +194,9 @@ impl Window {
             self.above = Some(Above::of(kit, of, placed, size));
             None
         } else {
-            let boxes = above::changed(ground, &mut self.above, (kit, material), of, placed, size);
+            let mut was = self.was.take();
+            let was = was.as_mut().map(|(page, above)| (&*page, std::mem::take(above)));
+            let boxes = above::changed(ground, &mut self.above, (kit, material), of, (placed, was), size);
             if let Some(boxes) = &boxes {
                 surface.canvas().clear(Color::MAGENTA);
                 lights.paints_in(boxes);
@@ -223,7 +228,8 @@ impl Window {
 
     /// It painted whole from what it is now, and nothing remembered.
     fn afresh(&mut self) -> Vec<u32> {
-        (self.whole, self.above) = (true, None);
+        (self.whole, self.above, self.was) = (true, None, None);
+        self.page.framed.app.faces.lights().is_not_told();
         self.paints();
         self.whole = false;
         self.shows.clone()
@@ -246,6 +252,7 @@ enum Next {
 }
 
 /// Two of the same page, `turns` of a hand at random over them: held to each other after every one.
+#[allow(clippy::too_many_lines)] // One hand's doings, and what is held after each.
 fn twins(page: &str, states: usize, turns: i32) {
     let only = std::env::var("NEUE_ONLY").unwrap_or_default();
     let all = shots_of(page);

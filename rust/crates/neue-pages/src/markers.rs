@@ -162,6 +162,18 @@ struct Marks {
     seen: f32,
 }
 
+/// Everything a group's marks are drawn by, but for the kit they were made with.
+type MarksMade = (Color, f32, Vec<Strip>, Option<(Strip, (f32, f32), f32, String, TypeRole, Color, f32)>);
+
+impl Marks {
+    fn made(&self) -> MarksMade {
+        let tab = self.tab.as_ref().map(|(strip, Tab { at, width, words })| {
+            (*strip, *at, *width, words.text.clone(), words.role.clone(), words.colour, words.density)
+        });
+        (self.colour, self.seen, self.strips.clone(), tab)
+    }
+}
+
 /// What a section's outlines are drawn from (`drawPieces`' parameters).
 pub struct Outlines<'a> {
     /// Each position's group.
@@ -234,7 +246,8 @@ pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
         let seen = if o.alone.is_some_and(|alone| alone != key) { COVERED } else { 1.0 };
         groups.push(Marks { colour, strips, tab, seen });
     }
-    Some(Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    let made: Vec<_> = groups.iter().map(Marks::made).collect();
+    let draws = Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let (ox, oy) = (bounds.x as f32, bounds.y as f32);
         let (w, h) = (bounds.width as f32, bounds.height as f32);
         for group in &groups {
@@ -256,7 +269,8 @@ pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
             }
             canvas.restore_to_count(saved);
         }
-    })))
+    }));
+    Some(draws.made_from((frame, made)))
 }
 
 /// `drawGroupLabel` as the builder draws it: `key`'s `name` on a tab `tab` high over the longest top edge of its pieces

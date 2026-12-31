@@ -501,7 +501,7 @@ impl ZenLayer {
             canvas.draw_picture(own, None, None);
             canvas.restore_to_count(saved);
         };
-        Modifier::Through(Through::tells(says, retells))
+        Modifier::Through(Through::tells(says, retells).made_from(past))
     }
 
     /// The layer the whole deck comes to the middle in, a transform and never another fit, so nothing jumps on the way.

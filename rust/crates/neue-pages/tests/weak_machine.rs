@@ -266,6 +266,7 @@ struct Tried {
     placed: Placed,
     ground: WindowGround,
     above: Option<Above>,
+    was: Option<(Placed, Above)>,
     surface: Surface,
     /// Where what changed is painted, before it is put in `surface`.
     sheet: Surface,
@@ -286,9 +287,10 @@ impl Tried {
             if !outcome.redraw {
                 break;
             }
-            self.placed = self.framed.shell.lay_out(&self.kit, &self.framed.app, size.0, size.1);
+            let placed = self.framed.shell.lay_out(&self.kit, &self.framed.app, size.0, size.1);
+            let before = std::mem::replace(&mut self.placed, placed);
+            self.was = self.above.take().map(|above| (before, above)).or(self.was.take());
             let drawn = Drawn { placed: &self.placed, size, density: self.kit.density };
-            self.above = None;
             if !self.framed.shell.settle(&mut self.framed.app, &drawn) {
                 break;
             }
@@ -307,7 +309,9 @@ impl Tried {
         let of = (&self.framed.shell, app);
         self.parted.1 += 1;
         // `WHOLE`: as it was before a part of a page could be painted.
-        let boxes = above::changed(&mut self.ground, &mut self.above, (kit, material), of, &self.placed, size)
+        let mut was = self.was.take();
+        let was = was.as_mut().map(|(page, above)| (&*page, std::mem::take(above)));
+        let boxes = above::changed(&mut self.ground, &mut self.above, (kit, material), of, (&self.placed, was), size)
             .filter(|_| std::env::var("WHOLE").is_err());
         if let Some(boxes) = boxes {
             self.parted.0 += 1;
@@ -366,8 +370,8 @@ fn what_is_slowest_on_each_page() {
             let laid = ms(begun.elapsed());
             let sheet = surfaces::raster_n32_premul(size).expect("a sheet");
             let ground = WindowGround::default();
-            let (above, parted) = (None, (0, 0));
-            let mut tried = Tried { framed, kit, placed, ground, above, surface, sheet, time: 1_000_000, parted };
+            let (above, was, parted) = (None, None, (0, 0));
+            let mut tried = Tried { framed, kit, placed, ground, above, was, surface, sheet, time: 1_000_000, parted };
             tried.paints();
             let first = ms(begun.elapsed());
             let begun = Instant::now();

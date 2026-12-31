@@ -15,7 +15,7 @@ use std::rc::Rc;
 use skia_safe::{Canvas, IRect, M44, Matrix, PictureRecorder, Rect as SkRect, RoundOut};
 
 use crate::grounds::{Ground, Tile};
-use crate::layout::{Layer, Layered, Over, Painter, Placed, Rect, Said, Says, Seen};
+use crate::layout::{Alike, Hears, Layer, Layered, Over, Painter, Placed, Rect, Said, Says, Seen};
 
 /// The most boxes painted apart: past them they are one.
 const MOST: usize = 12;
@@ -41,7 +41,12 @@ pub struct Stands {
     says: Vec<Told>,
     /// How far past its box what is held over Material's ground fades into it.
     fades: f32,
+    /// Those that hear where they stand, in the order they are painted.
+    hears: Vec<Standing>,
 }
+
+/// One that hears where it stands, its box there, and how much of it can be seen.
+type Standing = (Rc<Hears>, SkRect, SkRect);
 
 /// What one box of the tree said.
 pub(crate) struct Told {
@@ -62,10 +67,11 @@ pub(crate) struct Told {
 impl Told {
     /// Whether it is drawn as `other` was, but for the child that is over the others.
     fn is_as(&self, other: &Told) -> bool {
-        let said = |one: &Option<Rc<dyn Said>>, other: &Option<Rc<dyn Said>>| match (one, other) {
-            (Some(one), Some(other)) => one.is_as(&**other),
-            (one, other) => one.is_none() && other.is_none(),
-        };
+        self.holds_as(other) && alike(self.said.as_ref(), other.said.as_ref()) && self.reach == other.reach
+    }
+
+    /// Whether what is in it is seen through the same as `other`'s was.
+    fn holds_as(&self, other: &Told) -> bool {
         let nine =
             |matrix: Option<Matrix>| matrix.map(|matrix| std::array::from_fn::<_, 9, _>(|i| matrix[i].to_bits()));
         let all = |matrix: &Option<M44>| {
@@ -76,11 +82,16 @@ impl Told {
             })
         };
         self.seen == other.seen
-            && said(&self.through, &other.through)
+            && alike(self.through.as_ref(), other.through.as_ref())
             && nine(self.layered) == nine(other.layered)
             && all(&self.layer) == all(&other.layer)
-            && said(&self.said, &other.said)
-            && self.reach == other.reach
+    }
+}
+
+fn alike(one: Option<&Rc<dyn Said>>, other: Option<&Rc<dyn Said>>) -> bool {
+    match (one, other) {
+        (Some(one), Some(other)) => one.is_as(&**other),
+        (one, other) => one.is_none() && other.is_none(),
     }
 }
 
@@ -100,8 +111,7 @@ impl<'a> Partly<'a> {
 
     /// What it said, where it may be drawn otherwise.
     pub(crate) fn told(&self) -> Option<&'a Told> {
-        let at = self.stands.says.binary_search_by_key(&self.at, |told| told.at).ok()?;
-        self.stands.says.get(at)
+        self.stands.told(self.at)
     }
 
     fn touches(&self, reach: IRect) -> bool {
@@ -188,6 +198,59 @@ fn common(one: IRect, other: IRect) -> IRect {
 }
 
 impl Stands {
+    /// What the box `at` in the tree said, where it may be drawn otherwise.
+    fn told(&self, at: usize) -> Option<&Told> {
+        let at = self.says.binary_search_by_key(&at, |told| told.at).ok()?;
+        self.says.get(at)
+    }
+
+    /// Where `page`, which stands so, is another than the page `was` that stood as `before`, though it was laid out again.
+    pub fn changed_from(&self, page: &Placed, (was, before): (&Placed, &Stands)) -> Vec<IRect> {
+        let mut boxes = Vec::new();
+        self.differs((page, 0), (was, before, 0), &mut boxes);
+        boxes
+    }
+
+    fn differs(
+        &self,
+        (page, at): (&Placed, usize),
+        (was, before, then): (&Placed, &Stands, usize),
+        out: &mut Vec<IRect>,
+    ) {
+        let (Some(now), Some(old)) = (self.parts.get(at), before.parts.get(then)) else { return };
+        let (told, said) = (self.told(at), before.told(then));
+        let through = match (told, said) {
+            (Some(one), Some(other)) => one.holds_as(other),
+            (one, other) => one.is_none() && other.is_none(),
+        };
+        let likeness = if through { page.likens(was) } else { Alike::No };
+        if likeness == Alike::No {
+            join(out, now.all);
+            join(out, old.all);
+            return;
+        }
+        let same = alike(told.and_then(|told| told.said.as_ref()), said.and_then(|said| said.said.as_ref()));
+        if likeness == Alike::Around || !same || now.own != old.own {
+            join(out, now.own);
+            join(out, old.own);
+        }
+        if let (Some(one), Some(other)) = (told, said)
+            && one.over != other.over
+        {
+            join(out, one.over_reach);
+            join(out, other.over_reach);
+        }
+        if told.is_some_and(|told| !matches!(told.seen, Seen::Drawn(shown) if shown > 0.0)) {
+            return;
+        }
+        let (mut at, mut then) = (at + 1, then + 1);
+        for (child, other) in page.children.iter().zip(&was.children) {
+            self.differs((child, at), (other, before, then), out);
+            at += self.parts.get(at).map_or(1, |part| part.size);
+            then += before.parts.get(then).map_or(1, |part| part.size);
+        }
+    }
+
     /// Where the page is another than it was `before`; none where that cannot be said, and all of it may be.
     pub fn changed(&self, before: &Stands) -> Option<Vec<IRect>> {
         if self.parts.len() != before.parts.len() {
@@ -253,6 +316,20 @@ pub fn whole_pixels(r: SkRect) -> IRect {
     if r.is_empty() { IRect::default() } else { pixels(r, &Matrix::default()).with_outset((1, 1)) }
 }
 
+/// Where the box `r` drawn through `at` stands on the page, and how much of it `clip` leaves, as a canvas says of its clip while it is
+/// drawn: a pixel more on every side, for what is soft at its edge.
+fn seen_within(r: SkRect, at: &Matrix, clip: IRect) -> (SkRect, SkRect) {
+    let on = |r: SkRect| if at.is_identity() { r } else { at.map_rect(r).0 };
+    let mut seen = match at.invert() {
+        Some(back) if !clip.is_empty() => back.map_rect(SkRect::from(clip.with_outset((1, 1)))).0,
+        _ => SkRect::default(),
+    };
+    if !seen.intersect(r) {
+        return (on(r), SkRect::default());
+    }
+    (on(r), on(seen))
+}
+
 fn skia(r: Rect) -> SkRect {
     SkRect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32)
 }
@@ -273,6 +350,9 @@ impl Placed {
         }
         let mut out = Stands { fades: tile.map_or(0.0, Tile::fades), ..Stands::default() };
         self.stand_drawn(&Matrix::default(), IRect::from_size(size), &mut out);
+        for (hears, stands, seen) in std::mem::take(&mut out.hears) {
+            hears(stands, seen);
+        }
         Some(out)
     }
 
@@ -336,6 +416,10 @@ impl Placed {
                 says = true;
             }
             own = joined(own, self.painter_reaches(painter, &at, told.said.as_ref()));
+            if let Some(hears) = &painter.stands {
+                let (stands, seen) = seen_within(skia(self.bounds), &at, clip);
+                out.hears.push((Rc::clone(hears), stands, seen));
+            }
         }
         own = common(own, clip);
         let mut inside = clip;
@@ -354,11 +438,21 @@ impl Placed {
             out.says.push(told);
         }
         let (mut all, mut over_reach) = (own, IRect::default());
+        // Where each child's hearers begin: the one that is over the others is painted after them, but for those that stay over it.
+        let mut from = Vec::new();
         for (i, child) in self.children.iter().enumerate() {
+            from.push(out.hears.len());
             let reach = child.stand_drawn(&at, inside, out);
             all = joined(all, reach);
             if over == Some(i) {
                 over_reach = reach;
+            }
+        }
+        if let (Some(at), Some(Over(_, stay))) = (over, &self.over) {
+            let last = self.children.len().saturating_sub(*stay);
+            from.push(out.hears.len());
+            if at < last {
+                out.hears[from[at]..from[last]].rotate_left(from[at + 1] - from[at]);
             }
         }
         let size = out.parts.len() - index;
