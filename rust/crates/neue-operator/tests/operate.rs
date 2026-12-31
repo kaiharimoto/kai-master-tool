@@ -2308,14 +2308,14 @@ fn an_update_says_what_it_would_do_and_does_it_only_when_told_to() {
     assert!(h.no(names::RESTART, "{}").contains("already under way"));
     assert!(h.no(names::UPDATE, r#"{"confirm":true}"#).contains("already under way"));
     assert!(told(&mut h).starts_with("Installing 1.2.5: this build closes now. The new one has 180 s"));
-    let kept = "neue-rs-1.2.3.msi";
+    let [kept, fresh] = ["1.2.3", "1.2.5"].map(|of| neue_operator::desk::kept_name(of, "msi"));
     assert_eq!(
         made.did(),
         [
             format!("keeps neue-1.2.3.msi as {kept}, beside None"),
-            format!("keeps neue-1.2.5.msi as neue-rs-1.2.5.msi, beside Some(\"{kept}\")"),
+            format!("keeps neue-1.2.5.msi as {fresh}, beside Some(\"{kept}\")"),
             format!(
-                "installs Install {{ installer: \"neue-rs-1.2.5.msi\", kept: \"{kept}\", version: \"1.2.5\", from: \
+                "installs Install {{ installer: \"{fresh}\", kept: \"{kept}\", version: \"1.2.5\", from: \
                  \"1.2.3\", server: true }}"
             ),
         ]
