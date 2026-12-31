@@ -184,21 +184,18 @@ The whole Rust check without Android passes with `b0b8dc42`: format, clippy, dep
 ports of `store-rows`. What came after is being checked whole.
 
 
-## Where it stands, in ten lines (31 December, 13:45 UTC)
+## Where it stands, in ten lines (31 December, for 22:00 UTC)
 
-**kai's week can begin**: every run is green on the base fc173d07f9, the whole update walk with both Macs among them (52941358084). Day 1 is advised for Monday 4 January.
-
-1. **On the line with reviewer C's yes, and driven**: Claude's update asks for the app's own releases (8e5dbb16dd, 421beda5e0); the person's Update goes by itself on Windows and a Mac (274b3f0117, 2dfe7b4c50, 76434cb3f0) and asks once more where something goes on (3c469cef46).
-2. **The walk of the button is green on all four desks** (52897765245, at ad3ae1157e): pressed by the mouse on Windows and both Macs, a broken installer opened the older app again, and the whole one the newer. The question of 3c469cef46 is held by tests; no walk has met it.
-3. **The switch trial is green on all five systems** (52895492140), a later Rust installer over one nobody opened among it, and back.
-4. **A real Windows says that a shutdown was asked for, and the app finds it** (52908202905, once the lead had the step build its test first). Not seen: a shutdown that went through, and a sign-out, of which the machine had none.
-5. **After the week**, with C's yes and not on the line: the first start's copy, eight files at once (f9b64c85e2). Measured on made-up slow disks alone. Every run on GitHub so far had the old copy: 6,000 files in 25 to 59 s on Windows, 4 on a Mac.
-6. b94f936441, that copy's lock, C has not read. B608 and LATER 13 were mended already (B547, B562); a hidden window is not built, on purpose.
-7. **Not begun, after the week**: a sentence at the start after an update that did not go on; Claude's kept installer safe from the person's own download; in `rust-release.yml` the
-   Start jobs begin though `version` refused (`if: !cancelled()`) and fall for want of a package: at that workflow's next change, the lead's word.
-8. **For kai alone**: where people report a problem with installing Neue. Public issues until there is an address; it holds nothing up.
-9. `update-by-itself.yml` after each release: the lead starts it, and a fall is this session's.
-10. **The next step**, before f9b64c85e2 joins: C reads b94f936441, and `rust-soak.yml` runs with `first_start` on this branch, for the new copy's figures on Windows and a Mac.
+1. **kai's week can begin**: every run is green on its base `fc173d07f9` (1.90.2, files of run 52941355315). It begins with kai's two check files.
+2. **For the lead and me**: [what each day needs and what we do when a line goes wrong](../../release/week-for-us.md). A mend is back with kai a little over four hours after its reader's yes.
+3. **[The plan of the updates](../../release/updates-plan.md)**: 1.90.2 to 2.0.0, on to the joined tree, and back to 1.3.9, with what the lead starts, in order. No workflow of it was started.
+4. **2.0.0 is best made from the week's commit and one document more**, not from the lead's line: then the runs of 31 December stand for it.
+5. **Found**: from 2.0.0 on the switch trial would take our own release for the Kotlin app, and no later release could go out. [The patch](../../release/after-2.0.0.patch) is ready for the hour after 2.0.0; both scripts of the switch run with it.
+6. **Found**: the old Neue would send two of the joined tree's private files to the person's own cloud. No key; my advice is to give them another place in the joined tree, or to leave it.
+7. **1.3.9 and the joined tree, there and back**: tried here on made-up data, every store the old app has: written by 1.3.9, changed by the joined tree, read back whole by 1.3.9.
+8. **Reviewer C reads**: the two pages, the patch, and `b94f936441` (the quicker copy's lock), which the joined tree lacks and takes cleanly.
+9. **Not begun, after the week**: a sentence at the start after an update that did not go on; Claude's kept installer safe from the person's own download; `rust-release.yml`'s Start jobs, which begin though `version` refused.
+10. **For kai alone**: where people report a problem with installing Neue. Public issues until there is an address; it holds nothing up.
 
 ## Day 1 on Windows beside what a machine walks (25 December)
 
