@@ -802,7 +802,7 @@ fn a_question_of_the_tray_is_answered_from_the_phone() {
 fn a_list_is_answered_at_once_from_the_phone() {
     let part = |id: &str, title: &str, change: &str| {
         format!(
-            r#"{{"deck":"d1","deckName":"Lanterns","title":"{title}","change":"{change}","question":{{"id":"{id}","at":1,"claim":"It is right","why":"w","changes":"It stays.","outside":["a page"]}}}}"#
+            r#"{{"deck":"d1","deckName":"Lanterns","title":"{title}","change":"{change}","question":{{"id":"{id}","at":1,"claim":"It is right","why":"w","changes":"It stays.","outside":["a page"],"against":[{{"text":"{change} It cannot be followed.","from":"the app"}}]}}}}"#
         )
     };
     let (one, two) = (part("q-1", "The start", "It opens the turn."), part("q-2", "The end", "It ends the turn."));
@@ -812,9 +812,14 @@ fn a_list_is_answered_at_once_from_the_phone() {
     let (mut window, pocket) = with_feed(&feed);
     opened(&mut window, &pocket);
     assert!(says(&window, "Two things are right") && says(&window, "The start") && says(&window, "The end"));
-    assert!(!says(&window, "It opens the turn."));
+    let shown = |window: &Window, words: &str| window.said().iter().any(|said| said == words);
+    assert!(!shown(&window, "It opens the turn."));
+    assert!(
+        says(&window, "Against it, by the app: It ends the turn. It cannot be followed."),
+        "said though it is shut"
+    );
     window.click("desk:ask-open:q-1");
-    assert!(says(&window, "It opens the turn.") && !says(&window, "It ends the turn."));
+    assert!(shown(&window, "It opens the turn.") && !shown(&window, "It ends the turn."));
     let yes = |window: &Window| {
         let all: Vec<_> = window.hands.page.presses().iter().map(|(p, _)| p.name.clone()).collect();
         all.into_iter().find(|name| name.starts_with("desk:ask-yes")).expect("to press")
@@ -823,6 +828,7 @@ fn a_list_is_answered_at_once_from_the_phone() {
     let (said, asked) = sent(&mut window, &pocket, &press);
     assert!(said.contains(r#""id":"@""#) && said.contains(r#""parts":["q-1/"#) && said.contains(r#","q-2/"#), "{said}");
     assert!(asked.contains("The start") && asked.contains("The end"), "{asked}");
+    assert!(asked.contains("The end: Against it, by the app: It ends the turn. It cannot be followed."), "{asked}");
     let (mut window, pocket) = with_feed(&feed);
     opened(&mut window, &pocket);
     window.click("desk:ask-singly");
