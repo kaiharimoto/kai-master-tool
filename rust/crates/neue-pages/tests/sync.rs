@@ -39,6 +39,7 @@ use neue_pages::shootout::Shootouts;
 use neue_pages::sync::{self, Drive, Ways};
 use neue_pages::world::Worlds;
 use neue_parity::hurt::{self, Dice};
+use neue_profile::DataRoot;
 use neue_store::decks::StoredDeck;
 use neue_store::folder_place::FolderPlace;
 use neue_store::guide_art;
@@ -650,6 +651,37 @@ fn closing_the_app_in_the_middle_leaves_the_place_to_the_other_device() {
     sync::sync_now(phone.app());
     phone.rest();
     assert!(phone.status().starts_with("Synced at"), "{}", phone.status());
+}
+
+/// The app itself, on the data it took over, joins a server where the person's other devices sync: the wall is the preview's alone.
+#[test]
+fn the_app_itself_joins_a_server_that_other_devices_sync_with() {
+    let made = Made::default();
+    let device = |name: &str| {
+        let mut device = Device::new(name, &made);
+        let place = device.app().folder.as_ref().expect("a folder").file_path("x").expect("its place");
+        let taken = DataRoot::open_taken_at(place.parent().expect("a folder")).expect("a made-up one");
+        device.app().folder = Some(taken);
+        device.reached(false);
+        device
+    };
+    let connect = |device: &mut Device| {
+        sync::connect(device.app(), "https://dav.example/files/", "rowan", WORD);
+        device.rest();
+        assert_eq!(sync::connecting(device.app()), (false, None));
+        assert!(device.status().starts_with("Synced at"), "{}", device.status());
+    };
+    // One the Kotlin app has used, whose list says that it has nothing.
+    let theirs = r#"{"device":"d12345678","name":"Tablet","at":5,"items":{}}"#;
+    let list = "/files/NeueMasterTool/devices/d12345678.json".to_string();
+    made.0.lock().expect("kept").files.insert(list, theirs.as_bytes().to_vec());
+    let (mut desk, mut phone) = (device("Desk"), device("Phone"));
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    connect(&mut desk);
+    connect(&mut phone);
+    assert_eq!(phone.names(), ["Lantern Parade"]);
+    let files: Vec<String> = made.0.lock().expect("kept").files.keys().cloned().collect();
+    assert!(!files.iter().any(|name| name.contains("preview")), "{files:?}");
 }
 
 #[test]
