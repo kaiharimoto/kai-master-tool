@@ -70,6 +70,11 @@ impl Note {
         &self.words
     }
 
+    /// How long it stands, in milliseconds.
+    pub fn lasts(&self) -> i64 {
+        self.lasts
+    }
+
     /// Whether it has an action beside it.
     pub fn acts(&self) -> bool {
         self.action.is_some()

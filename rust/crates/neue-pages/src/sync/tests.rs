@@ -2211,6 +2211,14 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     pair.settle();
     broken(&pair);
     assert_eq!((kept(&pair), groups(&pair.desk)), (vec!["{\"groups\":".to_string()], 0));
+    // Said this once, so it stands long enough to be read (B1525).
+    let stands = |device: &Device| {
+        let app = device.app.borrow();
+        let note = app.notes.said().expect("said");
+        (note.words().split(" could not be read").next().unwrap_or_default().to_string(), note.lasts())
+    };
+    let said = ("The groups and siding of \u{201c}Moss\u{201d}".to_string(), 30_000);
+    assert_eq!(stands(&pair.desk), said);
     pair.settle();
     assert_eq!((groups(&pair.desk), groups(&pair.phone)), (1, 1), "back here, and never gone there");
     // With no other device it is a deck like any other: an edit of it is saved.
@@ -2224,6 +2232,7 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     full.desk.deck("a", "Moss", &[1]);
     full.desk.root.write("backups", b"in the way").expect("written");
     broken(&full);
+    assert_eq!(stands(&full.desk), said);
     let app = full.desk.app.borrow();
     assert_eq!(decks::unread(app.library.as_deref().expect("a library")).expect("read").len(), 1);
 }

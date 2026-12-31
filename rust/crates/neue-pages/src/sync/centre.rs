@@ -47,7 +47,7 @@ use crate::library;
 use crate::prep::Prep;
 use crate::present::holder;
 use crate::remote;
-use crate::shell::{App, BookLock, Held, Waker};
+use crate::shell::{App, BookLock, Held, LASTS_MS, Waker};
 use crate::tools::brains;
 use crate::webs::{self, Webs};
 use crate::{menus::Ask as PageAsk, own_art};
@@ -633,10 +633,10 @@ impl SyncCenter {
     fn synced(&mut self, app: &mut App, ended: Synced) {
         reload(app, &ended.changed);
         if let Some(name) = ended.passed.first() {
-            app.note(format!(
+            app.note_lasting(format!(
                 "A damaged copy of a device's list is in your sync folder, and sync goes on without it. You can delete it: {name}, \
                  in NeueMasterTool/devices."
-            ));
+            ), 30_000);
         }
         let still = self.at.as_ref() == Some(&ended.at) && place(Self::prefs(app)) == ended.at;
         match ended.done {
@@ -701,7 +701,7 @@ impl SyncCenter {
             self.told_address = Some(p.webdav_url.clone());
         }
         if request == Request::Manual || stopped {
-            app.note(words.clone());
+            app.note_lasting(words.clone(), if stopped { 30_000 } else { LASTS_MS });
         }
         self.problem = Some(words);
     }

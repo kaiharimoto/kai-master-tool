@@ -707,7 +707,12 @@ fn a_server_is_tried_before_it_is_kept_and_its_password_is_the_secret_stores() {
         later(400_000);
         sync::follow(desk.app());
         desk.rest();
-        assert_eq!(desk.app().notes.said().map(|note| note.words().to_string()).as_deref(), told);
+        let said = desk.app().notes.said().map(|note| (note.words().to_string(), note.lasts()));
+        assert_eq!(
+            said,
+            told.map(|words| (words.to_string(), 30_000)),
+            "it stands as long as it takes to read (B1525)"
+        );
         assert_eq!((desk.status().as_str(), desk.asked()), ("Not one.", asked));
     }
     let root = desk.app().folder.clone().expect("a folder");
