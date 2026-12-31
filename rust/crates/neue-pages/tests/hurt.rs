@@ -89,12 +89,56 @@ fn a_picture_is_never_larger_than_its_file_could_be() {
     let said = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&vast)).expect("its head reads");
     assert_eq!((said.width(), said.height()), (30_000, 30_000));
     assert!(faces::pixels(&vast).is_none());
-    for n in 0..hurt::cases(400) {
-        let file = hurt::bytes(&mut dice, &good[n % good.len()]);
+    let good: Vec<Vec<u8>> = good.into_iter().chain(drawn()).collect();
+    for n in 0..hurt::cases(1_200) {
+        let file = checked(hurt::bytes(&mut dice, &good[n % good.len()]));
         if let Some(image) = soon("a picture", || faces::pixels(&file)) {
             assert!(i64::from(image.width()) * i64::from(image.height()) <= 24_000_000, "{n}");
         }
     }
+}
+
+/// Pictures with something on them, half seen through, one of each kind that Skia reads here; of WebP, which it does not, `chessy::pictures` reads the app's own alone.
+fn drawn() -> Vec<Vec<u8>> {
+    let mut surface = surfaces::raster_n32_premul((64, 48)).expect("a surface");
+    for n in 0..64_u8 {
+        let paint =
+            skia_safe::Paint::new(skia_safe::Color4f::from(Color::from_argb(255 - n * 3, n * 4, 90, 200 - n)), None);
+        let at = (f32::from(n), f32::from(n % 7 * 7));
+        surface.canvas().draw_circle(at, 6.0, &paint);
+    }
+    let image = surface.image_snapshot();
+    let kinds = [EncodedImageFormat::PNG, EncodedImageFormat::JPEG];
+    let made = kinds.map(|kind| image.encode(None, kind, 70).expect("a picture").as_bytes().to_vec());
+    // Two by two of each of the older kinds, by hand.
+    let gif =
+        b"GIF89a\x02\0\x02\0\x80\0\0\xff\0\0\0\0\xff!\xf9\x04\x01\x0a\0\0\0,\0\0\0\0\x02\0\x02\0\0\x02\x03D\x02\x05\0;"
+            .to_vec();
+    let mut bmp = b"BM\x46\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x02\0\0\0\x02\0\0\0\x01\0\x18\0".to_vec();
+    bmp.resize(54, 0);
+    bmp.extend([9, 99, 199, 9, 99, 199, 0, 0, 1, 2, 3, 4, 5, 6, 0, 0]);
+    let all: Vec<Vec<u8>> = made.into_iter().chain([gif, bmp]).collect();
+    for (n, file) in all.iter().enumerate() {
+        assert!(faces::pixels(file).is_some(), "the {n}th is no picture whole");
+    }
+    all
+}
+
+/// A PNG with the check of each of its pieces made right again, so that its damage gets past them.
+fn checked(mut file: Vec<u8>) -> Vec<u8> {
+    let mut at = 8;
+    while file.starts_with(b"\x89PNG") {
+        let Some(long) = file.get(at..at + 4).map(|l| u32::from_be_bytes([l[0], l[1], l[2], l[3]]) as usize) else {
+            break;
+        };
+        let ends = at.saturating_add(8).saturating_add(long);
+        let Some(of) = file.get(at + 4..ends) else { break };
+        let check = crc(of).to_be_bytes();
+        let Some(there) = file.get_mut(ends..ends + 4) else { break };
+        there.copy_from_slice(&check);
+        at = ends + 4;
+    }
+    file
 }
 
 /// PNG's own check.
