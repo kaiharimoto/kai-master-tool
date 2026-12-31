@@ -184,7 +184,9 @@ The whole Rust check without Android passes with `b0b8dc42`: format, clippy, dep
 ports of `store-rows`. What came after is being checked whole.
 
 
-## Where it stands, in ten lines (31 December, 06:45 UTC)
+## Where it stands, in ten lines (31 December, 13:45 UTC)
+
+**kai's week can begin**: every run is green on the base fc173d07f9, the whole update walk with both Macs among them (52941358084). Day 1 is advised for Monday 4 January.
 
 1. **On the line with reviewer C's yes, and driven**: Claude's update asks for the app's own releases (8e5dbb16dd, 421beda5e0); the person's Update goes by itself on Windows and a Mac (274b3f0117, 2dfe7b4c50, 76434cb3f0) and asks once more where something goes on (3c469cef46).
 2. **The walk of the button is green on all four desks** (52897765245, at ad3ae1157e): pressed by the mouse on Windows and both Macs, a broken installer opened the older app again, and the whole one the newer. The question of 3c469cef46 is held by tests; no walk has met it.
@@ -192,7 +194,8 @@ ports of `store-rows`. What came after is being checked whole.
 4. **A real Windows says that a shutdown was asked for, and the app finds it** (52908202905, once the lead had the step build its test first). Not seen: a shutdown that went through, and a sign-out, of which the machine had none.
 5. **After the week**, with C's yes and not on the line: the first start's copy, eight files at once (f9b64c85e2). Measured on made-up slow disks alone. Every run on GitHub so far had the old copy: 6,000 files in 25 to 59 s on Windows, 4 on a Mac.
 6. b94f936441, that copy's lock, C has not read. B608 and LATER 13 were mended already (B547, B562); a hidden window is not built, on purpose.
-7. **Not begun, after the week**: a sentence at the start after an update that did not go on; Claude's kept installer safe from the person's own download.
+7. **Not begun, after the week**: a sentence at the start after an update that did not go on; Claude's kept installer safe from the person's own download; in `rust-release.yml` the
+   Start jobs begin though `version` refused (`if: !cancelled()`) and fall for want of a package: at that workflow's next change, the lead's word.
 8. **For kai alone**: where people report a problem with installing Neue. Public issues until there is an address; it holds nothing up.
 9. `update-by-itself.yml` after each release: the lead starts it, and a fall is this session's.
 10. **The next step**, before f9b64c85e2 joins: C reads b94f936441, and `rust-soak.yml` runs with `first_start` on this branch, for the new copy's figures on Windows and a Mac.
