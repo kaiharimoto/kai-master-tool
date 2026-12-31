@@ -118,7 +118,7 @@ impl View<'_> {
         };
         let cell = |name: &str, caption: &str, said: Vec<Node>| {
             let press = Press::new(format!("{DOCK}{name}")).caption(caption);
-            let press = if name == "switch" { Press { label: Some(open.clone()), ..press } } else { press };
+            let press = if name == "switch" { press.told(open.as_str()) } else { press };
             Node::row_along(self.px(8.0), Along::At(Bias::CENTER), Bias::CENTER, said)
                 .outside(vec![Modifier::FillMaxHeight, Modifier::Press(press)])
                 .weighted(1.0, true)

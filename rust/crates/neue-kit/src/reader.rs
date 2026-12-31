@@ -347,7 +347,7 @@ impl Placed {
         if let Some(press) = self.press.as_ref().filter(|press| !press.holds() && !press.hands && !away) {
             let told = Told::of(self, way.taps);
             // The veil under a dialog, and what only holds other things to press, are nothing themselves.
-            let only_holds = told.holds && told.words.is_empty() && press.label.is_none();
+            let only_holds = told.holds && told.words.is_empty() && press.label.is_none() && press.called.is_none();
             if !told.keeps && !only_holds {
                 out.push(self.control(press, &told, &way, at));
                 return;
@@ -522,7 +522,13 @@ impl Placed {
             let rest = told.words.iter().copied().filter(|words| *words != called);
             std::iter::once(called).chain(rest).collect::<Vec<_>>().join(", ")
         });
-        let named = press.label.clone().or(row).or_else(|| is.and_then(|is| is.name.clone())).or(words);
+        let named = press
+            .called
+            .clone()
+            .or_else(|| press.label.clone())
+            .or(row)
+            .or_else(|| is.and_then(|is| is.name.clone()))
+            .or(words);
         let said = press.reason.clone().or_else(|| press.caption.clone()).or_else(|| press.tip.clone());
         let name = named.or_else(|| said.clone()).unwrap_or_default();
         Said {

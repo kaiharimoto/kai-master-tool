@@ -752,7 +752,7 @@ impl Sheet<'_> {
             faces.push(Node::space().with(Modifier::Width(self.px(COVER.0))).with(Modifier::Height(self.px(COVER.1))));
         }
         let name = stored.entry.name.as_str();
-        let turn = Press::labelled(format!("{MINE}{id}"), format!("Mine, {name}")).caption(if mine {
+        let turn = Press::new(format!("{MINE}{id}")).told(format!("Mine, {name}")).caption(if mine {
             "Turn off"
         } else {
             "Turn on"
@@ -787,13 +787,13 @@ impl Sheet<'_> {
             Node::column(self.px(3.0), Bias::START, words),
         ];
         if self.app.builder.form.touch() {
-            let press = Press::labelled(format!("{MORE}{id}"), format!("More for {name}"));
+            let press = Press::new(format!("{MORE}{id}")).told(format!("More for {name}"));
             lines.push(kit.action("More", ActionStyle::default()).pressing(press));
         }
         Node::column(unit, Bias::START, lines).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Named(format!("{TILE}{id}")),
-            Modifier::Press(Press::labelled(format!("{TILE}{id}"), called).caption("Open").with_menu()),
+            Modifier::Press(Press::new(format!("{TILE}{id}")).told(called).caption("Open").with_menu()),
             Modifier::Padding(0, unit, 0, unit),
         ])
     }
