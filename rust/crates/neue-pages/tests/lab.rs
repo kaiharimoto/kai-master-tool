@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::answers;
 use common::said::*;
 use common::window::Window;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
@@ -450,8 +451,12 @@ fn left(app: &App) -> BTreeMap<String, Value> {
     all.filter(|f| !f.starts_with("ai/traces/")).map(|f| (f.clone(), said(&f))).collect()
 }
 
+fn kept(name: &str) -> std::path::PathBuf {
+    answers::repository().join("fixtures/lab").join(name)
+}
+
 fn fixture(name: &str) -> Value {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/lab").join(name);
+    let path = kept(name);
     let text = std::fs::read_to_string(&path).unwrap_or_else(|why| panic!("{}: {why}", path.display()));
     serde_json::from_str(&text).expect("JSON")
 }
@@ -500,7 +505,8 @@ fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> (Vec<Value>, BTre
         let last = played.0.text(&last);
         played.0.note(asked(step), &json!({ "said": said, "last": last }));
         let log = played.0.log.lock().unwrap();
-        for (n, (ours, its)) in log.iter().zip(kotlin).enumerate().skip(held) {
+        let ours_to_say = if answers::writing() { 0 } else { log.len() };
+        for (n, (ours, its)) in log.iter().zip(kotlin).enumerate().take(ours_to_say).skip(held) {
             assert_eq!(ours, its, "{}, line {}", given["name"], n + 1);
         }
         held = log.len();
@@ -514,6 +520,7 @@ fn a_trial_is_run_as_kotlin_ran_it() {
     let (given, was) = (fixture("trials.json"), fixture("played.json"));
     let cards = CardIndex::build(was["cards"].as_array().expect("cards").iter().map(card).collect());
     let only = std::env::var("NEUE_LAB_ONLY").ok();
+    let mut now = Vec::new();
     for scene in given["scenes"].as_array().expect("scenes") {
         let name = text(scene, "name");
         if only.as_ref().is_some_and(|only| !name.contains(only.as_str())) {
@@ -523,12 +530,57 @@ fn a_trial_is_run_as_kotlin_ran_it() {
         let kotlin = kotlin.unwrap_or_else(|| panic!("{name} was not played by Kotlin"));
         let its = kotlin["log"].as_array().expect("a log");
         let (log, left) = play(&cards, scene, its);
+        if answers::writing() {
+            now.push((name.to_string(), log, left));
+            continue;
+        }
         assert_eq!(log.len(), its.len(), "{name}");
         let files = kotlin["left"].as_object().expect("files");
         for (path, said) in &left {
             assert_eq!(Some(said), files.get(path), "{name}: {path}");
         }
         assert_eq!(left.len(), files.len(), "{name}");
+        now.push((name.to_string(), log, left));
+    }
+    let whole = std::fs::read_to_string(kept("played.json")).expect("the kept answers");
+    let written = played(&whole, &now);
+    if answers::writing() {
+        let kotlin =
+            answers::repository().join("app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/lab/LabFixtureTest.kt");
+        answers::write(&kept("played.json"), &kotlin, written.as_bytes());
+    } else {
+        assert!(written == whole, "written otherwise than it is kept");
+    }
+}
+
+/// `whole` with each scene of `now` as it was played: a line a step and a file, as the answers are kept.
+fn played(whole: &str, now: &[(String, Vec<Value>, BTreeMap<String, Value>)]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut lines = whole.split('\n');
+    while let Some(line) = lines.next() {
+        out.push(line.to_string());
+        let of = now.iter().find(|(name, ..)| line == format!("{{\"name\":{},\"log\":[", json!(name)));
+        let Some((_, log, left)) = of else { continue };
+        let end = lines.by_ref().find(|l| l.starts_with("}}")).expect("the scene's end");
+        let log: Vec<String> = log.iter().map(said).collect();
+        let left: Vec<String> = left.iter().map(|(path, text)| format!("{}:{}", json!(path), said(text))).collect();
+        out.extend([log.join(",\n"), "],".into(), "\"left\":{".into(), left.join(",\n"), end.to_string()]);
+    }
+    out.join("\n")
+}
+
+/// A value as the answers have it: a sum before its length, all else by its key.
+fn said(value: &Value) -> String {
+    match value {
+        Value::Object(all) if all.len() == 2 && all.contains_key("sha256") && all.contains_key("length") => {
+            answers::ordered(value, &["sha256", "length"])
+        }
+        Value::Object(all) => {
+            let each: Vec<String> = all.iter().map(|(key, v)| format!("{}:{}", json!(key), said(v))).collect();
+            format!("{{{}}}", each.join(","))
+        }
+        Value::Array(all) => format!("[{}]", all.iter().map(said).collect::<Vec<_>>().join(",")),
+        _ => value.to_string(),
     }
 }
 
