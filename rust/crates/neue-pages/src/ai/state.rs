@@ -360,6 +360,8 @@ pub struct AiState {
     waker: Option<Waker>,
     /// A check of the last answer is under way.
     checking: bool,
+    /// As it was last drawn, that check only waited yet.
+    check_waited: bool,
     /// The last thing sent at the duel's table was the person's own words, and not a cue (`duelAsked`).
     duel_asked: bool,
     /// How many answers have begun, so that one can be told from the next.
@@ -1481,7 +1483,9 @@ impl AiState {
         let Some(run) = &mut self.run else { return false };
         let checked = run.checked(self.session.as_ref(), now());
         if checked == Checked::Waits {
-            return false;
+            // Drawn anew as it stops waiting and begins to look.
+            let waits = run.check_waits();
+            return std::mem::replace(&mut self.check_waited, waits) != waits;
         }
         self.checking = false;
         let Checked::Done(session, corrected) = checked else { return true };
@@ -1507,6 +1511,11 @@ impl AiState {
     /// Whether an answer is being checked (`checking`).
     pub fn is_checked_now(&self) -> bool {
         self.checking
+    }
+
+    /// Whether that check only waits yet, for the end of its swarm's run.
+    pub fn check_waits(&self) -> bool {
+        self.checking && self.run.as_ref().is_some_and(|run| run.check_waits())
     }
 
     fn happened(&mut self, app: &App, event: AgentEvent) {
