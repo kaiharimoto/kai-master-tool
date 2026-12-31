@@ -100,7 +100,7 @@ pub fn looked_up<'a>(sources: impl Iterator<Item = (&'a str, &'a str)>, cards: &
 /// The cards an answer of the rulings' tool holds something on: by the lines the app wrote round what it read.
 fn found_on(said: &str) -> Vec<String> {
     let name = |rest: &str| rest.strip_prefix('\u{201c}')?.split('\u{201d}').next().map(String::from);
-    let (mut out, mut inside, mut konami) = (Vec::new(), false, None);
+    let (mut out, mut inside, mut konami, mut counted) = (Vec::new(), false, None, false);
     for line in kotlin::lines(said) {
         if line == format!("</{}>", untrusted::TAG) {
             inside = false;
@@ -111,7 +111,11 @@ fn found_on(said: &str) -> Vec<String> {
             out.extend(line.strip_prefix(YUGIPEDIA).and_then(name));
         } else if line.starts_with("FAQ notes") && line != ygo_org::NO_NOTES {
             out.extend(konami.clone());
-        } else if let Some((of, many)) = line.strip_prefix("Q&A").and_then(|rest| rest.rsplit_once(": ")) {
+        } else if let Some((of, many)) =
+            (!counted).then_some(line).and_then(|line| line.strip_prefix("Q&A")?.rsplit_once(": "))
+        {
+            // The first such line is the app's own: a question's words follow it.
+            counted = true;
             // Of two cards asked together, the questions are those both are in.
             if many.split(' ').next().and_then(|n| n.parse::<i32>().ok()).is_some_and(|n| n > 0) {
                 out.extend(konami.clone().into_iter().chain(of.strip_prefix(" shared with ").and_then(name)));

@@ -36,7 +36,7 @@ const UNREADABLE: &str = "This deck\u{2019}s rules could not be read, so nothing
 /// The tools whose writes are held to the rules, and so are kept with where they come from.
 pub(crate) const DOORS: [&str; 4] = ["set_siding_plan", "playbook_write", "memory", "reader_guide"];
 /// How many calls refused on this device are known for its own.
-const HERE: usize = 200;
+const HERE: usize = 2_000;
 /// How many rules whoever writes for a deck is told of.
 const TOLD: usize = 30;
 
@@ -168,8 +168,8 @@ impl Deck {
     /// They could not be written.
     pub(crate) fn keep(&mut self, app: &App, place: &str, came: &str) -> Result<(), String> {
         let said = self.said.take();
-        // One that may come back by itself does only on the device that refused it.
-        if came.contains(BY_ITSELF) && said.iter().any(|(_, _, judged)| !judged.refused.is_empty()) {
+        // What this device refused is known for its own: what another says of who wrote a thing is that device's word.
+        if !came.is_empty() && said.iter().any(|(_, _, judged)| !judged.refused.is_empty()) {
             let _ = refused_here(app, &self.id, came);
         }
         for (every, claim, judged) in said {
@@ -229,9 +229,6 @@ pub(crate) fn in_conversation(caller: &Caller) -> bool {
     caller.agent.is_none() && caller.study.is_none() && caller.read_back.is_none()
 }
 
-/// What a call that may come back by itself says of it.
-const BY_ITSELF: &str = "\"byItself\":true";
-
 /// Where the calls refused on this device are known by their prints: a file of this device's own, which no sync brings.
 fn here(deck: &str) -> String {
     format!("{}/refused-here.json", sleep::dir(deck))
@@ -239,7 +236,7 @@ fn here(deck: &str) -> String {
 
 fn refused_here(app: &App, deck: &str, came: &str) -> Result<(), String> {
     let mut all = files::known_as(app, &here(deck), read_here)?;
-    let print = sha256::hex_text(came);
+    let print = print_here(came);
     if !all.contains(&print) {
         all.push(print);
         let over = all.len().saturating_sub(HERE);
@@ -253,9 +250,13 @@ fn read_here(text: Option<&str>) -> Option<Vec<String>> {
     text.map_or_else(|| Some(Vec::new()), |text| kotlinx::decode(text, &Config::DEFAULT).ok())
 }
 
-/// Whether `came` was refused on this device, for a rule of `deck`'s.
-fn was_here(app: &App, deck: &str, came: &str) -> bool {
-    files::known_as(app, &here(deck), read_here).is_ok_and(|all| all.contains(&sha256::hex_text(came)))
+fn print_here(came: &str) -> String {
+    sha256::hex_text(came).chars().take(24).collect()
+}
+
+/// The prints of what was refused on this device for `deck`; none where they do not read.
+fn all_here(app: &App, deck: &str) -> Vec<String> {
+    files::known_as(app, &here(deck), read_here).unwrap_or_default()
 }
 
 /// Who a call came from, for the person.
