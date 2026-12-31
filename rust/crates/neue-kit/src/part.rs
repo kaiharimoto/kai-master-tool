@@ -521,6 +521,29 @@ mod tests {
     }
 
     #[test]
+    fn a_layer_turned_over_where_it_stands_is_painted_again() {
+        let over = Rc::new(Cell::new(false));
+        let now = Rc::clone(&over);
+        let layer = Layer(Rc::new(move |r| {
+            // Left for right, or its head for its foot: the same box is drawn on either way.
+            let middle = |at: i32, side: i32| 2.0 * (at as f32 + side as f32 / 2.0);
+            Some(if now.get() {
+                M44::concat(&M44::translate(middle(r.x, r.width), 0.0, 0.0), &M44::scale(-1.0, 1.0, 1.0))
+            } else {
+                M44::concat(&M44::translate(0.0, middle(r.y, r.height), 0.0), &M44::scale(1.0, -1.0, 1.0))
+            })
+        }));
+        let half =
+            Node::place(vec![(0, 0), (20, 0)], vec![square(20, filled(Color::RED)), square(20, filled(Color::BLUE))]);
+        let node = Node::place(
+            vec![(30, 20)],
+            vec![half.outside(vec![Modifier::Layer(layer), Modifier::Width(40), Modifier::Height(20)])],
+        );
+        let (boxes, same) = after(&node, None, || over.set(true));
+        assert!(same && boxes.is_some_and(|boxes| !boxes.is_empty()));
+    }
+
+    #[test]
     fn what_is_held_over_materials_ground_is_painted_as_far_as_it_fades() {
         let mut surface = surfaces::raster_n32_premul((60, 40)).expect("a surface");
         surface.canvas().clear(Color::from_rgb(20, 60, 90));
