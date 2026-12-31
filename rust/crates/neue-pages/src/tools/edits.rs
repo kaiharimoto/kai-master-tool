@@ -564,11 +564,11 @@ fn said_of(
         Some((q, State::No)) if there => {
             let noes = std::iter::once(q).chain(cards::noes(&tray, "", Some(deed), &app.builder.cards));
             let told = format!(
-                "\nThey have said no to this very change before: {}. They have asked for it since, so the card is made with that no on it, and Apply takes the no back.",
+                "\nThey have said no to this very change before: {}. The card is made with that no on it, for this answers a turn of theirs. That is right only if they asked for this change now: if they did not, say so to them and leave it.",
                 telling::line(&tray, q)
             );
             let noes = noes.map(|q| q.id.clone()).collect();
-            return Ok(Some((Beside { noes, unlike: String::new(), asked: true }, told)));
+            return Ok(Some((Beside { noes, unlike: String::new(), in_answer: true }, told)));
         }
         Some((q, State::No)) => {
             return Err(format!(
@@ -596,7 +596,7 @@ fn said_of(
     };
     let told = format!("\nThe card shows what they have said no to about its cards:\n{}{how}", lines.join("\n"));
     Ok(Some((
-        Beside { noes: noes.iter().map(|q| q.id.clone()).collect(), unlike: unlike.to_string(), asked: false },
+        Beside { noes: noes.iter().map(|q| q.id.clone()).collect(), unlike: unlike.to_string(), in_answer: false },
         told,
     )))
 }

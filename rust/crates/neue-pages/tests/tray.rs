@@ -653,10 +653,10 @@ fn what_the_person_asks_for_themselves_is_proposed_over_their_earlier_no() {
     let held = asks(&mut w, &about("Is one fewer enough", &cuts(&one, 1)));
     assert!(held.content.starts_with("The person has answered that."), "{}", held.content);
     let card = proposes(&mut w, &cuts(&one, 1), "");
-    assert!(!card.is_error && card.content.contains("They have asked for it since"), "{}", card.content);
+    assert!(!card.is_error && card.content.contains("only if they asked for this change now"), "{}", card.content);
     let told = serde_json::json!({ "role": "USER", "at": 3, "parts": [{ "type": "tool_result", "id": "t", "name": "deck_propose", "content": card.content, "summary": "It" }] });
     talks(&mut w, &serde_json::json!([mine, told]), "chat");
-    for words in ["You said no before", "Apply takes that no back", "Apply"] {
+    for words in ["You said no before", "in answer to your last message. Apply takes your no back.", "Apply"] {
         assert!(w.mentions(words), "{words}: {:?}", w.said());
     }
     assert!(!w.mentions("It did not say."), "{:?}", w.said());
@@ -666,5 +666,5 @@ fn what_the_person_asks_for_themselves_is_proposed_over_their_earlier_no() {
     press(&mut w, "ai:apply:");
     w.settled();
     assert_eq!((w.hands.app.builder.deck.main.len(), states(&w)), (before - 1, vec![State::Dropped]), "{:?}", w.said());
-    assert!(!w.mentions("Apply takes that no back") && !w.has("ai:tray"), "{:?}", w.said());
+    assert!(!w.mentions("Apply takes your no back") && !w.has("ai:tray"), "{:?}", w.said());
 }
