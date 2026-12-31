@@ -15,6 +15,7 @@ use neue_core::kotlin;
 use neue_core::model::card::{BanStatus, Card, CardId};
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
+use neue_core::stored::generated::DuelPrefs;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
@@ -327,6 +328,7 @@ impl Setup {
         }
         let its = self.who() == APP;
         let [me, them] = self.names.clone();
+        let (paced, knew) = (app.settings().duel.ai_pace, app.settings().duel.ai_knowledge.clone());
         app.update_settings(|s| {
             s.duel.deck_id.clone_from(&mine.id);
             s.duel.opponent_deck_id = Some(theirs.as_ref().map_or(NOBODY.to_string(), |t| {
@@ -346,6 +348,13 @@ impl Setup {
                 s.duel.knowledge = KNOW_ALL.into();
             }
         });
+        // Said to whoever had chosen otherwise, and to nobody who never did.
+        let usual: DuelPrefs = neue_core::kotlinx::constant("{}");
+        if its && (paced < WATCHED && paced != usual.ai_pace || knew != brief::SELF && knew != usual.ai_knowledge) {
+            app.note(
+                "The app plays slowly enough to follow, and sees its own hand alone. Both are under Table\u{2026}",
+            );
+        }
         let them = if its { THE_APP.to_string() } else { them };
         let solo = theirs.is_none();
         let opening_roll = !solo && app.settings().duel.opening_roll;

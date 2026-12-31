@@ -354,6 +354,19 @@ fn with_plain_monsters(t: &mut Table) {
 
 /// The app across the table is one of the four, with a deck it can play, and nothing has to be found on the table: it takes its
 /// turns, its hand is not seen, and it plays a card.
+/// Whoever had chosen how fast and how knowing the other seat is, is told that a duel with the app chose otherwise.
+#[test]
+fn a_choice_of_ones_own_is_said_to_be_changed_for_the_app() {
+    for (pace, told) in [(None, false), (Some(0), true)] {
+        let mut t = app();
+        t.window.hands.app.update_settings(|s| s.duel.ai_pace = pace.unwrap_or(s.duel.ai_pace));
+        t.click("duel:bar:new");
+        t.click("duel:setup:who:2");
+        t.click("duel:setup:deal");
+        assert_eq!(t.note().starts_with("The app plays slowly enough to follow"), told, "{}", t.note());
+    }
+}
+
 #[test]
 fn the_app_is_somebody_to_play() {
     let mut t = stocked();

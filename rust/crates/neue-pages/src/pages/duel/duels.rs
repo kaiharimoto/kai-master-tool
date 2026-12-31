@@ -706,6 +706,10 @@ impl Duels {
     /// Another test hand from `header`, the one on the table and those round it kept as they were left, until another duel is
     /// begun or the app closes.
     pub(super) fn next_hand(&mut self, app: &App, header: &DuelHeader) {
+        if DuelGame::start(header, self.now()).is_err() {
+            // Refused, and said why: the hand on the table is not kept beside itself.
+            return self.start(app, header);
+        }
         let (mut before, after) = std::mem::take(&mut self.hands);
         before.extend(self.game.clone());
         before.extend(after.into_iter().rev());
