@@ -557,8 +557,8 @@ impl Sheet<'_> {
         );
 
         let mut parts = vec![
-            self.dense(PORT, &fields.port, "47380", (72.0, 96.0), false),
-            self.dense(NICK, &fields.nick, "Your name", (120.0, 180.0), false),
+            parts::called(self.dense(PORT, &fields.port, "47380", (72.0, 96.0), false), "Port"),
+            parts::called(self.dense(NICK, &fields.nick, "Your name", (120.0, 180.0), false), "What friends see you called"),
         ];
         if open {
             let client = self.app.held::<crate::lounge::client::Client>();

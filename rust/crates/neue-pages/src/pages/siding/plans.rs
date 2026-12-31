@@ -7,6 +7,7 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::{AGAIN, ASKED, IN, OUT, RULES, Sheet, TURN, WHY, holds};
@@ -45,6 +46,7 @@ pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
     let head = head.outside(vec![
         Modifier::FillMaxWidth,
         Modifier::HeightIn(kit.px(40.0), INFINITY),
+        Modifier::Is(Box::new(Is::a(What::Choice).on(active))),
         Modifier::Press(if active { press } else { press.caption("Side this turn") }),
     ]);
     let mut parts = vec![head];
