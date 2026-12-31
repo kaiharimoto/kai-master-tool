@@ -455,11 +455,11 @@ impl Guest {
             // The passcode was right a moment ago: this browser did not keep that it was.
             Answer::Me(401) if self.asked_who => self.no_passcode(lounge_auth::ASKED_AGAIN.into()),
             Answer::Me(401) => {
+                self.knocks = None;
                 self.stage = Stage::Passcode;
                 self.writing = Some(secret(""));
             }
-            Answer::Me(_) if self.knocks.is_some() => self.gives_up("The host's computer did not answer"),
-            Answer::Me(_) => self.stage = Stage::Away("The host's computer did not answer".into()),
+            Answer::Me(_) => self.gives_up("The host's computer did not answer"),
             Answer::Entered(204, _) => {
                 (self.code, self.problem) = (String::new(), None);
                 if !self.asks_who() {
@@ -514,7 +514,11 @@ impl Guest {
                 app.with(|client: &mut Client, _| self.decks.brought(client, name, text));
             }
             Answer::Time => {
-                if self.tries.is_some() || (self.knocks.is_some() && matches!(self.stage, Stage::Away(_))) {
+                let knocks = self.knocks.is_some() && matches!(self.stage, Stage::Away(_));
+                if knocks && app.builder.cards.size() == 0 {
+                    // It was never in: who this is comes first, and the cards.
+                    self.asks.push(Asks::Me);
+                } else if self.tries.is_some() || knocks {
                     self.connect();
                 }
             }

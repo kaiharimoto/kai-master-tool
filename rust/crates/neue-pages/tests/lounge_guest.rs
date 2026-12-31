@@ -841,6 +841,31 @@ fn a_socket_that_never_opens_is_given_up_and_a_slow_one_is_waited_for() {
     assert!(b.duels().my_seat() == 1 && !b.says("Reconnecting"), "{:?}", b.said());
 }
 
+/// The line went before the page knew who is there: it was left with a button alone, and nobody told that the line was back.
+#[test]
+fn a_page_that_was_never_told_who_it_is_goes_on_asking() {
+    let (mut t, door) = opened();
+    let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, HashMap::new());
+    assert_eq!(guest::asks(&mut b.hands.app), [Asks::Me]);
+    b.told(Answer::Me(0));
+    assert!(b.says("did not answer") && b.says("This page keeps trying"), "{:?}", b.said());
+    let asks = guest::asks(&mut b.hands.app);
+    assert!(matches!(asks[..], [Asks::Wait(_)]), "{asks:?}");
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.says("Type the passcode they gave you"), "{:?}", b.said());
+    // And with the passcode given: the cards come before anything is joined.
+    b.types("made-up");
+    b.click("guest:enter");
+    b.told(Answer::Me(502));
+    let _ = guest::asks(&mut b.hands.app);
+    b.let_in = true;
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.says("Your name here"), "{:?}", b.said());
+    assert!(b.hands.app.builder.cards.size() > 0);
+}
+
 /// Whoever joins over a line that dies in that very moment is told so in half a minute, and the page goes on by itself.
 #[test]
 fn joining_over_a_line_that_died_is_no_wait_without_an_end() {
