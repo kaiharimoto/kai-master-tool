@@ -372,7 +372,7 @@ fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
         ("t", "6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
         ("tq", "KDE-US Tournament Policy v2.5. The event's own documents outrank it."),
     ]);
-    says(&window, "Practise to know your chances: 5 Game 1s going first against Lantern Parade.");
+    says(&window, "Practise to know your chances: 5 Game 1s going first against Lantern Parade, which tell the most.");
     says(&window, "At 50 minutes the match is over");
     // The day the days are counted from is the app's clock's.
     let form = window.at("prep:in:name").0;
@@ -622,7 +622,7 @@ fn the_practice_is_read_against_the_field() {
         ],
         &[],
     );
-    says(&window, "Practise to know your chances: 5 Game 1s going first against Lantern Parade.");
+    says(&window, "Practise to know your chances: 5 Game 1s going first against Lantern Parade, which tell the most.");
     says(&window, "At risk of time: Paper Comet. Three games of these run past 50 minutes");
     says(&window, "The deck won 55% of 11.");
     says(&window, "Glass Heron \u{b7} second \u{b7} game 3 \u{b7} interrupted \u{b7} 12 min");
@@ -1109,7 +1109,7 @@ fn a_deck_no_game_has_named_is_said_by_its_own_name() {
     window.settled();
     let decks = window.hands.app.held::<Webs>().expect("webs").saved().to_vec();
     let line = window.said().into_iter().find(|s| s.contains("know your chances")).expect("what to practise");
-    assert!(decks.iter().any(|d| line.contains(&format!("against {}.", d.entry.name))), "{line}");
+    assert!(decks.iter().any(|d| line.contains(&format!("against {}, ", d.entry.name))), "{line}");
     assert!(decks.iter().all(|d| !line.contains(&d.entry.id)), "{line}");
 }
 
@@ -1325,17 +1325,17 @@ fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
         ("l", "Round 4"),
         ("lq", "report it within 5 minutes"),
         ("t", "Win all 4 left for Top 8."),
-        ("lq", "1 round \u{b7} said 30% \u{b7} won 0% \u{b7} Brier 0.093"),
+        ("lq", "1 round \u{b7} said 30% \u{b7} won 0% \u{b7} score 0.093"),
         ("t", "0.170"),
         ("t", "0.25"),
     ]);
     says(&window, "Too few rounds yet to say whether the odds beat a coin.");
-    says(&window, "1 round \u{b7} said 30% \u{b7} won 0% \u{b7} Brier 0.093");
+    says(&window, "1 round \u{b7} said 30% \u{b7} won 0% \u{b7} score 0.093");
     says(&window, "After each round, take the side cards back out: the deck must match its registered list");
     // The bins with a round in them, and no other.
     says(
         &window,
-        "Calibration \u{2014} said 0%\u{2013}35%: won 0% of 1 \u{b7} said 35%\u{2013}50%: won 100% of 1 \u{b7} said \
+        "When it said so, how often it was so: said 0%\u{2013}35%: won 0% of 1 \u{b7} said 35%\u{2013}50%: won 100% of 1 \u{b7} said \
          65%\u{2013}100%: won 100% of 1",
     );
     window.click("prep:round-foe:0");
@@ -2117,6 +2117,47 @@ fn a_name_goes_out_of_the_field_and_a_list_does_not() {
     assert_eq!(note.as_deref(), Some("Made-up Herons is taken out of the field"));
     window.click("shell:note");
     assert!(field_of(&window).contains(&("Made-up Herons".to_string(), Some(25))), "{:?}", field_of(&window));
+}
+
+/// A name with a game against it is not taken out by one press beside where another was: an Undo writes a name, and no game.
+#[test]
+fn a_name_with_more_to_it_is_asked_for_before_it_goes() {
+    let mut window = on_no_field();
+    window.click("prep:in:foe");
+    typed(&mut window, "Made-up Herons");
+    window.key("enter");
+    let out = |w: &Window| {
+        let presses = w.hands.page.presses();
+        presses.iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with("prep:foe:out:")).expect("its cross")
+    };
+    let name = out(&window);
+    let key = name.trim_start_matches("prep:foe:out:").to_string();
+    let mut kept = doc(&window);
+    let mut game = kept.games.first().cloned().unwrap_or_else(|| {
+        neue_core::kotlinx::constant(
+            r#"{"id":"g","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"FIRST","result":"W"}"#,
+        )
+    });
+    (game.id, game.opponent) = ("against".into(), key);
+    kept.games.push(game);
+    window.prepare(kept);
+    window.settled();
+    window.click(&name);
+    assert!(window.hands.app.dialog_open() && field_of(&window).len() == 1, "{:?}", window.said());
+    says(&window, "This cannot be undone.");
+}
+
+/// Who the next round is against stands where it was written once a round before it is mended.
+#[test]
+fn a_name_written_for_the_next_round_waits_while_another_is_mended() {
+    let mut window = on(Tab::Day);
+    window.hands.app.with(|prep: &mut Prep, _| prep.set_against("Somebody new"));
+    let round = doc(&window).games.iter().find(|g| g.round.is_some()).expect("a round").id.clone();
+    let against = |w: &Window| w.hands.app.held::<Prep>().expect("Prep").against().to_string();
+    window.click(&format!("prep:mend:{round}"));
+    assert_ne!(against(&window), "Somebody new");
+    window.click(&format!("prep:mend:{round}"));
+    assert_eq!(against(&window), "Somebody new");
 }
 
 #[test]

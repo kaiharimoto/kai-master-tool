@@ -93,7 +93,11 @@ pub(super) fn chose(page: &mut Prep, app: &mut App, name: &str) -> bool {
         let who = game.filter(|_| !again).map(|g| g.opponent_name.clone());
         if let Some(who) = who {
             page.mending = Some(id.to_string());
-            app.with(|prep: &mut Kept, _| prep.set_against(if who == UNKNOWN { "" } else { &who }));
+            page.waits = app.with(|prep: &mut Kept, _| {
+                let waits = prep.against().to_string();
+                prep.set_against(if who == UNKNOWN { "" } else { &who });
+                waits
+            });
         }
     } else if name == KEEP {
         mend(page, app, None);

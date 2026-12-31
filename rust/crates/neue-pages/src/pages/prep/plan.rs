@@ -12,6 +12,7 @@ use neue_core::prep::practice_plan::Kind;
 use neue_core::prep::prep_model::{DECKLIST_NEURON, DECKLIST_ONLINE, DECKLIST_PAPER};
 use neue_core::prep::prep_plan::Item;
 use neue_core::prep::{pct, policy, prep_plan, weak_spot};
+use neue_core::siding::deck_siding::{Matchup, SidePlan};
 use neue_core::stored::generated::PrepEvent;
 use neue_core::ydk::ydk_codec::YdkDocument;
 use neue_kit::kit::Role;
@@ -22,6 +23,7 @@ use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
 
 use super::{BODY, PLAIN, Sheet, number};
+use crate::pages::format;
 use crate::parts;
 use crate::prep::{self, ALL_VERSIONS, Prep as Kept};
 use crate::rules;
@@ -141,6 +143,24 @@ pub(super) fn expect(app: &mut App, name: &str) -> Option<String> {
     }
 }
 
+/// Whether more than its name and its share would go with `deck`: a plan against it, a game logged, or a guide.
+fn has_more(app: &App, deck: &str) -> bool {
+    let (Some(prep), Some(webs)) = (app.held::<Kept>(), app.held::<Webs>()) else { return false };
+    let planned = |d: &StoredDeck| {
+        let theirs = |m: &&Matchup| m.deck_id.as_deref() == Some(deck);
+        let empty = |p: &SidePlan| p.out.is_empty() && p.into.is_empty() && kotlin::is_blank(&p.note);
+        webs::siding_of(app, d)
+            .matchups
+            .iter()
+            .filter(theirs)
+            .any(|m| !empty(&m.first) || !empty(&m.second) || !kotlin::is_blank(&m.note))
+    };
+    let guide = format!("ai/guides/{deck}.book.json");
+    prep.doc().games.iter().any(|g| g.opponent == deck)
+        || webs.saved().iter().any(planned)
+        || app.folder.as_ref().is_some_and(|root| !root.is_none(&guide))
+}
+
 /// A deck that was only a name, out of the field again.
 fn forget(app: &mut App, deck: &str) {
     let Some((event, web)) =
@@ -150,6 +170,10 @@ fn forget(app: &mut App, deck: &str) {
     };
     let named = app.held::<Webs>().and_then(|webs| webs.deck(deck)).filter(|d| d.entry.deck.total_cards() == 0);
     let Some(name) = named.map(|d| d.entry.name.clone()) else { return };
+    if has_more(app, deck) {
+        // An Undo writes its name again, and nothing of these: it is asked for as it is on Format.
+        return format::ask_remove(app, deck);
+    }
     let share = share_kept(app, &share_field(deck)).unwrap_or_default();
     if let Err(why) = app.with(|webs: &mut Webs, app| webs.remove(app, &web, deck)) {
         return app.note(format!("The deck was not taken out: {why}"));
@@ -490,6 +514,9 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     if let Some(o) = &r.other {
         let words = format!("{}% of the room is decks you have not named, at {}.", o.share, pct(o.match_win));
         lines.push(sheet.quiet(&words));
+    } else if let Some(named) = accounted(sheet).filter(|named| *named < 100) {
+        // Nothing is said of the rest, and nothing is counted for it: with half the room named, these were read as the whole's.
+        lines.push(sheet.quiet(&format!("Against the {named}% of the room you have named, and nobody else.")));
     }
     if sheet.event.count_time {
         lines.push(sheet.quiet("A match too long for the round counts as the loss it is."));
@@ -497,6 +524,13 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     let words = "Rounds are read as independent at one rate, which pairing by record is not quite: a planning number.";
     lines.push(sheet.quiet(words));
     sheet.column(6.0, lines)
+}
+
+/// How much of the room is said to play something, in a hundred; none where nobody said any of it.
+fn accounted(sheet: &Sheet<'_>) -> Option<i32> {
+    let field = super::foes(sheet.webs, sheet.web, sheet.mine.map(|d| d.entry.id.as_str()));
+    let said: i32 = field.iter().filter_map(|f| f.share).sum::<i32>() + sheet.event.other_share;
+    (said > 0).then_some(said)
 }
 
 /// The games behind a reading: "1 game", "37 games".
@@ -549,7 +583,7 @@ pub(in crate::pages) fn practise(r: &Reading, webs: &Webs) -> Vec<String> {
             Kind::SidedSecond => "games after siding, going second,",
         };
         let against = name(&step.opponent, &step.name);
-        format!("Practise to know your chances: {} {kind} against {against}.", step.games)
+        format!("Practise to know your chances: {} {kind} against {against}, which tell the most.", step.games)
     });
     weak.into_iter().chain(step).collect()
 }
@@ -662,7 +696,11 @@ fn ready(sheet: &Sheet<'_>) -> Node {
     let items = prep_plan::check(deck, &validation, &webs::in_use(app, mine), e.tier, Some(&extra));
     let mut items = prep::waiting(items, app.builder.unjudged_of(deck));
     let name = |id: neue_core::model::card::CardId| find(id).map_or_else(|| format!("#{}", id.0), |c| c.name.clone());
-    items.extend(prep_plan::coverage(&sheet.webs.coverage(app, mine), name));
+    // Its shares are of the decks named, which here may be less than the room.
+    items.extend(
+        prep_plan::coverage(&sheet.webs.coverage(app, mine), name)
+            .map(|item| Item { detail: item.detail.replace("of the field", "of the decks you expect"), ..item }),
+    );
     for item in items {
         let word = match (item.ok, item.warning) {
             (false, _) => "Not yet",
