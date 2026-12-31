@@ -64,6 +64,19 @@ window.hears = (tell, canvas, typed, touch, kept) => {
     }
     while (at) { const next = at.nextElementSibling; at.remove(); at = next; }
   };
+  // What came by itself, said a moment after the keys have gone where they go, and all of one moment as one thing: a reader drops what
+  // comes with the keys' move, and all but the last of several (Orca 46). It stands no longer than it takes to be read out.
+  let heard = new Map(), soon = [], clock = 0;
+  const says_soon = more => {
+    soon.push(...more);
+    clearTimeout(clock);
+    clock = setTimeout(() => {
+      const e = document.createElement('div');
+      e.textContent = soon.splice(0).join(' ');
+      notes.appendChild(e);
+      setTimeout(() => e.remove(), 5000);
+    }, 150);
+  };
   const goes = e => {
     // On a phone its own field has the keys while something is written: a keyboard comes for that one.
     if (document.activeElement === e || (touch && document.activeElement === typed)) return;
@@ -74,13 +87,11 @@ window.hears = (tell, canvas, typed, touch, kept) => {
     const all = new Map(), said = message.in.filter(node => node.is === 'note');
     lays(page, message.in.filter(node => node.is !== 'note'), all, message.among);
     there = all;
-    const stand = new Set(said.map(node => String(node.id)));
-    for (const e of [...notes.children]) if (!stand.has(e.dataset.id)) e.remove();
-    for (const node of said) {
-      let e = [...notes.children].find(own => own.dataset.id === String(node.id));
-      if (!e) { e = document.createElement('div'); e.dataset.id = node.id; notes.appendChild(e); }
-      if (e.textContent !== node.name) e.textContent = node.name;
-    }
+    const stand = new Map(said.map(node => [node.id, node.name]));
+    for (const id of heard.keys()) if (!stand.has(id)) heard.delete(id);
+    const come = [...stand].filter(([id, name]) => heard.get(id) !== name);
+    for (const [id, name] of come) heard.set(id, name);
+    if (come.length) says_soon(come.map(([, name]) => name));
     const at = message.on && all.get(message.on);
     if (touch) attribute(typed, 'aria-label', at && at.kind === 'field' ? at.e.getAttribute('aria-label') : 'What you type');
     goes(at ? at.e : page);
@@ -99,7 +110,7 @@ window.hears = (tell, canvas, typed, touch, kept) => {
     button.hidden = on;
     attribute(canvas, 'aria-hidden', on ? true : null);
     if (on) document.body.append(page, notes);
-    else { page.remove(); notes.remove(); page.textContent = notes.textContent = ''; there = new Map(); canvas.focus({ preventScroll: true }); }
+    else { page.remove(); notes.remove(); page.textContent = notes.textContent = ''; there = new Map(); heard = new Map(); soon = []; canvas.focus({ preventScroll: true }); }
     tell({ is: 'listens', on });
   };
   button.addEventListener('click', () => turned(true));
