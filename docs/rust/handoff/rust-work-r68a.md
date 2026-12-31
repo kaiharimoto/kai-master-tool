@@ -658,3 +658,6 @@ model, and keeps nothing new in settings, webs, Prep or a deck.
 Checked: clippy on the crates touched; stale, coverage and rest_law; neue-runs whole at 79f8315978's code with 5's; the pages' tests named in the
 messages to critic A. Not run: the whole parity, neue-pages whole, the mutants, a picture of the new words on a phone's width.
 Next: whatever critic A and rel-security say of these; then LATER 55 once 123 has joined.
+
+**Whose yes, 31 December 03:40 UTC**: critic A's to 36, 67, and 4 with 21, read at 08948bc362. Waiting: critic A on 7 and on 5ecd12d4a3 (the log
+of decisions); rel-security on 8.
