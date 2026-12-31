@@ -1,0 +1,1684 @@
+diff --git a/docs/release/STORES.md b/docs/release/STORES.md
+index af549117c0..b1f7acb6d7 100644
+--- a/docs/release/STORES.md
++++ b/docs/release/STORES.md
+@@ -74,7 +74,7 @@ another thing's own id.
+ | `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote, (Rust alone) the goal it works on, and (Rust alone) when old ones were last looked for | `neue-ai/src/crews/reviews.rs` |
+ | `ai/crewhistory/*/*.json` | Crews that ended, for the other devices, and (Rust alone) `ended-*.jsonl`: a line of each that was cleared | `neue-ai/src/crews/running.rs` |
+ | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
+-| `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal, and (Rust alone) `day-stop.json`: the amount a day at which one stops | `neue-ai/src/swarm/mod.rs` |
++| `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-ai/src/swarm/mod.rs` |
+ | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
+ | `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, and which versions of the skills it wrote | `neue-ai/src/crews/start.rs` |
+ | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
+diff --git a/rust/crates/neue-ai/src/crews/asked.rs b/rust/crates/neue-ai/src/crews/asked.rs
+index 618a450311..061383cd0b 100644
+--- a/rust/crates/neue-ai/src/crews/asked.rs
++++ b/rust/crates/neue-ai/src/crews/asked.rs
+@@ -902,14 +902,6 @@ impl Crews {
+         }
+     }
+ 
+-    /// Stopped as [`Self::stop`] does, and cut off as [`Self::stop_all`]'s are: its work is not done, nor stopped by the person.
+-    pub fn cut(&self, conversation: &str) {
+-        if self.working(conversation) {
+-            held(&self.0.cut_off).insert(conversation.to_string());
+-            self.stop(conversation);
+-        }
+-    }
+-
+     /// `stopAll()`: every crew stopped, whichever conversation began it, waiting tasks and all: Ai turned off.
+     pub fn stop_all(&self) {
+         // Counted before they are looked for: a crew that begins now is either among them or finds that it was (B1407).
+@@ -929,7 +921,7 @@ impl Crews {
+         self.0.stops.load(Ordering::SeqCst)
+     }
+ 
+-    /// `wasCutOff(conversation)`: whether [`Self::stop_all`] or [`Self::cut`] cut its crew off, said once: its work is not done, nor stopped by
++    /// `wasCutOff(conversation)`: whether [`Self::stop_all`] cut its crew off, said once: its work is not done, nor stopped by
+     /// the person.
+     pub fn was_cut_off(&self, conversation: &str) -> bool {
+         held(&self.0.cut_off).remove(conversation)
+diff --git a/rust/crates/neue-ai/src/swarm/campaigns.rs b/rust/crates/neue-ai/src/swarm/campaigns.rs
+index 26edd190c2..5459698f74 100644
+--- a/rust/crates/neue-ai/src/swarm/campaigns.rs
++++ b/rust/crates/neue-ai/src/swarm/campaigns.rs
+@@ -1,6 +1,6 @@
+ //! Heavy Swarm's campaigns on this desk (`SwarmCampaigns.kt`): each a loop that keeps its lanes full of units, moves a unit to the
+ //! next step of its order when a connection is out, holds writing units back while the advisor's backlog is full, logs what
+-//! each cost and warns once a day past the line. It stops on none but the amount a day the person set ([`super::day`]). One instance of the app runs them; one made on another
++//! each cost and warns once a day past the line, and never stops on it. One instance of the app runs them; one made on another
+ //! desk, or brought back from a backup, waits for the person's Go on. What a loop does at each step is [`super::tick`]'s.
+ 
+ use std::collections::{BTreeMap, BTreeSet};
+@@ -10,10 +10,10 @@ use std::thread;
+ use std::time::{Duration, Instant};
+ 
+ use neue_core::ai::chat::Usage;
++use neue_core::ai::providers::prices;
+ use neue_core::ai::swarm::campaign::{self, Campaign, RUNNING, RouteStep, STOPPED};
+ use neue_core::ai::swarm::campaign_decisions::{self as decisions, AtLaunch};
+ use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, CampaignView, kinds};
+-use neue_core::ai::swarm::day_stop::DayStop;
+ use neue_core::ai::swarm::failover::{self, Out};
+ use neue_core::ai::swarm::rate::competency::Rating;
+ use neue_core::ai::swarm::rate::counted::Counted;
+@@ -26,7 +26,6 @@ use neue_core::kotlinx::Map;
+ use neue_core::stored::generated::AiConnection;
+ use neue_net::live::Stop;
+ 
+-use super::day::dollars_of;
+ use super::files::{desk_id, lock_desk};
+ use super::judge::short;
+ use super::places::Places;
+@@ -227,35 +226,19 @@ impl Swarms {
+         }
+     }
+ 
+-    /// [`Self::starts`] with no amount a day at which it stops, as Kotlin's.
+-    ///
+-    /// # Errors
+-    ///
+-    /// As [`Self::starts`]'s.
+-    pub fn start(
+-        &self,
+-        of: (&str, &str, &str),
+-        decides: Option<Vec<RouteStep>>,
+-        writes: Option<Vec<RouteStep>>,
+-    ) -> Result<Campaign, String> {
+-        self.starts(of, decides, writes, None)
+-    }
+-
+     /// `start(deck, web, name, decides, writes)`: a campaign started by the person's click on the start card. One a deck: its
+-    /// running one is given back instead, as it is. `decides` and `writes` are the orders they set there; none, the panel's first.
+-    /// `stop` is the amount a day at which it stops, where they set one.
++    /// running one is given back instead. `decides` and `writes` are the orders they set there; none, the panel's first.
+     ///
+     /// # Errors
+     ///
+     /// An order they set has nobody in it. Kotlin starts on the panel's own instead, which they had not chosen.
+-    pub fn starts(
++    pub fn start(
+         &self,
+-        of: (&str, &str, &str),
++        what: (&str, &str, &str),
+         decides: Option<Vec<RouteStep>>,
+         writes: Option<Vec<RouteStep>>,
+-        stop: Option<DayStop>,
+     ) -> Result<Campaign, String> {
+-        self.set_up(of, decides, writes, stop, campaign::START_WORDS)
++        self.start_as(what, decides, writes, campaign::START_WORDS)
+     }
+ 
+     /// [`Self::start`], its first line saying `why`: Claude at the person's desk starts one in its own name.
+@@ -264,21 +247,10 @@ impl Swarms {
+     ///
+     /// As [`Self::start`].
+     pub fn start_as(
+-        &self,
+-        of: (&str, &str, &str),
+-        decides: Option<Vec<RouteStep>>,
+-        writes: Option<Vec<RouteStep>>,
+-        why: &str,
+-    ) -> Result<Campaign, String> {
+-        self.set_up(of, decides, writes, None, why)
+-    }
+-
+-    fn set_up(
+         &self,
+         (deck, web, name): (&str, &str, &str),
+         decides: Option<Vec<RouteStep>>,
+         writes: Option<Vec<RouteStep>>,
+-        stop: Option<DayStop>,
+         why: &str,
+     ) -> Result<Campaign, String> {
+         self.found(deck);
+@@ -310,10 +282,6 @@ impl Swarms {
+             ..Campaign::new(&format!("c{now}"), deck)
+         }
+         .sanitised();
+-        // Before the campaign itself: one that could not be held to its amount is not started.
+-        if stop.is_some() {
+-            self.stops_at(&c.id, stop)?;
+-        }
+         self.save_campaign(&c)?;
+         let said = CampaignEntry { why: why.to_string(), ..self.entry(kinds::MADE) };
+         self.append(&c.id, said)?;
+@@ -679,14 +647,7 @@ impl Swarms {
+                             break;
+                         }
+                         let may = decisions::may_step(state, prefs.heavy_swarm, prefs.enabled);
+-                        if may {
+-                            self.tick(scope, &c, stop).map(|()| true)
+-                        } else if self.has_units(&c) {
+-                            // Paused, its units go on to their ends: they spend, and are cut at its amount all the same.
+-                            self.day_ends(&c).map(|_| false).map_err(Cut::Failed)
+-                        } else {
+-                            Ok(false)
+-                        }
++                        if may { self.tick(scope, &c, stop).map(|()| true) } else { Ok(false) }
+                     }
+                     Err(why) => Err(Cut::Failed(why)),
+                 };
+@@ -760,7 +721,12 @@ impl Swarms {
+             return Ok(());
+         }
+         let plan = spend::is_plan(&connection.provider);
+-        let dollars = dollars_of(connection, used, unpriced);
++        let price = prices::of_connection(&connection.provider, connection.base_url.as_deref(), &connection.model);
++        let dollars = if plan {
++            None
++        } else {
++            used.cost_usd.or_else(|| price.filter(|_| !unpriced).map(|p| prices::cost(p, used)))
++        };
+         let spent = CampaignEntry {
+             connection: connection.id.clone(),
+             provider: connection.provider.clone(),
+diff --git a/rust/crates/neue-ai/src/swarm/day.rs b/rust/crates/neue-ai/src/swarm/day.rs
+deleted file mode 100644
+index 67a58aa8bb..0000000000
+--- a/rust/crates/neue-ai/src/swarm/day.rs
++++ /dev/null
+@@ -1,126 +0,0 @@
+-//! A campaign that stops for the day at an amount the person set ([`day_stop`], IMPROVEMENTS 122). At it nobody is asked: no unit, not the
+-//! advisor, not the planner; what is at work is cut and queued again with its draft. The next day it goes on by itself.
+-//!
+-//! What the units at work have spent so far counts, not only what ended: six of them work for an hour. They are looked at once a step, while
+-//! it is paused too, since a pause leaves them to finish, and between the calls a step waits for. The calls under way as it is reached are
+-//! paid for, so it goes past the amount by those, and by what the units spend while a step waits for the planner or the advisor.
+-
+-use neue_core::ai::chat::Usage;
+-use neue_core::ai::providers::prices;
+-use neue_core::ai::swarm::campaign::{Campaign, PAUSED};
+-use neue_core::ai::swarm::campaign_log::CampaignEntry;
+-use neue_core::ai::swarm::day_stop::{self, DayStop};
+-use neue_core::ai::usage::spend;
+-use neue_core::stored::generated::AiConnection;
+-
+-use super::{Swarms, held};
+-use crate::remote::kept;
+-
+-/// What `used` on `connection` cost, at list prices: none for a plan's answer, and none where it is not known.
+-pub(super) fn dollars_of(connection: &AiConnection, used: &Usage, unpriced: bool) -> Option<f64> {
+-    if spend::is_plan(&connection.provider) {
+-        return None;
+-    }
+-    let price = prices::of_connection(&connection.provider, connection.base_url.as_deref(), &connection.model);
+-    used.cost_usd.or_else(|| price.filter(|_| !unpriced).map(|p| prices::cost(p, used)))
+-}
+-
+-impl Swarms {
+-    /// The amount a day at which `campaign` stops; none where the person set none.
+-    ///
+-    /// # Errors
+-    ///
+-    /// Its file is there and does not read: nothing is asked for the campaign until it is set again.
+-    pub fn day_stop(&self, campaign: &str) -> Result<Option<DayStop>, String> {
+-        let text = kept(&*self.0.files, &day_stop::path(campaign))?;
+-        day_stop::read(text.as_deref()).map_err(str::to_string)
+-    }
+-
+-    /// **The person's own**: the amount set, or taken off with none. It holds from the next step on.
+-    ///
+-    /// # Errors
+-    ///
+-    /// It was not written down: it is as it was.
+-    pub fn stops_at(&self, campaign: &str, stop: Option<DayStop>) -> Result<(), String> {
+-        {
+-            let _writing = held(&self.0.writing);
+-            let text = stop.map(|stop| day_stop::write(&stop)).transpose().map_err(|why| why.what)?;
+-            self.0.files.write(&day_stop::path(campaign), text.as_deref())?;
+-        }
+-        self.0.home.changed();
+-        Ok(())
+-    }
+-
+-    fn is_paused(&self, c: &Campaign) -> bool {
+-        self.view(&c.id).state == PAUSED
+-    }
+-
+-    /// Whether a unit of `c` is at work.
+-    pub(super) fn has_units(&self, c: &Campaign) -> bool {
+-        held(&self.0.units).values().any(|u| u.campaign == c.id)
+-    }
+-
+-    /// What is known to be spent today: what its log has, and what its units at work have come to so far.
+-    fn spent_today(&self, c: &Campaign) -> f64 {
+-        let day = self.0.home.local(self.now()).day;
+-        let logged = self.view(&c.id).spent.get(&day).copied().unwrap_or(0.0);
+-        let units: Vec<_> = held(&self.0.units).values().filter(|u| u.campaign == c.id).cloned().collect();
+-        let known = self.connections();
+-        let so_far = units.iter().filter_map(|u| {
+-            let writer = u.draft().writer;
+-            let on = known.iter().find(|k| k.id == writer.connection)?;
+-            let on = AiConnection { model: writer.model.clone(), ..on.clone() };
+-            let crew = self.0.crews.of(&u.conversation).snapshot();
+-            dollars_of(&on, &crew.spent, crew.unpriced)
+-        });
+-        logged + so_far.sum::<f64>()
+-    }
+-
+-    /// Whether nobody is asked for `c` any more today, its units at work counted. One whose amount does not read asks nobody either.
+-    pub(super) fn day_is_over(&self, c: &Campaign) -> bool {
+-        match self.day_stop(&c.id) {
+-            Ok(None) => false,
+-            Ok(Some(stop)) => stop.is_reached(self.spent_today(c)),
+-            Err(_) => true,
+-        }
+-    }
+-
+-    /// Whether `c` has come to its amount, its units at work counted, or the amount does not read: they are cut then, and the person is told
+-    /// once a day.
+-    ///
+-    /// # Errors
+-    ///
+-    /// That it stopped is in no log. Its units are cut all the same.
+-    pub(super) fn day_ends(&self, c: &Campaign) -> Result<bool, String> {
+-        let words = match self.day_stop(&c.id) {
+-            Ok(Some(stop)) if stop.is_reached(self.spent_today(c)) => {
+-                format!("{}.", stop.words(true, self.is_paused(c)))
+-            }
+-            Ok(_) => return Ok(false),
+-            Err(why) => why,
+-        };
+-        self.cuts_units(c);
+-        let day = self.0.home.local(self.now()).day;
+-        if !day_stop::is_said(&self.log_known(&c.id)?, &words, &|at| self.0.home.local(at).day == day) {
+-            self.append(&c.id, CampaignEntry { why: words.clone(), ..self.entry(day_stop::SAID) })?;
+-            self.0.home.tells(&format!("{}. {words}", c.name));
+-        }
+-        Ok(true)
+-    }
+-
+-    fn cuts_units(&self, c: &Campaign) {
+-        let units: Vec<_> = held(&self.0.units).values().filter(|u| u.campaign == c.id).cloned().collect();
+-        for unit in units {
+-            self.0.crews.cut(&unit.conversation);
+-        }
+-    }
+-
+-    /// The day's spending against its line, with what is said of the amount at which it stops, where there is one.
+-    pub(super) fn day_words(&self, c: &Campaign, spent: String) -> String {
+-        match self.day_stop(&c.id) {
+-            Ok(None) => spent,
+-            Ok(Some(stop)) => format!("{spent}. {}", stop.words(self.day_is_over(c), self.is_paused(c))),
+-            Err(why) => format!("{spent}. {why}"),
+-        }
+-    }
+-}
+diff --git a/rust/crates/neue-ai/src/swarm/feed.rs b/rust/crates/neue-ai/src/swarm/feed.rs
+index d5485d72e3..18323ee05c 100644
+--- a/rust/crates/neue-ai/src/swarm/feed.rs
++++ b/rust/crates/neue-ai/src/swarm/feed.rs
+@@ -246,7 +246,7 @@ impl Swarms {
+     #[must_use]
+     pub fn today(&self, c: &neue_core::ai::swarm::campaign::Campaign) -> String {
+         let day = self.0.home.local(self.now()).day;
+-        self.day_words(c, failover::warn_words(&failover::warn_read(&self.view(&c.id), &day, c.warn_at)))
++        failover::warn_words(&failover::warn_read(&self.view(&c.id), &day, c.warn_at))
+     }
+ }
+ 
+diff --git a/rust/crates/neue-ai/src/swarm/mod.rs b/rust/crates/neue-ai/src/swarm/mod.rs
+index df0e84cf7c..fdd3d5a016 100644
+--- a/rust/crates/neue-ai/src/swarm/mod.rs
++++ b/rust/crates/neue-ai/src/swarm/mod.rs
+@@ -9,7 +9,6 @@
+ 
+ pub mod campaigns;
+ pub mod chapters;
+-mod day;
+ pub mod feed;
+ pub mod files;
+ pub mod judge;
+diff --git a/rust/crates/neue-ai/src/swarm/tick.rs b/rust/crates/neue-ai/src/swarm/tick.rs
+index bb22e65589..64688fa87a 100644
+--- a/rust/crates/neue-ai/src/swarm/tick.rs
++++ b/rust/crates/neue-ai/src/swarm/tick.rs
+@@ -72,11 +72,6 @@ impl Swarms {
+         c.quiet.is_some_and(|q| q.quiet(self.0.home.local(self.now()).hour))
+     }
+ 
+-    /// Whether no model is asked for it now: its quiet hours, or its amount for the day is spent.
+-    fn asks_nobody(&self, c: &Campaign) -> bool {
+-        self.quiet(c) || self.day_is_over(c)
+-    }
+-
+     /// `reviewTurn(c)`: enough drafts wait for the person to say so, or no longer ([`for_review`]): a line of its log, and one quiet
+     /// note as it begins; it goes on all the same. The line is written first: with none of it kept the note would come again at every step.
+     fn review_turn(&self, c: &Campaign) -> Result<(), String> {
+@@ -118,8 +113,7 @@ impl Swarms {
+     pub(super) fn tick<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, stop: &Stop) -> Result<(), Cut> {
+         // Nothing is rated, checked or paid for by cards that are not there: every checked line would read as stale, its part's
+         // rating stay low after, and what was written wait all the same.
+-        // First of all, for units work on in quiet hours too.
+-        if self.day_ends(c)? || self.quiet(c) || self.waits_for_the_cards(c) {
++        if self.quiet(c) || self.waits_for_the_cards(c) {
+             return Ok(());
+         }
+         self.review_turn(c)?;
+@@ -153,9 +147,7 @@ impl Swarms {
+ 
+     pub(super) fn may_step(&self, c: &Campaign) -> bool {
+         let prefs = self.0.app.prefs();
+-        // What it came to while a call was waited for ends its units now, and not with the next step.
+         decisions::may_step(self.view(&c.id).state, prefs.heavy_swarm, prefs.enabled)
+-            && !self.day_ends(c).unwrap_or(true)
+     }
+ 
+     /// The free lanes filled. Lanes are the desk's, shared by every campaign on it.
+@@ -474,7 +466,7 @@ impl Swarms {
+         if let Some(stored) = carried.as_ref().filter(|d| d.state != OPEN) {
+             // Queued again after a restart that fell between its draft's save and its end: it ends here, its settled draft as it
+             // is; one that waits is judged where it waits. Its work was counted when it first ended.
+-            if stored.state == WAITING && !self.asks_nobody(c) {
++            if stored.state == WAITING && !self.quiet(c) {
+                 self.judge(&c.id, &stored.id, stop)?;
+             }
+             self.append(
+@@ -724,8 +716,8 @@ impl Swarms {
+             let state = if drafted { WAITING } else { UNDONE }.to_string();
+             let id = d.id.clone();
+             self.save_draft(&Draft { state, ..d })?;
+-            // In quiet hours, and once the day's amount is spent, it waits, unjudged: the next step after them judges it.
+-            if drafted && !self.asks_nobody(c) {
++            // In quiet hours it waits, unjudged: the next step after them judges it.
++            if drafted && !self.quiet(c) {
+                 self.judge(&c.id, &id, stop)?;
+             }
+         }
+diff --git a/rust/crates/neue-ai/tests/swarm.rs b/rust/crates/neue-ai/tests/swarm.rs
+index 7f30430c6e..ad7c85f5cc 100644
+--- a/rust/crates/neue-ai/tests/swarm.rs
++++ b/rust/crates/neue-ai/tests/swarm.rs
+@@ -45,7 +45,6 @@ use neue_core::ai::playbook::playbook_ids;
+ use neue_core::ai::report::book::{book_notes, book_suggestions, guide_book};
+ use neue_core::ai::swarm::campaign::{self, Campaign, Lanes, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
+ use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, UNIT_QUEUED, kinds};
+-use neue_core::ai::swarm::day_stop::{self, DayStop};
+ use neue_core::ai::swarm::keep::chapter as keep_chapter;
+ use neue_core::ai::swarm::keep::draft::{
+     self, AWAITING_KEEPER, Draft, DraftSource, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
+@@ -4935,239 +4934,3 @@ fn one_that_waits_does_not_stand_the_night_still() {
+     bed.swarms.stop(&c.id).expect("written");
+     assert!(went, "{after:#?}");
+ }
+-
+-// ---- an amount a day at which a campaign stops (IMPROVEMENTS 122) ----
+-
+-/// A campaign on Rust's own evening clock that stops at `cents` a day, with a unit queued before it, over models that are counted.
+-fn stops_at(deck: &str, cents: i64) -> (Bed, Campaign, Arc<AtomicUsize>) {
+-    let bed = studies(deck, another);
+-    let c = Campaign { name: "Lanterns".into(), ..bed.campaign(deck) };
+-    bed.keep(&c);
+-    bed.swarms.stops_at(&c.id, Some(DayStop { cents })).expect("written");
+-    let queued = CampaignEntry {
+-        unit: "u-before".into(),
+-        unit_kind: STUDY_LINE.into(),
+-        part: "lines".into(),
+-        draft: "u-before".into(),
+-        ..line(2, EVENING, kinds::UNIT_QUEUED)
+-    };
+-    bed.log(&c.id, &queued);
+-    let asked: Arc<AtomicUsize> = Arc::default();
+-    let count = asked.clone();
+-    bed.room.mind(move |_, request, _| {
+-        count.fetch_add(1, Ordering::SeqCst);
+-        holds(request)
+-    });
+-    (bed, c, asked)
+-}
+-
+-/// What was spent on a priced connection, or, with none, on one whose price is not known.
+-fn spent(n: i32, at: i64, dollars: Option<f64>) -> CampaignEntry {
+-    CampaignEntry { connection: "c-made".into(), dollars, ..line(n, at, kinds::SPENT) }
+-}
+-
+-/// Each step of the loop counted, the clock on by a tick, and by an hour once `goes` is set.
+-fn steps(bed: &Bed, goes: &Arc<AtomicBool>) -> Arc<AtomicUsize> {
+-    let (steps, goes) = (Arc::new(AtomicUsize::new(0)), goes.clone());
+-    let seen = steps.clone();
+-    bed.paced(move || {
+-        seen.fetch_add(1, Ordering::SeqCst);
+-        if goes.load(Ordering::SeqCst) { HOUR } else { TICK_MS }
+-    });
+-    steps
+-}
+-
+-/// At its amount nobody is asked, the person is told once, and the next day it goes on by itself.
+-#[test]
+-fn a_campaign_stops_at_its_amount_and_goes_on_the_next_day() {
+-    let (bed, c, asked) = stops_at("deck-day", 500);
+-    bed.log(&c.id, &spent(3, EVENING, Some(3.0)));
+-    bed.log(&c.id, &spent(4, EVENING, Some(2.0)));
+-    let goes = Arc::new(AtomicBool::new(false));
+-    let steps = steps(&bed, &goes);
+-    bed.swarms.restore();
+-    comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
+-    assert_eq!(asked.load(Ordering::SeqCst), 0);
+-    let words = "Stopped for today at $5: it goes on by itself tomorrow.";
+-    assert_eq!(*held(&bed.desk.told), [format!("Lanterns. {words}")]);
+-    assert_eq!((bed.said(&c, day_stop::SAID), bed.swarms.view(&c.id).state), (1, RUNNING));
+-    let card = bed.swarms.feed().campaigns.remove(0);
+-    assert_eq!(card.spend, "Today: $5 of your $150 line. Stopped for today at $5: it goes on by itself tomorrow");
+-    goes.store(true, Ordering::SeqCst);
+-    comes("the next day it goes on", || bed.said(&c, kinds::UNIT_BEGAN) > 0);
+-    assert!(asked.load(Ordering::SeqCst) > 0);
+-    let first = bed.swarms.log(&c.id).into_iter().find(|e| e.kind == kinds::UNIT_BEGAN).expect("a unit");
+-    assert!(first.at / (24 * HOUR) > EVENING / (24 * HOUR), "not before midnight");
+-}
+-
+-/// A cent below it goes on; and what has no price is no part of the count, though it is said.
+-#[test]
+-fn what_has_no_price_is_said_and_stops_nothing() {
+-    let (bed, c, asked) = stops_at("deck-price", 500);
+-    bed.log(&c.id, &spent(3, EVENING, Some(4.99)));
+-    bed.log(&c.id, &spent(4, EVENING, None));
+-    let _ = steps(&bed, &Arc::default());
+-    let says = bed.swarms.feed().campaigns.remove(0).spend;
+-    assert_eq!(says, "Today: $4.99 of your $150 line, plus unpriced calls on c-made. Stops for the day at $5");
+-    bed.swarms.restore();
+-    comes("it goes on", || asked.load(Ordering::SeqCst) > 0);
+-    assert_eq!(bed.said(&c, day_stop::SAID), 0);
+-}
+-
+-/// The units at work are counted before they end: they are cut as they come to it together, what they spent is written down, and each is
+-/// queued again with its draft.
+-#[test]
+-fn units_at_work_are_cut_at_the_amount() {
+-    let (bed, c, _) = stops_at("deck-work", 500);
+-    let asked: Arc<AtomicUsize> = Arc::default();
+-    let count = asked.clone();
+-    bed.room.mind(move |_, request, stop| {
+-        let plans = request.tools.iter().any(|t| t.name == plan_admit::TOOL);
+-        if plans {
+-            return vec![answers("Nothing.")];
+-        }
+-        count.fetch_add(1, Ordering::SeqCst);
+-        if answered(request).is_empty() {
+-            return vec![round(vec![crew_room::call("a", "get_deck", &[])], used(10, 10, Some(3.0)))];
+-        }
+-        let _ = stop.wait(Duration::from_mins(1));
+-        Vec::new()
+-    });
+-    *held(&bed.desk.pace) = Some(Arc::new(|| {
+-        thread::sleep(Duration::from_millis(5));
+-        TICK_MS
+-    }));
+-    bed.swarms.restore();
+-    comes("it stopped", || bed.said(&c, day_stop::SAID) > 0);
+-    comes("nothing is at work", || bed.swarms.view(&c.id).running().next().is_none());
+-    let (log, view) = (bed.swarms.log(&c.id), bed.swarms.view(&c.id));
+-    let dollars: Vec<f64> = log.iter().filter(|e| e.kind == kinds::SPENT).filter_map(|e| e.dollars).collect();
+-    assert_eq!(dollars, [3.0, 3.0], "two at once, and none after them");
+-    let again = log.iter().filter(|e| e.kind == kinds::REQUEUED && e.why.starts_with("cut off")).count();
+-    assert_eq!((again, view.queued().count(), view.ended().count()), (2, 2, 0));
+-    let before = asked.load(Ordering::SeqCst);
+-    let at = bed.room.time.now();
+-    comes("many more steps", || bed.room.time.now() > at + 40 * TICK_MS);
+-    assert_eq!((asked.load(Ordering::SeqCst), held(&bed.desk.told).len()), (before, 1));
+-}
+-
+-/// A pause leaves the units at work to finish: they are counted and cut at the amount all the same, and nothing is said of its going on by
+-/// itself. With none at work nothing is said at all.
+-#[test]
+-fn a_paused_campaigns_units_are_cut_at_the_amount_too() {
+-    let (bed, c, _) = stops_at("deck-paused", 500);
+-    let (asked, rounds) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+-    let (count, goes) = (asked.clone(), rounds.clone());
+-    bed.room.mind(move |_, request, stop| {
+-        if asker(request) == "planner" {
+-            return vec![answers("Nothing.")];
+-        }
+-        count.fetch_add(1, Ordering::SeqCst);
+-        while !goes.load(Ordering::SeqCst) && !stop.wait(Duration::from_millis(2)) {}
+-        // Several of the loop's steps to an answer.
+-        let _ = stop.wait(Duration::from_millis(50));
+-        vec![round(vec![crew_room::call("a", "get_deck", &[])], used(10, 10, Some(1.0)))]
+-    });
+-    let steps = Arc::new(AtomicUsize::new(0));
+-    let seen = steps.clone();
+-    // It goes on while units are at work.
+-    *held(&bed.desk.pace) = Some(Arc::new(move || {
+-        thread::sleep(Duration::from_millis(5));
+-        seen.fetch_add(1, Ordering::SeqCst);
+-        TICK_MS
+-    }));
+-    bed.swarms.restore();
+-    comes("two at work", || asked.load(Ordering::SeqCst) >= 2);
+-    bed.swarms.pause(&c.id).expect("written");
+-    rounds.store(true, Ordering::SeqCst);
+-    comes("it stopped", || bed.said(&c, day_stop::SAID) > 0);
+-    comes("nothing is at work", || bed.swarms.view(&c.id).running().next().is_none());
+-    // Two at a dollar an answer: five, and the one the other was at.
+-    let known: f64 = bed.swarms.log(&c.id).iter().filter_map(|e| e.dollars).sum();
+-    assert!((5.0..=7.0).contains(&known), "{known}");
+-    let (before, now) = (asked.load(Ordering::SeqCst), steps.load(Ordering::SeqCst));
+-    comes("many more steps", || steps.load(Ordering::SeqCst) > now + 20);
+-    assert_eq!(asked.load(Ordering::SeqCst), before);
+-    assert_eq!(*held(&bed.desk.told), ["Lanterns. Stopped for today at $5."]);
+-    let (card, view) = (bed.swarms.feed().campaigns.remove(0), bed.swarms.view(&c.id));
+-    assert!(card.spend.ends_with(". Stopped for today at $5"), "{}", card.spend);
+-    assert_eq!((view.state, view.queued().count(), view.ended().count()), (PAUSED, 2, 0));
+-    // None at work now: another amount that is reached already is nobody's news while it is paused.
+-    bed.swarms.stops_at(&c.id, Some(DayStop { cents: 100 })).expect("written");
+-    let now = steps.load(Ordering::SeqCst);
+-    comes("many more steps", || steps.load(Ordering::SeqCst) > now + 20);
+-    assert_eq!((bed.said(&c, day_stop::SAID), held(&bed.desk.told).len()), (1, 1));
+-}
+-
+-/// One whose amount does not read asks nobody, and says so; set anew, or taken off, it goes on. It is written before the campaign is.
+-#[test]
+-fn an_amount_that_does_not_read_is_never_taken_for_none() {
+-    for anew in [None, Some(DayStop { cents: 900 })] {
+-        let (bed, c, asked) = stops_at("deck-torn", 500);
+-        bed.files().write(&day_stop::path(&c.id), Some("{\"cents\":")).expect("torn");
+-        let steps = steps(&bed, &Arc::default());
+-        bed.swarms.restore();
+-        comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
+-        assert_eq!((asked.load(Ordering::SeqCst), held(&bed.desk.told).len()), (0, 1));
+-        assert!(held(&bed.desk.told)[0].contains("could not be read, so nothing is asked for it"));
+-        bed.swarms.stops_at(&c.id, anew).expect("written");
+-        assert_eq!(bed.swarms.day_stop(&c.id), Ok(anew));
+-        comes("it goes on", || asked.load(Ordering::SeqCst) > 0);
+-    }
+-    let bed = bed();
+-    let stop = Some(DayStop { cents: 100 });
+-    let c = bed.swarms.starts(("deck-new-stop", "", "Lanterns"), None, None, stop).expect("started");
+-    assert_eq!(bed.swarms.day_stop(&c.id), Ok(stop));
+-}
+-
+-/// A request's asker: the planner, the advisor, or a unit.
+-fn asker(request: &TurnRequest) -> &'static str {
+-    let offers = |name: &str| request.tools.iter().any(|t| t.name == name);
+-    if offers(plan_admit::TOOL) {
+-        "planner"
+-    } else if offers(keeper_verdict::TOOL) {
+-        "advisor"
+-    } else {
+-        "unit"
+-    }
+-}
+-
+-/// A unit whose last answer comes to the amount, or in whose time the amount is torn: its draft waits, and the advisor is not asked of it
+-/// until the next day. The planner's own answer that comes to it begins no unit.
+-#[test]
+-fn whoever_comes_to_the_amount_is_the_last_that_is_asked() {
+-    for (dear, torn) in [("unit", false), ("unit", true), ("planner", false)] {
+-        let (bed, c, _) = stops_at("deck-last", if torn { 9_000 } else { 500 });
+-        let asked: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+-        let seen = asked.clone();
+-        bed.room.mind(move |_, request, _| {
+-            let who = asker(request);
+-            held(&seen).push(who);
+-            let mut events = holds(request);
+-            for event in &mut events {
+-                if let BackendEvent::Finished { usage, .. } = event {
+-                    *usage = Some(used(10, 10, Some(if who == dear { 3.0 } else { 0.0 })));
+-                }
+-            }
+-            events
+-        });
+-        if dear == "planner" {
+-            bed.swarms.stops_at(&c.id, Some(DayStop { cents: 300 })).expect("written");
+-        }
+-        let (files, path) = (bed.files().clone(), day_stop::path(&c.id));
+-        if torn {
+-            bed.at(Moment::UnitStarts, move || files.write(&path, Some("{")).expect("torn"));
+-        }
+-        let goes = Arc::new(AtomicBool::new(false));
+-        let steps = steps(&bed, &goes);
+-        bed.swarms.restore();
+-        comes("it stopped", || bed.said(&c, day_stop::SAID) > 0);
+-        let now = steps.load(Ordering::SeqCst);
+-        comes("and stays so", || steps.load(Ordering::SeqCst) > now + 10);
+-        let said = held(&asked).clone();
+-        assert!(!said.contains(&"advisor"), "{dear} {torn}: {said:?}");
+-        assert_eq!(said.contains(&"unit"), dear == "unit", "{dear} {torn}: {said:?}");
+-        bed.swarms.stops_at(&c.id, None).expect("written");
+-        comes("then the advisor is", || held(&asked).contains(&"advisor"));
+-    }
+-}
+diff --git a/rust/crates/neue-core/src/ai/swarm/day_stop.rs b/rust/crates/neue-core/src/ai/swarm/day_stop.rs
+deleted file mode 100644
+index 939a035f0a..0000000000
+--- a/rust/crates/neue-core/src/ai/swarm/day_stop.rs
++++ /dev/null
+@@ -1,112 +0,0 @@
+-//! An amount a day at which a campaign stops asking models, for whoever wants one (IMPROVEMENTS 122): off until the person sets it, and Rust's
+-//! own. The line a campaign has only warns; this holds. At the amount nothing new is asked, what is at work is cut and queued again with its
+-//! draft, and the next day it goes on by itself.
+-//!
+-//! **What has no price the app knows is not in the count**, a plan's answers too: it is not known, and it is said so.
+-//!
+-//! Its own file beside the campaign's: the last Kotlin app writes `campaign.json` anew, and would leave a field of ours out of it. One that is
+-//! there and does not read is never taken for none.
+-//!
+-//! Held by `tests/day_stop.rs`: no Kotlin came before it.
+-
+-use crate::ai::swarm::campaign_log::CampaignEntry;
+-use crate::ai::swarm::swarm_paths;
+-use crate::ai::usage::dollars::{self, MOST};
+-use crate::kotlinx::{self, Config, Failure};
+-use crate::kotlinx_class;
+-
+-/// Its file in a campaign's folder.
+-pub const FILE: &str = "day-stop.json";
+-/// The line of a campaign's log that says it stopped for the day. No app takes it for a change of the campaign's state.
+-pub const SAID: &str = "day-stopped";
+-const TOMORROW: &str = ": it goes on by itself tomorrow";
+-/// Said of a file that does not read.
+-pub const UNREADABLE: &str =
+-    "The amount a day at which this campaign stops could not be read, so nothing is asked for it. Set it again.";
+-
+-kotlinx_class! {
+-    /// The amount.
+-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+-    pub struct DayStop {
+-        /// In cents.
+-        "cents" => pub cents: i64,
+-    }
+-}
+-
+-const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
+-
+-/// Its place under Ai's folder.
+-#[must_use]
+-pub fn path(campaign: &str) -> String {
+-    format!("{}/{FILE}", swarm_paths::dir(campaign))
+-}
+-
+-/// What the file says: none where there is no file.
+-///
+-/// # Errors
+-///
+-/// It is there and says no amount.
+-pub fn read(text: Option<&str>) -> Result<Option<DayStop>, &'static str> {
+-    let Some(text) = text else { return Ok(None) };
+-    let stop = kotlinx::decode::<DayStop>(text, &JSON).ok().filter(|stop| (1..=MOST).contains(&stop.cents));
+-    stop.map(Some).ok_or(UNREADABLE)
+-}
+-
+-/// As it is written.
+-///
+-/// # Errors
+-///
+-/// Never, for what this class holds.
+-pub fn write(stop: &DayStop) -> Result<String, Failure> {
+-    kotlinx::encode(stop, &JSON)
+-}
+-
+-/// The amount somebody typed: none where nothing is typed.
+-///
+-/// # Errors
+-///
+-/// It is no sum, or is nothing: a campaign that may spend nothing is not started.
+-pub fn typed(text: &str) -> Result<Option<DayStop>, &'static str> {
+-    match dollars::read(text) {
+-        dollars::Read::Nothing => Ok(None),
+-        dollars::Read::Sum(0) => Err("Say more than nothing, or turn it off."),
+-        dollars::Read::Sum(cents) if cents <= MOST => Ok(Some(DayStop { cents })),
+-        dollars::Read::Sum(_) => Err(dollars::TOO_MUCH),
+-        dollars::Read::Unclear => Err(dollars::UNCLEAR),
+-    }
+-}
+-
+-impl DayStop {
+-    /// Whether `dollars`, a day's, come to it.
+-    #[must_use]
+-    pub fn is_reached(self, dollars: f64) -> bool {
+-        // A sum of many prices is a hair beside the cents it comes to.
+-        dollars * 100.0 + 1e-6 >= dollars::dollars(self.cents) * 100.0
+-    }
+-
+-    /// The amount: "$20" or "$2.50".
+-    #[must_use]
+-    pub fn amount(self) -> String {
+-        let all = dollars::understood(&dollars::typed(self.cents)).unwrap_or_default();
+-        all.strip_suffix(".00").map_or_else(|| all.clone(), str::to_string)
+-    }
+-
+-    /// What is said of it beside the day's spending. A `paused` campaign goes on when the person says so, and not by itself.
+-    #[must_use]
+-    pub fn words(self, reached: bool, paused: bool) -> String {
+-        let amount = self.amount();
+-        match (reached, paused) {
+-            (true, false) => format!("Stopped for today at {amount}{TOMORROW}"),
+-            (true, true) => format!("Stopped for today at {amount}"),
+-            (false, _) => format!("Stops for the day at {amount}"),
+-        }
+-    }
+-}
+-
+-/// Whether `log` has `words` for the day `today` already, paused or not: they are told once, and again where another amount was set and
+-/// reached.
+-#[must_use]
+-pub fn is_said(log: &[CampaignEntry], words: &str, today: &dyn Fn(i64) -> bool) -> bool {
+-    let bare = |words: &str| words.trim_end_matches('.').trim_end_matches(TOMORROW).to_string();
+-    log.iter().rev().any(|e| e.kind == SAID && bare(&e.why) == bare(words) && today(e.at))
+-}
+diff --git a/rust/crates/neue-core/src/ai/swarm/mod.rs b/rust/crates/neue-core/src/ai/swarm/mod.rs
+index b4b73a1ea5..65a7c92500 100644
+--- a/rust/crates/neue-core/src/ai/swarm/mod.rs
++++ b/rust/crates/neue-core/src/ai/swarm/mod.rs
+@@ -12,14 +12,13 @@
+ //! the field's effects ([`effects_plan`]), what is checked again and when ([`swarm_recheck`], [`check_backoff`]) and where
+ //! it is kept ([`swarm_paths`]).
+ //!
+-//! The amount a day at which a campaign stops, where the person set one, is [`day_stop`]. Running a unit is R6.7's.
++//! Running a unit is R6.7's.
+ 
+ pub mod brief;
+ pub mod campaign;
+ pub mod campaign_decisions;
+ pub mod campaign_log;
+ pub mod check_backoff;
+-pub mod day_stop;
+ pub mod effects_plan;
+ pub mod failover;
+ pub mod gap_board;
+diff --git a/rust/crates/neue-core/src/ai/swarm/swarm_paths.rs b/rust/crates/neue-core/src/ai/swarm/swarm_paths.rs
+index a4c9ea14e7..6287d555cc 100644
+--- a/rust/crates/neue-core/src/ai/swarm/swarm_paths.rs
++++ b/rust/crates/neue-core/src/ai/swarm/swarm_paths.rs
+@@ -4,7 +4,6 @@
+ //! Parity lane: `swarm-campaign`.
+ 
+ use crate::ai::memory::ai_memory::safe_id;
+-use crate::ai::swarm::day_stop;
+ 
+ /// `SwarmPaths.ROOT`.
+ pub const ROOT: &str = "swarm";
+@@ -85,6 +84,5 @@ pub fn campaign_of_log(rel: &str) -> Option<&str> {
+ /// `SwarmPaths.backedUp(rel)`: whether a backup carries it.
+ #[must_use]
+ pub fn backed_up(rel: &str) -> bool {
+-    // The amount a day at which it stops is Rust's own: without it a campaign that was brought back would spend past it.
+-    in_campaign(rel).is_some_and(|(_, file)| BACKED_UP.contains(&file) || file == day_stop::FILE)
++    in_campaign(rel).is_some_and(|(_, file)| BACKED_UP.contains(&file))
+ }
+diff --git a/rust/crates/neue-core/tests/day_stop.rs b/rust/crates/neue-core/tests/day_stop.rs
+deleted file mode 100644
+index 114ab8d0cd..0000000000
+--- a/rust/crates/neue-core/tests/day_stop.rs
++++ /dev/null
+@@ -1,65 +0,0 @@
+-//! The amount a day at which a campaign stops (IMPROVEMENTS 122).
+-
+-use neue_core::ai::swarm::campaign::RUNNING;
+-use neue_core::ai::swarm::campaign_log;
+-use neue_core::ai::swarm::day_stop::{self, DayStop};
+-use neue_core::ai::swarm::swarm_paths;
+-use neue_core::ai::usage::dollars;
+-
+-#[test]
+-fn what_is_typed_is_an_amount_or_says_why_not() {
+-    assert_eq!(day_stop::typed("  "), Ok(None));
+-    assert_eq!(day_stop::typed("$20"), Ok(Some(DayStop { cents: 2_000 })));
+-    assert_eq!(day_stop::typed("2,50"), Ok(Some(DayStop { cents: 250 })));
+-    assert_eq!(day_stop::typed("twenty"), Err(dollars::UNCLEAR));
+-    assert_eq!(day_stop::typed("99999999999"), Err(dollars::TOO_MUCH));
+-    assert!(day_stop::typed("0").is_err(), "nothing is no amount to work with");
+-}
+-
+-#[test]
+-fn a_file_that_says_no_amount_is_never_taken_for_none() {
+-    assert_eq!(day_stop::read(None), Ok(None));
+-    let stop = DayStop { cents: 1_250 };
+-    assert_eq!(day_stop::read(Some(&day_stop::write(&stop).expect("written"))), Ok(Some(stop)));
+-    assert_eq!(day_stop::read(Some(r#"{"cents":5,"later":true}"#)), Ok(Some(DayStop { cents: 5 })), "a newer app's");
+-    for broken in ["", "{", "{}", r#"{"cents":0}"#, r#"{"cents":-5}"#, r#"{"cents":1000000000}"#, r#"{"cents":"x"}"#] {
+-        assert_eq!(day_stop::read(Some(broken)), Err(day_stop::UNREADABLE), "{broken}");
+-    }
+-}
+-
+-#[test]
+-fn it_is_reached_at_the_amount_and_not_a_cent_before() {
+-    let stop = DayStop { cents: 30 };
+-    assert!(!stop.is_reached(0.0) && !stop.is_reached(0.29) && !stop.is_reached(0.2999));
+-    assert!(stop.is_reached(0.3) && stop.is_reached(0.1 + 0.2) && stop.is_reached([0.1; 3].iter().sum()));
+-    assert!(stop.is_reached(5.0));
+-}
+-
+-#[test]
+-fn its_words_say_the_amount_and_whether_it_was_reached() {
+-    assert_eq!(
+-        (DayStop { cents: 5 }.amount(), DayStop { cents: 2_000 }.amount()),
+-        ("$0.05".to_string(), "$20".to_string())
+-    );
+-    assert_eq!(DayStop { cents: 2_000 }.words(false, false), "Stops for the day at $20");
+-    let words = DayStop { cents: 125_050 }.words(true, false);
+-    let paused = DayStop { cents: 125_050 }.words(true, true);
+-    assert_eq!(paused, "Stopped for today at $1,250.50");
+-    assert_eq!(words, "Stopped for today at $1,250.50: it goes on by itself tomorrow");
+-    let day = |at: i64| at / 10;
+-    let line = |at| campaign_log::entry(1, at, day_stop::SAID, &words);
+-    let said = |log: &[_], words: &str, now: i64| day_stop::is_said(log, words, &|at| day(at) == day(now));
+-    assert!(said(&[line(12)], &words, 19) && !said(&[line(12)], &words, 20), "once a day");
+-    assert!(said(&[line(12)], &format!("{paused}."), 19), "and not again for being paused");
+-    assert!(!said(&[line(12)], "Stopped for today at $1,250", 19));
+-    assert!(!said(&[line(12)], "another amount", 19) && !said(&[], &words, 19));
+-}
+-
+-/// It is the campaign's own on this desk, goes into a backup with its record, and changes no campaign's state.
+-#[test]
+-fn it_is_kept_with_the_campaigns_record() {
+-    assert_eq!(day_stop::path("c1"), format!("swarm/c1/{}", day_stop::FILE));
+-    assert!(swarm_paths::backed_up(&day_stop::path("c1")) && !swarm_paths::backed_up("swarm/c1/drafts/day-stop.json"));
+-    let view = campaign_log::fold(&[campaign_log::entry(1, 1, day_stop::SAID, "x")], &|_| "a day".into());
+-    assert_eq!(view.state, RUNNING);
+-}
+diff --git a/rust/crates/neue-host/tests/waits.rs b/rust/crates/neue-host/tests/waits.rs
+index e2263f51d2..bc8d1a50b0 100644
+--- a/rust/crates/neue-host/tests/waits.rs
++++ b/rust/crates/neue-host/tests/waits.rs
+@@ -20,7 +20,6 @@ use neue_core::ai::eval::eval_sets;
+ use neue_core::ai::evidence::ledger;
+ use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes as Reads, Watched};
+ use neue_core::ai::swarm::campaign::RouteStep;
+-use neue_core::ai::swarm::day_stop::DayStop;
+ use neue_core::ai::voice::voice_model::VoiceModel;
+ use neue_core::duel::action::DuelAction;
+ use neue_core::duel::effects::fx_codec::FxCodec;
+@@ -682,10 +681,7 @@ impl crews::Campaigns for Busy {
+         None
+     }
+     fn study_line(&self, _: &str) {}
+-    fn start(&self, _: (&str, &str), _: Vec<RouteStep>, _: Vec<RouteStep>, _: Option<DayStop>) -> Result<(), String> {
+-        Err(NEVER.into())
+-    }
+-    fn stops_at(&self, _: &str, _: Option<DayStop>) -> Result<(), String> {
++    fn start(&self, _: &str, _: &str, _: Vec<RouteStep>, _: Vec<RouteStep>) -> Result<(), String> {
+         Err(NEVER.into())
+     }
+     fn pause(&self, _: &str) -> Result<(), String> {
+diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
+index 5744f77477..230558f43d 100644
+--- a/rust/crates/neue-lanes/tests/coverage.rs
++++ b/rust/crates/neue-lanes/tests/coverage.rs
+@@ -3989,8 +3989,6 @@ const OWN: &[(&str, &str, &str)] = &[
+     ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
+     ("ai/crew/crew_clearing.rs", "crew_clearing", "../neue-core/tests/crew_clearing.rs"),
+     ("ai/brain/sleep/sleep_half.rs", "sleep_half", "../neue-core/tests/sleep_half.rs"),
+-    ("ai/swarm/day_stop.rs", "day_stop", "../neue-core/tests/day_stop.rs"),
+-    ("ai/swarm/day_stop.rs", "DayStop", "../neue-core/tests/day_stop.rs"),
+     // Kotlin has it too, and its lines are held by `builder_pins`.
+     ("model/unknown_card.rs", "unknown_card", "../neue-core/tests/unknown_card.rs"),
+     ("ai/crew/crew_clearing.rs", "Looks", "../neue-core/tests/crew_clearing.rs"),
+diff --git a/rust/crates/neue-lanes/tests/hurt/again.rs b/rust/crates/neue-lanes/tests/hurt/again.rs
+index 76f5c294d4..8187d27fc6 100644
+--- a/rust/crates/neue-lanes/tests/hurt/again.rs
++++ b/rust/crates/neue-lanes/tests/hurt/again.rs
+@@ -740,15 +740,6 @@ const READERS: &[Reader] = &[
+             Some(lines(v.iter().map(|one| ai::swarm::campaign_log::line(one).map_err(|e| e.to_string()))))
+         },
+     },
+-    Reader {
+-        name: "ai/swarm/day_stop.rs read",
+-        lanes: &[],
+-        samples: &[r#"{"cents":2050}"#],
+-        keeps: &[],
+-        again: |t| {
+-            Some(ai::swarm::day_stop::write(&ai::swarm::day_stop::read(Some(t)).ok()??).map_err(|e| e.to_string()))
+-        },
+-    },
+     Reader {
+         name: "ai/swarm/keep/chapter.rs read",
+         lanes: &[],
+diff --git a/rust/crates/neue-operator/src/operate/campaign.rs b/rust/crates/neue-operator/src/operate/campaign.rs
+index 51b1132e1d..8b5ee4814b 100644
+--- a/rust/crates/neue-operator/src/operate/campaign.rs
++++ b/rust/crates/neue-operator/src/operate/campaign.rs
+@@ -146,7 +146,7 @@ impl Center {
+         let c = runs.start(&deck, name, &campaign_seat::led(why)).map_err(|why| format!("Not started: {why}"))?;
+         self.shows("a campaign", format!("Claude started a Heavy Swarm campaign on {deck_name}."));
+         Ok(format!(
+-            "Started campaign {} on {deck_name}, on the panel's own orders. It goes on until it is paused, day and night. {NO_AMOUNT} Its advisor \
++            "Started campaign {} on {deck_name}, on the panel's own orders. It goes on until it is paused, day and night. Its advisor \
+              keeps or undoes what it writes, and the owner can reverse each. Your inbox hears of its pauses, its rests and its end.",
+             c.id
+         ))
+@@ -163,9 +163,6 @@ impl Center {
+     }
+ }
+ 
+-/// Said of each campaign Claude starts: the amount a day at which one stops is the person's to set.
+-const NO_AMOUNT: &str = "It has no amount a day to stop at: the owner sets one in Settings \u{203a} Assistant \u{203a} Studies & memory \u{203a} Campaigns.";
+-
+ /// No unit or advisor asked on a connection whose app has a shell of its own.
+ fn asks_no_shell(runs: &dyn CampaignRuns, c: Option<&Campaign>, what: &str) -> Result<(), String> {
+     let all = runs.providers(c);
+diff --git a/rust/crates/neue-operator/tests/operate.rs b/rust/crates/neue-operator/tests/operate.rs
+index 94f8d8e448..021a7ed32c 100644
+--- a/rust/crates/neue-operator/tests/operate.rs
++++ b/rust/crates/neue-operator/tests/operate.rs
+@@ -1695,7 +1695,6 @@ fn desk_campaign_works_a_campaign_in_claudes_own_name() {
+     h.campaigns(&["anthropic"], true);
+     let started = h.ok(names::CAMPAIGN, r#"{"op":"start","why":"The field moved."}"#);
+     assert!(started.contains("Started campaign c-new"), "{started}");
+-    assert!(started.contains("no amount a day to stop at: the owner sets one in Settings \u{203a} Assistant \u{203a} Studies & memory \u{203a} Campaigns."), "{started}");
+     assert!(h.note().starts_with("Claude started a Heavy Swarm campaign on "), "{}", h.note());
+     let again = h.no(names::CAMPAIGN, r#"{"op":"start"}"#);
+     assert!(again.contains("has a campaign already: c-new, which is running"), "{again}");
+diff --git a/rust/crates/neue-pages/src/ai/crews/mod.rs b/rust/crates/neue-pages/src/ai/crews/mod.rs
+index 4a236020f1..a18cf80b45 100644
+--- a/rust/crates/neue-pages/src/ai/crews/mod.rs
++++ b/rust/crates/neue-pages/src/ai/crews/mod.rs
+@@ -26,7 +26,6 @@ use neue_core::ai::crew::routes::Resolved;
+ use neue_core::ai::crew::schedules::Schedule;
+ use neue_core::ai::report::night::taking::Read as NightsRead;
+ use neue_core::ai::swarm::campaign::RouteStep;
+-use neue_core::ai::swarm::day_stop::DayStop;
+ use neue_core::duel::matches::ai_match::MatchPlayer;
+ use neue_core::stored::generated::AiConnection;
+ 
+@@ -342,25 +341,12 @@ pub trait Campaigns: Send + Sync {
+     fn awake_why(&self) -> Option<String>;
+     /// `studyLine(deck, "")`: one unit on the deck, started by the person.
+     fn study_line(&self, deck: &str);
+-    /// `start(deck, "", name, decides, writes)`: a campaign, started by the person's press on the start card, which stops for the day at `stop`
+-    /// where they set one.
++    /// `start(deck, "", name, decides, writes)`: a campaign, started by the person's press on the start card.
+     ///
+     /// # Errors
+     ///
+     /// Why nothing began.
+-    fn start(
+-        &self,
+-        of: (&str, &str),
+-        decides: Vec<RouteStep>,
+-        writes: Vec<RouteStep>,
+-        stop: Option<DayStop>,
+-    ) -> Result<(), String>;
+-    /// The amount a day at which it stops, set by the person or taken off.
+-    ///
+-    /// # Errors
+-    ///
+-    /// It is as it was.
+-    fn stops_at(&self, campaign: &str, stop: Option<DayStop>) -> Result<(), String>;
++    fn start(&self, deck: &str, name: &str, decides: Vec<RouteStep>, writes: Vec<RouteStep>) -> Result<(), String>;
+     /// `pause(id)`.
+     ///
+     /// # Errors
+diff --git a/rust/crates/neue-pages/src/ai/swarm/amount.rs b/rust/crates/neue-pages/src/ai/swarm/amount.rs
+deleted file mode 100644
+index 62629deb9e..0000000000
+--- a/rust/crates/neue-pages/src/ai/swarm/amount.rs
++++ /dev/null
+@@ -1,180 +0,0 @@
+-//! The amount a day at which a campaign stops ([`day_stop`], IMPROVEMENTS 122), as the person says it: on the start card, and in Settings for a
+-//! campaign that is there. Off until they turn it on.
+-
+-use neue_core::ai::swarm::day_stop::{self, DayStop};
+-use neue_core::ai::usage::dollars;
+-use neue_kit::kit::{ActionStyle, Kit};
+-use neue_kit::layout::{Bias, Modifier, Node};
+-use neue_kit::press::Press;
+-
+-use crate::ai::crews;
+-use crate::desk::Input;
+-use crate::parts::{self, Writing, Wrote};
+-use crate::shell::{After, App, Dialog, Field};
+-
+-const ON: &str = "ai:campaign:day";
+-const SUM: &str = "ai:campaign:sum";
+-const CANCEL: &str = "ai:campaign:day-cancel";
+-const SAVE: &str = "ai:campaign:day-save";
+-
+-const ABOUT: &str = "At that amount nothing new is asked, the units at work are cut and go on from their drafts, and the next day it goes on by \
+-                     itself. Answers on their way are still paid for. A plan\u{2019}s answers are not counted, and what has no price the app knows \
+-                     is not either: that is said beside the day\u{2019}s spending.";
+-
+-/// The switch, and beneath it the sum.
+-#[derive(Default)]
+-pub(super) struct Amount {
+-    on: bool,
+-    sum: String,
+-    writing: Option<Writing>,
+-}
+-
+-impl Amount {
+-    pub fn of(stop: Option<DayStop>) -> Self {
+-        let sum = stop.map_or_else(String::new, |stop| dollars::typed(stop.cents));
+-        Amount { on: stop.is_some(), sum, writing: None }
+-    }
+-
+-    /// Whether it stops at one at all.
+-    pub fn is_on(&self) -> bool {
+-        self.on
+-    }
+-
+-    /// What was said: none while it is off.
+-    ///
+-    /// # Errors
+-    ///
+-    /// It is on and says no sum.
+-    pub fn read(&self) -> Result<Option<DayStop>, &'static str> {
+-        if !self.on {
+-            return Ok(None);
+-        }
+-        day_stop::typed(&self.sum)?.map(Some).ok_or("Say how many dollars a day")
+-    }
+-
+-    pub fn shown(&self, kit: &Kit) -> Vec<Node> {
+-        let press = Press::new(ON).caption(if self.on { "Turn off" } else { "Turn on" });
+-        let toggle = kit.toggle(self.on, "Stop for the day at an amount", true).pressing(press);
+-        let mut parts = vec![toggle.outside(vec![kit.flush_start()])];
+-        if self.on {
+-            let (said, caret) = parts::written(self.writing.as_ref(), SUM, &self.sum);
+-            let field = kit.field_typed(said, None, "Dollars a day", caret, None);
+-            parts.push(field.outside(vec![Modifier::Width(kit.px(160.0)), Modifier::Press(Press::field(SUM))]));
+-            // What was understood of it, or why nothing was, before anything is spent.
+-            let read = match self.read() {
+-                Ok(_) => dollars::understood(&self.sum),
+-                Err(why) => (!self.sum.is_empty()).then(|| why.to_string()),
+-            };
+-            parts.extend(read.map(|words| kit.words(&words, false, false)));
+-            parts.push(kit.words(ABOUT, false, true));
+-        }
+-        parts
+-    }
+-
+-    /// Whether the press was one of its own.
+-    pub fn chose(&mut self, name: &str) -> bool {
+-        match name {
+-            ON => (self.on, self.writing) = (!self.on, None),
+-            SUM => self.writing = Some(Writing::new(SUM, &self.sum, false)),
+-            _ => return false,
+-        }
+-        true
+-    }
+-
+-    pub fn takes(&mut self, input: &Input<'_>) -> bool {
+-        let Some(writing) = &mut self.writing else { return false };
+-        match writing.takes(input) {
+-            Wrote::Nothing => return false,
+-            Wrote::Moved => {}
+-            Wrote::Done => self.writing = None,
+-            Wrote::Changed => {
+-                self.sum = dollars::kept(writing.field.text()).to_string();
+-                writing.kept(self.sum.clone());
+-            }
+-        }
+-        true
+-    }
+-
+-    pub fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+-        parts::edits(&mut self.writing, change)
+-    }
+-
+-    pub fn field(&self) -> Option<&str> {
+-        self.writing.as_ref().map(|writing| writing.field.text())
+-    }
+-}
+-
+-/// The amount of a campaign that is there.
+-struct Changes {
+-    campaign: String,
+-    name: String,
+-    amount: Amount,
+-    /// What is kept does not read: nothing is asked for the campaign until it is set again.
+-    unread: bool,
+-}
+-
+-/// Opened from Settings, on the campaign `id` called `name`, which stops at `stop` now, or whose amount does not read.
+-pub fn open(app: &mut App, id: &str, name: &str, stop: Result<Option<DayStop>, &str>) {
+-    let (unread, amount) = (stop.is_err(), Amount::of(stop.unwrap_or_default()));
+-    app.open_dialog(Changes { campaign: id.to_string(), name: name.to_string(), amount, unread });
+-}
+-
+-impl Dialog for Changes {
+-    fn title(&self, _: &App) -> String {
+-        format!("What {} may spend a day", self.name)
+-    }
+-
+-    fn describes(&self, _: &App) -> Option<String> {
+-        let off = "Off, its spending only warns past your line.";
+-        Some(if self.unread { format!("{} {off}", day_stop::UNREADABLE) } else { off.to_string() })
+-    }
+-
+-    fn body(&self, kit: &Kit, _: &App, _: i32) -> Option<Node> {
+-        Some(Node::column(kit.px(4.0), Bias::START, self.amount.shown(kit)).with(Modifier::FillMaxWidth))
+-    }
+-
+-    fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
+-        let why = self.amount.read().err();
+-        let style = ActionStyle { primary: true, disabled: why.is_some(), ..ActionStyle::default() };
+-        vec![
+-            kit.action("Cancel", ActionStyle::default()).pressing(Press::new(CANCEL)),
+-            kit.action("Save", style).pressing(Press::new(SAVE).unless(why.is_some(), why)),
+-        ]
+-    }
+-
+-    fn chose(&mut self, app: &mut App, name: &str) -> After {
+-        match name {
+-            CANCEL => After::Closes,
+-            SAVE => {
+-                let Ok(stop) = self.amount.read() else { return After::Stays };
+-                let campaign = self.campaign.clone();
+-                crews::swarms(app, move |swarm| swarm.stops_at(&campaign, stop).err());
+-                After::Closes
+-            }
+-            _ => {
+-                self.amount.chose(name);
+-                After::Stays
+-            }
+-        }
+-    }
+-
+-    fn typed(&mut self, _: &mut App, words: &str) -> bool {
+-        self.amount.takes(&Input::Typed(words))
+-    }
+-
+-    fn key(&mut self, _: &mut App, key: &str) -> bool {
+-        self.amount.takes(&Input::Key(key, false, false, false))
+-    }
+-
+-    fn said(&mut self, _: &mut App, words: &str) -> bool {
+-        self.amount.takes(&Input::Query(words))
+-    }
+-
+-    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+-        self.amount.edits(change)
+-    }
+-
+-    fn field(&self) -> Option<&str> {
+-        self.amount.field()
+-    }
+-}
+diff --git a/rust/crates/neue-pages/src/ai/swarm/campaigns.rs b/rust/crates/neue-pages/src/ai/swarm/campaigns.rs
+index 7f6ea5c50d..75d95da07b 100644
+--- a/rust/crates/neue-pages/src/ai/swarm/campaigns.rs
++++ b/rust/crates/neue-pages/src/ai/swarm/campaigns.rs
+@@ -1,8 +1,7 @@
+ //! The campaigns kept on this desk, as Settings says them (`SwarmRows`): each read and folded from its log away from the
+ //! window, since a long log is never folded while a page draws. A campaign stopped is not among them.
+ 
+-use neue_core::ai::swarm::campaign::{self, PAUSED, STOPPED};
+-use neue_core::ai::swarm::day_stop::{self, DayStop};
++use neue_core::ai::swarm::campaign::{self, STOPPED};
+ use neue_core::ai::swarm::failover::{for_review, warn_read, warn_words};
+ use neue_core::ai::swarm::keep::draft::{self, Draft};
+ use neue_core::ai::swarm::rests;
+@@ -21,10 +20,6 @@ pub struct Standing {
+     pub deck: String,
+     /// Whether its log says it runs.
+     pub running: bool,
+-    /// What it is called.
+-    pub name: String,
+-    /// The amount a day at which it stops, where the person set one; or why it does not read.
+-    pub stop: Result<Option<DayStop>, &'static str>,
+     /// What it is and has come to.
+     pub line: String,
+     /// "Waiting for you: 20 drafts to review", or empty.
+@@ -68,14 +63,7 @@ fn standing(root: &DataRoot, zone: fn(i64) -> i64, now: i64) -> Vec<Standing> {
+         let campaign = campaign::read(words(root, &swarm_paths::campaign(id)).as_deref())?;
+         let log = campaign_log::read(words(root, &swarm_paths::log(id)).as_deref());
+         let view = campaign_log::fold(&log, &day);
+-        let spent = warn_read(&view, &day(now), campaign.warn_at);
+-        let stop = day_stop::read(words(root, &day_stop::path(id)).as_deref());
+-        let stops = match &stop {
+-            Ok(Some(stop)) => format!(". {}", stop.words(stop.is_reached(spent.dollars), view.state == PAUSED)),
+-            Ok(None) => String::new(),
+-            Err(why) => format!(". {why}"),
+-        };
+-        let spent = warn_words(&spent) + &stops;
++        let spent = warn_words(&warn_read(&view, &day(now), campaign.warn_at));
+         let (running, ended) = (view.running().count(), view.ended().count());
+         (view.state != STOPPED).then(|| Standing {
+             id: id.clone(),
+@@ -85,8 +73,6 @@ fn standing(root: &DataRoot, zone: fn(i64) -> i64, now: i64) -> Vec<Standing> {
+                 campaign.name, view.state
+             ),
+             running: view.state == campaign::RUNNING,
+-            name: campaign.name,
+-            stop,
+             deck: campaign.deck,
+         })
+     };
+diff --git a/rust/crates/neue-pages/src/ai/swarm/mod.rs b/rust/crates/neue-pages/src/ai/swarm/mod.rs
+index 766e066a65..4a15f16e31 100644
+--- a/rust/crates/neue-pages/src/ai/swarm/mod.rs
++++ b/rust/crates/neue-pages/src/ai/swarm/mod.rs
+@@ -1,7 +1,6 @@
+ //! Heavy Swarm on screen (`ai/swarm`): the card a campaign is started from and the advisor's journal. What a campaign does is
+ //! `neue-ai`'s, asked through [`super::crews`]; what it has written is read from its files.
+ 
+-pub mod amount;
+ pub mod campaigns;
+ pub mod journal;
+ pub mod start;
+diff --git a/rust/crates/neue-pages/src/ai/swarm/start.rs b/rust/crates/neue-pages/src/ai/swarm/start.rs
+index f804cc95c4..ab1105d117 100644
+--- a/rust/crates/neue-pages/src/ai/swarm/start.rs
++++ b/rust/crates/neue-pages/src/ai/swarm/start.rs
+@@ -14,12 +14,10 @@ use neue_kit::kit::{ActionStyle, Kit};
+ use neue_kit::layout::{Bias, Modifier, Node};
+ use neue_kit::press::Press;
+ 
+-use super::amount::Amount;
+ use crate::ai::context::{form, labelled};
+ use crate::ai::crew::listed;
+ use crate::ai::crews;
+-use crate::desk::Input;
+-use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row as Line};
++use crate::shell::{After, App, Dialog, Drawn, Menu, Row as Line};
+ 
+ const CANCEL: &str = "ai:campaign:cancel";
+ const START: &str = "ai:campaign:start";
+@@ -44,8 +42,6 @@ const ORDERS: [(&str, &str); 2] = [
+ /// The card: who decides, then who writes.
+ struct Start {
+     orders: [Vec<Row>; 2],
+-    /// The amount a day at which it stops, off until the person turns it on.
+-    amount: Amount,
+     /// A model picked from a menu since it was last looked at: the order, the row and the model.
+     picks: Rc<RefCell<Option<(usize, usize, String)>>>,
+ }
+@@ -60,7 +56,7 @@ pub fn open(app: &mut App) {
+     for connection in ai.connections.clone() {
+         listed::ask(app, &connection);
+     }
+-    app.open_dialog(Start { orders: [all.clone(), all], amount: Amount::default(), picks: Rc::default() });
++    app.open_dialog(Start { orders: [all.clone(), all], picks: Rc::default() });
+ }
+ 
+ fn named(c: &AiConnection) -> String {
+@@ -93,7 +89,7 @@ impl Start {
+         } else if none(1) {
+             Some("Turn on a connection that writes")
+         } else {
+-            self.amount.read().err()
++            None
+         }
+     }
+ 
+@@ -153,18 +149,14 @@ impl Dialog for Start {
+         if !steps.is_empty() && start_orders::one_maker(&steps, &app.settings().ai.connections) {
+             decides.push(words(ONE_MAKER));
+         }
++        let spends = format!("Spending: a warning past ${} a day. Nothing stops on it.", DEFAULT_WARN as i64);
+         let until = "It runs until you stop it \u{2014} through restarts, a provider running out, and the night. Undo anything it \
+                      kept from the advisor's journal.";
+-        let nothing = if self.amount.is_on() { "" } else { " Nothing stops on it." };
+-        let spends = format!("Spending: a warning past ${} a day.{nothing}", DEFAULT_WARN as i64);
+-        let mut spending = vec![words(&spends)];
+-        spending.extend(self.amount.shown(kit));
+-        spending.push(kit.words(until, false, true));
+         let parts = vec![
+             words(&unit),
+             Node::column(0, Bias::START, decides).with(Modifier::FillMaxWidth),
+             self.order(kit, app, 1),
+-            Node::column(0, Bias::START, spending).with(Modifier::FillMaxWidth),
++            Node::column(0, Bias::START, vec![words(&spends), kit.words(until, false, true)]),
+         ];
+         Some(form(kit, parts))
+     }
+@@ -208,41 +200,18 @@ impl Dialog for Start {
+             self.orders[of] = start_orders::only(&self.orders[of], &connection);
+         } else if let Some((of, i)) = self.at(name, UP) {
+             self.orders[of] = start_orders::moved(&self.orders[of], i, -1);
+-        } else if self.amount.chose(name) {
+-            return After::Stays;
+         } else if name == CANCEL {
+             return After::Closes;
+         } else if name == START && self.why(app).is_none() {
+             let Some(deck) = app.builder.deck_id.clone() else { return After::Stays };
+             let name = app.builder.named();
+             let [decides, writes] = [0, 1].map(|order| start_orders::steps(&self.orders[order]));
+-            let Ok(stop) = self.amount.read() else { return After::Stays };
+-            crews::swarms(app, move |swarm| swarm.start((&deck, &name), decides, writes, stop).err());
++            crews::swarms(app, move |swarm| swarm.start(&deck, &name, decides, writes).err());
+             return After::Closes;
+         }
+         After::Stays
+     }
+ 
+-    fn typed(&mut self, _: &mut App, words: &str) -> bool {
+-        self.amount.takes(&Input::Typed(words))
+-    }
+-
+-    fn key(&mut self, _: &mut App, key: &str) -> bool {
+-        self.amount.takes(&Input::Key(key, false, false, false))
+-    }
+-
+-    fn said(&mut self, _: &mut App, words: &str) -> bool {
+-        self.amount.takes(&Input::Query(words))
+-    }
+-
+-    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+-        self.amount.edits(change)
+-    }
+-
+-    fn field(&self) -> Option<&str> {
+-        self.amount.field()
+-    }
+-
+     fn lives(&mut self, _: &mut App, _: bool, _: i64) -> bool {
+         let Some((of, i, model)) = self.picks.borrow_mut().take() else { return false };
+         // The order as it is now: what the menu was opened on is still under it.
+diff --git a/rust/crates/neue-pages/src/pages/settings/swarm.rs b/rust/crates/neue-pages/src/pages/settings/swarm.rs
+index b3609dc97a..54a87b31a3 100644
+--- a/rust/crates/neue-pages/src/pages/settings/swarm.rs
++++ b/rust/crates/neue-pages/src/pages/settings/swarm.rs
+@@ -10,7 +10,7 @@ use neue_kit::press::Press;
+ use super::rows::{Sheet, Switch};
+ use crate::ai::crews;
+ use crate::ai::swarm::campaigns::{self, Campaigns};
+-use crate::ai::swarm::{amount, journal, start};
++use crate::ai::swarm::{journal, start};
+ use crate::desk::Outcome;
+ use crate::shell::App;
+ 
+@@ -24,7 +24,6 @@ const JOURNAL: &str = "settings:swarm:journal";
+ const PAUSE: &str = "settings:swarm:pause:";
+ const GO_ON: &str = "settings:swarm:go:";
+ const STOP: &str = "settings:swarm:stop:";
+-const DAY: &str = "settings:swarm:day:";
+ 
+ /// What an action of a campaign asks of whatever runs it, given its id.
+ type Does = fn(&dyn crews::Campaigns, &str) -> Result<(), String>;
+@@ -119,7 +118,7 @@ impl Sheet<'_> {
+ 
+     fn campaigns(&mut self) {
+         let help = "A campaign studies a deck until you stop it, through restarts and a provider running out, keeping its lanes \
+-                    full of units. Its spending only warns past your line, unless you give it an amount a day to stop at.";
++                    full of units. Its spending only warns past your line.";
+         let (kit, deck) = (self.kit, self.app.builder.deck_id.as_deref());
+         let standing = self.app.held::<Campaigns>().map_or(&[][..], |campaigns| &campaigns.standing);
+         let mut parts = Vec::new();
+@@ -129,7 +128,7 @@ impl Sheet<'_> {
+         }
+         for one in standing {
+             let (says, does) = if one.running { ("Pause", PAUSE) } else { ("Go on", GO_ON) };
+-            let ways = [(says, does), ("Stop", STOP), ("A day\u{2019}s amount", DAY)]
++            let ways = [(says, does), ("Stop", STOP)]
+                 .map(|(says, does)| kit.action(says, plain).pressing(Press::new(format!("{does}{}", one.id))));
+             parts.push(kit.words(&one.line, false, false));
+             if !one.review.is_empty() {
+@@ -156,12 +155,6 @@ pub(super) fn chose(app: &mut App, name: &str) -> Option<Outcome> {
+         }
+         START => start::open(app),
+         JOURNAL => journal::open(app),
+-        name if name.starts_with(DAY) => {
+-            let id = &name[DAY.len()..];
+-            let standing = app.held::<Campaigns>()?.standing.iter().find(|one| one.id == id)?;
+-            let (of, stop) = (standing.name.clone(), standing.stop);
+-            amount::open(app, id, &of, stop);
+-        }
+         name => {
+             let ways: [(&str, Does); 3] = [
+                 (PAUSE, |swarm, id| swarm.pause(id)),
+diff --git a/rust/crates/neue-pages/tests/ai_swarm.rs b/rust/crates/neue-pages/tests/ai_swarm.rs
+index 0606eb70da..e99635da58 100644
+--- a/rust/crates/neue-pages/tests/ai_swarm.rs
++++ b/rust/crates/neue-pages/tests/ai_swarm.rs
+@@ -668,72 +668,3 @@ fn a_study_is_told_what_the_app_has_counted_and_nothing_of_a_duel_in_play() {
+     w.hands.app.with(|d: &mut Duels, _| d.game = Some(game));
+     assert!(told(&mut w).1.decisions.is_empty(), "what the person did there is theirs until it ends");
+ }
+-
+-const SUM: &str = "ai:campaign:sum";
+-
+-/// The amount a day is off until the person turns it on, and holds the card's Start until it says a sum.
+-#[test]
+-fn a_campaign_is_started_with_an_amount_a_day_to_stop_at() {
+-    let (mut w, _) = card(vec![on("a", "anthropic")]);
+-    w.click("ai:campaign:cancel");
+-    let acts = over(&mut w);
+-    start::open(&mut w.hands.app);
+-    w.hands.lay_out();
+-    assert!(!w.has(SUM) && w.says("Spending: a warning past $150 a day. Nothing stops on it."));
+-    w.click("ai:campaign:day");
+-    assert!(w.says("Spending: a warning past $150 a day.") && w.mentions("the next day it goes on by itself"));
+-    assert_eq!(w.why_not(START).as_deref(), Some("Say how many dollars a day"));
+-    w.click(SUM);
+-    w.typed("0");
+-    assert_eq!(w.why_not(START).as_deref(), Some("Say more than nothing, or turn it off."));
+-    w.key("backspace");
+-    w.typed("12,50");
+-    assert!(w.says("$12.50"));
+-    assert_eq!(w.why_not(START), None);
+-    acts.done();
+-    w.click(START);
+-    let done = asked(&mut w, &acts);
+-    assert!(done.last().is_some_and(|did| did.starts_with("start ") && did.ends_with("|1250")), "{done:?}");
+-}
+-
+-/// Settings says it beside the day's spending, and changes it or takes it off by the person's press.
+-#[test]
+-fn the_amount_a_day_is_changed_in_settings() {
+-    let (mut w, _) = window();
+-    let acts = over(&mut w);
+-    let now = library::now();
+-    let spent = format!(r#"{{"n":2,"at":{now},"kind":"spent","unit":"u1","dollars":8.0}}"#);
+-    campaign(&w, "a", "elsewhere", "Lantern", &[&spent]);
+-    write(&w, "ai/swarm/a/day-stop.json", r#"{"cents":800}"#);
+-    campaign(&w, "b", "elsewhere", "Torn", &[]);
+-    write(&w, "ai/swarm/b/day-stop.json", "{");
+-    set(&mut w, |ai| ai.heavy_swarm = true);
+-    memory(&mut w);
+-    until(&mut w, |w| w.mentions("Stopped for today at $8: it goes on by itself tomorrow"));
+-    assert!(w.mentions("could not be read, so nothing is asked for it"));
+-    acts.done();
+-    w.click("settings:swarm:day:a");
+-    assert!(w.says("What Lantern may spend a day") && w.says("$8.00"));
+-    w.click(SUM);
+-    for _ in 0..4 {
+-        w.key("backspace");
+-    }
+-    w.typed("20");
+-    w.click("ai:campaign:day-save");
+-    assert_eq!(asked(&mut w, &acts), ["campaign a stops at Some(2000)"]);
+-    w.click("settings:swarm:day:a");
+-    w.click("ai:campaign:day");
+-    w.click("ai:campaign:day-cancel");
+-    assert!(acts.done().is_empty());
+-    w.click("settings:swarm:day:a");
+-    w.click("ai:campaign:day");
+-    w.click("ai:campaign:day-save");
+-    assert_eq!(asked(&mut w, &acts), ["campaign a stops at None"]);
+-    // One that does not read is said to be so where it is set again: it is not off.
+-    w.click("settings:swarm:day:b");
+-    assert!(
+-        w.says("What Torn may spend a day")
+-            && w.mentions("could not be read, so nothing is asked for it. Set it again. Off")
+-    );
+-    w.click("ai:campaign:day-cancel");
+-}
+diff --git a/rust/crates/neue-pages/tests/common/crews.rs b/rust/crates/neue-pages/tests/common/crews.rs
+index 4f0b31eb16..ccd0171fc4 100644
+--- a/rust/crates/neue-pages/tests/common/crews.rs
++++ b/rust/crates/neue-pages/tests/common/crews.rs
+@@ -14,7 +14,6 @@ use neue_core::ai::crew::crew_review::CrewWrite;
+ use neue_core::ai::crew::routes::{self, Resolved};
+ use neue_core::ai::report::night::taking::Read;
+ use neue_core::ai::swarm::campaign::RouteStep;
+-use neue_core::ai::swarm::day_stop::DayStop;
+ use neue_core::duel::matches::ai_match::{CueResult, Cut, MatchPlayer};
+ use neue_core::stored::generated::AiConnection;
+ use neue_pages::ai::crews::{self, Beat, Campaigns, Engine, Made as Runs, Routed, Row, Standing, Wishes};
+@@ -321,22 +320,11 @@ impl Campaigns for Acts {
+         self.did(format!("line {deck}"));
+     }
+ 
+-    fn start(
+-        &self,
+-        (deck, name): (&str, &str),
+-        decides: Vec<RouteStep>,
+-        writes: Vec<RouteStep>,
+-        stop: Option<DayStop>,
+-    ) -> Result<(), String> {
++    fn start(&self, deck: &str, name: &str, decides: Vec<RouteStep>, writes: Vec<RouteStep>) -> Result<(), String> {
+         let said = |steps: Vec<RouteStep>| {
+             steps.iter().map(|s| format!("{}/{}", s.connection, s.model)).collect::<Vec<_>>().join(",")
+         };
+-        let stop = stop.map(|stop| format!("|{}", stop.cents)).unwrap_or_default();
+-        self.says(format!("start {deck}|{name}|{}|{}{stop}", said(decides), said(writes)))
+-    }
+-
+-    fn stops_at(&self, id: &str, stop: Option<DayStop>) -> Result<(), String> {
+-        self.says(format!("campaign {id} stops at {:?}", stop.map(|stop| stop.cents)))
++        self.says(format!("start {deck}|{name}|{}|{}", said(decides), said(writes)))
+     }
+ 
+     fn pause(&self, id: &str) -> Result<(), String> {
+diff --git a/rust/crates/neue-pages/tests/crews_law.rs b/rust/crates/neue-pages/tests/crews_law.rs
+index fff3a7040b..7b68463158 100644
+--- a/rust/crates/neue-pages/tests/crews_law.rs
++++ b/rust/crates/neue-pages/tests/crews_law.rs
+@@ -22,7 +22,7 @@ const SLEEP: &str = "ai/memory/sleep.rs";
+ const SWARM: &str = "pages/settings/swarm.rs";
+ 
+ /// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
+-const LAW: [(&str, &[&str]); 29] = [
++const LAW: [(&str, &[&str]); 28] = [
+     ("engine.start(", &["ai/crew/start.rs"]),
+     // The review's own controls, and the person's yes and no in the tray (`tray.rs` holds who gives those).
+     ("engine.keep(", &[BLOCK, TRAY]),
+@@ -47,7 +47,6 @@ const LAW: [(&str, &[&str]); 29] = [
+     // Forget everything, asked on a card of its own.
+     ("engine.forget(", &["ai/memory.rs"]),
+     ("swarm.start(", &["ai/swarm/start.rs"]),
+-    ("swarm.stops_at(", &["ai/swarm/amount.rs"]),
+     ("swarm.reverse(", &["ai/swarm/journal.rs"]),
+     ("swarm.agree(", &["ai/swarm/journal.rs"]),
+     ("swarm.study_line(", &[SWARM]),
+@@ -62,14 +61,13 @@ const LAW: [(&str, &[&str]); 29] = [
+ ];
+ 
+ /// Who may have what runs them at all: another name for it would be another way round the list.
+-const HOLDS: [&str; 15] = [
++const HOLDS: [&str; 14] = [
+     "ai/crew/listed.rs",
+     "ai/crew/schedules.rs",
+     "ai/crew/start.rs",
+     "ai/crews/mod.rs",
+     "ai/hands.rs",
+     "ai/memory.rs",
+-    "ai/swarm/amount.rs",
+     "ai/swarm/journal.rs",
+     // A deck that is deleted, here or on another device, ends what studies it, and decides nothing else.
+     "ai/swarm/mod.rs",
+diff --git a/rust/crates/neue-runs/src/brains.rs b/rust/crates/neue-runs/src/brains.rs
+index e1532d25cf..4b7d6f0581 100644
+--- a/rust/crates/neue-runs/src/brains.rs
++++ b/rust/crates/neue-runs/src/brains.rs
+@@ -18,7 +18,6 @@ use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
+ use neue_core::ai::playbook::playbook_edits;
+ use neue_core::ai::report::book::guide_book::GuideBook;
+ use neue_core::ai::swarm::campaign::RouteStep;
+-use neue_core::ai::swarm::day_stop::DayStop;
+ use neue_core::ai::swarm::keep::keep_journal::{DESK, JournalOutcome, OPERATOR};
+ use neue_core::ai::swarm::rate::counted::Counted;
+ use neue_core::ai::swarm::rate::parts::WebDeck;
+@@ -393,18 +392,8 @@ impl Campaigns for Standing {
+         self.swarms().study_line(deck, "");
+     }
+ 
+-    fn start(
+-        &self,
+-        (deck, name): (&str, &str),
+-        decides: Vec<RouteStep>,
+-        writes: Vec<RouteStep>,
+-        stop: Option<DayStop>,
+-    ) -> Result<(), String> {
+-        self.swarms().starts((deck, "", name), Some(decides), Some(writes), stop).map(|_| ())
+-    }
+-
+-    fn stops_at(&self, campaign: &str, stop: Option<DayStop>) -> Result<(), String> {
+-        self.swarms().stops_at(campaign, stop)
++    fn start(&self, deck: &str, name: &str, decides: Vec<RouteStep>, writes: Vec<RouteStep>) -> Result<(), String> {
++        self.swarms().start((deck, "", name), Some(decides), Some(writes)).map(|_| ())
+     }
+ 
+     fn pause(&self, campaign: &str) -> Result<(), String> {
+diff --git a/rust/crates/neue-runs/src/crews_tests.rs b/rust/crates/neue-runs/src/crews_tests.rs
+index 852539678c..994cf17ef9 100644
+--- a/rust/crates/neue-runs/src/crews_tests.rs
++++ b/rust/crates/neue-runs/src/crews_tests.rs
+@@ -871,7 +871,7 @@ fn a_campaign_lives_as_the_person_says() {
+     let (to, from) = std::sync::mpsc::channel();
+     let own = swarm.clone();
+     begun(move || {
+-        let _ = to.send(own.start(("deck-1", "Lanterns"), steps(), steps(), None));
++        let _ = to.send(own.start("deck-1", "Lanterns", steps(), steps()));
+     });
+     room.until("it began", |_| from.try_recv().ok()).expect("begun");
+     let kept = room.root.clone();
+diff --git a/rust/crates/neue-runs/src/evening_tests.rs b/rust/crates/neue-runs/src/evening_tests.rs
+index db48f28b4f..f910be90f3 100644
+--- a/rust/crates/neue-runs/src/evening_tests.rs
++++ b/rust/crates/neue-runs/src/evening_tests.rs
+@@ -704,7 +704,7 @@ fn the_app_that_is_ended() {
+         let swarm = crews::swarm(&app.host.app).expect("it runs here");
+         let on = std::env::var(PLAN_USED).unwrap_or_else(|_| "like".into());
+         let steps = move || vec![RouteStep::new(&on, "")];
+-        spawned(move || swarm.start((&deck, "Lanterns"), steps(), steps(), None).expect("begun"));
++        spawned(move || swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun"));
+         // And the person talks to Ai meanwhile.
+     }
+     // A campaign's app is ended once its settings are kept, however long a busy computer takes to keep them.
+@@ -1367,7 +1367,7 @@ fn campaigns_by(app: &mut App, decks: &[String], on: &str) {
+     let begun = spawned(move || {
+         for deck in decks {
+             let steps = || vec![RouteStep::new(&on, "")];
+-            swarm.start((&deck, "Lanterns"), steps(), steps(), None).expect("begun");
++            swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun");
+             // A campaign is named by the moment it was made.
+             thread::sleep(Duration::from_millis(5));
+         }
+diff --git a/rust/crates/neue-store/src/files.rs b/rust/crates/neue-store/src/files.rs
+index e0662f63f9..f353a37c7b 100644
+--- a/rust/crates/neue-store/src/files.rs
++++ b/rust/crates/neue-store/src/files.rs
+@@ -32,7 +32,7 @@ use neue_core::ai::report::session_report;
+ use neue_core::ai::seminar::seminar_codec;
+ use neue_core::ai::swarm::keep::{draft, keep_journal};
+ use neue_core::ai::swarm::measure::gate_ledger;
+-use neue_core::ai::swarm::{campaign, campaign_log, day_stop};
++use neue_core::ai::swarm::{campaign, campaign_log};
+ use neue_core::ai::trace::run_trace;
+ use neue_core::companion::session::CompanionSession;
+ use neue_core::crash::crash_entry::crash_journal;
+@@ -137,7 +137,6 @@ const KINDS: &[(&str, Shape, Again)] = &[
+     ("ai/run/goals.json", Whole, |t| Some(asked::write(&asked::read(t)?))),
+     ("ai/run/routes-seen.json", Whole, |t| routes::write_seen(&routes::read_seen(Some(t))).ok()),
+     ("ai/swarm/*/campaign.json", Whole, |t| campaign::write(&campaign::read(Some(t))?).ok()),
+-    ("ai/swarm/*/day-stop.json", Whole, |t| day_stop::write(&day_stop::read(Some(t)).ok()??).ok()),
+     ("ai/swarm/*/log.jsonl", Lines, |t| {
+         Some(lines(t, |one| campaign_log::line(campaign_log::read(Some(one)).first()?).ok()))
+     }),
+diff --git a/rust/crates/xtask/src/older_kinds.rs b/rust/crates/xtask/src/older_kinds.rs
+index 308e22bcbd..e838bee4ec 100644
+--- a/rust/crates/xtask/src/older_kinds.rs
++++ b/rust/crates/xtask/src/older_kinds.rs
+@@ -43,7 +43,6 @@ use neue_core::ai::report::session_report::SessionReport;
+ use neue_core::ai::seminar::seminar::Seminar;
+ use neue_core::ai::swarm::campaign::Campaign;
+ use neue_core::ai::swarm::campaign_log::CampaignEntry;
+-use neue_core::ai::swarm::day_stop::DayStop;
+ use neue_core::ai::swarm::keep::draft::Draft;
+ use neue_core::ai::swarm::keep::keep_journal::JournalEntry;
+ use neue_core::ai::swarm::measure::gate_ledger::GateEntry;
+@@ -172,7 +171,6 @@ pub const FILES: &[(&str, Make)] = &[
+     ("ai/run/goals.json", of::<AskedHere>),
+     ("ai/run/routes-seen.json", of::<Seen>),
+     ("ai/swarm/*/campaign.json", of::<Campaign>),
+-    ("ai/swarm/*/day-stop.json", of::<DayStop>),
+     ("ai/swarm/*/log.jsonl", of::<CampaignEntry>),
+     ("ai/swarm/*/journal.jsonl", of::<JournalEntry>),
+     ("ai/swarm/*/gates.jsonl", of::<GateEntry>),
+diff --git a/rust/crates/xtask/src/stores.txt b/rust/crates/xtask/src/stores.txt
+index 5deed2fc27..01ad6eab8a 100644
+--- a/rust/crates/xtask/src/stores.txt
++++ b/rust/crates/xtask/src/stores.txt
+@@ -136,7 +136,7 @@ ai/crewhistory/*/*.json | Crews that ended, for the other devices, and (Rust alo
+   core/ai/crew/CrewHistory.kt : */*.json
+ ai/schedules.json | Work set to start by itself | opened | neue-pages/src/ai/memory.rs :: schedules::PATH
+   core/ai/crew/Schedules.kt : schedules.json
+-ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal, and (Rust alone) `day-stop.json`: the amount a day at which one stops | opened | neue-ai/src/swarm/mod.rs :: swarm_paths::journal
++ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal | opened | neue-ai/src/swarm/mod.rs :: swarm_paths::journal
+   core/ai/swarm/SwarmPaths.kt : */gates-*/gates.jsonl /*.json /campaign.json /gates.jsonl /journal.jsonl /log.jsonl campaign.json gates.jsonl journal.jsonl log.jsonl
+   neue/operator/OperatorHost.kt : ai/swarm/*/campaign.json campaign.json gates.jsonl journal.jsonl
+   neue/operator/OperatorDecisions.kt : */journal.jsonl ai/swarm/*/journal.jsonl journal.jsonl
