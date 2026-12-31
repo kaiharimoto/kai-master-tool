@@ -268,8 +268,9 @@ pub struct AiState {
     pub(crate) made: HashSet<String>,
     /// What the games since say of the proposals applied, by the proposal.
     pub(super) since: HashMap<String, String>,
-    /// What the person said no to about the cards of each proposal on screen, and Ai's word on how it is another.
-    pub(super) beside: HashMap<String, (Vec<String>, String)>,
+    /// What the person said no to about the cards of each proposal on screen, and Ai's word on how it is another: none for one they asked for
+    /// since.
+    pub(super) beside: HashMap<String, (Vec<String>, Option<String>)>,
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
     /// The answers nothing checked ([`AiState::not_checked`]), and what they were read from.

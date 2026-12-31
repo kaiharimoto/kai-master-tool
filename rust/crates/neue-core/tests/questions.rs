@@ -1041,6 +1041,33 @@ mod cards_of_a_deck {
         assert_eq!((q.like.join(" ").as_str(), q.unlike.as_str()), ("q-1 q-2 q-3", "Another turn"));
     }
 
+    /// Whose turn is being answered, by the turns alone.
+    #[test]
+    fn the_persons_own_turn_is_told_from_everybody_elses() {
+        use neue_core::ai::chat::{AiSession, ChatTurn, MODE_CHAT, MODE_STUDY, Part, Role, ToolResult};
+
+        let mine = || ChatTurn::user("Cut one after all", Some("Page: Builder"), 1, Vec::new());
+        let by = |who: &str| ChatTurn { by: who.into(), ..mine() };
+        let result = |queued: &[&str]| {
+            let queued = queued.iter().map(|w| (*w).to_string()).collect();
+            let result = ToolResult { queued, ..ToolResult::new("t", "get_deck", "40 cards") };
+            ChatTurn::new(Role::User, vec![Part::ToolResult(result)], 2)
+        };
+        let ai = || ChatTurn::new(Role::Assistant, vec![Part::of_text("So.")], 2);
+        let app = || ChatTurn::new(Role::User, vec![Part::of_context("A claim was wrong")], 3);
+        let is = |mode: &str, turns: Vec<ChatTurn>| {
+            cards::answers_the_person(&AiSession { mode: mode.into(), turns, ..AiSession::new("s") })
+        };
+        assert!(is(MODE_CHAT, vec![mine()]) && is(MODE_CHAT, vec![mine(), ai(), result(&[]), ai()]));
+        assert!(!is(MODE_CHAT, Vec::new()) && !is(MODE_CHAT, vec![mine(), ai(), app()]));
+        for who in ["operator:claude", "app:crew", "app:schedule"] {
+            assert!(!is(MODE_CHAT, vec![mine(), ai(), by(who), ai(), result(&[])]), "{who}");
+            assert!(is(MODE_CHAT, vec![by(who), ai(), result(&["Cut it"])]), "what they sent while it worked is newer");
+        }
+        // A study's brief is the app's; what they write under it is theirs.
+        assert!(!is(MODE_STUDY, vec![mine()]) && is(MODE_STUDY, vec![mine(), ai(), mine()]));
+    }
+
     fn asked_once() -> Tray {
         new(&Tray::of("d1"), &with("Something is so", None)).0
     }

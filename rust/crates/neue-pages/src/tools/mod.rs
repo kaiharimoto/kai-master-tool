@@ -231,6 +231,9 @@ pub struct Caller {
     pub claude_line: Option<String>,
     /// What whoever asks read outside the app, for a call that keeps it: the policy's to say.
     pub outside: Vec<String>,
+    /// The person is there: this is the panel's own answer to a turn of theirs, and no crew's, study's, schedule's or Claude's. The policy's to
+    /// say, whatever it was made with.
+    pub for_the_person: bool,
     /// A run of the harness lab, whose study says which deck it is about: a handful of reads, and nothing else.
     pub lab: bool,
     /// How the policy let the call through: its alone to say, whatever it was made with.

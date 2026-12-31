@@ -500,6 +500,9 @@ person's last word is in the print, so a letter that comes twice is taken once.
 **A change of the deck's cards** (`cards.rs`; the lead's word, 31 December): `hold_question` takes `ops`, as `edit_deck` does. The app works out what they come to, by card and
 section against the deck as it is, and that is the change's key: a no holds for it in any words. A yes to it changes no deck; Ai may propose it then, and Apply is the
 person's. `deck_propose` asks the tray first: a no to the very change, or a question of it that waits, and no card is made.
+**The person's newer word goes before their older one** (the lead, 31 December): in the panel's own answer to a turn of theirs (`cards::answers_the_person`, by the
+turn's own mark; no crew, study, schedule, Claude's turn or turn of the app's) the card is made with that no on it, and their Apply takes the no back (`tray::applied`).
+Not now leaves it. A held question stays refused: it is for one who is not there.
 
 **A no in words alone binds nothing by itself.** Where a new question or a proposal is about a card that an earlier no is about (its printed name whole, an *s* after it
 allowed; by card, so another artwork is the same), it is made all the same and the no stands beside it, on the proposal's card too, with Ai's word on how it is another

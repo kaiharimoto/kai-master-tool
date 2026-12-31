@@ -6,6 +6,7 @@
 //!
 //! Held by `tests/questions.rs`: no Kotlin came before it.
 
+use crate::ai::chat::{AiSession, ChatTurn, MODE_CHAT, Role};
 use crate::ai::distinct;
 use crate::ai::questions::reading::Reading;
 use crate::ai::questions::tray::{Deed, Question, State, Tray};
@@ -198,4 +199,15 @@ pub fn asked<'a>(tray: &'a Tray, deed: &Deed) -> Option<(&'a Question, State)> {
 pub fn says_nothing(q: &Question) -> bool {
     let asked = q.does.as_ref().is_none_or(|deed| deed.kind == KIND);
     asked && !q.like.is_empty() && kotlin::is_blank(&q.unlike)
+}
+
+/// Whether what is being answered now is the person's own word: the last that was said in `session` is a message of theirs, or words they sent
+/// while Ai worked. Never a turn that Claude, a crew's supervisor or a schedule spoke ([`ChatTurn::by`]), never one the app wrote, and never the
+/// brief that a conversation with a task of its own begins with. Code reads it off the turns, whatever a model says of them.
+#[must_use]
+pub fn answers_the_person(session: &AiSession) -> bool {
+    let said = |t: &ChatTurn| t.role == Role::User && !(t.is_tool_results() && t.person_words().is_empty());
+    let Some(at) = session.turns.iter().rposition(said) else { return false };
+    let brief = session.mode != MODE_CHAT && !session.turns[..at].iter().any(said);
+    !brief && !session.turns[at].person_words().is_empty()
 }
