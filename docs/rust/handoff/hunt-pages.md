@@ -1,4 +1,4 @@
-# The pages' hunter: where it stands, 31 December, 21:55 UTC
+# The pages' hunter: where it stands, 31 December, 23:50 UTC
 
 1. **Before kai's week**: Kotlin's app held against Rust's for parts that Rust answers with nothing. Found and on the line: B1550 (Ai World's rows in Settings), B1551 and B1552 (the Mac's menu bar and title bar, r76b's, read by me), B1568 and B1569 (what turning Ai off stops is said; *Open folder* opens Ai's own), B1570 (a field of Settings let go of by Esc, by Tab and with the page). For after the switch: B1558 and B1559, the Mac's Dock picture and its faces at rest.
 2. **Settings, row by row**: every switch, choice and menu row pressed at the desk and on a phone; each stores Kotlin's field and value. Only read, not pressed: the operator's rows, the agents' models, schedules, a phone paired.
@@ -10,9 +10,14 @@
    **After the switch, B1585**, mended here: a field scrolled out of sight comes back as it is written in, and not by a scroll alone. Its test is seen to fall without the mend; every test of neue-pages but `weak_machine` has run over it, and none falls.
    **For after the switch too, B1629**: a note being written whose line's height loses a pixel in the rounding (letters at 145 or 160 % on some screens) had the page laid out again up to three times at each change. Mended here, its test seen to fall.
    **Random runs with settling, this evening**: 1,824 over the line's tip 01e3ec9af3, all groups of pages, which found that one alone (five more fell as my disk was full, and pass since); 285 over r78a's 876cb1f9a0 on phones, none.
-   **On the joined tree (789b4229e4)**: B1495, B1585 and B1629 go on it in that order without a clash, and `world_library`, `world_browser`, `webs`, `prep` and `editing` pass with the three. B1495's test in `world_library` then wants `["card:900000001 | Open"; 2]`. They go on this branch from r710a-sync's next tip.
-   **Random runs with settling there**: the tray 250, the start card 260, the night's report 162, siding 355, a match at one table 527, the Lounge's page 154, and so far 518 over Ai, builder, Decks, Duel, Format, Prep and Present: nothing stops the app or fails to rest. World, setup, shootout, takes, the reader, Settings and the Mapper are still to run.
-   **Small, with no number**: on the Lounge's page a button dragged off and let go over a pad that lies on the table shows the tip of the card under the pad until the mouse moves.
+   **On the joined tree, this branch now**: it begins again from r710a-sync's 81c546ad8f, with B1495 (its test in `world_library` says two), B1585, B1629, the pad and the two of the next lines on it, in that order.
+   **Random runs with settling there (789b4229e4)**: 2,952 over every group of pages, the tray, the start card, the night's report, siding, a match at one table and the Lounge's page: nothing stops the app or fails to rest.
+   **Small, with no number**: a press let go over a pad that lies on the table (the desk's and the Lounge's) read out the card under the pad until the mouse moved. Mended, its test seen to fall.
+   **Every test of neue-pages (but `weak_machine` and `page_turned`) and of neue-kit over 81c546ad8f with the first four**: ten files fall, and the same ten in the same way without them.
+   - Mended here: `keeping` (what a start says once, as that the file with the decks is not there, gave its place to the note of a crash) and `crews_law` (the week's own tests were not named).
+   - Pictures: `ai_shots` 509, `duel_shots` 1, `frame` 71 and 43, `reader_shots` 102, `settings_shots` 26, `world_shots` 12. Not looked at one by one.
+   - Answers: `tools`, eight calls (`similar_cards`, `analyze_deck`), as B1469 has them now; `lab`, `a_trial_is_run_as_kotlin_ran_it`, line 7, whose history is 16 characters off: why is not known.
+   - Left: a first start's own "This is the new Neue" is still replaced by the note of a crash, since its second telling is made to take its place.
    **Read since**: r76b's 6787684375, 8565a986b7, 250d782dc5 yes; kai's pick 12 (r72a-decks: 7d64fd8bf6, 08591ba1b4, 1418325f4e) yes, with 260 random decks that rest where one that never moved stands. What a frame of that glide costs on a weak machine is not measured.
 8. **For kai to see before it joins**: on a phone "Odds 54% and rounds", "Show the list alone…", "Round 4 · 32:10", Prep opening on the day of the event (r78a); *Mute* in a take's bar (r72a).
 9. **Not tried by me anywhere**: Windows, a Mac, a real phone, a real screen reader.
