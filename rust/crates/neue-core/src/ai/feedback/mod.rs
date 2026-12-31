@@ -153,8 +153,8 @@ pub fn digest(taps: &[Tap], from: i64, to: i64) -> String {
     if held(taps, to) {
         let hold = "hold the loop to fixes and measurement, no new directions (AUTONOMY A14)";
         out += &match quiet_days(taps, to) {
-            None => format!(". kai has never tapped feedback: {hold}"),
-            Some(quiet) => format!(". No word from kai for {quiet} days: {hold}"),
+            None => format!(". The owner has never tapped feedback: {hold}"),
+            Some(quiet) => format!(". No word from the owner for {quiet} days: {hold}"),
         };
     }
     out + ". [ai/feedback.jsonl]"

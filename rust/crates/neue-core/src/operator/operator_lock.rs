@@ -300,7 +300,7 @@ pub fn refusal(reach: Reach, messages: &[InboxMessage], delivered: &Reads, now: 
     }
     let about = or_else(targets(hit).join(", "), "its conversation");
     let what = match reach {
-        Reach::Changing => "Changes as kai wait",
+        Reach::Changing => "Changes as the owner wait",
         Reach::Unattended => "An update or a restart waits",
         _ => "This waits",
     };

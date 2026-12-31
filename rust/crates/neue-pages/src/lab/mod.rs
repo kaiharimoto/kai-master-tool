@@ -551,7 +551,7 @@ impl Labs {
                 dollars(prefs.run_cents.into())
             ),
             format!(
-                "In all: {} of kai's {} dollars ({} tokens).",
+                "In all: {} of the {} dollars allowed ({} tokens).",
                 dollars(day.all_cents),
                 dollars(prefs.total_cents.into()),
                 day.all_tokens
@@ -562,7 +562,7 @@ impl Labs {
             let counted = self.made(&t.id).iter().filter(|(run, _)| run.counts()).count();
             let (arms, of, owed) = (t.arms.join(" vs "), t.repeats * 2, self.to_pick(&t.id).len());
             lines.push(format!(
-                "Trial {}: {arms}, {counted} of {of} runs counted, {owed} pairs for kai to pick \u{2014} {}",
+                "Trial {}: {arms}, {counted} of {of} runs counted, {owed} pairs for the owner to pick \u{2014} {}",
                 t.id, t.why
             ));
         }

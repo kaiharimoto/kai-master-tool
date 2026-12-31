@@ -761,7 +761,7 @@ impl Center {
         let nonce = getrandom::fill(&mut bytes).ok().map(|()| hex(&bytes));
         let url = nonce.as_deref().and_then(|nonce| operator_probe::url(&prefs.hostname, nonce));
         let refused = if url.is_none() {
-            Some("Type the hostname Cloudflare carries to this desk first, such as desk.labrynth.info.")
+            Some("Type the hostname Cloudflare carries to this desk first, such as desk.example.com.")
         } else if !held(&self.life).running() {
             Some("Turn on Let Claude work in this app first: the check knocks on its door.")
         } else {

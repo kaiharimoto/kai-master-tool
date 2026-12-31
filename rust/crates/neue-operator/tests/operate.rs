@@ -562,7 +562,7 @@ fn the_operators_reach_is_the_one_call_never_a_loop_inside_it() {
     // Changed since by kai's hand: the same call is the law's to refuse, and nothing moves.
     h.host.app.update_settings(|s| s.theme = NeueTheme::Ink);
     let again = h.no(names::AI_TOOL, paper);
-    assert!(again.contains("reverse a decision of kai's"), "{again}");
+    assert!(again.contains("reverse a decision of the owner's"), "{again}");
     assert_eq!(h.theme(), NeueTheme::Ink);
 }
 
@@ -686,7 +686,7 @@ fn the_log_reads_every_store_and_the_law_refuses_a_reversal_of_kais() {
         "ai/swarm/camp-law/journal.jsonl #1",
         &format!("ai/proposals/{DECK}.json p1"),
         "ai/crews/c-law/wrote.json #1",
-        "kai's until",
+        "the owner's until",
     ] {
         assert!(all.contains(row), "{row} in:\n{all}");
     }
