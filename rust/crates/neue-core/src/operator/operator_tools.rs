@@ -364,10 +364,15 @@ fn ai_tool() -> ToolSpec {
     )
 }
 
+/// What Kotlin's `desk_set_prefs` does not say, for it cannot: a connection's model may be chosen (IMPROVEMENTS 2).
+pub const MODELS: &str = " One thing of a connection may change: the model it asks, by the connection's id, {\"ai\":{\"connections\":{\"<id>\":{\"model\":\"<model>\"}}}}. With anything else of a connection beside it the whole patch is refused. The owner is told from what to what.";
+
 fn set_prefs() -> ToolSpec {
     operating(
         SET_PREFS,
-        "Changes settings with a JSON merge-patch into the app's settings (NeuePreferences, Ai's under \"ai\"): objects merge, null resets a field, anything else replaces. Decoded whole before it is applied, so a field the settings do not have is refused, never half written. Refused: this server's own switches (it may only turn itself off, {\"operator\":{\"on\":false}}, and set Keep Neue running, {\"operator\":{\"keepRunning\":true}} or false), world, mapperTrain, lab, ai.connections, ai.courseBrowser, sync's service and addresses, lounge.address.",
+        &["Changes settings with a JSON merge-patch into the app's settings (NeuePreferences, Ai's under \"ai\"): objects merge, null resets a field, anything else replaces. Decoded whole before it is applied, so a field the settings do not have is refused, never half written. Refused: this server's own switches (it may only turn itself off, {\"operator\":{\"on\":false}}, and set Keep Neue running, {\"operator\":{\"keepRunning\":true}} or false), world, mapperTrain, lab, ai.connections, ai.courseBrowser, sync's service and addresses, lounge.address.",
+            MODELS
+        ].concat(),
         schema(|b| {
             b.any("patch", "The merge-patch, an object.", true);
         }),
