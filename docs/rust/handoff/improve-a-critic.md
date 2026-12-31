@@ -926,5 +926,8 @@ stored, and four reasons mended: `critic-a-names/`.
 - The words are read on every page (`critic-a-words.md`, three parts). Nothing of them is in the app yet: they join after the switch.
 - Waits: B1525 and B1526 from r67b-apps, to be read first; then `unnamed.py`'s six lines, once the other readers are through.
 
-Expected: B1525 and B1526, from r67b-apps, on the line's tip.
+31 December, release-prep/security: yes to `12cfcb8a5a` (zbus raised) and to `tools/release/known-faults.py` of `87ff436ed6`. The two pages,
+`known-faults.md` and `launch.md`, went back once with five points; round 1 of 3.
+
+Expected: B1525 and B1526, from r67b-apps, on the line's tip; and release-prep/security's two pages again.
 B477 is right as built and waits for kai's own yes.
