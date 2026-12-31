@@ -1,6 +1,6 @@
 //! Heavy Swarm's campaigns on this desk (`SwarmCampaigns.kt`): each a loop that keeps its lanes full of units, moves a unit to the
 //! next step of its order when a connection is out, holds writing units back while the advisor's backlog is full, logs what
-//! each cost and warns once a day past the line, and never stops on it. One instance of the app runs them; one made on another
+//! each cost and warns once a day past the line. It stops on none but the amount a day the person set ([`super::day`]). One instance of the app runs them; one made on another
 //! desk, or brought back from a backup, waits for the person's Go on. What a loop does at each step is [`super::tick`]'s.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,10 +10,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_core::ai::chat::Usage;
-use neue_core::ai::providers::prices;
 use neue_core::ai::swarm::campaign::{self, Campaign, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_decisions::{self as decisions, AtLaunch};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, CampaignView, kinds};
+use neue_core::ai::swarm::day_stop::DayStop;
 use neue_core::ai::swarm::failover::{self, Out};
 use neue_core::ai::swarm::rate::competency::Rating;
 use neue_core::ai::swarm::rate::counted::Counted;
@@ -26,6 +26,7 @@ use neue_core::kotlinx::Map;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
+use super::day::dollars_of;
 use super::files::{desk_id, lock_desk};
 use super::judge::short;
 use super::places::Places;
@@ -224,19 +225,35 @@ impl Swarms {
         }
     }
 
+    /// [`Self::starts`] with no amount a day at which it stops, as Kotlin's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::starts`]'s.
+    pub fn start(
+        &self,
+        of: (&str, &str, &str),
+        decides: Option<Vec<RouteStep>>,
+        writes: Option<Vec<RouteStep>>,
+    ) -> Result<Campaign, String> {
+        self.starts(of, decides, writes, None)
+    }
+
     /// `start(deck, web, name, decides, writes)`: a campaign started by the person's click on the start card. One a deck: its
-    /// running one is given back instead. `decides` and `writes` are the orders they set there; none, the panel's first.
+    /// running one is given back instead, as it is. `decides` and `writes` are the orders they set there; none, the panel's first.
+    /// `stop` is the amount a day at which it stops, where they set one.
     ///
     /// # Errors
     ///
     /// An order they set has nobody in it. Kotlin starts on the panel's own instead, which they had not chosen.
-    pub fn start(
+    pub fn starts(
         &self,
-        what: (&str, &str, &str),
+        of: (&str, &str, &str),
         decides: Option<Vec<RouteStep>>,
         writes: Option<Vec<RouteStep>>,
+        stop: Option<DayStop>,
     ) -> Result<Campaign, String> {
-        self.start_as(what, decides, writes, campaign::START_WORDS)
+        self.begins(of, decides, writes, stop, campaign::START_WORDS)
     }
 
     /// [`Self::start`], its first line saying `why`: Claude at the person's desk starts one in its own name.
@@ -246,9 +263,20 @@ impl Swarms {
     /// As [`Self::start`].
     pub fn start_as(
         &self,
+        of: (&str, &str, &str),
+        decides: Option<Vec<RouteStep>>,
+        writes: Option<Vec<RouteStep>>,
+        why: &str,
+    ) -> Result<Campaign, String> {
+        self.begins(of, decides, writes, None, why)
+    }
+
+    fn begins(
+        &self,
         (deck, web, name): (&str, &str, &str),
         decides: Option<Vec<RouteStep>>,
         writes: Option<Vec<RouteStep>>,
+        stop: Option<DayStop>,
         why: &str,
     ) -> Result<Campaign, String> {
         self.found(deck);
@@ -280,6 +308,10 @@ impl Swarms {
             ..Campaign::new(&format!("c{now}"), deck)
         }
         .sanitised();
+        // Before the campaign itself: one that could not be held to its amount is not started.
+        if stop.is_some() {
+            self.stops_at(&c.id, stop)?;
+        }
         self.save_campaign(&c)?;
         let said = CampaignEntry { why: why.to_string(), ..self.entry(kinds::MADE) };
         self.append(&c.id, said)?;
@@ -719,12 +751,7 @@ impl Swarms {
             return Ok(());
         }
         let plan = spend::is_plan(&connection.provider);
-        let price = prices::of_connection(&connection.provider, connection.base_url.as_deref(), &connection.model);
-        let dollars = if plan {
-            None
-        } else {
-            used.cost_usd.or_else(|| price.filter(|_| !unpriced).map(|p| prices::cost(p, used)))
-        };
+        let dollars = dollars_of(connection, used, unpriced);
         let spent = CampaignEntry {
             connection: connection.id.clone(),
             provider: connection.provider.clone(),

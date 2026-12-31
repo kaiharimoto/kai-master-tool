@@ -832,6 +832,14 @@ impl Crews {
         }
     }
 
+    /// Stopped as [`Self::stop`] does, and cut off as [`Self::stop_all`]'s are: its work is not done, nor stopped by the person.
+    pub fn cut(&self, conversation: &str) {
+        if self.working(conversation) {
+            held(&self.0.cut_off).insert(conversation.to_string());
+            self.stop(conversation);
+        }
+    }
+
     /// `stopAll()`: every crew stopped, whichever conversation began it, waiting tasks and all: Ai turned off.
     pub fn stop_all(&self) {
         // Counted before they are looked for: a crew that begins now is either among them or finds that it was (B1407).
@@ -851,7 +859,7 @@ impl Crews {
         self.0.stops.load(Ordering::SeqCst)
     }
 
-    /// `wasCutOff(conversation)`: whether [`Self::stop_all`] cut its crew off, said once: its work is not done, nor stopped by
+    /// `wasCutOff(conversation)`: whether [`Self::stop_all`] or [`Self::cut`] cut its crew off, said once: its work is not done, nor stopped by
     /// the person.
     pub fn was_cut_off(&self, conversation: &str) -> bool {
         held(&self.0.cut_off).remove(conversation)
