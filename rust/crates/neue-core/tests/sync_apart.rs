@@ -1374,3 +1374,55 @@ fn an_old_copy_of_a_list_keeps_no_device_from_going_by_lines() {
     left(&tablet, &old);
     assert_eq!(goes(&tablet), ["Desk"]);
 }
+
+/// B1007: of two values of one setting the one set later stands, by the time it was set at and not by that of what was made with it since: at the top
+/// of the settings, and in a thing of a list; the later one sent already, or not yet; and whichever device makes the two one.
+#[test]
+fn the_value_set_later_stands_whatever_was_made_with_the_other_since() {
+    let flat = |k: u8, n: u8| format!(r#"{{"k":{k},"n":{n}}}"#);
+    let deep = |k: u8, n: u8| format!(r#"{{"games":[{{"id":"g0","k":7}},{{"id":"g1","k":{k},"n":{n}}}]}}"#);
+    for path in [SETTINGS, PREP] {
+        let of = |k: u8, n: u8| if path == SETTINGS { flat(k, n) } else { deep(k, n) };
+        for (sent, desk_first) in [(false, false), (false, true), (true, false), (true, true)] {
+            let (desk, tablet) = two(path, &of(1, 0));
+            both(&desk, &tablet, path, Some(&of(2, 0)), Some(&of(1, 5)));
+            carried(&[&desk, &tablet]);
+            // The desk makes the two one, and then sets the other of them.
+            desk.sync().expect("a sync");
+            desk.now.set(9_000);
+            desk.put(path, Some(&of(2, 9)));
+            desk.sync().expect("a sync");
+            // Between those, unseen, the tablet sets the first: later than the desk did.
+            tablet.now.set(7_500);
+            tablet.store.borrow_mut().remove("devices/desk.json");
+            tablet.put(path, Some(&of(3, 5)));
+            if sent {
+                tablet.sync().expect("a sync");
+            }
+            let order = if desk_first { [&desk, &tablet] } else { [&tablet, &desk] };
+            settled(&order);
+            assert_eq!(tablet.holds(path), Some(of(3, 9)), "{path}, sent {sent}, the desk first {desk_first}");
+        }
+    }
+}
+
+/// What a version was made of is told as far as it is asked for, and no list grows with every edit there ever was.
+#[test]
+fn a_line_is_no_longer_than_it_has_to_be() {
+    let (desk, tablet) = two(MEMORY, "- a\n");
+    for n in 1..60 {
+        desk.now.set(1_000 + n * 1_000);
+        desk.put(MEMORY, Some(&format!("- a{n}\n")));
+        desk.sync().expect("a sync");
+    }
+    let long = |of: &Device| {
+        let list = desk.list(of.name);
+        let version = &list.items.0.iter().find(|(p, _)| p == MEMORY).expect("there").1;
+        version.guide.as_ref().and_then(|g| g.line.as_ref()).map_or(0, Vec::len)
+    };
+    // The newest, and what the tablet still stands on.
+    assert_eq!(long(&desk), 17);
+    settled(&[&desk, &tablet]);
+    let own = tablet.list("Tablet");
+    assert!(own.items.0[0].1.guide.as_ref().is_some_and(|g| g.line.as_ref().is_some_and(|line| line.len() <= 17)));
+}

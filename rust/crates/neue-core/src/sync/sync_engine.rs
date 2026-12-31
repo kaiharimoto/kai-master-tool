@@ -150,7 +150,6 @@ impl SyncEngine<'_> {
         mut known: Option<&mut ManifestCache>,
     ) -> Result<(SyncState, SyncReport), SyncError> {
         let (manifests, rewritten) = self.manifests(state, known.as_deref_mut())?;
-        let manifests = lineage::told_again(manifests, &state.items.0);
         // A folder's own program may leave an older copy of a list beside it.
         let mine = manifests.iter().rev().filter(|m| m.device == self.device).max_by_key(|m| m.at);
         let snapshot = self.local.snapshot()?;

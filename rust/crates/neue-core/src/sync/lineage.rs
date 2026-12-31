@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 
 use super::json_merge::{self, Step};
-use super::sync::{ConflictRule, Manifest, Version, rule};
+use super::sync::{ConflictRule, Version, rule};
 use crate::json::Element;
 use crate::kotlinx::Map;
 use crate::kotlinx_class;
@@ -284,31 +284,6 @@ impl Judge<'_> {
         }
         out.into_iter().max_by_key(|key| (key.1, key.0.clone()))
     }
-}
-
-/// `manifests` with the line of each version that an app of before handed on without it, as `agreed` or another list has it.
-#[must_use]
-pub fn told_again(mut manifests: Vec<Manifest>, agreed: &[(String, Version)]) -> Vec<Manifest> {
-    let mut lines: BTreeMap<(String, Key, String), Vec<Past>> = BTreeMap::new();
-    let mut lacks = false;
-    for (path, v) in agreed.iter().chain(manifests.iter().flat_map(|m| &m.items.0)).filter(|(path, _)| keeps(path)) {
-        match v.guide.as_ref().map(|g| &g.line) {
-            Some(Some(line)) => {
-                lines.entry((path.clone(), key(v), v.hash.clone())).or_insert_with(|| line.clone());
-            }
-            _ => lacks = true,
-        }
-    }
-    if !lacks || lines.is_empty() {
-        return manifests;
-    }
-    for (path, v) in manifests.iter_mut().flat_map(|m| &mut m.items.0).filter(|(path, _)| keeps(path)) {
-        let own = (path.clone(), key(v), v.hash.clone());
-        if let Some(guide) = v.guide.as_mut().filter(|g| g.line.is_none()) {
-            guide.line = lines.get(&own).cloned();
-        }
-    }
-    manifests
 }
 
 #[cfg(test)]

@@ -243,7 +243,8 @@ with one put back also a line of Ai's memory in 7 plays and a game of Prep's in 
 
 **Taken out since** (reviewer A's fifth point): a rule of its own that a device says no time twice. No test noticed it gone, and rightly: every version is made later than the
 newest that any list holds, so it never had anything to add. Without it the plays end the same to the letter, and a spoilt time in somebody's list has one place
-less to come in by. Every file's versions are looked up in a table made once a sync (the fourth).
+less to come in by. The same for a second: that a list without the lines of a version was given them again from another list. Whoever asks reads every list as it is, so
+no play in six kinds of mixed and updated sets ended otherwise without it. Every file's versions are looked up in a table made once a sync (the fourth).
 
 **What was played** (`tools/sync-clocks/mixed.sh`: two and three devices, every clock there is, the store going away at any request in half of the syncs where it is cut;
 eight kinds, a setting that all may set and a guide's marks among them):
