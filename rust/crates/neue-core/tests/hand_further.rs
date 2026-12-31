@@ -136,9 +136,13 @@ fn what_is_asked_and_not_given_or_given_and_not_asked_is_said() {
 #[test]
 fn a_question_with_too_much_in_it_is_refused_before_it_is_worked_at() {
     let main: Vec<CardId> = deck([3, 3, 3, 3, 3, 45]);
-    let much = "seen(Paper Heron)>=2 & look(Bell)>=2 & draw(\"Bell, Warden of Dusk\")>=1 | seen(Warden of Dusk)>=3 & look(Warden of Dusk)>=1 | look(\"Kiln, the Last of Rope, Ash\")>=2 & seen(Bell)>=2";
+    let three = "seen(Paper Heron)>=2 & look(Bell)>=2 & draw(\"Bell, Warden of Dusk\")>=1 | seen(Warden of Dusk)>=3 & look(Warden of Dusk)>=1 | look(\"Kiln, the Last of Rope, Ash\")>=2 & seen(Bell)>=2";
+    assert!(counted(&main, three, Further { draws: 20, look: 30 }).is_ok(), "three of them are counted");
+    let much = format!(
+        "{three} | draw(Bell)>=3 & look(\"Bell, Warden of Dusk\")>=3 | look(Paper Heron)>=3 & draw(\"Kiln, the Last of Rope, Ash\")>=3"
+    );
     let began = std::time::Instant::now();
-    let why = counted(&main, much, Further { draws: 20, look: 30 }).expect_err("too much");
+    let why = counted(&main, &much, Further { draws: 20, look: 30 }).expect_err("too much");
     assert!(why.contains("too many groups at once"), "{why}");
     assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
     let real = "Paper Heron>=1 & look(Bell)>=1 | \"Bell, Warden of Dusk\">=1 & seen(Bell)>=1 | draw(Warden of Dusk)>=1 & Paper Heron>=1";

@@ -133,9 +133,9 @@ fn joint(
                 .unwrap_or(0)
         })
         .collect();
-    // The largest kind last: by then each place is short of so many, and there is one way to fill it.
+    // The largest kind first: what the small ones after it can still fill leaves it few ways to lie, and each of them the fewer states.
     let mut kinds: Vec<(&Vec<bool>, i32)> = alike.iter().map(|(counts, copies)| (counts, *copies)).collect();
-    kinds.sort_by_key(|(_, copies)| *copies);
+    kinds.sort_by_key(|(_, copies)| std::cmp::Reverse(*copies));
     // By how many cards lie in each place and how many each word has, the ways to it.
     let mut states: BTreeMap<([i32; 3], Vec<i32>), f64> = BTreeMap::from([(([0; 3], vec![0; words.len()]), 1.0)]);
     let mut left = STEPS;
