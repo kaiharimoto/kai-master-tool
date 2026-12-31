@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::bench::{self, until};
+use common::crews::Acts;
 use common::table::Table;
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, StopReason, ToolUse, Usage};
@@ -35,7 +36,7 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_kit::kit::Role as Set;
-use neue_pages::ai::AiState;
+use neue_pages::ai::{AiState, crews};
 use neue_pages::builder::Form;
 use neue_pages::pages::duel::duels::{Duels, Placed};
 use neue_pages::pages::duel::matches::{
@@ -572,6 +573,66 @@ fn a_match_whose_file_is_held_for_a_turn_is_one_replay() {
         assert_eq!(kept.len(), 1 + usize::from(to_the_end), "{kept:?}");
         assert_eq!(kept.iter().filter(|r| r.contains("(not finished)")).count(), usize::from(to_the_end));
     }
+}
+
+/// The same as [`begun`], where the crews are run as well.
+fn begun_with_crews(plays: [Plays; 2], rules: MatchRules) -> (Played, Acts) {
+    let (mut p, acts) = (within_reach(Form::Desk, (1920, 1080), plays), Acts::default());
+    let app = &mut p.t.window.hands.app;
+    let engine = Arc::new(acts.clone());
+    crews::runs(app, |_, _| crews::Made { engine, sleep: None, swarm: None, learns: None });
+    assert_eq!(matches::start(app, &choice(rules)), None);
+    p.t.window.settled();
+    (p, acts)
+}
+
+/// B1462: where the crews are run, each cue of a model's seat is a task of its match's own crew, and the match is the one it
+/// would have been. A seat the app's own search plays has no task.
+#[test]
+fn each_cue_is_a_task_of_the_matchs_own_crew() {
+    let Played { mut t, sent, .. } = begun([Plays::Script; 2], rules());
+    over(&mut t);
+    let bare = (t.duel().matches.ended.clone(), sent.map(|s| s.lock().expect("whole").len()));
+
+    let (Played { mut t, sent, .. }, acts) = begun_with_crews([Plays::Script; 2], rules());
+    over(&mut t);
+    assert_eq!((t.duel().matches.ended.clone(), sent.map(|s| s.lock().expect("whole").len())), bare);
+    let id = t.duel().records.results[0].id.clone();
+    let cues: Vec<String> = acts.done().into_iter().filter(|did| did.starts_with("cue ")).collect();
+    let of = |seat: usize| cues.iter().filter(|cue| **cue == format!("cue {id} {seat}")).count();
+    assert!(of(0) > 0 && of(1) > 0 && of(0) + of(1) == cues.len(), "{cues:?}");
+    assert_eq!(acts.at(|kept| kept.seats.len()), 2);
+
+    let p = within_reach(Form::Desk, (1920, 1080), [Plays::Script; 2]);
+    let (mut t, acts) = (p.t, Acts::default());
+    let app = &mut t.window.hands.app;
+    let engine = Arc::new(acts.clone());
+    crews::runs(app, |_, _| crews::Made { engine, sleep: None, swarm: None, learns: None });
+    let searched = MatchChoice { connections: [search(), search()], ..choice(MatchRules { turn_cap: 1, ..rules() }) };
+    assert_eq!(matches::start(app, &searched), None);
+    over(&mut t);
+    assert_eq!(acts.at(|kept| kept.seats.len()), 0, "the app's own search is a seat and no agent");
+}
+
+/// The Stop of a match's crew ends the cue it is in, however long its model would think; the match goes on without it.
+#[test]
+fn the_crews_own_stop_ends_a_cue_and_not_the_match() {
+    let (Played { mut t, sent, .. }, acts) = begun_with_crews([Plays::Hangs, Plays::Script], rules());
+    let asked = |n: usize| move |_: &Table| sent_to(&sent[0]) >= n;
+    for n in 1..=2 {
+        until(&mut t, "the first seat asked", asked.clone()(n));
+        assert!(t.duel().matches.running(), "the match goes on");
+        let stop = acts.at(|kept| kept.seats[0].clone());
+        stop();
+    }
+    over(&mut t);
+    let ended = t.duel().matches.ended.clone().expect("said");
+    assert!(!ended.starts_with("Stopped by the person"), "{ended}");
+    assert!(notes(&t).iter().any(|n| n.contains("The check was stopped.")), "{:?}", notes(&t));
+}
+
+fn sent_to(sent: &Sent) -> usize {
+    sent.lock().expect("whole").len()
 }
 
 #[test]

@@ -29,6 +29,7 @@ use neue_core::duel::effects::goldfish::goldfish::GoldfishSetup;
 use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::mapper::train::trainer::Found;
+use neue_core::duel::matches::ai_match::MatchPlayer;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::duel::matches::series::match_series::SeriesDeck;
@@ -652,6 +653,16 @@ impl crews::Engine for Busy {
     fn confirm(&self, _: &str) -> Result<bool, String> {
         Err(NEVER.into())
     }
+    fn seat(
+        &self,
+        player: Box<dyn MatchPlayer>,
+        _: &str,
+        _: usize,
+        _: Arc<dyn Fn() + Send + Sync>,
+    ) -> Box<dyn MatchPlayer> {
+        player
+    }
+
     fn forget(&self) {}
     fn take_over(&self, _: &str, _: &str) -> Result<bool, String> {
         Err(NEVER.into())
