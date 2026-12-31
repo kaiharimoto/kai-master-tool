@@ -10,7 +10,6 @@ use neue_core::present::slide_layouts;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
-use neue_kit::reader::{Is, What};
 use std::sync::Arc;
 
 use super::{aloud, menus};
@@ -86,8 +85,9 @@ pub(super) fn draw(
             Node::space().outside(vec![Modifier::Width(wide), Modifier::Height(row_high)])
         };
         let press = Press::labelled(format!("{ROW}{}", slide.id), format!("Slide {}", i + 1)).with_menu();
-        let is = Is::a(What::Item).called(aloud::slide(p, i)).on(slide.id == current).place(i, p.slides.len());
-        item.push(row.pressing(press.told(aloud::slide(p, i))).is(is));
+        // Which is in view is in its name: chosen in a list, Orca says it by itself as it changes, beside what is said of it anyway.
+        let open = if slide.id == current { ", in view" } else { "" };
+        item.push(row.pressing(press.told(format!("{}{open}", aloud::slide(p, i)))));
         rows.push(Node::column(0, Bias::START, item));
     }
     let new = kit.action("New slide", ActionStyle::default()).pressing(Press::new(NEW));
@@ -96,7 +96,6 @@ pub(super) fn draw(
     Node::column(kit.px(GAP), Bias::START, rows)
         .with(Modifier::Padding(round, round, round, round))
         .outside(vec![Modifier::Width(width), Modifier::Height(height), Modifier::VerticalScrolled(0, from)])
-        .is(Is::a(What::List).called("Slides"))
         .named(LIST)
         .named(CARRY)
 }
