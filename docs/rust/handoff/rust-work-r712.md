@@ -768,3 +768,17 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
   in, a deck, a seat, the dice, and back by itself after a cut (`OLDER=<its folder>`).
 - **Not walked**: Firefox and WebKit, which this machine has not: `ENGINE=webkit tools/lounge/bad-line.sh` in `rust.yml`'s Lounge job is the lead's to add; the
   page of the week's own commit; Cloudflare's tunnel. The page is 4,557,679 bytes as sent. No kept answer moves.
+
+# The Lounge's page by ear, in a browser (31 December). For reviewer C, and r713
+
+- **Before**: a reader heard "The Lounge, application" and nothing else: the page is a canvas. **Now** an element lies over each thing on it, unseen and in no
+  hand's way, made of what `Placed::said` tells the app's own windows: `neue-guest/src/ear.rs` writes it, `page.js` lays it, and what a reader presses comes
+  back as `Input::Asked`. What r713 mends in `neue-kit/src/reader.rs` the page has too, once both are joined.
+- **What is heard by itself**: a wrong passcode, each step of the way in, a line lost and found, and the table's own log. A passcode is never told.
+- **Names**: "Go in, Locals", "Sit, seat 2", "Use, <deck>", "Delete, <deck>": before, several of the same word stood on one page. The app's own Lounge has them too.
+- **At the table** the keys are the duel's (`role="application"`); everywhere else the reader keeps its own. A phone's reader presses by a click.
+- **Walked** by `tools/lounge/by-ear.sh`, which knows roles and names and no place on the screen: passcode, name, a deck, a seat, the dice, a card set, one
+  drawn, at a desk and on a phone, in Chromium. It costs 6 to 11 ms on a processor four times slower, 24 at its worst, once things rest. The page is 4,577,903 bytes.
+- **Not known**: how NVDA, VoiceOver and TalkBack say it. No reader has been heard on it, and none can be here. NVDA needs the lead's Windows runner.
+- **Left**: each card at the table is two buttons, its press and its other press ("Summon: <card>"), which is long to walk by swipes.
+- **Nothing seen is new**, so there is nothing to show kai. No kept answer moves.
