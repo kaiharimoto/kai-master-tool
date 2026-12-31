@@ -2272,7 +2272,7 @@ fn a_shelf_that_cannot_be_read_stops_a_sync() {
 struct Nowhere;
 
 impl Ways for Nowhere {
-    fn folder(&self, _: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+    fn folder(&self, _: &str, _: &str) -> Result<Box<dyn SyncStore>, SyncError> {
         panic!("nothing is to be synced here")
     }
     fn folder_label(&self, folder: &str) -> String {

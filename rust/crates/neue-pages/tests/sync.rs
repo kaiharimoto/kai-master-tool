@@ -235,11 +235,15 @@ impl SyncStore for Slow {
 }
 
 impl Ways for Test {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
         if folder == "falls" {
             return Ok(Box::new(Falls));
         }
-        Ok(Box::new(Slow(FolderPlace::new(Path::new(folder)), Arc::clone(&self.held), Arc::clone(&self.ending))))
+        Ok(Box::new(Slow(
+            FolderPlace::new(Path::new(folder)).of(device),
+            Arc::clone(&self.held),
+            Arc::clone(&self.ending),
+        )))
     }
     fn folder_label(&self, folder: &str) -> String {
         format!("~{folder}")
@@ -1705,6 +1709,27 @@ impl SyncStore for Falls {
     fn delete(&self, _: &str) -> Result<(), SyncError> {
         Ok(())
     }
+}
+
+/// The set that lies in the shared folder, chosen itself: this device stays in it where an older app makes a second one inside (LATER 66).
+#[test]
+fn another_devices_second_set_takes_nobody_out_of_the_first() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.folder(folder.path());
+    let set = folder.path().join("NeueMasterTool");
+    desk.folder(&set);
+    let inner = set.join("NeueMasterTool/devices");
+    std::fs::create_dir_all(&inner).expect("made");
+    std::fs::write(inner.join("dolder00001.json"), "{}").expect("written");
+    let blobs = || std::fs::read_dir(set.join("blobs")).expect("there").count();
+    let was = blobs();
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(desk.status().starts_with("Synced at"), "{}", desk.status());
+    assert!(blobs() > was, "what is saved goes where it went");
+    assert_eq!(std::fs::read_dir(&inner).expect("there").count(), 1);
 }
 
 #[test]

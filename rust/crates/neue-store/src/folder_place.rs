@@ -30,6 +30,8 @@ pub struct FolderPlace {
     folder: PathBuf,
     /// Whether what was chosen is the app's own folder and not the one it lies in; none until it was looked at.
     itself: Cell<Option<bool>>,
+    /// The file of this device's own list, where it is known.
+    list: Option<String>,
     ahead: RefCell<Ahead>,
     /// A word no other device has: of the files it writes ahead there.
     own: String,
@@ -45,7 +47,19 @@ impl FolderPlace {
     /// The place in `folder`, which the person chose.
     #[must_use]
     pub fn new(folder: &Path) -> Self {
-        Self { folder: folder.to_path_buf(), itself: Cell::new(None), ahead: RefCell::default(), own: own() }
+        Self {
+            folder: folder.to_path_buf(),
+            itself: Cell::new(None),
+            list: None,
+            ahead: RefCell::default(),
+            own: own(),
+        }
+    }
+
+    /// The same, looked at by `device`, which stays in the set its own list is in.
+    #[must_use]
+    pub fn of(self, device: &str) -> Self {
+        Self { list: list_of(device), ..self }
     }
 
     /// Where a file is written before it takes `path`'s place, under a name no other device writes to: another may be at the same
@@ -55,12 +69,17 @@ impl FolderPlace {
     }
 
     /// On another device the app's own folder is what the shared one shows, and whoever chose that got a second set inside it, which no other
-    /// device ever met (LATER 66). One that has a second set by now goes on with it.
+    /// device ever met (LATER 66). One that is of a second set by now goes on with it.
     fn is_ours(&self) -> bool {
         self.itself.get().unwrap_or_else(|| {
             let has = |name: &str| self.folder.join(name).is_dir();
             let named = self.folder.file_name().is_some_and(|name| name == ROOT);
-            let ours = is_set(named, &has);
+            let ours = is_set(named, &has)
+                && (!has(ROOT)
+                    || self.list.as_ref().is_some_and(|list| {
+                        let listed = |folder: &Path| folder.join(DEVICES).join(list).is_file();
+                        listed(&self.folder) && !listed(&self.folder.join(ROOT))
+                    }));
             self.itself.set(Some(ours));
             ours
         })
@@ -86,9 +105,16 @@ impl FolderPlace {
     }
 }
 
-/// Whether a folder is the app's own, by its name, or, called otherwise, by what is in it: the devices' lists and what they name.
+/// Whether a folder is the app's own, by its name, or, called otherwise, by what is in it: the devices' lists and what they name. Where another
+/// set lies in it, it is so only to a device whose own list is in this one and not in that: an older app makes such a second one.
 pub(crate) fn is_set(named: bool, has: &dyn Fn(&str) -> bool) -> bool {
-    has(DEVICES) && (named || has(BLOBS)) && !has(ROOT)
+    has(DEVICES) && (named || has(BLOBS))
+}
+
+/// What `device`'s own list is called, where it has a name.
+pub(crate) fn list_of(device: &str) -> Option<String> {
+    let list = format!("{device}.json");
+    (!device.is_empty() && !device.contains('/') && plain(&list).is_ok()).then_some(list)
 }
 
 /// Refuses a name whose parts are not all plain ones.
