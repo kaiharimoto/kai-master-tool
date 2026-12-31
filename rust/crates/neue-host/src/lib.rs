@@ -295,6 +295,8 @@ pub struct Host {
     shown: Option<i64>,
     /// How long the screen shows a frame, for the frame meter, and when the meter next wants one.
     frame: Duration,
+    /// Whether the system said how long that is.
+    told_frames: bool,
     metered: Option<Instant>,
     /// When the first picture failed for want of a network since they were last asked for, on the hands' clock.
     missed_at: Option<i64>,
@@ -393,6 +395,7 @@ impl Host {
             hidden: false,
             shown: None,
             frame: Duration::from_secs_f64(1.0 / 60.0),
+            told_frames: false,
             metered: None,
             missed_at: None,
             device: None,
@@ -1189,7 +1192,13 @@ impl Host {
     pub fn set_frames(&mut self, a_second: f64) {
         if a_second >= 1.0 {
             self.frame = Duration::from_secs_f64(1.0 / a_second);
+            self.told_frames = true;
         }
+    }
+
+    /// How many frames a second the screen shows, where the system said.
+    pub fn screen(&self) -> Option<f64> {
+        self.told_frames.then(|| 1.0 / self.frame.as_secs_f64())
     }
 
     /// The next frame for the frame meter, which has to see every one while it is shown; none while it is not.
