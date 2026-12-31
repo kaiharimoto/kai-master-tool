@@ -981,6 +981,40 @@ fn what_a_sync_that_ended_early_joined_is_not_taken_for_this_devices_own() {
     assert!(back.is_empty(), "back, by how many requests were answered: {back:?}");
 }
 
+/// A place that goes away just as what two edits began from is asked for says nothing of that: the sync ends there, and the next makes one of
+/// the two. Taken for gone, what one had taken out was in the other's still, and came back everywhere.
+#[test]
+fn a_place_that_goes_away_as_two_edits_are_made_one_loses_neither() {
+    let of = |a: u8, b: u8, c: u8| format!(r#"{{"a":{a},"b":{b},"c":{c}}}"#);
+    for (path, was, one, other, whole) in [
+        (SETTINGS, of(0, 0, 0), of(1, 0, 0), of(0, 2, 0), of(1, 2, 0)),
+        (MEMORY, "- a\n- b\n".into(), "- a\n- b\n- c\n".into(), "- b\n".into(), "- b\n- c\n".into()),
+    ] {
+        for (sent, later) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut cut = 0;
+            for answers in 0..40 {
+                let (desk, tablet) = two(path, &was);
+                desk.now.set(5_000);
+                tablet.now.set(if later { 6_000 } else { 4_000 });
+                desk.put(path, Some(&one));
+                tablet.put(path, Some(&other));
+                desk.sync().expect("a sync");
+                if sent {
+                    tablet.sync().expect("a sync");
+                }
+                carried(&[&desk, &tablet]);
+                tablet.left.set(answers);
+                cut += usize::from(tablet.sync().is_err());
+                tablet.left.set(u32::MAX);
+                settled(&[&desk, &tablet]);
+                let held = tablet.holds(path).expect("there").replace("\n\n", "\n");
+                assert_eq!(held, whole, "{path}, sent {sent}, later {later}, after {answers} answers");
+            }
+            assert!(cut > 4, "{path}: {cut}");
+        }
+    }
+}
+
 /// B907: one device changes a file while another deletes it, and a third hears of the two in either order, its syncs ending early: the change is
 /// there on all of them, as where nothing ends early.
 #[test]
