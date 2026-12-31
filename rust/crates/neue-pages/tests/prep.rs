@@ -364,6 +364,7 @@ fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
         ("t", "to win a match \u{b7} 33%\u{2013}71% \u{b7} 11 practice games"),
         ("t", "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
         ("tq", "10% of the room is decks you have not named, at 45%."),
+        ("tq", "45% of the room is not said yet, and is not counted."),
         ("l", "Countdown"),
         ("t", "Settle the Main Deck"),
         ("lq", "2026-12-27"),
@@ -372,7 +373,10 @@ fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
         ("t", "6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
         ("tq", "KDE-US Tournament Policy v2.5. The event's own documents outrank it."),
     ]);
-    says(&window, "Practise to know your chances: 5 Game 1s going first against Lantern Parade, which tell the most.");
+    says(
+        &window,
+        "Practise to know your chances. These tell you the most: 5 Game 1s going first against Lantern Parade.",
+    );
     says(&window, "At 50 minutes the match is over");
     // The day the days are counted from is the app's clock's.
     let form = window.at("prep:in:name").0;
@@ -622,7 +626,10 @@ fn the_practice_is_read_against_the_field() {
         ],
         &[],
     );
-    says(&window, "Practise to know your chances: 5 Game 1s going first against Lantern Parade, which tell the most.");
+    says(
+        &window,
+        "Practise to know your chances. These tell you the most: 5 Game 1s going first against Lantern Parade.",
+    );
     says(&window, "At risk of time: Paper Comet. Three games of these run past 50 minutes");
     says(&window, "The deck won 55% of 11.");
     says(&window, "Glass Heron \u{b7} second \u{b7} game 3 \u{b7} interrupted \u{b7} 12 min");
@@ -1109,7 +1116,7 @@ fn a_deck_no_game_has_named_is_said_by_its_own_name() {
     window.settled();
     let decks = window.hands.app.held::<Webs>().expect("webs").saved().to_vec();
     let line = window.said().into_iter().find(|s| s.contains("know your chances")).expect("what to practise");
-    assert!(decks.iter().any(|d| line.contains(&format!("against {}, ", d.entry.name))), "{line}");
+    assert!(decks.iter().any(|d| line.contains(&format!("against {}.", d.entry.name))), "{line}");
     assert!(decks.iter().all(|d| !line.contains(&d.entry.id)), "{line}");
 }
 
@@ -2073,7 +2080,7 @@ fn a_field_is_a_name_and_a_share_a_deck_and_no_list() {
     let next = window
         .said()
         .into_iter()
-        .find(|said| said.starts_with("Practise to know your chances: "))
+        .find(|said| said.starts_with("Practise to know your chances. "))
         .expect("a next step");
     assert!(next.contains("against Made-up "), "{next}");
     write(&mut window, "prep:in:rest", "40");
