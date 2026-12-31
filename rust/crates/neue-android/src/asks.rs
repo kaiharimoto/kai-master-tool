@@ -283,13 +283,8 @@ impl Asks {
                 },
                 Ask::PasteWords => ask(app, what::WORDS, "", ""),
                 Ask::ChoosePicture => chooses(app, host, what::PICTURE),
-                Ask::PastePicture => {
-                    self.or_words = false;
-                    brought::opened(&mut host.app, true);
-                    ask(app, what::PASTE, "", "");
-                }
-                Ask::PasteForAi => {
-                    self.or_words = true;
+                paste @ (Ask::PastePicture | Ask::PasteForAi) => {
+                    self.or_words = paste == Ask::PasteForAi;
                     brought::opened(&mut host.app, true);
                     ask(app, what::PASTE, "", "");
                 }
