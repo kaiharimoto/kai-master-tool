@@ -100,6 +100,13 @@ jobs:
           done
           ls -l "$RUNNER_TEMP/out"
 
+      - name: What moves the mouse on a Mac
+        if: runner.os == 'macOS'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --quiet pyobjc-framework-Quartz
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+
       - name: Walk it
         timeout-minutes: 40
         env:

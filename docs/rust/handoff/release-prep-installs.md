@@ -377,9 +377,9 @@ In 1.3.7's update window the notes begin with what to do before updating and scr
 
 **LATER 13 is mended already too**, by another road (B562, `neue-host/src/session_end.rs`): the next start asks Windows' own log whether the session ended then, and counts no crash. A hidden window was not built, and I
 advise against it: hearing Windows needs `unsafe`, which no crate here may have, or one more library that has it; what it would add is the last second and a half of typing, which Kotlin loses as well. What was missing is a real Windows saying yes.
-90cd2e621c has the test for that; it runs only where asked, by a step in `installs-workflows.patch`.
+90cd2e621c has the test for that; it runs only where asked, by a step of `rust-soak.yml`.
 
-**`installs-workflows.patch`** (beside this page) has the lines of three workflows, for the lead to lay: Windows' log and the first start in `rust-soak.yml` (one start with `first_start` ticked asks both); a later Rust installer over
+The lines of three workflows are laid on this branch, on the lead's word of 31 December: Windows' log and the first start in `rust-soak.yml` (one start with `first_start` ticked asks both); a later Rust installer over
 one nobody opened, and back, in `rust-switch-trial.yml`; and the mouse on a Mac for `rust-update-walk.yml`.
 
 ## Two faults on the road from 1.90.n to 2.0.0, and after it (31 December; before the week)
