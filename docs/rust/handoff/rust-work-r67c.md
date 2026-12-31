@@ -28,7 +28,9 @@
     `world_app` is not held so yet. An Undo makes no room for others: 6d22e733bb.
 17. **For kai, eight pictures**: `for-kai-r67c/`, the head of a swarm's question (1 to 4, and 8 on a phone), the card of Ask me first (5, 6), the tray by keys (7).
     What waits is in already, and the words say so: where it is, what Yes does, what No does. Reviewer B's yes to all before those words.
-18. Next: the last batches of the pages' tests; what kai says
+18. 48de9d7a5f and the commit "A chapter that is put in is no change of the book's order" are one mend: the first alone fails a test of neue-runs. Whole: core 1,091, ai 607, runs 268 at 421d66229e;
+    the pages' tests, in batches as this went on, none failed at the end. `neue-runs`, core and ai were not run whole since.
+19. Next: what kai says of the pictures; `world_app` held to its print; whole runs of runs, core and ai.
 
 # R6.7c, every tool Ai has, answered
 
