@@ -12,10 +12,10 @@ index 660ed97582..c2462c03ba 100644
  | `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, and which versions of the skills it wrote | `neue-ai/src/crews/start.rs` |
  | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 diff --git a/rust/crates/neue-ai/src/crews/asked.rs b/rust/crates/neue-ai/src/crews/asked.rs
-index dd48453d63..70271cd361 100644
+index e736bc68d8..8806eda50c 100644
 --- a/rust/crates/neue-ai/src/crews/asked.rs
 +++ b/rust/crates/neue-ai/src/crews/asked.rs
-@@ -905,14 +905,6 @@ impl Crews {
+@@ -912,14 +912,6 @@ impl Crews {
          }
      }
  
@@ -30,7 +30,7 @@ index dd48453d63..70271cd361 100644
      /// `stopAll()`: every crew stopped, whichever conversation began it, waiting tasks and all: Ai turned off.
      pub fn stop_all(&self) {
          // Counted before they are looked for: a crew that begins now is either among them or finds that it was (B1407).
-@@ -932,7 +924,7 @@ impl Crews {
+@@ -939,7 +931,7 @@ impl Crews {
          self.0.stops.load(Ordering::SeqCst)
      }
  
@@ -798,6 +798,26 @@ index a4c9ea14e7..6287d555cc 100644
 -    in_campaign(rel).is_some_and(|(_, file)| BACKED_UP.contains(&file) || file == day_stop::FILE)
 +    in_campaign(rel).is_some_and(|(_, file)| BACKED_UP.contains(&file))
  }
+diff --git a/rust/crates/neue-core/src/backup/paths.rs b/rust/crates/neue-core/src/backup/paths.rs
+index 45bda9a7a0..c98f1a5cf0 100644
+--- a/rust/crates/neue-core/src/backup/paths.rs
++++ b/rust/crates/neue-core/src/backup/paths.rs
+@@ -572,7 +572,6 @@ mod tests {
+         use crate::ai::memory::remembered;
+         use crate::ai::questions::{doing, tray};
+         use crate::ai::report::{book, night};
+-        use crate::ai::swarm::day_stop;
+ 
+         vec![
+             ("memory/remembered.rs", remembered::path(&ai_memory::path(MemoryKind::Deck, Some(deck))), true),
+@@ -592,7 +591,6 @@ mod tests {
+             ("better/skill_versions.rs", skill_versions::HERE.into(), false),
+             ("better/skill_versions.rs", skill_versions::UNREAD.into(), false),
+             ("brain/sleep/sleep_half.rs", sleep_half::path(deck), false),
+-            ("swarm/day_stop.rs", day_stop::path("c1"), false),
+         ]
+     }
+ 
 diff --git a/rust/crates/neue-core/tests/day_stop.rs b/rust/crates/neue-core/tests/day_stop.rs
 deleted file mode 100644
 index 114ab8d0cd..0000000000
@@ -1595,10 +1615,10 @@ index e1532d25cf..4b7d6f0581 100644
  
      fn pause(&self, campaign: &str) -> Result<(), String> {
 diff --git a/rust/crates/neue-runs/src/crews_tests.rs b/rust/crates/neue-runs/src/crews_tests.rs
-index 852539678c..994cf17ef9 100644
+index b7ea1a51e7..eb25e90fac 100644
 --- a/rust/crates/neue-runs/src/crews_tests.rs
 +++ b/rust/crates/neue-runs/src/crews_tests.rs
-@@ -871,7 +871,7 @@ fn a_campaign_lives_as_the_person_says() {
+@@ -878,7 +878,7 @@ fn a_campaign_lives_as_the_person_says() {
      let (to, from) = std::sync::mpsc::channel();
      let own = swarm.clone();
      begun(move || {

@@ -1,6 +1,6 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
-**Fourth version, 31 December, 11:30 UTC.** Every piece that had its reader's yes and was named by the lead by 11:04 lies on this branch, in EARLY's order, and the lead's line is in it
+**Fourth version, 31 December, 12:20 UTC.** Every piece that had its reader's yes and was named by the lead by 12:07 lies on this branch, in EARLY's order, and the lead's line is in it
 (`fc173d07f9`, the newest base). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
 from the top.
 
@@ -49,13 +49,16 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 37 | hunt/ai's scripted night, played on this tree, and the list of Ai's files that travel | a4ed779dcd, 46f304bef3 |
 | 38 | r76b's painting, `5d6eb068c7` `fdf066181e` `6c39c7e784` | a5000d0099 |
 | 39 | r67c whole (`0bc77630ed` with `21fad9e7e2`), and one word for a swarm's question | 591370494a |
+| 40 | hunt/platform's four, by themselves: `8ac5e68b70` `b092dac73d` `c3a99d4fd4` `b31126b7a5` | 9c5398b45e |
+| 41 | r76b's `b2e1879298`, `af2f90cf9e` and `9085e2ad61` | cf991f7cd1 |
+| 42 | hunt/ai's scripted night as it is now (`b46cc7f579`), and reviewer A's two small ones | 857cd71432, 7492a29702 |
 
 **Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and
 notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), until kai says yes. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
 `carries_a_report` in `ai/directory.rs`, its call in `ai/state.rs` and its test in `crews_tests.rs`. Without it outside words would get past a Keep (reviewer A).
 
 **Waits for its reader or for kai**, by hash: B477 (above); hunt/platform's `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`;
-hunt/ai's `ad285024f6`; r76b's `b2e1879298` and `af2f90cf9e` (hunt/pages reads them).
+hunt/ai's `ad285024f6`.
 
 **kai is asked first** before these are joined, though they lie here. Taking one out by `git revert` is not enough: later pieces wrote beside four of them. So each has
 a patch, made and built on the side, that takes out this one thing and nothing else: `git apply --3way docs/rust/handoff/r710a-sync/out-<name>.patch`, then clippy.
