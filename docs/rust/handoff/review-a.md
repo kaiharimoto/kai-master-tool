@@ -162,3 +162,17 @@ the deck changed while a lesson is kept.
 
 **The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. A Gradle build of
 `:neue` and two Rust builds at once run out of memory.
+
+## Where this stands, 31 December, 01:20 UTC (what is built early, `docs/harness/EARLY.md`)
+
+- **All I was sent is read, and has my yes**; the commits are in that page's table. Nothing waits.
+- **hunt/duel** 131; **r62-book** the referee's patches, 128 and the owner's goal (3a80bebb70: after 127, without 774a33a85b); **usability** the
+  redesigns, 113 and 118 (not the 147 pictures nor the guides' words).
+- **hunt/pages** to `b7f3db093a`, but for `7ad73a1464`, which the lead does not take. LATER 39 is two runs of three commits; each run joins whole.
+- **To mind at the join**: 128 and the small faults in `neue-ai/src/swarm`; 113 and the small faults in `backups.rs`.
+- **For that release's notes**: Ai's spend reads higher once stopped calls count, though nothing costs more.
+- **Never run by me on these**: clippy, the parity lanes whole, Windows, a Mac, Android, a phone. The builders ran the first two.
+- **Next, in this order**: each clash on r710a-sync's joined tree; r62-book (17, 23, 8, then 22 and 19); hunt/platform (its tests, then the
+  design of a sync's merge before any code); what usability draws anew; hunt/pages' last departure.
+- **How**: a second worktree with a build folder of its own; mistakes planted one at a time by a script that puts the file back whatever
+  happens; never committed. A yes goes to the lead by its commits, a fault to its builder.
