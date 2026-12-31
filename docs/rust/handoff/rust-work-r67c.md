@@ -17,7 +17,9 @@
     lost after each answer: four at most now (a dialog says where they go on, `Dialog::leads`: *Next*, then *Later*, which decides nothing). No key scrolled a dialog, so that a long question could
     not be read to its end: the arrows, Page Up and Down, Home and End do, in every dialog. Answers older than the newest sixty are within reach. The phone says how many wait at the desk.
     **For kai before it joins**: where the keys go on, and the row "60 older, of 340". Waits for reviewer B.
-13. Next: the tray on a phone's own screen, then LATER 43 and 63.
+    On a phone's own screen, upright, small and lying down, with letters twice as large: two taps a question, and nothing to press out of sight; held, nothing to mend.
+    **LATER 43 and 63 are done already**: 47d23e8b7c; e3185d3d87 with 817a1eb0c0.
+13. Next: what kai says yes to among the questions about the night and the tray; what reviewer B finds.
 
 # R6.7c, every tool Ai has, answered
 
