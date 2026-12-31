@@ -380,6 +380,7 @@ impl Did {
     pub fn words(&self) -> String {
         let mut said = match (self.yes, self.ids.len()) {
             _ if self.back => "Taken back: what your yes let in is out again.".to_string(),
+            (yes, 0) => format!("Your {} was not taken.", if yes { "yes" } else { "no" }),
             (yes, 1) => format!("You said {} to one.", if yes { "yes" } else { "no" }),
             (true, n) => format!("You said yes to all {n}."),
             (false, n) => format!("You said no to all {n}. They are not asked again."),

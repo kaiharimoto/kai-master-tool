@@ -282,8 +282,14 @@ impl YourDesk {
             let all = asked_of(feed, self.singly);
             let a = all.into_iter().find(|a| telling::print_ask(a).as_deref() == Some(at))?;
             if let Some(list) = telling::listed(a) {
-                let names = a.parts.iter().map(|a| a.title.as_str());
-                let asked: Vec<&str> = [a.title.as_str(), &a.change].into_iter().chain(names).collect();
+                // What speaks against any of them first: a prompt has room for so much.
+                let con = |a: &Ask| {
+                    let all = a.question.iter().flat_map(|q| &q.con);
+                    all.map(|p| format!("{}: {}", a.title, dialog::against(p))).collect::<Vec<_>>()
+                };
+                let names = a.parts.iter().map(|a| a.title.clone());
+                let head = [a.title.clone(), a.change.clone()].into_iter();
+                let asked: Vec<String> = head.chain(a.parts.iter().flat_map(con)).chain(names).collect();
                 let (deck, id, why) =
                     (a.deck.clone(), telling::SEVERAL.to_string(), kotlin::trim(&self.why).to_string());
                 let parts = list.iter().map(|(id, print)| format!("{id}/{print}")).collect();

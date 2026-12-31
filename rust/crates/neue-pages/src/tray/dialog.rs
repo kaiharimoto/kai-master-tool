@@ -225,6 +225,12 @@ pub(crate) fn question(kit: &Kit, name: &str, shown: &Shown) -> Vec<Node> {
     parts
 }
 
+/// What speaks against one of several, in its list and in what a phone's owner signs.
+pub(crate) fn against(p: &Point) -> String {
+    let from = Some(p.from.as_str()).filter(|from| !kotlin::is_blank(from));
+    from.map_or_else(|| format!("Against it: {}", p.text), |from| format!("Against it, by {from}: {}", p.text))
+}
+
 /// Several that are asked of at once: a line for each, by what it is called, and under it, once it was `opened`, all of it as it is read out. `press`
 /// begins the name of what opens one. At this window, and on a phone.
 pub(crate) fn several(kit: &Kit, shown: &Shown, opened: &[String], press: &str) -> Vec<Node> {
@@ -236,10 +242,10 @@ pub(crate) fn several(kit: &Kit, shown: &Shown, opened: &[String], press: &str) 
         let opens = does(kit, words, format!("{press}{}", q.id));
         let name = Node::weighted(kit.words(&a.title, false, false), 1.0, true);
         let mut lines = vec![Node::row(kit.px(8.0), Bias::START, vec![name, opens]).with(Modifier::FillMaxWidth)];
+        // What speaks against it stands there unopened: a yes to all of them is a yes to this one with it.
+        lines.extend(q.con.iter().map(|p| kit.words(&against(p), false, false)));
         if open {
             lines.push(kit.words(&a.change, false, false));
-            let against = q.con.iter().map(|p| kit.words(&p.text, false, true));
-            lines.extend(against);
         }
         Some(Node::column(0, Bias::START, lines).with(Modifier::FillMaxWidth))
     };

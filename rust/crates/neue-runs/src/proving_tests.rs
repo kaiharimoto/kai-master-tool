@@ -486,7 +486,10 @@ fn a_yes_to_all_is_to_what_was_listed_and_to_nothing_else() {
     Engine::undo(&*room.runs, "s", 1).expect("taken out in the review");
     room.until("not asked", |room| (trays(room).open().len() == 3).then_some(()));
     let all = on_show(&mut room).join("\n");
-    assert!(all.contains("What falls") && !all.contains("Always side"), "decided, it is not listed: {all}");
+    assert!(
+        all.contains("What falls") && !all.contains("Always side") && !all.contains("decided in the swarm"),
+        "decided, it is not listed: {all}"
+    );
     press(&mut room, "tray:yes:@");
     assert_eq!(states(&room), [UNDONE, KEPT, KEPT, PENDING]);
     press(&mut room, "tray:next");
