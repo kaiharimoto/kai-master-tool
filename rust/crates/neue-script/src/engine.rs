@@ -207,8 +207,8 @@ fn read(ctx: &Ctx<'_>, budget: &Budget, sources: &Sources<'_>) -> (Option<Fault>
         // was making (LATER 73): with room for them it always has some.
         Some("" | NO_WORDS) if of_the_engine(&thrown, sources) => {
             // A script that throws may have thrown one that it came by without its name: how much is held tells.
-            let throws = sources.iter().any(|(_, code)| code.contains("throw"));
-            (throws.then_some(fault), throws)
+            let may = sources.iter().any(|(_, code)| code.contains("throw"));
+            (may.then_some(fault), may)
         }
         _ => (Some(fault), thrown.is_null()),
     }
@@ -351,9 +351,9 @@ mod tests {
     fn told(thrown: &str, code: &str, held: &str) -> String {
         let limits = Limits { heap_mb: 4, ..Limits::default() };
         let budget = Budget::new(limits, never());
-        let made = format!("{held}; throw ({thrown})");
+        let runs = format!("{held}; throw ({thrown})");
         let sources = [("main.js", code)];
-        let ended = shut_in(&budget, &sources, |ctx| Ok(evaluate::<Value<'_>>(ctx, &made, "main.js").map(drop)?));
+        let ended = shut_in(&budget, &sources, |ctx| Ok(evaluate::<Value<'_>>(ctx, &runs, "main.js").map(drop)?));
         ended.expect_err("it throws").words
     }
 
