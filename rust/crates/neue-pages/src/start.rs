@@ -155,7 +155,6 @@ pub fn show(app: &mut App, steps: Vec<StartStep>, at: usize) {
         return;
     }
     let fresh = steps::is_new(&app.settings().start, &state(app));
-    app.scrolls.remove(BODY);
     let cap = app.settings().genesys_cap.to_string();
     let at = at.min(steps.len() - 1);
     let mut setup = Setup {
@@ -278,6 +277,8 @@ impl Setup {
 
     /// The step in hand met, with nothing written in it yet: only the camera's has anything to look for.
     fn meets(&mut self, app: &mut App) {
+        // Each step is met from its top, whatever the one before was scrolled to.
+        app.scrolls.remove(BODY);
         (self.sync, self.lounge) = (SyncStep::default(), LoungeStep::default());
         self.camera = (self.step() == StartStep::Record).then(|| devices::Step::new(app));
     }
