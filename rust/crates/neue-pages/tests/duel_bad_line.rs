@@ -2,7 +2,9 @@
 //! long after the other. The duels are the evening's (`cargo xtask duel-gate --logs <folder>`), whose logs the judge of the game's
 //! rules has read. Every move is made by its own player, at their own device, with the cards as their own screen names them; whoever
 //! sees no answer tries again, and whoever lost the line sits down again. In the end the host's log holds the same moves in the same
-//! order, so what the judge says of the one holds of the other, and both devices show one table and one log.
+//! order, so what the judge says of the one holds of the other, and both devices show one table and one log. They do so as well at each
+//! moment that the line is up and nothing has been on its way for a while, not at the end alone: whatever a new link sends again would
+//! mend what went wrong on the one before.
 //!
 //! One duel is kept here. `NEUE_EVENING=<folder>` plays every one in it, `NEUE_EVENING_PART=<k>/<n>` a part of them.
 
@@ -36,6 +38,9 @@ type Guests = Box<dyn FnMut(Result<(Box<dyn Any + Send>, String), String>) + Sen
 
 /// The most beats that one move may take: a duel that stands still is a fault.
 const PATIENCE: u64 = 4_000;
+
+/// So many beats with nothing on its way, and both devices have heard whatever there is to hear.
+const CALM: u64 = 10;
 
 struct Dice(u64);
 
@@ -344,6 +349,10 @@ struct Pair {
     code: String,
     begun: Instant,
     since: u64,
+    /// For how many beats nothing has been on its way.
+    calm: u64,
+    /// How often the two were held to each other.
+    held: u64,
     again: u64,
     tried: u64,
     backs: u64,
@@ -365,14 +374,24 @@ impl Pair {
         WORLD.with_borrow(|w| w.beat) - self.since
     }
 
-    fn beats(&mut self, n: u64) {
+    /// A beat, and the two devices held to each other once it has been calm for long enough.
+    fn beats(&mut self, n: u64) -> Result<(), String> {
         for _ in 0..n {
             beat(&mut self.two);
+            let still = WORLD.with_borrow(|w| {
+                w.knocks.is_empty()
+                    && w.lines.last().is_some_and(|l| l.ways.iter().all(|w| !w.down && w.coming.is_empty()))
+            });
+            self.calm = if still { self.calm + 1 } else { 0 };
+            if self.calm == CALM {
+                self.compares()?;
+            }
         }
+        Ok(())
     }
 
     /// The line may go down here, and it is the guest who sits down again.
-    fn weather(&mut self, n: u64) {
+    fn weather(&mut self, n: u64) -> Result<(), String> {
         WORLD.with_borrow_mut(|w| {
             if n > 0 && w.dice.one_in(n) {
                 w.cut();
@@ -381,10 +400,14 @@ impl Pair {
         let d = self.two[1].duel();
         let away = d.net.status.as_deref().is_some_and(|s| s.contains("Join again")) || d.net.role.is_none();
         if away {
+            if d.problem.as_deref().is_some_and(|why| why.contains("in play")) {
+                return Err(format!("the guest is kept from its own seat: {}", self.stands()));
+            }
             self.again += 1;
             self.joins();
         }
         assert!(self.waited() < PATIENCE, "it stands still: {}", self.stands());
+        Ok(())
     }
 
     fn stands(&self) -> String {
@@ -451,14 +474,13 @@ impl Pair {
             if !made {
                 return Err(format!("the host may not {a:?}: {why:?}"));
             }
-            self.weather(cuts);
-            return Ok(());
+            return self.weather(cuts);
         }
         let theirs = as_the_guest_sees(&state, self.host().header.seed, a);
         let mut said = None;
         loop {
-            self.beats(1);
-            self.weather(cuts);
+            self.beats(1)?;
+            self.weather(cuts)?;
             let has = self.guest_has();
             if has >= after {
                 return Ok(());
@@ -493,15 +515,15 @@ impl Pair {
         }
         let (asker, other) = if seat == 0 { (0, 1) } else { (1, 0) };
         while self.host().cursor == at {
-            self.beats(1);
-            self.weather(cuts);
+            self.beats(1)?;
+            self.weather(cuts)?;
             if self.guest_has() < at {
                 continue;
             }
             self.two[asker].duels(|d, app| d.undo(app));
             for _ in 0..30 {
-                self.beats(1);
-                self.weather(cuts);
+                self.beats(1)?;
+                self.weather(cuts)?;
                 if self.host().cursor != at {
                     break;
                 }
@@ -522,22 +544,21 @@ impl Pair {
 
     /// Everything said is heard, and both show one table and one log.
     fn quiet(&mut self, cuts: u64) -> Result<(), String> {
-        loop {
-            self.beats(1);
-            self.weather(cuts);
-            let still = WORLD.with_borrow(|w| {
-                w.knocks.is_empty()
-                    && w.lines.last().is_some_and(|l| l.ways.iter().all(|w| !w.down && w.coming.is_empty()))
-            });
-            if still
-                && self.guest_has() == self.host().cursor
-                && self.two[1].duel().net.lines.len() == self.host().cursor
-            {
-                break;
-            }
-            // Taken back, the guest's log is the longer one until it is told.
+        self.calm = 0;
+        while self.calm < CALM {
+            self.beats(1)?;
+            // Calm once, it is let be.
+            self.weather(if self.calm > 0 { 0 } else { cuts })?;
         }
-        self.beats(2);
+        Ok(())
+    }
+
+    /// Both show one table and one log.
+    fn compares(&mut self) -> Result<(), String> {
+        if self.two[1].duel().shown().is_none() {
+            return Err(format!("the guest has no table: {}", self.stands()));
+        }
+        self.held += 1;
         let g = self.host().clone();
         let (lines, sent) = self.two[0].duels(|d, app| {
             let pool = d.pool(app);
@@ -545,6 +566,9 @@ impl Pair {
             (lines, duel_host::update(&g, Some(1), 0, g.header.seed, &pool, None).expect("a table"))
         });
         let theirs = &self.two[1].duel().net.lines;
+        if theirs.len() != lines.len() {
+            return Err(format!("the guest's log has {} lines and the host's {}", theirs.len(), lines.len()));
+        }
         if let Some(k) = (0..lines.len()).find(|k| theirs.get(*k) != Some(&lines[*k])) {
             return Err(format!("line {k} is {:?} to the host and {:?} to the guest", lines[k], theirs.get(k)));
         }
@@ -588,7 +612,7 @@ impl Pair {
             if !DuelGame::is_talk(&e.action) && dice.one_in(25) {
                 self.back(seat, &e.action, &before, cuts)?;
             }
-            if dice.one_in(20) {
+            if dice.one_in(5) {
                 self.quiet(cuts)?;
             }
         }
@@ -630,11 +654,12 @@ fn played(record: &DuelRecord, n: u64) -> Result<String, String> {
     }
     let code = two[0].duel().net.code.clone().expect("a code");
     let plain = DuelGame::start(&record.header, 0).expect("a duel dealt");
-    let mut pair = Pair { two, plain, code, begun: Instant::now(), since: 0, again: 0, tried: 0, backs: 0 };
+    let mut pair =
+        Pair { two, plain, code, begun: Instant::now(), since: 0, calm: 0, held: 0, again: 0, tried: 0, backs: 0 };
     pair.joins();
     while pair.two[1].duel().shown().is_none() {
-        pair.beats(1);
-        pair.weather(cuts);
+        pair.beats(1)?;
+        pair.weather(cuts)?;
     }
     if moves(pair.host()) != moves(&pair.plain) {
         return Err("another duel was dealt".into());
@@ -642,7 +667,7 @@ fn played(record: &DuelRecord, n: u64) -> Result<String, String> {
     pair.plays(record, &mut dice, cuts)?;
     let (told, beats) = WORLD.with_borrow(|w| (w.told, w.beat));
     Ok(format!(
-        "{} moves, {beats} beats, {} said, {} lost, {} ends, {} joined again, {} tried, {} taken back, {:.1} s",
+        "{} moves, {beats} beats, {} said, {} lost, {} ends, {} joined again, {} tried, {} taken back, {} times held to each other, {:.1} s",
         pair.plain.cursor,
         told.said,
         told.lost,
@@ -650,6 +675,7 @@ fn played(record: &DuelRecord, n: u64) -> Result<String, String> {
         pair.again,
         pair.tried,
         pair.backs,
+        pair.held,
         pair.begun.elapsed().as_secs_f32()
     ))
 }
