@@ -907,9 +907,9 @@ impl Host {
             return reader::tree(&page, on, "Duel Companion", None);
         }
         let on = self.laid.as_ref().and_then(|laid| self.shell.reads_on(&self.app, &laid.placed));
-        // A field being written in has the keys, however they came to it.
+        // A dialog's field goes on showing its caret as the keys go on to its buttons, so it has them only where nothing else does.
         let field = self.laid.as_ref().and_then(|laid| laid.placed.caret_name());
-        let on = reader::focused(&page, field.as_deref().or(on.as_deref()));
+        let on = reader::focused(&page, on.as_deref().or(field.as_deref()));
         let written = on.zip(self.written.clone()).map(|(id, (text, chosen))| reader::Written { id, text, chosen });
         let mut tree = reader::tree(&page, on, self.shell.on().title(), written.as_ref());
         // The field keeps the keys, and a listener follows the row the arrows are at.
