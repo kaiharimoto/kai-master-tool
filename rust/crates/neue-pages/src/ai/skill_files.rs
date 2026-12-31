@@ -40,7 +40,7 @@ fn path_of(name: &str) -> String {
 /// The folder is there and does not list, or a file of it cannot be read just now.
 pub(crate) fn kept(root: &DataRoot, name: &str) -> Result<(History, usize), String> {
     let folder = place(&versions::folder(name));
-    let wrote = here(root);
+    let (wrote, _) = here(root)?;
     let of = |file: &String| Some(versions::id_of(file.strip_prefix(&folder)?.strip_prefix('/')?)?.to_string());
     let files = root.files(&folder).map_err(|why| why.to_string())?;
     let mut files: Vec<(bool, String, String)> =
@@ -72,16 +72,28 @@ pub(crate) fn kept(root: &DataRoot, name: &str) -> Result<(History, usize), Stri
     Ok((History::of(all, own), unread))
 }
 
-/// Which versions this device wrote. A file of it that does not read says of none.
-fn here(root: &DataRoot) -> Here {
-    Here::read(root.read(&place(versions::HERE)).ok().and_then(|bytes| String::from_utf8(bytes).ok()).as_deref())
+/// Which versions this device wrote, and what stands in the file of it where that does not read: then it is said of none.
+///
+/// # Errors
+///
+/// The file is there and cannot be read just now.
+fn here(root: &DataRoot) -> Result<(Here, Option<Vec<u8>>), String> {
+    let at = place(versions::HERE);
+    if root.is_none(&at) {
+        return Ok((Here::default(), None));
+    }
+    let bytes = root.read(&at).map_err(|why| why.to_string())?;
+    Ok(match std::str::from_utf8(&bytes).ok().and_then(Here::read) {
+        Some(wrote) => (wrote, None),
+        None => (Here::default(), Some(bytes)),
+    })
 }
 
 /// What `next` has and `was` had not, written, a file each. One whose name is taken by a file that does not read is that file's.
 fn keep(root: &DataRoot, name: &str, was: &History, next: &History) -> Result<(), String> {
     static TURN: Mutex<()> = Mutex::new(());
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut wrote = here(root);
+    let (mut wrote, damaged) = here(root)?;
     let mut files = Vec::new();
     for (id, version) in next.since(was) {
         let text = versions::write(&version).map_err(|why| why.what)?;
@@ -90,6 +102,9 @@ fn keep(root: &DataRoot, name: &str, was: &History, next: &History) -> Result<()
     }
     if files.is_empty() {
         return Ok(());
+    }
+    if let Some(bytes) = damaged {
+        root.write(&place(versions::UNREAD), &bytes).map_err(|why| why.to_string())?;
     }
     // First that they are this device's: closed between the two, it knows of one that is not there, which says nothing of any other.
     to_disk(root, versions::HERE, &wrote.write().map_err(|why| why.what)?)?;
@@ -259,6 +274,31 @@ mod tests {
         assert_eq!(read(), (1, 0));
         root.remove_file(&place(versions::HERE)).expect("gone");
         assert_eq!(read(), (0, 1));
+    }
+
+    /// Which versions are this device's is never begun anew over a file that says it: damaged it is kept beside, and one that cannot be read
+    /// now stops the change, and says so.
+    #[test]
+    fn what_says_which_versions_are_this_devices_is_not_written_over() {
+        fn to(text: &str) -> Change<'_> {
+            Change { at: 2, by: "ai", how: "edit", why: "", mode: "", session: "", text: Some(text) }
+        }
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        put(&root, AT, "Fold once.");
+        settle(&root, 1);
+        for torn in [&b"{\"wrote\":{\"a"[..], &[0xff, 0xfe]] {
+            root.write(&place(versions::HERE), torn).expect("written");
+            let text = format!("Fold {} times.", torn.len());
+            change(&root, "Pond Folding", &to(&text)).expect("made");
+            assert_eq!(root.read(&place(versions::UNREAD)).expect("kept"), torn);
+            assert!(here(&root).is_ok_and(|(wrote, damaged)| wrote != Here::default() && damaged.is_none()));
+        }
+        root.remove_file(&place(versions::HERE)).expect("gone");
+        root.create_dir(&place(versions::HERE)).expect("in its way");
+        let (was, files) = (root.read(AT).expect("there"), root.files(VERSIONS).expect("listed"));
+        assert!(change(&root, "Pond Folding", &to("Fold no more.")).is_err_and(|why| why.contains("not changed")));
+        assert_eq!((root.read(AT).expect("there"), root.files(VERSIONS).expect("listed")), (was, files));
     }
 
     /// One whose folder is no name the app would give is still in place, and stands under none taken away until it is.

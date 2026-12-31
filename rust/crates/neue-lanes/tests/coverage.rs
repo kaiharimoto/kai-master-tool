@@ -4078,6 +4078,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/better/skill_versions.rs", "Back", "../neue-core/tests/skill_versions.rs"),
     ("ai/better/skill_versions.rs", "History", "../neue-core/tests/skill_versions.rs"),
     ("ai/better/skill_versions.rs", "Here", "../neue-core/tests/skill_versions.rs"),
+    ("ai/better/skill_versions.rs", "LONGEST", "../neue-pages/src/ai/skill_files.rs"),
+    ("ai/better/skill_versions.rs", "MOST", "../neue-pages/src/ai/skill_files.rs"),
     ("ai/better/weak.rs", "weak", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Kind", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "About", "../neue-core/tests/weak.rs"),

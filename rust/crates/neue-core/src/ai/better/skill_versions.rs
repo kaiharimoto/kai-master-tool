@@ -28,6 +28,8 @@ pub const FOLDER: &str = "better/skills";
 
 /// Which versions this device wrote itself, under Ai's folder: in `run`, which no sync and no backup takes.
 pub const HERE: &str = "run/skill-versions.json";
+/// Where what stood at [`HERE`] and did not read is kept when that is begun anew.
+pub const UNREAD: &str = "run/skill-versions.unread.json";
 
 /// The longest file of a version from elsewhere that is read, and how much of all of them is, in bytes.
 pub const LONGEST: u64 = 1 << 20;
@@ -118,10 +120,10 @@ kotlinx_class! {
 }
 
 impl Here {
-    /// As the file holds it. One that does not read says of none that it was written here.
+    /// As the file holds it; none where it does not read, which is never taken for an empty one by who writes.
     #[must_use]
-    pub fn read(text: Option<&str>) -> Self {
-        text.and_then(|text| kotlinx::decode(text, &JSON).ok()).unwrap_or_default()
+    pub fn read(text: &str) -> Option<Self> {
+        kotlinx::decode(text, &JSON).ok()
     }
 
     /// Its file.

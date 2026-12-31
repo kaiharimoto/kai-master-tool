@@ -33,7 +33,7 @@ pub const OLD_CLI_RUN: &str = "ai/run";
 /// What the app keeps there since, by its path in Ai's folder: which desk this is, what the person said yes to on it, and what
 /// they last chose and saw, whether it is kept awake, what is half written to Ai, what their answers to its questions did here, how far
 /// its nights were told, which goals were set here, and which versions of the skills it wrote itself. Kotlin deletes these with the rest, and a schedule never runs again.
-pub const KEPT_IN_RUN: [&str; 11] = [
+pub const KEPT_IN_RUN: [&str; 12] = [
     DESK_FILE,
     CONFIRMED_PATH,
     LAST_MINUTES,
@@ -45,6 +45,7 @@ pub const KEPT_IN_RUN: [&str; 11] = [
     own::SEEN,
     asked::PATH,
     skill_versions::HERE,
+    skill_versions::UNREAD,
 ];
 
 /// `OwnerOnly.apply(f)`: `path` is its owner's alone to read and write, as far as the file system can say so. Never an
