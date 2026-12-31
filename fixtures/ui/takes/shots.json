@@ -7,5 +7,8 @@
   {"name": "rendering", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=rendering"]},
   {"name": "takes-dark", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=takes", "--theme=ink"]},
   {"name": "setup-lying", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=setup", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
-  {"name": "takes-lying", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=takes", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]}
+  {"name": "takes-lying", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=takes", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
+  {"name": "muted", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=muted"]},
+  {"name": "muted-dark", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=muted", "--theme=ink"]},
+  {"name": "muted-phone", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=muted", "--touch=true", "--form=phone", "--width=945", "--height=2100", "--density=2.625"]}
 ]

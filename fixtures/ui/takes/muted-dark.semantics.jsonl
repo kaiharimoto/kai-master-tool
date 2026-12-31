@@ -1,0 +1,7 @@
+{"written":"by the Rust app"}
+{"bounds":[32.0,22.0,149.0,42.0],"props":{"Text":"[Recording, muted]"}}
+{"bounds":[161.0,22.0,190.0,42.0],"props":{"Text":"[0:05]"}}
+{"bounds":[202.0,22.0,242.0,42.0],"props":{"Text":"[Pause]"}}
+{"bounds":[262.0,22.0,315.0,42.0],"props":{"Text":"[Unmute]"}}
+{"bounds":[335.0,22.0,368.0,42.0],"props":{"Text":"[Mark]"}}
+{"bounds":[388.0,22.0,419.0,42.0],"props":{"Text":"[Stop]"}}
