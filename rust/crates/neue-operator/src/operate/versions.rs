@@ -234,7 +234,13 @@ impl Center {
         let mine = releases
             .installer_of(from)
             .map_err(|why| format!("the installer of {from} could not be found to keep ({why})."))?
-            .ok_or_else(|| format!("GitHub has no installer of {from} for this computer to keep as the way back."))?;
+            .ok_or_else(|| {
+                format!(
+                    "GitHub has no installer of {from} for this computer to keep as the way back, so this cannot be done from \
+                     here. Ask the person to update it themselves: Settings \u{203a} App & support \u{203a} Updates & setup, \
+                     Check now.",
+                )
+            })?;
         releases
             .keep(&mine, &kept, None)
             .map_err(|why| format!("the installer of {from} could not be kept ({why})."))?;
