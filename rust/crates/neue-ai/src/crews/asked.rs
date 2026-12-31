@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use neue_core::ai::agent_loop::Spent;
@@ -745,8 +745,8 @@ impl Crews {
     pub fn delegate(&self, conversation: &str, task: &str, steps: i32, stop: &Stop) -> Option<Result<String, String>> {
         let scout = agent_role::scout();
         let brief = format!("The job: {}", kotlin::trim(task));
-        let ask = Ask { steps: Some(steps), ..Ask::new(conversation, Some(&scout), &brief) };
-        self.waited(&ask, ("The helper", "without a report"), stop)
+        let ask = Ask { steps: Some(steps), stop: Some(stop), ..Ask::new(conversation, Some(&scout), &brief) };
+        self.waited(conversation, self.spawn(&ask), ("The helper", "without a report"), stop)
     }
 
     /// `consult(conversation, caller, brief)`: an advisor, waited for. Each asking task has only so many, counted from the log.
@@ -763,6 +763,9 @@ impl Crews {
     ) -> Option<Result<String, String>> {
         let starter = caller.map_or(crew_log::ROOT, |by| by.task.as_str());
         let cap = self.profile_of(conversation).map_or(consult_brief::DEFAULT_CAP, |p| p.consults);
+        // Counted and started before the same task's next is counted: two of one round are asked at once.
+        let one = held(&self.0.consulting).entry((conversation.to_string(), starter.to_string())).or_default().clone();
+        let one = one.lock().unwrap_or_else(PoisonError::into_inner);
         let tasks = self.of(conversation).snapshot().tasks;
         let asked = tasks.iter().filter(|t| t.role == agent_role::ADVISOR && t.parent == starter).count();
         if i32::try_from(asked).map_or(true, |asked| asked >= cap) {
@@ -771,18 +774,34 @@ impl Crews {
             )));
         }
         let advisor = agent_role::advisor();
-        let ask = Ask { caller, ..Ask::new(conversation, Some(&advisor), brief) };
-        self.waited(&ask, ("The advisor", "without an answer"), stop)
+        let ask = Ask { caller, stop: Some(stop), ..Ask::new(conversation, Some(&advisor), brief) };
+        let spawned = self.spawn(&ask);
+        drop(one);
+        self.waited(conversation, spawned, ("The advisor", "without an answer"), stop)
     }
 
-    fn waited(&self, ask: &Ask<'_>, (who, without): (&str, &str), stop: &Stop) -> Option<Result<String, String>> {
-        let spawned = self.spawn(ask);
+    /// The report of the agent that was `spawned`, waited for. Once it is stopped nobody waits, so the agent works no more either: one that
+    /// went on would be paid for and read by none (B1617).
+    fn waited(
+        &self,
+        conversation: &str,
+        spawned: Spawned,
+        (who, without): (&str, &str),
+        stop: &Stop,
+    ) -> Option<Result<String, String>> {
         let Some(id) = spawned.task else {
+            if stop.stopped() {
+                return None;
+            }
             return Some(Err(spawned.refused.unwrap_or_else(|| format!("{who} could not start."))));
         };
-        let crew = self.of(ask.conversation);
+        let crew = self.of(conversation);
         let ids = [id];
-        let view = crew.wait(&ids, true, DELEGATE_WAIT, None, stop).ok()?.into_iter().next()?;
+        let Ok(views) = crew.wait(&ids, true, DELEGATE_WAIT, None, stop) else {
+            crew.cancel(&ids);
+            return None;
+        };
+        let view = views.into_iter().next()?;
         Some(match view.state {
             TaskState::Done if kotlin::is_blank(&view.report) => Err(format!("{who} came back {without}.")),
             TaskState::Done => Ok(view.report),

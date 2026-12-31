@@ -225,6 +225,9 @@ pub(super) struct Agent {
 #[derive(Clone)]
 pub struct Crews(pub(super) Arc<Shared>);
 
+/// Who asks for an advisor: a conversation, and the task of its crew.
+type Asker = (String, String);
+
 pub(super) struct Shared {
     pub app: Arc<dyn App>,
     pub files: Arc<dyn Files>,
@@ -259,6 +262,8 @@ pub(super) struct Shared {
     pub claims_bell: Condvar,
     /// One question of the crews' at a time.
     asking: Mutex<()>,
+    /// Each task's asking for an advisor, one at a time: by its conversation and its name.
+    pub consulting: Mutex<BTreeMap<Asker, Arc<Mutex<()>>>>,
     pub tray: Tray,
     /// Each connection's models as its provider listed them this run of the app.
     pub live: Mutex<BTreeMap<String, Vec<String>>>,
@@ -562,6 +567,7 @@ impl Crews {
             claims: Mutex::default(),
             claims_bell: Condvar::new(),
             asking: Mutex::default(),
+            consulting: Mutex::default(),
             tray: Tray::default(),
             live: Mutex::default(),
             reopened: AtomicBool::new(false),
