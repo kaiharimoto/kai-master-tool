@@ -44,7 +44,19 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
     nothing (a number of eleven digits is no `Int` anyway, and the like). No fault in the code. `compat` is Kotlin's tests alone: in Rust
     it is `neue-store/tests/old_shapes.rs`, with no lines of its own to plant a mistake in.
 - **Android's half is held to the linter** (`b627efc2ea`): clean for arm64, but for `Runs::report`, which r710a-sync has mended on its own tip.
-- **Next.** Reviewer B's word on B1537, B1560, B1103 and the tests. Then rest.
+- **B1580, kai's own: built** (`c7a06236d4`), hunt/pages reads. A card's English picture takes the Japanese one's place under the same address.
+  - Their server says when a picture last changed and answers 304 to a question by that word (three requests by hand, 31 December). Its
+    copies may be 31 days old (`max-age=2678400`).
+  - Which: `art_again::due`, by the card's `tcgDate`, when the file was kept and when it was last asked about. From 28 days before
+    the release, once a week; the first look 60 days after it or later is the last. So a card kept long before is asked about once even now.
+  - How: a thread of the art library's own (`art_library/looks.rs`), at its pace, once nothing is waited for; the pool gone through at the
+    start and once a day. By hand it asks without a condition, so that the answer is sure.
+  - Both sizes, the large ones by itself only where they are wanted. Where they are not and one is here, it is let go of as its small one is replaced.
+  - Remembered in `card-art-hd/looked.json`, on this device alone. The person's own pictures are other files, never touched.
+  - **What could be wrong**: a server that puts a new picture up under an old date would answer 304. The press sees through that; the weekly look does not.
+  - **Kai sees it before it joins**: `r67b-b1580-picture-again.png`. On a phone the button is far down the card opened large.
+- Reviewer B's yes to B1537 and B1560 (31 December, 18:43). Their two small ones are done in `013ea0a861`.
+- **Next.** hunt/pages' word on B1580, reviewer B's on B1103, the backup tests and `013ea0a861`. Then rest.
 
 # Before the joined tree
 
