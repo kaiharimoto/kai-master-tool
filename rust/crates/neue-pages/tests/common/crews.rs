@@ -11,6 +11,7 @@ use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::routes::{self, Resolved};
 use neue_core::ai::report::night::taking::Read;
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::day_stop::DayStop;
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::crews::{self, Beat, Campaigns, Engine, Made as Runs, Routed, Row, Standing, Wishes};
 use neue_pages::builder::Form;
@@ -272,11 +273,22 @@ impl Campaigns for Acts {
         self.did(format!("line {deck}"));
     }
 
-    fn start(&self, deck: &str, name: &str, decides: Vec<RouteStep>, writes: Vec<RouteStep>) -> Result<(), String> {
+    fn start(
+        &self,
+        (deck, name): (&str, &str),
+        decides: Vec<RouteStep>,
+        writes: Vec<RouteStep>,
+        stop: Option<DayStop>,
+    ) -> Result<(), String> {
         let said = |steps: Vec<RouteStep>| {
             steps.iter().map(|s| format!("{}/{}", s.connection, s.model)).collect::<Vec<_>>().join(",")
         };
-        self.says(format!("start {deck}|{name}|{}|{}", said(decides), said(writes)))
+        let stop = stop.map(|stop| format!("|{}", stop.cents)).unwrap_or_default();
+        self.says(format!("start {deck}|{name}|{}|{}{stop}", said(decides), said(writes)))
+    }
+
+    fn stops_at(&self, id: &str, stop: Option<DayStop>) -> Result<(), String> {
+        self.says(format!("campaign {id} stops at {:?}", stop.map(|stop| stop.cents)))
     }
 
     fn pause(&self, id: &str) -> Result<(), String> {
