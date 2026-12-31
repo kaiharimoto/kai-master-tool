@@ -278,3 +278,14 @@ Each is a commit with a test that fell without it. What a person sees now, and t
   the rest of the nine need a design. "kai" as the host's name is a stored setting's default and row 65's own.
 
 Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.
+
+## Every picture under `fixtures/ui/` is held (31 December, the lead's)
+
+- `neue-pages/tests/every_picture.rs`: a state with no picture or no words, a picture or words of no state, a folder no test is named for, a test that leaves some of its folder's
+  shots out, a judged part that is none of its window: each falls, by reading alone and in a moment. Seen to fall with the World's test as it was, and with pictures and words taken out and put in.
+- **Undrawn until now**: the World's `status-thinking` and `status-waiting`, by a filter from before Ai was here. Both are drawn, and are Kotlin's to the point (the ring 0.7 s into its breath).
+- **Set aside with a reason that had gone**, judged now, and right: the Library beside `status-reading`, the World's Thoughts, two rows of Settings, a line of the duel's records, what stands behind the
+  setup on a phone, and the boards of cards, a field and a line.
+- **One gap that such a reason hid**: in the World, Kotlin draws a small picture of the card before each card's name in words (`LocalCardChips`, `InlineWords`); this app draws the name alone. `board-14`'s two
+  lines are set aside by name for it. The number is the lead's to give.
+- **Left out**: the picture a script saved with words in Java's own font (`board-13`, `hands.png`), and `board-16`, whose words are Kotlin's reader's own exception.
