@@ -119,6 +119,7 @@ fn it_is_not_the_product_of_its_steps() {
 fn what_is_asked_and_not_given_or_given_and_not_asked_is_said() {
     let main = deck([3, 0, 0, 0, 3, 10]);
     let why = |condition: &str, draws, look| counted(&main, condition, Further { draws, look }).expect_err(condition);
+    assert!(why("draw(Bell)>=1", i32::MAX, 0).contains("fewer than are dealt"));
     assert!(why("draw(Bell)>=1", 0, 2).contains("draws does not say how many"));
     assert!(why("look(Bell)>=1", 0, 0).contains("look does not say how many"));
     assert!(why("Bell>=1", 1, 0).contains("asks nothing of it: write draw(X)>=1"));
@@ -129,6 +130,19 @@ fn what_is_asked_and_not_given_or_given_and_not_asked_is_said() {
     {
         assert_eq!(further::beyond(&asks(condition)), beyond, "{condition}");
     }
+}
+
+/// The window waits for the answer: what asks for too much is refused at once, and what a deck's question comes to is counted.
+#[test]
+fn a_question_with_too_much_in_it_is_refused_before_it_is_worked_at() {
+    let main: Vec<CardId> = deck([3, 3, 3, 3, 3, 45]);
+    let much = "seen(Paper Heron)>=2 & look(Bell)>=2 & draw(\"Bell, Warden of Dusk\")>=1 | seen(Warden of Dusk)>=3 & look(Warden of Dusk)>=1 | look(\"Kiln, the Last of Rope, Ash\")>=2 & seen(Bell)>=2";
+    let began = std::time::Instant::now();
+    let why = counted(&main, much, Further { draws: 20, look: 30 }).expect_err("too much");
+    assert!(why.contains("too many groups at once"), "{why}");
+    assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
+    let real = "Paper Heron>=1 & look(Bell)>=1 | \"Bell, Warden of Dusk\">=1 & seen(Bell)>=1 | draw(Warden of Dusk)>=1 & Paper Heron>=1";
+    assert!(counted(&main, real, Further { draws: 3, look: 6 }).is_ok());
 }
 
 /// Many cards have a comma in their name. Such a name was cut in two inside any(…), and neither half was a card.

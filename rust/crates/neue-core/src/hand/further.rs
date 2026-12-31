@@ -44,8 +44,11 @@ impl Zone {
     }
 }
 
-/// So many states are counted at once, and no more: a question with too many words is refused, never answered slowly or nearly.
-const STATES: usize = 400_000;
+/// So many steps are taken over one hand, and no more: the window waits for the answer, and a question with too many words is refused, never
+/// answered slowly or nearly.
+const STEPS: u32 = 150_000;
+/// More than any deck has: a number beyond it is as good as this one, and refused like it.
+const MOST: i32 = 10_000;
 
 /// Whether a goal's condition asks of cards beyond the opening hand.
 #[must_use]
@@ -74,7 +77,8 @@ pub fn further(goal: &HandGoal, over: Over, more: Further) -> Result<Odds, Strin
             let zones = [("draw", Zone::Draw), ("seen", Zone::Seen), ("look", Zone::Look)];
             let placed = zones.into_iter().find_map(|(w, zone)| Some((zone, inside(word, w)?)));
             let (zone, inner) = placed.unwrap_or((Zone::Hand, word));
-            let entry = (zone, named(inner, over, &mut absent)?);
+            // A name in quotes is the name, as it is in a list.
+            let entry = (zone, named(kotlin::trim(inner).trim_matches('"'), over, &mut absent)?);
             let at = words.iter().position(|w| *w == entry).unwrap_or_else(|| {
                 words.push(entry);
                 words.len() - 1
@@ -100,7 +104,7 @@ pub fn further(goal: &HandGoal, over: Over, more: Further) -> Result<Odds, Strin
             return Err(format!("{name} is given and the condition asks nothing of it: write {how}."));
         }
     }
-    let at = |hand: i32| joint(over.main, &words, &asks, [hand, more.draws.max(0), more.look.max(0)]);
+    let at = |hand: i32| joint(over.main, &words, &asks, [hand, more.draws.clamp(0, MOST), more.look.clamp(0, MOST)]);
     Ok(Odds { first: at(5)?, second: at(6)? })
 }
 
@@ -129,15 +133,27 @@ fn joint(
                 .unwrap_or(0)
         })
         .collect();
+    // The largest kind last: by then each place is short of so many, and there is one way to fill it.
+    let mut kinds: Vec<(&Vec<bool>, i32)> = alike.iter().map(|(counts, copies)| (counts, *copies)).collect();
+    kinds.sort_by_key(|(_, copies)| *copies);
     // By how many cards lie in each place and how many each word has, the ways to it.
     let mut states: BTreeMap<([i32; 3], Vec<i32>), f64> = BTreeMap::from([(([0; 3], vec![0; words.len()]), 1.0)]);
-    for (counts, copies) in &alike {
+    let mut left = STEPS;
+    for (n, (counts, copies)) in kinds.iter().enumerate() {
+        let after: i32 = kinds[n + 1..].iter().map(|(_, copies)| copies).sum();
         let mut next: BTreeMap<([i32; 3], Vec<i32>), f64> = BTreeMap::new();
         for ((held, has), ways) in &states {
-            for a in 0..=(*copies).min(sizes[0] - held[0]) {
-                for b in 0..=(copies - a).min(sizes[1] - held[1]) {
-                    for c in 0..=(copies - a - b).min(sizes[2] - held[2]) {
-                        let each = words.iter().zip(counts).zip(has).zip(&most);
+            let short = [sizes[0] - held[0], sizes[1] - held[1], sizes[2] - held[2]];
+            // At least so many of these, or the rest cannot fill the places.
+            let least = short.iter().sum::<i32>() - after;
+            for a in 0..=(*copies).min(short[0]) {
+                for b in 0..=(copies - a).min(short[1]) {
+                    for c in (least - a - b).max(0)..=(copies - a - b).min(short[2]) {
+                        if left == 0 {
+                            return Err("too many groups at once to count exactly".to_string());
+                        }
+                        left -= 1;
+                        let each = words.iter().zip(*counts).zip(has).zip(&most);
                         let has = each
                             .map(
                                 |((((zone, _), in_it), had), most)| {
@@ -152,9 +168,6 @@ fn joint(
                     }
                 }
             }
-        }
-        if next.len() > STATES {
-            return Err("too many groups at once to count exactly".to_string());
         }
         states = next;
     }
