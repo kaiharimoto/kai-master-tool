@@ -299,6 +299,8 @@ fn a_video_waits_for_its_cards_pictures_until_the_last_is_here() {
     let frames = own.frames.lock().expect("free").clone();
     let colours = frames.last().expect("a frame").chunks_exact(4).filter(|p| p[0].abs_diff(p[1]) > 60).count();
     assert!(colours > 5_000, "{colours}");
+    // The slide beside the dialog shows the card too: what is asked for with nothing drawn since is the video's alone.
+    t.window.hands.app.faces.settle();
     assert!(!t.window.hands.app.faces.settle().contains(&last), "nothing is asked for once it is made");
 }
 
