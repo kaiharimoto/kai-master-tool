@@ -1,7 +1,8 @@
 # The next jobs, on top of the joined tree
 
 By the lead, 31 December 2026. kai asks that a week's work is begun early in the week and not saved for its end. So every session has a row here: it
-begins **now**, and goes on from where it stopped **after Monday 4 January, 18:00 UTC**, when the lead writes to it. Nobody waits for a word in between.
+begins **now** and goes on through Friday 1 January (kai, 31 December, 15:22 UTC: "Let's speed it up to Friday afternoon"), then from where it stopped
+**after Monday 4 January, 18:00 UTC**, when the lead writes to it. Nobody waits for a word in between: whoever is through both jobs takes their third below.
 
 1. **kai's week comes before every row.** From Monday 18:00 UTC kai uses the new Neue on their own devices. A fault they find is mended first, by whoever the
    lead names, on the week's own commit and never on the joined tree. **From Thursday on only what kai's week needs is worked on**, unless the lead says
@@ -37,3 +38,34 @@ begins **now**, and goes on from where it stopped **after Monday 4 January, 18:0
 | release-prep/installs | **kai's week with the lead**: what `neue-check.txt` and `neue-move.txt` say, each day's page, a mend and its walk where one is needed | Updates from 1.90.2 to 2.0.0 and from there to a build of the joined tree, and back to 1.3.9, on all five systems: what the lead has to start | Reviewer C |
 | release-prep/security | Known faults of what we build with: every crate and every Java library of 2.0.0's lock files against the public lists of advisories, and what each means here | The list for the public launch: what is ours to do, done; what is kai's, in one page of plain words | Critic A |
 | Reviewers A, B, C and critic A | The readings, as they come | Between them one area each as a stranger reads it, from the joined tree and not from its commits: A storage and sync, B Ai's harness, C the duel and the Lounge, critic A the words a person reads | One of the others |
+
+## The third job of each
+
+Bugs that are still open and that nobody has, first; then the tests themselves. For each bug: does it still stand on the joined tree? If so, a mend and a
+test seen to fall; if not, say what mended it. **Every small mistake** is [`tools/mistakes`](../../tools/mistakes/README.md): one build holds every small
+mistake that a slice's lines could have, and what gets through is a question, whether a case is missing or the mistake changes nothing. The case is
+added in the Rust lane's own test; Kotlin's answers are not written over.
+
+| Session | Third |
+| --- | --- |
+| r710a-sync | B1344, B1409, B1425; every small mistake in `sync` and `site` |
+| r713 | B1465, then a page for people who use the app by ear: what works, by which keys, and what does not yet |
+| usability | The pictures of `docs/help/` made by a script, so that each release draws them again and shows what moved |
+| r72a-decks | B1489, B1490, B1501; every small mistake in `decks`, `builder` and `filters` |
+| r76b | Memory over eight hours of use on each page by turned clock; every small mistake in `layout` and `motion` |
+| r78a | B1403, B1406, B789, B1076, B1077; every small mistake in `input` |
+| hunt/ai | B1387, B1388, B1405, B1408; every small mistake in `ai/crew` and `ai/swarm` |
+| hunt/duel | The referee's and search's mends (B1069, B232, B13, B97, B230, B231, B233, B57, B58, B1035, B1068, B1192) held against the joined tree by a thousand random plays |
+| r712 | Every small mistake in `duel/lounge` and `duel/net` |
+| r67b-apps | B1103, B1386; every small mistake in `backup` and `compat` |
+| r68a | B1236's rest in Rust; every small mistake in `operator` and `remote` |
+| improve-a | Every small mistake in `ai/playbook` and `ai/evidence` |
+| r67c | Every small mistake in `ai/proposals`, `ai/brain` and the tray |
+| r62-book | Every small mistake in `ai/report/book` |
+| r64b | Every small mistake in `ai/course`, `ai/exam` and `study` |
+| hunt/platform | `neue-android`'s Java by the same thought: a mistake in each file, which walk sees it |
+| hunt/pages | `neue-pages`' own tests: a page's press left out, a word changed, a state not kept; which test sees it |
+| release-prep/installs | B1504's kind in the Rust app's own updater, by plays of every order; every small mistake in `updates` |
+| release-prep/security | Every door that takes words from outside (web, sync, phone, Lounge, desk, files), a random-input run each, for an hour |
+
+Two sessions never have one file at a time: the lane's name says whose it is. Whoever finds their folder's name spelt otherwise takes what is meant.
