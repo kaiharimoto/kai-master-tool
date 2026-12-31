@@ -387,8 +387,8 @@ class Evening:
             def gone(seat=seat):
                 now = self.table(two[seat])["gys"]
                 if now[seat] == had[seat]:
-                    self.friends("takes", two[seat])
-                    time.sleep(0.5)
+                    self.friends("takes", two[seat], f"g m{zones[seat] + 1}")
+                    time.sleep(1.5)
                 return self.table(two[seat])["gys"][seat] > had[seat]
 
             self.until(gone, f"let {two[seat]} settle their part of the battle", 30)
@@ -567,6 +567,8 @@ class Evening:
             if row[1] > HOLDS and not self.given.kotlin:
                 self.wrong(f"the app held {row[1]:.0f} MB")
         for who, pages in self.pages.items():
+            if len(pages) > 2:
+                self.says(f"{who}'s page, as often as it was looked into: {' '.join(f'{p[0]:.0f}' for p in pages)} MB")
             if len(pages) > 2 and max(p[0] for p in pages) > GROWS * pages[0][0]:
                 self.wrong(f"{who}'s page grew from {pages[0][0]:.0f} MB to {max(p[0] for p in pages):.0f}")
         self.says("pages were looked into {2} times: {0} cards were found that were another's and never shown, and {1} that nobody has".format(*self.strays))
@@ -815,6 +817,7 @@ def main():
     ask.add_argument("--faster", type=int, default=20)
     ask.add_argument("--duels", type=int, default=20)
     ask.add_argument("--engines", default="chromium,firefox,webkit")
+    ask.add_argument("--stays", action="store_true", help="nobody closes the app nor ends it, so that every page lives the whole evening")
     ask.add_argument("--show", action="store_true")
     given = ask.parse_args()
     given.engines, given.port = given.engines.split(","), free()
@@ -893,6 +896,8 @@ def evening(of):
                (0.45, "the app is closed and opened", lambda of: the_app_goes(of, True)), (0.55, "two friends of one name", two_of_a_name),
                (0.62, "the app is ended by force", lambda of: the_app_goes(of, False)), (0.75, "the tunnel ends", the_tunnel_ends),
                (0.80, "a second tab", a_second_tab)]
+    if given.stays:
+        happens = [one for one in happens if not one[1].startswith("the app is")]
     wrote = -1
     while of.minutes() < most or any(table.is_alive() for table in tables):
         if happens and of.minutes() - begun > left * happens[0][0]:
@@ -988,7 +993,8 @@ def goes_and_comes(of, kindly):
     of.until(lambda: all(of.tells(who)["joined"] for who in of.here()), "had everybody's line up before the app went", 60)
     on = of.under_way()
     were = {name: of.replays(name) for name in on}
-    tables = {name: {who: of.table(who) for who in PLAYERS[name]} for name in on}
+    # A phone that slept past its seat's time has no table to come back to.
+    tables = {name: {who: table for who in PLAYERS[name] if (table := of.tells(who)["table"])} for name in on}
     began = time.monotonic()
     if kindly:
         of.app.closes()
