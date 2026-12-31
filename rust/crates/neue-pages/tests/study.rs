@@ -205,6 +205,18 @@ impl Ways for Played {
     }
 }
 
+/// A step that takes a chapter's notes as Kotlin's app told it: Kotlin says nothing of how a matchup's siding is written down.
+fn as_kotlin_told_it(system: &str) -> String {
+    const SIDING: &str = " A matchup's siding is told as the author's (";
+    const ENDS: &str = "(or Going second).";
+    let Some(at) = system.find(SIDING) else {
+        assert!(!system.contains("Write the playbook as you go"), "a chapter's step says how siding is written");
+        return system.into();
+    };
+    let ends = at + system[at..].find(ENDS).expect("the words' end") + ENDS.len();
+    [&system[..at], &system[ends..]].concat()
+}
+
 /// `fixtures/study/courses.json`'s model: what a step is answered by what it was told and how far it is.
 struct Scripted {
     scene: Arc<Scene>,
@@ -235,7 +247,7 @@ impl ModelBackend for Scripted {
         if round == 0 {
             let tools: Vec<&str> = request.tools.iter().map(|t| t.name.as_str()).collect();
             let of = vec![
-                one("system", scene.text(&request.system)),
+                one("system", scene.text(&as_kotlin_told_it(&request.system))),
                 one("brief", scene.text(&brief)),
                 one("tools", json!(tools)),
             ];
