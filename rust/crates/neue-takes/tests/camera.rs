@@ -275,6 +275,32 @@ fn a_take_keeps_every_picture_of_a_moment_the_machine_stood_still() {
     assert!(kept.windows(2).all(|two| (30..=38).contains(&(two[1] - two[0]))), "{kept:?}");
 }
 
+/// It comes once the take is under way, held up on its way from before there was one.
+#[test]
+fn a_picture_taken_before_the_take_began_is_none_of_it() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let path = dir.path().join("camera.frames");
+    let (hand, source) = hand();
+    let camera = Camera::new("Made-up eye", source, quiet()).expect("open");
+    let shown = |n: u64| until("the picture", || camera.picture().is_some_and(|it| it.number == n));
+    hand.send(Next::Taken(vec![0], 1_000_000)).expect("sent");
+    shown(1);
+    // A hundredth of a second and a half after the first the take begins, and that one's picture comes in it, however late.
+    let first = Instant::now();
+    std::thread::sleep(Duration::from_millis(15));
+    let began = Instant::now();
+    camera.record(&path, Box::new(move || i64::try_from(began.elapsed().as_millis()).ok())).expect("begun");
+    std::thread::sleep(Duration::from_millis(100));
+    hand.send(Next::Taken(vec![1], 1_000_000)).expect("sent");
+    shown(2);
+    let since = i64::try_from(first.elapsed().as_millis()).expect("a while");
+    hand.send(Next::Taken(vec![2], 1_000_000 + since)).expect("sent");
+    shown(3);
+    camera.stop_recording();
+    let kept = Reader::open(&path).expect("whole").entries().iter().map(|entry| entry.at).collect::<Vec<_>>();
+    assert!(kept.len() == 1 && kept[0] > 60, "{kept:?}");
+}
+
 /// A made-up program: a shell's few lines in its place.
 #[cfg(unix)]
 mod made_up {
