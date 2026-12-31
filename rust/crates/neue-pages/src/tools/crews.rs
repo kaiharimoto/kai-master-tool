@@ -142,8 +142,8 @@ pub trait Crews {
     }
     /// It was let go of before it ended: what it had written is put in the review now.
     fn cut_off(&mut self, _by: Wrote<'_>) {}
-    /// It ended, and wrote nothing.
-    fn wrote_nothing(&mut self, _by: Wrote<'_>) {}
+    /// It answered with an error: what it had written all the same is put in the review.
+    fn failed(&mut self, _by: Wrote<'_>) {}
     /// `reviews.outsideOf`: what a task read from outside the app, and what it was handed by those that did.
     fn outside_of(&self, app: &App, crew: &str, task: &str) -> Vec<String>;
     /// `heldToKeep(conversation)`: whether what it writes waits for the person's Keep, now or by what is kept of it. Its record
