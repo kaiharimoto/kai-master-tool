@@ -530,9 +530,14 @@ impl Crews {
             let told = told.clone();
             leaks.put(move || told.event(&line));
         };
+        let reviews = Reviews::new(files.clone());
+        // Before anything is shown, kept or written: what stood as the app was ended is as it was then.
+        for why in reviews.finishes() {
+            app.event(&format!("crews: a write the app was closed in could not be put in its review: {why}"));
+        }
         Self(Arc::new(Shared {
             app,
-            reviews: Reviews::new(files.clone()),
+            reviews,
             schedules: Schedules::new(files.clone()),
             ticking: AtomicBool::new(false),
             files,

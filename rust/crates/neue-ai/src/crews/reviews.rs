@@ -68,6 +68,8 @@ fn folder(conversation: &str) -> String {
     format!("{FOLDER}/{}", safe_id(conversation))
 }
 
+mod under_way;
+
 /// `CrewReview.deleted(conversation)`: what says that the conversation was deleted, beside the writes of it that wait.
 fn mark(conversation: &str) -> String {
     format!("{}/deleted.json", folder(conversation))
@@ -335,7 +337,9 @@ impl Reviews {
             all.extend(written);
         }
         let text = core::write(&all).map_err(|why| why.what)?;
-        self.put(by.crew, &text)
+        self.put(by.crew, &text)?;
+        self.ends(by);
+        Ok(())
     }
 
     /// `launder(conversation, task, reach)`: it was given what is in `reach` of Ai's knowledge: the sources of every tainted write
