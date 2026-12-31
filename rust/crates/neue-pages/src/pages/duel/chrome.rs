@@ -721,9 +721,10 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
     let at = lp_pad_slot(v.layout(), seat, kit.touch, kit.text_scale);
     let lp = s.seat(seat).map(|st| st.lp).unwrap_or_default();
     let (text, caret) = parts::written(v.writing, LP_FIELD, &v.duels.lp_typed);
-    let field = kit
-        .dense_typed(text, "-1000", caret)
-        .outside(vec![Modifier::Press(Press::field(LP_FIELD)), Modifier::Named(LP_FIELD.into())]);
+    let field = kit.dense_typed(text, "-1000", caret).outside(vec![
+        Modifier::Press(Press::field(LP_FIELD).told("Life points, or a change to them")),
+        Modifier::Named(LP_FIELD.into()),
+    ]);
     let mut rows = vec![Node::row(
         kit.px(8.0),
         Bias::CENTER,
