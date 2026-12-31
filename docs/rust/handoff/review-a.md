@@ -163,9 +163,30 @@ the deck changed while a lesson is kept.
 **The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. A Gradle build of
 `:neue` and two Rust builds at once run out of memory.
 
-## Where this stands, 31 December, 01:20 UTC (what is built early, `docs/harness/EARLY.md`)
+## Where this stands, 31 December, 04:10 UTC
 
-- **All I was sent is read, and has my yes**; the commits are in that page's table. Nothing waits.
+**Yes**, each told to its builder and the lead:
+
+- On the line: a7c344a767, 146b0aa990, c1706216f7. r72a-decks 6df38011d1 (B1458).
+- hunt/pages, all of it to 5128d8118a but `7ad73a1464`. Asked for, and binding nobody: `every_picture.rs` should refuse `.skip(`, `.take(`, `.filter_map(` and
+  a `continue` over the shots as it does `.filter(`.
+- r710a-sync's joined tree, 97da9ae1c4..4947e8ab3e: every clash. 133's two parts are in it and wait for rel-security's yes. Whole and green there:
+  neue-core, neue-ai, neue-store, neue-net. **Not run there**: neue-app, neue-operator, neue-runs, neue-pages. What came after 4947e8ab3e is not read.
+
+**Read, no answer yet**, their tests on their way:
+
+- **usability/practice** 411082aa2b, 12042b57eb, 4a87f724fe, d5389b0fa9, and the guides in 381f167b4c. To settle: `nights/dialog.rs`, `waiting` asks the tray
+  about each write for each other one, so a night with many may draw slowly; it is being timed with 2, 25 and 100.
+- **r62-book** a8a117d94b..b7c937589a (IMPROVEMENTS 17, 23, 8, 19, 22). To settle: `chapter_past.rs` says that two devices' lists join, and a sync takes the newer
+  file whole; and a version the person took back in a review can be put back later by `restore_chapter` with nobody asked. Both by reading alone.
+
+**Waiting**: r72a-decks' B1459 and B1460; hunt/platform's tests, then the design of a sync's merge before any code; r710a-sync after 4947e8ab3e.
+
+**Never run by me on these**: clippy, the parity lanes whole, Windows, a Mac, Android, a phone.
+
+## As it stood on 31 December, 01:20 UTC (what is built early, `docs/harness/EARLY.md`)
+
+- **All I was sent is read, and has my yes**; the commits are in that page's table. Nothing waited.
 - **hunt/duel** 131; **r62-book** the referee's patches, 128 and the owner's goal (3a80bebb70: after 127, without 774a33a85b); **usability** the
   redesigns, 113 and 118 (not the 147 pictures nor the guides' words).
 - **hunt/pages** to `b7f3db093a`, but for `7ad73a1464`, which the lead does not take. LATER 39 is two runs of three commits; each run joins whole.
