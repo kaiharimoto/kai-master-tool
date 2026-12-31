@@ -19,14 +19,15 @@
     **For kai before it joins**: where the keys go on, and the row "60 older, of 340". Waits for reviewer B.
     On a phone's own screen, upright, small and lying down, with letters twice as large: two taps a question, and nothing to press out of sight; held, nothing to mend.
     **LATER 43 and 63 are done already**: 47d23e8b7c; e3185d3d87 with 817a1eb0c0.
-13. **A card of Ask me first names what it asks for**: de37fc98f2 and ee2572b869, its kept answers alone in d95c29ffe9; what reviewer B found, add28074b6. Waits for reviewer B again, then release-prep/security. For kai: the fuller card.
+13. **A card of Ask me first names what it asks for**: de37fc98f2 and ee2572b869, its kept answers alone in d95c29ffe9; what reviewer B found, add28074b6. Reviewer B's yes, then release-prep/security. For kai: the fuller card.
 14. **The list of what a swarm wrote**, usability's five notes: 85a6a14ea3. Waits for reviewer B. For kai: the list's new look.
 15. **kai's pick 7**: over the question stands how much the app proved, which is in, with an Undo (`tray:out:`), and why more than twenty a run wait. It stands too where nothing
     waits, the five newest runs. Undo takes out those entries alone, and names what somebody changed since, which stays. On a phone the head says that Undo is on the desk. Proved is
-    `proven_alone::guide`, unchanged but for a count. Waits for reviewer B. For kai: the head in its three states.
+    `proven_alone::guide`, unchanged but for a count. Reviewer B's yes, 1a85168123. For kai: the head in its three states.
 16. **The card of Ask me first**, two more of the lead's: *Show all*, a number to each list, and a yes to a file of a World is to what it held: 5e9b393c6a and what stands after it.
     `world_app` is not held so yet. An Undo makes no room for others: 6d22e733bb.
-17. **For kai, seven pictures**: `for-kai-r67c/`, the head of a swarm's question (1 to 4), the card of Ask me first (5, 6), the tray by keys (7).
+17. **For kai, eight pictures**: `for-kai-r67c/`, the head of a swarm's question (1 to 4, and 8 on a phone), the card of Ask me first (5, 6), the tray by keys (7).
+    What waits is in already, and the words say so: where it is, what Yes does, what No does. Reviewer B's yes to all before those words.
 18. Next: the last batches of the pages' tests; what kai says
 
 # R6.7c, every tool Ai has, answered
