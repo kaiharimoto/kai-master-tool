@@ -1214,6 +1214,12 @@ impl Duels {
         self.save();
     }
 
+    /// Whether the other seat is the person's to sit at too: a duel of two seats at this screen, neither of them Ai's.
+    pub fn sits_at_either(&self, app: &App) -> bool {
+        let two = self.game.as_ref().is_some_and(|g| !g.state.solo);
+        two && !self.networked() && !self.looks_on() && self.ai_engaged(app).is_none()
+    }
+
     /// `swap()`: sit at the other seat.
     pub fn swap(&mut self, app: &App) {
         if self.between_two() || self.spectating() || self.game.as_ref().is_none_or(|g| g.state.solo) {

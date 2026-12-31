@@ -30,6 +30,8 @@ pub(super) const VEIL: &str = "duel:drawer:veil";
 pub(super) const TEST: &str = "duel:test";
 pub(super) const FIRST: &str = "duel:opening:first";
 pub(super) const SECOND: &str = "duel:opening:second";
+/// Sits at the other seat, whose roll or choice it is.
+pub(super) const ACROSS: &str = "duel:opening:across";
 
 /// The opening roll's panel, dp: its width, the height it is taken for, and the room above a table it stands in.
 const PANEL_W: f32 = 300.0;
@@ -185,6 +187,16 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
         .outside(vec![Modifier::Width(width), Modifier::Height(height)])
 }
 
+/// The way to the other seat, where this screen shows one seat's table at a time and what is waited for is the other's to do.
+/// Not Kotlin's, where the Tab key alone leads there and nothing says so.
+fn across(v: &View<'_>) -> Option<Node> {
+    let there = v.duels.sits_at_either(v.app);
+    let tip = key_of(DeskAction::DuelSwap).filter(|_| v.kit.has_keys());
+    let press = Press::new(ACROSS).tip("Sit at the other seat", tip.as_deref());
+    let way = || v.kit.action("Sit at the other seat", ActionStyle::default()).pressing(press);
+    there.then(|| Node::row(0, Bias::START, vec![way()]).with(v.kit.flush_start()))
+}
+
 /// `OpeningPanel`: who has thrown what, and the winner's choice, once each seat's dice have come to rest: the log has the
 /// numbers at once, the table lets them land first. It stands clear of where they come to rest.
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
@@ -229,12 +241,17 @@ pub(super) fn opening(v: &View<'_>, out: &mut Layers<'_>) {
         } else {
             kit.words(&format!("{name} chooses."), false, true)
         });
+        rows.extend((!may(winner)).then(|| across(v)).flatten());
     } else if o.tied && both {
         let sum: i32 = of(0).iter().sum();
         rows.push(kit.words(&format!("A tie at {sum}: both throw again."), false, false));
     } else if (0..2).any(|seat| o.waits_on(seat) && may(seat)) {
         let key = key_of(DeskAction::DuelRoll).filter(|_| kit.has_keys());
         rows.push(kit.words(&hand_words::roll(kit.touch, key.as_deref()), false, true));
+    } else if let Some(way) = across(v).filter(|_| settled(l.bottom) && o.waits_on(1 - l.bottom)) {
+        let name = words::seat_name(s, 1 - l.bottom);
+        rows.push(line_of(kit, &format!("{name} throws from the other seat."), false, true, 2));
+        rows.push(way);
     }
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let panel = Node::column(kit.px(6.0), Bias::START, rows).outside(vec![
