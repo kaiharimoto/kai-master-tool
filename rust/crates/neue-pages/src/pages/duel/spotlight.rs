@@ -475,7 +475,7 @@ pub(super) fn layer(v: &View<'_>, (width, height): (i32, i32)) -> Option<Node> {
     parts.push(header(v, st, &view));
     parts.push(body(v, st, &view));
     parts.push(space(kit, 8.0));
-    parts.push(footer(kit, st, &view, phone));
+    parts.push(footer(v, st, &view, phone));
     let column = Node::column(0, Bias::START, parts);
     let high =
         measure(&column, Constraints { min_width: w, max_width: w, min_height: 0, max_height: INFINITY }).bounds.height;
@@ -711,13 +711,15 @@ fn answered(kit: &Kit, text: &str) -> Node {
 }
 
 /// The keys on one line, each beside its words; a finger's box says what to tap.
-fn footer(kit: &Kit, st: &State, view: &spotlight::View, phone: bool) -> Node {
+fn footer(v: &View<'_>, st: &State, view: &spotlight::View, phone: bool) -> Node {
+    let kit = v.kit;
     let mut row = Vec::new();
     if kit.touch {
-        let words = if st.mode == Mode::Listening {
-            "Let go to send"
-        } else {
-            "Tap a row to make it \u{b7} hold the microphone to speak"
+        let words = match st.mode {
+            Mode::Listening => "Let go to send",
+            // The Lounge's page has no microphone.
+            _ if v.app.guest => "Tap a row to make it",
+            _ => "Tap a row to make it \u{b7} hold the microphone to speak",
         };
         row.push(kit.words(words, false, true));
     } else {
