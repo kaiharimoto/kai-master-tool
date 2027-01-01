@@ -41,7 +41,8 @@ Press it.
 
 The app makes this page from its own records. Where it does not know something, it says so.
 
-A goal **to call reached or not** is for you to judge. There is nothing to press for it yet.
+A goal **to call reached or not** is for you to judge: the proof Ai named is there, and whether that is what you wanted only you know. **Reached** ends it. **Not yet** opens it again, and the next swarm you
+start with the same words says anew what would show that it is done.
 
 ## What waits for you
 
@@ -63,6 +64,7 @@ Some of it you are not asked about, because the app could check it: the words on
 | What | How |
 | --- | --- |
 | An answer you just gave | **Take it back**, right under it |
+| **Reached** or **Not yet** | **Take it back**, in the report, as long as it is open |
 | An answer of another day | **More…**, **Your yes or no**, then **Your answers** |
 | What the app let in by itself | **Undo the 2 proved**, in the same place. Nothing more of that night goes in without you then |
 | One thing the night changed | In the morning report, show its kind and press **Undo** beside it. What was written together with it goes too |

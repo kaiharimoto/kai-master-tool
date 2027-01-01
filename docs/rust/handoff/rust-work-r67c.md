@@ -652,5 +652,8 @@ question). *Taint means Keep* stands as it is until this is joined.
    ten nights were run, nothing to mend. Four planted faults each made it fall. Three rounds run with the tests; `NEUE_NIGHTS=<first> NEUE_NIGHTS_MANY=<how many>` asks more, `NEUE_NIGHTS_TOLD=1` prints them.
    *Not in it*: two devices that each ran a swarm, two apps on one folder, and an app ended in the middle of a press.
 3. **The help page of a night**: `docs/help/a-night.md`, its seven pictures drawn by `cargo test -p neue-runs --lib draws_the_help_page -- --ignored`, press by press as the page tells it.
-4. **Met while drawing it, not mended**: the report lists "1 goal to call reached or not" and nothing in the app lets the person call it; and notes written after reading outside all have one name
-   in the report, so that four stand there alike until *See* is pressed.
+4. **A goal called reached or not**: the report said "1 goal to call reached or not", and nothing in the app let the person call it. *Reached* and *Not yet* stand under it now, and *Take it back*
+   on the page until that is closed. *Not yet* opens the goal with no proof set: what was said did not prove it. Two clicks are one; a word that comes after another device's does nothing and says so; it is
+   said in the words of the goal's own file, for a report may come from elsewhere. **For kai before it joins**: `for-kai-r67c/9-a-goal-reached-or-not.png`, before the word and after *Not yet*. The help
+   page's text and two of its pictures go with it.
+5. **Met, not mended**: notes written after reading outside all have one name in the report, so that four stand there alike until *See* is pressed.
