@@ -222,6 +222,8 @@ middle. On 1 January 2027, with 1.3.9, 1.90.3 and the second tree in 13 mixes: 1
 - **A crew whose changes wait for a Keep was never cleared.** What waits is known to its own device alone, and only that device clears the crew.
 - **The line can be lost to B1710**, in two plays of those with forced ends: a sync ended by force on another device just as it took the file of lines, and the older file stood. The line then lies in `sync/kept` on that device. With the mend it does not happen.
 - **A wrong clock can clear a crew early**: 76 of the 1,764 went 2 to 30 days after their true end: 45 as the device's clock was ahead when it looked, 31 as it was behind when the crew ended (B1787). The line stays; the log is gone.
+- **With the rule of counted days** (B1787, `improve/a`: a crew goes once the device has had it, ended, on thirty different days): 83 more plays of 170 days on 1 January in five mixes, two or three devices each, 3,665 crews cleared in
+  34,095 looks. None went wrongly, and none earlier than 27 days after its true end; 45 went at 27 to 30 days, all in plays with a wrong clock. Seven plays of the 90 asked for were not played.
 - A device on the old app clears nothing until it is updated.
 
 Whatever was due had gone by the end, each line says what the crew was for, how it ended and what it cost, and no half-written file was left. Planted and found: a duel deleted, a cleared crew's history put back, a look that does nothing, a line without its cost. Not shown: Android, and a cloud that is no folder.

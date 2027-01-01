@@ -77,7 +77,7 @@ twice. Nothing lost at any of the twelve turns; the same three files of `ai/run`
 
 1. **The switch trial took the newest release for the Kotlin app**, and `rust-android-day.yml` the latest APK: ours, from 2.0.0 on. Both take the newest version under 2 since 31 December, in the base of 1.90.3, whose runs are all made anew. So nothing is left to do on the day.
 2. **1.3.9 and 2.0.0 would send two of the joined tree's private things to the cloud**, on a computer that was put back to them: `ai/chapters/` (a guide's chapters as they were before Ai wrote over them) and `ai/better/device.json` (one switch). They are the person's own, in the person's own cloud, and no
-   device of the new kind takes them in; no key is among them. It cannot be mended in 1.3.9, which is out. In 2.0.0 it could, but that would no longer be the commit kai ran. **Decided on 31 December: the joined tree keeps both where every version holds them back**, before it is ever released: a guide's chapters under `ai/brain/<deck>/`, the switch under `ai/run/`, which the old app empties as it starts.
+   device of the new kind takes them in; no key is among them. It cannot be mended in 1.3.9, which is out. In 2.0.0 it could, but that would no longer be the commit kai ran. **Decided on 31 December: the joined tree keeps both where every version holds them back**, before it is ever released: a guide's chapters under `ai/brain/<deck>/`, the switch under `ai/run/`, which the old app empties as it starts, and since 1 January under `ai/brain/this.device/`, which it leaves be (B1826).
 
 ## What nobody has tried yet
 

@@ -10,7 +10,7 @@ Each program is the app itself: a released package's, taken out with `dpkg -x` a
 Every one opens the folder by its own first start, is used as Claude at the desk uses it (a deck, a web, a game, a play, a word of memory,
 and a goal where there are goals), and is closed as a logout closes it. Before and after each the whole folder is read: a deck, a setting,
 a key of a document or a file that is gone or shorter is said, and ends it badly. Linux; made-up data alone, in the folder given. It reaches
-no network but its own made-up GitHub. What is a device's own and swept by an older app (`ai/run/`) is said apart.
+no network but its own made-up GitHub.
 """
 import argparse
 import json
@@ -34,7 +34,17 @@ from walk_systems import THIS  # noqa: E402
 LIBRARY = "kai_master_tool.db"
 # What an app writes for itself as it runs, or keeps of this folder.
 ITS_OWN = re.compile(r"(^|/)(logs|neue\.(open|lock)|operator|crashes|traces|backups|banlists|updates|cli-run|card-art)(/|$)|\.db(-|$)")
-SWEPT = "ai/run/"
+# One of each kind of file that came after 2.0.0, under a deck's name (neue-store/tests/stores.txt): put there once a program of 2.1 or
+# later has had the folder. The older apps know none of them and have to leave them be, the nine that say
+# what this device alone is at too: every older app empties `ai/run/` as it opens, where those stood until they were given a place of
+# their own (B1826).
+SINCE = [
+    "ai/remembered/decks/made-up.json", "ai/better/skills/made-up/5-a1b2c3d4e5f6.json", "ai/brain/made-up/chapters.json", "ai/goals/made-up.json",
+    "ai/rules/made-up.json", "ai/questions/made-up.json", "ai/nights/made-up/1-abc.json", "ai/brain/nights.json", "ai/remote/started.json",
+    "ai/swarm/made-up/day-stop.json", "duel/net/current.json", "duel/cover.json", "prep/next-round.json", "lounge/rooms/made-up.room",
+    *(f"ai/brain/this.device/{name}.json" for name in (
+        "questions", "awake", "nights", "nights-seen", "goals", "skill-versions", "skill-versions.unread", "better", "drafts")),
+]
 COLUMNS = ("name", "main", "extra", "side", "notes", "extendedJson")
 
 
@@ -188,6 +198,7 @@ def made(now, mark):
 def main():
     ask = argparse.ArgumentParser()
     ask.add_argument("--year", type=Path, help="make the folder from this one, and no more")
+    ask.add_argument("--since", action="store_true", help="put one of each kind of file there that came after 2.0.0, once 2.1 has had the folder")
     ask.add_argument("folder", type=Path)
     ask.add_argument("programs", type=Path, nargs="*")
     given = ask.parse_args()
@@ -195,7 +206,7 @@ def main():
     if given.year:
         return year(given.year.resolve(), folder)
     app = Installed(folder, pretends.GitHub(Path(tempfile.mkdtemp(prefix="github-")), {}, False))
-    first, marks, wrong = holds(app.data), [], 0
+    first, marks, wrong, put = holds(app.data), [], 0, False
     try:
         for n, program in enumerate(given.programs, 1):
             was, app.command, began = holds(app.data), [str(program.resolve())], time.monotonic()
@@ -210,14 +221,21 @@ def main():
             app.closes()
             now = holds(app.data)
             missing = list(lost(was, now))
-            swept = [one for one in missing if one.startswith(SWEPT)]
-            bad = [one for one in missing if one not in swept] + [f"the {what} of “{of}” is not there" for of in marks for what in made(now, of)]
+            bad = missing + [f"the {what} of “{of}” is not there" for of in marks for what in made(now, of)]
             wrong += len(bad)
             print(f"{n}. {version}, open after {opened:.1f} s: {len(now[0])} decks, {len(now[3])} files; {'nothing lost' if not bad else f'{len(bad)} LOST'}", flush=True)
+            fresh = sorted(set(now[3]) - set(was[3]))
+            print(f"   new: {', '.join(fresh[:30]) or 'no file'}", flush=True)
             for one in bad[:40]:
                 print(f"   LOST: {one}", flush=True)
-            for one in swept:
-                print(f"   this device's own, which this version does not know: {one}", flush=True)
+            if given.since and not put and tuple(map(int, version.split(".")[:2])) >= (2, 1):
+                put = True
+                for name in SINCE:
+                    file = app.data / name
+                    if not file.exists():
+                        file.parent.mkdir(parents=True, exist_ok=True)
+                        file.write_text('{"madeUp":"kept"}')
+                print(f"   and {len(SINCE)} files of its kinds are put beside them", flush=True)
     finally:
         if app.pid and THIS.alive(app.pid):
             THIS.kills(app.pid)
