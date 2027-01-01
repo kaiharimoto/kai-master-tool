@@ -9,7 +9,7 @@ use neue_core::ai::agent_loop::{
     AgentEvent, AgentLoop, BackendEvent, ModelBackend, Spent, Thrown, ToolRunner, TurnRequest, ended_by_hand,
     ended_there, unanswered,
 };
-use neue_core::ai::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse};
+use neue_core::ai::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::wire::open_ai_chat::{self, BROKEN_ARGS, OpenAiEndpoint, OpenAiStream};
 use neue_core::ai::wire::provider_trouble::{self, PATIENCE, REFUSED, REFUSED_MIDWAY};
@@ -251,6 +251,42 @@ fn a_name_said_again_with_every_piece_is_one_name() {
         let turn = answer("", &[&pieces[0], &pieces[1], &pieces[2]]);
         let calls = turn.tool_uses();
         assert!(calls.len() == 1 && calls[0].name == "undo" && calls[0].input == json::Object::default(), "{turn:?}");
+    }
+}
+
+/// What a stream that ends in `usage` is counted as.
+fn counted(usage: &str) -> Usage {
+    let mut stream = OpenAiStream::new(Box::new(String::new), "");
+    stream.line(r#"data: {"choices":[{"delta":{"content":"So."},"finish_reason":"stop"}]}"#).expect("read");
+    stream.line(&format!(r#"data: {{"choices":[],"usage":{usage}}}"#)).expect("read");
+    let BackendEvent::Finished { usage: Some(usage), .. } = stream.finish(1) else { panic!("no use") };
+    usage
+}
+
+/// Thinking is paid for as writing is, and two makers say it in the total alone: it is counted, and once.
+#[test]
+fn what_was_thought_is_counted_however_its_maker_says_it() {
+    for (usage, output) in [
+        // As Grok's own documents have it, and as Google answers.
+        (
+            r#"{"prompt_tokens":32,"completion_tokens":9,"total_tokens":151,"completion_tokens_details":{"reasoning_tokens":110}}"#,
+            119,
+        ),
+        (r#"{"prompt_tokens":32,"completion_tokens":18,"total_tokens":192}"#, 160),
+        // As OpenAI and DeepSeek do: it is in what was written already.
+        (
+            r#"{"prompt_tokens":7,"completion_tokens":11,"total_tokens":18,"prompt_tokens_details":{"cached_tokens":0},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":7}"#,
+            11,
+        ),
+        (
+            r#"{"prompt_tokens":32,"completion_tokens":119,"total_tokens":151,"completion_tokens_details":{"reasoning_tokens":110}}"#,
+            119,
+        ),
+        (r#"{"prompt_tokens":32,"completion_tokens":119}"#, 119),
+        (r#"{"prompt_tokens":32,"completion_tokens":119,"total_tokens":0}"#, 119),
+    ] {
+        let now = counted(usage);
+        assert_eq!((now.output, now.cache_read), (output, 0), "{usage}");
     }
 }
 
