@@ -65,6 +65,8 @@ the one this window saw last.
 
 - It does not see Offline Files while they part the folder; it says so afterwards (4). What was made since the opening, on the copy that Windows drops, is lost unless a backup of that day has it. Windows may be able to tell
   (`FileRemoteProtocolInfo`, flag 0x2); the trial asks it, by another program, for it wants `unsafe`, which no crate of the desk may have.
+- It knows of another computer only its last opening. Two that were open at once in one before that are not told of it.
+- A web folder may stand under a server's plain name, and only the protocol tells it: Windows writes both alike. What is written with an `@`, or as `DavWWWRoot`, is refused. The trial is to ask the other.
 - Kotlin's app knows the lock and nothing of `open/`. It keeps us out and we it, without a name: *another computer*.
 - Only Windows' own file server was tried, and no box at home that runs Samba. No word of ours promises it.
 - A save is some journeys slower. A save over a file that another program reads is refused and owed.
