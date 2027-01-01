@@ -2302,3 +2302,5 @@ which is in `828d5566b2`. Everything else of that day held: put away and brought
 **1 January 2027, 14:52 UTC. What the runs of `7d3ab1a037` have said so far.** The switch trial as 2.1.0 is green, 6 of 6 (53142484098): both Macs, Linux, Windows and the emulator go from the Kotlin app to that tree. In *Checks* 53142480076
 Windows fell by `killed` and `long_ago`, both known, and the Apple-silicon Mac by `long_ago` and by `a_pointer_on_its_way_asks_nothing_of_a_face`, a test's own: it wants 200 moves of a pointer and had 147 in its three seconds on a slow
 machine, with no frame too many. It is mended by going on until it has them, and goes into the locked round; no bound moves. Linux and the Intel Mac are still at it.
+
+**1 January 2027, 15:01 UTC. Linux on `7d3ab1a037`:** it fell by `long_ago` alone (the kept duels' prints, which r710a-sync writes anew), and every step after *Test* is green. Only the Intel Mac is still at it.
