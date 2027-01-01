@@ -11,12 +11,17 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   it moves. `zbus` 5.19.3 for Linux, and the two release pages and the checklist gone through again. The last two want a reader.
 - **Run on the laid tree**: whole clippy but `neue-android`, all tests of `neue-core`, `neue-store`, `neue-net`, `neue-pages` (without `*_shots`), `neue-operator`, `neue-ai` and `neue-runs`, and the
   laws. Two fell, those that wait for `d95c29ffe9`: `neue-pages --test tools` (`the_decks_the_cards_and_the_app_answer_as_kotlins_do`) and `neue-runs` (`whole_crews_run_as_kotlin_ran_them`).
-- **The second tree read**, all that came into it from `8a6c809e28` to `732f1b1b2f` where words from outside are read, kept or told to Ai. Two small mends of it, each with its test seen to
-  fall, both waiting for a reader: `aaed1b1ddd`, what an agent is at is said by the names the app has for its tools (on the second tree already, `44ff01bbbd`); `810035ef95`, what a course,
-  its writer and its pages are called is one line of a study's steps. No kept answer of `course-study` moves. Parity was not run whole.
-- **Three readers more at the doors**, `a91e239dbf`: what a plan's own app prints, a sum, a crash that was kept. The first ran for fifteen minutes, 11 million words, nothing fell; the
-  other two run now.
-- **Under way**: an hour of random input at each door, in a build of `d09ba5b346`. What it finds is written here.
+- **The second tree read**, all that came into it from `8a6c809e28` to `732f1b1b2f` where words from outside are read, kept or told to Ai. Small mends of it, each with its test seen to fall:
+  `aaed1b1ddd`, what an agent is at is said by the names the app has for its tools (Reviewer B's yes; on the second tree already, `44ff01bbbd`); `810035ef95`, what a course, its writer and
+  its pages are called is one line of a study's steps. The second wants a reader.
+- **Quotation marks in what the desk's tools answer** (B1671), with Reviewer B: `73fd1e856f`, `5eec7c989b`, `0c77708ac0`, and `c1116210b7` with the four kept lanes that move.
+  `neue-operator/tests/bare.rs` asks it of every text of every record the tools read: **a store that a tool begins to read is added to its list**. Run: all of `neue-operator`, `neue-ai`'s crews,
+  hosted and swarm, clippy over the crates touched, the whole of parity. For the end: `fixtures/crews/played.json` moves by the quotation marks.
+  On the second tree at `fbf5a3aeca` each of the branch's since `a91e239dbf` lies without a clash but `73fd1e856f`, for which [this patch](release-prep-security/why-it-ended-on-the-second-tree.patch)
+  stands; `neue-operator` whole, the crews' tests, clippy and seven lanes pass there.
+- **Three readers more at the doors**, `a91e239dbf`, wants a reader: what a plan's own app prints, a sum, a crash that was kept. Fifteen minutes each: 11, 110 and 14 million words, nothing fell.
+- **Under way**: an hour of random input at each door, in a build of `d09ba5b346`. Through, and nothing fell: the three `doors.rs` (core, net, store), Ai World (92,000 folders), a phone's feed
+  (1.5 million), pictures (21 million). Still to come: sync, travel copies, a guide, the Lounge, Claude's server, a table.
 - **Told to usability**: a long text pasted that is no deck may hold the window for seconds (`c5ba8624b7`).
 - **Next**: what joins the second tree after `732f1b1b2f`.
 
