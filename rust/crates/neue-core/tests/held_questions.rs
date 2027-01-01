@@ -2,7 +2,7 @@
 //! (improvement 130, `held_questions`).
 
 use neue_core::ai::questions::asking::{self, Ask, Became, Held, Here};
-use neue_core::ai::questions::tray::{Asker, Point, Question, Tray};
+use neue_core::ai::questions::tray::{self, Asker, Deed, Point, Question, Tray};
 use neue_core::operator::decision_log::{self, DecidedWho, Decision, lines};
 use neue_core::operator::held_questions::{self, Told};
 
@@ -166,7 +166,7 @@ fn an_answer_is_a_decision_of_kais() {
     );
     let line = lines(&of, 10, |_| "a day".into());
     assert!(line.contains("ai/questions/deck-1.json q-") && line.contains("by the owner"), "{line}");
-    assert!(line.contains("An answer to a question is not checked against your calls: hold to it yourself."), "{line}");
+    assert!(line.contains("An answer to a question is not checked against your calls, but for a Keep of what a crew wrote: hold to it yourself."), "{line}");
     let without = Decision { kind: decision_log::CREW, ..of[0].clone() };
     assert!(!lines(&[without], 10, |_| "a day".into()).contains("not checked against"));
     // An entry nobody asked is none.
@@ -174,4 +174,24 @@ fn an_answer_is_a_decision_of_kais() {
     let mut tray = tray.clone();
     tray.questions.0[0].1 = forged;
     assert_eq!(held_questions::decisions(&tray, "x"), []);
+}
+
+/// A no to what a crew wrote is held against a Keep, and Claude is told so; of every other it is told that nothing checks it.
+#[test]
+fn a_no_to_what_a_crew_wrote_says_that_it_cannot_be_kept() {
+    let deed = |kind: &str| Deed {
+        kind: kind.into(),
+        of: "c1/3".into(),
+        data: "{}".into(),
+        key: "k".into(),
+        was: String::new(),
+        deck: String::new(),
+    };
+    for (kind, kept) in [(tray::WROTE, true), ("siding", false)] {
+        let (held, id) = hold(&Tray::of("deck-1"), &Ask { does: Some(deed(kind)), ..ask(LANTERN, "crew") }, 5);
+        let said = told(&held, &says(&held, &id, false, "", 6)).remove(0).words;
+        assert_eq!(said.contains("You cannot keep that write."), kept, "{kind}: {said}");
+        assert!(said.ends_with("hold to it yourself."), "{said}");
+        assert!(!told(&held, &says(&held, &id, true, "", 6))[0].words.contains("keep that write"));
+    }
 }
