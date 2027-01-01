@@ -283,3 +283,6 @@ the screen's own density. `lying` sets the far Decks' counts aside, for Kotlin's
 16. **Kai's pick 12** is two commits, the card and then the gaps. The gaps fit the deck anew at every frame, for a card grows as they close: Kotlin does, and so
     does the wheel's glide (B1460). The card is its layer's alone. In Fitted and Separate the cards change rows at the first frame, as in Kotlin, and only the gaps
     glide. A covers picker's card rises in Kotlin too, and stands at once here.
+17. **Small mistakes planted in `filters.rs`, `pages/decks.rs` and `pages/builder.rs`** (1,655 that compile, all but some 95 of the bar's drawing tried, against 24 files of tests). Most of what
+    got past changes a word, a measure or nothing at all; the builder's is held by files that were not asked (`panes`, `rules`, `webs`, `lying_room`). One was a fault: the last
+    decks found lay behind a phone's soft keyboard. Seven tests are new, each seen to fall.
