@@ -46,6 +46,7 @@ to already is not here (`DECISIONS.md` has those).
 | 36 | r68a | *History* marks the steps that were not the person's own ("Claude: +1 …"), and the note of their own *Undo* says whose step it took back where it was not theirs. To look at, no question. One picture to come | not shown yet |
 | 37 | r62-book | *Earlier versions* in the guide's tools: what a chapter was before Ai changed it, what comes back and what goes, and *Put it back* (LATER 89). To look at, no question. Pictures `docs/rust/handoff/rust-work-r62-book/earlier-desk.png` and `-phone.png` on `rust-work/r62-book`, the desk's once more at twice the size | not shown yet |
 | 38 | r713, r72a-decks, r67b-apps | When you come back after some weeks: an event's day that is past no longer decides what is legal (B1870), Decks says which web your decks stand in (B1871), a refused sync is said where one looks (B1872), "Legal by the list of June, last looked at on 1 October" (B1873); asked: one sentence when a new list has changed a deck (LATER 100). Pictures to come | not shown yet |
+| 39 | r78a | To look at, not asked: on a phone *Update* says what it would cut short (an answer, a swarm, a recording, a backup) and waits for a second press, as at a desk (B1883). Picture to come | not shown yet |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
