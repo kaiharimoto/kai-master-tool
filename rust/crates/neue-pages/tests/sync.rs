@@ -2096,8 +2096,11 @@ fn a_folder_of_broken_and_strange_files_ends_no_sync_badly() {
         std::fs::write(place.join("blobs").join(format!("{n:064x}")), b"nobody's").expect("a strange one");
     }
     let mut dice = Dice(hurt::seed());
-    let mut read = 0;
     for n in 0..hurt::cases(40) {
+        // One list at a time: a phone that took a bad one at its word says the same in a list of its own.
+        for other in std::fs::read_dir(&devices).expect("the devices").flatten().filter(|e| e.path() != written) {
+            std::fs::remove_file(other.path()).expect("an earlier phone's");
+        }
         let bad = hurt::spoilt(&mut dice, std::slice::from_ref(&good));
         // As it was when it is read again: one that was bad stops nothing after it.
         std::fs::write(&written, if n % 8 == 0 { &good } else { &bad }).expect("another device's list");
@@ -2109,9 +2112,9 @@ fn a_folder_of_broken_and_strange_files_ends_no_sync_badly() {
         assert!(begun.elapsed() < Duration::from_secs(10), "{n} took {:?}: {status}", begun.elapsed());
         assert!(!status.is_empty() && status.len() < 500, "{n}: {status}");
         assert!(phone.names().contains(&"Second".to_string()), "{n}: {status} {:?}", phone.names());
-        read += usize::from(phone.names().contains(&"Lantern Parade".to_string()));
+        let read = phone.names().contains(&"Lantern Parade".to_string());
+        assert!(read || n % 8 != 0, "{n}: {status}: a good one is read whole after a bad one");
     }
-    assert!(read > 3, "it was read {read} times");
     let beside: Vec<_> = std::fs::read_dir(around.path()).expect("beside").flatten().map(|e| e.file_name()).collect();
     assert_eq!(beside, ["synced"]);
 }
