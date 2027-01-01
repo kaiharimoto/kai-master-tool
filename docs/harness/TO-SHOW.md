@@ -28,6 +28,7 @@ to already is not here (`DECISIONS.md` has those).
 | 20 | **A talk made of a deck for the first time has 55 slides**: the form's *One slide per card in each pile (42)* is on. It would begin off, which makes 13, for whoever has chosen nothing; whoever has chosen keeps it. And two names that nobody new understands, with no better one written yet: "travel copy", and "outline (.json or .zip)" | r72a-decks | Not built: words and a picture of the form first, by critic A |
 | 21 | One deck changed on two devices is said, once on each: "“Lantern Parade” was changed on two devices. Both are kept: yours is “Lantern Parade (from Desk)”. Undo puts yours back in its place.", with *Open it* (B1724) | r67b-apps | built at `1ccb63e1cb`; pictures b1724-desk.png and b1724-phone.png; critic A reads the words |
 | 22 | Where a cost of Ai's is shown, the day its prices are of: "at list prices, 1 January 2027" | hunt/ai | built at `72573935c3`; words alone, no picture needed |
+| 23 | **Bring decks in** (the rest of entry 110): several files, a folder or a drop become one question: what is new, what is here already and stays out until asked for, what could not be read; one Undo for all. Asked as one yes, with both of its questions answered by our advice: decks that are here stay out, and no tag by the folder's name | improve-a | a form with pictures (bring-decks-desk.png, bring-decks-phone.png), not built; critic A reads |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
