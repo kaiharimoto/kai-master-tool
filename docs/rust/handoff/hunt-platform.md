@@ -47,15 +47,17 @@
   | `DeskFollow` | the service stays, or is not there while Ai works; no notification | walk, `walk-life.sh`, `versions.py` |
   | `Hearing`, listening | a refused microphone is not told | `walk-life.sh`; what is heard: **nobody** |
   | `Hearing`, reading | the second answer waits for a voice that never started | **nobody: found so, B1637**; held now, and asked in `talks.py` from now on |
-  | `PhoneKeys` | a yes at the prompt signs nothing, or a no signs | **nobody** until now: only its numbers are held. `approves.py` asks it from now on, with a made-up desk (`examples/desk.rs`) |
+  | `PhoneKeys` | a yes at the prompt signs nothing, or a no signs | `approves.py`, with a made-up desk (`examples/desk.rs`); its numbers are held |
   | `Keys` | a key kept by the old app is not read, or is said to be lost | `switch-android-keeps.sh` for the first; the second **nobody** |
   | `Places` | a shorter file keeps the end of a longer one; a folder read half | held, and `day_six.py`; the second **nobody** |
   | `DataFolderProvider` | a file's size, time or name in another's place | **nobody** until now: what may be read is held (`lent.rs`). `versions.py` asks for the rest from now on, as the system's Files does |
   | `GuideActivity` | the page may reach the network; its file stays behind | held; the second **nobody** |
 
-  Written for these and **not run on an emulator yet**: `approves.py`, the last step of `talks.py`, and the data folder's step in `versions.py`. Each was tried on a made-up
-  screen here, with a mistake planted. `approves.py` has no job yet: the desk is built by `cargo build --locked -p neue-android --example desk`, and its finger is enrolled
-  through Android's own pages, which is where it will need a second look. Still nobody's: a split deck before the camera, what the camera's picture shows, half a folder.
+  `approves.py` **passed on Android 15 and 16** (run 53058791549, of `6d2b6ae13c`; the job `approves` in `rust-android-day.yml`): yes by the finger and by the PIN is signed and
+  taken, and a finger beside it, Back, five wrong fingers and a lock sign nothing. **B1645** (a Yes signed as a letter with sync off) is mended since, for after the switch,
+  and the walk looks at it after a lock: that part has not run on an emulator yet. Nor has the data folder's step in `versions.py`. The emulator's own recogniser has no English,
+  so the step of `talks.py` with no voice asks the duel's table instead of Ai; **B1647** (that recogniser is never followed by the ordinary one, in both apps) is for after
+  the switch. Still nobody's: a split deck before the camera, what the camera's picture shows, half a folder.
 - **29 December**: the wait of B1413 was tried by a plant on Linux, never committed: a path a file was put at in the last 20 ms refused up to twice.
   Without the wait 447 tests fell in the part that was run (`neue-ai`, `neue-app`, `neue-host`, `neue-operator`, half of `neue-pages`); with it none in
   those crates, `neue-store` and `neue-pages`' own. The rest of `neue-pages`' tests were not run with it. Then every place that reads was refused once a file,

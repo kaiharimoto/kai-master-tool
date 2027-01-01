@@ -1047,6 +1047,31 @@ fn with_no_line_and_no_sync_nothing_is_signed_and_the_page_says_so() {
     }
 }
 
+/// What a sync brought before it was turned off is shown still, and no sync is promised beside it (B1645).
+#[test]
+fn what_an_earlier_sync_left_promises_no_sync_while_it_is_off() {
+    let (mut window, pocket) = with_feed(FEED);
+    let feed = held(&pocket.live).feed.take();
+    *held(&pocket.far) = "The desk did not answer.".into();
+    *held(&pocket.letters) = Letters { feed, problem: None, said: vec![(4, "Answer 4.".into())] };
+    opened(&mut window, &pocket);
+    let holds = |w: &Window| {
+        assert!(says(w, "this is the desk as it last wrote. Sync is off on this phone, so nothing can be sent."));
+        assert!(!says(w, "through sync instead") && !says(w, "next sync"));
+        assert!(says(w, "Letter 4: Answer 4."), "what was sent before is listed still");
+    };
+    holds(&window);
+    window.click(&question(&pocket, "yes", "q1"));
+    until(&mut window, |w| says(w, "nothing was sent"));
+    holds(&window);
+    assert!(held(&pocket.sent).is_empty());
+    // Turned on, it is through sync again.
+    let place = tempfile::tempdir().expect("a place");
+    syncs(&mut window, &place);
+    settled(&mut window);
+    assert!(says(&window, "through sync instead") && !says(&window, "nothing can be sent"));
+}
+
 #[test]
 fn ai_off_opens_no_desk() {
     let (mut window, pocket) = with_feed(FEED);

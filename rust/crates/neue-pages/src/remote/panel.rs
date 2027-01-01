@@ -760,8 +760,13 @@ impl Dialog for YourDesk {
         form.extend(self.letters.problem.as_ref().map(|why| pen.medium(why)));
         form.extend(self.unsent.then(|| pen.medium(UNSENT)));
         if self.letters.feed.is_some() {
-            let through = "Not reachable now: through sync instead. What you send is signed and taken at your desk's next \
-                           sync; this is the desk as it last wrote.";
+            // A feed stays from when sync was on: nothing is promised through a sync that is off.
+            let through = if crate::sync::on(app) {
+                "Not reachable now: through sync instead. What you send is signed and taken at your desk's next sync; this is \
+                 the desk as it last wrote."
+            } else {
+                "Not reachable now: this is the desk as it last wrote. Sync is off on this phone, so nothing can be sent."
+            };
             let mut lines = vec![pen.quiet(through)];
             let said = &self.letters.said;
             for (seq, words) in &said[said.len().saturating_sub(3)..] {
