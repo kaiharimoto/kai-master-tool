@@ -117,6 +117,8 @@ pub(super) struct Down {
     /// Why what is under the finger cannot be pressed now, which a tap on it says (`explainsWhenDisabled`): a finger has no
     /// caption to read it in.
     why: Option<String>,
+    /// It was the second of a double-click whose first took away what it was on: it does nothing but run along a list.
+    spent: bool,
 }
 
 /// A finger that may run along a list.
@@ -851,7 +853,7 @@ impl Shell {
         let lists = lists_at(app, drawn, at);
         let run = Run { finger: finger.id, lists, from: at, last: at, running: false, strayed: false };
         if self.hands.spends(drawn, at, finger.time, desk_touch::DOUBLE_TAP_MS) {
-            self.hands.down = Some(Down::default());
+            self.hands.down = Some(Down { run: Some(run), since: finger.time, spent: true, ..Down::default() });
             return Outcome::taken();
         }
         let found = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
@@ -881,7 +883,7 @@ impl Shell {
         let opens = opens.filter(|_| !closed);
         let why = found.filter(|press| !closed && press.off).and_then(|press| press.reason.clone());
         let menu = opens.map(|name| (name, hold));
-        self.hands.down = Some(Down { name, run: Some(run), menu, since: finger.time, why });
+        self.hands.down = Some(Down { name, run: Some(run), menu, since: finger.time, why, spent: false });
         outcome.with(if closed { Outcome::done() } else { Outcome::taken() });
         outcome
     }
@@ -897,7 +899,8 @@ impl Shell {
         time: i64,
         outcome: &mut Outcome,
     ) {
-        let on = |down: &Down| down.run.as_ref().is_some_and(|run| run.finger == finger.id && !run.running);
+        let on =
+            |down: &Down| !down.spent && down.run.as_ref().is_some_and(|run| run.finger == finger.id && !run.running);
         if app.overlaid() || !self.hands.down.as_ref().is_some_and(on) {
             return;
         }
