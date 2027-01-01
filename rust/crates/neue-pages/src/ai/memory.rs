@@ -143,8 +143,12 @@ pub(super) fn is_entries(path: &str) -> bool {
 pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
     let now = on_disk(root, path)?;
     // A skill is one piece of writing: two changes to it are not laid together, so the later one is stopped and said (B1314).
-    if !is_entries(path) && now.is_some() && now.as_deref() != loaded {
-        return Err(CHANGED.into());
+    if !is_entries(path) && now.as_deref() != loaded {
+        // One that was there and is not is taken away, and does not come back by the words it had.
+        match now {
+            Some(_) => return Err(CHANGED.into()),
+            None => return Err(GONE.into()),
+        }
     }
     // What stands above the entries, as most of the voice does, is one piece of writing too.
     let alone = |now: &str| {
@@ -161,6 +165,9 @@ pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, te
         return skill_files::change(root, name, &Change { at, by, how, text: Some(text), ..Change::default() });
     }
     let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
+    if now.is_none() && next.is_empty() {
+        return Ok(());
+    }
     // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
     to_disk(root, path, if next.is_empty() { "\n" } else { &next })
 }
@@ -172,6 +179,9 @@ fn kept_by(path: &str) -> String {
 
 /// What is said where the file was changed meanwhile and the two cannot be laid together.
 const CHANGED: &str = "it was changed since you opened it. Copy your words, open it again and put them in";
+
+/// The same of one that is there no more.
+const GONE: &str = "it was deleted since you opened it. Copy your words if you want to keep them";
 
 /// What a memory file says above its first entry.
 fn above(text: &str) -> Vec<String> {
@@ -186,6 +196,14 @@ pub(super) fn merged(loaded: Option<&str>, now: Option<&str>, text: &str) -> Str
         return next;
     }
     let same = above(loaded.unwrap_or_default()) == above(text);
+    // Where the person only took lines out, and what is left of them was taken out meanwhile, none comes back (`merge` gives their text whole).
+    let entries = |text: &str| ai_memory::parse(text).entries;
+    let (was, mine) = (entries(loaded.unwrap_or_default()), entries(text));
+    let stands = entries(now.unwrap_or_default()).into_iter().any(|e| mine.contains(&e) || !was.contains(&e));
+    if !stands && mine.iter().all(|e| was.contains(e)) {
+        let preamble = above(if same { now.unwrap_or_default() } else { text });
+        return MemoryDoc { preamble, entries: Vec::new() }.render();
+    }
     let preamble = above(now.filter(|_| same).unwrap_or(text));
     let doc = ai_memory::parse(&next);
     if doc.preamble == preamble { next } else { MemoryDoc { preamble, ..doc }.render() }
