@@ -307,8 +307,8 @@ impl RunTracer {
                 chars: 0,
             });
         }
-        let none = self.rounds.is_empty() && self.usage.cost_usd.is_none();
-        let cost = self.spent.filter(|_| !none).or_else(|| self.cost(&self.usage));
+        // With no round told, what its end said it cost is all there is.
+        let cost = self.spent.filter(|_| !self.rounds.is_empty()).or_else(|| self.cost(&self.usage));
         RunTrace {
             version: VERSION,
             id: self.id.clone(),
