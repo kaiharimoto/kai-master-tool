@@ -372,6 +372,19 @@ fn a_run_that_has_just_begun_is_told_of_once_it_is_over() {
     assert_eq!((desk.look(), desk.there().len()), (1, 1));
 }
 
+/// The app closed on one in that very moment, and it is read again, as its conversation is opened: it is told of, and goes on no more.
+#[test]
+fn a_run_the_app_closed_on_as_it_began_is_told_of_though_it_is_read_again() {
+    let desk = Desk::new();
+    desk.look();
+    desk.crew("c1", "d-1", NOW + 10, false);
+    desk.at(NOW + 1_000);
+    let _ = desk.room.crews.of("c1");
+    assert!(!desk.room.crews.goes_on("c1"));
+    assert_eq!((desk.look(), desk.look()), (1, 0));
+    assert_eq!(desk.there()[0].2.runs[0].how, night::CUT_OFF);
+}
+
 /// By itself: as the app opens, and as a run ends.
 #[test]
 fn the_reports_are_made_as_the_app_opens_and_as_a_run_ends() {
