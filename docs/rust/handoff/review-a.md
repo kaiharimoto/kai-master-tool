@@ -221,8 +221,9 @@ the deck changed while a lesson is kept.
    r62-book's laying too, f67d1a2f57 (merge 80f4fb36e0): yes, with the backup and guide tests of `neue-core` and `neue-store` run on it. And hunt/platform's 8978815d1b (B1605), 7466c0865f (B1607), d2183e29c3 (B1608) and
    f33d6b1d5a (B1606): yes, for after the switch, met by no real device. Of ten mistakes planted in `neue-devices/src/sound.rs` four were caught; told: a second pair of headphones pulled out minutes after the first is held by no test.
    **Seen by two, nobody's yet**: `neue-host`'s `an_end_that_keeps_coming_is_told_of_at_the_third` falls once in a great while (two entries in one millisecond, by reading); of the test, for a person does not start the app twice in one.
-   **Next**: r710a-sync's four places settled by hand (they name `neue-operator/tests/desk/mod.rs`, `builder_words.rs`, `ai/panel.rs`, `neue-store/src/adopt.rs`), once pushed; then storage, sync and
-   backups for an hour on the second tree.
+   **The second tree's joins at 09ba532724** (r710a-sync), read with `git show --remerge-diff`: yes to every place settled by hand. Two tests fell and are told with what mends them: `neue-pages --test prep` (a field scrolled out of
+   sight: the page is longer now) and `rest_law` (4 waits in `neue-profile/src/lib.rs`, not 5; the law sees no wait handed over by name). hunt/ai's 87652b8731 (B1664, no empty text sent back to Anthropic): yes.
+   **Next**: the joins after 09ba532724 (r67c, r64b, r712 are to come); then storage, sync and backups for an hour on the second tree.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
