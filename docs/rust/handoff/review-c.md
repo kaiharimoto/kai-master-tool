@@ -536,3 +536,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     and since `2da14ba43` a reader is told of a field that is not on the page. The same wherever the slide is turned without letting go. Mend and test: `tests/b1614_left.patch`, on
     `2da14ba43`: `Editor::follow` lets go of what is not on the slide in view. Eight `present*` files and `every_press` pass with it, and the test falls without. Clippy not run.
 56. `r713` `fc3331eb8` is 55's patch, line for line: yes.
+57. `hunt/duel` `621c7ce1f` and `c1ad2a038` (at a calm moment neither end waits, and a take-back's question stands only while somebody asks): yes. A test, a note, and
+    `Duels::asking` made public. Run here: `duel_bad_line`'s own two; not the thousand.
