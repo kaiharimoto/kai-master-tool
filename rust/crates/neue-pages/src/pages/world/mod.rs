@@ -1341,7 +1341,7 @@ impl Page for World {
         self.typed_low(app)
     }
 
-    fn typing(&self) -> Option<&str> {
+    fn typing<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.written().map(|w| w.name.as_str())
     }
 

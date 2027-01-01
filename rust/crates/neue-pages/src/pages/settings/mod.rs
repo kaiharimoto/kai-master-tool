@@ -420,8 +420,9 @@ impl Page for Settings {
         bring(app, drawn, list, &name) | answered
     }
 
-    fn typing(&self) -> Option<&str> {
-        self.writing.as_ref().map(|w| w.name.as_str()).or_else(|| self.forms.typing())
+    fn typing<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        let own = self.writing.as_ref().map(|w| w.name.as_str()).or_else(|| self.forms.typing());
+        own.or_else(|| lab::name(app)).or_else(|| running::name(app)).or_else(|| lounge::name(app))
     }
 
     fn many_lines(&self) -> bool {
@@ -585,6 +586,11 @@ impl Sheet<'_> {
             } else {
                 self.body(at, room.width - 2 * across)
             };
+            // Over the keyboard of a phone lying down there is room for the field that is typed in, and for nothing over it.
+            let typed = || page.typing(self.app).is_some_and(|name| name != FIND);
+            if parts::lying(self.app) && self.app.ime > 0 && typed() {
+                return inside(rest);
+            }
             let gap = self.px((grid.unit * 2) as f32);
             return inside(Node::column(gap, Bias::START, vec![top, rest.weighted(1.0, true)]));
         }

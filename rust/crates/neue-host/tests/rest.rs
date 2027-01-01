@@ -225,10 +225,11 @@ fn a_glide_is_drawn_no_oftener_than_the_screen_shows() {
         let (began, mut steps, mut spins) = (Instant::now(), Vec::new(), 0);
         while began.elapsed() < Duration::from_secs(2) {
             let next = host.tick();
+            // Asked before the frame is drawn: what a slow one takes is no word of the window's.
+            spins += usize::from(next.is_some_and(|at| at <= Instant::now()));
             if frame(&mut host, &mut surface) {
                 steps.push(began.elapsed());
             }
-            spins += usize::from(next.is_some_and(|at| at <= Instant::now()));
             // Woken again and again, as a window is by everything else that is said to it.
             let waits = next.map_or(Duration::from_millis(5), |at| at.saturating_duration_since(Instant::now()));
             std::thread::sleep(waits.min(Duration::from_millis(5)));
@@ -236,10 +237,12 @@ fn a_glide_is_drawn_no_oftener_than_the_screen_shows() {
         steps.retain(|at| *at < Duration::from_millis(300));
         (steps.len(), spins)
     };
-    let ((own, _), (paced, spins)) = (glides(false), glides(true));
+    let ((own, at_once), (paced, spins)) = (glides(false), glides(true));
     assert!((3..=8).contains(&paced), "one every fifty milliseconds and the one that set it off, in 300 ms: {paced}");
     assert!(spins < 3, "it waits for the next of them, and does not ask at once {spins} times");
-    assert!(own > paced, "{own} steps of its own, and {paced}");
+    // How many it draws is the machine's affair: that it asks for the next at once after each is what is held.
+    println!("{own} steps of its own, {at_once} asked for at once; {paced} paced, {spins}");
+    assert!(own > 1 && at_once >= own, "{own} steps of its own, and the next asked for at once {at_once} times");
 }
 
 /// Covered or minimised in the middle of a glide, a window comes to rest as one in sight does, and its first frame back has the end of it.

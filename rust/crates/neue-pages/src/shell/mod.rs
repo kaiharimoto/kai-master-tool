@@ -452,7 +452,8 @@ impl Shell {
         };
         // A page being typed in stands clear of the soft keyboard; one that has no field of its own to show, as the builder,
         // keeps its height, or every card of the deck would jump.
-        let ime = if page.typing().is_some() && self.raised.is_none() { self::over(kit, app, height - top) } else { 0 };
+        let ime =
+            if page.typing(app).is_some() && self.raised.is_none() { self::over(kit, app, height - top) } else { 0 };
         let tabs = below;
         let below = below.max(ime);
         // Ai's panel takes its width off every page but the builder, whose side column it stands in.
@@ -889,7 +890,7 @@ impl Shell {
     fn follow_field(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let page = self.shown();
         let typing = page
-            .typing()
+            .typing(app)
             .map(Cow::from)
             .or_else(|| page.typing_over(app))
             .filter(|_| app.builder.form.touch() && !app.covered())
@@ -949,7 +950,7 @@ impl Shell {
         }
         let form = app.builder.form;
         // On another, only what its page makes no room for: the rest is as high as the keyboard leaves it (B1298).
-        let raises = form == (Form::Phone { tall: false }) || form.touch() && self.shown().typing().is_none();
+        let raises = form == (Form::Phone { tall: false }) || form.touch() && self.shown().typing(app).is_none();
         let name = self.shown().raised_for(app).filter(|_| raises && app.ime > 0 && !app.covered());
         let scrolls = |name: &&str| {
             let round = drawn.placed.standing("scroll:", name).unwrap_or_default();
