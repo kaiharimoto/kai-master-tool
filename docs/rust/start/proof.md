@@ -86,3 +86,12 @@ Data & offline › Device sync" for "Settings › Sync"), and no grey box stands
 - Kotlin's drawing tests, run again and again with six busy loops on four cores: `PageWidthTest`'s
   `everyDeckOfALargeLibraryCanBeBroughtIntoAWeb` failed 23 of 61 and `everyWebOfALongListCanBeOpened` 4 of 61, because the webs were read a second
   time after the test had made its own; 0 of 174 each once they are read once (25 December).
+
+## A fourth stranger
+
+1 January 2027, on the tree as it will stand after the switch (`d4ece7d642` with the pages for that day, `switched.sh` run). One small wish of another kind: a tool of Ai's that ticks a line of the event day's list when the person says
+it is done. By the pages alone it wrote the tool, its rule, its tests, the help page's sentence and its kept answers in one commit: its first green test after 20 minutes, the tool at work in a run of Ai's over a made-up model after 33, its
+last check after 94. **It could begin at once.** What cost it time was not where things go but two states of the tree: kept answers that were red before it came (the second tree's last commit writes them), and lists that no page named.
+Sixteen finds, dearest first, are on `review/a` in `docs/rust/handoff/review-a-stranger.md`; r72a-decks mends the pages by them. The work itself is laid nowhere.
+
+**What has to be so on the day new work begins**: every check green on that very commit, and these finds in the pages.
