@@ -228,7 +228,7 @@ impl Files {
     }
 
     /// `recover()`: each working copy left behind set against its synced file and written, its sound kept at 16 kHz, the copy
-    /// gone; never the one recording now. One that cannot be read or written stays for the next start: only a copy that was read
+    /// gone, and so the recording of one that was stopped just before; never the one recording now. One that cannot be read or written stays for the next start: only a copy that was read
     /// is ever removed.
     pub fn recover(&self) {
         for dir in self.decks() {
@@ -266,6 +266,14 @@ impl Files {
                 }
                 for path in copies {
                     let _ = self.root.remove_file(&path);
+                }
+            }
+            // One that was stopped, and the app ended before its sound was small: its copy is gone, and its text is there.
+            let stopped = names.iter().filter_map(|name| name.strip_suffix(".raw.wav"));
+            for id in stopped.filter(|id| !ids.contains(*id) && !self.live(id)) {
+                let deck = dir.rsplit('/').next().unwrap_or_default();
+                if self.text(&text_of(deck, id)).is_some() {
+                    self.convert(deck, id);
                 }
             }
         }
