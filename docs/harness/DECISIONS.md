@@ -2320,3 +2320,6 @@ where none stands is free, where one of kai's stands it asks. This takes the pla
 
 **1 January 2027, 15:22 UTC. What two bad evenings say** (hunt/pages, on its merged tree, stand-ins alone): a disk that refuses, 24 evenings and some 10,000 steps, nothing lost; three devices on one WebDAV with up to four answers in ten lost, doubled, cut or nonsense, 210 evenings and some 57,000 steps,
 nothing lost or doubled and all three the same at the end. *Your site* and the lists had three faults in it (B1865 to B1867), mended there. Not tried: Google Drive, a real server, a phone.
+
+**1 January 2027, 15:24 UTC. hunt/platform's merge stops no older app**, for it does not raise the lists' format: it begins only once every device's list says that its app knows the lines. Its place in the order (last of all, once no Kotlin app syncs) stands until three plays have held: a device that goes back to the older app
+after the lines had begun and comes forward again; a list of a device that nobody uses any more; the moment it begins, with two devices offline. If they hold, B1006 and B1007 need not wait for the last Kotlin app.
