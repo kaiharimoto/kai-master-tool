@@ -11,5 +11,6 @@ to already is not here (`DECISIONS.md` has those).
 | 3 | At one screen with one seat's eyes: "… throws from the other seat.", "… chooses.", and the press *Sit at the other seat* (LATER 66) | r72a-decks | `c2e15ad5c4`, two pictures |
 | 4 | The form of an event's day (LATER 76's rest) | r78a | to be written |
 | 5 | The privacy page's new sentences: how often the card pool is asked about pictures (B1580), what B1474 changes, which recogniser listens on Android, that it is given the names of cards, and that the ordinary one may send the sound to its maker (B1647: kai's yes stands for that line) | the lead, from `docs/release/privacy.md` of hunt/platform, r67b-apps and r712 | with the page's next change |
+| 6 | A lesson cut off by a close or a crash offers its review at the next start, in the words the review has today (B1663) | r64b | being built |
 
 Asked already and open: whether Enter on *Did you mean* only writes the guess (LATER 84); whether the sample decks may stay public.
