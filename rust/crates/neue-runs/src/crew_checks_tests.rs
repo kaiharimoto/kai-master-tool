@@ -160,7 +160,8 @@ fn the_panel_says_what_the_look_waits_for() {
     let (open, looked) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
     let gates = (open.clone(), looked.clone());
     let holds = |gate: &AtomicBool| {
-        let until = Instant::now() + Duration::from_mins(1);
+        // Until the test lets go of it, however slow the computer is; what it has no more of is let go of with the test.
+        let until = Instant::now() + Duration::from_mins(10);
         while !gate.load(Ordering::SeqCst) && Instant::now() < until {
             thread::sleep(Duration::from_millis(3));
         }
@@ -198,10 +199,26 @@ fn the_panel_says_what_the_look_waits_for() {
     assert!(said.contains("waiting for its agents") && !said.contains("checking its answer"), "{said}");
     assert!(!asked.lock().expect("held").iter().any(|body| checks(body)));
     open.store(true, Ordering::SeqCst);
+    // Between its agents' end and the look nobody works, and it is not done all the same.
+    let mut between = 0;
     room.until("it looks", |room| {
+        let still_to_come = |room: &Room| {
+            let ai = room.host.app.held::<AiState>()?;
+            Some(ai.is_checked_now() && ai.check_waits() && !ai.running())
+        };
+        let was = still_to_come(room)?;
+        let said = reads(room);
+        // The look may begin while it is drawn: what was so before and after it was so then.
+        if was && still_to_come(room)? {
+            let (agents, still) =
+                (said.contains("waiting for its agents"), said.contains("its answer is still to be checked"));
+            assert!((agents || still) && !said.contains("checking its answer"), "{said}");
+            between += usize::from(still);
+        }
         let ai = room.host.app.held::<AiState>()?;
         (ai.is_checked_now() && !ai.check_waits()).then_some(())
     });
+    assert!(between > 0, "the moment between was not seen");
     room.ticks(20);
     let said = reads(&mut room);
     assert!(said.contains("checking its answer") && !said.contains("waiting for its agents"), "{said}");
