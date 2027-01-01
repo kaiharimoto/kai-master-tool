@@ -144,7 +144,7 @@ About a quarter of an hour.
 | 5 | Look at the bottom right, soon after it opens | "This is the new Neue. Your … decks are here", and how many of them are on *Format*. **It is the number you wrote down**, or more if you have made one since | It may say before it, or instead, that something could not be read and was kept or left as it is: that is no fault of yours, but tell Claude the sentence. Then, or if the note is gone already, press *Restore* as in line 21 above and look at the first line, then *Cancel*. If it is smaller, and you deleted none since, close Neue and tell Claude |
 | 6 | Look at the foot of the list on the left | v1.90.n | Tell Claude |
 | 7 | Open the page *Decks*, and *Format* if you have a web | Your decks. *Decks* shows the number less those on *Format* | Tell Claude which deck is missing |
-| 8 | Make two new decks. Call them `Week one` and `Week two`, and put a few cards in each. Change `Week one`. Delete `Week two`. (Press Ctrl S after each if you turned *Auto save* off.) **Use none of your own decks for this** | `Week one` is in *Decks*, `Week two` is not | Tell Claude |
+| 8 | Make two new decks. Call them `Week one` and `Week two`, and put a few cards in each. Change `Week one`. Delete `Week two`. (Press Ctrl S after each if you turned *Auto save* off.) **Use none of your own decks for this** | Before it deletes, Neue asks: press *Delete the deck*. (It says that your other devices lose it too. They never had it.) Then `Week one` is in *Decks*, `Week two` is not | Tell Claude |
 | 9 | Close Neue and open it again | `Week one` as you left it, and no `Week two` | Tell Claude |
 
 If the counting window is closed, or the power goes, nothing is lost. Open Neue again, and it begins anew.
@@ -183,7 +183,7 @@ As long as you like. Use each page for something you would really do.
 | 3 | Present | A slide, and showing it |
 | 4 | Duel | A test hand, and a few turns |
 | 5 | World, Shootout, Mapper | Open what is there |
-| 6 | A deck's guide: the right mouse button on a deck in *Decks*, then *Player's guide* | Read a chapter |
+| 6 | A deck's guide: open the deck in Builder, then press *Guide* above it | Read a chapter |
 
 Whatever looks or works differently from before: tell Claude what it was, and at what time.
 
@@ -194,7 +194,7 @@ Whatever looks or works differently from before: tell Claude what it was, and at
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
 | 1 | Ask Ai something about a deck | It answers, and knows what you told it before | If it says that it has no connection, tell Claude. Do not set it up again |
-| 2 | In the evening, open Ai's panel (Ctrl I, or its face at the top right) and press *Swarm…* (if that word is not there, *More…* and then *Start a Swarm*). Write what it should look into, and choose *Overnight*, then *Minutes*. Take out the number that stands there (480, or the one you took last), type `20`, and press *Start the swarm* | It works for 20 minutes without asking you anything, then stops by itself: nobody has to stay. Its report is there. What it wrote stands with *Keep* and *Undo* beside it, for you to choose | Tell Claude |
+| 2 | In the evening, in Builder open Ai's panel (Ctrl I, or its face at the top right) and press *Swarm…* (if that word is not there, *More…* and then *Start a Swarm*). Write what it should look into, and choose *Overnight*, then *Minutes*. Take out the number that stands there (480, or the one you took last), type `20`, and press *Start the swarm* | It works without asking you anything and stops by itself, after 20 minutes at most. It may be done sooner: that is no fault. Nobody has to stay. Its report is there. What it wrote stands with *Keep* and *Undo* beside it, for you to choose | Tell Claude |
 | 3 | Ask Claude, if you use it at your desk, to restart Neue | Neue closes, and opens again by itself | Open it yourself, and tell Claude |
 | 4 | Shut Windows down while Neue is open, and start it again | Neue opens as always, and says nothing of a crash | Tell Claude what it says |
 
@@ -228,7 +228,7 @@ First the tablet, lines 1 to 8. **Only when all of them are good, the same with 
 | 3 | Bring `kai-master-tool-1.90.n.apk` onto the device: by a cable, or by the cloud folder you use. Mail often refuses such a file | It is in the *Files* app | Look under *Downloads* there. If it is nowhere, not today: tell Claude |
 | 4 | See that Ai is not in the middle of an answer. Close Neue. In *Files*, tap that file | Android asks once whether *Files* may install apps: allow it. If Google asks to scan the app, let it. Then *Update*, or *Install* | **"App not installed", or anything about a conflict: stop. Do not remove Neue.** Everything is still there. Tell Claude |
 | 5 | Open Neue. Its icon is where it was | Your decks, all of them | If it asks for free space, nothing was changed: make room and open it again. Anything else: do not change anything, close it, and go on at the PC. Tell Claude |
-| 6 | Type in a search. Scan a deck's code: on the PC in Builder *Export*, then *QR code to scan*; here *Import*, then *Scan a QR code*. Hold a finger on a card until it stands large, and tilt the device | It works as before, and asks for nothing you had allowed already (camera, microphone, notifications) | Go on, and tell Claude. If it asks for sync's folder again, choose the same one, and tell Claude that too |
+| 6 | Type in a search. Scan a deck's code: on the PC in Builder *Export* (or *More…*, then *Export*), then *QR code to scan*; here *Import*, then *Scan a QR code*. Hold a finger on a card until it stands large, and tilt the device | It works as before, and asks for nothing you had allowed already (camera, microphone, notifications) | Go on, and tell Claude. If it asks for sync's folder again, choose the same one, and tell Claude that too |
 | 7 | *Sync now* here, and then on the PC | "Synced at". On the PC this device's name has "(1.90.n)" after it, and no longer "the older app" | Tell Claude |
 | 8 | Set Android's own letters to the largest, open Builder, Duel and Settings, and set them back | You can read and press everything. With a phone lying down, *Next turn* (or *End turn*) stays low beside the table | Tell Claude which page |
 
@@ -273,15 +273,15 @@ If Claude gives you a newer 1.90 in the week, open its installer over the one yo
 
 1. Close Neue on the tablet and the phone, so that the fault does not travel.
 2. On the PC, in the Neue you have now: Settings › Data & offline › Device sync, and beside *By itself* press *Off*.
-3. **Only one deck is wrong, and it is still in *Decks*:** press the *right* mouse button on it there, then *Versions…*, and *Put it back on the builder* beside the last good one. Look at it in Builder, and press Ctrl S to keep it. If the list holds only the deck as it is now, go on at line 4. The other decks stay as they are. (Versions have no notes, and
-   one is kept only when the Main or the Extra Deck changed.) Then go on at line 7.
+3. **Only one deck is wrong, and you can still open it:** open it in Builder and press *History* (or *More…*, then *History…*). At the foot of that list stands "Saved versions": press the last good one. Look at the deck, and press Ctrl S to keep it. If no "Saved versions" stand there, go on at line 4. The other decks stay as they are. (Versions have no
+   notes, and one is kept only when the Main or the Extra Deck changed.) Then go on at line 7.
 4. **For anything else:** Settings › Data & offline › Backups & restore › *Restore*. A list opens, each line with its day, why it was made, and how many decks it holds.
 5. The newest line is on top. Go down from there to the first one that is **older than the fault**, and press *Restore…* beside it. "Before 1.90.n (from 1.3.n)" is everything as the old Neue left it; after day 2 there are two of them, and the lower one is day 1's. It begins at once.
-   It says "Restored … decks". **Every deck, note and setting is now as on that day, also those you changed since.** What you made new since is still there, and a deck you deleted since is back. How things were a moment ago is in the list too, as
+   It says "Restored … decks". **Every deck, note and setting is now as on that day, also those you changed since.** What you made new since is still there, and a deck you deleted since is back. *Decks* then says "just now" beside every deck, and the order is turned round: that is no fault. How things were a moment ago is in the list too, as
    "Before restoring": restore that one if this was worse.
 6. If it is still wrong, or the list no longer has that day: *Restore*, *From a file…*, and the file you exported before day 1.
 7. Tell Claude, also when it is good again. Do not go on with the days before you have an answer.
 
-Do not use *Put back* on that page for this. It puts everything back as the old Neue left it, and what you made or changed since is set aside in the data folder and is no longer in *Decks*. After day 2 it also asks which of two days you mean.
+Do not use the *Put back* that stands on the page *Backups & restore* for this. It puts everything back as the old Neue left it, and what you made or changed since is set aside in the data folder and is no longer in *Decks*. After day 2 it also asks which of two days you mean.
 
 **Something is wrong on the tablet or the phone.** Leave Neue closed there, and **do not remove it**. Go on at the PC.
