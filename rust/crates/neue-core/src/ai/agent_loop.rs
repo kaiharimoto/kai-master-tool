@@ -617,7 +617,7 @@ impl AgentLoop {
             // Refused after it began: what came before that is there, and does not pass for the whole of it.
             let began = |t: &ChatTurn| {
                 let said = t.text();
-                !t.tool_uses().is_empty() || !crate::kotlin::is_blank(&said) && said != provider_trouble::REFUSED
+                !crate::kotlin::is_blank(&said) && said != provider_trouble::REFUSED
             };
             if stop == StopReason::Refusal && !own_loop && turn.as_ref().is_some_and(began) {
                 emit(AgentEvent::Notice(provider_trouble::REFUSED_MIDWAY.to_string()))?;
