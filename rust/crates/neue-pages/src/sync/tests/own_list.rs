@@ -134,6 +134,7 @@ fn knowing(pair: &Pair, device: &Device, known: &mut ManifestCache) -> Result<Sy
         version: "1",
         clock: Rc::new(now),
         books: &BookLock::default(),
+        meanwhile: &crate::meanwhile::Meanwhile::default(),
     };
     run_once(&pair.place(), "here", &who, device, Some(known)).0
 }

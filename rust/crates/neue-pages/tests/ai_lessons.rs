@@ -411,6 +411,36 @@ fn what_anybody_else_wrote_in_the_middle_of_a_lesson_is_none_of_it() {
     assert!(get(&w, PLAYED).is_some_and(|text| text.contains("Theirs to hold")));
 }
 
+/// The same while a tool of the lesson waits, for a page of the web or a run of the engine, and writes what it found when it comes back.
+#[test]
+fn what_a_sync_puts_there_while_a_tool_of_the_lesson_waits_is_none_of_it() {
+    let (skill, mut now) = ("skills/lamps/SKILL.md", String::new());
+    let (mut w, made) = begun(&[("guides/d.md", GUIDE), (skill, "---\nname: lamps\n---\nOurs.\n")], "study");
+    answers(&mut w, &made, 1);
+    learns(&mut w, "guides/d.md", &format!("{GUIDE}- Fears: The wind\n"));
+    let root = w.hands.app.folder.clone().expect("a folder");
+    hands::in_a_lesson(&mut w.hands.app, |app| {
+        // One line comes, one of the deck's goes, and the skill is written anew there; then the tool writes in both.
+        let theirs = GUIDE.replace("- Plan: Hold two back\n", "") + "- Fears: The wind\n- Plan: From the other desk\n";
+        hands::comes(app, "ai/guides/d.md", &theirs);
+        hands::comes(app, "ai/skills/lamps/SKILL.md", "---\nname: lamps\n---\nTheirs.\n");
+        root.write("ai/guides/d.md", format!("{theirs}- Lines: Found on the web\n").as_bytes()).expect("kept");
+        root.write("ai/skills/lamps/SKILL.md", b"---\nname: lamps\n---\nOf the lesson.\n").expect("kept");
+        now = theirs;
+    });
+    common::ai::show(&mut w, common::ai::long(1));
+    w.settled();
+    for its in ["Fears: The wind", "Lines: Found on the web"] {
+        assert!(w.says(its), "{its}: {:?}", w.said());
+    }
+    assert!(!w.mentions("other desk") && !w.mentions("Hold two back"), "{:?}", w.said());
+    press(&mut w, "ai:review:undo-all");
+    let guide = get(&w, "guides/d.md").expect("a guide");
+    assert!(guide.contains("From the other desk") && !guide.contains("Hold two back"), "{guide}");
+    assert!(!guide.contains("The wind") && !guide.contains("Found on the web"), "{guide}");
+    assert!(get(&w, skill).is_some_and(|text| text.contains("Theirs.")), "as the other device has it");
+}
+
 /// A chapter somebody went on with once the review was there is theirs: Undo leaves it, says so, and takes back the rest (B1355).
 #[test]
 fn undo_leaves_a_chapter_that_was_changed_since_the_review() {

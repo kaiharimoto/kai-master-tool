@@ -30,6 +30,7 @@ use super::shelf::{Shelf, Shelved};
 use super::stores::Stores;
 use super::window::{self, Came, DeckCame, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
 use crate::ai::crews::talk_of;
+use crate::meanwhile::Meanwhile;
 use crate::shell::BookLock;
 
 /// What the sync's thread asks of the window. Each waits for its answer.
@@ -176,6 +177,7 @@ pub(super) struct Items<'a> {
     clock: Clock,
     /// Held while a guide or a file beside it is looked at and written: the person may be saving one.
     books: BookLock,
+    meanwhile: Meanwhile,
 }
 
 impl<'a> Items<'a> {
@@ -185,7 +187,7 @@ impl<'a> Items<'a> {
         root: &DataRoot,
         version: &str,
         clock: Clock,
-        books: &BookLock,
+        (books, meanwhile): (&BookLock, &Meanwhile),
     ) -> Result<Self, SyncError> {
         Ok(Self {
             window,
@@ -211,6 +213,7 @@ impl<'a> Items<'a> {
             found: RefCell::default(),
             clock,
             books: books.clone(),
+            meanwhile: meanwhile.clone(),
         })
     }
 
@@ -602,7 +605,8 @@ impl<'a> Items<'a> {
         let unwritten = |why: neue_profile::Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
         // One that is there and cannot be looked at now is read, which says so.
         let there = !self.root.is_none(at);
-        let now = if there { Some(sha256::hex(&seen::read(&self.root, at)?)) } else { None };
+        let stood = if there { Some(seen::read(&self.root, at)?) } else { None };
+        let now = stood.as_deref().map(sha256::hex);
         let gone_on = || {
             // One rewritten with the length and the time it had is read again by the next, or it would stop each.
             let mut seen = self.seen.borrow_mut();
@@ -622,12 +626,13 @@ impl<'a> Items<'a> {
                 let now = self.root.read(at).ok().map(|now| sha256::hex(&now));
                 now.as_deref() == was && (now.is_some() || self.root.is_none(at))
             };
-            if !self.together.borrow_mut().write_if(at, bytes, same).map_err(unwritten)? {
-                return Err(gone_on());
-            }
+            self.meanwhile.comes(at, (stood.as_deref(), Some(bytes)), || {
+                let written = self.together.borrow_mut().write_if(at, bytes, same).map_err(unwritten)?;
+                if written { Ok(()) } else { Err(gone_on()) }
+            })?;
             self.names.made(at);
         } else if there {
-            self.root.remove_file(at).map_err(unwritten)?;
+            self.meanwhile.comes(at, (stood.as_deref(), None), || self.root.remove_file(at).map_err(unwritten))?;
             self.names.gone(at);
         }
         self.seen.borrow_mut().forget(path);

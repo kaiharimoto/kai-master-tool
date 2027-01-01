@@ -54,6 +54,7 @@ fn past(desk: &Device, place: &FolderPlace, at: &str) -> SyncReport {
         version: &desk.version,
         clock: Rc::new(now),
         books: &BookLock::default(),
+        meanwhile: &crate::meanwhile::Meanwhile::default(),
     };
     run_once(place, at, &who, desk, None).0.expect("synced")
 }

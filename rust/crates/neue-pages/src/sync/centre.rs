@@ -45,6 +45,7 @@ use super::{Who, memory, run_once};
 use crate::ai::crews::{self, Arrivals};
 use crate::kept_pages;
 use crate::library;
+use crate::meanwhile::Meanwhile;
 use crate::prep::Prep;
 use crate::present::holder;
 use crate::remote;
@@ -360,6 +361,7 @@ struct Job {
     known: Arc<Mutex<ManifestCache>>,
     stamps: Option<std::collections::HashMap<String, String>>,
     writer: BookLock,
+    meanwhile: Meanwhile,
     /// This window's door, whose phones are told of the desk by what a sync carries.
     desk: Option<Arc<dyn remote::Desk>>,
 }
@@ -450,6 +452,7 @@ impl Job {
             version: &self.version,
             clock: self.clock(),
             books: &self.writer,
+            meanwhile: &self.meanwhile,
         };
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         if self.request == Request::Manual {
@@ -607,6 +610,7 @@ impl SyncCenter {
                 known: Arc::clone(&self.known),
                 stamps,
                 writer: app.books.clone(),
+                meanwhile: app.meanwhile.clone(),
                 desk: remote::desk(app),
                 prefs: p,
             };

@@ -108,6 +108,7 @@ fn the_place_is_asked_as_the_app_starts_once_an_hour_and_when_the_person_asks() 
             version: "1",
             clock: Rc::new(now),
             books: &BookLock::default(),
+            meanwhile: &crate::meanwhile::Meanwhile::default(),
         };
         let before = place.1.get();
         run_once(&place, "here", &who, device, Some(known)).0.expect("synced");

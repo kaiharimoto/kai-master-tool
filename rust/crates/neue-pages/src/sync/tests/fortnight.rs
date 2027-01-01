@@ -109,6 +109,7 @@ impl Switched {
             version: "2.0.0",
             clock,
             books: &BookLock::default(),
+            meanwhile: &crate::meanwhile::Meanwhile::default(),
         };
         let at = format!("folder:{}", self.place.display());
         match run_once(&FolderPlace::new(&self.place), &at, &who, self, None).0 {
@@ -118,7 +119,14 @@ impl Switched {
     }
 
     fn holds(&self) -> Value {
-        let items = Items::new(self, &self.root, "2.0.0", self.clock(), &BookLock::default()).expect("read");
+        let items = Items::new(
+            self,
+            &self.root,
+            "2.0.0",
+            self.clock(),
+            (&BookLock::default(), &crate::meanwhile::Meanwhile::default()),
+        )
+        .expect("read");
         let mut out = Map::new();
         for (path, item) in items.snapshot().expect("read") {
             let whole = ["decks/", "webs/", "prefs/"].iter().any(|top| path.starts_with(top));

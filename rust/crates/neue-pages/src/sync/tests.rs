@@ -189,6 +189,7 @@ impl Device {
             version: &self.version,
             clock: Rc::new(now),
             books: &self.app.borrow().books.clone(),
+            meanwhile: &self.app.borrow().meanwhile.clone(),
         };
         run_once(place, "here", &who, self, None).0
     }
@@ -242,7 +243,14 @@ impl Device {
 
     fn here(&self) -> HashMap<String, neue_core::sync::sync::LocalItem> {
         use neue_core::sync::sync::SyncLocal;
-        let items = Items::new(self, &self.root, &self.version, Rc::new(now), &BookLock::default()).expect("read");
+        let items = Items::new(
+            self,
+            &self.root,
+            &self.version,
+            Rc::new(now),
+            (&BookLock::default(), &crate::meanwhile::Meanwhile::default()),
+        )
+        .expect("read");
         items.snapshot().expect("read")
     }
 }
@@ -732,6 +740,7 @@ fn a_broken_copy_of_a_list_stops_three_syncs_and_no_more() {
                 version: "1",
                 clock,
                 books: &BookLock::default(),
+                meanwhile: &crate::meanwhile::Meanwhile::default(),
             };
             run_once(&pair.place(), "here", &who, device, None)
         };
@@ -2153,6 +2162,7 @@ fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Devi
             version: &desk.version,
             clock: Rc::new(now),
             books: &BookLock::default(),
+            meanwhile: &crate::meanwhile::Meanwhile::default(),
         };
         let (done, _, waiting, ..) = run_once(place, "here", &who, desk, None);
         done.expect("synced");
@@ -2417,7 +2427,14 @@ fn a_conversation_that_does_not_read_ends_the_sync_and_is_asked_again() {
     let seat = r#"{"mode":"ai-vs-ai","x":1}"#;
     pair.desk.write(AT, seat);
     let meta = listed(root, AT);
-    let items = Items::new(&pair.desk, root, "1", Rc::new(now), &BookLock::default()).expect("read");
+    let items = Items::new(
+        &pair.desk,
+        root,
+        "1",
+        Rc::new(now),
+        (&BookLock::default(), &crate::meanwhile::Meanwhile::default()),
+    )
+    .expect("read");
     let mut seen = seen::SeenTimes::read(root, Rc::new(now)).expect("read");
     root.remove_file(AT).expect("away for a moment");
     let said = items.conversation(&mut seen, AT, AT, &meta).err().expect("refused").to_string();
@@ -2762,6 +2779,35 @@ fn names_that_fold_shaken() {
     }
 }
 
+/// What comes among Ai's files while a lesson of Ai's listens is told to it, with what stood there before: a file that is new, changed and
+/// gone; and nothing is kept where none does (B1719).
+#[test]
+fn what_comes_is_told_to_a_lesson_that_is_open() {
+    let pair = Pair::new();
+    let came = || pair.phone.app.borrow().meanwhile.hold().as_mut().map(std::mem::take);
+    let at = "ai/guides/a.md";
+    let (one, two) = ("- One\n", "- One\n- Two\n");
+    pair.desk.write(at, one);
+    pair.sync(&pair.desk);
+    *pair.phone.app.borrow().meanwhile.hold() = Some(Vec::new());
+    for (next, told) in [(None, (None, Some(one))), (Some(two), (Some(one), Some(two)))] {
+        if let Some(next) = next {
+            pair.desk.write(at, next);
+            pair.sync(&pair.desk);
+        }
+        pair.sync(&pair.phone);
+        let (was, now) = told;
+        let (was, now) = (was.map(String::from), now.map(String::from));
+        let guide: Vec<_> = came().expect("it listens").into_iter().filter(|one| one.at == at).collect();
+        assert_eq!(guide, [crate::meanwhile::Arrived { at: at.into(), was, now }]);
+    }
+    *pair.phone.app.borrow().meanwhile.hold() = None;
+    pair.desk.write(at, one);
+    pair.sync(&pair.desk);
+    pair.sync(&pair.phone);
+    assert_eq!((came(), pair.phone.read(at)), (None, Some(one.to_string())));
+}
+
 /// The guide's one writer has it, and the person's save is under way as another device's guide comes: it was looked at, then written
 /// over once the new one was on the disk, and the save between the two was gone with no word.
 #[test]
@@ -2774,7 +2820,14 @@ fn a_guide_saved_here_as_another_devices_comes_is_not_written_over() {
         desk.write(&at, "as it was");
         let was = neue_core::sync::sha256::hex(b"as it was");
         let books = BookLock::default();
-        let items = Items::new(desk, &desk.root, &desk.version, Rc::new(now), &books).expect("read");
+        let items = Items::new(
+            desk,
+            &desk.root,
+            &desk.version,
+            Rc::new(now),
+            (&books, &crate::meanwhile::Meanwhile::default()),
+        )
+        .expect("read");
         let (root, writer, path) = (desk.root.clone(), books.clone(), at.clone());
         let (began, begins) = std::sync::mpsc::channel();
         let saves = move || {

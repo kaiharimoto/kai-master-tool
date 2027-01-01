@@ -1116,6 +1116,14 @@ pub fn in_a_lesson(app: &mut App, does: impl FnOnce(&App)) {
     review::worked(app, &crate::tools::Caller::default());
 }
 
+/// The file at `at` in the app's folder comes from another device as a sync puts it there, for a test.
+pub fn comes(app: &App, at: &str, now: &str) {
+    let root = app.folder.as_ref().expect("a folder");
+    let was = root.read(at).ok();
+    let put = || root.write(at, now.as_bytes());
+    app.meanwhile.comes(at, (was.as_deref(), Some(now.as_bytes())), put).expect("written");
+}
+
 /// `open(id)` and the panel with it: a conversation kept among Ai's, to be read and carried on; one that is there no more
 /// leaves the one on screen.
 pub fn open_kept(app: &mut App, id: &str) {

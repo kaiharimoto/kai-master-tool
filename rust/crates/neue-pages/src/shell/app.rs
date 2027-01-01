@@ -24,6 +24,7 @@ use neue_store::shelf::Shelf;
 
 use crate::brought::Waits;
 use crate::library::{Every, Saving};
+use crate::meanwhile::Meanwhile;
 
 use super::aloud::Aloud;
 use super::ambient::Ambient;
@@ -215,6 +216,8 @@ pub struct App {
     /// Held while a guide book is read, changed and written (`BookLocks`): an agent's write taken back on another thread and a
     /// save of the person's never write over each other.
     pub books: BookLock,
+    /// What a sync puts among Ai's files while a lesson is open.
+    pub(crate) meanwhile: Meanwhile,
     /// What takes a file for the page on show, before the builder does: set as the page is turned to, and cleared as it is
     /// turned from.
     pub(crate) taking: Option<Takes>,
@@ -337,6 +340,7 @@ impl App {
             folder: None,
             unread: RefCell::default(),
             books: BookLock::default(),
+            meanwhile: Meanwhile::default(),
             shares: false,
             dropping: false,
             holding: Holding::default(),
