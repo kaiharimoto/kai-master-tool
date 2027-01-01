@@ -54,7 +54,6 @@ const UNDO: &str = "action:undo";
 const REDO: &str = "action:redo";
 pub(crate) const HISTORY: &str = "action:history";
 const PLAYED: &str = "action:play";
-const TEST_HAND: &str = "action:test-hand";
 pub(crate) const EXPORT: &str = "action:export";
 const PICTURE: &str = "action:picture";
 const AUTO: &str = "action:auto-save";
@@ -66,10 +65,6 @@ const WEB_AFTER: &str = "action:web-next";
 /// The builder's part of the bar has every action from this many dp up, and the fewest below this many.
 const FULL: f32 = 900.0;
 const LEAST: f32 = 540.0;
-/// What *Update* takes of the bar as it comes, in dp, beside a name that has given way down to its least: a word for playing the deck leaves
-/// room for both.
-const COMES_LATER: i32 = 44;
-const NAME_LEAST_BESIDE: i32 = 96;
 /// What the web's switcher takes of the bar (`BuilderBar`).
 const SWITCH: f32 = 208.0;
 /// A phone's bar has Undo and Redo of its own from this many dp up.
@@ -206,7 +201,7 @@ impl Page for Builder {
             UNDO => app.run(DeskAction::Undo),
             REDO => app.run(DeskAction::Redo),
             HISTORY => app.menu = Some(menus::history_menu(app, drawn.below(HISTORY))),
-            TEST_HAND => duel::test_hand(app),
+            builder::TEST_HAND => duel::test_hand(app),
             PLAYED => app.menu = Some(menus::play_menu(app, drawn.under_choice(PLAYED), false)),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
             IMPORT => app.menu = Some(menus::desk_import_menu(drawn.below(IMPORT))),
@@ -779,7 +774,7 @@ fn bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
         named.push(legality::standing(kit, state, keys(DeskAction::Issues).as_deref()));
     }
     let mut items = web_switch(kit, app, least);
-    let at = items.len();
+    items.push(Node::row(px(grid.gutter), Bias::CENTER, named).weighted(1.0, true));
     items.push(guide(kit, app));
     if !least {
         let mut history = Vec::from(undo_redo(kit, app));
@@ -844,24 +839,6 @@ fn bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
         let more = ActionStyle { opens: true, ..ActionStyle::default() };
         items.push(action(kit, "More", more, Press::new(MORE)));
     }
-    // Under a bar that has More it is the first row there.
-    if full && menus::plays(app) {
-        let tip = "Shuffle this deck and draw a hand, to try it out";
-        let word = action(kit, "Test hand", ActionStyle::default(), Press::new(TEST_HAND).tip(tip, None));
-        let most = Constraints::up_to(INFINITY, INFINITY);
-        let wide = |node: &Node| measure(node, most).bounds.width + px(grid.gutter);
-        // Close to the word on its legality, as Undo and Redo stand; and the name is whole beside it, or it is not there.
-        let taken: i32 = items.iter().chain(&named[1..]).chain([&word]).map(wide).sum();
-        // As wide as the bar is once the deck is saved, or the word would come and go with every edit.
-        let saved =
-            if state.dirty { kit.width_of("Saved", Role::Text) - kit.width_of("Save", Role::TextMedium) } else { 0 };
-        let later = hugged.min(px(NAME_LEAST_BESIDE)) + px(COMES_LATER);
-        if taken + saved.max(0) - px(grid.gutter) + hugged.max(later) <= kit.px(room) {
-            let standing = named.pop();
-            named.push(Node::row(0, Bias::CENTER, standing.into_iter().chain([word]).collect()));
-        }
-    }
-    items.insert(at, Node::row(px(grid.gutter), Bias::CENTER, named).weighted(1.0, true));
     Node::row(px(grid.gutter), Bias::CENTER, items).with(Modifier::FillMaxWidth)
 }
 

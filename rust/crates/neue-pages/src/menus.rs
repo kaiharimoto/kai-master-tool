@@ -11,6 +11,7 @@ use neue_core::ai::evidence::ledger::fingerprint;
 use neue_core::deck::deck_versions::{self, DeckVersion};
 use neue_core::deck::play_choice::PlayChoice;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::model::deck::Deck;
 
 use crate::deck_files::{self, Which};
 use crate::library;
@@ -321,14 +322,15 @@ pub(crate) fn legality(app: &App) -> Row {
 /// The least of a Main Deck that a hand is drawn of to try it out.
 const PLAYABLE: usize = 40;
 
-/// Whether the deck open is large enough to be tried out, legal or not.
-pub(crate) fn plays(app: &App) -> bool {
-    app.builder.deck.main.len() >= PLAYABLE
+/// Whether a deck is large enough to be tried out, legal or not.
+pub(crate) fn plays(deck: &Deck) -> bool {
+    deck.main.len() >= PLAYABLE
 }
 
-/// A hand drawn of the deck open, where the bar has no room to say it.
+/// A hand drawn of the deck open, where its row has no room for the word: on a phone, a tablet held upright and in the narrowest window.
 pub(crate) fn test_hand(app: &App) -> Option<Row> {
-    plays(app).then(|| Row::new("test-hand", "Test hand", crate::pages::duel::test_hand).hint("Shuffle and draw"))
+    (plays(&app.builder.deck) && !app.builder.tried_here.get())
+        .then(|| Row::new("test-hand", "Test hand", crate::pages::duel::test_hand).hint("Shuffle and draw"))
 }
 
 /// Save, or that it is saved (`saveEntry`).
@@ -398,7 +400,6 @@ mod tests {
     use crate::builder::{BuilderState, Form};
     use crate::faces::Faces;
     use neue_core::deck::deck_groups_codec::StoredGroups;
-    use neue_core::model::deck::Deck;
 
     fn app(form: Form) -> App {
         let mut builder = BuilderState::new(Vec::new(), Deck::default(), "deck", StoredGroups::default(), "2026-12-21");

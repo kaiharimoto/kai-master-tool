@@ -39,8 +39,6 @@ const LIST: &str = "scroll:decks";
 const FIND: &str = "decks:find";
 const NEW: &str = "decks:new";
 const IMPORT: &str = "decks:import";
-/// The same beside *New deck*, where there is no deck yet.
-const IMPORT_FIRST: &str = "decks:import:first";
 const ALL: &str = "decks:all";
 /// A tag over the list, by its place there: `decks:strip:0`.
 const STRIP: &str = "decks:strip:";
@@ -83,7 +81,7 @@ impl Page for Decks {
         if parts::headed(kit, app, room) {
             return Bar::Claim(Claim::default());
         }
-        Bar::Claim(Claim { subject: Some(subject(app)), actions: actions(kit), ..Claim::default() })
+        Bar::Claim(Claim { subject: Some(subject(app)), actions: actions(kit, app), ..Claim::default() })
     }
 
     fn open(&mut self, app: &mut App, _about: Option<&str>) {
@@ -181,7 +179,7 @@ impl Page for Decks {
         match name {
             FIND => {}
             NEW => unsaved::new_deck(app),
-            IMPORT | IMPORT_FIRST => {
+            IMPORT => {
                 let menu = if app.builder.form.touch() { menus::import_menu } else { menus::desk_import_menu };
                 app.menu = Some(menu(drawn.below(name)));
             }
@@ -372,8 +370,11 @@ fn subject(app: &App) -> String {
     }
 }
 
-/// The page's own actions.
-fn actions(kit: &Kit) -> Vec<Node> {
+/// The page's own actions. With no deck yet they stand once, under the words that say so ([`Sheet::list`]).
+fn actions(kit: &Kit, app: &App) -> Vec<Node> {
+    if app.held::<Library>().and_then(Library::decks).is_some_and(<[_]>::is_empty) {
+        return Vec::new();
+    }
     let new = ActionStyle { goes: true, ..ActionStyle::default() };
     let import = ActionStyle { opens: true, ..ActionStyle::default() };
     vec![
@@ -407,7 +408,7 @@ impl Sheet<'_> {
     fn draw(&self, room: Room) -> Node {
         let mut above = Vec::new();
         if parts::headed(self.kit, self.app, room) {
-            above.push(parts::head(self.kit, &subject(self.app), None, actions(self.kit)));
+            above.push(parts::head(self.kit, &subject(self.app), None, actions(self.kit, self.app)));
         }
         above.push(self.find());
         above.extend(self.strip());
@@ -480,10 +481,9 @@ impl Sheet<'_> {
                 "Build a deck and save it, or import one you have: {ways}, or a code or a list you copied. It is kept here."
             );
             let style = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
-            // The page's bar says it too; this one is the one to press.
             let new = self.kit.action("New deck", style).pressing(Press::new(NEW));
             let opens = ActionStyle { opens: true, ..ActionStyle::default() };
-            let import = self.kit.action("Import", opens).pressing(Press::new(IMPORT_FIRST));
+            let import = self.kit.action("Import", opens).pressing(Press::new(IMPORT));
             let does = Node::flow(0, Along::Start, 0, vec![new, import]).outside(vec![self.kit.flush_start()]);
             // On a phone lying down its one action stood under the page's foot (B313).
             let scrolls = Modifier::VerticalScrolled(self.px(30), self.app.scrolled(LIST));

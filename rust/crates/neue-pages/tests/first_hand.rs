@@ -7,7 +7,6 @@ use common::table::{Table, header, onto, zone};
 use common::window::Window;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::state::{PileKind, ZoneKind};
-use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::shell::PageId;
 
@@ -137,55 +136,63 @@ fn a_deck_of_forty_is_tried_out_from_beside_its_name_and_is_there_as_it_was() {
     }
 }
 
+/// On a phone it is the first row of *More…*, and so on a tablet held upright and in the narrowest window: there is no room before the counts.
 #[test]
-fn where_the_bar_has_no_room_it_is_the_first_row_of_more() {
-    for (form, size, density, more) in [
-        (UPRIGHT, (1080, 2340), 3.0, "action:more"),
-        (LYING, (2340, 1080), 3.0, "action:more"),
-        (Form::Desk, (1000, 720), 1.0, "action:more"),
+fn on_a_phone_it_is_the_first_row_of_more() {
+    for (form, size, density) in [
+        (UPRIGHT, (1080, 2340), 3.0),
+        (LYING, (2340, 1080), 3.0),
+        (Form::Desk, (1000, 720), 1.0),
+        (Form::Tablet, (1600, 2560), 2.0),
     ] {
         for letters in [1.0, 2.0] {
             let mut w = builder(form, size, density, 40);
             w.hands.app.font_scale = letters;
             w.settled();
             assert!(!w.has(HAND), "{form:?}: {:?}", w.set());
-            w.click(more);
+            w.click("action:more");
             assert!(w.menu().first().is_some_and(|row| row.starts_with("Test hand")), "{form:?}: {:?}", w.menu());
             let mut w = builder(form, size, density, 39);
-            w.click(more);
+            w.click("action:more");
             assert!(!w.menu().iter().any(|row| row.starts_with("Test hand")), "{form:?}");
         }
     }
 }
 
-/// It stands beside a name that is read whole, and not where the name would be cut for it.
+/// It stands before the counts in every window of a desk from 1,100 wide and on a tablet lying down, whatever the deck is called, and comes and goes with the fortieth
+/// card without moving a word of the row.
 #[test]
-fn beside_the_name_it_cuts_nothing_off() {
-    let names = ["deck", "Paper Lanterns", "A made-up deck whose name is long enough for two"];
-    for wide in (900..=1920).step_by(60) {
-        for letters in [1.0, 1.3, 2.0] {
-            for name in names {
-                let mut w = builder(Form::Desk, (wide, 800), 1.0, 40);
-                w.hands.app.font_scale = letters;
-                w.hands.app.builder.name = name.into();
-                w.settled();
-                let at = format!("{wide} at {letters}: {name}");
-                let there = w.has(HAND);
-                w.hands.app.builder.dirty = false;
-                w.settled();
-                assert_eq!(w.has(HAND), there, "{at}: saving the deck takes no word away");
-                let (Some(hand), Some(next)) = (w.hands.page.press_at(HAND), w.hands.page.press_at("action:guide"))
-                else {
-                    assert!(
-                        wide < 1600 && name != "deck" || wide < 1440 || letters > 1.0 || name.len() > 20,
-                        "{at}: there is room for it"
-                    );
-                    continue;
-                };
-                assert!(hand[2] <= next[0], "{at}: {hand:?} {next:?}");
-                let own = w.hands.page.press_at("action:deck-name").expect("the name");
-                let whole = w.hands.kit.clone().with_text(letters).width_of(name, Role::Title) as f32;
-                assert!(own[2] - own[0] >= whole, "{at}: {own:?} for {whole}");
+fn over_the_deck_it_comes_before_the_counts_and_moves_nothing() {
+    let names =
+        ["deck", "Paper Lanterns", "Paper Lanterns, second of its name", "Lanterns of the whole long harbour, spring"];
+    for (form, size, density) in [
+        (Form::Desk, (1920, 1080), 1.0),
+        (Form::Desk, (1440, 900), 1.0),
+        (Form::Desk, (1366, 768), 1.0),
+        (Form::Desk, (1280, 800), 1.0),
+        (Form::Desk, (1100, 760), 1.0),
+        (Form::Tablet, (2560, 1600), 2.0),
+    ] {
+        for name in names {
+            let at = format!("{size:?} {name}");
+            let of = |w: &Window| -> Vec<(String, [f32; 4])> {
+                let all = w.hands.page.presses().into_iter().map(|(press, at)| (press.name.clone(), at));
+                all.filter(|(name, _)| name.starts_with("deck:")).collect()
+            };
+            let mut w = builder(form, size, density, 39);
+            w.hands.app.builder.name = name.into();
+            w.settled();
+            let was = of(&w);
+            assert!(!w.has(HAND), "{at}");
+            let card = w.hands.app.builder.deck.main[0];
+            w.hands.app.builder.deck.main.push(card);
+            w.settled();
+            let hand = w.hands.page.press_at(HAND).unwrap_or_else(|| panic!("{at}: {:?}", w.set()));
+            let now = of(&w);
+            assert_eq!(was, now, "{at}");
+            for (name, b) in now {
+                let apart = b[2] <= hand[0] + 0.5 || hand[2] <= b[0] + 0.5 || b[3] <= hand[1] || hand[3] <= b[1];
+                assert!(apart, "{at}: {hand:?} over {name} {b:?}");
             }
         }
     }

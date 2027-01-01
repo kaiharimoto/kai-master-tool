@@ -2108,13 +2108,18 @@ fn a_library_with_nothing_in_it_offers_a_deck_of_one_s_own_and_one_that_is_broug
             w.hands.app.font_scale = letters;
             w.settled();
             let at = format!("{size:?} at {letters}");
+            for word in ["New deck", "Import"] {
+                // The two are under the foot of a phone lying down with large letters, whose page scrolls.
+                let most = w.said().iter().filter(|said| *said == word).count();
+                assert!(most == 1 || most == 0 && size == (2340, 1080), "{at}: {word} once");
+            }
             assert!(w.mentions("or a code or a list you copied") && w.mentions("QR code") == form.touch(), "{at}");
             if size == (2340, 1080) && letters > 1.0 {
                 // Under the page's foot there, and the page scrolls.
-                assert!(w.has("decks:import:first"), "{at}");
+                assert!(w.has("decks:import"), "{at}");
                 continue;
             }
-            w.click("decks:import:first");
+            w.click("decks:import");
             let rows = w.menu();
             assert!(rows.iter().any(|row| row.starts_with("Paste a deck")), "{at}: {rows:?}");
             assert_eq!(rows.iter().any(|row| row.contains("QR code")), form.touch(), "{at}: {rows:?}");

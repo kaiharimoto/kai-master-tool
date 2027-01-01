@@ -69,7 +69,7 @@ use crate::rules::Checks;
 use crate::shell::{Field, Waker, keys};
 use crate::sizing::Sizing;
 use crate::zen::{self, Garden, Hewn, Stone, ZenLayer};
-use crate::{inspector, lists, panel, panes, questions, sets};
+use crate::{inspector, lists, menus, panel, panes, questions, sets};
 
 /// How the groups stand when they are out (`GroupArrangement`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -458,6 +458,8 @@ pub struct BuilderState {
     pub composing: Option<(usize, usize)>,
     /// How far down the page's own boxes are scrolled, which the window keeps and the page is drawn from.
     pub(crate) scrolled: Cell<Scrolled>,
+    /// Whether the word a hand is drawn by stood over the deck as its row was last laid out.
+    pub(crate) tried_here: Cell<bool>,
     /// How tall the pool's header was last laid out on an upright phone, in dp: what the dock's Split keeps room for
     /// (`TallBuilder`'s `header`).
     pub pool_header: Cell<f32>,
@@ -666,6 +668,7 @@ impl BuilderState {
             immersive: false,
             composing: None,
             scrolled: Cell::default(),
+            tried_here: Cell::new(false),
             pool_header: Cell::new(0.0),
             dock_pane: DockPane::Cards,
             draft: None,
@@ -2453,6 +2456,8 @@ pub const SHOW_COLUMN: &str = "deck:show-column";
 pub(crate) const ACROSS: &str = "scroll:across:deck";
 /// How the groups stand; each of the three is this and its words, `deck:arrange:as-is`.
 pub const ARRANGE: &str = "deck:arrange";
+/// What a hand of the deck is drawn by, before its counts.
+pub const TEST_HAND: &str = "action:test-hand";
 
 /// The words the groups' arrangement is chosen by, over the deck, or the one button of a `tight` row.
 fn arranging(kit: &Kit, state: &BuilderState, tight: bool) -> Vec<Node> {
@@ -2566,12 +2571,14 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     }
     let mut items = before;
     let counts = Counts::of(deck);
+    state.tried_here.set(false);
     let told;
     let foot = width - inset - after.iter().map(whole_width).sum::<i32>() - gap * after.len() as i32;
     let cut = |room: i32| counts.cut(kit, room, foot, &covered(kit, state, frame));
     if phone || room >= counts.least(kit) {
         let stands = room >= counts.least(kit) && !cut(room);
-        items.push(if stands { counts.line(kit, room) } else { Node::space() }.weighted(1.0, true));
+        let line = if stands { tried(kit, state, &counts, (gap, room)) } else { Node::space() };
+        items.push(line.weighted(1.0, true));
         told = (!stands).then(|| counts.told());
     } else {
         let counted = switches_run(kit, state, &counts, (gap, room, cut(counts.least(kit))), items.split_off(from));
@@ -2585,6 +2592,20 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         None => row,
     };
     row.outside(row_place(kit, state, inset))
+}
+
+/// The counts at the end of `room`, and before them, from the fortieth card on, the word a hand of these cards is drawn by: it comes into room
+/// that stood empty, and moves nothing. Not on a phone, whose *More…* has it, nor under a pane that is out over the deck.
+fn tried(kit: &Kit, state: &BuilderState, counts: &Counts, (gap, room): (i32, i32)) -> Node {
+    let tip = "Shuffle this deck and draw a hand, to try it out";
+    let word = kit.action("Test hand", ActionStyle::default()).pressing(Press::new(TEST_HAND).tip(tip, None));
+    let left = room - whole_width(&word) - gap;
+    let out = state.pool_out || state.column_out;
+    if state.form.phone() || out || !menus::plays(&state.deck) || left < counts.least(kit) {
+        return counts.line(kit, room);
+    }
+    state.tried_here.set(true);
+    Node::row(gap, Bias::CENTER, vec![Node::space().weighted(1.0, true), word, counts.line(kit, left)])
 }
 
 /// The switches and the counts of a row too narrow for them all, and the counts' words where they have no room.
