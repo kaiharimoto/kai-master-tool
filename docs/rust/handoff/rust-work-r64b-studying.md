@@ -628,8 +628,26 @@ alone, in no sync and no backup, and the next start shows the same dialog in the
 - **A review that stood open as the app closed**, of a lesson that was over, is asked again in the same way, without "which Neue was closed in". What was taken back line by line before stays
   taken back. Put away by Esc as it first comes, it is kept, as ever.
 - One more new sentence, where the disk refuses: "This lesson could not be written down, and is not reviewed if the app closes in it: …".
-- **Not done**: a lesson opened again from the history and gone on with is an ordinary conversation, as today: what it writes from then on has no review. Where a lesson writes a chapter of the reader's guide and a sync changes the same book in the middle of the
-  lesson, both count as the lesson's until the person's next start, where a chapter that is otherwise since is left alone.
+- **Not done**: a lesson opened again from the history and gone on with is an ordinary conversation, as today: what it writes from then on has no review.
+
+## What anybody else wrote meanwhile (B1719)
+
+A lesson is known by its own writes now, while it is open as at a later start: its files are looked at just before each of its tools and just after. What stood otherwise before is somebody else's.
+
+| A line, a chapter or an entry that came meanwhile | In the review of | Before | Now |
+| --- | --- | --- | --- |
+| by a sync, in the deck's guide, the notes or a web's | a lesson of any kind (Fine Tuning, a seminar, a study of its own, an interview) | counted as the lesson's: Undo all took it out | left |
+| a chapter of the reader's book, new or changed, by a sync | the same | the same | left; one that both changed is somebody's own |
+| a skill written anew by a sync | the same | Undo all put the old one back | left whole |
+| by the person's hand in *Teaching notes* or the rubric | the same | left | left |
+| by another conversation of Ai's that runs beside it, in the notes and in the playbook | the same | the lesson's | left |
+| by an agent of the lesson's own crew, in the notes | the same | listed twice, in the lesson's review and in the crew's | in the crew's alone, as its playbook writes were |
+| the app's own voice, written down in a first conversation | the same | listed, each line with an Undo | not listed |
+| by a sync or the person, in the guide | a course's study | left: it has a list of its own writes | the same, with a test |
+| the same | a crew's Undo | left: each write is taken just before and just after | the same, with a test |
+
+Kotlin has the first three rows as they were before, by reading. **Left**: what comes in the very moment one of the lesson's tools works, or while a tool of it waits (a run of the
+engine, a page of the web), counts as the lesson's.
 
 ## A chapter and the deck's rules (B1696)
 
@@ -638,6 +656,7 @@ person's: theirs stops the rule, the operator's does not, and rules that do not 
 
 **B1706**: a rule made while the advisor thinks, or while a Keep waits, is asked as the Keep is carried out, in one place for an entry and a chapter (`held_by_a_rule` in `neue-ai/src/swarm/land.rs`).
 What it refuses is held for the person, with the rule first in the journal and the advisor's own reasons after it. Their Keep then stops the rule and lands.
+Where it was the person's own Keep that waited, it is the rule that holds it and not they.
 
 # Where this stands, 1 January
 
