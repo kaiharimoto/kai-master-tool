@@ -71,6 +71,7 @@ use crate::desk::{Input, Outcome};
 use crate::fingers::FingerPhase;
 use crate::operator;
 use crate::pages;
+use crate::tools::opened;
 use crate::zen::{self, Zen};
 use pointer::Hands;
 
@@ -770,6 +771,7 @@ impl Shell {
 
     /// Does what was asked for while something else was being done: the actions, in order, then the page turned to.
     fn follow(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64, outcome: &mut Outcome) {
+        let left = opened::before_what_ai_left(app);
         // An action may ask for another; one that asks for itself stops here.
         for _ in 0..8 {
             let doing = app.take_doing();
@@ -789,6 +791,9 @@ impl Shell {
             let Some((page, about)) = app.take_going() else { break };
             self.go(app, page, about.as_deref());
             outcome.redraw = true;
+        }
+        if let Some(before) = left {
+            opened::did_what_ai_left(app, &before);
         }
         app.follow_builder();
         app.builder.follow_selection();

@@ -46,6 +46,8 @@ pub(crate) struct Known {
     was: Opened,
     /// As an answer of the app's says it is, which goes to it once the calls of its round are all answered.
     says: Option<Says>,
+    /// Whether a call of its own left something to be done once it was answered: an action of the app's, or a page to turn to.
+    left: bool,
 }
 
 #[derive(Debug)]
@@ -67,6 +69,21 @@ impl Known {
         let sent = |says: &mut Says| rounds > says.rounds || own_loop && says.at.elapsed() >= SAME_ROUND;
         if let Some(says) = self.says.take_if(sent) {
             self.was = says.open;
+        }
+    }
+
+    /// What changed from `before` to `now` Ai did, and knows.
+    fn did(&mut self, before: &Opened, now: &Opened) {
+        for knows in [Some(&mut self.was), self.says.as_mut().map(|says| &mut says.open)].into_iter().flatten() {
+            if now.deck != before.deck {
+                knows.deck.clone_from(&now.deck);
+            }
+            if now.web != before.web {
+                knows.web.clone_from(&now.web);
+            }
+            if now.notes != before.notes {
+                knows.notes.clone_from(&now.notes);
+            }
         }
     }
 
@@ -161,11 +178,34 @@ fn asks_here<'a>(talk: &'a Talk, j: &Judged) -> Option<&'a str> {
     (!another && c.about.is_none()).then_some(&session.id)
 }
 
+/// What is open, where what the window is about to do was asked for by a call of Ai's, which had its answer before it was done (B1831).
+pub(crate) fn before_what_ai_left(app: &mut App) -> Option<Opened> {
+    if !app.held::<Host>()?.talk.opened.as_ref()?.left {
+        return None;
+    }
+    app.with(|host: &mut Host, _| {
+        if let Some(known) = host.talk.opened.as_mut() {
+            known.left = false;
+        }
+    });
+    Some(Opened::now(app))
+}
+
+/// That was done: Ai knows what it opened.
+pub(crate) fn did_what_ai_left(app: &mut App, before: &Opened) {
+    let now = Opened::now(app);
+    app.with(|host: &mut Host, _| {
+        if let Some(known) = host.talk.opened.as_mut() {
+            known.did(before, &now);
+        }
+    });
+}
+
 impl Host {
     /// Ai is told what is open with a message of `conversation`.
     pub(crate) fn told_what_is_open(&mut self, app: &mut App, conversation: &str) {
         let was = Opened::now(app);
-        self.talk.opened = Some(Known { conversation: conversation.to_string(), was, says: None });
+        self.talk.opened = Some(Known { conversation: conversation.to_string(), was, says: None, left: false });
     }
 
     /// Why `j` is refused: it means what is open, and that is another than Ai knew as it wrote this.
@@ -213,17 +253,8 @@ impl Host {
             known.told(now, rounds);
             return;
         }
-        for knows in [Some(&mut known.was), known.says.as_mut().map(|says| &mut says.open)].into_iter().flatten() {
-            if now.deck != before.deck {
-                knows.deck.clone_from(&now.deck);
-            }
-            if now.web != before.web {
-                knows.web.clone_from(&now.web);
-            }
-            if now.notes != before.notes {
-                knows.notes.clone_from(&now.notes);
-            }
-        }
+        known.did(before, &now);
+        known.left |= app.has_to_do();
     }
 
     /// A call of the conversation's is answered: another that was written beside it may follow at once.
@@ -247,7 +278,7 @@ mod tests {
     fn what_was_said_is_known_once_it_was_sent() {
         let open = |name: &str| Opened { deck: (Some(name.to_string()), name.to_string()), web: None, notes: None };
         let after = |rounds: usize, own_loop: bool, ago: Duration| {
-            let mut known = Known { conversation: "s-1".into(), was: open("Lamps"), says: None };
+            let mut known = Known { conversation: "s-1".into(), was: open("Lamps"), says: None, left: false };
             known.told(open("Kites"), 2);
             let says = known.says.as_mut().expect("said");
             says.at = says.at.checked_sub(ago).expect("a time");
