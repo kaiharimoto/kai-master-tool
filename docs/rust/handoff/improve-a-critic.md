@@ -1009,5 +1009,8 @@ phone's speech service while it listens.
 **1 January, 07:40 UTC.** usability's laying `8a6c809e28..ae75ebd2ee`: right as laid, two musts (a test of `study.rs` that asks Kotlin for a word it does not have; a day in Prep's `NO_DATE` that the kept answers read as relative, so that they are red a
 day after each writing). release-prep/security `fdb4275fa2` (B1651, B1658): one must (a slip that was put right is taken later all the same). B1601's form: [read](critic-a-share.md). The hour with the guide: [written](critic-a-guide-hour.md).
 
+**1 January, 08:40 UTC.** release-prep/security: yes to `fdb4275fa2` with `4df808282a` (B1651, B1658) and to `no-keys.py` (`5eaff43b46` with `cb3db2dcec`). r68a: yes to the form `dc5c3631af`; B1601's steps 1 and 2 (`e478f28b67`, `7bf9b63112`,
+`804ea19719`): one must (the line stands in the way back before it is known whether another app was here; old work went through in 25 of 25).
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
