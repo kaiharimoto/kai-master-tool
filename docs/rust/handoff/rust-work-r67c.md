@@ -662,3 +662,8 @@ question). *Taint means Keep* stands as it is until this is joined.
    with a No to both; and a Yes taken back under a later write was never taken out. One fact stands in one place: `crew_review::is_under` and `rewritten`. The ten nights change lines too now; 150 rounds
    ran through. **Left**: where both of two Yeses are taken back, the older one's first, and the newer had replaced the older's line, that line stands in the guide again. To mend it a review has to know
    when something was taken out.
+7. **A Yes taken back under a later write** says that it waits and is carried out like a No, and so does a No said after it. What waits is known by this device's own record.
+8. **Siding plans and a web's notes** (`ten_plans_tests.rs`, and a second round of `ten_nights_tests.rs`): ten nights each, pressed twice, late, after a restart, with a plan changed meanwhile by hand or
+   by a sync and answers given on another device. 70 rounds of plans and 38 of notes ran through once point 7 was mended, which the notes found. *Not in it yet*: by keys alone, on a phone, and a deck
+   taken out of its web before the yes.
+9. **Met, not mended**: the second click of two on a dialog's *Close* falls on the page under it. Over Siding it takes a card out of the plan.
