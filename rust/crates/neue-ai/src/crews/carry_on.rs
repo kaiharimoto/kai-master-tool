@@ -126,7 +126,8 @@ impl Crews {
                 due || crew.snapshot().active().next().is_some() || self.0.app.panel_is(id) == Panel::Working
             })
         };
-        ids.iter().any(works)
+        // And while the last answer of one that is over is looked at, which the sleep would cut off.
+        ids.iter().any(works) || !held(&self.0.looked_at).is_empty()
     }
 
     /// `keptWork(s)`: its crew's writes kept, and nothing else.
