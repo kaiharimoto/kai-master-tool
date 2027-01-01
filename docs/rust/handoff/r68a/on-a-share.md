@@ -75,10 +75,25 @@ fifth planted fault with it. The rest ran, by the path and by the drive.
 - **Three minutes away, and the file server stopped and started again**: nothing lost that was said to be done, and the library sound, all four times. The share was used again at once.
 - **The line of a program that lived through it was cut, and stayed cut once the share was back.** A file it has open there since before says so at the first write. What goes by a path works again. So a file
   held open beside the lock is how the app can know, before a write, that it has to hold the folder anew.
-- **Whether its lock stood is not shown, though the run says "kept".** The second program was on the same computer, and the server had been stopped: it cannot have kept a lock. I take it that Windows' own
-  end of the line answered, from what it remembers of the dead one; another computer would then have been let in. Not known: the next run asks it on the server's own disk as well.
+- **Whether its lock stood.** The run said "kept", to another program of the same computer. I wrote here that the server cannot have said so, its service having been stopped. **That was wrong**: the next run asked
+  the server.
 
 What it means for the terms: they stand, and "held anew before the first write after any cut" has a way to be built.
+
+## What the last trial said
+
+Run 53080813576, 1 January 2027, green: all five planted faults found, all that must hold does, by the path and by the drive.
+
+- **The lock was still there at the server** once the share was back, after all six cuts, also where the file server had been stopped and started: a program on the server's own disk was kept out. Why, I do not
+  know. Windows may open again by itself what was open over a line that was cut, and lock it again; then the lock was gone for a while, and whoever came in between would have had the folder. Nobody came in
+  between here, so this is not shown.
+- **The folder is held anew at the first try**, in a millisecond at the most, all six times, and the server knows of it. `library_again`, which asks once and does not wait, would have had it.
+- The rename as before: none of 200 refused on its own disk; 208 and 178 on the share, and one over a file kept open is refused.
+- Nothing was lost that was said to be done, all six times.
+
+**Not asked, and it matters to how the app is to know of a cut**: every time the file held open was written to *while* the share was away, and was dead from then on. Most cuts will find the app idle. Whether a
+file that nobody touched meanwhile is dead too at the next write, or is opened again by Windows without a word, is not known. Until it is, the open file is a sign where it speaks and no proof where it is silent,
+and the app must hold the folder anew by another sign as well: the file that says which computer has the folder, read again before a write after any pause.
 
 ## Offline Files
 
