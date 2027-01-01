@@ -9,6 +9,7 @@ use neue_core::duel::effects::card_script::{Op, Rel};
 use neue_core::duel::effects::fx_engine::{self, Chooser, Decision, FxMove, FxPlay};
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::fx_state::FxTable;
+use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::duel::log::{DuelEntry, DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::matches::match_door::MatchDoor;
 use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
@@ -20,10 +21,12 @@ use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::ladder::greedy_player::GreedyPlayer;
 use neue_core::duel::search::ladder::ladder::{self, LadderBook, LadderGame, LadderMatch, LadderRoster};
 use neue_core::duel::search::ladder::{ladder_ratings, ladder_words};
+use neue_core::duel::search::regret::{self, Ask};
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version::{self, GateRecord, SearchVersion};
 use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
 use neue_core::duel::search::seen::Seen;
+use neue_core::duel::search::turn_search::Root;
 use neue_core::duel::search::worlds::{self, Prior};
 use neue_core::duel::state::{PileKind, ZoneKind};
 
@@ -377,6 +380,60 @@ fn a_search_attacks_a_monster_it_cannot_see_and_the_battle_is_fought() {
     search(false).cue(&mut MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()));
     assert!(in_gy(&t, target) && !in_gy(&t, attacker));
     assert_eq!(t.state().seats[0].lp, 8000);
+}
+
+/// A monster of 1100 ATK that lets its player draw a card where it goes to the GY.
+const ECHO: i32 = 900_000_040;
+/// A Spell that destroys every monster on the field.
+const PURGE: i32 = 900_000_043;
+
+/// A lone monster of its, before one or two stronger ones of seat 1's.
+fn before_an_echo(attackers: i32) -> (Sat, i32) {
+    let mut sat = Sat::with([[ECHO; 5], [KNIGHT_2100, KNIGHT_2100, COLOSSUS, COLOSSUS, COLOSSUS]]);
+    let target = sat.monster(0, ECHO, 1, CardPosition::FaceUpAtk);
+    for index in 0..attackers {
+        sat.monster(1, KNIGHT_2100, 2 + index, CardPosition::FaceUpAtk);
+    }
+    (sat, target)
+}
+
+const EVERY: [Strength; 3] = [Strength::Fast, Strength::Strong, Strength::Max];
+
+/// B1808: no turn went on from a battle that had set off an effect, so the app never attacked such a monster, or ended its turn where
+/// it had and another attack was left.
+#[test]
+fn a_search_attacks_a_monster_whose_loss_sets_off_an_effect() {
+    for strength in EVERY {
+        for (attackers, lp) in [(1, 7000), (2, 4900)] {
+            let (sat, target) = before_an_echo(attackers);
+            let mut t = sat.table(CueKind::Play);
+            let mut app = search(false);
+            app.strength = strength;
+            app.cue(&mut MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()));
+            assert!(in_gy(&t, target), "{strength:?}, {attackers}");
+            assert!(t.state().seats[0].lp <= lp, "{strength:?}, {attackers}: {}", t.state().seats[0].lp);
+            assert_eq!(t.state().turn, 3, "its turn is over");
+        }
+    }
+}
+
+/// The same monster, but its loss may take every monster of the attacker's with it: for 1000 life points that is no attack to make.
+#[test]
+fn a_search_leaves_a_monster_alone_whose_loss_costs_it_more() {
+    let kit = bench::kit();
+    let all = fx_ref::all_scripts();
+    let purge = all.iter().find(|s| s.card == PURGE).expect("the card").effects[0].does.clone();
+    let mut echo = all.into_iter().find(|s| s.card == ECHO).expect("the card");
+    echo.effects[0].does = purge;
+    let kit = GoldfishKit { book: fx_ref::book_with(&kit.facts, std::slice::from_ref(&echo)), ..kit };
+    let (sat, _) = before_an_echo(2);
+    let seen = Seen::of(&sat.game, 1, &kit, "self");
+    for strength in EVERY {
+        let d = regret::decide(&seen, &Prior::Blank, &kit, &Ask::new(strength.worlds(), strength.moves()));
+        let of = |root: &Root| d.all.iter().find(|w| w.root == *root).map(|w| w.mean);
+        let (fight, rest) = (of(&Root::Battle).expect("weighed"), of(&Root::End(Vec::new())).expect("weighed"));
+        assert!(d.choice.as_ref().is_some_and(|c| c.root != Root::Battle), "{strength:?}: {fight} {rest}");
+    }
 }
 
 /// A game the players and the referee played as they did before is kept, and never counted with one played since.
