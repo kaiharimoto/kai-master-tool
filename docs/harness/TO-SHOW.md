@@ -36,6 +36,8 @@ to already is not here (`DECISIONS.md` has those).
 | 28 | *Update* comes into the bar where it moves nothing: on the desk, a tablet and a phone (B1738) | improve-a, `5f1612a874` | Built; picture docs/improve/pictures/update-in-the-bar.png on improve/a; the lead: yes, 13:08 UTC |
 | 29 | An empty Decks page: *Import…* beside *New deck* (IMPROVEMENTS 110) | improve-a, `433009a72c` | Built; picture decks-with-nothing.png there; on the phone the two stand twice, to be once |
 | 30 | The little mark at a card's corner goes by what is played (TCG, OCG, Genesys, a day chosen) everywhere, and not by the TCG on some pages (B1790). Our advice: yes | improve-a, once kai has said so | A question, not built; critic A adds it at the page's end, with the two marks of one card side by side |
+| 31 | The one question as Neue is closed: with a friend in the Lounge or at the table, and where something could be kept nowhere (B1723 with B1747) | r712 `8cb840bf27`, hunt/pages `7681977f6a` | Both built, each with a question of its own; to be one. Picture docs/rust/handoff/r712-closing.png on rust-work/r712 |
+| 32 | The Lounge's window says who can come in, and turns on the local network there (B1721) | r712 `c13e8b1fd5` | Built; picture fixtures/ui/duel/lounge-open.png there |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 

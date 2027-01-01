@@ -217,3 +217,18 @@ tools/rewrite/slow.sh
 ```
 
 `NEUE_SLOW_PICTURES=<folder>` keeps a picture of each page as it was measured.
+
+## The Lounge, full, for an evening
+
+1 January 2027, Rust at 8a6c809e28 with this branch's commits on it, built for release, on four cores of a cloud server. Eight rooms and fifteen friends, as many as it takes, speaking the page's own wire, for four hours hurried into twelve minutes, twice. Six duels at a time, whoever does not play goes from room to room and watches. Each friend's line is good for some minutes, then slow, dead without a word, cut, held by a phone that sleeps, or gone for a quarter of an hour.
+
+| | The first evening | The second |
+| --- | --- | --- |
+| Duels ended, and written down | 151, 151 | 156, 156 |
+| Lines opened | 748 | 641 |
+| Memory before anybody came | 21.2 MB | 21.2 MB |
+| After one, two, three and four hours | 27.0, 32.0, 32.1, 32.1 MB | 27.4, 32.6, 32.6, 32.6 MB |
+| Once everybody had gone: memory, threads, files | 31.8 MB, 24, 17 | 32.3 MB, 24, 17 |
+| Threads and files before anybody came | 24, 17 | 24, 17 |
+
+Nobody was sent a card, a hand or a word that is not theirs, and after each duel everybody in the room had the same table. Ten mistakes planted in the host are each noticed. The friends are no browsers; those play the evening of `tools/lounge/evening.py`, an hour of which went well again at the same time. Pages of 1.3.9 and of the week's own commit play at the new door, lose the line and come back.
