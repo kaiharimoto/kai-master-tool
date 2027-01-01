@@ -334,4 +334,11 @@
   to the deck the person opened, for the refusal marks Ai as told before it has read a word of it. Not yet to B1686 (`bc0db68fce`):
   `a_providers_bad_days` falls with four notices that Kotlin does not give, where a provider refuses within a call. neue-runs whole there: 295 passed,
   that one fell.
+  Both mended since, and yes: B1649 with `e8e949efc7` (what Ai is told counts once the results of its round were sent), B1686 with `f2a3b1619e`. Yes
+  too to B1685 (`794feef20e`), `0c7dbcc5b6` and the kept answers `f7dc357aa1`. neue-runs whole at `e8e949efc7`: 296, none fell.
+- **r64b**, to `49a3d44e5c`: yes to the seminars' mends (`609b200732`, `f38a1fc408`), B1696 (`7912065659`) and B1663 (`14ae82fd71`, `785462aebf`,
+  `2c0d1a92b9`). The first of B1663 offered the lines of the app's own soul as learned, where the lesson was the first conversation, and its *Undo all*
+  took out a line that a sync had put in the guide during the lesson; the last mends both. **A lesson still open in the same app counts a sync's line as
+  its own**, by reading (`changed(before, now)`, and Kotlin's `tuneBefore`): older than this, and without a number.
+- **r67c**, `ea40bb36b8..eced9943e1`: yes. *Reached* and *Not yet* in the morning report. Small, for after: Claude at the desk does not hear of either.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
