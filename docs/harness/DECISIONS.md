@@ -2266,3 +2266,7 @@ since B1035's mend, and now and then spends its whole effort on one way and ends
 come out level with it and without it, and the gate asks whether a player is stronger, not whether a fault is a fault. PAIRING 3 has
 been in no app, and no game under it is kept but in our own tests, so it is the sixteenth of that day's mends under the same number.
 Once a version with PAIRING 3 is out, the next such mend takes a number of its own.
+
+**1 January 2027, 11:38 UTC: what the checks wait for.** r78a read one whole run's times (53087367023): a run is building (19 minutes on Linux, 42 on Windows, 57 on an Intel Mac) and testing (36, 93, 83), 542 programs one after another. On Windows
+some 25 of the 93 minutes are tests that wait for the disk at every small write. Decided: a test may ask, by name, for a data folder that does not wait; what the app is built of does not change and a law says so; the sync's long plays run once with
+the real waits on Linux; whatever holds the waiting itself (a power cut, a file let go of, a folder moved) keeps it everywhere; each test's own count is the same before and after. Real seconds in neue-runs and the duel stay. No bound moves by any of it.
