@@ -61,7 +61,8 @@ licences, which `rust.yml` holds. With `publish` the first job refuses where one
 - **The whole of it without `publish`**, on 30 December (run 52692013604, `66be837a5`, as 1.90.0). All five packages were made, and each opened on a machine that did not make it: Linux with
   the network watched, Windows, both Macs, and Android. FFmpeg's sum for the Intel Mac was right. It ended red all the same: on both Macs a test asked GitHub's slow machine to keep the pace of a camera. The test takes
   its measure again since (`7ac7f2580`), and the run was asked for again.
-- **Whole and green on 31 December** (run 52941355315, `fc173d07f9`, as 1.90.2), step 9 with it: the five files and their sums. These are the files of kai's week. GitHub keeps them until 30 January 2027.
+- **Whole and green on 31 December** (run 52941355315, `fc173d07f9`, as 1.90.2), step 9 with it: the five files and their sums. GitHub keeps them until 30 January 2027.
+- **And again on 1 January** (run 53069356885, `b670a5dabc`, as 1.90.3): all thirteen jobs at the first try. **These are the files of kai's week.** GitHub keeps them until 31 January 2027.
 - **With `publish` on, for a commit that had to be refused** (run 52971501588, the same day): it ended at its first job, which said that `main` is another commit and that not every test was over, and nothing was published. **Steps 10 to 12, which publish, have never run.** The *Start* jobs began all the same and fell for want of a package: a waste of machines, no danger, and to be mended with the workflow's next change.
 - `start.sh linux`, here, with a real package: it passes, and refuses the same package under another version.
 - `network-watch.py`, here: it passes on the Rust app and on Kotlin 1.3.7, and refuses Kotlin 1.3.6.

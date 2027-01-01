@@ -1,6 +1,6 @@
-# The updates from 1.90.2 on, and back
+# The updates from 1.90.3 on, and back
 
-For the lead, by `release-prep/installs`, 31 December 2026. Three steps: kai's 1.90.2 to 2.0.0, 2.0.0 to a build of the joined tree (`rust-work/r710a-sync`, read at `3903b9609f`), and back to 1.3.9.
+For the lead, by `release-prep/installs`, 31 December 2026. Three steps: kai's 1.90.3 to 2.0.0, 2.0.0 to a build of the joined tree (`rust-work/r710a-sync`, read at `3903b9609f`), and back to 1.3.9.
 How the release itself is made is [rust-release.md](rust-release.md), and the day is [its own page](../rust/start/README.md). This page says what each step does on each system, what holds it, and **what the lead starts**.
 
 ## What the lead starts, in order
@@ -19,7 +19,7 @@ How the release itself is made is [rust-release.md](rust-release.md), and the da
 
 Each version is above all that are published on both tracks, and is spent once it is out. 2.1.0 is a proposal: the joined tree is new features, no mend. 2.0.1 is kept free for the way back.
 
-## 1.90.2 to 2.0.0 (kai's devices alone)
+## 1.90.3 to 2.0.0 (kai's devices alone)
 
 | System | What the person does | What happens | Held by |
 | --- | --- | --- | --- |
@@ -29,8 +29,8 @@ Each version is above all that are published on both tracks, and is spent once i
 | Android | *Download*; Android asks once whether Neue may install apps | Closes, is replaced, opens | `update-on-android.py`, with the app's own APK, Android 14 and 16, phone and tablet |
 
 - **Claude at the desk cannot do this one**: it wants the running version's own release as the way back, and 1.90.n was never published. It says so, and asks for the button. From 2.0.0 on it can.
-- A backup, "Before 2.0.0 (from 1.90.2)", is made at the first start. The great copy of the folder is not made again, since no Kotlin app was there in between.
-- If it fails on the PC: `neue-master-tool-1.90.2.msi` lies in `Neue week` until kai is told to delete it.
+- A backup, "Before 2.0.0 (from 1.90.3)", is made at the first start. The great copy of the folder is not made again, since no Kotlin app was there in between.
+- If it fails on the PC: `neue-master-tool-1.90.3.msi` lies in `Neue week` until kai is told to delete it.
 
 ## 2.0.0 to a build of the joined tree (everybody)
 
