@@ -223,7 +223,15 @@ the deck changed while a lesson is kept.
    **Seen by two, nobody's yet**: `neue-host`'s `an_end_that_keeps_coming_is_told_of_at_the_third` falls once in a great while (two entries in one millisecond, by reading); of the test, for a person does not start the app twice in one.
    **The second tree's joins at 09ba532724** (r710a-sync), read with `git show --remerge-diff`: yes to every place settled by hand. Two tests fell and are told with what mends them: `neue-pages --test prep` (a field scrolled out of
    sight: the page is longer now) and `rest_law` (4 waits in `neue-profile/src/lib.rs`, not 5; the law sees no wait handed over by name). hunt/ai's 87652b8731 (B1664, no empty text sent back to Anthropic): yes.
-   **Next**: the joins after 09ba532724 (r67c, r64b, r712 are to come); then storage, sync and backups for an hour on the second tree.
+   Then to 8bdc5d1d3a (r64b and r712 laid, the two falls mended): yes, with the tests of what they touch run. Not read by me: release-prep/security's commits brought over singly.
+   **Storage, sync and backups on the second tree, 8bdc5d1d3a. Nothing was lost.** The plays of the morning again (a restore between two devices, both changing one deck, the folder gone and back, its blobs thrown away, a deck open in
+   the builder, a copied data folder with both PCs in use, a month-old backup before and after sync): each ended as it did on the first tree. New:
+   - **A file of every kind `docs/release/STORES.md` names, and every older shape in `fixtures/old/documents.json`, 108 in all**, sent by a desk to a phone and put back from its backup on a third device. Each came to the letter where
+     the list says so and nowhere else. What is joined by what is in it (a guide's book and notes, the playbook, goals, proofs, reports, schedules) is not sent where it does not read, and goes in the backup as it is.
+   - **Settings, webs, Prep and the tablet's settings with words of a newer app in them** (B1531): backed up, synced, and put back on the same device, the words are still there. Put back on another device they are in the tablet's
+     settings alone, for this version writes the other three as it reads them. It matters only to somebody who goes from a newer version to an older one and to another computer at once; Kotlin does the same.
+   - My play changed no web by hand on such a device: its window had read its webs before. `what_a_newer_app_left_here_stops_no_sync_and_stays` asks that.
+   **Next**: r67c's joins on the second tree, and what comes after 8bdc5d1d3a.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
