@@ -78,6 +78,24 @@ fn a_write_is_kept_with_its_undo_and_the_later_goes_first() {
     assert_eq!(reviews.of("s").len(), 2);
 }
 
+/// What a sync or the person wrote between two writes of a crew's is none of either, and an undo leaves it (B1719).
+#[test]
+fn an_undo_leaves_what_came_between_two_writes() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    writes(&room, WORKER, "guide:d-1", "- One.\n- Two.\n");
+    let (file, _) = neue_core::ai::crew::review_targets::target("memory", "guide:d-1").expect("a file");
+    room.put(&format!("../{file}"), "- One.\n- Two.\n- From the other desk.\n");
+    writes(&room, WORKER, "guide:d-1", "- One.\n- Two.\n- From the other desk.\n- Three.\n");
+    let added: Vec<_> = reviews.of("s").iter().map(|w| w.added.len()).collect();
+    assert_eq!(added, [2, 1]);
+    for n in [2, 1] {
+        assert_eq!(reviews.undo("s", n, &Saves(&room), 9), Ok(()));
+    }
+    let left = reads(&room, "guide:d-1").expect("there");
+    assert!(left.contains("From the other desk.") && !left.contains("One.") && !left.contains("Three."), "{left}");
+}
+
 #[test]
 fn what_rests_on_the_outside_waits_when_the_next_crew_begins() {
     let room = Room::new();
