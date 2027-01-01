@@ -40,7 +40,7 @@ pub fn begin(root: &DataRoot, version: &str, event_loop: &mut Option<EventLoop<A
     let began = stands(
         "the first start",
         move |watch| start::begin_watched(&own, &named, watch),
-        |far| waiting::words(far, true),
+        (|far| waiting::words(far, true), SIZE),
         event_loop,
     );
     if matches!(began, Err(Stops::Asked)) {
@@ -58,7 +58,7 @@ pub fn begin(root: &DataRoot, version: &str, event_loop: &mut Option<EventLoop<A
 pub fn stands<T: Send + 'static>(
     name: &str,
     does: impl FnOnce(&Watch) -> Result<T, Stops> + Clone + Send + 'static,
-    says: impl Fn(Far) -> [String; 3] + 'static,
+    (says, size): (impl Fn(Far) -> [String; 3] + 'static, (f64, f64)),
     event_loop: &mut Option<EventLoop<AppEvent>>,
 ) -> Result<T, Stops> {
     let watch = Watch::default();
@@ -75,7 +75,7 @@ pub fn stands<T: Send + 'static>(
         Err(RecvTimeoutError::Disconnected) => return Err(died()),
         Err(RecvTimeoutError::Timeout) => {}
     }
-    let mut page = Page::new(watch, ended, says, SIZE);
+    let mut page = Page::new(watch, ended, says, size);
     page.stands(event_loop);
     page.ends()
 }

@@ -8,7 +8,7 @@ use neue_core::files::open_there::{self, Here, OpenThere};
 use neue_profile::DataRoot;
 use neue_store::adopt::Stops;
 use neue_store::backup::Made;
-use neue_store::share;
+use neue_store::share::{self, Watched};
 use neue_store::watch::Watch;
 
 use crate::guard;
@@ -81,15 +81,18 @@ pub fn opens(root: &DataRoot, by: Opener<'_>, desk: &mut impl Desk) -> Result<Op
     if by.by_itself && !left.is_empty() {
         return Err(No::Known);
     }
+    let mut asks = Vec::new();
     for theirs in &left {
         let (own, watched, every) = (root.clone(), theirs.clone(), by.every);
         let still =
             desk.waits(open_there::watches(theirs), move |watch| share::stands_still(&own, &watched, every, watch));
-        if !still.map_err(|why| stopped(&why, no_copy))? {
-            return Err(No::Said(open_there::moves(theirs)));
+        match still.map_err(|why| stopped(&why, no_copy))? {
+            Watched::Moves => return Err(No::Said(open_there::moves(theirs))),
+            Watched::Still => asks.push(theirs),
+            Watched::Closed => {}
         }
     }
-    for theirs in &left {
+    for theirs in asks {
         if !desk.asks(&open_there::is_still_open(theirs), &open_there::stands_still(theirs, desk.here())) {
             return Err(No::Known);
         }

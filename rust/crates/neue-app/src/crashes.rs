@@ -61,7 +61,8 @@ pub struct Before {
 /// The run begun: its log, what the last one left, and every crash kept from here on. Called on the window's own thread
 /// before anything of the app is read. `system` is the app and the machine in a line.
 pub fn begun(root: &DataRoot, version: &str, system: &str) -> Before {
-    // On a share the log goes on whoever was there: its last line says that this run was closed.
+    // On a share the log goes on whoever was there: its last line says that this run was closed. It alone.
+    let own = Arc::new(root.clone());
     let root = Arc::new(root.for_what_only_adds());
     // A person's quit is over once the app is opened again (`DeskLaunch.started`).
     if let Ok(here) = root.of_this_computer() {
@@ -69,7 +70,7 @@ pub fn begun(root: &DataRoot, version: &str, system: &str) -> Before {
     }
     let about = format!("{system} \u{b7} process {} \u{b7} memory {}", std::process::id(), memory::read().words(HERE));
     let log = Log::started(Arc::clone(&root), &about);
-    let health = Health::new(log.clone(), version, memory::read);
+    let health = Health::with_its_hours(log.clone(), own, version, memory::read);
     // One whose folder took no last line said elsewhere that it was closed: it did not crash.
     let unsaid = log.previous.as_ref().filter(|last| !last.closed);
     let stood = unsaid.is_some_and(|run| last::left_word(&std::env::temp_dir(), &run.session));

@@ -223,13 +223,16 @@ fn a_window_that_is_closed_opens_nothing() {
     }
 }
 
-/// No copy, no opening; and a library that does not read is told as that.
+/// No copy, no opening; but a library that does not read is kept as it is, and the app goes on to set it aside as it does anywhere.
 #[test]
 fn without_a_copy_here_it_does_not_open() {
     let (share, mut person) = (Share::new(), Person::new(true));
     fs::write(share.data().join(DATABASE), b"no library at all, and long enough to be looked at").expect("spoilt");
     let (opened, moved) = share.opens(BY, &mut person);
-    assert!(matches!(opened, Err(No::Library(Stops::Damaged(_)))) && !moved, "{opened:?}");
+    opened.expect("it opens");
+    assert!(moved);
+    let here = share.root.on_this_computer().expect("here");
+    assert_eq!(here.files(share::DAMAGED).expect("listed").len(), 1);
     let share = Share::new();
     let here = share.root.on_this_computer().expect("here");
     here.write("copies", b"a file in the way").expect("written");

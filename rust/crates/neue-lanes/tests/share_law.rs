@@ -43,7 +43,7 @@ const NAMED: &[(&str, usize, &str)] = &[
         2,
         "the first start's own copy mended; and what a way back puts in place asks the line as it begins (`start`)",
     ),
-    ("neue-store/src/share.rs", 2, "a library copied from the share to this computer"),
+    ("neue-store/src/share.rs", 3, "a library copied from the share to this computer"),
     ("neue-store/src/trial.rs", 1, "a scratch folder, never a person's"),
     (
         "neue-takes/src/store.rs",

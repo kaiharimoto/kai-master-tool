@@ -28,6 +28,9 @@ pub const SIZE: (f64, f64) = (560.0, 220.0);
 /// The same for the window that waits for the library ([`held`]), whose words take more lines.
 pub const HELD_SIZE: (f64, f64) = (560.0, 260.0);
 
+/// The same where it names another computer, which may have a long name.
+pub const NAMED_SIZE: (f64, f64) = (560.0, 300.0);
+
 /// The room round its words, in dp.
 const PADDING: f32 = 32.0;
 
@@ -134,6 +137,7 @@ fn laid(
 
 #[cfg(test)]
 mod tests {
+    use neue_core::files::open_there;
     use neue_store::adopt::{Back, Copied, Stops};
     use neue_store::check::Snapshot;
 
@@ -226,15 +230,39 @@ mod tests {
         assert_eq!(of(accesskit::Role::Label), words[1..]);
     }
 
+    /// In a desk's window nothing is cut off at its foot: a taller one shows no more.
+    #[test]
+    fn a_desks_window_shows_all_of_it() {
+        let fonts = Fonts::new().expect("the family");
+        let (id, name, run) = ("desk1234".into(), "A computer with quite a long name of its own".into(), "r".into());
+        let theirs = open_there::OpenThere { id, name, run, opened: 0, renewed: 0, closed: false };
+        let ink = |height: i32, said: &[String; 3]| {
+            let mut surface = skia_safe::surfaces::raster_n32_premul((560, height)).expect("a surface");
+            paint(surface.canvas(), &fonts, ((560, height), 1.0), (0, 0, 0, 0), said);
+            let pixels = surface.peek_pixels().expect("its pixels");
+            let paper = pixels.get_color((0, 0));
+            (0..height).flat_map(|y| (0..560).map(move |x| (x, y))).filter(|at| pixels.get_color(*at) != paper).count()
+        };
+        let desk = |far| (SIZE, words(far, true));
+        let (copies, watches) = ((NAMED_SIZE, open_there::copies()), (NAMED_SIZE, open_there::watches(&theirs)));
+        for (size, said) in [desk(far(1_204, 5_988)), (HELD_SIZE, held()), copies, watches] {
+            assert_eq!(ink(size.1 as i32, &said), ink(900, &said), "{said:?}");
+        }
+    }
+
     /// Every word is inside the smallest window it is drawn in: a desk's own, and a phone's under its bars.
     #[test]
     fn its_words_stand_inside_the_window() {
         let fonts = Fonts::new().expect("the family");
         let copy = |desk| words(far(1_204, 5_988), desk);
+        let (id, name, run) = ("desk1234".into(), "A computer with quite a long name".into(), "r".into());
+        let theirs = open_there::OpenThere { id, name, run, opened: 0, renewed: 0, closed: false };
         for (size, density, insets, said) in [
             ((560, 220), 1.0, (0, 0, 0, 0), copy(true)),
             ((720, 1_560), 2.0, (0, 96, 0, 48), copy(false)),
             ((560, 260), 1.0, (0, 0, 0, 0), held()),
+            ((560, 300), 1.0, (0, 0, 0, 0), open_there::copies()),
+            ((560, 300), 1.0, (0, 0, 0, 0), open_there::watches(&theirs)),
         ] {
             let mut surface = skia_safe::surfaces::raster_n32_premul(size).expect("a surface");
             paint(surface.canvas(), &fonts, (size, density), insets, &said);

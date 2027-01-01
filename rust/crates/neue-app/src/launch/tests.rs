@@ -495,6 +495,10 @@ fn on_a_share_the_scripts_lie_on_this_computer() {
     let script = read(Path::new(&of.path(KEEPER).expect("its place")));
     let runs = format!("Run \"\"\"{WINDOWS_EXE}\"\" --kept-running\", 1, False");
     assert!(script.contains(&runs), "{script}");
+    // The start that follows says that it is at work, and has no server before its person has answered.
+    of.install(&UPDATE).expect("begun");
+    let update = read(Path::new(&of.kept("neue-update.cmd").expect("its place")));
+    assert!(update.contains("1.2.4") && !update.contains("serverAt"), "{update}");
     let on_its_own = place.at(Os::Windows, WINDOWS_EXE);
     on_its_own.keep_running(true).expect("registered");
     let script = read(Path::new(&on_its_own.path(KEEPER).expect("its place")));
