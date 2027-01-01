@@ -579,6 +579,17 @@ impl App {
         });
     }
 
+    /// Whether the window may close. Where its deck is nowhere but here the person is asked first, with the window up so that they see it.
+    fn closes(&mut self) -> bool {
+        let may = self.host.closes();
+        if let (false, Some(shown)) = (may, &self.shown) {
+            shown.window.set_minimized(false);
+            shown.window.focus_window();
+        }
+        self.ask_frame();
+        may
+    }
+
     /// The deck and the settings kept before all else as the app closes. Where the drive takes its time the window says so, and stands.
     fn keeps_first(&mut self) {
         if self.host.keeps_slowly(last::SOON) {
@@ -654,7 +665,11 @@ impl App {
         }
         match event {
             WindowEvent::CloseRequested if self.host.app.previewing() => self.host.app.preview = None,
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {
+                if self.closes() {
+                    event_loop.exit();
+                }
+            }
             WindowEvent::Moved(_) => self.moved(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 self.moved();
@@ -778,6 +793,10 @@ impl App {
         // Asleep until something happens, but for a press held for a hold, a note that is to go or a save that is owed; and
         // nothing is laid out while the window is to have another size at any moment.
         let next = if !waits && self.measure() { self.host.tick() } else { None };
+        if self.host.closes_anyway() {
+            event_loop.exit();
+            return;
+        }
         // Between two events, never inside a frame: a dialog runs the system's own loop.
         self.host.answer_asks();
         if let Some(operator) = &mut self.operator {

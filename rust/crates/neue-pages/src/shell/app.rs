@@ -197,6 +197,8 @@ pub struct App {
     pub at_desk: bool,
     /// The person asked for the app to end and start again.
     pub start_again: bool,
+    /// The person lets the app close though their deck could be kept nowhere (B1747).
+    pub closes_anyway: bool,
     /// The frame meter, while it is shown.
     pub meter: Option<FrameMeter>,
     /// The memory of the app and of the computer in words, where a window reads it.
@@ -358,6 +360,7 @@ impl App {
             previewing: false,
             at_desk: false,
             start_again: false,
+            closes_anyway: false,
             meter: None,
             memory: None,
             load: None,
@@ -732,7 +735,7 @@ impl App {
     }
 
     /// Whether a dialog of type `T` is open.
-    pub(crate) fn dialog_is<T: Dialog>(&self) -> bool {
+    pub fn dialog_is<T: Dialog>(&self) -> bool {
         self.dialogs.iter().any(|dialog| (dialog.as_ref() as &dyn Any).is::<T>())
     }
 
