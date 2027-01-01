@@ -1251,10 +1251,10 @@ fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String
     let deck = |app: &App| -> Result<String, String> {
         let id = string("deck_id").ok_or("NullPointerException")?;
         let stored = app.library.as_deref().map(|l| decks::by_id(l, id)).transpose().map_err(|why| why.to_string())?;
-        Ok(stored.flatten().map_or_else(|| name("this deck"), |s| name(&s.entry.name)))
+        Ok(stored.flatten().map_or_else(|| name("this deck"), |s| name(&s.entry.named())))
     };
     let web = |app: &mut App| {
-        app.with(|webs: &mut Webs, _| webs.library().by_id(string("web_id")).map(|w| (name(&w.name), w.entries.len())))
+        app.with(|webs: &mut Webs, _| webs.library().by_id(string("web_id")).map(|w| (name(&w.named()), w.entries.len())))
     };
     let gone = "This cannot be undone.";
     Ok(match spec.name.as_str() {
