@@ -59,8 +59,6 @@ pub(super) struct Prep {
     drill: drills::Drills,
     /// The round being mended, by its game's id: who and how, chosen below, are of that round while there is one.
     mending: Option<String>,
-    /// Who the next round was against when that began, given back as it ends.
-    waits: String,
     /// The deck expected in the field, as it is typed.
     expected: String,
 }
@@ -97,7 +95,8 @@ impl Page for Prep {
         self.follow(app);
     }
 
-    fn close(&mut self, _app: &mut App) {
+    fn close(&mut self, app: &mut App) {
+        self.mended(app);
         *self = Prep::default();
     }
 
@@ -275,8 +274,7 @@ impl Prep {
     /// No round is being mended, and what was written of it goes.
     fn mended(&mut self, app: &mut App) {
         if self.mending.take().is_some() {
-            let waits = std::mem::take(&mut self.waits);
-            app.with(|prep: &mut Kept, _| prep.set_against(&waits));
+            app.with(|prep: &mut Kept, _| prep.mended());
         }
     }
 
@@ -332,6 +330,13 @@ fn foes(webs: &Webs, web: Option<&DeckWeb>, mine: Option<&str>) -> Vec<Foe> {
     let entries = web.map(|w| w.entries.as_slice()).unwrap_or_default();
     let one = |id: &str, share| webs.deck(id).map(|d| Foe { key: id.to_string(), name: d.entry.name.clone(), share });
     entries.iter().filter(|e| Some(&*e.deck_id) != mine).filter_map(|e| one(&e.deck_id, e.share)).collect()
+}
+
+/// The deck among `foes` that `typed` names, the one called exactly so first.
+fn typed_as(foes: Vec<Foe>, typed: &str) -> Option<Foe> {
+    let exactly = foes.iter().position(|foe| foe.name == kotlin::trim(typed));
+    let at = exactly.or_else(|| foes.iter().position(|foe| prep::called(&foe.name, typed)))?;
+    foes.into_iter().nth(at)
 }
 
 /// What the event being prepared for is on: its field, and the deck played while it is still kept.
