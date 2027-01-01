@@ -43,6 +43,7 @@ use neue_core::layout::duel_layout::DuelLayout;
 use neue_core::layout::duel_layout::LogPlace;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
+use neue_core::stored::generated::DuelPrefs;
 
 use super::brain_pairs::BrainPairs;
 use super::combos::PlayOut;
@@ -307,7 +308,7 @@ pub struct Duels {
     /// The match another duel took the table of.
     pub(super) put_by: Option<PutBy>,
     /// Who played as a new duel was asked for, before that is written over.
-    pub(super) played_by: Option<Players>,
+    pub(super) played_by: Option<DuelPrefs>,
     /// Who plays again, now that their match came back.
     pub(super) gives_back: Option<Players>,
     /// What the match's file says.

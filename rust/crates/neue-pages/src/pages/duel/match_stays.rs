@@ -42,15 +42,33 @@ pub(super) struct Left {
     players: Players,
 }
 
-/// What a new duel writes into the settings (`Setup::deals`): the two decks and names, who plays the other seat and how, and who sees what.
-pub(super) struct Players(DuelPrefs);
+/// What a new duel writes into the settings (`Setup::deals`), as it was before and as it was written: the two decks and names, who plays the
+/// other seat and how, and who sees what.
+pub(super) struct Players {
+    was: DuelPrefs,
+    set: DuelPrefs,
+}
 
 impl Players {
+    /// What was before, but for what the person chose otherwise since.
     fn give(self, to: &mut DuelPrefs) {
-        let Players(was) = self;
-        (to.deck_id, to.opponent_deck_id, to.names) = (was.deck_id, was.opponent_deck_id, was.names);
-        (to.ai_player, to.ai_plays, to.ai_seat, to.ai_pace) = (was.ai_player, was.ai_plays, was.ai_seat, was.ai_pace);
-        (to.knowledge, to.ai_knowledge) = (was.knowledge, was.ai_knowledge);
+        fn back<T: PartialEq>(to: &mut T, was: T, set: &T) {
+            if to == set {
+                *to = was;
+            }
+        }
+        let Players { was, set } = self;
+        back(&mut to.deck_id, was.deck_id, &set.deck_id);
+        back(&mut to.opponent_deck_id, was.opponent_deck_id, &set.opponent_deck_id);
+        back(&mut to.names, was.names, &set.names);
+        back(&mut to.ai_pace, was.ai_pace, &set.ai_pace);
+        back(&mut to.knowledge, was.knowledge, &set.knowledge);
+        back(&mut to.ai_knowledge, was.ai_knowledge, &set.ai_knowledge);
+        // Who sits across is one choice.
+        let seat = |of: &DuelPrefs| (of.ai_player.clone(), of.ai_plays, of.ai_seat);
+        if seat(to) == seat(&set) {
+            (to.ai_player, to.ai_plays, to.ai_seat) = (was.ai_player, was.ai_plays, was.ai_seat);
+        }
     }
 }
 
@@ -123,7 +141,8 @@ impl Duels {
     pub(super) fn leaves_the_table(&mut self, app: &App) -> Option<Left> {
         let (bottom, before) = (self.bottom, self.played_by.take());
         self.match_at_stake().filter(|_| !self.networked())?;
-        let players = before.unwrap_or_else(|| Players(app.settings().duel.clone()));
+        let set = app.settings().duel.clone();
+        let players = Players { was: before.unwrap_or_else(|| set.clone()), set };
         Some(Left { game: self.game.clone()?, own: self.own_match.take()?, bottom, players })
     }
 
@@ -192,9 +211,9 @@ impl Duels {
     }
 }
 
-/// Who plays now is who played the match a new duel is about to take the table of: [`Players`] are written before it is dealt.
+/// Who plays now is who played the match that a new duel is about to take the table of: what it writes of them comes before it is dealt.
 pub(super) fn remembers_who_plays(duels: &mut Duels, app: &mut App) {
-    duels.played_by = Some(Players(app.settings().duel.clone()));
+    duels.played_by = Some(app.settings().duel.clone());
 }
 
 /// Whether `deals`, which does more than deal, waits for the person's word: then none of it is done before.

@@ -684,3 +684,54 @@ fn another_hand_keeps_the_way_back() {
     t.still();
     assert!(goes_on(&t) && stands(&mut t) == was, "{:?}", t.window.said());
 }
+
+/// What the person chose on purpose in between stays as they chose it.
+#[test]
+fn what_was_chosen_since_is_not_given_back() {
+    let mut t = played();
+    let pace = t.window.hands.app.settings().duel.ai_pace;
+    takes(&mut t, "New duel, against the app");
+    t.window.click("confirm:do");
+    t.still();
+    assert!(t.window.hands.app.settings().duel.ai_plays && t.window.hands.app.settings().duel.ai_pace > pace);
+    t.window.hands.app.update_settings(|s| s.duel.ai_pace = 2_000);
+    t.click("duel:bar:undo");
+    t.still();
+    let now = t.window.hands.app.settings().duel.clone();
+    assert!(goes_on(&t) && !now.ai_plays && now.ai_pace == 2_000, "{now:?}");
+}
+
+/// One duel that ended, its score put away unasked: brought back, its next game is played by who played the first.
+#[test]
+fn a_single_duel_comes_back_with_who_played_it() {
+    for (now, then) in [("model", 2), ("search", 1)] {
+        let mut t = led();
+        t.window.hands.app.update_settings(|s| {
+            s.ai.enabled = true;
+            (s.duel.ai_player, s.duel.ai_plays) = (now.into(), now == "search");
+        });
+        let was = t.window.hands.app.settings().duel.clone();
+        t.click("duel:bar:new");
+        t.click(&format!("duel:setup:who:{then}"));
+        t.click("duel:setup:deal");
+        t.window.settled();
+        t.still();
+        assert!(!t.window.says(STANDS));
+        t.click("duel:bar:undo");
+        t.still();
+        t.click("duel:match:next");
+        t.still();
+        assert!(goes_on(&t), "{now}: {:?}", t.window.said());
+        assert_eq!(t.window.hands.app.settings().duel, was, "{now}");
+        // The word given for one duel is not the word for the next.
+        takes(&mut t, "New duel, against the app");
+        assert!(t.window.says(STANDS), "{now}");
+        t.window.click("confirm:do");
+        t.still();
+        t.click("duel:bar:undo");
+        t.still();
+        assert_eq!(t.window.hands.app.settings().duel, was, "{now}");
+        takes(&mut t, "the palette's");
+        assert!(t.window.says(STANDS), "{now}: it asks again");
+    }
+}
