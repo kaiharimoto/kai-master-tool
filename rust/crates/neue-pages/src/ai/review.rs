@@ -276,6 +276,10 @@ pub(super) fn lesson(app: &mut App, begins: impl FnOnce(&mut AiState, &mut App) 
         ai.lesson =
             conversation.map(|conversation| Lesson { conversation, mode, deck, at, before, ..Lesson::default() });
         ai.lessons_unkept = true;
+        // None began, and nobody would let go of what a sync brings from here on.
+        if ai.lesson.is_none() {
+            *meanwhile.hold() = None;
+        }
     });
 }
 
@@ -1009,5 +1013,29 @@ impl Dialog for Review {
         if let Some(late) = self.late.as_ref().filter(|late| late.again.is_none()) {
             answered(app, late);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+    use neue_profile::DataRoot;
+
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+
+    /// Where no lesson began, nothing of what a sync brings is kept in memory for one.
+    #[test]
+    fn nothing_listens_where_no_lesson_began() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let builder = BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2027-01-01");
+        let mut app = App::new(builder, Faces::new());
+        app.folder = Some(folder.root().clone());
+        lesson(&mut app, |_, _| Some("c-1".into()));
+        assert!(app.meanwhile.hold().is_some(), "a lesson listens");
+        lesson(&mut app, |_, _| None);
+        assert!(app.meanwhile.hold().is_none(), "none began");
     }
 }
