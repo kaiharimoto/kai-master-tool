@@ -3,6 +3,7 @@
 //! on the share but the lock's own file.
 
 use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
 use neue_core::files::open_there::{self, Here, OpenThere, RENEWED_EVERY_MS, WATCHED};
@@ -23,6 +24,10 @@ const LAST: &str = "copies/last.txt";
 const NEVER: &str = "copies/never.txt";
 /// The made-up word for this computer.
 const COMPUTER: &str = "computer.txt";
+/// What SQLite may leave beside a library.
+const BESIDE: [&str; 2] = ["-journal", "-wal"];
+/// Where a library that does not read is kept as it is.
+pub const DAMAGED: &str = "damaged";
 /// Where a library is settled before it is read.
 const SETTLING: &str = "settling";
 
@@ -85,17 +90,15 @@ fn kept(root: &DataRoot, here: &DataRoot, made: &Made<'_>, stamp: &str, watch: &
     if let Some(file) = same(here, &state) {
         return Ok(Some(Kept { file, anew: false }));
     }
-    let connection = match library {
-        Some(path) => Connection::open(path),
-        None => Connection::open_in_memory(),
+    let none = || brought_up(Connection::open_in_memory().map_err(refused)?);
+    let connection = match library.as_deref().map_or_else(none, reads) {
+        // One that does not read is kept as it is, and all that is not it as ever: what the app does next sets it aside and begins anew.
+        Err(Stops::Damaged(_)) => {
+            as_it_is(root, here)?;
+            none()?
+        }
+        connection => connection?,
     };
-    let damaged = |why: rusqlite::Error| Stops::Damaged(why.to_string());
-    let mut connection = connection.map_err(damaged)?;
-    let version = schema::version(&connection).map_err(damaged)?;
-    if version > schema::VERSION {
-        return Err(Stops::Newer(version));
-    }
-    schema::bring_up(&mut connection).map_err(|why| Stops::Damaged(why.to_string()))?;
     watch.goes_on()?;
     let bytes = backup::write(&connection, root, made).map_err(refused)?;
     watch.goes_on()?;
@@ -107,16 +110,50 @@ fn kept(root: &DataRoot, here: &DataRoot, made: &Made<'_>, stamp: &str, watch: &
     backup::read(&there).map_err(|why| Stops::Io(format!("the backup does not read: {why:?}")))?;
     here.write(LAST, format!("{file}\n{}\n{state}", sha256::hex(&there)).as_bytes()).map_err(refused)?;
     let names = copies(here).map_err(refused)?;
-    for gone in open_there::let_go(&names, &nevers(here)) {
+    // The one just made stays, whatever its name says: this computer's clock may have been set back.
+    let never = [nevers(here), vec![file.clone()]].concat();
+    for gone in open_there::let_go(&names, &never) {
         let _ = here.remove_file(&format!("{COPIES}/{gone}"));
     }
     Ok(Some(Kept { file, anew: true }))
 }
 
+/// The library at `path`, settled and as this app has it.
+fn reads(path: &Path) -> Result<Connection, Stops> {
+    brought_up(Connection::open(path).map_err(|why| Stops::Damaged(why.to_string()))?)
+}
+
+fn brought_up(mut connection: Connection) -> Result<Connection, Stops> {
+    let damaged = |why: rusqlite::Error| Stops::Damaged(why.to_string());
+    let version = schema::version(&connection).map_err(damaged)?;
+    if version > schema::VERSION {
+        return Err(Stops::Newer(version));
+    }
+    schema::bring_up(&mut connection).map_err(|why| Stops::Damaged(why.to_string()))?;
+    Ok(connection)
+}
+
+/// The library of `root` and what lies beside it, byte for byte, in a folder of their own here, called by the library's print: the same one is kept
+/// once.
+fn as_it_is(root: &DataRoot, here: &DataRoot) -> Result<(), Stops> {
+    let library = crate::file(root);
+    let bytes = |name: &str| fs::read(root.file_path(name).map_err(refused)?).map_err(refused);
+    let whole = bytes(library)?;
+    let folder = format!("{DAMAGED}/{}", &sha256::hex(&whole)[..16]);
+    here.create_dir(&folder).map_err(refused)?;
+    here.write(&format!("{folder}/{library}"), &whole).map_err(refused)?;
+    for name in BESIDE.map(|suffix| format!("{library}{suffix}")) {
+        if !root.is_none(&name) {
+            here.write(&format!("{folder}/{name}"), &bytes(&name)?).map_err(refused)?;
+        }
+    }
+    Ok(())
+}
+
 /// The library and what lies beside it copied here: where the copy is, and the prints of all of it.
 fn copied(root: &DataRoot, here: &DataRoot, watch: &Watch) -> Result<(Option<std::path::PathBuf>, String), Stops> {
     let (mut library, mut state) = (None, String::new());
-    for suffix in ["", "-journal", "-wal"] {
+    for suffix in [""].into_iter().chain(BESIDE) {
         watch.goes_on()?;
         let name = format!("{}{suffix}", crate::file(root));
         if root.is_none(&name) {
@@ -211,13 +248,24 @@ pub fn who(root: &DataRoot) -> Vec<OpenThere> {
     all
 }
 
-/// Whether the file of `theirs` stands still for as long as three renewals of an open Neue take, looked at after each `every`. One that moves is
-/// told at once.
+/// What another computer's file did while it was watched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Watched {
+    /// It was renewed: Neue is open there.
+    Moves,
+    /// Nothing: that Neue ended, or sleeps.
+    Still,
+    /// It was closed there meanwhile, or is gone.
+    Closed,
+}
+
+/// What the file of `theirs` does for as long as three renewals of an open Neue take, looked at after each `every`. Anything but nothing is told
+/// at once.
 ///
 /// # Errors
 ///
 /// [`Stops::Asked`], where `watch` was told to stop.
-pub fn stands_still(root: &DataRoot, theirs: &OpenThere, every: Duration, watch: &Watch) -> Result<bool, Stops> {
+pub fn stands_still(root: &DataRoot, theirs: &OpenThere, every: Duration, watch: &Watch) -> Result<Watched, Stops> {
     let file = format!("{}/{}", line::OPEN, theirs.file());
     let before = root.read(&file).ok();
     for _ in 0..WATCHED {
@@ -227,16 +275,17 @@ pub fn stands_still(root: &DataRoot, theirs: &OpenThere, every: Duration, watch:
             std::thread::sleep(LOOKS.min(every));
         }
         let now = root.read(&file).ok();
-        // One that is gone was closed and cleared, and one that cannot be read for a moment is being renewed.
-        if now != before && now.and_then(|now| String::from_utf8(now).ok()).is_none_or(|now| still_open(&now)) {
-            return Ok(false);
+        if now == before {
+            continue;
         }
+        if now.is_none() && root.is_none(&file) {
+            return Ok(Watched::Closed);
+        }
+        // One that cannot be read for a moment is being renewed.
+        let now = now.and_then(|now| OpenThere::read(&String::from_utf8(now).ok()?));
+        return Ok(if now.is_some_and(|now| now.closed) { Watched::Closed } else { Watched::Moves });
     }
-    Ok(true)
-}
-
-fn still_open(text: &str) -> bool {
-    OpenThere::read(text).is_none_or(|one| !one.closed)
+    Ok(Watched::Still)
 }
 
 /// Between two looks at whether the person closed the window that waits.

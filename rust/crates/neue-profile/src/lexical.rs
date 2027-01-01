@@ -31,6 +31,10 @@ const DEVICES: [&str; 22] = [
     "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
 ];
 
+/// What stands where a server's name does and is none: another system on this computer, a far desktop's disk, and the folders a computer that
+/// is a program of another's has from that one.
+const NO_SERVERS: [&str; 6] = ["wsl.localhost", "tsclient", "mac", "psf", "vmware-host", "vboxsvr"];
+
 /// Folds a part for comparison. Case is folded on every system: two names that differ only in case are one folder
 /// on Windows and on a Mac's usual disk, and treating them as one everywhere can only refuse more.
 pub fn fold(part: &str) -> String {
@@ -79,10 +83,10 @@ impl Lexical {
     fn read_share(rest: &str, malformed: impl Fn(&'static str) -> Refusal) -> Result<Self, Refusal> {
         let mut names = rest.splitn(3, '\\');
         let (server, share) = (names.next().unwrap_or_default(), names.next().unwrap_or_default());
-        // `server@SSL` is a page's folder on the web, and the next two are another system on this computer and a far desktop's disk.
+        // `server@SSL` is a page's folder on the web.
         let plain = server.chars().any(char::is_alphanumeric)
             && server.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'));
-        let none = ["wsl.localhost", "tsclient"].contains(&fold(server).as_str());
+        let none = NO_SERVERS.contains(&fold(server).as_str());
         // `C$` is a whole disk, under a name its administrator has for it: this computer's own stands there as well.
         let disk = share.len() == 2 && share.ends_with('$');
         let systems = ["admin$", "ipc$", "print$", "davwwwroot"].contains(&fold(share).as_str());
@@ -304,6 +308,8 @@ mod tests {
             "\\\\wsl$\\made-up\\home",
             "\\\\wsl.localhost\\made-up\\home",
             "\\\\tsclient\\c\\x",
+            "\\\\Mac\\Home\\x",
+            "\\\\vmware-host\\Shared Folders\\x",
             "\\\\server",
             "\\\\server\\",
             "\\\\\\share\\x",

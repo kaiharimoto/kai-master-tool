@@ -13,6 +13,7 @@ use neue_core::model::deck::Deck;
 use neue_profile::{DataRoot, lock::Hold};
 use neue_store::adopt::Stops;
 use neue_store::backup::{self, Made};
+use neue_store::share::Watched;
 use neue_store::watch::Watch;
 use neue_store::{check::DATABASE, share};
 
@@ -178,7 +179,15 @@ fn a_write_that_was_cut_off_is_settled_on_the_copy_alone() {
 fn a_backup_that_cannot_be_made_is_said_and_one_that_is_stopped_leaves_nothing() {
     let share = Share::new();
     fs::write(share.data().join(DATABASE), "no library at all, and as long as one may be").expect("spoilt");
-    assert!(matches!(share.keep(AT), Err(Stops::Damaged(_))));
+    // One that does not read is no reason to keep nothing: it is kept as it is, once, and the rest as ever.
+    let spoilt = fs::read(share.data().join(DATABASE)).expect("there");
+    for _ in 0..2 {
+        let kept = share.keep(AT).expect("kept").expect("something to keep");
+        assert!(share.copy(&kept.file).get("ai/decks/a.md").is_some());
+    }
+    let as_it_is = share.here.files(share::DAMAGED).expect("listed");
+    assert_eq!(as_it_is.len(), 1, "{as_it_is:?}");
+    assert_eq!(share.here.read(&as_it_is[0]).expect("there"), spoilt);
     let share = Share::new();
     let watch = Watch::default();
     watch.stop();
@@ -197,7 +206,7 @@ fn a_file_that_moves_is_told_from_one_that_stands_still() {
     let share = Share::new();
     puts(&share, &desk());
     let began = Instant::now();
-    assert!(share::stands_still(&share.root, &desk(), SOON, &Watch::default()).expect("looked at"));
+    assert_eq!(share::stands_still(&share.root, &desk(), SOON, &Watch::default()), Ok(Watched::Still));
     assert!(began.elapsed() >= SOON * 3, "not before the third");
     for beat in 1..=3 {
         puts(&share, &desk());
@@ -206,19 +215,26 @@ fn a_file_that_moves_is_told_from_one_that_stands_still() {
                 std::thread::sleep(SOON * (beat * 2 - 1) / 2);
                 puts(&share, &OpenThere { renewed: desk().renewed + 20_000, ..desk() });
             });
-            let still = share::stands_still(&share.root, &desk(), SOON, &Watch::default()).expect("looked at");
-            assert!(!still, "moved in the {beat}th");
+            let did = share::stands_still(&share.root, &desk(), SOON, &Watch::default());
+            assert_eq!(did, Ok(Watched::Moves), "moved in the {beat}th");
         });
     }
-    // Closed while we looked on, it is closed.
-    puts(&share, &desk());
-    std::thread::scope(|both| {
-        both.spawn(|| {
-            std::thread::sleep(SOON);
-            puts(&share, &OpenThere { closed: true, ..desk() });
+    // Closed while we looked on it is closed, and so is one that is gone.
+    for gone in [false, true] {
+        puts(&share, &desk());
+        std::thread::scope(|both| {
+            both.spawn(|| {
+                std::thread::sleep(SOON);
+                if gone {
+                    fs::remove_file(share.data().join("open/desk1234.json")).expect("cleared");
+                } else {
+                    puts(&share, &OpenThere { closed: true, ..desk() });
+                }
+            });
+            let did = share::stands_still(&share.root, &desk(), SOON * 2, &Watch::default());
+            assert_eq!(did, Ok(Watched::Closed), "gone: {gone}");
         });
-        assert!(share::stands_still(&share.root, &desk(), SOON * 2, &Watch::default()).expect("looked at"));
-    });
+    }
     let watch = Watch::default();
     watch.stop();
     assert!(matches!(share::stands_still(&share.root, &desk(), SOON, &watch), Err(Stops::Asked)));
@@ -263,6 +279,20 @@ fn all_that_comes_before_the_opening_changes_nothing_there() {
     let _ = share::were_both_open(&share.here, &mine(), &[desk()], now);
     share::computer(&share.here, || Ok("here1234".into())).expect("a word");
     assert_eq!(all(&share.data()), before);
+}
+
+/// A clock that was set back gives the newest the oldest name, and it stays.
+#[test]
+fn the_backup_just_made_is_never_let_go_of() {
+    let share = Share::new();
+    for day in 1..=14 {
+        saves(&share.root, 40 + day);
+        share.keep(AT + i64::try_from(day).expect("few") * 24 * 60 * MINUTE).expect("kept");
+    }
+    saves(&share.root, 60);
+    let kept = share.keep(AT - 300 * 24 * 60 * MINUTE).expect("kept").expect("something to keep");
+    assert!(share::copies(&share.here).expect("listed").contains(&kept.file));
+    share.copy(&kept.file);
 }
 
 #[test]

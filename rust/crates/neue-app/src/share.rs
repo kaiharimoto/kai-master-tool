@@ -4,7 +4,10 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use neue_core::files::open_there::{Here, OPENS, OpenThere, STAYS};
+use neue_core::operator::operator_log::{self, OperatorAlive};
 use neue_host::share_opens::{self, Desk, No, Opener};
+use neue_host::waiting::NAMED_SIZE;
+use neue_operator::center::ALIVE;
 use neue_profile::DataRoot;
 use neue_store::adopt::Stops;
 use neue_store::share;
@@ -25,7 +28,7 @@ impl Desk for Windows<'_> {
         says: [String; 3],
         does: impl FnOnce(&Watch) -> Result<T, Stops> + Clone + Send + 'static,
     ) -> Result<T, Stops> {
-        waiting::stands("the network folder's start", does, move |_| says.clone(), self.0)
+        waiting::stands("the network folder's start", does, (move |_| says.clone(), NAMED_SIZE), self.0)
     }
 
     fn asks(&mut self, title: &str, words: &str) -> bool {
@@ -75,10 +78,21 @@ impl Drop for Said {
 ///
 /// It is not to be opened.
 pub fn opens(root: &DataRoot, by_itself: bool, event_loop: &mut Option<EventLoop<AppEvent>>) -> Result<Said, No> {
+    at_work(root);
     let device = system::device_name();
     let by = Opener { version: VERSION, device: &device, by_itself, every: share::every() };
     let mine = share_opens::opens(root, by, &mut Windows(event_loop))?;
     Ok(Said { root: root.clone(), mine: Some(mine) })
+}
+
+/// An update's script, which puts the version before this one back where this one does not say in time that it is alive, told so: the copy,
+/// the minute and the question come before anything else of the app's.
+fn at_work(root: &DataRoot) {
+    let alive = OperatorAlive { version: VERSION.to_string(), at: here().now, port: 0, server_at: 0 };
+    let _ = root.of_this_computer().and_then(|own| {
+        own.create_dir(operator_log::FOLDER)?;
+        own.write(&format!("{}/{ALIVE}", operator_log::FOLDER), alive.encode().as_bytes())
+    });
 }
 
 /// What a start is told that finds the lock another's.
@@ -102,5 +116,8 @@ mod tests {
         assert!(!closed() && handed.id.len() == 16, "{handed:?}");
         drop(said());
         assert!(closed());
+        let here = root.of_this_computer().expect("here");
+        let alive = String::from_utf8(here.read("operator/alive.json").expect("said at once")).expect("text");
+        assert!(alive.contains(&format!("\"{VERSION}\"")) && !data.join("operator").exists(), "{alive}");
     }
 }

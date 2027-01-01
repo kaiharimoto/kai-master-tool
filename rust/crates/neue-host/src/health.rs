@@ -249,7 +249,14 @@ pub struct Health {
 impl Health {
     /// Watched from now on, its lines written in `log`; `version` was launched.
     pub fn new(log: Log, version: &str, memory: fn() -> Memory) -> Arc<Self> {
-        let hours = Mutex::new(HoursKeeper::launched(log.root(), version, log::now()));
+        let root = log.root();
+        Self::with_its_hours(log, root, version, memory)
+    }
+
+    /// The same, its hours kept in `root`, which are written whole: on a share the log goes on after another computer was there, and they do not
+    /// go over that one's.
+    pub fn with_its_hours(log: Log, root: Arc<DataRoot>, version: &str, memory: fn() -> Memory) -> Arc<Self> {
+        let hours = Mutex::new(HoursKeeper::launched(root, version, log::now()));
         Arc::new(Self {
             hours,
             log,

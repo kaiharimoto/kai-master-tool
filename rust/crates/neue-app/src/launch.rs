@@ -498,14 +498,16 @@ impl Launch for Launches {
         self.can_install()?;
         let (pid, log, quit) = (std::process::id().into(), self.path(unattended::LOG)?, self.path(unattended::QUIT)?);
         let (new, kept, alive) = (self.kept(what.installer)?, self.kept(what.kept)?, self.path(ALIVE)?);
+        // A start on a share keeps a copy first, and may have to ask its person, before there is a server: it says that it is at work.
+        let server = what.server && !self.root.on_a_share();
         if self.os == Os::Mac {
             let check = mac_install::Check {
                 alive,
                 version: what.version.into(),
                 from: what.from.into(),
                 report: log,
-                seconds: unattended::alive_seconds(what.server),
-                server: what.server,
+                seconds: unattended::alive_seconds(server),
+                server,
             };
             let out = self.kept("neue-update.out")?;
             let script = mac_install::script(&new, self.bundle()?, pid, &out, Some(&check), Some(&quit));
@@ -521,7 +523,7 @@ impl Launch for Launches {
             log: &log,
             pid,
             quit: &quit,
-            server: what.server,
+            server,
         });
         self.hand_over("neue-update.cmd", &cmd(&unattended::windows_opens(&script)))
     }
