@@ -238,6 +238,7 @@ the deck changed while a lesson is kept.
    once no Kotlin app syncs): **yes**. Its plays against the older engines are its own, not run by me.
    r62-book's 2bd7c78c5b, c54b3cc865, ac8d22aa03 and 2d63ac228e: **yes**. One gap in the last, no worse than before it: an Undo puts a chapter or a block back without what a newer app wrote in
    it, though the version before has it ([a test that falls](review-a-undo-whole.patch), on 5c23f4f70c).
+   r67b-apps' 78ea9dfd5a, 46bf2b3a20 and 4c827c7cd8 (tests alone) and hunt/pages' 0c0936cb26: **yes**.
    **Next**: whatever joins the second tree after 732f1b1b2f, and the mends of B1675, B1676 and B1678 by r67b-apps.
 
 **The second tree (44ff01bbbd) against 1.90.3 as one difference, the stores' half.** What two series do together, each missed by reading one alone:
@@ -254,13 +255,15 @@ Numbers from the lead: 1 is B1675, 2 B1676, 3 B1677, 4 B1678; 5 stands in `updat
 
 The pages' half:
 
-6. `neue-pages/src/pages/siding/steps.rs`, `step`: Ctrl Z and Ctrl Shift Z on Siding change a plan without `tray::siding::by_hand`, which a card marked by hand calls. What Ai asked over the plan that is
+6. `neue-pages/src/pages/siding/steps.rs`, `step` (B1697, with r713): Ctrl Z and Ctrl Shift Z on Siding change a plan without `tray::siding::by_hand`, which a card marked by hand calls. What Ai asked over the plan that is
    gone goes on waiting, and its yes can only fail; nothing is lost. [A test that falls](review-a-siding-undo.patch), on 732f1b1b2f. By reading, the same of an opponent taken away (`mod.rs`, the
    `keep` of `plans.remove`). One place would do for all: `save`, for each plan that is another than before.
 
 Held up: what is private of Ai's and which backup holds it; a campaign's amount a day, in a backup; a run beside the panel under a sync; the nights as a deck is deleted, Ai is turned off or all is forgotten; a log of both times;
 a way back stopped in the middle; the site's place changed while a guide is up. Read since, and held: the Lounge's rooms as they are kept, the updates' clearing away, the pictures asked for again, the worlds' and the duel's first look, Ai's marks in its memory.
-Not read: what only draws or is read aloud, the phone's messages, the duel.
+The phone's messages (`neue-core`'s and `neue-ai`'s `remote`, `neue-pages`' panel, `neue-android`) and what is read aloud: read, and held. To know: `remote_feed::encode` sends fewer of everything where the
+tray is very full, and only the tray says that more wait; and `ai/aloud.rs` says a question of Ai's without "What I heard" and without its cards' names.
+Not read: what only draws, and the duel.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
