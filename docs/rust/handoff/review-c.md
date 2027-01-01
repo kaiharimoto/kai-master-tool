@@ -614,3 +614,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 80. **78 played on, four turns and then thirty dealt games.** The app attacks a monster of 2,600 with one of 1,600 in thirteen of the thirty and loses 1,000 life points by it. **That is no fault**: the made-up Scout answers from the
     GY, and the search's value (`TurnValue`) puts an answer at 3, a monster at 1 and 1,000 life points at a half. Both ways were valued whole, 4 against 2.5. To somebody who plays it, it looks like a slip, for nothing says why.
     Small, by reading alone: until the library of effects is read at the app's start, *New duel* says of every deck that the app "can play no card of this deck" (`setup.rs`, `played`: nothing read yet counts as nothing written).
+81. `hunt/duel` on its laying, up to `0856558a5` (B1653 to B1657, B1670, the carrying there and back): yes to where it ends; the kept answers of fourteen lanes are still to come. Run there: `duel_spotlight` 25, `duel_records` 17, `duel_line` 8,
+    and each of the five typed by hand. **`7bdc26dc1` and `20c824104` do not compile by themselves**: part of each mend stands a few lines off in `reader.rs`, and `27ea30c7c` puts it right. Nothing of it is left at the end; whoever
+    looks for a fault by halves passes the two by.
+    1. B1670, `result_id`: a what if left in play by 1.3.9 keeps its old name, as it should, but for one played on from a replay's very start (`at` 0): had it ended already, it has a second result and a second game on Prep once it is
+       opened here. Seldom, and nothing is lost by it.
+    2. `duel_there_and_back.rs` says "every result there reads" and counts those that do, without asking that it is all of them.
