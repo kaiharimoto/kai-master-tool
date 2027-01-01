@@ -4,8 +4,9 @@ name: Rust, heard by a screen reader
 # each says of a walk by the keyboard alone, for a person to read; it judges nothing but that the walk came to its end. No release, no
 # tag, no commit, no secret, no sound, and made-up cards alone. By hand, and as its own files change.
 #
-# What is heard is rust-work/r713 at one commit, so that its branch may go on meanwhile: a letter in the card search with VoiceOver on a Mac (B1650),
-# and the last words said to the host by NVDA in Edge, with the keys that came to the page (tools/ear/page-keys.mjs).
+# What is heard is rust-work/r713 at one commit, so that its branch may go on meanwhile. On a Mac: a list's rows by their own place and no "(2 of 30)", and the whole
+# walk with each control called by whose it is (B1700), Ai's question with what it heard (LATER 85; the model answers from a script here, nobody is paid).
+# In Edge: the keys that write in a duel's log where it is out of sight (B1736), with the keys that came to the page (tools/ear/page-keys.mjs).
 #
 # NVDA is free (GPL 2), taken from its makers' own release and held to its hash. Its own silent word makes a portable copy: nothing is
 # installed and nobody is asked to agree to anything.
@@ -25,13 +26,13 @@ concurrency:
 
 jobs:
   slash:
-    # Whether a letter after `/` is written in the search while VoiceOver reads, and what it asks of the app (tools/ear/walk.py, `slash`).
+    # The search, and the walk of a made-up home (tools/ear/walk.py, `slash` and `seeded`).
     runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fbf75b065d9181b253ffe4ddf2fc0e471e292035
+          ref: 584effd25b29570f9d466e81b8439bf44537537c
           persist-credentials: false
       - name: Install the pinned toolchain
         working-directory: rust
@@ -45,7 +46,7 @@ jobs:
           cargo build --locked -p neue-host --example night
           cargo build --locked -p neue-app --bin neue-preview
       - name: Listen
-        run: bash tools/ear/ear-mac.sh rust/target/debug/neue-preview rust/target/debug/examples/night "$RUNNER_TEMP/ear" slash
+        run: bash tools/ear/ear-mac.sh rust/target/debug/neue-preview rust/target/debug/examples/night "$RUNNER_TEMP/ear" slash seeded
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -63,7 +64,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fbf75b065d9181b253ffe4ddf2fc0e471e292035
+          ref: 584effd25b29570f9d466e81b8439bf44537537c
           persist-credentials: false
       - uses: actions/cache@v4
         id: emsdk
@@ -102,7 +103,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fbf75b065d9181b253ffe4ddf2fc0e471e292035
+          ref: 584effd25b29570f9d466e81b8439bf44537537c
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
