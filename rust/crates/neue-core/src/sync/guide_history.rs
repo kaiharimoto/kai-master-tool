@@ -10,6 +10,7 @@
 
 use std::collections::HashMap;
 
+use super::lineage::Past;
 use super::sync::{self, Manifest, Version};
 use super::sync_plan::LocalMeta;
 use crate::ai::distinct;
@@ -26,6 +27,8 @@ kotlinx_class! {
         "seen" => pub seen: Map<String, i64> = Map::default(),
         /// Recent contents, the newest first, for finding what two edits both began from.
         "bases" => pub bases: Vec<String> = Vec::new(),
+        /// Which of what came before was made of which, itself the first: Rust's own ([`super::lineage`]).
+        "line" => pub line: Option<Vec<Past>> = None,
     }
 }
 
@@ -49,6 +52,11 @@ impl GuideHistory {
     #[must_use]
     pub fn includes(&self, version: &Version) -> bool {
         self.seen_of(&version.device) >= version.at
+    }
+
+    /// Whether what `device` made at `at` is in this edit.
+    pub(super) fn has(&self, device: &str, at: i64) -> bool {
+        self.seen_of(device) >= at
     }
 
     fn untold(&self) -> i64 {
@@ -167,6 +175,25 @@ pub fn resume(
         }
     }
     out
+}
+
+/// What this device's own list has and what it agreed lacks, it said before it was put back to an older copy of itself. Its next list takes
+/// that one's place, so what nobody else has of it is made one with what is here first; the others' are there at the next sync still.
+pub(super) fn own_first(
+    manifests: &[Manifest],
+    state: &Map<String, Version>,
+    me: &str,
+    latest: &mut HashMap<String, Version>,
+) {
+    let Some(own) = manifests.iter().rev().filter(|m| m.device == me).max_by_key(|m| m.at) else { return };
+    let agreed: HashMap<&str, &Version> = state.0.iter().map(|(path, v)| (path.as_str(), v)).collect();
+    for (path, said) in &own.items.0 {
+        let holds = |v: &Version| v == said || v.guide.as_ref().is_some_and(|g| g.includes(said));
+        let known = |v: Option<&Version>| v.is_some_and(holds);
+        if said.guide.is_some() && !known(agreed.get(path.as_str()).copied()) && !known(latest.get(path)) {
+            latest.insert(path.clone(), said.clone());
+        }
+    }
 }
 
 /// `GuideHistory.peers(manifests, state)`: the newest of every item, but that another device's edit is not hidden behind this

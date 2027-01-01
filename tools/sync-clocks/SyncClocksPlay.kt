@@ -46,6 +46,7 @@ class SyncClocksPlay {
         }
         override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean = apply("$path.${Sha256.hex(bytes).take(8)}", bytes)
         override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean = aside.add(bytes.decodeToString()).let { true } // since B900
+        override suspend fun settle() = Unit // since 1.3.9
     }
 
     private class Plan(val name: String, val skews: List<Long>, val jump: Long = 0, val back: String = "")

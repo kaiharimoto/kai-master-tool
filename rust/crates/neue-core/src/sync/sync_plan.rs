@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::guide_history;
+use super::lineage;
 use super::sync::Version;
 use crate::backup::paths::guide_deck;
 use crate::kotlin;
@@ -70,6 +71,19 @@ pub enum Step {
     },
 }
 
+impl Step {
+    /// The item.
+    #[must_use]
+    pub fn path(&self) -> &str {
+        let (Self::Send { path, .. }
+        | Self::Tombstone { path }
+        | Self::Take { path, .. }
+        | Self::Agree { path, .. }
+        | Self::Conflict { path, .. }) = self;
+        path
+    }
+}
+
 /// Where what a file holds is not the app's to look into: a world's files, a skill's, and a guide's original, which is kept because it
 /// does not read.
 const NOT_JUDGED: [&str; 3] = ["world/", "ai/skills/", "ai/guide-recovery/"];
@@ -87,14 +101,27 @@ pub fn plan(
     local: &HashMap<String, LocalMeta>,
     remote: &HashMap<String, Version>,
     me: &str,
+    lines: bool,
 ) -> Vec<Step> {
     let paths: HashSet<&String> = base.keys().chain(local.keys()).chain(remote.keys()).collect();
     let mut paths: Vec<&String> = paths.into_iter().collect();
     paths.sort_by(|a, b| kotlin::compare(a, b));
-    paths.into_iter().filter_map(|path| step(path, base.get(path), local.get(path), remote.get(path), me)).collect()
+    let step = |path: &String| step(path, base.get(path), local.get(path), remote.get(path), me, lines);
+    paths.into_iter().filter_map(step).collect()
 }
 
-fn step(path: &str, b: Option<&Version>, l: Option<&LocalMeta>, r: Option<&Version>, me: &str) -> Option<Step> {
+fn step(
+    path: &str,
+    b: Option<&Version>,
+    l: Option<&LocalMeta>,
+    r: Option<&Version>,
+    me: &str,
+    lines: bool,
+) -> Option<Step> {
+    // Whatever the clock says, it was made after what it was made of (B1009).
+    let after = |at: i64| b.filter(|_| lines).map_or(at, |b| at.max(b.at.saturating_add(1)));
+    let l = l.map(|l| LocalMeta { hash: l.hash.clone(), at: after(l.at) });
+    let l = l.as_ref();
     let base_hash = b.and_then(Version::content);
     let local_hash = l.map(|l| l.hash.as_str());
     let remote_hash = r.and_then(Version::content);
@@ -102,6 +129,10 @@ fn step(path: &str, b: Option<&Version>, l: Option<&LocalMeta>, r: Option<&Versi
     if local_hash == remote_hash {
         return match r {
             Some(r) if b == Some(r) => None,
+            // The same by chance: what this device made since is not in it, and agreed as it stands nobody would hear of it.
+            Some(r) if lines && lineage::forgets(path, b, l.is_some_and(|l| Some(l.hash.as_str()) != base_hash), r) => {
+                l.map(send)
+            }
             Some(r) => Some(Step::Agree { path: path.to_string(), version: r.clone() }),
             None => None,
         };
@@ -126,7 +157,7 @@ fn step(path: &str, b: Option<&Version>, l: Option<&LocalMeta>, r: Option<&Versi
             return Some(send(l));
         }
         let common = guide_history::common(path, b, r).into_iter().next();
-        if guide_deck(path).is_none() && common.is_some() {
+        if guide_deck(path).is_none() && !(lines && lineage::keeps(path)) && common.is_some() {
             // Two devices that settled the same two hold the same under two versions: what was made of either is made of both.
             if common == guide_history::name(path, r) && !guide_history::gone_back(path, r, b) {
                 return Some(send(l));

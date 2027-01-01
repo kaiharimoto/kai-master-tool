@@ -13,6 +13,7 @@ pub mod guide_merge;
 pub mod hash_order;
 pub mod http;
 pub mod json_merge;
+pub mod lineage;
 pub mod own_place;
 mod playbook_twins;
 pub mod sha256;

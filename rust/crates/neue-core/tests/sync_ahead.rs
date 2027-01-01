@@ -219,5 +219,6 @@ fn a_guides_original_is_on_the_disk_before_the_guide_is_replaced() {
     assert_eq!(scene.sync("d2").expect("both kept").recoveries.len(), 2);
     let did = scene.did.take();
     let puts: Vec<usize> = did.iter().enumerate().filter(|(_, what)| *what == "put").map(|(at, _)| at).collect();
-    assert!(puts.len() >= 2 && puts.iter().all(|at| did[at + 1] == "settled"), "{did:?}");
+    // The two that are kept beside, and then the book itself.
+    assert!(puts.len() == 3 && puts[..2].iter().all(|at| did[at + 1] == "settled"), "{did:?}");
 }

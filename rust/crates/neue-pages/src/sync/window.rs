@@ -138,7 +138,11 @@ fn format_text(app: &App, mut classic: neue_core::stored::generated::UiPreferenc
 
 /// Whether what is here is still `was`, by its hash.
 fn still(here: Option<&str>, was: Option<&str>) -> Result<(), SyncError> {
-    if here.map(|text| sha256::hex(text.as_bytes())).as_deref() == was { Ok(()) } else { Err(SyncError::said(MOVED)) }
+    if here.map(|text| sha256::hex(text.as_bytes())).as_deref() == was {
+        Ok(())
+    } else {
+        Err(SyncError::Moved(MOVED.into()))
+    }
 }
 
 /// What came put in its place, over what the sync found there (`was`) and nothing newer.

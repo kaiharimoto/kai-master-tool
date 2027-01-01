@@ -85,6 +85,9 @@ kotlinx_class! {
         /// Which version of the app wrote it. Rust's own: the Kotlin app passes over it and writes none, so a list without one is
         /// that app's.
         "app" => pub app: Option<String> = None,
+        /// Whether that app reads the lines of versions and writes them ([`super::lineage`]). They are made use of only once every
+        /// device's list says so: beside one of before, everything is done as that one does it.
+        "lines" => pub lines: Option<bool> = None,
     }
 }
 
@@ -142,6 +145,9 @@ pub enum SyncError {
     Said(String),
     /// `SyncException(message, waitMs = …)`: the same, of a server that is busy, and how long it asked to be left alone.
     Busy(String, Option<i64>),
+    /// What was to be put here, or read, is another by now: the person, or Ai, wrote it meanwhile. Nothing is written over it, it is offered again
+    /// at the next sync, and the rest goes on.
+    Moved(String),
     /// Anything else Kotlin would have thrown there.
     Fault(String),
 }
@@ -155,7 +161,7 @@ impl SyncError {
 
 impl fmt::Display for SyncError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (Self::Said(what) | Self::Busy(what, _) | Self::Fault(what)) = self;
+        let (Self::Said(what) | Self::Busy(what, _) | Self::Moved(what) | Self::Fault(what)) = self;
         f.write_str(what)
     }
 }
@@ -334,7 +340,7 @@ pub trait SyncLocal {
     /// The guide changed, or could not be written.
     fn apply_guide(&self, path: &str, bytes: Option<&[u8]>, expected: Option<&str>) -> Result<(), SyncError> {
         if self.snapshot()?.get(path).map(|i| i.hash.as_str()) != expected {
-            return Err(SyncError::said(GUIDE_CHANGED));
+            return Err(SyncError::Moved(GUIDE_CHANGED.into()));
         }
         self.apply(path, bytes)
     }
@@ -394,7 +400,8 @@ pub trait SyncLocal {
 
     /// `path` is about to be deleted here, as `version` says, which another device published: [`Self::took`], but on the disk before the
     /// file goes. Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907).
-    /// `was` is what is about to go. Once it is gone [`Self::took`] is told too.
+    /// The same before the two edits a sync made one are put here as `version`, this device's own: what the other wrote would else be taken
+    /// for written here (B906). `was` is what is about to go. Once it is done [`Self::took`] is told too.
     ///
     /// # Errors
     ///
@@ -579,6 +586,8 @@ pub struct SyncReport {
     pub aside: Vec<String>,
     /// What waits, for one of its sides does not read here.
     pub unread: Vec<String>,
+    /// What changed here while its newer version was on its way, and is the next sync's.
+    pub moved: Vec<String>,
     /// When.
     pub at: i64,
     /// The other devices that have synced, by name.
@@ -593,6 +602,8 @@ pub struct SyncReport {
     pub presentation_peers: Vec<(String, Vec<String>)>,
     /// Every other device's name, by its id.
     pub peer_names: Vec<(String, String)>,
+    /// The other devices, by name, whose app does not go by the lines of versions yet: while there is one, no device does.
+    pub older: Vec<String>,
 }
 
 impl SyncReport {
