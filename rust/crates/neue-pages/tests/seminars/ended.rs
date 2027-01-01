@@ -18,7 +18,10 @@ fn murmur() -> Vec<i16> {
 fn copied(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("a folder");
     for file in std::fs::read_dir(from).expect("a folder").flatten() {
-        let (from, to) = (file.path(), to.join(file.file_name()));
+        // One half written is another app's from then on.
+        let own = format!(".writing-{}-", std::process::id());
+        let name = file.file_name().to_string_lossy().replace(&own, ".writing-1-");
+        let (from, to) = (file.path(), to.join(name));
         if from.is_dir() {
             copied(&from, &to);
         } else {
@@ -198,7 +201,11 @@ fn a_reading_goes_on_wherever_the_app_was_ended() {
         writes_out(&mut w, "s1", false);
         if ends > most {
             quiet(&mut w);
-            return (one(&root(&w), DECK), desk.asked.lock().unwrap().len(), kept(&root(&w)).len());
+            return (
+                one(&root(&w), DECK),
+                desk.asked.lock().unwrap().len(),
+                kept(&root(&w)).into_keys().collect::<Vec<_>>(),
+            );
         }
         until(&mut w, "the windows", |w| its(w).listening().is_none_or(|at| at.done / 25_000 >= ends.min(18) as i64));
         let left = Left::of(&w, "read", 0, &BTreeMap::new());
@@ -210,14 +217,15 @@ fn a_reading_goes_on_wherever_the_app_was_ended() {
         writes_out(&mut w, &s.id, false);
         quiet(&mut w);
         let asked = ends + next.asked.lock().unwrap().len();
-        (one(&root(&w), DECK), asked, kept(&root(&w)).len())
+        (one(&root(&w), DECK), asked, kept(&root(&w)).into_keys().collect::<Vec<_>>())
     };
-    let (whole, asked, files) = goes(usize::MAX);
-    assert_eq!((whole.speech.len(), asked, files), (most, most, 1));
+    let (whole, asked, left) = goes(usize::MAX);
+    assert_eq!((whole.speech.len(), asked, left.clone()), (most, most, vec![format!("ai/seminars/{DECK}/s1.json")]));
     let places = |s: &Seminar| s.speech.iter().map(|l| (l.from, l.to)).collect::<Vec<_>>();
     for ends in [1, 7, 8, 9, 16, 18, most] {
         let (s, asked, files) = goes(ends);
-        assert_eq!((places(&s), files), (places(&whole), 1), "ended after {ends}");
+        assert_eq!(files, left, "ended after {ends}");
+        assert_eq!(places(&s), places(&whole), "ended after {ends}");
         assert!(asked < most + 8, "ended after {ends}, {asked} were read");
     }
 }

@@ -244,6 +244,9 @@ impl Files {
     /// The sounds that were to go as the app was ended; a mark whose seminar was not written out after it says nothing.
     fn lets_go(&self, dir: &str, names: &[String]) {
         let deck = dir.rsplit('/').next().unwrap_or_default();
+        for half in names.iter().filter(|name| name.contains(&format!("{GOES}.writing-"))) {
+            let _ = self.root.remove_file(&format!("{dir}/{half}"));
+        }
         for id in names.iter().filter_map(|name| name.strip_suffix(GOES)) {
             let (Ok(said), Ok(text)) = (self.known(&mark_of(deck, id)), self.known(&text_of(deck, id))) else {
                 continue;
