@@ -72,8 +72,25 @@ the app idle, SQLite has not noticed.
 1. The line in `neue-profile`, its doors and the seam. 2. The library's hook and the way back. 3. `open/`, the backup here and the opening's words. 4. What is this computer's own. 5. The path: `Lexical` takes a share, for the app
 itself. **The refusal goes with the fifth and not before**, so that no half of it opens anything. Then the trial by two computers, and only after it a version.
 
-## What I ask critic A
+## What the reading changed
 
-- Step 2: ask the person, or refuse outright?
-- Is a byte for each save too little or too much? The other way is to ask by time alone.
-- The backup that is not made anew where nothing has changed: does that still keep the term "made at that opening"?
+Critic A's yes to the form, with six musts (`docs/rust/handoff/critic-a-share.md` on `improve/a-critic`, 23bc0f51b1), and the lead's bound on the question of step 2 (DECISIONS, 1 January). **Where this part and the one above differ, this
+one is what is built.**
+
+1. **The line is asked once more just before a file takes its place**, by the server itself and not by an answer of a moment ago. What is left is the rename alone.
+2. **SQLite writes pages into the library before its hook is asked, once its memory is full.** So on a share `cache_spill` is off on every connection that can write, and a write larger than the cache is tried: refused, the file is the same to
+   the byte.
+3. **A cut line is asked for again by a clock**, every five seconds, on a thread of its own: and that thread is the one that renews this computer's file, every twenty seconds while Neue is open. So on a share, and there alone, something is written
+   with nobody there. It draws nothing.
+4. **The line has a turn.** Another computer was here: the turn moves, and whatever holds the old one stays cut for good: a run of Ai, sync, a course, the Mapper. The window keeps its open deck beside what stands, and then **Neue starts itself again**.
+   That is how everything reads anew, and no list of ours has to name it all. A folder that cannot be locked is away, and nothing goes on without the lock.
+5. **The backup reads a copy**: the library and a journal beside it are copied here, and settled on the copy.
+6. **The update's script is told** that Neue is at work, as the first start's copy tells it. A start that nobody began by hand, as by *Keep Neue running*, asks nothing: it ends, and is not begun again before the person opens Neue.
+
+**The question of step 2**, by the lead's words: the lock is ours, the file is another computer's, and it stood still for three of its own renewals, a minute, while we watched. It names that computer and when it last wrote, says what may be lost if Neue is
+still open on it, and opens on *It is closed there* alone. A file that moves is refused without a question. Our own, from before a crash, is no question. The backup here comes before it.
+
+**A byte each time**, and in a row of writes an answer stands for one second. **The backup is not made anew** where the kept one is found whole at that start and what it is compared by lies inside it; what cannot be read counts as changed. Kept are the
+newest five and the last of each of seven earlier days, and never let go is the last from before two were open at once.
+
+**Left for the trial**: whether Windows tells that it works on an offline copy (`FileRemoteProtocolInfo`). To ask it wants `unsafe`, which no crate of the desk may have, so the trial asks it first, by another program.
