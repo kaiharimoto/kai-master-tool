@@ -621,7 +621,7 @@ Not asked: what DeepSeek and Gemini add to a call of their own is read from the 
 
 | Found | Was | Is |
 | --- | --- | --- |
-| B1649: the person opens another deck while Ai answers | a tool that names no deck changed the one that was opened: its cards, name, notes, playbook; its unsaved changes were saved | refused once, naming both (`neue-pages/src/tools/opened.rs`); from then on Ai has been told. What it opens itself or asks after counts as told. `edit_deck` says which deck it changed |
+| B1649: the person opens another deck while Ai answers | a tool that names no deck changed the one that was opened: its cards, name, notes, playbook; its unsaved changes were saved | refused, naming both (`neue-pages/src/tools/opened.rs`), with every other such call of the same answer; once that has gone back to it, Ai has been told. What it opens itself or asks after counts as told. `edit_deck` says which deck it changed |
 | B1685: a window smaller than Ai's tools and instructions, some 48,000 tokens | summed up at every message, asked about twice, and the last message alone stood as it was said | nothing is summed up while what was said fits in what a summary would leave of it; one that is made there leaves half as much, and stands for some messages |
 | B1687: a night's reports | see above | and a run the app closed under before its root was heard of, read again, is told of; the computer stays awake while the last answer is looked at |
 | B1688: a question of the person's in a swarm's conversation after its run, stopped | charged to the run | theirs: whose an answer is, is known as it begins |
@@ -630,5 +630,15 @@ Not asked: what DeepSeek and Gemini add to a call of their own is read from the 
 - **What only reads goes by the open deck still** and does not say which it was: `hand_odds`, `playbook_search`, `validate_deck`. Nothing is written by them.
 - **The tools cannot be fewer for a small window at no loss.** They are 188 in this version, some 170,000 letters: App 43,000, Look 47,000, Meta 24,000, Memory 24,000, Build 13,000, Cards 7,000, Format 6,000, Ask 5,000. Each of them is something
   the person may ask for from any page, so any that is left out is something Ai then says it cannot do.
+  For IMPROVEMENTS 134: the scripted conversations (`fixtures/tools`) call 166 of them, 3,376 times: most often `reader_guide` 164, `edit_deck` 135, `present_edit` 96, `duel_act` 86, `memory` 74, `search_cards` 68. That says what is
+  tested, and not what people ask for: nothing here counts that.
 - **A sentence for kai**, not built: in Settings, Ai, under a connection whose window the person gave, and under the first answer on it: "This model reads about 32,000 tokens at once, and what Ai is told of the app is about 48,000. It may miss part of it. Give the model a larger window where you run
   it, or choose another." Where no window is known nothing is said, since the app only took one.
+
+### Every small mistake in the wires, the command-line apps and the loop (1 January)
+
+`tools/mistakes` put 3,548 into `ai/wire`, `ai/cli` and `agent_loop.rs`, of which 3,528 compile. Nine lanes caught 3,097. The other 431 were then asked of the tests of `neue-core` and `neue-ai`, which caught 107 more. What was left was read, and
+`neue-core/tests/ai_wire_edges.rs` and one test of the loop ask what a person could meet of it: whose conversation is cut short, which refusal is said to be midway, how long a busy provider is left alone, whose own keys go back to it, and where "how hard to
+think" is sent. 263 got past those too. They were read and not each proved: most leave something out that is the same by default, take a letter off a word that is looked for, or are about errors of Anthropic's library that the app words the same.
+
+- **One fault found by reading it**: where a server says a tool's name again with every piece of its arguments, the name became the name twice over and no such tool was there. It is taken once. No server was seen to do it here; 1.90.3 and Kotlin have it.
