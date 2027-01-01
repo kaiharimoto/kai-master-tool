@@ -2403,3 +2403,8 @@ notes say so in one line.
 **1 January, 18:01 UTC: two trees never share one build folder, in a workflow neither.** cargo names a package by its place within
 its workspace, so one tree's programs were taken for the other's (r710a-sync, asked again since). Each tree has its own, and where
 two are built side by side each is asked something only it says.
+
+**1 January, 18:05 UTC: how a key is named** (B1915, after critic A's walk of three keyboards). A letter, a to z, by what is
+printed; a digit by its place; a sign by what is written, but with Ctrl or Alt a digit's place goes first; a key let go of has the
+name it was pressed with; AltGr writes and is no shortcut. Held for eight layouts, no two rows on one press; the American keyboard
+stays as it is, row by row. Next for critic A: somebody who leaves again, and what stays of theirs.
