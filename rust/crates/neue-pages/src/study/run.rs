@@ -19,7 +19,7 @@ use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_review::{self, MemoryChange};
 use neue_core::ai::playbook::{playbook, playbook_review};
 use neue_core::ai::skills::course_skills;
-use neue_core::ai::web::html_text;
+use neue_core::ai::web::{html_text, one_line};
 use neue_core::kotlin;
 
 use super::CODEX;
@@ -297,7 +297,9 @@ impl Engine {
         // Read against the course's own address, never where it landed.
         let (_, links) = self.reading(course, |b, _| b.links())?;
         let found = chapters::from_links(&links, &course.start);
-        let titled = |c: &Course| if kotlin::is_blank(&c.title) { page.title.clone() } else { c.title.clone() };
+        // As long as a title that is recorded by hand.
+        let page_title = units(&one_line::joined(&page.title), 160);
+        let titled = |c: &Course| if kotlin::is_blank(&c.title) { page_title.clone() } else { c.title.clone() };
         if !found.is_empty() {
             let now = self.load(&course.id).unwrap_or_else(|| course.clone());
             return self.save(&Course { chapters: found, listed: true, title: titled(&now), ..now });
@@ -305,7 +307,7 @@ impl Engine {
         self.step(course, tools::STEP_LIST, course_brief::list(course), (None, None))?;
         let Some(after) = self.load(&course.id).filter(|c| !c.listed) else { return Ok(()) };
         // Nothing listed: the guide is the one page.
-        let title = if kotlin::is_blank(&page.title) { "The guide" } else { &page.title };
+        let title = if kotlin::is_blank(&page_title) { "The guide" } else { &page_title };
         let chapters = vec![Chapter::new(1, title, &course.start)];
         self.save(&Course { listed: true, title: titled(&after), chapters, ..after })
     }
