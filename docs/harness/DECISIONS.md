@@ -2355,3 +2355,15 @@ before any is asked, on deals nobody has looked at, with its power and its error
 **1 January 2027, 16:18 UTC. The round of `7d3ab1a037` has said all it had to say.** *Checks* 53142480076: the Intel Mac (164563159189) fell by two tests mended since, and by three that ask how fast the machine is: a reader that settles, a glide's steps and a review that is stopped. Each passed on the other three systems and is mended in the locked round before its hash is named (r710a-sync; the lead reads). No bound moves: the first takes its measure again, the second counts what is exact, the third shuts its gate again where another thread's word had opened it.
 
 **1 January 2027, 16:19 UTC. The tree's night is green, and the week's version has its own.** The soak of `7a5a5203c5` with a year's library (53125505525) held: 154 MB at the end, a megabyte an hour while it is used and none at rest, no frame drawn in 131 minutes of rest (r76b read it). 1.90.3 had no night of five hours with a library of that size: one is started on the line, whose app is `b670a5dabc`'s letter for letter.
+
+**1 January, 16:35 UTC. The locked round has its one hash, `27e7deb92b9872644e7fd73b1c96875594e81d72`.** Its last commit is three tests' mends, read by the lead: a reader's dialog is asked
+again with more time where the page alone took all of it; a glide of its own is known by asking for the next step at once; a review done before Stop was pressed is begun anew, five times at
+most. neue-pages whole on `4b6a88cdcf`, one tree and one go: 4,766 passed, none fell. Its runs, begun 16:34 UTC: Checks 53166684243, Android 53166697774, the switch trial 53166700350 (2.1.0),
+the long day 53166702921.
+
+**The night on a phone, 53125924085 (`7a5a5203c5`, 300 minutes), is red by its walk alone.** From the twelfth round on the walk's press set the caret into the middle of the word it had typed the
+round before, so that it broke that word itself; the field kept every letter it was given (the log's caret and length at each telling). `343ccd3220` mends the walk. All else held: one process,
+17 times put away, no crash, nothing drawn at rest, 4.2 wakes a minute in the dark, memory +1.9 MB an hour in use and falling in the second half. No second night for that line.
+
+**What kai sees first waits for kai in the joined tree too:** B1707, B1782 and LATER 89 are kept ready as one piece and go in by themselves once the page has been answered. B1747 and B1869 do
+not wait: they keep what would be lost.
