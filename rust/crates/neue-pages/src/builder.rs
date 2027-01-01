@@ -1907,9 +1907,23 @@ pub(crate) const HEADER_SCROLL: &str = "scroll:pool-header";
 /// The box the pool's filters scroll in.
 pub(crate) const FILTERS_SCROLL: &str = "scroll:pool-filters";
 
-/// Where the cards would be while there are none: why, once they were asked for in vain, and what is done about it (B1748).
+/// Where the cards would be while there are none.
 fn no_cards(kit: &Kit, state: &BuilderState) -> Node {
     let pad = kit.px(16.0);
+    why_no_cards(kit, state).with(Modifier::Padding(pad, pad, pad, pad)).with(Modifier::FillMaxSize)
+}
+
+/// Whether the list of cards stands anywhere on the page, or what is said in its place.
+fn pool_in_sight(state: &BuilderState, frame: &Frame) -> bool {
+    match &frame.dock {
+        Some(dock) => dock.stop != PoolStop::Peek,
+        None if frame.budget.pool_layer => state.pool_out,
+        None => state.prefs.pool_visible,
+    }
+}
+
+/// Why there are no cards, once they were asked for in vain, and what is done about it (B1748).
+fn why_no_cards(kit: &Kit, state: &BuilderState) -> Node {
     let why = state.no_cards.as_deref().map(|why| kit.words(why, false, false));
     let does = if state.fetching {
         kit.working("Fetching the cards", None)
@@ -1920,8 +1934,6 @@ fn no_cards(kit: &Kit, state: &BuilderState) -> Node {
         kit.words("No cards yet", false, false)
     };
     Node::column(kit.px(8.0), Bias::START, why.into_iter().chain([does]).collect())
-        .with(Modifier::Padding(pad, pad, pad, pad))
-        .with(Modifier::FillMaxSize)
 }
 
 /// What the pool says where it has no card to show: a list with nothing on it yet, or a search that found nothing.
@@ -2806,6 +2818,35 @@ fn cell_layers(
     layers
 }
 
+/// What an empty section of the deck says, in its `width` and `height`: how a card gets there.
+fn says_empty(
+    kit: &Kit,
+    state: &BuilderState,
+    frame: &Frame,
+    section: DeckSection,
+    (width, height): (i32, i32),
+) -> Option<Node> {
+    let zen = &state.zen;
+    // There is no card to click yet, and the list that says so is folded away: the deck says it in its place (B1853).
+    if state.cards.size() == 0 && !pool_in_sight(state, frame) {
+        let most = kit.px(420.0).min(width);
+        let why = (section == DeckSection::Main).then(|| why_no_cards(kit, state));
+        return why.map(|why| why.with(Modifier::WidthIn(0, most)).outside(vec![zen.quiet()]));
+    }
+    let quick = (section == DeckSection::Side) == state.prefs.pool_to_side;
+    let words = desk_words::empty_section(state.form.touch(), quick);
+    // A phone's section may be no higher than a line: large letters give way there, down to their own size.
+    let said = |scale: f32| kit.clone().with_text(scale).words(words, false, true);
+    let whole = |scale: &f32| measure(&said(*scale), Constraints::up_to(width, INFINITY)).bounds.height <= height;
+    let own = kit.text_scale;
+    let scale = if state.form.phone() && own > 1.0 {
+        (0..=8).map(|step| own - (own - 1.0) * step as f32 / 8.0).find(whole).unwrap_or(1.0)
+    } else {
+        own
+    };
+    Some(said(scale).outside(vec![zen.quiet()]))
+}
+
 /// A section of the deck (`DeckSectionPane`): its paper over and under, its pieces' outlines and name tabs behind its
 /// cards, and its cards each in its own cell, placed as `PiecePlacer` places them at rest and rounded as `DeckCardSlot`
 /// rounds them.
@@ -2883,20 +2924,7 @@ fn section_pane(
         cells.push(bar);
         stays += 1;
     }
-    let empty = ids.is_empty().then(|| {
-        let quick = (section.section == DeckSection::Side) == state.prefs.pool_to_side;
-        let words = desk_words::empty_section(state.form.touch(), quick);
-        // A phone's section may be no higher than a line: large letters give way there, down to their own size.
-        let said = |scale: f32| kit.clone().with_text(scale).words(words, false, true);
-        let whole = |scale: &f32| measure(&said(*scale), Constraints::up_to(width, INFINITY)).bounds.height <= height;
-        let own = kit.text_scale;
-        let scale = if state.form.phone() && own > 1.0 {
-            (0..=8).map(|step| own - (own - 1.0) * step as f32 / 8.0).find(whole).unwrap_or(1.0)
-        } else {
-            own
-        };
-        said(scale).outside(vec![zen.quiet()])
-    });
+    let empty = if ids.is_empty() { says_empty(kit, state, frame, section.section, (width, height)) } else { None };
     // The card the bump is over is drawn above its neighbours, so its lift is never tucked under the next one along.
     let over = Over(lean::under_the_bump(&state.lean), stays);
     let grid = Node::place(at, cells)

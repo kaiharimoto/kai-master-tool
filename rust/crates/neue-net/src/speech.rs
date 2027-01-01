@@ -45,7 +45,7 @@ fn hop(from: &str, to: &str) -> String {
 
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
-    AGENT.get_or_init(|| crate::agent_for(LONGEST, AutoHeaderValue::None))
+    AGENT.get_or_init(|| crate::agent_for(LONGEST, crate::SILENCE, AutoHeaderValue::None))
 }
 
 /// The most that is read of the model at `url`: a byte past its own length, which says that it is another.

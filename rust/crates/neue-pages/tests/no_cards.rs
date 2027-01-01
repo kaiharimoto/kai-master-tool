@@ -86,6 +86,23 @@ fn a_first_start_without_the_internet_says_so_and_tries_again() {
     }
 }
 
+/// In the first window there is, the list of cards is folded away, and the page said "Right-click a card in the pool" (B1853).
+#[test]
+fn with_the_list_folded_away_the_page_itself_says_that_there_are_no_cards() {
+    for form in [desk, || Window::phone(PageId::Builder)] {
+        let (mut w, asked) = with_no_cards(form());
+        w.hands.app.builder.deck = neue_core::model::deck::Deck::default();
+        w.hands.app.builder.prefs.pool_visible = false;
+        w.settled();
+        assert!(w.says("Fetching the cards"), "{:?}", w.said());
+        in_vain(&mut w, &Missed::NotWhole);
+        assert!(w.mentions("the cards did not come whole. It tries again by itself."), "{:?}", w.said());
+        assert!(!w.says("Right-click a card in the pool, or drag it here"), "{:?}", w.said());
+        w.click("pool:fetch-again");
+        assert_eq!(asked.lock().expect("heard").len(), 1);
+    }
+}
+
 /// What the server is asked does not grow: over a day with no network nobody is asked, and a slow one whose cards never come whole is asked
 /// some thirty times, each later than the last.
 #[test]
