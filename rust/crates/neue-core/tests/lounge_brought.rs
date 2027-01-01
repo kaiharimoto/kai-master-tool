@@ -2,9 +2,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use neue_core::duel::lounge::lounge_brought::{
-    self, AllBrought, Becomes, Beside, Brought, CODE, Here, beside, cards, settle, words,
-};
+use neue_core::duel::lounge::lounge_brought::{self, AllBrought, Becomes, Beside, Brought, Here};
 use neue_core::duel::net::duel_wire;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
@@ -22,12 +20,12 @@ fn itself(id: CardId) -> CardId {
 /// One that was brought from a file of that name, and is called so.
 fn brought(id: &str, title: &str, name: &str, of: &Deck, at: i64) -> Brought {
     let (title, name) = (title.to_string(), name.to_string());
-    Brought { id: id.into(), from: lounge_brought::file(&title), title, name, cards: cards(of), at }
+    Brought { id: id.into(), from: lounge_brought::file(&title), title, name, cards: lounge_brought::cards(of), at }
 }
 
 fn comes(title: &str, of: &Deck, here: &[(&str, &str, &Deck)], all: &[Brought]) -> Becomes {
     let here: Vec<Here<'_>> = here.iter().map(|(id, name, deck)| Here { id, name, deck }).collect();
-    settle((&lounge_brought::file(title), title, of), &here, all, &itself)
+    lounge_brought::settle((&lounge_brought::file(title), title, of), &here, all, &itself)
 }
 
 fn instead(id: &str, name: &str) -> Becomes {
@@ -71,8 +69,11 @@ fn another_list_takes_the_place_of_the_one_nobody_changed() {
     let all = [brought("a", "Lanterns", "Lanterns", &three, 1)];
     let lanterns = lounge_brought::file("Lanterns");
     let one = |id: CardId| if id == CardId(900_000_007) { CardId(900_000_001) } else { id };
-    assert_eq!(settle((&lanterns, "Lanterns", &art), &here, &all, &one), instead("a", "Lanterns"));
-    assert_eq!(settle((&lanterns, "Lanterns", &art), &here, &all, &itself), more("Lanterns 2", Beside::Another));
+    assert_eq!(lounge_brought::settle((&lanterns, "Lanterns", &art), &here, &all, &one), instead("a", "Lanterns"));
+    assert_eq!(
+        lounge_brought::settle((&lanterns, "Lanterns", &art), &here, &all, &itself),
+        more("Lanterns 2", Beside::Another)
+    );
 }
 
 #[test]
@@ -90,8 +91,8 @@ fn what_was_changed_at_the_lounge_is_never_taken_away() {
     assert_eq!(comes("Lanterns", &deck(4..=43), &here, &all), instead("b", "Lanterns"));
     // And the rows say which is which.
     let here: Vec<Here<'_>> = here.iter().map(|(id, name, deck)| Here { id, name, deck }).collect();
-    assert_eq!([0, 1].map(|i| beside(&here[i], &here, &all)), [Some(None), Some(Some(2))]);
-    assert_eq!(beside(&here[1], &here[1..], &all), None, "alone it needs no words");
+    assert_eq!([0, 1].map(|i| lounge_brought::beside(&here[i], &here, &all)), [Some(None), Some(Some(2))]);
+    assert_eq!(lounge_brought::beside(&here[1], &here[1..], &all), None, "alone it needs no words");
 }
 
 #[test]
@@ -115,25 +116,28 @@ fn a_library_deck_called_otherwise_since_is_called_so_here() {
     let from = lounge_brought::library("l1");
     let all = [Brought { from: from.clone(), ..brought("a", "Lanterns", "Lanterns", &old, 1) }];
     let here = [Here { id: "a", name: "Lanterns", deck: &old }];
-    assert_eq!(settle((&from, "Harbour", &new), &here, &all, &itself), instead("a", "Harbour"));
+    assert_eq!(lounge_brought::settle((&from, "Harbour", &new), &here, &all, &itself), instead("a", "Harbour"));
     // Another library deck of its name is another deck.
     let other = lounge_brought::library("l2");
-    assert_eq!(settle((&other, "Lanterns", &new), &here, &all, &itself), more("Lanterns 2", Beside::Another));
+    assert_eq!(
+        lounge_brought::settle((&other, "Lanterns", &new), &here, &all, &itself),
+        more("Lanterns 2", Beside::Another)
+    );
 }
 
 #[test]
 fn a_pasted_code_takes_nobodys_place() {
     let (old, new) = (deck(1..=40), deck(2..=41));
-    let all = [Brought { from: CODE.into(), ..brought("a", "Pasted deck", "Pasted deck", &old, 1) }];
+    let all = [Brought { from: lounge_brought::CODE.into(), ..brought("a", "Pasted deck", "Pasted deck", &old, 1) }];
     let here = [Here { id: "a", name: "Pasted deck", deck: &old }];
-    let pasted = |deck| settle((CODE, "Pasted deck", deck), &here, &all, &itself);
+    let pasted = |deck| lounge_brought::settle((lounge_brought::CODE, "Pasted deck", deck), &here, &all, &itself);
     assert_eq!(pasted(&old), Becomes::Here("a".into()));
     assert_eq!(pasted(&new), more("Pasted deck", Beside::Nothing));
 }
 
 #[test]
 fn what_is_said_of_it() {
-    let said = |becomes: &Becomes, name, seat| words(becomes, "deck", name, seat);
+    let said = |becomes: &Becomes, name, seat| lounge_brought::words(becomes, "deck", name, seat);
     let (here, instead) = (Becomes::Here("a".into()), instead("a", "Lanterns"));
     let changed = more("Lanterns", Beside::Changed("a".into()));
     for (becomes, name, seat, says) in [
