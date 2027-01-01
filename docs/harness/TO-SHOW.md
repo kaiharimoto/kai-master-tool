@@ -4,6 +4,8 @@ The second tree holds these, or will, and none of it reaches kai's devices befor
 own, so that it can come out again. The lead makes one page of them, with a picture of each, once the second tree stands, and asks once. What kai has seen or said yes
 to already is not here (`DECISIONS.md` has those).
 
+**The page as it goes out** is docs/rust/handoff/critic-a-page-for-kai-out.md on `improve/a-critic` (1 January, 13:26 UTC): fourteen questions, "That was all we ask.", then fifteen pictures with a line each. At its head stands which number here is which there. It waits for its pictures and for the round's runs.
+
 | | What is new to see | Who | Where |
 | --- | --- | --- | --- |
 | 1 | A guide's pages say what they mean, the worst first: "The guide is empty" in *Teaching notes* | critic A's list, usability's patch | `handoff/critic-a-guide-hour.md` on improve/a-critic |
