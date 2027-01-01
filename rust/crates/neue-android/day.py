@@ -340,6 +340,10 @@ class Emulator(Phone):
     def enter(self):
         self.shell("input keyevent KEYCODE_ENTER")
 
+    def to_the_end(self):
+        """The caret of the field that has the keys, behind its last letter."""
+        self.shell("input keyevent KEYCODE_MOVE_END")
+
     def erases(self, letters):
         self.shell("input keyevent" + " KEYCODE_DEL" * letters)
 
@@ -597,6 +601,9 @@ class StandIn(Phone):
 
     def enter(self):
         self.does("key enter")
+
+    def to_the_end(self):
+        self.does("key end")
 
     def erases(self, letters):
         for _ in range(letters):
@@ -912,6 +919,8 @@ class Day:
         if not self.event:
             phone.tap("prep:new")
         phone.tap("prep:in:name")
+        # A finger in the middle of a name of some length is in the middle of its words (run 53125914965).
+        phone.to_the_end()
         word = f"d{n}"
         phone.types(word)
         phone.wait(1)
@@ -990,7 +999,9 @@ class Day:
         lost = [f"the deck's cards ({cards} of {self.cards})"] if cards != self.cards else []
         lost += [f"said at the table: {words}" for words in self.said if words not in duel]
         lost += [f"asked of Ai: {words}" for words in self.asked if words not in talks]
-        lost += [f"written in the event's name: {word}" for word in self.event if word not in kept]
+        # The whole of it, each word behind the one before: by themselves d1 would be found in d11, and one between two others too.
+        if (whole := "".join(self.event)) not in kept:
+            lost.append(f"written in the event's name: {whole}")
         self.held(not lost, f"{when}: " + ("lost: " + "; ".join(lost) if lost else
                   f"{cards} cards, {len(self.said)} lines of a duel, {len(self.asked)} questions and {len(self.event)} words of an event are kept"))
 
