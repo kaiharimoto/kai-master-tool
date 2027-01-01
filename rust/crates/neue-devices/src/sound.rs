@@ -2,8 +2,8 @@
 //! open keeps nobody waiting, and one that hangs is let go of as soon as it comes back.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, channel, sync_channel};
-use std::sync::{Arc, OnceLock};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError, channel, sync_channel};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -357,7 +357,93 @@ impl Speaker for SystemSpeaker {
 /// About how much sound a device holds, so that a sound begun now is heard within a few hundredths of a second.
 const HELD: Duration = Duration::from_millis(45);
 
+/// A sound that several devices may play one after another: one has it at a time.
+type Shared = Arc<Mutex<Feed>>;
+
+/// How a device stopped playing a sound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    /// The sound ran out, and the device holds so much of it still.
+    Over(Duration),
+    /// The device went, or is no longer the one in use.
+    Gone,
+}
+
+/// How long the system is given to have another speaker once one has gone: headphones pulled out, a headset switched off.
+const ANOTHER: Duration = Duration::from_secs(5);
+/// A speaker that has played for so long was there, and the next that goes has as long again.
+const PLAYED: Duration = Duration::from_secs(1);
+
 fn sounded(feed: Feed) -> Result<(), String> {
+    carried(feed, on_the_systems)
+}
+
+/// `feed` played to its end or until it is stopped, each time on the speaker that `opens`. Java's own sound went on by itself as headphones
+/// came or went, and so does this, from the sample it had come to (B1605).
+///
+/// # Errors
+///
+/// There is no speaker, or there was none again.
+fn carried<S>(feed: Feed, mut opens: impl FnMut(&Shared, Sender<Ended>) -> Result<S, String>) -> Result<(), String> {
+    let stopped = feed.watch();
+    let feed = Arc::new(Mutex::new(feed));
+    let (ends, ended) = channel();
+    let mut stream = opens(&feed, ends)?;
+    let (mut ended, mut begun) = (ended, Instant::now());
+    // Until when another is looked for.
+    let mut until = None;
+    loop {
+        match ended.recv_timeout(LOOK_UP) {
+            _ if stopped() => return Ok(()),
+            Err(RecvTimeoutError::Timeout) => {}
+            Ok(Ended::Over(left)) => {
+                lasts(left, &stopped);
+                return Ok(());
+            }
+            Ok(Ended::Gone) | Err(RecvTimeoutError::Disconnected) => {
+                // Let go of before the next is opened: no two draw on one sound.
+                drop(stream);
+                if begun.elapsed() >= PLAYED {
+                    until = None;
+                } else if until.is_some() {
+                    // Nor in haste.
+                    thread::sleep(LOOK_UP * 10);
+                }
+                let until = *until.get_or_insert_with(|| Instant::now() + ANOTHER);
+                stream = loop {
+                    let (ends, next) = channel();
+                    match opens(&feed, ends) {
+                        Ok(stream) => {
+                            (ended, begun) = (next, Instant::now());
+                            break stream;
+                        }
+                        Err(why) if Instant::now() >= until => return Err(why),
+                        Err(_) => thread::sleep(LOOK_UP),
+                    }
+                    if stopped() {
+                        return Ok(());
+                    }
+                };
+                // One that goes as soon as it is opened is not opened for ever.
+                if Instant::now() >= until {
+                    return Err("no speaker stayed".to_string());
+                }
+            }
+        }
+    }
+}
+
+/// What the device still holds is heard to its end.
+fn lasts(mut left: Duration, stopped: &impl Fn() -> bool) {
+    while !left.is_zero() && !stopped() {
+        let some = left.min(LOOK_UP);
+        thread::sleep(some);
+        left -= some;
+    }
+}
+
+/// `feed` begun on the speaker that the system has in use now.
+fn on_the_systems(feed: &Shared, ends: Sender<Ended>) -> Result<cpal::Stream, String> {
     let device = cpal::default_host().default_output_device().ok_or("there is no speaker")?;
     let config = device.default_output_config().map_err(|why| why.to_string())?;
     let mut wanted = config.config();
@@ -367,8 +453,7 @@ fn sounded(feed: Feed) -> Result<(), String> {
     {
         wanted.buffer_size = BufferSize::Fixed(frames);
     }
-    let stopped = feed.watch();
-    let (ends, ended) = channel();
+    let feed = Arc::clone(feed);
     let stream = match config.sample_format() {
         SampleFormat::I8 => drawn::<i8>(&device, wanted, feed, ends),
         SampleFormat::I16 => drawn::<i16>(&device, wanted, feed, ends),
@@ -381,26 +466,8 @@ fn sounded(feed: Feed) -> Result<(), String> {
         SampleFormat::F64 => drawn::<f64>(&device, wanted, feed, ends),
         other => return Err(format!("the speaker takes {other}, which is not made")),
     }?;
-    if stopped() {
-        return Ok(());
-    }
     stream.play().map_err(|why| why.to_string())?;
-    // Until it runs out, the device goes, or it is stopped.
-    let mut left = loop {
-        match ended.recv_timeout(LOOK_UP) {
-            Err(RecvTimeoutError::Timeout) if stopped() => return Ok(()),
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return Ok(()),
-            Ok(left) => break left,
-        }
-    };
-    // What the device still holds is heard to its end.
-    while !left.is_zero() && !stopped() {
-        let some = left.min(LOOK_UP);
-        thread::sleep(some);
-        left -= some;
-    }
-    Ok(())
+    Ok(stream)
 }
 
 /// The most a device is believed to hold.
@@ -409,8 +476,8 @@ const MOST_HELD: Duration = Duration::from_secs(1);
 fn drawn<T>(
     device: &cpal::Device,
     config: StreamConfig,
-    mut feed: Feed,
-    ends: std::sync::mpsc::Sender<Duration>,
+    feed: Shared,
+    ends: Sender<Ended>,
 ) -> Result<cpal::Stream, String>
 where
     T: SizedSample + FromSample<f32>,
@@ -423,19 +490,20 @@ where
         let at = info.timestamp();
         let ahead = at.playback.duration_since(at.callback).min(MOST_HELD);
         room.resize(out.len(), 0.0);
-        let more = !over && feed.draw(&mut room, channels, rate, ahead);
+        // Nobody else holds it while this device plays.
+        let more = !over && feed.lock().unwrap_or_else(PoisonError::into_inner).draw(&mut room, channels, rate, ahead);
         for (sample, made) in out.iter_mut().zip(&room) {
             *sample = T::from_sample_(*made);
         }
         if !more && !over {
             over = true;
             let these = Duration::from_secs_f64(out.len() as f64 / channels.max(1) as f64 / f64::from(rate.max(1)));
-            let _ = ends.send(ahead + these);
+            let _ = ends.send(Ended::Over(ahead + these));
         }
     };
     let error = move |why: cpal::Error| {
         if !a_hitch(why.kind()) {
-            let _ = gone.send(Duration::ZERO);
+            let _ = gone.send(Ended::Gone);
         }
     };
     device.build_output_stream(config, data, error, None).map_err(|why| why.to_string())
@@ -443,12 +511,14 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::channel;
+    use std::sync::mpsc::{Sender, channel};
+    use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     use cpal::{Error, ErrorKind};
 
-    use super::{Doubt, Mixed, a_hitch, another_is_the_systems, hold};
+    use super::{ANOTHER, Doubt, Ended, Mixed, Shared, a_hitch, another_is_the_systems, carried, hold};
+    use neue_sound::speaker::{self, Feed, Playing, Speaker};
 
     /// Only the word that the system's own microphone is another now leaves one open; whatever else ends a stream still does (B1604).
     #[test]
@@ -497,6 +567,92 @@ mod tests {
         });
         assert_eq!(hold(&held, &doubt), Ok(()));
         assert!(Instant::now() >= lets_go.join().expect("let go of"));
+    }
+
+    /// A speaker that hands what it is to play to the test.
+    #[derive(Default)]
+    struct Kept(Mutex<Option<Feed>>);
+
+    impl Speaker for Kept {
+        fn open(&self, feed: Feed) {
+            *self.0.lock().expect("a feed") = Some(feed);
+        }
+    }
+
+    /// The samples 1 to `n` begun, and what a device would play of them.
+    fn begun(n: i16) -> (Playing, Feed) {
+        let kept = Kept::default();
+        let pcm: Arc<[i16]> = (1..=n).collect();
+        let playing = speaker::play(&kept, pcm, 1_000, 0).expect("a sound");
+        let feed = kept.0.lock().expect("a feed").take().expect("open");
+        (playing, feed)
+    }
+
+    /// `n` samples drawn as a device does, into `all`. Whether there is more.
+    fn draws(feed: &Shared, n: usize, all: &mut Vec<i16>) -> bool {
+        let mut out = vec![0.0; n];
+        let more = feed.lock().expect("a feed").draw(&mut out, 1, 1_000, Duration::ZERO);
+        all.extend(out.iter().map(|sample| (sample * 32_768.0).round() as i16).filter(|sample| *sample != 0));
+        more
+    }
+
+    /// Headphones pulled out and put in again: the sound goes on from where it was, and is whole (B1605).
+    #[test]
+    fn a_sound_goes_on_with_the_next_speaker_from_where_it_was() {
+        let (playing, feed) = begun(900);
+        let (mut all, mut opened) = (Vec::new(), 0);
+        let played = carried(feed, |feed: &Shared, ends: Sender<Ended>| {
+            opened += 1;
+            // For a moment there is none, as the system turns to the next.
+            if opened == 2 {
+                return Err("there is no speaker".to_string());
+            }
+            assert!(!playing.over(), "opening {opened}");
+            let more = draws(feed, 300, &mut all);
+            let _ = ends.send(if more && opened < 9 { Ended::Gone } else { Ended::Over(Duration::ZERO) });
+            Ok(())
+        });
+        assert_eq!((played, opened), (Ok(()), 5));
+        assert_eq!(all, (1..=900).collect::<Vec<_>>(), "none twice and none left out");
+        assert!(playing.over() && playing.heard() == Duration::from_millis(900));
+    }
+
+    /// With no speaker from the start nothing is waited for, and a stop is heard while the next is looked for.
+    #[test]
+    fn no_speaker_is_waited_for_that_never_was() {
+        let none = |_: &Shared, _: Sender<Ended>| Err::<(), _>("there is no speaker".to_string());
+        let (playing, feed) = begun(9);
+        assert!(carried(feed, none).is_err() && playing.over());
+
+        let (playing, feed) = begun(900);
+        let mut opened = 0;
+        let asked = Instant::now();
+        let played = carried(feed, |_: &Shared, ends: Sender<Ended>| {
+            opened += 1;
+            match opened {
+                1 => ends.send(Ended::Gone).map_err(|why| why.to_string()),
+                9 => {
+                    playing.stop();
+                    Err("there is no speaker".to_string())
+                }
+                _ => Err("there is no speaker".to_string()),
+            }
+        });
+        assert_eq!((played, opened), (Ok(()), 9));
+        assert!(asked.elapsed() < ANOTHER);
+    }
+
+    /// One that goes each time it is opened ends the sound after a while, and is not opened as fast as the machine can.
+    #[test]
+    fn a_speaker_that_never_stays_ends_the_sound() {
+        let (playing, feed) = begun(900);
+        let (mut opened, asked) = (0, Instant::now());
+        let played = carried(feed, |_: &Shared, ends: Sender<Ended>| {
+            opened += 1;
+            ends.send(Ended::Gone).map_err(|why| why.to_string())
+        });
+        assert!(played.is_err() && playing.over() && asked.elapsed() >= ANOTHER);
+        assert!((3..=60).contains(&opened), "opened {opened} times");
     }
 
     fn mixed(channels: u16, rate: u32, samples: &[i16], pieces: usize) -> Vec<i16> {
