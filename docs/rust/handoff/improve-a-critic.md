@@ -1050,5 +1050,8 @@ The draft of 2.1.0's page is `docs/releases/drafts/2.1.0.md`, with what could no
 tests: a new duel whose first turn is rolled for, against a person and against the app. Undo takes back the throw and then brings the match. Could: settings changed in between are written over as the match comes back.
 The form *Bring decks in*: yes, with one must before it is built: a file of the same cards that has groups, siding plans or notes the deck here has not is not "here already" in silence.
 
+**B1601 at `39d6b2cb42` with `b33f61c7ec`: yes**, and yes to starting the two-computer trial (`d752b7cddf`; `--pretend` run here: both faults found, all six hold; nothing of it has run on Windows). **B1647's dialog `48d0dec4af`: yes** (32 cases). **B1683's picture: not yet**: the two presses
+go straight under the question, and three sentences are shorter. The page for kai has 27 numbers now, thirteen of them to decide. The names for Ai's work alone: `critic-a-names-for-ai-alone.md`.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
