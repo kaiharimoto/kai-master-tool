@@ -737,6 +737,45 @@ fn ais_tools_are_told_by_name_and_by_what_they_take() {
     assert_eq!(operator_lock::reach_of(names::AI_TOOL, &parsed(both)), operator_lock::Reach::Open);
 }
 
+/// A Claude whose list of tools is older than the app, or a hand that slipped: what it asks for is not begun before it is told (B1766).
+#[test]
+fn a_call_with_an_argument_nobody_knows_begins_nothing() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
+    h.write("ai/crews/c1/wrote.json", &crew_review::write(&[written(1, "memory", "guides/d.md")]).expect("text"));
+    let asked = [
+        (names::ACTION, r#"{"action":"GO_DECKS""#),
+        (names::AI_TOOL, r#"{"tool":"edit_deck","input":{"ops":[{"op":"remove","card":"900000001"}]}"#),
+        (names::SET_PREFS, r#"{"patch":{"duel":{"facing":true}}"#),
+        (names::CREW, r#"{"op":"start","brief":"Tonight""#),
+        (names::CREW, r#"{"op":"keep","conversation":"c1","n":1"#),
+        (names::CREW, r#"{"op":"stop","conversation":"open""#),
+        (names::NOTE, r#"{"text":"A word""#),
+        (names::UPDATE, r#"{"confirm":true"#),
+        (names::AI_SAY, r#"{"words":"A word""#),
+        (names::RESTART, r#"{"force":true"#),
+        (names::LAB, r#"{"op":"start""#),
+        (names::CAMPAIGN, r#"{"op":"start""#),
+        (names::GOAL, r#"{"op":"set","words":"A line","why":"It wins""#),
+    ];
+    for spec in names::operate() {
+        assert!(asked.iter().any(|(name, _)| *name == spec.name), "{} is asked nothing here", spec.name);
+    }
+    let (before, page, said) = (stored(&h), h.host.app.page(), h.says.lock().expect("the log").len());
+    for (name, input) in asked {
+        let (tool, input) = (name.to_string(), parsed(&format!(r#"{input},"dollars":5}}"#)));
+        let came = h.while_open(move |center| {
+            let tools = Tools::new(Arc::clone(center) as Arc<dyn Desk>, Arc::default());
+            tools.call(&called(&tool, input), &here())
+        });
+        assert!(came.is_error && came.content.contains("nothing was done"), "{name}: {}", came.content);
+    }
+    assert_eq!(h.crew.told(), Vec::<String>::new());
+    assert_eq!((h.host.app.page(), h.says.lock().expect("the log").len()), (page, said));
+    assert!(before == stored(&h), "something is stored otherwise");
+}
+
 struct NoLaw;
 
 impl Law for NoLaw {
