@@ -193,6 +193,7 @@ are. *May we rename them?*
 | 36 | A picture of the line and of Decks with a web's decks, when B1871 and LATER 100 are built: none needed to ask it |
 | 34 | `fixtures/ui/duel/lounge-open.png` there, its top alone: the address, the line and the two presses; the address a made-up one |
 | 35 | `docs/rust/handoff/hunt-duel/asked-of-you-desk.png` on `hunt/duel`: the line at the top and the row of cards under it alone. On the page it is the fourth question, with the duel's |
+| 43 of TO-SHOW | `docs/usability/end-turn/desk.png` and `phone.png` on `usability/practice`, drawn by hand: read, yes; the sentence on them is "8 cards in your hand …" and is to be as on the page |
 | 37 of TO-SHOW | `docs/rust/handoff/rust-work-r62-book/earlier-phone.png` on `rust-work/r62-book`: form yes, drawn again when its first sentence is mended and "See ." is "See …" |
 
 **To look at, no question** (TO-SHOW 36 and 37), to go under 19 and with Claude at the desk when their pictures are there: "**A chapter back as it was.** When Ai has changed a chapter of your guide, *Earlier versions* in the guide's tools has the last few, and puts one back. It works without Ai." And: "**What Claude did, by its name.** *History*
