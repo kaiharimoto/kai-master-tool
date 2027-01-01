@@ -92,6 +92,15 @@ fn what_takes_their_words_away_is_told_and_what_moves_them_is_not() {
     assert!(since.replaced(&guide(|g| g), &guide(|g| g.replace("I wait.", "I go."))).is_empty());
 }
 
+/// The same words at a place of another kind are not where they stood: a heading of theirs that became a chapter's title is gone.
+#[test]
+fn words_at_another_kind_of_place_are_not_moved() {
+    let next = guide(|g| g.replace("The tide", "Its tide").replace("High water", "The tide"));
+    assert_eq!(gone(&next).iter().map(|(key, ..)| key.as_str()).collect::<Vec<_>>(), ["section:s1"]);
+    let next = guide(|g| g.replace("The tide", "Its tide").replace("The ebb", "The tide"));
+    assert!(gone(&next).is_empty(), "over another section they stand");
+}
+
 /// Two things of theirs at one place, and the same words at two: what is gone of them is told text by text.
 #[test]
 fn one_of_two_texts_at_a_place_is_missed_too() {
@@ -232,6 +241,7 @@ fn a_passage_is_quoted_as_it_reads() {
         ("[[#other]], [[#c2]] and [[#s1]]", "Figure 2.1, Chapter 2 and The tide"),
         ("See [[#nowhere]].", "See a part that is gone."),
         ("Cut [[short", "Cut [[short"),
+        ("An [aside] on [[Made-up Heron]] [there]", "An [aside] on Made-up Heron [there]"),
         ("", ""),
     ] {
         assert_eq!(reads.said(text), said);
@@ -384,6 +394,40 @@ mod kept {
             (held.len(), held[0].was.id.as_str(), book.chapters[0].sections[0].title.as_str()),
             (1, "s9", "The tide")
         );
+    }
+
+    /// Between two others, each goes back to its own place, and a yes takes out the section it leaves empty.
+    #[test]
+    fn what_goes_back_goes_between_its_neighbours() {
+        let was = guide(|g| {
+            let more = r#"{"id":"s3","title":"The turn","blocks":[{"type":"text","id":"b5","text":"Turning."}]},
+                {"id":"s4","title":"The end","blocks":[{"type":"text","id":"b6","text":"At last."}]}"#;
+            let third = r#"{"id":"c3","title":"No water","sections":[{"id":"s5","title":"Dry","blocks":[{"type":"text","id":"b7","text":"Sand."}]}]}"#;
+            let all = g.replace(r#""text":"Later."}]}"#, &format!(r#""text":"Later."}}]}},{more}"#));
+            format!("{},{third}]}}", all.strip_suffix("]}").expect("the chapters' end"))
+        });
+        let was = was.with_ids();
+        let mine = |keys: &[&str]| {
+            let spots = keys.iter().map(|key| Spot::of(key).expect("a place"));
+            spots.fold(OwnWords::default(), |own, spot| own.claimed(&was, &spot, 5))
+        };
+        for (key, what) in [("section:s3", "part"), ("chapter:c2", own_kept::WHOLE)] {
+            let mut next = was.clone();
+            if what == "part" {
+                next.chapters[1].sections.remove(1);
+            } else {
+                next.chapters.remove(1);
+            }
+            let (book, held) = own_kept::keep(&mine(&[key]), (&was, &next)).expect("kept");
+            assert_eq!((&book, held.len(), held[0].was.what.as_str()), (&was, 1, what));
+            assert_eq!(turns(&book, &held), next);
+        }
+        // A passage whose section is gone: the section is begun again for it, under its own heading, and goes with it.
+        let mut next = was.clone();
+        next.chapters[1].sections.remove(2);
+        let (book, held) = own_kept::keep(&mine(&["block:b6"]), (&was, &next)).expect("kept");
+        assert_eq!((&book, held.len(), held[0].was.what.as_str()), (&was, 1, "block"));
+        assert_eq!(turns(&book, &held), next);
     }
 
     /// Whoever says yes is told of all that goes with it: other words there, and numbers.

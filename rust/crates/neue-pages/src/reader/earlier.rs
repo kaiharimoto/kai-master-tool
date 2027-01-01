@@ -45,6 +45,11 @@ pub(super) fn any(app: &App, deck: &str) -> bool {
     past(app, deck).is_some()
 }
 
+/// Said where no side has a word to show.
+const SAME: &str = "The chapter stands as it was then.";
+const SAME_WORDS: &str =
+    "Its words are as they stand now. What differs is a number, an address behind a link, a picture or the order.";
+
 impl Earlier {
     /// For `deck`'s guide, at the chapter called `here`.
     pub fn new(app: &App, deck: &str, here: Option<String>) -> Self {
@@ -101,8 +106,13 @@ impl Earlier {
             // What comes back is called as it would be then, and what goes as it is now.
             let all = || self.past.kept.values().map(|w| &w.text);
             let then = chapter_past::put_back(&self.book, was, was.at);
-            column.extend(Self::side(kit, "Comes back", (&Quoted::by(&then, all()), &back)));
-            column.extend(Self::side(kit, "Goes, and is kept here", (&Quoted::by(&self.book, all()), &gone)));
+            let back = Self::side(kit, "Comes back", (&Quoted::by(&then, all()), &back));
+            let gone = Self::side(kit, "Goes, and is kept here", (&Quoted::by(&self.book, all()), &gone));
+            if back.is_none() && gone.is_none() {
+                let same = self.now(&was.chapter) == Some(&was.text);
+                column.push(kit.words(if same { SAME } else { SAME_WORDS }, false, true));
+            }
+            column.extend(back.into_iter().chain(gone));
         }
         let style = ActionStyle { toggled: Some(open), ..ActionStyle::default() };
         let read = act(kit, "What is different", format!("{READ}{key}"), style, None);

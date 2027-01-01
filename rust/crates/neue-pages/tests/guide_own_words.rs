@@ -352,6 +352,21 @@ fn a_person_puts_a_chapter_back_without_ai() {
     assert!(g.w.says("The lamps \u{b7} taken out"), "{:?}", g.w.said());
     press(&mut g, "earlier:put:");
     assert!(g.file().contains("First lamp"), "{}", g.file());
+    press(&mut g, "earlier:read:");
+    assert!(g.w.says("The chapter stands as it was then."), "{:?}", g.w.said());
+    press(&mut g, "earlier:close");
+    g.w.hands.app.close_dialog();
+    // Reviewer B's: no word differs, and it is said what may.
+    let at = g.w.dir.path().join(format!("data/ai/{}", guide_book::path(&g.deck)));
+    let mut other = g.book();
+    other.chapters[0].sections[0].blocks.0.reverse();
+    fs::write(&at, guide_book::write(&other).expect("written")).expect("kept");
+    page::open(&mut g.w.hands.app, None);
+    g.w.settled();
+    press(&mut g, page::TOOLS);
+    press(&mut g, "reader:earlier");
+    press(&mut g, "earlier:read:");
+    assert!(g.w.mentions("Its words are as they stand now."), "{:?}", g.w.said());
 }
 
 /// A paragraph's editor takes what is typed as soon as it is open, at its end; on a phone it waits for a finger, whose keyboard covers what is read.
