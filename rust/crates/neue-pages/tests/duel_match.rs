@@ -1155,11 +1155,19 @@ fn the_persons_match_waits_under_one_that_is_watched() {
     t.duels(|d, app| assert!(d.act(app, &[concedes], Some(1))));
     t.still();
     assert!(t.window.has("duel:match:next"), "{:?}", t.window.said());
-    assert_eq!(matches::start(&mut t.window.hands.app, &choice), None);
-    over(&mut t);
-    t.window.settled();
-    assert!(!t.window.has("duel:match:next"), "no next game of theirs is offered over it");
-    t.click("duel:match:back");
-    t.still();
-    assert!(t.window.has("duel:match:next") && !t.window.says("End the match?"), "{:?}", t.window.said());
+    let goes_on = |t: &Table| t.window.mentions(", game 2 of 3");
+    // Ended, it would make itself again from the table; in its second game it has to have waited.
+    for second in [false, true] {
+        if second {
+            t.click("duel:match:next");
+            t.still();
+        }
+        assert_eq!(matches::start(&mut t.window.hands.app, &choice), None);
+        over(&mut t);
+        t.window.settled();
+        assert!(!t.window.has("duel:match:next") && !goes_on(&t), "nothing of theirs is offered over it");
+        t.click("duel:match:back");
+        t.still();
+        assert!(goes_on(&t) && !t.window.says("End the match?"), "{second}: {:?}", t.window.said());
+    }
 }

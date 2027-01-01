@@ -1371,7 +1371,9 @@ fn a_table_for_two_devices_asks_before_it_ends_a_match_of_one_s_own() {
     hosts(&mut t);
     t.window.click("confirm:do");
     assert!(t.duel().networked() && t.duel().net.code.is_some(), "{}", t.note());
-    // Nobody came.
+    // Nobody came, for as long as it was waited.
+    heard(&mut t);
+    t.pass(60_000);
     t.duels(|d, _| d.leave_table());
     t.window.key("escape");
     heard(&mut t);

@@ -412,8 +412,15 @@ fn goes_on(t: &Table) -> bool {
 }
 
 /// Every road that puts another duel on the table, by its name; what else there is lies over it (`what_only_lies_over_it_asks_nothing`).
-const ROADS: [&str; 6] =
-    ["the builder's Test hand", "the palette's", "New duel", "New duel, for one", "What if", "What if, by its key"];
+const ROADS: [&str; 7] = [
+    "the builder's Test hand",
+    "the palette's",
+    "New duel",
+    "New duel, against the app",
+    "New duel, for one",
+    "What if",
+    "What if, by its key",
+];
 
 fn takes(t: &mut Table, road: &str) {
     match road {
@@ -425,9 +432,10 @@ fn takes(t: &mut Table, road: &str) {
         "the palette's" => {
             t.window.hands.app.go(PageId::Duel, Some("test".into()));
         }
-        "New duel" | "New duel, for one" => {
+        "New duel" | "New duel, for one" | "New duel, against the app" => {
             t.click("duel:bar:new");
-            t.click(if road == "New duel" { "duel:setup:who:1" } else { "duel:setup:who:0" });
+            let who = ["New duel, for one", "New duel", "New duel, against the app"].iter().position(|r| *r == road);
+            t.click(&format!("duel:setup:who:{}", who.expect("one of them")));
             t.click("duel:setup:deal");
         }
         _ => {
@@ -627,4 +635,52 @@ fn an_app_that_ends_comes_back_to_the_match() {
     t.opened_again();
     t.still();
     assert!(t.state().solo && !t.window.mentions(", game "), "{:?}", t.window.said());
+}
+
+/// Who plays is chosen with the new duel: where it is not dealt, or Undo brings the match back, the match is played as it was.
+#[test]
+fn a_match_kept_is_played_by_whoever_played_it() {
+    for (now, then) in [("model", 2), ("search", 1)] {
+        for word in ["cancel", "do"] {
+            let mut t = played();
+            t.window.hands.app.update_settings(|s| {
+                s.ai.enabled = true;
+                (s.duel.ai_player, s.duel.ai_plays) = (now.into(), now == "search");
+            });
+            let was = t.window.hands.app.settings().duel.clone();
+            t.click("duel:bar:new");
+            t.click(&format!("duel:setup:who:{then}"));
+            t.click("duel:setup:deal");
+            t.window.settled();
+            assert!(t.window.says(STANDS), "{:?}", t.window.said());
+            t.window.click(&format!("confirm:{word}"));
+            t.still();
+            if word == "do" {
+                t.click("duel:bar:undo");
+                t.still();
+            }
+            assert!(goes_on(&t), "{now} {word}: {:?}", t.window.said());
+            let is = &t.window.hands.app.settings().duel;
+            let plays = |d: &neue_core::stored::generated::DuelPrefs| (d.ai_player.clone(), d.ai_plays, d.ai_seat);
+            assert_eq!(plays(is), plays(&was), "{now} {word}");
+        }
+    }
+}
+/// Hands dealt one after another where the match was: Undo goes back to it from each that nothing was done on.
+#[test]
+fn another_hand_keeps_the_way_back() {
+    let mut t = played();
+    let was = stands(&mut t);
+    takes(&mut t, "the palette's");
+    t.window.click("confirm:do");
+    t.still();
+    t.played("lp -500");
+    for _ in 0..2 {
+        t.click("duel:bar:hand");
+        t.still();
+    }
+    assert!(t.state().solo && !goes_on(&t));
+    t.click("duel:bar:undo");
+    t.still();
+    assert!(goes_on(&t) && stands(&mut t) == was, "{:?}", t.window.said());
 }

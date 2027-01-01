@@ -45,6 +45,8 @@ Where a duel of one's own in the middle gives way to it, the note says "The duel
   its key; a table opened for another device, whose guest is dealt a duel as they sit down. Ai's own tool deals nothing over a match and is told to ask the person. A combo, a typed line and *Solve* play on the
   table there is, and a puzzle is solved on the Mapper: none of them deals. A test counts the places in the code where the table's duel becomes another, so a new road is seen.
 - **Undo brings the match back**, with its duel, its score and how its decks were sided, for as long as no move stands on the new duel; a note says so. Redo does not go forward again to the other duel.
+- **Who plays is written with the duel, and not before the question** (reviewer C). *New duel* sets who sits across, how fast and who sees what; with *Cancel* none of that is changed, and where Undo brings the match back it is
+  played by whoever played it. *New hand* keeps the way back too.
 - **Two more ways it was lost**, found on the way and mended: a match of Ai's watched, and a table of somebody else's joined, lie over one's own duel, and the match under them was forgotten. So was it where a table
   was opened and nobody came.
 - **An app that ends comes back to the match.** While it is played it is kept in a file of its own, `duel/net/own.json`: the score, both decks as they were brought and as they were last sided. The folder is the one

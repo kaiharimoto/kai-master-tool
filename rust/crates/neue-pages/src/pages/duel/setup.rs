@@ -341,8 +341,26 @@ impl Setup {
             app.note("That deck has no Main Deck to draw from.");
             return After::Stays;
         }
-        let its = self.who() == APP;
-        let [me, them] = self.names.clone();
+        let (its, names) = (self.who() == APP, self.names.clone());
+        // Who plays is written with the duel that is dealt: a match that is kept is played by whoever played it.
+        let (of, by) = ((mine.clone(), theirs.clone()), names.clone());
+        let deals = move |app: &mut App| {
+            Self::deals(app, of.clone(), its, by.clone());
+        };
+        if app.with(|duels: &mut Duels, app| match_stays::asks_before(app, duels, deals)) {
+            return After::Closes;
+        }
+        Self::deals(app, (mine, theirs), its, names)
+    }
+
+    /// The duel dealt: the first deck against the other, or nobody; `its` where the app plays that one.
+    fn deals(
+        app: &mut App,
+        (mine, theirs): (DeckChoice, Option<DeckChoice>),
+        its: bool,
+        [me, them]: [String; 2],
+    ) -> After {
+        app.with(match_stays::remembers_who_plays);
         let (paced, knew) = (app.settings().duel.ai_pace, app.settings().duel.ai_knowledge.clone());
         app.update_settings(|s| {
             s.duel.deck_id.clone_from(&mine.id);
@@ -378,9 +396,11 @@ impl Setup {
             |t| seat(&them, &t.deck, t.id.clone().filter(|id| id != PLAIN), &t.name),
         );
         let near = seat(&me, &mine.deck, mine.id.clone(), &mine.name);
-        let asked = app.dialogs().count();
-        told(app, |duels, app| duels.start(app, &header(vec![near, across], solo, opening_roll)));
-        if !its && app.dialogs().count() == asked {
+        told(app, |duels, app| {
+            duels.start(app, &header(vec![near, across], solo, opening_roll));
+            duels.played_by = None;
+        });
+        if !its {
             say_seated(app);
         }
         After::Closes

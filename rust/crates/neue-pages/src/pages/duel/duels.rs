@@ -48,7 +48,7 @@ use super::brain_pairs::BrainPairs;
 use super::combos::PlayOut;
 use super::dice::{ChanceCarry, DiceCarry};
 use super::effects::Effects;
-use super::match_stays::{PutBy, Road, Waits};
+use super::match_stays::{Players, PutBy, Road, Waits};
 use super::matches::{Matches, ON_THE_TABLE};
 use super::net::{Net, OTHERS, Role};
 use super::own_match::OwnMatch;
@@ -306,6 +306,10 @@ pub struct Duels {
     pub(super) waits: Option<Waits>,
     /// The match another duel took the table of.
     pub(super) put_by: Option<PutBy>,
+    /// Who played as a new duel was asked for, before that is written over.
+    pub(super) played_by: Option<Players>,
+    /// Who plays again, now that their match came back.
+    pub(super) gives_back: Option<Players>,
     /// What the match's file says.
     pub(super) match_kept: Option<String>,
     /// The test hands before the one on the table, the latest last, and those after it, the next last. Not Kotlin's.
@@ -534,6 +538,8 @@ impl Duels {
             origin: None,
             waits: None,
             put_by: None,
+            played_by: None,
+            gives_back: None,
             match_kept: None,
             hands: (Vec::new(), Vec::new()),
             store,
@@ -679,7 +685,7 @@ impl Duels {
         if self.match_waits(Road::Deals(Box::new(header.clone()))) {
             return;
         }
-        let left = self.leaves_the_table();
+        let left = self.leaves_the_table(app);
         self.keep_left(app);
         // A match of Ai's that is over and being read is put away for the new duel; one under way stays on the table.
         self.close_match();
@@ -734,6 +740,7 @@ impl Duels {
         before.drain(..over);
         self.start(app, header);
         self.hands = (before, Vec::new());
+        self.another_hand();
     }
 
     /// Whether there is a hand before the one on the table, and one after it.
@@ -1237,7 +1244,7 @@ impl Duels {
         if self.networked() {
             return self.ask_to_take_back(app);
         }
-        if self.undoes_the_wait() || self.match_comes_back(app) {
+        if self.undoes_the_wait() || self.match_comes_back() {
             return;
         }
         let Some(was) = self.game.clone().filter(DuelGame::can_undo) else { return };

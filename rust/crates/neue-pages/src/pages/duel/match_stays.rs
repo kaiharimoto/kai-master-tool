@@ -10,6 +10,7 @@
 
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::net::net_match;
+use neue_core::stored::generated::DuelPrefs;
 
 use super::duels::Duels;
 use super::own_match::OwnMatch;
@@ -38,13 +39,26 @@ pub(super) struct Left {
     game: DuelGame,
     own: OwnMatch,
     bottom: i32,
+    players: Players,
+}
+
+/// What a new duel writes into the settings (`Setup::deals`): the two decks and names, who plays the other seat and how, and who sees what.
+pub(super) struct Players(DuelPrefs);
+
+impl Players {
+    fn give(self, to: &mut DuelPrefs) {
+        let Players(was) = self;
+        (to.deck_id, to.opponent_deck_id, to.names) = (was.deck_id, was.opponent_deck_id, was.names);
+        (to.ai_player, to.ai_plays, to.ai_seat, to.ai_pace) = (was.ai_player, was.ai_plays, was.ai_seat, was.ai_pace);
+        (to.knowledge, to.ai_knowledge) = (was.knowledge, was.ai_knowledge);
+    }
 }
 
 /// The match another duel took the table of, for as long as nothing is done on that one.
 pub(super) struct PutBy {
     left: Left,
-    /// The duel that took its place, and how far its log was then.
-    other: (String, usize),
+    /// The duel that took its place, and how far its log was then; and so each hand dealt after it.
+    others: Vec<(String, usize)>,
 }
 
 impl Duels {
@@ -106,49 +120,61 @@ impl Duels {
     }
 
     /// The match that another duel is about to take the table of, taken from it. [`Duels::puts_by`] has it next.
-    pub(super) fn leaves_the_table(&mut self) -> Option<Left> {
-        let bottom = self.bottom;
+    pub(super) fn leaves_the_table(&mut self, app: &App) -> Option<Left> {
+        let (bottom, before) = (self.bottom, self.played_by.take());
         self.match_at_stake().filter(|_| !self.networked())?;
-        Some(Left { game: self.game.clone()?, own: self.own_match.take()?, bottom })
+        let players = before.unwrap_or_else(|| Players(app.settings().duel.clone()));
+        Some(Left { game: self.game.clone()?, own: self.own_match.take()?, bottom, players })
+    }
+
+    /// Another hand dealt where a match was: the way back goes on from it too.
+    pub(super) fn another_hand(&mut self) {
+        if let (Some(by), Some(g)) = (&mut self.put_by, &self.game) {
+            by.others.push((g.header.id.clone(), g.cursor));
+        }
     }
 
     /// What left the table is kept for Undo, now that the other duel is dealt, and that is said.
     pub(super) fn puts_by(&mut self, left: Option<Left>) {
         let (Some(mut left), Some(g)) = (left, &self.game) else { return };
         left.own.given_up = false;
-        let other = (g.header.id.clone(), g.cursor);
+        let others = vec![(g.header.id.clone(), g.cursor)];
         let went = if left.own.is_played() { "The match" } else { "The score of the last duel" };
         self.unsaid.push(format!("{went} is put away. Undo brings it back."));
-        self.put_by = Some(PutBy { left, other });
+        self.put_by = Some(PutBy { left, others });
         self.keeps_their_match();
     }
 
     /// Their word given: the road gone.
     fn lets_the_match_go(&mut self, app: &App, road: Road) {
-        let Some(own) = &mut self.own_match else { return };
-        own.given_up = true;
+        self.gives_up(true);
         match road {
             // It lies under the table until somebody sits down, and goes on if nobody does.
             Road::Hosts(mine, side) => self.host(app, mine, side),
             Road::Deals(header) => self.start(app, &header),
             Road::Branches => self.branch(app),
         }
+        self.gives_up(false);
+    }
+
+    /// The person's word that another duel may have the match's table, given or used.
+    fn gives_up(&mut self, given: bool) {
         if let Some(own) = &mut self.own_match {
-            own.given_up = false;
+            own.given_up = given;
         }
     }
 
     /// Whether Undo brings a match back: nothing was done on the duel that took its table, or all of it was taken back.
     pub(super) fn match_may_come_back(&self) -> bool {
         let here = |by: &PutBy| {
-            self.game.as_ref().is_some_and(|g| g.header.id == by.other.0 && g.cursor <= by.other.1)
-                && self.own_match.is_none()
+            let untouched = |g: &DuelGame| by.others.iter().any(|(id, at)| *id == g.header.id && g.cursor <= *at);
+            self.game.as_ref().is_some_and(untouched) && self.own_match.is_none()
         };
         self.put_by.as_ref().is_some_and(here) && !self.networked() && !self.spectating() && self.replay.is_none()
     }
 
     /// The match and its game on the table again, as they were left. Whether they came.
-    pub(super) fn match_comes_back(&mut self, app: &App) -> bool {
+    pub(super) fn match_comes_back(&mut self) -> bool {
         if !self.match_may_come_back() {
             return false;
         }
@@ -159,25 +185,51 @@ impl Duels {
         self.origin = None;
         self.cleared();
         (self.auto_turn, self.bottom, self.own_match) = (None, by.bottom, Some(by.own));
-        self.sits_across(app);
+        self.gives_back = Some(by.players);
         self.save();
         self.keeps_their_match();
         true
     }
 }
 
-/// What waits for the person is asked: how the match stands and that it ends, and then *Deal* or *Cancel*.
+/// Who plays now is who played the match a new duel is about to take the table of: [`Players`] are written before it is dealt.
+pub(super) fn remembers_who_plays(duels: &mut Duels, app: &mut App) {
+    duels.played_by = Some(Players(app.settings().duel.clone()));
+}
+
+/// Whether `deals`, which does more than deal, waits for the person's word: then none of it is done before.
+pub(super) fn asks_before(app: &mut App, duels: &mut Duels, deals: impl Fn(&mut App) + 'static) -> bool {
+    let stands = duels.match_at_stake().filter(|_| duels.plays_a_match() && !duels.networked());
+    let Some(stands) = stands else { return false };
+    ask(app, &stands, move |app: &mut App| {
+        app.with(|duels: &mut Duels, _| duels.gives_up(true));
+        deals(app);
+        app.with(|duels: &mut Duels, _| duels.gives_up(false));
+    });
+    true
+}
+
+/// What waits for the person is asked, and a match that came back is played by whoever played it.
 pub(super) fn asks(app: &mut App, duels: &mut Duels) {
+    if let Some(players) = duels.gives_back.take() {
+        app.update_settings(|s| players.give(&mut s.duel));
+        duels.sits_across(app);
+    }
     let Some(Waits { stands, road }) = duels.waits.take() else { return };
+    ask(app, &stands, move |app: &mut App| {
+        let road = road.clone();
+        super::setup::told(app, |duels, app| duels.lets_the_match_go(app, road));
+    });
+}
+
+/// How the match stands and that it ends, and then *Deal* or *Cancel*.
+fn ask(app: &mut App, stands: &str, deed: impl Fn(&mut App) + 'static) {
     let words = format!("{stands} Deal another duel and the match ends.");
     app.open_dialog(Confirm {
         title: "End the match?".into(),
         words,
         does: "Deal".into(),
         width: 460.0,
-        deed: std::rc::Rc::new(move |app: &mut App| {
-            let road = road.clone();
-            super::setup::told(app, |duels, app| duels.lets_the_match_go(app, road));
-        }),
+        deed: std::rc::Rc::new(deed),
     });
 }
