@@ -325,6 +325,9 @@ impl Sheet<'_> {
         let read = format!("{} of {} read", r.fitted, words::hands(r.kept));
         let mut said: Vec<String> = r.steadiness.map(words::steadiness).into_iter().collect();
         said.push(read);
+        if r.answers > r.kept {
+            said.push(format!("{} answers, {}'s among them", r.answers, self.app.assistant()));
+        }
         let mut said = said.join(" · ");
         if r.older_plans > 0 {
             said += &format!(

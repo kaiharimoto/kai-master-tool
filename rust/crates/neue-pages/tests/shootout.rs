@@ -3796,3 +3796,43 @@ fn a_hand_behind_a_phones_note_is_said_as_it_comes_back() {
     };
     assert_eq!(heard(&mut w, &|s| s.teach.verdict = Some(says("left"))), "Ai says: The left hand.");
 }
+
+/// A hand that the person and Ai both judged is one hand wherever the page counts hands, and its two answers are said beside it (B1759).
+#[test]
+fn a_hand_that_ai_judged_too_is_one_hand() {
+    let counts = |window: &Window| {
+        let of = |r: &neue_core::shootout::bench::shootout_results::ShootoutResults| {
+            let cells: Vec<usize> = r.cards.iter().flat_map(|c| c.cells.iter().map(|(_, cell)| cell.trials)).collect();
+            (r.kept, r.fitted, r.counts.iter().map(|(_, n)| *n).collect::<Vec<_>>(), cells)
+        };
+        of(s(window).results.as_ref().expect("the results"))
+    };
+    let mut window = results(24);
+    let mut log = log(&window);
+    log.trials.retain(|t| t.judge == PERSON);
+    let mine = log.trials.len();
+    let read_again = |window: &mut Window, log: &ShootoutLog| {
+        let at = file(window, Some(1));
+        fs::create_dir_all(at.parent().expect("a folder")).expect("made");
+        fs::write(at, shootout_log::encode(log).expect("words")).expect("written");
+        let ids = window.ids();
+        window.hands.app.with(|s: &mut Shootouts, app| s.prepare(app, Some(ids[0].clone()), Some(ids[1].clone())));
+        wait(window);
+        // Read anew as it is opened, from the page it leads back to.
+        while s(window).view != View::Results || s(window).results.is_none() {
+            press(window, "shootout:results");
+        }
+    };
+    read_again(&mut window, &log);
+    let before = counts(&window);
+    assert_eq!(before.0, mine);
+    never(&window, "answers,");
+    let too: Vec<_> = log.trials[..mine / 2].to_vec();
+    log.trials.extend(too.into_iter().map(|t| {
+        let (id, of) = (format!("ai-{}", t.id), Some(t.id.clone()));
+        StoredTrial { id, of, judge: AI.to_string(), ..t }
+    }));
+    read_again(&mut window, &log);
+    assert_eq!(counts(&window), before, "the same hands");
+    says(&window, &format!("{} answers, Ai's among them", mine + mine / 2));
+}

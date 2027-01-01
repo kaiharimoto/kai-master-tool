@@ -163,11 +163,13 @@ pub struct ShootoutResults {
     pub win_rates: Vec<(Stratum, Estimate)>,
     /// The check against the plain hands.
     pub checks: Vec<Check>,
-    /// Trials kept, by stratum.
+    /// Hands kept, by stratum.
     pub counts: Vec<(Stratum, usize)>,
-    /// Every trial in the log.
+    /// Every hand in the log, once whoever judged it.
     pub kept: usize,
-    /// Those the model read.
+    /// Every answer to them, Ai's to a hand of the person's among them.
+    pub answers: usize,
+    /// The hands the model read.
     pub fitted: usize,
     /// Sided trials dealt under older plans.
     pub older_plans: usize,
@@ -247,7 +249,7 @@ impl ShootoutResults {
     /// `read(run, classes)`.
     pub fn read(run: &ShootoutRun<'_, '_>, classes: &[(String, String)]) -> Result<Self, Thrown> {
         let bench = run.bench;
-        let trials = &run.log().trials;
+        let trials = &run.log().hands()[..];
         let canon = |c: i32| bench.canonical(c);
         let reporter = run.reporter()?;
         let ratings = reporter.ratings(run.fit(), run.model_trials())?;
@@ -318,7 +320,8 @@ impl ShootoutResults {
             checks: real_world::check(&bench.spec, run.fit(), reporter, run.model_trials())?,
             counts: all.map(|s| (s, names(s).count())).collect(),
             kept: trials.len(),
-            fitted: run.trials_read(),
+            answers: run.log().trials.len(),
+            fitted: run.hands_read(),
             older_plans: trials.iter().filter(|t| bench.under_older_plan(t)).count(),
             settled: STOP.read(&ratings, &run.strata_in_play()),
             noise: run.noise(),

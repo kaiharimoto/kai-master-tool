@@ -153,3 +153,5 @@ By the log of run 53087367023. Windows spends 93 minutes in the tests, and 27 of
   each number once, often of a call that was refused for something else, and a cap taken off `edit_deck` went by. It asks on until a call is accepted, twelve
   times at most: 831 questions in place of 147, 113 of its 147 kinds accepted, 19 s. The same cap taken off holds the window 22 s and takes 3 GB, and falls.
 - **A phone's deck that the library refuses** is copied beside it as the app goes out of sight (B1815).
+- **B1759:** a hand that the person and Ai both judged is one hand in Shootout's results, in every count of them (`ShootoutLog::hands`), and "N answers, Ai's
+  among them" stands beside. What the ratings are worked out from is as it was: every answer.
