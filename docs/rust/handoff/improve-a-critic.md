@@ -1056,5 +1056,7 @@ go straight under the question, and three sentences are shorter. The page for ka
 **B1747 at `fb1ebe9028`: yes** (41 cases). **The Android sentences at `9f7d4d1b9c`: yes**, four still say "The recogniser". **usability/practice at `8a867aac2d`: yes but for one sentence** (a Mac forgets `launchctl setenv` at a restart; 133 cases, `effects` and `lounge_desk` not run here).
 **B1748/B1749's patch: not yet** (this device's own fault is told as the download's; 55 cases green). The morning is in `critic-a-breakfast.md` (B1778, LATER 93); the page for kai has 29 numbers, 15 to decide.
 
+**B1748/B1749 at `3195665c59`: yes** (53 cases). **B1738 `5f1612a874`, `433009a72c`, `4ec7c5211f`: yes** (27 cases); *Test hand* is to go to the row over the main deck. **Number 24's line `006a4d250d`: not yet**, a press to the model's window is missing.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
