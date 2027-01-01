@@ -24,6 +24,7 @@ use neue_pages::desk::Input;
 use neue_pages::library;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
+use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 
 use crate::crews::tests::{Room, Says, form};
@@ -201,7 +202,18 @@ fn a_lesson_from_a_seminar_is_gone_on_from_wherever_the_app_was_ended() {
     }
 }
 
-/// A lesson open as the app ended: what it wrote is put before the person by the next app, once, and its Undo takes back that and no more.
+/// Before the lesson's second tool, as the model thinks, a line of another device's comes into the guide, as a sync puts it there.
+fn meanwhile(root: &Mutex<Option<DataRoot>>, heard: usize) -> usize {
+    if heard == 1 {
+        let root = root.lock().expect("held").clone().expect("a folder");
+        let guide = String::from_utf8(root.read("ai/guides/lanterns.md").expect("the guide")).expect("text");
+        root.write("ai/guides/lanterns.md", format!("{guide}- From the other desk\n").as_bytes()).expect("kept");
+    }
+    heard
+}
+
+/// A lesson open as the app ended: what it wrote is put before the person by the next app, until they have answered,
+/// and its Undo takes back that and no more.
 #[test]
 fn what_a_lesson_wrote_before_the_app_ended_is_reviewed_by_the_next() {
     let guide = |room: &Room| {
@@ -216,7 +228,9 @@ fn what_a_lesson_wrote_before_the_app_ended_is_reviewed_by_the_next() {
         [("ai:review:keep", true, false), ("ai:review:undo-all", false, false), ("ai:review:undo-all", false, true)]
     {
         let (_shut, waits) = door();
-        let (mut room, asked) = Room::new(move |body| match heard(body) {
+        let here: Arc<Mutex<Option<DataRoot>>> = Arc::default();
+        let its = here.clone();
+        let (mut room, asked) = Room::new(move |body| match meanwhile(&its, heard(body)) {
             0 => Says::Calls(
                 "memory",
                 r#"{"action":"add","scope":"guide","text":"Three lanterns: two burn out (per seminar:s1800000000000@00:01)."}"#,
@@ -234,6 +248,7 @@ fn what_a_lesson_wrote_before_the_app_ended_is_reviewed_by_the_next() {
                 Says::Words("That is what you taught me.")
             }
         });
+        *here.lock().expect("held") = Some(room.root.clone());
         taught(&mut room);
         room.root.create_dir("ai/guides").expect("made");
         room.root.write("ai/guides/lanterns.md", b"# Guide\n\n- Plan: Light the red lamp first\n").expect("kept");
@@ -257,14 +272,49 @@ fn what_a_lesson_wrote_before_the_app_ended_is_reviewed_by_the_next() {
             let theirs = guide(&after).replace("Never hang four (per", "Hang four in June (per") + "- Mine alone\n";
             after.root.write("ai/guides/lanterns.md", theirs.as_bytes()).expect("kept");
         }
+        // Put away, by Esc or a press beside it, it is not answered: nothing is decided, and the next start asks again.
+        let words = |room: &mut Room, n: usize| {
+            let said: Vec<String> =
+                room.host.lay_out().expect("drawn").placed.readings().into_iter().map(|r| r.value).collect();
+            let said = said.join("\n");
+            assert!(
+                said.contains("From your seminar lesson of ") && said.contains(", which Neue was closed in."),
+                "{said}"
+            );
+            let s = if n == 1 { "" } else { "s" };
+            let more = if changes {
+                "Keep them, or take them back. 1 more was changed since, and stays as it is."
+            } else {
+                "Keep them, or put its memory back as it was."
+            };
+            assert!(said.contains(&format!("{n} change{s} to its memory. {more}")), "{said}");
+        };
+        after.until("it is asked", |room| asks(room).then_some(()));
+        words(&mut after, if changes { 2 } else { 3 });
+        let was = guide(&after);
+        after.click([2.0, 2.0, 4.0, 4.0]);
+        ticks(&mut after, 50);
+        assert!(!asks(&mut after) && guide(&after) == was && !after.root.is_none("ai/run/lesson.json"));
+        let mut after = after.cut();
+        taught(&mut after);
+        after.until("it is asked again", |room| asks(room).then_some(()));
+        if changes {
+            // One taken back is no change that somebody made since.
+            after.press("ai:review:undo:0:1:0");
+            after.click([2.0, 2.0, 4.0, 4.0]);
+            after = after.cut();
+            taught(&mut after);
+            after.until("the rest is asked", |room| asks(room).then_some(()));
+            words(&mut after, 1);
+        }
         after.press(chosen);
         ticks(&mut after, 50);
         let now = guide(&after);
         assert_eq!((now.contains("Never hang four"), now.contains("Hang four in June")), (stays, changes), "{now}");
         assert_eq!(now.contains("Mine alone"), changes, "{now}");
-        assert!(now.contains("Light the red lamp first"), "{now}");
+        assert!(now.contains("Light the red lamp first") && now.contains("From the other desk"), "{now}");
         assert_eq!((now.contains("Three lanterns"), played(&after)), (stays, stays), "{chosen}: {now}");
-        // It is asked about once.
+        // Answered, it is asked about no more.
         assert!(after.root.is_none("ai/run/lesson.json"));
         let mut again = after.cut();
         taught(&mut again);

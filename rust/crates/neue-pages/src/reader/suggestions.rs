@@ -612,10 +612,7 @@ impl Suggestions {
 
     /// `clock(at)`: a time as the person reads it, `8 Dec, 22:41`.
     pub(super) fn clock(&self, at: i64) -> String {
-        let here = at + (self.zone)(at);
-        let (_, month, day) = library::civil(here.div_euclid(86_400_000));
-        let minutes = here.rem_euclid(86_400_000) / 60_000;
-        format!("{day} {}, {:02}:{:02}", library::short_month(month), minutes / 60, minutes % 60)
+        library::written_moment(at, self.zone)
     }
 }
 

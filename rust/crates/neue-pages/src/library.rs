@@ -1302,6 +1302,14 @@ pub fn written_day(app: &App, at: i64) -> String {
     format!("{day} {} {year}", short_month(month))
 }
 
+/// A moment as the person reads it, `8 Dec, 22:41`; `zone` as [`ago`] has it.
+pub fn written_moment(at: i64, zone: fn(i64) -> i64) -> String {
+    let here = at.saturating_add(zone(at));
+    let (_, month, day) = civil(here.div_euclid(86_400_000));
+    let minutes = here.rem_euclid(86_400_000) / 60_000;
+    format!("{day} {}, {:02}:{:02}", short_month(month), minutes / 60, minutes % 60)
+}
+
 /// A month's name as `MMM` writes it in English, January the first.
 pub fn short_month(month: i64) -> &'static str {
     const NAMES: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

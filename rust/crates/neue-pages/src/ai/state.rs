@@ -327,8 +327,10 @@ pub struct AiState {
     stood: Option<(String, Stood)>,
     /// The lesson under way, when the conversation on screen is one.
     pub(super) lesson: Option<Lesson>,
-    /// Whether the disk may hold one that is open no more.
-    pub(super) lesson_kept: bool,
+    /// The lessons the app was closed in, until the person has answered for each.
+    pub(super) late: Vec<Lesson>,
+    /// Whether the disk has the lessons otherwise, for an app that is ended now.
+    pub(super) lessons_unkept: bool,
     /// The reviews a later one came before the person over, the newest last (`reviewsUnder`).
     pub(super) under: Vec<Under>,
     /// The lesson that Finish asked for its report, until that answer is done (`wrapping`): its conversation.
@@ -406,10 +408,9 @@ impl Held for AiState {
         // It opens on no conversation, and what was written to none is back at once.
         let draft = Field::new(unsent.take(None, &[]).unwrap_or_default());
         let opened_at = crate::library::now();
-        // A lesson the app before this one was left in: its conversation is not on screen, so it is over.
-        let lesson = app.folder.as_ref().and_then(super::left::read);
-        let (asked, lesson_kept) = (FxAsked::decode(kept.as_deref()), lesson.is_some());
-        AiState { opened_at, draft, unsent, asked, lesson, lesson_kept, ..AiState::default() }
+        // The lessons an app before this one was closed in, and nobody has answered for.
+        let late = app.folder.as_ref().map(super::left::read).unwrap_or_default();
+        AiState { opened_at, draft, unsent, asked: FxAsked::decode(kept.as_deref()), late, ..AiState::default() }
     }
 }
 

@@ -89,6 +89,7 @@ use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
 use crate::ai::apart::{self, Seat};
+use crate::ai::review;
 use crate::edits::Hand;
 use crate::shell::{App, Held, Waker};
 use crate::work::{Came, Work};
@@ -887,6 +888,7 @@ impl Host {
         let Stage::Asks(_, then) = run.stage else { return };
         let of = run.judged.caller.of.clone();
         let (hand, law) = (hand(&run.judged.caller), run.judged.caller.law());
+        review::works(app, &run.judged.caller);
         self.stands_in(app, of.as_deref(), |host, app| {
             let step = handed(app, hand, |app| guarded(app, law, |app| then(host, app, &mut run.judged, said)));
             host.on(app, run.judged, step, run.to, run.gone);
@@ -1038,13 +1040,19 @@ impl Host {
     }
 
     fn begin(&mut self, app: &mut App, call: ToolUse, caller: Caller, to: To, gone: Gone) {
+        review::works(app, &caller);
         let judged = policy::Judged::new(call, caller);
         self.on(app, judged, Step::Judge(policy::At::Start), to, gone);
     }
 
     /// A call carried on until it waits or is answered, its edits of the deck its caller's.
     fn on(&mut self, app: &mut App, judged: policy::Judged, step: Step, to: To, gone: Gone) {
-        handed(app, hand(&judged.caller), |app| self.goes_on(app, judged, step, to, gone));
+        let (caller, waited) = (judged.caller.clone(), self.running.len());
+        handed(app, hand(&caller), |app| self.goes_on(app, judged, step, to, gone));
+        // What it wrote before it waits is its own too, whatever another begins meanwhile.
+        if self.running.len() > waited {
+            review::worked(app, &caller);
+        }
     }
 
     fn goes_on(&mut self, app: &mut App, mut judged: policy::Judged, mut step: Step, to: To, gone: Gone) {
@@ -1110,7 +1118,7 @@ impl Host {
                 },
                 Step::Over(answer) => {
                     let Answer { content, summary, is_error, pictures, .. } = self.finish(app, &judged, answer);
-                    crate::ai::review::worked(app, &judged.caller);
+                    review::worked(app, &judged.caller);
                     let mut result = ToolResult::new(&judged.call.id, &judged.call.name, &content);
                     (result.summary, result.is_error, result.pictures) = (summary, is_error, pictures);
                     let _ = to.0.send(Some(result));
