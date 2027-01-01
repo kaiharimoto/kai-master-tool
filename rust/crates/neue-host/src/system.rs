@@ -266,9 +266,14 @@ impl Host {
             }
             Ask::OpenInstaller(name) => self.installs(system, &name),
             Ask::Browse(url) => {
-                let opened = if is_page(&url) { system.browse(&url) } else { Err("it is no web page".to_string()) };
-                if let Err(why) = opened {
-                    self.app.note(format!("The page could not be opened: {why}"));
+                if !is_page(&url) {
+                    self.app.note("The page could not be opened: it is no web page");
+                } else if system.browse(&url).is_err() {
+                    // What the system calls it says nothing to anybody; the address does, in a browser of their own.
+                    let copies = Ask::Copy { text: url.clone(), said: "The address is copied".into() };
+                    let note = Note::new(format!("No browser opened. The page is {url}"));
+                    let does = move |app: &mut App| app.asked.push(copies.clone());
+                    self.app.notes.say(note.with("Copy", does).lasting(20_000));
                 }
             }
             Ask::Keep { name, text } => {

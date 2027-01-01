@@ -438,7 +438,13 @@ fn a_page_is_opened_in_the_browser_and_nothing_else_an_address_may_name_is() {
     assert!(says(&mut host, "The page could not be opened: it is no web page"));
     asked.borrow_mut().refuses = true;
     ask(&mut host, Ask::Browse("https://example.com".into()));
-    assert!(says(&mut host, "The page could not be opened: there is no browser"));
+    assert!(says(&mut host, "No browser opened. The page is https://example.com"));
+    let at = host.lay_out().expect("a page").placed.press_at("shell:note").expect("Copy");
+    let (x, y) = (f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3]));
+    host.dispatch(Input::Pressed(x, y, Button::Primary, false));
+    host.dispatch(Input::Released(x, y, Button::Primary));
+    let copied = |ask: &Ask| matches!(ask, Ask::Copy { text, .. } if text == "https://example.com");
+    assert!(host.take_window_asks().iter().any(copied));
 }
 
 #[test]
