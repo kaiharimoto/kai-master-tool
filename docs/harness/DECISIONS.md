@@ -2428,3 +2428,8 @@ privacy page's words and the public launch.
 **1 January, 18:13 UTC: of the locked round `27e7deb92b`** the switch's trial (six jobs), the long day on a phone and Android are green;
 of the checks the Mapper, Windows, its lint and scripts, the trainer and the Lounge's page are green, Linux and both Macs still go,
 and the duels are the no that is explained above.
+
+**1 January, 18:15 UTC: kai's page asks only what is kai's alone.** After "I want you to answer all questions autonomously on my
+behalf" (18:08 UTC), the fifteen questions become two or three: money, accounts, the key, deleting, the public, the privacy page's
+words. The rest is decided by our advice and said so, with its picture; kai may say otherwise, and nothing waits for it. What kai
+would see is shown before it joins, as before. Critic A cuts the page anew.
