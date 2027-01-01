@@ -625,16 +625,19 @@ alone, in no sync and no backup, and the next start shows the same dialog in the
   sentence is today's.
 - **Esc, a tap beside the dialog and turning to a page decide nothing**: it is asked again at the next start, until Keep or Undo all is pressed or each line is undone. In the
   same run it does not come twice. Several lessons are asked about one after another. With Ai off they wait until Ai is on.
+- **A review that stood open as the app closed**, of a lesson that was over, is asked again in the same way, without "which Neue was closed in". What was taken back line by line before stays
+  taken back. Put away by Esc as it first comes, it is kept, as ever.
 - One more new sentence, where the disk refuses: "This lesson could not be written down, and is not reviewed if the app closes in it: …".
-- **Not done**: a lesson opened again from the history and gone on with is an ordinary conversation, as today: what it writes from then on has no review. A review that stands open as the
-  app closes, of a lesson that was finished, is not asked again, as today. Where a lesson writes a chapter of the reader's guide and a sync changes the same book in the middle of the
+- **Not done**: a lesson opened again from the history and gone on with is an ordinary conversation, as today: what it writes from then on has no review. Where a lesson writes a chapter of the reader's guide and a sync changes the same book in the middle of the
   lesson, both count as the lesson's until the person's next start, where a chapter that is otherwise since is left alone.
 
 ## A chapter and the deck's rules (B1696)
 
 A chapter that Heavy Swarm drafted was held to the deck's rules as it was written, and not as it was kept. It is asked last of its gates now (G14), of what it says anew alone, by the advisor's Keep and by the
-person's: theirs stops the rule, the operator's does not, and rules that do not read make it wait, as with an entry of the playbook. **Both have one gap left**: a rule made in the minutes in which the
-advisor thinks is not asked again before the Keep lands.
+person's: theirs stops the rule, the operator's does not, and rules that do not read make it wait, as with an entry of the playbook. 
+
+**B1706**: a rule made while the advisor thinks, or while a Keep waits, is asked as the Keep is carried out, in one place for an entry and a chapter (`held_by_a_rule` in `neue-ai/src/swarm/land.rs`).
+What it refuses is held for the person, with the rule first in the journal and the advisor's own reasons after it. Their Keep then stops the rule and lands.
 
 # Where this stands, 1 January
 
