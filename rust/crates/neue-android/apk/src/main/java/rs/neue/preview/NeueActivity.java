@@ -116,6 +116,7 @@ public final class NeueActivity extends GameActivity {
         System.loadLibrary("neue_android");
         Rust.loadedNow();
         Rust.keys(Keys.class);
+        Rust.pictures(PictureRead.class);
     }
 
     /** What Rust asks ({@code src/asks.rs}'s {@code what}). */
@@ -1482,8 +1483,7 @@ public final class NeueActivity extends GameActivity {
     private static PictureRead readable(String name, byte[] bytes) {
         PictureRead read = PictureRead.of(name, bytes);
         if (read.bytes != bytes) {
-            String as = read.name.substring(read.name.lastIndexOf('.') + 1);
-            Say.line(ASK, "a picture of another kind, " + bytes.length + " bytes, read by Android: " + as + ", " + read.bytes.length + " bytes");
+            Say.line(ASK, "a picture of another kind, " + read.said(bytes.length));
         }
         return read;
     }
