@@ -36,7 +36,7 @@ cases and none differing, format, the whole lint, and every crate but the pages 
 `whole_crews_run_as_kotlin_ran_them`, fell for the lead on the commit before the kept answers; on `7a5a5203c5` it passes, 70 s.)
 More fell on it by 11:25 UTC, each with its owner: *The Lounge over a bad line*, where the line dies before the passcode is given, in Chromium and in Firefox and not in WebKit (job 164510038388, r712: the page's own, the rest of B1669, being mended; the next round waits for that commit); the walk on an Android
 tablet, by a press on *More* that landed on *Update* as that came into the bar (job 164519482277, B1738: the walk is hunt/platform's, the bar improve-a's).
-On Android, by 11:40 UTC: the takes green on all three (53125919496), the owner's yes on both (53125921693), seven of the eight of every version green; Android 8 fell at one check of the walk's own
+**The switch trial with 2.1.0 (53125482455) is green whole**: the Kotlin app's newest installers, the four desks and the emulator, each updated onto it. Android's own run (53125480558): the build and the phone's walk green, the tablet's as above. On the versions and the long walks, the takes green on all three (53125919496), the owner's yes on both (53125921693), seven of the eight of every version green; Android 8 fell at one check of the walk's own
 (job 164520242525: its `touch -d` does nothing there, so the file was as new as the app said; mended at `7519abd794`, hunt/platform). The walk's press on *More* is mended at `0844ce8639` and `ee64996829` (hunt/platform; hunt/pages reads).
 
 ## Who, in the order they are joined
