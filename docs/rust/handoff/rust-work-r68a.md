@@ -921,3 +921,14 @@ minutes after the build, on windows-latest, once critic A has read it.
 [The page](r68a/a-stranger-at-the-desk.md): ten things asked of the operator with its tools' words alone, B1766 to B1771 and B1800, and what each call was before and after.
 The trial of two computers on a share (`tools/rewrite/two-on-a-share.py`) has held with `--pretend` and has run on no Windows: its job is not laid in any workflow, and
 waits for kai's word. What it still wants is that run.
+
+### Two hands on one deck (B1844 to B1848, B1859, B1860, B1894)
+
+`neue-operator/tests/two_hands.rs` lets the person and Claude at the desk loose on one deck, one siding plan, one chapter and one crew's writes, by a seed
+(`NEUE_HANDS=<steps>` for a longer run). Claude is refused a step that is not its own, and a change to a deck or a block that is another than the one it last saw; each
+refusal is once, with what stands there now. `tools/seen.rs` knows the deck, and it is remembered for the desk and not for each connection.
+- Not yet tried under two hands: Shootout's tools.
+- History and the note of the person's own Undo (88a08464f8, 364e896bf2) wait for kai: `r68a/history-whose.png`.
+- B1800 alone for r710a-sync's tree: `r68a/b1800-alone.patch`. What the app kept by itself and Claude undid still names nobody: older builds go by those words.
+- B1707 (r62-book) is not under this branch. Its question to the person about their own words comes after the refusal of B1894, where both are joined.
+- Two tests of `neue-pages --test tools` are red for three kept answers, which r710a-sync writes: `decks.json` "turned off" call 10, `learn.json` "a course read" calls 33 and 34.
