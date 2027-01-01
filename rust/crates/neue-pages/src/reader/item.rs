@@ -433,7 +433,9 @@ impl Page<'_, '_> {
         let mut column = vec![self.pictures(&laid.pieces, self.scale(), None)];
         if let [one] = &edits[..] {
             let name = format!("Edit {}", kotlin::lowercase(&one.title));
-            column.push(kit.label(&name, true).with(Modifier::Padding(0, self.px(8.0), 0, 0)));
+            // A section of no title has nothing of its own between this and its first words.
+            let below = if one.title == "Section" { self.px(8.0) } else { 0 };
+            column.push(kit.label(&name, true).with(Modifier::Padding(0, self.px(8.0), 0, below)));
             let press = Press::labelled(format!("{WORDS}{id}/0"), name.clone()).caption(name);
             let node = Node::column(0, Bias::START, column).with(Modifier::FillMaxWidth);
             return Some(node.outside(vec![Modifier::Press(press)]));
