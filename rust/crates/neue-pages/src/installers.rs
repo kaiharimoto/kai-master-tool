@@ -6,6 +6,8 @@ use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
+use neue_core::edition::SWITCHED;
+use neue_core::operator::unattended;
 use neue_core::update::download::{self, Fault, Next, Seen, Wanted};
 use neue_profile::DataRoot;
 
@@ -53,8 +55,32 @@ fn seen(path: &Path) -> io::Result<Option<Seen>> {
     }
 }
 
+/// Where a version's installer is kept for a way back (`Unattended.keptName`): by Kotlin's name in the app itself, and by the
+/// preview's own in the preview, whose folder takes no file named as the shipping app's are.
+#[must_use]
+pub fn kept_name(version: &str, extension: &str) -> String {
+    name_in(SWITCHED, version, extension)
+}
+
+fn name_in(switched: bool, version: &str, extension: &str) -> String {
+    if switched { unattended::kept_name(version, extension) } else { format!("neue-rs-{version}.{extension}") }
+}
+
+/// Every name the installer of `version` may be kept by. The app itself kept its first ones by the preview's name, and one of them
+/// is the way back from the first update after.
+#[must_use]
+pub fn kept_names(version: &str, extension: &str) -> [String; 2] {
+    [SWITCHED, false].map(|switched| name_in(switched, version, extension))
+}
+
+/// The installer of `version` among the files `there`.
+#[must_use]
+pub fn kept_among(there: &[String], version: &str, extension: &str) -> Option<String> {
+    kept_names(version, extension).into_iter().find(|name| there.contains(name))
+}
+
 /// The installer `wanted` fetched with `fetch` into `root`'s [`FOLDER`], unless it is there already, `on_bytes` told how much of
-/// it is here as it comes. The other installers there but `keep`'s are taken away first: one is about as large as the app.
+/// it is here as it comes. The other installers there but those of `keep` are taken away first: one is about as large as the app.
 ///
 /// # Errors
 ///
@@ -62,7 +88,7 @@ fn seen(path: &Path) -> io::Result<Option<Seen>> {
 pub fn take(
     root: &DataRoot,
     wanted: &Wanted,
-    keep: Option<&str>,
+    keep: &[&str],
     fetch: &Fetch,
     on_bytes: &mut dyn FnMut(u64),
 ) -> Result<(), String> {
@@ -124,13 +150,14 @@ pub fn take(
     neue_profile::once_let_go(|| fs::rename(&part, &whole)).map_err(disk)
 }
 
-/// The installers in the folder but `name`, its unfinished part and `keep` taken away. One that will not go is left.
-fn clear(root: &DataRoot, name: &str, keep: Option<&str>) {
+/// The installers in the folder but `name` and `keep`, and their unfinished parts, taken away. One that will not go is left.
+fn clear(root: &DataRoot, name: &str, keep: &[&str]) {
     let unfinished = format!("{name}{PART}");
     for other in root.list(FOLDER).unwrap_or_default() {
-        let ends = other.strip_suffix(PART).unwrap_or(&other).rsplit_once('.').map_or("", |(_, end)| end);
+        let of = other.strip_suffix(PART).unwrap_or(&other);
+        let ends = of.rsplit_once('.').map_or("", |(_, end)| end);
         let an_installer = matches!(ends, "msi" | "dmg" | "deb" | "apk");
-        if an_installer && other != name && other != unfinished && keep != Some(other.as_str()) {
+        if an_installer && other != name && other != unfinished && !keep.contains(&of) {
             let _ = root.remove_file(&file(&other));
         }
     }
@@ -187,7 +214,7 @@ mod tests {
             names
         }
         fn take(&self, name: &str, fetch: &Fetch) -> Result<(), String> {
-            take(&self.root, &wanted(name), Some("now.msi"), fetch, &mut |_| {})
+            take(&self.root, &wanted(name), &["now.msi"], fetch, &mut |_| {})
         }
     }
 
@@ -198,7 +225,7 @@ mod tests {
             let told = RefCell::new(Vec::new());
             let run = |most| {
                 let fetch = server(bytes(), most, resumes);
-                take(&kept.root, &wanted("a.msi"), None, &*fetch, &mut |n| told.borrow_mut().push(n))
+                take(&kept.root, &wanted("a.msi"), &[], &*fetch, &mut |n| told.borrow_mut().push(n))
             };
             assert_eq!(run(90_000), Err(Fault::Short(90_000, LENGTH as u64).to_string()), "what became of it");
             assert_eq!(kept.names(), ["a.msi.part"], "never its name before it is whole");
@@ -270,5 +297,15 @@ mod tests {
             said(&full, &Wanted { size: 41_500_000, ..wanted("a.msi") }),
             "there is no room on the disk. The installer takes 42 MB"
         );
+    }
+
+    #[test]
+    fn the_app_itself_keeps_an_installer_by_kotlins_name() {
+        assert_eq!(name_in(true, "2.0.1", "msi"), "neue-master-tool-2.0.1.msi");
+        assert_eq!(name_in(false, "1.90.3", "msi"), "neue-rs-1.90.3.msi");
+        let there = ["neue-rs-2.0.0.msi".to_string(), kept_name("2.0.1", "msi")];
+        assert_eq!(kept_among(&there, "2.0.0", "msi").as_deref(), Some("neue-rs-2.0.0.msi"), "one kept before");
+        assert_eq!(kept_among(&there, "2.0.1", "msi"), Some(kept_name("2.0.1", "msi")));
+        assert_eq!(kept_among(&there, "1.9.9", "msi"), None);
     }
 }

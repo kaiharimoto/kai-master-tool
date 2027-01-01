@@ -283,15 +283,24 @@ public class WinScripts {
         return s.result();
     }
 
-    static Result updateSilent() throws Exception {
-        Scene s = new Scene("update-silent");
+    static Result updateSilent(boolean kept) throws Exception {
+        Scene s = new Scene(kept ? "update-silent" : "update-silent-nothing-kept");
         s.standIn("hangs");
         s.stubMsiexec();
+        if (kept) Files.writeString(s.at("kept.msi"), "stand-in");
         Process old = s.oldBuild(3);
         Duration took = s.run(s.script("update.cmd", old.pid()), aliveSeconds + 120, true);
         s.expect(took != null && took.toSeconds() >= aliveSeconds * 9 / 10,
             "it waited the alive window (" + aliveSeconds + " s) before giving up: " + (took == null ? "never ended" : took.toSeconds() + " s"));
         String log = s.read("update.log");
+        if (!kept) {
+            // The new build is never taken out with nothing to put in its place.
+            List<String> only = s.read("msiexec.log").lines().map(l -> l.split(" hold=")[0]).toList();
+            s.expect(only.equals(List.of("/i new.msi")), "msiexec: the new build goes in and is left there: " + only);
+            s.expect(log.contains(w("FAILED") + " " + version) && !log.contains(w("ROLLED_BACK")), "update.log says " + w("FAILED") + " " + version + ", and nothing of a way back");
+            s.heldAndLetGo();
+            return s.result();
+        }
         s.expect(log.contains(w("ROLLED_BACK") + " " + version + " to " + from), "update.log says " + w("ROLLED_BACK") + " " + version + " to " + from);
         List<String> calls = s.read("msiexec.log").lines().map(l -> l.split(" hold=")[0]).toList();
         s.expect(calls.equals(List.of("/i new.msi", "/x new.msi", "/i kept.msi")), "msiexec: install, uninstall the new, install the kept: " + calls);
@@ -545,12 +554,15 @@ public class WinScripts {
         standInExe = compileStandIn();
         record Named(String name, Callable<Result> run) {}
         List<Named> scenes = new ArrayList<>(List.of(
-            new Named("update-alive", WinScripts::updateAlive), new Named("update-silent", WinScripts::updateSilent),
+            new Named("update-alive", WinScripts::updateAlive), new Named("update-silent", () -> updateSilent(true)),
             new Named("update-installer-fails", WinScripts::updateInstallerFails), new Named("restart", WinScripts::restart),
             new Named("restart-persons-quit", WinScripts::restartAfterPersonsQuit), new Named("ceiling", WinScripts::ceiling),
             new Named("manual", WinScripts::manual), new Named("turned-away", () -> turnedAway(false)),
             new Named("turned-away-for-good", () -> turnedAway(true)), new Named("keeper", WinScripts::keeper), new Named("pid-reused", WinScripts::pidReused),
             new Named("restart-beside-update", WinScripts::bothAtOnce)));
+        // Kotlin's script asks for no file there.
+        if (Files.readString(scripts.resolve("update.cmd"), StandardCharsets.ISO_8859_1).contains("if not exist \"%KEPT%\""))
+            scenes.add(new Named("update-silent-nothing-kept", () -> updateSilent(false)));
         if (has("rollback.cmd")) scenes.add(new Named("rollback", WinScripts::rollback));
         List<Named> plain = new ArrayList<>(scenes);
         plain.add(new Named("unmended", WinScripts::unmended));
