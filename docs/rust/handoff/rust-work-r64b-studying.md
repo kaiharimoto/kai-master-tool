@@ -624,7 +624,11 @@ alone, in no sync and no backup, and the next start shows the same dialog in the
 
 # Where this stands, 1 January
 
-1. Laid and read: everything to 1782ec46de, which is in rust-work/r710a-sync.
-2. Reviewer B: yes to 5331c59315 and to the code of 32a478347a and 24521430a1. Their four points are in 609b200732 and f38a1fc408, which wait for B, and so does B1663 (14ae82fd71 and the one after it).
-3. kai sees B1663 and, from 31 December, the sentences on a video that was not heard (0a8bb8a4d8).
-4. Not run here: the whole of parity, the whole suite, Windows, a Mac, a real course, a real microphone.
+1. Laid and read: everything to 1782ec46de, which is in rust-work/r710a-sync. This branch stands on that tree at c19ed09a89 since; what comes after is laid on it by being here.
+2. For r710a-sync, in this order, once reviewer B has read them: `5331c59315` `32a478347a` `24521430a1` `609b200732` `f38a1fc408`, and the law's line (the commit "The law of rest
+   knows…"). `5331c59315` asks `size` where none_law wants `is_none`; that is set right in `14ae82fd71`.
+3. Only after kai has seen it: B1663, `14ae82fd71` and `785462aebf`. In `private_folders.rs` the tree's list has one more since: both stay, fourteen.
+4. kai sees from 31 December the sentences on a video that was not heard (0a8bb8a4d8).
+5. Red on the tree at c19ed09a89, and not by this branch: `neue-host --test killed` does not build, `neue-lanes --test settings_places` names two sentences, and
+   `crews_played_tests` of `neue-runs` finds the card said in a question.
+6. Not run here: the whole of parity, the whole suite, Windows, a Mac, a real course, a real microphone.
