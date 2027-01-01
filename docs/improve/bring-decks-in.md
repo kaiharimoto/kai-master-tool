@@ -19,6 +19,10 @@ On a phone, at the ordinary letters, and what was found at 200 %:
 
 ![On a phone: the ways in, what was found, and the same at 200 %](pictures/bring-decks-phone.png)
 
+A folder in which all is here already, and a deck here already that brings groups and a plan the one here has not:
+
+![All 12 are here already; the same row among others; and on a phone](pictures/bring-decks-here-already.png)
+
 - **New** goes to the library, and the builder keeps the deck it has. Nothing is added before *Add 33 decks*.
 - **Here already** means the same cards, whatever the deck is called: Main, Extra and Side Deck compared as what is in them, not in which order, and another artwork of a card is that card. Such a deck is
   left out until *Add these too* is pressed. The same Main Deck with another Side Deck is another deck. Two files of one deck in the same folder count once.
