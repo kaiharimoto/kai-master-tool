@@ -1,5 +1,7 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
+**What came after `8a6c809e28` is [the second tree](second-tree.md), with a page of its own.**
+
 **Seventh version, 1 January, 00:00 UTC.** The lead's line at `9212221541` is in, the last of 1.90.3. The tests named under *Which tests have run* are through, and the kept answers are the last commit but
 notes. Every piece that had its reader's yes and was named by the lead by 12:29 lies on this branch, in EARLY's order, and the lead's line is in it
 (`fc173d07f9`, the newest base). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
