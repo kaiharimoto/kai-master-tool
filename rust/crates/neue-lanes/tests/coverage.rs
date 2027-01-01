@@ -1735,6 +1735,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
     ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
     ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
+    (
+        "input/desk_shortcuts.rs",
+        "OURS",
+        "Rust's own keys (B1611, B1614): present_page.rs and by_keys.rs press each, and hold them against Kotlin's table",
+    ),
     // R7.11, Material's motion.
     (
         "look/material/cadence.rs",
