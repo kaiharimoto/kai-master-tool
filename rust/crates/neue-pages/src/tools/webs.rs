@@ -29,7 +29,7 @@ use crate::library;
 use crate::lint;
 use crate::pages;
 use crate::prep;
-use crate::shell::{App, PageId};
+use crate::shell::{App, Held, PageId};
 use crate::tray::{self, siding::Wanted};
 use crate::webs::{self, Webs};
 
@@ -528,6 +528,56 @@ pub(super) fn plan_of_ais(app: &mut App, deck: &str, across: &(String, String), 
     Ok(claim::of_plan((&across.0, &across.1), moves, &plan.note))
 }
 
+/// A siding plan that Claude at the desk wrote, and what stood there before it (B1859).
+struct Written {
+    deck: String,
+    matchup: String,
+    turn: Turn,
+    plan: SidePlan,
+    /// The matchup as it was; none where there was none.
+    before: Option<Matchup>,
+}
+
+/// Those of this run of the app, one for a place: what is taken back is one's own last writing, and only while nobody has touched it since. A start
+/// later nobody can say that, and the person is asked as of any plan that stands.
+#[derive(Default)]
+struct ClaudesPlans(Vec<Written>);
+
+impl Held for ClaudesPlans {
+    fn make(_: &App) -> Self {
+        Self::default()
+    }
+}
+
+/// Claude's own plan at `there` taken back where it stands as it wrote it, and what was before put in its place. None where it is not its own, or was
+/// touched since.
+fn taken_back(
+    app: &mut App,
+    deck: &str,
+    siding: &DeckSiding,
+    there: &Matchup,
+    turn: Turn,
+) -> Result<Option<String>, String> {
+    let own = app.with(|own: &mut ClaudesPlans, _| {
+        let at = own.0.iter().position(|w| {
+            (w.deck.as_str(), w.matchup.as_str(), w.turn) == (deck, there.id.as_str(), turn)
+                && w.plan == *there.plan(turn)
+        });
+        at.map(|at| own.0.remove(at))
+    });
+    let Some(own) = own else { return Ok(None) };
+    let plan = own.before.as_ref().map(|m| m.plan(turn).clone()).unwrap_or_default();
+    let left = there.clone().with_plan(turn, plan);
+    // The opponent came with the plan, and goes with it where nothing else was written of them.
+    let goes = own.before.is_none() && !left.started() && left.covers == Matchup::default().covers;
+    let next = if goes { siding.clone().remove(&there.id) } else { siding.clone().with_matchup(left) };
+    if let Err(why) = webs(app, |w, app| w.save_siding(app, deck, &next)) {
+        app.with(|all: &mut ClaudesPlans, _| all.0.push(own));
+        return Err(why);
+    }
+    Ok(Some(format!("Taken back: your plan against {}, {}. No plan stands there now.", there.name, turn.words())))
+}
+
 fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
     let id = must(i, "deck_id")?;
     let mut rules = match lint::of(at.app, id) {
@@ -537,6 +587,7 @@ fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
     let heard = lint::said_in(at.proof());
     rules.hears(at.app, &heard);
     let (app, caller) = (&mut *at.app, at.caller);
+    let claude = caller.operator.is_some();
     let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
     let against = must(i, "against")?;
     let turn = if tool_spec::string(i, "turn") == Some("second") { Turn::Second } else { Turn::First };
@@ -555,6 +606,12 @@ fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
     let name = name.unwrap_or_else(|| against.to_string());
     let deck = webs::deck_of(app, &s).clone();
     let existing = siding.against(opponent.as_deref(), Some(&name)).cloned();
+    let nothing = ["out", "in"].iter().all(|key| tool_spec::strings(i, key).is_empty());
+    if let Some(there) = existing.as_ref().filter(|m| claude && nothing && stands(m, turn))
+        && let Some(said) = taken_back(app, id, &siding, there, turn)?
+    {
+        return Ok(Answer::ok(said, format!("Took back the siding vs {name}")));
+    }
     let why = tool_spec::string(i, "why").map(String::from);
     let note = why.or_else(|| existing.as_ref().map(|m| m.plan(turn).note.clone())).unwrap_or_default();
     let cards = &app.builder.cards;
@@ -583,6 +640,14 @@ fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
         let (by, outside) = (super::questions::asker(at), caller.outside.clone());
         let wanted = Wanted { deck: id, print, matchup: there, turn, next: &plan, by, outside };
         return Ok(match tray::siding::asks(at.app, &wanted) {
+            Ok(said) if claude => {
+                let more = "Only the owner answers it, in the app; held_questions shows it. A plan of your own writing that nobody has touched \
+                            since you take back by this call with no out and no in, and then write anew.";
+                Answer::ok(
+                    format!("{said} {more}"),
+                    format!("Asks you before it changes the siding vs {name}, {going}"),
+                )
+            }
             Ok(said) => Answer::ok(said, format!("Asks you before it changes the siding vs {name}, {going}")),
             Err(why) => Answer::fail(why),
         });
@@ -591,15 +656,27 @@ fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
     let (out, into) = (names(cards, &plan.out), names(cards, &plan.into));
     let counts = (plan.out.len(), plan.into.len());
     let made = || Matchup { id: webs::new_matchup(), name: name.clone(), deck_id: opponent, ..Matchup::default() };
+    let before = existing.clone();
     let matchup = existing.unwrap_or_else(made).with_plan(turn, plan);
+    let own =
+        Written { deck: id.to_string(), matchup: matchup.id.clone(), turn, plan: matchup.plan(turn).clone(), before };
     // Known for Ai's by it while it stands unchanged. Not written, it is only not offered to be marked wrong.
     rules.saved(app, &lint::plan_at(&matchup.id, turn), &moves);
     let next = siding.with_matchup(matchup);
     webs(app, |w, app| w.save_siding(app, id, &next))?;
     review::taught(app, caller, |lesson| lesson.sided(format!("{} against {name}", s.entry.named())));
+    let back = if claude {
+        app.with(|all: &mut ClaudesPlans, _| {
+            all.0.retain(|w| (w.deck.as_str(), w.matchup.as_str(), w.turn) != (id, own.matchup.as_str(), turn));
+            all.0.push(own);
+        });
+        " Until somebody touches it you may take it back: this call again with no out and no in."
+    } else {
+        ""
+    };
     let going = kotlin::lowercase(turn.title());
     Ok(Answer::ok(
-        format!("{} against {name}, {going}: out {out}; in {into}.", s.entry.named()),
+        format!("{} against {name}, {going}: out {out}; in {into}.{back}", s.entry.named()),
         format!("Siding vs {name} ({going}): \u{2212}{} +{}", counts.0, counts.1),
     ))
 }

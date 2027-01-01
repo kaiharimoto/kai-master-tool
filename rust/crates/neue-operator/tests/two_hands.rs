@@ -17,6 +17,7 @@ use neue_core::model::card::Card;
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::operator::operator_door::Way;
 use neue_core::operator::operator_tools as names;
+use neue_core::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn};
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_operator::center::{Center, Outside};
@@ -26,6 +27,7 @@ use neue_operator::window::{About, Window};
 use neue_pages::desk::Input;
 use neue_pages::edits::Hand;
 use neue_pages::library;
+use neue_pages::webs::{self, Webs};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
@@ -377,4 +379,99 @@ fn an_answer_says_which_deck_it_was() {
     let (refused, said) = t.claude(names::AI_TOOL, &less);
     assert!(!refused && said.ends_with("Not saved: Auto save is off."), "{said}");
     assert_ne!(t.kept(OTHER), t.host.app.builder.deck);
+}
+
+const AGAINST: &str = "Lanterns";
+
+impl Two {
+    fn siding(&self) -> DeckSiding {
+        let library = self.host.app.library.as_deref().expect("a library");
+        let stored = neue_store::decks::by_id(library, DECK).expect("it reads").expect("the deck");
+        webs::siding_of(&self.host.app, &stored)
+    }
+
+    fn plan(&self, turn: Turn) -> SidePlan {
+        self.siding().against(None, Some(AGAINST)).map(|m| m.plan(turn).clone()).unwrap_or_default()
+    }
+
+    /// The person's own hand on Siding, as its page keeps what they do.
+    fn sides(&mut self, turn: Turn, plan: SidePlan) {
+        let siding = self.siding();
+        let made = || Matchup { id: webs::new_matchup(), name: AGAINST.to_string(), ..Matchup::default() };
+        let matchup = siding.against(None, Some(AGAINST)).cloned().unwrap_or_else(made).with_plan(turn, plan);
+        let next = siding.with_matchup(matchup);
+        self.host.app.with(|w: &mut Webs, app| w.save_siding(app, DECK, &next)).expect("kept");
+    }
+}
+
+/// Claude writes where nothing stands, and takes back its own last writing for as long as nobody has touched it (B1859). What the person has is
+/// theirs: whatever Claude calls, it stays as it is.
+#[test]
+fn two_hands_on_one_plan() {
+    let (mut took, mut asked) = (0, 0);
+    for seed in 1..=6 {
+        let (mut t, mut dice) = (Two::new(), Dice(seed * 2_654_435_761 + 1));
+        let deck = t.kept(DECK);
+        // What Claude wrote for each turn, where it stands untouched in this run of the app.
+        let mut own: [Option<SidePlan>; 2] = [None, None];
+        let mut log: Vec<String> = Vec::new();
+        for step in 0..250 {
+            let at = dice.next(2);
+            let (turn, word) = [(Turn::First, "first"), (Turn::Second, "second")][at];
+            let was = (t.plan(Turn::First), t.plan(Turn::Second));
+            let here = t.plan(turn);
+            let (out, into) = (deck.main[dice.next(20)], deck.side[dice.next(8)]);
+            let what = dice.next(9);
+            let mut said = String::new();
+            match what {
+                0 => t.sides(turn, SidePlan { out: vec![out], into: vec![into], ..SidePlan::default() }),
+                1 => t.sides(turn, SidePlan { note: format!("{} Mine.", here.note), ..here.clone() }),
+                2 => t.sides(turn, SidePlan::default()),
+                3 => t.again(dice.next(2) == 0),
+                4..=6 => {
+                    let input = format!(
+                        r#"{{"tool":"set_siding_plan","input":{{"deck_id":"{DECK}","against":"{AGAINST}","turn":"{word}","out":["{}"],"in":["{}"],"why":"It wins"}}}}"#,
+                        out.0, into.0
+                    );
+                    said = t.claude(names::AI_TOOL, &input).1;
+                }
+                _ => {
+                    let input = format!(
+                        r#"{{"tool":"set_siding_plan","input":{{"deck_id":"{DECK}","against":"{AGAINST}","turn":"{word}","out":[],"in":[]}}}}"#
+                    );
+                    said = t.claude(names::AI_TOOL, &input).1;
+                }
+            }
+            log.push(format!("{what} {word}: {said}"));
+            let how = format!("seed {seed}, step {step}: {}", log[log.len().saturating_sub(6)..].join(" | "));
+            let now = t.plan(turn);
+            let (other, before) = if at == 0 { (t.plan(Turn::Second), was.1) } else { (t.plan(Turn::First), was.0) };
+            assert_eq!(other, before, "the other turn's is another: {how}");
+            match what {
+                0..=2 => own[at] = own[at].take().filter(|plan| *plan == now),
+                3 => {
+                    own = [None, None];
+                    assert_eq!(now, here, "opened again: {how}");
+                }
+                4..=6 if here.is_empty() && !now.is_empty() => {
+                    assert!(said.contains("you may take it back"), "{how}");
+                    own[at] = Some(now);
+                }
+                4..=6 => assert_eq!(now, here, "a plan that stood was written over: {how}"),
+                _ if own[at].is_some() => {
+                    assert!(
+                        now.is_empty() && said.starts_with("Taken back: "),
+                        "its own could not be taken back: {how}"
+                    );
+                    own[at] = None;
+                    took += 1;
+                }
+                _ => {
+                    assert_eq!(now, here, "the person's was taken out: {how}");
+                    asked += usize::from(said.contains("Only the owner answers it"));
+                }
+            }
+        }
+    }
+    assert!(took > 3 && asked > 3, "both were met: {took}, {asked}");
 }
