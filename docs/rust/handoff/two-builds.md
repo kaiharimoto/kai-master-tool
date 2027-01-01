@@ -10,7 +10,7 @@ rounds of its own. Milliseconds of the window's thread, the middle of five round
 | **The worst letter of them** | 28 | 66 | more, apart: the first card found stands up, 180 ms |
 | The wheel over the pool, over the deck | 509, 3,839 | 476, 3,826 | the same |
 | The pointer over the deck | 1,810 | 1,820 | the same |
-| The ten pages turned to again, together | 61.8 | 57.1 | 8 % less. Decks and the Builder take 1.2 and 1.7 ms more, not apart |
+| The ten pages turned to again, together | 62.0 | 57.2 | 8 % less. Decks and the Builder take 1.2 and 1.7 ms more, not apart |
 | 30 s at rest | 0 | 0 | |
 | Memory opened, and after use, MB | 84, 112 | 95, 123 | not apart (78 to 114, and 85 to 99) |
 | Memory opened, the allocator's spare given back | 73 to 74 | 74 to 76 | the same |
