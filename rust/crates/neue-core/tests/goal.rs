@@ -204,6 +204,45 @@ fn what_the_person_said_is_theirs() {
     assert!(reworded(&measured, PERSON, "  ", "", &[], 60).is_err());
 }
 
+/// A goal whose proof is there is the person's to call reached or not. Either can be taken back, and a device that has not heard of it does not
+/// bring back what was before.
+#[test]
+fn whether_a_goal_is_reached_is_the_persons_word_and_can_be_taken_back() {
+    let met = Goal {
+        state: MET.into(),
+        measure_by: AI.into(),
+        ended: Some(record::Ending { at: 20, why: "It is there".into(), by: APP.into(), print: "p".into() }),
+        stands: Stamp { theirs: 0, at: 20 },
+        ..person(vec![want(CHAPTER, "", 1)])
+    };
+    let of = |goal: &Goal| GoalBook { goals: [("g".to_string(), goal.clone())].into(), ..GoalBook::new("deck-1") };
+    let there = of(&Goal { stands: Stamp { theirs: 0, at: 900 }, ..met.clone() });
+    let meets = |goal: &Goal| {
+        let both = merge::books(&of(goal), &there);
+        assert_eq!(both, merge::books(&there, &of(goal)));
+        both.goals["g"].clone()
+    };
+    let reached = record::reached_by(&met, PERSON, "p", 30).expect("theirs");
+    assert_eq!(reached.ended.as_ref().map(|e| (e.why.as_str(), e.by.as_str())), Some((record::BY_HAND, PERSON)));
+    let not_yet = record::not_yet(&met, PERSON, 30).expect("theirs");
+    assert_eq!((not_yet.state.as_str(), not_yet.proves.len(), not_yet.measure_by.as_str()), (OPEN, 0, ""));
+    assert!(not_yet.ended.is_none() && not_yet.words == met.words && not_yet.tried == met.tried);
+    for (said, state) in [(&reached, DONE), (&not_yet, OPEN)] {
+        assert_eq!(meets(said).state, state);
+        // The app looks again each time a run begins, and what they said stands.
+        assert_eq!(judge::looked_at(&of(said), &[], "another", 40).goals["g"].state, state);
+        let back = record::unsaid(said, &met, PERSON, 50).expect("theirs");
+        assert_eq!(
+            (&back.state, &back.ended, &back.proves, &back.measure_by),
+            (&met.state, &met.ended, &met.proves, &met.measure_by)
+        );
+        assert_eq!(meets(&back).ended, met.ended);
+        let both = merge::books(&of(said), &of(&back)).goals["g"].clone();
+        assert_eq!((&both.state, &both.proves), (&met.state, &met.proves), "the taking back is the later word");
+    }
+    assert!(record::not_yet(&met, CLAUDE, 30).is_err() && record::unsaid(&reached, &met, CLAUDE, 50).is_err());
+}
+
 #[test]
 fn only_what_the_app_can_tell_proves_a_goal() {
     let refused = |proves: &[Wanted]| wanted(proves).expect_err("refused");

@@ -628,6 +628,10 @@ fn far(a: &Aim) -> String {
         goal::MET => {
             return format!("{words} All that Ai said would prove it is there: whether it is reached is yours to say.");
         }
+        // Nobody else can, of a goal of theirs.
+        goal::DONE if a.by == goal::PERSON && a.ended == goal::BY_HAND => {
+            return format!("{words} You called it reached.");
+        }
         goal::DONE => return format!("{words} Done: {much}."),
         goal::OPEN => {}
         _ => return format!("{words} How it stands is from a newer version of the app."),

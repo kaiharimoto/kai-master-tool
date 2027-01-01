@@ -906,6 +906,19 @@ fn a_goal_that_is_over_or_the_apps_own_is_told_when_it_was_worked_on() {
     assert!(words(&page(&[&report]))[0].ends_with("whether it is reached is yours to say."));
     let called = with_goals(vec![("g1", goal(record::PERSON, "The mirror", &[60]))]);
     assert_eq!(at_the_desk(&called, &[&report]).count(night::WAITS), Count::Exactly(0));
+    // Once they have, the page says what they said; of a goal nobody asked them about, or that reads no more, nothing is another.
+    let met = goal(record::PERSON, "The mirror", &[60]);
+    let reached = record::reached_by(&met, record::PERSON, "p", 160).expect("theirs");
+    let since = |all: &Records| taking::said_since(all, DECK, &report.aims[0]);
+    let mut now = report.clone();
+    now.aims[0] = since(&with_goals(vec![("g1", reached)])).expect("they said");
+    assert!(words(&page(&[&now]))[0].ends_with("You called it reached."), "{:?}", words(&page(&[&now])));
+    let open = record::not_yet(&met, record::PERSON, 160).expect("theirs");
+    let open = since(&with_goals(vec![("g1", open)])).expect("they said");
+    assert_eq!((open.state.as_str(), open.ended.as_str(), open.of), (record::OPEN, "", 0));
+    let unread = Records { goals: vec![(DECK.into(), None)], ..of(Vec::new()) };
+    assert!([&all, &unread, &with_goals(Vec::new())].into_iter().all(|all| since(all).is_none()));
+    assert!(taking::said_since(&called, DECK, &open).is_none(), "it was not asked about");
     assert_eq!(report.lines[0].from.file().as_deref(), Some("goals/deck-1.json"));
     assert_eq!(
         (report.lines[0].from.kind.as_str(), telling::opens(&report.lines[0].from, "a", "b")),

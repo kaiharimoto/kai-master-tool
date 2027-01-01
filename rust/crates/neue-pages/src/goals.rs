@@ -11,7 +11,7 @@ use neue_core::ai::goal::asked::{self, AskedHere};
 use neue_core::ai::goal::judge::{Held, Offered};
 use neue_core::ai::goal::manager::{self, GoalRun, Look, Turn};
 use neue_core::ai::goal::needs;
-use neue_core::ai::goal::record::{self, CLAUDE, GoalBook, OPEN, Piece};
+use neue_core::ai::goal::record::{self, CLAUDE, Goal, GoalBook, OPEN, PERSON, Piece};
 use neue_core::ai::playbook::playbook::{Play, Playbook};
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::swarm::rate::parts;
@@ -110,7 +110,47 @@ fn set_here(app: &App) -> Result<AskedHere, String> {
     text.map_or_else(|| Ok(AskedHere::default()), |t| asked::read(&t).ok_or_else(|| files::unknown(asked::PATH)))
 }
 
-/// What `change` makes of `deck`'s goals for Claude at the desk: it is given the book, the parts a proof may be asked of, and the deck's print. A
+/// The person's word on the goal `id` of `deck`, whose proof is there: reached, or not yet. What it was and what it is now.
+///
+/// # Errors
+///
+/// It does not wait for them any more, or was not written: in words.
+pub(crate) fn says(app: &mut App, deck: &str, id: &str, reached: bool) -> Result<(Goal, Goal), String> {
+    let mut did = None;
+    changed_at_the_desk(app, deck, |book, _, print| {
+        let was = book.goals.get(id).filter(|g| g.state == record::MET);
+        let was = was.ok_or("That goal does not wait for you any more.")?.clone();
+        let next = if reached {
+            record::reached_by(&was, PERSON, print, now())?
+        } else {
+            record::not_yet(&was, PERSON, now())?
+        };
+        let mut book = book.clone();
+        book.goals.insert(id.to_string(), next.clone());
+        did = Some((was, next));
+        Ok(book)
+    })?;
+    did.ok_or_else(|| "That goal does not wait for you any more.".to_string())
+}
+
+/// What [`says`] came to taken back, as long as the goal stands as it left it.
+///
+/// # Errors
+///
+/// It changed since, or was not written: in words.
+pub(crate) fn unsays(app: &mut App, deck: &str, id: &str, (was, is): (&Goal, &Goal)) -> Result<(), String> {
+    changed_at_the_desk(app, deck, |book, _, _| {
+        let stands = book.goals.get(id).filter(|g| *g == is);
+        let stands = stands.ok_or("That goal changed since, and is left as it is.")?;
+        let mut book = book.clone();
+        let back = record::unsaid(stands, was, PERSON, now())?;
+        book.goals.insert(id.to_string(), back);
+        Ok(book)
+    })
+    .map(drop)
+}
+
+/// What `change` makes of `deck`'s goals for whoever speaks at the desk, Claude or the person: it is given the book, the parts a proof may be asked of, and the deck's print. A
 /// goal of Claude's that is open by it is one set on this device, in its words of now, so that a run here works on it.
 ///
 /// # Errors

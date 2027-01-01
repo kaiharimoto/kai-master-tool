@@ -826,6 +826,16 @@ fn tray_told(tray: &Tray, place: &Place, settled: Option<&[String]>, from: i64, 
     )
 }
 
+/// A goal the person was asked about as `deck`'s report was made, as it stands since they answered; none where nothing was said of it.
+#[must_use]
+pub fn said_since(all: &Records, deck: &str, aim: &Aim) -> Option<Aim> {
+    let book = all.goals.iter().find(|(d, _)| d == deck).and_then(|(_, book)| book.as_ref())?;
+    let goal = book.goals.get(&aim.id).filter(|g| aim.state == goal::MET && g.state != goal::MET)?;
+    let (proven, of) = judge::progress(goal);
+    let ended = goal.ended.as_ref().filter(|_| goal.state != goal::OPEN).map(|e| name(&e.why)).unwrap_or_default();
+    Some(Aim { state: goal.state.clone(), ended, proven, of, ..aim.clone() })
+}
+
 /// What stands now, by this device's own records (`all`, on the device `here`), of what a report says: for [`super::telling::together`].
 #[must_use]
 pub fn now(all: &Records, here: &str, asked: &Asked<'_>) -> Now {

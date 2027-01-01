@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use neue_core::ai::goal::record as goal;
+use neue_core::ai::goal::record::{self as goal, Goal};
 use neue_core::ai::report::night::report::{Aim, CHANGED, CREW, GOAL, SWARM, TRAY, UNDONE, WAITS};
 use neue_core::ai::report::night::telling::{self, Opens, Said};
 use neue_core::ai::web::one_line;
@@ -19,7 +19,7 @@ use super::{Laid, Line, Nights, Shown};
 use crate::ai::{crews, hands, swarm};
 use crate::library::written_day;
 use crate::shell::{After, App, Dialog, Note};
-use crate::tray;
+use crate::{goals, tray};
 
 /// What opens it.
 pub(crate) const OPEN: &str = "ai:nights";
@@ -40,6 +40,11 @@ const UNDO: &str = "nights:undo:";
 const FEW: usize = 5;
 /// The goals beside the person's that are told one by one.
 const GOALS_TOLD: usize = 2;
+/// The person's word on a goal whose proof is there.
+const REACHED: &str = "nights:reached:";
+const NOT_YET: &str = "nights:not-yet:";
+/// Their last word on one taken back.
+const UNSAY: &str = "nights:unsay";
 /// Then a part of the page and the kind of thing in it, a colon between them: shown, or put away again.
 const SHOW: &str = "nights:show:";
 /// After an Undo another does nothing for so long, in milliseconds: it was the second click of two.
@@ -78,8 +83,10 @@ struct Report {
     open: Option<(String, String)>,
     /// The things of the page in the order they were first shown in, which nothing that becomes of them changes.
     order: Vec<String>,
-    /// When Undo was pressed last.
+    /// When Undo was pressed last, or a word on a goal given.
     undid: Option<i64>,
+    /// The last word on a goal.
+    called: Option<Called>,
 }
 
 /// Opened on the newest.
@@ -123,6 +130,10 @@ fn thing(kit: &Kit, app: &App, line: &Line) -> Node {
     if opens(line) {
         ways.push(does(kit, "See", format!("{SEE}{}", keyed(line))));
     }
+    if is_goal(line) {
+        ways.push(does(kit, "Reached", format!("{REACHED}{}", keyed(line))));
+        ways.push(does(kit, "Not yet", format!("{NOT_YET}{}", keyed(line))));
+    }
     if line.undo.is_some() {
         ways.push(does(kit, "Undo", format!("{UNDO}{}", keyed(line))));
     } else if back {
@@ -139,6 +150,35 @@ fn thing(kit: &Kit, app: &App, line: &Line) -> Node {
 /// Whether a press here opens the record of `line`.
 fn opens(line: &Line) -> bool {
     line.opens == Opens::Here && [CREW, SWARM, TRAY].contains(&line.row.line.from.kind.as_str())
+}
+
+/// Whether `line` is a goal of which the person says whether it is reached.
+fn is_goal(line: &Line) -> bool {
+    line.row.line.part == WAITS && line.row.line.what == GOAL && line.opens == Opens::Here && line.row.item.is_some()
+}
+
+/// The person's word on a goal, as it stands on the page until that is closed, with what takes it back.
+struct Called {
+    deck: String,
+    id: String,
+    /// What it was, and what their word made of it.
+    was: Goal,
+    is: Goal,
+}
+
+impl Called {
+    /// In the words of the goal's own file: a report may have come from elsewhere.
+    fn words(&self) -> String {
+        let of = one_line::quoted(&self.is.words, 60);
+        if self.is.state == goal::OPEN {
+            format!(
+                "You said not yet to {of}. It is open again, and the next swarm you start with these words says anew what would \
+                 prove it."
+            )
+        } else {
+            format!("You called {of} reached.")
+        }
+    }
 }
 
 /// What is answered by one press: where, what kind of thing, and of which record.
@@ -221,7 +261,30 @@ impl Report {
             }
             out.push(column(kit, parts));
         }
+        out.extend(self.called.as_ref().map(|called| {
+            let back = kit.action("Take it back", ActionStyle::default()).pressing(Press::new(UNSAY));
+            let back = Node::flow(0, Along::Start, 0, vec![back]).outside(vec![kit.flush_start()]);
+            column(kit, vec![kit.words(&called.words(), false, false), back])
+        }));
         out
+    }
+
+    /// Their word on the goal `id` of `deck`.
+    fn says_of(&mut self, app: &mut App, (deck, id): (String, String), reached: bool) {
+        match goals::says(app, &deck, &id, reached) {
+            Ok((was, is)) => self.called = Some(Called { deck, id, was, is }),
+            Err(why) => app.notes.say(Note::new(why)),
+        }
+        super::read_again(app);
+    }
+
+    /// Their last word taken back, and where that is refused it says why.
+    fn unsays(&mut self, app: &mut App) {
+        let Some(called) = self.called.take() else { return };
+        if let Err(why) = goals::unsays(app, &called.deck, &called.id, (&called.was, &called.is)) {
+            app.notes.say(Note::new(why));
+        }
+        super::read_again(app);
     }
 
     /// The things of `its` in the order they were first shown in, each once: what stands of a thing goes before what was taken back of it.
@@ -478,7 +541,12 @@ impl Dialog for Report {
             return After::Stays;
         }
         // The second click of two asks for nothing, whatever stands there by then: a thing written twice has an Undo again.
-        if name.starts_with(UNDO) && self.undid.replace(app.time).is_some_and(|at| app.time - at < TWICE) {
+        let once = [UNDO, REACHED, NOT_YET, UNSAY].iter().any(|of| name.starts_with(of));
+        if once && self.undid.replace(app.time).is_some_and(|at| app.time - at < TWICE) {
+            return After::Stays;
+        }
+        if name == UNSAY {
+            self.unsays(app);
             return After::Stays;
         }
         if let Some(line) = self.named(app, name, SEE) {
@@ -503,6 +571,13 @@ impl Dialog for Report {
         {
             // The crew's own review takes it back, by its own rule, and says why where it cannot.
             crews::block::undoes(app, &of, n);
+        } else if let Some((line, reached)) = [(REACHED, true), (NOT_YET, false)]
+            .into_iter()
+            .find_map(|(of, reached)| Some((self.named(app, name, of).filter(|l| is_goal(l))?, reached)))
+        {
+            let id = line.row.item.as_ref().map(|i| i.id.clone()).unwrap_or_default();
+            let deck = line.row.deck.clone();
+            self.says_of(app, (deck, id), reached);
         }
         After::Stays
     }

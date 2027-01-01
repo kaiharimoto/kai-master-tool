@@ -8,6 +8,7 @@ use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
 use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::goal::record::{self, Ending, Goal, GoalBook, Wanted};
 use neue_core::ai::playbook::playbook::{Kind, Play};
 use neue_core::ai::questions::{asking, tray};
 use neue_core::ai::report::night::own::{self, Own, Seen};
@@ -250,6 +251,105 @@ fn what_the_app_kept_by_itself_can_be_taken_back_from_here() {
     acts.done();
     w.click(&of[0]);
     crews_did(&mut w, &acts, "undo c1 1");
+}
+
+/// A goal whose proof is there, as the window's folder and the report have it.
+fn met() -> (GoalBook, Read) {
+    let goal = record::goal(record::PERSON, "Learn the lanterns", "", "", 900);
+    let proves = vec![Wanted { kind: record::CHAPTER.into(), of: String::new(), count: 1 }];
+    let ended = Some(Ending { at: 1_040, why: "It is there".into(), by: record::APP.into(), print: "p".into() });
+    let goal = Goal { state: record::MET.into(), proves, measure_by: record::AI.into(), ended, ..goal };
+    let book = GoalBook { goals: [("g1".to_string(), goal)].into(), ..GoalBook::new(DECK) };
+    let goals = vec![(DECK.to_string(), Some(book.clone()))];
+    let all = Records { goals: goals.clone(), traces: Some(Vec::new()), ..Records::default() };
+    let here = Here { on: HERE, name: "Desk", now: 1_060, begun: 1_000 };
+    let (report, reach) = taking::take(&all, DECK, None, &here);
+    let text = night::encode(&report).expect("written");
+    let own = Own::default().wrote(&report, &text, reach).paid();
+    let reports = vec![(report.path(), text, report)];
+    (book, Read { reports, unread: 0, own: Some(own), seen: Some(Seen::default()), records: all, here: HERE.into() })
+}
+
+/// A goal to call reached or not is called so on the page, once for two clicks, with the way back beside what is said; the page then says what
+/// they said, and a press that comes after somebody else's word does nothing.
+#[test]
+fn a_goal_is_called_reached_or_not_and_that_is_taken_back() {
+    for (press, state, tells) in [
+        ("nights:reached:", record::DONE, "You called it reached."),
+        ("nights:not-yet:", record::OPEN, "What would prove it is not set"),
+    ] {
+        let (mut w, acts) = desk();
+        let (book, read) = met();
+        let root = w.hands.app.folder.clone().expect("a folder");
+        let file = format!("ai/{}", record::path(DECK));
+        root.create_dir("ai/goals").expect("a folder");
+        root.write(&file, record::write(&book).expect("written").as_bytes()).expect("kept");
+        let kept = || {
+            let text = String::from_utf8(root.read(&file).expect("read")).expect("text");
+            record::read(&text).expect("a book").goals["g1"].clone()
+        };
+        let reads = |w: &mut Window| {
+            let mut next = read.clone();
+            let book = GoalBook { goals: [("g1".to_string(), kept())].into(), ..GoalBook::new(DECK) };
+            next.records.goals = vec![(DECK.into(), Some(book))];
+            acts.at(|all| all.nights = Some(next));
+            nights::made(&mut w.hands.app);
+            settles(w);
+        };
+        let named = |w: &Window| {
+            let all = w.hands.page.presses();
+            all.iter().map(|(p, _)| p.name.clone()).find(|n| n.starts_with(press))
+        };
+        there(&mut w, &acts, read.clone());
+        w.click("ai:nights");
+        settles(&mut w);
+        assert!(w.mentions("whether it is reached is yours to say"), "{:?}", w.said());
+        look(&w, "nights-goal");
+        let name = named(&w).expect("a press");
+        w.click(&name);
+        w.hands.clock -= 900;
+        if w.has(&name) {
+            w.click(&name);
+        }
+        assert_eq!(kept().state, state);
+        assert!(w.says("Take it back"), "{:?}", w.said());
+        reads(&mut w);
+        assert!(named(&w).is_none() && w.mentions(tells), "{:?}", w.said());
+        look(&w, "nights-goal-said");
+        // A click that comes with the one before takes nothing back.
+        w.hands.clock -= 900;
+        w.click("nights:unsay");
+        assert_eq!(kept().state, state);
+        w.hands.clock += 5_000;
+        w.click("nights:unsay");
+        let back = kept();
+        assert_eq!(
+            (&back.state, &back.ended, &back.proves),
+            (&book.goals["g1"].state, &book.goals["g1"].ended, &book.goals["g1"].proves)
+        );
+        reads(&mut w);
+        let name = named(&w).expect("it waits again");
+        // Another device's word came meanwhile, and the page has not heard of it.
+        let theirs = record::dropped_by(&back, record::PERSON, "Enough", "p", 9_000).expect("theirs");
+        let book = GoalBook { goals: [("g1".to_string(), theirs.clone())].into(), ..GoalBook::new(DECK) };
+        root.write(&file, record::write(&book).expect("written").as_bytes()).expect("kept");
+        w.hands.clock += 5_000;
+        w.click(&name);
+        assert!(kept() == theirs && w.mentions("That goal does not wait for you any more."), "{:?}", w.said());
+        // Nor is a word taken back over what came after it.
+        root.write(
+            &file,
+            record::write(&read.records.goals[0].1.clone().expect("a book")).expect("written").as_bytes(),
+        )
+        .expect("kept");
+        w.hands.clock += 5_000;
+        w.click(&name);
+        assert_eq!(kept().state, state);
+        root.write(&file, record::write(&book).expect("written").as_bytes()).expect("kept");
+        w.hands.clock += 5_000;
+        w.click("nights:unsay");
+        assert!(kept() == theirs && w.mentions("That goal changed since, and is left as it is."), "{:?}", w.said());
+    }
 }
 
 fn crews_did(w: &mut Window, acts: &Acts, what: &str) {

@@ -40,6 +40,8 @@ pub const OPEN: &str = "open";
 pub const DONE: &str = "done";
 /// What Ai said would prove a goal of the person's is there. Whether it is reached they say themselves.
 pub const MET: &str = "met";
+/// Why a goal is done that somebody called reached.
+pub const BY_HAND: &str = "It was called reached by hand.";
 /// Left, and [`Ending::why`] says why.
 pub const DROPPED: &str = "dropped";
 
@@ -512,7 +514,38 @@ pub fn dropped_by(goal: &Goal, by: &str, why: &str, print: &str, now: i64) -> Re
 /// It is the person's and `by` is not.
 pub fn reached_by(goal: &Goal, by: &str, print: &str, now: i64) -> Result<Goal, String> {
     refused(goal, by)?;
-    Ok(ended(goal, DONE, by, "It was called reached by hand.".to_string(), print, now))
+    Ok(ended(goal, DONE, by, BY_HAND.to_string(), print, now))
+}
+
+/// `goal`, whose proof is there, not reached all the same: open again, and what would prove it is to be said anew, for what was said did not.
+///
+/// # Errors
+///
+/// It is the person's and `by` is not.
+pub fn not_yet(goal: &Goal, by: &str, now: i64) -> Result<Goal, String> {
+    Ok(unmeasured(&again(goal, by, now)?, by, now))
+}
+
+/// What the person said of a goal taken back: `goal` as it stands now, and its proof, as they were in `was`. Said after it, by the person's hand, so that
+/// it holds on their other devices too.
+///
+/// # Errors
+///
+/// It is the person's and `by` is not.
+pub fn unsaid(goal: &Goal, was: &Goal, by: &str, now: i64) -> Result<Goal, String> {
+    refused(goal, by)?;
+    let at = goal.clock(now);
+    Ok(Goal {
+        state: was.state.clone(),
+        next: was.next.clone(),
+        ended: was.ended.clone(),
+        again_at: was.again_at,
+        proves: was.proves.clone(),
+        measure_by: was.measure_by.clone(),
+        measured: if goal.measured == was.measured { was.measured } else { stamped(goal.measured, by, at) },
+        stands: stamped(goal.stands, by, at),
+        ..goal.clone()
+    })
 }
 
 /// `goal` taken up again by `by`: what was tried stays, and counts no more against it.

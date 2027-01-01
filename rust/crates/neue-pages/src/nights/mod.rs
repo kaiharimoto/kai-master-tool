@@ -87,7 +87,13 @@ fn laid(read: &Read, kept: &[Vec<String>]) -> Laid {
 fn shown(read: &Read, paths: Vec<String>) -> Shown {
     let its = |path: &String| read.reports.iter().find(|(p, ..)| p == path);
     let reports: Vec<&Report> = paths.iter().filter_map(its).map(|(.., report)| report).collect();
-    let page = telling::together_on(&reports, Some(&read.here), &|asked| taking::now(&read.records, &read.here, asked));
+    let mut page =
+        telling::together_on(&reports, Some(&read.here), &|asked| taking::now(&read.records, &read.here, asked));
+    for (deck, aim) in &mut page.aims {
+        if let Some(since) = taking::said_since(&read.records, deck, aim) {
+            *aim = since;
+        }
+    }
     let line = |row: &Row| {
         let mut row = row.clone();
         if row.on == read.here && row.line.what == "draft" {
