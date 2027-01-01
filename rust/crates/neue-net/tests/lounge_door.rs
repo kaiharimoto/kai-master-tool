@@ -347,13 +347,14 @@ fn a_door_that_is_open_is_opened_to_the_network_as_well() {
     holds.answers_at([127, 0, 0, 2].into()).unwrap();
     assert!(TcpStream::connect(("127.0.0.2", port)).is_ok());
     assert_eq!(enter(port, RIGHT, None).status, 204);
+    // Carried to another network, the computer has another address, and nobody holds the one it had: nobody can knock there to wake whoever
+    // waited at it.
+    holds.answers_at([127, 0, 0, 3].into()).unwrap();
+    assert!(TcpStream::connect(("127.0.0.3", port)).is_ok() && TcpStream::connect(("127.0.0.2", port)).is_err());
+    drop(std::net::TcpListener::bind(("127.0.0.2", port)).expect("it is free at once"));
     drop(here);
     drop(holds);
-    let until = Instant::now() + Duration::from_secs(5);
-    while TcpStream::connect(("127.0.0.2", port)).is_ok() || TcpStream::connect(("127.0.0.1", port)).is_ok() {
-        assert!(Instant::now() < until, "it is shut everywhere");
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    drop(std::net::TcpListener::bind(("127.0.0.3", port)).expect("and this one as the door is shut"));
 }
 
 #[test]

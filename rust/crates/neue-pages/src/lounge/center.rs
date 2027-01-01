@@ -238,6 +238,9 @@ struct Open {
     opened: Opened,
     /// It answers on this computer's network, and not this computer alone: as Local network was when it was opened, or since.
     wide: bool,
+    /// That by the person's press in the Lounge's window: it answers at one address, which is asked after as the computer goes from one network
+    /// to another.
+    follows: bool,
     says: HashMap<u64, Says>,
     /// The cards the door was given, and how many times it was.
     pool: Option<Arc<CardIndex>>,
@@ -420,13 +423,25 @@ impl Center {
         let Some(open) = self.open.as_mut().filter(|open| !open.wide) else { return };
         match open.opened.holds.network() {
             Ok(()) => {
-                (open.wide, self.problem) = (true, None);
+                (open.wide, open.follows, self.problem) = (true, true, None);
                 if !self.has_token {
                     self.tunnel = Some(self.no_token());
                 }
             }
             Err(why) => self.problem = Some(format!("The door does not answer on this network: {why}")),
         }
+    }
+
+    /// The door opened to the network by a press goes with the computer to another one: with no network, or where another program answers, it is
+    /// this computer's alone until it can be more again. Whether that is another thing than before.
+    fn follows_the_network(&mut self) -> bool {
+        let Some(open) = self.open.as_mut().filter(|open| open.follows) else { return false };
+        let wide = open.opened.holds.network().is_ok();
+        let another = std::mem::replace(&mut open.wide, wide) != wide;
+        if another && !self.has_token {
+            self.tunnel = Some(self.no_token());
+        }
+        another
     }
 
     /// What is said where the tunnel has no token.
@@ -581,8 +596,17 @@ impl Center {
                 "The Lounge's duels are not kept on this computer as they go, so an app that crashed would lose them: {why}"
             )),
         }
-        let mut open =
-            Open { number, host, house, opened, wide: prefs.lan, says: HashMap::new(), pool: None, pools: 0 };
+        let mut open = Open {
+            number,
+            host,
+            house,
+            opened,
+            wide: prefs.lan,
+            follows: false,
+            says: HashMap::new(),
+            pool: None,
+            pools: 0,
+        };
         app.with(|client: &mut Client, _| {
             *client = Client::default();
             // Kotlin's window never asks, and shows its person none of their decks until they bring one.
@@ -693,7 +717,10 @@ impl Center {
                     open.says.remove(&guest);
                     around(app, |around| open.host.gone(guest, around));
                 }
-                Told::Tick => around(app, |around| open.host.tick(around)),
+                Told::Tick => {
+                    around(app, |around| open.host.tick(around));
+                    heard |= self.follows_the_network();
+                }
                 Told::Line(line) => {
                     let address = &app.settings().lounge.address;
                     if let Some(said) = tunnel_said(&line, address, self.tunnel.as_deref()) {

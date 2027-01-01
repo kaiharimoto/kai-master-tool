@@ -18,10 +18,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, BufReader, Read, Write};
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::remote::door_throttle::{self, DoorThrottle};
@@ -30,6 +30,9 @@ use neue_core::duel::lounge::lounge_gate::{self, LoungeSessions, PasscodeGate};
 use neue_core::duel::lounge::lounge_probe;
 use neue_core::duel::lounge::lounge_wire::{self, LoungeWire, Rejected};
 use neue_core::sync::sha256::hex_text;
+
+use rustix::event::{PollFd, PollFlags, poll};
+use rustix::io::Errno;
 
 use crate::{door_relay, handles, ws};
 
@@ -181,24 +184,69 @@ pub struct Holds {
     /// The port it answers on.
     pub port: u16,
     /// Where else it does, since it was opened.
-    also: Mutex<Vec<Ipv4Addr>>,
+    also: Mutex<Option<Also>>,
+}
+
+/// The door at one more address. An address may go, as a laptop is carried to another network, and nobody can knock at it then to wake whoever
+/// waits there: so it has a bell, and whoever waits hears that too.
+struct Also {
+    at: Ipv4Addr,
+    bell: SocketAddr,
+    waits: Option<JoinHandle<()>>,
+}
+
+impl Drop for Also {
+    fn drop(&mut self) {
+        let rung = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).and_then(|ringer| ringer.send_to(&[1], self.bell));
+        // The port is free once it has gone, and not a moment before: the Lounge may be opened again at once.
+        if let (Ok(_), Some(waits)) = (rung, self.waits.take()) {
+            let _ = waits.join();
+        }
+    }
 }
 
 impl Holds {
-    /// The same door at `at` too, this computer's address on its network: whoever is in it stays, and friends there may come.
+    /// The same door at `at` too, this computer's address on its network, in place of one it had there before: whoever is in it stays, and
+    /// friends there may come.
     ///
     /// # Errors
     ///
     /// Why it could not be, in words.
     pub fn answers_at(&self, at: Ipv4Addr) -> Result<(), String> {
         let mut also = held(&self.also);
-        if !also.contains(&at) {
-            let listener = TcpListener::bind((at, self.port)).map_err(|why| why.to_string())?;
-            listens(&self.door, listener)?;
-            also.push(at);
+        if also.as_ref().is_none_or(|also| also.at != at) {
+            *also = None;
+            *also = Some(beside(&self.door, at, self.port)?);
         }
         Ok(())
     }
+}
+
+fn beside(door: &Arc<Door>, at: Ipv4Addr, port: u16) -> Result<Also, String> {
+    let told = |why: io::Error| why.to_string();
+    let listener = TcpListener::bind((at, port)).map_err(told)?;
+    listener.set_nonblocking(true).map_err(told)?;
+    let rung = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).map_err(told)?;
+    let bell = rung.local_addr().map_err(told)?;
+    let hall = Arc::clone(door);
+    let listens = move || {
+        loop {
+            let mut both = [PollFd::new(&listener, PollFlags::IN), PollFd::new(&rung, PollFlags::IN)];
+            match poll(&mut both, None) {
+                Err(why) if why != Errno::INTR => return,
+                _ if !both[1].revents().is_empty() || hall.shut.load(Ordering::SeqCst) => return,
+                _ => {}
+            }
+            match listener.accept() {
+                // On some systems it waits for nothing either, as its door does.
+                Ok((stream, _)) if stream.set_nonblocking(false).is_ok() => let_in(&hall, stream),
+                Err(why) if why.kind() != io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(50)),
+                _ => {}
+            }
+        }
+    };
+    let named = thread::Builder::new().name("the Lounge's door".into()).spawn(listens);
+    named.map(|waits| Also { at, bell, waits: Some(waits) }).map_err(|why| format!("no thread could be started: {why}"))
 }
 
 impl Drop for Holds {
@@ -208,9 +256,8 @@ impl Drop for Holds {
         for place in held(&self.door.open).values() {
             let _ = place.stream.shutdown(Shutdown::Read);
         }
-        for at in std::iter::once(Ipv4Addr::LOCALHOST).chain(held(&self.also).drain(..)) {
-            let _ = TcpStream::connect_timeout(&SocketAddr::from((at, self.port)), KNOCK);
-        }
+        *held(&self.also) = None;
+        let _ = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, self.port)), KNOCK);
     }
 }
 
@@ -244,13 +291,7 @@ pub fn open(behind: Box<dyn Behind>, id: &str, port: u16, lan: bool) -> Result<H
         next: AtomicU64::new(1),
         most: handles::most().map_or(MOST, |all| (all / PART).clamp(1, MOST)),
     });
-    listens(&door, listener)?;
-    Ok(Holds { door, port, also: Mutex::default() })
-}
-
-/// Whoever comes to `listener` let in, on a thread of its own, until the door is shut.
-fn listens(door: &Arc<Door>, listener: TcpListener) -> Result<(), String> {
-    let hall = Arc::clone(door);
+    let hall = Arc::clone(&door);
     let listens = move || {
         for came in listener.incoming() {
             if hall.shut.load(Ordering::SeqCst) {
@@ -264,7 +305,8 @@ fn listens(door: &Arc<Door>, listener: TcpListener) -> Result<(), String> {
         }
     };
     let named = thread::Builder::new().name("the Lounge's door".into()).spawn(listens);
-    named.map(drop).map_err(|why| format!("no thread could be started: {why}"))
+    named.map_err(|why| format!("no thread could be started: {why}"))?;
+    Ok(Holds { door, port, also: Mutex::default() })
 }
 
 /// A connection given a thread of its own, and a place: a stranger's, when there is none left.

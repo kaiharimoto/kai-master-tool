@@ -122,24 +122,21 @@ impl Desk {
         let unit = kit.px(neue_kit::tokens::tokens().grid.unit as f32);
         let mut parts = Vec::new();
         if let Some(at) = share {
-            let at = kit.words(&at, false, false).outside(vec![Modifier::Padding(unit, 0, unit, 0)]);
-            let row = vec![at, act(kit, COPY, "Copy", ActionStyle::default())];
-            parts.push(kit.across(0, row).outside(vec![kit.flush_start()]));
+            // Sent now, a friend would open an address that answers nothing.
+            let rests = alone.then_some("Nobody can come in by it yet");
+            let copy = kit.action("Copy", ActionStyle { disabled: alone, ..ActionStyle::default() });
+            let copy = copy.pressing(Press::new(COPY).unless(alone, rests));
+            parts.push(kit.across(unit, vec![kit.words(&at, false, false), copy]));
         }
-        let place = || crate::places::to(SettingsTopic::Lounge, None, "Lounge hosting");
         let stands = match center.tunnel.as_deref() {
-            _ if none => Some(format!(
-                "There is none yet that a friend could open. Friends on your network come in once Local network is on, and \
-                 from elsewhere by a tunnel, which is set up in {}.",
-                place()
-            )),
-            _ if alone => Some(format!(
-                "Nobody but this computer can come in yet: Local network is off, and no tunnel is set up in {}.",
-                place()
-            )),
-            tunnel => tunnel.map(str::to_string),
+            _ if none || alone => Some(if center.has_token {
+                "No friend has an address to open yet. Local network is off, and the tunnel's address is not typed in."
+            } else {
+                "Nobody but this computer can come in yet. Local network is off, and no tunnel is set up."
+            }),
+            tunnel => tunnel,
         };
-        parts.extend(stands.map(|words| kit.words(&words, false, true)));
+        parts.extend(stands.map(|words| kit.words(words, false, true)));
         if none || alone {
             let off = center.lan().is_none().then_some("This computer is on no network");
             let on = ActionStyle { disabled: off.is_some(), ..ActionStyle::default() };
@@ -158,8 +155,9 @@ impl Desk {
             Modifier::Describes("Bring a deck".into()),
             Modifier::Press(Press::new(DECK).caption("Choose the deck")),
         ]);
-        let row = Node::row(0, Bias::CENTER, vec![menu, act(kit, BRING, "Bring it", ActionStyle::default())]);
-        let mut parts = vec![row.outside(vec![kit.flush_start()])];
+        // The deck's name stands under its label as it is: it is no word control, with room before it to take away.
+        let mut parts =
+            vec![Node::row(0, Bias::CENTER, vec![menu, act(kit, BRING, "Bring it", ActionStyle::default())])];
         let brought = self.brought.as_ref().filter(|(at, _)| *at == self.chosen.get());
         parts.extend(brought.map(|(_, name)| kit.words(&format!("{name} is in your Lounge decks"), false, true)));
         Some(labelled(kit, "Bring a deck", parts))

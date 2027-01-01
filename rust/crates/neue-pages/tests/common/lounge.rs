@@ -103,7 +103,7 @@ pub fn studio(app: &mut App, how: Option<&str>) {
     if how == Some("open") {
         secrets.put(PASSCODE, "a hash").expect("kept");
         app.update_settings(|s| {
-            s.lounge.address = "https://duel.labrynth.info".into();
+            s.lounge.address = "https://duel.example.com".into();
             s.lounge.tunnel = false;
         });
     }

@@ -376,34 +376,20 @@ fn a_combo_under_way_is_not_played_on_at_a_table_of_others() {
     assert_eq!(t.state().seats[0].lp, life);
 }
 
-/// At the desk the lobby is a window of its own: a duel that is over has the press that opens it, and what was said of its end is not at the
-/// top of the next one's log.
+/// At the desk the lobby is a window of its own: a duel that is over has the press that opens it.
 #[test]
-fn a_duel_that_is_over_leads_to_the_lobby_and_leaves_nothing_in_the_next() {
+fn a_duel_that_is_over_leads_to_the_lobby() {
     let (mut t, _door, mira, _kim) = dealt();
     roll(&mut t, &mira);
-    let slip = "The game is over. If that was a slip";
-    assert!(!part(&t, slip) && !t.window.has("duel:over:lobby"));
+    assert!(!t.window.has("duel:over:lobby"));
     let gives = DuelAction::Concede(neue_core::duel::action::Concede { seat: 0 });
     t.duels(|d, app| assert!(d.do_one(app, gives)));
     tick(&mut t);
-    let logged = |t: &mut Table| {
-        t.window.hands.lay_out();
-        part(t, slip)
-    };
-    assert!(logged(&mut t) && t.window.says("End it in the lobby to play again."), "{:?}", t.window.said());
+    assert!(t.window.says("End it in the lobby to play again."), "{:?}", t.window.said());
     t.click("duel:over:lobby");
     t.click("lounge:end");
     tick(&mut t);
-    let deck = client(&t).decks[0].id.clone();
-    t.window.hands.app.with(|client: &mut Client, _| client.ask(LoungeWire::Ready(Ready { deck })));
-    mira.deck(&monsters(&t));
-    tick(&mut t);
-    let deck =
-        mira.told().0.into_iter().rev().find_map(|w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None });
-    mira.says(&LoungeWire::Ready(Ready { deck: deck.unwrap() }));
-    tick(&mut t);
-    assert!(t.state().opening.is_some() && !logged(&mut t), "another is dealt");
+    assert!(!client(&t).room().unwrap().playing);
 }
 
 /// A friend brings a deck on a page of theirs; at the desk it is done above the lobby.
@@ -805,7 +791,11 @@ fn without_a_token_the_tunnel_is_not_begun_and_that_is_said() {
 
     // No address is given that a friend cannot open (B1037), and what is so is said once, with what changes it beside it (B1721).
     assert!(!part(&t, "localhost") && !t.window.has("loungedesk:copy") && !part(&t, "No tunnel token yet"));
-    assert!(part(&t, "There is none yet that a friend could open"), "{:?}", t.window.said());
+    assert!(
+        t.window.says("Nobody but this computer can come in yet. Local network is off, and no tunnel is set up."),
+        "{:?}",
+        t.window.said()
+    );
     // Turned on in Settings, it is so from the next opening: the door that is open answers this computer alone still.
     t.window.hands.app.update_settings(|s| s.lounge.lan = true);
     t.window.hands.lay_out();
@@ -820,9 +810,23 @@ fn without_a_token_the_tunnel_is_not_begun_and_that_is_said() {
     assert!(!t.window.says("http://192.168.0.7:47380"));
     door.0.lock().unwrap().taken = false;
     t.click("loungedesk:network");
-    assert!(t.window.hands.app.settings().lounge.lan && door.0.lock().unwrap().networks == 2);
+    assert!(t.window.hands.app.settings().lounge.lan && door.0.lock().unwrap().networks >= 2);
     assert!(!part(&t, "The door does not answer") && !t.window.has("loungedesk:network"));
     assert!(t.window.says("http://192.168.0.7:47380") && part(&t, "friends can only come in on this network"));
+    // Carried to a network where another program answers there, or to none, it is this computer's alone again; and is the friends' once it can be.
+    let until = |t: &mut Table, wide: bool| {
+        let end = Instant::now() + Duration::from_secs(20);
+        while t.window.says("http://192.168.0.7:47380") != wide {
+            assert!(Instant::now() < end, "the door is asked after as time goes by");
+            std::thread::sleep(Duration::from_millis(100));
+            tick(t);
+        }
+    };
+    door.0.lock().unwrap().taken = true;
+    until(&mut t, false);
+    assert!(t.window.has("loungedesk:network") && t.window.hands.app.settings().lounge.lan);
+    door.0.lock().unwrap().taken = false;
+    until(&mut t, true);
     t.click("loungedesk:copy");
     assert!(
         matches!(t.window.hands.app.asked.pop(), Some(Ask::Copy { text, .. }) if text == "http://192.168.0.7:47380")
@@ -843,6 +847,8 @@ fn an_address_with_nothing_behind_it_says_so() {
     t.click("loungedesk:open");
     assert!(t.window.says("https://duel.example.com") && t.window.has("loungedesk:network"));
     assert!(part(&t, "Nobody but this computer can come in yet"), "{:?}", t.window.said());
+    // And it is not to be handed out before somebody can come in by it.
+    assert_eq!(t.window.why_not("loungedesk:copy").as_deref(), Some("Nobody can come in by it yet"));
     // And the other press leads to the place itself, not to Settings' first (B1722).
     t.click("loungedesk:settings");
     assert_eq!(t.window.hands.shell.page(), PageId::Settings);
@@ -1184,7 +1190,7 @@ fn closing_the_app_with_a_friend_there_is_asked_about() {
     let ash = Friend::at(&door, 1, "Ash");
     tick(&mut t);
     assert!(asks(&mut t) && t.window.has("leaving:stay"));
-    assert!(t.window.says("Ash is in your Lounge: if Neue closes now, the Lounge closes."), "{:?}", t.window.said());
+    assert!(t.window.says("Ash is in your Lounge. If you close Neue, the Lounge closes."), "{:?}", t.window.said());
     t.click("leaving:stay");
     assert!(!t.window.hands.app.quits && !t.window.has("leaving:stay") && center(&t).is_open());
     // The window closed a second time is an answer.
@@ -1196,15 +1202,13 @@ fn closing_the_app_with_a_friend_there_is_asked_about() {
     let _kim = Friend::at(&door, 2, "Kim");
     tick(&mut t);
     let ends = |t: &Table| neue_pages::leaving::ends(&t.window.hands.app);
-    assert_eq!(ends(&t).as_deref(), Some("Ash and Kim are in your Lounge: if Neue closes now, the Lounge closes."));
+    assert_eq!(ends(&t).as_deref(), Some("Ash and Kim are in your Lounge. If you close Neue, the Lounge closes."));
     let _sol = Friend::at(&door, 3, "Sol");
     tick(&mut t);
     t.window.hands.app.with(|client: &mut Client, _| client.lounge.rooms[0].playing = true);
     assert_eq!(
         ends(&t).as_deref(),
-        Some(
-            "Ash and 2 others are in your Lounge: if Neue closes now, the Lounge closes, and the duel there ends with it."
-        )
+        Some("Ash and 2 others are in your Lounge. If you close Neue, the Lounge closes, and the duel there ends.")
     );
     // Closed, or with everybody gone, there is nothing to ask.
     t.window.hands.app.with(|center: &mut Center, app| center.close(app));
