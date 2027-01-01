@@ -46,6 +46,7 @@ use neue_store::decks;
 use neue_store::secrets::Secrets;
 
 use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
+use super::opened::Opened;
 use super::{Answer, Caller, Host, Step, Within, Worked, banlist, learn, world};
 use crate::lint;
 use crate::pages::duel::duels::Duels;
@@ -197,7 +198,7 @@ fn broken(name: &str) -> String {
 }
 
 /// Whether a call changes or deletes something.
-fn writes(spec: &ToolSpec, input: &Object) -> bool {
+pub(super) fn writes(spec: &ToolSpec, input: &Object) -> bool {
     tool_tiers::tiers_of(spec, Some(input)).iter().any(|t| matches!(t, ToolTier::Write | ToolTier::Destructive))
 }
 
@@ -217,6 +218,9 @@ impl Host {
         match at {
             At::Start => {
                 self.keeps_to_its_deck(app, j, spec);
+                if let Some(why) = self.opened_meanwhile(app, j, spec) {
+                    return no(why);
+                }
                 self.start(app, j, spec)
             }
             At::Budgeted => {
@@ -278,7 +282,10 @@ impl Host {
                 }
                 j.caller.for_the_person = self.for_the_person(j);
                 j.runs = true;
-                Next::Step(self.dispatched(app, j))
+                let before = Opened::now(app);
+                let step = self.dispatched(app, j);
+                self.knows_what_it_opened(app, j, &before);
+                Next::Step(step)
             }
         }
     }
@@ -1181,7 +1188,7 @@ pub(crate) fn scope_on(app: &mut App, on: Option<&(String, String)>) -> Option<M
 }
 
 /// The web a call that names none is about.
-fn web_in_view(app: &mut App, on: Option<&(String, String)>) -> Option<String> {
+pub(super) fn web_in_view(app: &mut App, on: Option<&(String, String)>) -> Option<String> {
     if on.is_some() {
         return scope_on(app, on).filter(|s| s.kind == MemoryKind::Web).map(|s| s.id);
     }
