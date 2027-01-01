@@ -311,8 +311,8 @@ pub enum Refusal {
     },
 }
 
-/// What is said wherever the disk or a quota had no room.
-pub const FULL: &str = "the disk is full";
+/// What is said wherever the disk or a quota had no room: nobody speaks of a phone's disk.
+pub const FULL: &str = if cfg!(target_os = "android") { "this device is full" } else { "the disk is full" };
 
 /// Whose folder a refusal speaks of.
 const WHOSE: &str = if cfg!(feature = "switched") { "Neue Master Tool" } else { "the preview" };

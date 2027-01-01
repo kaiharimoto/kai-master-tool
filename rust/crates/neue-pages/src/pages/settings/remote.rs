@@ -146,7 +146,7 @@ impl Sheet<'_> {
         let name = ai_name(self.app);
         let words = format!(
             "Android shows no notifications of Neue, so nothing tells you that {name} has finished, or that your desk asks \
-             something, while another app is in front. {name} works on all the same."
+             something, while another app is in front."
         );
         let on = self.action(NOTICES, "Turn on in Android", ActionStyle::default(), None);
         self.row("Notifications", &words, None, on);
