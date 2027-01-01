@@ -622,3 +622,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     2. `duel_there_and_back.rs` says "every result there reads" and counts those that do, without asking that it is all of them.
 82. `usability/practice` `9567c03d9` (80's small one: *New duel* says nothing of what the app can play until the effects are read): yes; `duel_setup` 13 pass. Left as it was: *The app* pressed in those first moments still puts the plain
     monsters in the place of the deck last chosen, since nothing is known of that one yet.
+83. `rust-work/r712` `6c2f4b6f5` (eight rooms, fifteen friends) and `33a25d8f2`: yes. `rooms.py --hours 1 --faster 10 --seed 7` run here over the app built at the latter: 45 duels, 45 written down, no fault; 28.4 MB after the first ten
+    minutes and to the end, 24 threads and 17 files before anybody came and once all had gone. `evening.py` was not run after its start was moved, nor `bad-line.js`. Three small gaps in what it would notice, no stop:
+    a host that tells *nobody* what was said passes (a word nobody heard is taken for one never said); none of the counts has a floor, so a look that never happens (no table held beside another, no seat asked for with both hands seen: it was one
+    here) is as good as one that found nothing; and `rooms.py` asks for the friends' last line the moment they end, without waiting for the thread that reads it.
