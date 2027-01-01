@@ -83,7 +83,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `present/*.json, media/` | Presentations and their pictures | yes | yes | `neue-pages/src/present/files.rs` |
 | `present/*/takes/` | Recordings: the camera, the sound and what happened | no | no | `neue-pages/src/present/takes.rs` |
 | `world/*/` | Ai's worlds: files, desk, boards, apps and log | yes | yes | `neue-pages/src/world/files.rs` |
-| `prep/next-round.json` | Who the next round of an event is against; gone once it is written down | no | no | `neue-core/src/prep/next_round.rs` |
+| `prep/next-round.json` | Who the next round of an event is against, on this device alone; gone once it is written down | no | no | `neue-core/src/prep/next_round.rs` |
 | `companion/match.json` | The Duel Companion's match | no | no | `neue-host/src/companion.rs` |
 | `seminar-audio/*/` | The sound of a seminar, and one not finished | no | no | `neue-pages/src/seminars/files.rs` |
 | `lab/` | Trials of Ai's own workings | no | no | `neue-pages/src/lab/files.rs` |
