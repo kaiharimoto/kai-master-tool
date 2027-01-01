@@ -166,7 +166,8 @@ pub trait Dialog: Any {
     /// Closed by Esc, by Back, by a press on the veil or by a page turned to, and not by anything on it.
     fn put_away(&mut self, _app: &mut App) {}
 
-    /// The app is out of sight on a phone, which may end it there with no word: what closing it would save is saved, and it stays open.
+    /// The app is out of sight on a phone, which may end it there with no word, or a desk's window closes: what closing the dialog would save
+    /// is saved, what it holds unsaved is handed over ([`App::keeps_drafts`]), and it stays open.
     fn out_of_sight(&mut self, _app: &mut App) {}
 
     /// Words typed while it is the newest. Whether they were its.

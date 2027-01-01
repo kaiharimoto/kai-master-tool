@@ -38,6 +38,8 @@ pub const SLIDES: &str = "the slides";
 pub const SEMINAR: &str = "the seminar";
 /// What was half written to Ai.
 pub const UNSENT: &str = "the words typed to Ai";
+/// What was half written in a dialog, or in a guide.
+pub const DRAFTS: &str = "what was being written";
 
 /// Said on the window while it stands and waits for the drive.
 pub const SLOW: &str = "Keeping your work: the drive is slow.";

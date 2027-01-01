@@ -1,5 +1,5 @@
 //! What is half written in a dialog while the app is not there (B1674, `neue_core::ai::drafts`): a phone ends an app out of sight with no
-//! word. Each dialog hands over what it holds unsaved as the app leaves the screen ([`put`]), and asks for it as it is opened again on the same
+//! word, and a desk's window is closed over it (B1794). Each dialog hands over what it holds unsaved as the app leaves the screen or closes ([`put`]), and asks for it as it is opened again on the same
 //! thing ([`take`]). Nothing opens by itself, and a draft is over once its words are saved or let go of.
 //!
 //! No field whose letters are hidden hands anything over: a password or a key is kept by what keeps keys, and nowhere else
@@ -95,12 +95,9 @@ pub(crate) fn begin(app: &App) {
 }
 
 /// What the dialogs handed over, and what still waits, in the file.
-pub(crate) fn keep(app: &mut App) {
-    let Some(root) = app.folder.clone() else { return };
-    let kept = app.drafts.borrow_mut().write(&root);
-    if let Err(why) = kept {
-        app.note(format!("What you were writing could not be kept: {why}"));
-    }
+pub(crate) fn keep(app: &App) -> Result<(), String> {
+    let Some(root) = app.folder.clone() else { return Ok(()) };
+    app.drafts.borrow_mut().write(&root)
 }
 
 /// The deck or the talk `of` is deleted, and what was half written of it.

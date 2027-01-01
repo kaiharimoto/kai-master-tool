@@ -1758,6 +1758,13 @@ impl Host {
         last.at("the words typed to Ai");
         let kept = neue_pages::ai::hands::keep_unsent(&mut self.app);
         last.done(last::UNSENT, !kept);
+        // A dialog may ask the library whether its deck is still there, which is why it comes last of the files.
+        last.at("what is half written in a dialog");
+        let kept = self.app.keeps_drafts();
+        if let Err(why) = &kept {
+            (self.say)(&format!("what was being written was not kept: {why}"));
+        }
+        last.done(last::DRAFTS, kept.is_err());
     }
 
     /// What the library was asked for as the app closes, waited for: the deck, a copy of one that is not there, and the settings.

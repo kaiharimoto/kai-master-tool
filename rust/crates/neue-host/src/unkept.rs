@@ -43,6 +43,8 @@ pub(crate) struct Owing {
     rest: bool,
     /// What was being written to Ai is: nothing else says so.
     to_ai: bool,
+    /// And what is half written in a dialog.
+    drafts: bool,
 }
 
 impl Host {
@@ -141,9 +143,15 @@ impl Host {
             }
             world::tries_again(&mut self.app);
             self.owing.to_ai = self.owing.to_ai && !hands::keep_unsent_quietly(&mut self.app);
+            self.owing.drafts = self.owing.drafts && self.app.keeps_drafts().is_err();
         }
         let settings = self.owed != (false, false) || webs::owed(&self.app) || prep::owed(&self.app);
-        let rest = settings || duel(&self.app) || slides(&self.app) || world::owes(&self.app) || self.owing.to_ai;
+        let rest = settings
+            || duel(&self.app)
+            || slides(&self.app)
+            || world::owes(&self.app)
+            || self.owing.to_ai
+            || self.owing.drafts;
         self.owing.rest |= rest;
         let deck = owes_deck(&self.app);
         if rest || deck && self.app.builder.prefs.auto_save {
@@ -197,6 +205,8 @@ impl Host {
             self.owing.to_ai = !taken;
             kept(&words, taken);
         }
+        self.owing.drafts = self.app.keeps_drafts().is_err();
+        kept("what you were writing", !self.owing.drafts);
         if self.owed != (false, false) || webs::owed(&self.app) || prep::owed(&self.app) {
             self.keep_settings();
             kept("your webs", !webs::owed(&self.app));
