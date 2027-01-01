@@ -1,9 +1,11 @@
 //! What an answer costs, reckoned by hand from each maker's own page as it stood on the day the table names, beside what the app says of it.
 //! Rust's own. Nobody is asked.
 
+use neue_core::ai::agent_loop::BackendEvent;
 use neue_core::ai::chat::{SESSION_JSON, Usage};
 use neue_core::ai::providers::prices;
 use neue_core::ai::trace::run_trace::{RunTrace, RunTracer};
+use neue_core::ai::wire::anthropic_stream::AnthropicStream;
 use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
 
@@ -48,6 +50,75 @@ fn an_answer_costs_what_its_makers_page_says() {
 
 fn near(says: Option<f64>, dollars: f64) -> bool {
     says.is_some_and(|says| (says - dollars).abs() < 1e-9)
+}
+
+/// What an answer of Anthropic's is counted as that ends with `usage`.
+fn claudes(model: &str, advised: bool, usage: &str) -> Usage {
+    let mut stream = AnthropicStream::new(model, advised);
+    for (name, data) in [
+        (
+            "message_start",
+            r#"{"type":"message_start","message":{"model":"m","usage":{"input_tokens":412,"output_tokens":1}}}"#
+                .to_string(),
+        ),
+        (
+            "message_delta",
+            format!(r#"{{"type":"message_delta","delta":{{"stop_reason":"end_turn"}},"usage":{usage}}}"#),
+        ),
+        ("message_stop", r#"{"type":"message_stop"}"#.to_string()),
+    ] {
+        for line in [format!("event: {name}"), format!("data: {data}"), String::new()] {
+            stream.line(&line).unwrap_or_else(|why| panic!("{why:?}"));
+        }
+    }
+    match stream.finish(1).pop() {
+        Some(BackendEvent::Finished { usage: Some(usage), .. }) => usage,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A search that Anthropic runs itself is a cent, and no token says it.
+#[test]
+fn a_search_of_anthropics_own_is_paid_for() {
+    let of = |searches: &str| format!(r#"{{"input_tokens":10000,"output_tokens":2000{searches}}}"#);
+    let (none, three) = (of(""), of(r#","server_tool_use":{"web_search_requests":3,"web_fetch_requests":4}"#));
+    // 10,000 at 4 and 2,000 at 20 a million, and three cents.
+    assert!(near(claudes("claude-opus-5-6", false, &three).cost_usd, 0.04 + 0.04 + 0.03));
+    assert!(near(claudes("claude-opus-5-6", true, &three).cost_usd, 0.04 + 0.04 + 0.03));
+    assert_eq!(claudes("claude-opus-5-6", false, &none).cost_usd, None, "its tokens say it");
+    // Of a model without a price it is not known, and never three cents.
+    assert_eq!(claudes("claude-made-up", false, &three).cost_usd, None);
+}
+
+/// Where another model took over, each is paid for at its own price, and the one that declined was not the answer's.
+#[test]
+fn an_answer_that_another_model_took_over_costs_what_both_used() {
+    let attempt = |kind: &str, model: &str, input: u32, output: u32| {
+        format!(
+            r#"{{"type":"{kind}","model":"{model}","input_tokens":{input},"output_tokens":{output},"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}"#
+        )
+    };
+    let usage =
+        |tries: &[String]| format!(r#"{{"input_tokens":412,"output_tokens":264,"iterations":[{}]}}"#, tries.join(","));
+    let took = attempt("fallback_message", "claude-opus-4-8", 412, 264);
+    let both = [attempt("message", "claude-opus-5-6", 535, 100), took.clone()];
+    let answered = (412.0 * 5.0 + 264.0 * 25.0) / 1e6;
+    for advised in [false, true] {
+        let used = claudes("claude-opus-5-6", advised, &usage(&both));
+        assert!(near(used.cost_usd, answered + (535.0 * 4.0 + 100.0 * 20.0) / 1e6), "{used:?}");
+        assert_eq!((used.input, used.output, used.window()), (947, 364, 412));
+        // Later turns may go to it at once: nobody declined, and it is still the dearer one.
+        let used = claudes("claude-opus-5-6", advised, &usage(&[took.clone()]));
+        assert!(near(used.cost_usd, answered), "{used:?}");
+        // One model in several steps is counted in the message itself.
+        let steps = [attempt("message", "claude-opus-5-6", 200, 200), attempt("message", "claude-opus-5-6", 212, 64)];
+        let used = claudes("claude-opus-5-6", advised, &usage(&steps));
+        let own = (412.0 * 4.0 + 264.0 * 20.0) / 1e6;
+        assert!(
+            if advised { near(used.cost_usd, own) } else { used.cost_usd.is_none() && used.output == 264 },
+            "{used:?}"
+        );
+    }
 }
 
 /// The trace of a run on `provider` at `base` whose rounds used `rounds`.
