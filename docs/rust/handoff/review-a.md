@@ -307,10 +307,12 @@ Not read: what only draws, and the duel.
 
 ## Friday, from 11:00 UTC
 
-- **B1710**, 74a000201f: yes, for the week's version. Run there: neue-core `sync_apart` 24, neue-pages `sync::` 152. With nothing said ahead two
+- **B1710**, 74a000201f: **not yet**. hunt/platform found what I missed: two forced ends in a row bring the fault back. My yes is taken back. Run there: neue-core `sync_apart` 24, neue-pages `sync::` 152. With nothing said ahead two
   of its tests fall. With the letter-by-letter look in `taken::stands` taken out none did, though an older file would then go over a newer one:
   [`review-a-b1710.patch`](review-a-b1710.patch) adds the test that falls (every cut of a sync, with what is here left as it was).
-- **The second tree's tip**, 655020c17b: `neue-lanes --test log_law` is red for a test's file, `neue-runs/src/proving_tests/ten_nights_tests.rs`.
+- **The second tree**, 655020c17b, 437e493922, fbf5a3aeca: yes. `log_law` was red on the first and is mended in the second.
+- **The stranger's trial**: [`review-a-stranger.md`](review-a-stranger.md).
+- **Next**: B1710's next hash with two and three ends in a row; B1717 once r67b-apps names it.
 - Yes by reading only: r62-book 61a19d9b81 and 0c4365d2c1, r67b-apps 3d596d813f, df4825a6d7 and d976adfe8f (B1701), r72a-decks' patch for
   B1677, 959c6e9d08 and 54beadb37c, and the places settled by hand on the second tree at 7a5a5203c5.
 - Never run by me: the whole parity, Windows, a Mac, an Android device, a phone.
