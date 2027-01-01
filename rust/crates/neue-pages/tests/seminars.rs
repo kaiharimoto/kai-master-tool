@@ -38,6 +38,8 @@ use serde_json::{Value, json};
 
 #[path = "seminars/ended.rs"]
 mod ended;
+#[path = "seminars/small.rs"]
+mod small;
 
 const DECK: &str = "lantern-deck";
 const BEGAN: i64 = 1_800_000_000_000;
@@ -64,6 +66,9 @@ struct Desk {
     holds: AtomicBool,
     events: Mutex<Vec<String>>,
     opened: AtomicUsize,
+    /// How long its microphone takes to open, by its clock, and which was asked for.
+    slow: AtomicI64,
+    chosen: Mutex<Vec<Option<String>>>,
 }
 
 impl Desk {
@@ -81,6 +86,8 @@ impl Desk {
             holds: AtomicBool::new(false),
             events: Mutex::default(),
             opened: AtomicUsize::new(0),
+            slow: AtomicI64::new(0),
+            chosen: Mutex::default(),
         })
     }
 
@@ -116,8 +123,10 @@ impl Microphone for Mic {
 }
 
 impl Ways for Desk {
-    fn microphone(&self, _: Option<&str>) -> Option<Box<dyn Microphone>> {
+    fn microphone(&self, chosen: Option<&str>) -> Option<Box<dyn Microphone>> {
         self.opened.fetch_add(1, Ordering::SeqCst);
+        self.chosen.lock().unwrap().push(chosen.map(String::from));
+        self.pass(self.slow.load(Ordering::SeqCst));
         let block = self.heard.clone()?;
         Some(Box::new(Mic { block, left: Arc::clone(&self.blocks), muted: Arc::clone(&self.muted) }))
     }

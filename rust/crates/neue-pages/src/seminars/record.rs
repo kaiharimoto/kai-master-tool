@@ -9,7 +9,6 @@ use neue_core::ai::seminar::{seminar, seminar_listening};
 use neue_core::present::record::wav;
 use neue_sound::mic::Turn;
 
-use super::SAVE_MS;
 use super::files::Files;
 use super::wave::{bytes, raw_of};
 use super::ways::Microphone;
@@ -99,6 +98,8 @@ pub(super) struct Sound<'a> {
     pub looks: &'a (dyn Fn() -> i64 + Send + Sync),
     /// The microphone the person chose; none is the system's own.
     pub microphone: Option<&'a str>,
+    /// How often the window is woken to keep the working copy.
+    pub beat: Duration,
 }
 
 impl Sound<'_> {
@@ -178,7 +179,7 @@ impl Sound<'_> {
                 microphone = None;
                 tell.say(Heard::Unwritten);
             }
-            if beat.elapsed() >= Duration::from_millis(SAVE_MS.unsigned_abs()) {
+            if beat.elapsed() >= self.beat {
                 beat = Instant::now();
                 tell.say(Heard::Beat);
             }
@@ -205,6 +206,7 @@ fn rests(ms: u64, asked: &Asked) {
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::Ordering;
+    use std::time::Duration;
 
     use neue_core::ai::seminar::seminar;
     use neue_core::ai::seminar::seminar_listening::Raw;
@@ -213,6 +215,7 @@ mod tests {
 
     use super::{Heard, Line, Quiet, Sound};
     use crate::seminars::files::Files;
+    use crate::seminars::wave::raw_of;
     use crate::seminars::ways::{Ear, Microphone, Ways};
     use crate::shell::Waker;
     use crate::work::{Came, Work};
@@ -234,6 +237,8 @@ mod tests {
             Some(vec![1_000; 4_800])
         }
     }
+
+    const BEAT: Duration = Duration::from_secs(20);
 
     struct Here;
 
@@ -271,11 +276,8 @@ mod tests {
         let (_seminar, turn) = mic.take(Owner::Seminar).expect("taken over");
         let work = Work::begin("a test's sound", Waker::default(), move |asked, tell| {
             let line = Line::default();
-            Sound { files: &files, line: &line, looks: &|| 0, deck: "a", id: "s1", microphone: None }.records(
-                Some(turn),
-                asked,
-                tell,
-            );
+            Sound { files: &files, line: &line, looks: &|| 0, deck: "a", id: "s1", microphone: None, beat: BEAT }
+                .records(Some(turn), asked, tell);
         });
         let work = work.expect("begun");
         std::thread::sleep(std::time::Duration::from_millis(80));
@@ -326,7 +328,7 @@ mod tests {
         line.writes.store(true, Ordering::SeqCst);
         let kept = Arc::clone(&files);
         let work = Work::begin("a test's sound", Waker::default(), move |asked, tell| {
-            Sound { files: &kept, line: &line, looks: &|| 0, deck: "a", id: "s1", microphone: None }
+            Sound { files: &kept, line: &line, looks: &|| 0, deck: "a", id: "s1", microphone: None, beat: BEAT }
                 .records(None, asked, tell);
         });
         let work = work.expect("begun");
@@ -341,5 +343,33 @@ mod tests {
         }
         assert_eq!(heard, [Heard::Open]);
         assert_eq!(folder.root().size(&seminar::audio("a", "s1")), Ok(44 + 2 * 13 * 1_600));
+    }
+
+    /// While nobody touches anything the window sleeps, and it is this that has the working copy kept. A file that will not take any more
+    /// sound is said once, and the seminar goes on without it.
+    #[test]
+    fn the_window_is_woken_for_the_working_copy_and_told_of_a_sound_that_is_not_written() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let root = folder.root().clone();
+        let raw = raw_of(&seminar::audio("a", "s1"));
+        // What stands where it goes is no file.
+        root.create_dir(&format!("{raw}/in-the-way")).expect("made");
+        let files = Arc::new(Files::new(root, Arc::new(Here)));
+        let line = Arc::new(Line::default());
+        let work = Work::begin("a test's sound", Waker::default(), move |asked, tell| {
+            let beat = Duration::from_millis(30);
+            Sound { files: &files, line: &line, looks: &|| 0, deck: "a", id: "s1", microphone: None, beat }
+                .records(None, asked, tell);
+        });
+        let (work, mut heard) = (work.expect("begun"), Vec::new());
+        while heard.len() < 4 {
+            match work.next() {
+                Some(Came::Found(what)) => heard.push(what),
+                Some(_) => break,
+                None => std::thread::yield_now(),
+            }
+        }
+        work.stop();
+        assert_eq!(heard, [Heard::Unwritten, Heard::Beat, Heard::Beat, Heard::Beat]);
     }
 }
