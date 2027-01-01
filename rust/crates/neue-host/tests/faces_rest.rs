@@ -18,6 +18,7 @@ use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::chessy::pictures::Pictures;
 use neue_pages::desk::Input;
+use neue_pages::shell::PageId;
 use neue_pages::tools;
 use neue_profile::DataRoot;
 use skia_safe::Surface;
@@ -231,4 +232,26 @@ fn a_frame_left_out_under_the_pointer_was_the_same_picture() {
     }
     println!("{drawn} frames drawn, {out} left out");
     assert!(drawn > 100 && out > 100, "{drawn} drawn, {out} left out");
+}
+
+/// Nor does any page paint a picture that stands there already because the pointer moved over it. Where a foiled card lies, on the builder and
+/// at Shootout's hand, its light goes with the pointer: those two are not asked.
+#[test]
+fn no_page_is_painted_again_as_it_was_for_a_pointer() {
+    let mut left = Left::open("ai", WINDOWS[0]);
+    hold_still(&mut left.host.app, true);
+    for page in PageId::ALL.into_iter().filter(|page| !matches!(page, PageId::Builder | PageId::Shootout)) {
+        left.host.app.go(page, None);
+        left.host.invalidate();
+        left.frames(Duration::from_millis(600));
+        let (mut drawn, mut same) = (0, 0);
+        for n in 0..120_u16 {
+            left.host.dispatch(Input::Moved(f32::from(n * 131 % 1_590), f32::from(n * 67 % 890)));
+            let (drew, other, _) = left.look();
+            drawn += usize::from(drew);
+            same += usize::from(drew && !other);
+        }
+        println!("{}: {drawn} frames for 120 moves, {same} of them as the one before", page.title());
+        assert!(same <= 3, "{}: {same} of {drawn} frames showed nothing new", page.title());
+    }
 }
