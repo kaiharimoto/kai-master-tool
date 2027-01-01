@@ -26,7 +26,7 @@ what a crew writes after reading outside waits for the person, but for two cases
 | A schedule's run | `neue-core/src/ai/crew/schedules.rs` (`confirmed_here`): a print of every field shown, in `run/confirmed.json`. A schedule that a sync brings or changes does not run until the person confirms it here |
 | A crew cut off by the app's end | Its log in `ai/crews/`, this device's: `neue-ai/src/crews/asked.rs` (`reopen`) |
 | The next goal of a night | `neue-core/src/ai/goal/judge.rs` (`is_ours`): asked for on this device in those words, or one this app finds the deck needs |
-| A campaign at launch | `neue-ai/src/swarm/campaigns.rs` (`restore`): one of this desk. One of another desk is paused |
+| A campaign at launch | `neue-ai/src/swarm/campaigns.rs` (`restore`): one of this desk. One of another desk is paused, and so is every one that a backup brings (`neue-store/src/backup.rs`) |
 | A phone's letter in the synced folder | `neue-ai/src/remote/mail_desk.rs`: signed by a paired phone, in order, never twice, and its number written down first |
 | A course study | The person's press, and *Go on*; what it waits for is tried again only while the app is open |
 | Sleep | The person's press. All it finds is proposed, and nothing of it is kept by itself |
