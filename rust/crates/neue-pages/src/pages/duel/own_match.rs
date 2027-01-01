@@ -26,6 +26,7 @@ use super::chrome::action;
 use super::duels::Duels;
 use super::net_games::stands;
 use super::net_siding::{self, Plan};
+use super::replays::InItsPlace;
 use crate::lounge::sides::{self, AS_IT_CAME, SIDED, Sides};
 use crate::shell::{After, App, Dialog};
 
@@ -270,6 +271,10 @@ impl Duels {
         let chance = (self.net.chance)().cast_signed();
         let (seed, now) = ((self.net.chance)().cast_signed(), self.now());
         let Some(last) = self.game.as_ref().map(|g| g.header.clone()) else { return };
+        // Before the match goes on: the duel would stay on the table, and the match be a game further.
+        if !self.makes_way(app, InItsPlace::Later) {
+            return;
+        }
         let Some(own) = &mut self.own_match else { return };
         let Some(game) = own.rules.waits_for() else { return };
         let is_extra = |id: CardId| app.builder.cards.by_id(id).map(Card::is_extra_deck);

@@ -488,7 +488,9 @@ impl Duels {
             return;
         }
         for game in std::mem::take(&mut self.net.games.owed) {
-            self.keep_one_left(app, &game, 0);
+            if let Err(why) = self.keep_one_left(app, &game, 0) {
+                self.unsaid.push(format!("The replay could not be kept: {why}"));
+            }
             self.note_result(app, &game, &game.header.id.clone());
         }
     }

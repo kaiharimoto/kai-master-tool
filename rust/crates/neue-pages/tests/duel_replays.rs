@@ -7,7 +7,7 @@ use common::table::{MOMENT, NAMES, Table, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::folds::DuelFolds;
-use neue_core::duel::log::{DuelCodec, DuelGame, DuelRecord};
+use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
 use neue_core::duel::replay::replays::{self, ReplayUnit};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::text::spotlight::Mode;
@@ -1056,6 +1056,41 @@ fn a_duel_of_two_people_says_why_it_is_not_kept() {
     t.duels(|d, _| d.net.role = Some(neue_pages::pages::duel::net::Role::Host));
     assert!(!t.duels(|d, app| d.save_replay(app, "Mine")));
     assert!(!t.note().is_empty() && files(&t).is_empty(), "{}", t.note());
+}
+
+/// B1810: the folder refused the replay and the next duel was dealt all the same: the one that was played was in no file any more.
+/// It stays until it can be kept, or until the person lets it go.
+#[test]
+fn a_duel_that_cannot_be_kept_keeps_its_place_until_it_is_let_go() {
+    let life = |by: i32| DuelAction::Lp(action::Lp { seat: 0, delta: by, set: None });
+    let begins = |t: &mut Table, id: &str| {
+        let header = DuelHeader { id: id.into(), ..t.duel().game.as_ref().expect("a duel").header.clone() };
+        t.duels(|d, app| d.start(app, &header));
+        t.window.settled();
+    };
+    let on = |t: &Table| t.duel().game.as_ref().expect("a duel").header.id.clone();
+    let mut t = Table::desk();
+    t.duels(|d, app| d.act(app, &[life(-300)], Some(0)));
+    let was = on(&t);
+    let replays = t.window.dir.path().join("data").join("duel").join("replays");
+    let _ = std::fs::remove_dir_all(&replays);
+    std::fs::write(&replays, "a file in its place").expect("written");
+    begins(&mut t, "another");
+    assert_eq!((on(&t), t.state().seats[0].lp), (was.clone(), 7_700));
+    assert!(t.note().starts_with("The duel on the table could not be kept: "), "{}", t.note());
+    assert!(t.window.says("Let it go"), "{:?}", t.window.said());
+    // There is room again: it is kept, and the next is dealt.
+    std::fs::remove_file(&replays).expect("gone");
+    begins(&mut t, "another");
+    assert_eq!((on(&t).as_str(), files(&t).len()), ("another", 1));
+    // Refused once more, and let go: what waited is dealt.
+    t.duels(|d, app| d.act(app, &[life(-400)], Some(0)));
+    std::fs::remove_dir_all(&replays).expect("gone");
+    std::fs::write(&replays, "a file in its place").expect("written");
+    begins(&mut t, "a third");
+    assert_eq!(on(&t), "another");
+    t.click("shell:note");
+    assert_eq!(on(&t), "a third");
 }
 
 /// Another duel over the one on the table keeps the one that was there as a replay (B172).
