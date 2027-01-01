@@ -1017,6 +1017,10 @@ impl Shell {
     pub(super) fn held_still(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> Outcome {
         let mut outcome = Outcome { repaint: self.names_by(time), ..Outcome::default() };
         outcome.with(self.menu_held(app, drawn, time));
+        // What is held for its menu says its name by none.
+        if app.menu.is_some() {
+            (self.hands.names, self.hands.named) = (None, None);
+        }
         outcome
     }
 
@@ -1308,6 +1312,14 @@ fn moves(app: &App, drawn: &Drawn<'_>, list: &str, by: f32) -> bool {
     let Some((_, most)) = drawn.placed.scroll(list) else { return true };
     let at = app.scrolled(list).min(most);
     if by > 0.0 { at < most } else { at > 0 }
+}
+
+/// What is called `name` scrolled to where it is seen, in every box it stands in. Whether anything moved.
+pub(super) fn into_view(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
+    drawn.placed.standing(SCROLL, name).unwrap_or_default().into_iter().fold(false, |moved, (list, view, own)| {
+        let by = if own[1] < view[1] { own[1] - view[1] } else { (own[3] - view[3]).max(0.0) };
+        scroll(app, drawn, &list, by) || moved
+    })
 }
 
 /// The box called `list` scrolled `pixels` down, held to its ends. Whether it moved.

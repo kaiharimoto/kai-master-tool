@@ -1,0 +1,80 @@
+(as it opens) The Lounge is loading, 1 % | The Lounge is ready. Press F2 to have the page read by a screen reader. | The Lounge. Press F2 to have the page read by a screen reader.
+
+## The way in
+until:The Lounge is ready (said as it opened)
+Tab            button | Have the page read by a screen reader: Enter here, or F2 at any time | Have the page read by a screen reader: Enter here, or F2 at any time | button
+Return         The Lounge | Passcode | edit | protected | blank
+=made-up-nigh  star | star | star | star | star | star | star | star | star | star | star | star
+Return         That is not the passcode
+.1             (nothing)
+ctrl+a         (nothing)
+=made-up-night star | star | star | star | star | star | star | star | star | star | star | star | star
+Return         The Lounge | Nickname | edit | blank | Joining the Lounge Fetching the cards
+.3             (nothing)
+=Rin           (nothing)
+Return         The Lounge | Joining the Lounge You are in the Lounge
+.2             (nothing)
+
+## A deck
+to:Decks       Decks | radio button | not checked | 2 of 2
+Return         checked
+to:Paste       Paste a ydke:// code | edit | blank
+=ydke://AemkNQLppDUD6aQ1BOmkNQXppDUG6aQ1B+mkNQjppDUJ6aQ1CumkNQvppDUM6aQ1DemkNQ7ppDUB6aQ1AumkNQPppDUE6aQ1BemkNQbppDUH6aQ1COmkNQnppDUK6aQ1C+mkNQzppDUN6aQ1DumkNQHppDUC6aQ1A+mkNQTppDUF6aQ1BumkNQfppDUI6aQ1CemkNQrppDUL6aQ1DOmkNQ==!!! colon | slash | slash | plus | plus | plus | equals | equals | bang | bang | bang
+Tab            Add | button
+Return         Paste a code that starts ydke:// | The Lounge | Pasted deck is in your decks
+.1             (nothing)
+Tab            Lobby | radio button | not checked | 1 of 2
+
+## A seat
+to:Lobby       Lobby | radio button | not checked | 1 of 2
+Return         checked
+to:Go in       Go in, Locals | button
+Return         The Lounge | You are in Locals
+.1             (nothing)
+to:Sit         Sit, seat 2 | button
+Return         The Lounge | You have seat 2
+.1             (nothing)
+to:Use         Use, Pasted deck | button
+Return         The Lounge | You are ready Turn 1. kai shuffles their Deck. kai draws 5 cards. Rin shuffles their Deck. Rin draws 5 cards
+.4             (nothing)
+
+## The roll
+shift+r        Rin rolls 4 and 6 (10) kai rolls 6 and 2 (8) · Rin wins the roll and chooses
+.5             (nothing)
+.5             (nothing)
+slash          Type a move, or ask | edit | blank
+=go first      space
+Return         The Lounge | Rin wins the roll and goes first
+.1             (nothing)
+Escape         (nothing)
+
+## A turn
+d              Rin draws Made-up Bellows
+.1             (nothing)
+n              Standby Phase
+n              Main 1 Phase
+Down           Made-up Ledger, in hand, 1 of 6 | button
+Right          Made-up Kettle, in hand, 2 of 6 | button
+Right          Made-up Easel, in hand, 3 of 6 | button
+Return         Summon | button
+Down           Special Summon | button
+Return         Made-up Easel, Monster Zone 3, 200 ATK, 1700 DEF | button | Rin Special Summons Made-up Easel from the hand to M3
+.1             (nothing)
+Up             their Extra Monster Zone on the left, empty | button
+Right          their Extra Monster Zone on the right, empty
+slash          Type a move, or ask | edit | blank
+=life          (nothing)
+Return         You: 8000 LP. kai: 8000 LP
+Escape         their Extra Monster Zone on the right, empty | button
+ctrl+z         Asked the other player to let you take it back
+.2             (nothing)
+shift+n        Turn 2. Rin ends the turn · Turn 2
+.4             (nothing)
+
+## Said to the host
+Escape         (nothing)
+Escape         (nothing)
+Return         (nothing)
+=Good game     (nothing)
+Return         (nothing)
+.1             (nothing)

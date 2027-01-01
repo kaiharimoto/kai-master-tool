@@ -62,9 +62,9 @@ PAGES = [
 LOOK = [("What stands there", [".5", "Insert+F1", ".5"])]
 # On a Mac the search did not come for a slash, in either walk of 31 December: by its sign, by its place, and by the search's other key.
 SLASH = [("A slash on a Mac", ["Tab", "Tab", "slash", "=ab", "Escape", "slashkey", "=ab", "Down", "Escape", "slashkey", "~ab", "Escape"]),
-         # No key reached the window once it filled the screen: which program has them, and whether they come back.
-         ("Full screen on a Mac", ["front", "to:Full screen", "Return", "front", ".3", "front", "Tab", "ctrl+2", "ctrl+Tab", ".2", "front", "Tab",
-                                   "F11", ".3", "front"])]
+         # Its keys are the window's own over the whole screen too. Command and Tab, which stood here, is the Mac's own way to the next program.
+         ("Full screen on a Mac", ["front", "to:Full screen", "Return", "front", ".3", "front", "Tab", "ctrl+2", "ctrl+1", "slashkey", "~ab", "Down",
+                                   "Escape", "front"])]
 NEW = [
     ("The first start", [".2", "Tab", "Tab", "to:Next", "Return", "Tab", "to:Next", "Return", "Tab", "to:Next", "Return",
                          "Tab", "to:Later", "Return", ".2", "Tab", "Tab", "Tab"]),

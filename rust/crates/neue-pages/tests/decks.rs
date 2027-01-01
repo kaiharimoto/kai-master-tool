@@ -1055,6 +1055,7 @@ fn a_finger_has_more_and_a_hold_in_place_of_the_actions_a_pointer_brings_out() {
     assert!(shelf.hands.app.menu.is_none());
     shelf.hands.wait(1);
     assert_eq!(shelf.menu(), ROW_MENU);
+    assert!(shelf.hands.shell.caption(&shelf.hands.app).is_none(), "its menu is what it is held for");
     shelf.hands.finger(0, FingerPhase::Up, at);
     assert_eq!((shelf.menu().len(), shelf.hands.shell.page()), (8, PageId::Decks));
     assert_eq!(shelf.hands.shell.wakes(&shelf.hands.app, shelf.hands.clock), None, "asleep again");

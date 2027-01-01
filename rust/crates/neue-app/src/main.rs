@@ -851,6 +851,10 @@ impl App {
                     accesskit_winit::WindowEvent::InitialTreeRequested => self.host.listens(true),
                     accesskit_winit::WindowEvent::AccessibilityDeactivated => self.host.listens(false),
                     accesskit_winit::WindowEvent::ActionRequested(asked) => {
+                        // What is written with it is nobody's to read.
+                        if self.trace {
+                            eprintln!("{TITLE}: a reader asks {:?}", asked.action);
+                        }
                         self.host.asked_by_reader(&asked);
                     }
                 }
