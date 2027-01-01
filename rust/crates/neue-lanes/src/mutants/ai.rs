@@ -1615,7 +1615,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "input: prompt.wrapping_sub(cache_read),",
+        from: "input: prompt.wrapping_sub(cache_read).wrapping_sub(cache_write),",
         to: "input: prompt,",
         what: "cached tokens counted twice",
     },
@@ -1945,7 +1945,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-trace",
         file: TRACE,
-        from: "        if total.input.wrapping_add(total.output) > self.usage.input.wrapping_add(self.usage.output) {\n            self.usage = Usage { cost_usd: total.cost_usd.or(self.usage.cost_usd), ..total.clone() };\n        }\n",
+        from: "        if total.input.wrapping_add(total.output) > self.usage.input.wrapping_add(self.usage.output) {\n            self.usage = Usage { cost_usd: total.cost_usd.or(self.usage.cost_usd), ..total.clone() };\n            self.spent = None;\n        }\n",
         to: "",
         what: "a command-line app's own larger total ignored",
     },
@@ -1966,15 +1966,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-trace",
         file: TRACE,
-        from: "let base = if kotlin::is_blank(&self.served) { self.model.as_str() } else { self.served.as_str() };",
-        to: "let base = self.model.as_str();",
+        from: "of(&self.served).or_else(|| of(&self.model))",
+        to: "of(&self.model)",
         what: "a run priced by the model set, not the one that answered",
     },
     Mutant {
         lane: "ai-trace",
         file: TRACE,
-        from: "let cost = self.usage.cost_usd.or_else(|| price.map(|p| prices::cost(p, &self.usage)));",
-        to: "let cost = price.map(|p| prices::cost(p, &self.usage)).or(self.usage.cost_usd);",
+        from: "used.cost_usd.or_else(|| of(&self.served).or_else(|| of(&self.model)).map(|p| prices::cost(p, used)))",
+        to: "of(&self.served).or_else(|| of(&self.model)).map(|p| prices::cost(p, used)).or(used.cost_usd)",
         what: "the list price taken over the provider's own figure",
     },
     Mutant {
