@@ -47,7 +47,9 @@ fn fives(deck: &DeckList) -> Vec<(Hand, f64)> {
     let mut out = Vec::new();
     go(deck, 0, 5, &mut Vec::new(), 1.0, &mut out);
     let all = binomial(deck.size(), 5);
-    out.iter_mut().for_each(|(_, ways)| *ways /= all);
+    for (_, ways) in &mut out {
+        *ways /= all;
+    }
     out
 }
 
