@@ -465,10 +465,11 @@ fn note_of_a_swarm_in_a_web(ruled: bool) -> String {
     let says = rule::Says { form: rule::WORDS.into(), words: "hang in threes".into(), ..Default::default() };
     let wrong = claim::of_words(vec!["Lanterns hang in threes.".into()], Vec::new());
     let wrong = rule::Mistake { claim: wrong, place: "memory:deck".into(), why: "They do not.".into(), when: 100 };
-    let (mut rules, cards) = (rule::Rules::default(), app.builder.cards.clone());
-    standing::make(&mut rules, says, rule::PERSON, wrong, &Default::default(), &cards).expect("a rule");
+    let (mut all, cards) = (rule::Rules::default(), app.builder.cards.clone());
+    standing::make(&mut all, says, rule::PERSON, wrong, &neue_core::ai::lint::standing::Held::default(), &cards)
+        .expect("a rule");
     room.root.create_dir("ai/rules").expect("made");
-    let text = rule::write(&rules).expect("text");
+    let text = rule::write(&all).expect("text");
     if ruled {
         room.root.write(&format!("ai/{}", rule::path(&mine)), text.as_bytes()).expect("kept");
     }
