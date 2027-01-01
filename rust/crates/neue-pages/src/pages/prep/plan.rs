@@ -7,12 +7,12 @@ use neue_core::deck::deck_validator::{self, DeckValidation};
 use neue_core::kotlin;
 use neue_core::model::card::Card;
 use neue_core::model::deck::Deck;
-use neue_core::prep::dates::{self, Written};
 use neue_core::prep::event_odds::{self, Reading};
 use neue_core::prep::practice_plan::Kind;
 use neue_core::prep::prep_model::{DECKLIST_NEURON, DECKLIST_ONLINE, DECKLIST_PAPER};
 use neue_core::prep::prep_plan::Item;
-use neue_core::prep::{pct, policy, prep_plan, weak_spot};
+use neue_core::prep::written_day::{self, Written};
+use neue_core::prep::{dates, pct, policy, prep_plan, weak_spot};
 use neue_core::siding::deck_siding::{Matchup, SidePlan};
 use neue_core::stored::generated::PrepEvent;
 use neue_core::ydk::ydk_codec::YdkDocument;
@@ -66,7 +66,7 @@ const EITHER: &str = "day or month first? Write the month's name";
 
 /// A day as it is kept, once it is one, however it was written; what was typed until then, its spaces too.
 fn day_of(said: &str) -> String {
-    match dates::written(said) {
+    match written_day::written(said) {
         Written::Day(day) => day,
         _ => dates::parse_day(said).map_or_else(|| said.to_string(), |_| kotlin::trim(said).to_string()),
     }
@@ -429,7 +429,7 @@ fn form(sheet: &Sheet<'_>, beside: bool, odds: Option<Node>) -> Node {
     let days = prep_plan::days_between(Some(&sheet.today), Some(&e.date)).map(prep_plan::days_words);
     // What follows a date is not read, and so was never said: "2027-01-062027-01-23" counted down to the sixth.
     let dated = kotlin::is_blank(&e.date) || (days.is_some() && kotlin::trim(&e.date).len() <= 10);
-    let date = match dates::written(&e.date) {
+    let date = match written_day::written(&e.date) {
         _ if dated => days.as_deref().unwrap_or("the day it is on"),
         Written::Either => EITHER,
         _ => NO_DATE,

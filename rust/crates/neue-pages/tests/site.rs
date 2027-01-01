@@ -603,7 +603,12 @@ fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     let mut desk = Desk::new();
     desk.asks("d1");
     // What sends a person to Settings takes them to the place itself.
-    assert!(!desk.window.has("site:publish") && desk.window.mentions("Set it up once, in Settings"));
+    assert!(
+        !desk.window.has("site:publish")
+            && desk
+                .window
+                .mentions("Set it up once, in Settings \u{203a} Sharing & integrations \u{203a} Published guide")
+    );
     desk.window.click("site:set-up");
     desk.rest();
     assert_eq!(desk.window.hands.shell.page(), PageId::Settings);
