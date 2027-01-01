@@ -9,7 +9,7 @@ question is put so that yes is our advice.
 
 These are built or drawn, and not in your app. They come after your week and after 2.0.0. Have a look, and answer with **"yes to all"**, or **"all but 4"**.
 
-## First, eight things to decide
+## First, nine things to decide
 
 **At an event**
 
@@ -41,58 +41,62 @@ than the rest, because the app you have today would read it as an ordinary win. 
 
 **On the privacy page**
 
-**7. Card pictures.** "If a card's picture was saved before its English one was out, Neue asks for that picture again about once a week, until the English one has come. YGOPRODeck can see which card." *May this go on the page?*
+**7. Card pictures.** The page would also say: "If a card's picture was saved before there was an English one, the app asks for it again about once a week, until the English one has come or two months have gone by."
+*May it?*
 
-**8. Your voice on an Android phone.** "Your phone does the listening, not Neue. Where it can, it listens without sending the sound away. Otherwise its ordinary speech service listens, and may send what you say to its maker. On newer phones it
-is also given names of cards in your deck, so that it spells them right." *May this go on the page?*
+**8. Your voice on an Android phone.** The page says already that the sound may go to your phone's maker. It would add: "On newer phones it is also given names of cards in your deck or on the table, so that it spells them right, and it
+may send those too." That is so in the app you have today, and the page does not say it yet. *May it?*
+
+**9. A friend at your Lounge.** An iPhone forgets a friend who has not come for a week, and then their decks at your Lounge are out of their reach. To stop that their browser keeps a small note, and the page would say: "A friend's browser keeps a cookie for up to 30 days that says the passcode was given and who they are at your tables." *May it?*
 
 ## Then, what you only need to see
 
 **At an event**
 
-**9. Dates as you write them.** "23 January 2027" is understood now. For 3/4/2027 it asks which is the month. And one press counts a deck as everyone else counts it, so you no longer work out a percentage.
+**10. Dates as you write them.** "23 January 2027" is understood now. For 3/4/2027 it asks which is the month. And one press counts a deck as everyone else counts it, so you no longer work out a percentage.
 *Picture: the event, before and after.*
 
 **At the duel table**
 
-**10. Playing both seats on one screen.** When it is the other seat's turn to throw or choose, the table says so, and one press sits you there.
+**11. Playing both seats on one screen.** When it is the other seat's turn to throw or choose, the table says so, and one press sits you there.
 *Picture: the dice, with the press.*
 
-**11. Test hand beside your deck.** From forty cards on, the Builder has *Test hand*, and an empty deck says how to begin.
+**12. Test hand beside your deck.** From forty cards on, the Builder has *Test hand*, and an empty deck says how to begin.
 *Picture: the Builder's top.*
 
 **Writing and sharing a guide**
 
-**12. What you wrote yourself stays.** When Ai updates a guide it leaves your own paragraphs as they are, and tells you which ones it left. You can show which are yours, and let Ai change one.
+**13. What you wrote yourself stays.** When Ai updates a guide it leaves your own paragraphs as they are, and tells you which ones it left. You can show which are yours, and let Ai change one.
 
-**13. Changing where your guide is published.** If a guide is up and you type another place, Neue asks what happens to the old page: take it down, or leave it there. Today it just forgets it.
+**14. Changing where your guide is published.** If a guide is up and you type another place, Neue asks what happens to the old page: take it down, or leave it there. Today it just forgets it.
 *Picture: the question.*
 
-**14. Plainer words in the guide.** Nothing says "The guide is empty" over a full guide any more. Where *Publish* is grey, *Set it up* takes you to the place.
+**15. Plainer words in the guide.** Nothing says "The guide is empty" over a full guide any more. Where *Publish* is grey, *Set it up* takes you to the place.
 *Picture: Publish, before and after.*
 
 **With Ai**
 
-**15. A lesson you had not answered.** If you close Neue before you say what Ai may keep from a lesson, it asks you the next time. Until you answer, it goes on asking.
+**16. A lesson you had not answered.** If you close Neue before you say what Ai may keep from a lesson, it asks you the next time. Until you answer, it goes on asking.
 *Picture: the question on the phone.*
 
-**16. A goal only you can judge.** The morning report asks: *Reached*, or *Not yet*. You can take the answer back.
+**17. A goal only you can judge.** The morning report asks: *Reached*, or *Not yet*. You can take the answer back.
 *Picture: the two presses.*
 
-**17. A model too small for the job.** If a model of your own can read only part of what Ai is told, Neue says so, and what to do.
+**18. A model too small for the job.** If a model of your own can read only part of what Ai is told, Neue says so, and what to do.
 
-**18. Ai on your phone, with the model on another computer.** In place of an address to work out, you get a short message to send to whoever runs that computer.
+**19. Ai on your phone, with the model on another computer.** In place of an address to work out, you get a short message to send to whoever runs that computer.
 
-**19. Undo where the change is.** The line that says what Ai changed has *Undo* beside it. What an effect would cost is said only if you use Ai.
+**20. Undo where the change is.** The line that says what Ai changed has *Undo* beside it. What an effect would cost is said only if you use Ai.
 
 **On a phone**
 
-**20. Close, in Ai's panel.** You could only leave it with the phone's Back.
+**21. Close, in Ai's panel.** You could only leave it with the phone's Back.
 *Picture: the panel with Close.*
 
-**21. Setting up speaks to a finger.** It says *tap*, and names no keys.
+**22. Setting up speaks to a finger.** It says *tap*, and names no keys.
 
-**22. When Android says no.** If the phone is full, or has no camera app, Neue says that in a plain sentence. Today it sometimes says nothing.
+**23. When Android says no.** A full phone, a microphone that a call has taken, notifications that are off: Neue now says which it was and what you can do. Today it sometimes says nothing.
+*Picture: the note that Ai finished while you were away.*
 
 ---
 
@@ -100,17 +104,33 @@ is also given names of cards in your deck, so that it spells them right." *May t
 
 **Rows that cannot be said plainly yet, so the row is at fault:**
 
-- **5 of yours, the privacy page**: it holds four changes under one line and no sentence of any. I wrote two, from `privacy.md`: 7 and 8 here. Put them beside the page's own words before kai reads them. **What
-  B1474 changes** (a friend's browser and the Lounge) has no form, so I left it out. kai has said yes to the line in the app (B1647), but not to sentences on the page, so 8 is a question.
-- **18 of yours, where Android refuses**: the form is a table of what is said today, with no new sentence. 22 promises only what is certain. Show it once there are words; until then it can go from the page.
-- **17 of yours, one's own paragraphs**: 12 is true only with what I ask for in `critic-a-own-words.md` ("tells you which ones it left", "let Ai change one"). If the page goes before that is built, take out its second half.
-- **15 and 16 of yours**: being built. No picture, and nobody has read them. 18 and 19 here hold by their words alone.
-- **12 of yours** was three things and two questions. It is 3, 4 and 11 here. In 11 the words over an empty deck are in the form; I have not seen them built. If they are not, 11 ends after *Test hand*.
+- **Yours 5** is 7, 8 and 9 now, from `privacy-next.md`. Read as a stranger, three things in it:
+  - In 1, "before its English one was out" makes one look back for what "one" is. Mine above is the same in plainer words.
+  - In 2, "names of cards in your deck" is not all of it. At the duel table the app gives names of every card the person can see there too, the other player's among them (`tableNames` in `DuelVoice.kt`). So: "in your deck or on the table". And
+    "it listens without sending the sound away" is the maker's word, which `privacy.md` says and this leaves out: "Where your phone can, it listens without sending the sound away, as its maker says."
+  - In 3, "who they are" may be read as their real name. If the cookie holds a number or a nickname, say that: r712's answer decides. Until it is there, 9 does not go out.
+- **Yours 18** has its words; my reading is below. 23 may stay.
+- **17 of yours, one's own paragraphs**: 13 is true only with what I ask for in `critic-a-own-words.md` ("tells you which ones it left", "let Ai change one"). If the page goes before that is built, take out its second half.
+- **15 and 16 of yours**: being built. No picture, and nobody has read them. 19 and 20 here hold by their words alone.
+- **12 of yours** was three things and two questions. It is 3, 4 and 12 here. In 12 the words over an empty deck are in the form; I have not seen them built. If they are not, 12 ends after *Test hand*.
 - **8 of yours**: its own sentence in the app says "tokens" twice. Better there: "This model can read about two thirds of what Ai is told here, so it may miss things. Give it a larger window where you run it, or choose
   another." The share is code's to work out; the numbers may stand under it in small.
 
-**Pictures, by row here**: 1 `r78a/event-opened-again.png`; 2 `r78a/event-bye.png`, its second and fourth phone alone; 3 `improve/pictures/by-hand-phone.png`, its second phone alone; 5 `tablet-upright.png`; 9 `laid-tree/prep.png`, cut to the
-date (it is small and dark as it stands); 10 the phone's `phone-dice-across`; 11 `test-hand-desk.png`, its top alone; 13 `site-another-repository.png`; 14 `laid-tree/publish.png`; 15 `lesson-at-a-start-phone.png`; 16
-`9-a-goal-reached-or-not.png`, its left half (its date reads 1970: draw it with a made-up night of this week); 20 `panel-close.png`, its second phone alone. None for the rest: a picture of a sentence is read twice.
+**Pictures, by row here**: 1 `r78a/event-opened-again.png`; 2 `r78a/event-bye.png`, its second and fourth phone alone; 3 `improve/pictures/by-hand-phone.png`, its second phone alone; 5 `tablet-upright.png`; 10 `laid-tree/prep.png`, cut to the
+date (it is small and dark as it stands); 11 the phone's `phone-dice-across`; 12 `test-hand-desk.png`, its top alone; 14 `site-another-repository.png`; 15 `laid-tree/publish.png`; 16 `lesson-at-a-start-phone.png`; 17
+`9-a-goal-reached-or-not.png`, its left half (its date reads 1970: draw it with a made-up night of this week); 21 `panel-close.png`, its second phone alone. None for the rest: a picture of a sentence is read twice.
 
-**Not on the page**: whether Enter on *Did you mean* only writes the guess, and whether the sample decks may stay public. They are asked already. If kai has not answered by then, they belong here as 9 and 10 and not in a second message.
+**Not on the page**: whether Enter on *Did you mean* only writes the guess, and whether the sample decks may stay public. They are asked already. If kai has not answered by then, they belong here as 10 and 11, with the rest moved on by two, and not in a second message.
+
+**The sentences for Android** (your 18, from `8d9a0f7bc7`), read as somebody on a train. Most are right: one knows what happened and what to press. Four could be plainer, and the fifth is right:
+
+| Said | Better |
+| --- | --- |
+| Android shows no notifications of Neue, so nothing tells you that Ai has finished, or that your desk asks something, while another app is in front. Ai works on all the same. | Neue's notifications are off in Android. So while you are in another app, nothing tells you that Ai has finished, or that your computer asks you something. Ai goes on working. |
+| No answer came to this, and none will. | Android stopped Neue before an answer came. |
+| That picture could not be saved: the disk is full. | There is no room left on this device, so the picture was not saved. Free some, and add it again. |
+| The recogniser was asked too often. Wait a moment, then try again. | Your phone's speech service needs a moment. Wait a little, then try again. |
+| The microphone could not be used: a call or another app may have it. Try again once it is free. | Right as it is. On a phone in a call it is the one most often met: show it at the microphone, where the press was. |
+
+**The goal's picture** (B1683), besides its date. "What would prove it is not set, so how far it is is not known." stumbles: "Nobody has said yet what would prove it, so nobody can say how far it is." And "Waits for you: 1 goal to call reached or not."
+is a list speaking: "Waits for you: 1 goal. Is it reached?" The two presses are right.
