@@ -10,7 +10,7 @@ use neue_kit::text::Caret;
 
 use super::app::App;
 use super::page::Drawn;
-use super::pointer::{SCROLL, scroll};
+use super::pointer::into_view;
 use super::{Shell, VEIL, palette};
 use crate::builder::SEARCH;
 use crate::desk::Outcome;
@@ -304,10 +304,7 @@ impl Shell {
 
     /// The keys put on `name`, brought into view: a field takes them, and one they leave lets them go.
     pub(super) fn stand(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, text: bool) -> Outcome {
-        for (list, view, own) in drawn.placed.standing(SCROLL, name).unwrap_or_default() {
-            let by = if own[1] < view[1] { own[1] - view[1] } else { (own[3] - view[3]).max(0.0) };
-            scroll(app, drawn, &list, by);
-        }
+        into_view(app, drawn, name);
         if text {
             let outcome = self.choose(app, drawn, name);
             self.focus.put(drawn.placed, name, true);
