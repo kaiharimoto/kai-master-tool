@@ -587,3 +587,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     page asks is the page's own again) is read too. Its tests are the builder's word. Laid beside `r713`'s, which has an earlier half of the same work, five files clash, and in each the later one is `r712`'s:
     what is said of anything unsent and not of words alone, the banner's four points, the canvas of no size beside `r713`'s button for a reader, and `bad-line`'s two files. In
     `lounge_guest.rs` `r712`'s two tests stand, and `r713`'s one line of news ("said in one go is one of them").
+73. **The replays and the life points of the second tree as far as it stands (`7b974f577`), used as in 59**, both apps by reading:
+    1. *With a replay open the list of keys is the duel's.* "S Summon, D Draw, Space Default, arrows walk the table": in a replay the arrows step, Space plays, Home and End go to its ends, Enter plays on
+       from there, and the letters do nothing. Whoever watches a match has a list of their own (`watcher_rows`); a replay has none (`rails.rs`, `DuelRails.kt`).
+    2. Small: the library says "7 steps" of a replay whose bar counts to 11: one leaves out the deal, the other does not.
