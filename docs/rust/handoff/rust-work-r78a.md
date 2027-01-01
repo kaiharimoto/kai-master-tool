@@ -182,3 +182,10 @@ here on a small disk that fills: `mount -t tmpfs -o size=80m tmpfs <folder>`, th
 
 A lesson of Ai's that an update ends comes to no review: that is B1663, as with any other end. A take being recorded stands, or is offered as
 cut off with at most its last five seconds of slides gone (`present_takes`, `a_take_is_there_when_the_app_was_ended_over_it`).
+
+## The next match in the Duel Companion (1 January, evening)
+
+Where a match may be over (its time is up, a player is at nothing, or its round was logged) *Next match* stands at the foot of the board: one press, with no
+question. Undo brings the last match back, clock and totals, until something is done in the new one; it is kept in memory alone, as `match.json` takes no
+field more. A round logged on Prep puts the match away by itself where its clock stands or has run out. Where the clock still runs with time left it may be the
+next round's already, so the match stays, and *Next match* stands on it. Held by two tests in `neue-host/tests/companion.rs`; no kept picture moves.

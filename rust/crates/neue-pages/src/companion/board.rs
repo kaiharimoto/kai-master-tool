@@ -52,17 +52,15 @@ pub(super) fn board(kit: &Kit, companion: &Companion, session: &CompanionSession
         parts.push(kit.words(problem, false, true));
     }
     parts.push(middle(kit, companion, session, split).weighted(1.0, true));
-    let ways = Node::flow(
-        0,
-        Along::Between,
-        0,
-        vec![
-            action(kit, "c:cards", "Cards", GOES).outside(vec![kit.flush_start()]),
-            action(kit, "c:notes", "Notes", GOES),
-            action(kit, "c:next-game", "Next game", OPENS),
-        ],
-    )
-    .outside(vec![Modifier::FillMaxWidth, at_least(px(48.0))]);
+    let mut ways = vec![
+        action(kit, "c:cards", "Cards", GOES).outside(vec![kit.flush_start()]),
+        action(kit, "c:notes", "Notes", GOES),
+        action(kit, "c:next-game", "Next game", OPENS),
+    ];
+    if companion.may_be_over() {
+        ways.push(action(kit, "c:next-match", "Next match", PLAIN));
+    }
+    let ways = Node::flow(0, Along::Between, 0, ways).outside(vec![Modifier::FillMaxWidth, at_least(px(48.0))]);
     parts.push(ways);
     let column = Node::column(0, Bias::START, parts).outside(vec![
         Modifier::WidthIn(0, px(measure + inset * 2.0)),
@@ -77,11 +75,12 @@ pub(super) fn board(kit: &Kit, companion: &Companion, session: &CompanionSession
 /// board is wide; in the middle of what the bars leave, scrolling where they do not fit.
 fn middle(kit: &Kit, companion: &Companion, session: &CompanionSession, split: bool) -> Node {
     let (kit, session, now, by) = (kit.clone(), session.clone(), companion.now, companion.scrolls.board);
+    let back = companion.goes_back();
     Node::build((Bias::START, Bias::START), move |room: Constraints| {
         let px = |dp: f32| kit.px(dp);
         let gap = px(if room.max_height as f32 / kit.density >= 520.0 { 48.0 } else { 24.0 });
         let clock = clock(&kit, &session, session.timer.seconds_at(now));
-        let recent = recent(&kit, &session);
+        let recent = recent(&kit, &session, back);
         let parts = if split {
             let beside = Node::column(gap, Bias::START, vec![clock, recent]).weighted(3.0, true);
             Node::row(px(32.0), Bias::CENTER, vec![beside, life(&kit, &session).weighted(4.0, true)])
@@ -160,8 +159,8 @@ fn life(kit: &Kit, session: &CompanionSession) -> Node {
     Node::row(px(16.0), Bias::START, Player::ENTRIES.map(player).into())
 }
 
-/// The game, and the last two changes of the match (`RecentChanges`).
-fn recent(kit: &Kit, session: &CompanionSession) -> Node {
+/// The game, and the last two changes of the match (`RecentChanges`); or that Undo brings the match before this one `back`.
+fn recent(kit: &Kit, session: &CompanionSession, back: bool) -> Node {
     let px = |dp: f32| kit.px(dp);
     let changed = !session.history.is_empty();
     let head = Node::row(
@@ -170,13 +169,18 @@ fn recent(kit: &Kit, session: &CompanionSession) -> Node {
         vec![
             kit.label(&format!("Game {}", session.totals().game), false).weighted(1.0, true),
             action(kit, "c:history", "History", ActionStyle { disabled: !changed, ..OPENS }),
-            action(kit, "c:undo", "Undo", ActionStyle { disabled: !changed, ..PLAIN }),
+            action(kit, "c:undo", "Undo", ActionStyle { disabled: !changed && !back, ..PLAIN }),
         ],
     )
     .with(Modifier::FillMaxWidth);
     let mut lines = Vec::new();
     if !changed {
-        lines.push(kit.words("Tap a total to change life points.", false, true));
+        let words = if back {
+            "The last match is put away. Undo brings it back."
+        } else {
+            "Tap a total to change life points."
+        };
+        lines.push(kit.words(words, false, true));
     }
     let last = session.history.len();
     lines.extend((last.saturating_sub(2)..last).rev().map(|i| history_line(kit, session, i)));

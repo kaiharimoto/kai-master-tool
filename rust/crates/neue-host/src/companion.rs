@@ -11,7 +11,7 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
-use neue_core::companion::session::CompanionSession;
+use neue_core::companion::session::{CompanionSession, RoundInstant};
 use neue_core::model::deck::DeckEntry;
 use neue_pages::companion::Decks;
 use neue_profile::{DataRoot, Refusal};
@@ -83,6 +83,10 @@ fn lock(shared: &Shared) -> MutexGuard<'_, Desk> {
 pub struct Matches {
     /// The match as it stands: what the companion opens on.
     pub session: CompanionSession,
+    /// The match put away for it, for as long as the app runs: what Undo brings back.
+    pub before: Option<CompanionSession>,
+    /// The round was logged on Prep while its clock still had time left.
+    pub logged: bool,
     /// What is said over it.
     pub problem: Option<String>,
     shared: Option<Arc<Shared>>,
@@ -98,14 +102,47 @@ impl Matches {
         let (writer, root) = (Arc::clone(&shared), Arc::clone(root));
         let spawned = thread::Builder::new().name("companion".to_string()).spawn(move || work(&writer, &root, &wake));
         match spawned {
-            Ok(writer) => Matches { session, problem: None, shared: Some(shared), writer: Some(writer) },
-            Err(_) => Matches { session, problem: Some(UNSAVED.to_string()), shared: None, writer: None },
+            Ok(writer) => Matches {
+                session,
+                before: None,
+                logged: false,
+                problem: None,
+                shared: Some(shared),
+                writer: Some(writer),
+            },
+            Err(_) => Matches {
+                session,
+                before: None,
+                logged: false,
+                problem: Some(UNSAVED.to_string()),
+                shared: None,
+                writer: None,
+            },
         }
     }
 
     /// A match that lasts while the app does, saying why.
     pub fn in_memory(problem: &str) -> Self {
-        Matches { session: CompanionSession::default(), problem: Some(problem.to_string()), shared: None, writer: None }
+        Matches {
+            session: CompanionSession::default(),
+            before: None,
+            logged: false,
+            problem: Some(problem.to_string()),
+            shared: None,
+            writer: None,
+        }
+    }
+
+    /// The round was logged at `now`. A match whose clock stands or has run out was of that round, and is put away. One with time left on a
+    /// clock that runs may be the next round's already: it stays, and the next match is offered on it.
+    pub fn round_logged(&mut self, now: RoundInstant) {
+        let timer = &self.session.timer;
+        if timer.running() && timer.seconds_at(now) >= 0 {
+            self.logged = true;
+        } else if !timer.fresh() || !self.session.history.is_empty() {
+            self.before = Some(self.session.clone());
+            self.keep(&self.session.new_match());
+        }
     }
 
     /// The match is now `session`: kept, and handed to the writer in place of one it has not written.

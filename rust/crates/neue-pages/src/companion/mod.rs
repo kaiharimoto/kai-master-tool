@@ -174,6 +174,10 @@ pub struct Companion {
     pub session: Option<CompanionSession>,
     /// The match changed since the window last kept it.
     pub unsaved: bool,
+    /// The match put away for this one, which Undo brings back until something is done in the new one.
+    pub before: Option<CompanionSession>,
+    /// The round was logged on Prep while its clock still had time left: the match may be over.
+    pub logged: bool,
     /// Why the match may not last, said over the board and the notes.
     pub problem: Option<String>,
     /// The page on show.
@@ -261,6 +265,8 @@ impl Companion {
         Companion {
             session,
             unsaved: false,
+            before: None,
+            logged: false,
             problem: None,
             page: Page::Match,
             panel: None,
@@ -305,6 +311,42 @@ impl Companion {
                 self.session = Some(after);
                 self.unsaved = true;
             }
+        }
+    }
+
+    /// Whether the match may be over: its time is up, a player is at nothing, or the round was logged. Then the next is one press away.
+    pub fn may_be_over(&self) -> bool {
+        let done = |s: &CompanionSession| {
+            let totals = s.totals();
+            s.timer.seconds_at(self.now) < 0 || totals.you == 0 || totals.opponent == 0
+        };
+        self.logged || self.session.as_ref().is_some_and(done)
+    }
+
+    /// Whether Undo brings the match before this one back: nothing was done in this one yet.
+    pub fn goes_back(&self) -> bool {
+        let untouched = |s: &CompanionSession| s.history.is_empty() && s.timer.fresh();
+        self.before.is_some() && self.session.as_ref().is_some_and(untouched)
+    }
+
+    /// The match put away and a new one begun, with its notes, deck and look.
+    fn next_match(&mut self) {
+        self.before.clone_from(&self.session);
+        self.logged = false;
+        self.edit(CompanionSession::new_match);
+    }
+
+    /// The last change taken back, or the match that was put away brought back.
+    fn undo(&mut self) {
+        if self.goes_back() {
+            let before = self.before.take();
+            // What was written and chosen since stays: only the clock and the totals were put away.
+            self.edit(|s| {
+                before
+                    .map_or_else(|| s.clone(), |b| CompanionSession { timer: b.timer, history: b.history, ..s.clone() })
+            });
+        } else {
+            self.edit(CompanionSession::undo);
         }
     }
 

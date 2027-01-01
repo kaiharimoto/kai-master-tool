@@ -491,3 +491,83 @@ fn a_desk_says_the_round_s_end_to_somebody() {
     let _ = window.host.tick();
     assert!(window.says("The round's time is over"));
 }
+
+const PUT_AWAY: &str = "The last match is put away. Undo brings it back.";
+
+/// Once a match may be over (its time is up, or a player is at nothing) the next is one press away, and Undo brings the last one back, clock and
+/// all, until something is done in the new one.
+#[test]
+fn the_next_match_is_one_press_once_the_last_is_over_and_undo_brings_that_back() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    w.host.open_companion();
+    assert!(!w.says("Next match"), "nothing is over");
+    w.tap("c:start");
+    w.tap("c:me:-1000");
+    for _ in 0..8 {
+        w.tap("c:other:-1000");
+    }
+    assert_eq!(w.totals(), (7000, 0));
+    assert!(w.says("Next match"), "a player at nothing");
+    w.tap("c:undo");
+    assert!(!w.says("Next match"));
+    w.now.set(w.now.get() + 51 * 60_000);
+    let _ = w.host.tick();
+    assert!(w.says("Over time") && w.says("Next match"));
+    w.tap("c:next-match");
+    let fresh = |w: &Window| w.host.companion.as_ref().expect("open").session.as_ref().expect("a match").timer.fresh();
+    assert_eq!((w.totals(), fresh(&w)), ((8000, 8000), true));
+    assert!(w.says(PUT_AWAY) && !w.says("Next match"));
+    // Also after it was closed and opened again.
+    w.tap("c:close");
+    w.host.open_companion();
+    w.tap("c:undo");
+    assert_eq!((w.totals(), w.says("Over time")), ((7000, 1000), true));
+    w.tap("c:next-match");
+    w.tap("c:me:-500");
+    w.tap("c:undo");
+    w.tap("c:start");
+    assert_eq!((w.totals(), w.says(PUT_AWAY)), ((8000, 8000), false));
+    w.now.set(w.now.get() + 3_000);
+    w.tap("c:start");
+    assert!(!w.host.companion.as_ref().expect("open").goes_back(), "the clock has run: this match goes on");
+}
+
+/// A round logged on Prep is over: its match is not what the companion opens on next. One whose clock still runs may be the next round's by
+/// then, so it stays, with the next match a press away.
+#[test]
+fn a_round_that_was_logged_is_not_the_match_that_opens_next() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    w.host.open_companion();
+    w.tap("c:start");
+    w.tap("c:me:-1000");
+    w.tap("c:close");
+    let logs = |w: &mut Window| {
+        w.host.app.with(|prep: &mut Prep, app| {
+            if prep.active().is_none() {
+                prep.new_event(app);
+                let event = prep.active().expect("an event").clone();
+                prep.put_event(app, PrepEvent { date: prep.today(), ..event }, true, false);
+            }
+            prep.tab = Tab::Day;
+        });
+        w.tap("shell:go:prep");
+        let _ = w.host.tick();
+        w.tap("prep:round:0");
+        let _ = w.host.tick();
+    };
+    logs(&mut w);
+    w.host.open_companion();
+    assert_eq!((w.totals(), w.says("Next match")), ((7000, 8000), true), "its clock runs: it is asked of the person");
+    w.tap("c:start");
+    w.tap("c:close");
+    logs(&mut w);
+    w.host.open_companion();
+    assert_eq!((w.totals(), w.says(PUT_AWAY)), ((8000, 8000), true));
+    drop(w);
+    // The app ended meanwhile: the match put away is not the one that opens.
+    let mut w = Window::open(&root);
+    w.host.open_companion();
+    assert_eq!((w.totals(), w.says(PUT_AWAY)), ((8000, 8000), false));
+}

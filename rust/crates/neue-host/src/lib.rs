@@ -541,15 +541,24 @@ impl Host {
     pub fn open_companion(&mut self) {
         self.app.menu = None;
         self.app.builder.let_go_of_search();
+        self.hears_of_the_round();
         if self.companion.is_none() {
             let foil = self.app.builder.prefs.foil && self.app.builder.prefs.foil_tilt;
             let mut opened = Companion::new(Some(self.matches.session.clone()), (self.clocks)(), foil);
             opened.problem.clone_from(&self.matches.problem);
+            (opened.before, opened.logged) = (self.matches.before.clone(), self.matches.logged);
             opened.pinnable = self.pinnable;
             opened.zone = self.zone;
             self.companion = Some(opened);
         }
         self.invalidate();
+    }
+
+    /// A round logged on Prep puts the match that was of it away.
+    fn hears_of_the_round(&mut self) {
+        if std::mem::take(&mut self.app.round_logged) {
+            self.matches.round_logged((self.clocks)());
+        }
     }
 
     /// Somebody is at the app at `time`: what moves by itself may, and a night's play lets them have the computer.
@@ -605,6 +614,8 @@ impl Host {
             self.matches.keep(session);
             open.unsaved = false;
         }
+        self.matches.before.clone_from(&open.before);
+        self.matches.logged = open.logged;
         for ask in std::mem::take(&mut open.asked) {
             match ask {
                 Ask::Decks => open.decks = companion::decks(self.app.library.as_deref()),
@@ -821,6 +832,7 @@ impl Host {
         if self.hidden || !(self.focused || self.app.builder.form == Form::Desk) {
             return None;
         }
+        self.hears_of_the_round();
         let (timer, now) = (self.matches.session.timer, (self.clocks)());
         let left = (!timer.fresh()).then(|| RoundLeft { seconds: timer.seconds_at(now), running: timer.running() });
         let was = std::mem::replace(&mut self.app.round, left);

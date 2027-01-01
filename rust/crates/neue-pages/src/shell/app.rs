@@ -151,6 +151,8 @@ pub struct App {
     pub device: String,
     /// The Duel Companion's round clock, as the host last read it ([`crate::companion::RoundLeft`]).
     pub round: Option<crate::companion::RoundLeft>,
+    /// A round was logged on Prep: the match in the Duel Companion was of it, and the host puts that away.
+    pub round_logged: bool,
     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
     pub zone: fn(i64) -> i64,
     /// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); always, on a desk.
@@ -349,6 +351,7 @@ impl App {
             keyboard: false,
             device: "This computer".into(),
             round: None,
+            round_logged: false,
             zone: |_| 0,
             unmetered: || true,
             network: Cell::new(None),

@@ -187,6 +187,7 @@ fn record(app: &mut App, label: &str, result: &str) {
         Some((round, id, against))
     });
     let Some((round, id, against)) = kept else { return };
+    app.round_logged = true;
     let note = Note::new(format!("Round {round}: {label}. Restore the deck to its registered list before the next."));
     app.notes.say(note.with("Undo", move |app| {
         app.with(|prep: &mut Kept, app| {

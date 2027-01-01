@@ -243,7 +243,8 @@ impl Companion {
             "c:new-match" => self.open(Panel::NewMatch),
             "c:next-game" => self.open(Panel::NextGame),
             "c:history" if self.changed() => self.open(Panel::History),
-            "c:undo" if self.changed() => self.edit(CompanionSession::undo),
+            "c:undo" if self.changed() || self.goes_back() => self.undo(),
+            "c:next-match" => self.next_match(),
             "c:start" => self.edit(|s| CompanionSession { timer: s.timer.toggle(now), ..s.clone() }),
             "c:longer" => self.edit(|s| CompanionSession { timer: s.timer.longer(), ..s.clone() }),
             "c:shorter" => {
@@ -272,7 +273,7 @@ impl Companion {
                 self.leave_dialogs();
             }
             "c:begin-match" => {
-                self.edit(CompanionSession::new_match);
+                self.next_match();
                 self.leave_dialogs();
             }
             "c:pin" => self.asked.push(Ask::Pin),
