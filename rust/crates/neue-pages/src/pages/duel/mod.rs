@@ -903,7 +903,7 @@ impl Duel {
 
 /// Whether the table waits for its next player to take the cover off.
 fn covered(app: &App) -> bool {
-    app.held::<Duels>().is_some_and(|d| d.covered)
+    app.held::<Duels>().is_some_and(Duels::is_covered)
 }
 
 /// The replay's timeline when a point of the window is on it: left, top, right and bottom, in pixels.
@@ -971,7 +971,7 @@ impl Page for Duel {
             let words = kit.label(READING, true);
             return Node::stack((Bias::CENTER, Bias::CENTER), vec![words]).with(Modifier::FillMaxSize);
         }
-        if let Some(duels) = duels.filter(|d| d.covered) {
+        if let Some(duels) = duels.filter(|d| d.is_covered()) {
             return around::cover(kit, duels, (room.width, room.height));
         }
         let mut rows = Vec::new();
@@ -1213,7 +1213,7 @@ impl Page for Duel {
     }
 
     fn stands(&self, app: &App) -> Option<String> {
-        let d = app.held::<Duels>().filter(|d| self.on && !d.covered && d.by_keys() && d.drawer.is_none())?;
+        let d = app.held::<Duels>().filter(|d| self.on && !d.is_covered() && d.by_keys() && d.drawer.is_none())?;
         if let Some(at) = d.verb_cursor.filter(|_| d.verbs_shown()) {
             return Some(format!("{}{at}", chrome::VERB));
         }

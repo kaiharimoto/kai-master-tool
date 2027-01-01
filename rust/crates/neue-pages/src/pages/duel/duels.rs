@@ -379,6 +379,7 @@ impl Held for Duels {
                 duels.game = Some(game);
                 duels.read_back();
                 duels.finds_the_table();
+                duels.begins_covered(app);
             }
             Kept::None => {}
             Kept::Unread => duels.leave(CURRENT, "The duel left in play"),
@@ -705,6 +706,7 @@ impl Duels {
     }
 
     /// A game dealt at one shared screen begins covered, with whoever goes first at the bottom: the one who dealt it may be the other.
+    /// So does one the app finds again as it opens, whoever's turn it is.
     fn begins_covered(&mut self, app: &App) {
         if self.takes_turns(app) {
             self.bottom = self.state().filter(|s| !s.before_turn_one()).map_or(0, |s| s.active);
@@ -715,6 +717,12 @@ impl Duels {
     /// Whether two people share this screen behind a cover.
     pub(super) fn shares_the_screen(&self, app: &App) -> bool {
         self.covers() && self.takes_turns(app)
+    }
+
+    /// Whether the cover is what stands on the page: a replay, or a table on two devices, is nobody's turn to look away from, and the
+    /// covered table under it waits.
+    pub(super) fn is_covered(&self) -> bool {
+        self.covered && self.replay.is_none() && !self.between_two()
     }
 
     /// Nothing of the last table's in hand, chosen or laid open: another stands there.
