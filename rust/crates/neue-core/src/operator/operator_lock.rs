@@ -12,6 +12,7 @@ use super::{operator_codes, operator_tools};
 use crate::ai::lab::lab_desk;
 use crate::ai::tool_spec;
 use crate::ai::tool_tiers::{self, ToolTier};
+use crate::ai::web::one_line;
 use crate::ai::{ai_tools, distinct};
 use crate::input::desk_shortcuts::DeskAction;
 use crate::json::{Element, Object};
@@ -301,13 +302,16 @@ pub fn refusal(reach: Reach, messages: &[InboxMessage], delivered: &Reads, now: 
         }
         holds(m, delivered.get(&key(m)).copied(), now, reach)
     })?;
-    let (id, source) = (hit.id, hit.source());
+    let named = |text: &str| {
+        if kotlin::is_blank(text) { one_line::joined(text) } else { one_line::called(text, one_line::MAX) }
+    };
+    let (id, source) = (hit.id, named(hit.source()));
     if hit.kind == AI_TURN {
         return Some(Refusal::lock(format!(
             "This waits: your turn in conversation {source} is with Ai (its hold, #{id}). Its answer — or the app's notice that none came — comes to your inbox: read it (desk_wait, desk_inbox), and this opens as that answer allows. Reads, stop, hold, undo, notes and turning this server off stay open."
         )));
     }
-    let about = or_else(targets(hit).join(", "), "its conversation");
+    let about = or_else(targets(hit).iter().map(|t| named(t)).collect::<Vec<_>>().join(", "), "its conversation");
     let what = match reach {
         Reach::Changing => "Changes as the owner wait",
         Reach::Unattended => "An update or a restart waits",

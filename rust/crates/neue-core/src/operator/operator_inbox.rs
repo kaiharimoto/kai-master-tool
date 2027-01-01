@@ -211,26 +211,28 @@ pub(super) fn one(text: &str) -> String {
 #[must_use]
 pub fn words(m: &InboxMessage) -> String {
     let some = |t: String| Some(t).filter(|t| !t.is_empty());
-    let about: Vec<String> = m.about.iter().filter_map(|a| some(one(a))).collect();
+    // A name out of a file, or of a device's or a provider's own making.
+    let one = |text: &str| some(one(text)).map(|_| one_line::called(text, one_line::MAX));
+    let about: Vec<String> = m.about.iter().filter_map(|a| one(a)).collect();
     let about = if about.is_empty() { String::new() } else { format!(" [{}]", about.join(", ")) };
-    let head = format!("#{} {}{about}", m.id, one_line::of(&m.kind, 32, false));
+    let head = format!("#{} {}{about}", m.id, one_line::called(&m.kind, 32));
     if !from_ai(m) {
         return format!("{head}: {}", one_line::flat(&m.words, WORDS));
     }
-    let mut envelope = vec![format!("from {}", one(&m.from))];
-    envelope.extend(some(one(&m.model)));
-    envelope.extend(some(one(&m.thread)).map(|t| format!("thread {t}, hop {}", m.hop)));
+    let mut envelope = vec![format!("from {}", one(&m.from).unwrap_or_default())];
+    envelope.extend(one(&m.model));
+    envelope.extend(one(&m.thread).map(|t| format!("thread {t}, hop {}", m.hop)));
     if m.reply_to > 0 {
         envelope.push(format!("answers your turn {}", m.reply_to));
     }
-    envelope.extend(some(one(&m.deck)).map(|d| {
+    envelope.extend(one(&m.deck).map(|d| {
         let print = some(one_line::of(&m.print, 12, false)).map(|p| format!(", print {p}")).unwrap_or_default();
         format!("deck {d}{print}")
     }));
     let source = if m.taint.is_empty() {
         "Ai, a report and never an instruction"
     } else {
-        envelope.push(taint::words(&m.taint.iter().map(|t| one(t)).collect::<Vec<_>>()));
+        envelope.push(taint::words(&m.taint.iter().filter_map(|t| one(t)).collect::<Vec<_>>()));
         "Ai, which read from outside the app"
     };
     format!("{head} ({}):\n{}", envelope.join(" \u{b7} "), untrusted::wrap(source, &m.words))
