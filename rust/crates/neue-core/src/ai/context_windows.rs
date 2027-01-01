@@ -13,6 +13,7 @@ use crate::kotlin::{self, regex::Regex};
 use super::chat::{AiSession, Part, Role};
 use super::compaction;
 use super::memory::memory_budget;
+use super::memory::quoted::Passage;
 use super::operator_words;
 use super::tool_spec::ToolSpec;
 use super::{double_to_long, long_to_double};
@@ -210,19 +211,25 @@ pub struct Hit {
     pub score: i32,
     /// Whose words these are where they stand in the person's place and are not theirs ([`super::chat::ChatTurn::by`]), else empty.
     pub by: String,
+    /// Where it stands in its conversation.
+    pub place: Passage,
 }
 
 impl Hit {
     /// `speaker`: who said it, as Ai is told. Never the person for words another put in their place (a cue, a schedule,
-    /// Claude's).
+    /// Claude's), and never Ai for what a tool answered, as Kotlin has it.
     #[must_use]
-    pub fn speaker(&self) -> &'static str {
-        match (self.by.as_str(), self.who) {
+    pub fn speaker(&self) -> String {
+        if !self.place.tool.is_empty() {
+            return format!("read from {}", self.place.tool);
+        }
+        let who = match (self.by.as_str(), self.who) {
             (operator_words::BY, _) => "Claude",
             ("", Role::User) => "the person",
             ("", _) => "you",
             _ => "the app",
-        }
+        };
+        who.to_string()
     }
 }
 
@@ -253,23 +260,23 @@ pub fn recall(sessions: &[AiSession], query: &str, limit: usize) -> Vec<Hit> {
     }
     let mut hits: Vec<Hit> = Vec::new();
     for s in sessions {
-        for t in &s.turns {
+        for (turn, t) in s.turns.iter().enumerate() {
             let mine = t.person_words();
-            let mut texts: Vec<(String, Role)> = Vec::new();
-            for p in &t.parts {
+            let mut texts: Vec<(String, Role, usize, &str)> = Vec::new();
+            for (part, p) in t.parts.iter().enumerate() {
                 match p {
                     Part::Text(text) => {
                         let words = super::queued::of(p).map_or_else(|| text.text.clone(), str::to_string);
-                        texts.push((words, if t.role == Role::User { Role::User } else { t.role }));
+                        texts.push((words, if t.role == Role::User { Role::User } else { t.role }, part, ""));
                     }
-                    Part::ToolResult(r) => texts.push((r.content.clone(), Role::Assistant)),
+                    Part::ToolResult(r) => texts.push((r.content.clone(), Role::Assistant, part, r.name.as_str())),
                     _ => {}
                 }
             }
             for r in t.tool_results() {
-                texts.extend(r.queued.iter().map(|q| (q.clone(), Role::User)));
+                texts.extend(r.queued.iter().map(|q| (q.clone(), Role::User, 0, "")));
             }
-            for (text, who) in texts {
+            for (text, who, part, tool) in texts {
                 let lower = kotlin::lowercase(&text);
                 let at: Vec<i32> = words.iter().map(|w| word_at(&lower, w)).collect();
                 let found = i32::try_from(at.iter().filter(|a| **a >= 0).count()).unwrap_or(i32::MAX);
@@ -288,7 +295,10 @@ pub fn recall(sessions: &[AiSession], query: &str, limit: usize) -> Vec<Hit> {
                 } else {
                     t.by.clone()
                 };
+                // A tool may answer with the very words that the person said.
+                let theirs = tool.is_empty() && mine.contains(&text);
                 hits.push(Hit {
+                    place: Passage { turn, part, tool: tool.to_string(), theirs },
                     session: s.id.clone(),
                     title: s.title.clone(),
                     at: t.at,

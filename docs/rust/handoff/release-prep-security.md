@@ -25,6 +25,8 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   [picture](release-prep-security/publish-names-older-chapters.png)), each a commit of its own. Reviewer C reads.
 - **The branch stands on the joined tree at `d0b7b58401`**: what is mine on it is `d0b7b58401..<the merge>^2`, in order, one clash settled by hand (two tests at one file's end). What was
   run on it stands in the message of the merge.
+- **What is recalled says where it was read**: `neue-core/src/ai/memory/quoted.rs`, with `tests/quoted.rs` and `tools_crews`. Reviewer B reads. Kept answers that move, for the end:
+  the lane `ai-memory` (`recallSearch`, who is said to speak) and two calls of `fixtures/tools/memory.json` (*past conversations*, 6 and 7).
 - **Three readers more at the doors**, `a91e239dbf`, read by the lead and Reviewer B: what a plan's own app prints, a sum, a crash that was kept. Fifteen minutes each: 11, 110 and 14 million words, nothing fell.
 - **An hour of random input at each door, done**, in a build of `d09ba5b346`; nothing in the app fell. The three `doors.rs` (core, net, store), Ai World (92,000 folders), a phone's feed
   (1.5 million), pictures (21 million), travel copies (11 million), the Lounge (48 million messages), Claude's server (531,000), a guide (2,800), sync (62,000 lists), a table (1,273 games of six

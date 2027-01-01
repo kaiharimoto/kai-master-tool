@@ -74,6 +74,8 @@ must go back to it (`wire/`). Its host goes on the list of `neue-net`.
 
 - **A tool nobody may refuse**: one that acts for the person and is listed as reading. Tiers are the person's only brake.
 - **Words from outside handed over bare.** They go through `web::untrusted::wrap`, or a web page can give orders.
+- **What a past conversation says told without where it was read.** `recall` and `session_search` give a tool's answer as `read from …`, and a tool that
+  gives words of other conversations names them in its answer's `quotes`, which `memory/quoted.rs` in `neue-core` weighs.
 - **A number without its proof.** A percentage in a guide is refused unless a tool of the same conversation computed it. A new tool that
   computes joins the lists in `evidence/`.
 - **A stored conversation's shape.** A new `Part` makes an older build drop the turn: add a field with a default instead.

@@ -85,6 +85,7 @@ use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Image, ToolResult, Tool
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::{assumptions, crew_log};
 use neue_core::ai::memory::memory_scope::MemoryScope;
+use neue_core::ai::memory::quoted::Passage;
 use neue_core::duel::log::SeatSetup;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
@@ -111,6 +112,17 @@ pub struct Answer {
     pub pictures: Vec<Image>,
     /// Whether it may hold words from outside the app though its tool reads none as a rule: what a program printed.
     pub outside: bool,
+    /// The other conversations it gives words of.
+    pub quotes: Vec<Quoted>,
+}
+
+/// A conversation that an answer gives words of in another one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Quoted {
+    /// It.
+    pub session: AiSession,
+    /// What is given of it.
+    pub passages: Vec<Passage>,
 }
 
 impl Answer {

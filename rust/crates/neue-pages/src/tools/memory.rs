@@ -4,7 +4,7 @@
 use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::better::skill_versions::{self, Change};
 use neue_core::ai::brain::brain_checks;
-use neue_core::ai::chat::{self, AiSession, ChatTurn, MODE_AGENT, Role, SESSION_JSON};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, MODE_AGENT, Part, Role, SESSION_JSON};
 use neue_core::ai::check::disputed;
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::ai::context_windows;
@@ -14,6 +14,7 @@ use neue_core::ai::evidence::ledger::{self, Proven};
 use neue_core::ai::exam::author_exam;
 use neue_core::ai::lint::claim;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind, MemoryWrite};
+use neue_core::ai::memory::quoted::Passage;
 use neue_core::ai::memory::{guide_work, memory_budget, memory_query, memory_review};
 use neue_core::ai::providers::providers::{self, ConnectKind, Wire};
 use neue_core::ai::report::{report_measures, session_report};
@@ -31,7 +32,7 @@ use neue_core::stored::generated::AiConnection;
 use neue_core::stored::generated::DeckWeb;
 
 use super::decks::{DECK_IS_GONE, is_gone, print, stored};
-use super::{Answer, Desk, Group, PHASE, ReadBack, Reply, files, policy, units, wrote};
+use super::{Answer, Desk, Group, PHASE, Quoted, ReadBack, Reply, files, policy, units, wrote};
 use crate::ai::skill_files;
 use crate::library::{day, fixed, now};
 use crate::lint;
@@ -481,15 +482,39 @@ fn found(s: &AiSession, t: &ChatTurn, words: &[&str]) -> Result<Option<String>, 
 fn session_search(app: &App, query: &str, limit: i32) -> Told {
     let small = kotlin::lowercase(query);
     let words: Vec<&str> = small.split(' ').filter(|w| !kotlin::is_blank(w)).collect();
-    let mut hits = Vec::new();
-    for s in &sessions(app) {
-        for t in s.turns.iter().filter(|t| !t.is_tool_results() || t.has_queued()) {
-            hits.extend(found(s, t, &words)?);
+    let all = sessions(app);
+    let (mut hits, mut of) = (Vec::new(), Vec::new());
+    for s in &all {
+        for (turn, t) in s.turns.iter().enumerate().filter(|(_, t)| !t.is_tool_results() || t.has_queued()) {
+            if let Some(line) = found(s, t, &words)? {
+                hits.push(line);
+                // The last that holds any of them: what was said before a page was read is not taken for what came after.
+                let holds = |p: &Part| matches!(p, Part::Text(t) if words.iter().any(|w| kotlin::lowercase(&t.text).contains(w)));
+                let part = t.parts.iter().rposition(holds).unwrap_or(t.parts.len());
+                let place = Passage { turn, part, theirs: t.role == Role::User, ..Passage::default() };
+                of.push((s.id.clone(), place));
+            }
         }
     }
-    hits.truncate(usize::try_from(limit.clamp(1, 40)).unwrap_or(1));
+    let most = usize::try_from(limit.clamp(1, 40)).unwrap_or(1);
+    hits.truncate(most);
+    of.truncate(most);
     let said = if hits.is_empty() { format!("Nothing found for \u{201c}{query}\u{201d}.") } else { hits.join("\n") };
-    Ok(Answer::ok(said, format!("Searched past conversations for \u{201c}{query}\u{201d}")))
+    let answer = Answer::ok(said, format!("Searched past conversations for \u{201c}{query}\u{201d}"));
+    Ok(Answer { quotes: quoted(all, &of), ..answer })
+}
+
+/// The conversations of `all` that an answer gives `passages` of.
+fn quoted(all: Vec<AiSession>, passages: &[(String, Passage)]) -> Vec<Quoted> {
+    let mut out: Vec<Quoted> = Vec::new();
+    for session in all {
+        let of: Vec<Passage> =
+            passages.iter().filter(|(id, _)| *id == session.id).map(|(_, passage)| passage.clone()).collect();
+        if !of.is_empty() {
+            out.push(Quoted { session, passages: of });
+        }
+    }
+    out
 }
 
 /// The memory files by their paths, the soul aside: the profile, Ai's notes, then each folder's in their names' order.
@@ -545,7 +570,12 @@ fn recall(desk: &Desk<'_>, query: &str, scope: &str, limit: i32) -> Answer {
     let said: Vec<String> = hits.iter().map(line).collect();
     let said = if hits.is_empty() { nothing("found for") } else { said.join("\n") };
     let across = if scope == "all" { " across conversations" } else { "" };
-    Answer::ok(said, format!("Recalled \u{201c}{query}\u{201d}{across}"))
+    // What this one read is known of whoever speaks in it; an agent of its swarm is given another's words by it.
+    let own = id.filter(|_| desk.caller.agent.is_none());
+    let others: Vec<(String, Passage)> =
+        hits.into_iter().filter(|h| Some(h.session.as_str()) != own).map(|h| (h.session, h.place)).collect();
+    let answer = Answer::ok(said, format!("Recalled \u{201c}{query}\u{201d}{across}"));
+    Answer { quotes: quoted(pool, &others), ..answer }
 }
 
 // ---- skills --------------------------------------------------------------------------------------------------------

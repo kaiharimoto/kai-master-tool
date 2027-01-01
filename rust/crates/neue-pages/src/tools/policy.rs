@@ -27,6 +27,7 @@ use neue_core::ai::learn_tools;
 use neue_core::ai::lint::notice;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
+use neue_core::ai::memory::quoted::{self, Record};
 use neue_core::ai::memory::reflection;
 use neue_core::ai::question_tools;
 use neue_core::ai::questions::cards;
@@ -47,7 +48,7 @@ use neue_store::secrets::Secrets;
 
 use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
 use super::opened::Opened;
-use super::{Answer, Caller, Host, Step, Within, Worked, banlist, learn, world};
+use super::{Answer, Caller, Host, Quoted, Step, Within, Worked, banlist, learn, world};
 use crate::lint;
 use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
@@ -912,7 +913,10 @@ impl Host {
             }
         }
         // A program's output is outside words whether or not it ended well.
-        let outside = j.runs && (answer.outside || world::reads_outside(app, name, &j.input));
+        let outside = j.runs
+            && (answer.outside
+                || world::reads_outside(app, name, &j.input)
+                || answer.quotes.iter().any(|of| self.quote_is_outside(app, of)));
         if name == "world_new" && !answer.is_error && j.caller.within.read_outside {
             world::made(app, &j.input);
         }
@@ -966,6 +970,13 @@ impl Host {
                 ))
             }
         }
+    }
+
+    /// Whether the words of a past conversation are to be read as read from outside the app, by what this device knows of it.
+    fn quote_is_outside(&self, app: &App, of: &Quoted) -> bool {
+        let id = &of.session.id;
+        let record = Record { whole: self.crews.records(id), sources: self.crews.outside_of(app, id, crew_log::ROOT) };
+        quoted::is_outside(&of.session, &of.passages, &record)
     }
 
     /// What of Ai's knowledge a tool gave, or none: a deck not named may be the conversation's, the builder's or the
@@ -1254,7 +1265,9 @@ fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String
         Ok(stored.flatten().map_or_else(|| name("this deck"), |s| name(&s.entry.named())))
     };
     let web = |app: &mut App| {
-        app.with(|webs: &mut Webs, _| webs.library().by_id(string("web_id")).map(|w| (name(&w.named()), w.entries.len())))
+        app.with(|webs: &mut Webs, _| {
+            webs.library().by_id(string("web_id")).map(|w| (name(&w.named()), w.entries.len()))
+        })
     };
     let gone = "This cannot be undone.";
     Ok(match spec.name.as_str() {

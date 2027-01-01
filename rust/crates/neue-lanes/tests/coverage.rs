@@ -4040,6 +4040,9 @@ const OWN: &[(&str, &str, &str)] = &[
     // Kotlin's `KnowledgeReach` came with it, and its words are held to Kotlin's by the crews played (`fixtures/crews`).
     ("ai/crew/knowledge_reach.rs", "knowledge_reach", "../neue-core/tests/knowledge_reach.rs"),
     ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
+    ("ai/memory/quoted.rs", "quoted", "../neue-core/tests/quoted.rs"),
+    ("ai/memory/quoted.rs", "Passage", "../neue-core/tests/quoted.rs"),
+    ("ai/memory/quoted.rs", "Record", "../neue-core/tests/quoted.rs"),
     ("ai/crew/crew_clearing.rs", "crew_clearing", "../neue-core/tests/crew_clearing.rs"),
     ("ai/brain/sleep/sleep_half.rs", "sleep_half", "../neue-core/tests/sleep_half.rs"),
     ("ai/swarm/day_stop.rs", "day_stop", "../neue-core/tests/day_stop.rs"),

@@ -9,7 +9,7 @@ use std::task::Poll;
 use common::window::Window;
 use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::avatar::expression::Expression;
-use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
+use neue_core::ai::chat::{AiSession, SESSION_JSON, ToolResult, ToolUse};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
@@ -53,6 +53,8 @@ struct Double {
     /// Read from outside while the person is asked.
     meanwhile: bool,
     refuses: Option<String>,
+    /// This device saw all of every conversation.
+    records: bool,
 }
 
 impl Double {
@@ -119,6 +121,9 @@ impl Crews for Double {
             return Vec::new();
         }
         self.outside.lock().unwrap().clone()
+    }
+    fn records(&self, _: &str) -> bool {
+        self.records
     }
     fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<String, String> {
         self.note(format!("{crew}/{task} read {read:?}"));
@@ -405,6 +410,58 @@ fn what_was_read_is_written_down() {
     u.call("web_search", r#"{"query":"x"}"#, || claude(false));
     u.call("web_search", r#"{"query":"x"}"#, || claude(true));
     assert_eq!(u.told(), Vec::<String>::new(), "Claude's own reading goes to Claude");
+}
+
+/// Words of a past conversation are read as read outside where they came from there, by what the crews know of it (`neue-core/tests/quoted.rs`
+/// has each case): of the panel's own search and of an agent's. A conversation's own are known already, but not to an agent of its swarm.
+#[test]
+fn what_a_past_conversation_read_is_read_with_its_words() {
+    let page = r#"{"id":"past","title":"past","turns":[
+        {"role":"USER","parts":[{"type":"text","text":"asked wardens"}]},
+        {"role":"ASSISTANT","parts":[{"type":"text","text":"before wardens"},{"type":"tool_use","id":"1","name":"web_fetch","input":{"url":"https://page.example"}}]},
+        {"role":"USER","parts":[{"type":"tool_result","id":"1","name":"web_fetch","content":"brought wardens"}]},
+        {"role":"ASSISTANT","parts":[{"type":"text","text":"after wardens"}]}]}"#;
+    let knows = |source: &str| Double {
+        outside: Arc::new(Mutex::new(vec![source.into()])),
+        whose: Some("root"),
+        records: true,
+        ..Double::default()
+    };
+    let past: AiSession = stored(page);
+    let under = |crews: Double| {
+        let u = real(crews).free();
+        let root = u.w.hands.app.folder.clone().expect("a folder");
+        root.create_dir("ai/sessions").expect("made");
+        let text = kotlinx::encode(&past, &SESSION_JSON).expect("written");
+        root.write("ai/sessions/past.json", text.as_bytes()).expect("kept");
+        u.told();
+        u
+    };
+    let marks = |u: &mut Under, tool: &str, input: &str, scout: bool| {
+        let answer = if scout { u.call(tool, input, by(agent(role("scout"), "conv"))) } else { u.panel(tool, input) };
+        let who = if scout { "t1" } else { "root" };
+        let read = format!("conv/{who} read Outside(\"{tool}");
+        (answer.content, u.told().iter().any(|t| t.starts_with(&read)))
+    };
+    for (source, all) in [("web_fetch https://page.example", false), ("web_search else", true)] {
+        let mut u = under(knows(source));
+        for (word, outside) in [("asked", false), ("before", all), ("brought", true), ("after", true)] {
+            for scout in [false, true] {
+                let input = format!(r#"{{"query":"{word} wardens"}}"#);
+                let (said, marked) = marks(&mut u, "session_search", &input, scout);
+                // What a tool answered is not searched there.
+                assert_eq!((said.contains(word), marked), (true, outside && word != "brought"), "{source}: {said}");
+                let input = format!(r#"{{"query":"{word} wardens","scope":"all","limit":1}}"#);
+                let (said, marked) = marks(&mut u, "recall", &input, scout);
+                assert!(said.contains(word) && marked == outside, "{source}: {said}");
+                assert_eq!(said.contains("read from web_fetch"), word == "brought", "{said}");
+            }
+        }
+    }
+    let mut u = under(knows("web_fetch https://page.example"));
+    u.host(|h| h.talk.session = Some(AiSession { id: "conv".into(), ..past.clone() }));
+    let input = r#"{"query":"after wardens","limit":1}"#;
+    assert!(!marks(&mut u, "recall", input, false).1 && marks(&mut u, "recall", input, true).1);
 }
 
 /// What the crews could not keep stops the call it was for: a write with no undo is not made, an answer whose taint is lost is not

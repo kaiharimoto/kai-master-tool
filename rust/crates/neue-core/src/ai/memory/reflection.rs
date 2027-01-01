@@ -38,7 +38,7 @@ pub fn due(session: &AiSession) -> bool {
 }
 
 /// The tools an agent's report comes back through.
-const REPORTS: [&str; 4] = ["agent_wait", "agent_inbox", "consult", "delegate"];
+pub(super) const REPORTS: [&str; 4] = ["agent_wait", "agent_inbox", "consult", "delegate"];
 
 /// `readOutside`: whether `session` holds something read from outside the app: by one of its tools, or by the provider on its own
 /// side; and, where no record of this device's says what its helpers read (`recorded` false), by any of them. Such a one is not
