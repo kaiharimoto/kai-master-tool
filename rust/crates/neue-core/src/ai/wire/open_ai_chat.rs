@@ -590,7 +590,8 @@ impl OpenAiStream {
             // Google and Grok say what was thought in the total alone, and it is paid for as what was written.
             let thought_too = read(u.get("total_tokens"))?.saturating_sub(prompt);
             self.so_far.usage = Some(Usage {
-                input: prompt.wrapping_sub(cache_read).wrapping_sub(cache_write),
+                // A server may count what it kept beside the prompt, and not in it.
+                input: prompt.wrapping_sub(cache_read).wrapping_sub(cache_write).max(0),
                 output: read(u.get("completion_tokens"))?.max(thought_too),
                 cache_read,
                 cache_write,

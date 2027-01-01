@@ -1615,8 +1615,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "input: prompt.wrapping_sub(cache_read).wrapping_sub(cache_write),",
-        to: "input: prompt.wrapping_sub(cache_write),",
+        from: "input: prompt.wrapping_sub(cache_read).wrapping_sub(cache_write).max(0),",
+        to: "input: prompt.wrapping_sub(cache_write).max(0),",
         what: "cached tokens counted twice",
     },
     Mutant {

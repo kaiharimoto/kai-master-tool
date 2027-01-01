@@ -301,6 +301,9 @@ fn what_was_written_to_the_cache_is_counted_apart() {
         "prompt_tokens_details":{"cached_tokens":4000,"cache_write_tokens":7000}}"#;
     let is = Usage { input: 1_000, output: 5, cache_read: 4_000, cache_write: 7_000, ..Usage::default() };
     assert_eq!(counted(&usage.replace('\n', " ")), is);
+    // Counted beside the prompt by another server, what is new is never less than nothing.
+    let beside = r#"{"prompt_tokens":1000,"completion_tokens":5,"prompt_tokens_details":{"cache_write_tokens":7000}}"#;
+    assert_eq!((counted(beside).input, counted(beside).cache_write), (0, 7_000));
 }
 
 /// Grok says what a request cost: its own word, and nobody else's under that name.
