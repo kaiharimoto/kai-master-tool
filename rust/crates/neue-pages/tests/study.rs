@@ -42,6 +42,9 @@ use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 use serde_json::{Value, json};
 
+#[path = "study/long.rs"]
+mod long;
+
 /// A course's id, which holds when it was begun, said the same whenever that was.
 fn unnamed(raw: &str) -> String {
     let mut out = String::new();
@@ -93,6 +96,8 @@ struct Seen {
     heard: String,
     /// The same, one time it was asked after another.
     asks: Vec<String>,
+    /// Where the app is ended, and what there was at that moment.
+    ends: Option<long::Ends>,
 }
 
 /// A scene as it is played: the browser, the model, the clock and the log.
@@ -118,6 +123,7 @@ impl Scene {
 
     /// Whether this is where the run is cut.
     fn cut_here(&self) -> bool {
+        long::passes(self);
         let mut seen = self.seen.lock().unwrap();
         seen.points += 1;
         let here = [seen.cut, seen.stops].contains(&Some(seen.points));
@@ -197,6 +203,7 @@ impl Ways for Played {
     fn event(&self, _: &str) {}
 
     fn now(&self) -> i64 {
+        long::passes(&self.0);
         library::now() + self.0.seen.lock().unwrap().late
     }
 
@@ -313,7 +320,11 @@ impl ModelBackend for Scripted {
             let (stop, usage) = (StopReason::End, None);
             return emit(BackendEvent::Finished { stop, turn, usage, text: String::new(), served: String::new() });
         }
-        let calls = rule.and_then(|r| r["rounds"][round].as_array().cloned()).unwrap_or_default();
+        let calls = if scene.given["thinks"] == true {
+            long::thinks(&brief, round, request)
+        } else {
+            rule.and_then(|r| r["rounds"][round].as_array().cloned()).unwrap_or_default()
+        };
         let usage = Some(Usage { input: 100, output: 10, ..Usage::default() });
         let part = |(i, c): (usize, &Value)| {
             let input = object(&c["input"].to_string());
@@ -688,6 +699,7 @@ fn begun(cards: &CardIndex, given: &Value, cut: Option<usize>) -> (Played, Windo
         told: Vec::new(),
         heard: String::new(),
         asks: Vec::new(),
+        ends: None,
     };
     let played = Played(Arc::new(Scene { given: given.clone(), seen: Mutex::new(seen) }));
     let w = opens(cards, &played, None);
