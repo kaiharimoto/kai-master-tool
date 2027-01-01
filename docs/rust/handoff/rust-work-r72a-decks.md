@@ -9,6 +9,11 @@
    told of, the ladder's gate said to run, a patch said to be wanted that is built, "nothing here is done", and that every draft from outside waits. Missing: the page of stores after *Add a file*, three of
    kai's decisions, a kind of `Painter`. **Two are for the lead to weigh**: what is said of a model's name in a commit, which the attribution line went against, and the three decisions' wording.
 
+4. **B1679 and LATER 82** (`2bc1c48117`, `ed703c6b4b`): a card shown large in a recorded video is drawn from its original, and a show or an export asks for its cards' originals first. Not tried with FFmpeg since, nor on a phone.
+5. **B1677**: [a patch](cover-stays-here.patch) for `git am`, once usability's series is laid, for it stands on the cover's commits (`25da657318` to `e479ee7813`), which this branch does not have. The switch moves to
+   `duel-here/cover.json`: every version's sync holds back only `current.json` in the duel's folder, a Kotlin backup takes all of it, and none looks in a folder it does not know. Tried with those commits on this tree.
+6. The test for every folder of pictures is there: `neue-pages --test every_picture`.
+
 # 31 December, on the joined tree (`3903b9609f`)
 
 1. **`docs/rust/start/` says what the joined pieces brought**, by area. A night's work (goals, the tray, rules, the report, the games of a night, what is

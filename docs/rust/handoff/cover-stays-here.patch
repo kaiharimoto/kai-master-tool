@@ -1,0 +1,140 @@
+From 8c6dfc7df2e0d529b8c17b2fa995c6d80e46d1ea Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 10:27:22 +0000
+Subject: [PATCH] Keep the cover's switch where no version's sync or backup
+ looks (B1677)
+
+An older app put back sends out whatever lies in the duel's folder, but for current.json.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mR8rsYnL4DtPZLxGcX
+---
+ docs/release/STORES.md                         | 1 +
+ rust/crates/neue-core/src/backup/paths.rs      | 6 ++++--
+ rust/crates/neue-pages/src/pages/duel/cover.rs | 8 +++++---
+ rust/crates/neue-pages/src/pages/duel/store.rs | 6 ++++++
+ rust/crates/neue-pages/tests/duel_hot_seat.rs  | 2 +-
+ rust/crates/neue-store/tests/stores.txt        | 1 +
+ 6 files changed, 18 insertions(+), 6 deletions(-)
+
+diff --git a/docs/release/STORES.md b/docs/release/STORES.md
+index 14f778e2f5..168f3d0b06 100644
+--- a/docs/release/STORES.md
++++ b/docs/release/STORES.md
+@@ -72,6 +72,7 @@ what is a device's own stays there. A key or a token is in neither.
+ | `duel/puzzles/*.json` | Positions saved as puzzles | yes | yes | `neue-pages/src/mapper/puzzles.rs` |
+ | `duel/net/current.json` | A table open to another device, for an app that ends in the middle of its duel; this device's own, and Rust alone | no | no | `neue-pages/src/pages/duel/net_again.rs` |
+ | `duel/net/seat-*.txt` | The seat held at somebody's table | no | no | `neue-pages/src/pages/duel/net.rs` |
++| `duel-here/cover.json` | Whether the table is covered as it turns between two people at one screen; this device's own, and Rust alone | no | no | `neue-pages/src/pages/duel/cover.rs` |
+ | `effects/*.js, *.json, asked.json, played.json` | Card effects written, asked for and marked | yes | yes | `neue-pages/src/effects/mod.rs` |
+ | `effects/goldfish/*.json` | A deck's opening hands tried, and what came of them | yes | yes | `neue-pages/src/effects/goldfish.rs` |
+ | `effects/mapper/*/presets.json` | The boards a person asked for, and how they weigh them | yes | yes | `neue-pages/src/mapper/mod.rs` |
+diff --git a/rust/crates/neue-core/src/backup/paths.rs b/rust/crates/neue-core/src/backup/paths.rs
+index e01884311e..c0d701462f 100644
+--- a/rust/crates/neue-core/src/backup/paths.rs
++++ b/rust/crates/neue-core/src/backup/paths.rs
+@@ -22,6 +22,8 @@ pub const DEVICE_FOLDERS: &[&str] = &[
+     "updates",
+     "lab",
+     "guide-art",
++    // Rust alone: what is chosen at this device's table (`pages/duel/cover.rs`).
++    "duel-here",
+ ];
+ 
+ /// The longest path taken, in UTF-16 units.
+@@ -189,7 +191,7 @@ pub fn restorable(path: &str) -> Option<&str> {
+ /// anything in a folder by the name of one, which would stand in its place; nor what a table between two devices keeps.
+ #[must_use]
+ pub fn duel_syncs(rel: &str) -> bool {
+-    !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt" | "cover.json"))
++    !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt"))
+         && of_a_table(&format!("duel/{rel}")) != Some(OfTable::Seats)
+ }
+ 
+@@ -430,7 +432,7 @@ mod tests {
+         for folder in spellings("secrets") {
+             refused(&format!("{folder}/x.json"));
+         }
+-        for name in ["current.json", "cover.json"].into_iter().flat_map(spellings) {
++        for name in spellings("current.json") {
+             assert!(!duel_syncs(&name) && !duel_syncs(&format!("{name}/x")), "{name}");
+         }
+         for name in spellings("net") {
+diff --git a/rust/crates/neue-pages/src/pages/duel/cover.rs b/rust/crates/neue-pages/src/pages/duel/cover.rs
+index 1994652596..6f8556adcd 100644
+--- a/rust/crates/neue-pages/src/pages/duel/cover.rs
++++ b/rust/crates/neue-pages/src/pages/duel/cover.rs
+@@ -8,7 +8,9 @@ use super::Duels;
+ use super::store::Kept;
+ use crate::shell::App;
+ 
+-/// Neither a sync nor a backup takes it ([`neue_core::backup::paths::duel_syncs`]).
++/// Beside the duel's folder and not in it: no version's sync or backup looks in a folder it does not know, and an older one put back sends out
++/// whatever lies in the duel's (B1677).
++const FOLDER: &str = "duel-here";
+ const FILE: &str = "cover.json";
+ const ON: &str = "{\"cover\":true}\n";
+ const OFF: &str = "{\"cover\":false}\n";
+@@ -22,7 +24,7 @@ impl Duels {
+     /// What was kept here, read as the page is made.
+     pub(super) fn read_cover(&mut self) {
+         let said = |text: &str| kotlin::trim(text).parse::<serde_json::Value>().ok()?["cover"].as_bool();
+-        if let Kept::Read(on) = self.store.read(FILE, said) {
++        if let Kept::Read(on) = self.store.beside(FOLDER).read(FILE, said) {
+             self.uncovered = Some(!on);
+         }
+     }
+@@ -31,7 +33,7 @@ impl Duels {
+     pub(super) fn turn_cover(&mut self, app: &mut App) {
+         let on = !self.covers();
+         self.uncovered = Some(!on);
+-        if let Err(why) = self.store.write(FILE, if on { ON } else { OFF }) {
++        if let Err(why) = self.store.beside(FOLDER).write(FILE, if on { ON } else { OFF }) {
+             app.note(format!("That holds until the app is closed. It could not be kept: {why}"));
+         }
+     }
+diff --git a/rust/crates/neue-pages/src/pages/duel/store.rs b/rust/crates/neue-pages/src/pages/duel/store.rs
+index d035f05642..e7e8b51cae 100644
+--- a/rust/crates/neue-pages/src/pages/duel/store.rs
++++ b/rust/crates/neue-pages/src/pages/duel/store.rs
+@@ -84,6 +84,12 @@ impl Store {
+         Store { root, folder }
+     }
+ 
++    /// The files of `folder`, another of the same app's.
++    #[must_use]
++    pub fn beside(&self, folder: &'static str) -> Self {
++        Store::under(self.root.clone(), folder)
++    }
++
+     fn path(&self, name: &str) -> String {
+         format!("{}/{name}", self.folder)
+     }
+diff --git a/rust/crates/neue-pages/tests/duel_hot_seat.rs b/rust/crates/neue-pages/tests/duel_hot_seat.rs
+index ed9be80f73..55b1b32e39 100644
+--- a/rust/crates/neue-pages/tests/duel_hot_seat.rs
++++ b/rust/crates/neue-pages/tests/duel_hot_seat.rs
+@@ -533,7 +533,7 @@ fn no_cover_where_there_is_nothing_to_hide() {
+     t.key("tab");
+     assert!(!t.duel().covered && t.bottom() == 0);
+     // It is kept on this device, for the next time the app is opened; and a file that does not read is no word of the person's.
+-    let file = t.window.dir.path().join("data").join("duel").join("cover.json");
++    let file = t.window.dir.path().join("data").join("duel-here").join("cover.json");
+     for (holds, covered) in [(None, false), (Some("{\"cover\":true}"), true), (Some("[1"), true)] {
+         if let Some(holds) = holds {
+             std::fs::write(&file, holds).expect("written");
+diff --git a/rust/crates/neue-store/tests/stores.txt b/rust/crates/neue-store/tests/stores.txt
+index 9bcbacf86a..a16a2918bb 100644
+--- a/rust/crates/neue-store/tests/stores.txt
++++ b/rust/crates/neue-store/tests/stores.txt
+@@ -77,6 +77,7 @@ duel/ladder.json | The app's own players, rated | opened | neue-pages/src/ai/lad
+ duel/puzzles/*.json | Positions saved as puzzles | opened | neue-pages/src/mapper/puzzles.rs :: map_puzzle::decode
+ duel/net/current.json | A table open to another device, for an app that ends in the middle of its duel; this device's own, and Rust alone | opened | neue-pages/src/pages/duel/net_again.rs :: FILE
+ duel/net/seat-*.txt | The seat held at somebody's table | opened | neue-pages/src/pages/duel/net.rs :: token_path
++duel-here/cover.json | Whether the table is covered as it turns between two people at one screen; this device's own, and Rust alone | opened | neue-pages/src/pages/duel/cover.rs :: duel-here
+ 
+ effects/*.js, *.json, asked.json, played.json | Card effects written, asked for and marked | opened | neue-pages/src/effects/mod.rs :: root.read
+ effects/goldfish/*.json | A deck's opening hands tried, and what came of them | opened | neue-pages/src/effects/goldfish.rs :: GoldfishDoc::read
+-- 
+2.43.0
+
