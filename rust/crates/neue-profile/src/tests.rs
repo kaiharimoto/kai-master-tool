@@ -1033,6 +1033,40 @@ fn a_file_that_is_anothers_just_now_is_read_again() {
     assert_eq!(read_again(|| Err::<(), _>(refused(2)), || panic!("it is given at once")), Err(refused(2)));
 }
 
+/// What a virus scanner holds just now is tried again for as long as one takes, and no other fault is waited for.
+#[test]
+fn long_work_waits_until_a_file_is_let_go_of() {
+    let refused = io::Error::from_raw_os_error;
+    for taken in [5, 32, 33] {
+        let (mut tries, mut waits) = (0, 0);
+        let mut once = || {
+            tries += 1;
+            if tries < 60 { Err(refused(taken)) } else { Ok("whole") }
+        };
+        assert_eq!((let_go(&mut once, || waits += 1).expect("let go of"), waits), ("whole", 59));
+        let mut waits = 0;
+        let held = let_go(|| Err::<(), _>(refused(taken)), || waits += 1).expect_err("held all the while");
+        assert_eq!((held.raw_os_error(), waits), (Some(taken), 100));
+    }
+    // A full disk.
+    let full = let_go(|| Err::<(), _>(refused(28)), || panic!("it is given at once")).expect_err("full");
+    assert_eq!(full.raw_os_error(), Some(28));
+}
+
+/// Windows gives no folder another name while a file in it is open, however it is shared: the copy of a first start is such a folder.
+#[cfg(windows)]
+#[test]
+fn a_folder_on_windows_is_named_once_the_last_file_in_it_is_let_go_of() {
+    let (_keep, base) = scratch();
+    let (from, to) = (base.join("kept.making"), base.join("kept"));
+    fs::create_dir(&from).expect("made");
+    fs::write(from.join("a.json"), b"{}").expect("written");
+    let mut held = Some(fs::File::open(from.join("a.json")).expect("held"));
+    let_go(|| fs::rename(&from, &to), || drop(held.take())).expect("named");
+    assert!(held.is_none(), "the first try was refused");
+    assert_eq!((fs::read(to.join("a.json")).expect("read"), from.exists()), (b"{}".to_vec(), false));
+}
+
 /// Where a file stands is asked for again while Windows names the folder of files that were let go of, or refuses to say. One that
 /// stays there stands outside, as it did.
 #[test]

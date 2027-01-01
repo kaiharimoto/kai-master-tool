@@ -740,10 +740,9 @@ impl Refusal {
         error.rsplit_once(" (os error ").and_then(|(_, n)| n.strip_suffix(')')?.parse().ok())
     }
 
-    /// Whether Windows says that the file is another's just now: refused, shared with nobody, or a part of it locked. No other system
-    /// has such a moment, and there the numbers are other faults'.
+    /// [`is_anothers`], of this refusal.
     fn is_taken(&self) -> bool {
-        cfg!(any(windows, test)) && matches!(self.number(), Some(5 | 32 | 33))
+        is_anothers(self.number())
     }
 }
 
@@ -763,6 +762,34 @@ fn beside(relative: &str) -> String {
 /// The system's, of the last try.
 pub fn in_its_place(from: &Path, to: &Path) -> io::Result<()> {
     placed(from, to, || std::thread::sleep(std::time::Duration::from_millis(40)))
+}
+
+/// `once`, tried again for up to ten seconds while Windows says that the file is another program's: a virus scanner looks at every file as
+/// it is written, and a folder cannot be given another name while one file in it is open. Any other fault is given at once, and on other
+/// systems every fault. For the long work of a start, a way back or an update, which must not end at one such moment. Never on the
+/// window's thread.
+///
+/// # Errors
+///
+/// The last try's.
+pub fn once_let_go<T>(once: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let_go(once, || std::thread::sleep(std::time::Duration::from_millis(100)))
+}
+
+fn let_go<T>(mut once: impl FnMut() -> io::Result<T>, mut wait: impl FnMut()) -> io::Result<T> {
+    for _ in 0..100 {
+        match once() {
+            Err(error) if is_anothers(error.raw_os_error()) => wait(),
+            went => return went,
+        }
+    }
+    once()
+}
+
+/// Whether a system's number says on Windows that the file is another's just now: refused, shared with nobody, or a part of it locked. No
+/// other system has such a moment, and there the numbers are other faults'.
+fn is_anothers(number: Option<i32>) -> bool {
+    cfg!(any(windows, test)) && matches!(number, Some(5 | 32 | 33))
 }
 
 /// `insist`: `write`, tried again for half a minute where another program holds the file: for work that took hours or money, which must
@@ -1966,7 +1993,7 @@ impl DataRoot {
         if fs::symlink_metadata(&to).is_ok() {
             return Err(io(&to, &io::ErrorKind::AlreadyExists.into()));
         }
-        fs::rename(&from, &to).map_err(|error| io(&from, &error))?;
+        in_its_place(&from, &to).map_err(|error| io(&from, &error))?;
         let _ = names_settled(&to);
         let _ = names_settled(&from);
         Ok(())
