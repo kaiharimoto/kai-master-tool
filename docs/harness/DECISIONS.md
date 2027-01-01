@@ -2418,3 +2418,13 @@ app itself: that stays the person's.
 **1 January, 18:12 UTC: what costs does not begin by itself after a long time away** (B1923). Last open more than 14 days ago:
 schedules, a campaign, a crew and a study wait for one *Go on*. It does not touch a desk that is kept running, nor a night or a
 weekend: kai's word that a swarm goes on by itself stands for those. The next public numbers are B1919 to B1922 for r713.
+
+**1 January, 18:11 UTC: the trial of two computers on a network drive runs** (B1601, run 53178489944). kai asked another chat of
+theirs at 18:08 UTC to "answer all questions autonomously on my behalf", and it said yes to this one. The job is the lead's own, in
+windows-letters.yml on this branch, by hand alone, with r68a's `fed5cd36d6`. All of kai's keyboards are American, so B1915 waits
+for the first version after 2.0.0. What stays kai's own: money, accounts, licences, secrets, the signing key, deleting data, the
+privacy page's words and the public launch.
+
+**1 January, 18:13 UTC: of the locked round `27e7deb92b`** the switch's trial (six jobs), the long day on a phone and Android are green;
+of the checks the Mapper, Windows, its lint and scripts, the trainer and the Lounge's page are green, Linux and both Macs still go,
+and the duels are the no that is explained above.
