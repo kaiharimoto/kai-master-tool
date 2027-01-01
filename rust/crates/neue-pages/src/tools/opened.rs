@@ -1,6 +1,9 @@
 //! What is open, as Ai was last told of it (B1649). Most of its tools mean the deck that is open where they name none, and the person may open
-//! another while it answers: what it then writes would go to a deck it was told nothing of. The first such call is refused, naming both, and
-//! from there on Ai has been told. What it opens itself it knows.
+//! another while it answers: what it then writes would go to a deck it was told nothing of. Such a call is refused, naming both, and so is every
+//! other of the same answer, for Ai wrote them all before it read a word of that. Once the refusal has gone to it, it has been told. What it
+//! opens itself it knows.
+
+use std::time::{Duration, Instant};
 
 use neue_core::ai::chat::MODE_DUEL;
 use neue_core::ai::crew::scope_targets;
@@ -33,6 +36,48 @@ pub struct Opened {
     deck: Named,
     web: Option<Named>,
     notes: Option<Named>,
+}
+
+/// What Ai knows of what is open, in one conversation.
+#[derive(Debug)]
+pub(crate) struct Known {
+    conversation: String,
+    /// As it was last told.
+    was: Opened,
+    /// As an answer of the app's says it is, which goes to it once the calls of its round are all answered.
+    says: Option<Says>,
+}
+
+#[derive(Debug)]
+struct Says {
+    open: Opened,
+    /// How many rounds of answers it had been sent by then.
+    rounds: usize,
+    /// When the app last answered a call of the conversation's.
+    at: Instant,
+}
+
+/// An app with a loop of its own says nothing of its rounds: a call that comes sooner than this after an answer was written before it, for
+/// no model reads and writes that fast.
+const SAME_ROUND: Duration = Duration::from_millis(500);
+
+impl Known {
+    /// What was said of it since is known, where it was sent: with the results of its round, which are a turn of the conversation by then.
+    fn reads(&mut self, rounds: usize, own_loop: bool) {
+        let sent = |says: &mut Says| rounds > says.rounds || own_loop && says.at.elapsed() >= SAME_ROUND;
+        if let Some(says) = self.says.take_if(sent) {
+            self.was = says.open;
+        }
+    }
+
+    fn told(&mut self, open: Opened, rounds: usize) {
+        self.says = Some(Says { open, rounds, at: Instant::now() });
+    }
+}
+
+/// How many rounds of answers the conversation was sent.
+fn rounds(talk: &Talk) -> usize {
+    talk.session.as_ref().map_or(0, |s| s.turns.iter().filter(|t| t.is_tool_results()).count())
 }
 
 /// What of it a call is about, where it names nothing itself.
@@ -119,23 +164,26 @@ fn asks_here<'a>(talk: &'a Talk, j: &Judged) -> Option<&'a str> {
 impl Host {
     /// Ai is told what is open with a message of `conversation`.
     pub(crate) fn told_what_is_open(&mut self, app: &mut App, conversation: &str) {
-        self.talk.opened = Some((conversation.to_string(), Opened::now(app)));
+        let was = Opened::now(app);
+        self.talk.opened = Some(Known { conversation: conversation.to_string(), was, says: None });
     }
 
-    /// Why `j` is refused, once: it means what is open, and that is another than Ai was last told.
+    /// Why `j` is refused: it means what is open, and that is another than Ai knew as it wrote this.
     pub(super) fn opened_meanwhile(&mut self, app: &mut App, j: &Judged, spec: &ToolSpec) -> Option<String> {
-        let here = asks_here(&self.talk, j)?;
-        let (_, was) = self.talk.opened.as_ref().filter(|(of, _)| of == here)?;
-        if self.crews.profile_of(here).is_some() {
+        let here = asks_here(&self.talk, j)?.to_string();
+        let (rounds, own_loop) = (rounds(&self.talk), self.talk.own_loop);
+        let known = self.talk.opened.as_mut().filter(|known| known.conversation == here)?;
+        known.reads(rounds, own_loop);
+        if self.crews.profile_of(&here).is_some() {
             return None;
         }
         let about = means(spec, &j.input)?;
         let now = Opened::now(app);
-        let (before, after) = (was.of(about), now.of(about));
+        let (before, after) = (known.was.of(about), now.of(about));
         let stays = match (before, after) {
             (Some(was), Some(is)) => same(was, is),
             // The notes of a deck that had no id are there once it was saved.
-            (None, _) => about == About::Notes && same(&was.deck, &now.deck) || after.is_none(),
+            (None, _) => about == About::Notes && same(&known.was.deck, &now.deck) || after.is_none(),
             (Some(_), None) => false,
         };
         if stays {
@@ -145,35 +193,45 @@ impl Host {
         let why = format!(
             "Nothing was done: the person opened something else while you were answering. The last {what} you were told of is {}, and {} is \
              open now. If you mean the one that is open, ask for this again. If you mean the other, name it by its id where the tool takes \
-             one, or tell the person: what they opened is not yours to change for it.",
+             one, or tell the person. Do not change what they opened in its place.",
             said(before),
             said(after)
         );
-        self.talk.opened = Some((here.to_string(), now));
+        known.told(now, rounds);
         Some(why)
     }
 
-    /// What `j` itself opened, and what its answer says is open, Ai knows: `before` is how it stood as the tool began.
+    /// What `j` itself opened Ai knows at once, for it wrote what follows it meaning that; what its answer says is open, once it has read
+    /// it. `before` is how it stood as the tool began.
     pub(super) fn knows_what_it_opened(&mut self, app: &mut App, j: &Judged, before: &Opened) {
         let Some(here) = asks_here(&self.talk, j).map(str::to_string) else { return };
-        let Some((of, was)) = &mut self.talk.opened else { return };
-        if *of != here {
-            return;
-        }
+        let rounds = rounds(&self.talk);
+        let Some(known) = self.talk.opened.as_mut().filter(|known| known.conversation == here) else { return };
         let now = Opened::now(app);
         let asked = tool_spec::string(&j.input, "deck_id").is_some();
         if SAYS.contains(&j.call.name.as_str()) && !asked {
-            *was = now;
+            known.told(now, rounds);
             return;
         }
-        if now.deck != before.deck {
-            was.deck = now.deck;
+        for knows in [Some(&mut known.was), known.says.as_mut().map(|says| &mut says.open)].into_iter().flatten() {
+            if now.deck != before.deck {
+                knows.deck.clone_from(&now.deck);
+            }
+            if now.web != before.web {
+                knows.web.clone_from(&now.web);
+            }
+            if now.notes != before.notes {
+                knows.notes.clone_from(&now.notes);
+            }
         }
-        if now.web != before.web {
-            was.web = now.web;
-        }
-        if now.notes != before.notes {
-            was.notes = now.notes;
+    }
+
+    /// A call of the conversation's is answered: another that was written beside it may follow at once.
+    pub(super) fn answers_now(&mut self, j: &Judged) {
+        if asks_here(&self.talk, j).is_some()
+            && let Some(says) = self.talk.opened.as_mut().and_then(|known| known.says.as_mut())
+        {
+            says.at = Instant::now();
         }
     }
 }
@@ -184,6 +242,26 @@ mod tests {
     use neue_core::json;
 
     use super::*;
+
+    #[test]
+    fn what_was_said_is_known_once_it_was_sent() {
+        let open = |name: &str| Opened { deck: (Some(name.to_string()), name.to_string()), web: None, notes: None };
+        let after = |rounds: usize, own_loop: bool, ago: Duration| {
+            let mut known = Known { conversation: "s-1".into(), was: open("Lamps"), says: None };
+            known.told(open("Kites"), 2);
+            let says = known.says.as_mut().expect("said");
+            says.at = says.at.checked_sub(ago).expect("a time");
+            known.reads(rounds, own_loop);
+            (known.was.deck.1, known.says.is_some())
+        };
+        let (still, sent) = (("Lamps".to_string(), true), ("Kites".to_string(), false));
+        let late = SAME_ROUND * 2;
+        assert_eq!(after(2, false, late), still, "its round is not over, however long its calls take");
+        assert_eq!(after(3, false, Duration::ZERO), sent);
+        // An app with a loop of its own tells of no round: what follows at once was written before it.
+        assert_eq!(after(2, true, Duration::ZERO), still);
+        assert_eq!(after(2, true, late), sent);
+    }
 
     #[test]
     fn what_goes_by_the_open_deck_is_known() {
