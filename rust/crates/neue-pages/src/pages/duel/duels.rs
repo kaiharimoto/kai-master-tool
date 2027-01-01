@@ -683,6 +683,8 @@ impl Duels {
             Err(thrown) => return self.refuse(thrown.what),
         };
         self.keep_left(app);
+        // One that is dealt is another duel, though it is called as one that was left.
+        self.left.retain(|left| left.duel != header.id);
         // A match of Ai's that is over and being read is put away for the new duel; one under way stays on the table.
         self.close_match();
         self.replay = None;
