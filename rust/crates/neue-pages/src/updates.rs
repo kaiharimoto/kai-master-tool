@@ -171,12 +171,13 @@ pub fn coming(app: &App) -> Option<u64> {
 }
 
 /// The installer is here, and Android has opened its page where this app is allowed to install it. The person comes back from there to
-/// what to do next, however long they were away: a note alone was gone by then.
+/// what to do next, however long they were away: a note alone was gone by then. With its window put away meanwhile, a note says it and opens
+/// that window, which says it still (B1763).
 pub fn asks_leave(app: &mut App) {
-    if asking(app) {
-        app.with(|updates: &mut Updates, _| updates.leave = true);
-    } else {
-        app.note(format!("Allow installing updates for {NAME}, then press Download again"));
+    app.with(|updates: &mut Updates, _| updates.leave = true);
+    if !asking(app) {
+        let words = format!("The new version is downloaded. Allow installing updates for {NAME}, then press Update.");
+        app.notes.beside(Note::new(words).with("Update", open).lasting(READ_IN));
     }
 }
 

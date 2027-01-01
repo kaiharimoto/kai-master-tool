@@ -1269,8 +1269,19 @@ fn what_to_do_once_updates_are_allowed_waits_for_the_person() {
     assert!(!window.mentions("The new version is downloaded.") && !window.mentions("Allow installing"));
     // Put away meanwhile, it is said where the person is.
     window.tap("update:later");
+    updates::offer(&mut window.hands.app, with_installer(true).0);
+    window.settled();
+    window.tap("update:later");
+    assert!(!window.has("update:install"));
     updates::asks_leave(&mut window.hands.app);
-    assert_eq!(note(&window), "Allow installing updates for Neue (Rust preview), then press Download again");
+    window.settled();
+    let says = "The new version is downloaded. Allow installing updates for Neue (Rust preview), then press Update.";
+    assert!(window.mentions(says));
+    // The button it names is on the note, and the window it opens says the rest for as long as it takes.
+    window.tap("shell:note");
+    window.hands.wait(60_000);
+    window.settled();
+    assert!(window.has("update:install") && window.mentions("The new version is downloaded. Allow installing"));
 }
 
 #[test]
