@@ -241,20 +241,33 @@ impl OwnWords {
         all
     }
 
-    /// The person's words in `was` that `now` has neither at their place nor, all of a place's together, at another of its kind that did not have
-    /// them already. Each text counts by itself: one of two at a place may be gone. What they wrote over themselves is not among them: there,
-    /// words of theirs stand that did not before.
+    /// The same between two states that the person may have typed between: what they wrote over themselves, where words of theirs stand that did not
+    /// before, is nobody's loss. Never asked of a write of Ai's, which may bring an older wording of theirs back over the newest.
     #[must_use]
     pub fn replaced(&self, was: &GuideBook, now: &GuideBook) -> Vec<Replaced> {
+        let (since, had) = (self.standing(now), words(was));
+        let at = |all: &[Words], spot: &Spot| all.iter().find(|here| here.spot == *spot).cloned();
+        let by_them = |gone: &Replaced| {
+            let (Some(since), Some(had)) = (at(&since, &gone.was.spot), at(&had, &gone.was.spot)) else { return false };
+            since.texts.iter().any(|text| !had.texts.contains(text))
+        };
+        let mut gone = self.taken(was, now);
+        gone.retain(|gone| !by_them(gone));
+        gone
+    }
+
+    /// The person's words in `was` that `now` has neither at their place nor, all of a place's together, at another of its kind that did not have
+    /// them already. Each text counts by itself: one of two at a place may be gone.
+    #[must_use]
+    pub fn taken(&self, was: &GuideBook, now: &GuideBook) -> Vec<Replaced> {
         let own = self.standing(was);
         if own.is_empty() {
             return Vec::new();
         }
-        let (since, had, now) = (self.standing(now), words(was), words(now));
+        let (had, now) = (words(was), words(now));
         let all_in = |here: &Words, own: &Words| own.texts.iter().all(|text| here.texts.contains(text));
         let mut gone = Vec::new();
         for mut mine in own {
-            let at = |all: &[Words]| all.iter().find(|here| here.spot == mine.spot).cloned();
             let moved = |n: &Words| {
                 let there = had.iter().any(|h| h.spot == n.spot && all_in(h, &mine));
                 n.spot != mine.spot && n.spot.like(&mine.spot) && all_in(n, &mine) && !there
@@ -262,12 +275,11 @@ impl OwnWords {
             if now.iter().any(moved) {
                 continue;
             }
-            let (stands, before) = (at(&now), at(&had).unwrap_or_else(|| mine.clone()));
-            let by_them = at(&since).is_some_and(|s| s.texts.iter().any(|text| !before.texts.contains(text)));
+            let stands = now.iter().find(|here| here.spot == mine.spot).cloned();
             if let Some(stands) = &stands {
                 mine.texts.retain(|text| !stands.texts.contains(text));
             }
-            if !mine.texts.is_empty() && !by_them {
+            if !mine.texts.is_empty() {
                 gone.push(Replaced { was: mine, now: stands });
             }
         }

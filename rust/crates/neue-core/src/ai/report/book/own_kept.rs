@@ -141,7 +141,7 @@ fn figures(stand: &Stand) -> Vec<(String, String)> {
 pub fn keep(own: &OwnWords, (was, next): (&GuideBook, &GuideBook)) -> Result<(GuideBook, Vec<Held>), Failure> {
     let (was, next) = (was.with_ids(), next.with_ids());
     let (mut book, mut held) = (next.clone(), Vec::<Held>::new());
-    for gone in own.replaced(&was, &next) {
+    for gone in own.taken(&was, &next) {
         let Some(place) = Place::of(&was, &next, &gone) else { continue };
         if let Some(there) = held.iter_mut().find(|h| (&*h.was.what, &h.was.id) == (place.what, &place.id)) {
             there.was.own.extend(gone.was.texts);

@@ -84,8 +84,9 @@ fn what_takes_their_words_away_is_told_and_what_moves_them_is_not() {
     assert_eq!(told.len(), 5);
     assert_eq!(told[0], ("cover".into(), String::new(), Some("Lanterns/Let it go.".into())));
     assert!(told[1..].iter().all(|(_, chapter, now)| chapter == "High water" && now.is_none()), "{told:?}");
-    // What they wrote over themselves is nobody's loss.
+    // What they wrote over themselves is nobody's loss, between two states of a run; written by Ai it is.
     let since = own().noted(&Spot::Block("b1".into()), "I go.", 9);
+    assert_eq!(since.taken(&guide(|g| g), &guide(|g| g.replace("I wait.", "I go."))).len(), 1);
     assert!(since.replaced(&guide(|g| g), &guide(|g| g.replace("I wait.", "I go."))).is_empty());
 }
 
@@ -302,7 +303,8 @@ mod kept {
             assert_eq!(turns(&book, &held), next.with_ids());
             let since = mine.noted(&Spot::of(key).expect("a place"), other, 9);
             let (book, held) = own_kept::keep(&since, (&was, &next)).expect("kept");
-            assert_eq!((book, held.len()), (next.with_ids(), 0), "{key}: by themselves");
+            // Reviewer B's: an older wording of their own, brought back by Ai, takes the newest as any other words do.
+            assert_eq!((&book, held.len()), (&was, 1), "{key}: an older wording");
         }
     }
 

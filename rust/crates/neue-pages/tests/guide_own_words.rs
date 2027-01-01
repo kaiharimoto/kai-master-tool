@@ -177,6 +177,31 @@ fn a_block_or_a_chapter_with_their_words_is_not_changed_or_taken_out() {
     assert!(!g.calls(r#"{"action":"read_chapter","id":"lamps"}"#).1.contains("The person wrote these"));
 }
 
+/// Reviewer B's: Ai brings an earlier version back, or writes their own older wording again. Their newest stands all the same, and is asked about.
+#[test]
+fn a_persons_older_words_do_not_take_their_newest() {
+    let older = "My own way: no lamp at all.";
+    for action in ["restore_chapter", "replace_block"] {
+        let mut g = Guide::changed_by_hand();
+        // A write of Ai's beside them, before which the chapter is kept as it is.
+        let other = format!(
+            r#"{{"action":"replace_block","id":"lamps","block":"b3","with":{}}}"#,
+            text("b3", &long("Third lamp"))
+        );
+        assert!(!g.calls(&other).0);
+        g.types("b1", "text", "My newest way: one lamp after all.");
+        let base = g.base();
+        let call = if action == "restore_chapter" {
+            format!(r#"{{"action":"restore_chapter","id":"lamps","version":1,"base":"{base}"}}"#)
+        } else {
+            format!(r#"{{"action":"replace_block","id":"lamps","block":"b1","with":{}}}"#, text("b1", older))
+        };
+        let (refused, said) = g.calls(&call);
+        assert!(!refused && said.contains("the person wrote it themselves: b1."), "{action}: {said}");
+        assert!(g.file().contains("My newest way") && !g.file().contains(older), "{action}: {}", g.file());
+    }
+}
+
 /// Their yes puts Ai's words there, and taking it back theirs; what another hand wrote there since stays.
 #[test]
 fn a_persons_yes_puts_ais_words_in_and_back() {
