@@ -70,7 +70,7 @@ fn shipped(file: &Path) -> String {
         .filter_map(|begins| text.find(begins))
         .min()
         .map_or(text.as_str(), |at| &text[..at]);
-    own.lines().filter(|line| !line.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n")
+    own.lines().filter(|line| !neue_core::kotlin::trim_start(line).starts_with("//")).collect::<Vec<_>>().join("\n")
 }
 
 #[test]
