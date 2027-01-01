@@ -34,6 +34,9 @@ const NEXT: &str = "duel:match:next";
 const SIDE: &str = "duel:match:side";
 const FIRST: &str = "duel:match:first:";
 const SEAT: &str = "duel:match:seat:";
+/// A player takes the screen to side, and is done with it.
+const TAKES: &str = "duel:match:takes";
+const DONE: &str = "duel:match:done";
 
 /// The match of the duel on the table.
 pub struct OwnMatch {
@@ -362,6 +365,17 @@ pub(super) fn chose(app: &mut App, duels: &mut Duels, name: &str) -> bool {
 /// The board both decks are sided on, one at a time.
 struct Board {
     seat: usize,
+    /// At a screen two people share, each sides behind the cover, one after the other; none elsewhere.
+    shared: Option<Behind>,
+}
+
+/// Where the two who share a screen are with their siding.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Behind {
+    /// The cover is on until the deck's player takes the screen. Whether it is the second of the two decks.
+    Cover(bool),
+    /// The deck is open, and the same.
+    Open(bool),
 }
 
 /// It opens over the table, on the deck of whoever sits at the bottom. A deck not sided yet has the plan for this matchup laid out, for
@@ -374,7 +388,8 @@ fn open(app: &mut App, duels: &mut Duels) {
             duels.lays(app, seat, at);
         }
     }
-    app.open_dialog(Board { seat: usize::from(duels.bottom == 1) });
+    let shared = duels.shares_the_screen(app).then_some(Behind::Cover(false));
+    app.open_dialog(Board { seat: usize::from(duels.bottom == 1), shared });
 }
 
 fn sides_of(app: &App, seat: usize) -> Option<Sides> {
@@ -393,13 +408,25 @@ impl Dialog for Board {
 
     fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
         let (duels, sides) = (app.held::<Duels>()?, sides_of(app, self.seat)?);
+        if let Some(Behind::Cover(_)) = self.shared {
+            let name = duels.name_at(i32::from(self.seat == 1));
+            let parts = vec![
+                kit.words(&format!("{name}, take the screen to side."), false, false),
+                kit.words("The other player looks away until you are done.", false, true),
+            ];
+            return Some(Node::column(kit.px(12.0), Bias::START, parts).with(Modifier::FillMaxWidth));
+        }
         let own = duels.own_match.as_ref()?.seats.get(self.seat)?;
         let seat = |i: usize| {
             let (now, name) = (self.seat == i, duels.name_at(i32::from(i == 1)));
             kit.chosen_word(&format!("{name}'s deck"), now, now).pressing(Press::new(format!("{SEAT}{i}")))
         };
-        let seats = Node::flow(0, Along::Start, 0, vec![seat(0), seat(1)]).outside(vec![kit.flush_start()]);
-        let mut parts = vec![seats];
+        let mut parts = match self.shared {
+            Some(_) => vec![kit.words(&format!("{}'s deck", duels.name_at(i32::from(self.seat == 1))), true, false)],
+            None => {
+                vec![Node::flow(0, Along::Start, 0, vec![seat(0), seat(1)]).outside(vec![kit.flush_start()])]
+            }
+        };
         parts.extend(net_siding::chips(kit, "Its plans for this matchup", &own.plans, own.laid.at()));
         parts.push(sides::counts(kit, &sides, None));
         parts.extend(sides::piles(kit, app, &sides, ""));
@@ -408,6 +435,12 @@ impl Dialog for Board {
 
     fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
         let Some(duels) = app.held::<Duels>() else { return Vec::new() };
+        let first = ActionStyle { primary: true, ..ActionStyle::default() };
+        match self.shared {
+            Some(Behind::Cover(_)) => return vec![kit.action("Side my deck", first).pressing(Press::new(TAKES))],
+            Some(Behind::Open(false)) => return vec![kit.action("Done", first).pressing(Press::new(DONE))],
+            Some(Behind::Open(true)) | None => {}
+        }
         let both = [0, 1].map(|i| Some((i, sides_of(app, i)?.problem(app)?)));
         let why = both.into_iter().flatten().next();
         let why = why.map(|(i, why)| format!("{}: {why}", duels.name_at(i32::from(i == 1))));
@@ -419,7 +452,22 @@ impl Dialog for Board {
     }
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
-        if let Some(i) = name.strip_prefix(SEAT) {
+        if let Some(behind) = self.shared {
+            match (behind, name) {
+                (Behind::Cover(second), TAKES) => {
+                    self.shared = Some(Behind::Open(second));
+                    return After::Stays;
+                }
+                (Behind::Open(false), DONE) => {
+                    (self.seat, self.shared) = (1 - self.seat, Some(Behind::Cover(true)));
+                    return After::Stays;
+                }
+                // What is behind the cover is pressed by nobody.
+                (Behind::Cover(_), _) | (Behind::Open(false), SIDED) => return After::Stays,
+                _ => {}
+            }
+        }
+        if let Some(i) = name.strip_prefix(SEAT).filter(|_| self.shared.is_none()) {
             self.seat = usize::from(i == "1");
             return After::Stays;
         }
