@@ -270,7 +270,67 @@ fn a_file_of_a_later_build_s_is_left_as_it_is() {
     start::open(&mut w.hands.app, None);
     w.settled();
     write(&mut w, "ai:start:brief", "Look at the field");
+    w.hands.app.out_of_sight();
+    w.settled();
+    assert!(w.mentions("does not read, and is not written over"), "{:?}", w.said());
     assert_eq!(kept(&w.ended()).as_deref(), Some("[1, 2"));
+}
+
+/// Ended between the write and the rename, the app leaves the old file whole and a half beside it, which nobody reads; once renamed, the new
+/// one is whole. Each dialog has one of the two and never both.
+#[test]
+fn an_app_ended_in_the_middle_of_the_write_leaves_one_of_the_two_whole() {
+    let brief = |w: &mut Window, words: &str| {
+        start::open(&mut w.hands.app, None);
+        w.settled();
+        write(w, "ai:start:brief", words);
+    };
+    let mut w = window();
+    brief(&mut w, "The old words");
+    let w = w.ended();
+    let old = kept(&w).expect("the old");
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let new = old.replace("The old words", "The new words");
+    for cut in [0, new.len() / 2, new.len()] {
+        root.write(&format!("{FILE}.writing-1-{cut}.tmp"), &new.as_bytes()[..cut]).expect("a half");
+    }
+    let mut w = w.ended();
+    assert_eq!(kept(&w).as_deref(), Some(old.as_str()));
+    start::open(&mut w.hands.app, None);
+    w.settled();
+    assert!(w.mentions("The old words") && !w.mentions("The new words"), "{:?}", w.said());
+    write(&mut w, "ai:start:brief", " and more");
+    let w = w.ended();
+    assert!(kept(&w).expect("whole").contains("The old words and more"), "the halves are in nobody's way");
+    // Renamed, it is the new one alone.
+    root.write(FILE, new.as_bytes()).expect("the new");
+    let mut w = w.ended();
+    start::open(&mut w.hands.app, None);
+    w.settled();
+    assert!(w.mentions("The new words") && !w.mentions("The old words"), "{:?}", w.said());
+}
+
+/// A note that was kept, and the app ended by something else before the draft of it went: it is not asked about as if it had changed.
+#[test]
+fn a_note_kept_just_before_a_crash_is_not_asked_about_again() {
+    let mut w = guide();
+    shelf::write(&w.hands.app, "run/drafts.json", r#"{"drafts":{"reader|made-up-deck":{"of":"made-up-deck","words":{"note|a":{"text":"Say it"},"note|b":{"text":"And this"}}}}}"#).expect("a draft");
+    let notes = shelf::marks(&w.hands.app, DECK);
+    shelf::save_marks(&w.hands.app, DECK, &notes, &notes.note("a", "Say it", 1)).expect("kept");
+    reads(&mut w);
+    let left = w.hands.app.held::<Books>().expect("the books").left[DECK].clone();
+    assert_eq!(left.notes.iter().map(|note| note.block.as_str()).collect::<Vec<_>>(), ["b"]);
+    assert!(!w.mentions("changed elsewhere"), "{:?}", w.said());
+}
+
+/// A deck deleted under its open guide, by a sync say: what is half written there is kept for nobody.
+#[test]
+fn a_deck_deleted_under_its_open_editor_leaves_no_draft() {
+    let mut w = guide();
+    edits(&mut w);
+    write(&mut w, "editor:field:text", " And more.");
+    shelf::forget(&w.hands.app, DECK);
+    assert_eq!(kept(&w.ended()), None);
 }
 
 /// A password's or a key's letters are hidden, and no file that has such a field hands anything to be kept: whoever adds one to these, or
