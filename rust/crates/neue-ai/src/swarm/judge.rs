@@ -328,6 +328,8 @@ impl Swarms {
             };
             gates = again;
         }
+        // Of one decided on, the rules are asked as it lands.
+        gates.retain(|r| decided.is_none() || r.gate != keep_gates::G14);
         let d = &rest;
         let base = entry_of(d, JournalOutcome::Refused);
         if let Some(first) = gates.first() {
