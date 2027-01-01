@@ -533,7 +533,7 @@ fn the_next_match_is_one_press_once_the_last_is_over_and_undo_brings_that_back()
     assert!(!w.host.companion.as_ref().expect("open").goes_back(), "the clock has run: this match goes on");
 }
 
-/// A round logged on Prep is over: its match is not what the companion opens on next. One whose clock still runs may be the next round's by
+/// A round logged on Prep is over: a match whose time was up is not what the companion opens on next. Any other may be the next round's by
 /// then, so it stays, with the next match a press away.
 #[test]
 fn a_round_that_was_logged_is_not_the_match_that_opens_next() {
@@ -560,8 +560,8 @@ fn a_round_that_was_logged_is_not_the_match_that_opens_next() {
     logs(&mut w);
     w.host.open_companion();
     assert_eq!((w.totals(), w.says("Next match")), ((7000, 8000), true), "its clock runs: it is asked of the person");
-    w.tap("c:start");
     w.tap("c:close");
+    w.now.set(w.now.get() + 51 * 60_000);
     logs(&mut w);
     w.host.open_companion();
     assert_eq!((w.totals(), w.says(PUT_AWAY)), ((8000, 8000), true));
@@ -570,4 +570,76 @@ fn a_round_that_was_logged_is_not_the_match_that_opens_next() {
     let mut w = Window::open(&root);
     w.host.open_companion();
     assert_eq!((w.totals(), w.says(PUT_AWAY)), ((8000, 8000), false));
+}
+
+/// Three matches of one evening: the second's clock runs as the first is written down on Prep, and the third is kept without a clock.
+#[test]
+fn three_matches_of_one_evening() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    w.host.app.with(|prep: &mut Prep, app| {
+        prep.new_event(app);
+        let event = prep.active().expect("an event").clone();
+        prep.put_event(app, PrepEvent { date: prep.today(), ..event }, true, false);
+    });
+    let logs = |w: &mut Window| {
+        w.tap("c:close");
+        w.host.app.with(|prep: &mut Prep, _| prep.tab = Tab::Day);
+        w.tap("shell:go:prep");
+        let _ = w.host.tick();
+        w.tap("prep:round:0");
+        let _ = w.host.tick();
+        w.host.open_companion();
+    };
+    let goes = |w: &mut Window, minutes: i64| {
+        w.now.set(w.now.get() + minutes * 60_000);
+        let _ = w.host.tick();
+    };
+    w.host.open_companion();
+    // The first: a duel each way, then the last one won, with time left.
+    w.tap("c:start");
+    for _ in 0..8 {
+        w.tap("c:other:-1000");
+    }
+    w.tap("c:next-game");
+    w.tap("c:begin-game");
+    goes(&mut w, 30);
+    for _ in 0..8 {
+        w.tap("c:other:-1000");
+    }
+    assert!(w.says("Next match"));
+    w.tap("c:next-match");
+    // The second has begun, and only now the first is written down.
+    w.tap("c:start");
+    w.tap("c:me:-1000");
+    goes(&mut w, 2);
+    logs(&mut w);
+    assert_eq!(w.totals(), (7000, 8000), "the match in play stays");
+    w.tap("c:me:-1000");
+    // Pressed by mistake, and back.
+    w.tap("c:next-match");
+    assert_eq!(w.totals(), (8000, 8000));
+    w.tap("c:undo");
+    assert_eq!(w.totals(), (6000, 8000));
+    goes(&mut w, 50);
+    assert!(w.says("Next match"), "its time is up");
+    w.tap("c:next-match");
+    // The third is played without its clock: life points alone.
+    w.tap("c:me:-1000");
+    w.tap("c:other:-1000");
+    logs(&mut w);
+    assert_eq!(
+        (w.totals(), w.says("Next match")),
+        ((7000, 7000), true),
+        "a match in play is not put away, and the next is offered"
+    );
+    // The same with a clock that a judge has stopped.
+    w.tap("c:start");
+    goes(&mut w, 5);
+    w.tap("c:start");
+    logs(&mut w);
+    drop(w);
+    let mut w = Window::open(&root);
+    w.host.open_companion();
+    assert_eq!(w.totals(), (7000, 7000), "and the app's end takes nothing of it");
 }

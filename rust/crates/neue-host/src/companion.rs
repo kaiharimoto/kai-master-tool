@@ -133,15 +133,16 @@ impl Matches {
         }
     }
 
-    /// The round was logged at `now`. A match whose clock stands or has run out was of that round, and is put away. One with time left on a
-    /// clock that runs may be the next round's already: it stays, and the next match is offered on it.
+    /// The round was logged at `now`. A match whose time is up was of that round, and is put away. Any other may be the next round's already,
+    /// whether its clock runs, was stopped or was never begun, since a round is written down late as well: it stays, and the next match is
+    /// offered on it.
     pub fn round_logged(&mut self, now: RoundInstant) {
-        let timer = &self.session.timer;
-        if timer.running() && timer.seconds_at(now) >= 0 {
-            self.logged = true;
-        } else if !timer.fresh() || !self.session.history.is_empty() {
+        let begun = !self.session.timer.fresh() || !self.session.history.is_empty();
+        if self.session.timer.seconds_at(now) < 0 {
             self.before = Some(self.session.clone());
             self.keep(&self.session.new_match());
+        } else {
+            self.logged = begun;
         }
     }
 

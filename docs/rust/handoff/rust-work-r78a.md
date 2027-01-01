@@ -187,8 +187,8 @@ cut off with at most its last five seconds of slides gone (`present_takes`, `a_t
 
 Where a match may be over (its time is up, a player is at nothing, or its round was logged) *Next match* stands at the foot of the board: one press, with no
 question. Undo brings the last match back, clock and totals, until something is done in the new one; it is kept in memory alone, as `match.json` takes no
-field more. A round logged on Prep puts the match away by itself where its clock stands or has run out. Where the clock still runs with time left it may be the
-next round's already, so the match stays, and *Next match* stands on it. Held by two tests in `neue-host/tests/companion.rs`; no kept picture moves. The board before and after the press:
+field more. A round logged on Prep puts a match whose time is up away by itself, and no other: a round is written
+down late as well, and a match in play, with its clock running, stopped or never begun, was put away by it (reviewer C). It stays, with *Next match* on it. Held by three tests in `neue-host/tests/companion.rs`; no kept picture moves. The board before and after the press:
 `r78a/next-match.png`.
 
 ## A desk whose disk is really full (1 January, evening)
