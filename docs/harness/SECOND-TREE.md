@@ -34,6 +34,8 @@ is found from now on. Reviewer A read what r710a-sync settled by hand, against b
 **That commit cannot go green** (11:06 UTC), by three laws of `neue-lanes` alone, mended in `437e493922` on top of it: tests, and nothing of the app. Everything else asked of it so far is green: 407 lanes with 71,724
 cases and none differing, format, the whole lint, and every crate but the pages and the lanes. *Checks* goes on to its end for what it still says; the next round begins with these mends. (One test of `neue-runs`,
 `whole_crews_run_as_kotlin_ran_them`, fell for the lead on the commit before the kept answers; on `7a5a5203c5` it passes, 70 s.)
+More fell on it by 11:25 UTC, each with its owner: *The Lounge over a bad line*, where the line dies before the passcode is given, in Chromium and in Firefox and not in WebKit (job 164510038388, r712); the walk on an Android
+tablet, by a press on *More* that landed on *Update* as that came into the bar (job 164519482277, B1738: the walk is hunt/platform's, the bar improve-a's).
 
 ## Who, in the order they are joined
 
