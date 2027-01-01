@@ -938,15 +938,15 @@ Firefox and WebKit have never walked it: their first run may find a fault of the
           exit $failed
 ```
 
-# Where this stands (31 December, 21:45 UTC)
+# Where this stands (1 January, 08:15 UTC)
 
-1. On the joined tree at 3903b9609f, Rust alone, no kept answer moved, nothing half done.
-2. **The bad line** (78fff00ec4 to c44e7796b6, f30f565fe6): a line that is back is found in 5 s, not in more than three minutes; every asking has an end. Reviewer C's yes.
-3. **LATER 47** was done in the joined tree before. **IMPROVEMENTS 120 and 121** are in it too.
-4. **B1578** (ed4ed474a7, 936d2f0aa5): what goes nowhere while the line is gone is told, and the words stay. Reviewer C's yes to both.
-5. **By ear**: r713's page stands; mine is what is said and how things are called (fff305f4b8, 4503225bdb). Reviewer C's yes. 9a83dcb139 and 5e31bfacec are undone by c82e6aec65.
-6. **Every small mistake** in `duel/lounge` and `duel/net`: 36 cases that nothing held are held now, in tests alone. Reviewer C's yes by reading; the 96 left are listed above for them.
-7. **Not run**: Firefox and WebKit, the whole suite, `rust.yml`. The bad line's walk is `tools/lounge/bad-line.sh`, for its Lounge job if the lead wants it there.
-8. **At the join**: r713 and I both touch `lounge/guest.rs`, in other places; `page.js` too (theirs a few lines, mine the fetches and the tabs).
-9. **For the lead**: kai sees the sentence of B1578 first (the picture is above); and the black box while the page loads is in the week's build too.
-10. **Next**: nothing is owed. When `rust.yml` has run the bad line in Firefox and WebKit, what it finds there is mine.
+1. **Laid on the joined tree** (8a6c809e28): the twenty-five commits 78fff00ec4..c44e7796b6 and after them to c1c43742dd that have reviewer C's yes, in their order, and not one clash. Left out: 9a83dcb139 and
+   5e31bfacec, which c82e6aec65 had undone, and that one. One commit more takes away `client::at_table`, which r713's `shows` has made idle.
+2. **Asked of it**: format, clippy over the workspace (without `neue-android`: no file of it moved), every test of `neue-core`, `neue-guest` and `neue-pages` (5,539, none falls), and the laws of
+   `neue-kit` and `neue-lanes` (law, rest, settings' places, coverage, log, stale, hidden, hidden over the network, journals). No test of before is gone, 23 are new. **No test waits for a kept answer or picture.**
+   Not asked: parity, Windows, the Macs, Android.
+3. **`lounge_guest`'s attack on Windows** (run 53087367023) is mended by aab61a785f, which was not in that tree: the friend attacked with Made-up Lantern, whose ATK is 0, as the shuffle had it, and an attack
+   that comes to nothing has nothing to apply. The log on the page says that the attack had come; the page misses nothing.
+4. **Done before**: the bad line (a line that is back is found in 5 s, not in more than three minutes), B1578, by ear what is said and how things are called, every small mistake in `duel/lounge` and `duel/net`.
+5. **Not run**: Firefox and WebKit. **Under way**: the Lounge with eight rooms for four hours (`tools/lounge/rooms.py`).
+6. **For the lead**: kai sees the sentence of B1578 first (the picture is above); and the black box while the page loads is in the week's build too.
