@@ -87,6 +87,8 @@ pub struct Settings {
     at: Option<usize>,
     /// What is to be brought into view once it is laid out: the setting asked for, or the result the keys are on.
     bring: Option<String>,
+    /// The field that is typed in and held beside the page, by a part of its own: it too is brought out from under the soft keyboard.
+    beside: Option<String>,
 }
 
 impl Default for Settings {
@@ -101,6 +103,7 @@ impl Default for Settings {
             forms: Forms::default(),
             at: None,
             bring: None,
+            beside: None,
         }
     }
 }
@@ -409,7 +412,12 @@ impl Page for Settings {
         let used =
             !self.searching() && self.topic(app) == SettingsTopic::Runs && (usage::settle(app) | world::settle(app));
         let runs = !self.searching() && running::settle(app, self.topic(app));
-        let answered = sync::settle(app, &mut self.forms) | used | runs;
+        let typed = lab::written_in(app).or_else(|| lounge::written_in(app)).or_else(|| running::written_in(app));
+        let another = self.beside.as_deref() != typed;
+        if another {
+            self.beside = typed.map(str::to_string);
+        }
+        let answered = sync::settle(app, &mut self.forms) | used | runs | another;
         let Some(name) = self.bring.as_deref() else { return answered };
         let list = if name.starts_with(RESULT) { RESULTS } else { DETAIL };
         // Sent here from another page, it is that one that is laid out still.
@@ -421,7 +429,8 @@ impl Page for Settings {
     }
 
     fn typing(&self) -> Option<&str> {
-        self.writing.as_ref().map(|w| w.name.as_str()).or_else(|| self.forms.typing())
+        let own = self.writing.as_ref().map(|w| w.name.as_str()).or_else(|| self.forms.typing());
+        own.or(self.beside.as_deref())
     }
 
     fn many_lines(&self) -> bool {

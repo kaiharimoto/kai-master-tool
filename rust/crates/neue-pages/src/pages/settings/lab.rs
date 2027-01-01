@@ -119,6 +119,11 @@ pub(super) fn field(app: &App) -> Option<&str> {
     app.held::<Typed>()?.writing.as_ref().map(|writing| writing.field.text())
 }
 
+/// What the field that has the keys is pressed by.
+pub(super) fn written_in(app: &App) -> Option<&str> {
+    app.held::<Typed>()?.writing.as_ref().map(|writing| writing.name.as_str())
+}
+
 /// What the window does to a field that has the keys, a choice or the caret moved, where it is one of these.
 pub(super) fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
     typing(app) && app.with(|typed: &mut Typed, _| parts::edits(&mut typed.writing, change))

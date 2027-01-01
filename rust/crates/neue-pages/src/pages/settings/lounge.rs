@@ -140,6 +140,11 @@ pub(super) fn field(app: &App) -> Option<&str> {
     app.held::<Fields>()?.writing.as_ref().map(|w| w.field.text())
 }
 
+/// What the field that has the keys is pressed by.
+pub(super) fn written_in(app: &App) -> Option<&str> {
+    app.held::<Fields>()?.writing.as_ref().map(|writing| writing.name.as_str())
+}
+
 /// The field with the keys handed to `change`: its caret, what is chosen in it, and the clipboard. Whether one has them.
 pub(super) fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
     field(app).is_some() && app.with(|fields: &mut Fields, _| parts::edits(&mut fields.writing, change))
