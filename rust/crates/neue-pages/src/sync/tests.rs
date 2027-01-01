@@ -106,7 +106,7 @@ impl Window for Device {
         Ok(window::put_decks(&mut self.app.borrow_mut(), &decks, now()))
     }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<Option<(String, String)>, SyncError> {
-        window::copy(&self.app.borrow(), &deck, from, now())
+        window::copy(&mut self.app.borrow_mut(), &deck, from, now())
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
         Ok(window::open_here(&mut self.app.borrow_mut(), path, text))
@@ -1532,7 +1532,7 @@ fn the_page_says_what_every_other_device_runs() {
     pair.settle();
     let line = |device: &Device| {
         let done = pair_sync(device, &place);
-        super::centre::describe(&device.app.borrow(), &done)
+        super::centre::describe(&device.app.borrow(), &done, None)
     };
     let said = line(&pair.desk);
     let end = format!(

@@ -17,6 +17,7 @@ mod stores_page_tests;
 mod tests;
 #[cfg(test)]
 pub(crate) use tests::app as app_in;
+mod twice;
 mod window;
 
 pub use centre::*;

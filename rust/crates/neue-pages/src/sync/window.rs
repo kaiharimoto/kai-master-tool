@@ -12,6 +12,7 @@ use neue_store::decks::StoredDeck;
 use neue_store::{decks, prefs};
 
 use super::memory;
+use super::twice;
 use crate::ai::{AiState, apart};
 use crate::pages::duel::Duels;
 use crate::prep::{self, Prep};
@@ -210,6 +211,7 @@ pub(super) fn put_decks(app: &mut App, came: &[DeckCame], now: i64) -> Vec<Optio
     let one = |came: &DeckCame| -> Result<Option<Put>, SyncError> {
         let DeckCame { id, deck, was } = came;
         let here = decks::by_id(library, id).map_err(fault)?;
+        let called = here.as_ref().map(|here| here.entry.name.clone());
         let here = here.as_ref().map(deck_text).transpose()?;
         if app.builder.deck_id.as_ref() == Some(id) || still(here.as_deref(), was.as_deref()).is_err() {
             return Ok(None);
@@ -217,18 +219,22 @@ pub(super) fn put_decks(app: &mut App, came: &[DeckCame], now: i64) -> Vec<Optio
         let saved = decks::save(library, id, &deck.name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now);
         let saved = saved.map_err(unwritten)?;
         let put = held(&deck_text(&saved)?);
-        arrived.push(saved);
+        arrived.push((saved, called));
         Ok(Some(put))
     };
-    let Ok(step) = library.unchecked_transaction() else { return none() };
-    let put: Result<Vec<_>, _> = came.iter().map(one).collect();
-    let committed = put.is_ok() && step.commit().is_ok();
+    let (put, committed) = {
+        let Ok(step) = library.unchecked_transaction() else { return none() };
+        let put: Result<Vec<_>, _> = came.iter().map(one).collect();
+        let committed = put.is_ok() && step.commit().is_ok();
+        (put, committed)
+    };
     let Ok(put) = put else { return none() };
     if !committed {
         return none();
     }
-    for saved in &arrived {
+    for (saved, called) in &arrived {
         app.builder.came_elsewhere(saved);
+        twice::came(app, &saved.entry.id, called.as_deref());
     }
     put
 }
@@ -238,18 +244,15 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     // write over another device's work.
     if app.builder.dirty && app.builder.deck_id.as_deref() == Some(id) {
         if let Some(deck) = deck {
+            // Said as the sync ends (`twice.rs`).
             copy(app, deck, "another device", now)?;
-            app.note(format!(
-                "\u{201c}{0}\u{201d} was changed on another device too. Both are kept: the other is \u{201c}{0} (from another \
-                 device)\u{201d}.",
-                deck.name
-            ));
         }
         return Ok(Put { held: was.map(str::to_string), text: None, beside: true });
     }
     let Some(library) = &app.library else { return Err(fault("there is none")) };
     let here = decks::by_id(library, id).map_err(fault)?;
     still(here.as_ref().map(deck_text).transpose()?.as_deref(), was)?;
+    let called = here.map(|here| here.entry.name);
     let Some(deck) = deck else {
         decks::delete(library, id).map_err(unwritten)?;
         // What runs for it ends here too, as the person's own press ends it (B342, B350).
@@ -277,6 +280,7 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     let saved = saved.map_err(unwritten)?;
     let put = held(&deck_text(&saved)?);
     app.builder.came_elsewhere(&saved);
+    twice::came(app, id, called.as_deref());
     // The one open here is on the builder from this moment (`B330`): an edit made before the sync has ended is of what came.
     if app.builder.deck_id.as_deref() == Some(id) {
         app.builder.load(saved);
@@ -314,11 +318,16 @@ pub(super) fn open_here(app: &mut App, path: &str, text: &str) -> bool {
 
 /// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)". Its id is made of what is in it: where two devices
 /// settle the same two versions, each keeps the same copy and there is one of it. The id, and the deck as it is synced; none where it was there.
-pub(super) fn copy(app: &App, deck: &SyncedDeck, from: &str, now: i64) -> Result<Option<(String, String)>, SyncError> {
+pub(super) fn copy(
+    app: &mut App,
+    deck: &SyncedDeck,
+    from: &str,
+    now: i64,
+) -> Result<Option<(String, String)>, SyncError> {
     let Some(library) = &app.library else { return Err(fault("there is none")) };
     let name = format!("{} (from {from})", deck.name);
     let text = SyncedDeck { name: name.clone(), ..deck.clone() }.text()?;
-    let mut id = format!("copy-{}", &sha256::hex(text.as_bytes())[..32]);
+    let mut id = format!("{}{}", twice::COPY, &sha256::hex(text.as_bytes())[..32]);
     if let Some(there) = decks::by_id(library, &id).map_err(fault)? {
         if deck_text(&there)? == text {
             return Ok(None);
@@ -329,6 +338,7 @@ pub(super) fn copy(app: &App, deck: &SyncedDeck, from: &str, now: i64) -> Result
     decks::save(library, &id, &name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now).map_err(unwritten)?;
     // As the library has it now, which is what the next sync will find.
     let kept = decks::by_id(library, &id).map_err(fault)?;
+    twice::made(app, &id);
     kept.map(|kept| Ok((id, deck_text(&kept)?))).transpose()
 }
 

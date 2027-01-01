@@ -1032,7 +1032,8 @@ pub(crate) fn versions_unless(hurries: &AtomicBool, root: &DataRoot, id: &str) -
     (!hurries.load(Ordering::SeqCst)).then_some(all)
 }
 
-/// The deck `id` as it came, kept as its first version, so that what is changed of it later is known.
+/// The deck `id` as it came, kept among its versions, its first where it has none: what is changed of it later is known, and what Undo
+/// takes away is there.
 pub(crate) fn begins(app: &App, id: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
     let Some(stored) = decks::by_id(library, id).ok().flatten().filter(|_| !app.builder.cards.cards().is_empty())

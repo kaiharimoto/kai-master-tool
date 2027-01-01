@@ -41,7 +41,7 @@ use super::items::{Changed, Window};
 use super::queue::{Checks, FULL_MS, Queue, Request};
 use super::stores::{self, HELD};
 use super::window::{self, Came, DeckCame, Here, Put};
-use super::{Who, memory, run_once};
+use super::{Who, memory, run_once, twice};
 use crate::ai::crews::{self, Arrivals};
 use crate::kept_pages;
 use crate::library;
@@ -243,6 +243,8 @@ pub struct SyncCenter {
     told: (Sender<Told>, Receiver<Told>),
     running: bool,
     last: Option<SyncReport>,
+    /// The last that did something: one that looks again a moment later says nothing of it.
+    did: Option<SyncReport>,
     /// How many edits here wait for an app that reads what came for them.
     waits: usize,
     /// What went and came of the guides' artwork with this place since the app was opened, and what of it waits.
@@ -294,6 +296,7 @@ impl Held for SyncCenter {
             told: channel(),
             running: false,
             last: None,
+            did: None,
             waits: 0,
             art: Art::default(),
             told_address: None,
@@ -572,7 +575,7 @@ impl SyncCenter {
             if self.at.as_ref() != Some(&at) {
                 // Each place is met afresh.
                 (self.known, self.checks, self.art) = (Arc::default(), Checks::default(), Art::default());
-                (self.last, self.problem, self.at) = (None, None, Some(at.clone()));
+                (self.last, self.did, self.problem, self.at) = (None, None, None, Some(at.clone()));
             }
             let now = (self.clock)();
             if request == Request::Check && !self.checks.ready(now) {
@@ -633,6 +636,7 @@ impl SyncCenter {
 
     fn synced(&mut self, app: &mut App, ended: Synced) {
         reload(app, &ended.changed);
+        twice::say(app, &device_name(app));
         if let Some(name) = ended.passed.first() {
             app.note_lasting(format!(
                 "A damaged copy of a device's list is in your sync folder, and sync goes on without it. You can delete it: {name}, \
@@ -668,6 +672,9 @@ impl SyncCenter {
                 }
                 if let Some(first) = report.aside.first() {
                     app.note(aside(first, report.aside.len()));
+                }
+                if !counted(&report).is_empty() {
+                    self.did = Some(report.clone());
                 }
                 (self.last, self.waits, self.problem) = (Some(report), ended.waiting, None);
                 remote::synced(app);
@@ -1224,7 +1231,7 @@ pub fn status(app: &App) -> String {
                 1 => " One edit here waits until this app is updated: a newer one changed the same thing.".to_string(),
                 n => format!(" {n} edits here wait until this app is updated: a newer one changed the same things."),
             };
-            describe(app, report) + &two_sets(centre.beside) + &waits + &art(centre.art)
+            describe(app, report, centre.did.as_ref()) + &two_sets(centre.beside) + &waits + &art(centre.art)
         }
         None if p.auto => "Checks on opening, after saves and while you work.".to_string(),
         None => "Tap Sync now to check both devices.".to_string(),
@@ -1317,10 +1324,10 @@ fn runs(app: &App, one: &Runs, now: i64) -> String {
 }
 
 /// `describe(r)`.
-pub(super) fn describe(app: &App, r: &SyncReport) -> String {
-    let counted = [(r.sent, "sent"), (r.received, "received"), (r.merged, "merged"), (r.copies, "kept as copies")];
-    let mut parts: Vec<String> =
-        counted.iter().filter(|(n, _)| *n > 0).map(|(n, word)| format!("{n} {word}")).collect();
+///
+/// Where it did nothing, what the last that `did` something did stands after it.
+pub(super) fn describe(app: &App, r: &SyncReport, did: Option<&SyncReport>) -> String {
+    let mut parts = counted(r);
     if !r.recoveries.is_empty() {
         parts.push("guide originals kept in ai/guide-recovery".to_string());
     }
@@ -1333,8 +1340,16 @@ pub(super) fn describe(app: &App, r: &SyncReport) -> String {
         let runs: Vec<String> = r.runs.iter().map(|one| runs(app, one, r.at)).collect();
         format!(" With {}.", runs.join(", "))
     };
-    let did = if parts.is_empty() { ", nothing changed.".to_string() } else { format!(": {}.", parts.join(", ")) };
-    format!("Synced at {}{did}{with}", app.clock(r.at))
+    let now = if parts.is_empty() { ", nothing changed.".to_string() } else { format!(": {}.", parts.join(", ")) };
+    let before = did.filter(|_| parts.is_empty());
+    let before = before.map(|did| format!(" At {}: {}.", app.clock(did.at), counted(did).join(", ")));
+    format!("Synced at {}{now}{}{with}", app.clock(r.at), before.unwrap_or_default())
+}
+
+/// What one did, counted: nothing of what it did nothing of.
+fn counted(r: &SyncReport) -> Vec<String> {
+    let all = [(r.sent, "sent"), (r.received, "received"), (r.merged, "merged"), (r.copies, "kept as copies")];
+    all.iter().filter(|(n, _)| *n > 0).map(|(n, word)| format!("{n} {word}")).collect()
 }
 
 // ---- a guide open in the reader --------------------------------------------------------------------------------------

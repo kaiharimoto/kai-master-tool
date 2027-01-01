@@ -302,6 +302,19 @@ impl BuilderState {
         true
     }
 
+    /// Deck `id`, if it stands here, came from another device in the place of this one's own version, which was called `name` and is kept as
+    /// `own` beside it: that is the oldest step of Undo now, under everything done since (B1724).
+    pub(crate) fn another_devices(&mut self, id: &str, name: &str, own: &StoredDeck) {
+        if self.deck_id.as_deref() != Some(id) {
+            return;
+        }
+        let mut was = Entry::of(own);
+        if let Some(who) = &mut was.identity {
+            (who.id, who.name) = (Some(id.to_string()), name.to_string());
+        }
+        self.history.undo.insert(0, was);
+    }
+
     /// `setCards`: another deck's cards in place of this one's, as one step of undo, `said` as it is done. The same cards
     /// are nothing at all.
     pub fn set_cards(&mut self, next: Deck, said: &str) {

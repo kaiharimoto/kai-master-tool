@@ -1674,6 +1674,183 @@ fn a_deck_that_came_under_edits_not_saved_is_kept_beside_them() {
     assert_eq!(kept(&mut phone), both, "and no sync after makes another");
 }
 
+/// Decks each of `devices` has changed since they last agreed, one second after another in that order.
+fn each_changes(devices: [&mut Device; 2], decks: &[&str]) {
+    for (n, device) in devices.into_iter().enumerate() {
+        later(1_000);
+        for id in decks {
+            device.window.keep(id, &format!("Lantern {id}"), &vec![n; n + 2], None);
+            let library = device.app().library.as_ref().expect("a library");
+            let mut stored = neue_store::decks::by_id(library, id).expect("read").expect("there");
+            stored.entry.updated_at = now();
+            neue_store::decks::put(library, &stored).expect("kept");
+        }
+    }
+}
+
+fn noted(device: &mut Device) -> Option<String> {
+    let said = device.app().notes.said().map(|note| note.words().to_string());
+    device.app().notes = neue_pages::shell::Notes::default();
+    said
+}
+
+fn syncs(device: &mut Device) -> Option<String> {
+    later(1_000);
+    sync::sync_now(device.app());
+    device.rest();
+    noted(device)
+}
+
+/// B1724: one deck changed on two devices is there twice, and nobody was told. Each of the two says it once, whichever of them settled it, and
+/// its press opens the one beside the deck; one's own version is a step of Undo where the deck is open. A third that has the deck says nothing.
+#[test]
+fn a_deck_changed_on_two_devices_is_said_once_on_each_and_its_press_opens_the_other() {
+    let (yours, the_other) = ("yours", "the other");
+    let says = |whose: &str, of: &str| {
+        let deck = "Lantern d1";
+        Some(format!(
+            "\u{201c}{deck}\u{201d} was changed on two devices. Both are kept: {whose} is \u{201c}{deck} (from {of})\u{201d}.{}",
+            if whose == yours { " Undo puts yours back in its place." } else { "" }
+        ))
+    };
+    for desk_is_later in [false, true] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let [mut desk, mut phone, mut third] =
+            ["Desk", "Phone", "Tablet"].map(|name| Device::new(name, &Made::default()));
+        desk.window.keep("d1", "Lantern d1", &[0], None);
+        for device in [&mut desk, &mut phone, &mut third] {
+            device.folder(folder.path());
+            assert!(library::load(device.app(), "d1"));
+            assert_eq!(noted(device), None);
+        }
+        let both = if desk_is_later { [&mut phone, &mut desk] } else { [&mut desk, &mut phone] };
+        each_changes(both, &["d1"]);
+        for device in [&mut desk, &mut phone] {
+            assert!(library::load(device.app(), "d1"));
+        }
+        // The desk is the first to sync, and so the phone settles it.
+        assert_eq!(syncs(&mut desk), None);
+        let lost = if desk_is_later { "Phone" } else { "Desk" };
+        let (on_phone, on_desk) = if desk_is_later { (yours, the_other) } else { (the_other, yours) };
+        assert_eq!(syncs(&mut phone), says(on_phone, lost));
+        later(1_000);
+        sync::sync_now(desk.app());
+        desk.rest();
+        let note = desk.app().notes.said().map(|note| note.words().to_string());
+        assert_eq!(note, says(on_desk, lost));
+        assert_eq!(syncs(&mut third), None);
+        let (name, copy) = ("Lantern d1".to_string(), format!("Lantern d1 (from {lost})"));
+        for device in [&mut desk, &mut phone, &mut third] {
+            assert_eq!(device.names(), [name.clone(), copy.clone()]);
+        }
+        // On the one whose own was put beside, the newer stands on the builder, and Undo brings its own back into the same deck.
+        let loser = if desk_is_later { &mut phone } else { &mut desk };
+        // What came is among the deck's versions before Undo can take it away.
+        let root = loser.app().folder.clone().expect("a folder");
+        let held = library::versions(&root, "d1");
+        assert!(held.iter().any(|version| version.main.len() == 3), "{held:?}");
+        let builder = &mut loser.app().builder;
+        assert_eq!((builder.deck.main.len(), builder.dirty, builder.history.can_undo()), (3, false, true));
+        builder.undo();
+        assert_eq!(
+            (builder.deck.main.len(), builder.deck_id.as_deref(), builder.name.as_str()),
+            (2, Some("d1"), &*name)
+        );
+        builder.redo();
+        assert_eq!((builder.deck.main.len(), builder.deck_id.as_deref()), (3, Some("d1")));
+        // The press.
+        desk.window.settled();
+        desk.window.click("shell:note");
+        let builder = &desk.app().builder;
+        assert_eq!((builder.name.as_str(), builder.deck.main.len()), (copy.as_str(), 2));
+        // Said once: nothing more comes of it on any of them.
+        let _ = noted(&mut desk);
+        for _ in 0..2 {
+            for device in [&mut desk, &mut phone, &mut third] {
+                assert_eq!(syncs(device), None);
+            }
+        }
+        // And a device that is new here meets both as they are.
+        let mut new = Device::new("Laptop", &Made::default());
+        new.folder(folder.path());
+        assert_eq!((new.names().len(), noted(&mut new)), (2, None));
+    }
+}
+
+/// Undo puts one's own version back on every device, and then the copy is one's own too: the other device's list is among the deck's versions on
+/// each, and nothing more is said (B1724).
+#[test]
+fn undo_after_another_devices_version_came_loses_that_version_nowhere() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let [mut desk, mut phone, mut third] = ["Desk", "Phone", "Tablet"].map(|name| Device::new(name, &Made::default()));
+    desk.window.keep("d1", "Lantern d1", &[0], None);
+    for device in [&mut desk, &mut phone, &mut third] {
+        device.folder(folder.path());
+    }
+    each_changes([&mut desk, &mut phone], &["d1"]);
+    assert!(library::load(desk.app(), "d1"));
+    let _ = (syncs(&mut desk), syncs(&mut phone), syncs(&mut desk));
+    assert_eq!(desk.app().builder.deck.main.len(), 3, "the phone's");
+    desk.app().builder.undo();
+    library::save_builder(desk.app()).expect("saved");
+    for _ in 0..2 {
+        for device in [&mut desk, &mut phone, &mut third] {
+            assert_eq!(syncs(device), None);
+        }
+    }
+    for device in [&mut desk, &mut phone, &mut third] {
+        let all = neue_store::decks::all(device.app().library.as_ref().expect("a library")).expect("read");
+        let mut all: Vec<_> = all.iter().map(|deck| (deck.entry.name.as_str(), deck.entry.deck.main.len())).collect();
+        all.sort_unstable();
+        assert_eq!(all, [("Lantern d1", 2), ("Lantern d1 (from Desk)", 2)]);
+        let root = device.app().folder.clone().expect("a folder");
+        assert!(library::versions(&root, "d1").iter().any(|version| version.main.len() == 3));
+    }
+}
+
+/// Several at once are one note, which opens the decks.
+#[test]
+fn several_decks_changed_on_two_devices_are_one_note() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    for id in ["d1", "d2", "d3"] {
+        desk.window.keep(id, &format!("Lantern {id}"), &[0], None);
+    }
+    desk.folder(folder.path());
+    phone.folder(folder.path());
+    each_changes([&mut desk, &mut phone], &["d1", "d3"]);
+    assert_eq!(syncs(&mut desk), None);
+    let said = "2 decks were changed on two devices. Both versions of each are kept, and one of the two is named for its device.";
+    assert_eq!(syncs(&mut phone).as_deref(), Some(said));
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert_eq!(desk.app().notes.said().map(|note| note.words().to_string()).as_deref(), Some(said));
+    desk.window.settled();
+    desk.window.click("shell:note");
+    desk.window.settled();
+    assert!(desk.window.says("Lantern d3 (from Desk)"), "{:?}", desk.window.said());
+}
+
+/// What the last sync that did something did stays in Settings beside one that looked again and found nothing (B1724).
+#[test]
+fn what_a_sync_did_is_not_put_away_by_the_next_that_does_nothing() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    desk.folder(folder.path());
+    let status = desk.status();
+    let sent = status
+        .strip_prefix("Synced at 22:55: ")
+        .and_then(|rest| rest.split_once(" sent."))
+        .expect(&status)
+        .0
+        .to_string();
+    later(60_000);
+    let _ = syncs(&mut desk);
+    let now = "Synced at 22:56, nothing changed.";
+    assert_eq!(desk.status(), format!("{now} At 22:55: {sent} sent. No other device has synced here yet."));
+}
+
 /// The table's rulings, a world's file in the editor and the hands judged for a deck are read again when a sync puts others in
 /// their place, so what is done here next is not written over them.
 #[test]
