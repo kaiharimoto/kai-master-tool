@@ -14,15 +14,19 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - **The second tree read**, all that came into it from `8a6c809e28` to `732f1b1b2f` where words from outside are read, kept or told to Ai. Small mends of it, each with its test seen to fall:
   `aaed1b1ddd`, what an agent is at is said by the names the app has for its tools (Reviewer B's yes; on the second tree already, `44ff01bbbd`); `810035ef95`, what a course, its writer and
   its pages are called is one line of a study's steps. The second wants a reader.
-- **Quotation marks in what the desk's tools answer** (B1671), with Reviewer B: `73fd1e856f`, `5eec7c989b`, `0c77708ac0`, and `c1116210b7` with the four kept lanes that move.
-  `neue-operator/tests/bare.rs` asks it of every text of every record the tools read: **a store that a tool begins to read is added to its list**. Run: all of `neue-operator`, `neue-ai`'s crews,
-  hosted and swarm, clippy over the crates touched, the whole of parity. For the end: `fixtures/crews/played.json` moves by the quotation marks.
-  On the second tree at `fbf5a3aeca` each of the branch's since `a91e239dbf` lies without a clash but `73fd1e856f`, for which [this patch](release-prep-security/why-it-ended-on-the-second-tree.patch)
-  stands; `neue-operator` whole, the crews' tests, clippy and seven lanes pass there.
+- **Quotation marks in what the desk's tools answer** (B1671), Reviewer B's yes on both trees: `73fd1e856f`, `5eec7c989b`, `0c77708ac0`, and `c1116210b7` with the four kept lanes that
+  move. `neue-operator/tests/bare.rs` asks it of every text of every record the tools read: **a store that a tool begins to read is added to its list**. `925d4dfba0` asks it of a held
+  question, a deck's goals and a morning's report too. For the end: `fixtures/crews/played.json` moves by the quotation marks.
+- **A Keep asks the question list first** (B1694): `64e8542d18`, with Reviewer B. The kept lane `operator-tools` moves by one sentence.
+- **To lay them on the second tree**, as it was at `fbf5a3aeca`, in this order: `810035ef95`, `a91e239dbf`, `5eec7c989b`, `0c77708ac0`, `c1116210b7`,
+  [this patch](release-prep-security/why-it-ended-on-the-second-tree.patch) for `73fd1e856f`, `09a487c77e`,
+  [this one](release-prep-security/a-keep-asks-on-the-second-tree.patch) for `64e8542d18`, `925d4dfba0`, `4e05c29588`. The last is needed there: without it `a91e239dbf` does not build.
+  Run there with all of them: `neue-operator`'s `bare`, `operate`, `server` and `law`, `neue-ai`'s crews, reviews and laws, the whole of `neue-runs` (one falls, `played.json`), and clippy.
 - **Three readers more at the doors**, `a91e239dbf`, wants a reader: what a plan's own app prints, a sum, a crash that was kept. Fifteen minutes each: 11, 110 and 14 million words, nothing fell.
 - **Under way**: an hour of random input at each door, in a build of `d09ba5b346`. Through, and nothing fell: the three `doors.rs` (core, net, store), Ai World (92,000 folders), a phone's feed
-  (1.5 million), pictures (21 million). Still to come: sync, travel copies, a guide, the Lounge, Claude's server, a table.
-- **Told to usability**: a long text pasted that is no deck may hold the window for seconds (`c5ba8624b7`).
+  (1.5 million), pictures (21 million), travel copies (11 million), the Lounge (48 million messages). Sync, 62,000 lists: two runs of 1,545 fell on the test's own counting, which `09a487c77e`
+  mends; nothing was lost in them. Still to come: a guide, Claude's server, a table.
+- **Told to usability**, and mended there: a long text pasted that is no deck held the window for seconds (`c5ba8624b7`).
 - **Next**: what joins the second tree after `732f1b1b2f`.
 
 ## On top of the joined tree, 31 December 2026
