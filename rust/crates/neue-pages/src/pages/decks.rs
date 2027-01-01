@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 
+use neue_core::ai::questions::reading;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::Card;
@@ -309,7 +310,7 @@ fn ask_delete(app: &mut App, id: &str) {
     let here = if app.builder.form.touch() { "device" } else { "computer" };
     app.open_dialog(Confirm {
         title: "Delete deck".into(),
-        words: format!("\u{201c}{name}\u{201d} will be removed from this {here}. This cannot be undone.")
+        words: format!("{} will be removed from this {here}. This cannot be undone.", reading::quote(&name, 160))
             + crate::sync::deletes_too(app),
         does: "Delete the deck".into(),
         width: 384.0,

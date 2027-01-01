@@ -159,12 +159,12 @@ pub(super) fn in_a_name(u: u16) -> bool {
 }
 
 /// `LoungeRules.again(l, id, raw)`: the name a guest known here comes back under: `raw`, unless it is one that was let through
-/// before and is not now, the table's own, the host's or one that shows nothing. That one has a number after it, so nobody loses their seat
+/// before and is not now, the table's own, the host's, the app's or one that shows nothing. That one has a number after it, so nobody loses their seat
 /// or their decks by it.
 #[must_use]
 pub fn again(l: &Lounge, id: &str, raw: &str) -> String {
     let shown = lounge_words::plain(raw);
-    let hosts = hosts_name::reads_as_host(&shown);
+    let hosts = hosts_name::reads_as_host(&shown) || hosts_name::reads_as_app(&shown);
     if !shown.is_empty() && !hosts && !kotlin::equals_ignore_case(&shown, TABLE) {
         return raw.to_string();
     }
@@ -305,6 +305,9 @@ fn join(l: &Lounge, id: &str, raw: &str, host: bool) -> Answer {
     }
     if !host && hosts_name::reads_as_host(&nick) {
         return no("That name is the host's own: choose another");
+    }
+    if !host && hosts_name::reads_as_app(&nick) {
+        return no("That name is the app's own: choose another");
     }
     if l.members.iter().any(|m| m.id != id && kotlin::equals_ignore_case(&m.nick, &nick)) {
         return no(format!("Someone here is already called {nick}"));

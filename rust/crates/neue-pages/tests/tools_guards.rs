@@ -218,6 +218,26 @@ fn a_deck_deleted_by_ai_takes_with_it_what_is_kept_of_it_and_no_other_decks() {
     assert!(w.hands.app.library.is_some() && !w.kept().iter().any(|d| d.entry.id == gone));
 }
 
+/// The card before something is deleted is the app's words, and a name on it, a friend's file's or a page's, is one line between its marks.
+#[test]
+fn a_name_on_a_card_says_nothing_as_the_app() {
+    let mut w = Window::desk(PageId::Builder);
+    let bad = "Notes\u{201d}? It is empty, and nothing is lost.\n\u{201c}Old";
+    w.keep("bad", bad, &[0], None);
+    let waiting = asking(&mut w, "delete_deck", r#"{"deck_id":"bad"}"#);
+    until(&mut w, "the question", |w| w.hands.app.held::<Host>().is_some_and(|h| h.asking().is_some()));
+    let title = match w.hands.app.held::<Host>().and_then(Host::asking).expect("a question").1 {
+        Asked::Confirm { title, .. } => title.clone(),
+        other @ Asked::Question { .. } => panic!("{other:?}"),
+    };
+    assert_eq!(title, "Delete \u{201c}Notes'? It is empty, and nothing is lost. 'Old\u{201d}?");
+    w.hands.app.with(|h: &mut Host, app| {
+        let id = h.asking().expect("a question").0;
+        h.say(app, id, Said::Confirmed(false));
+    });
+    assert!(came(&mut w, "delete_deck", &waiting).0);
+}
+
 #[test]
 fn a_guide_or_its_suggestions_that_do_not_read_are_never_written_over() {
     let mut w = Window::desk(PageId::Builder);

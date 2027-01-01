@@ -6,6 +6,7 @@
 mod event;
 mod matchups;
 
+use neue_core::ai::questions::reading;
 use neue_core::kotlin;
 use neue_core::stored::generated::DeckWeb;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -375,12 +376,15 @@ fn export(app: &mut App, web: &str, share: bool) {
     }
 }
 
+/// The most of a name in a question: a web may be a friend's, and its names whatever its file says.
+const NAME_MOST: usize = 160;
+
 /// The question before a web goes, and every deck in it.
 fn ask_delete(app: &mut App, web: &DeckWeb) {
     let (id, name) = (web.id.clone(), web.name.clone());
     let here = if app.builder.form.touch() { "device" } else { "computer" };
     app.open_dialog(Confirm {
-        title: format!("Delete \u{201c}{name}\u{201d}"),
+        title: format!("Delete {}", reading::quote(&name, NAME_MOST)),
         words: format!(
             "The web and its {} decks will be removed from this {here}. Export it as a .ydkw first to keep a copy. This \
              cannot be undone.",
@@ -405,11 +409,11 @@ pub(in crate::pages) fn ask_remove(app: &mut App, deck: &str) {
     };
     let id = deck.to_string();
     app.open_dialog(Confirm {
-        title: format!("Remove \u{201c}{name}\u{201d}"),
+        title: format!("Remove {}", reading::quote(&name, NAME_MOST)),
         words: format!(
             "The deck leaves {} and is deleted: a web's decks are nowhere else. Copy it to your library first to \
              keep it. This cannot be undone.",
-            web.name
+            reading::quote(&web.name, NAME_MOST)
         ) + crate::sync::deletes_too(app),
         does: "Remove the deck".into(),
         width: 420.0,
