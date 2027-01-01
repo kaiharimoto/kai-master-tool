@@ -7,6 +7,7 @@ use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskView};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::run_profile;
 use neue_core::ai::operator_words;
+use neue_core::ai::questions::reading;
 use neue_core::ai::web::untrusted;
 use neue_core::ai::{crew_tools, tool_spec};
 use neue_core::json::Object;
@@ -72,11 +73,14 @@ pub(super) fn fail(why: impl Into<String>) -> Answer {
     Answer { content: why.clone(), summary: why, is_error: true }
 }
 
+/// The most of why one ended: its provider's words or its program's, as a rule.
+const WHY: usize = 400;
+
 /// One agent's end as its starter reads it: its words in an envelope, a report and never a checked fact.
 fn report(t: &TaskView) -> String {
     let mut out = format!("{} ({}): {}", t.id, t.role, t.state.word());
     if !kotlin::is_blank(&t.why) {
-        out += &format!(" \u{2014} {}", t.why);
+        out += &format!(" \u{2014} {}", reading::quote(&t.why, WHY));
     }
     if !kotlin::is_blank(&t.report) {
         out += &format!("\n{}", untrusted::wrap(&format!("agent:{}", t.id), &t.report));
@@ -126,7 +130,7 @@ fn status(crew: &CrewSnapshot, ids: &[String]) -> Answer {
             }
             row += &format!(" \u{2014} {} tokens", t.spent.read() + t.spent.output);
             if !kotlin::is_blank(&t.why) {
-                row += &format!(" \u{2014} {}", t.why);
+                row += &format!(" \u{2014} {}", reading::quote(&t.why, WHY));
             }
             row
         })
