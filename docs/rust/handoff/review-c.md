@@ -582,3 +582,4 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     The lead's `lead-no-keys.patch`: yes. It takes some forty seconds here and not "seconds"; `--planted` beside it would tell a check that finds nothing from one that cannot.
 70. Row 18, as `r710a-sync` has laid it up to `7b974f577`: yes. `2005e652f` knows an installer by both names it may be kept by, which the branch's own did not have to. `there-and-back.py` by reading: it sees what is
     gone or shorter, and a deck that is another; a setting or a play whose words became others it does not say.
+71. `release-prep/security` `01caf040b` (69's number): yes; that number alone, the manifest's sum is the file's, and the old one is nowhere left in the tree. Not run.
