@@ -75,9 +75,9 @@ Swarm*, say so and the rest still holds. *Shall we?*
 
 **On the privacy page**
 
-**9. Two sentences for the privacy page.** Both say what the app you have today does already.
+**9. Two sentences for the privacy page.**
 - Card pictures: "If a card's picture was saved before there was an English one, the app asks for it again about once a week, until the English one has come or two months have gone by."
-- Your voice on an Android phone, where the page says already that the sound may go to your phone's maker: "On newer phones it is also given names of cards in your deck or on the table, so that it spells them right, and it may send those too."
+- Your voice on an Android phone, where the page says already that the sound may go to your phone's maker: "On newer phones it is also given names of cards in your deck or on the table, so that it spells them right, and it may send those too." The app you have today does this already.
 
 *May they go in?*
 
