@@ -1058,5 +1058,7 @@ go straight under the question, and three sentences are shorter. The page for ka
 
 **B1748/B1749 at `3195665c59`: yes** (53 cases). **B1738 `5f1612a874`, `433009a72c`, `4ec7c5211f`: yes** (27 cases); *Test hand* is to go to the row over the main deck. **Number 24's line `006a4d250d`: not yet**, a press to the model's window is missing.
 
+**B1707 at `e7d14245d3`: not yet.** The form and its words are right; where two texts of one place are the person's, Ai may write over one of them and nothing is held or said (`OwnWords::replaced`, tried for a block, a chapter's head and the cover).
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
