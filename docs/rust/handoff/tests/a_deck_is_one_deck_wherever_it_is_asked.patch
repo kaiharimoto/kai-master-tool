@@ -1,0 +1,62 @@
+diff --git a/rust/crates/neue-pages/tests/rules.rs b/rust/crates/neue-pages/tests/rules.rs
+index 52944ec68b..4f50c4ba89 100644
+--- a/rust/crates/neue-pages/tests/rules.rs
++++ b/rust/crates/neue-pages/tests/rules.rs
+@@ -628,3 +628,57 @@ fn a_card_that_is_not_legal_says_so_in_the_search_and_as_it_goes_in() {
+     assert!(!called(&w, &format!("{}, 1 in the deck, not legal", card.name)));
+     assert!(called(&w, &format!("{}, 1 in the deck", card.name)));
+ }
++
++/// Ai's own `tool`, as the panel runs it.
++fn asked(w: &mut Window, tool: &str, input: &str) -> String {
++    use neue_core::ai::chat::{AiSession, ToolUse};
++    use neue_core::json::{Element, parse};
++    use neue_pages::tools::{Caller, Host};
++    let calls = w.hands.app.with(|host: &mut Host, _| {
++        host.talk.session = Some(AiSession::new("talk"));
++        host.calls()
++    });
++    let Ok(Element::Object(input)) = parse(input) else { panic!("{input}") };
++    let call = ToolUse { id: "call".into(), name: tool.into(), input, extra: None, extra_from: String::new() };
++    let waiting = calls.ask(call, Caller::default);
++    loop {
++        w.settled();
++        if let Some(result) = waiting.now() {
++            return result.content;
++        }
++        std::thread::sleep(std::time::Duration::from_millis(1));
++    }
++}
++
++/// Two of Ai's tools on one deck of the library: what one calls illegal the other does not call legal.
++#[test]
++fn a_kept_deck_is_judged_alike_however_ai_asks() {
++    let mut w = desk();
++    w.keep("d1", "Reed Boats", &[0, 1], None);
++    let mut cards: Vec<Card> = w.hands.app.builder.cards.cards().to_vec();
++    (cards[0].formats, cards[0].tcg_date) = (vec!["TCG".into()], Some("2999-01-01".into()));
++    let late = cards[0].name.clone();
++    w.hands.app.builder.renew_pool(CardIndex::build(cards));
++    let not_out = format!("{late} is not out in the TCG until");
++    let said = ["get_deck", "analyze_deck", "validate_deck"].map(|tool| asked(&mut w, tool, r#"{"deck_id":"d1"}"#));
++    w.hands.app.update_settings(|s| s.genesys = true);
++    w.hands.app.follow_rules();
++    let by = ["get_deck", "analyze_deck", "validate_deck"].map(|tool| asked(&mut w, tool, r#"{"deck_id":"d1"}"#));
++    assert_eq!(said.map(|said| said.contains(&not_out)), [true; 3], "a card that is not out yet");
++    assert_eq!(by.map(|said| said.contains("Genesys")), [true; 3], "what is played");
++}
++
++/// A card in two of its artworks is one card on a list a judge or a friend reads.
++#[test]
++fn a_card_in_two_artworks_is_one_line_of_a_decklist() {
++    let w = desk();
++    let mut cards: Vec<Card> = w.hands.app.builder.cards.cards().to_vec();
++    cards[0].alternate_ids = vec![cards[0].id, CardId(900_500_001)];
++    let (name, ids) = (cards[0].name.clone(), vec![cards[0].id, CardId(900_500_001), cards[0].id]);
++    let cards = CardIndex::build(cards);
++    let deck = Deck { main: ids.clone(), ..Deck::default() };
++    let text = neue_core::ydk::deck_exports::deck_text(&deck, |id| cards.by_id(id).map(|c| c.name.clone()));
++    let sheet = neue_core::prep::prep_plan::lines(&ids, |id| cards.by_id(id));
++    assert_eq!(text, format!("Main Deck (3)\n3 {name}"));
++    assert_eq!(sheet.len(), 1);
++}

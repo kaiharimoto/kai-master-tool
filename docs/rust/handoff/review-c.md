@@ -688,3 +688,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     (`tests/a_print_whichever_deck_is_open.patch`; `exports.rs` `lists(false)`). **C**, by reading: "From an older deck" is said in the reader alone,
     and not on what goes out nor before Publish. **D**, by reading: the own-design page has no "Updated" date. Not done: no file opened in a
     browser or on a phone; `book_writer` and `reader_guide_tool` not read line by line.
+    The rows: A is B1780, B B1781, C B1782, D B1783.
+102. **Yes**: r76b `b2bc781c5`, `ed4d3ad58` (B1725), `db2bfd4da`, run at `24b7ca089`; usability/practice at `8a867aac2` `e1643bd0c` (B1726), `f439afef4`, `8a867aac2`, `b43dea40a`,
+    `c46383e7a` with `9b80bacc3`, `0349837a8`, `4e673482e` with `5c820a6e0`, `7f2046957`. **Not yet**: `90d0059cc`, which works a battle out again when the monster that fell in it is brought back
+    face-up after a chain; to ask `on_field(before, uid)` as well mends it, tried (`tests/a_monster_brought_back.patch`).
+103. **The fourth area: what a deck is called, holds and may hold**, 781d720f37. **A**, run: `validate_deck` on a deck that is not on the builder goes by today's pool list alone, and get_deck and analyze_deck by the rules
+    in force. **B**, run: two artworks of a card are two lines of the text list and of the sheet handed in (`tests/a_deck_is_one_deck_wherever_it_is_asked.patch` for both). By reading: **C** the small pictures' corner marks are the
+    TCG's whatever is played, on purpose; **D** the Lounge's editor counts copies by passcode; **E** *Bring a deck* always adds one more of the same name; **F** World's sweep and `ygo.legal`, the lines of `search_cards`, and three
+    spellings of a deck with no name.
