@@ -282,3 +282,49 @@ fn a_duel_the_disk_refused_is_written_as_the_app_leaves() {
     let kept = std::fs::read_to_string(&file).expect("written");
     assert!(kept.contains("Good luck"), "{kept}");
 }
+
+/// A deck the library will not take, as the app is left and the system ends it (B1815): a copy lies beside the library and the next start
+/// offers it, one alone however often the app is left, and it goes once the library has the deck.
+#[test]
+fn a_deck_the_library_refused_is_there_when_the_system_ends_the_app() {
+    for auto_save in [true, false] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let copies = || {
+            let all = root.files("recovered").unwrap_or_default().into_iter();
+            all.filter(|name| name.ends_with(".ydkx")).collect::<Vec<_>>()
+        };
+        let mut host = open(&root);
+        host.app.builder.prefs.auto_save = auto_save;
+        host.out_of_sight();
+        assert!(copies().is_empty(), "nothing is owed");
+        let refuses = "CREATE TRIGGER full BEFORE INSERT ON deckEntity BEGIN SELECT RAISE(ABORT, 'no room'); END; \
+                       CREATE TRIGGER fuller BEFORE UPDATE ON deckEntity BEGIN SELECT RAISE(ABORT, 'no room'); END";
+        host.app.library.as_deref().expect("a library").execute_batch(refuses).expect("made so");
+        for card in [900_000_001, 900_000_002] {
+            host.app.builder.deck.main.push(neue_core::model::card::CardId(card));
+            host.app.builder.dirty = true;
+            host.out_of_sight();
+            host.out_of_sight();
+            let [copy] = &copies()[..] else { panic!("auto save {auto_save}: {:?}", copies()) };
+            let text = String::from_utf8(root.read(copy).expect("read")).expect("words");
+            assert!(text.contains(&card.to_string()), "auto save {auto_save}: as it stands");
+        }
+        let offered = String::from_utf8(root.read("operator/guard-restart.txt").expect("a word of it")).expect("words");
+        let name = copies()[0].rsplit_once('/').expect("a folder").1.to_string();
+        assert!(offered.contains(&name), "auto save {auto_save}: {offered}");
+        std::mem::forget(host);
+        let mut host = open(&root);
+        assert_eq!(copies().len(), 1, "auto save {auto_save}: it is there at the next start");
+        // The library takes it again, and the copy made then goes.
+        let library = host.app.library.as_deref().expect("a library");
+        library.execute_batch("DROP TRIGGER full; DROP TRIGGER fuller").expect("as it was");
+        let before = copies();
+        host.app.builder.prefs.auto_save = auto_save;
+        host.app.builder.deck.main.push(neue_core::model::card::CardId(900_000_003));
+        host.app.builder.dirty = true;
+        host.save();
+        host.out_of_sight();
+        assert_eq!(copies(), before, "auto save {auto_save}: none of what the library has");
+    }
+}

@@ -1766,6 +1766,7 @@ impl Host {
         if self.app.builder.prefs.auto_save {
             self.save();
         }
+        self.copy_out_of_sight();
         self.keep_duel();
         world::keep(&mut self.app);
         present::holder::out_of_sight(&mut self.app);
