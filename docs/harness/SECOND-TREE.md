@@ -15,7 +15,7 @@ cd /tmp/laid && git cherry-pick <your commits, in order>
 1. **Which**: your row, oldest first, pairs together. The row was made by the lead's list, not by looking at your branch: **whatever of yours has a yes and is neither in the tree nor in the row goes in too**, and what is in the tree already comes out empty and is left out (`--skip`). A commit that has no yes stays out and is named.
 2. **A clash** is settled by what both sides wanted, never by taking one file whole. `docs/rust/BUGS.md` and the other lists stay as the tree has them; your own handoff page comes along.
 3. **Kept answers and pictures are made once, by r710a-sync, at the end.** Leave yours out, and say which tests wait for them.
-4. **Asked before it is handed on**: format, whole clippy over what you touched and what uses it, `cargo test` of those crates, the laws (`neue-kit --test law`, `neue-lanes --test rest_law --test settings_places --test coverage --test log_law --test stale`), and where a file of `neue-android` moved its lint too. Tests counted before and after: which are gone is said.
+4. **Asked before it is handed on**: format, whole clippy over what you touched and what uses it, `cargo test` of those crates, the laws (`neue-kit --test law`, `neue-lanes --test rest_law --test settings_places --test coverage --test log_law --test stale --test guest_law`: the last one caught B1647's laying), and where a file of `neue-android` moved its lint too. Tests counted before and after: which are gone is said.
 5. **Pushed on your own branch**, without force and without a new branch, as a merge whose tree is the laid one:
 
 ```
@@ -51,7 +51,8 @@ git push origin "$(git commit-tree 'HEAD^{tree}' -p origin/<your branch> -p HEAD
 | 20 | release-prep/security, after its laying | `fdb4275fa2` with `4df808282a` (B1651, B1658, only together; kai sees the words first), `5eaff43b46` with `cb3db2dcec` (no-keys.py), `d09ba5b346` `01caf040bd` (made-up names and a number), `d25c2db6c2` `a5b2d4a4d0` (zbus 5.19.3, for Linux); then the lead's `lead-no-keys.patch` with `git am` | Critic A: yes to the first four; Reviewer C: yes to the others and to the patch |
 | 21 | hunt/ai, after its laying | `87652b8731` (B1664) | Reviewer A: yes |
 | 22 | hunt/ai, after 21 | `b2b8ff8eb3` (B1668) `e9db677f39` (an answer its provider stopped is not said to be whole) `2890dccbcc` (a run is reported once) `e8e99f7c20` `a5ef1b960c` (the middle of an answer, eight nights as installed) `db177a8c57` (a kept answer, with the others, last) | Critic A reads |
-| 23 | release-prep/security, after 20 | `aaed1b1ddd` | Reviewer B reads |
+| 23 | release-prep/security, after 20 | `aaed1b1ddd` | Reviewer B: yes |
+| 24 | hunt/platform, after its laying | `c2bcde99c2` (a guest's page and B1647: wanted with the laying itself), `8978815d1b` (B1605), `f33d6b1d5a` (B1606), `7466c0865f` (B1607), `d2183e29c3` (B1608); `fd17e76834` on top of them | Reviewer A: yes to the first five; `fd17e76834` is being read |
 
 **Together or not at all:** `a06c0ea105` with `546b1fe2ea`; `8ba9e4b4ea` with `8413a0a895` and `8dde354278`; `7d64fd8bf6` and `08591ba1b4` with `1418325f4e`; `540cbd2cc7` with `93ab7e5325`; `58f0092e94` with `51f0bf4dc3`; `25da657318` with `c18435f61b`, `c5ab6e6757` and `35123d13c1`; `1aa7c99a1a` with `a5656a4141`; `53dfa6955d` with `4e823300e4`; `65428acaf2` with `aaef570c33`; `a6fb90862b` with `dd98ea6bd6` and `c6558d64e3`; `f68a5f5850` with `1a85168123`; `a89befdf0f` with `d3b4dec9d9`; `df1f0a32ac` with `4560e231d9`; `f18524f9dd`, `534e494ec0`, `ad531cca40`, `77860390f5` in that order.
 
