@@ -1,0 +1,429 @@
+diff --git a/rust/crates/neue-ai/src/crews/reviews.rs b/rust/crates/neue-ai/src/crews/reviews.rs
+index 1cddfbdd6f..b92e82edd3 100644
+--- a/rust/crates/neue-ai/src/crews/reviews.rs
++++ b/rust/crates/neue-ai/src/crews/reviews.rs
+@@ -481,8 +481,8 @@ impl Reviews {
+         self.known(conversation).ok()
+     }
+ 
+-    /// What was written to `resource` after reading outside the app and taken back by the person, in any conversation whose review is still here; none
+-    /// where a review does not read.
++    /// What was written to `resource` after reading outside the app and taken back by the person, or by Claude for them, in any conversation whose
++    /// review is still here; none where a review does not read. Either keeps it from going in by itself: the person is asked.
+     pub fn taken_back(&self, resource: &str) -> Option<Vec<String>> {
+         let all: Option<Vec<Vec<CrewWrite>>> = self.files.list(FOLDER).into_iter().map(|of| self.read(&of)).collect();
+         let its = |w: &CrewWrite| w.state == UNDONE && w.tainted() && w.resource == resource;
+@@ -515,15 +515,30 @@ impl Reviews {
+         self.put(of, &text)
+     }
+ 
+-    /// `undo(conversation, n)`: a write's own change taken back.
++    /// `undo(conversation, n)`: a write's own change taken back, by the person's own hand.
+     ///
+     /// # Errors
+     ///
+     /// Why not: it is decided already, a later write to the same place waits, or what it wrote changed since, which is never
+     /// written over.
+     pub fn undo(&self, conversation: &str, n: i32, follows: &dyn Follows, now: i64) -> Result<(), String> {
++        self.undo_by(conversation, n, "", (follows, now))
++    }
++
++    /// The same by the hand that `by` names, as a keep's `why` does.
++    ///
++    /// # Errors
++    ///
++    /// As [`Self::undo`].
++    pub fn undo_by(
++        &self,
++        conversation: &str,
++        n: i32,
++        by: &str,
++        (follows, now): (&dyn Follows, i64),
++    ) -> Result<(), String> {
+         // What the app kept by itself nobody has decided: the person takes that back too.
+-        self.takes(conversation, n, (follows, now), &proven_alone::undoable)
++        self.takes(conversation, n, (follows, now), (&proven_alone::undoable, by))
+     }
+ 
+     /// What the person kept by their yes in the tray taken out again, their yes having been taken back.
+@@ -532,7 +547,7 @@ impl Reviews {
+     ///
+     /// Why not, as [`Self::undo`]: what it wrote changed since, for one, and stands.
+     pub fn takes_out(&self, conversation: &str, n: i32, follows: &dyn Follows, now: i64) -> Result<(), String> {
+-        self.takes(conversation, n, (follows, now), &|w| w.state == KEPT)
++        self.takes(conversation, n, (follows, now), (&|w| w.state == KEPT, ""))
+     }
+ 
+     /// Whether the write `n` can be taken back only once a later one was decided.
+@@ -553,7 +568,7 @@ impl Reviews {
+         conversation: &str,
+         n: i32,
+         (follows, now): (&dyn Follows, i64),
+-        may: &dyn Fn(&CrewWrite) -> bool,
++        (may, by): (&dyn Fn(&CrewWrite) -> bool, &str),
+     ) -> Result<(), String> {
+         let _turn = self.turn();
+         let all = self.known(conversation)?;
+@@ -596,7 +611,7 @@ impl Reviews {
+             let why = match w.n {
+                 own if own != n => format!("taken back with write {n}, which it checked"),
+                 _ if proven_alone::proved(w) => proven_alone::TAKEN.to_string(),
+-                _ => String::new(),
++                _ => by.to_string(),
+             };
+             (w.state, w.why) = (UNDONE.to_string(), why);
+         }
+diff --git a/rust/crates/neue-ai/src/remote/standing.rs b/rust/crates/neue-ai/src/remote/standing.rs
+index 7de8abd578..585de5bb60 100644
+--- a/rust/crates/neue-ai/src/remote/standing.rs
++++ b/rust/crates/neue-ai/src/remote/standing.rs
+@@ -176,13 +176,13 @@ impl Standing {
+         self.its_reviews()
+     }
+ 
+-    /// `undo(conversation, n)`, whoever asks.
++    /// `undo(conversation, n)`, whoever asks: `by`, when it was not the person's own hand.
+     ///
+     /// # Errors
+     ///
+     /// Why it stays as it is.
+-    pub fn take_back(&self, conversation: &str, n: i32) -> Result<(), String> {
+-        self.its_reviews().undo(conversation, n, &*self.runs, (self.clock)())
++    pub fn take_back(&self, conversation: &str, n: i32, by: &str) -> Result<(), String> {
++        self.its_reviews().undo_by(conversation, n, by, (&*self.runs, (self.clock)()))
+     }
+ 
+     /// What the window says of itself from now on.
+@@ -251,7 +251,7 @@ impl App for Standing {
+     }
+ 
+     fn undo(&self, conversation: &str, n: i32) -> Result<(), String> {
+-        self.take_back(conversation, n)
++        self.take_back(conversation, n, "")
+     }
+ 
+     /// `FeedbackStore.tap(target, kind, via)`.
+diff --git a/rust/crates/neue-ai/tests/person_law.rs b/rust/crates/neue-ai/tests/person_law.rs
+index c5d3b1a35d..b0d418dba8 100644
+--- a/rust/crates/neue-ai/tests/person_law.rs
++++ b/rust/crates/neue-ai/tests/person_law.rs
+@@ -27,12 +27,14 @@ const APP: &str = "neue-runs/src/crews.rs";
+ const AT_DESK: &str = "neue-runs/src/desk_crews.rs";
+ 
+ /// What a call reads like once its white space is gone, and who may make it.
+-const LAW: [(&str, &[&str]); 21] = [
++const LAW: [(&str, &[&str]); 22] = [
+     ("start_swarm(", &["neue-ai/src/crews/start.rs", APP]),
+     (".begins.begin(", &[]),
+     ("reviews().keep(", &["neue-ai/src/remote/standing.rs"]),
+     ("reviews().keep_pressed(", &[APP]),
+     ("reviews().undo(", &["neue-ai/src/remote/standing.rs", APP]),
++    // By a hand that is named: the phone's with no name, and Claude's at the desk.
++    ("reviews().undo_by(", &["neue-ai/src/remote/standing.rs"]),
+     ("tray().reply(", &["neue-ai/src/remote/on_desk.rs", APP, AT_DESK]),
+     // Begun in the person's name by Claude at their desk, and by nobody else.
+     (".starts(brief,", &[AT_DESK]),
+diff --git a/rust/crates/neue-app/src/remote.rs b/rust/crates/neue-app/src/remote.rs
+index b523a3ab26..d124940ded 100644
+--- a/rust/crates/neue-app/src/remote.rs
++++ b/rust/crates/neue-app/src/remote.rs
+@@ -135,8 +135,8 @@ impl CrewWrites for Door {
+         self.standing.writes().keep(conversation, n, why)
+     }
+ 
+-    fn undo(&self, conversation: &str, n: i32) -> Result<(), String> {
+-        self.standing.take_back(conversation, n)
++    fn undo(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
++        self.standing.take_back(conversation, n, why)
+     }
+ }
+ 
+diff --git a/rust/crates/neue-core/src/ai/crew/crew_review.rs b/rust/crates/neue-core/src/ai/crew/crew_review.rs
+index b023d875f9..9fc8b1f924 100644
+--- a/rust/crates/neue-core/src/ai/crew/crew_review.rs
++++ b/rust/crates/neue-core/src/ai/crew/crew_review.rs
+@@ -85,6 +85,25 @@ kotlinx_class! {
+ }
+ 
+ impl CrewWrite {
++    /// Whether Claude decided it, for the person: its `why` begins with Claude's name. A No of the person's own says nothing there, and neither
++    /// does an undo of Claude's from before B1800.
++    #[must_use]
++    pub fn by_claude(&self) -> bool {
++        !self.pending() && self.why.starts_with("Claude")
++    }
++
++    /// Why Claude decided it so, in its own words: what its `why` ends with in quotation marks, and in those, on one line, with its commas and
++    /// apostrophes. Empty where it gave no reason.
++    #[must_use]
++    pub fn claudes_reason(&self) -> String {
++        let own = self.by_claude().then_some(self.why.as_str());
++        let said = own
++            .and_then(|why| why.rsplit_once(" \u{2014} \u{201c}"))
++            .and_then(|(_, said)| said.strip_suffix('\u{201d}'));
++        let said = said.map(|said| one_line::flat(said, one_line::MAX).replace(['"', '\u{201c}', '\u{201d}'], ""));
++        said.filter(|said| !said.is_empty()).map(|said| format!("\u{201c}{said}\u{201d}")).unwrap_or_default()
++    }
++
+     /// `pending`.
+     #[must_use]
+     pub fn pending(&self) -> bool {
+diff --git a/rust/crates/neue-core/src/operator/campaign_seat.rs b/rust/crates/neue-core/src/operator/campaign_seat.rs
+index d2d349c262..857bd005a9 100644
+--- a/rust/crates/neue-core/src/operator/campaign_seat.rs
++++ b/rust/crates/neue-core/src/operator/campaign_seat.rs
+@@ -79,6 +79,7 @@ pub fn decisions(of: &Stands<'_>) -> Vec<Decision> {
+             who: who(e),
+             source: of.source.to_string(),
+             id: format!("#{}", e.n),
++            reason: String::new(),
+             ops: Vec::new(),
+             value: None,
+             print: None,
+diff --git a/rust/crates/neue-core/src/operator/decision_log.rs b/rust/crates/neue-core/src/operator/decision_log.rs
+index 72aa0e24bf..94e82eedfa 100644
+--- a/rust/crates/neue-core/src/operator/decision_log.rs
++++ b/rust/crates/neue-core/src/operator/decision_log.rs
+@@ -71,6 +71,8 @@ pub struct Decision {
+     pub what: String,
+     /// What came of it.
+     pub outcome: String,
++    /// Why Claude made it so, where its record keeps that: in quotation marks, on one line.
++    pub reason: String,
+     /// Who made it.
+     pub who: DecidedWho,
+     /// Its file under the data folder.
+@@ -122,6 +124,7 @@ pub fn proposals(list: &[Proposal], source: &str) -> Vec<Decision> {
+             who: DecidedWho::Unknown,
+             source: source.to_string(),
+             id: p.id.clone(),
++            reason: String::new(),
+             ops: p.ops.clone(),
+             value: None,
+             print: p.to_print.clone(),
+@@ -143,6 +146,7 @@ pub fn swarm(entries: &[JournalEntry], source: &str) -> Vec<Decision> {
+             who: who(&e.by),
+             source: source.to_string(),
+             id: format!("#{}", e.n),
++            reason: String::new(),
+             ops: Vec::new(),
+             value: None,
+             print: None,
+@@ -165,7 +169,7 @@ pub fn who(by: &DecidedBy) -> DecidedWho {
+     }
+ }
+ 
+-/// `crew(conversation, writes, source)`: a crew's writes kept or undone. Only a Keep of Claude's says whose it is.
++/// `crew(conversation, writes, source)`: a crew's writes kept or undone. What Claude decided says so in its why; an undo of before B1800 names nobody.
+ #[must_use]
+ pub fn crew(conversation: &str, writes: &[CrewWrite], source: &str) -> Vec<Decision> {
+     let decided = writes.iter().filter(|w| !w.pending());
+@@ -178,13 +182,14 @@ pub fn crew(conversation: &str, writes: &[CrewWrite], source: &str) -> Vec<Decis
+             outcome: w.state.clone(),
+             who: if proven_alone::proved(w) {
+                 DecidedWho::Code
+-            } else if w.why.starts_with("Claude") {
++            } else if w.by_claude() {
+                 DecidedWho::Claude
+             } else {
+                 DecidedWho::Unknown
+             },
+             source: source.to_string(),
+             id: format!("#{}", w.n),
++            reason: w.claudes_reason(),
+             ops: Vec::new(),
+             value: None,
+             print: None,
+@@ -203,6 +208,7 @@ fn setting(at: i64, path: &str, value: &str, source: &str) -> Decision {
+         who: DecidedWho::Claude,
+         source: source.to_string(),
+         id: format!("@{at}"),
++        reason: String::new(),
+         ops: Vec::new(),
+         value: Some(value.to_string()),
+         print: None,
+@@ -283,6 +289,9 @@ pub fn lines(all: &[Decision], now: i64, day: impl Fn(i64) -> String) -> String
+             one(&d.subject),
+             d.who.words()
+         );
++        if !d.reason.is_empty() {
++            out += &format!(" \u{b7} because {}", d.reason);
++        }
+         if recent(d, now) {
+             out += &format!(" \u{b7} the owner's until {}", day(d.at.wrapping_add(WINDOW_MS)));
+         }
+diff --git a/rust/crates/neue-core/src/operator/goal_seat.rs b/rust/crates/neue-core/src/operator/goal_seat.rs
+index 7b2794a052..b2ed47568a 100644
+--- a/rust/crates/neue-core/src/operator/goal_seat.rs
++++ b/rust/crates/neue-core/src/operator/goal_seat.rs
+@@ -338,6 +338,7 @@ pub fn decisions(book: &GoalBook, source: &str) -> Vec<Decision> {
+         who: who(by),
+         source: source.to_string(),
+         id: one_line::called(id, NAME),
++        reason: String::new(),
+         ops: Vec::new(),
+         value: None,
+         print: None,
+diff --git a/rust/crates/neue-core/src/operator/held_questions.rs b/rust/crates/neue-core/src/operator/held_questions.rs
+index 0bde9d61f6..22c0b09242 100644
+--- a/rust/crates/neue-core/src/operator/held_questions.rs
++++ b/rust/crates/neue-core/src/operator/held_questions.rs
+@@ -121,6 +121,7 @@ pub fn decisions(tray: &Tray, source: &str) -> Vec<Decision> {
+             who: DecidedWho::Person,
+             source: source.to_string(),
+             id: q.id.clone(),
++            reason: String::new(),
+             ops: Vec::new(),
+             value: None,
+             print: None,
+diff --git a/rust/crates/neue-core/tests/decision_lines.rs b/rust/crates/neue-core/tests/decision_lines.rs
+index 52fdde39a5..b8a882771b 100644
+--- a/rust/crates/neue-core/tests/decision_lines.rs
++++ b/rust/crates/neue-core/tests/decision_lines.rs
+@@ -15,6 +15,7 @@ fn a_decision_from_a_file_says_nothing_in_the_apps_voice() {
+         who: DecidedWho::Person,
+         source: "ai/proposals/d1.json".into(),
+         id: words.to_string(),
++        reason: String::new(),
+         ops: Vec::new(),
+         value: None,
+         print: None,
+diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
+index 1301ec09a0..c1828f045d 100644
+--- a/rust/crates/neue-lanes/tests/coverage.rs
++++ b/rust/crates/neue-lanes/tests/coverage.rs
+@@ -1648,6 +1648,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
+     ("ai/crew/crew_review.rs", "is_under", "`Reviews::undo` refuses by it, which crew-review asks"),
+     ("ai/crew/crew_review.rs", "LATER", "`Reviews::undo` says it, which crew-review asks"),
+     ("ai/crew/crew_review.rs", "rewritten", "`Reviews::undo` refuses by it, which crew-review asks"),
++    ("ai/crew/crew_review.rs", "by_claude", "`decision_log::crew` says whose by it, which operator-decisions asks"),
++    ("ai/crew/crew_review.rs", "claudes_reason", "`decision_log::crew` tells it, which operator-decisions asks"),
+     ("ai/crew/crew_review.rs", "readable", "`crew_review::read` reads by it, which crew-review asks"),
+     // What of the data folder Android lends to its Files app.
+     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
+diff --git a/rust/crates/neue-operator/src/desk.rs b/rust/crates/neue-operator/src/desk.rs
+index 2707525cc7..04e22af208 100644
+--- a/rust/crates/neue-operator/src/desk.rs
++++ b/rust/crates/neue-operator/src/desk.rs
+@@ -41,12 +41,12 @@ pub trait CrewWrites: Send + Sync {
+     ///
+     /// It is decided already, or was not written down.
+     fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String>;
+-    /// `undo(conversation, n)`.
++    /// `undo(conversation, n)`; `why` says whose it is, as a keep's does.
+     ///
+     /// # Errors
+     ///
+     /// Why it stays as it is.
+-    fn undo(&self, conversation: &str, n: i32) -> Result<(), String>;
++    fn undo(&self, conversation: &str, n: i32, why: &str) -> Result<(), String>;
+ }
+ 
+ /// How this computer starts the app by itself (`DeskLaunch`). None of it is asked on the window's thread: it runs programs of the
+diff --git a/rust/crates/neue-operator/src/operate/crew.rs b/rust/crates/neue-operator/src/operate/crew.rs
+index 8b08531144..726712bf60 100644
+--- a/rust/crates/neue-operator/src/operate/crew.rs
++++ b/rust/crates/neue-operator/src/operate/crew.rs
+@@ -11,6 +11,7 @@ use neue_core::ai::evidence::ledger;
+ use neue_core::ai::swarm::keep::draft::{self, Draft};
+ use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
+ use neue_core::ai::swarm::{campaign, swarm_paths};
++use neue_core::ai::web::one_line;
+ use neue_core::ai::{operator_words, tool_spec, tool_tiers};
+ use neue_core::json::Object;
+ use neue_core::kotlin;
+@@ -28,9 +29,22 @@ use crate::words::{NOTE, quote};
+ const RUNS: [&str; 3] = ["start", "open", "resume"];
+ const NO_CREWS: &str = "No crew runs in this app: nothing was done.";
+ const NO_SWARM: &str = "Heavy Swarm does not run in this app: nothing was decided.";
++/// Whose a keep or an undo is, as the crew's record says it; `decision_log::crew` goes by its first word.
++const BY_CLAUDE: &str = "Claude, for you at the desk";
++/// How much of Claude's own why is kept with a crew's write.
++const WHY: usize = 300;
+ /// How a write kept unverified says so in its journal (`OperatorKeep`).
+ const UNVERIFIED: &str = "read, not verified";
+ 
++/// Whose a decision is and on what it rests (`by`, the app's own words), then why Claude made it: in quotation marks, so that its words are
++/// never taken for what the app proved.
++fn in_its_words(by: &str, input: &Object) -> String {
++    let Some(why) = trimmed(input, "why") else { return by.to_string() };
++    // With its commas and apostrophes, and no mark of its own that could end the quotation.
++    let why = one_line::flat(why, WHY).replace(['"', '\u{201c}', '\u{201d}'], "");
++    format!("{by} \u{2014} \u{201c}{why}\u{201d}")
++}
++
+ fn needs<'a>(input: &'a Object, key: &str, words: &str) -> Result<&'a str, String> {
+     tool_spec::string(input, key).ok_or_else(|| words.to_string())
+ }
+@@ -244,11 +258,12 @@ impl Center {
+             .ok_or_else(|| format!("{op} needs a campaign (Heavy Swarm) or a conversation (a crew's write)."))?;
+         let writes = self.crews().ok_or(NO_CREWS)?;
+         if op == "undo" {
+-            writes.undo(conversation, n)?;
++            // Without a word of whose it is, the record reads as the person's own no (B1800).
++            writes.undo(conversation, n, &in_its_words(BY_CLAUDE, input))?;
+             return Ok(format!("Undid write {n} of {conversation}."));
+         }
+         let why = self.kept_for(&*writes, conversation, n)?;
+-        writes.keep(conversation, n, &why)?;
++        writes.keep(conversation, n, &in_its_words(&why, input))?;
+         let read =
+             if why.contains(UNVERIFIED) { ": read, not verified \u{2014} no check stands behind it." } else { "." };
+         Ok(format!("Kept write {n} of {conversation}{read}"))
+@@ -257,7 +272,7 @@ impl Center {
+     /// What a Keep of a crew's write rests on, as its journal says it. One that read from outside the app, or in a conversation
+     /// this desk does not know, is judged by its proofs, and only once Claude read it.
+     fn kept_for(&self, writes: &dyn CrewWrites, conversation: &str, n: i32) -> Result<String, String> {
+-        let plain = "Claude, for you at the desk".to_string();
++        let plain = BY_CLAUDE.to_string();
+         // Kotlin takes one it does not find for a plain one, and one that did not read just then would be kept unjudged.
+         let Some(write) = writes.of(conversation).into_iter().find(|w| w.n == n) else {
+             return Err(format!("This crew has no write {n}, or its record does not read just now."));
+diff --git a/rust/crates/neue-operator/tests/operate.rs b/rust/crates/neue-operator/tests/operate.rs
+index ac79dcb5c2..4960be08ad 100644
+--- a/rust/crates/neue-operator/tests/operate.rs
++++ b/rust/crates/neue-operator/tests/operate.rs
+@@ -36,7 +36,7 @@ use neue_core::kotlin;
+ use neue_core::kotlinx::{self, Config, Typed as _};
+ use neue_core::model::card::{CardId, Format};
+ use neue_core::model::deck::Deck;
+-use neue_core::operator::decision_log::{self, SettingChange};
++use neue_core::operator::decision_log::{self, DecidedWho, SettingChange};
+ use neue_core::operator::operator_door::Way;
+ use neue_core::operator::operator_inbox::{self, InboxMessage};
+ use neue_core::operator::operator_log::{self, OperatorCall};
+@@ -87,8 +87,8 @@ impl CrewWrites for Writes {
+     fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
+         self.0.writes().keep(conversation, n, why)
+     }
+-    fn undo(&self, conversation: &str, n: i32) -> Result<(), String> {
+-        self.0.take_back(conversation, n)
++    fn undo(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
++        self.0.take_back(conversation, n, why)
+     }
+ }
+ 
+@@ -1208,12 +1208,21 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
+     assert_eq!(h.ok(names::CREW, &keep(1)), "Kept write 1 of c1.");
+     assert!(h.no(names::CREW, &keep(1)).contains("decided already"), "once");
+     assert!(h.no(names::CREW, &keep(9)).contains("This crew has no write 9"), "and none that is not there");
+-    assert_eq!(h.ok(names::CREW, r#"{"op":"undo","conversation":"c1","n":2}"#), "Undid write 2 of c1.");
++    assert_eq!(
++        h.ok(names::CREW, r#"{"op":"undo","conversation":"c1","n":2,"why":"It \"read\", not verified\nat all"}"#),
++        "Undid write 2 of c1."
++    );
+     assert_eq!(h.read("ai/x/made-up.txt").as_deref(), Some("old"));
+     let all = crew_review::read(h.read("ai/crews/c1/wrote.json").as_deref());
+     let of = |n: i32| all.iter().find(|w| w.n == n).map(|w| (w.state.clone(), w.why.clone())).expect("kept");
+     assert_eq!(of(1), ("kept".to_string(), "Claude, for you at the desk".to_string()));
+-    assert_eq!(of(2).0, "undone");
++    // With its reason in quotation marks of its own, and read as Claude's, not as the person's own no.
++    let why = "Claude, for you at the desk \u{2014} \u{201c}It read, not verified at all\u{201d}".to_string();
++    assert_eq!(of(2), ("undone".to_string(), why));
++    let decided = decision_log::crew("c1", &all, "its record");
++    assert!(decided.iter().all(|d| d.who == DecidedWho::Claude), "{decided:?}");
++    let told = decision_log::lines(&decided, now(), |_| "then".to_string());
++    assert!(told.contains(" at the desk \u{b7} because \u{201c}It read, not verified at all\u{201d}"), "{told}");
+     // One that read outside: only once Claude read it, and then said not to be verified.
+     let tainted = CrewWrite { outside: vec!["web: made up".to_string()], ..written(3, "memory", "guides/d.md") };
+     h.write("ai/crews/c1/wrote.json", &crew_review::write(&[tainted]).expect("text"));
