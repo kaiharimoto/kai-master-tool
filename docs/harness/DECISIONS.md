@@ -2335,3 +2335,7 @@ run is counted in money by the program's stated cost, a dollar budget holds it, 
 
 **1 January 2027, 15:43 UTC. What a phone loses without a word** (B1869, critic A): the copy of what a full library refuses is made as the app is put down, not as it is closed, for on a phone that is the last moment there is. It goes into the round of B1747 if it has been read by then; B1747 does not wait for it. Critic A's yes, by words and pictures: r67c's B1683 and B1778
 (the page's number 23 has its picture), r62-book's *Earlier versions* (one sentence to mend), hunt/platform's B1760, r67b-apps' B1751 and B1856.
+
+**1 January 2027, 15:56 UTC. Somebody who comes back after three months** (critic A, `docs/rust/handoff/critic-a-three-months.md` on `improve/a-critic`) found the day's worst: an event's day goes on deciding what is legal after it is past (B1870, both apps). Decided: *Today* again by itself the day after, said once, with *Undo*; what was chosen by hand for a past
+day stays; no new field in the settings. A web's decks stay with their web and Decks says where they are (B1871). A refused sign-in of the sync is said once where one looks, and never a network that is away (B1872). From fourteen days on a legality says by which list and when it was last looked at (B1873). kai sees all four before they join; kai has
+been told to look at *Lists and cards as of* before an event.
