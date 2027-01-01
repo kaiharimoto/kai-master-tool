@@ -217,6 +217,7 @@ fn the_places_and_the_code() {
     t.window.is_set(&[("tm", "Test hand"), ("tq", "A friend"), ("tm", "Shuffle and draw"), ("l", "Who you play")]);
     t.click("duel:setup:who:3");
     assert!(!t.window.has("duel:setup:where:3"), "no Lounge where no door can be opened");
+    assert!(t.window.mentions("You both need Neue.") && !t.window.mentions("browser"), "{:?}", t.window.said());
     t.window.is_set(&[
         ("l", "Where"),
         ("tm", "Open a table here"),

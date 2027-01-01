@@ -451,7 +451,11 @@ impl Dialog for Setup {
                  seat from Table."
             }
             (APP, _) => "The app sits across from you and plays its own turns. It needs no account and no network.",
-            _ => "A duel on two devices. One of you opens a table and gives the other its code.",
+            _ if lounge::center::available(app) => {
+                "If you both have Neue, one of you opens a table and gives the other its code. If only you have it, take the \
+                 Lounge: your friend only needs a browser."
+            }
+            _ => "You both need Neue. One of you opens a table and gives the other its code.",
         };
         Some(words.into())
     }

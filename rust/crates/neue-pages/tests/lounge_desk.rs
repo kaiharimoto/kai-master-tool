@@ -74,6 +74,7 @@ fn opened() -> (Table, Door) {
     t.window.keep("mine", "Mine", &(0..40).collect::<Vec<usize>>(), None);
     t.click("duel:bar:new");
     t.click("duel:setup:who:3");
+    assert!(t.window.mentions("If only you have it, take the Lounge"), "{:?}", t.window.said());
     t.click("duel:setup:where:3");
     assert!(t.window.says("The Lounge") && !t.window.says("Shuffle and draw"), "{:?}", t.window.said());
     t.click("loungedesk:open");
