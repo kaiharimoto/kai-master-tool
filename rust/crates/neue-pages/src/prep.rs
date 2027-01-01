@@ -31,7 +31,7 @@ use neue_core::siding::deck_siding;
 use neue_core::stored::generated::{DeckWeb, DrillStat, PrepDoc, PrepEvent, PrepProfile, TestGame};
 use neue_core::world::match_math::{self, FieldDraws};
 use neue_profile::DataRoot;
-use neue_store::decks::StoredDeck;
+use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
 use neue_store::shelf::{Answer, Asked};
 
@@ -410,7 +410,10 @@ impl Prep {
         let webs = app.library.as_deref().filter(|_| kept.deck.is_some()).and_then(|library| prefs::webs(library).ok());
         let web = webs.as_ref().and_then(|read| read.value.by_id(event?.web_id.as_deref()));
         if self.unread || kept.stands(event, &self.today(), web) {
-            self.against = (kept.event, kept.against);
+            // The deck may have another name by now, and a round is written of the deck of that name.
+            let deck = kept.deck.as_deref().zip(app.library.as_deref());
+            let deck = deck.and_then(|(id, library)| decks::by_id(library, id).ok().flatten());
+            self.against = (kept.event, deck.map_or(kept.against, |deck| deck.entry.name));
         } else {
             self.round = Owed::New;
         }
