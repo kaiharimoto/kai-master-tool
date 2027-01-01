@@ -13,5 +13,6 @@ to already is not here (`DECISIONS.md` has those).
 | 5 | The privacy page's new sentences: how often the card pool is asked about pictures (B1580), what B1474 changes, which recogniser listens on Android, that it is given the names of cards, and that the ordinary one may send the sound to its maker (B1647: kai's yes stands for that line) | the lead, from `docs/release/privacy.md` of hunt/platform, r67b-apps and r712 | with the page's next change |
 | 6 | A lesson cut off by a close or a crash offers its review at the next start, in the words the review has today (B1663) | r64b | being built |
 | 7 | A goal that only kai can judge has two presses in the morning report, reached or not (B1683) | r67c | being built |
+| 8 | One sentence where a model's window is too small for Ai's tools alone, so that it cannot work with it (B1685) | hunt/ai | words written down, not built |
 
 Asked already and open: whether Enter on *Did you mean* only writes the guess (LATER 84); whether the sample decks may stay public.
