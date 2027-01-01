@@ -22,6 +22,6 @@ to already is not here (`DECISIONS.md` has those).
 | 14 | What four strangers led to on 1 January: dates as people write them, *Count it as everyone else*, *Set it up* beside a grey Publish, and nine places' words | usability, `docs/usability/laid-tree-mends.md` at 9567c03d93 | built; critic A yes to all but four small commits it has now; pictures in docs/usability/laid-tree there |
 | 15 | From a phone, a model on another computer: a short message to send to whoever runs that computer, in place of an address and a port | usability | being built on its branch |
 | 16 | *Undo* beside the line that says what Ai changed; the cost of an effect as code said only where Ai is set up | usability | being built on its branch |
-| 17 | One's own paragraphs marked in a guide, and *Update* saying what it does with them | r62-book finds out first what *Update* does with them today | not built |
+| 17 | One's own paragraphs in a guide: a quiet mark on them, Ai never changes one unseen (B1707), and *Update* says "What you wrote yourself stays." | r62-book, form and words in docs/rust/handoff/r62-own-words.md next | being built |
 
 Asked already and open: whether Enter on *Did you mean* only writes the guess (LATER 84); whether the sample decks may stay public.

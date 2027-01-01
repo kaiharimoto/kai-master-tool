@@ -69,6 +69,7 @@ is found from now on. Three commits of usability's wait for a reader: `3f11a7d69
 | 32 | r72a-decks, for the next round | `2bc1c48117` (B1679, a video's large cards), `ed703c6b4b` (LATER 82's other half: a show and an export ask for the originals first); then a patch for B1677 after usability's covers | hunt/pages: yes to both, by reading. A talk with a card the pool does not know waits ten seconds at each render (told to r72a-decks, no reason to wait) |
 | 33 | r713, in this round if its yes is there in time | `bc0601b18a` (B1697) | Reviewer A: yes |
 | 34 | r64b-studying, for the next round | `7912065659` (B1696); `2fef28f1d5`, `2c0d1a92b9` (B1663, once kai has seen it), with B1660 to B1662 before them where they are not in yet | reviewer B reads |
+| 35 | r78a, for the next round | `a0e9fa2adc`, `05ab547f28` (B1674), `0dd9a7c94e` (B1665 knows its deck by the name it has now), `5e3fdc633c` (the walk) | hunt/pages reads; run 53125599294 |
 
 **Together or not at all:** `a06c0ea105` with `546b1fe2ea`; `8ba9e4b4ea` with `8413a0a895` and `8dde354278`; `7d64fd8bf6` and `08591ba1b4` with `1418325f4e`; `540cbd2cc7` with `93ab7e5325`; `58f0092e94` with `51f0bf4dc3`; `25da657318` with `c18435f61b`, `c5ab6e6757` and `35123d13c1`; `1aa7c99a1a` with `a5656a4141`; `53dfa6955d` with `4e823300e4`; `65428acaf2` with `aaef570c33`; `a6fb90862b` with `dd98ea6bd6` and `c6558d64e3`; `f68a5f5850` with `1a85168123`; `a89befdf0f` with `d3b4dec9d9`; `df1f0a32ac` with `4560e231d9`; `f18524f9dd`, `534e494ec0`, `ad531cca40`, `77860390f5` in that order.
 
