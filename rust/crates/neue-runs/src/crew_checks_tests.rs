@@ -233,7 +233,8 @@ fn a_run_goes_on_until_its_last_answer_is_put_right() {
     room.until("it is put right", |_| asked.load(Ordering::SeqCst).then_some(()));
     let crews = room.runs.crews().clone();
     assert!(crews.budgeted(&id).is_none() && crews.goes_on(&id) && crews.at_rest().is_empty());
+    assert!(crews.any_at_work(), "the computer stays awake for it");
     open.store(true, Ordering::SeqCst);
     over(&mut room, &id);
-    assert!(!crews.goes_on(&id) && crews.at_rest().len() == 1);
+    assert!(!crews.goes_on(&id) && crews.at_rest().len() == 1 && !crews.any_at_work());
 }
