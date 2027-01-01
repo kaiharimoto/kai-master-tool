@@ -66,7 +66,7 @@ pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;
 pub(crate) use policy::{SWARM, scope};
-pub use seen::{Seen, on_the_builder, shows_the_builder};
+pub use seen::{Seen, changes_the_builder, shows_the_builder};
 pub use settings::steps_nothing;
 pub use settings::{PLACES, under_law};
 pub(crate) use webs::{WebTools, fold_into_web, plan_stands};

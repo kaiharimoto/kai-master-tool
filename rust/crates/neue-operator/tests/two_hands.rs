@@ -15,6 +15,7 @@ use neue_ai::remote::standing::{NoneRuns, Standing};
 use neue_core::ai::chat::ToolUse;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
 use neue_core::ai::crew::unwatched::Unwatched;
+use neue_core::ai::report::book::guide_book;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
 use neue_core::model::card::Card;
@@ -32,6 +33,8 @@ use neue_pages::desk::Input;
 use neue_pages::edits::Hand;
 use neue_pages::library;
 use neue_pages::menus;
+use neue_pages::reader::editing::{self, Place};
+use neue_pages::reader::shelf;
 use neue_pages::webs::{self, Webs};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
@@ -619,4 +622,47 @@ fn two_hands_on_a_crews_writes() {
             }
         }
     }
+}
+
+/// A block that the person changed by hand after Claude read it is not written over before Claude has seen what they wrote.
+#[test]
+fn a_block_the_person_changed_is_not_written_over_unseen() {
+    let mut t = Two::new();
+    let guide =
+        |t: &mut Two, rest: &str| t.claude(names::AI_TOOL, &format!(r#"{{"tool":"reader_guide","input":{rest}}}"#));
+    assert!(!guide(&mut t, r#"{"action":"set_outline","chapters":[{"title":"The plan"}]}"#).0);
+    let chapter = r#"{"action":"write_chapter","id":"The plan","chapter":{"title":"The plan","summary":"One thing","sections":[{"title":"Hold one back","blocks":[{"type":"text","text":"Hold one back until the other has been answered."}]}]}}"#;
+    assert!(!guide(&mut t, chapter).0);
+    let read = guide(&mut t, r#"{"action":"read_chapter","id":"The plan"}"#).1;
+    assert!(
+        read.contains("the-plan/hold-one-back/1") && !read.contains("The deck: "),
+        "a read is told as it is: {read}"
+    );
+    let words = |t: &Two| {
+        let text = shelf::read(&t.host.app, &format!("ai/guides/{DECK}.book.json"))
+            .or_else(|| std::fs::read_to_string(t.file(&format!("guides/{DECK}.book.json"))).ok());
+        let book = guide_book::read(text.as_deref()).expect("the guide").with_ids();
+        let place = Place {
+            chapter: "the-plan".to_string(),
+            section: "the-plan/hold-one-back".to_string(),
+            block: "the-plan/hold-one-back/1".to_string(),
+            ..Place::default()
+        };
+        editing::edit_at(&book, &place).expect("its words")
+    };
+    let with = |words: &str| {
+        format!(
+            r#"{{"action":"replace_block","id":"The plan","block":"the-plan/hold-one-back/1","with":{{"type":"text","text":"{words}"}}}}"#
+        )
+    };
+    // The person writes in it by hand, as the reader's own editor keeps it.
+    let edit = words(&t);
+    let draft = edit.parts.iter().map(|part| (part.key.clone(), "Mine: hold both back.".to_string())).collect();
+    editing::save_text(&t.host.app, DECK, &edit, &draft).expect("kept");
+    let (refused, said) = guide(&mut t, &with("Claude writes over it, and never saw what stood there."));
+    assert!(refused && said.contains("Mine: hold both back."), "{said}");
+    assert!(words(&t).parts[0].value.contains("Mine: "), "it stands");
+    // Shown to it, it may be meant all the same.
+    let (refused, said) = guide(&mut t, &with("Hold both back until one of them has been answered, as you wrote."));
+    assert!(!refused, "{said}");
 }

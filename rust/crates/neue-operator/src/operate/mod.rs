@@ -448,10 +448,7 @@ impl Center {
             let mut more = Vec::new();
             if seen != was {
                 more.push(format!("On the builder now: {}. Before: {}.", seen.called(), was.called()));
-            } else if tools::on_the_builder(tool, input)
-                && operator_lock::ai_tool_changes(tool, input)
-                && !result.content.contains(&was.called())
-            {
+            } else if tools::changes_the_builder(tool, input) && !result.content.contains(&was.called()) {
                 more.push(format!("The deck: {}.", was.called()));
             }
             more.extend(unkept);

@@ -1,6 +1,7 @@
 //! The reader's guide (`AiMemoryTools.readerGuide`): a book about a deck, written a chapter at a time and checked as it goes, and
 //! the writer's side of what its editor suggested. A book this version cannot read is never written over.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use neue_core::ai::check::disputed;
@@ -12,7 +13,7 @@ use neue_core::ai::report::book::book_notes::{self, BookNotes};
 use neue_core::ai::report::book::book_suggestions::{self, Signed};
 use neue_core::ai::report::book::book_writer::Context;
 use neue_core::ai::report::book::chapter_past;
-use neue_core::ai::report::book::guide_book::{self, GuideBook};
+use neue_core::ai::report::book::guide_book::{self, Block, GuideBook};
 use neue_core::ai::report::book::guide_over;
 use neue_core::ai::report::book::lookups::CardStats;
 use neue_core::ai::report::book::reader_guide_tool::{self, Proofs, WRITES};
@@ -24,6 +25,7 @@ use neue_core::ai::swarm::keep::keep_gates;
 use neue_core::ai::tool_spec;
 use neue_core::json::Object;
 use neue_core::kotlin;
+use neue_core::kotlinx;
 use neue_core::model::card::{Card, CardId};
 
 use super::decks::{print, stored};
@@ -31,6 +33,7 @@ use super::memory::{about, admitted_source};
 use super::{Answer, Desk, Group, Reply, crews, files};
 use crate::library::now;
 use crate::lint;
+use crate::shell::{App, Held};
 use crate::{brain_work, remote};
 
 /// The reader's guide.
@@ -120,6 +123,14 @@ fn write(desk: &mut Desk<'_>, i: &Object, unit: Option<&Arc<dyn crews::Unit>>) -
     // A unit reads what is kept with its own chapter on top, and what it writes is a draft.
     let stored_book = book;
     let book = unit.map_or_else(|| stored_book.clone(), |unit| unit.guide(&stored_book));
+    let claude = desk.caller.operator.is_some();
+    if claude && action == "replace_block" {
+        let unseen = desk.app.with(|read: &mut ReadBlocks, _| read.changed(&id, &book, i));
+        if let Some(block) = unseen {
+            return no(changed_since(&block)?);
+        }
+    }
+    let app = &*desk.app;
     if unit.is_none() && WRITES.contains(&action) && remote::desk_writes(app, &id) {
         return no(
             "Heavy Swarm is studying this deck on your desk, which writes its guide book while it runs: write the book there, or pause the campaign.",
@@ -264,9 +275,58 @@ fn write(desk: &mut Desk<'_>, i: &Object, unit: Option<&Arc<dyn crews::Unit>>) -
     } else {
         ""
     };
+    if claude {
+        desk.app.with(|read: &mut ReadBlocks, _| read.heard(&id, (&book, &result.book), (action, &result.message)));
+    }
     let parts = [result.message, marks, again, no_way_back.to_string()];
     let said = parts.into_iter().filter(|part| !kotlin::is_blank(part)).collect::<Vec<_>>().join("\n\n");
     Ok(Answer::ok(said, summary(action, &book, &result.book)))
+}
+
+/// A guide's blocks as Claude at the desk last read or wrote them, by the deck and the block's id. The person writes in the same guide by hand, and one
+/// that they changed since is not replaced before Claude has seen what stands there.
+#[derive(Default)]
+struct ReadBlocks(HashMap<(String, String), Block>);
+
+impl Held for ReadBlocks {
+    fn make(_: &App) -> Self {
+        Self::default()
+    }
+}
+
+fn blocks(book: &GuideBook) -> impl Iterator<Item = &Block> {
+    book.chapters.iter().flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0)
+}
+
+impl ReadBlocks {
+    /// The block that `input` would replace, where it is another than the one that was read. It is read from now on.
+    fn changed(&mut self, deck: &str, book: &GuideBook, input: &Object) -> Option<Block> {
+        let id = tool_spec::string(input, "block")?;
+        let now = blocks(book).find(|block| block.id() == id)?;
+        let read = self.0.get_mut(&(deck.to_string(), id.to_string())).filter(|read| *read != now)?;
+        *read = now.clone();
+        Some(now.clone())
+    }
+
+    /// What an answer told of the guide, `said` being its action and its words, and what the call wrote.
+    fn heard(&mut self, deck: &str, (was, is): (&GuideBook, &GuideBook), (action, words): (&str, &str)) {
+        let before: HashMap<String, &Block> = blocks(was).map(|block| (block.id(), block)).collect();
+        for block in blocks(is) {
+            let id = block.id();
+            let wrote = before.get(&id).is_none_or(|old| *old != block);
+            if wrote || action == "read_chapter" && words.contains(&format!("\"id\":\"{id}\"")) {
+                self.0.insert((deck.to_string(), id), block.clone());
+            }
+        }
+    }
+}
+
+fn changed_since(block: &Block) -> Result<String, String> {
+    let stands = kotlinx::encode(block, &kotlinx::Config::DEFAULT).map_err(|why| why.what)?;
+    Ok(format!(
+        "Not replaced: this block was changed since you read it, and may hold the owner's own words. It stands so now: {stands} Replace it again if \
+         you still mean to, with what of theirs is to stay."
+    ))
 }
 
 /// What a card is, for a table the book works out from the deck (`AiDocs.stats`).

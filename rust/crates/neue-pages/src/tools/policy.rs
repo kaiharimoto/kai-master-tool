@@ -39,7 +39,6 @@ use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
 use neue_core::ai::{ai_settings, asked_first};
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
-use neue_core::operator::operator_lock;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_core::sync::sha256;
 use neue_core::world::apps::app_manifest::AppManifest;
@@ -345,8 +344,7 @@ impl Host {
                 return no(why);
             }
             let sees = j.caller.operator.as_ref().and_then(|o| o.sees.as_ref());
-            if operator_lock::ai_tool_changes(name, &j.input)
-                && super::seen::on_the_builder(name, &j.input)
+            if super::changes_the_builder(name, &j.input)
                 && let Some(why) = sees.and_then(|deck| deck.moved(app))
             {
                 return no(why);

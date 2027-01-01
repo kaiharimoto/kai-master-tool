@@ -1,6 +1,7 @@
 //! The deck on the builder, as Claude at the desk last saw it: it works beside the person, who opens another whenever they like, and what it changes is
 //! to be the deck it looked at (B1848).
 
+use neue_core::ai::tool_tiers::{self, ToolTier};
 use neue_core::ai::web::one_line;
 use neue_core::ai::{ai_tools, tool_spec};
 use neue_core::json::Object;
@@ -52,7 +53,7 @@ const SHOW_THE_BUILDER: &[&str] =
     &["app_state", "list_decks", "open_deck", "new_deck", "import_deck", "import_ygopro_deck", "export_deck"];
 
 /// Whether a call that changes something works on whatever deck is on the builder.
-pub fn on_the_builder(name: &str, input: &Object) -> bool {
+fn on_the_builder(name: &str, input: &Object) -> bool {
     let unnamed = || tool_spec::string(input, "deck_id").is_none_or(|id| kotlin::is_blank(id) || id == "open");
     let takes = || {
         let spec = ai_tools::named(name).and_then(|spec| tool_spec::obj(&spec.schema, "properties"));
@@ -64,6 +65,12 @@ pub fn on_the_builder(name: &str, input: &Object) -> bool {
         name == "memory" && ["guide", "web", "deck"].contains(&scope) && tool_spec::string(input, "id").is_none()
     };
     ON_THE_BUILDER.contains(&name) || noted() || takes() && unnamed()
+}
+
+/// Whether a call writes there: some of these tools read by one action and write by another.
+pub fn changes_the_builder(name: &str, input: &Object) -> bool {
+    let reads = |spec| tool_tiers::tiers_of(spec, Some(input)) == [ToolTier::Read];
+    on_the_builder(name, input) && !ai_tools::named(name).is_some_and(reads)
 }
 
 /// Whether Claude knows by a call, once it is answered, which deck is on the builder.
