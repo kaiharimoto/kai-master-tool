@@ -1214,8 +1214,8 @@ impl Shell {
                     does(app);
                 }
             }
-            notes::AWAY => {
-                if let Some(does) = app.notes.dismiss() {
+            notes::SECOND => {
+                if let Some(does) = app.notes.second() {
                     does(app);
                 }
             }

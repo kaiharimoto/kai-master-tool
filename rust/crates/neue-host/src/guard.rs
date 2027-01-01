@@ -434,6 +434,12 @@ impl Host {
         self.stood = stamp;
     }
 
+    /// The last run ended in the crash of `trace`: said, and in one with the deck it kept, once that is known ([`Host::restarted`]).
+    pub fn crashed(&mut self, trace: &str) {
+        self.app.notes.beside(crash::note(trace));
+        self.crashed = Some(trace.to_string());
+    }
+
     /// What the last run left for this one (`sayWhatWasLeft`), with the deck it kept a copy of offered beside it.
     pub fn restarted(&mut self, root: &DataRoot) {
         // On the library's own thread, after all else a start asks of it.
@@ -446,11 +452,25 @@ impl Host {
         let copy = copy_named(&words).map(str::to_string);
         let again = self.app.android && copy.is_some();
         let text = copy.as_deref().filter(|_| again).and_then(|file| copy_of(root, file));
-        if copy.zip(text).is_some_and(|(file, text)| library::holds_copy(&self.app, called_in(&file), &text)) {
+        if copy.as_ref().zip(text).is_some_and(|(file, text)| library::holds_copy(&self.app, called_in(file), &text)) {
             let _ = root.remove_file(MARKER);
             return;
         }
-        self.left = Some(Left { words, root: root.clone(), again, stands: false, answered: Rc::default() });
+        // After a crash the deck comes first, and one note says both (B1851): a person looks for their deck, and another stands there.
+        let crash = self.crashed.take_if(|_| copy.is_some() && !again);
+        let says = match (&crash, &copy) {
+            (Some(_), Some(file)) => {
+                self.app.notes.over(crash::SAID);
+                let deck = match called_in(file) {
+                    "" | "deck" | "unknown" => "Your deck".to_string(),
+                    name => format!("Your deck \u{201c}{name}\u{201d}"),
+                };
+                format!("{} {deck} is as you left it.", crash::SAID)
+            }
+            _ => words.clone(),
+        };
+        self.left =
+            Some(Left { words, says, crash, root: root.clone(), again, stands: false, answered: Rc::default() });
         self.say_what_was_left();
     }
 
@@ -465,14 +485,14 @@ impl Host {
         // Answered, whatever its action has to say in its place.
         if left.again && !left.answered.get() && (start::open(&self.app) || updates::asking(&self.app)) {
             if std::mem::take(&mut left.stands) {
-                self.app.notes.over(&left.words);
+                self.app.notes.over(&left.says);
                 self.invalidate();
             }
             return;
         }
         let said = self.app.notes.said().filter(|_| !left.answered.get());
         match said {
-            Some(note) => left.stands = note.words() == left.words,
+            Some(note) => left.stands = note.words() == left.says,
             None if left.stands => {
                 // Unless this run has left a word of its own since.
                 if (left.answered.get() || !left.again)
@@ -483,7 +503,7 @@ impl Host {
                 self.left = None;
             }
             None => {
-                let note = Note::new(left.words.clone());
+                let note = Note::new(left.says.clone());
                 let note = match copy_named(&left.words).map(str::to_string) {
                     Some(file) => {
                         let answered = Rc::clone(&left.answered);
@@ -493,7 +513,11 @@ impl Host {
                         };
                         let note = note.with("Open", opens).lasting(60_000);
                         let away = Rc::clone(&left.answered);
-                        if left.again { note.dismissed(move |_| away.set(true)) } else { note }
+                        match &left.crash {
+                            _ if left.again => note.dismissed(move |_| away.set(true)),
+                            Some(trace) => note.staying().also(crash::REPORT, crash::copies(trace)),
+                            None => note,
+                        }
                     }
                     None => note.lasting(20_000),
                 };
@@ -507,7 +531,12 @@ impl Host {
 
 /// What the last run left to be said, where it lies, and whether it stands in the window now.
 pub(crate) struct Left {
+    /// As the last run wrote them.
     words: String,
+    /// As they are said.
+    says: String,
+    /// The trace of the crash that run ended in, whose report is offered beside the deck.
+    crash: Option<String>,
     root: DataRoot,
     /// It is said at every start until it is answered.
     again: bool,

@@ -147,27 +147,22 @@ fn regions_fetched_while_the_new_pool_was_read_are_laid_over_it() {
 fn a_crash_last_time_is_said_in_a_note_with_a_report_to_copy() {
     let (_dir, root) = root();
     let mut host = open(&root);
-    let long = format!("{}\u{1f0cf}", "x".repeat(159));
-    let trace = format!("  Neue (Rust preview) 0.0.1 \u{b7} linux\n\n  {long} and more\n\tat a::b\n");
-    host.app.notes.say(crash::note(&trace));
+    let trace = "  Neue (Rust preview) 0.0.1 \u{b7} linux\n\n  panic: a made-up crash\n\tat a::b\n";
+    host.app.notes.say(crash::note(trace));
     let page = host.lay_out().expect("a page").placed.readings();
-    let said = page.iter().find(|r| r.value.contains("closed after an error")).expect("the note").value.clone();
-    // A pair cut in half is no letter: what fits before it is said.
-    assert!(said.contains(&"x".repeat(159)) && !said.contains("and more"), "{said}");
-    assert!(said.starts_with("Neue closed after an error last time: x") && said.contains("last-crash.txt"), "{said}");
+    // What went wrong is for the report, and nothing a person could act on.
+    assert!(page.iter().any(|r| r.value == "Neue closed by itself last time."));
+    assert!(!page.iter().any(|r| r.value.contains("made-up crash") || r.value.contains("last-crash.txt")));
     let copy = page.iter().find(|r| r.value == "Copy report").expect("its action").bounds;
     let (x, y) = (copy.x as f32 + 4.0, copy.y as f32 + 4.0);
     host.dispatch(Input::Pressed(x, y, neue_pages::desk::Button::Primary, false));
     host.dispatch(Input::Released(x, y, neue_pages::desk::Button::Primary));
     let copied = host.take_window_asks();
     assert!(
-        matches!(&copied[..], [Ask::Copy { text, said }] if *text == crash_report::named(&trace) && !text.contains("xx") && said.is_empty()),
+        matches!(&copied[..], [Ask::Copy { text, said }] if *text == crash_report::named(trace) && said == "Copied."),
         "{copied:?}"
     );
-    assert!(!says(&mut host, "closed after an error"), "and the note goes");
-    host.app.notes.say(crash::note("only one line"));
-    host.invalidate();
-    assert!(says(&mut host, "last time: an error. The trace"));
+    assert!(!says(&mut host, "closed by itself"), "and the note goes");
 }
 
 /// The settings, the search, a web's name and Prep's own name made `n`'s, the last as it is typed.

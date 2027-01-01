@@ -976,7 +976,7 @@ fn hosted(
     host.app.builder.away = Some(host.app.waker.clone());
     backups::began(&mut host.app, began);
     if let Some(trace) = crashed {
-        host.app.notes.beside(neue_host::crash::note(trace));
+        host.crashed(trace);
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
