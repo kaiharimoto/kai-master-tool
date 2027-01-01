@@ -1,0 +1,311 @@
+From de6631183333cae0ec17ea6baa8d31883a47be38 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 15:36:36 +0000
+Subject: [PATCH] A deck open with changes not saved is copied, exported and
+ put into a web as it stands, and that is said
+
+Duplicate, a row's Export and a web's copies took it as it was saved last, in both apps. What is saved stays as it is.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mR8rsYnL4DtPZLxGcX
+---
+ rust/crates/neue-pages/src/library.rs         | 44 +++++++++++++--
+ rust/crates/neue-pages/src/pages/decks.rs     | 10 +++-
+ .../crates/neue-pages/src/pages/format/mod.rs | 14 +++--
+ rust/crates/neue-pages/src/webs.rs            |  4 +-
+ rust/crates/neue-pages/tests/decks.rs         | 55 +++++++++++++++++++
+ rust/crates/neue-pages/tests/webs.rs          | 40 ++++++++++++++
+ 6 files changed, 154 insertions(+), 13 deletions(-)
+
+diff --git a/rust/crates/neue-pages/src/library.rs b/rust/crates/neue-pages/src/library.rs
+index cd5b9120b7..b66bcbbad7 100644
+--- a/rust/crates/neue-pages/src/library.rs
++++ b/rust/crates/neue-pages/src/library.rs
+@@ -669,6 +669,30 @@ pub fn named(name: &str) -> &str {
+     or_untitled(name)
+ }
+ 
++/// Whether the deck called `id` is on the builder with changes that are not saved yet.
++pub fn changed(app: &App, id: &str) -> bool {
++    app.builder.dirty && app.builder.deck_id.as_deref() == Some(id)
++}
++
++/// A saved deck as it stands, which is as a person sees it: one that is on the builder with changes not saved yet, with them
++/// ([`changed`]). What is saved stays as it is.
++pub fn as_it_stands(app: &App, mut stored: StoredDeck) -> StoredDeck {
++    if changed(app, &stored.entry.id) {
++        let state = &app.builder;
++        stored.extended = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
++        (stored.entry.name, stored.entry.deck) = (named(&state.name).to_string(), state.deck.clone());
++    }
++    stored
++}
++
++/// What was made of a deck, `said`, and that it was made of changes not saved yet where it was.
++pub(crate) fn with_changes(said: String, changed: bool) -> String {
++    if changed { format!("{said}, {NOT_SAVED_YET}") } else { said }
++}
++
++/// What is said of whatever is made of a deck as it stands, and not as it was saved last ([`as_it_stands`]).
++pub(crate) const NOT_SAVED_YET: &str = "with the changes you have not saved yet";
++
+ /// The deck called `id` put on the builder (`DeckBuilderState.load`). Whether it was there.
+ pub fn load(app: &mut App, id: &str) -> bool {
+     let stored = app.library.as_deref().and_then(|library| decks::by_id(library, id).ok().flatten());
+@@ -743,6 +767,8 @@ pub(crate) struct Copying {
+     /// The id of what it is a copy of, and its name.
+     source: String,
+     of: String,
++    /// Whether it has changes of the builder's that its source has not.
++    changed: bool,
+     asked: Asked<Result<(), String>>,
+ }
+ 
+@@ -801,7 +827,7 @@ fn copy_said(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>)
+     let made = copied(app, copying, came);
+     let kept = made.is_ok();
+     app.note(match made {
+-        Ok(_) => format!("Duplicated \u{201c}{}\u{201d}", copying.of),
++        Ok(_) => with_changes(format!("Duplicated \u{201c}{}\u{201d}", copying.of), copying.changed),
+         Err(why) => format!("{NOT_DUPLICATED}: {why}"),
+     });
+     kept
+@@ -811,19 +837,27 @@ fn copy_said(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>)
+ /// them is refused the row is taken out again.
+ fn copies(app: &mut App, id: &str) -> Result<Copying, String> {
+     let held = app.held::<Library>().and_then(|library| library.deck(id)).cloned();
+-    let library = app.library.as_mut().ok_or("there is no library")?;
++    let library = app.library.as_ref().ok_or("there is no library")?;
+     // As the page has it; the thread reads it anew.
+     let stored = match held {
+         Some(stored) => stored,
+         None => decks::by_id(library, id).map_err(|why| why.to_string())?.ok_or("the deck is gone")?,
+     };
++    let (stored, changed) = (as_it_stands(app, stored), changed(app, id));
++    let library = app.library.as_mut().ok_or("there is no library")?;
+     let (of, at, new) = (stored.entry.name.clone(), now(), new_id());
+     let entry =
+         DeckEntry { id: new.clone(), name: copy_name(&of), created_at: at, updated_at: at, ..stored.entry.clone() };
+     let copy = StoredDeck { entry, ..stored };
+-    let (from, root, cards) = (id.to_string(), app.folder.clone(), Arc::clone(&app.builder.cards));
++    let (from, root, cards, named_of) =
++        (id.to_string(), app.folder.clone(), Arc::clone(&app.builder.cards), of.clone());
++    let standing = changed.then(|| copy.clone());
+     let asked = library.ask_each(move |library| {
+-        let stored = decks::by_id(library, &from).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
++        let mut stored = decks::by_id(library, &from).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
++        if let Some(standing) = standing {
++            (stored.entry.name, stored.entry.deck, stored.extended) =
++                (named_of, standing.entry.deck, standing.extended);
++        }
+         let (entry, extended) = (&stored.entry, stored.extended.as_ref());
+         decks::save(library, &new, &copy_name(&entry.name), &entry.deck, extended, &entry.notes, at)
+             .map_err(|why| why.to_string())?;
+@@ -833,7 +867,7 @@ fn copies(app: &mut App, id: &str) -> Result<Copying, String> {
+         }
+         carried
+     });
+-    Ok(Copying { copy, source: id.to_string(), of, asked })
++    Ok(Copying { copy, source: id.to_string(), of, changed, asked })
+ }
+ 
+ fn copy_name(of: &str) -> String {
+diff --git a/rust/crates/neue-pages/src/pages/decks.rs b/rust/crates/neue-pages/src/pages/decks.rs
+index 68d693a7e3..004bc965e7 100644
+--- a/rust/crates/neue-pages/src/pages/decks.rs
++++ b/rust/crates/neue-pages/src/pages/decks.rs
+@@ -327,9 +327,15 @@ fn which(app: &App, id: &str) -> Which {
+     if app.builder.deck_id.as_deref() == Some(id) { Which::Builder } else { Which::Stored(id.into()) }
+ }
+ 
+-/// A row's Export: the deck as it is saved, but for its code to scan and the share sheet, which take the live one.
++/// A row's Export: the deck as it stands, which its first line says where that is not as it was saved last.
+ fn export_menu(app: &App, id: &str, at: (f32, f32)) -> Menu {
+-    deck_files::export_menu(app, &Which::Stored(id.into()), &which(app, id), at)
++    if !library::changed(app, id) {
++        return deck_files::export_menu(app, &Which::Stored(id.into()), &which(app, id), at);
++    }
++    let mut menu = deck_files::export_menu(app, &Which::Builder, &Which::Builder, at);
++    let says = Row::new("said", "With the changes you have not saved yet", |_: &mut App| {}).unless(true, "");
++    menu.rows.insert(0, says);
++    menu
+ }
+ 
+ /// Everything a row can do (`rowMenu`), for a right-click, a finger held on it, and More.
+diff --git a/rust/crates/neue-pages/src/pages/format/mod.rs b/rust/crates/neue-pages/src/pages/format/mod.rs
+index 5d8d881c45..afe5650299 100644
+--- a/rust/crates/neue-pages/src/pages/format/mod.rs
++++ b/rust/crates/neue-pages/src/pages/format/mod.rs
+@@ -341,11 +341,14 @@ fn library_menu(app: &App, web: &str, at: (f32, f32)) -> Menu {
+     }
+     let mut rows = vec![line("said", "A copy comes into the web; the library keeps its own")];
+     rows.extend(decks.iter().enumerate().map(|(i, stored)| {
+-        let (web, id, name) = (web.to_string(), stored.entry.id.clone(), stored.entry.name.clone());
++        let stored = library::as_it_stands(app, (*stored).clone());
++        let (web, id, name) = (web.to_string(), stored.entry.id, stored.entry.name);
+         Row::new(id.clone(), name.clone(), move |app: &mut App| {
+             let done = app.with(|webs: &mut Webs, app| {
+                 let into = webs.library().by_id(Some(&web)).map(|w| w.name.clone()).unwrap_or_default();
+-                webs.add_from_library(app, &web, &id).map(|_| format!("Copied \u{201c}{name}\u{201d} into {into}"))
++                let changed = library::changed(app, &id);
++                let said = library::with_changes(format!("Copied \u{201c}{name}\u{201d} into {into}"), changed);
++                webs.add_from_library(app, &web, &id).map(|_| said)
+             });
+             said(app, done);
+         })
+@@ -458,8 +461,11 @@ fn tile_menu(app: &App, deck: &str, at: (f32, f32)) -> Option<Menu> {
+ 
+ fn copy_out(app: &mut App, deck: &str) {
+     let done = app.with(|webs: &mut Webs, app| {
+-        let name = webs.deck(deck).map(|d| d.entry.name.clone()).unwrap_or_default();
+-        webs.copy_to_library(app, deck).map(|_| format!("\u{201c}{name}\u{201d} copied to your library"))
++        let stands = webs.deck(deck).map(|d| library::as_it_stands(app, d.clone()));
++        let name = stands.map(|d| d.entry.name).unwrap_or_default();
++        let changed = library::changed(app, deck);
++        let said = library::with_changes(format!("\u{201c}{name}\u{201d} copied to your library"), changed);
++        webs.copy_to_library(app, deck).map(|_| said)
+     });
+     said(app, done);
+ }
+diff --git a/rust/crates/neue-pages/src/webs.rs b/rust/crates/neue-pages/src/webs.rs
+index 4d04db1a5c..ed04a7d2a0 100644
+--- a/rust/crates/neue-pages/src/webs.rs
++++ b/rust/crates/neue-pages/src/webs.rs
+@@ -416,7 +416,7 @@ impl Webs {
+     ///
+     /// The deck is gone, or the library cannot be written.
+     pub fn add_from_library(&mut self, app: &mut App, web: &str, deck: &str) -> Kept<String> {
+-        let stored = self.as_kept(app, deck)?;
++        let stored = crate::library::as_it_stands(app, self.as_kept(app, deck)?);
+         let document = YdkDocument { deck: stored.entry.deck, extended: stored.extended, ..YdkDocument::default() };
+         let id = self.add(app, web, &stored.entry.name, &document, &stored.entry.notes)?;
+         crate::library::begins(app, &id);
+@@ -437,7 +437,7 @@ impl Webs {
+     ///
+     /// The deck is gone, or the library cannot be written.
+     pub fn copy_to_library(&mut self, app: &mut App, deck: &str) -> Kept<String> {
+-        let stored = self.as_kept(app, deck)?;
++        let stored = crate::library::as_it_stands(app, self.as_kept(app, deck)?);
+         let entry = &stored.entry;
+         let id = keep(app, &entry.name, &entry.deck, stored.extended.as_ref(), &entry.notes)?;
+         library::carry(app, deck, &id);
+diff --git a/rust/crates/neue-pages/tests/decks.rs b/rust/crates/neue-pages/tests/decks.rs
+index e9909ed8ed..3bbec5469a 100644
+--- a/rust/crates/neue-pages/tests/decks.rs
++++ b/rust/crates/neue-pages/tests/decks.rs
+@@ -706,6 +706,61 @@ fn duplicate_copies_the_cards_the_payload_the_notes_and_the_covers() {
+     assert_eq!((versions[0].parent_deck.as_deref(), &versions[0].parent), (Some("a"), &Some(source[0].print.clone())));
+ }
+ 
++/// The deck `a` on the builder, with another name and another card that nobody saved.
++fn with_changes(shelf: &mut Shelf) -> Deck {
++    let more = ids(&shelf.hands, &[7])[0];
++    let app = &mut shelf.hands.app;
++    library::load(app, "a");
++    app.builder.prefs.auto_save = false;
++    app.builder.name = "Lantern Night".into();
++    app.builder.deck.main.push(more);
++    app.builder.dirty = true;
++    app.builder.deck.clone()
++}
++
++/// What is made of a deck that is open is made of it as a person sees it, and that is said (LATER 95).
++#[test]
++fn a_deck_with_changes_not_saved_is_duplicated_with_them_and_stays_as_it_was_saved() {
++    let mut shelf = Shelf::desk();
++    let was = shelf.deck("a");
++    let stands = with_changes(&mut shelf);
++    shelf.act("copy", "a");
++    let said = "Duplicated \u{201c}Lantern Night\u{201d}, with the changes you have not saved yet";
++    assert!(shelf.noted(said), "{:?}", shelf.said());
++    let copy = shelf.kept().into_iter().find(|d| d.entry.name == "Lantern Night copy").expect("the copy");
++    assert_eq!((&copy.entry.deck, &copy.entry.notes), (&stands, &was.entry.notes));
++    assert!(copy.extended.is_some_and(|all| all.get("notes").is_some()), "what the deck carries goes with it");
++    assert_eq!(shelf.deck("a"), was, "nothing of it is saved by this");
++    assert!(shelf.hands.app.builder.dirty && shelf.hands.app.builder.deck == stands);
++    // Its first version is of its own cards, after its source's.
++    let root = shelf.hands.app.folder.as_ref().expect("a folder");
++    let (own, source) = (library::versions(root, &copy.entry.id), library::versions(root, "a"));
++    assert_eq!((own.len(), source.len()), (1, 1));
++    assert_ne!(own[0].print, source[0].print);
++    assert_eq!((own[0].parent_deck.as_deref(), &own[0].parent), (Some("a"), &Some(source[0].print.clone())));
++    // Another deck's copy says nothing of it.
++    shelf.act("copy", "b");
++    assert!(!shelf.noted("not saved yet"), "{:?}", shelf.said());
++}
++
++#[test]
++fn a_deck_with_changes_not_saved_is_exported_with_them_and_its_menu_says_so() {
++    let mut shelf = Shelf::desk();
++    let stands = with_changes(&mut shelf);
++    let last = stands.main.last().expect("a card").0.to_string();
++    shelf.act("export", "a");
++    assert_eq!(shelf.menu()[0], "With the changes you have not saved yet");
++    shelf.click("menu:export:ydkx");
++    let asked = shelf.asked();
++    let [Ask::Keep { name, text }] = asked.as_slice() else { panic!("{asked:?}") };
++    assert!(
++        name == "Lantern Night.ydkx" && text.contains(&last) && text.contains("\"notes\":\"kept\""),
++        "{name}: {text}"
++    );
++    shelf.act("export", "b");
++    assert_eq!(shelf.menu()[0], "YDK file", "another deck is as it was saved");
++}
++
+ /// B1282: on a phone it said "from this computer".
+ #[test]
+ fn a_deck_is_deleted_from_what_it_is_on() {
+diff --git a/rust/crates/neue-pages/tests/webs.rs b/rust/crates/neue-pages/tests/webs.rs
+index cca12db921..64d6cd4435 100644
+--- a/rust/crates/neue-pages/tests/webs.rs
++++ b/rust/crates/neue-pages/tests/webs.rs
+@@ -325,6 +325,46 @@ fn a_library_deck_is_copied_in_with_everything_it_has() {
+     assert!(!window.web().entries[5].mine);
+ }
+ 
++/// The deck called `id` on the builder, with another name and its last card gone, which nobody saved.
++fn with_changes(window: &mut Window, id: &str) -> neue_core::model::deck::Deck {
++    let app = &mut window.hands.app;
++    assert!(library::load(app, id));
++    app.builder.prefs.auto_save = false;
++    app.builder.name = "River at Night".into();
++    app.builder.deck.main.pop();
++    app.builder.dirty = true;
++    window.settled();
++    window.hands.app.builder.deck.clone()
++}
++
++/// A copy is of the deck as a person sees it, into a web and out of one, and that is said (LATER 95).
++#[test]
++fn a_deck_with_changes_not_saved_goes_into_a_web_and_out_of_one_with_them() {
++    let mut window = format();
++    window.keep("mine", "River Clock", &[0, 0, 1], Some(r#"{"notes":"kept"}"#));
++    let stands = with_changes(&mut window, "mine");
++    window.click("format:library");
++    assert_eq!(window.menu()[1], "River at Night | 2");
++    choose(&mut window, "weblibrary", "mine");
++    says(
++        &window,
++        "Copied \u{201c}River at Night\u{201d} into Winter Regional, with the changes you have not saved yet",
++    );
++    let (copy, own) = (window.deck(&window.ids()[5]), window.deck("mine"));
++    assert_eq!((copy.entry.name.as_str(), &copy.entry.deck), ("River at Night", &stands));
++    assert_eq!((own.entry.name.as_str(), own.entry.deck.main.len()), ("River Clock", 3), "what is saved stays");
++    assert!(copy.extended.is_some_and(|all| all.get("notes").is_some()));
++
++    let (id, before) = (window.ids()[1].clone(), window.kept());
++    let stands = with_changes(&mut window, &id);
++    window.right_click(&tile(&window, 1));
++    choose(&mut window, "tile", "copy");
++    says(&window, "\u{201c}River at Night\u{201d} copied to your library, with the changes you have not saved yet");
++    let new: Vec<_> = window.kept().into_iter().filter(|d| !before.contains(d)).collect();
++    assert_eq!(new.len(), 1, "the copy, and nothing else is written");
++    assert_eq!(new[0].entry.deck, stands);
++}
++
+ #[test]
+ fn a_file_is_asked_for_and_read_into_the_web_or_as_one() {
+     let mut window = format();
+-- 
+2.43.0
+

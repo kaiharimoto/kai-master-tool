@@ -25,10 +25,16 @@
     that is open: its name, groups, covers and pictures are the guide's own deck's; the most copies a card may have are asked of the rules in force, as the page's are. No kept answer moves (the 13 lanes of the guide, 943 answers).
     There is no switch by which an author turns the date off; a form that is handed none says none, and so does this one.
 12. **Present's own logic**: `be3bbf09bd`, `neue-core/tests/present_edges.rs`.
-13. **B1789**: [the patch](a-card-in-two-artworks-is-one-line.patch), for `git am` on the second tree at `2168707aa0`, with or without items 10 and 11. The text, the event sheet and its PDF, the
-    siding guide, and what Ai reads of a deck, of a web and of Prep count by card. `one_line_a_card` was seen to fall on the old code; no lane of parity moves (ten asked). In `fixtures/tools/` some nine
-    answers of `get_deck` and `app_state` move, in `looking`, `genesys` and the crew's agents: two lines of one are one of two. They are **not** written here, for that file is red on the tree already.
-    Left: Present's slides count by the picture shown, as a snapshot of a deck there holds no identity of a card.
+13. **B1789**: [the patch](a-card-in-two-artworks-is-one-line.patch), for `git am` on the second tree at `c7d14e9802`. The text, the event sheet and its PDF, the siding guide, and what Ai reads of a deck, of a web
+    and of Prep count by card. `one_line_a_card` was seen to fall on the old code; no lane of parity moves (ten asked). Kept answers that move, and are **not** written here: 13 of `fixtures/tools/decks.json` (two lines of
+    Ember are one of two) and 60 steps of `fixtures/pages/prep.json` (the same on the sheet, and four words fewer on it). Left: Present's slides count by the picture shown, as a snapshot of a deck there holds no identity of a card.
+14. **B1793's name**: [the patch](a-deck-without-a-name.patch), after item 13. "Untitled deck" wherever a deck without a name is read, from `neue-core/src/deck/untitled.rs`. A file made of it, a recovered one too, is called "Untitled Deck"
+    as before, and one brought back from such a file is called by our word again. A deck that is stored as "Untitled Deck" keeps that name: it is the person's. Seen to fall with the file's rule out. In the patch, as nothing writes them:
+    the builder's two files of steps and two lines of the seminars. To be written: `fixtures/pages/` (decks, format, prep, shootout, siding) and `fixtures/tools/` (decks, edits, effects, harness), where nothing but the word differs;
+    no step goes another way. Asked: `lounge-wire`, `lounge-rules`, `prep-day`, `prep-odds`, `hand-odds`, `file-names` agree. Android's two lines were not compiled for Android.
+15. **LATER 95**: [the patch](a-deck-as-it-stands.patch), after item 14. *Duplicate*, a row's *Export* and a web's copies, in and out, take the deck as it stands on the builder, its name and groups with it; the note says ", with the changes you have
+    not saved yet", and Export's menu has it for a first line, before anything is chosen. The saved deck stays as it is. Three tests, seen to fall on the old code. In `fixtures/pages/decks.json` 41 steps move: a copy has a card fewer
+    there, so one script that picks covers by place goes another way from it, and wants reading; in `format.json` two.
 
 # 31 December, on the joined tree (`3903b9609f`)
 

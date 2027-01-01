@@ -1,4 +1,4 @@
-From e90fc867d223431642784a6231fa655165890282 Mon Sep 17 00:00:00 2001
+From e8881b0b76ea454eb32cc667ab7c39d6f97726e9 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 14:07:54 +0000
 Subject: [PATCH] A card held in two artworks is one line of every list
@@ -120,10 +120,10 @@ index 8388a65130..e463739923 100644
      },
      // R1: Kotlin's number rules and kotlinx's JSON tree.
 diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
-index 8cb1b1e5bc..6d2550971d 100644
+index 1301ec09a0..e4ec524ed4 100644
 --- a/rust/crates/neue-lanes/tests/coverage.rs
 +++ b/rust/crates/neue-lanes/tests/coverage.rs
-@@ -3040,6 +3040,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
+@@ -3072,6 +3072,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
      ("json.rs", "literal", "deck_groups_codec::write writes every number through it"),
      ("json.rs", "int_or_null", "deck_groups_codec::read reads every colour, order and hand through it"),
      ("model/card_identity.rs", "copies_of_card", "copies_of counts a card the pool knows through it"),
@@ -132,7 +132,7 @@ index 8cb1b1e5bc..6d2550971d 100644
      ("web/web_codec.rs", "MAGIC", "is_web reads it and write writes it"),
      ("duel/coach/misplay_drills.rs", "pts", "misplay_drills::verdict says every number through it"),
 diff --git a/rust/crates/neue-pages/src/siding_guide.rs b/rust/crates/neue-pages/src/siding_guide.rs
-index 75ca5fcd26..b940be6da7 100644
+index c4534c47ff..32dc9d9679 100644
 --- a/rust/crates/neue-pages/src/siding_guide.rs
 +++ b/rust/crates/neue-pages/src/siding_guide.rs
 @@ -6,7 +6,8 @@ use std::collections::HashMap;
@@ -145,7 +145,7 @@ index 75ca5fcd26..b940be6da7 100644
  use neue_core::siding::siding_guide::{self, GuideCard, GuideContent, GuideMatchup, GuidePlan, GuideStyle, GuideTurn};
  use neue_core::ydk::deck_qr::Miniz;
  use neue_kit::kit::{ActionStyle, Kit};
-@@ -96,7 +97,7 @@ pub fn content(app: &App, me: &str, linked: bool) -> Option<GuideContent> {
+@@ -98,7 +99,7 @@ pub fn content(app: &App, me: &str, linked: bool) -> Option<GuideContent> {
      let name = |id: CardId| app.builder.cards.by_id(id).map_or_else(|| format!("#{}", id.0), |card| card.name.clone());
      let cards = |ids: &[CardId]| {
          let card = |(id, n)| GuideCard { id, name: name(id), count: i32::try_from(n).unwrap_or(i32::MAX) };
@@ -201,7 +201,7 @@ index 1190353185..665dff7d9d 100644
              counts.into_iter().map(|(id, n)| format!("{n} {}", name(id))).collect::<Vec<_>>().join("\n")
          };
 diff --git a/rust/crates/neue-pages/src/tools/prep.rs b/rust/crates/neue-pages/src/tools/prep.rs
-index 8100b2cdbb..784bd22d82 100644
+index 77db77e19b..ac4c2f12a1 100644
 --- a/rust/crates/neue-pages/src/tools/prep.rs
 +++ b/rust/crates/neue-pages/src/tools/prep.rs
 @@ -10,6 +10,7 @@ use neue_core::duel::net::net_match;
@@ -212,7 +212,7 @@ index 8100b2cdbb..784bd22d82 100644
  use neue_core::model::deck::Deck;
  use neue_core::prep::event_odds;
  use neue_core::prep::prep_model::{
-@@ -527,8 +528,10 @@ fn next(app: &mut App, keys: &[&str]) -> String {
+@@ -530,8 +531,10 @@ fn next(app: &mut App, keys: &[&str]) -> String {
  /// `names(list)`: "2× Lantern Warden, 1× 912345678".
  fn names(cards: &CardIndex, ids: &[CardId]) -> String {
      let name = |id: CardId| cards.by_id(id).map_or_else(|| id.0.to_string(), |c| c.name.clone());
