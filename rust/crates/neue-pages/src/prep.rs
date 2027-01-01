@@ -489,7 +489,12 @@ impl Prep {
         let (event, against) = self.who_is_next();
         let web = self.doc.event(Some(&event)).and_then(|event| event.web_id.as_deref());
         let deck = app.held::<Webs>().and_then(|webs| {
-            let named = |id: &String| webs.deck(id).is_some_and(|deck| called(&deck.entry.name, &against));
+            // One the page has not read yet, where the disk is slow, is asked of the library.
+            let kept = |id: &String| decks::by_id(app.library.as_deref()?, id).ok().flatten();
+            let named = |id: &String| {
+                let name = webs.deck(id).map(|deck| deck.entry.name.clone()).or_else(|| Some(kept(id)?.entry.name));
+                name.is_some_and(|name| called(&name, &against))
+            };
             webs.library().by_id(web)?.entries.iter().map(|entry| &entry.deck_id).find(|id| named(id)).cloned()
         });
         let text = next_round::write(&NextRound { event, against, deck });

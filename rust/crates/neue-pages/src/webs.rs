@@ -33,6 +33,7 @@ use crate::builder::BuilderState;
 use crate::library::{self, Stamp, new_id, now};
 use crate::lint;
 use crate::pages::siding::steps::Steps;
+use crate::pages::siding::{COVERAGE, LOOSE};
 use crate::prep;
 use crate::shell::{App, Held, PageId};
 use crate::tools::files;
@@ -70,8 +71,19 @@ pub struct Asked {
     pub deck: Option<String>,
     /// The opponent's deck, when it was asked for from a matchup.
     pub against: Option<String>,
+    /// The field it is sided in, when that is another than its own web: the event's it is taken to.
+    pub web: Option<String>,
     /// How often another deck had come to the builder as this was asked: one more since, and Siding sides that one.
     moved: u64,
+}
+
+/// Whom a deck is asked to be sided against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Whom<'a> {
+    /// A saved deck, by its id, or a matchup by what the Siding page selects it by.
+    Deck(&'a str),
+    /// Somebody of whom a name is all there is.
+    Called(&'a str),
 }
 
 /// What the siding editor is on.
@@ -477,13 +489,60 @@ impl Webs {
 
     /// `side`: the Siding page opened on `deck`, against `against` when given.
     pub fn side(&mut self, app: &mut App, deck: &str, against: Option<&str>) {
+        self.side_in(app, deck, against.map(Whom::Deck), None);
+    }
+
+    /// The same for the event a deck is taken to: in the event's field, which may be another than the web the deck is of (B1772).
+    pub fn side_at_event(&mut self, app: &mut App, deck: &str, against: Option<Whom<'_>>) {
+        let web = self.event_field(app, deck).map(|web| web.id.clone());
+        self.side_in(app, deck, against, web);
+    }
+
+    fn side_in(&mut self, app: &mut App, deck: &str, against: Option<Whom<'_>>, field: Option<String>) {
         if let Some(web) = self.library.web_of(Some(deck)).map(|w| w.id.clone()) {
             self.selected = Some(web);
         }
-        self.asked =
-            Asked { deck: Some(deck.to_string()), against: against.map(String::from), moved: app.builder.moved };
+        self.asked = Asked { deck: Some(deck.to_string()), against: None, web: field, moved: app.builder.moved };
+        let (against, said) = against.map(|whom| self.meets(app, deck, whom)).unwrap_or_default();
+        self.asked.against = against;
         self.stand(app);
         app.go(PageId::Siding, None);
+        if let Some(words) = said {
+            app.note(words);
+        }
+    }
+
+    /// Where the Siding page is to stand for `whom`, and what is said where that is no deck of the field: a plan is never opened against
+    /// another than was asked for (B1772).
+    fn meets(&self, app: &App, deck: &str, whom: Whom<'_>) -> (Option<String>, Option<String>) {
+        let field = self.sided_in(app, deck);
+        let plans = self.deck(deck).map(|me| siding_of(app, me)).unwrap_or_default();
+        let nobody = |words: String| (Some(COVERAGE.to_string()), Some(words));
+        match whom {
+            // A place of the page's own: the coverage, or a matchup made by name.
+            Whom::Deck(at) if at == COVERAGE || at.starts_with(LOOSE) => (Some(at.to_string()), None),
+            Whom::Deck(id) => {
+                let Some(them) = self.deck(id) else {
+                    return nobody("That deck is not in the library any more.".into());
+                };
+                let outside = field.is_none_or(|web| web.entry(id).is_none());
+                // One made by name that plays this very deck has its plans already.
+                if let Some(plan) = plans.against(Some(id), Some(&them.entry.name)).filter(|_| outside) {
+                    return (Some(format!("{LOOSE}{}", plan.id)), None);
+                }
+                let outside = field.filter(|_| outside);
+                let named = |web: &DeckWeb| {
+                    format!("{} is not in {}. It is sided here on its own.", them.entry.named(), web.named())
+                };
+                (Some(id.to_string()), outside.map(named))
+            }
+            Whom::Called(name) => {
+                if let Some(plan) = plans.against(None, Some(name)) {
+                    return (Some(format!("{LOOSE}{}", plan.id)), None);
+                }
+                nobody(format!("No deck here is called {name}. Add it as a new opponent, or choose who it is."))
+            }
+        }
     }
 
     /// The siding editor opened anew: on whoever was asked for, going first.
@@ -499,8 +558,12 @@ impl Webs {
             self.asked.moved = app.builder.moved;
             self.asked.deck = self.asked.deck.take().filter(|deck| Some(deck) == app.builder.deck_id.as_ref());
         }
+        if self.asked.deck.is_none() {
+            self.asked.web = None;
+        }
         let deck = self.asked.deck.clone().or_else(|| app.builder.deck_id.clone());
-        let web = |deck: &String| self.library.web_of(Some(deck)).map(|w| w.id.clone());
+        let own = |deck: &String| self.library.web_of(Some(deck)).map(|w| w.id.clone());
+        let web = |deck: &String| self.asked.web.clone().or_else(|| own(deck));
         let on = deck.map(|deck| (deck.clone(), web(&deck)));
         if on == self.editor.on {
             return false;
@@ -538,18 +601,40 @@ impl Webs {
 
     /// The field a deck is sided against: the web it is in, else that of the event it is taken to.
     pub fn field_of(&self, app: &App, deck: &str) -> Option<&DeckWeb> {
-        self.library.web_of(Some(deck)).or_else(|| {
-            let event = app.held::<crate::prep::Prep>()?.active()?;
-            let taken = event.deck_id.as_deref() == Some(deck);
-            self.library.by_id(event.web_id.as_deref()).filter(|_| taken)
-        })
+        self.library.web_of(Some(deck)).or_else(|| self.taken_to(app, deck))
+    }
+
+    /// The field the Siding page sides `deck` in: the event's where it was opened from the event, else the deck's.
+    pub fn sided_in(&self, app: &App, deck: &str) -> Option<&DeckWeb> {
+        let asked = self.asked.web.as_deref().filter(|_| self.asked.deck.as_deref() == Some(deck));
+        asked.and_then(|web| self.library.by_id(Some(web))).or_else(|| self.field_of(app, deck))
+    }
+
+    /// The field of the event `deck` is taken to, which is what Prep counts by, whatever web the deck is of; else the deck's own.
+    pub fn event_field(&self, app: &App, deck: &str) -> Option<&DeckWeb> {
+        self.taken_to(app, deck).or_else(|| self.library.web_of(Some(deck)))
+    }
+
+    fn taken_to(&self, app: &App, deck: &str) -> Option<&DeckWeb> {
+        let event = app.held::<crate::prep::Prep>()?.active()?;
+        let taken = event.deck_id.as_deref() == Some(deck);
+        self.library.by_id(event.web_id.as_deref()).filter(|_| taken)
     }
 
     /// `coverage`: a deck's Side Deck across its field: its web's other decks at their shares, then the opponents made by
     /// name, with no share, each with its saved plans.
     pub fn coverage(&self, app: &App, me: &StoredDeck) -> SideCoverage {
-        let web = self.field_of(app, &me.entry.id);
-        let (siding, second) = self.in_use(app, me);
+        self.covers(app, me, self.field_of(app, &me.entry.id))
+    }
+
+    /// The same across the field of the event the deck is taken to.
+    pub fn event_coverage(&self, app: &App, me: &StoredDeck) -> SideCoverage {
+        self.covers(app, me, self.event_field(app, &me.entry.id))
+    }
+
+    /// The same across the field `web`.
+    pub fn covers(&self, app: &App, me: &StoredDeck, web: Option<&DeckWeb>) -> SideCoverage {
+        let (siding, second) = self.used_in(app, me, web);
         let mut found: Vec<&str> = Vec::new();
         let mut field = Vec::new();
         for (web, deck) in web.iter().flat_map(|w| self.decks_of(w).into_iter().map(move |d| (*w, d))) {
@@ -582,8 +667,18 @@ impl Webs {
 
     /// A deck's plans that are sided by, and those kept beside one of them against the same opponent, with whom each is against.
     pub fn in_use(&self, app: &App, me: &StoredDeck) -> (DeckSiding, Vec<(String, Matchup)>) {
+        self.used_in(app, me, self.field_of(app, &me.entry.id))
+    }
+
+    /// The plans in use across the field `web`, and those kept beside them.
+    pub(crate) fn used_in(
+        &self,
+        app: &App,
+        me: &StoredDeck,
+        web: Option<&DeckWeb>,
+    ) -> (DeckSiding, Vec<(String, Matchup)>) {
         let siding = siding_of(app, me);
-        let decks = self.field_of(app, &me.entry.id).map(|web| self.decks_of(web)).unwrap_or_default();
+        let decks = web.map(|web| self.decks_of(web)).unwrap_or_default();
         let theirs = decks.iter().map(|d| &d.entry).filter(|d| d.id != me.entry.id);
         let theirs: Vec<(&str, &str)> = theirs.map(|d| (d.id.as_str(), d.name.as_str())).collect();
         let second: Vec<_> = siding.beside(&theirs).into_iter().map(|(who, m)| (who, m.clone())).collect();
@@ -765,6 +860,12 @@ pub fn siding_of(app: &App, stored: &StoredDeck) -> DeckSiding {
 /// The plans a deck is sided by ([`Webs::in_use`]): what is drilled, checked and practised is one plan for each opponent.
 pub fn in_use(app: &App, stored: &StoredDeck) -> DeckSiding {
     app.held::<Webs>().map_or_else(|| siding_of(app, stored), |webs| webs.in_use(app, stored).0)
+}
+
+/// The same for the event the deck is taken to, against its field.
+pub fn in_use_at_event(app: &App, stored: &StoredDeck) -> DeckSiding {
+    let used = |webs: &Webs| webs.used_in(app, stored, webs.event_field(app, &stored.entry.id)).0;
+    app.held::<Webs>().map_or_else(|| siding_of(app, stored), used)
 }
 
 /// The webs read, for the pages that show them without asking (`load`): once the library is there.

@@ -17,7 +17,7 @@ use crate::library::fixed;
 use crate::menus::Ask;
 use crate::prep::{Prep as Kept, called};
 use crate::shell::{App, Note};
-use crate::webs::Webs;
+use crate::webs::{Webs, Whom};
 
 pub(super) const AGAINST: &str = "prep:in:round";
 /// A deck of the field the round is against, and how it ended, by their places.
@@ -106,8 +106,9 @@ pub(super) fn chose(page: &mut Prep, app: &mut App, name: &str) -> bool {
             record(app, label, result);
         }
     } else if name == SIDING {
-        let against = foe(app).map(|foe| foe.key);
-        side(app, against.as_deref());
+        let typed = app.held::<Kept>().map(|prep| kotlin::trim(prep.against()).to_string()).unwrap_or_default();
+        let (foe, named) = (foe(app), Some(typed.as_str()).filter(|name| !name.is_empty()));
+        side(app, foe.as_ref().map(|foe| Whom::Deck(&foe.key)).or(named.map(Whom::Called)));
     } else if name == CLOCK {
         app.asked.push(Ask::Companion);
     } else {

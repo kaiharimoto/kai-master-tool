@@ -10,7 +10,8 @@ mod plan;
 mod practice;
 
 pub use decklist::is_alone as list_is_alone;
-pub(super) use plan::{call_words, cut_words, games_words, practise};
+pub(crate) use plan::cut_words;
+pub(super) use plan::{call_words, games_words, practise};
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::kotlin;
@@ -28,7 +29,7 @@ use crate::desk::{Input, Outcome};
 use crate::parts::{self, Writing, Wrote, figures};
 use crate::prep::{self, Prep as Kept, Tab};
 use crate::shell::{App, Bar, Claim, Drawn, Field, Page, PageId, Room};
-use crate::webs::Webs;
+use crate::webs::{Webs, Whom};
 
 const NEW: &str = "prep:new";
 /// An event in the list, by its id; a tab, by its place.
@@ -589,9 +590,9 @@ impl<'a> Sheet<'a> {
 }
 
 /// Goes to the Siding page on the event's deck, `against` a deck of its field where one is given.
-fn side(app: &mut App, against: Option<&str>) {
+fn side(app: &mut App, against: Option<Whom<'_>>) {
     let Some(id) = app.held::<Kept>().and_then(|prep| prep.active()?.deck_id.clone()) else { return };
-    app.with(|webs: &mut Webs, app| webs.side(app, &id, against));
+    app.with(|webs: &mut Webs, app| webs.side_at_event(app, &id, against));
 }
 
 /// A game kept, and the deck's print as it was played.
