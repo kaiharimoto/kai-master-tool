@@ -1548,6 +1548,12 @@ impl DataRoot {
         self.line.as_ref().expect("a share").away(away);
     }
 
+    /// Another computer holds it, or has let it go.
+    #[cfg(feature = "testing")]
+    pub fn share_is_anothers(&self, anothers: bool) {
+        self.line.as_ref().expect("a share").is_anothers(anothers);
+    }
+
     /// So much time goes by for the line to it.
     #[cfg(feature = "testing")]
     pub fn share_waits(&self, time: std::time::Duration) {
@@ -1737,6 +1743,10 @@ impl DataRoot {
     /// The wall refuses the lock's file, or the system will not lock it (a folder on some shares cannot be).
     pub fn hold(&self, wait: Duration) -> Result<Option<lock::Hold>, Refusal> {
         let path = self.inside(if self.taken { lock::KOTLINS } else { lock::FILE })?;
+        #[cfg(feature = "testing")]
+        if self.line.as_ref().is_some_and(line::Line::has_another) {
+            return Ok(None);
+        }
         let hold = lock::take(&path, wait).map_err(|error| io(&path, &error))?;
         if let (Some(line), Some(hold)) = (&self.line, &hold) {
             line.held(self, hold.file()).map_err(|error| io(&path, &error))?;
@@ -1773,6 +1783,13 @@ impl DataRoot {
     #[must_use]
     pub fn another_was_here(&self) -> bool {
         self.line.as_ref().is_some_and(line::Line::is_past)
+    }
+
+    /// Another app was here, by a sign of its own that [`line::OPEN`] does not have: whoever began before writes no more.
+    pub fn another_came(&self) {
+        if let Some(line) = &self.line {
+            line.moves_on();
+        }
     }
 
     /// The same folder for whoever begins now, as it stands: for the window alone, once it has read anew what it had read.

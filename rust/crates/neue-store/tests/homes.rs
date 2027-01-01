@@ -1173,8 +1173,10 @@ fn a_library_that_comes_back_is_kept_where_the_kotlin_app_was_last() {
     let root = DataRoot::open_taken_at(dir.path()).expect("a folder taken over");
     root.create_dir("backups").expect("made");
     root.write("backups/last-version.txt", b"1.3.3").expect("written");
+    assert!(!start::last_here(&root, "2.0.0"), "the Kotlin app was");
     for _ in 0..2 {
         start::came_back(&root, "2.0.0").expect("kept");
+        assert!(start::last_here(&root, "2.0.0") && !start::last_here(&root, "2.0.1"));
         assert_eq!(start::kept(&root), ["backups/before-1.3.3"]);
         assert_eq!(root.read("backups/last-version.txt").expect("read"), b"2.0.0");
         assert_eq!(root.read("backups/taken-by.txt").expect("read"), b"2.0.0", "a line each, once");
