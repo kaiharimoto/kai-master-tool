@@ -34,5 +34,6 @@ This is what is built on `rust-work/r62-book`. Its tests: `neue-pages --test gui
 
 ## Waiting for kept answers
 
-`tools` (the new parameter `theirs` moves every count of tokens by a few), `ai-catalogue`, `ai-words` (the deck's list of files), `sync` lanes with a rule's name, and
-the reader's `update` and `update-phone` (the words).
+The whole of parity, against fixtures with the branch's earlier waiting answers written: two lanes differ and no other. `ai-catalogue`, 1 of 323 cases, the new
+parameter `theirs`. `ai-words`, 12 of 30, the new file in a deck's list of files. In `neue-pages`: `tools`, where that parameter moves each count of tokens by a
+little, and the reader's `update` and `update-phone`, whose words are others. No state of the reader with *Yours* on is kept as a picture yet.
