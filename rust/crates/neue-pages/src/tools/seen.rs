@@ -46,8 +46,24 @@ impl Seen {
     }
 }
 
-/// Ai's tools that change the deck on the builder, or what is kept of it, and are never told which: the others name theirs, or may.
-const ON_THE_BUILDER: &[&str] = &["edit_deck", "set_groups", "rename_deck", "save_deck", "undo", "reader_guide"];
+/// Ai's tools that work on the deck on the builder, or write beside it, and are never told which: the others name theirs, or may. hunt/ai's `OPEN_ALONE`
+/// in `policy.rs` is the same list for another question; where the two meet this one reads it, with `reader_guide` and `session_report` beside it.
+const ON_THE_BUILDER: &[&str] = &[
+    "edit_deck",
+    "set_groups",
+    "rename_deck",
+    "save_deck",
+    "undo",
+    "reader_guide",
+    "session_report",
+    "deck_compare",
+    "deck_ratios",
+    "mapper_ablate",
+    "mapper_stress",
+    "mapper_preset",
+    "match_request",
+    "train_tune",
+];
 /// Those that read it, or put another there.
 const SHOW_THE_BUILDER: &[&str] =
     &["app_state", "list_decks", "open_deck", "new_deck", "import_deck", "import_ygopro_deck", "export_deck"];
