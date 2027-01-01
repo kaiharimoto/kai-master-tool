@@ -36,9 +36,10 @@ use neue_kit::press::Press;
 use neue_profile::DataRoot;
 use neue_store::decks;
 
-use super::memory::{on_disk, to_disk};
+use super::hands;
+use super::memory::{on_disk, place, to_disk};
 use crate::pages::duel::version_of;
-use crate::shell::{App, Held};
+use crate::shell::{App, Held, Note};
 use crate::tools::learn;
 use crate::webs::{self, Webs};
 use crate::work::{Asked, Came, Tell, Work};
@@ -52,6 +53,8 @@ const USE: &str = "ai:series:use";
 /// `GAMES_A_MATCH` and `SECONDS_A_GAME`: by which its time is said.
 const GAMES: f64 = 2.5;
 const SECONDS: f64 = 7.0;
+/// How long the note of a switch that went off stands, in milliseconds: there is a good deal to read.
+const READ_IN: i64 = 20_000;
 const UNREAD: &str =
     "This deck's last run is there and could not be read, so it is left as it is and nothing is played.";
 
@@ -78,6 +81,8 @@ enum Told {
     /// One more deal played by both.
     Dealt,
     Over(Result<Option<(Verdict, String)>, String>),
+    /// The decks whose switch a pass of earlier rules left on.
+    Earlier(Vec<String>),
 }
 
 /// The series, over the app's life (`PlaybookSeries`).
@@ -99,6 +104,10 @@ pub struct PlaybookSeries {
     verdict: Option<Verdict>,
     problem: Option<String>,
     offer: Option<Offer>,
+    /// The records being looked through as the app opened.
+    looks: Option<Work<Told>>,
+    /// The decks whose switch goes off by the rules, until it is said.
+    earlier: Vec<String>,
 }
 
 impl Held for PlaybookSeries {
@@ -310,6 +319,14 @@ impl PlaybookSeries {
                 Came::Found(_) | Came::Over => {}
             }
         }
+        while let Some(came) = self.looks.as_ref().and_then(Work::next) {
+            match came {
+                Came::Found(Told::Earlier(decks)) => self.earlier = decks,
+                Came::Found(_) => {}
+                // What was not found now is at the next start, and at the table before it.
+                Came::Died(_) | Came::Over => self.looks = None,
+            }
+        }
         while let Some(came) = self.runs.as_ref().and_then(Work::next) {
             any = true;
             match came {
@@ -323,12 +340,65 @@ impl PlaybookSeries {
                 Came::Found(Told::Over(Err(why))) | Came::Died(why) => {
                     self.problem = Some(format!("The series stopped: {why}"));
                 }
-                Came::Found(Told::Planned(_)) => {}
+                Came::Found(Told::Planned(_) | Told::Earlier(_)) => {}
                 Came::Over => (self.runs, self.swarms) = (None, false),
             }
         }
         any
     }
+}
+
+/// As the app opens: whether a pass of earlier rules left the switch of any deck on ([`says_what_went_off`]).
+pub fn opened(app: &mut App) {
+    let Some(root) = app.folder.clone() else { return };
+    let work = Work::begin("the playbooks' runs", app.waker.clone(), move |_, tell| {
+        let decks = root.list(&place("brain")).unwrap_or_default();
+        let on = |deck: &String| matches!(kept(Some(&root), deck), Ok(Some(r)) if r.off_by_the_rules().is_some());
+        tell.say(Told::Earlier(decks.into_iter().filter(on).collect()));
+    });
+    app.with(|series: &mut PlaybookSeries, _| series.looks = work.ok());
+}
+
+/// The switches a pass of earlier rules left on turned off, and said once, for somebody who never looks at the section: once no other
+/// note stands, which may be of something that could not be saved.
+fn says_what_went_off(app: &mut App) -> bool {
+    let waits = app.held::<PlaybookSeries>().is_some_and(|series| !series.earlier.is_empty());
+    if !waits || app.notes.said().is_some() || !app.notes.is_seen() {
+        return false;
+    }
+    let decks = app.with(|series: &mut PlaybookSeries, _| std::mem::take(&mut series.earlier));
+    let off = |deck: &String| {
+        let root = app.folder.as_ref()?;
+        let off = kept(Some(root), deck).ok()??.off_by_the_rules()?;
+        to_disk(root, &record::path(deck), &record::write(&off)).ok()?;
+        Some(decks::by_id(app.library.as_deref()?, deck).ok()??.entry.name)
+    };
+    let names: Vec<String> = decks.iter().filter_map(off).collect();
+    let Some(words) = went_off(&names) else { return false };
+    let mut note = Note::new(words).lasting(READ_IN);
+    if app.settings().ai.enabled {
+        note = note.with("Test scores", hands::open_scores);
+    }
+    app.notes.beside(note);
+    offers(app);
+    true
+}
+
+/// How many decks the note names.
+const NAMED: usize = 3;
+
+fn went_off(names: &[String]) -> Option<String> {
+    let quoted: Vec<String> = names.iter().take(NAMED).map(|name| format!("\u{201c}{name}\u{201d}")).collect();
+    let (of, run, deck) = match names.len() {
+        0 => return None,
+        1 => (quoted.join(""), "Its run was", "the deck"),
+        n if n > NAMED => (format!("{} and {} more", quoted.join(", "), n - NAMED), "Their runs were", "each deck"),
+        _ => (quoted.join(" and "), "Their runs were", "each deck"),
+    };
+    Some(format!(
+        "\u{201c}Use it at the table\u{201d} is off for {of}. {run} judged by rules that were mended since, so it is asked \
+         again: open {deck}, and prepare a run under Test scores."
+    ))
 }
 
 /// A deck deleted: a run of it is let go of, and its verdict never written.
@@ -368,9 +438,9 @@ fn offers(app: &mut App) {
 
 /// What came of it since the last tick. Whether any of it is drawn.
 pub(super) fn hear(app: &mut App) -> bool {
-    let waits = |series: &PlaybookSeries| series.plans.is_some() || series.running();
+    let waits = |series: &PlaybookSeries| series.plans.is_some() || series.looks.is_some() || series.running();
     if !app.held::<PlaybookSeries>().is_some_and(waits) {
-        return false;
+        return says_what_went_off(app);
     }
     let (any, ended) = app.with(|series: &mut PlaybookSeries, _| {
         let ran = series.running();

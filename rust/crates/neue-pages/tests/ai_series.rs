@@ -50,6 +50,16 @@ fn until(w: &mut Window, what: &str, is: impl Fn(&Window) -> bool) {
     panic!("never {what}: {:?}", w.said());
 }
 
+/// So much later on the window's clock, what its threads found meanwhile heard.
+fn later(w: &mut Window, milliseconds: i64) {
+    for _ in 0..50 {
+        w.settled();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    w.hands.clock += milliseconds;
+    w.settled();
+}
+
 fn press(w: &mut Window, name: &str) {
     w.click(name);
     w.settled();
@@ -226,6 +236,30 @@ fn the_table_reads_the_lines_only_beside_a_pass_and_when_the_person_says_so() {
     judged(&w, false, &print(&w), false);
     open(&mut w);
     assert!(!w.has("ai:series:use") && w.says("The last run did not pass: nothing to use."), "{:?}", w.said());
+}
+
+/// B1755: a pass won under earlier rules turns its switch off by itself. That is said once, as the app opens, with the deck's name;
+/// after any other note and never in its place.
+#[test]
+fn a_switch_that_goes_off_by_the_rules_is_said_once_and_in_nobody_s_place() {
+    let mut w = desk(true, true);
+    judged(&w, true, &print(&w), true);
+    let earlier = PlaybookSeriesRecord { pairing: 2, ..kept(&w) };
+    put(&w, &format!("ai/{}", record::path(MINE)), &record::write(&earlier));
+    w.hands.app.note("The deck could not be saved");
+    series::opened(&mut w.hands.app);
+    later(&mut w, 3_000);
+    assert!(w.says("The deck could not be saved") && kept(&w).in_use, "{:?}", w.said());
+    later(&mut w, 6_000);
+    until(&mut w, "said", |w| {
+        w.mentions("\u{201c}Use it at the table\u{201d} is off for \u{201c}Lantern Parade\u{201d}.")
+    });
+    assert!(!kept(&w).in_use && kept(&w).pass && w.says("Test scores"), "{:?}", w.said());
+    // Not at the next start.
+    later(&mut w, 30_000);
+    series::opened(&mut w.hands.app);
+    later(&mut w, 3_000);
+    assert!(!w.mentions("Use it at the table"), "{:?}", w.said());
 }
 
 #[test]

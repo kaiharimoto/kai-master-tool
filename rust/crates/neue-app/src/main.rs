@@ -1125,6 +1125,7 @@ fn reaching_out(
         }),
     );
     backups::opened(app);
+    neue_pages::ai::playbook_series::opened(app);
     // A seminar the app closed on is kept now.
     let here = Here::new(app, crashes::event);
     neue_pages::seminars::opened_by(app, Arc::new(here));

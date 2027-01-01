@@ -120,6 +120,13 @@ impl PlaybookSeriesRecord {
         !crate::kotlin::is_blank(&self.print)
     }
 
+    /// The switch off where it is on by a pass of earlier rules alone, which is asked again; none where it is not.
+    #[must_use]
+    pub fn off_by_the_rules(&self) -> Option<Self> {
+        let by_them = self.in_use && self.pass && !match_table::played_as_now(self.pairing);
+        by_them.then(|| Self { in_use: false, ..self.clone() })
+    }
+
     /// `offer(printNow)`: whether "Use it at the table" may be offered, and why.
     #[must_use]
     pub fn offer(&self, print_now: Option<&str>) -> (bool, &'static str) {
