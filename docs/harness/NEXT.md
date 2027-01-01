@@ -174,3 +174,8 @@ as the page showed it, and builds what is not.
 | 29 | A line in Settings: where Claude's asking is turned off. `desk_note` is no longer marked as destructive (IMPROVEMENTS 7) | r68a | To build |
 | 30 | YGOPRODeck's lists are read until they answer, and never put up. *Your site* asks before the guide of a deck that came whole from there | release-prep/security | To build; its words are shown to kai first |
 | - | Card pictures saved before the English one was out: looked at again about once a week, those cards alone, and *Get picture again* on each card (B1580; 31 December, 18:10 UTC) | r67b-apps | To build; kai sees the button first |
+
+**hunt/platform, from 12:10 UTC on 1 January: what nobody had.** Small things that were found in passing and given to no one: how a path is made true in `neue-host/src/lent.rs` on Android; what `DataRoot`'s append, cut, rename and remove do on
+Windows where a program holds the file for a moment (with B1652); a dangling link or a file with two names in the folder of a sync, which stops it with "Another program may be holding it"; `set_aside`'s hundred, the ten seconds of B1472's
+mend and `foil.rs`, `prints.rs`, `drawer.rs` that ask for a picture and not for the sharp one: each held by a test that falls without it, or said to be right as it is; `updates::asks_leave()`, whose words are set before it is known what is
+offered. After it: the Android half read as one, b670a5dabc to the second tree, every Java file and `neue-android/src`, with two questions: what runs on the wrong thread, and what is still held once the window is gone.
