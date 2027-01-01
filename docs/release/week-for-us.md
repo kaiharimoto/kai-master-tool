@@ -100,7 +100,12 @@ Both good: the lead tells kai so, with the three numbers. That is the yes for da
 ## What has been asked of the three devices together (1 January, 09:49 UTC)
 
 release-prep/installs walked kai's page line by line over one sync folder with 1.90.3 (`b670a5dabc`) beside 1.3.9, then 140 weeks from a seed, 89 ways back of
-the PC while the others had moved on, 60 weeks with syncs cut off and 60 with a slow cloud. Nothing was lost, every document was read by each, and all three were the
-same after every step; a planted loss is found. With the slow cloud alone a sync said 69 times "A file another device sent is missing from the store", and the next one
-had it: that sentence on day 5 is no fault, and a second sync is the answer. Not asked: a real Android device, Google Drive, and *Put back* in Backups, which the page
-says not to press (B1088).
+the PC while the others had moved on, 60 weeks with syncs cut off and 60 with a slow cloud. The check found no loss, every document was read by each, and all three were the
+same after every step. With the slow cloud alone a sync said 69 times "A file another device sent is missing from the store", and the next one
+had it: that sentence on day 5 is no fault, and a second sync is the answer.
+
+**That check saw less than it said (r76b, 10:37 UTC), so this is no answer yet.** Called on made-up holdings it passed over six kinds of loss: an entry that stood before the
+week; an entry back at its old words; an added report; a pin; one version of a deck that was changed on two devices; and a game, which was only counted. No loss has
+been found in either app. The check is mended, each of the six is planted and has to be found, and the weeks are played again before day 1.
+
+Not asked: a real Android device, Google Drive, and *Put back* in Backups, which the page says not to press (B1088).
