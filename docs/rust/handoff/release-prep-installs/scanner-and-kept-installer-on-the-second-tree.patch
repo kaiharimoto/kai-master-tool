@@ -1,0 +1,1170 @@
+From 2080d2d90bb6b8c8dacb118e78d883c10b58d6b5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 06:55:03 +0000
+Subject: [PATCH 1/5] Wait on Windows for a virus scanner to let go in the
+ first start, an update's download and a finished video [skip ci]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
+---
+ docs/release/INSTALLERS.md                   | 23 +++++++++++++
+ rust/crates/neue-app/src/system.rs           |  2 +-
+ rust/crates/neue-pages/src/installers.rs     |  3 +-
+ rust/crates/neue-pages/src/present/render.rs | 25 +++++++++-----
+ rust/crates/neue-profile/src/lib.rs          | 35 +++++++++++++++++---
+ rust/crates/neue-profile/src/tests.rs        | 34 +++++++++++++++++++
+ rust/crates/neue-store/src/adopt.rs          | 30 +++++++++--------
+ 7 files changed, 123 insertions(+), 29 deletions(-)
+
+diff --git a/docs/release/INSTALLERS.md b/docs/release/INSTALLERS.md
+index 90dfaa2b43..12393f902c 100644
+--- a/docs/release/INSTALLERS.md
++++ b/docs/release/INSTALLERS.md
+@@ -96,3 +96,26 @@ on this computer".
+ 
+ The wording of the Windows and Mac windows is from memory of those systems, not from pictures taken for this. The pictures
+ have to be taken on real machines before the public page is written.
++
++## On the computers strangers have
++
++Looked at on 1 January 2027, one kind of computer at a time. "Walked" is done on a real system, "played" with its own script or call in a test, "read" in the code alone.
++
++| The computer | Windows | A Mac | Linux |
++| --- | --- | --- | --- |
++| No rights to install | Installed for one person, no administrator asked. Walked under an account with none (`windows-letters.yml`) | Before anything is downloaded over it, the app tries whether it may write beside itself, and says "The folder it is in cannot be written to by this user." Opened from the image or from Downloads it says to move it first. Played | The system asks for the password. The app never installs itself |
++| A name in other letters | Walked, both apps' installers, there and back | Played: quoted in the script, and a name the script could not look for is refused in words | `dpkg`'s own |
++| A full disk | The download stops and says how much room is needed; a step that fails is undone by Windows Installer, and the old app is opened. Read, and walked with a package cut in half | The new bundle is whole beside the old one before the old one moves, and otherwise the old one is opened. Played (`mac_script.rs`) | `dpkg` unpacks beside the old files. Read |
++| A virus scanner that holds a file | See below | No system holds a file so | The same |
++| An older Neue of each kind | One kind: the upgrade's number, the install for one person and its folder are the same in the 21 releases read, from 1.0.0 to 1.3.6, one in twelve. Data of the older ones: `tools/rewrite/long-ago.py` | The same bundle name and identity in all of them | The same package name in all of them |
++
++**The scanner.** A scanner opens each file as it is finished. While it does, Windows refuses to give the file another name, and refuses it to the whole *folder* that the file is in.
++The app waited a tenth of a second for its own small files. Nothing waited in the long work, 1.90.3's included:
++
++- the first start and the way back copy up to thousands of files, open each once more, and then name their folder. One file held at one of those moments ended the whole start. Nothing was
++  lost, and the next start begins again from the first file, to meet the same scanner;
++- a finished download of an update was refused its name, and the person read a system's words;
++- a rendered video was refused all nine of its names within a moment.
++
++All three now ask again for up to ten seconds, for this one fault and on Windows alone (`neue_profile::once_let_go`). A full disk is still said at once. Held by two tests in `neue-profile`, one of
++them a real folder on a real Windows, which has not run yet: it compiles for Windows here.
+diff --git a/rust/crates/neue-app/src/system.rs b/rust/crates/neue-app/src/system.rs
+index 74cb021935..7f262ca4d6 100644
+--- a/rust/crates/neue-app/src/system.rs
++++ b/rust/crates/neue-app/src/system.rs
+@@ -247,7 +247,7 @@ fn copied(from: &Path, to: &Path) -> Result<(), String> {
+     let mut part = to.as_os_str().to_owned();
+     part.push(".part");
+     let whole = |_| std::fs::OpenOptions::new().write(true).open(&part).and_then(|file| neue_profile::settled(&file));
+-    let done = std::fs::copy(from, &part).and_then(whole).and_then(|()| std::fs::rename(&part, to));
++    let done = std::fs::copy(from, &part).and_then(whole).and_then(|()| neue_profile::in_its_place(part.as_ref(), to));
+     done.map_err(|why| {
+         let _ = std::fs::remove_file(&part);
+         why.to_string()
+diff --git a/rust/crates/neue-pages/src/installers.rs b/rust/crates/neue-pages/src/installers.rs
+index 51d2dfd87c..c04da695bf 100644
+--- a/rust/crates/neue-pages/src/installers.rs
++++ b/rust/crates/neue-pages/src/installers.rs
+@@ -120,7 +120,8 @@ pub fn take(
+         }
+         return Err(fault.to_string());
+     }
+-    fs::rename(&part, &whole).map_err(disk)
++    // A virus scanner looks at an installer as it is finished, and longer the larger it is.
++    neue_profile::once_let_go(|| fs::rename(&part, &whole)).map_err(disk)
+ }
+ 
+ /// The installers in the folder but `name`, its unfinished part and `keep` taken away. One that will not go is left.
+diff --git a/rust/crates/neue-pages/src/present/render.rs b/rust/crates/neue-pages/src/present/render.rs
+index 71ff61494c..35db13ef5e 100644
+--- a/rust/crates/neue-pages/src/present/render.rs
++++ b/rust/crates/neue-pages/src/present/render.rs
+@@ -237,21 +237,28 @@ impl Stage {
+ 
+ /// The whole video at `half` given the take's name; one a player has open keeps its own, and this is called "(2)" then.
+ fn named(order: &Order, half: &std::path::Path, container: &str) -> Result<String, String> {
+-    let mut why = String::new();
+     // On the disk before it is given the name of a whole one. A disk that will not say so is no reason to lose the video.
+     let _ = std::fs::OpenOptions::new().write(true).open(half).and_then(|file| neue_profile::settled(&file));
++    let whole = take_paths::file_name(&order.take.name, container);
++    let bare = whole.strip_suffix(&format!(".{container}")).unwrap_or(&whole);
++    let mut places = Vec::new();
+     for n in 1..=9 {
+         let numbered = if n == 1 { String::new() } else { format!(" ({n})") };
+-        let whole = take_paths::file_name(&order.take.name, container);
+-        let bare = whole.strip_suffix(&format!(".{container}")).unwrap_or(&whole);
+         let name = format!("{bare}{numbered}.{container}");
+-        let place = order.store.place(&order.take.presentation_id, &order.take.id, &name)?;
+-        match std::fs::rename(half, place) {
+-            Ok(()) => return Ok(name),
+-            Err(refused) => why = refused.to_string(),
+-        }
++        places.push((order.store.place(&order.take.presentation_id, &order.take.id, &name)?, name));
+     }
+-    Err(why)
++    // One that no name can be given is held itself, by a virus scanner, and is let go of in a moment.
++    let given = neue_profile::once_let_go(|| {
++        let mut why = None;
++        for (place, name) in &places {
++            match std::fs::rename(half, place) {
++                Ok(()) => return Ok(name.clone()),
++                Err(refused) => why = Some(refused),
++            }
++        }
++        Err(why.unwrap_or_else(|| std::io::ErrorKind::NotFound.into()))
++    });
++    given.map_err(|why| why.to_string())
+ }
+ 
+ /// The video of `order` drawn and written, and all that comes of it told. One begun before ends first: both write one half.
+diff --git a/rust/crates/neue-profile/src/lib.rs b/rust/crates/neue-profile/src/lib.rs
+index d459d241a8..9e2fc04ca9 100644
+--- a/rust/crates/neue-profile/src/lib.rs
++++ b/rust/crates/neue-profile/src/lib.rs
+@@ -740,10 +740,9 @@ impl Refusal {
+         error.rsplit_once(" (os error ").and_then(|(_, n)| n.strip_suffix(')')?.parse().ok())
+     }
+ 
+-    /// Whether Windows says that the file is another's just now: refused, shared with nobody, or a part of it locked. No other system
+-    /// has such a moment, and there the numbers are other faults'.
++    /// [`is_anothers`], of this refusal.
+     fn is_taken(&self) -> bool {
+-        cfg!(any(windows, test)) && matches!(self.number(), Some(5 | 32 | 33))
++        is_anothers(self.number())
+     }
+ }
+ 
+@@ -765,6 +764,34 @@ pub fn in_its_place(from: &Path, to: &Path) -> io::Result<()> {
+     placed(from, to, || std::thread::sleep(std::time::Duration::from_millis(40)))
+ }
+ 
++/// `once`, tried again for up to ten seconds while Windows says that the file is another program's: a virus scanner looks at every file as
++/// it is written, and a folder cannot be given another name while one file in it is open. Any other fault is given at once, and on other
++/// systems every fault. For the long work of a start, a way back or an update, which must not end at one such moment. Never on the
++/// window's thread.
++///
++/// # Errors
++///
++/// The last try's.
++pub fn once_let_go<T>(once: impl FnMut() -> io::Result<T>) -> io::Result<T> {
++    let_go(once, || std::thread::sleep(std::time::Duration::from_millis(100)))
++}
++
++fn let_go<T>(mut once: impl FnMut() -> io::Result<T>, mut wait: impl FnMut()) -> io::Result<T> {
++    for _ in 0..100 {
++        match once() {
++            Err(error) if is_anothers(error.raw_os_error()) => wait(),
++            went => return went,
++        }
++    }
++    once()
++}
++
++/// Whether a system's number says on Windows that the file is another's just now: refused, shared with nobody, or a part of it locked. No
++/// other system has such a moment, and there the numbers are other faults'.
++fn is_anothers(number: Option<i32>) -> bool {
++    cfg!(any(windows, test)) && matches!(number, Some(5 | 32 | 33))
++}
++
+ /// `insist`: `write`, tried again for half a minute where another program holds the file: for work that took hours or money, which must
+ /// not end at one refusal. Any other fault, a full disk among them, is given at once. Never on the window's thread.
+ ///
+@@ -1979,7 +2006,7 @@ impl DataRoot {
+         if fs::symlink_metadata(&to).is_ok() {
+             return Err(io(&to, &io::ErrorKind::AlreadyExists.into()));
+         }
+-        fs::rename(&from, &to).map_err(|error| io(&from, &error))?;
++        in_its_place(&from, &to).map_err(|error| io(&from, &error))?;
+         let _ = names_settled(&to);
+         let _ = names_settled(&from);
+         Ok(())
+diff --git a/rust/crates/neue-profile/src/tests.rs b/rust/crates/neue-profile/src/tests.rs
+index 863337530a..feec532ff4 100644
+--- a/rust/crates/neue-profile/src/tests.rs
++++ b/rust/crates/neue-profile/src/tests.rs
+@@ -1033,6 +1033,40 @@ fn a_file_that_is_anothers_just_now_is_read_again() {
+     assert_eq!(read_again(|| Err::<(), _>(refused(2)), || panic!("it is given at once")), Err(refused(2)));
+ }
+ 
++/// What a virus scanner holds just now is tried again for as long as one takes, and no other fault is waited for.
++#[test]
++fn long_work_waits_until_a_file_is_let_go_of() {
++    let refused = io::Error::from_raw_os_error;
++    for taken in [5, 32, 33] {
++        let (mut tries, mut waits) = (0, 0);
++        let mut once = || {
++            tries += 1;
++            if tries < 60 { Err(refused(taken)) } else { Ok("whole") }
++        };
++        assert_eq!((let_go(&mut once, || waits += 1).expect("let go of"), waits), ("whole", 59));
++        let mut waits = 0;
++        let held = let_go(|| Err::<(), _>(refused(taken)), || waits += 1).expect_err("held all the while");
++        assert_eq!((held.raw_os_error(), waits), (Some(taken), 100));
++    }
++    // A full disk.
++    let full = let_go(|| Err::<(), _>(refused(28)), || panic!("it is given at once")).expect_err("full");
++    assert_eq!(full.raw_os_error(), Some(28));
++}
++
++/// Windows gives no folder another name while a file in it is open, however it is shared: the copy of a first start is such a folder.
++#[cfg(windows)]
++#[test]
++fn a_folder_on_windows_is_named_once_the_last_file_in_it_is_let_go_of() {
++    let (_keep, base) = scratch();
++    let (from, to) = (base.join("kept.making"), base.join("kept"));
++    fs::create_dir(&from).expect("made");
++    fs::write(from.join("a.json"), b"{}").expect("written");
++    let mut held = Some(fs::File::open(from.join("a.json")).expect("held"));
++    let_go(|| fs::rename(&from, &to), || drop(held.take())).expect("named");
++    assert!(held.is_none(), "the first try was refused");
++    assert_eq!((fs::read(to.join("a.json")).expect("read"), from.exists()), (b"{}".to_vec(), false));
++}
++
+ /// Where a file stands is asked for again while Windows names the folder of files that were let go of, or refuses to say. One that
+ /// stays there stands outside, as it did.
+ #[test]
+diff --git a/rust/crates/neue-store/src/adopt.rs b/rust/crates/neue-store/src/adopt.rs
+index d4996cf063..e3a3381917 100644
+--- a/rust/crates/neue-store/src/adopt.rs
++++ b/rust/crates/neue-store/src/adopt.rs
+@@ -22,7 +22,7 @@ use neue_core::ai::swarm::campaign_log;
+ use neue_core::ai::swarm::swarm_paths;
+ use neue_core::sync::sha256;
+ use neue_profile::lock::{self, Hold};
+-use neue_profile::{DataRoot, names_settled, system_words};
++use neue_profile::{DataRoot, names_settled, once_let_go, system_words};
+ use rusqlite::{Connection, ErrorCode};
+ 
+ use crate::check::{DATABASE, Snapshot};
+@@ -287,10 +287,10 @@ fn copy(from: &Path, to: &Path) -> io::Result<()> {
+     }
+     #[cfg(test)]
+     ends::cut(from, to);
+-    fs::copy(from, to)?;
++    once_let_go(|| fs::copy(from, to))?;
+     moment();
+-    writable(to)?;
+-    let written = fs::File::options().write(true).open(to)?;
++    once_let_go(|| writable(to))?;
++    let written = once_let_go(|| fs::File::options().write(true).open(to))?;
+     if let Ok(changed) = fs::metadata(from)?.modified() {
+         written.set_modified(changed)?;
+         moment();
+@@ -319,11 +319,11 @@ fn writable(path: &Path) -> io::Result<()> {
+ fn put_over(new: &Path, to: &Path) -> io::Result<()> {
+     #[cfg(not(unix))]
+     if to.is_file() {
+-        writable(to)?;
++        once_let_go(|| writable(to))?;
+     }
+     #[cfg(test)]
+     ends::may_be_named()?;
+-    fs::rename(new, to)?;
++    once_let_go(|| fs::rename(new, to))?;
+     names_settled(to)?;
+     moment();
+     Ok(())
+@@ -402,7 +402,8 @@ fn files_settled(files: &[&Path], late: impl Fn() -> bool + Sync) -> io::Result<
+         let some = files.chunks(files.len().div_ceil(AT_ONCE).max(1)).map(|some| {
+             scope.spawn(|| {
+                 some.iter().take_while(|_| !late()).try_for_each(|file| {
+-                    fs::File::options().write(true).open(file).and_then(|file| neue_profile::settled(&file))
++                    let open = once_let_go(|| fs::File::options().write(true).open(file));
++                    open.and_then(|file| neue_profile::settled(&file))
+                 })
+             })
+         });
+@@ -675,7 +676,7 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str, watch: &Watch) -> Result<Cop
+             // Before the copy has its name: a list that names one that never came is passed over.
+             relist(folder, &place, Some(0))?;
+         }
+-        fs::rename(&part, folder.join(&place)).map_err(said)?;
++        once_let_go(|| fs::rename(&part, folder.join(&place))).map_err(said)?;
+         names_settled(&part).map_err(said)?;
+         moment();
+         if !settled {
+@@ -1106,7 +1107,7 @@ pub(crate) fn put_back_held(
+         return Err(room(why));
+     }
+     for path in out.iter().rev() {
+-        if let Err(error) = fs::remove_file(path).and_then(|()| names_settled(path)) {
++        if let Err(error) = once_let_go(|| fs::remove_file(path)).and_then(|()| names_settled(path)) {
+             let why = refused(folder, path, &error);
+             let undone = undo(home, aside.as_deref(), &[], &stood);
+             clear();
+@@ -1119,7 +1120,7 @@ pub(crate) fn put_back_held(
+             if *to == database {
+                 // A log left beside another database is read into it, so it goes first. It is among what was set aside.
+                 for path in lies_beside.iter().filter(|path| path.exists()) {
+-                    fs::remove_file(path)?;
++                    once_let_go(|| fs::remove_file(path))?;
+                     names_settled(path)?;
+                     moment();
+                 }
+@@ -1182,9 +1183,10 @@ fn set_aside(home: Home<'_>, stood: &[PathBuf], watch: &Watch) -> Result<String,
+     }
+     let inside = |path: &PathBuf| part.join(home.name(path));
+     let copies: Vec<_> = stood.iter().map(|path| (path.clone(), inside(path))).collect();
+-    let moved = all(folder, &copies, watch)
+-        .and_then(|()| settled(folder, &paths(&copies)).map_err(said))
+-        .and_then(|()| fs::rename(&part, folder.join(&name)).and_then(|()| names_settled(&part)).map_err(said));
++    let moved =
++        all(folder, &copies, watch).and_then(|()| settled(folder, &paths(&copies)).map_err(said)).and_then(|()| {
++            once_let_go(|| fs::rename(&part, folder.join(&name))).and_then(|()| names_settled(&part)).map_err(said)
++        });
+     moment();
+     moved.map(|()| name).inspect_err(|_| {
+         let _ = fs::remove_dir_all(&part);
+@@ -1198,7 +1200,7 @@ fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood:
+     let is_database = |path: &Path| path.to_string_lossy().contains(DATABASE);
+     for (_, to) in puts.iter().filter(|(_, to)| !stood.contains(to)) {
+         if to.is_file() {
+-            fs::remove_file(to)?;
++            once_let_go(|| fs::remove_file(to))?;
+         }
+     }
+     let agreed = |path: &Path| AGREED.iter().any(|name| *path == folder.join(name));
+-- 
+2.43.0
+
+
+From 1c962c8d073192231a250de85d430ef526b697ae Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 06:59:56 +0000
+Subject: [PATCH 2/5] Copy one file at a time in the first start on Windows,
+ where eight were slower [skip ci]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
+---
+ rust/crates/neue-store/src/adopt.rs | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/rust/crates/neue-store/src/adopt.rs b/rust/crates/neue-store/src/adopt.rs
+index e3a3381917..0ef6147243 100644
+--- a/rust/crates/neue-store/src/adopt.rs
++++ b/rust/crates/neue-store/src/adopt.rs
+@@ -929,8 +929,9 @@ pub(crate) fn make(home: Home<'_>, into: &Path, watch: &Watch) -> Result<(usize,
+ }
+ 
+ /// How many files are copied at once. A disk that answers many together is asked for them so, and one that answers one after another
+-/// takes no longer than it did.
+-const COPIED_AT_ONCE: usize = 8;
++/// takes no longer than it did. Windows makes its files one after another whoever asks, and is slower the more ask: one at a time took
++/// 59 seconds for 20,000 files where eight took 89, and 13 to 15 for 6,000 on another disk where eight took 25.
++const COPIED_AT_ONCE: usize = if cfg!(windows) { 1 } else { 8 };
+ 
+ /// A file from which on it is copied with no other beside it: a disk that turns would go back and forth between two long ones.
+ const LONG: u64 = 1 << 20;
+-- 
+2.43.0
+
+
+From d975fe5c842e1828bc658874983aabed75e51eff Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 07:18:51 +0000
+Subject: [PATCH 3/5] Ask soon and then less often for a file that is held, and
+ take one that went meanwhile for removed [skip ci]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
+---
+ docs/release/INSTALLERS.md            |  2 +-
+ rust/crates/neue-profile/src/lib.rs   | 45 +++++++++++++++++++++------
+ rust/crates/neue-profile/src/tests.rs | 34 ++++++++++++++------
+ rust/crates/neue-store/src/adopt.rs   | 12 +++----
+ 4 files changed, 67 insertions(+), 26 deletions(-)
+
+diff --git a/docs/release/INSTALLERS.md b/docs/release/INSTALLERS.md
+index 12393f902c..41fda9740a 100644
+--- a/docs/release/INSTALLERS.md
++++ b/docs/release/INSTALLERS.md
+@@ -117,5 +117,5 @@ The app waited a tenth of a second for its own small files. Nothing waited in th
+ - a finished download of an update was refused its name, and the person read a system's words;
+ - a rendered video was refused all nine of its names within a moment.
+ 
+-All three now ask again for up to ten seconds, for this one fault and on Windows alone (`neue_profile::once_let_go`). A full disk is still said at once. Held by two tests in `neue-profile`, one of
++All three now ask again for up to ten seconds, soon at first (5 ms, then twice as long each time), for this one fault and on Windows alone (`neue_profile::once_let_go`). A full disk is still said at once. Held by three tests in `neue-profile`, one of
+ them a real folder on a real Windows, which has not run yet: it compiles for Windows here.
+diff --git a/rust/crates/neue-profile/src/lib.rs b/rust/crates/neue-profile/src/lib.rs
+index 9e2fc04ca9..81c1dd7ded 100644
+--- a/rust/crates/neue-profile/src/lib.rs
++++ b/rust/crates/neue-profile/src/lib.rs
+@@ -49,7 +49,7 @@ use std::fs;
+ use std::io;
+ use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicU64, Ordering};
+-use std::time::SystemTime;
++use std::time::{Duration, SystemTime};
+ 
+ pub mod halves;
+ pub mod lexical;
+@@ -761,7 +761,7 @@ fn beside(relative: &str) -> String {
+ ///
+ /// The system's, of the last try.
+ pub fn in_its_place(from: &Path, to: &Path) -> io::Result<()> {
+-    placed(from, to, || std::thread::sleep(std::time::Duration::from_millis(40)))
++    placed(from, to, || std::thread::sleep(Duration::from_millis(40)))
+ }
+ 
+ /// `once`, tried again for up to ten seconds while Windows says that the file is another program's: a virus scanner looks at every file as
+@@ -773,19 +773,44 @@ pub fn in_its_place(from: &Path, to: &Path) -> io::Result<()> {
+ ///
+ /// The last try's.
+ pub fn once_let_go<T>(once: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+-    let_go(once, || std::thread::sleep(std::time::Duration::from_millis(100)))
++    let_go(once, std::thread::sleep)
+ }
+ 
+-fn let_go<T>(mut once: impl FnMut() -> io::Result<T>, mut wait: impl FnMut()) -> io::Result<T> {
+-    for _ in 0..100 {
++/// A short wait first, since a scanner that holds every one of thousands of files does so for a moment each; then twice as long each time.
++fn let_go<T>(mut once: impl FnMut() -> io::Result<T>, mut wait: impl FnMut(Duration)) -> io::Result<T> {
++    let (mut next, mut waited) = (Duration::from_millis(5), Duration::ZERO);
++    while waited < Duration::from_secs(10) {
+         match once() {
+-            Err(error) if is_anothers(error.raw_os_error()) => wait(),
++            Err(error) if is_anothers(error.raw_os_error()) => wait(next),
+             went => return went,
+         }
++        waited += next;
++        next = (next * 2).min(Duration::from_millis(100));
+     }
+     once()
+ }
+ 
++/// The file `path` removed, [`once_let_go`]. One that went while it was waited for is removed.
++///
++/// # Errors
++///
++/// The last try's.
++pub fn removed_once_let_go(path: &Path) -> io::Result<()> {
++    once_let_go(removes(|| fs::remove_file(path)))
++}
++
++/// `remove` as it is asked again: what was held and is gone by the next try was being removed already, and that is no fault.
++fn removes(mut remove: impl FnMut() -> io::Result<()>) -> impl FnMut() -> io::Result<()> {
++    let mut held = false;
++    move || match remove() {
++        Err(error) if held && error.kind() == io::ErrorKind::NotFound => Ok(()),
++        went => {
++            held = went.is_err();
++            went
++        }
++    }
++}
++
+ /// Whether a system's number says on Windows that the file is another's just now: refused, shared with nobody, or a part of it locked. No
+ /// other system has such a moment, and there the numbers are other faults'.
+ fn is_anothers(number: Option<i32>) -> bool {
+@@ -799,7 +824,7 @@ fn is_anothers(number: Option<i32>) -> bool {
+ ///
+ /// The last try's.
+ pub fn insist(write: impl FnMut() -> Result<(), Refusal>) -> Result<(), Refusal> {
+-    insisted(write, || std::thread::sleep(std::time::Duration::from_secs(1)))
++    insisted(write, || std::thread::sleep(Duration::from_secs(1)))
+ }
+ 
+ fn insisted(mut write: impl FnMut() -> Result<(), Refusal>, mut wait: impl FnMut()) -> Result<(), Refusal> {
+@@ -867,7 +892,7 @@ pub fn is_kotlins_folder(folder: &Path) -> Result<bool, Refusal> {
+ ///
+ /// Nothing is there, or it may not be looked at.
+ pub fn standing(path: &Path) -> io::Result<PathBuf> {
+-    stood(|| fs::canonicalize(path), || std::thread::sleep(std::time::Duration::from_millis(2)))
++    stood(|| fs::canonicalize(path), || std::thread::sleep(Duration::from_millis(2)))
+ }
+ 
+ fn stood(mut once: impl FnMut() -> io::Result<PathBuf>, mut wait: impl FnMut()) -> io::Result<PathBuf> {
+@@ -1670,7 +1695,7 @@ impl DataRoot {
+     /// # Errors
+     ///
+     /// The wall refuses the lock's file, or the system will not lock it (a folder on some shares cannot be).
+-    pub fn hold(&self, wait: std::time::Duration) -> Result<Option<lock::Hold>, Refusal> {
++    pub fn hold(&self, wait: Duration) -> Result<Option<lock::Hold>, Refusal> {
+         let path = self.inside(if self.taken { lock::KOTLINS } else { lock::FILE })?;
+         lock::take(&path, wait).map_err(|error| io(&path, &error))
+     }
+@@ -1686,7 +1711,7 @@ impl DataRoot {
+             let path = self.inside(relative)?;
+             fs::read(&path).map_err(|error| io(&path, &error))
+         };
+-        read_again(once, || std::thread::sleep(std::time::Duration::from_millis(2)))
++        read_again(once, || std::thread::sleep(Duration::from_millis(2)))
+     }
+ 
+     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
+diff --git a/rust/crates/neue-profile/src/tests.rs b/rust/crates/neue-profile/src/tests.rs
+index feec532ff4..7e7759e310 100644
+--- a/rust/crates/neue-profile/src/tests.rs
++++ b/rust/crates/neue-profile/src/tests.rs
+@@ -1033,26 +1033,42 @@ fn a_file_that_is_anothers_just_now_is_read_again() {
+     assert_eq!(read_again(|| Err::<(), _>(refused(2)), || panic!("it is given at once")), Err(refused(2)));
+ }
+ 
+-/// What a virus scanner holds just now is tried again for as long as one takes, and no other fault is waited for.
++/// What a virus scanner holds just now is tried again for as long as one takes, soon at first, and no other fault is waited for.
+ #[test]
+ fn long_work_waits_until_a_file_is_let_go_of() {
+     let refused = io::Error::from_raw_os_error;
+     for taken in [5, 32, 33] {
+-        let (mut tries, mut waits) = (0, 0);
++        let (mut tries, mut waits) = (0, Vec::new());
+         let mut once = || {
+             tries += 1;
+-            if tries < 60 { Err(refused(taken)) } else { Ok("whole") }
++            if tries < 8 { Err(refused(taken)) } else { Ok("whole") }
+         };
+-        assert_eq!((let_go(&mut once, || waits += 1).expect("let go of"), waits), ("whole", 59));
+-        let mut waits = 0;
+-        let held = let_go(|| Err::<(), _>(refused(taken)), || waits += 1).expect_err("held all the while");
+-        assert_eq!((held.raw_os_error(), waits), (Some(taken), 100));
++        assert_eq!(let_go(&mut once, |long| waits.push(long.as_millis())).expect("let go of"), "whole");
++        assert_eq!(waits, [5, 10, 20, 40, 80, 100, 100]);
++        let mut waited = Duration::ZERO;
++        let held = let_go(|| Err::<(), _>(refused(taken)), |long| waited += long).expect_err("held all the while");
++        assert_eq!(held.raw_os_error(), Some(taken));
++        assert!((10_000..10_100).contains(&waited.as_millis()), "{waited:?}");
+     }
+     // A full disk.
+-    let full = let_go(|| Err::<(), _>(refused(28)), || panic!("it is given at once")).expect_err("full");
++    let full = let_go(|| Err::<(), _>(refused(28)), |_| panic!("it is given at once")).expect_err("full");
+     assert_eq!(full.raw_os_error(), Some(28));
+ }
+ 
++/// A file that was held, and is gone when it is asked for again, was being removed already. One that was never there is said.
++#[test]
++fn a_file_that_went_while_it_was_waited_for_is_removed() {
++    let gone = || io::Error::from(io::ErrorKind::NotFound);
++    let mut tries = 0;
++    let held_first = || {
++        tries += 1;
++        Err(if tries < 3 { io::Error::from_raw_os_error(32) } else { gone() })
++    };
++    let_go(removes(held_first), |_| ()).expect("gone, as it was wanted");
++    let never = let_go(removes(|| Err(gone())), |_| panic!("it is given at once")).expect_err("never there");
++    assert_eq!(never.kind(), io::ErrorKind::NotFound);
++}
++
+ /// Windows gives no folder another name while a file in it is open, however it is shared: the copy of a first start is such a folder.
+ #[cfg(windows)]
+ #[test]
+@@ -1062,7 +1078,7 @@ fn a_folder_on_windows_is_named_once_the_last_file_in_it_is_let_go_of() {
+     fs::create_dir(&from).expect("made");
+     fs::write(from.join("a.json"), b"{}").expect("written");
+     let mut held = Some(fs::File::open(from.join("a.json")).expect("held"));
+-    let_go(|| fs::rename(&from, &to), || drop(held.take())).expect("named");
++    let_go(|| fs::rename(&from, &to), |_| drop(held.take())).expect("named");
+     assert!(held.is_none(), "the first try was refused");
+     assert_eq!((fs::read(to.join("a.json")).expect("read"), from.exists()), (b"{}".to_vec(), false));
+ }
+diff --git a/rust/crates/neue-store/src/adopt.rs b/rust/crates/neue-store/src/adopt.rs
+index 0ef6147243..10fb23a956 100644
+--- a/rust/crates/neue-store/src/adopt.rs
++++ b/rust/crates/neue-store/src/adopt.rs
+@@ -22,7 +22,7 @@ use neue_core::ai::swarm::campaign_log;
+ use neue_core::ai::swarm::swarm_paths;
+ use neue_core::sync::sha256;
+ use neue_profile::lock::{self, Hold};
+-use neue_profile::{DataRoot, names_settled, once_let_go, system_words};
++use neue_profile::{DataRoot, names_settled, once_let_go, removed_once_let_go, system_words};
+ use rusqlite::{Connection, ErrorCode};
+ 
+ use crate::check::{DATABASE, Snapshot};
+@@ -961,7 +961,7 @@ fn all(within: &Path, sources: &[(PathBuf, PathBuf)], watch: &Watch) -> Result<(
+         watch.goes_on()?;
+         let said = |error: io::Error| if full(&error) { Stops::NoRoom(needs) } else { refused(within, source, &error) };
+         copy(source, to).map_err(said)?;
+-        if !same(source, to).map_err(said)? {
++        if !once_let_go(|| same(source, to)).map_err(said)? {
+             return Err(refused(within, source, &io::Error::other("its copy did not read back as it was written")));
+         }
+         watch.copied();
+@@ -1108,7 +1108,7 @@ pub(crate) fn put_back_held(
+         return Err(room(why));
+     }
+     for path in out.iter().rev() {
+-        if let Err(error) = once_let_go(|| fs::remove_file(path)).and_then(|()| names_settled(path)) {
++        if let Err(error) = removed_once_let_go(path).and_then(|()| names_settled(path)) {
+             let why = refused(folder, path, &error);
+             let undone = undo(home, aside.as_deref(), &[], &stood);
+             clear();
+@@ -1121,7 +1121,7 @@ pub(crate) fn put_back_held(
+             if *to == database {
+                 // A log left beside another database is read into it, so it goes first. It is among what was set aside.
+                 for path in lies_beside.iter().filter(|path| path.exists()) {
+-                    once_let_go(|| fs::remove_file(path))?;
++                    removed_once_let_go(path)?;
+                     names_settled(path)?;
+                     moment();
+                 }
+@@ -1201,7 +1201,7 @@ fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood:
+     let is_database = |path: &Path| path.to_string_lossy().contains(DATABASE);
+     for (_, to) in puts.iter().filter(|(_, to)| !stood.contains(to)) {
+         if to.is_file() {
+-            once_let_go(|| fs::remove_file(to))?;
++            removed_once_let_go(to)?;
+         }
+     }
+     let agreed = |path: &Path| AGREED.iter().any(|name| *path == folder.join(name));
+@@ -1211,7 +1211,7 @@ fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood:
+     let Some(aside) = aside else { return Ok(()) };
+     for path in stood.iter().filter(touched) {
+         let from = folder.join(aside).join(home.name(path));
+-        if path.is_file() && same(&from, path)? {
++        if path.is_file() && once_let_go(|| same(&from, path))? {
+             continue;
+         }
+         let new = beside(path, ".putting");
+-- 
+2.43.0
+
+
+From d52f4a53711eca4841d0aae52f19c1d91bdf60af Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 07:18:52 +0000
+Subject: [PATCH 4/5] Keep what Claude's update goes back with when a download
+ is pressed meanwhile [skip ci]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
+---
+ rust/crates/neue-app/src/versions.rs          |  2 +-
+ .../neue-core/src/operator/unattended.rs      |  5 ++--
+ rust/crates/neue-core/tests/update_script.rs  |  5 +++-
+ rust/crates/neue-operator/src/desk.rs         |  7 +-----
+ rust/crates/neue-pages/src/installers.rs      | 24 ++++++++++++------
+ rust/crates/neue-pages/src/updates.rs         |  7 +++++-
+ rust/crates/neue-pages/tests/keeping.rs       | 25 +++++++++++++++++++
+ tools/harness/WinScripts.java                 | 18 ++++++++++---
+ 8 files changed, 71 insertions(+), 22 deletions(-)
+
+diff --git a/rust/crates/neue-app/src/versions.rs b/rust/crates/neue-app/src/versions.rs
+index 355c30aaaf..8d430a1abe 100644
+--- a/rust/crates/neue-app/src/versions.rs
++++ b/rust/crates/neue-app/src/versions.rs
+@@ -120,6 +120,6 @@ impl Releases for Versions {
+         let wanted = Wanted { name: name.to_string(), ..wanted };
+         let fetch: &installers::Fetch =
+             &|url, from, on_piece| releases::installer(url, from, on_piece).map_err(|why| why.to_string());
+-        installers::take(&self.root, &wanted, keep, fetch, &mut |_| {})
++        installers::take(&self.root, &wanted, keep.as_slice(), fetch, &mut |_| {})
+     }
+ }
+diff --git a/rust/crates/neue-core/src/operator/unattended.rs b/rust/crates/neue-core/src/operator/unattended.rs
+index ac6768f78d..9516358f30 100644
+--- a/rust/crates/neue-core/src/operator/unattended.rs
++++ b/rust/crates/neue-core/src/operator/unattended.rs
+@@ -309,7 +309,7 @@ pub fn windows(u: &WindowsUpdate<'_>) -> String {
+ 
+ /// The same as this app runs it, otherwise than Kotlin's on purpose (the lead's word, 25 December 2026): an installer that ended with
+ /// [`RESTART_OWED`] did install, and the log says that a restart is owed. Kotlin's takes any code for a failure, and says that the
+-/// version before it stays.
++/// version before it stays. And it takes the new build out again only while the kept installer is there.
+ #[must_use]
+ pub fn windows_owing(u: &WindowsUpdate<'_>) -> String {
+     update(u, true)
+@@ -364,7 +364,8 @@ fn update(u: &WindowsUpdate<'_>, ours: bool) -> String {
+     // The new build deleted the hold as it started: held again before it is ended and the kept one goes back.
+     s.line(HOLD_LINE);
+     s.line(&format!("taskkill /IM \"{}\" /F >nul 2>&1", image_of(u.exe)));
+-    s.line("if \"%KEPT%\"==\"\" (");
++    // Ours looks for it as well: the new build is never taken out with nothing to put in its place.
++    s.line(if ours { "if not exist \"%KEPT%\" (" } else { "if \"%KEPT%\"==\"\" (" });
+     s.say("  ", &format!("{FAILED} {version}: {late}, and no installer of {from} was kept to put back"));
+     s.line("  goto end");
+     s.line(")");
+diff --git a/rust/crates/neue-core/tests/update_script.rs b/rust/crates/neue-core/tests/update_script.rs
+index 24f40e8be7..840e3de6d4 100644
+--- a/rust/crates/neue-core/tests/update_script.rs
++++ b/rust/crates/neue-core/tests/update_script.rs
+@@ -16,7 +16,8 @@ const UPDATE: WindowsUpdate<'_> = WindowsUpdate {
+     server: true,
+ };
+ 
+-/// An installer that ended with 3010 did install: the script goes on, and says that a restart is owed. Nothing else is otherwise.
++/// An installer that ended with 3010 did install: the script goes on, and says that a restart is owed. And the new
++/// build is taken out again only while there is a kept one to put in its place. Nothing else is otherwise.
+ #[test]
+ fn an_installer_owed_a_restart_did_install() {
+     let (kotlins, ours) = (unattended::windows(&UPDATE), unattended::windows_owing(&UPDATE));
+@@ -30,6 +31,7 @@ fn an_installer_owed_a_restart_did_install() {
+             "if errorlevel 1 (".to_string(),
+             format!("  {say} failed 1.2.4: the installer ended with code %ERRORLEVEL%, so 1.2.3 stays"),
+             format!("{say} installed 1.2.4, starting it"),
++            r#"if "%KEPT%"=="" ("#.to_string(),
+             format!("{say} alive 1.2.4"),
+         ]
+     );
+@@ -43,6 +45,7 @@ fn an_installer_owed_a_restart_did_install() {
+             r#"if not "%ENDED%"=="0" ("#.to_string(),
+             format!("  {say} failed 1.2.4: the installer ended with code %ENDED%, so 1.2.3 stays"),
+             format!("{say} installed 1.2.4, starting it%OWED%"),
++            r#"if not exist "%KEPT%" ("#.to_string(),
+             format!("{say} alive 1.2.4%OWED%"),
+         ]
+     );
+diff --git a/rust/crates/neue-operator/src/desk.rs b/rust/crates/neue-operator/src/desk.rs
+index 12daee605e..883b37a422 100644
+--- a/rust/crates/neue-operator/src/desk.rs
++++ b/rust/crates/neue-operator/src/desk.rs
+@@ -73,12 +73,7 @@ pub trait Launch: Send + Sync {
+     fn end(&self);
+ }
+ 
+-/// Where a version's installer is kept (`Unattended.keptName`), under the preview's own name: its folder takes no file named as
+-/// the shipping app's are.
+-#[must_use]
+-pub fn kept_name(version: &str, extension: &str) -> String {
+-    format!("neue-rs-{version}.{extension}")
+-}
++pub use neue_pages::installers::kept_name;
+ 
+ /// A version put in place of the one that runs. An installer is named as it is kept in `updates/`.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+diff --git a/rust/crates/neue-pages/src/installers.rs b/rust/crates/neue-pages/src/installers.rs
+index c04da695bf..246bbbcc2f 100644
+--- a/rust/crates/neue-pages/src/installers.rs
++++ b/rust/crates/neue-pages/src/installers.rs
+@@ -53,8 +53,15 @@ fn seen(path: &Path) -> io::Result<Option<Seen>> {
+     }
+ }
+ 
++/// Where a version's installer is kept for a way back (`Unattended.keptName`), under the preview's own name: its folder takes no file
++/// named as the shipping app's are.
++#[must_use]
++pub fn kept_name(version: &str, extension: &str) -> String {
++    format!("neue-rs-{version}.{extension}")
++}
++
+ /// The installer `wanted` fetched with `fetch` into `root`'s [`FOLDER`], unless it is there already, `on_bytes` told how much of
+-/// it is here as it comes. The other installers there but `keep`'s are taken away first: one is about as large as the app.
++/// it is here as it comes. The other installers there but those of `keep` are taken away first: one is about as large as the app.
+ ///
+ /// # Errors
+ ///
+@@ -62,7 +69,7 @@ fn seen(path: &Path) -> io::Result<Option<Seen>> {
+ pub fn take(
+     root: &DataRoot,
+     wanted: &Wanted,
+-    keep: Option<&str>,
++    keep: &[&str],
+     fetch: &Fetch,
+     on_bytes: &mut dyn FnMut(u64),
+ ) -> Result<(), String> {
+@@ -124,13 +131,14 @@ pub fn take(
+     neue_profile::once_let_go(|| fs::rename(&part, &whole)).map_err(disk)
+ }
+ 
+-/// The installers in the folder but `name`, its unfinished part and `keep` taken away. One that will not go is left.
+-fn clear(root: &DataRoot, name: &str, keep: Option<&str>) {
++/// The installers in the folder but `name` and `keep`, and their unfinished parts, taken away. One that will not go is left.
++fn clear(root: &DataRoot, name: &str, keep: &[&str]) {
+     let unfinished = format!("{name}{PART}");
+     for other in root.list(FOLDER).unwrap_or_default() {
+-        let ends = other.strip_suffix(PART).unwrap_or(&other).rsplit_once('.').map_or("", |(_, end)| end);
++        let of = other.strip_suffix(PART).unwrap_or(&other);
++        let ends = of.rsplit_once('.').map_or("", |(_, end)| end);
+         let an_installer = matches!(ends, "msi" | "dmg" | "deb" | "apk");
+-        if an_installer && other != name && other != unfinished && keep != Some(other.as_str()) {
++        if an_installer && other != name && other != unfinished && !keep.contains(&of) {
+             let _ = root.remove_file(&file(&other));
+         }
+     }
+@@ -187,7 +195,7 @@ mod tests {
+             names
+         }
+         fn take(&self, name: &str, fetch: &Fetch) -> Result<(), String> {
+-            take(&self.root, &wanted(name), Some("now.msi"), fetch, &mut |_| {})
++            take(&self.root, &wanted(name), &["now.msi"], fetch, &mut |_| {})
+         }
+     }
+ 
+@@ -198,7 +206,7 @@ mod tests {
+             let told = RefCell::new(Vec::new());
+             let run = |most| {
+                 let fetch = server(bytes(), most, resumes);
+-                take(&kept.root, &wanted("a.msi"), None, &*fetch, &mut |n| told.borrow_mut().push(n))
++                take(&kept.root, &wanted("a.msi"), &[], &*fetch, &mut |n| told.borrow_mut().push(n))
+             };
+             assert_eq!(run(90_000), Err(Fault::Short(90_000, LENGTH as u64).to_string()), "what became of it");
+             assert_eq!(kept.names(), ["a.msi.part"], "never its name before it is whole");
+diff --git a/rust/crates/neue-pages/src/updates.rs b/rust/crates/neue-pages/src/updates.rs
+index 49b47e5544..9952eedac7 100644
+--- a/rust/crates/neue-pages/src/updates.rs
++++ b/rust/crates/neue-pages/src/updates.rs
+@@ -154,6 +154,10 @@ fn wanted(app: &App) -> Option<Wanted> {
+ fn install(app: &mut App) {
+     let (Some(wanted), Some(root)) = (wanted(app), app.folder.clone()) else { return };
+     let waker = app.waker.clone();
++    // Claude at the desk may be installing just now: what it goes back with and what it is about to run are not this download's to clear.
++    let extension = wanted.name.rsplit_once('.').map_or("", |(_, end)| end);
++    let newer = available(app).map_or("", |update| &update.version_name);
++    let [going_back, at_hand] = [&*app.version, newer].map(|version| installers::kept_name(version, extension));
+     app.with(|updates: &mut Updates, _| {
+         let Some(fetch) = updates.installs.clone().filter(|_| updates.coming.is_none()) else { return };
+         updates.coming = Some(0);
+@@ -168,7 +172,8 @@ fn install(app: &mut App) {
+                     waker.wake();
+                 }
+             };
+-            let ended = installers::take(&root, &wanted, None, &*fetch, &mut on_bytes).map(|()| wanted.name.clone());
++            let keep = [going_back.as_str(), at_hand.as_str()];
++            let ended = installers::take(&root, &wanted, &keep, &*fetch, &mut on_bytes).map(|()| wanted.name.clone());
+             // The app may have closed; then there is no one to tell.
+             let _ = tell.send(Came::Ended(ended));
+             waker.wake();
+diff --git a/rust/crates/neue-pages/tests/keeping.rs b/rust/crates/neue-pages/tests/keeping.rs
+index 261265e1f0..8837cb7720 100644
+--- a/rust/crates/neue-pages/tests/keeping.rs
++++ b/rust/crates/neue-pages/tests/keeping.rs
+@@ -1142,6 +1142,31 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
+     assert_eq!(root.read("updates/neue-rs-preview-0.5.0.msi").expect("there").len(), 100_000);
+ }
+ 
++/// Claude at the desk may be installing the same version: the installer it goes back with, and the one it is about to run, are not the
++/// person's download's to take away. What is older than both is.
++#[test]
++fn a_download_leaves_what_an_update_by_claude_goes_back_with() {
++    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
++    window.hands.app.version = "0.4.0".into();
++    let (update, bytes) = with_installer(true);
++    updates::installers_by(&mut window.hands.app, Arc::new(move |_, _, on_piece| on_piece(0, &bytes)));
++    let root = window.hands.app.folder.clone().expect("a folder");
++    root.create_dir("updates").expect("made");
++    for name in ["neue-rs-0.3.0.msi", "neue-rs-0.4.0.msi", "neue-rs-0.5.0.msi.part", "neue-rs-0.5.0.msi"] {
++        root.write(&format!("updates/{name}"), b"made up").expect("written");
++    }
++    updates::offer(&mut window.hands.app, update);
++    window.settled();
++    window.click("update:install");
++    waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
++    let mut there = root.list("updates").expect("listed");
++    there.sort();
++    assert_eq!(
++        there,
++        ["neue-rs-0.4.0.msi", "neue-rs-0.5.0.msi", "neue-rs-0.5.0.msi.part", "neue-rs-preview-0.5.0.msi"]
++    );
++}
++
+ /// Where the app puts the newer version over itself, it says so before it is asked to: it closes once the installer is here.
+ #[test]
+ fn an_update_that_goes_by_itself_says_so() {
+diff --git a/tools/harness/WinScripts.java b/tools/harness/WinScripts.java
+index 1b2bdb9c8a..4aac257d41 100644
+--- a/tools/harness/WinScripts.java
++++ b/tools/harness/WinScripts.java
+@@ -283,15 +283,24 @@ public class WinScripts {
+         return s.result();
+     }
+ 
+-    static Result updateSilent() throws Exception {
+-        Scene s = new Scene("update-silent");
++    static Result updateSilent(boolean kept) throws Exception {
++        Scene s = new Scene(kept ? "update-silent" : "update-silent-nothing-kept");
+         s.standIn("hangs");
+         s.stubMsiexec();
++        if (kept) Files.writeString(s.at("kept.msi"), "stand-in");
+         Process old = s.oldBuild(3);
+         Duration took = s.run(s.script("update.cmd", old.pid()), aliveSeconds + 120, true);
+         s.expect(took != null && took.toSeconds() >= aliveSeconds * 9 / 10,
+             "it waited the alive window (" + aliveSeconds + " s) before giving up: " + (took == null ? "never ended" : took.toSeconds() + " s"));
+         String log = s.read("update.log");
++        if (!kept) {
++            // The new build is never taken out with nothing to put in its place.
++            List<String> only = s.read("msiexec.log").lines().map(l -> l.split(" hold=")[0]).toList();
++            s.expect(only.equals(List.of("/i new.msi")), "msiexec: the new build goes in and is left there: " + only);
++            s.expect(log.contains(w("FAILED") + " " + version) && !log.contains(w("ROLLED_BACK")), "update.log says " + w("FAILED") + " " + version + ", and nothing of a way back");
++            s.heldAndLetGo();
++            return s.result();
++        }
+         s.expect(log.contains(w("ROLLED_BACK") + " " + version + " to " + from), "update.log says " + w("ROLLED_BACK") + " " + version + " to " + from);
+         List<String> calls = s.read("msiexec.log").lines().map(l -> l.split(" hold=")[0]).toList();
+         s.expect(calls.equals(List.of("/i new.msi", "/x new.msi", "/i kept.msi")), "msiexec: install, uninstall the new, install the kept: " + calls);
+@@ -545,12 +554,15 @@ public class WinScripts {
+         standInExe = compileStandIn();
+         record Named(String name, Callable<Result> run) {}
+         List<Named> scenes = new ArrayList<>(List.of(
+-            new Named("update-alive", WinScripts::updateAlive), new Named("update-silent", WinScripts::updateSilent),
++            new Named("update-alive", WinScripts::updateAlive), new Named("update-silent", () -> updateSilent(true)),
+             new Named("update-installer-fails", WinScripts::updateInstallerFails), new Named("restart", WinScripts::restart),
+             new Named("restart-persons-quit", WinScripts::restartAfterPersonsQuit), new Named("ceiling", WinScripts::ceiling),
+             new Named("manual", WinScripts::manual), new Named("turned-away", () -> turnedAway(false)),
+             new Named("turned-away-for-good", () -> turnedAway(true)), new Named("keeper", WinScripts::keeper), new Named("pid-reused", WinScripts::pidReused),
+             new Named("restart-beside-update", WinScripts::bothAtOnce)));
++        // Kotlin's script asks for no file there.
++        if (Files.readString(scripts.resolve("update.cmd"), StandardCharsets.ISO_8859_1).contains("if not exist \"%KEPT%\""))
++            scenes.add(new Named("update-silent-nothing-kept", () -> updateSilent(false)));
+         if (has("rollback.cmd")) scenes.add(new Named("rollback", WinScripts::rollback));
+         List<Named> plain = new ArrayList<>(scenes);
+         plain.add(new Named("unmended", WinScripts::unmended));
+-- 
+2.43.0
+
+
+From b34514cff849f511a74fa7b5c0c76d5c9f81eb62 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 06:42:28 +0000
+Subject: [PATCH 5/5] Walk a year's folder through 1.3.9, 1.90.3, 2.0.0 and the
+ joined tree, there and back [skip ci]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
+---
+ docs/release/updates-plan.md    |   4 +
+ tools/release/there-and-back.py | 230 ++++++++++++++++++++++++++++++++
+ 2 files changed, 234 insertions(+)
+ create mode 100644 tools/release/there-and-back.py
+
+diff --git a/docs/release/updates-plan.md b/docs/release/updates-plan.md
+index 5c17a8459e..992954678e 100644
+--- a/docs/release/updates-plan.md
++++ b/docs/release/updates-plan.md
+@@ -66,6 +66,10 @@ Rust app's own button. `app/` is the same on the joined tree as on the week's co
+ The week's app (`fc173d07f9`) and the joined tree opened what the other had left as well, in both orders, with a key in every document that no version knows, and without: no file, deck, setting or key of theirs was gone but the last visit above,
+ and every step that was not done already went through. Five steps of thirteen stop at a thing the other had done ("That is already remembered"), and what comes after it in that step was not asked. The new files of the joined tree's own were not in that folder.
+ 
++**Walked on 1 January with a year's folder** (`tools/release/there-and-back.py`: one of every store as Kotlin writes it, and beside it 200 decks, 14,000 cards, 40 guides, 300 replays, 500 conversations; all made up): the released 1.3.9, the real 1.90.3
++of run 53069356885, 2.0.0 (1.90.3's code) and 2.1.0 (the joined tree at `8a6c809e28`), then 2.0.0, 1.3.9 and 1.90.3 again. At each turn a deck, a web, a game, a play and a word of memory were made, and a goal where there are goals. **Nothing of it was
++lost at any turn, nor anything made on the way**, and each was open in 0.6 to 3.2 s. The joined tree's own files under `ai/run/` go as said above. On Linux; the other systems have the same code for the folder, and their own walk of the installers. **To be asked again of the second tree before its release**: some two minutes, with its program in the place of 2.1.0.
++
+ ## Two things that would have broken on the day of 2.0.0
+ 
+ 1. **The switch trial took the newest release for the Kotlin app**, and `rust-android-day.yml` the latest APK: ours, from 2.0.0 on. Both take the newest version under 2 since 31 December, in the base of 1.90.3, whose runs are all made anew. So nothing is left to do on the day.
+diff --git a/tools/release/there-and-back.py b/tools/release/there-and-back.py
+new file mode 100644
+index 0000000000..af65fc9079
+--- /dev/null
++++ b/tools/release/there-and-back.py
+@@ -0,0 +1,230 @@
++#!/usr/bin/env python3
++"""One made-up data folder through one version of the app after another, there and back, and what became of what was in it.
++
++    tools/rewrite/stores.sh --home <made>                                        a folder with one of every store, as Kotlin writes it
++    there-and-back.py --year <made>/home-plain <folder>                          the same with a year of use in it beside (year.py)
++    xvfb-run -a -s '-screen 0 1600x1000x24' python3 -B tools/release/there-and-back.py <folder> <program> <program>...
++
++Each program is the app itself: a released package's, taken out with `dpkg -x` and not installed, or one built with
++`NEUE_VERSION=<x> cargo build -p neue-app --bin neue-preview --features switched`. The same one may be named twice, for the way back.
++Every one opens the folder by its own first start, is used as Claude at the desk uses it (a deck, a web, a game, a play, a word of memory,
++and a goal where there are goals), and is closed as a logout closes it. Before and after each the whole folder is read: a deck, a setting,
++a key of a document or a file that is gone or shorter is said, and ends it badly. Linux; made-up data alone, in the folder given. It reaches
++no network but its own made-up GitHub. What is a device's own and swept by an older app (`ai/run/`) is said apart.
++"""
++import argparse
++import json
++import os
++import re
++import shutil
++import sqlite3
++import subprocess
++import sys
++import tempfile
++import time
++from pathlib import Path
++
++REWRITE = Path(__file__).resolve().parents[1] / "rewrite"
++sys.path.insert(0, str(REWRITE))
++
++import walk_pretends as pretends  # noqa: E402
++from walk_app import App, said  # noqa: E402
++from walk_systems import THIS  # noqa: E402
++
++LIBRARY = "kai_master_tool.db"
++# What an app writes for itself as it runs, or keeps of this folder.
++ITS_OWN = re.compile(r"(^|/)(logs|neue\.(open|lock)|operator|crashes|traces|backups|banlists|updates|cli-run|card-art)(/|$)|\.db(-|$)")
++SWEPT = "ai/run/"
++COLUMNS = ("name", "main", "extra", "side", "notes", "extendedJson")
++
++
++def year(made, folder):
++    """`made`, which holds one of every store, with the many that a year leaves."""
++    with tempfile.TemporaryDirectory() as at:
++        many = Path(at) / "year"
++        subprocess.run([sys.executable, "-I", str(REWRITE / "year.py"), str(made), str(many)], check=True)
++        data = folder / "share/neue-master-tool"
++        shutil.copytree(made, data)
++        library = sqlite3.connect(data / LIBRARY)
++        library.execute("ATTACH ? AS y", (str(many / LIBRARY),))
++        with library:
++            for table in ("cardEntity", "cardSyncState"):
++                library.execute(f"DELETE FROM {table}")
++                library.execute(f"INSERT INTO {table} SELECT * FROM y.{table}")
++            library.execute("INSERT OR IGNORE INTO deckEntity SELECT * FROM y.deckEntity")
++        library.close()
++        for file in many.rglob("*"):
++            to = data / file.relative_to(many)
++            if file.is_file() and not file.name.startswith(LIBRARY) and not to.exists():
++                to.parent.mkdir(parents=True, exist_ok=True)
++                shutil.copy2(file, to)
++    print(f"{sum(1 for one in data.rglob('*') if one.is_file())} files in {data}")
++
++
++def holds(data):
++    """The decks, the settings, what the library says of itself, and every file."""
++    library = sqlite3.connect((data / LIBRARY).as_uri() + "?mode=ro", uri=True, timeout=30)
++    try:
++        decks = {row[0]: row[1:] for row in library.execute(f"SELECT id, {', '.join(COLUMNS)} FROM deckEntity")}
++        settings = dict(library.execute("SELECT prefKey, prefValue FROM preferenceEntity"))
++        about = [library.execute(ask).fetchone()[0] for ask in ("SELECT count(*) FROM cardEntity", "PRAGMA user_version", "PRAGMA integrity_check")]
++    finally:
++        library.close()
++    files = {}
++    for file in data.rglob("*"):
++        name = file.relative_to(data).as_posix()
++        if file.is_file() and not ITS_OWN.search(name):
++            files[name] = file.read_bytes()
++    return decks, settings, about, files
++
++
++def read(text):
++    try:
++        return json.loads(text)
++    except (ValueError, TypeError):
++        return None
++
++
++def gone(was, now, at=""):
++    """The keys of `was` that `now` has not, and the lists that are shorter."""
++    if isinstance(was, dict) and isinstance(now, dict):
++        for key, value in was.items():
++            if key not in now:
++                yield f"{at}/{key} is gone"
++            else:
++                yield from gone(value, now[key], f"{at}/{key}")
++    elif isinstance(was, list) and isinstance(now, list):
++        if len(now) < len(was):
++            yield f"{at} had {len(was)} and has {len(now)}"
++        elif len(now) == len(was):
++            for n, (one, other) in enumerate(zip(was, now)):
++                yield from gone(one, other, f"{at}/{n}")
++    elif was is not None and now is None:
++        yield f"{at} is empty"
++
++
++def lost(was, now):
++    """Everything of `was` that `now` has not."""
++    for name, row in was[0].items():
++        if name not in now[0]:
++            yield f"the deck {name} is gone"
++            continue
++        for column, one, other in zip(COLUMNS, row, now[0][name]):
++            if one != other and (read(one) is None or read(one) != read(other)):
++                yield f"the deck {name}: its {column} is another"
++    for key, text in was[1].items():
++        if key not in now[1]:
++            yield f"the setting {key} is gone"
++        elif text != now[1][key]:
++            yield from (f"{key}{one}" for one in gone(read(text), read(now[1][key])))
++    if was[2][0] > now[2][0] or was[2][1] != now[2][1] or now[2][2] != "ok":
++        yield f"the library: cards, schema and whether it is whole were {was[2]} and are {now[2]}"
++    for name, body in was[3].items():
++        after = now[3].get(name)
++        if after is None:
++            yield f"{name} is gone"
++        elif after != body:
++            if name.endswith(".json") and (one := read(body)) is not None:
++                yield from (f"{name}{it}" for it in gone(one, read(after)))
++            elif len(after) < len(body) or not after.startswith(body[:200]):
++                yield f"{name} is shorter, or begins otherwise"
++
++
++class Installed(App):
++    """The app in the folder given, its operator on."""
++
++    def __init__(self, folder, out):
++        scratch = Path(tempfile.mkdtemp(prefix="there-and-back-"))
++        super().__init__("the app", "", LIBRARY, scratch / "home", lambda _: ([], folder / "share/neue-master-tool"))
++        self.out, self.home = out, folder
++        library = sqlite3.connect(self.library)
++        row = library.execute("SELECT prefValue FROM preferenceEntity WHERE prefKey = 'neue.ui'").fetchone()
++        settings = json.loads(row[0]) if row else {}
++        settings.setdefault("operator", {}).update(on=True, port=self.port, door=False, hostname="")
++        settings.setdefault("start", {})["seen"] = "999.0.0"
++        with library:
++            library.execute("INSERT OR REPLACE INTO preferenceEntity VALUES ('neue.ui', ?)", (json.dumps(settings),))
++        library.close()
++
++    def calls(self, tool, given, may=False):
++        """A tool of the operator's. Its first call may only hand over what Ai had written to Claude."""
++        for _ in range(3):
++            came = self.rpc("tools/call", {"name": tool, "arguments": given})
++            if not came.get("isError") or "make it again" not in said(came):
++                break
++        if came.get("isError") and not may:
++            raise SystemExit(f"FAILED: {tool} {given}: {said(came)[:600]}")
++        return said(came)
++
++    def does(self, tool, **given):
++        return self.calls("desk_ai_tool", {"tool": tool, "input": given})
++
++
++def uses(app, mark):
++    """One of each of what a person makes, all of it called by `mark`."""
++    app.does("new_deck", name=mark)
++    app.does("create_web", name=mark)
++    app.does("playbook_write", op="add", entry={"kind": "principle", "title": mark, "body": f"Count their hand before the last lantern is spent: {mark}.", "source": "person"})
++    app.does("log_game", against="Lanterns", turn="first", result="win", note=mark)
++    app.does("memory", action="add", scope="user", text=f"A made-up word: {mark}.")
++    if "desk_goal" in json.dumps(app.rpc("tools/list")):
++        deck = next(iter(holds(app.data)[0]))
++        app.calls("desk_goal", {"op": "set", "deck": deck, "words": f"Win more: {mark}", "why": "The event is near.", "proves": [{"kind": "entry", "count": 2}]}, may=True)
++
++
++def made(now, mark):
++    """Which of what `uses` made under `mark` is not there."""
++    decks, settings, _, files = now
++    there = {
++        "deck": any(row[0] == mark for row in decks.values()),
++        "web": mark in settings.get("neue.webs", ""),
++        "game": mark in settings.get("neue.prep", ""),
++        "play": any(mark.encode() in body for name, body in files.items() if name.startswith("ai/playbooks/") and name.endswith(".json")),
++        "word": mark.encode() in files.get("ai/USER.md", b""),
++    }
++    return [what for what, is_there in there.items() if not is_there]
++
++
++def main():
++    ask = argparse.ArgumentParser()
++    ask.add_argument("--year", type=Path, help="make the folder from this one, and no more")
++    ask.add_argument("folder", type=Path)
++    ask.add_argument("programs", type=Path, nargs="*")
++    given = ask.parse_args()
++    folder = given.folder.resolve()
++    if given.year:
++        return year(given.year.resolve(), folder)
++    app = Installed(folder, pretends.GitHub(Path(tempfile.mkdtemp(prefix="github-")), {}, False))
++    first, marks, wrong = holds(app.data), [], 0
++    try:
++        for n, program in enumerate(given.programs, 1):
++            was, app.command, began = holds(app.data), [str(program.resolve())], time.monotonic()
++            app.comes_up()
++            opened = time.monotonic() - began
++            version, mark = json.loads(app.reads("operator/alive.json"))["version"], f"Made at turn {n}"
++            marks.append(mark)
++            # What it does by itself as it opens, a backup among it.
++            time.sleep(5)
++            uses(app, mark)
++            time.sleep(2)
++            app.closes()
++            now = holds(app.data)
++            missing = list(lost(was, now))
++            swept = [one for one in missing if one.startswith(SWEPT)]
++            bad = [one for one in missing if one not in swept] + [f"the {what} of “{of}” is not there" for of in marks for what in made(now, of)]
++            wrong += len(bad)
++            print(f"{n}. {version}, open after {opened:.1f} s: {len(now[0])} decks, {len(now[3])} files; {'nothing lost' if not bad else f'{len(bad)} LOST'}", flush=True)
++            for one in bad[:40]:
++                print(f"   LOST: {one}", flush=True)
++            for one in swept:
++                print(f"   this device's own, which this version does not know: {one}", flush=True)
++    finally:
++        if app.pid and THIS.alive(app.pid):
++            THIS.kills(app.pid)
++    whole = list(lost(first, holds(app.data)))
++    print(f"From the first to the last: {'everything that was there is there' if not whole else whole[:40]}")
++    sys.exit(1 if wrong or whole else 0)
++
++
++if __name__ == "__main__":
++    main()
+-- 
+2.43.0
+

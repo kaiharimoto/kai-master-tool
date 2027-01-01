@@ -206,12 +206,14 @@ ports of `store-rows`. What came after is being checked whole.
    | The Mac | 6,000 | 3.5, 3.3 | 1.6, 2.0 | 1.7, 1.5 | 1.6, 1.7 |
    | | 20,000 | 11.0, 11.3 | | | 8.7, 6.6 |
 
-   **So Windows copies one at a time again, and the others eight** (`COPIED_AT_ONCE`). No release had eight. 1.90.3 copies one at a time everywhere and needs nothing. The joined tree has eight still, until this line is laid there.
+   **So Windows copies one at a time again, and the others eight** (`COPIED_AT_ONCE`). No release had eight. 1.90.3 copies one at a time everywhere and needs nothing. For the joined tree it is in the patch of row 9.
 9. **Mended on this branch since, for the joined tree; 1.90.3 has both and neither loses data** (rows for `BUGS.md`, the lead's):
    - A virus scanner that holds one fresh file on Windows ended the whole first start, the way back, an update's download or a rendered video. They ask again for ten seconds (`docs/release/INSTALLERS.md`, "On the computers strangers have").
    - **Download pressed while Claude's own update runs took away the installer that update goes back with.** Had the new build then not answered, the script would have taken it out with nothing to put in its place: no app, the data whole. The
      download leaves the installers of the version that runs and of the one it fetches, and the script takes the new build out only while the kept one is there. `WinScripts.java` has a scene for it, and its `update-silent` needs the kept file now: **the
      script and the harness go together.** Neither has run on a real Windows.
+   - **For the second tree, row 18**: [one patch of five](release-prep-installs/scanner-and-kept-installer-on-the-second-tree.patch), `git am` on `8a6c809e28` or later: both mends, one file at a time on Windows, and
+     `tools/release/there-and-back.py`, by which that tree is asked before its release. One clash was settled (`put_over` in `adopt.rs`, where the tree's own test hook stands). This page is not in it.
 10. **Not begun, after the week**: a sentence at the start after an update that did not go on; `rust-release.yml`'s Start jobs, which begin though `version` refused.
 11. **For kai alone**: where people report a problem with installing Neue. Public issues until there is an address; it holds nothing up.
 
