@@ -2304,3 +2304,6 @@ Windows fell by `killed` and `long_ago`, both known, and the Apple-silicon Mac b
 machine, with no frame too many. It is mended by going on until it has them, and goes into the locked round; no bound moves. Linux and the Intel Mac are still at it.
 
 **1 January 2027, 15:01 UTC. Linux on `7d3ab1a037`:** it fell by `long_ago` alone (the kept duels' prints, which r710a-sync writes anew), and every step after *Test* is green. Only the Intel Mac is still at it.
+
+**1 January 2027, 15:02 UTC. Android 16's phone is green** on `39e417f281` (run 53149386912), the keyboard's mend with it (B1812). The tablet had fallen in its walk, by a bar that moves as *Update…* comes (B1738); both are
+asked again on `dfc574f0e2`, whose walk waits until the bar stands still: run 53155688747.
