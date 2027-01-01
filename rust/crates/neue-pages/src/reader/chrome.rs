@@ -167,7 +167,7 @@ impl<'a> View<'a> {
     fn of(reader: &'a Reader, kit: &'a Kit, app: &'a App, list: &'a Rc<List>, room: (i32, i32)) -> Self {
         let tops = reader.tops(kit, app, list, room.0);
         let by = reader.down(app, &tops, room.1);
-        let here = reader.here(list, &tops, (by, room.1, reader.head(kit, list)), reader.end_room());
+        let here = reader.here(list, &tops, (by, room.1, reader.head(kit, list)));
         let first = app.top_dialog().is_some_and(|d| (d as &dyn std::any::Any).is::<Reader>());
         View { reader, kit, app, list, tops, by, room, here, first }
     }
