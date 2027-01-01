@@ -246,9 +246,14 @@ type Ends = (&'static str, fn(&mut Room, &str));
 /// deleted: `evening_tests`.)
 #[test]
 fn it_ends_by_all_that_ends_it_in_the_panel() {
-    let ends: [Ends; 4] = [
+    let ends: [Ends; 5] = [
         ("Stop", |room, id| hands::stops_on(&mut room.host.app, id)),
         ("Ai turned off", |room, _| hands::enable(&mut room.host.app, false)),
+        // By another way than its switch in Settings (a sync, a backup): the window sees it at its next tick (B1335).
+        ("Ai turned off elsewhere", |room, _| {
+            room.host.app.update_settings(|s| s.ai.enabled = false);
+            room.host.dispatch(neue_pages::desk::Input::Tick);
+        }),
         ("its connection gone", |room, _| hands::forget(&mut room.host.app, "c")),
         ("the app closed", |room, _| hands::shut(&mut room.host.app)),
     ];

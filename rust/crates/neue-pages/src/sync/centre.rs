@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use neue_core::ai::providers::providers::plain_http_allowed;
 use neue_core::ai::remote::remote_mail;
 use neue_core::ai::report::book::guide_book;
+use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_core::prep::dates;
 use neue_core::present::present_model::Presentation;
@@ -47,7 +48,7 @@ use crate::library;
 use crate::prep::Prep;
 use crate::present::holder;
 use crate::remote;
-use crate::shell::{App, BookLock, Held, Waker};
+use crate::shell::{App, BookLock, Held, LASTS_MS, Waker};
 use crate::tools::brains;
 use crate::webs::{self, Webs};
 use crate::{menus::Ask as PageAsk, own_art};
@@ -131,7 +132,7 @@ enum Told {
     Here(Sender<Result<Here, SyncError>>),
     Put(Came, Option<String>, Sender<Result<Put, SyncError>>),
     PutDecks(Vec<DeckCame>, Sender<Result<Vec<Option<Put>>, SyncError>>),
-    Copy(Box<SyncedDeck>, String, Sender<Result<(), SyncError>>),
+    Copy(Box<SyncedDeck>, String, Sender<Result<Option<(String, String)>, SyncError>>),
     Open(String, String, Sender<Result<bool, SyncError>>),
     Mark(Sender<Result<String, SyncError>>),
     MarkAgain(String, String, Sender<Result<bool, SyncError>>),
@@ -204,7 +205,7 @@ impl Window for Remote {
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
         self.ask(|done| Told::PutDecks(decks, done))
     }
-    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
+    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<Option<(String, String)>, SyncError> {
         self.ask(|done| Told::Copy(Box::new(deck), from.to_string(), done))
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
@@ -633,10 +634,10 @@ impl SyncCenter {
     fn synced(&mut self, app: &mut App, ended: Synced) {
         reload(app, &ended.changed);
         if let Some(name) = ended.passed.first() {
-            app.note(format!(
+            app.note_lasting(format!(
                 "A damaged copy of a device's list is in your sync folder, and sync goes on without it. You can delete it: {name}, \
                  in NeueMasterTool/devices."
-            ));
+            ), 30_000);
         }
         let still = self.at.as_ref() == Some(&ended.at) && place(Self::prefs(app)) == ended.at;
         match ended.done {
@@ -658,23 +659,11 @@ impl SyncCenter {
                 if report.copies > 0 {
                     self.queue.offer(Request::Save);
                 }
-                // Nor is anything that changed here meanwhile left till something else changes: once it had time to come to rest.
-                if !report.moved.is_empty() {
-                    self.send_at = Some((self.clock)() + SETTLES_MS);
-                }
                 // Said in the log as one begins to wait, not at every look.
                 let known = self.last.as_ref().map_or(&[][..], |last| &last.unread);
                 for path in report.unread.iter().filter(|path| !known.contains(path)) {
                     if let Some(ways) = &self.ways {
                         ways.log(&format!("sync: {path} cannot be read on one of its sides: it waits as it is"));
-                    }
-                }
-                let known = self.last.as_ref().map_or(&[][..], |last| &last.older);
-                for name in report.older.iter().filter(|name| !known.contains(name)) {
-                    if let Some(ways) = &self.ways {
-                        ways.log(&format!(
-                            "sync: {name} has an older Neue: two edits are made one as that one does it"
-                        ));
                     }
                 }
                 if let Some(first) = report.aside.first() {
@@ -701,7 +690,7 @@ impl SyncCenter {
         let asked = if let SyncError::Busy(_, asked) = &why { *asked } else { None };
         self.checks.failed((self.clock)(), asked);
         let words = match why {
-            SyncError::Said(words) | SyncError::Busy(words, _) | SyncError::Moved(words) => words,
+            SyncError::Said(words) | SyncError::Busy(words, _) => words,
             SyncError::Fault(why) => format!("Sync could not finish: {why}"),
         };
         // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it is said
@@ -713,7 +702,7 @@ impl SyncCenter {
             self.told_address = Some(p.webdav_url.clone());
         }
         if request == Request::Manual || stopped {
-            app.note(words.clone());
+            app.note_lasting(words.clone(), if stopped { 30_000 } else { LASTS_MS });
         }
         self.problem = Some(words);
     }
@@ -989,9 +978,7 @@ impl SyncCenter {
         });
         match kept {
             Ok(found) => self.choose(app, found),
-            Err(SyncError::Said(words) | SyncError::Busy(words, _) | SyncError::Moved(words)) => {
-                self.problem = Some(words);
-            }
+            Err(SyncError::Said(words) | SyncError::Busy(words, _)) => self.problem = Some(words),
             Err(SyncError::Fault(why)) => {
                 self.problem = Some(format!("Signing in to {} did not finish: {why}", DRIVE.label));
             }
@@ -1054,12 +1041,14 @@ pub fn connect(app: &mut App, url: &str, user: &str, word: &str) {
     app.with(|centre: &mut SyncCenter, app| {
         let Some(ways) = centre.ways.clone().filter(|_| !centre.connecting) else { return };
         (centre.connecting, centre.refused) = (true, None);
+        let switched = app.folder.as_ref().is_some_and(DataRoot::taken);
         centre.begin(app, "sync's connection", move || {
             let tried = || -> Result<(), String> {
                 let http = ways.web_dav(&url)?;
                 let store = WebDavStore::new(&*http, &url, &user, &word, "WebDAV");
-                // Looked at before anything is made there.
-                OwnPlace::met(&store).and_then(|_| store.test()).map_err(|why| untried(why).to_string())
+                // The preview looks before anything is made there: the app itself joins the devices that sync there already.
+                let met = if switched { Ok(()) } else { OwnPlace::met(&store).map(drop) };
+                met.and_then(|()| store.test()).map_err(|why| untried(why).to_string())
             };
             let done = tried();
             let found = move |sync: &mut SyncPrefs| {
@@ -1307,21 +1296,24 @@ pub(super) fn aside(first: &str, count: usize) -> String {
 
 /// The longest version another device's list is taken at its word for: what it says is shown as it came.
 const VERSION_MOST: usize = 24;
+/// And the longest name of one: its list may give any (rel-security).
+const NAME_MOST: usize = 40;
 
 /// Another device and what it runs: "Tablet (2.0.0)", or "Phone (the older app, last changed 3 Dec)" for one that does not say, which
 /// takes what only this app stores off every other device at its next sync (`docs/rust/R8.md`).
 fn runs(app: &App, one: &Runs, now: i64) -> String {
+    let name = one_line::flat(&one.name, NAME_MOST);
     let plain = |v: &&str| {
         v.len() <= VERSION_MOST
             && v.starts_with(|c: char| c.is_ascii_digit())
             && v.bytes().all(|b| b.is_ascii_graphic())
     };
     if let Some(version) = one.app.as_deref().filter(plain) {
-        return format!("{} ({version})", one.name);
+        return format!("{name} ({version})");
     }
     let zone = i32::try_from((app.zone)(one.at) / 60_000).unwrap_or(0);
     let at = dates::short(one.at, zone, Some(now));
-    format!("{} (the older app, last changed {})", one.name, at.split(',').next().unwrap_or_default())
+    format!("{name} (the older app, last changed {})", at.split(',').next().unwrap_or_default())
 }
 
 /// `describe(r)`.
@@ -1334,9 +1326,6 @@ pub(super) fn describe(app: &App, r: &SyncReport) -> String {
     }
     if let Some(first) = r.unread.first() {
         parts.push(format!("{} waiting, as they cannot be read ({first})", r.unread.len()));
-    }
-    if !r.moved.is_empty() {
-        parts.push(format!("{} changed here meanwhile, for the next sync", r.moved.len()));
     }
     let with = if r.runs.is_empty() {
         " No other device has synced here yet.".to_string()

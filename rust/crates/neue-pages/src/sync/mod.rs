@@ -12,6 +12,8 @@ mod seen;
 mod shelf;
 mod stores;
 #[cfg(test)]
+mod stores_page_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 pub(crate) use tests::app as app_in;
@@ -112,8 +114,7 @@ fn run_once(
     // A skill another device wrote takes the place of this one's whole: what this one said is kept first.
     crate::ai::skill_files::settle(who.root, (who.clock)());
     let done = run(&copies, at, who, window, known, &items);
-    let waiting = items.waiting.get() + done.as_ref().map_or(0, |report| report.held.len());
-    (done, items.changed.take(), waiting, items.art.get(), copies.first_passed())
+    (done, items.changed.take(), items.waiting.get(), items.art.get(), copies.first_passed())
 }
 
 fn run(

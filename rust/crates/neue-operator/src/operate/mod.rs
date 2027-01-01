@@ -179,7 +179,7 @@ impl Center {
         let at = format!("{}/{}", operator_log::FOLDER, operator_requests::FILE);
         let root = Desk::data(self);
         let kept =
-            root.create_dir(operator_log::FOLDER).and_then(|()| root.append(&at, format!("{line}\n").as_bytes()));
+            root.create_dir(operator_log::FOLDER).and_then(|()| root.append_entry(&at, format!("{line}\n").as_bytes()));
         if let Err(why) = kept {
             self.says(&format!("Claude at your desk: an answer could not be kept ({why})"));
         }

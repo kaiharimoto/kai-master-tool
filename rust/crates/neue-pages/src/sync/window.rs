@@ -138,11 +138,7 @@ fn format_text(app: &App, mut classic: neue_core::stored::generated::UiPreferenc
 
 /// Whether what is here is still `was`, by its hash.
 fn still(here: Option<&str>, was: Option<&str>) -> Result<(), SyncError> {
-    if here.map(|text| sha256::hex(text.as_bytes())).as_deref() == was {
-        Ok(())
-    } else {
-        Err(SyncError::Moved(MOVED.into()))
-    }
+    if here.map(|text| sha256::hex(text.as_bytes())).as_deref() == was { Ok(()) } else { Err(SyncError::said(MOVED)) }
 }
 
 /// What came put in its place, over what the sync found there (`was`) and nothing newer.
@@ -317,22 +313,23 @@ pub(super) fn open_here(app: &mut App, path: &str, text: &str) -> bool {
 }
 
 /// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)". Its id is made of what is in it: where two devices
-/// settle the same two versions, each keeps the same copy and there is one of it.
-pub(super) fn copy(app: &App, deck: &SyncedDeck, from: &str, now: i64) -> Result<(), SyncError> {
+/// settle the same two versions, each keeps the same copy and there is one of it. The id, and the deck as it is synced; none where it was there.
+pub(super) fn copy(app: &App, deck: &SyncedDeck, from: &str, now: i64) -> Result<Option<(String, String)>, SyncError> {
     let Some(library) = &app.library else { return Err(fault("there is none")) };
     let name = format!("{} (from {from})", deck.name);
     let text = SyncedDeck { name: name.clone(), ..deck.clone() }.text()?;
     let mut id = format!("copy-{}", &sha256::hex(text.as_bytes())[..32]);
     if let Some(there) = decks::by_id(library, &id).map_err(fault)? {
         if deck_text(&there)? == text {
-            return Ok(());
+            return Ok(None);
         }
         // The person has gone on with that one since.
         id = crate::library::new_id();
     }
-    decks::save(library, &id, &name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now)
-        .map(|_| ())
-        .map_err(unwritten)
+    decks::save(library, &id, &name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now).map_err(unwritten)?;
+    // As the library has it now, which is what the next sync will find.
+    let kept = decks::by_id(library, &id).map_err(fault)?;
+    kept.map(|kept| Ok((id, deck_text(&kept)?))).transpose()
 }
 
 /// The library's mark ([`memory`]), as a sync begins.

@@ -621,7 +621,8 @@ impl YourDesk {
         let a = *all.get(at)?;
         *self.asked.borrow_mut() = Some(key(a));
         let mut does: Vec<Node> = (all.len() > 1).then(|| pen.does(NEXT, "Another")).into_iter().collect();
-        let place = if all.len() == 1 { String::new() } else { format!(" \u{b7} {} left", all.len()) };
+        let left = all.len() + usize::try_from(feed.asks_more).unwrap_or(0);
+        let place = if left == 1 { String::new() } else { format!(" \u{b7} {left} left") };
         let place = format!("{}{place}", a.deck_name);
         *self.drawn.borrow_mut() = Some((place.clone(), a.clone()));
         if let Some((parts, does)) = self.one(pen, name, (&place, a), std::mem::take(&mut does)) {

@@ -74,10 +74,10 @@
 {"bounds":[337.0,1048.0,401.0,1068.0],"props":{"Text":"[Thoughts]"}}
 {"bounds":[1786.0,1048.0,1835.0,1068.0],"props":{"Text":"[Notices]"}}
 {"bounds":[1843.0,1048.0,1852.0,1068.0],"props":{"Text":"[1]"}}
-{"bounds":[1876.0,1050.0,1908.0,1066.0],"props":{"Text":"[14:45]"}}
+{"bounds":[1876.0,1050.0,1908.0,1066.0],"props":{"Text":"[23:36]"}}
 {"bounds":[1644.0,994.0,1766.0,1014.0],"props":{"Text":"[Ai is waiting on you]"}}
 {"bounds":[1790.0,994.0,1840.0,1014.0],"props":{"Text":"[Answer]"}}
-{"bounds":[1296.0,66.0,1324.0,94.0],"props":{"ContentDescription":"[Ai, idle]"}}
+{"bounds":[1296.0,66.0,1324.0,94.0],"props":{"ContentDescription":"[Ai, waiting on you]"}}
 {"bounds":[1346.0,70.0,1465.0,90.0],"props":{"ContentDescription":"[Waiting on you]"}}
 {"bounds":[1346.0,72.0,1362.0,88.0],"props":{"ContentDescription":"[sign-ask]"}}
 {"bounds":[1368.0,70.0,1465.0,90.0],"props":{"Text":"[Waiting on you]"}}

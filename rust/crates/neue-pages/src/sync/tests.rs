@@ -67,6 +67,8 @@ struct Device {
     windows: bool,
     /// Whether its disk is taken for one that does not tell capitals apart.
     folds: bool,
+    /// How often its window was asked for all it holds.
+    looks: Cell<usize>,
     /// What happens here once the sync has looked at what is here.
     meanwhile: RefCell<Option<Doing>>,
     /// Its library cannot be marked, or the app is ended before it is.
@@ -87,6 +89,7 @@ impl Window for Device {
         Names::new(self.folds)
     }
     fn here(&self) -> Result<Here, SyncError> {
+        self.looks.set(self.looks.get() + 1);
         let here = window::here(&mut self.app.borrow_mut());
         if let Some(meanwhile) = self.meanwhile.borrow_mut().take() {
             meanwhile(self);
@@ -102,7 +105,7 @@ impl Window for Device {
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
         Ok(window::put_decks(&mut self.app.borrow_mut(), &decks, now()))
     }
-    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
+    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<Option<(String, String)>, SyncError> {
         window::copy(&self.app.borrow(), &deck, from, now())
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
@@ -151,6 +154,7 @@ impl Device {
             version: "1".into(),
             switched: false,
             folds: false,
+            looks: Cell::default(),
             meanwhile: RefCell::default(),
             unmarkable: std::cell::Cell::new(false),
             marked_alone: std::cell::Cell::new(false),
@@ -328,6 +332,49 @@ fn what_one_device_has_the_other_gets() {
     assert_eq!((phone.builder.format, phone.builder.prefs.search_effects), (Format::Ocg, effects));
     assert!(!phone.follow_rules(), "the rules are the new format's already");
     assert_eq!(phone.with(|webs: &mut Webs, _| webs.library().webs[0].name.clone()), "A field");
+}
+
+/// The row the tablet app of August left, with a key that no later version has: a sync that brings another format keeps it here for good,
+/// and the key beside it.
+#[test]
+fn a_format_that_comes_is_kept_beside_a_key_no_later_version_has() {
+    use neue_core::stored::documents::CLASSIC_UI;
+    let mut pair = Pair::new();
+    let row = r#"{"themeMode":"SYSTEM","cardBack":"OVAL","format":"TCG"}"#;
+    prefs::upsert(pair.phone.app.borrow().library.as_deref().expect("a library"), CLASSIC_UI, row).expect("written");
+    // The app itself, as after the switch: both choices go between devices.
+    (pair.desk.switched, pair.phone.switched) = (true, true);
+    pair.phone.restart();
+    pair.settle();
+    pair.desk.app.borrow_mut().builder.format = Format::Ocg;
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    pair.phone.restart();
+    assert_eq!(pair.phone.decks(), ["Moss"], "the rest came too");
+    let phone = pair.phone.app.borrow();
+    let library = phone.library.as_deref().expect("a library");
+    assert_eq!(prefs::classic_ui(library).expect("read").value.format, Format::Ocg);
+    let kept = prefs::get(library, CLASSIC_UI).expect("read").expect("kept");
+    assert!(kept.contains(r#""cardBack":"OVAL""#), "{kept}");
+}
+
+/// The window reads the whole library each time, so a first sync of two hundred decks and their versions took ten times as long as
+/// it had to, and the window stood for each.
+#[test]
+fn the_window_is_not_asked_for_all_it_holds_for_each_deck_and_file_that_comes() {
+    let looks = |many: i32| {
+        let pair = Pair::new();
+        for n in 0..many {
+            pair.desk.deck(&format!("d{n}"), &format!("Moss {n}"), &[n + 1]);
+            pair.desk.write(&format!("deckversions/d{n}/v.json"), &format!("[{n}]"));
+        }
+        pair.sync(&pair.desk);
+        let sends = pair.desk.looks.get();
+        pair.sync(&pair.phone);
+        assert_eq!(pair.phone.decks().len(), pair.desk.decks().len());
+        (sends, pair.phone.looks.get())
+    };
+    assert_eq!(looks(20), looks(1));
 }
 
 #[test]
@@ -687,7 +734,6 @@ fn a_broken_copy_of_a_kotlin_devices_list_is_passed_by_too() {
             items: Map::default(),
             format: FORMAT,
             app: None,
-            lines: None,
         };
         let place = pair.place();
         let whole = encode(&list).expect("words");
@@ -1084,6 +1130,34 @@ fn unseen(pair: &Pair, one: impl FnOnce(&Device), other: impl FnOnce(&Device)) {
     carried(copy.path(), pair.folder.path(), &desks);
 }
 
+/// The copy a sync keeps of a clash is sent with it: deleted before the other device settles the same clash, it does not come back from there,
+/// and changed it is one deck (B1236).
+#[test]
+fn a_copy_deleted_or_changed_at_once_stays_so() {
+    for change in [false, true] {
+        let pair = Pair::new();
+        pair.desk.deck("a", "Moss", &[1]);
+        pair.settle();
+        unseen(&pair, |desk| desk.deck("a", "Moss", &[1, 2]), |phone| phone.deck("a", "Moss", &[1, 3]));
+        assert_eq!(pair.sync(&pair.desk).copies, 1);
+        let holds = pair.desk.holds();
+        let copy = holds.keys().find_map(|path| path.strip_prefix("decks/copy-")?.strip_suffix(".json"));
+        let copy = format!("copy-{}", copy.expect("a copy"));
+        if change {
+            pair.desk.deck(&copy, "Moss (from Desk)", &[1, 9]);
+        } else {
+            pair.desk.drop_deck(&copy);
+        }
+        pair.settle();
+        let wanted: &[&str] = if change { &["Moss", "Moss (from Desk)"] } else { &["Moss"] };
+        assert_eq!((pair.desk.decks(), pair.phone.decks()), (strings(wanted), strings(wanted)), "changed: {change}");
+    }
+}
+
+fn strings(of: &[&str]) -> Vec<String> {
+    of.iter().map(ToString::to_string).collect()
+}
+
 #[test]
 fn two_versions_neither_had_seen_are_both_kept() {
     let pair = Pair::new();
@@ -1361,15 +1435,8 @@ fn newer(pair: &Pair, items: &[(&str, &str)]) {
         Version { hash, at: now(), device: "rs-newer".into(), deleted: false, guide: None }
     };
     let held = items.iter().map(|(path, text)| ((*path).to_string(), version(text))).collect();
-    let manifest = Manifest {
-        device: "rs-newer".into(),
-        name: "Newer".into(),
-        at: now(),
-        items: Map(held),
-        format: 1,
-        app: None,
-        lines: None,
-    };
+    let manifest =
+        Manifest { device: "rs-newer".into(), name: "Newer".into(), at: now(), items: Map(held), format: 1, app: None };
     place.write("devices/rs-newer.json", encode(&manifest).expect("words").as_bytes()).expect("sent");
 }
 
@@ -1398,15 +1465,7 @@ fn the_page_says_what_every_other_device_runs() {
     let place = pair.place();
     let list = |id: &str, name: &str, at: i64, app: Option<&str>| {
         let app = app.map(str::to_string);
-        let list = Manifest {
-            device: id.into(),
-            name: name.into(),
-            at,
-            items: Map::default(),
-            format: FORMAT,
-            app,
-            lines: None,
-        };
+        let list = Manifest { device: id.into(), name: name.into(), at, items: Map::default(), format: FORMAT, app };
         encode(&list).expect("words")
     };
     // 3 December 2026, 12:00 UTC; and a day of the year before.
@@ -1443,6 +1502,11 @@ fn the_page_says_what_every_other_device_runs() {
     let was = place.read("devices/dkotlin0001.json").expect("read");
     let said = line(&pair.desk);
     assert!(said.contains(&format!("{} (9.9.9)", pair.phone.name)), "{said}");
+    // Its name is whatever its list gives: one line of it is said, and no more.
+    let long = list("dstrange001", &format!("Shelf\nWon! {}", "1".repeat(5_000)), long_ago, Some("9.9.8"));
+    place.write("devices/dstrange001.json", long.as_bytes()).expect("sent");
+    let said = line(&pair.desk);
+    assert!(said.contains("Shelf Won! 111") && said.contains("(9.9.8)") && said.len() < 400, "{said}");
     assert_eq!(was.as_deref(), Some(kotlin.as_bytes()), "another device's list is its own");
     let stamp = |place: &FolderPlace| {
         let of = |name: &String| place.read(&format!("devices/{name}")).expect("read");
@@ -1493,36 +1557,24 @@ fn what_an_older_app_does_not_know_or_cannot_read_is_left_alone_and_never_delete
     let pair = Pair::new();
     pair.desk.deck("d", "Old", &[1]);
     pair.settle();
-    // A shape this app does not read, of what it knows; and what it does not know, or never takes.
-    let unread = [
+    let strange = [
+        ("newkind/x.json", r#"["a kind of file of a later year"]"#),
         ("decks/d.json", r#"{"name":["no","longer","a","word"]}"#),
         ("decks/e.json", "[]"),
         ("webs/w.json", r#"{"id":"w","entries":"another shape"}"#),
-        ("webs/v.json", r#"{"id":"another's","name":"A field"}"#),
         ("prefs/prep.json", "not a Prep"),
         ("prefs/neue.json", r#"{"theme":["no","longer","a","word"]}"#),
         ("prefs/format.json", "not a format"),
-    ];
-    let strange = [
-        ("newkind/x.json", r#"["a kind of file of a later year"]"#),
         ("secrets/credentials.json", r#"["never written here"]"#),
         ("../outside.txt", "nor there"),
         ("ai/../../outside.txt", "nor there"),
     ];
-    newer(&pair, &[&unread[..], &strange[..]].concat());
+    newer(&pair, &strange);
     let mine = |d: &Device| d.app.borrow_mut().with(|prep: &mut crate::prep::Prep, _| prep.doc().clone());
     let before = mine(&pair.desk);
     pair.settle();
     pair.desk.restart();
     pair.settle();
-    for (path, text) in unread {
-        // Nobody says to have it but who made it, and nobody says that it is gone.
-        let mut said = said(&pair, path);
-        let hash = neue_core::sync::sha256::hex(text.as_bytes());
-        assert_eq!(said.remove("rs-newer"), Some(Some(hash.clone())), "{path}");
-        assert!(said.values().all(|held| held.as_ref().is_some_and(|held| *held != hash)), "{path}: {said:?}");
-        assert!(pair.sync(&pair.desk).unread.contains(&path.to_string()), "{path}");
-    }
     for (path, text) in strange {
         let hash = neue_core::sync::sha256::hex(text.as_bytes());
         // Whole on this device, for the version that knows it.
@@ -2027,21 +2079,6 @@ fn an_app_brought_up_to_date_reads_what_it_could_not() {
     assert!(pair.desk.sync(&pair.place()).expect_err("stopped").to_string().contains("sync/shelf.json"));
 }
 
-/// One sync of `desk`: how many edits made on it were said to wait.
-fn waiting(desk: &Device, place: &dyn SyncStore) -> usize {
-    let who = Who {
-        switched: false,
-        name: desk.name,
-        root: &desk.root,
-        version: &desk.version,
-        clock: Rc::new(now),
-        books: &BookLock::default(),
-    };
-    let (done, _, waiting, ..) = run_once(place, "here", &who, desk, None);
-    done.expect("synced");
-    waiting
-}
-
 /// What came from a newer app is put on the desk's shelf by a sync, `edit` is made here, and the desk is brought up to date to
 /// a version that reads it. How many edits were said to wait before that.
 fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Device)) -> usize {
@@ -2058,6 +2095,19 @@ fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Devi
     pair.desk.write(&format!("sync/shelf/{hash}"), theirs);
     let item = format!(r#"{{"{path}":{{"hash":"{hash}","held":"{held}","at":5,"unread":true,"by":"1"}}}}"#);
     pair.desk.write("sync/shelf.json", &item);
+    let waiting = |desk: &Device, place: &dyn SyncStore| {
+        let who = Who {
+            switched: false,
+            name: desk.name,
+            root: &desk.root,
+            version: &desk.version,
+            clock: Rc::new(now),
+            books: &BookLock::default(),
+        };
+        let (done, _, waiting, ..) = run_once(place, "here", &who, desk, None);
+        done.expect("synced");
+        waiting
+    };
     assert_eq!(waiting(&pair.desk, &pair.place()), 0, "nothing was changed here yet");
     NOW.set(NOW.get() + 5_000);
     edit(&pair.desk);
@@ -2108,46 +2158,11 @@ fn settings_that_do_not_read_stand_whatever_is_changed_here_meanwhile() {
     newer(&pair, &[("prefs/neue.json", theirs)]);
     pair.settle();
     pair.desk.app.borrow_mut().update_settings(|settings| settings.theme = NeueTheme::Ink);
-    let was = said(&pair, "prefs/neue.json");
     pair.sync(&pair.desk);
     pair.sync(&pair.phone);
-    // What was changed here waits: it is said to nobody, and the newer app's stand as they came.
-    assert_eq!(said(&pair, "prefs/neue.json"), was);
     let hash = neue_core::sync::sha256::hex(theirs.as_bytes());
-    assert_eq!(was.get("rs-newer"), Some(&Some(hash)));
-}
-
-/// A device's list that went bad named what is no deck for one, with a newer time: every device that read it said to have the same, and
-/// a new one never got the deck, though the list was put right (B1586).
-#[test]
-fn what_is_no_deck_is_not_counted_as_come_nor_said_to_be_here() {
-    let pair = Pair::new();
-    pair.phone.deck("a", "Moss", &[1]);
-    pair.sync(&pair.phone);
-    let good = said(&pair, "decks/a.json");
-    newer(&pair, &[("decks/a.json", r#"{"theme":"INK"}"#), ("ai/MEMORY.md", "- kept")]);
-    for device in [&pair.desk, &pair.phone] {
-        let report = pair.sync(device);
-        assert_eq!((report.received, report.unread), (1, vec!["decks/a.json".to_string()]), "{}", device.name);
-        assert!(report.held.is_empty(), "nothing was changed here");
-    }
-    assert!(pair.desk.decks().is_empty() && pair.phone.decks() == ["Moss"]);
-    // The phone was given a name for another edit, and says of the deck what it said.
-    let mut now = said(&pair, "decks/a.json");
-    now.remove("rs-newer");
-    assert_eq!(now, good, "nobody has what does not read");
-    // Changed here meanwhile it waits, and goes out once the other is right again.
-    NOW.set(NOW.get() + 5_000);
-    pair.phone.deck("a", "Moss, later", &[1, 2]);
-    let report = pair.sync(&pair.phone);
-    assert_eq!((&report.unread[..], &report.held[..]), (&["decks/a.json".to_string()][..], &report.unread[..]));
-    assert_eq!((waiting(&pair.phone, &pair.place()), waiting(&pair.desk, &pair.place())), (1, 0), "and that is said");
-    pair.place().delete("devices/rs-newer.json").expect("gone");
-    pair.settle();
-    assert_eq!(
-        (pair.desk.decks(), pair.phone.decks()),
-        (vec!["Moss, later".to_string()], vec!["Moss, later".to_string()])
-    );
+    let said = said(&pair, "prefs/neue.json");
+    assert!(said.values().all(|held| held.as_deref() == Some(&hash)), "{said:?}");
 }
 
 #[test]
@@ -2194,13 +2209,7 @@ fn what_changes_here_while_its_newer_version_is_on_its_way_is_kept() {
         };
         let place = pair.place();
         let place = Meanwhile { place: &place, happens: Cell::new(Some(Box::new(|| deed(&pair.desk)))) };
-        // The rest is here, and that one is the next sync's.
-        let rest = format!("ai/decks/{mine}.md");
-        pair.phone.write(&rest, "- the rest\n");
-        pair.sync(&pair.phone);
-        let report = pair.desk.sync(&place).expect("the rest is synced");
-        assert_eq!(report.moved.len(), 1, "{report:?}");
-        assert_eq!(pair.desk.read(&rest).as_deref(), Some("- the rest\n"));
+        assert_eq!(pair.desk.sync(&place).expect_err("stopped").to_string(), window::MOVED);
         pair.settle();
     }
     // The file's newer stands, and the decks are both there.
@@ -2282,6 +2291,14 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     pair.settle();
     broken(&pair);
     assert_eq!((kept(&pair), groups(&pair.desk)), (vec!["{\"groups\":".to_string()], 0));
+    // Said this once, so it stands long enough to be read (B1525).
+    let stands = |device: &Device| {
+        let app = device.app.borrow();
+        let note = app.notes.said().expect("said");
+        (note.words().split(" could not be read").next().unwrap_or_default().to_string(), note.lasts())
+    };
+    let said = ("The groups and siding of \u{201c}Moss\u{201d}".to_string(), 30_000);
+    assert_eq!(stands(&pair.desk), said);
     pair.settle();
     assert_eq!((groups(&pair.desk), groups(&pair.phone)), (1, 1), "back here, and never gone there");
     // With no other device it is a deck like any other: an edit of it is saved.
@@ -2295,6 +2312,7 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     full.desk.deck("a", "Moss", &[1]);
     full.desk.root.write("backups", b"in the way").expect("written");
     broken(&full);
+    assert_eq!(stands(&full.desk), said);
     let app = full.desk.app.borrow();
     assert_eq!(decks::unread(app.library.as_deref().expect("a library")).expect("read").len(), 1);
 }
@@ -2480,13 +2498,7 @@ fn a_shelf_that_cannot_be_read_stops_a_sync() {
         let pair = Pair::new();
         pair.settle();
         newer(&pair, &[(path, theirs)]);
-        // As the app before B1586 left what it could not read.
-        pair.desk.root.create_dir("sync/shelf").expect("a shelf");
-        pair.desk.write(&format!("sync/shelf/{hash}"), theirs);
-        let item = format!(r#"{{"{path}":{{"hash":"{hash}","at":5,"unread":true,"by":"{}"}}}}"#, pair.desk.version);
-        pair.desk.write("sync/shelf.json", &item);
-        pair.sync(&pair.desk);
-        pair.sync(&pair.phone);
+        pair.settle();
         assert!(pair.desk.read(&format!("sync/shelf/{hash}")).is_some(), "it waits here");
         pair
     };
@@ -2623,7 +2635,7 @@ fn a_file_rewritten_with_its_length_and_time_stops_one_sync_alone() {
     std::fs::File::options().write(true).open(&path).and_then(|file| file.set_modified(time)).expect("the same time");
     pair.phone.write(at, r#"{"by":"theirs"}"#);
     pair.sync(&pair.phone);
-    assert_eq!(pair.desk.sync(&pair.place()).expect("the rest is synced").moved, [at]);
+    assert_eq!(pair.desk.sync(&pair.place()).expect_err("stopped").to_string(), window::MOVED);
     assert_eq!(pair.desk.read(at).as_deref(), Some(r#"{"by":"two"}"#));
     pair.settle();
 }
@@ -2762,10 +2774,8 @@ fn decks_that_come_together_are_one_step_of_the_library_and_the_persons_own_is_n
     }
     pair.sync(&pair.desk);
     pair.phone.meanwhile.replace(Some(Box::new(|phone: &Device| phone.deck("d03", "Mine", &[3]))));
-    let report = pair.phone.sync(&pair.place()).expect("the rest is synced");
-    assert_eq!((report.received, report.moved.as_slice()), (39, &["decks/d03.json".to_string()][..]));
-    let said = super::centre::describe(&pair.phone.app.borrow(), &report);
-    assert!(said.contains("39 received, 1 changed here meanwhile, for the next sync."), "{said}");
+    let why = pair.phone.sync(&pair.place()).expect_err("it changed as it was synced");
+    assert!(why.to_string().contains("Sync again"), "{why}");
     let held = pair.phone.decks();
     assert!(held.contains(&"Mine".to_string()) && !held.contains(&"Kite d03".to_string()), "{held:?}");
     pair.settle();

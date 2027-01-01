@@ -17,8 +17,6 @@ case $half in
     cp "$here/SyncClocksPlay.kt" "$to"
     # An app from before B900 puts nothing aside.
     grep -q "fun keepAside" "$tree/at/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/Sync.kt" || sed -i '/\/\/ since B900$/d' "$to"
-    # Nor does one from before 1.3.9 wait for the disk by itself.
-    grep -q "fun settle" "$tree/at/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/Sync.kt" || sed -i '/\/\/ since 1.3.9$/d' "$to"
     cd "$tree/at/app"
     # Not from the cache, which does not know how many plays were asked, nor where they are written.
     env -u ANDROID_HOME -u ANDROID_SDK_ROOT OUT="$out" PLAYS="$plays" ./gradlew -q --no-build-cache :core:jvmTest --tests '*SyncClocksPlay'

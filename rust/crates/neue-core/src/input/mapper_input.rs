@@ -83,12 +83,7 @@ const fn bind(
 
 /// `MapperMouse.all`: the mouse's table, in Kotlin's order.
 pub static MOUSE: &[MapperBinding] = &[
-    bind(
-        MapperTarget::Board,
-        "Click",
-        MapperAction::Inspect,
-        "Read it in the inspector: its cards, every trait, its lines",
-    ),
+    bind(MapperTarget::Board, "Click", MapperAction::Inspect, "Read its details: its cards, every trait, its lines"),
     bind(MapperTarget::Board, "Double-click", MapperAction::Replay, "Play its cheapest line on the Duel page"),
     bind(MapperTarget::Line, "Click Play", MapperAction::Replay, "Play the line on the Duel page, step by step"),
     bind(
@@ -106,12 +101,7 @@ pub static MOUSE: &[MapperBinding] = &[
 
 /// `MapperTouch.all`: the finger's table, in Kotlin's order.
 pub static TOUCH: &[MapperBinding] = &[
-    bind(
-        MapperTarget::Board,
-        "Tap",
-        MapperAction::Inspect,
-        "Read it in the inspector: its cards, every trait, its lines",
-    ),
+    bind(MapperTarget::Board, "Tap", MapperAction::Inspect, "Read its details: its cards, every trait, its lines"),
     bind(MapperTarget::Board, "Double-tap", MapperAction::Replay, "Play its cheapest line on the Duel page"),
     bind(MapperTarget::Line, "Tap Play", MapperAction::Replay, "Play the line on the Duel page, step by step"),
     bind(

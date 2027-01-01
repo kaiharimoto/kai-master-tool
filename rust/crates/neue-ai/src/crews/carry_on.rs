@@ -95,6 +95,8 @@ pub struct Answered {
     pub passes: bool,
     /// Words of the person's wait for its end, and are answered next.
     pub waits: bool,
+    /// What kind of error it was, where it is one the person has to do something about: the account empty, the key refused.
+    pub error: Option<&'static str>,
 }
 
 impl Crews {
@@ -146,7 +148,8 @@ impl Crews {
     /// `finish`'s end for a crew's root: cued to carry on (`carryOn`), or its run over once no agent works, and why.
     pub fn root_answered(&self, session: &AiSession, how: Answered) {
         if let Some(why) = self.carry_on(session, how) {
-            self.root_done(&session.id, Some(&why));
+            let why = how.error.filter(|_| why == core::FAILED).unwrap_or(&why);
+            self.root_done(&session.id, Some(why));
         }
     }
 

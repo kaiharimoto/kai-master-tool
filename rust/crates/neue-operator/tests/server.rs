@@ -173,7 +173,12 @@ fn initialize_lists_the_tools_with_their_hints() {
     }
     let instructions = said(&init, "instructions");
     assert!(instructions.starts_with("This is the Rust preview"), "it says which app it is first");
-    assert!(instructions.contains("ai/crews/<conversation>/log") && instructions.contains("docs/IMPROVEMENTS.md"));
+    assert!(instructions.contains("ai/crews/<conversation>/log"));
+    // What Claude finds goes into the app's public repository only from a workspace that has it, which a stranger's has not (LATER 78).
+    let where_to = "Where the app's own repository, kai-master-tool, is already in your workspace, write it as an entry in its docs/IMPROVEMENTS.md. \
+                    Everywhere else, say it in a desk_note starting \"Improvement:\"";
+    assert!(instructions.contains(where_to));
+    assert_eq!(instructions.matches("docs/IMPROVEMENTS.md").count(), 1);
     let listed = open.post(&rpc("tools/list", "{}"), &[]).result();
     let tools = list(&listed, "tools");
     // Those that read, then those that act, each saying which it is.

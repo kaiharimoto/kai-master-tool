@@ -145,8 +145,7 @@ pub fn sync_plan(input: &Value) -> Value {
                     &of("base"),
                     &local,
                     &of("remote"),
-                    input.get("me").and_then(Value::as_str).unwrap_or_default(),
-                    false,
+                    input.get("me").and_then(Value::as_str).unwrap_or_default()
                 )
                 .iter()
                 .map(step)

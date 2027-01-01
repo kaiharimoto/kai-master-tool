@@ -145,7 +145,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         1,
         "for the engine's workers' next answer, looking between whether the run was stopped, until all of it is mapped",
     ),
-    ("neue-devices/src/sound.rs", 3, "for a device, while it is listened to or played on by whoever opened it"),
+    ("neue-devices/src/sound.rs", 4, "for a device, while it is listened to or played on by whoever opened it"),
     ("neue-devices/src/whisper.rs", 1, "for the clip before this one to be written out, while this one is wanted"),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
@@ -208,8 +208,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
     (
         "neue-pages/src/ai/nights.rs",
-        1,
-        "for another program to be done with the computer, a look each five seconds, while a deck's night is under way",
+        2,
+        "for the person to be done at the app, four looks a second, and for another program to be done with the computer, one \
+         each five seconds, while a deck's night is under way and until it is stopped",
     ),
     (
         "neue-pages/src/art_library.rs",
@@ -314,6 +315,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "neue-store/src/start.rs",
         1,
         "for whoever holds the app's own word of who was here last to let it go, five times at most, a twenty-fifth of a second apart",
+    ),
+    (
+        "neue-takes/src/listen.rs",
+        1,
+        "for the next of a video's sound, looking whether the study still wants it, until FFmpeg is held to have stopped",
     ),
     ("neue-takes/src/microphone.rs", 1, "silence at the clock's pace, while a take has no microphone"),
     ("neue-takes/src/phone.rs", 3, "for Java, and for its encoder, while a take or its video wants them"),
@@ -542,7 +548,11 @@ fn shipped() -> Vec<(String, String)> {
             let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
             let own = ["mod.rs", "lib.rs", "main.rs"].iter().any(|name| path.ends_with(name));
             let folder = if own { path.parent().expect("a folder").to_path_buf() } else { path.with_extension("") };
-            names.map(|(name, _)| folder.join(format!("{name}.rs"))).collect::<Vec<_>>()
+            // Or by a path, from the folder this file is in.
+            let by_path =
+                text.split("#[cfg(test)]\n#[path = \"").skip(1).filter_map(|rest| rest.split_once("\"]\nmod "));
+            let by_path = by_path.map(|(at, _)| path.parent().expect("a folder").join(at));
+            names.map(|(name, _)| folder.join(format!("{name}.rs"))).chain(by_path).collect::<Vec<_>>()
         })
         .collect();
     files
@@ -552,6 +562,8 @@ fn shipped() -> Vec<(String, String)> {
             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("a source");
             let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default();
+            // Tests that some systems alone can run.
+            let text = text.split("\n#[cfg(all(test, ").next().unwrap_or_default();
             let code = text.lines().filter(|line| !line.trim_start_matches(' ').starts_with("//"));
             (name, code.collect::<Vec<_>>().join("\n"))
         })

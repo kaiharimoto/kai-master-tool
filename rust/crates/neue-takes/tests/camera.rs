@@ -258,15 +258,17 @@ fn a_take_keeps_every_picture_of_a_moment_the_machine_stood_still() {
     let (hand, source) = hand();
     let camera = Camera::new("Made-up eye", source, quiet()).expect("open");
     let number = |camera: &Camera| camera.picture().map_or(0, |picture| picture.number);
-    // By its clock they were taken a thirtieth of a second apart, the last of them now.
     hand.send(Next::Taken(vec![0], 1_000_000)).expect("sent");
     until("the first", || number(&camera) == 1);
-    let (now, moment) = clock();
-    now.store(200, Ordering::SeqCst);
-    camera.record(&path, moment).expect("begun");
-    std::thread::sleep(Duration::from_millis(300));
+    let first = Instant::now();
+    // The take's clock goes on with the machine's, as the app's does: whenever the machine stands still, it does for both.
+    let began = Instant::now();
+    camera.record(&path, Box::new(move || i64::try_from(began.elapsed().as_millis()).ok())).expect("begun");
+    std::thread::sleep(Duration::from_secs(1));
+    // By its clock they were taken a thirtieth of a second apart, the last of them now.
+    let last = 1_000_000 + i64::try_from(first.elapsed().as_millis()).expect("a while");
     for n in 0..6 {
-        hand.send(Next::Taken(vec![n + 1], 1_000_000 + 300 - i64::from(5 - n) * 34)).expect("sent");
+        hand.send(Next::Taken(vec![n + 1], last - i64::from(5 - n) * 34)).expect("sent");
     }
     until("all", || number(&camera) == 7);
     camera.stop_recording();

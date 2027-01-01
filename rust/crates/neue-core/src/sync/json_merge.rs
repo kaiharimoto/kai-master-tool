@@ -13,69 +13,9 @@ use crate::json::{Element, Object};
 /// The levels compared: the document's keys, and those of an object under one.
 pub const DEPTH: i32 = 2;
 
-/// The way to a value from the document's top: a key, or in a list the thing of that id.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Step {
-    /// An object's key.
-    Key(String),
-    /// A list's thing.
-    Id(String),
-}
-
-/// What is at `way` in `document`; none where there is nothing.
-#[must_use]
-pub fn at<'a>(document: &'a Element, way: &[Step]) -> Option<&'a Element> {
-    way.iter().try_fold(document, |here, step| match (step, here) {
-        (Step::Key(key), Element::Object(object)) => object.get(key),
-        (Step::Id(id), Element::Array(list)) => {
-            list.iter().find(|one| one.as_object().and_then(id_of) == Some(id.as_str()))
-        }
-        _ => None,
-    })
-}
-
-/// Whether, of what both sides changed at a way, the local value is the newer.
-pub type Newer<'a> = &'a mut dyn FnMut(&[Step]) -> bool;
-
 /// `JsonMerge.threeWay(base, local, remote, localNewer, depth)`.
 #[must_use]
 pub fn three_way(base: Option<&Object>, local: &Object, remote: &Object, local_newer: bool, depth: i32) -> Object {
-    judged(base, local, remote, &mut Judged { local_newer, newer: &mut |_| local_newer, way: Vec::new() }, depth)
-}
-
-/// [`three_way`], where which of two values is the newer is asked of each by itself; the order of a list is the newer document's.
-#[must_use]
-pub fn three_way_by(
-    base: Option<&Object>,
-    local: &Object,
-    remote: &Object,
-    local_newer: bool,
-    newer: Newer<'_>,
-    depth: i32,
-) -> Object {
-    judged(base, local, remote, &mut Judged { local_newer, newer, way: Vec::new() }, depth)
-}
-
-struct Judged<'a> {
-    local_newer: bool,
-    newer: Newer<'a>,
-    way: Vec<Step>,
-}
-
-impl Judged<'_> {
-    fn local(&mut self, step: Step) -> bool {
-        self.within(step, |it| (it.newer)(&it.way))
-    }
-
-    fn within<T>(&mut self, step: Step, of: impl FnOnce(&mut Self) -> T) -> T {
-        self.way.push(step);
-        let out = of(self);
-        self.way.pop();
-        out
-    }
-}
-
-fn judged(base: Option<&Object>, local: &Object, remote: &Object, by: &mut Judged<'_>, depth: i32) -> Object {
     let mut out = Object::default();
     for k in distinct(local.keys().chain(remote.keys()).chain(base.iter().flat_map(|b| b.keys()))) {
         let (b, l, r) = (base.and_then(|b| b.get(k)), local.get(k), remote.get(k));
@@ -84,17 +24,15 @@ fn judged(base: Option<&Object>, local: &Object, remote: &Object, by: &mut Judge
         } else if l == b {
             r.cloned()
         } else if let (true, Some(Element::Object(l)), Some(Element::Object(r))) = (depth > 1, l, r) {
-            let key = Step::Key(k.to_string());
-            Some(Element::Object(by.within(key, |by| judged(b.and_then(Element::as_object), l, r, by, depth - 1))))
+            Some(Element::Object(three_way(b.and_then(Element::as_object), l, r, local_newer, depth - 1)))
         } else if let (Some(Element::Array(l)), Some(Element::Array(r))) = (l, r) {
             let b = match b {
                 Some(Element::Array(b)) => &b[..],
                 _ => &[],
             };
-            let key = Step::Key(k.to_string());
-            let merged = by.within(key.clone(), |by| by_id(b, l, r, by, depth));
-            Some(Element::Array(merged.unwrap_or_else(|| if by.local(key) { l.clone() } else { r.clone() })))
-        } else if by.local(Step::Key(k.to_string())) {
+            let merged = by_id(b, l, r, local_newer, depth);
+            Some(Element::Array(merged.unwrap_or_else(|| if local_newer { l.clone() } else { r.clone() })))
+        } else if local_newer {
             l.cloned()
         } else {
             r.cloned()
@@ -131,21 +69,19 @@ fn by_id(
     base: &[Element],
     local: &[Element],
     remote: &[Element],
-    by: &mut Judged<'_>,
+    local_newer: bool,
     depth: i32,
 ) -> Option<Vec<Element>> {
     let (l, r) = (ids(local)?, ids(remote)?);
-    let local_newer = by.local_newer;
     // What cannot be told by its id was there for neither: nothing is taken for deleted.
     let b = ids(base).unwrap_or_default();
-    let mut one = |id: &str| -> Option<Element> {
-        let step = || Step::Id(id.to_string());
+    let one = |id: &str| -> Option<Element> {
         let (b, l, r) = (b.get(id).copied(), l.get(id).copied(), r.get(id).copied());
         let kept = match (l, r) {
             (Some(l), Some(r)) if l == r || Some(r) == b => l.clone(),
             (Some(l), Some(r)) if Some(l) == b => r.clone(),
-            (Some(l), Some(r)) if depth > 1 => by.within(step(), |by| judged(b, l, r, by, depth - 1)),
-            (Some(l), Some(r)) => if by.local(step()) { l } else { r }.clone(),
+            (Some(l), Some(r)) if depth > 1 => three_way(b, l, r, local_newer, depth - 1),
+            (Some(l), Some(r)) => if local_newer { l } else { r }.clone(),
             (Some(only), None) | (None, Some(only)) if Some(only) != b => only.clone(),
             _ => return None,
         };

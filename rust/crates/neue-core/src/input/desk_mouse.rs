@@ -128,7 +128,7 @@ const fn bind(
 
 /// `DeskMouse.all`: the table, in Kotlin's order, which is the order it is read in.
 pub static ALL: &[MouseBinding] = &[
-    bind(MouseTarget::Pool, MouseGesture::Hover, MouseAction::Inspect, "Read it in the inspector"),
+    bind(MouseTarget::Pool, MouseGesture::Hover, MouseAction::Inspect, "Read its details"),
     bind(MouseTarget::Pool, MouseGesture::Click, MouseAction::Select, "Select it"),
     bind(MouseTarget::Pool, MouseGesture::RightClick, MouseAction::Add, "Add it to the deck"),
     bind(MouseTarget::Pool, MouseGesture::ShiftRightClick, MouseAction::AddToSide, "Add it to the side deck"),
@@ -137,7 +137,7 @@ pub static ALL: &[MouseBinding] = &[
     bind(MouseTarget::Pool, MouseGesture::Hold, MouseAction::View, "Open it large, with everything else"),
     bind(MouseTarget::Pool, MouseGesture::RightHold, MouseAction::Add, "Add it to the deck"),
     bind(MouseTarget::Pool, MouseGesture::Drag, MouseAction::PickUp, "Pick it up and place it"),
-    bind(MouseTarget::Deck, MouseGesture::Hover, MouseAction::Inspect, "Read it in the inspector"),
+    bind(MouseTarget::Deck, MouseGesture::Hover, MouseAction::Inspect, "Read its details"),
     bind(MouseTarget::Deck, MouseGesture::Click, MouseAction::Select, "Select it"),
     bind(MouseTarget::Deck, MouseGesture::RightClick, MouseAction::Remove, "Remove this copy"),
     bind(MouseTarget::Deck, MouseGesture::ShiftRightClick, MouseAction::AddCopy, "Add another copy to the deck"),

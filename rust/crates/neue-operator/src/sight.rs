@@ -13,7 +13,7 @@ use neue_core::kotlin;
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
 use neue_kit::layout::{Placed, Property};
 use neue_kit::press::Press;
-use neue_pages::builder;
+use neue_pages::{builder, faces};
 use skia_safe::{AlphaType, Canvas, Color, ColorType, EncodedImageFormat, Image, ImageInfo, Rect, surfaces};
 
 /// The most points a picture on the disk may have: 200 MB while it is made smaller.
@@ -90,7 +90,9 @@ pub fn fit(image: &Image, part: Option<ShotBox>, max_width: i32) -> Result<Fitte
 ///
 /// It is no picture, or could not be encoded.
 pub fn fit_file(bytes: &[u8], max_width: i32) -> Result<Vec<u8>, String> {
-    let image = Image::from_encoded(skia_safe::Data::new_copy(bytes)).ok_or("It is not a picture that reads")?;
+    // A course's picture may be of a kind that Skia does not read here and the app does.
+    let image = Image::from_encoded(skia_safe::Data::new_copy(bytes)).or_else(|| faces::pixels(bytes));
+    let image = image.ok_or("It is not a picture that reads")?;
     // Its size is read off its head; its points are not made until it is drawn. A small file may hold a great many.
     let points = i64::from(image.width()) * i64::from(image.height());
     if points > MAX_POINTS {

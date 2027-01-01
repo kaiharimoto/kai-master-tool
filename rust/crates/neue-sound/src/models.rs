@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_core::ai::voice::voice_model::VoiceModel;
-use neue_profile::{DataRoot, in_its_place, system_words};
+use neue_profile::{DataRoot, in_its_place, settled, system_words};
 use sha2::{Digest, Sha256};
 
 /// How a file is fetched: the pieces of what an address holds, handed over as they come until one is answered with false. The
@@ -221,7 +221,7 @@ impl Models {
             Unfetched::Failed(why) => why,
         })?;
         // On the disk before it is given its name: a file of the right length is taken for a whole one.
-        out.sync_all().map_err(|why| disk(&why))?;
+        settled(&out).map_err(|why| disk(&why))?;
         drop(out);
         if figures(digest) != sha256 {
             return Err(DAMAGED.to_string());

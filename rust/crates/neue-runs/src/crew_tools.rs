@@ -217,6 +217,10 @@ impl Crews for Policy {
         Ok(String::new())
     }
 
+    fn goes_on(&mut self, conversation: &str) -> Result<(), String> {
+        self.0.crews().gone_on_in(conversation)
+    }
+
     fn wrote(
         &mut self,
         _: &App,

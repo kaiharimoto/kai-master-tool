@@ -1,333 +1,1156 @@
-{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
-{"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{"Shape":"RectangleShape"}}
-{"id":23,"parent":3,"owner":0,"bounds":[24.0,14.0,97.0,34.0],"props":{"ContentDescription":"[Builder: Open the index]","Focused":"false","Role":"Button"}}
-{"id":24,"parent":23,"owner":0,"bounds":[24.0,16.0,39.0,32.0],"props":{"Text":"[01]"}}
-{"id":25,"parent":23,"owner":0,"bounds":[51.0,14.0,97.0,34.0],"props":{"Text":"[Builder]"}}
-{"id":38,"parent":3,"owner":0,"bounds":[400.0,10.0,448.0,38.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"deck","Focused":"false","ImeAction":"Done","InputText":"deck","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
-{"id":40,"parent":38,"owner":0,"bounds":[400.0,10.0,448.0,38.0],"props":{"Shape":"RectangleShape"}}
-{"id":43,"parent":3,"owner":0,"bounds":[464.0,16.0,535.0,32.0],"props":{"Focused":"false"}}
-{"id":44,"parent":43,"owner":0,"bounds":[464.0,16.0,535.0,32.0],"props":{"Text":"[Legal in TCG]"}}
-{"id":46,"parent":3,"owner":0,"bounds":[1189.0,12.0,1244.0,36.0],"props":{"Focused":"false","Role":"Button"}}
-{"id":48,"parent":46,"owner":0,"bounds":[1197.0,14.0,1236.0,34.0],"props":{"Text":"[Guide]"}}
-{"id":52,"parent":3,"owner":0,"bounds":[1260.0,12.0,1312.0,36.0],"props":{"Focused":"false","Role":"Button"}}
-{"id":54,"parent":52,"owner":0,"bounds":[1268.0,14.0,1304.0,34.0],"props":{"Text":"[Undo]"}}
-{"id":56,"parent":3,"owner":0,"bounds":[1312.0,12.0,1362.0,36.0],"props":{"Disabled":"kotlin.Unit","Role":"Button","StateDescription":"Nothing to redo"}}
-{"id":58,"parent":56,"owner":0,"bounds":[1320.0,14.0,1354.0,34.0],"props":{"Text":"[Redo]"}}
-{"id":61,"parent":3,"owner":0,"bounds":[1362.0,12.0,1425.0,36.0],"props":{"Focused":"false","Role":"Button"}}
-{"id":63,"parent":61,"owner":0,"bounds":[1370.0,14.0,1417.0,34.0],"props":{"Text":"[History]"}}
-{"id":64,"parent":3,"owner":0,"bounds":[1441.0,12.0,1489.0,36.0],"props":{"ContentDescription":"[format]","Focused":"false","Role":"DropdownList"}}
-{"id":65,"parent":64,"owner":0,"bounds":[1441.0,14.0,1480.0,34.0],"props":{"Text":"[TCG…]"}}
-{"id":69,"parent":3,"owner":0,"bounds":[1505.0,12.0,1565.0,36.0],"props":{"Focused":"false","Role":"Button"}}
-{"id":71,"parent":69,"owner":0,"bounds":[1513.0,14.0,1557.0,34.0],"props":{"Text":"[Import]"}}
-{"id":74,"parent":3,"owner":0,"bounds":[1565.0,12.0,1625.0,36.0],"props":{"Focused":"false","Role":"Button"}}
-{"id":76,"parent":74,"owner":0,"bounds":[1573.0,14.0,1617.0,34.0],"props":{"Text":"[Export]"}}
-{"id":78,"parent":3,"owner":0,"bounds":[1625.0,12.0,1688.0,36.0],"props":{"Focused":"false","Role":"Button"}}
-{"id":80,"parent":78,"owner":0,"bounds":[1633.0,14.0,1680.0,34.0],"props":{"Text":"[Picture]"}}
-{"id":83,"parent":3,"owner":0,"bounds":[1704.0,12.0,1784.0,36.0],"props":{"ContentDataType":"PlatformContentDataType(type=4)","Focused":"false","Role":"Switch","ToggleableState":"On"}}
-{"id":84,"parent":83,"owner":0,"bounds":[1712.0,14.0,1776.0,34.0],"props":{"Text":"[Auto save]"}}
-{"id":86,"parent":3,"owner":0,"bounds":[1784.0,12.0,1840.0,36.0],"props":{"Disabled":"kotlin.Unit","Role":"Button","StateDescription":"Saved"}}
-{"id":88,"parent":86,"owner":0,"bounds":[1792.0,14.0,1832.0,34.0],"props":{"Text":"[Saved]"}}
-{"id":33,"parent":3,"owner":0,"bounds":[1872.0,12.0,1896.0,36.0],"props":{"ContentDescription":"[Full screen]","Focused":"false","Role":"Button"}}
-{"id":34,"parent":33,"owner":0,"bounds":[1879.0,14.0,1889.0,34.0],"props":{"Text":"[↗]"}}
-{"id":10,"parent":3,"owner":0,"bounds":[0.0,48.0,1920.0,1080.0],"props":{}}
-{"id":93,"parent":10,"owner":0,"bounds":[56.0,48.0,368.0,1080.0],"props":{}}
-{"id":94,"parent":93,"owner":0,"bounds":[72.0,60.0,352.0,168.0],"props":{}}
-{"id":98,"parent":94,"owner":0,"bounds":[72.0,60.0,352.0,88.0],"props":{}}
-{"id":99,"parent":98,"owner":0,"bounds":[72.0,64.0,175.0,84.0],"props":{"Text":"[Search 60 cards]"}}
-{"id":100,"parent":98,"owner":0,"bounds":[72.0,60.0,352.0,88.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"","Focused":"false","ImeAction":"Search","InputText":"","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
-{"id":103,"parent":100,"owner":0,"bounds":[72.0,64.0,176.0,85.0],"props":{"Shape":"RectangleShape"}}
-{"id":107,"parent":94,"owner":0,"bounds":[72.0,100.0,78.0,116.0],"props":{"Text":"[/]"}}
-{"id":108,"parent":94,"owner":0,"bounds":[86.0,96.0,153.0,120.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
-{"id":110,"parent":108,"owner":0,"bounds":[94.0,98.0,135.0,118.0],"props":{"Text":"[Filters]"}}
-{"id":111,"parent":108,"owner":0,"bounds":[135.0,98.0,145.0,118.0],"props":{}}
-{"id":113,"parent":94,"owner":0,"bounds":[161.0,96.0,253.0,120.0],"props":{"Focused":"false","Role":"Button"}}
-{"id":115,"parent":113,"owner":0,"bounds":[169.0,98.0,235.0,118.0],"props":{"Text":"[Advanced]"}}
-{"id":116,"parent":113,"owner":0,"bounds":[235.0,98.0,245.0,118.0],"props":{}}
-{"id":118,"parent":94,"owner":0,"bounds":[261.0,96.0,308.0,120.0],"props":{"Focused":"false","Role":"Button"}}
-{"id":120,"parent":118,"owner":0,"bounds":[269.0,98.0,300.0,118.0],"props":{"Text":"[Hide]"}}
-{"id":125,"parent":94,"owner":0,"bounds":[72.0,124.0,144.0,148.0],"props":{"Focused":"false","Role":"Button","Selected":"true"}}
-{"id":126,"parent":125,"owner":0,"bounds":[80.0,126.0,136.0,146.0],"props":{"Text":"[All cards]"}}
-{"id":127,"parent":94,"owner":0,"bounds":[148.0,124.0,215.0,148.0],"props":{"Focused":"false","Role":"Button"}}
-{"id":129,"parent":127,"owner":0,"bounds":[156.0,126.0,207.0,146.0],"props":{"Text":"[New list]"}}
-{"id":132,"parent":94,"owner":0,"bounds":[223.0,124.0,268.0,148.0],"props":{"ContentDataType":"PlatformContentDataType(type=4)","Focused":"false","Role":"Switch","ToggleableState":"On"}}
-{"id":133,"parent":132,"owner":0,"bounds":[231.0,126.0,260.0,146.0],"props":{"Text":"[Text]"}}
-{"id":135,"parent":94,"owner":0,"bounds":[276.0,124.0,321.0,148.0],"props":{"ContentDataType":"PlatformContentDataType(type=4)","Focused":"false","Role":"Switch","ToggleableState":"Off"}}
-{"id":136,"parent":135,"owner":0,"bounds":[284.0,126.0,313.0,146.0],"props":{"Text":"[Side]"}}
-{"id":137,"parent":94,"owner":0,"bounds":[72.0,152.0,87.0,168.0],"props":{"Text":"[60]"}}
-{"id":565,"parent":93,"owner":0,"bounds":[56.0,180.0,356.0,1080.0],"props":{"CollectionInfo":"CollectionInfo(rowCount=-1, columnCount=-1)","IndexForKey":"androidx.compose.foundation.lazy.layout.LazyLayoutSemanticsModifierNode$$Lambda/0x00007f9d6c4aa7c8@71ec607e","IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@22f941db","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=100.0, reverseScrolling=false)"}}
-{"id":640,"parent":565,"owner":0,"bounds":[72.0,192.0,212.0,396.0],"props":{"ContentDescription":"[Made-up Abacus]","Shape":"RectangleShape"}}
-{"id":705,"parent":640,"owner":0,"bounds":[72.0,192.0,212.0,396.0],"props":{"ContentDescription":"[Made-up Abacus]","Role":"Image"}}
-{"id":643,"parent":640,"owner":0,"bounds":[192.0,377.0,206.0,393.0],"props":{"Shape":"RectangleShape"}}
-{"id":644,"parent":643,"owner":0,"bounds":[192.0,377.0,206.0,393.0],"props":{"Text":"[×1]"}}
-{"id":647,"parent":565,"owner":0,"bounds":[212.0,192.0,352.0,396.0],"props":{"ContentDescription":"[Made-up Anchor]","Shape":"RectangleShape"}}
-{"id":706,"parent":647,"owner":0,"bounds":[212.0,192.0,352.0,396.0],"props":{"ContentDescription":"[Made-up Anchor]","Role":"Image"}}
-{"id":650,"parent":647,"owner":0,"bounds":[332.0,377.0,346.0,393.0],"props":{"Shape":"RectangleShape"}}
-{"id":651,"parent":650,"owner":0,"bounds":[332.0,377.0,346.0,393.0],"props":{"Text":"[×2]"}}
-{"id":654,"parent":565,"owner":0,"bounds":[72.0,396.0,212.0,600.0],"props":{"ContentDescription":"[Made-up Awning]","Shape":"RectangleShape"}}
-{"id":707,"parent":654,"owner":0,"bounds":[72.0,396.0,212.0,600.0],"props":{"ContentDescription":"[Made-up Awning]","Role":"Image"}}
-{"id":657,"parent":654,"owner":0,"bounds":[192.0,581.0,206.0,597.0],"props":{"Shape":"RectangleShape"}}
-{"id":658,"parent":657,"owner":0,"bounds":[192.0,581.0,206.0,597.0],"props":{"Text":"[×1]"}}
-{"id":661,"parent":565,"owner":0,"bounds":[212.0,396.0,352.0,600.0],"props":{"ContentDescription":"[Made-up Bellows]","Shape":"RectangleShape"}}
-{"id":708,"parent":661,"owner":0,"bounds":[212.0,396.0,352.0,600.0],"props":{"ContentDescription":"[Made-up Bellows]","Role":"Image"}}
-{"id":664,"parent":661,"owner":0,"bounds":[332.0,581.0,346.0,597.0],"props":{"Shape":"RectangleShape"}}
-{"id":665,"parent":664,"owner":0,"bounds":[332.0,581.0,346.0,597.0],"props":{"Text":"[×2]"}}
-{"id":668,"parent":565,"owner":0,"bounds":[72.0,600.0,212.0,804.0],"props":{"ContentDescription":"[Made-up Bobbin]","Shape":"RectangleShape"}}
-{"id":709,"parent":668,"owner":0,"bounds":[72.0,600.0,212.0,804.0],"props":{"ContentDescription":"[Made-up Bobbin]","Role":"Image"}}
-{"id":671,"parent":668,"owner":0,"bounds":[192.0,785.0,206.0,801.0],"props":{"Shape":"RectangleShape"}}
-{"id":672,"parent":671,"owner":0,"bounds":[192.0,785.0,206.0,801.0],"props":{"Text":"[×1]"}}
-{"id":675,"parent":565,"owner":0,"bounds":[212.0,600.0,352.0,804.0],"props":{"ContentDescription":"[Made-up Buttress]","Shape":"RectangleShape"}}
-{"id":710,"parent":675,"owner":0,"bounds":[212.0,600.0,352.0,804.0],"props":{"ContentDescription":"[Made-up Buttress]","Role":"Image"}}
-{"id":678,"parent":675,"owner":0,"bounds":[332.0,785.0,346.0,801.0],"props":{"Shape":"RectangleShape"}}
-{"id":679,"parent":678,"owner":0,"bounds":[332.0,785.0,346.0,801.0],"props":{"Text":"[×1]"}}
-{"id":682,"parent":565,"owner":0,"bounds":[72.0,804.0,212.0,1008.0],"props":{"ContentDescription":"[Made-up Cartwheel]","Shape":"RectangleShape"}}
-{"id":711,"parent":682,"owner":0,"bounds":[72.0,804.0,212.0,1008.0],"props":{"ContentDescription":"[Made-up Cartwheel]","Role":"Image"}}
-{"id":685,"parent":682,"owner":0,"bounds":[192.0,989.0,206.0,1005.0],"props":{"Shape":"RectangleShape"}}
-{"id":686,"parent":685,"owner":0,"bounds":[192.0,989.0,206.0,1005.0],"props":{"Text":"[×1]"}}
-{"id":689,"parent":565,"owner":0,"bounds":[212.0,804.0,352.0,1008.0],"props":{"ContentDescription":"[Made-up Chisel]","Shape":"RectangleShape"}}
-{"id":712,"parent":689,"owner":0,"bounds":[212.0,804.0,352.0,1008.0],"props":{"ContentDescription":"[Made-up Chisel]","Role":"Image"}}
-{"id":694,"parent":565,"owner":0,"bounds":[72.0,1008.0,212.0,1080.0],"props":{"ContentDescription":"[Made-up Cistern]","Shape":"RectangleShape"}}
-{"id":713,"parent":694,"owner":0,"bounds":[72.0,1008.0,212.0,1080.0],"props":{"ContentDescription":"[Made-up Cistern]","Role":"Image"}}
-{"id":699,"parent":565,"owner":0,"bounds":[212.0,1008.0,352.0,1080.0],"props":{"ContentDescription":"[Made-up Compass]","Shape":"RectangleShape"}}
-{"id":714,"parent":699,"owner":0,"bounds":[212.0,1008.0,352.0,1080.0],"props":{"ContentDescription":"[Made-up Compass]","Role":"Image"}}
-{"id":566,"parent":93,"owner":0,"bounds":[56.0,180.0,368.0,1080.0],"props":{}}
-{"id":567,"parent":566,"owner":0,"bounds":[360.0,180.0,368.0,1080.0],"props":{}}
-{"id":568,"parent":567,"owner":0,"bounds":[360.0,180.0,368.0,312.0],"props":{"Shape":"RectangleShape"}}
-{"id":144,"parent":10,"owner":0,"bounds":[400.0,48.0,1520.0,1080.0],"props":{}}
-{"id":161,"parent":144,"owner":0,"bounds":[400.0,48.0,1520.0,80.0],"props":{}}
-{"id":531,"parent":161,"owner":0,"bounds":[400.0,52.0,464.0,76.0],"props":{"ContentDataType":"PlatformContentDataType(type=4)","Focused":"false","Role":"Switch","ToggleableState":"Off"}}
-{"id":532,"parent":531,"owner":0,"bounds":[408.0,54.0,456.0,74.0],"props":{"Text":"[Groups]"}}
-{"id":535,"parent":161,"owner":0,"bounds":[476.0,52.0,536.0,76.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
-{"id":537,"parent":535,"owner":0,"bounds":[484.0,54.0,518.0,74.0],"props":{"Text":"[Set 1]"}}
-{"id":538,"parent":535,"owner":0,"bounds":[518.0,54.0,528.0,74.0],"props":{}}
-{"id":540,"parent":161,"owner":0,"bounds":[548.0,52.0,588.0,76.0],"props":{"ContentDataType":"PlatformContentDataType(type=4)","Focused":"false","Role":"Switch","ToggleableState":"Off"}}
-{"id":541,"parent":540,"owner":0,"bounds":[556.0,54.0,580.0,74.0],"props":{"Text":"[Foil]"}}
-{"id":543,"parent":161,"owner":0,"bounds":[600.0,52.0,651.0,76.0],"props":{"ContentDataType":"PlatformContentDataType(type=4)","Focused":"false","Role":"Switch","ToggleableState":"On"}}
-{"id":544,"parent":543,"owner":0,"bounds":[608.0,54.0,643.0,74.0],"props":{"Text":"[Extra]"}}
-{"id":546,"parent":161,"owner":0,"bounds":[663.0,52.0,708.0,76.0],"props":{"ContentDataType":"PlatformContentDataType(type=4)","Focused":"false","Role":"Switch","ToggleableState":"On"}}
-{"id":547,"parent":546,"owner":0,"bounds":[671.0,54.0,700.0,74.0],"props":{"Text":"[Side]"}}
-{"id":558,"parent":161,"owner":0,"bounds":[1186.0,56.0,1331.0,72.0],"props":{"ContentDescription":"[Main 40, Extra 15, Side 15]"}}
-{"id":551,"parent":161,"owner":0,"bounds":[1343.0,52.0,1389.0,76.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
-{"id":552,"parent":551,"owner":0,"bounds":[1351.0,54.0,1381.0,74.0],"props":{"Text":"[As is]"}}
-{"id":553,"parent":161,"owner":0,"bounds":[1389.0,52.0,1445.0,76.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
-{"id":554,"parent":553,"owner":0,"bounds":[1397.0,54.0,1437.0,74.0],"props":{"Text":"[Fitted]"}}
-{"id":555,"parent":161,"owner":0,"bounds":[1445.0,52.0,1520.0,76.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
-{"id":556,"parent":555,"owner":0,"bounds":[1453.0,54.0,1512.0,74.0],"props":{"Text":"[Separate]"}}
-{"id":169,"parent":144,"owner":0,"bounds":[400.0,80.0,512.0,243.0],"props":{"ContentDescription":"[Made-up Lantern]","Shape":"RectangleShape"}}
-{"id":569,"parent":169,"owner":0,"bounds":[400.0,80.0,512.0,243.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
-{"id":174,"parent":144,"owner":0,"bounds":[512.0,80.0,624.0,243.0],"props":{"ContentDescription":"[Made-up Heron]","Shape":"RectangleShape"}}
-{"id":570,"parent":174,"owner":0,"bounds":[512.0,80.0,624.0,243.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
-{"id":179,"parent":144,"owner":0,"bounds":[624.0,80.0,736.0,243.0],"props":{"ContentDescription":"[Made-up Kettle]","Shape":"RectangleShape"}}
-{"id":571,"parent":179,"owner":0,"bounds":[624.0,80.0,736.0,243.0],"props":{"ContentDescription":"[Made-up Kettle]","Role":"Image"}}
-{"id":184,"parent":144,"owner":0,"bounds":[736.0,80.0,848.0,243.0],"props":{"ContentDescription":"[Made-up Compass]","Shape":"RectangleShape"}}
-{"id":572,"parent":184,"owner":0,"bounds":[736.0,80.0,848.0,243.0],"props":{"ContentDescription":"[Made-up Compass]","Role":"Image"}}
-{"id":189,"parent":144,"owner":0,"bounds":[848.0,80.0,960.0,243.0],"props":{"ContentDescription":"[Made-up Lantern]","Shape":"RectangleShape"}}
-{"id":573,"parent":189,"owner":0,"bounds":[848.0,80.0,960.0,243.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
-{"id":194,"parent":144,"owner":0,"bounds":[960.0,80.0,1072.0,243.0],"props":{"ContentDescription":"[Made-up Heron]","Shape":"RectangleShape"}}
-{"id":574,"parent":194,"owner":0,"bounds":[960.0,80.0,1072.0,243.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
-{"id":199,"parent":144,"owner":0,"bounds":[1072.0,80.0,1184.0,243.0],"props":{"ContentDescription":"[Made-up Kettle]","Shape":"RectangleShape"}}
-{"id":575,"parent":199,"owner":0,"bounds":[1072.0,80.0,1184.0,243.0],"props":{"ContentDescription":"[Made-up Kettle]","Role":"Image"}}
-{"id":204,"parent":144,"owner":0,"bounds":[1184.0,80.0,1296.0,243.0],"props":{"ContentDescription":"[Made-up Compass]","Shape":"RectangleShape"}}
-{"id":576,"parent":204,"owner":0,"bounds":[1184.0,80.0,1296.0,243.0],"props":{"ContentDescription":"[Made-up Compass]","Role":"Image"}}
-{"id":209,"parent":144,"owner":0,"bounds":[1296.0,80.0,1408.0,243.0],"props":{"ContentDescription":"[Made-up Lantern]","Shape":"RectangleShape"}}
-{"id":577,"parent":209,"owner":0,"bounds":[1296.0,80.0,1408.0,243.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
-{"id":214,"parent":144,"owner":0,"bounds":[1408.0,80.0,1520.0,243.0],"props":{"ContentDescription":"[Made-up Heron]","Shape":"RectangleShape"}}
-{"id":578,"parent":214,"owner":0,"bounds":[1408.0,80.0,1520.0,243.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
-{"id":219,"parent":144,"owner":0,"bounds":[400.0,243.0,512.0,407.0],"props":{"ContentDescription":"[Made-up Kettle]","Shape":"RectangleShape"}}
-{"id":579,"parent":219,"owner":0,"bounds":[400.0,243.0,512.0,407.0],"props":{"ContentDescription":"[Made-up Kettle]","Role":"Image"}}
-{"id":224,"parent":144,"owner":0,"bounds":[512.0,243.0,624.0,407.0],"props":{"ContentDescription":"[Made-up Compass]","Shape":"RectangleShape"}}
-{"id":580,"parent":224,"owner":0,"bounds":[512.0,243.0,624.0,407.0],"props":{"ContentDescription":"[Made-up Compass]","Role":"Image"}}
-{"id":229,"parent":144,"owner":0,"bounds":[624.0,243.0,736.0,407.0],"props":{"ContentDescription":"[Made-up Orchard]","Shape":"RectangleShape"}}
-{"id":581,"parent":229,"owner":0,"bounds":[624.0,243.0,736.0,407.0],"props":{"ContentDescription":"[Made-up Orchard]","Role":"Image"}}
-{"id":234,"parent":144,"owner":0,"bounds":[736.0,243.0,848.0,407.0],"props":{"ContentDescription":"[Made-up Ledger]","Shape":"RectangleShape"}}
-{"id":582,"parent":234,"owner":0,"bounds":[736.0,243.0,848.0,407.0],"props":{"ContentDescription":"[Made-up Ledger]","Role":"Image"}}
-{"id":239,"parent":144,"owner":0,"bounds":[848.0,243.0,960.0,407.0],"props":{"ContentDescription":"[Made-up Thimble]","Shape":"RectangleShape"}}
-{"id":583,"parent":239,"owner":0,"bounds":[848.0,243.0,960.0,407.0],"props":{"ContentDescription":"[Made-up Thimble]","Role":"Image"}}
-{"id":244,"parent":144,"owner":0,"bounds":[960.0,243.0,1072.0,407.0],"props":{"ContentDescription":"[Made-up Anchor]","Shape":"RectangleShape"}}
-{"id":584,"parent":244,"owner":0,"bounds":[960.0,243.0,1072.0,407.0],"props":{"ContentDescription":"[Made-up Anchor]","Role":"Image"}}
-{"id":249,"parent":144,"owner":0,"bounds":[1072.0,243.0,1184.0,407.0],"props":{"ContentDescription":"[Made-up Bellows]","Shape":"RectangleShape"}}
-{"id":585,"parent":249,"owner":0,"bounds":[1072.0,243.0,1184.0,407.0],"props":{"ContentDescription":"[Made-up Bellows]","Role":"Image"}}
-{"id":254,"parent":144,"owner":0,"bounds":[1184.0,243.0,1296.0,407.0],"props":{"ContentDescription":"[Made-up Orchard]","Shape":"RectangleShape"}}
-{"id":586,"parent":254,"owner":0,"bounds":[1184.0,243.0,1296.0,407.0],"props":{"ContentDescription":"[Made-up Orchard]","Role":"Image"}}
-{"id":259,"parent":144,"owner":0,"bounds":[1296.0,243.0,1408.0,407.0],"props":{"ContentDescription":"[Made-up Ledger]","Shape":"RectangleShape"}}
-{"id":587,"parent":259,"owner":0,"bounds":[1296.0,243.0,1408.0,407.0],"props":{"ContentDescription":"[Made-up Ledger]","Role":"Image"}}
-{"id":264,"parent":144,"owner":0,"bounds":[1408.0,243.0,1520.0,407.0],"props":{"ContentDescription":"[Made-up Thimble]","Shape":"RectangleShape"}}
-{"id":588,"parent":264,"owner":0,"bounds":[1408.0,243.0,1520.0,407.0],"props":{"ContentDescription":"[Made-up Thimble]","Role":"Image"}}
-{"id":269,"parent":144,"owner":0,"bounds":[400.0,407.0,512.0,570.0],"props":{"ContentDescription":"[Made-up Anchor]","Shape":"RectangleShape"}}
-{"id":589,"parent":269,"owner":0,"bounds":[400.0,407.0,512.0,570.0],"props":{"ContentDescription":"[Made-up Anchor]","Role":"Image"}}
-{"id":274,"parent":144,"owner":0,"bounds":[512.0,407.0,624.0,570.0],"props":{"ContentDescription":"[Made-up Bellows]","Shape":"RectangleShape"}}
-{"id":590,"parent":274,"owner":0,"bounds":[512.0,407.0,624.0,570.0],"props":{"ContentDescription":"[Made-up Bellows]","Role":"Image"}}
-{"id":279,"parent":144,"owner":0,"bounds":[624.0,407.0,736.0,570.0],"props":{"ContentDescription":"[Made-up Cartwheel]","Shape":"RectangleShape"}}
-{"id":591,"parent":279,"owner":0,"bounds":[624.0,407.0,736.0,570.0],"props":{"ContentDescription":"[Made-up Cartwheel]","Role":"Image"}}
-{"id":284,"parent":144,"owner":0,"bounds":[736.0,407.0,848.0,570.0],"props":{"ContentDescription":"[Made-up Dovetail]","Shape":"RectangleShape"}}
-{"id":592,"parent":284,"owner":0,"bounds":[736.0,407.0,848.0,570.0],"props":{"ContentDescription":"[Made-up Dovetail]","Role":"Image"}}
-{"id":289,"parent":144,"owner":0,"bounds":[848.0,407.0,960.0,570.0],"props":{"ContentDescription":"[Made-up Easel]","Shape":"RectangleShape"}}
-{"id":593,"parent":289,"owner":0,"bounds":[848.0,407.0,960.0,570.0],"props":{"ContentDescription":"[Made-up Easel]","Role":"Image"}}
-{"id":294,"parent":144,"owner":0,"bounds":[960.0,407.0,1072.0,570.0],"props":{"ContentDescription":"[Made-up Ferry]","Shape":"RectangleShape"}}
-{"id":594,"parent":294,"owner":0,"bounds":[960.0,407.0,1072.0,570.0],"props":{"ContentDescription":"[Made-up Ferry]","Role":"Image"}}
-{"id":299,"parent":144,"owner":0,"bounds":[1072.0,407.0,1184.0,570.0],"props":{"ContentDescription":"[Made-up Pergola]","Shape":"RectangleShape"}}
-{"id":595,"parent":299,"owner":0,"bounds":[1072.0,407.0,1184.0,570.0],"props":{"ContentDescription":"[Made-up Pergola]","Role":"Image"}}
-{"id":304,"parent":144,"owner":0,"bounds":[1184.0,407.0,1296.0,570.0],"props":{"ContentDescription":"[Made-up Quill]","Shape":"RectangleShape"}}
-{"id":596,"parent":304,"owner":0,"bounds":[1184.0,407.0,1296.0,570.0],"props":{"ContentDescription":"[Made-up Quill]","Role":"Image"}}
-{"id":309,"parent":144,"owner":0,"bounds":[1296.0,407.0,1408.0,570.0],"props":{"ContentDescription":"[Made-up Rafter]","Shape":"RectangleShape"}}
-{"id":597,"parent":309,"owner":0,"bounds":[1296.0,407.0,1408.0,570.0],"props":{"ContentDescription":"[Made-up Rafter]","Role":"Image"}}
-{"id":314,"parent":144,"owner":0,"bounds":[1408.0,407.0,1520.0,570.0],"props":{"ContentDescription":"[Made-up Sextant]","Shape":"RectangleShape"}}
-{"id":598,"parent":314,"owner":0,"bounds":[1408.0,407.0,1520.0,570.0],"props":{"ContentDescription":"[Made-up Sextant]","Role":"Image"}}
-{"id":319,"parent":144,"owner":0,"bounds":[400.0,570.0,512.0,733.0],"props":{"ContentDescription":"[Made-up Pergola]","Shape":"RectangleShape"}}
-{"id":599,"parent":319,"owner":0,"bounds":[400.0,570.0,512.0,733.0],"props":{"ContentDescription":"[Made-up Pergola]","Role":"Image"}}
-{"id":324,"parent":144,"owner":0,"bounds":[512.0,570.0,624.0,733.0],"props":{"ContentDescription":"[Made-up Quill]","Shape":"RectangleShape"}}
-{"id":600,"parent":324,"owner":0,"bounds":[512.0,570.0,624.0,733.0],"props":{"ContentDescription":"[Made-up Quill]","Role":"Image"}}
-{"id":329,"parent":144,"owner":0,"bounds":[624.0,570.0,736.0,733.0],"props":{"ContentDescription":"[Made-up Rafter]","Shape":"RectangleShape"}}
-{"id":601,"parent":329,"owner":0,"bounds":[624.0,570.0,736.0,733.0],"props":{"ContentDescription":"[Made-up Rafter]","Role":"Image"}}
-{"id":334,"parent":144,"owner":0,"bounds":[736.0,570.0,848.0,733.0],"props":{"ContentDescription":"[Made-up Sextant]","Shape":"RectangleShape"}}
-{"id":602,"parent":334,"owner":0,"bounds":[736.0,570.0,848.0,733.0],"props":{"ContentDescription":"[Made-up Sextant]","Role":"Image"}}
-{"id":339,"parent":144,"owner":0,"bounds":[848.0,570.0,960.0,733.0],"props":{"ContentDescription":"[Made-up Trellis]","Shape":"RectangleShape"}}
-{"id":603,"parent":339,"owner":0,"bounds":[848.0,570.0,960.0,733.0],"props":{"ContentDescription":"[Made-up Trellis]","Role":"Image"}}
-{"id":344,"parent":144,"owner":0,"bounds":[960.0,570.0,1072.0,733.0],"props":{"ContentDescription":"[Made-up Umbrella]","Shape":"RectangleShape"}}
-{"id":604,"parent":344,"owner":0,"bounds":[960.0,570.0,1072.0,733.0],"props":{"ContentDescription":"[Made-up Umbrella]","Role":"Image"}}
-{"id":349,"parent":144,"owner":0,"bounds":[1072.0,570.0,1184.0,733.0],"props":{"ContentDescription":"[Made-up Valve]","Shape":"RectangleShape"}}
-{"id":605,"parent":349,"owner":0,"bounds":[1072.0,570.0,1184.0,733.0],"props":{"ContentDescription":"[Made-up Valve]","Role":"Image"}}
-{"id":354,"parent":144,"owner":0,"bounds":[1184.0,570.0,1296.0,733.0],"props":{"ContentDescription":"[Made-up Windmill]","Shape":"RectangleShape"}}
-{"id":606,"parent":354,"owner":0,"bounds":[1184.0,570.0,1296.0,733.0],"props":{"ContentDescription":"[Made-up Windmill]","Role":"Image"}}
-{"id":359,"parent":144,"owner":0,"bounds":[1296.0,570.0,1408.0,733.0],"props":{"ContentDescription":"[Made-up Abacus]","Shape":"RectangleShape"}}
-{"id":607,"parent":359,"owner":0,"bounds":[1296.0,570.0,1408.0,733.0],"props":{"ContentDescription":"[Made-up Abacus]","Role":"Image"}}
-{"id":364,"parent":144,"owner":0,"bounds":[1408.0,570.0,1520.0,733.0],"props":{"ContentDescription":"[Made-up Bobbin]","Shape":"RectangleShape"}}
-{"id":608,"parent":364,"owner":0,"bounds":[1408.0,570.0,1520.0,733.0],"props":{"ContentDescription":"[Made-up Bobbin]","Role":"Image"}}
-{"id":374,"parent":144,"owner":0,"bounds":[400.0,757.0,475.0,866.0],"props":{"ContentDescription":"[Made-up Ivory]","Shape":"RectangleShape"}}
-{"id":609,"parent":374,"owner":0,"bounds":[400.0,757.0,475.0,866.0],"props":{"ContentDescription":"[Made-up Ivory]","Role":"Image"}}
-{"id":379,"parent":144,"owner":0,"bounds":[475.0,757.0,549.0,866.0],"props":{"ContentDescription":"[Made-up Juniper]","Shape":"RectangleShape"}}
-{"id":610,"parent":379,"owner":0,"bounds":[475.0,757.0,549.0,866.0],"props":{"ContentDescription":"[Made-up Juniper]","Role":"Image"}}
-{"id":384,"parent":144,"owner":0,"bounds":[549.0,757.0,624.0,866.0],"props":{"ContentDescription":"[Made-up Kestrel]","Shape":"RectangleShape"}}
-{"id":611,"parent":384,"owner":0,"bounds":[549.0,757.0,624.0,866.0],"props":{"ContentDescription":"[Made-up Kestrel]","Role":"Image"}}
-{"id":389,"parent":144,"owner":0,"bounds":[624.0,757.0,699.0,866.0],"props":{"ContentDescription":"[Made-up Lintel]","Shape":"RectangleShape"}}
-{"id":612,"parent":389,"owner":0,"bounds":[624.0,757.0,699.0,866.0],"props":{"ContentDescription":"[Made-up Lintel]","Role":"Image"}}
-{"id":394,"parent":144,"owner":0,"bounds":[699.0,757.0,773.0,866.0],"props":{"ContentDescription":"[Made-up Mallet]","Shape":"RectangleShape"}}
-{"id":613,"parent":394,"owner":0,"bounds":[699.0,757.0,773.0,866.0],"props":{"ContentDescription":"[Made-up Mallet]","Role":"Image"}}
-{"id":399,"parent":144,"owner":0,"bounds":[773.0,757.0,848.0,866.0],"props":{"ContentDescription":"[Made-up Nettle]","Shape":"RectangleShape"}}
-{"id":614,"parent":399,"owner":0,"bounds":[773.0,757.0,848.0,866.0],"props":{"ContentDescription":"[Made-up Nettle]","Role":"Image"}}
-{"id":404,"parent":144,"owner":0,"bounds":[848.0,757.0,923.0,866.0],"props":{"ContentDescription":"[Made-up Otter]","Shape":"RectangleShape"}}
-{"id":615,"parent":404,"owner":0,"bounds":[848.0,757.0,923.0,866.0],"props":{"ContentDescription":"[Made-up Otter]","Role":"Image"}}
-{"id":409,"parent":144,"owner":0,"bounds":[923.0,757.0,997.0,866.0],"props":{"ContentDescription":"[Made-up Pumice]","Shape":"RectangleShape"}}
-{"id":616,"parent":409,"owner":0,"bounds":[923.0,757.0,997.0,866.0],"props":{"ContentDescription":"[Made-up Pumice]","Role":"Image"}}
-{"id":414,"parent":144,"owner":0,"bounds":[997.0,757.0,1072.0,866.0],"props":{"ContentDescription":"[Made-up Quarry]","Shape":"RectangleShape"}}
-{"id":617,"parent":414,"owner":0,"bounds":[997.0,757.0,1072.0,866.0],"props":{"ContentDescription":"[Made-up Quarry]","Role":"Image"}}
-{"id":419,"parent":144,"owner":0,"bounds":[1072.0,757.0,1147.0,866.0],"props":{"ContentDescription":"[Made-up Rudder]","Shape":"RectangleShape"}}
-{"id":618,"parent":419,"owner":0,"bounds":[1072.0,757.0,1147.0,866.0],"props":{"ContentDescription":"[Made-up Rudder]","Role":"Image"}}
-{"id":424,"parent":144,"owner":0,"bounds":[1147.0,757.0,1221.0,866.0],"props":{"ContentDescription":"[Made-up Ivory]","Shape":"RectangleShape"}}
-{"id":619,"parent":424,"owner":0,"bounds":[1147.0,757.0,1221.0,866.0],"props":{"ContentDescription":"[Made-up Ivory]","Role":"Image"}}
-{"id":429,"parent":144,"owner":0,"bounds":[1221.0,757.0,1296.0,866.0],"props":{"ContentDescription":"[Made-up Juniper]","Shape":"RectangleShape"}}
-{"id":620,"parent":429,"owner":0,"bounds":[1221.0,757.0,1296.0,866.0],"props":{"ContentDescription":"[Made-up Juniper]","Role":"Image"}}
-{"id":434,"parent":144,"owner":0,"bounds":[1296.0,757.0,1371.0,866.0],"props":{"ContentDescription":"[Made-up Kestrel]","Shape":"RectangleShape"}}
-{"id":621,"parent":434,"owner":0,"bounds":[1296.0,757.0,1371.0,866.0],"props":{"ContentDescription":"[Made-up Kestrel]","Role":"Image"}}
-{"id":439,"parent":144,"owner":0,"bounds":[1371.0,757.0,1445.0,866.0],"props":{"ContentDescription":"[Made-up Lintel]","Shape":"RectangleShape"}}
-{"id":622,"parent":439,"owner":0,"bounds":[1371.0,757.0,1445.0,866.0],"props":{"ContentDescription":"[Made-up Lintel]","Role":"Image"}}
-{"id":444,"parent":144,"owner":0,"bounds":[1445.0,757.0,1520.0,866.0],"props":{"ContentDescription":"[Made-up Mallet]","Shape":"RectangleShape"}}
-{"id":623,"parent":444,"owner":0,"bounds":[1445.0,757.0,1520.0,866.0],"props":{"ContentDescription":"[Made-up Mallet]","Role":"Image"}}
-{"id":454,"parent":144,"owner":0,"bounds":[400.0,890.0,475.0,999.0],"props":{"ContentDescription":"[Made-up Saddle]","Shape":"RectangleShape"}}
-{"id":624,"parent":454,"owner":0,"bounds":[400.0,890.0,475.0,999.0],"props":{"ContentDescription":"[Made-up Saddle]","Role":"Image"}}
-{"id":459,"parent":144,"owner":0,"bounds":[475.0,890.0,549.0,999.0],"props":{"ContentDescription":"[Made-up Tinder]","Shape":"RectangleShape"}}
-{"id":625,"parent":459,"owner":0,"bounds":[475.0,890.0,549.0,999.0],"props":{"ContentDescription":"[Made-up Tinder]","Role":"Image"}}
-{"id":464,"parent":144,"owner":0,"bounds":[549.0,890.0,624.0,999.0],"props":{"ContentDescription":"[Made-up Upland]","Shape":"RectangleShape"}}
-{"id":626,"parent":464,"owner":0,"bounds":[549.0,890.0,624.0,999.0],"props":{"ContentDescription":"[Made-up Upland]","Role":"Image"}}
-{"id":469,"parent":144,"owner":0,"bounds":[624.0,890.0,699.0,999.0],"props":{"ContentDescription":"[Made-up Vellum]","Shape":"RectangleShape"}}
-{"id":627,"parent":469,"owner":0,"bounds":[624.0,890.0,699.0,999.0],"props":{"ContentDescription":"[Made-up Vellum]","Role":"Image"}}
-{"id":474,"parent":144,"owner":0,"bounds":[699.0,890.0,773.0,999.0],"props":{"ContentDescription":"[Made-up Wicket]","Shape":"RectangleShape"}}
-{"id":628,"parent":474,"owner":0,"bounds":[699.0,890.0,773.0,999.0],"props":{"ContentDescription":"[Made-up Wicket]","Role":"Image"}}
-{"id":479,"parent":144,"owner":0,"bounds":[773.0,890.0,848.0,999.0],"props":{"ContentDescription":"[Made-up Yoke]","Shape":"RectangleShape"}}
-{"id":629,"parent":479,"owner":0,"bounds":[773.0,890.0,848.0,999.0],"props":{"ContentDescription":"[Made-up Yoke]","Role":"Image"}}
-{"id":484,"parent":144,"owner":0,"bounds":[848.0,890.0,923.0,999.0],"props":{"ContentDescription":"[Made-up Saddle]","Shape":"RectangleShape"}}
-{"id":630,"parent":484,"owner":0,"bounds":[848.0,890.0,923.0,999.0],"props":{"ContentDescription":"[Made-up Saddle]","Role":"Image"}}
-{"id":489,"parent":144,"owner":0,"bounds":[923.0,890.0,997.0,999.0],"props":{"ContentDescription":"[Made-up Tinder]","Shape":"RectangleShape"}}
-{"id":631,"parent":489,"owner":0,"bounds":[923.0,890.0,997.0,999.0],"props":{"ContentDescription":"[Made-up Tinder]","Role":"Image"}}
-{"id":494,"parent":144,"owner":0,"bounds":[997.0,890.0,1072.0,999.0],"props":{"ContentDescription":"[Made-up Upland]","Shape":"RectangleShape"}}
-{"id":632,"parent":494,"owner":0,"bounds":[997.0,890.0,1072.0,999.0],"props":{"ContentDescription":"[Made-up Upland]","Role":"Image"}}
-{"id":499,"parent":144,"owner":0,"bounds":[1072.0,890.0,1147.0,999.0],"props":{"ContentDescription":"[Made-up Vellum]","Shape":"RectangleShape"}}
-{"id":633,"parent":499,"owner":0,"bounds":[1072.0,890.0,1147.0,999.0],"props":{"ContentDescription":"[Made-up Vellum]","Role":"Image"}}
-{"id":504,"parent":144,"owner":0,"bounds":[1147.0,890.0,1221.0,999.0],"props":{"ContentDescription":"[Made-up Wicket]","Shape":"RectangleShape"}}
-{"id":634,"parent":504,"owner":0,"bounds":[1147.0,890.0,1221.0,999.0],"props":{"ContentDescription":"[Made-up Wicket]","Role":"Image"}}
-{"id":509,"parent":144,"owner":0,"bounds":[1221.0,890.0,1296.0,999.0],"props":{"ContentDescription":"[Made-up Yoke]","Shape":"RectangleShape"}}
-{"id":635,"parent":509,"owner":0,"bounds":[1221.0,890.0,1296.0,999.0],"props":{"ContentDescription":"[Made-up Yoke]","Role":"Image"}}
-{"id":514,"parent":144,"owner":0,"bounds":[1296.0,890.0,1371.0,999.0],"props":{"ContentDescription":"[Made-up Zephyr]","Shape":"RectangleShape"}}
-{"id":636,"parent":514,"owner":0,"bounds":[1296.0,890.0,1371.0,999.0],"props":{"ContentDescription":"[Made-up Zephyr]","Role":"Image"}}
-{"id":519,"parent":144,"owner":0,"bounds":[1371.0,890.0,1445.0,999.0],"props":{"ContentDescription":"[Made-up Awning]","Shape":"RectangleShape"}}
-{"id":637,"parent":519,"owner":0,"bounds":[1371.0,890.0,1445.0,999.0],"props":{"ContentDescription":"[Made-up Awning]","Role":"Image"}}
-{"id":524,"parent":144,"owner":0,"bounds":[1445.0,890.0,1520.0,999.0],"props":{"ContentDescription":"[Made-up Buttress]","Shape":"RectangleShape"}}
-{"id":638,"parent":524,"owner":0,"bounds":[1445.0,890.0,1520.0,999.0],"props":{"ContentDescription":"[Made-up Buttress]","Role":"Image"}}
-{"id":147,"parent":10,"owner":0,"bounds":[1552.0,48.0,1896.0,1080.0],"props":{}}
-{"id":148,"parent":147,"owner":0,"bounds":[1552.0,48.0,1896.0,1080.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@22f941db","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
-{"id":149,"parent":148,"owner":0,"bounds":[1552.0,48.0,1896.0,72.0],"props":{}}
-{"id":152,"parent":149,"owner":0,"bounds":[1849.0,48.0,1896.0,72.0],"props":{"Focused":"false","Role":"Button"}}
-{"id":154,"parent":152,"owner":0,"bounds":[1857.0,50.0,1888.0,70.0],"props":{"Text":"[Hide]"}}
-{"id":155,"parent":148,"owner":0,"bounds":[1552.0,80.0,1674.0,108.0],"props":{"Text":"[Nothing here.]"}}
-{"id":156,"parent":148,"owner":0,"bounds":[1552.0,116.0,1896.0,156.0],"props":{"Text":"[Point at a card to read it. Click one to keep it here. Hold the button down on one to open it large.]"}}
-{"id":157,"parent":147,"owner":0,"bounds":[1552.0,48.0,1896.0,1080.0],"props":{}}
-{"id":158,"parent":157,"owner":0,"bounds":[1888.0,48.0,1896.0,1080.0],"props":{}}
-{"id":159,"parent":158,"owner":0,"bounds":[1888.0,48.0,1896.0,1080.0],"props":{"Shape":"RectangleShape"}}
-{"id":715,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
-{"id":717,"parent":715,"owner":0,"bounds":[488.0,216.0,1432.0,864.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
-{"id":718,"parent":717,"owner":0,"bounds":[512.0,240.0,703.0,268.0],"props":{"Text":"[Keyboard and mouse]"}}
-{"id":720,"parent":717,"owner":0,"bounds":[512.0,276.0,1299.0,296.0],"props":{"Text":"[Every shortcut in Neue Master Tool, and what the mouse does to a card. The palette, Ctrl K, reaches every shortcut by name.]"}}
-{"id":723,"parent":717,"owner":0,"bounds":[512.0,320.0,1396.0,840.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@22f941db","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=11010.0, reverseScrolling=false)"}}
-{"id":749,"parent":723,"owner":0,"bounds":[512.0,320.0,569.0,336.0],"props":{"Text":"[Anywhere]"}}
-{"id":751,"parent":723,"owner":0,"bounds":[512.0,350.0,902.0,370.0],"props":{"Text":"[Close whatever is on top]"}}
-{"id":752,"parent":723,"owner":0,"bounds":[914.0,352.0,934.0,368.0],"props":{"Text":"[Esc]"}}
-{"id":754,"parent":723,"owner":0,"bounds":[512.0,382.0,889.0,402.0],"props":{"Text":"[Command palette]"}}
-{"id":755,"parent":723,"owner":0,"bounds":[901.0,384.0,934.0,400.0],"props":{"Text":"[Ctrl K]"}}
-{"id":757,"parent":723,"owner":0,"bounds":[512.0,414.0,861.0,434.0],"props":{"Text":"[Suggest on the player's guide (Editor Suggestions)]"}}
-{"id":758,"parent":723,"owner":0,"bounds":[873.0,416.0,934.0,432.0],"props":{"Text":"[Ctrl Shift E]"}}
-{"id":760,"parent":723,"owner":0,"bounds":[512.0,464.0,595.0,480.0],"props":{"Text":"[Pages and files]"}}
-{"id":762,"parent":723,"owner":0,"bounds":[512.0,494.0,891.0,514.0],"props":{"Text":"[Builder]"}}
-{"id":763,"parent":723,"owner":0,"bounds":[903.0,496.0,934.0,512.0],"props":{"Text":"[Ctrl 1]"}}
-{"id":765,"parent":723,"owner":0,"bounds":[512.0,526.0,891.0,546.0],"props":{"Text":"[Decks]"}}
-{"id":766,"parent":723,"owner":0,"bounds":[903.0,528.0,934.0,544.0],"props":{"Text":"[Ctrl 2]"}}
-{"id":768,"parent":723,"owner":0,"bounds":[512.0,558.0,891.0,578.0],"props":{"Text":"[Siding]"}}
-{"id":769,"parent":723,"owner":0,"bounds":[903.0,560.0,934.0,576.0],"props":{"Text":"[Ctrl 3]"}}
-{"id":771,"parent":723,"owner":0,"bounds":[512.0,590.0,891.0,610.0],"props":{"Text":"[Format: webs of decks]"}}
-{"id":772,"parent":723,"owner":0,"bounds":[903.0,592.0,934.0,608.0],"props":{"Text":"[Ctrl 4]"}}
-{"id":774,"parent":723,"owner":0,"bounds":[512.0,622.0,891.0,642.0],"props":{"Text":"[Prep: an event and its practice]"}}
-{"id":775,"parent":723,"owner":0,"bounds":[903.0,624.0,934.0,640.0],"props":{"Text":"[Ctrl 5]"}}
-{"id":777,"parent":723,"owner":0,"bounds":[512.0,654.0,891.0,674.0],"props":{"Text":"[Present: deck profiles as slides]"}}
-{"id":778,"parent":723,"owner":0,"bounds":[903.0,656.0,934.0,672.0],"props":{"Text":"[Ctrl 6]"}}
-{"id":780,"parent":723,"owner":0,"bounds":[512.0,686.0,891.0,706.0],"props":{"Text":"[Duel: the duel simulator]"}}
-{"id":781,"parent":723,"owner":0,"bounds":[903.0,688.0,934.0,704.0],"props":{"Text":"[Ctrl 7]"}}
-{"id":783,"parent":723,"owner":0,"bounds":[512.0,718.0,891.0,738.0],"props":{"Text":"[Ai World: Ai's own computer, watched]"}}
-{"id":784,"parent":723,"owner":0,"bounds":[903.0,720.0,934.0,736.0],"props":{"Text":"[Ctrl 8]"}}
-{"id":786,"parent":723,"owner":0,"bounds":[512.0,750.0,891.0,770.0],"props":{"Text":"[Shootout: hands judged, cards rated]"}}
-{"id":787,"parent":723,"owner":0,"bounds":[903.0,752.0,934.0,768.0],"props":{"Text":"[Ctrl 9]"}}
-{"id":789,"parent":723,"owner":0,"bounds":[512.0,782.0,858.0,802.0],"props":{"Text":"[Gameplay Mapper: the end boards a deck can make]"}}
-{"id":790,"parent":723,"owner":0,"bounds":[870.0,784.0,934.0,800.0],"props":{"Text":"[Ctrl Shift M]"}}
-{"id":792,"parent":723,"owner":0,"bounds":[512.0,814.0,895.0,834.0],"props":{"Text":"[Settings]"}}
-{"id":793,"parent":723,"owner":0,"bounds":[907.0,816.0,934.0,832.0],"props":{"Text":"[Ctrl ,]"}}
-{"id":1298,"parent":723,"owner":0,"bounds":[974.0,320.0,1074.0,336.0],"props":{"Text":"[Watching a replay]"}}
-{"id":1300,"parent":723,"owner":0,"bounds":[974.0,350.0,1373.0,370.0],"props":{"Text":"[A step back]"}}
-{"id":1301,"parent":723,"owner":0,"bounds":[1385.0,352.0,1396.0,368.0],"props":{"Text":"[←]"}}
-{"id":1303,"parent":723,"owner":0,"bounds":[974.0,382.0,1373.0,402.0],"props":{"Text":"[A step on]"}}
-{"id":1304,"parent":723,"owner":0,"bounds":[1385.0,384.0,1396.0,400.0],"props":{"Text":"[→]"}}
-{"id":1306,"parent":723,"owner":0,"bounds":[974.0,414.0,1344.0,434.0],"props":{"Text":"[A phase back]"}}
-{"id":1307,"parent":723,"owner":0,"bounds":[1356.0,416.0,1396.0,432.0],"props":{"Text":"[Shift ←]"}}
-{"id":1309,"parent":723,"owner":0,"bounds":[974.0,446.0,1344.0,466.0],"props":{"Text":"[A phase on]"}}
-{"id":1310,"parent":723,"owner":0,"bounds":[1356.0,448.0,1396.0,464.0],"props":{"Text":"[Shift →]"}}
-{"id":1312,"parent":723,"owner":0,"bounds":[974.0,478.0,1350.0,498.0],"props":{"Text":"[A turn back]"}}
-{"id":1313,"parent":723,"owner":0,"bounds":[1362.0,480.0,1396.0,496.0],"props":{"Text":"[Ctrl ←]"}}
-{"id":1315,"parent":723,"owner":0,"bounds":[974.0,510.0,1350.0,530.0],"props":{"Text":"[A turn on]"}}
-{"id":1316,"parent":723,"owner":0,"bounds":[1362.0,512.0,1396.0,528.0],"props":{"Text":"[Ctrl →]"}}
-{"id":1318,"parent":723,"owner":0,"bounds":[974.0,542.0,1350.0,562.0],"props":{"Text":"[The start]"}}
-{"id":1319,"parent":723,"owner":0,"bounds":[1362.0,544.0,1396.0,560.0],"props":{"Text":"[Home]"}}
-{"id":1321,"parent":723,"owner":0,"bounds":[974.0,574.0,1361.0,594.0],"props":{"Text":"[The end]"}}
-{"id":1322,"parent":723,"owner":0,"bounds":[1373.0,576.0,1396.0,592.0],"props":{"Text":"[End]"}}
-{"id":1324,"parent":723,"owner":0,"bounds":[974.0,606.0,1349.0,626.0],"props":{"Text":"[Play or pause]"}}
-{"id":1325,"parent":723,"owner":0,"bounds":[1361.0,608.0,1396.0,624.0],"props":{"Text":"[Space]"}}
-{"id":1327,"parent":723,"owner":0,"bounds":[974.0,638.0,1365.0,658.0],"props":{"Text":"[Take out the step just played]"}}
-{"id":1328,"parent":723,"owner":0,"bounds":[1377.0,640.0,1396.0,656.0],"props":{"Text":"[Del]"}}
-{"id":1330,"parent":723,"owner":0,"bounds":[974.0,670.0,1353.0,690.0],"props":{"Text":"[What if: play on from here]"}}
-{"id":1331,"parent":723,"owner":0,"bounds":[1365.0,672.0,1396.0,688.0],"props":{"Text":"[Enter]"}}
-{"id":1333,"parent":723,"owner":0,"bounds":[974.0,702.0,1357.0,742.0],"props":{"Text":"[Solve from here: the best turn for the seat whose turn it is at this step]"}}
-{"id":1334,"parent":723,"owner":0,"bounds":[1369.0,714.0,1396.0,730.0],"props":{"Text":"[Alt S]"}}
-{"id":1336,"parent":723,"owner":0,"bounds":[974.0,754.0,1352.0,774.0],"props":{"Text":"[A step back]"}}
-{"id":1337,"parent":723,"owner":0,"bounds":[1364.0,756.0,1396.0,772.0],"props":{"Text":"[Ctrl Z]"}}
-{"id":1339,"parent":723,"owner":0,"bounds":[974.0,786.0,1323.0,806.0],"props":{"Text":"[A step on]"}}
-{"id":1340,"parent":723,"owner":0,"bounds":[1335.0,788.0,1396.0,804.0],"props":{"Text":"[Ctrl Shift Z]"}}
-{"id":1342,"parent":723,"owner":0,"bounds":[974.0,836.0,1107.0,840.0],"props":{"Text":"[Choosing for a Shortcut]"}}
-{"id":743,"parent":717,"owner":0,"bounds":[1400.0,320.0,1408.0,840.0],"props":{}}
-{"id":744,"parent":743,"owner":0,"bounds":[1400.0,320.0,1408.0,344.0],"props":{"Shape":"RectangleShape"}}
-{"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
-{"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"written":"by the Rust app"}
+{"bounds":[24.0,14.0,97.0,34.0],"props":{"ContentDescription":"[Builder: Open the index]"}}
+{"bounds":[24.0,16.0,39.0,32.0],"props":{"Text":"[01]"}}
+{"bounds":[51.0,14.0,97.0,34.0],"props":{"Text":"[Builder]"}}
+{"bounds":[400.0,10.0,448.0,38.0],"props":{"EditableText":"deck"}}
+{"bounds":[464.0,16.0,535.0,32.0],"props":{"Text":"[Legal in TCG]"}}
+{"bounds":[1197.0,14.0,1236.0,34.0],"props":{"Text":"[Guide]"}}
+{"bounds":[1268.0,14.0,1304.0,34.0],"props":{"Text":"[Undo]"}}
+{"bounds":[1320.0,14.0,1354.0,34.0],"props":{"Text":"[Redo]"}}
+{"bounds":[1370.0,14.0,1417.0,34.0],"props":{"Text":"[History]"}}
+{"bounds":[1441.0,12.0,1489.0,36.0],"props":{"ContentDescription":"[format]"}}
+{"bounds":[1441.0,14.0,1480.0,34.0],"props":{"Text":"[TCG…]"}}
+{"bounds":[1513.0,14.0,1557.0,34.0],"props":{"Text":"[Import]"}}
+{"bounds":[1573.0,14.0,1617.0,34.0],"props":{"Text":"[Export]"}}
+{"bounds":[1633.0,14.0,1680.0,34.0],"props":{"Text":"[Picture]"}}
+{"bounds":[1712.0,14.0,1776.0,34.0],"props":{"Text":"[Auto save]"}}
+{"bounds":[1792.0,14.0,1832.0,34.0],"props":{"Text":"[Saved]"}}
+{"bounds":[1872.0,12.0,1896.0,36.0],"props":{"ContentDescription":"[Full screen]"}}
+{"bounds":[1879.0,14.0,1889.0,34.0],"props":{"Text":"[↗]"}}
+{"bounds":[72.0,64.0,175.0,84.0],"props":{"Text":"[Search 60 cards]"}}
+{"bounds":[72.0,60.0,352.0,88.0],"props":{"EditableText":""}}
+{"bounds":[72.0,100.0,78.0,116.0],"props":{"Text":"[/]"}}
+{"bounds":[94.0,98.0,135.0,118.0],"props":{"Text":"[Filters]"}}
+{"bounds":[169.0,98.0,235.0,118.0],"props":{"Text":"[Advanced]"}}
+{"bounds":[269.0,98.0,300.0,118.0],"props":{"Text":"[Hide]"}}
+{"bounds":[80.0,126.0,136.0,146.0],"props":{"Text":"[All cards]"}}
+{"bounds":[156.0,126.0,207.0,146.0],"props":{"Text":"[New list]"}}
+{"bounds":[231.0,126.0,260.0,146.0],"props":{"Text":"[Text]"}}
+{"bounds":[284.0,126.0,313.0,146.0],"props":{"Text":"[Side]"}}
+{"bounds":[72.0,152.0,87.0,168.0],"props":{"Text":"[60]"}}
+{"bounds":[72.0,192.0,212.0,396.0],"props":{"ContentDescription":"[Made-up Abacus]"}}
+{"bounds":[192.0,377.0,206.0,393.0],"props":{"Text":"[×1]"}}
+{"bounds":[212.0,192.0,352.0,396.0],"props":{"ContentDescription":"[Made-up Anchor]"}}
+{"bounds":[332.0,377.0,346.0,393.0],"props":{"Text":"[×2]"}}
+{"bounds":[72.0,396.0,212.0,600.0],"props":{"ContentDescription":"[Made-up Awning]"}}
+{"bounds":[192.0,581.0,206.0,597.0],"props":{"Text":"[×1]"}}
+{"bounds":[212.0,396.0,352.0,600.0],"props":{"ContentDescription":"[Made-up Bellows]"}}
+{"bounds":[332.0,581.0,346.0,597.0],"props":{"Text":"[×2]"}}
+{"bounds":[72.0,600.0,212.0,804.0],"props":{"ContentDescription":"[Made-up Bobbin]"}}
+{"bounds":[192.0,785.0,206.0,801.0],"props":{"Text":"[×1]"}}
+{"bounds":[212.0,600.0,352.0,804.0],"props":{"ContentDescription":"[Made-up Buttress]"}}
+{"bounds":[332.0,785.0,346.0,801.0],"props":{"Text":"[×1]"}}
+{"bounds":[72.0,804.0,212.0,1008.0],"props":{"ContentDescription":"[Made-up Cartwheel]"}}
+{"bounds":[192.0,989.0,206.0,1005.0],"props":{"Text":"[×1]"}}
+{"bounds":[212.0,804.0,352.0,1008.0],"props":{"ContentDescription":"[Made-up Chisel]"}}
+{"bounds":[72.0,1008.0,212.0,1080.0],"props":{"ContentDescription":"[Made-up Cistern]"}}
+{"bounds":[212.0,1008.0,352.0,1080.0],"props":{"ContentDescription":"[Made-up Compass]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[×3]"}}
+{"bounds":[408.0,54.0,456.0,74.0],"props":{"Text":"[Groups]"}}
+{"bounds":[484.0,54.0,518.0,74.0],"props":{"Text":"[Set 1]"}}
+{"bounds":[556.0,54.0,580.0,74.0],"props":{"Text":"[Foil]"}}
+{"bounds":[608.0,54.0,643.0,74.0],"props":{"Text":"[Extra]"}}
+{"bounds":[671.0,54.0,700.0,74.0],"props":{"Text":"[Side]"}}
+{"bounds":[1186.0,56.0,1331.0,72.0],"props":{"ContentDescription":"[Main 40, Extra 15, Side 15]"}}
+{"bounds":[1351.0,54.0,1381.0,74.0],"props":{"Text":"[As is]"}}
+{"bounds":[1397.0,54.0,1437.0,74.0],"props":{"Text":"[Fitted]"}}
+{"bounds":[1453.0,54.0,1512.0,74.0],"props":{"Text":"[Separate]"}}
+{"bounds":[400.0,80.0,512.0,243.0],"props":{"ContentDescription":"[Made-up Lantern]"}}
+{"bounds":[512.0,80.0,624.0,243.0],"props":{"ContentDescription":"[Made-up Heron]"}}
+{"bounds":[624.0,80.0,736.0,243.0],"props":{"ContentDescription":"[Made-up Kettle]"}}
+{"bounds":[736.0,80.0,848.0,243.0],"props":{"ContentDescription":"[Made-up Compass]"}}
+{"bounds":[848.0,80.0,960.0,243.0],"props":{"ContentDescription":"[Made-up Lantern]"}}
+{"bounds":[960.0,80.0,1072.0,243.0],"props":{"ContentDescription":"[Made-up Heron]"}}
+{"bounds":[1072.0,80.0,1184.0,243.0],"props":{"ContentDescription":"[Made-up Kettle]"}}
+{"bounds":[1184.0,80.0,1296.0,243.0],"props":{"ContentDescription":"[Made-up Compass]"}}
+{"bounds":[1296.0,80.0,1408.0,243.0],"props":{"ContentDescription":"[Made-up Lantern]"}}
+{"bounds":[1408.0,80.0,1520.0,243.0],"props":{"ContentDescription":"[Made-up Heron]"}}
+{"bounds":[400.0,243.0,512.0,407.0],"props":{"ContentDescription":"[Made-up Kettle]"}}
+{"bounds":[512.0,243.0,624.0,407.0],"props":{"ContentDescription":"[Made-up Compass]"}}
+{"bounds":[624.0,243.0,736.0,407.0],"props":{"ContentDescription":"[Made-up Orchard]"}}
+{"bounds":[736.0,243.0,848.0,407.0],"props":{"ContentDescription":"[Made-up Ledger]"}}
+{"bounds":[848.0,243.0,960.0,407.0],"props":{"ContentDescription":"[Made-up Thimble]"}}
+{"bounds":[960.0,243.0,1072.0,407.0],"props":{"ContentDescription":"[Made-up Anchor]"}}
+{"bounds":[1072.0,243.0,1184.0,407.0],"props":{"ContentDescription":"[Made-up Bellows]"}}
+{"bounds":[1184.0,243.0,1296.0,407.0],"props":{"ContentDescription":"[Made-up Orchard]"}}
+{"bounds":[1296.0,243.0,1408.0,407.0],"props":{"ContentDescription":"[Made-up Ledger]"}}
+{"bounds":[1408.0,243.0,1520.0,407.0],"props":{"ContentDescription":"[Made-up Thimble]"}}
+{"bounds":[400.0,407.0,512.0,570.0],"props":{"ContentDescription":"[Made-up Anchor]"}}
+{"bounds":[512.0,407.0,624.0,570.0],"props":{"ContentDescription":"[Made-up Bellows]"}}
+{"bounds":[624.0,407.0,736.0,570.0],"props":{"ContentDescription":"[Made-up Cartwheel]"}}
+{"bounds":[736.0,407.0,848.0,570.0],"props":{"ContentDescription":"[Made-up Dovetail]"}}
+{"bounds":[848.0,407.0,960.0,570.0],"props":{"ContentDescription":"[Made-up Easel]"}}
+{"bounds":[960.0,407.0,1072.0,570.0],"props":{"ContentDescription":"[Made-up Ferry]"}}
+{"bounds":[1072.0,407.0,1184.0,570.0],"props":{"ContentDescription":"[Made-up Pergola]"}}
+{"bounds":[1184.0,407.0,1296.0,570.0],"props":{"ContentDescription":"[Made-up Quill]"}}
+{"bounds":[1296.0,407.0,1408.0,570.0],"props":{"ContentDescription":"[Made-up Rafter]"}}
+{"bounds":[1408.0,407.0,1520.0,570.0],"props":{"ContentDescription":"[Made-up Sextant]"}}
+{"bounds":[400.0,570.0,512.0,733.0],"props":{"ContentDescription":"[Made-up Pergola]"}}
+{"bounds":[512.0,570.0,624.0,733.0],"props":{"ContentDescription":"[Made-up Quill]"}}
+{"bounds":[624.0,570.0,736.0,733.0],"props":{"ContentDescription":"[Made-up Rafter]"}}
+{"bounds":[736.0,570.0,848.0,733.0],"props":{"ContentDescription":"[Made-up Sextant]"}}
+{"bounds":[848.0,570.0,960.0,733.0],"props":{"ContentDescription":"[Made-up Trellis]"}}
+{"bounds":[960.0,570.0,1072.0,733.0],"props":{"ContentDescription":"[Made-up Umbrella]"}}
+{"bounds":[1072.0,570.0,1184.0,733.0],"props":{"ContentDescription":"[Made-up Valve]"}}
+{"bounds":[1184.0,570.0,1296.0,733.0],"props":{"ContentDescription":"[Made-up Windmill]"}}
+{"bounds":[1296.0,570.0,1408.0,733.0],"props":{"ContentDescription":"[Made-up Abacus]"}}
+{"bounds":[1408.0,570.0,1520.0,733.0],"props":{"ContentDescription":"[Made-up Bobbin]"}}
+{"bounds":[400.0,757.0,475.0,866.0],"props":{"ContentDescription":"[Made-up Ivory]"}}
+{"bounds":[475.0,757.0,549.0,866.0],"props":{"ContentDescription":"[Made-up Juniper]"}}
+{"bounds":[549.0,757.0,624.0,866.0],"props":{"ContentDescription":"[Made-up Kestrel]"}}
+{"bounds":[624.0,757.0,699.0,866.0],"props":{"ContentDescription":"[Made-up Lintel]"}}
+{"bounds":[699.0,757.0,773.0,866.0],"props":{"ContentDescription":"[Made-up Mallet]"}}
+{"bounds":[773.0,757.0,848.0,866.0],"props":{"ContentDescription":"[Made-up Nettle]"}}
+{"bounds":[848.0,757.0,923.0,866.0],"props":{"ContentDescription":"[Made-up Otter]"}}
+{"bounds":[923.0,757.0,997.0,866.0],"props":{"ContentDescription":"[Made-up Pumice]"}}
+{"bounds":[997.0,757.0,1072.0,866.0],"props":{"ContentDescription":"[Made-up Quarry]"}}
+{"bounds":[1072.0,757.0,1147.0,866.0],"props":{"ContentDescription":"[Made-up Rudder]"}}
+{"bounds":[1147.0,757.0,1221.0,866.0],"props":{"ContentDescription":"[Made-up Ivory]"}}
+{"bounds":[1221.0,757.0,1296.0,866.0],"props":{"ContentDescription":"[Made-up Juniper]"}}
+{"bounds":[1296.0,757.0,1371.0,866.0],"props":{"ContentDescription":"[Made-up Kestrel]"}}
+{"bounds":[1371.0,757.0,1445.0,866.0],"props":{"ContentDescription":"[Made-up Lintel]"}}
+{"bounds":[1445.0,757.0,1520.0,866.0],"props":{"ContentDescription":"[Made-up Mallet]"}}
+{"bounds":[400.0,890.0,475.0,999.0],"props":{"ContentDescription":"[Made-up Saddle]"}}
+{"bounds":[475.0,890.0,549.0,999.0],"props":{"ContentDescription":"[Made-up Tinder]"}}
+{"bounds":[549.0,890.0,624.0,999.0],"props":{"ContentDescription":"[Made-up Upland]"}}
+{"bounds":[624.0,890.0,699.0,999.0],"props":{"ContentDescription":"[Made-up Vellum]"}}
+{"bounds":[699.0,890.0,773.0,999.0],"props":{"ContentDescription":"[Made-up Wicket]"}}
+{"bounds":[773.0,890.0,848.0,999.0],"props":{"ContentDescription":"[Made-up Yoke]"}}
+{"bounds":[848.0,890.0,923.0,999.0],"props":{"ContentDescription":"[Made-up Saddle]"}}
+{"bounds":[923.0,890.0,997.0,999.0],"props":{"ContentDescription":"[Made-up Tinder]"}}
+{"bounds":[997.0,890.0,1072.0,999.0],"props":{"ContentDescription":"[Made-up Upland]"}}
+{"bounds":[1072.0,890.0,1147.0,999.0],"props":{"ContentDescription":"[Made-up Vellum]"}}
+{"bounds":[1147.0,890.0,1221.0,999.0],"props":{"ContentDescription":"[Made-up Wicket]"}}
+{"bounds":[1221.0,890.0,1296.0,999.0],"props":{"ContentDescription":"[Made-up Yoke]"}}
+{"bounds":[1296.0,890.0,1371.0,999.0],"props":{"ContentDescription":"[Made-up Zephyr]"}}
+{"bounds":[1371.0,890.0,1445.0,999.0],"props":{"ContentDescription":"[Made-up Awning]"}}
+{"bounds":[1445.0,890.0,1520.0,999.0],"props":{"ContentDescription":"[Made-up Buttress]"}}
+{"bounds":[1857.0,50.0,1888.0,70.0],"props":{"Text":"[Hide]"}}
+{"bounds":[1552.0,80.0,1674.0,108.0],"props":{"Text":"[Nothing here.]"}}
+{"bounds":[1552.0,116.0,1896.0,156.0],"props":{"Text":"[Point at a card to read it. Click one to keep it here. Hold the button down on one to open it large.]"}}
+{"bounds":[512.0,240.0,703.0,268.0],"props":{"Text":"[Keyboard and mouse]"}}
+{"bounds":[512.0,276.0,1299.0,296.0],"props":{"Text":"[Every shortcut in Neue Master Tool, and what the mouse does to a card. The palette, Ctrl K, reaches every shortcut by name.]"}}
+{"bounds":[512.0,320.0,569.0,336.0],"props":{"Text":"[Anywhere]"}}
+{"bounds":[512.0,350.0,902.0,370.0],"props":{"Text":"[Close whatever is on top]"}}
+{"bounds":[914.0,352.0,934.0,368.0],"props":{"Text":"[Esc]"}}
+{"bounds":[512.0,382.0,889.0,402.0],"props":{"Text":"[Command palette]"}}
+{"bounds":[901.0,384.0,934.0,400.0],"props":{"Text":"[Ctrl K]"}}
+{"bounds":[512.0,414.0,861.0,434.0],"props":{"Text":"[Suggest on the guide (Editor Suggestions)]"}}
+{"bounds":[873.0,416.0,934.0,432.0],"props":{"Text":"[Ctrl Shift E]"}}
+{"bounds":[512.0,464.0,595.0,480.0],"props":{"Text":"[Pages and files]"}}
+{"bounds":[512.0,494.0,891.0,514.0],"props":{"Text":"[Builder]"}}
+{"bounds":[903.0,496.0,934.0,512.0],"props":{"Text":"[Ctrl 1]"}}
+{"bounds":[512.0,526.0,891.0,546.0],"props":{"Text":"[Decks]"}}
+{"bounds":[903.0,528.0,934.0,544.0],"props":{"Text":"[Ctrl 2]"}}
+{"bounds":[512.0,558.0,891.0,578.0],"props":{"Text":"[Siding]"}}
+{"bounds":[903.0,560.0,934.0,576.0],"props":{"Text":"[Ctrl 3]"}}
+{"bounds":[512.0,590.0,891.0,610.0],"props":{"Text":"[Format: webs of decks]"}}
+{"bounds":[903.0,592.0,934.0,608.0],"props":{"Text":"[Ctrl 4]"}}
+{"bounds":[512.0,622.0,891.0,642.0],"props":{"Text":"[Prep: an event and its practice]"}}
+{"bounds":[903.0,624.0,934.0,640.0],"props":{"Text":"[Ctrl 5]"}}
+{"bounds":[512.0,654.0,891.0,674.0],"props":{"Text":"[Present: deck profiles as slides]"}}
+{"bounds":[903.0,656.0,934.0,672.0],"props":{"Text":"[Ctrl 6]"}}
+{"bounds":[512.0,686.0,891.0,706.0],"props":{"Text":"[Duel: the duel simulator]"}}
+{"bounds":[903.0,688.0,934.0,704.0],"props":{"Text":"[Ctrl 7]"}}
+{"bounds":[512.0,718.0,891.0,738.0],"props":{"Text":"[Ai World: Ai's own computer, watched]"}}
+{"bounds":[903.0,720.0,934.0,736.0],"props":{"Text":"[Ctrl 8]"}}
+{"bounds":[512.0,750.0,891.0,770.0],"props":{"Text":"[Shootout: hands judged, cards rated]"}}
+{"bounds":[903.0,752.0,934.0,768.0],"props":{"Text":"[Ctrl 9]"}}
+{"bounds":[512.0,782.0,858.0,802.0],"props":{"Text":"[Mapper: the end boards a deck can make]"}}
+{"bounds":[870.0,784.0,934.0,800.0],"props":{"Text":"[Ctrl Shift M]"}}
+{"bounds":[512.0,814.0,895.0,834.0],"props":{"Text":"[Settings]"}}
+{"bounds":[907.0,816.0,934.0,832.0],"props":{"Text":"[Ctrl ,]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Keyboard shortcuts]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[F1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Save the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl S]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[New deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl N]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Import a .ydk or .ydkx]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl O]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Export the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl E]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Larger interface]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl =]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Smaller interface]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl -]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Interface at 100%]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl 0]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Switch paper and ink]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift I]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Record a seminar, or stop and keep it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift .]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Mark this moment in the seminar]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift B]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Full screen]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[F11]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Picture of the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift S]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Building a deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Undo]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Z]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Redo]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift Z]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Search the pool]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl F]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Show or hide the card's details]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl J]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Show or hide the pool]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl B]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Advanced search]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift F]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Filters]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[F]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Put the card on the list, or take it off]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[L]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Show the list in the pool, or every card]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift L]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Remove the selected card]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Del]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Open the selected card large]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Space]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Show or hide the groups]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[K]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Groups as is, fitted or separate]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift K]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[New group from a selection]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[N]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Open the groups]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[G]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Zen, now]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Z]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select the card to the left]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[←]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select the card to the right]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[→]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Next artwork of the card being read]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Previous artwork]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift A]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Legality: what the deck is checked against]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[I]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Previous deck in the web]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt ←]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Next deck in the web]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt →]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The card pool]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Previous result, or the card above the selected one]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[↑]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Next result, or the card below the selected one]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[↓]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Add the result to the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Enter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Add the result to the side deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift Enter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Making slides]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Present from the first slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[F5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Present from this slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift F5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[New slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl M]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Duplicate the selection or the slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl D]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Copy]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl C]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Cut]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl X]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Paste elements, slides or a picture]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl V]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select everything on the slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl A]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Group the selection]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl G]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ungroup]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift G]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Bring forward]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl ]]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Send backward]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl []"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Bring to front]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift ]]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Send to back]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift []"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Undo]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Z]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Redo]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift Z]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Delete the selection, or the slides picked in the list]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Del]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Nudge left, or the slide before]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[←]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Nudge right, or the slide after]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[→]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Nudge up, or the slide before]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[↑]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Nudge down, or the slide after]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[↓]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Nudge ten left]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift ←]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Nudge ten right]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift →]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Nudge ten up]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift ↑]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Nudge ten down]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift ↓]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Bold]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl B]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Italic]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Alt I]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Underline]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl U]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Zoom into the slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Alt =]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Zoom out of the slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Alt -]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The whole slide in the window]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Alt 0]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Record a take from this slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift R]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The takes recorded: render, play, chapters]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Alt R]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Presenting]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Next]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[→]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Next, from a clicker]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Page Down]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Back]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[←]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Back, from a clicker]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Page Up]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[First slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Home]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Last slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[End]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The whole deck, or back to the slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[D]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Black screen]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[B]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[White screen]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[W]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Laser pointer]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[L]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Draw on the slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[E]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Clear the drawing]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift E]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Speaker notes]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[S]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Record a take; again pauses, again carries on]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[R]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Stop recording and keep the take]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift R]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Mark a chapter here while recording]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[M]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Mute the microphone while a take records, or unmute it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift M]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Duelling]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[New duel]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift N]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Undo]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Z]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Redo]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift Z]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Draw a card]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[D]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shuffle the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift D]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Next phase]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[N]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[End the turn]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift N]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Change life points]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[L]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[I'm thinking, or ready again]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[W]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Command mode: type a move, or ask (any letter that is no key opens it too)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[/]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Command mode, from anywhere on the duel]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl L]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Chat (Enter too, when nothing is focused)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Enter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[One player's table or two]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[V]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Sit at the other seat]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Their cards face them, or face you]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift F]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Resolve the newest chain link]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Q]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Resolve the whole chain, newest link first]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift Q]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[No response: pass while a chain stands]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Y]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select the focused card too, or let it go: then one verb moves them all]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift Space]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ordering cards onto the Deck: the chosen card one place nearer the top]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt ←]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ordering cards onto the Deck: the chosen card one place further down]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt →]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The default action for the card under the pointer]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Space]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Activate it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Summon it, or Flip Summon it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[S]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Special Summon it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift S]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Set it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[E]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Attack or Defense Position]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[P]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Turn it face-up or face-down]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[F]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Send it to the GY]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[G]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Banish it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[B]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Banish it face-down]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift B]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Return it to the hand]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[H]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Put it on top of the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[K]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Put it on the bottom of the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift K]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shuffle it into the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt K]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Return it to the Extra Deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[X]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Attach it as material: then click the card it goes under]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[O]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Reveal it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[R]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Put a counter on it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[C]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Take a counter off it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift C]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Target it, or take the arrow back]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[T]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Attack with it: then click their monster, or their life points for a direct attack]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift A]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shortcut: its written effect does the moves, asking you each choice]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[U]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold to speak a command; let go to send]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[M]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold to speak a command, also while typing]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt M]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The card just placed to Monster Zone 1, or Spell & Trap Zone 1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To zone 2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To zone 3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To zone 4]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[4]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To zone 5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To Spell & Trap Zone 1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift 1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To Spell & Trap Zone 2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift 2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To Spell & Trap Zone 3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift 3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To Spell & Trap Zone 4]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift 4]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To Spell & Trap Zone 5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift 5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To the left Extra Monster Zone]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[6]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To the right Extra Monster Zone]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[7]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To the Field Zone]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[0]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Walk the table: the place above, or the verb above in the menu]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[↑]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Walk the table: the place below, or the verb below in the menu]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[↓]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Walk the table: the place to the left]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[←]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Walk the table: the place to the right]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[→]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The row's first place]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift ←]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The row's last place]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift →]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Act on the focus: the card's verbs, the pile opened, the picked card put down; with nothing focused, chat]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Enter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Pick up the focused card: then Enter where it goes]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift Enter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Coordinates on every place, or none]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[I]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Before turn 1: throw your dice for who goes first]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift R]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Put your die and coin back beside your Extra Deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt R]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Solve this turn: the best line the written effects allow, as the turn player sees the table]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt S]"}}
+{"bounds":[974.0,320.0,1074.0,336.0],"props":{"Text":"[Watching a replay]"}}
+{"bounds":[974.0,350.0,1373.0,370.0],"props":{"Text":"[A step back]"}}
+{"bounds":[1385.0,352.0,1396.0,368.0],"props":{"Text":"[←]"}}
+{"bounds":[974.0,382.0,1373.0,402.0],"props":{"Text":"[A step on]"}}
+{"bounds":[1385.0,384.0,1396.0,400.0],"props":{"Text":"[→]"}}
+{"bounds":[974.0,414.0,1344.0,434.0],"props":{"Text":"[A phase back]"}}
+{"bounds":[1356.0,416.0,1396.0,432.0],"props":{"Text":"[Shift ←]"}}
+{"bounds":[974.0,446.0,1344.0,466.0],"props":{"Text":"[A phase on]"}}
+{"bounds":[1356.0,448.0,1396.0,464.0],"props":{"Text":"[Shift →]"}}
+{"bounds":[974.0,478.0,1350.0,498.0],"props":{"Text":"[A turn back]"}}
+{"bounds":[1362.0,480.0,1396.0,496.0],"props":{"Text":"[Ctrl ←]"}}
+{"bounds":[974.0,510.0,1350.0,530.0],"props":{"Text":"[A turn on]"}}
+{"bounds":[1362.0,512.0,1396.0,528.0],"props":{"Text":"[Ctrl →]"}}
+{"bounds":[974.0,542.0,1350.0,562.0],"props":{"Text":"[The start]"}}
+{"bounds":[1362.0,544.0,1396.0,560.0],"props":{"Text":"[Home]"}}
+{"bounds":[974.0,574.0,1361.0,594.0],"props":{"Text":"[The end]"}}
+{"bounds":[1373.0,576.0,1396.0,592.0],"props":{"Text":"[End]"}}
+{"bounds":[974.0,606.0,1349.0,626.0],"props":{"Text":"[Play or pause]"}}
+{"bounds":[1361.0,608.0,1396.0,624.0],"props":{"Text":"[Space]"}}
+{"bounds":[974.0,638.0,1365.0,658.0],"props":{"Text":"[Take out the step just played]"}}
+{"bounds":[1377.0,640.0,1396.0,656.0],"props":{"Text":"[Del]"}}
+{"bounds":[974.0,670.0,1353.0,690.0],"props":{"Text":"[What if: play on from here]"}}
+{"bounds":[1365.0,672.0,1396.0,688.0],"props":{"Text":"[Enter]"}}
+{"bounds":[974.0,702.0,1357.0,742.0],"props":{"Text":"[Solve from here: the best turn for the seat whose turn it is at this step]"}}
+{"bounds":[1369.0,714.0,1396.0,730.0],"props":{"Text":"[Alt S]"}}
+{"bounds":[974.0,754.0,1352.0,774.0],"props":{"Text":"[A step back]"}}
+{"bounds":[1364.0,756.0,1396.0,772.0],"props":{"Text":"[Ctrl Z]"}}
+{"bounds":[974.0,786.0,1323.0,806.0],"props":{"Text":"[A step on]"}}
+{"bounds":[1335.0,788.0,1396.0,804.0],"props":{"Text":"[Ctrl Shift Z]"}}
+{"bounds":[974.0,836.0,1107.0,840.0],"props":{"Text":"[Choosing for a Shortcut]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Confirm: the cards picked, the zone focused, the row chosen, or Yes]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Enter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Pick the focused card or let it go; turn the position; Use or Skip a trigger]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Space]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The card or zone before, among the lit ones]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[←]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The card or zone after, among the lit ones]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[→]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The row above]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[↑]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The row below]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[↓]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The next place in the picking strip]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Move the chosen trigger earlier on the chain]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt ↑]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Move the chosen trigger later on the chain]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt ↓]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The first card or row, or Monster Zone 1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The second, or Monster Zone 2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The third, or Monster Zone 3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The fourth, or Monster Zone 4]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[4]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The fifth, or Monster Zone 5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The sixth, or the left Extra Monster Zone]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[6]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The seventh, or the right Extra Monster Zone]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[7]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The eighth card or row]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[8]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The ninth card or row]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[9]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The Field Zone, or Level 10]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[0]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Spell & Trap Zone 1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift 1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Spell & Trap Zone 2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift 2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Spell & Trap Zone 3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift 3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Spell & Trap Zone 4]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift 4]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Spell & Trap Zone 5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift 5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Attack Position; while picking, types an a]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Defense Position; while picking, types a d]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[D]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Set, face-down; while picking, types an e]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[E]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Yes, or Use]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Y]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[No, or Skip]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[N]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Type the answer: a coordinate, a label or a name (any other letter types too)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[/]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Back one choice, as Esc]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Z]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[In Ai World]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Run the file in the editor]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Enter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Stop the run]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl .]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Follow Ai to the window it works in, or stay put]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[F]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Skip ahead: Ai's typing and travel finish at once]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift F]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A new world]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt N]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Files: open, bring forward, or minimise]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt 1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Editor]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt 2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Terminal]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt 3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Browser]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt 4]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Thoughts]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt 5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Instruments]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt 6]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Library: everything Ai knows]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt 7]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Effects: the written effects, and asking for more]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt 8]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The launcher: apps and worlds]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt 0]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The next window; held, every open window]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl `]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The previous window]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift `]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Close the tab in the Browser, else the window]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl W]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Minimise the window]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl M]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Maximise the window, or restore it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt Shift ↑]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Snap the window to the left half]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt Shift ←]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Snap the window to the right half]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt Shift →]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Restore the window, then minimise it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt Shift ↓]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A new tab in the Browser]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl T]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The Browser's address]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl L]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The next tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The previous tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Shift Tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Back, in the Browser]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt ←]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Forward, in the Browser]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt →]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[In Ai World's Browser]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The Browser's first tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl 1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Its second tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl 2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Its third tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl 3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Its fourth tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl 4]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Its fifth tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl 5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Its sixth tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl 6]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Its seventh tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl 7]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Its eighth tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl 8]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Its last tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl 9]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[In a Shootout]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Clear win, or the hand plays through]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Lean win]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Coin flip]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Lean loss]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[4]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Clear loss, or the hand bricks]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The hand on the left]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[←]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The hand on the right]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[→]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Begin a session, or carry on]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Enter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Stop the session, every answer kept]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl .]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The results, or back to the trials]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[R]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Supervised: take Ai's answer as yours]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Space]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[How far Ai is trusted on this matchup]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[T]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Draw a card off your deck, for an effect that draws]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[D]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Draw a card off their deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift D]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Why: your hand bricked]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[B]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Why: you were interrupted]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[I]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Why: you were out-resourced]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[O]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Why: they bricked]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift B]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The card that decided it: the next one of your hand]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[C]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[In the Mapper]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The library of end boards]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[L]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The starter table]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[S]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Going first, or going second]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[G]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The board above]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[↑]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The board below]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[↓]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Play the board's cheapest line on the Duel page]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Enter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Deal hands and map them]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[R]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Map the starter table]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift R]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Stop the run, what it mapped kept]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl .]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[More boards to a screen: cards, rows, the overview]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[-]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Fewer boards, each drawn larger]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[=]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Order the boards: what you asked, most often, shortest line]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[O]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The weights and filters, shown or folded away]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[W]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Compare with a change or another deck, on the same hands]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[C]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Stress tests: what the boards keep through interruptions]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[T]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Puzzles: positions saved with a goal, solved by search]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[P]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Training: the network that orders the search, on this computer]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[N]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Present: making and showing slides]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Something on a slide]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Add it to the selection, or take it out]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Move it; guides catch edges and middles]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Move a copy]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Edit its words]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Double-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Cut, copy, order, group, delete]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The slide around it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select everything the box touches]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Paste, new slide, background]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Zoom the slide round the pointer]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl wheel]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Move round a zoomed slide; Shift moves across]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Wheel]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A handle on the selection]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Size it; Alt sizes from the middle]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Size it, keeping its shape]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Turn it; Shift snaps to 15°]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag the round handle]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A slide in the list]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Edit the slide; Shift or Ctrl picks several]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Move it in the show]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Duplicate, hide, delete, a new slide after]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A card in a deck slide's panel]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Talk about it on this slide, or not]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The slide while presenting]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Next]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Back]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Point]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Move with the laser on]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The recording light]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Record; while recording, pause or carry on]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Mark a chapter here]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Stop on the recording bar]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Stop and keep the take]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Duel: the table]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Your card, in the hand or on the field]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select it: what it can do stands beside it, and its details are read]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The default action: summon, activate, set, flip summon; in the Battle Phase, attack with it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The default action, as a right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Double-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Put it anywhere; onto a monster attaches it — in the Battle Phase onto theirs attacks it, onto their hand or life points attacks directly; a Trap from your hand onto the Spell & Trap row is Set, and Alt sets any card; Shift puts it under a pile]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Every verb for it, beside it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Put it in the selection, or take it out: each card gets its number, and one key, verb or drag then moves them all, as one undo]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select a run: every card from the last one picked to this one, in one hand, pile or row]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Point at it for the other player]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Their card]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select it and read it; Target stands beside it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Target it: an arrow both players see]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Take control of it, or send it somewhere]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Every verb for it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Point at it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Put it in the selection with others: target each, or send them all away at once]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A deck, graveyard, banished pile or Extra Deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Open it over the field, in rows; a press outside closes it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The deck draws a card; any other pile opens]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Take its top card]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Point at it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A card in an open pile]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Read it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[From the deck to the hand; from your GY, activate; from theirs, target it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Take it out of the pile: the pile steps aside and closes]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Every verb for it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select it with others — open the GY, pick, open the banished pile, pick: the selection keeps them all]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select a run of the pile, from the last one picked]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The chain]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Resolve the newest link]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Clear the chain]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A player's name and life points]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Change life points]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[While attacking]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Their monster: attack it; their life points or hand: attack directly]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Stop attacking; so do Esc and any other verb]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The phases]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Go to that phase, or end the turn; where the column is short, Next phase, and the phase's name lists them all]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The table around them]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select nothing]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select every card the box touches]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The command line]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The microphone beside the command line]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Speak a command while held; let go to see it, then Enter makes it — as holding M]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Your dice, before turn 1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Pick both up and throw them onto your field: let go while moving and they fly as fast as your hand]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Toss them onto the field with a fling of their own]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Your die and coin, by your Extra Deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Pick it up and throw it: the die rolls, the coin flips, as fast as your hand let go]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Roll the die or flip the coin onto the field; one lying out is thrown again from where it lies]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[One lying out: put it back beside your Extra Deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Double-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Carry it back onto its marks beside your Extra Deck: it goes home, thrown or not]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag onto its home]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shootout: judging hands]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The five answers]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Answer with it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A hand in a comparison]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Open with this hand rather than the other]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A card in a hand]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Read it below the hands]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hover]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[In your hand being rated: mark it as the card that decided it; again to unmark]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A number in the results]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[List the trials behind it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ai's answer, supervised]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Take Ai's answer as yours; an answer box corrects it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click Accept]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Mapper: the boards]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A board in the library]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Read its details: its cards, every trait, its lines]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Play its cheapest line on the Duel page]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Double-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A line to a board]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Play the line on the Duel page, step by step]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click Play]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A starter in the table]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Read it: its boards, its odds, what it makes with a partner]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Its boards in the library]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Double-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A trait's weight]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[More is better to the right, less to the left]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A share of hands]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Boards with at least this much]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A card on a board]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Only boards with it, or only boards without it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A network on the training ladder]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Its gate verdict, with every number the gate read]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Duel: command mode]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Type a move, or hold M and say it: the Spotlight shows what it will do, and Enter makes it. Places are coordinates from your side of the table, as a chessboard's squares are.]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The coordinates]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[h1 h2 …]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Your hand, left to right]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[m1 – m5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Your Monster Zones]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[s1 – s5]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Your Spell & Trap Zones]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[e1 e2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The Extra Monster Zones, left and right]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[fz]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Your Field Zone]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[gy ban ex dk]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Your GY, banished cards, Extra Deck and Deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[gy3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The third card from the top of your GY]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[om3 os2 oh4 ogy]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Theirs: the same with an o in front]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Verb letters, before a coordinate]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[a]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Activate]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[b]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Banish]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[c]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Add a counter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[e]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Set]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[f]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Flip]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[g]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Send to GY]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[h]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To hand]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[k]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To top of Deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[m]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Move]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[o]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Attach as material]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[p]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Change position]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[r]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Reveal]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[s]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Summon]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[t]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Target]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[u]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shortcut]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[x]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To Extra Deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[bd]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Banish face-down]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[cd]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Remove a counter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[kb]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To bottom of Deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[ks]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shuffle into Deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Opening the box]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[/]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Command mode: type a move, or ask (any letter that is no key opens it too)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl L]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Command mode, from anywhere on the duel]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[M]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold to speak a command; let go to send]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Alt M]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold to speak a command, also while typing]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[In the box]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[↑ ↓]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Choose a row; on an empty box, the lines made before]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Enter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Make it, and close the box]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift Enter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Make it, and keep typing]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Tab]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Take the chosen row into the line]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1 2 3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Pick a “did you mean”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ctrl Enter]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Say the words in the chat instead]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Esc]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Close the box]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Lines to type]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[s h2 m3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Summon the second card in your hand to Monster Zone 3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[e h4 s2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Set the fourth card in your hand in Spell & Trap Zone 2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[a s1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Activate the card in Spell & Trap Zone 1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[a m3 om1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Your M3 attacks their M1 (in the Battle Phase)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[attack m3 direct]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A direct attack]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[g om3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Send their M3 to the GY]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[b gy2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Banish the second card of your GY]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[o h4 m3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Attach h4 to your M3 as material]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[t om2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Target their M2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[target om2 with s1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Target their M2 with your S1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[counter m3 +2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Two counters on your M3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[detach m3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Detach a material from your M3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[s h2 m3; bp]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Two moves, made in order]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[open ogy]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Lay their GY open]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[close]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Close the open pile]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[read om2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Read the details of their M2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[?m3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ask what is in M3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[hand]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ask what is in your hand]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[field]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ask what is on your field]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[their field]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ask what is on theirs]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[gy]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ask what is in your GY]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[lp]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ask the life points]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[chain]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ask what is on the chain]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[no response]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Tell Ai you do not respond]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[your move]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hand Ai the move]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[pass]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Let the chain resolve]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[swap]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Sit at the other seat]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[undo]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Take the last move back]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[discard random]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Discard a card from your hand at random]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[random oh to gy]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Send a card of their hand to the GY at random]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[banish random ex down]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Banish a card of your Extra Deck face-down at random]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[random h2 h4 kb]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Those cards to the bottom of the Deck in a random order]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[ks h1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shuffle h1 into the Deck (Alt K)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[resolve all]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Resolve the whole chain, newest link first (Shift Q)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[negate 2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Negate Chain Link 2: it stays, and an activated Spell or Trap goes to the GY]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[g gy1 h2 ban1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[One verb, several cards: all three to the GY, one undo]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[k gy1 gy3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[On top of the Deck, top first: gy1 the new top card, gy3 under it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[kb gy1 gy3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[On the bottom, top first: gy3 the bottom card, gy1 just above it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[t om1 om2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[An arrow to each of their cards]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[u h2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shortcut: the card's written effect does its moves, asking each choice (U)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[u h2 e2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Its second effect, by id; or by its short name, “u h2 search”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[u h2 search]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The effect called Search]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[u gy1 e2 target=om1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[With the choice given: target their M1 (also pick=, zone=, option=, declare=)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[resolve by shortcut]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The newest chain link resolves as written]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[resolve all by shortcut]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The whole chain: the written links as written, the rest by hand]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold M and say]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[“Summon h2 to m3”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[summon h2 to m3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[“Summon Ash Blossom to monster three”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[summon ash blossom to m3]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[“Set hand four to spell two”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[set h4 to s2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[“Go to battle”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[bp]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[“My monster three attacks their monster one”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[m3 attacks om1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[“Attack directly with monster two”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[attack direct with m2]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[“Yes”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[yes]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[“Scratch that”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[scratch that]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[“No response”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[no response]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[“What's on their field”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[their field]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[“Life points”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[lp]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[“End turn”]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[end]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A card in the pool]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Read its details]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hover]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Add it to the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Add it to the side deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Add it to the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Double-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Add it to the side deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift double-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Open it large, with everything else]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Add it to the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold right]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Pick it up and place it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A card in the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Read its details]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hover]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Select it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Remove this copy]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Add another copy to the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Shift right-click]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Open it large, with everything else]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Add another copy to the deck]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold right]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Move it, or drop it on the pool to remove it]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Drag]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The index folds away: move to the left edge of the window to bring it out. F11 is full screen, where the top and bottom bars fold away too.]"}}
