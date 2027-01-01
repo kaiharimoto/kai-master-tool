@@ -13,6 +13,7 @@ use neue_core::crash::crash_status::release_notes_book as notes_book;
 use neue_core::edition::{self, NAME};
 use neue_core::kotlin;
 use neue_core::operator::unattended;
+use neue_core::update::app_version::AppVersion;
 use neue_core::update::download::Wanted;
 use neue_core::update::notes_text;
 use neue_core::update::release_track::{CpuArch, DesktopOs, Release, Update};
@@ -25,7 +26,7 @@ use skia_safe::textlayout::TextAlign;
 
 use crate::installers;
 use crate::menus::Ask;
-use crate::shell::{After, App, Dialog, Held, choosing};
+use crate::shell::{After, App, Dialog, Held, Note, choosing};
 
 /// This repository (`REPOSITORY`).
 const REPOSITORY: &str = "https://github.com/kaiharimoto/kai-master-tool";
@@ -37,6 +38,10 @@ const LATER: &str = "update:later";
 const PAGE: &str = "update:page";
 const INSTALL: &str = "update:install";
 const NOTES: &str = "scroll:dialog:update";
+/// The version the person pressed Update for, while this app is put aside for it.
+const GOES_TO: &str = "goes-to.txt";
+/// How long it is said that it was not installed.
+const READ_IN: i64 = 30_000;
 /// How tall the notes stand before they scroll, in dp.
 const NOTES_TALL: f32 = 360.0;
 
@@ -122,6 +127,38 @@ pub fn waits(app: &mut App, busy: &[String]) -> bool {
         app.note("The update is downloaded and waits, since it closes Neue. Press Update when you are ready.");
     }
     true
+}
+
+fn goes_to() -> String {
+    format!("{}/{GOES_TO}", unattended::UPDATES)
+}
+
+/// This app is about to be put aside for the newer version: written down, so that an older one that opens in its place knows (LATER 75).
+pub fn leaves(app: &App) {
+    let (Some(root), Some(update)) = (&app.folder, available(app)) else { return };
+    // Without it the update goes on all the same.
+    let _ = root.create_dir(unattended::UPDATES).and_then(|()| root.write(&goes_to(), update.version_name.as_bytes()));
+}
+
+/// It is not, after all.
+pub fn stays(app: &App) {
+    if let Some(root) = &app.folder {
+        let _ = root.remove_file(&goes_to());
+    }
+}
+
+/// As the app opens, its version known: where the person's own Update was to put a newer one in its place and this is the older still, that is
+/// said, once, with the way to try again.
+pub fn came_back(app: &mut App) {
+    let Some(asked) = app.folder.as_ref().and_then(|root| root.read(&goes_to()).ok()) else { return };
+    stays(app);
+    let asked = String::from_utf8_lossy(&asked).into_owned();
+    if !AppVersion::is_newer(&app.version, &asked) {
+        return;
+    }
+    let words =
+        format!("{NAME} {asked} was not installed, so this is still {}. Your decks are as they were.", app.version);
+    app.notes.beside(Note::new(words).with("Try again", ask).lasting(READ_IN));
 }
 
 fn in_place(app: &App) -> bool {

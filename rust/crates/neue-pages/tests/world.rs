@@ -895,6 +895,33 @@ fn a_desk_that_cannot_be_read_is_left_as_it_is_and_said() {
     assert!(file(&w, "world/w1/desk.json").expect("a desk").contains("terminal"));
 }
 
+/// One that is there and gives no word as its world opens is no empty desk: it stands as it was, and is read once it can be (B1103).
+#[cfg(unix)]
+#[test]
+fn a_desk_that_gives_no_word_as_its_world_opens_is_not_written_over() {
+    let w = window();
+    put(&w, "world/w1/world.json", "{\"id\":\"w1\",\"title\":\"One\"}");
+    put(&w, "world/w1/desk.json", "{\"windows\":[{\"app\":\"files\"}],\"front\":\"files\"}");
+    let at = w.hands.app.folder.as_ref().expect("a folder").file_path("world/w1/desk.json").expect("its place");
+    let (away, link) = (at.with_extension("away"), std::path::Path::new("nowhere"));
+    std::fs::rename(&at, &away).expect("away");
+    std::os::unix::fs::symlink(link, &at).expect("a link to nothing");
+    let mut w = again(&w);
+    world(&mut w, |x, app| {
+        x.open_world(app, "w1");
+        assert!(x.unsaid.iter().any(|s| s.contains("could not be read just now")), "{:?}", x.unsaid);
+        x.desk.open(&BuiltInApp::Terminal.app());
+        x.desk.flush();
+    });
+    assert_eq!(std::fs::read_link(&at).expect("it stands"), link);
+    std::fs::rename(&away, &at).expect("back");
+    let mut w = again(&w);
+    world(&mut w, |x, app| {
+        x.open_world(app, "w1");
+        assert_eq!(x.desk.desk.windows.len(), 1);
+    });
+}
+
 /// Every file this version reads only in part is kept, not the first alone: a newer version writes one after each sync.
 #[test]
 fn each_world_read_only_in_part_is_kept_once() {

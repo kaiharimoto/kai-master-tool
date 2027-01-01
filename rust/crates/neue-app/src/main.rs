@@ -1097,6 +1097,7 @@ fn reaching_out(
     }
     effects::start(app);
     start::offer(app, false);
+    updates::came_back(app);
     updates::check(app, false);
     runs
 }

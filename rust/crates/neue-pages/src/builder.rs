@@ -341,6 +341,8 @@ impl Toast {
 pub struct BuilderState {
     /// Which artwork each card is drawn with, for those not drawn as printed ([`crate::own_art`]).
     pub artworks: HashMap<i32, Artwork>,
+    /// The cards whose pictures are being asked for again by the person's own press; none where nothing could ask.
+    pub(crate) asks_again: Option<Vec<i32>>,
     /// The strategy of the field last read that the deck is most like, held against it ([`crate::field`]).
     pub(crate) like: Option<StrategyRatios>,
     /// Shootout's results of the deck, while its page last read them, and whom they are against.
@@ -598,6 +600,7 @@ impl BuilderState {
     pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {
             artworks: HashMap::new(),
+            asks_again: None,
             like: None,
             judged: None,
             effect: None,

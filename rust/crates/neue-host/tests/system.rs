@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use neue_core::ai::course::course;
+use neue_core::update::release_track::{Release, Update};
 use neue_host::system::{Answer, Installs, Opens, Pasted, Saves, System, is_page};
 use neue_host::{Host, Leaves, builder, seed};
 use neue_kit::fonts::Fonts;
@@ -20,6 +21,7 @@ use neue_pages::reader::shelf::Books;
 use neue_pages::shell::PageId;
 use neue_pages::study;
 use neue_pages::study::ways::Phone;
+use neue_pages::updates;
 use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
 
@@ -534,6 +536,19 @@ fn a_guide_s_page_is_written_to_the_preview_s_folder_with_its_tuner_and_one_of_t
     }
 }
 
+/// Settings' All licences: the whole file, in a page of the app's own (B1560).
+#[test]
+fn everybody_s_licences_are_opened_from_settings() {
+    let (mut host, asked) = scene();
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    host.app.folder = Some(root.clone());
+    ask(&mut host, Ask::Notices);
+    assert!(asked.borrow().said[0].starts_with("show guide-preview/0/guide.html: <!DOCTYPE html>"));
+    let words = root.read("guide-preview/0/guide.html").expect("the page");
+    assert_eq!(String::from_utf8(words).expect("text"), neue_host::notices::page());
+}
+
 /// A fetcher that writes down what is wanted of it, and the library it is given.
 struct Wants(Rc<RefCell<Vec<i32>>>, Rc<RefCell<Option<Arc<Library>>>>);
 
@@ -857,4 +872,47 @@ fn an_update_that_goes_by_itself_closes_the_app_and_one_by_hand_says_what_to_do(
     assert!(!says(&mut host, "Close Neue"));
     assert_eq!(host.leaving(), Some(Leaves::HandedOver));
     assert_eq!(asked.borrow().said, ["install made-up-9.9.9.msi"; 3]);
+}
+
+/// LATER 75: where the person's own Update did not go on, the older app that opens again says so, once, with the way to try again. A new one
+/// says nothing, and neither does one after an installer that was opened by hand, which the person saw for themselves.
+#[test]
+fn an_update_that_did_not_go_on_is_said_at_the_next_start() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let opens = |version: &str| {
+        let (mut host, asked) = scene();
+        (host.app.folder, host.app.version) = (Some(root.clone()), version.into());
+        updates::came_back(&mut host.app);
+        (host, asked)
+    };
+    let words = |host: &Host| host.app.notes.said().map(|note| note.words().to_string());
+    // By a script (or not), refused (or not); the version that opens next; whether it is said.
+    for (by_itself, refuses, next, said) in [
+        (true, false, "1.2.3", true),
+        (true, false, "1.2.4", false),
+        (true, false, "1.3.0", false),
+        (true, true, "1.2.3", false),
+        (false, false, "1.2.3", false),
+    ] {
+        let (mut host, asked) = opens("1.2.3");
+        assert_eq!(words(&host), None, "nobody pressed Update");
+        (asked.borrow_mut().by_itself, asked.borrow_mut().refuses) = (by_itself, refuses);
+        let release = Release {
+            version_name: "1.2.4".into(),
+            tag_name: "made-up-1.2.4".into(),
+            notes: String::new(),
+            html_url: String::new(),
+            pre_release: true,
+            assets: Vec::new(),
+        };
+        updates::offer(&mut host.app, Update { version_name: "1.2.4".into(), release, installer: None });
+        ask(&mut host, Ask::OpenInstaller("made-up-1.2.4.msi".into()));
+        let (host, _) = opens(next);
+        let name = neue_core::edition::NAME;
+        let told = format!("{name} 1.2.4 was not installed, so this is still 1.2.3. Your decks are as they were.");
+        assert_eq!(words(&host), said.then_some(told), "{by_itself} {refuses} {next}");
+        assert!(!said || host.app.notes.said().is_some_and(neue_pages::shell::Note::acts));
+        assert_eq!(words(&opens("1.2.3").0), None, "once");
+    }
 }

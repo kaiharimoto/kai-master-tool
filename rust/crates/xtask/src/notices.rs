@@ -126,6 +126,13 @@ fn files(package: &Package) -> Result<Vec<PathBuf>, String> {
     Ok(files)
 }
 
+/// Whether the words in a file called `file` are of a licence Neue takes a work under, which is offered under `licence`: of a choice, the
+/// GPL is never the one.
+fn taken(licence: &str, file: &str) -> bool {
+    let choice = licence.contains(" OR ") && ["MIT", "Apache-2.0"].iter().any(|own| licence.contains(own));
+    !(choice && file.to_uppercase().contains("GPL"))
+}
+
 /// The whole of the notices: each text once, under everything it is given for.
 fn notices(packages: &BTreeSet<Package>, kept: &Path) -> Result<String, String> {
     let mut under: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -148,7 +155,9 @@ fn notices(packages: &BTreeSet<Package>, kept: &Path) -> Result<String, String> 
             silent.push(package);
         }
         for file in files {
-            under.entry(words(&file)?).or_default().insert(called.clone());
+            if taken(&package.licence, &file.file_name().unwrap_or_default().to_string_lossy()) {
+                under.entry(words(&file)?).or_default().insert(called.clone());
+            }
         }
     }
     let mut out = String::from(
@@ -281,6 +290,13 @@ mod tests {
             }
         }
         assert!(read >= 14, "{read}");
+    }
+
+    #[test]
+    fn of_a_choice_the_words_of_the_one_not_taken_are_left_out() {
+        let both = "Apache-2.0 OR GPL-2.0-only";
+        assert!(taken(both, "LICENSE-APACHE") && !taken(both, "LICENSE-GPLv2"));
+        assert!(taken("GPL-2.0-only", "LICENSE-GPLv2"), "with no choice they would stand");
     }
 
     /// Every package of the desktop's carries them.

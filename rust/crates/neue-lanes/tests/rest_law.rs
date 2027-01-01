@@ -218,6 +218,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "between two requests, no faster than the site allows; for a network that is away; and between two tellings of what \
          came, while anything comes and somebody is there",
     ),
+    (
+        "neue-pages/src/art_library/looks.rs",
+        1,
+        "for the next picture to be asked for again, no faster than the site allows, while any is due; else for a day, or a press",
+    ),
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
@@ -433,6 +438,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         "neue-pages/src/art_library.rs",
         2,
         "pictures came, a few times a second at most and only where somebody is there",
+    ),
+    (
+        "wake(",
+        "neue-pages/src/art_library/looks.rs",
+        3,
+        "a picture asked for again is another now, a large one was let go of for it, or a press was answered",
     ),
     ("wake(", "neue-pages/src/backups.rs", 1, "a backup ended"),
     ("wake(", "neue-pages/src/banlists.rs", 2, "a list came"),

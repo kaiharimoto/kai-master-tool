@@ -16,6 +16,7 @@ mod dialog;
 mod editing;
 mod field;
 mod focus;
+mod gutter;
 mod help;
 mod keys;
 pub(crate) mod menu;

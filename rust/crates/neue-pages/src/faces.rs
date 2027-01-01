@@ -572,6 +572,18 @@ impl Faces {
         drawn
     }
 
+    /// Another original of `passcode` is on the disk than what was decoded of it, or none any more. Whether it is on screen.
+    pub(crate) fn renewed(&mut self, passcode: i32) -> bool {
+        self.sharp.get_mut().remove(&passcode);
+        self.lights.forget(passcode);
+        self.failed.remove(&whole(passcode));
+        if self.has_whole(passcode) {
+            self.whole = None;
+        }
+        self.comes(passcode);
+        self.arrived(&[passcode])
+    }
+
     /// The decodes the frames since this was last asked have wanted, and the whole of what something being made waits for.
     fn asks_sharp(&mut self) {
         let Some(library) = &self.library else { return };

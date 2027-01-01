@@ -17,7 +17,7 @@ use neue_pages::{backups, brought, imports, installers, study, sync, updates, we
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
-use crate::{Host, Leaves, guard};
+use crate::{Host, Leaves, guard, notices};
 
 /// What a file is opened for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -255,7 +255,8 @@ impl Host {
             }
             Ask::ChooseArt => self.opening(system, Opens::Art),
             Ask::ChooseFindings => self.opening(system, Opens::Findings),
-            Ask::OpenGuide { html, finish, tuner } => self.show_guide(system, &html, finish.as_deref(), tuner),
+            Ask::OpenGuide { html, finish, tuner } => self.show_page(system, "guide", &html, finish.as_deref(), tuner),
+            Ask::Notices => self.show_page(system, "licences", &notices::page(), None, false),
             Ask::DataFolder => {
                 let folder = self.app.folder.clone();
                 if let Some(folder) = folder.filter(|folder| system.reveal(folder).is_err()) {
@@ -321,11 +322,16 @@ impl Host {
             return;
         }
         let file = self.app.folder.as_ref().map(|folder| folder.file_path(&installers::file(name)));
+        // Before anything is begun that ends this app.
+        updates::leaves(&self.app);
         let opened = match file {
             Some(Ok(file)) => system.install(&file),
             Some(Err(why)) => Err(why.to_string()),
             None => Err("this window has no folder of its own".to_string()),
         };
+        if !matches!(opened, Ok(Installs::ByItself)) {
+            updates::stays(&self.app);
+        }
         match opened {
             Ok(Installs::ByItself) => self.leaves = Some(Leaves::HandedOver),
             Ok(Installs::ByHand) => {
@@ -434,16 +440,16 @@ impl Host {
         self.app.notes.say(Note::new(words).with("Copy", copies).lasting(12_000));
     }
 
-    /// A guide's page written to the preview's own folder with its artwork's tuner beside it, and one of them opened in the
-    /// browser. The last few have a folder each, so a later one never takes the tuner an open page links to.
-    fn show_guide(&mut self, system: &mut dyn System, html: &str, finish: Option<&str>, tuner: bool) {
+    /// A page of `what`, a guide's say, written to the preview's own folder with its artwork's tuner beside it, and one of them opened
+    /// in the browser. The last few have a folder each, so a later one never takes the tuner an open page links to.
+    fn show_page(&mut self, system: &mut dyn System, what: &str, html: &str, finish: Option<&str>, tuner: bool) {
         if self.app.folder.is_none() {
             self.app.note("This window keeps nothing, so there is no page to open");
             return;
         }
         let kept = self.keep_guide(html, finish, tuner);
         if let Err(why) = kept.and_then(|(root, page)| system.show(&root, &page)) {
-            self.app.note(format!("The guide could not be opened: {why}"));
+            self.app.note(format!("The {what} could not be opened: {why}"));
         }
     }
 
