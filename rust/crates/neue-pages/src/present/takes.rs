@@ -34,6 +34,7 @@ use skia_safe::{Data, Image};
 use super::holder::Presentations;
 use super::render::{self, Given, Order, Progress, Props, Told};
 use super::show::{Blank, Playing};
+use crate::art_library;
 use crate::awake_clock::AwakeClock;
 use crate::library::now;
 use crate::menus::Ask;
@@ -261,15 +262,22 @@ impl Rendering {
     /// the window is to be drawn, which asks for them.
     fn gives(&mut self, app: &mut App, enough: bool) -> bool {
         let Some(lacked) = self.lacks else { return false };
+        if lacked == usize::MAX {
+            art_library::asks(app, &self.wants);
+        }
         let worn: HashMap<i32, i32> = self.wants.iter().map(|(_, print)| (*print, app.faces.worn(*print))).collect();
         let art: HashMap<i32, Option<Image>> = worn.values().map(|worn| (*worn, app.faces.original(*worn))).collect();
         let lacks =
             |(id, picture): (&i32, &Option<Image>)| (picture.is_none() && !app.faces.failed(*id)).then_some(*id);
         let mut missing: Vec<i32> = art.iter().filter_map(lacks).collect();
         missing.sort_unstable();
-        if !missing.is_empty() && !enough {
-            self.lacks = Some(missing.len());
-            if missing.len() < lacked {
+        // The originals on their way are waited for too, as long as any comes: a card shown large is soft without.
+        let library = art_library::library(app);
+        let coming = library.map_or(0, |library| art.keys().filter(|worn| library.brings(**worn)).count());
+        let to_come = missing.len() + coming;
+        if to_come > 0 && !enough {
+            self.lacks = Some(to_come);
+            if to_come < lacked {
                 let _ = self.props.send(Given::More);
             }
             app.faces.also(missing);
@@ -606,8 +614,8 @@ impl Takes {
         let files = app.with(|present: &mut Presentations, _| present.files().clone());
         let ((look, high), (props, given)) = (app.look(), channel());
         let colours = *tokens().colors(look, high);
-        let order =
-            Order { take: take.clone(), store, studio, files, colours, size, one: Arc::clone(&self.one), props: given };
+        let (library, one) = (art_library::library(app).cloned(), Arc::clone(&self.one));
+        let order = Order { take: take.clone(), store, studio, files, colours, size, one, library, props: given };
         let drawn =
             Work::begin("a take's render", app.waker.clone(), move |asked, tell| render::draws(&order, asked, tell));
         match drawn {

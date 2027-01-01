@@ -53,6 +53,8 @@ what it made and leaves what a hand changed. What it needs of the app is gathere
 - **Something drawn in the editor and not in an export**, because it was drawn outside `paint/`.
 - **A picture of the camera stamped as it arrives.** One has the time it was taken, so that a machine that stood still for a moment loses none; one from
   before the take is none of it.
+- **A card shown large from its small picture**, soft in a video for good. A window draws it again once its original is decoded; what is drawn on a thread of its own
+  asks `Faces::sharpened` and draws the frame again (`present/render.rs`).
 - **Unmute that lets by what was said while muted.** The first piece of sound after it is silent, for it may have begun before.
 - **What Check found told in the file's words.** Ai has the element's mark; a person is told what they see on the slide (`pages/present/said.rs`).
 - **A deck read live.** The show plays the deck kept inside the presentation, so an edit cannot break a recorded talk.

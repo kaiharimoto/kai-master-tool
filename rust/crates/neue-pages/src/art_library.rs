@@ -306,6 +306,12 @@ impl Library {
         read
     }
 
+    /// Whether the original of `id` is on its way: not here, not known to be nowhere, and the library at work with nothing wrong.
+    pub(crate) fn brings(&self, id: i32) -> bool {
+        let state = self.held();
+        state.enabled && state.fault.is_none() && id > 0 && !state.settled(id)
+    }
+
     /// Turned on or off (`enable`). Off, what is here is still drawn.
     pub fn enable(self: &Arc<Self>, on: bool) {
         let mut state = self.held();
@@ -394,7 +400,7 @@ impl Library {
     }
 
     /// An original for a face `width` pixels wide: its own size, or as Coil scales it down.
-    fn decode(&self, id: i32, width: i32) -> Option<Image> {
+    pub(crate) fn decode(&self, id: i32, width: i32) -> Option<Image> {
         let pool = Arc::clone(&self.held().pool);
         let url = pool.by_id(CardId(id)).and_then(|card| card_art::show(card, Some(CardId(id))).image_url);
         let whole = faces::decode(id, &self.ensure(id, url.as_deref())?).ok()?;
