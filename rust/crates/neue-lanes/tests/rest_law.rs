@@ -163,6 +163,12 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-host/src/session_end.rs", 1, "once, for Windows to answer how its session ended, or five seconds"),
     (
+        "neue-host/src/share.rs",
+        1,
+        "twenty seconds between two questions to the server of a data folder on a share, five while it is away, and until the window goes; \
+         a folder on the computer's own disk has no such thread",
+    ),
+    (
         "neue-net/src/browser/mod.rs",
         2,
         "for what was asked of the study's browser, no longer than its time, and for it to close",
@@ -407,6 +413,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         "neue-host/src/lib.rs",
         2,
         "the library's thread wrote something, or read it, and once as the first frame was drawn",
+    ),
+    (
+        "wake(",
+        "neue-host/src/share.rs",
+        2,
+        "the line to a data folder on a share was found cut, and the folder is held again or another computer's: once each",
     ),
     (
         "wake(",

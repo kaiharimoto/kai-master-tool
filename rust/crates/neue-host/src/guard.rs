@@ -523,6 +523,11 @@ pub(crate) fn write_copy(root: &DataRoot, called: &str, text: &str, stamp: &str)
 }
 
 /// `words` left for the next start.
+/// What is left to be said at the next start.
+pub(crate) fn word_left(root: &DataRoot) -> Option<String> {
+    String::from_utf8(root.read(MARKER).ok()?).ok()
+}
+
 pub(crate) fn leave_word(root: &DataRoot, words: &str) {
     let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes()));
 }

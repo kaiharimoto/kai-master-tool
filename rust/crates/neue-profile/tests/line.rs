@@ -173,7 +173,6 @@ fn nothing_is_written_before_the_folder_is_held_or_after_it_is_let_go() {
     let hold = root.hold(Duration::ZERO).expect("locked").expect("free");
     root.write("a.json", b"a").expect("held");
     drop(hold);
-    root.share_waits(Duration::from_secs(2));
     assert!(cut(&root.write("a.json", b"b")));
     assert_eq!(root.read("a.json").expect("read"), b"a");
 }

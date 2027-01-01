@@ -50,6 +50,8 @@ struct Seam {
     away: bool,
     /// The file that was open is dead for good, as it is after a cut.
     dead: bool,
+    /// Another computer has the lock.
+    anothers: bool,
     /// How often the server was asked.
     asked: u32,
 }
@@ -75,6 +77,11 @@ impl Line {
     /// The same line for whoever begins now.
     pub(crate) fn renewed(&self) -> Self {
         Line { shared: Arc::clone(&self.shared), turn: self.state().turn }
+    }
+
+    /// Another was here: the turn moves.
+    pub(crate) fn moves_on(&self) {
+        self.state().turn += 1;
     }
 
     /// This computer's own file in [`OPEN`], which is no other's.
@@ -136,7 +143,8 @@ pub(crate) enum When {
 
 impl State {
     fn stands(&mut self, root: &DataRoot, when: When) -> bool {
-        let Some(stood) = self.stood else { return false };
+        // Let go of, the folder may be another's in the next moment.
+        let (Some(stood), 1..) = (self.stood, self.held.strong_count()) else { return false };
         let since = stood.elapsed();
         if when == When::Begins && since < STANDS {
             return true;
@@ -197,6 +205,16 @@ impl Line {
     /// The server goes, or is back. What was open over a line that was asked meanwhile is dead from then on.
     pub(crate) fn away(&self, away: bool) {
         self.state().seam.away = away;
+    }
+
+    /// Another computer has the lock, or has let it go.
+    pub(crate) fn is_anothers(&self, anothers: bool) {
+        self.state().seam.anothers = anothers;
+    }
+
+    /// Whether a test says so.
+    pub(crate) fn has_another(&self) -> bool {
+        self.state().seam.anothers
     }
 
     /// So much time goes by.

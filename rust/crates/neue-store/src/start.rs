@@ -263,6 +263,12 @@ pub fn came_back(root: &DataRoot, version: &str) -> Result<(), Stops> {
     Ok(())
 }
 
+/// Whether `version` is the last app to have opened the folder. The Kotlin app says so there too, and leaves no other word of itself.
+#[must_use]
+pub fn last_here(root: &DataRoot, version: &str) -> bool {
+    said(root, LAST) == version
+}
+
 /// What a start does but for a way back.
 fn keep(root: &DataRoot, version: &str, watch: &Watch) -> Result<Began, Stops> {
     let (folder, database) = places(root)?;

@@ -46,6 +46,7 @@ mod quick;
 pub mod reader;
 pub mod seed;
 pub mod session_end;
+pub mod share;
 pub mod system;
 pub mod waiting;
 
@@ -252,6 +253,8 @@ pub struct Host {
     keeping: Option<Keeping>,
     /// What the close has still to write, for whoever looks on.
     pub last: Last,
+    /// The data folder on a share held, and looked after.
+    seat: Option<share::Seat>,
     /// The data folder held again, where the drive it was held on went away.
     hold: Option<neue_profile::lock::Hold>,
     /// The deck copied last because nobody had saved it ([`Host::copy_unsaved`]).
@@ -387,6 +390,7 @@ impl Host {
             looking: None,
             keeping: None,
             last: Last::default(),
+            seat: None,
             hold: None,
             copied: None,
             early: None,
@@ -1792,6 +1796,13 @@ impl Host {
     /// only where it is as this window last saw it: a drive may have been at another computer meanwhile, whose work is the newer.
     fn library_again(&mut self) -> Back {
         let (Some(root), Some(library)) = (self.app.folder.clone(), &self.app.library) else { return Back::Away };
+        if root.on_a_share() {
+            // There its own thread looks, and the window takes what it brings.
+            if let Some(seat) = &self.seat {
+                seat.looks();
+            }
+            return Back::Away;
+        }
         if !neue_store::gone(library) || !neue_store::stands(&root) {
             return Back::Away;
         }
@@ -1833,7 +1844,7 @@ impl Host {
 
     /// The library is another's work by now: the deck on the builder, if it has changes, is made a deck of its own beside it, and
     /// everything else is read from where it is kept.
-    fn stands_beside(&mut self) {
+    fn stands_beside(&mut self) -> String {
         let state = &mut self.app.builder;
         let own = state.unkept();
         let mut words =
@@ -1853,9 +1864,17 @@ impl Host {
         backups::another_library(&mut self.app);
         self.told = (false, false);
         self.sees();
-        self.app.note(format!("{words}. Settings and events changed here since are not kept."));
+        // On a share it is more: whatever is kept by a path was refused since.
+        let lost = if self.app.folder.as_ref().is_some_and(neue_profile::DataRoot::on_a_share) {
+            "What else was changed here since the drive went is not kept."
+        } else {
+            "Settings and events changed here since are not kept."
+        };
+        let words = format!("{words}. {lost}");
+        self.app.note(words.clone());
         self.follow();
         self.invalidate();
+        words
     }
 
     /// The library's file as it stands remembered, where this window or another thread of the app wrote to it.
@@ -1868,6 +1887,9 @@ impl Host {
     fn saw(&mut self, seen: Option<Seen>) {
         let counts = |of: &Seen| (of.own, of.others);
         if let Some(seen) = seen.filter(|seen| self.seen.as_ref().map(counts) != Some(counts(seen))) {
+            if let Some(seat) = &self.seat {
+                seat.saw(seen.print);
+            }
             self.seen = Some(seen);
         }
         self.looked = Instant::now();
@@ -2103,6 +2125,9 @@ impl Host {
         }
         if open && self.app.follow_rules() {
             self.invalidate();
+        }
+        if woken {
+            self.follow_share();
         }
         if open && woken {
             // What the operator says of itself, and what the threads of the backups, the updates and the diagnostics file ended
