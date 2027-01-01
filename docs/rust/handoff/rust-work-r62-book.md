@@ -10,8 +10,10 @@ and of the print and the slides in three readers of prints.
   B1618 `links-under-a-block.png`, a block's own links, which no file had; B1619 `headings-in-the-contents.png`, the headings over groups of chapters,
   missing from the contents on a phone's page and in the prints; B1620 `gap-before-a-bold-word.png`, a gap up to twice a space, since a browser set its
   letters closer than they were measured. What is not wanted is taken out by its one commit and the kept answers written again.
-- **B1639, mended** (`rows.rs`): three blocks of one id anywhere in a guide, as "b1" in each chapter, and the reader was thrown back from the third to the
-  second at every turn of the wheel. Each row has a name of its own now. Tried on the week's commit `9212221541` with guides of 20, 40 and 64 different
+- **B1639, mended**: three blocks of one id anywhere in a guide, as "b1" in each chapter, and the reader was thrown back from the third to the
+  second at every turn of the wheel. Each row of a block has a name of its own now (`rows.rs`), and of rows that still share one
+  the reader keeps the nearest to where it stood (`page.rs`). It takes both: reviewer A found that a chapter called "Cover" or "Glossary", or two terms told
+  apart by a mark only, threw the reader back with the first alone. Held by a wheel down and back at a desk and on a phone (`neue-pages/tests/reader.rs`). Tried on the week's commit `9212221541` with guides of 20, 40 and 64 different
   chapters: the wheel in small and large steps and back, flings, the contents, and a guide rewritten while it is read all hold; two alike chapters too.
   For after the switch: B1642, Page Up, Page Down, Home and End do nothing in the reader; B1643, it goes to the beginning if the chapter being read is taken out.
 - **What goes by a block's id over the whole book**, by reading alone (as in Kotlin, no hurry; a row for `BUGS.md` once it has a number). Where two blocks have one
