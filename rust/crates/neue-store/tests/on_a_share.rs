@@ -111,12 +111,26 @@ fn holds(at: &Path) {
 }
 
 /// The folder held, and for each line that comes in whether this program's own line to it still stands: a file it has had open since is
-/// written to, which goes by the same line as the lock does.
+/// written to, which goes by the same line as the lock does. Asked `anew` it lets go and holds the folder by the same path once more.
 fn lives(at: &Path) {
-    let hold = lock::take(&at.join(lock::KOTLINS), Duration::ZERO).expect("it can be locked");
+    let mut hold = lock::take(&at.join(lock::KOTLINS), Duration::ZERO).expect("it can be locked");
     let mut open = fs::File::create(at.join("open-since")).expect("opened");
     say(if hold.is_some() { "held" } else { "refused" });
-    for _ in io::stdin().lines() {
+    for asked in io::stdin().lines() {
+        if asked.expect("a line") == "anew" {
+            drop(hold.take());
+            let since = Instant::now();
+            // As long as a start waits for the app before it.
+            match lock::take(&at.join(lock::KOTLINS), lock::WAIT) {
+                Ok(Some(anew)) => {
+                    hold = Some(anew);
+                    say(&format!("held anew after {} ms", since.elapsed().as_millis()));
+                }
+                Ok(None) => say("shut out: the folder is still said to be held"),
+                Err(why) => say(&format!("shut out: {why}")),
+            }
+            continue;
+        }
         match open.write_all(b"here\n").and_then(|()| open.sync_all()) {
             Ok(()) => say("line stands"),
             Err(why) => say(&format!("line cut: {why}")),

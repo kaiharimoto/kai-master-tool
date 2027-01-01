@@ -13,7 +13,7 @@ with 1 where it does not; the rest is figures.
 
 It is cut three ways: the share taken away for a moment; taken away for some minutes, with the lines closed that have a file open in it; and
 the machine's file server stopped and started again, with what stood on it: for a while this machine shares no file at all. A program lives through each with the folder held, and is asked whether its own line
-still stands. Of the last two its line must be seen to be cut, or they showed nothing.
+still stands, and then to hold the folder anew, which the server must know of. Of the last two its line must be seen to be cut, or they showed nothing.
 
 A share on the computer itself has no second computer, no slow line, no other maker's server and no Offline Files: none of those is tried here.
 
@@ -190,9 +190,9 @@ class Part:
         except queue.Empty:
             raise Fell(f"{self.part}: not a word for {long} s") from None
 
-    def asks(self):
-        """Whether the line of a part that lives through a cut still stands, in its own words."""
-        self.run.stdin.write("\n")
+    def asks(self, what=""):
+        """Whether the line of a part that lives through a cut still stands, in its own words; or what it says of being asked for `what`."""
+        self.run.stdin.write(what + "\n")
         self.run.stdin.flush()
         if (word := self.hears(AWAY)) is None:
             raise Fell(f"{self.part}: it has ended: {' '.join(self.rest)[-300:]}")
@@ -294,6 +294,12 @@ def cut_by(program, share, at, planted, parts, how, minutes):
     lost = ", so IT CAN WRITE WITH THE FOLDER ANOTHER'S" if line == "line stands" and there != "taken" else ""
     kept = {True: "kept", False: "gone"}
     words.append(f"once it is back: the lock of the one that lived through it is {kept[found == 'taken']} to another program here and {kept[there == 'taken']} at the server, and its {line}{lost}")
+    # What the app is to do before its next write: it must not be shut out by its own dead hold, and the server must know of the new one.
+    anew = holder.asks("anew")
+    there = Part(program, "tries", share.folder).ends(AWAY)[0]
+    words.append(f"held anew: {anew}; {kept[there == 'taken']} at the server")
+    if not anew.startswith("held") or there != "taken":
+        raise Fell("the folder could not be held anew: " + " | ".join(words))
     holder.stops()
     return words + Part(program, f"is-there {done}", at).ends()
 
