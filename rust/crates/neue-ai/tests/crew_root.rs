@@ -494,7 +494,7 @@ fn a_root_refused_for_its_budget_is_not_cued() {
         let crews = room.crews.clone();
         let mind = move |_: &TurnRequest| {
             if refused {
-                crews.root_refused("s");
+                crews.root_refused("s", "It is spent.");
             }
             words("What I have.")
         };

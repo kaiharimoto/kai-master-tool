@@ -149,6 +149,7 @@ fn put<T: Send + 'static>(
         soul: String::new(),
         tools: Vec::new(),
         deck: None,
+        crew: None,
     };
     let ending = Ending::default();
     let ends = Ends(ending.clone());

@@ -529,7 +529,15 @@ impl Panel<'_> {
     /// What it is doing, beside its face (`FaceStrip`); none at rest.
     fn status(&self) -> Option<String> {
         let (ai, live) = (self.ai, &self.ai.live);
-        if ai.is_checked_now() && !ai.running() {
+        // An answer of a swarm's is looked at once its agents are done, and until then nothing is.
+        let agents = || {
+            let on = ai.session().map(|s| s.id.as_str());
+            super::crews::busy(self.app).iter().any(|busy| Some(busy.as_str()) == on)
+        };
+        if !ai.running() && ai.check_waits() && agents() {
+            return Some("Waiting for its agents".into());
+        }
+        if ai.is_checked_now() && !ai.running() && !ai.check_waits() {
             return Some("Checking its answer against the card text".into());
         }
         let heard = self.hearing().and_then(|h| match () {

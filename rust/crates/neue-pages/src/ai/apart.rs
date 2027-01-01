@@ -171,7 +171,8 @@ pub(super) fn tells(app: &mut App) {
     for id in all(app) {
         let over = within(app, &id, |app| {
             joined::takes(app, false);
-            app.held::<AiState>().is_none_or(|ai| !ai.running())
+            // Its last answer is looked at before it is let go of, and what stands under that is kept with it.
+            app.held::<AiState>().is_none_or(|ai| !ai.running() && !ai.is_checked_now())
         });
         if over == Some(true) && !crews::outlives(app, &id) {
             let of = takes(app, &id).and_then(|(_, one)| one.ai.session().map(named)).unwrap_or_default();

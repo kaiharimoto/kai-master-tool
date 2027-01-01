@@ -1,7 +1,7 @@
 //! What a call that was cut off costs its crew (LATER 39, [`crate::counted`]): what the app ended under is worked out from the log and
 //! the transcript as the crew is read again, and what a person reads of it.
 //!
-//! What a tool asked of a model of its own (a second opinion, a helper) is in its trace, and not here.
+//! What a tool asked of a model of its own is counted as it goes ([`super::beside`]), and says nothing of a task's own calls.
 
 use neue_core::ai::chat::{ChatTurn, Role, Usage};
 use neue_core::ai::compaction;
@@ -15,6 +15,17 @@ use neue_core::stored::generated::AiConnection;
 use super::running::{API, CLI, Crews, runs_as_cli};
 pub use crate::counted::{AT_LEAST, RECKONED};
 use crate::counted::{Before, Cut, read};
+
+/// What the log says of a call that was asked beside a task's own conversation, or the root's.
+pub const BESIDE: &str = "asked beside its conversation";
+
+/// The same of a video, by a model that the price list does not have: it counts as nothing in a budget of dollars, and the person is told.
+pub const UNPRICED: &str = "a video, asked beside its conversation and not priced";
+
+/// Whether `e` is a call of `from`'s own conversation, cut off or not.
+fn is_own(e: &CrewEntry, from: &str) -> bool {
+    e.kind == crew_log::SPENT && e.from == from && e.text != BESIDE && e.text != UNPRICED
+}
 
 fn usage_of(e: &CrewEntry) -> Usage {
     Usage {
@@ -34,7 +45,7 @@ pub fn is_cut(e: &CrewEntry) -> bool {
 
 /// The last call of `from` that was answered. Its request's size is taken for what the provider read of it.
 pub(super) fn last(log: &[CrewEntry], from: &str) -> Option<Before> {
-    let e = log.iter().rev().find(|e| e.kind == crew_log::SPENT && e.from == from && !is_cut(e))?;
+    let e = log.iter().rev().find(|e| is_own(e, from) && !is_cut(e))?;
     let usage = usage_of(e);
     Some(Before { asked: read(&usage), usage, at: e.at, turns: None })
 }
@@ -56,7 +67,7 @@ pub(super) fn owed(
     system: &str,
     (tools, on): (&[ToolSpec], &AiConnection),
 ) -> Option<(Usage, &'static str)> {
-    let spent = log.iter().rposition(|e| e.kind == crew_log::SPENT && e.from == from);
+    let spent = log.iter().rposition(|e| is_own(e, from));
     let begins = [crew_log::STARTED, crew_log::RESUMED, crew_log::ROOT_BUSY];
     let start = log.iter().rposition(|e| e.from == from && begins.contains(&e.kind.as_str()));
     let since = |at: usize| start.is_some_and(|start| at > start);
@@ -103,7 +114,12 @@ fn said(log: &[CrewEntry]) -> Option<String> {
         1 => Some(format!("1 {what} was cut off: counted at the {how} it can have cost.")),
         n => Some(format!("{n} {what}s were cut off: counted at the {how} they can have cost.")),
     };
-    let both = [line(count(RECKONED), "call", "most"), line(count(AT_LEAST), "run", "least")];
+    let videos = match log.iter().filter(|e| e.kind == crew_log::SPENT && e.text == UNPRICED).count() {
+        0 => None,
+        1 => Some("1 video was not priced.".to_string()),
+        n => Some(format!("{n} videos were not priced.")),
+    };
+    let both = [line(count(RECKONED), "call", "most"), line(count(AT_LEAST), "run", "least"), videos];
     Some(both.into_iter().flatten().collect::<Vec<_>>().join(" ")).filter(|words| !words.is_empty())
 }
 

@@ -2324,6 +2324,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/agent_role.rs", "PLANNER", "a role crew-claims asks whole, by its name"),
     ("ai/crew/assumptions.rs", "PREFIX", "assumed_no writes it and of reads by it"),
     ("ai/crew/consult_brief.rs", "REF_CHARS", "build cuts each ref by it"),
+    (
+        "ai/check/fact_check.rs",
+        "not_made",
+        "Rust's own (B1521): a check whose model failed, which tests/helper.rs asks",
+    ),
     ("ai/crew/crew_carry_on.rs", "LEAD", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "DONE", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "STOPPED", "next answers with it, which crew-words asks"),
@@ -2349,7 +2354,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_carry_on.rs", "WAITS_MOST", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "ended_there", "said where an answer was ended for its budget, which neue-runs plays"),
     ("ai/agent_loop.rs", "refuse", "a swarm's root is held to its budget by it, which neue-runs plays"),
-    ("ai/cli/codex.rs", "rounds", "an answer of Codex's is held to its budget by it, which neue-ai plays"),
+    (
+        "ai/agent_loop.rs",
+        "says",
+        "a program's budget is read from its lines by it, which neue-ai's cli_backend tests ask",
+    ),
     ("ai/crew/crew_carry_on.rs", "SILENT", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "waited", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "waits", "a night waits for its provider by it, which neue-runs plays"),
@@ -4359,6 +4368,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-ai/src", "remote/phone_remote.rs"),
         // A night's run that goes on by itself, which `evening_tests` plays and `NobodyAnswersTest` in `:neue`.
         ("neue-ai/src", "talk.rs"),
+        ("neue-ai/src", "helper.rs"),
         ("neue-ai/src", "crews/carry_on.rs"),
         ("neue-ai/src", "crews/running.rs"),
         // What a unit of Heavy Swarm is run as, which `neue-ai`'s swarm plays whole.
