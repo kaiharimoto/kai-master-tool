@@ -131,7 +131,8 @@ fn a_second_plan_proves_no_goal() {
     assert_eq!(plans, [("siding:~somebody else", "against Somebody else"), (linked.as_str(), against.as_str())]);
 }
 
-/// A plan linked to a deck goes by what that deck is called now, where it is checked and drilled, and is kept on disk as it was written.
+/// A plan against a deck of the web goes by what that deck is called now, where it is checked and drilled, and is kept on disk as it was
+/// written.
 #[test]
 fn a_plan_goes_by_its_decks_name_of_today() {
     let (mut w, ids, name) = two_plans();
