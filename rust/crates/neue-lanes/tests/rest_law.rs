@@ -312,6 +312,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         1,
         "at a first start, for Linux to write the copy to the disk, until it did, for half of 45 seconds or until it is stopped",
     ),
+    ("neue-store/src/share.rs", 1, "a minute at a start, for another computer that left the folder on a share open"),
     (
         "neue-store/src/shelf.rs",
         3,

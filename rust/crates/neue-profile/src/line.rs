@@ -64,8 +64,7 @@ pub(crate) struct Line {
 }
 
 impl Line {
-    /// Cut: nothing is written before the folder is held. No folder but a test's has one before the app opens a share.
-    #[cfg(feature = "testing")]
+    /// Cut: nothing is written before the folder is held.
     pub(crate) fn new() -> Self {
         Line { shared: Arc::default(), turn: 0 }
     }
@@ -91,6 +90,13 @@ impl Line {
         if let Some(others) = &mut state.others {
             others.remove(name);
         }
+    }
+
+    /// What [`OPEN`] says of the others now is what it is to say from now on: whoever has the folder changed it.
+    pub(crate) fn others_stand_so(&self, root: &DataRoot) -> io::Result<()> {
+        let mut state = self.state();
+        state.others = Some(state.others(root)?);
+        Ok(())
     }
 
     /// The folder at `root` is held by `file` from now on, as far as [`OPEN`] can be read. Where another computer was here since it was held
