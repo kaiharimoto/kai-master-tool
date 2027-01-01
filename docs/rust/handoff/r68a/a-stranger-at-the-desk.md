@@ -3,7 +3,7 @@
 The operator's tools are written by those who know the app. Here somebody took the list of tools and their words, and nothing else, and did ten things
 that kai would ask for, on a made-up home with a model that answers from a script: `tools/rewrite/operator-stranger.py`.
 
-**What the count is worth.** The first play was a stranger's: 34 calls, 11 of them refused, and two of the ten things could not be done at all. The
+**What the count is worth.** The first play was a stranger's: 34 calls, 15 of them refused, and two of the ten things could not be done at all. The
 last one, 22 calls with 2 refused, was played by the same hand, who knew by then what to look for. It shows that the way is there and is said, not
 how soon another would find it. No real Claude was asked: that costs money, and is kai's to allow.
 
