@@ -138,6 +138,8 @@ pub enum Answer {
     Unopened(std::path::PathBuf),
     /// A file was written: what for, the name it was given, or why it could not be.
     Saved(Saves, String, Result<(), String>),
+    /// The same of one written into this folder, which its note opens.
+    SavedIn(Saves, String, std::path::PathBuf),
 }
 
 /// A picture found on the clipboard.
@@ -478,8 +480,12 @@ impl Host {
             return;
         }
         self.dialog = false;
+        let (answer, folder) = match answer {
+            Answer::SavedIn(what, name, folder) => (Answer::Saved(what, name, Ok(())), Some(folder)),
+            answer => (answer, None),
+        };
         // Whoever closed it is there.
-        self.app.ambient.input(self.now());
+        self.somebody(self.now());
         if std::mem::take(&mut self.copying) {
             let said = match &answer {
                 Answer::Saved(_, name, Ok(())) => format!("Saved {name}"),
@@ -490,7 +496,7 @@ impl Host {
             self.invalidate();
         }
         match answer {
-            Answer::Closed | Answer::Unopened(_) => return,
+            Answer::Closed | Answer::Unopened(_) | Answer::SavedIn(..) => return,
             Answer::Nowhere => self.app.note(
                 "This system has nothing to choose a file with. Install zenity, or your desktop's own portal \
                  (xdg-desktop-portal), and try again.",
@@ -517,10 +523,10 @@ impl Host {
             }
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
             Answer::Saved(Saves::Picture(0) | Saves::Document(0), name, Ok(())) => {
-                self.app.note(format!("Saved {name}"));
+                self.saved(&format!("Saved {name}"), folder);
             }
             Answer::Saved(Saves::Picture(missing) | Saves::Document(missing), name, Ok(())) => {
-                self.app.note(format!("Saved {name} \u{b7} {missing} without a picture"));
+                self.saved(&format!("Saved {name} \u{b7} {missing} without a picture"), folder);
             }
             Answer::Saved(Saves::Deck, name, Err(why)) => self.app.note(format!("{name} could not be saved: {why}")),
             Answer::Saved(Saves::Document(_), name, Err(_)) => {
@@ -531,6 +537,16 @@ impl Host {
             }
         }
         self.invalidate();
+    }
+
+    /// A picture or a document is saved: said, with *Show* beside it for the folder it lies in, where that is known (B1554). Nothing is
+    /// opened by itself, as Kotlin opens a document: what the system has for one may be any program.
+    fn saved(&mut self, words: &str, folder: Option<std::path::PathBuf>) {
+        let note = Note::new(words);
+        self.app.notes.say(match folder {
+            Some(folder) => note.with("Show", move |app| app.asked.push(Ask::Show(folder.clone()))),
+            None => note,
+        });
     }
 
     /// A file kept in the preview's own `exports` folder under `name`, over one of the same name, and said so: what a window

@@ -1039,7 +1039,7 @@ fn reaching_out(
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
     // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
     training::train_over(app, Arc::new(neue_prior::Desk::default()));
-    sounding(app);
+    let ears = sounding(app);
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
@@ -1060,7 +1060,7 @@ fn reaching_out(
             neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets.clone());
         }
         // A course studied in the person's own browser, once they ask for it.
-        let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION));
+        let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION, ears));
         neue_pages::study::opened_by(app, desk.clone());
         neue_pages::study::goes_with_ai(app);
         // Its trials, once the person allows them.
@@ -1102,18 +1102,22 @@ fn reaching_out(
     runs
 }
 
-/// This computer's microphone, speech and speaker, for the pages: nothing is opened until somebody listens or plays.
-fn sounding(app: &mut neue_pages::shell::App) {
-    let Some(data) = app.folder.clone() else { return };
+/// This computer's microphone, speech and speaker, for the pages: nothing is opened until somebody listens or plays. What a course's video is
+/// listened to with is given back: the same models and the same Whisper, which reads one once.
+fn sounding(app: &mut neue_pages::shell::App) -> Option<study::Ears> {
+    let data = app.folder.clone()?;
     let fetch = |url: &str, piece: &mut dyn FnMut(&[u8]) -> bool| {
         neue_net::speech::model(url, piece).map_err(|why| match why {
             neue_net::NetError::Status(code) => Unfetched::Status(code),
             other => Unfetched::Failed(neue_net::speech::said(&other, url)),
         })
     };
+    neue_devices::sound::logged_by(crashes::event);
     let microphones = Box::new(SystemMicrophones);
-    let voice = DeskVoice::new(Models::new(data, fetch), microphones, Arc::new(Whisper::default()), Aloud::here());
+    let (models, words) = (Models::new(data, fetch), Arc::new(Whisper::default()));
+    let voice = DeskVoice::new(models.clone(), microphones, words.clone(), Aloud::here());
     neue_pages::sound::sound_over(app, Arc::new(voice), Arc::new(SystemSpeaker));
+    Some(study::Ears { models, words, ffmpeg: ffmpeg(), cannot: neue_devices::whisper::cannot_run })
 }
 
 /// What a take is recorded with: this computer's microphones, and its cameras through the `FFmpeg` beside the app.
@@ -1688,7 +1692,9 @@ mod tests {
             "WindowEvent::Ime(Ime::Commit(words)) => self.made(|host| host.composed(&words)),",
             "if event.state == ElementState::Pressed && self.host.is_making() => {}",
             // What hears and speaks, for the pages.
-            "\n    sounding(app);\n",
+            "\n    let ears = sounding(app);\n",
+            // The same models and the same Whisper hear a course's video.
+            "study::Desk::new(root, secrets.clone(), VERSION, ears)",
             // A key held to speak ends as it comes up, whether the hand or the system let go of it.
             "if event.state == ElementState::Released => {\n                if let Some(name) = keys::name(event.physical_key) {\n                    self.dispatch(Input::LetGo(Some(name)));",
             // The phone's preview is covered or not by itself.

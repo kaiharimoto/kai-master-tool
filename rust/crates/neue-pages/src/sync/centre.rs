@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use neue_core::ai::providers::providers::plain_http_allowed;
 use neue_core::ai::remote::remote_mail;
 use neue_core::ai::report::book::guide_book;
+use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_core::prep::dates;
 use neue_core::present::present_model::Presentation;
@@ -131,7 +132,7 @@ enum Told {
     Here(Sender<Result<Here, SyncError>>),
     Put(Came, Option<String>, Sender<Result<Put, SyncError>>),
     PutDecks(Vec<DeckCame>, Sender<Result<Vec<Option<Put>>, SyncError>>),
-    Copy(Box<SyncedDeck>, String, Sender<Result<(), SyncError>>),
+    Copy(Box<SyncedDeck>, String, Sender<Result<Option<(String, String)>, SyncError>>),
     Open(String, String, Sender<Result<bool, SyncError>>),
     Mark(Sender<Result<String, SyncError>>),
     MarkAgain(String, String, Sender<Result<bool, SyncError>>),
@@ -204,7 +205,7 @@ impl Window for Remote {
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
         self.ask(|done| Told::PutDecks(decks, done))
     }
-    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
+    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<Option<(String, String)>, SyncError> {
         self.ask(|done| Told::Copy(Box::new(deck), from.to_string(), done))
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
@@ -1295,21 +1296,24 @@ pub(super) fn aside(first: &str, count: usize) -> String {
 
 /// The longest version another device's list is taken at its word for: what it says is shown as it came.
 const VERSION_MOST: usize = 24;
+/// And the longest name of one: its list may give any (rel-security).
+const NAME_MOST: usize = 40;
 
 /// Another device and what it runs: "Tablet (2.0.0)", or "Phone (the older app, last changed 3 Dec)" for one that does not say, which
 /// takes what only this app stores off every other device at its next sync (`docs/rust/R8.md`).
 fn runs(app: &App, one: &Runs, now: i64) -> String {
+    let name = one_line::flat(&one.name, NAME_MOST);
     let plain = |v: &&str| {
         v.len() <= VERSION_MOST
             && v.starts_with(|c: char| c.is_ascii_digit())
             && v.bytes().all(|b| b.is_ascii_graphic())
     };
     if let Some(version) = one.app.as_deref().filter(plain) {
-        return format!("{} ({version})", one.name);
+        return format!("{name} ({version})");
     }
     let zone = i32::try_from((app.zone)(one.at) / 60_000).unwrap_or(0);
     let at = dates::short(one.at, zone, Some(now));
-    format!("{} (the older app, last changed {})", one.name, at.split(',').next().unwrap_or_default())
+    format!("{name} (the older app, last changed {})", at.split(',').next().unwrap_or_default())
 }
 
 /// `describe(r)`.

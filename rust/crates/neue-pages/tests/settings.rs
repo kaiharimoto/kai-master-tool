@@ -5,6 +5,7 @@ use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::data::pool_sync::{PoolCheck, PoolProgress};
+use neue_core::edition;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::settings::settings_catalog::{self as catalog, SettingsFamily, SettingsTopic};
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
@@ -212,9 +213,6 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
             &[
                 "Test scores",
                 "Usage",
-                "Agents' models",
-                "Schedules",
-                "Remote",
                 "Ai World follows",
                 "Typing",
                 "Python in Ai World",
@@ -287,31 +285,18 @@ fn pressable(window: &Window) -> Vec<String> {
 }
 
 #[test]
-fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
+fn no_setting_says_that_its_part_is_not_here() {
     let mut window = desk();
-    let absent = "Not in this version yet. The app you have now has it.";
-    let said = |window: &Window| window.said().iter().filter(|said| *said == absent).count();
+    let absent = edition::THIS.says("Not in this version yet.", "The app you have now has it.");
+    let said = |window: &Window| window.said().iter().filter(|said| **said == absent).count();
     // The door to Claude is the app's own window's alone.
     turn(&mut window, SettingsTopic::Operator);
     assert_eq!((said(&window), pressable(&window)), (0, Vec::new()));
     assert!(window.mentions("Only the app's own window opens a door to Claude"));
-    let partly = [
-        (SettingsTopic::CardTreatment, 0),
-        (SettingsTopic::Navigation, 0),
-        (SettingsTopic::Offline, 0),
-        (SettingsTopic::Diagnostics, 0),
-        (SettingsTopic::Display, 0),
-        (SettingsTopic::Connections, 0),
-        (SettingsTopic::Permissions, 0),
-        (SettingsTopic::Teaching, 0),
-        (SettingsTopic::Memory, 0),
-        (SettingsTopic::Runs, 6),
-    ];
-    let found = partly.map(|(topic, _)| {
+    for topic in SettingsTopic::ENTRIES {
         turn(&mut window, topic);
-        (topic, said(&window))
-    });
-    assert_eq!(found, partly);
+        assert_eq!(said(&window), 0, "{}", topic.title());
+    }
     // A long page, whole.
     let mut tall = sized(Form::Desk, (1920, 3000), 1.0);
     turn(&mut tall, SettingsTopic::Lounge);
@@ -350,7 +335,7 @@ fn with_ai_off_nothing_of_it_is_left_but_the_way_to_turn_it_on_and_what_stands_w
     window.click(&topic_name(SettingsTopic::Connections));
     assert_eq!(rows(&window), ["Assistant"]);
     window.click(&topic_name(SettingsTopic::Runs));
-    assert_eq!(rows(&window), ["Remote", "The harness lab", "Allow trials", "Its budget"]);
+    assert_eq!(rows(&window), ["The harness lab", "Allow trials", "Its budget"]);
     // Nor does a search find what is not there.
     ctrl(&mut window, "f");
     for (words, found) in [("usage", 1), ("test scores", 0), ("typing", 0), ("heavy swarm", 0), ("harness lab", 2)] {
@@ -405,6 +390,141 @@ fn what_a_setting_takes_brings_its_own_with_it() {
     assert_eq!(rows(&window), ["Assistant", "Connection", "Thinking", "Reasoning", "Chat settings"]);
     turn(&mut window, SettingsTopic::Permissions);
     assert_eq!(rows(&window).first().map(String::as_str), Some("Limit on Anthropic"));
+}
+
+// ---- Ai World ---------------------------------------------------------------------------------------------------------
+
+/// A made-up Python that says it is `version`.
+#[cfg(unix)]
+fn a_python(folder: &std::path::Path, version: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let at = folder.join("python-of-its-own");
+    std::fs::write(&at, format!("#!/bin/sh\necho {version}\n")).expect("written");
+    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).expect("its own");
+    at.to_string_lossy().into_owned()
+}
+
+/// Settled until `words` are on the page: what looks for a Python is another program.
+#[cfg(unix)]
+fn says_in_time(window: &mut Window, words: &str) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !window.mentions(words) {
+        assert!(std::time::Instant::now() < until, "{words:?} was never said: {:?}", window.said());
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        window.hands.dispatch(Input::Tick);
+        window.settled();
+    }
+}
+
+#[test]
+fn ai_world_follows_types_and_runs_python_as_it_is_set_here() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Runs);
+    let world = |window: &Window| window.hands.app.settings().world.clone();
+    let key = if cfg!(target_os = "macos") { "\u{2318}8" } else { "Ctrl 8" };
+    let follows = "the page comes forward so nothing it does is out of sight.";
+    assert!(window.says(&format!("When Ai starts working in Ai World ({key}), {follows}")));
+    assert!(world(&window).follow);
+    window.click("settings:world:follow:off");
+    assert!(!world(&window).follow);
+    window.click("settings:world:follow:on");
+    assert!(world(&window).follow);
+    assert!(window.says("How fast Ai's code types into the World's editor as you watch."));
+    for (at, word, speed) in [(0, "Instant", 0), (1, "Fast", 1_500), (3, "Slow", 200), (2, "Steady", 600)] {
+        assert!(window.says(word), "{word}");
+        window.click(&format!("settings:world:typing:{at}"));
+        assert_eq!(world(&window).typing, speed, "{word}");
+    }
+    // Which Python is asked for only where it may run.
+    assert!(!world(&window).python && !window.has("settings:world:path"));
+    window.click("settings:world:python:on");
+    assert!(world(&window).python && window.has("settings:world:path"));
+    window.click("settings:world:python:off");
+    assert!(!world(&window).python && !window.has("settings:world:path"));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_python_that_runs_is_looked_for_and_said() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let own = a_python(folder.path(), "Python 3.99.7");
+    let mut window = desk();
+    window.hands.app.update_settings(|s| (s.world.python, s.world.python_path) = (true, "/nowhere/python3".into()));
+    turn(&mut window, SettingsTopic::Runs);
+    says_in_time(&mut window, "to run on this computer. No Python 3 found");
+    // The path is kept at Enter, without the blanks round it, and looked at then.
+    window.click("settings:world:path");
+    window.hands.dispatch(Input::Query(&format!("  {own} ")));
+    assert_eq!(window.hands.app.settings().world.python_path, "/nowhere/python3");
+    window.key("enter");
+    assert_eq!(window.hands.app.settings().world.python_path, own);
+    says_in_time(&mut window, "to run on this computer. Python 3.99.7");
+    // One put in its place is found the next time the page is opened.
+    a_python(folder.path(), "Python 3.99.8");
+    turn(&mut window, SettingsTopic::Memory);
+    turn(&mut window, SettingsTopic::Runs);
+    says_in_time(&mut window, "to run on this computer. Python 3.99.8");
+    // No more than Kotlin's field takes.
+    window.click("settings:world:path");
+    window.hands.dispatch(Input::Query(&"p".repeat(401)));
+    window.key("enter");
+    assert_eq!(window.hands.app.settings().world.python_path.len(), 400);
+}
+
+/// Every file that names a Python of the settings' or of its own, how often, and how often it names the World's settings whole. Written alone in
+/// `pages/settings/world.rs`, by its row, and in `start.rs`, by the setup's; the Mapper's trainer has a Python of its own.
+const PYTHON_NAMED: &[(&str, usize, usize)] = &[
+    ("neue-core/src/stored/generated.rs", 0, 4),
+    ("neue-lanes/src/world_study.rs", 1, 0),
+    ("neue-pages/src/ai/hands.rs", 1, 0),
+    ("neue-pages/src/mapper/training.rs", 11, 0),
+    ("neue-pages/src/pages/mapper/training.rs", 2, 0),
+    ("neue-pages/src/pages/settings/rows.rs", 1, 0),
+    ("neue-pages/src/pages/settings/world.rs", 9, 0),
+    ("neue-pages/src/start.rs", 2, 0),
+    ("neue-pages/src/tools/training.rs", 3, 0),
+    ("neue-pages/src/tools/world.rs", 1, 0),
+    ("neue-pages/src/world/mod.rs", 1, 0),
+    ("neue-pages/src/world/runs.rs", 6, 0),
+    ("neue-prior/src/desk.rs", 2, 0),
+    ("neue-prior/src/process.rs", 1, 0),
+];
+
+/// Python runs as the person: only their press on its row here or in the setup allows it, and only this row says which.
+#[test]
+fn nothing_but_a_persons_press_allows_python() {
+    fn sources(folder: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(folder).expect("a folder") {
+            let path = entry.expect("a file").path();
+            if path.is_dir() { sources(&path, out) } else { out.push(path) }
+        }
+    }
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates");
+    let (mut files, mut found) = (Vec::new(), Vec::new());
+    for name in std::fs::read_dir(&crates).expect("the crates") {
+        let src = name.expect("a crate").path().join("src");
+        if src.is_dir() {
+            sources(&src, &mut files);
+        }
+    }
+    // Whatever reads or writes the field of any settings called so, however it comes by it, and whatever makes the settings of a world.
+    for file in files.iter().filter(|file| file.extension().is_some_and(|e| e == "rs") && !file.ends_with("tests.rs")) {
+        let text = std::fs::read_to_string(file).expect("a source");
+        let code: Vec<&str> = text.lines().filter(|l| !neue_core::kotlin::trim_start(l).starts_with("//")).collect();
+        let code = code.join("\n");
+        let field = |rest: &str| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '(');
+        let ends = code.match_indices(".python").map(|(at, name)| at + name.len());
+        let count = ends.filter(|end| field(code[*end..].trim_start_matches("_path"))).count();
+        let made = code.matches("WorldPrefs").count();
+        if count + made > 0 {
+            let name = file.strip_prefix(&crates).expect("under it").to_string_lossy().replace('\\', "/");
+            found.push((name, count, made));
+        }
+    }
+    found.sort();
+    let found: Vec<(&str, usize, usize)> =
+        found.iter().map(|(file, count, made)| (file.as_str(), *count, *made)).collect();
+    assert_eq!(found, PYTHON_NAMED, "whoever names it anew says here what for: only a person's press writes it");
 }
 
 // ---- What is chosen ---------------------------------------------------------------------------------------------------
@@ -1166,10 +1286,7 @@ fn a_tablet_and_a_phone_have_what_is_theirs() {
     turn(&mut window, SettingsTopic::Memory);
     assert!(!rows(&window).iter().any(|row| row == "Heavy Swarm" || row == "Studies as swarms"));
     turn(&mut window, SettingsTopic::Runs);
-    assert_eq!(rows(&window), ["Test scores", "Usage", "Remote", "Ai World follows", "Typing", "What is weak"]);
-    window.hands.app.update_settings(|s| s.ai.enabled = false);
-    window.settled();
-    assert_eq!(rows(&window), ["Remote"]);
+    assert_eq!(rows(&window), ["Test scores", "Usage", "Ai World follows", "Typing", "What is weak"]);
     // One device's word for itself, on each.
     for (form, size, density, word) in [
         (Form::Desk, (1920, 1080), 1.0, "computer"),

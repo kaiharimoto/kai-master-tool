@@ -109,12 +109,15 @@ impl Notes {
     }
 
     /// Says `note`, and with it one that is to stay ([`Note::staying`]), whose press and time are left as they are. What passes stands by it for its
-    /// own time, in place of what passed there before; one that is to stay too is a part of it from then on.
+    /// own time, in place of what passed there before; one that is to stay too is a part of it from then on, and gives it a press where it has none.
     pub fn beside(&mut self, note: Note) {
         match &mut self.own {
             Some(own) if own.stays && note.stays => {
                 own.words = format!("{} {}", own.words, note.words);
                 own.lasts = own.lasts.max(note.lasts);
+                if !own.acts() && own.dismiss.is_none() {
+                    (own.action, own.dismiss) = (note.action, note.dismiss);
+                }
                 self.own_until = None;
                 self.shows();
             }
@@ -149,21 +152,15 @@ impl Notes {
     /// What is drawn made anew of what stands.
     fn shows(&mut self) {
         self.shown = self.own.clone().map(|own| match &self.passing {
-            Some((note, _)) => {
-                let words = format!("{} {}", own.words, note.words);
-                // One with no press of its own lends the place to the other's.
-                let of = if own.acts() || own.dismiss.is_some() { &own } else { note };
-                let (action, dismiss) = (of.action.clone(), of.dismiss.clone());
-                Note { words, action, dismiss, ..own }
-            }
+            Some((note, _)) => Note { words: format!("{} {}", own.words, note.words), ..own },
             None => own,
         });
     }
 
-    /// Takes the window's own note away, with what passes beside it: what was drawn of the two.
+    /// Takes the window's own note away, with what passes beside it.
     fn put_away(&mut self) -> Option<Note> {
-        (self.own, self.own_until, self.passing) = (None, None, None);
-        self.shown.take()
+        (self.own_until, self.passing, self.shown) = (None, None, None);
+        self.own.take()
     }
 
     /// Takes the window's own note away, handing back what its action does.

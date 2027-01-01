@@ -55,7 +55,11 @@ def fail(words):
 
 
 def run(*words, fails=False):
-    came = subprocess.run([str(word) for word in words], capture_output=True, text=True, errors="replace")
+    try:
+        came = subprocess.run([str(word) for word in words], capture_output=True, text=True, errors="replace", timeout=600)
+    except subprocess.TimeoutExpired:
+        # An installer with a box that nobody answers never ends.
+        fail(f"{' '.join(map(str, words))[:300]} is not over after ten minutes")
     if came.returncode and not fails:
         fail(f"{words[0]} ended {came.returncode}: {came.stdout[-800:]}{came.stderr[-800:]}")
     return came
@@ -136,15 +140,42 @@ Get-ChildItem $places -Recurse -Filter '*.lnk' | ForEach-Object { $shell.CreateS
         user.EnumWindows(EACH(each), 0)
         return found[0] if found else None
 
+    def over(self, x, y):
+        """The outermost window that a press at this point would reach, and what it is called."""
+        user.WindowFromPoint.argtypes, user.WindowFromPoint.restype = [wintypes.POINT], wintypes.HWND
+        user.GetAncestor.argtypes, user.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+        there = user.GetAncestor(user.WindowFromPoint(wintypes.POINT(x, y)), 2)
+        words, kind = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(256)
+        user.GetWindowTextW(wintypes.HWND(there), words, 256)
+        user.GetClassNameW(wintypes.HWND(there), kind, 256)
+        return there, f"{words.value!r} ({kind.value})"
+
+    def raised(self, window, above):
+        """Above every other window, or among them again; it moves nowhere and is not made the one that has the keys."""
+        user.SetWindowPos(wintypes.HWND(window), wintypes.HWND(-1 if above else -2), 0, 0, 0, 0, 0x1 | 0x2 | 0x10)
+        time.sleep(0.5)
+
     def clicks(self, x, y):
-        window = self.window()
-        user.SetForegroundWindow(window[2])
+        # Windows lets a program that is not in front itself bring no window there, and tells it by the answer alone. A press then goes to
+        # what lies over the app: on GitHub's machines the console of the program that runs this walk.
+        window = self.window()[2]
+        user.SetForegroundWindow(window)
         time.sleep(1)
+        there, called = self.over(x, y)
+        covered = there != window
+        if covered:
+            say(f"  {called} lay over the app at {x},{y}: the app is put above it")
+            self.raised(window, True)
+            there, called = self.over(x, y)
+            if there != window:
+                fail(f"nothing was pressed: {called} lies over the app at {x},{y} still")
         user.SetCursorPos(x, y)
         time.sleep(0.5)
         user.mouse_event(2, 0, 0, 0, 0)
         time.sleep(0.1)
         user.mouse_event(4, 0, 0, 0, 0)
+        if covered:
+            self.raised(window, False)
 
     def shot(self, to):
         take = ("Add-Type -AssemblyName System.Windows.Forms, System.Drawing;"

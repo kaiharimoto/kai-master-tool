@@ -21,7 +21,7 @@ use neue_core::present::stage::slide_camera;
 use neue_core::present::stage::webcam_layout::Box;
 use neue_core::present::themes;
 use neue_store::backup::Backup;
-use skia_safe::{Data, Image};
+use skia_safe::Image;
 
 use super::files::{Files, LARGEST, Read, media_name, valid_media};
 use super::paint::faces::SlideFaces;
@@ -900,8 +900,8 @@ impl Presentations {
             return Err("Use a picture up to 16 MB.".to_string());
         }
         // Its size is read off its first bytes: nothing is decoded for it.
-        let size = Image::from_encoded(Data::new_copy(&bytes)).ok_or(UNREADABLE)?.dimensions();
-        if !drawable((size.width, size.height)) {
+        let size = faces::size(&bytes).ok_or(UNREADABLE)?;
+        if !drawable(size) {
             return Err("Use a picture of at most 8192 pixels per side and 24 megapixels.".to_string());
         }
         let name = media_name(&bytes, extension)?;
@@ -913,7 +913,7 @@ impl Presentations {
             let result = picture.as_ref().map_or(Ok(()), |_| files.put_media(&kept, &bytes));
             Done::Kept(kept, picture, result)
         });
-        Ok((name, (size.width, size.height)))
+        Ok((name, size))
     }
 
     /// `bitmap(name)`: a picture, decoded; none while it is on its way, which it is from now on.

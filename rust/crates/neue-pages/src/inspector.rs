@@ -197,8 +197,8 @@ pub(crate) fn copies(kit: &Kit, state: &BuilderState, own: &str, card: &Card) ->
 /// The column's own Hide, wherever its first line ends.
 pub(crate) fn hidden(kit: &Kit) -> Node {
     let press = Press::new(HIDE)
-        .caption("Hide the column")
-        .tip("Hide the column", keys(DeskAction::ToggleInspector).as_deref());
+        .caption("Hide the card's details")
+        .tip("Hide the card's details", keys(DeskAction::ToggleInspector).as_deref());
     kit.action("Hide", ActionStyle::default()).pressing(press)
 }
 

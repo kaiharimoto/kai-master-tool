@@ -608,6 +608,39 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
+    /// What Ai's folder holds is on the list of every store, by which each is backed up, moved and put back in a trial
+    /// (`neue-store/tests/stores.txt`).
+    #[test]
+    fn all_of_ais_folder_is_on_the_list_of_stores() {
+        let list = include_str!("../../../neue-store/tests/stores.txt");
+        let mut on: Vec<String> = Vec::new();
+        for row in list.lines().filter(|line| line.starts_with("ai/")) {
+            let places = row.split(" | ").next().unwrap_or_default();
+            // A name with no folder of its own lies beside the first.
+            let first = places.split(", ").next().unwrap_or_default();
+            let beside = first.rsplit_once('/').map_or_else(String::new, |(folder, _)| format!("{folder}/"));
+            for place in places.split(", ").map(|place| place.split(" (").next().unwrap_or_default().trim_ascii()) {
+                on.push(if place.contains('/') { place.to_string() } else { format!("{beside}{place}") });
+            }
+        }
+        let named = |pattern: &str, name: &str| match pattern.split_once('*') {
+            None => pattern == name,
+            Some((before, after)) => name.starts_with(before) && name.ends_with(after),
+        };
+        let holds = |place: &String, file: &str| {
+            let whole = place.strip_suffix('/').unwrap_or(place);
+            let (whole, file): (Vec<&str>, Vec<&str>) = (whole.split('/').collect(), file.split('/').collect());
+            let deep = if place.ends_with('/') { file.len() > whole.len() } else { file.len() == whole.len() };
+            deep && whole.iter().zip(&file).all(|(pattern, name)| named(pattern, name))
+        };
+        let missed: Vec<String> = ais_own()
+            .into_iter()
+            .map(|(_, name, _)| format!("ai/{name}"))
+            .filter(|file| !on.iter().any(|place| holds(place, file)))
+            .collect();
+        assert!(missed.is_empty(), "no row of the list for {missed:#?}");
+    }
+
     /// A source of Ai's that names a file, and has no row above, is one of these: what it names is no file of Ai's folder, and why.
     const ELSEWHERE: [(&str, &str); 5] = [
         ("chessy/chessy_pack.rs", "pictures that come with the app"),

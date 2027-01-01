@@ -2445,6 +2445,16 @@ fn arranging(kit: &Kit, state: &BuilderState, tight: bool) -> Vec<Node> {
     }
 }
 
+/// What a switch of the deck's row is pressed by, said whole however short it is written.
+fn turns(name: &str, shown: bool, words: &str, (tip, key): (&str, Option<&str>)) -> Press {
+    let press = Press::new(name).caption(if shown { "Turn off" } else { "Turn on" }).tip(tip, key);
+    match words {
+        "Ex" => press.told("Extra"),
+        "Si" => press.told("Side"),
+        _ => press,
+    }
+}
+
 /// The deck's row (`LensRow`): Groups and its set, Foil, Extra and Side, the counts in the room left, and the
 /// arrangement.
 fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
@@ -2464,14 +2474,7 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         180.0
     };
     let toggle = |name: &str, shown: bool, words: &str, tip: &str, key: Option<&str>| {
-        let press = Press::new(name).caption(if shown { "Turn off" } else { "Turn on" }).tip(tip, key);
-        // Said whole, however short it is written.
-        let press = match words {
-            "Ex" => press.told("Extra"),
-            "Si" => press.told("Side"),
-            _ => press,
-        };
-        kit.toggle(shown, words, true).pressing(press)
+        kit.toggle(shown, words, true).pressing(turns(name, shown, words, (tip, key)))
     };
     let groups = if on {
         "Hide the groups: the plain deck"
@@ -2496,7 +2499,12 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         .then(|| plain("Show cards", SHOW_POOL, "The pool", DeskAction::TogglePool));
     let column = budget.column_layer || (budget.holds == Holds::None && !state.prefs.inspector_visible);
     let column = (beside && column).then(|| {
-        plain(if on { "Show groups" } else { "Show card" }, SHOW_COLUMN, "The side column", DeskAction::ToggleInspector)
+        plain(
+            if on { "Show groups" } else { "Show card" },
+            SHOW_COLUMN,
+            "The card's details, or the groups",
+            DeskAction::ToggleInspector,
+        )
     });
     let mut before = Vec::from_iter(cards);
     let from = before.len();

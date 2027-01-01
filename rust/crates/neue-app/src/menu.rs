@@ -142,10 +142,10 @@ mod mac {
             if self.shows == shows {
                 return;
             }
-            if let Some(menu) = Self::put_up(self.name, &shows) {
-                self._menu = menu;
+            match Self::put_up(self.name, &shows) {
+                Some(menu) => *self = MenuBar { name: self.name, shows, _menu: menu },
+                None => self.shows = shows,
             }
-            self.shows = shows;
         }
 
         fn put_up(name: &str, shows: &Shows) -> Option<Menu> {

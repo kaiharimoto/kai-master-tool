@@ -155,6 +155,15 @@ fn in_tray(asked: &HashSet<(String, i32)>, line: &Line) -> bool {
         && n().is_some_and(|n| asked.contains(&(from.of.clone(), n)))
 }
 
+/// The questions of the tray among `its`, and how many times the person is asked them ([`tray::turns`]).
+fn asked_in(app: &App, its: &[&Line]) -> (usize, usize) {
+    let id = |line: &&Line| line.row.item.as_ref().map(|i| i.id.clone()).unwrap_or_default();
+    let all: Vec<(&str, String)> =
+        its.iter().filter(|l| l.row.line.from.kind == TRAY).map(|l| (l.row.deck.as_str(), id(l))).collect();
+    let named: Vec<(&str, &str)> = all.iter().map(|(deck, id)| (*deck, id.as_str())).collect();
+    (all.len(), tray::turns(app, &named))
+}
+
 /// Whether `line` stands under the sentence of `part`: what was taken back of a swarm's stays where it stood.
 fn stands_under(line: &Line, part: &str) -> bool {
     let back = line.row.line.part == UNDONE && line.row.line.from.kind == CREW;
@@ -281,7 +290,9 @@ impl Report {
                 out.extend(all.iter().map(|line| thing(kit, app, line)));
                 continue;
             };
-            let (many, what) = (all.len(), first.row.line.what.as_str());
+            // What one swarm wrote is asked at once, so it is one question here as it is in the tray.
+            let (questions, turns) = asked_in(app, all);
+            let (many, what) = (all.len() - questions + turns, first.row.line.what.as_str());
             let alike = all.iter().all(|l| l.row.line.what == what);
             let words = match kind == TRAY {
                 true if alike => format!("Answer {}", telling::some(many, what)),
@@ -304,7 +315,15 @@ impl Report {
         let told = |s: &&Said| s.part != WAITS && s.part != GOAL && !(s.part == UNDONE && in_place);
         let others = shown.said.iter().filter(told);
         for said in waits.chain(others) {
-            let mut parts = vec![kit.words(&said.words, true, false)];
+            let its: Vec<&Line> =
+                shown.rows.iter().filter(|l| said.part == WAITS && l.row.line.part == WAITS).collect();
+            let (questions, turns) = asked_in(app, &its);
+            let words = if turns == questions {
+                said.words.clone()
+            } else {
+                said.words.replacen(&telling::some(questions, "question"), &telling::some(turns, "question"), 1)
+            };
+            let mut parts = vec![kit.words(&words, true, false)];
             // A thing is under the sentence that counts it, and of no other.
             if telling::lists(said.part) {
                 let its = self.ordered(shown.rows.iter().filter(|l| stands_under(l, said.part)));

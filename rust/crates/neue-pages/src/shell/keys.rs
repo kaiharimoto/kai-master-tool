@@ -163,7 +163,8 @@ impl Shell {
                 (if dialog.over() { After::Closes } else { After::Stays }, took)
             })
         {
-            return if took { Outcome::done() } else { Outcome::default() };
+            let scrolled = !(took || ctrl || shift || alt) && scrolls_dialog(app, drawn, key);
+            return if took || scrolled { Outcome::done() } else { Outcome::default() };
         }
         // A key of what is written in Ai's panel is a letter of it, whatever the page beside it does by that key: it is not taken,
         // and comes again as the words it types.
@@ -459,4 +460,25 @@ pub(super) fn choose_command(app: &mut App, at: usize, alt: bool) {
     app.palette = None;
     let does = row.alt.filter(|_| alt).unwrap_or(row.does);
     does(app);
+}
+
+/// The dialog on top read on by a key it had no use for itself: a line, a page less a line, or to its ends. Whether it moved. What is read there may be
+/// longer than the window and have nothing to press that Tab would bring into sight.
+fn scrolls_dialog(app: &mut App, drawn: &Drawn<'_>, key: &str) -> bool {
+    const LINE: f32 = 48.0;
+    let Some(top) = app.dialogs.len().checked_sub(1) else { return false };
+    let list = super::dialog::scroll(top);
+    let Some(view) = drawn.placed.whole(&list) else { return false };
+    let line = LINE * drawn.density;
+    let page = (view[3] - view[1] - line).max(line);
+    let by = match key {
+        "up" => -line,
+        "down" => line,
+        "pageup" => -page,
+        "pagedown" => page,
+        "home" => f32::MIN,
+        "end" => f32::MAX,
+        _ => return false,
+    };
+    super::pointer::scroll(app, drawn, &list, by)
 }

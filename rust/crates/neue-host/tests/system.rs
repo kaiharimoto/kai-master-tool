@@ -310,6 +310,46 @@ fn a_document_is_kept_where_the_person_says_and_keeps_its_kind() {
     assert_eq!(Saves::Document(0).named("a.pdf", "mine.pdf", there), "mine.pdf", "that one was asked about");
 }
 
+/// What was saved lies where the person chose: its note opens that folder, and nothing is opened by itself (B1554).
+#[test]
+fn a_document_or_a_picture_saved_is_shown_in_its_folder_when_asked() {
+    let folder = || PathBuf::from("/made-up/Reed Boat");
+    let shows = |host: &mut Host| {
+        let placed = &host.lay_out().expect("a page").placed;
+        placed.readings().iter().any(|r| r.value == "Show").then(|| placed.press_at("shell:note").expect("its word"))
+    };
+    for (what, name, words) in [
+        (Saves::Document(0), "mine.pdf", "Saved mine.pdf"),
+        (Saves::Document(3), "guide.pdf", "Saved guide.pdf \u{b7} 3 without a picture"),
+        (Saves::Picture(0), "deck.png", "Saved deck.png"),
+        (Saves::Picture(2), "deck.png", "Saved deck.png \u{b7} 2 without a picture"),
+    ] {
+        let (mut host, asked) = scene();
+        ask(&mut host, Ask::ImportFile);
+        host.answered(Answer::SavedIn(what, name.into(), folder()));
+        assert!(says(&mut host, words), "{words}");
+        host.answer_asks();
+        assert_eq!(asked.borrow().said.len(), 1, "nothing is opened by itself");
+        let show = shows(&mut host).expect("its action");
+        let at = (f32::midpoint(show[0], show[2]), f32::midpoint(show[1], show[3]));
+        host.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+        host.dispatch(Input::Released(at.0, at.1, Button::Primary));
+        host.answer_asks();
+        assert_eq!(asked.borrow().said[1..], ["show /made-up/Reed Boat"]);
+        ask(&mut host, Ask::ImportFile);
+        assert_eq!(asked.borrow().said.len(), 3, "the dialog is put away");
+        // Where it lies is not known of one a phone saved, or that could not be.
+        host.answered(Answer::Saved(what, name.into(), Ok(())));
+        assert!(says(&mut host, words) && shows(&mut host).is_none());
+        host.answered(Answer::Saved(what, name.into(), Err("no room".into())));
+        assert!(shows(&mut host).is_none());
+    }
+    // A deck's file is only said to be there, as Kotlin says it.
+    let (mut host, _) = scene();
+    host.answered(Answer::SavedIn(Saves::Deck, "b.ydk".into(), folder()));
+    assert!(says(&mut host, "Exported b.ydk") && shows(&mut host).is_none());
+}
+
 /// A course's copy says in its strip what became of it, and no other document does.
 #[test]
 fn a_course_s_copy_says_where_it_was_kept() {

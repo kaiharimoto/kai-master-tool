@@ -23,10 +23,10 @@ use neue_core::ai::web::url_guard;
 use neue_core::ai::wire::unreachable::{self, Fault};
 use neue_core::kotlin;
 use ureq::Agent;
-use ureq::config::Config;
+use ureq::config::{AutoHeaderValue, Config};
 use ureq::http::{Method, Request, Uri};
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
-use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
+use ureq::unversioned::transport::NextTimeout;
 
 /// What is asked, which says where it may be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -523,7 +523,7 @@ fn system_words(error: &str) -> &str {
 /// The one agent of a request: its connections are its own, so that ending it ends them.
 fn agent(ask: &Ask) -> Agent {
     let judge = Judge { place: ask.place, plain: plain(&ask.url), look: DefaultResolver::default() };
-    Agent::with_parts(config(ask), DefaultConnector::default(), judge)
+    Agent::with_parts(config(ask), crate::first::connector(), judge)
 }
 
 /// Whether its words go in the clear.
@@ -545,6 +545,8 @@ fn config(ask: &Ask) -> Config {
         .timeout_per_write(Some(ask.silence))
         .timeout_global(Some(ask.whole))
         .user_agent(crate::USER_AGENT)
+        // A page may come packed. A model's words are read as each is said, and are asked for as they are.
+        .accept_encoding(if ask.place == Place::Page { AutoHeaderValue::Default } else { AutoHeaderValue::None })
         .build()
 }
 

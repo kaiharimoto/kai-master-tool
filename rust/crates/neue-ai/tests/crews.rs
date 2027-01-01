@@ -1066,12 +1066,8 @@ fn the_app_may_be_cut_off_after_any_line() {
         // What went before stands as it stood: the log is only ever added to.
         let after = room.read("s/log-1000500.jsonl").expect("a log");
         assert!(after.starts_with(&lines[..cut].join("\n")), "after {cut} lines");
-        // As in Kotlin, what is written next stands on the half line and is lost with it.
-        let mut kept = crew.entries();
-        if !torn.is_empty() && kept.len() > cut {
-            kept.remove(cut);
-        }
-        assert_eq!(crew_log::read(&after), kept, "after {cut} lines");
+        // A half line is ended before the next is written, so it takes nothing with it. In Kotlin the next is lost.
+        assert_eq!(crew_log::read(&after), crew.entries(), "after {cut} lines, torn {}", !torn.is_empty());
     }
 }
 
@@ -1116,6 +1112,64 @@ fn a_crew_cut_off_in_the_night_is_taken_up_at_launch() {
     assert_eq!(taken(), 1);
     room.crews.reopen();
     assert_eq!(taken(), 1, "once a run of the app");
+}
+
+/// The app closed after a swarm was begun and before a word stood in its conversation: it goes on with nothing, so it ends as the app opens, once,
+/// and the person is told that it was not begun, under every profile there is.
+#[test]
+fn a_swarm_the_app_closed_on_before_a_word_was_said_ends_and_is_told() {
+    for id in run_profile::PRESETS {
+        let mut room = Room::new();
+        room.mind(|_, _, _| panic!("nobody is asked"));
+        *held(&room.time.0) = Some(5_000_000);
+        let profile = crew_log::line(&CrewEntry {
+            seq: 1,
+            text: kotlinx::encode(&preset(id), &NUL).expect("written"),
+            ..CrewEntry::new(4_000_000, "supervisor", crew_log::PROFILE)
+        });
+        room.put("s-new/log-4000000.jsonl", &(profile.expect("a line") + "\n"));
+        room.again();
+        room.crews.reopen();
+        let log = room.read("s-new/log-4000000.jsonl").expect("its log");
+        let was = crew_fold::fold(&crew_log::read(&log), true);
+        assert!(was.over, "{id}: {log}");
+        assert_eq!(was.over_why.as_deref(), Some("the app closed before it was asked for anything"));
+        let told = held(&room.desk.notes).iter().filter(|n| n.contains("was not begun")).count();
+        assert_eq!(told, 1, "{id}");
+        room.again();
+        room.crews.reopen();
+        assert_eq!(room.read("s-new/log-4000000.jsonl"), Some(log), "and not again");
+    }
+}
+
+/// One that is begun as the app opens, before its conversation is on the disk, is no such: it works. And of one that the app began by
+/// itself, and begins again, the person is told nothing.
+#[test]
+fn a_swarm_begun_as_the_app_opens_is_not_ended() {
+    let mut room = Room::new();
+    room.mind(|_, _, _| panic!("nobody is asked"));
+    *held(&room.time.0) = Some(5_000_000);
+    let line = crew_log::line(&CrewEntry {
+        seq: 1,
+        text: kotlinx::encode(&preset(run_profile::OVERNIGHT), &NUL).expect("written"),
+        ..CrewEntry::new(4_000_000, "supervisor", crew_log::PROFILE)
+    });
+    let line = line.expect("a line") + "\n";
+    let own = ["swarm-c1-u1", "study-made-up"];
+    for own in own {
+        room.put(&format!("{own}/log-4000000.jsonl"), &line);
+    }
+    room.again();
+    room.crews.begin("s-now", &preset(run_profile::OVERNIGHT)).expect("begun");
+    // Its log is there by then.
+    let _ = log_of(&room, "s-now");
+    room.crews.reopen();
+    assert!(!room.crews.of("s-now").is_over() && room.crews.budgeted("s-now").is_some(), "it works");
+    for own in own {
+        let log = crew_log::read(&room.read(&format!("{own}/log-4000000.jsonl")).expect("its log"));
+        assert!(crew_fold::fold(&log, true).over, "{own}");
+    }
+    assert!(!held(&room.desk.notes).iter().any(|n| n.contains("was not begun")), "{:?}", held(&room.desk.notes));
 }
 
 /// A conversation deleted while its crew is worked out for the panel, wherever that has got to: it is not shown again, as if somebody

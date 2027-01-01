@@ -66,6 +66,7 @@ use neue_kit::layout::{Constraints, Placed, measure};
 use neue_kit::reader::Does;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::above::{self, Above};
+use neue_pages::ai::nights;
 use neue_pages::art_library::{self, Library, Manners, Ways};
 use neue_pages::builder::Form;
 use neue_pages::chessy;
@@ -543,6 +544,12 @@ impl Host {
         self.invalidate();
     }
 
+    /// Somebody is at the app at `time`: what moves by itself may, and a night's play lets them have the computer.
+    fn somebody(&mut self, time: i64) {
+        self.app.ambient.input(time);
+        nights::somebody(&self.app);
+    }
+
     /// The window has the focus, or lost it: what moves by itself rests at once (`NeueApp.kt:212`), and a finger's round
     /// clock ticks only while it is looked at, and shows the time as it is the moment it is looked at again.
     pub fn set_focused(&mut self, focused: bool) {
@@ -550,7 +557,7 @@ impl Host {
         sync::looked_at(&mut self.app, focused);
         if focused {
             self.shown = None;
-            self.app.ambient.input(self.now());
+            self.somebody(self.now());
         } else {
             // No key down now will be heard to come up.
             self.dispatch(Input::LetGo(None));
@@ -575,7 +582,7 @@ impl Host {
                 self.app.ambient.gone();
             }
         } else {
-            self.app.ambient.input(self.now());
+            self.somebody(self.now());
             self.redraw = true;
         }
     }
@@ -661,7 +668,7 @@ impl Host {
     /// One input on that window, `size` pixels large, or (`None`) it was closed by the person. A key there is this window's.
     pub fn dispatch_beside(&mut self, input: Option<Input<'_>>, size: (u32, u32)) {
         let time = self.now();
-        self.app.ambient.input(time);
+        self.somebody(time);
         if self.lay_out().is_none() {
             return;
         }
@@ -1361,7 +1368,7 @@ impl Host {
     pub fn dispatch(&mut self, input: Input<'_>) -> Outcome {
         let time = self.now();
         if !matches!(input, Input::Tick) {
-            self.app.ambient.input(time);
+            self.somebody(time);
         }
         if let Input::LetGo(key) = input {
             // Heard whatever stands over the window, and while it is too small for a page: a key is not down for ever.

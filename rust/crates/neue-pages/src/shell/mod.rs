@@ -766,6 +766,7 @@ impl Shell {
     /// After the window is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         self.within_reach(app, drawn);
+        let led = self.focus.goes(drawn.placed);
         // However the card opened large was closed, the next one opens at its top (B1274).
         if app.desk.viewing.is_none() {
             app.scrolls.remove(crate::viewer::SCROLL);
@@ -779,7 +780,7 @@ impl Shell {
         let panel = crate::ai::hands::settle(app) | face::settle(app, drawn);
         let at = self.pointer().filter(|_| !app.covered() && !app.builder.form.touch());
         let rests = at.is_some_and(|at| self.shown_mut().rests(app, drawn, at));
-        self.shown_mut().settle(app, drawn) || rests || dressed || moved || over || panel
+        self.shown_mut().settle(app, drawn) || rests || led || dressed || moved || over || panel
     }
 
     /// A box whose words grew shorter stands at their end from now on (`ScrollState.maxValue`): it is drawn there already, and

@@ -22,14 +22,10 @@
 //! - `tables [--check]`: the JVM's character tables written into the port from Kotlin's answers, or checked.
 //! - `exchange --write <folder> | --read <folder>`: a database written for the Kotlin app to read, or the ones it
 //!   wrote read back, each held to `fixtures/exchange/store.json`.
-//! - `stored [--check]`: the stored documents' types written into the port from Kotlin's serializers, or checked.
-//! - `stored --against <tag>…`: every key a Kotlin release stores in its settings, webs and Prep rows is one the port knows.
 //! - `kept <tag>…`: every field a release stores is read here as it reads it (`docs/rust/start/areas/storage.md`).
 //! - `older <tag or commit>`: every document this build stores, each field set to something, read and written again by an
 //!   older build, Kotlin or Rust: what it refuses, drops or changes.
 //! - `update-scripts <a new folder>`: the scripts an update runs, for a real Windows and a real Mac to try.
-//! - `stores [--check]`: every store the Kotlin app keeps, found in its source, and what the Rust app does with each,
-//!   written to `docs/release/STORES.md`, or checked.
 //! - `traced [--check]`: Ai's head and Chessy's ears written into the port from Kotlin's traced numbers, or checked.
 //! - `copy-check <folder>`: a copy of a data folder read, written back and compared, and its backups restored.
 //! - `backup-out <folder>`: the Kotlin app's backup restored and backed up again by the preview, for Kotlin to restore.
@@ -66,8 +62,6 @@ mod older_kinds;
 mod packaging;
 mod parity;
 mod specimen;
-mod stored;
-mod stores;
 mod switched;
 mod tables;
 mod trace;
@@ -107,8 +101,6 @@ cargo xtask notices [--check]
 cargo xtask mutants [--lane <name>[,<name>...]] [--shard <i>/<n>]
 cargo xtask tables [--check]
 cargo xtask exchange --write <folder> | --read <folder>
-cargo xtask stored [--check] [--from <folder>] | --against <tag or file>…
-cargo xtask stores [--check]
 cargo xtask kept <tag or file>…
 cargo xtask older <tag or commit>
 cargo xtask update-scripts <a new folder>
@@ -138,8 +130,6 @@ fn main() -> ExitCode {
             args::Args::read("guest", &args[1..], &[]).and_then(|_| guest::run(&repository().join("rust")))
         }
         Some("exchange") => exchange::run(&args[1..]),
-        Some("stored") => stored::run(&args[1..]),
-        Some("stores") => stores::run(&args[1..]),
         Some("kept") => kept::run(&args[1..]),
         Some("older") => older::run(&args[1..]),
         Some("update-scripts") => update_scripts::run(&args[1..]),

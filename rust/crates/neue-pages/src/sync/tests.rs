@@ -105,7 +105,7 @@ impl Window for Device {
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
         Ok(window::put_decks(&mut self.app.borrow_mut(), &decks, now()))
     }
-    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
+    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<Option<(String, String)>, SyncError> {
         window::copy(&self.app.borrow(), &deck, from, now())
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
@@ -1130,6 +1130,34 @@ fn unseen(pair: &Pair, one: impl FnOnce(&Device), other: impl FnOnce(&Device)) {
     carried(copy.path(), pair.folder.path(), &desks);
 }
 
+/// The copy a sync keeps of a clash is sent with it: deleted before the other device settles the same clash, it does not come back from there,
+/// and changed it is one deck (B1236).
+#[test]
+fn a_copy_deleted_or_changed_at_once_stays_so() {
+    for change in [false, true] {
+        let pair = Pair::new();
+        pair.desk.deck("a", "Moss", &[1]);
+        pair.settle();
+        unseen(&pair, |desk| desk.deck("a", "Moss", &[1, 2]), |phone| phone.deck("a", "Moss", &[1, 3]));
+        assert_eq!(pair.sync(&pair.desk).copies, 1);
+        let holds = pair.desk.holds();
+        let copy = holds.keys().find_map(|path| path.strip_prefix("decks/copy-")?.strip_suffix(".json"));
+        let copy = format!("copy-{}", copy.expect("a copy"));
+        if change {
+            pair.desk.deck(&copy, "Moss (from Desk)", &[1, 9]);
+        } else {
+            pair.desk.drop_deck(&copy);
+        }
+        pair.settle();
+        let wanted: &[&str] = if change { &["Moss", "Moss (from Desk)"] } else { &["Moss"] };
+        assert_eq!((pair.desk.decks(), pair.phone.decks()), (strings(wanted), strings(wanted)), "changed: {change}");
+    }
+}
+
+fn strings(of: &[&str]) -> Vec<String> {
+    of.iter().map(ToString::to_string).collect()
+}
+
 #[test]
 fn two_versions_neither_had_seen_are_both_kept() {
     let pair = Pair::new();
@@ -1474,6 +1502,11 @@ fn the_page_says_what_every_other_device_runs() {
     let was = place.read("devices/dkotlin0001.json").expect("read");
     let said = line(&pair.desk);
     assert!(said.contains(&format!("{} (9.9.9)", pair.phone.name)), "{said}");
+    // Its name is whatever its list gives: one line of it is said, and no more.
+    let long = list("dstrange001", &format!("Shelf\nWon! {}", "1".repeat(5_000)), long_ago, Some("9.9.8"));
+    place.write("devices/dstrange001.json", long.as_bytes()).expect("sent");
+    let said = line(&pair.desk);
+    assert!(said.contains("Shelf Won! 111") && said.contains("(9.9.8)") && said.len() < 400, "{said}");
     assert_eq!(was.as_deref(), Some(kotlin.as_bytes()), "another device's list is its own");
     let stamp = |place: &FolderPlace| {
         let of = |name: &String| place.read(&format!("devices/{name}")).expect("read");

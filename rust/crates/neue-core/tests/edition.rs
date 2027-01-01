@@ -22,6 +22,14 @@ fn a_build_is_the_preview_unless_it_was_asked_to_be_the_app() {
     assert_ne!(edition::NEUE.back, edition::PREVIEW.back, "a sign-in comes back to the app it began in");
 }
 
+/// Once this is the app itself, no other stands beside it to have what this one has not.
+#[test]
+fn only_the_preview_tells_of_the_app_beside_it() {
+    let of = |edition: edition::Edition| edition.says("Not in this version yet.", "The app you have now has it.");
+    assert_eq!(of(edition::NEUE), "Not in this version yet.");
+    assert_eq!(of(edition::PREVIEW), "Not in this version yet. The app you have now has it.");
+}
+
 /// What Kotlin's sources name the entries a desk starts it by: the app itself uses those, and the preview none of them.
 #[test]
 fn the_app_starts_by_the_kotlin_app_s_own_names() {

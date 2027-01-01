@@ -336,7 +336,7 @@ fn the_page_on_show_offers_its_own_commands_before_the_rest_and_another_page_s_s
         h.lay_out();
         key(&mut h, "k", true);
         let said = words(&h);
-        assert_eq!(at(&said, theirs) < at(&said, "Switch to ink (dark)"), first, "on {page:?}");
+        assert_eq!(at(&said, theirs) < at(&said, "Switch to Dark"), first, "on {page:?}");
         assert_eq!(said.iter().any(|w| w == "on Shootout"), !first, "on {page:?}");
     }
 }

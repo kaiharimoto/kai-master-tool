@@ -437,13 +437,10 @@ impl Sheet<'_> {
                 self.row(label, &about(label, &name), None, Node::column(0, Bias::START, used));
                 continue;
             }
-            if self.running(label, &about(label, &name)) {
+            if self.running(label, &about(label, &name)) || self.world(label) {
                 continue;
             }
-            if label != "Test scores" {
-                self.not_here(label, &about(label, &name));
-                continue;
-            }
+            debug_assert_eq!(label, "Test scores");
             let help = format!(
                 "How {name} scores on questions with known answers \u{2014} odds, rulings, decklists, card facts and duel \
                  puzzles \u{2014} and on planted mistakes for the fact-checker, all graded by the app, each with a verdict and \

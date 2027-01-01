@@ -709,7 +709,7 @@ impl Shot {
             last = Some((x, y));
         }
         // A finger leaves no pointer behind it.
-        last.filter(|_| self.page != "reader" || !self.says("touch", "true"))
+        last.filter(|_| !self.says("touch", "true"))
     }
 
     /// The web opened, the deck of it on the builder, and what its page and the siding editor show.

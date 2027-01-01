@@ -11,6 +11,7 @@ use neue_core::ai::held::Standing;
 use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::duel::matches::series::night_rest::Load;
+use neue_core::edition;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::model::unknown_card;
@@ -90,7 +91,7 @@ pub(crate) const UNREACHED: &str = "Ai cannot work in this window: the app's dat
 
 /// The words for something of the Kotlin app's that is not here yet.
 pub(crate) fn not_here(what: &str) -> String {
-    format!("{what} is not in this version yet. The app you have now has it.")
+    edition::THIS.says(&format!("{what} is not in this version yet."), "The app you have now has it.")
 }
 
 /// The same of a key, which is kept in that folder.
@@ -601,14 +602,16 @@ impl App {
 
     /// Says `words` in a note that stands for `milliseconds`: one with something to read, or said only once (`lastsMs`).
     pub fn note_lasting(&mut self, words: impl Into<String>, milliseconds: i64) {
-        self.notes.say(Note::new(words).lasting(milliseconds));
+        self.notes.beside(Note::new(words).lasting(milliseconds));
     }
 
     /// A finger's screen the first time it opens the app: the three things a finger does to a card, once, with the way to
-    /// the rest (`touchIntroSeen`). Whether it was said now.
+    /// the rest (`touchIntroSeen`). Said over the Builder's cards and never over what stands before them: over the setup it hid the choice it lay on.
+    /// Whether it was said now.
     pub fn introduce(&mut self) -> bool {
         let first =
             self.library.is_some() && !self.previewing && self.builder.form.touch() && !self.settings.touch_intro_seen;
+        let first = first && self.on == PageId::Builder && !self.covered();
         if first {
             let note = Note::new(desk_words::TOUCH_INTRO).with("All gestures", |app| app.run(DeskAction::Help));
             self.notes.say(note.lasting(12_000));
