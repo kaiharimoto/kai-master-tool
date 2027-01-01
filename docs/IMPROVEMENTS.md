@@ -105,6 +105,7 @@ word on why, never deleted.
     for permission (O's rule), and it is rate-limited.
   - Today nothing in the app can reach Claude's session, so Claude polls.
 - **Size**: M. **Release**: yes.
+- **What is left of it is let go of** (1 January 2027; held against the tree by improve-a, read by critic A, [the page](improve/the-open-entries.md)): a webhook cannot be built, since its secret is sealed for another service; `desk_wait` does the work of it, and `tell_claude` is there.
 
 ### 13. The orchestrator settles a disagreement with the advisor by a tool, not by its own word
 - **What happened** (2026-12-04 20:47, crew `f09ceb8b`): the Fable advisor said "every count 5–19 reachable" was false
@@ -222,6 +223,7 @@ word on why, never deleted.
     after an update roll anything back.
   - The daily digest (AUTONOMY §4.2) leads with crashes.
 - **Size**: S–M. **Release**: yes.
+- **What is left of it is let go of** (1 January 2027; held against the tree by improve-a, read by critic A, [the page](improve/the-open-entries.md)): only that Keep Neue running waits no longer where one crash repeats, which would let a night's work stand still. The rest is built in the Rust app.
 
 ### 25. The log's minute line measures the whole process
 - **What happened** (2026-12-07): the leak was in native memory. The minute line records the Java heap alone: it read
@@ -248,6 +250,7 @@ word on why, never deleted.
     page, what was running.
   - `desk_status` gains a machine block: CPU, RAM, commit limit, GPU, renderer, display rate.
 - **Size**: S. **Release**: yes.
+- **What is left of it is let go of** (1 January 2027; held against the tree by improve-a, read by critic A, [the page](improve/the-open-entries.md)): only the graphics card in `desk_status`: the Rust app draws with the processor. The rest is built.
 
 ### 28. Claude can run a palette command that has no key
 - **What happened** (2026-12-07): the palette's "Show frame times" would have measured the frame rate on kai's machine
@@ -325,6 +328,7 @@ word on why, never deleted.
 - **Change**: `desk_update` takes `via: "app"`, which runs the updater kai's button runs (no check, no rollback),
   said in its preview.
 - **Size**: S. **Release**: with the operator workflow release.
+- **What is left of it is let go of** (1 January 2027; held against the tree by improve-a, read by critic A, [the page](improve/the-open-entries.md)): what it was for is met by kai's own *Update*. Taken up again only if kai wants it.
 
 ### 39. Sources carry no invisible characters
 - **What happened** (2026-12-07): the review of Claude's line with Ai found that a line or paragraph separator, or an
@@ -393,6 +397,7 @@ word on why, never deleted.
 - **Change**: the publish writes blobs, one tree, one commit and moves the ref (the Git Data API, within the token's
   Contents scope), so any publish is one commit and one build.
 - **Size**: M. **Release**: desktop.
+- **What is left of it is let go of** (1 January 2027; held against the tree by improve-a, read by critic A, [the page](improve/the-open-entries.md)): in the Rust app the page goes up alone, and the icon's five files the first time or when the icon changes: five builds of Pages once, for a change to the code that takes things down.
 
 ### 50. Opening the app twice shows the window that is already open
 - **What happened** (2026-12-08): with the data folder's lock, a second start beside a running app waits 20 s unseen
