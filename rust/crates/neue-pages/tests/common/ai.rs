@@ -475,7 +475,7 @@ pub fn called(w: &Window, lead: &str) -> Vec<String> {
 pub fn notes_read(w: &mut Window) {
     for _ in 0..12_000 {
         w.settled();
-        if !w.mentions("Reading the guide\u{2026}") {
+        if !w.mentions("Reading the notes\u{2026}") {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));

@@ -44,7 +44,7 @@ fn scored(w: &Window, reports: &[SessionReport]) {
 fn read(w: &mut Window) {
     for _ in 0..12_000 {
         w.settled();
-        if !w.says("Reading the guide\u{2026}") {
+        if !w.says("Reading the notes\u{2026}") {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -143,7 +143,7 @@ fn from_the_notes_they_are_edited_taught_refactored_or_read_as_a_book() {
     assert_eq!((w.why_not("ai:living:teach").as_deref(), w.why_not("ai:living:refactor").as_deref()), (why, why));
     let w = notes(DESK, "", &[]);
     assert!(w.mentions("Ai has noted nothing about this deck yet."));
-    assert_eq!(w.why_not("ai:living:refactor").as_deref(), Some("Nothing to refactor yet"));
+    assert_eq!(w.why_not("ai:living:refactor").as_deref(), Some("Nothing to tidy up yet"));
 }
 
 #[test]
