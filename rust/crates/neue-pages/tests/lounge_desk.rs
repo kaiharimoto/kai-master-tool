@@ -371,6 +371,50 @@ fn a_combo_under_way_is_not_played_on_at_a_table_of_others() {
     assert_eq!(t.state().seats[0].lp, life);
 }
 
+/// At the desk the lobby is a window of its own: a duel that is over has the press that opens it, and what was said of its end is not at the
+/// top of the next one's log.
+#[test]
+fn a_duel_that_is_over_leads_to_the_lobby_and_leaves_nothing_in_the_next() {
+    let (mut t, _door, mira, _kim) = dealt();
+    roll(&mut t, &mira);
+    let slip = "The game is over. If that was a slip";
+    assert!(!part(&t, slip) && !t.window.has("duel:over:lobby"));
+    let gives = DuelAction::Concede(neue_core::duel::action::Concede { seat: 0 });
+    t.duels(|d, app| assert!(d.do_one(app, gives)));
+    tick(&mut t);
+    let logged = |t: &mut Table| {
+        t.window.hands.lay_out();
+        part(t, slip)
+    };
+    assert!(logged(&mut t) && t.window.says("End it in the lobby to play again."), "{:?}", t.window.said());
+    t.click("duel:over:lobby");
+    t.click("lounge:end");
+    tick(&mut t);
+    let deck = client(&t).decks[0].id.clone();
+    t.window.hands.app.with(|client: &mut Client, _| client.ask(LoungeWire::Ready(Ready { deck })));
+    mira.deck(&monsters(&t));
+    tick(&mut t);
+    let deck =
+        mira.told().0.into_iter().rev().find_map(|w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None });
+    mira.says(&LoungeWire::Ready(Ready { deck: deck.unwrap() }));
+    tick(&mut t);
+    assert!(t.state().opening.is_some() && !logged(&mut t), "another is dealt");
+}
+
+/// A friend brings a deck on a page of theirs; at the desk it is done above the lobby.
+#[test]
+fn whoever_has_no_deck_here_is_told_where_this_page_brings_one() {
+    let (mut t, _door) = opened();
+    t.window.hands.app.with(|client: &mut Client, _| {
+        client.ask(LoungeWire::Create(Create { name: "Locals".into() }));
+        client.ask(LoungeWire::Sit(Sit { seat: 0, room: None }));
+    });
+    tick(&mut t);
+    t.window.hands.lay_out();
+    assert!(client(&t).decks.is_empty());
+    assert!(t.window.says("No decks here yet: bring one under Bring a deck."), "{:?}", t.window.said());
+}
+
 #[test]
 fn closing_says_goodbye_and_keeps_the_duel() {
     let (mut t, door, mira, _kim) = dealt();
@@ -822,7 +866,7 @@ fn ai_is_let_into_a_room_and_sat_across_from_the_person() {
     t.click("lounge:hard:2");
     assert_eq!(client(&t).room().unwrap().ai_strength, "max");
     t.click("lounge:ai-sits:1");
-    assert!(part(&t, "The deck Ai plays") && part(&t, "No decks here yet: bring one in Your decks, and Ai"));
+    assert!(part(&t, "The deck Ai plays") && part(&t, "No decks here yet: bring one under Bring a deck, and Ai"));
     t.click("loungedesk:bring");
     t.click("lounge:ai-plays:0");
     assert!(client(&t).room().unwrap().seats[1].ai, "{:?}", client(&t).problem);
