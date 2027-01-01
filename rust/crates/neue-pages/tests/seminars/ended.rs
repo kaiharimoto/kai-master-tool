@@ -2,7 +2,8 @@
 //! since the working copy was last written, what they said but for the last second, nothing stands twice, and nobody's voice is left
 //! where the person keeps none.
 //!
-//! The app is ended as a computer that loses its power ends it: what is on the disk at that moment is all that the next one has.
+//! The app is ended as the system kills one: the files as they are at that moment are all that the next one has. (What a computer that
+//! loses its power had not yet put on its disk is not tried.)
 
 use super::*;
 
@@ -199,7 +200,7 @@ fn a_reading_goes_on_wherever_the_app_was_ended() {
             quiet(&mut w);
             return (one(&root(&w), DECK), desk.asked.lock().unwrap().len(), kept(&root(&w)).len());
         }
-        until(&mut w, "the windows", |w| its(w).listening().is_some_and(|at| at.done / 25_000 >= ends.min(18) as i64));
+        until(&mut w, "the windows", |w| its(w).listening().is_none_or(|at| at.done / 25_000 >= ends.min(18) as i64));
         let left = Left::of(&w, "read", 0, &BTreeMap::new());
         desk.taken.store(false, Ordering::SeqCst);
         let next = Desk::new(None);
@@ -253,5 +254,31 @@ fn a_voice_goes_though_the_app_closes_on_the_last_window() {
             assert_eq!(one(&root(&w), DECK).transcription.state, DONE);
             assert_eq!(has(&root(&w), &seminar::audio(DECK, "s1")), keeps, "closes {closes}");
         }
+    }
+}
+
+/// Ended between the last line written and the sound gone: it goes at the next start by the mark alone, which is made before that line.
+#[test]
+fn a_voice_that_was_to_go_goes_at_the_next_start() {
+    // What the mark says, where there is one; how far its seminar is written out; and whether its sound stays.
+    for (mark, state, stays) in
+        [(Some("7"), DONE, false), (None, DONE, true), (Some("6"), DONE, true), (Some("7"), PARTIAL, true)]
+    {
+        let mut w = window(&Desk::new(None));
+        until(&mut w, "the first look", |w| its(w).changed > 0);
+        // A sound kept before the setting was turned off is the person's.
+        w.hands.app.update_settings(|s| s.ai.seminar.keep_audio = false);
+        let mut s = spoken(&w, "s1", 2);
+        s.speech = vec![said::stored(&json!({ "from": 300, "to": 400, "text": "One" }).to_string())];
+        (s.transcription.state, s.transcription.at) = (state.into(), 7);
+        puts(&root(&w), &format!("ai/seminars/{DECK}/s1.json"), written(&s).as_bytes());
+        if let Some(mark) = mark {
+            puts(&root(&w), &format!("seminar-audio/{DECK}/s1.goes"), mark.as_bytes());
+        }
+        let before = its(&w).changed;
+        seminars::opened_by(&mut w.hands.app, Desk::new(None));
+        until(&mut w, "what was left looked after", |w| its(w).changed > before);
+        assert_eq!(has(&root(&w), &seminar::audio(DECK, "s1")), stays, "{mark:?} {state}");
+        assert!(!has(&root(&w), &format!("seminar-audio/{DECK}/s1.goes")) && one(&root(&w), DECK) == s);
     }
 }
