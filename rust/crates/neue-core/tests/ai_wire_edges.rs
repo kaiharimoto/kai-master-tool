@@ -236,6 +236,24 @@ fn half_a_character_at_the_end_of_a_calls_arguments_is_kept() {
     assert_eq!(turn.tool_uses()[0].input.get(BROKEN_ARGS), Some(&Element::string("{}?")));
 }
 
+/// A server may send a call's name whole in one piece, in parts, or again with every piece of its arguments: it is one call of that name.
+#[test]
+fn a_name_said_again_with_every_piece_is_one_name() {
+    let piece = |id: &str, name: &str, arguments: &str| {
+        format!(r#"{{"tool_calls":[{{"index":0{id},"function":{{"name":"{name}","arguments":"{arguments}"}}}}]}}"#)
+    };
+    let id = r#","id":"a""#;
+    for pieces in [
+        [piece(id, "undo", "{"), piece(id, "undo", "}"), piece(id, "undo", "")],
+        [piece(id, "undo", "{"), piece("", "undo", "}"), piece("", "undo", "")],
+        [piece(id, "un", ""), piece(id, "do", "{"), piece(id, "", "}")],
+    ] {
+        let turn = answer("", &[&pieces[0], &pieces[1], &pieces[2]]);
+        let calls = turn.tool_uses();
+        assert!(calls.len() == 1 && calls[0].name == "undo" && calls[0].input == json::Object::default(), "{turn:?}");
+    }
+}
+
 /// Words that were shown count as said, whatever the answer ends in.
 #[test]
 fn an_answer_whose_words_were_shown_has_said_something() {
