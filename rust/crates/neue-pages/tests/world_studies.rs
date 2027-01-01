@@ -349,7 +349,12 @@ fn every_part_says_what_it_does() {
             "group:also:4 | Add Made-up siding",
             "group:also:5 | Add Ungrouped",
             "choice:keep_size:0 | Turn off | called Keep the size",
-            "field:groups",
+            "own:groups:0 | Leave out | called Made-up openers 16",
+            "own:groups:1 | Leave out | called Made-up extenders 10",
+            "own:groups:2 | Leave out | called Made-up answers 4",
+            "own:groups:3 | Leave out | called Made-up toolbox 2",
+            "own:groups:4 | Leave out | called Made-up siding 0",
+            "write:groups",
             "run"
         ]
     );
@@ -470,6 +475,40 @@ fn an_answer_below_the_window_s_edge_is_brought_into_sight_once() {
     assert!(!seen(&w) && w.hands.app.scrolled(FORM) == 0, "it stands where the hand put it");
 }
 
+/// What is taken where nothing is written, said and not left to be guessed (LATER 94): the deck's groups, each a word that leaves it out.
+#[test]
+fn a_study_says_the_groups_it_takes_and_one_can_be_left_out() {
+    const OWN: &str = "world:study:own:groups:";
+    let mut w = desk();
+    let names: Vec<String> = w.hands.app.builder.groups.groups.ordered().iter().map(|g| g.name.clone()).collect();
+    assert!(w.says("The deck's own groups") && !w.has("world:study:field:groups"), "{:?}", w.said());
+    let out = |w: &mut Window| {
+        w.click(RUN);
+        ended(w);
+        on(w, |x, _| x.activity.iter().rev().find_map(|e| e.run.clone()).expect("a run").out)
+    };
+    fills(&mut w, "trials", "0");
+    let all = out(&mut w);
+    assert!(all.contains(&names[0]) && all.contains(&names[1]), "{all}");
+    w.click(&format!("{OWN}0"));
+    w.settled();
+    let rest = out(&mut w);
+    assert!(!rest.contains(&names[0]) && rest.contains(&names[1]), "{rest}");
+
+    // Written out it is what would have been sent, and it goes back to what it is by itself.
+    w.click("world:study:write:groups");
+    w.settled();
+    let written = w.said().into_iter().find(|said| said.starts_with("{\"")).expect("the groups");
+    assert!(!written.contains(&names[0]) && written.contains(&format!("\"{}\":[\"", names[1])), "{written}");
+    assert_eq!(out(&mut w), rest, "the same study");
+    w.click("world:study:write:groups");
+    w.settled();
+    assert!(!w.has("world:study:field:groups"));
+    w.click(&format!("{OWN}0"));
+    w.settled();
+    assert_eq!(out(&mut w), all);
+}
+
 /// The groups a form offers are of the deck that it names, and not of the one on the builder (B1779).
 #[test]
 fn another_deck_s_groups_are_its_own() {
@@ -486,10 +525,37 @@ fn another_deck_s_groups_are_its_own() {
         w.settled();
     };
     choose(&mut w, "Reed");
-    assert!(w.says("+ Pond"), "{:?}", w.said());
+    assert!(w.says("+ Pond") && w.says("Pond 2"), "{:?}", w.said());
     assert!(builder.iter().all(|name| !w.says(&format!("+ {name}"))), "{:?}", w.said());
     w.click("world:study:group:conditions:0");
     assert!(w.says("\"Pond\">=1"), "{:?}", w.said());
     choose(&mut w, "Kiln");
-    assert!(!w.mentions("+ "), "{:?}", w.said());
+    assert!(w.says("This deck has no groups") && !w.mentions("+ "), "{:?}", w.said());
+}
+
+#[test]
+fn saved_combos_and_an_event_s_field_are_said_too() {
+    use neue_core::duel::ai::combos::{self, Combo, ComboBook};
+    let mut w = desk();
+    let combo = |name: &str| {
+        let text = format!(r#"{{"id":"{name}","name":"{name}","needs":["Lantern","Moss"]}}"#);
+        neue_core::kotlinx::constant::<Combo>(Box::leak(text.into_boxed_str()))
+    };
+    let book = ComboBook { combos: vec![combo("First light"), combo("Low tide")], ..ComboBook::default() };
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("duel/combos").expect("a folder");
+    root.write(&format!("duel/{}", combos::path("d-a")), book.encode().as_bytes()).expect("kept");
+    pick(&mut w, "combos");
+    w.click("world:study:choices:deck");
+    let at = w.menu().iter().position(|row| row == "Kiln").expect("Kiln");
+    w.click(&format!("menu:study:{at}"));
+    w.settled();
+    assert!(w.says("The deck's saved combos") && w.says("First light") && w.says("Low tide"), "{:?}", w.said());
+    w.click("world:study:own:combos:0");
+    w.click("world:study:write:combos");
+    w.settled();
+    let written = r#"[{"name":"Low tide","needs":["Lantern","Moss"]}]"#;
+    assert!(w.says(written), "{:?}", w.said());
+    pick(&mut w, "matchups");
+    assert!(w.says("No event has a field yet") || w.says("The event's field"), "{:?}", w.said());
 }

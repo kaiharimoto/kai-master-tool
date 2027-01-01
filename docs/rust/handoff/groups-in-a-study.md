@@ -1,6 +1,6 @@
 # A study's groups, chosen and not written (B1725, the form)
 
-By r76b, 1 January 2027. Not built. Critic A came upon `{"Starters": ["Card A", "Card B"]}` in a form of Instruments: that is how a script says it, and nobody else.
+By r76b, 1 January 2027. **Steps 1 and 2 are built (LATER 94), and wait for kai: [the form with two groups left out](for-kai-r76b/openings-two-groups-left-out.png), and [written out](for-kai-r76b/openings-written-out.png).** Step 3 is not. The number beside a group is how many of the Main Deck are in it, since a hand is drawn from that. Critic A came upon `{"Starters": ["Card A", "Card B"]}` in a form of Instruments: that is how a script says it, and nobody else.
 
 **What is there.** Four fields of the studies' forms want JSON (`FieldKind::Json`, `neue-core/src/world/instrument_form.rs`):
 
@@ -22,7 +22,7 @@ So three of the four are right with nothing typed, and the form does not show it
 
 **What it takes.** The first two: two kinds of field beside `Json` in `instrument_form.rs`, what they send worked out there and tested without a window, and about a hundred lines in
 `neue-pages/src/pages/world/studies.rs`. The third is as much again. The groups come from the builder's open deck (`studies::groups`); where another deck is chosen in the form, its own are to be read from
-the library first, or the words would name the wrong deck's. That is the one thing to get right. *Conditions* has that fault today: it offers the open deck's groups whichever deck is chosen.
+the library first, or the words would name the wrong deck's. That is the one thing to get right. *Conditions* had that fault (B1779) and has it no more, by a commit of its own that waits for nobody.
 
 What a script or Ai sends stays JSON and is not touched. The kept answers of the forms' lane list each kind of field, so they change with it.
 
