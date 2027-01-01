@@ -399,13 +399,23 @@ class Emulator(Phone):
             with open(os.path.join(self.out, f"{name}-{of}.txt"), "w", encoding="utf-8") as to:
                 to.write(self.shell(f"dumpsys {of}"))
 
+    def given_presses(self, since, anew):
+        """A process begun anew says its page with the first frame, and Android hands its window no finger until it is focused: it dropped
+        the press on Guide 0.7 s before that (run 53125599294, both of Android 16's)."""
+        if anew and not self.says("NeueLife", "focus gained", since, 30):
+            print("after 30 s Android has given the app's new window no presses", flush=True)
+
     def front(self):
+        since, anew = self.mark(), not self.pid()
         self.shell(f"am start -W -n {self.activity}")
+        self.given_presses(since, anew)
 
     def begins(self):
         guide = os.path.join(FIXTURES, "reader", "guide.json")
         self.adb("push", guide, "/data/local/tmp/guide.json")
+        since, anew = self.mark(), not self.pid()
         self.shell(f"am start -W -n {self.activity} --ez neue.seed true --es neue.ai {self.model}")
+        self.given_presses(since, anew)
         if not self.stands("card:main:0", 60):
             raise Gone("the app did not open on the scene")
         self.shell(f"run-as {self.pkg} mkdir -p files/neue-rs-preview/ai/guides")
