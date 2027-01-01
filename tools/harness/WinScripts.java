@@ -443,14 +443,21 @@ public class WinScripts {
         String holds = "Set-Content -Path ($env:HELD + '.waits') -Value waits; "
             + "while (-not (Test-Path ($env:HELD + '.runs'))) { Start-Sleep -Milliseconds 20 }; $end = (Get-Date).AddSeconds(90); "
             + "while (-not $f -and (Get-Date) -lt $end) { try { $f = [IO.File]::Open($env:HELD, 'Open', 'ReadWrite', 'None') } catch { Start-Sleep -Milliseconds 20 } }; "
-            + "if (-not $f) { exit 1 }; Set-Content -Path ($env:HELD + '.held') -Value held; Start-Sleep " + (forGood ? 120 : 8) + "; $f.Close()";
+            + "if (-not $f) { exit 1 }; Set-Content -Path ($env:HELD + '.held') -Value held; "
+            + "while (-not (Test-Path $env:RAN) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 20 }; Start-Sleep " + (forGood ? 120 : 8) + "; $f.Close()";
         ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-Command", holds)
             .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD);
         pb.environment().put("HELD", s.at(s.image + ".exe").toString());
+        // Its eight seconds are counted from the installer's end, the step before the script asks, and not from when it took the file.
+        pb.environment().put("RAN", s.at("msiexec.log").toString());
         Process holder = pb.start();
         try {
             Instant end = Instant.now().plusSeconds(240);
             while (!Files.exists(s.at(s.image + ".exe.waits")) && Instant.now().isBefore(end)) Thread.sleep(100);
+            if (!Files.exists(s.at(s.image + ".exe.waits"))) {
+                s.expect(false, "the other program began within 240 s, so that there was something to try");
+                return s.result();
+            }
             Process old = s.oldBuild(10);
             Files.writeString(s.at(s.image + ".exe.runs"), "runs");
             Duration took = s.run(s.script("manual.cmd", old.pid()), 150, true);
