@@ -1,0 +1,34 @@
+From f02217e80acb3567e363434a71a5caa918671497 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 07:49:16 +0000
+Subject: [PATCH] The checks look for a key or somebody's address in every
+ public file
+
+tools/release/no-keys.py, which critic A has read. Laid once it is in the tree, with release-prep/security's commits.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mSf6aes9jMAkfMz1bN
+---
+ .github/workflows/rust.yml | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/.github/workflows/rust.yml b/.github/workflows/rust.yml
+index 95cd056168..413607023c 100644
+--- a/.github/workflows/rust.yml
++++ b/.github/workflows/rust.yml
+@@ -237,6 +237,12 @@ jobs:
+         if: ${{ !cancelled() && matrix.name == 'linux' }}
+         run: cargo xtask notices --check
+ 
++      # The repository is public. Seconds, and it names the file and the kind, never what it found.
++      - name: No file here holds a key or somebody's address
++        if: ${{ !cancelled() && matrix.name == 'linux' }}
++        working-directory: .
++        run: python3 -I tools/release/no-keys.py
++
+       # The same lanes in the release profile, optimised and with its overflow checks (rust/Cargo.toml): what ships is
+       # held, not only the debug build. Once is enough: the optimiser is the same on every system.
+       - name: Parity in the release profile
+-- 
+2.43.0
+
