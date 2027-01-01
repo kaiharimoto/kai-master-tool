@@ -367,6 +367,14 @@ impl Shell {
         layers.extend(zen::over(kit, app));
         // They stand clear of the soft keyboard, which the page under them does not.
         let clear = height - self::over(kit, app, height);
+        let listens = crate::ai::hearing::unsaid(app, page.fills(app));
+        let (by_her, listens) = if stage::covers(app) { (listens, None) } else { (None, listens) };
+        let under = below.max(app.ime) as f32 / kit.density;
+        // Nor does a phone's dialog lie under a line that stands for as long as it does: the line's own place is its foot.
+        let clear = match listens.filter(|_| app.builder.form.phone() && app.dialog_open()) {
+            Some(words) => clear.min(height - notes::foot(kit, app, under, words, width)).max(kit.px(CLEAR).min(clear)),
+            None => clear,
+        };
         for (at, dialog) in standing(app, |stands| stands == Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog, at, (width, clear)));
         }
@@ -379,9 +387,7 @@ impl Shell {
         }
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
-        let listens = crate::ai::hearing::unsaid(app, page.fills(app));
-        let (by_her, listens) = if stage::covers(app) { (listens, None) } else { (None, listens) };
-        layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density, listens));
+        layers.extend(notes::draw(kit, app, under, listens));
         layers.extend(meter::draw(kit, app));
         layers.extend(seminar::draw(kit, app));
         let hers = stage::draw(kit, app, (width, height), self.hands.pointer());

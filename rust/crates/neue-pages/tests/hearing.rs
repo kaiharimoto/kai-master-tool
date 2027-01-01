@@ -171,6 +171,39 @@ fn what_stands_over_the_box_does_not_hide_that_what_is_said_may_leave_the_phone(
     }
 }
 
+/// A dialog on a phone stands clear of the line for as long as it is there, whatever the letters, so that what closes it is pressed and
+/// not the line.
+#[test]
+fn a_phones_dialog_stands_clear_of_the_line() {
+    for (form, size) in [(Form::Phone { tall: true }, (720, 1280)), (Form::Phone { tall: false }, (1280, 720))] {
+        for letters in [1.0, 2.0] {
+            let (mut w, _) = open((form, size, 2.0));
+            let mouth = Mouth::given(&mut w.hands.app);
+            w.hands.app.font_scale = letters;
+            w.settled();
+            w.click(SPEAK);
+            until(&mut w, "listened to", |_| listens(&mouth, 1));
+            mouth.hears(Heard::Ordinary);
+            until(&mut w, "said so", |w| w.says(ORDINARY));
+            neue_pages::ai::hands::open_context(&mut w.hands.app);
+            w.settled();
+            let of = format!("{form:?} x{letters}");
+            // Lying down in the largest letters it is higher than its room, and a finger draws its foot up.
+            for _ in 0..if letters > 1.0 { 4 } else { 0 } {
+                w.hands.drag((10.0, 300.0), (10.0, 60.0), 20);
+                w.hands.wait(1_500);
+            }
+            let read = w.hands.page.readings();
+            let line = read.iter().find(|r| r.value == ORDINARY).expect("the line").exact;
+            let done = w.hands.page.press_at("ai:context:done").expect("its Done");
+            assert!(done[3] <= line[1], "{of}: {done:?} over {line:?}");
+            assert!(done[1] >= 0.0 && done[3] - done[1] > 0.0, "{of}: {done:?}");
+            w.click("ai:context:done");
+            assert!(!w.hands.app.dialog_open(), "{of}");
+        }
+    }
+}
+
 /// Over Chessy as well, who has the window for herself.
 #[test]
 fn chessy_does_not_hide_that_what_is_said_may_leave_the_phone() {
