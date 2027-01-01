@@ -378,11 +378,6 @@ pub fn asks(app: &mut App) -> Vec<Asks> {
     app.with(|guest: &mut Guest, _| std::mem::take(&mut guest.asks))
 }
 
-/// Whether the table is on show, whose keys are the page's.
-pub fn at_table(app: &App) -> bool {
-    app.held::<Guest>().is_some_and(|guest| guest.stage == Stage::In && guest.screen == Screen::Table)
-}
-
 /// Its line looked at, as the script asks every [`LOOK`]: whether something of the page changed, which is as it is found dead.
 pub fn looks(app: &mut App) -> bool {
     app.with(|guest: &mut Guest, app| {
@@ -1028,7 +1023,7 @@ pub(super) fn scrolled(kit: &Kit, app: &App, name: &str, held: Node) -> Node {
 
 impl GuestPage {
     fn at_table(app: &App) -> bool {
-        at_table(app)
+        app.held::<Guest>().is_some_and(|guest| guest.stage == Stage::In && guest.screen == Screen::Table)
     }
 
     /// Something done with the page's own hands, with the friend's side of the Lounge beside it.
