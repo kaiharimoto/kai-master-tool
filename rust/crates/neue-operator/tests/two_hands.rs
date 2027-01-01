@@ -12,6 +12,7 @@ use std::time::Duration;
 use desk::{now, parsed};
 use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::standing::{NoneRuns, Standing};
+use neue_core::ai::asked::Said;
 use neue_core::ai::chat::ToolUse;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
 use neue_core::ai::crew::unwatched::Unwatched;
@@ -35,6 +36,7 @@ use neue_pages::library;
 use neue_pages::menus;
 use neue_pages::reader::editing::{self, Place};
 use neue_pages::reader::shelf;
+use neue_pages::tools::{self, Caller};
 use neue_pages::webs::{self, Webs};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
@@ -153,6 +155,31 @@ impl Two {
             std::thread::sleep(Duration::from_micros(200));
         }
         asks.join().expect("answered")
+    }
+
+    /// A call of Ai's own, in the run of the conversation `talk`, with every ask answered yes.
+    fn ai(&mut self, talk: &str, name: &str, input: &str) -> (bool, String) {
+        let call = ToolUse {
+            id: "a".to_string(),
+            name: name.to_string(),
+            input: parsed(input),
+            extra: None,
+            extra_from: String::new(),
+        };
+        let of = talk.to_string();
+        let calls = self.host.app.with(|tools: &mut tools::Host, _| tools.calls());
+        let waiting = calls.ask(call, move || Caller { of: Some(of), ..Caller::default() });
+        let asks = std::thread::spawn(move || waiting.wait());
+        while !asks.is_finished() {
+            self.host.tick();
+            let asked = self.host.app.with(|tools: &mut tools::Host, _| tools.asking().map(|(id, _)| id));
+            if let Some(id) = asked {
+                self.host.app.with(|tools: &mut tools::Host, app| tools.say(app, id, Said::Confirmed(true)));
+            }
+            std::thread::sleep(Duration::from_micros(200));
+        }
+        let came = asks.join().expect("answered").expect("an answer");
+        (came.is_error, came.content)
     }
 
     /// The app closed as the person closes it, or ended by force, and opened again.
@@ -662,6 +689,16 @@ fn a_block_the_person_changed_is_not_written_over_unseen() {
     let (refused, said) = guide(&mut t, &with("Claude writes over it, and never saw what stood there."));
     assert!(refused && said.contains("Mine: hold both back."), "{said}");
     assert!(words(&t).parts[0].value.contains("Mine: "), "it stands");
+    // A conversation of Ai's is held to what it was shown itself, whoever changed it meanwhile.
+    let mut ai = |talk: &str, rest: &str| t.ai(talk, "reader_guide", rest);
+    assert!(!ai("one", r#"{"action":"read_chapter","id":"The plan"}"#).0);
+    assert!(!ai("two", r#"{"action":"read_chapter","id":"The plan"}"#).0);
+    assert!(!ai("two", &with("The other conversation writes this, which the first never saw.")).0);
+    let (refused, said) = ai("one", &with("The first writes over it all the same."));
+    assert!(refused && said.contains("which the first never saw"), "{said}");
+    assert!(!ai("one", &with("The first writes over it, having seen it now.")).0);
+    let (refused, said) = guide(&mut t, &with("Claude too is told of what the first conversation made of it."));
+    assert!(refused && said.contains("having seen it now"), "{said}");
     // Shown to it, it may be meant all the same.
     let (refused, said) = guide(&mut t, &with("Hold both back until one of them has been answered, as you wrote."));
     assert!(!refused, "{said}");

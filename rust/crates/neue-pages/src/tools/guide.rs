@@ -123,9 +123,10 @@ fn write(desk: &mut Desk<'_>, i: &Object, unit: Option<&Arc<dyn crews::Unit>>) -
     // A unit reads what is kept with its own chapter on top, and what it writes is a draft.
     let stored_book = book;
     let book = unit.map_or_else(|| stored_book.clone(), |unit| unit.guide(&stored_book));
-    let claude = desk.caller.operator.is_some();
-    if claude && action == "replace_block" {
-        let unseen = desk.app.with(|read: &mut ReadBlocks, _| read.changed(&id, &book, i));
+    // A unit's guide is its own draft over the one that is kept.
+    let reader = if unit.is_some() { None } else { reader(desk) };
+    if let Some(who) = reader.as_ref().filter(|_| action == "replace_block") {
+        let unseen = desk.app.with(|read: &mut ReadBlocks, _| read.changed((who, &id), &book, i));
         if let Some(block) = unseen {
             return no(changed_since(&block)?);
         }
@@ -275,18 +276,37 @@ fn write(desk: &mut Desk<'_>, i: &Object, unit: Option<&Arc<dyn crews::Unit>>) -
     } else {
         ""
     };
-    if claude {
-        desk.app.with(|read: &mut ReadBlocks, _| read.heard(&id, (&book, &result.book), (action, &result.message)));
+    if let Some(who) = &reader {
+        desk.app
+            .with(|read: &mut ReadBlocks, _| read.heard((who, &id), (&book, &result.book), (action, &result.message)));
     }
     let parts = [result.message, marks, again, no_way_back.to_string()];
     let said = parts.into_iter().filter(|part| !kotlin::is_blank(part)).collect::<Vec<_>>().join("\n\n");
     Ok(Answer::ok(said, summary(action, &book, &result.book)))
 }
 
-/// A guide's blocks as Claude at the desk last read or wrote them, by the deck and the block's id. The person writes in the same guide by hand, and one
-/// that they changed since is not replaced before Claude has seen what stands there.
+/// Who reads a guide by a tool: Claude at the desk, an agent, a study or a conversation, each by what it was shown itself. None for nobody's own.
+fn reader(desk: &Desk<'_>) -> Option<String> {
+    let caller = desk.caller;
+    if caller.operator.is_some() {
+        return Some("claude".to_string());
+    }
+    if let Some(agent) = &caller.agent {
+        return Some(format!("agent:{}/{}", agent.crew, agent.task));
+    }
+    if let Some(study) = &caller.study {
+        return Some(format!("study:{}", study.course));
+    }
+    caller.of.clone().or_else(|| caller.speaks_in(desk.talk).map(|s| s.id.clone())).map(|id| format!("talk:{id}"))
+}
+
+/// The most blocks remembered: some guides' worth. Past them all is let go of, and a block that is not remembered is replaced as it always was.
+const REMEMBERED: usize = 20_000;
+
+/// A guide's blocks as each who reads it last read or wrote them, by the reader, the deck and the block's id. Others write in the same guide, the person
+/// by hand among them, and a block that was changed since is not replaced before whoever replaces it has seen what stands there (B1894).
 #[derive(Default)]
-struct ReadBlocks(HashMap<(String, String), Block>);
+struct ReadBlocks(HashMap<(String, String, String), Block>);
 
 impl Held for ReadBlocks {
     fn make(_: &App) -> Self {
@@ -300,22 +320,25 @@ fn blocks(book: &GuideBook) -> impl Iterator<Item = &Block> {
 
 impl ReadBlocks {
     /// The block that `input` would replace, where it is another than the one that was read. It is read from now on.
-    fn changed(&mut self, deck: &str, book: &GuideBook, input: &Object) -> Option<Block> {
+    fn changed(&mut self, (who, deck): (&str, &str), book: &GuideBook, input: &Object) -> Option<Block> {
         let id = tool_spec::string(input, "block")?;
         let now = blocks(book).find(|block| block.id() == id)?;
-        let read = self.0.get_mut(&(deck.to_string(), id.to_string())).filter(|read| *read != now)?;
+        let read = self.0.get_mut(&(who.to_string(), deck.to_string(), id.to_string())).filter(|read| *read != now)?;
         *read = now.clone();
         Some(now.clone())
     }
 
     /// What an answer told of the guide, `said` being its action and its words, and what the call wrote.
-    fn heard(&mut self, deck: &str, (was, is): (&GuideBook, &GuideBook), (action, words): (&str, &str)) {
+    fn heard(&mut self, (who, deck): (&str, &str), (was, is): (&GuideBook, &GuideBook), (action, words): (&str, &str)) {
+        if self.0.len() > REMEMBERED {
+            self.0.clear();
+        }
         let before: HashMap<String, &Block> = blocks(was).map(|block| (block.id(), block)).collect();
         for block in blocks(is) {
             let id = block.id();
             let wrote = before.get(&id).is_none_or(|old| *old != block);
             if wrote || action == "read_chapter" && words.contains(&format!("\"id\":\"{id}\"")) {
-                self.0.insert((deck.to_string(), id), block.clone());
+                self.0.insert((who.to_string(), deck.to_string(), id), block.clone());
             }
         }
     }
@@ -324,8 +347,8 @@ impl ReadBlocks {
 fn changed_since(block: &Block) -> Result<String, String> {
     let stands = kotlinx::encode(block, &kotlinx::Config::DEFAULT).map_err(|why| why.what)?;
     Ok(format!(
-        "Not replaced: this block was changed since you read it, and may hold the owner's own words. It stands so now: {stands} Replace it again if \
-         you still mean to, with what of theirs is to stay."
+        "Not replaced: this block has changed since you read it, and may hold the person's own words. It says now: {stands} Replace it again if you \
+         still mean to, with what of theirs is to stay."
     ))
 }
 
