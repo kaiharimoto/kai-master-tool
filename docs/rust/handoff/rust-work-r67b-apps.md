@@ -39,6 +39,11 @@
     version's still waits. Looked into: decks, webs, settings, Prep, the format; not the rest. `a_folder_of_broken_and_strange_files…` holds without the line that
     removed the earlier phones' lists, over 190 seeds.
   - **The kept answers of `sync-engine` move**, by an `aside …` more in eight cases, and one whose store goes away at the n-th request. r710a-sync writes them.
+- **B1828**, what a deck deleted on another device left here; reviewer A reads. As the deletion comes, what lies on this device alone goes with the deck, by the one list (`tools::forget_of_deck`);
+  the rest is the sync's own to take, and a guide edited here meanwhile stays as it did. A deck open on the builder keeps its own, as it may yet be kept. Once a day, after a
+  sync that went well (`sync/left.rs`), what Ai made of a deck goes where the deletion agreed with the others is thirty days old, the file has lain as it is for as long, and the deck
+  is in no library, web, copy or shelf. **Nothing new is stored**: the deletion's own day in `sync/state.json` says when. Decided here: a guide, its marks and `ai/decks` may hold a
+  person's words and stay, as do combos; a file whose deck nothing says was deleted stays too.
 - **What acts, and what a restore does with it** ("as it was" is right for work, and wrong for what starts, spends or lets somebody in):
 
   | What | After a restore | Held by |

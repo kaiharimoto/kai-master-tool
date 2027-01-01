@@ -15,6 +15,7 @@ pub mod hash_order;
 pub mod http;
 pub mod json_merge;
 pub mod kinds;
+pub mod left_behind;
 pub mod own_place;
 mod playbook_twins;
 pub mod sha256;

@@ -745,6 +745,11 @@ pub(crate) struct Copying {
     asked: Asked<Result<(), String>>,
 }
 
+/// Whether a copy of the deck `id` was asked for and not heard of yet.
+pub(crate) fn is_copied(app: &App, id: &str) -> bool {
+    app.every.copies.iter().any(|copying| copying.source == id)
+}
+
 /// The deck called `id` duplicated (`duplicate`): a copy after its name, with its payload, its notes, its covers and its
 /// version. Its new id, once all of it is kept.
 ///

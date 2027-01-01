@@ -2245,6 +2245,82 @@ fn what_came_from_a_newer_app_is_deleted_as_anything_else_is() {
     }
 }
 
+/// What lies on this device alone of a deck deleted elsewhere goes with the deck, and nothing of another's; where the deck is open here it stays,
+/// since the person may keep it (B1828).
+#[test]
+fn a_deletion_that_arrives_takes_what_lies_here_alone() {
+    use neue_core::ai::brain::brain_checks;
+    use neue_core::ai::brain::sleep::sleep;
+    use neue_core::ai::swarm::swarm_paths;
+    let pair = Pair::new();
+    for deck in ["a", "b", "c"] {
+        pair.desk.deck(deck, deck, &[1]);
+    }
+    let of = |deck: &str| {
+        [format!("{}/chapters.json", sleep::dir(deck)), brain_checks::path(deck), swarm_paths::taught(deck)]
+            .map(|path| format!("ai/{path}"))
+    };
+    for path in ["a", "b", "c"].iter().flat_map(|deck| of(deck)) {
+        assert!(!super::items::goes(&path), "{path}");
+        pair.phone.write(&path, "{}");
+    }
+    pair.settle();
+    assert!(crate::library::load(&mut pair.phone.app.borrow_mut(), "c"));
+    pair.desk.drop_deck("a");
+    pair.desk.drop_deck("c");
+    pair.settle();
+    for (deck, stays) in [("a", false), ("b", true), ("c", true)] {
+        assert_eq!(of(deck).map(|path| pair.phone.read(&path).is_some()), [stays; 3], "{deck}");
+    }
+}
+
+/// What an older app left of a deck deleted elsewhere goes once the deck is gone, and the file has lain, for thirty days: on every device by the
+/// next sync. What may hold a person's words stays, and so does all of a deck that is here, came back, or that nothing says was deleted (B1828).
+#[test]
+fn what_long_deleted_decks_left_goes_after_thirty_days() {
+    const DAY: i64 = 24 * 3_600_000;
+    let pair = Pair::new();
+    let of = |deck: &str| [format!("ai/reports/{deck}.json"), format!("ai/remembered/guides/{deck}.json")];
+    let all = ["gone", "back", "here", "web", "open", "fresh"];
+    for deck in all {
+        pair.desk.deck(deck, deck, &[1]);
+    }
+    for deck in all.iter().chain(&["unknown"]) {
+        for path in of(deck) {
+            pair.phone.write(&path, if path.contains("reports") { "[]" } else { "{}" });
+        }
+    }
+    pair.phone.write("ai/guides/gone.md", "- mine");
+    pair.phone.write("duel/combos/gone.json", "{}");
+    pair.settle();
+    assert!(crate::library::load(&mut pair.phone.app.borrow_mut(), "open"));
+    let field = super::window::web_of(br#"{"id":"w","name":"Spring","entries":[{"deckId":"web"}]}"#).expect("a web");
+    pair.phone.app.borrow_mut().with(|webs: &mut Webs, app| webs.adopt(app, field));
+    for deck in all.iter().filter(|deck| **deck != "here") {
+        pair.desk.drop_deck(deck);
+    }
+    pair.settle();
+    let there = |device: &Device| {
+        let kept = |deck: &&str| of(deck).iter().all(|path| device.read(path).is_some());
+        all.iter().copied().chain(["unknown"]).filter(kept).collect::<Vec<_>>()
+    };
+    let clears = || super::left::clear(&pair.phone.app.borrow(), now());
+    NOW.set(NOW.get() + 29 * DAY);
+    clears();
+    assert_eq!(there(&pair.phone).len(), 7, "not yet");
+    pair.desk.deck("back", "back", &[1]);
+    for path in of("fresh") {
+        pair.phone.write(&path, if path.contains("reports") { "[ ]" } else { "{ }" });
+    }
+    pair.settle();
+    NOW.set(NOW.get() + 2 * DAY);
+    clears();
+    assert_eq!(there(&pair.phone), ["back", "here", "web", "open", "fresh", "unknown"]);
+    assert!(pair.phone.read("ai/guides/gone.md").is_some() && pair.phone.read("duel/combos/gone.json").is_some());
+    pair.settle();
+    assert_eq!(there(&pair.desk), ["back", "here", "web", "open", "fresh", "unknown"]);
+}
+
 /// B678: a guide on this device's site stays up when a sync brings its deck's deletion, and the person is told.
 #[test]
 fn a_deletion_that_arrives_says_that_the_decks_guide_is_still_up() {

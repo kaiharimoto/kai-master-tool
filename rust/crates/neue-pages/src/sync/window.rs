@@ -265,6 +265,10 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
         crate::ai::swarm::deck_gone(app, id, None);
         crate::site::deleted_elsewhere(app, id);
         app.builder.gone_behind(id);
+        // What of it lies on this device alone is nobody's now, and no sync takes it away (B1828). Open here, the deck may yet be kept.
+        if let Some(root) = app.folder.as_ref().filter(|_| app.builder.deck_id.as_deref() != Some(id)) {
+            crate::tools::forget_of_deck(root, id, |file| !super::items::goes(file));
+        }
         // Open here, it stays: what the person sees is not taken from under them, and a change to it keeps it (B1038).
         // Said last: what is up on the site is said in Settings as well.
         if app.builder.deck_id.as_deref() == Some(id) {
