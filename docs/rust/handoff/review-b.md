@@ -376,4 +376,25 @@
   neue-runs whole at `d65cebbe03`: 307 passed, `crews_played` fell for its kept answer. Nothing was found of a store read in two shapes, of a write
   with two judges, or of what is held back for kai being reached from elsewhere: *What is weak*, the lines in the search and a goal's end were looked at.
   Not read line by line: the tools for the World, the Mapper, the duel and presentations, the panel's drawing, and the tests.
+- **After that**, each told to its builder and to the lead. Where a yes is to several together, none of them goes in alone.
+  - **r62-book's B1707, whole**: yes to `82b70d9a10`, `e7d14245d3`, `c40ad47ab4`, `5c953d33fa` (B1805, right by itself), `9b0985ccba`, `f4a980dd53` and
+    `d5fd6915d2`, together. The last mends what stood against it here: an older wording of the person's own, brought back by Ai, took their newest. Yes
+    to LATER 89 (`234882c1c3`) too, where a person puts a chapter back by a press. own_words 14, guide_rewrite 11, guide_own_words 10, the reader 30.
+  - **r67c**: yes to `0692497580`, `2f2b674d7b`, `ab1badbc24`, and to `0c75f0cad2`, `e77f9bb52b` and `800d976380` together. What they are about was told
+    by message.
+  - **release-prep/security**: yes to `ebe6819586`. questions 60, held_questions 7, proven_alone 13.
+  - **r68a's B1800**, `1132c34a1d` and `75f6c676fd`: yes. crew_reviews 12, person_law, and the whole of neue-operator.
+  - **hunt/platform**: yes to `85254e2b63` (B1762) and `4e5ded01c9`. The gifts, the foil and the faces 50, recognised 10.
+  - **hunt/ai**: yes to `061e5a51e2` with `f79af7a280` (B1830), `a6da975f76` (B1831), `1b43f4957a` (B1788) and `b289082bbf` with `2ac375a303`. goals_tests,
+    opened_tests and crew_checks 28, rules and ai_more 60 in all.
+- **Whose deck a call means when a swarm makes it**, asked of every tool that takes no `deck_id`, at `9d50d4fa3a`. What B1830 left:
+  1. Ran (B1890): a yes lands on another deck than its question named. The rule is asked before the person is, and not after. The card said "The deck is
+     Paper Lanterns", the person opened Glass Bells and then said yes, and Glass Bells was renamed. The test that falls is last in
+     `review-b/pairs_tests.rs.txt`.
+  2. Ran: `train_tune` sets the training of the open deck. `run_instrument` and `world_tool` study the open deck where `args` names none, so a number of
+     the person's deck can stand as proof for the swarm's.
+  3. By reading: `world_new` with the scope "open", `present_edit`'s create without a deck, Shootout's results, what-if and rubric, and `lib/deck/` and
+     `ygo.deck()` in a script are the open deck's too.
+  4. A refusal leaves no swarm standing: whatever takes a `deck_id` still works. "open_deck it first" sends it in a circle beside the panel, where
+     open_deck is refused. The duel's tools mean the seat at the table, which is right.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.

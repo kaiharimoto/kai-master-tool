@@ -230,3 +230,33 @@ fn what_it_opens_by_an_action_is_its_own() {
         assert!(answers(&talk).iter().all(|(wrong, _)| !wrong), "{action}: {:?}", answers(&talk));
     }
 }
+
+// ---- goals_tests.rs (neue-runs), B1830's rest: falls on 9d50d4fa3a, where Glass Bells is renamed ----
+
+/// The person says yes to what was asked of the swarm's own deck. Another was opened meanwhile, and nothing is done to that one.
+#[test]
+fn a_yes_is_to_the_deck_it_was_asked_about() {
+    let (mut room, _) = Room::new(move |body| {
+        if !body.contains("Learn the lanterns") {
+            return Says::Words("Good evening.");
+        }
+        if body.contains("\"role\":\"tool\"") {
+            return Says::Words("Done for now.");
+        }
+        Says::Calls("rename_deck", r#"{"name":"Stolen Name"}"#)
+    });
+    room.host.app.update_settings(|s| {
+        s.ai.connections[0].window = Some(200_000);
+        s.ai.tiers.write = "ask".into();
+    });
+    let mine = deck(&mut room);
+    begins(&mut room, overnight(&mine));
+    room.until("asked", |room| room.host.app.held::<AiState>()?.asked().is_some().then_some(()));
+    room.host.app.builder.deck_id = None;
+    room.host.app.builder.name = "Glass Bells".into();
+    library::save_builder(&mut room.host.app).expect("the other deck is kept");
+    room.press("ai:yes");
+    room.ticks(200);
+    assert_eq!(room.host.app.builder.named(), "Glass Bells");
+    hands::stops(&mut room.host.app);
+}
