@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
+use neue_core::ai::drafts::Draft;
 use neue_core::ai::report::book::book_freshness::Status;
 use neue_core::ai::report::book::book_notes::BookNotes;
 use neue_core::ai::report::book::guide_book::{self, Chapter};
@@ -26,6 +27,7 @@ use super::reviewing::{self, Change, Checked, Filter, label};
 use super::shelf::{self, Books};
 use crate::brought::{self, For};
 use crate::desk::Input;
+use crate::drafts;
 use crate::library;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
@@ -52,6 +54,11 @@ fn small(kit: &Kit, words: &str, quiet: bool, most: usize) -> Node {
 fn said(kit: &Kit, words: &str, medium: bool, quiet: bool, most: usize) -> Node {
     let role = if medium { Role::TextMedium } else { Role::Text };
     kit.nu_text(words, role, if quiet { kit.colors.quiet } else { kit.colors.ink }, Some(most), TextAlign::Left)
+}
+
+/// A passage without the signs its writer types for a card's name and for bold: it is only read here.
+fn unsigned(text: &str) -> String {
+    ["[[", "]]", "**"].iter().fold(text.to_string(), |text, sign| text.replace(sign, ""))
 }
 
 // ---- Update -----------------------------------------------------------------------------------------------------------
@@ -284,6 +291,17 @@ struct Deciding {
     draft: ReviewRecord,
 }
 
+/// What is written of a decision, each by its name.
+fn written_of(record: &mut ReviewRecord) -> [(&'static str, &mut String); 5] {
+    [
+        ("reason", &mut record.reason),
+        ("evidence", &mut record.evidence),
+        ("reviewer", &mut record.reviewer),
+        ("independent", &mut record.independent),
+        ("counterexample", &mut record.counterexample),
+    ]
+}
+
 /// What the dialog shows.
 enum View {
     /// The passages.
@@ -421,7 +439,11 @@ impl Reviews {
         (self.view, self.discard, self.writing, self.message) = (View::Queue, false, None, String::new());
     }
 
-    fn open(&mut self, key: &str) {
+    fn kept_by(&self, key: &str) -> String {
+        format!("review|{}|{key}", self.deck)
+    }
+
+    fn open(&mut self, app: &App, key: &str) {
         let Some(item) = self.all().iter().find(|i| i.key == key).cloned() else { return };
         self.baseline = self.notes.clone();
         let original = self.baseline.review(key).cloned();
@@ -436,7 +458,16 @@ impl Reviews {
             at: 0,
         };
         let initial = original.clone().filter(|_| !item.stale).unwrap_or_else(fresh);
-        let draft = initial.clone();
+        let mut draft = initial.clone();
+        // What was written as the app was ended. A decision changed elsewhere since stands, and is not put back.
+        if let Some(had) = drafts::take(app, &self.kept_by(key)) {
+            for (name, said) in written_of(&mut draft) {
+                *said = had.over(name, said);
+            }
+            let status = had.words.get(STATUS).filter(|word| word.base == format!("{:?}", initial.status));
+            let status = status.and_then(|word| DECISIONS.iter().find(|one| format!("{one:?}") == word.text));
+            draft.status = status.copied().unwrap_or(draft.status);
+        }
         self.view = View::Passage(Box::new(Deciding { item, original, initial, draft }));
         self.message = String::new();
         self.writing = None;
@@ -513,7 +544,7 @@ impl Reviews {
         let notes = &self.notes;
         let head = format!("{done} of {} reviewed   \u{b7}   {gates} release checks open", all.len());
         let mut column = vec![kit.words(&head, true, false)];
-        let scope = "Set the region and list date in Scope and tools before reviewing.";
+        let scope = "Publishing does not wait for this. To begin, set the region and list date in Scope and tools.";
         let scope = if kotlin::is_blank(&notes.review_scope) { scope } else { &notes.review_scope };
         column.push(kit.words(scope, false, true));
         if !notes.review_storage_readable() || !notes.unread_reviews.is_empty() {
@@ -553,7 +584,7 @@ impl Reviews {
     }
 
     fn passage(&self, kit: &Kit, item: &ReviewItem) -> Node {
-        let mut column = vec![small(kit, &item.location, false, 3), said(kit, &item.text, false, false, 3)];
+        let mut column = vec![small(kit, &item.location, false, 3), said(kit, &unsigned(&item.text), false, false, 3)];
         if !kotlin::is_blank(&item.blocker) {
             column.push(said(kit, &item.blocker, true, false, 3));
         }
@@ -658,7 +689,7 @@ impl Reviews {
         let Deciding { item, original, draft, .. } = deciding;
         let dirty = self.dirty();
         let words = |said: &str, medium: bool, quiet: bool| kit.words(said, medium, quiet);
-        let mut column = vec![small(kit, &item.location, false, 4), words(&item.text, false, false)];
+        let mut column = vec![small(kit, &item.location, false, 4), words(&unsigned(&item.text), false, false)];
         let mut go = Vec::new();
         if Self::place(item).is_some_and(|place| self.words_at(app, &place).is_some()) {
             go.push(act(kit, "Edit passage", EDIT, opens(dirty), None));
@@ -779,7 +810,7 @@ impl Dialog for Reviews {
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         if let Some(key) = name.strip_prefix(PASSAGE) {
-            self.open(key);
+            self.open(app, key);
             return After::Stays;
         }
         let chosen = |prefix: &str| name.strip_prefix(prefix).and_then(|at| at.parse::<usize>().ok());
@@ -799,7 +830,9 @@ impl Dialog for Reviews {
             CLOSE => return After::Closes,
             SETUP => {
                 self.baseline = self.notes.clone();
-                self.view = View::Setup(self.notes.review_scope.clone());
+                let (scope, had) = (&self.notes.review_scope, drafts::take(app, &self.kept_by(SCOPE)));
+                self.view =
+                    View::Setup(had.map_or_else(|| scope.clone(), |had| cut(&had.over(SCOPE, scope), SCOPE_MOST)));
                 (self.message, self.writing) = (String::new(), None);
             }
             BACK => self.leave(),
@@ -839,6 +872,26 @@ impl Dialog for Reviews {
 
     fn put_away(&mut self, app: &mut App) {
         app.scrolls.remove(LIST);
+    }
+
+    fn out_of_sight(&mut self, app: &mut App) {
+        let of = Draft::of(&self.deck);
+        match &mut self.view {
+            View::Queue => {}
+            View::Setup(scope) => {
+                let draft = of.with(SCOPE, scope, &self.notes.review_scope);
+                drafts::put(app, &self.kept_by(SCOPE), draft);
+            }
+            View::Passage(on) => {
+                let (now, was) = (&mut on.draft, &mut on.initial);
+                let mut draft = of.with(STATUS, &format!("{:?}", now.status), &format!("{:?}", was.status));
+                for ((name, now), (_, was)) in written_of(now).into_iter().zip(written_of(was)) {
+                    draft = draft.with(name, now, was);
+                }
+                let key = on.item.key.clone();
+                drafts::put(app, &self.kept_by(&key), draft);
+            }
+        }
     }
 
     fn back(&mut self, _: &mut App) -> bool {
@@ -907,5 +960,13 @@ impl Reviews {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_passage_is_read_without_its_writers_signs() {
+        assert_eq!(super::unsigned("[[Made-up Lantern]] is the **starter**."), "Made-up Lantern is the starter.");
     }
 }

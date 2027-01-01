@@ -471,6 +471,9 @@ fn acted(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     }
     // The builder's undo or redo, read against what the person decided of the deck; the other two pages' are their own.
     let steps = matches!(action, DeskAction::Undo | DeskAction::Redo);
+    if steps && let Some(why) = tools::steps_nothing(host.app.page()) {
+        return Err(format!("{} {why}", action.name()));
+    }
     if steps
         && !matches!(host.app.page(), PageId::Present | PageId::Duel)
         && let Some(why) = tools::steps_refused(&host.app, law, action == DeskAction::Redo, 1)

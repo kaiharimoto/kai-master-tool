@@ -232,10 +232,7 @@ pub fn keep(app: &mut App) -> bool {
 /// back.
 pub(crate) fn lets_go_of_refused(app: &mut App) {
     if app.held::<Worlds>().is_some() {
-        on_worlds(app, |w, _| {
-            w.desk.lets_go();
-            w.apps.lets_go_of_refused();
-        });
+        on_worlds(app, |w, _| w.lets_go_of_refused());
     }
 }
 
@@ -278,7 +275,7 @@ fn lines(text: &str) -> usize {
 }
 
 /// What a note and the Editor's bar call [`Worlds::let_go`].
-pub const LET_GO: &str = "Let it go";
+pub const LET_GO: &str = "Discard my edit";
 
 const NO_WORLD: &str = "No world is open: world_new makes one.";
 
@@ -364,6 +361,12 @@ impl Worlds {
         {
             self.open_now(app, w);
         }
+    }
+
+    /// The same, of these: the desk, and what the apps of any world hold.
+    pub fn lets_go_of_refused(&mut self) {
+        self.desk.lets_go();
+        self.apps.lets_go_of_refused();
     }
 
     /// `reload(restored = true)`: what is kept is what a world is, whatever had been refused, once it is read again.
@@ -485,7 +488,7 @@ impl Worlds {
         let runs = self.files.iter().find(|f| lang(f).is_some());
         let first = w.open.or_else(|| runs.or(self.files.first()).cloned());
         self.show_file(first);
-        self.apps.load(self.disk.root(), &id);
+        self.apps.load(self.disk.root(), &id, (self.clock)());
         self.load_desk(app, &id);
     }
 
@@ -1129,7 +1132,7 @@ impl Worlds {
         self.terminal = terminal;
         self.activity = events;
         self.show_file(editor.map(str::to_string));
-        self.apps.load(self.disk.root(), &id);
+        self.apps.load(self.disk.root(), &id, (self.clock)());
         self.load_desk(app, &id);
     }
 

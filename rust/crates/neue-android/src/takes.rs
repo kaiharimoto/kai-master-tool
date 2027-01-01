@@ -57,7 +57,7 @@ mod tests {
             assert!(takes.contains(&format!("case \"{what}\":")), "{what}");
         }
         let (activity, asks) = (read("NeueActivity.java"), include_str!("asks.rs"));
-        for (name, number) in [("TAKES", 25), ("SHARE_VIDEO", 26), ("PLAY", 41), ("DROPPED", 42), ("LINKED", 43)] {
+        for (name, number) in [("TAKES", 25), ("SHARE_VIDEO", 26), ("PLAY", 41), ("DROPPED", 42), ("LINKED", 44)] {
             assert!(activity.contains(&format!("static final int {name} = {number};")), "{name}");
             assert!(asks.contains(&format!("pub const {name}: i32 = {number};")), "{name}");
         }
@@ -84,6 +84,10 @@ mod tests {
         let read = read("PictureRead.java");
         let (first, after) = read.split_once("PictureKind.known(bytes)").expect("its bytes say what it is");
         assert!(!first.contains("decodeByteArray"), "what the app reads itself stays as it came");
+        // Android 9 and later: by the decoder that turns a picture as its file says, for the PNG or JPEG made of it cannot say it any more.
+        assert!(after.contains("SDK_INT >= 28 ? decoded(bytes) : before(bytes)"), "turned where Android can");
+        assert!(after.contains("setTargetSampleSize(PictureKind.sample("), "made smaller there as well");
+        assert!(after.contains("static byte[] kept(byte[] bytes)"), "what `platform::picture` asks for by its name");
         let size = after.find("inSampleSize = PictureKind.sample(").expect("made smaller as it is read");
         assert!(
             after.find("inJustDecodeBounds = true").is_some_and(|at| at < size),

@@ -10,7 +10,7 @@ use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::crew_log::{ASKED, BUDGET, ROOT, STARTED};
 use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::{CLOCK, DOLLARS, RunBudget};
-use neue_core::ai::crew::{claim_scope, scope_targets};
+use neue_core::ai::crew::{claim_scope, review_targets, scope_targets};
 use neue_core::ai::tool_tiers::{self, ToolTier};
 use neue_core::ai::{ai_tools, crew_tools, question_tools};
 use neue_core::json::{Element, Object};
@@ -30,6 +30,22 @@ fn every_changing_tool_declares_what_it_touches() {
     assert!(missing.is_empty(), "changing tools with no scope declaration: {missing:?}");
     let stale: Vec<&&str> = declared.iter().filter(|n| !all.iter().any(|s| s.name == **n)).collect();
     assert!(stale.is_empty(), "declared tools the catalogue no longer has: {stale:?}");
+}
+
+/// Whether the person reviews what a crew wrote with a tool is said of each one that changes anything: once, and of none that is gone.
+#[test]
+fn every_changing_tool_is_reviewed_or_says_why_not() {
+    let all = ai_tools::all();
+    let why_not = review_targets::UNREVIEWED.iter().flat_map(|(_, tools)| *tools);
+    let said: Vec<&str> = review_targets::REVIEWED.iter().chain(why_not).copied().collect();
+    let changing = all.iter().filter(|s| changes(&tool_tiers::tiers_of(s, None))).map(|s| s.name.as_str());
+    let wrong: Vec<(&str, usize)> = changing
+        .map(|name| (name, said.iter().filter(|one| **one == name).count()))
+        .filter(|(_, times)| *times != 1)
+        .collect();
+    assert!(wrong.is_empty(), "changing tools not said once in review_targets.rs: {wrong:?}");
+    let gone: Vec<&&str> = said.iter().filter(|name| !all.iter().any(|s| s.name == ***name)).collect();
+    assert!(gone.is_empty(), "tools the catalogue no longer has: {gone:?}");
 }
 
 #[test]

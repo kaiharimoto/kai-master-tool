@@ -189,7 +189,9 @@ fn initialize_lists_the_tools_with_their_hints() {
     for (n, tool) in tools.iter().enumerate() {
         let notes = inner(tool, "annotations");
         let hints = (said(notes, "readOnlyHint"), said(notes, "destructiveHint"));
-        assert_eq!(hints, if n < reading { ("true", "") } else { ("", "true") }, "{tool:?}");
+        // A client takes one that says nothing for one that destroys: the note says that it does not (IMPROVEMENTS 7).
+        let acts = if said(tool, "name") == names::NOTE { "false" } else { "true" };
+        assert_eq!(hints, if n < reading { ("true", "") } else { ("", acts) }, "{tool:?}");
     }
     assert!(open.desk.logged().iter().any(|c| c.tool == "initialize"));
 }

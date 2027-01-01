@@ -1,6 +1,8 @@
 //! A seminar's sound written out on this computer (`Seminars.listen`): a window at a time, cut between words, each segment on the
 //! seminar's own clock. What is read is kept as it goes, so a stop, the person's or the app closing, goes on from there.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -25,6 +27,8 @@ pub(super) struct Wanted {
     pub hints: String,
     /// From the start again; what was written out before stays past where the new reading has got to.
     pub again: bool,
+    /// Whether the person keeps a sound that is written out, as they have it now.
+    pub keeps: Arc<AtomicBool>,
 }
 
 /// What the window is told of it.
@@ -151,12 +155,20 @@ impl Listener<'_> {
             };
             self.unsaved += 1;
             if self.unsaved >= SAVE_WINDOWS || state == DONE {
+                // One in which no words were heard keeps its sound.
+                if state == DONE && !self.s.speech.is_empty() && !self.w.keeps.load(Ordering::SeqCst) {
+                    self.files.marks(&self.s);
+                }
                 if !self.files.keep(&self.s, true) {
                     return Ended::Gone;
                 }
                 self.unsaved = 0;
             }
             tell.say(Told::At(at, total));
+            // At its end whoever asks it to stop comes too late: that it is whole is said, and its sound goes where none is kept.
+            if state == DONE {
+                return Ended::Whole;
+            }
         }
     }
 

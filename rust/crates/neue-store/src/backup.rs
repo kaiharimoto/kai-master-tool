@@ -11,13 +11,15 @@ use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read as _, Write as _};
 
 use neue_core::ai::course::course;
-use neue_core::ai::swarm::{campaign_log, swarm_paths};
+use neue_core::ai::crew::schedules;
+use neue_core::ai::lint::rule;
+use neue_core::ai::swarm::{campaign_log, day_stop, swarm_paths};
 use neue_core::ai::tool_tiers::stricter;
 use neue_core::backup::paths::OfTable;
 use neue_core::backup::{self, BackupDeck, BackupManifest, paths};
 use neue_core::duel::net::net_replay;
 use neue_core::kotlinx::{self, Failure};
-use neue_core::model::card::CardId;
+use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{AiPrefs, NeuePreferences, PrepDoc, TierPrefs, UiPreferences, WebLibrary};
@@ -220,7 +222,11 @@ fn broken_wholes(entries: &[(String, Vec<u8>)], damaged: &[String], cut: bool) -
 ///
 /// Contents out of proportion, nothing in it that reads, or nothing that shows it is a backup.
 pub fn read_rest(bytes: &[u8]) -> Result<Rest, ReadError> {
-    let mut room = Room::of(bytes.len());
+    rest_within(bytes, Room::of(bytes.len()))
+}
+
+/// [`read_rest`], with `room` for all that is in it together.
+fn rest_within(bytes: &[u8], mut room: Room) -> Result<Rest, ReadError> {
     let (mut entries, mut damaged, mut cut) = (Entries::default(), Vec::new(), false);
     if let Ok(mut archive) = zip::ZipArchive::new(Cursor::new(bytes)) {
         for i in 0..archive.len() {
@@ -455,7 +461,7 @@ impl From<rusqlite::Error> for RestoreError {
 /// `Restores.settings(restored, here)`: a backup's settings with this device's own parts kept: sync, the steps seen, the
 /// window, what opens this computer or runs programs on it, recording, the lab's budget, and of Ai's what sync calls this
 /// device's. What Ai may do by itself is the stricter of the two: a file never loosens it, and what the person turned off
-/// before is off on a new computer too.
+/// before is off on a new computer too. Ai itself is such a thing: turned off since, it stays off, or its schedules would begin again.
 #[must_use]
 pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) -> NeuePreferences {
     let (mine, theirs) = (&here.ai.tiers, &restored.ai.tiers);
@@ -480,6 +486,7 @@ pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) ->
         swarm_keep_awake: here.ai.swarm_keep_awake,
         swarm_login_start: here.ai.swarm_login_start,
         always_allow: here.ai.always_allow && restored.ai.always_allow,
+        enabled: here.ai.enabled && restored.ai.enabled,
         tiers,
         ..restored.ai
     };
@@ -694,26 +701,61 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
     done
 }
 
-/// The bytes the entry `name` of a backup is put back with: a campaign's as they are.
+/// The bytes the entry `name` of a backup is put back with: a campaign's as they are, but for the amount a day at which it stops.
 fn as_restored<'a>(root: &DataRoot, name: &str, data: &'a [u8]) -> Cow<'a, [u8]> {
     if paths::route(name) == paths::Route::AiCampaign {
-        return Cow::Borrowed(data);
+        return stops_sooner(root, name, data).map_or(Cow::Borrowed(data), Cow::Owned);
     }
     with_now(root, name, data).map_or_else(|| as_put_back(name, data), Cow::Owned)
 }
 
-/// A deck's questions or its goals with what is there now: what the person has said no to or put aside since the backup stays so, and what was
-/// tried and found since is not forgotten. None for every other file, and where one of the two does not read.
+/// Where the entry `name` is the amount a day at which a campaign stops, and the one here is less, that: the person set it since.
+fn stops_sooner(root: &DataRoot, name: &str, data: &[u8]) -> Option<Vec<u8>> {
+    if name.rsplit('/').next() != Some(day_stop::FILE) {
+        return None;
+    }
+    let now = root.read(name).ok()?;
+    let here = day_stop::read(text(&now)).ok()??;
+    let sooner = day_stop::read(text(data)).is_ok_and(|was| was.is_none_or(|was| here.cents < was.cents));
+    sooner.then_some(now)
+}
+
+/// A file that holds the person's own word on what Ai may do, with what is there now: what they have said no to, put aside, turned off
+/// (B1676) or paused since the backup stays so, and what was tried and found since is not forgotten. None for every other file, and where
+/// one of the two does not read.
+///
+/// What Ai remembered by itself is none: its marks go back with the words they are of, which are Ai's own again there.
 fn with_now(root: &DataRoot, name: &str, data: &[u8]) -> Option<Vec<u8>> {
     let rule = sync::rule(name);
-    if !matches!(rule, ConflictRule::Questions | ConflictRule::Goals) {
+    if !matches!(rule, ConflictRule::Questions | ConflictRule::Goals | ConflictRule::Rules | ConflictRule::Schedules) {
         return None;
     }
     let now = root.read(name).ok()?;
     let (now, was) = (text(&now)?, text(data)?);
-    let both =
-        if rule == ConflictRule::Goals { sync_merges::goals(now, was).ok()? } else { sync_merges::questions(now, was) };
+    let both = match rule {
+        ConflictRule::Goals => sync_merges::goals(now, was).ok()?,
+        ConflictRule::Rules => rule::merge(None, now, was),
+        ConflictRule::Schedules => schedules_restored(now, was),
+        _ => sync_merges::questions(now, was),
+    };
     both.map(String::into_bytes)
+}
+
+/// Ai's standing schedules as the backup `was` has them, and after them those made since. One that is paused `now` stays paused, and one that
+/// ran since is not due again for it: each run is paid for.
+fn schedules_restored(now: &str, was: &str) -> Option<String> {
+    let (mut now, mut all) = (schedules::read_or_none(Some(now))?, schedules::read_or_none(Some(was))?);
+    for schedule in &mut all {
+        if let Some(here) = now.iter().find(|here| here.id == schedule.id) {
+            schedule.paused |= here.paused;
+            if here.last_run > schedule.last_run {
+                (schedule.last_run, schedule.last_conversation) = (here.last_run, here.last_conversation.clone());
+            }
+        }
+    }
+    now.retain(|here| all.iter().all(|schedule| schedule.id != here.id));
+    all.append(&mut now);
+    schedules::write(&all).ok()
 }
 
 /// The decks of a backup put back in one step of the library, which a slow disk is waited for once. One that does not read is left out by
@@ -980,6 +1022,48 @@ pub struct Newer {
     pub webs: Option<WebLibrary>,
     /// Prep's events, games and drills.
     pub prep: Option<PrepDoc>,
+    /// The settings.
+    pub settings: Option<NeuePreferences>,
+    /// The format, and whether the search reads effects.
+    pub choices: Option<(Format, bool)>,
+}
+
+/// The text a backup has of the row `key`: what the window has `newer` laid `over` the row as a save lays it, so that what a newer
+/// version keeps there stays beside it (B1675). Where there is none, or the row does not read, it is as it is stored if this version cannot
+/// read all of it, or else `written` anew.
+fn document<T>(
+    connection: &Connection,
+    key: &str,
+    newer: Option<&T>,
+    over: impl Fn(&str, &T) -> Result<String, prefs::SaveError>,
+    written: impl FnOnce(Option<&T>) -> Result<String, WriteError>,
+) -> Result<String, WriteError> {
+    let Some(stored) = prefs::get(connection, key)? else { return written(newer) };
+    let whole = prefs::kept_as_it_is(key, &stored).is_none();
+    match newer {
+        None if !whole => Ok(stored),
+        Some(newer) if !whole => match over(&stored, newer) {
+            Ok(text) => Ok(text),
+            Err(prefs::SaveError::Unreadable) => Ok(stored),
+            Err(prefs::SaveError::Encoding(why)) => Err(why.into()),
+            Err(prefs::SaveError::Sqlite(why)) => Err(why.into()),
+        },
+        newer => written(newer),
+    }
+}
+
+/// The classic settings of a backup, with the two choices Neue keeps there as the window has them where it has them `newer`.
+fn classic_document(connection: &Connection, newer: Option<(Format, bool)>) -> Result<String, WriteError> {
+    let stored = prefs::get(connection, documents::CLASSIC_UI)?;
+    if let Some((format, search_effects)) = newer
+        && let Ok(text) = prefs::classic_over(stored.as_deref(), format, search_effects)
+    {
+        return Ok(text);
+    }
+    match stored.filter(|text| !prefs::classic_is_whole(text)) {
+        Some(text) => Ok(text),
+        None => Ok(kotlinx::encode(&prefs::classic_ui(connection)?.value, &backup::CONFIG)?),
+    }
 }
 
 /// `BackupCenter.write`'s zip: every deck, the four settings documents, the folders that travel, and the manifest
@@ -992,7 +1076,7 @@ pub fn write(connection: &Connection, root: &DataRoot, made: &Made<'_>) -> Resul
     write_with(connection, root, made, &Newer::default())
 }
 
-/// [`write`], with the webs and Prep as the window has them where it has them `newer` (B1256).
+/// [`write`], with each settings document as the window has it where it has it `newer` (B1256).
 ///
 /// # Errors
 ///
@@ -1030,31 +1114,27 @@ pub fn write_with(
     }
     // A document this build cannot read whole goes in as it is stored: as this build reads it, it would be the defaults, or
     // short of what a newer build keeps, and a restore would put that over good settings elsewhere without a word.
-    let as_stored = |key: &str| -> Result<Option<String>, WriteError> {
-        Ok(prefs::get(connection, key)?.filter(|text| prefs::kept_as_it_is(key, text).is_some()))
-    };
-    let neue = match as_stored(documents::NEUE_UI)? {
-        Some(text) => text,
-        None => kotlinx::encode(&prefs::neue_ui(connection)?.value, &backup::CONFIG)?,
-    };
+    let neue = document(connection, documents::NEUE_UI, newer.settings.as_ref(), prefs::neue_ui_over, |newer| {
+        Ok(match newer {
+            Some(settings) => kotlinx::encode(settings, &backup::CONFIG)?,
+            None => kotlinx::encode(&prefs::neue_ui(connection)?.value, &backup::CONFIG)?,
+        })
+    })?;
     add(&mut zip, backup::NEUE_UI, neue.as_bytes())?;
-    let classic = prefs::classic_ui(connection)?.value;
-    add(&mut zip, backup::CLASSIC_UI, kotlinx::encode(&classic, &backup::CONFIG)?.as_bytes())?;
-    let webs = match as_stored(documents::WEBS)? {
-        Some(text) => text,
-        None => match &newer.webs {
+    add(&mut zip, backup::CLASSIC_UI, classic_document(connection, newer.choices)?.as_bytes())?;
+    let webs = document(connection, documents::WEBS, newer.webs.as_ref(), prefs::webs_over, |newer| {
+        Ok(match newer {
             Some(webs) => kotlinx::encode(webs, &backup::CONFIG)?,
             None => kotlinx::encode(&prefs::webs(connection)?.value, &backup::CONFIG)?,
-        },
-    };
+        })
+    })?;
     add(&mut zip, backup::WEBS, webs.as_bytes())?;
-    let prep = match as_stored(documents::PREP)? {
-        Some(text) => text,
-        None => match &newer.prep {
+    let prep = document(connection, documents::PREP, newer.prep.as_ref(), prefs::prep_over, |newer| {
+        Ok(match newer {
             Some(prep) => documents::prep_text(prep)?,
             None => documents::prep_text(&prefs::prep(connection)?.value)?,
-        },
-    };
+        })
+    })?;
     add(&mut zip, backup::PREP, prep.as_bytes())?;
     let mut file_count: usize = 0;
     for folder in FOLDERS {
@@ -1087,6 +1167,8 @@ pub fn write_with(
 
 #[cfg(test)]
 mod tests {
+    use neue_core::model::card::Format;
+
     use super::*;
     use neue_core::ai::swarm::campaign;
     use neue_core::json::{self, Element};
@@ -1265,6 +1347,7 @@ mod tests {
         let newer = Newer {
             webs: kotlinx::decode(r#"{"webs":[{"id":"w1","name":"New","entries":[]}]}"#, &backup::CONFIG).ok(),
             prep: Some(documents::prep(Some(r#"{"active":"new"}"#)).value),
+            ..Newer::default()
         };
         let held = |newer: &Newer| {
             let backup = read(&write_with(&connection, &root, &made(""), newer).expect("written")).expect("read");
@@ -1276,6 +1359,157 @@ mod tests {
         assert!(webs.contains("\"Old\"") && prep.contains("\"old\""), "{webs} {prep}");
     }
 
+    /// What the window holds and the disk refused goes into the backup, over a row that a newer app wrote a word more into too, and that
+    /// word with it: only a row that does not read stands as it is stored.
+    #[test]
+    fn what_the_window_has_newer_is_backed_up_over_a_row_with_a_newer_apps_words() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let webs = r#"{"webs":[{"id":"w1","name":"Old","entries":[]}],"fromLater":1}"#;
+        prefs::upsert(&connection, documents::WEBS, webs).expect("stored");
+        prefs::upsert(&connection, documents::PREP, r#"{"active":"old","fromLater":1}"#).expect("stored");
+        let mut newer = Newer {
+            webs: Some(prefs::webs(&connection).expect("read").value),
+            prep: Some(prefs::prep(&connection).expect("read").value),
+            ..Newer::default()
+        };
+        newer.webs.as_mut().expect("webs").webs[0].name = "New".into();
+        newer.prep.as_mut().expect("Prep").active = Some("new".into());
+        let backup = read(&write_with(&connection, &root, &made("By hand"), &newer).expect("written")).expect("read");
+        for (entry, new) in [(backup::WEBS, r#""name":"New""#), (backup::PREP, r#""active":"new""#)] {
+            let text = String::from_utf8_lossy(backup.get(entry).expect("there")).into_owned();
+            assert!(text.contains(new), "{entry} holds what the window had: {text}");
+            assert!(text.contains(r#""fromLater":1"#), "{entry} keeps the newer app's: {text}");
+        }
+    }
+
+    /// The settings the disk refused go into the backup as the window has them, over a row that a newer app wrote into too, and where there
+    /// is none; a row that does not read goes in as it is stored.
+    #[test]
+    fn the_settings_the_window_has_newer_are_backed_up() {
+        let (settings, classic) = (documents::NEUE_UI, documents::CLASSIC_UI);
+        for (stored, reads, later) in [
+            (None, true, false),
+            (Some((r#"{"scale":1.5}"#, r#"{"format":"OCG"}"#)), true, false),
+            (Some((r#"{"scale":1.5,"fromLater":1}"#, r#"{"format":"OCG","fromLater":1}"#)), true, true),
+            (Some((r#"{"scale":"big"}"#, r#"{"format":7}"#)), false, false),
+        ] {
+            let dir = tempfile::tempdir().expect("a temporary folder");
+            let (connection, root) = store(dir.path());
+            if let Some((ui, classic_ui)) = stored {
+                prefs::upsert(&connection, settings, ui).expect("stored");
+                prefs::upsert(&connection, classic, classic_ui).expect("stored");
+            }
+            let mut window = documents::neue_ui(None).value;
+            window.scale = 1.25;
+            let newer = Newer { settings: Some(window), choices: Some((Format::Tcg, true)), ..Newer::default() };
+            let bytes = write_with(&connection, &root, &made("By hand"), &newer).expect("written");
+            let backup = read(&bytes).expect("read");
+            let words = |entry: &str| String::from_utf8_lossy(backup.get(entry).expect("there")).into_owned();
+            let (ui, classic_ui) = (words(backup::NEUE_UI), words(backup::CLASSIC_UI));
+            if reads {
+                assert!((documents::neue_ui(Some(&ui)).value.scale - 1.25).abs() < f32::EPSILON, "{ui}");
+                let read = documents::classic_ui(Some(&classic_ui)).value;
+                assert_eq!((read.format, read.search_effects), (Format::Tcg, true), "{classic_ui}");
+            } else {
+                assert_eq!((ui.as_str(), classic_ui.as_str()), stored.expect("there"));
+            }
+            assert_eq!((ui.contains("fromLater"), classic_ui.contains("fromLater")), (later, later));
+        }
+    }
+
+    /// A schedule the person paused since the backup stays paused, one that ran since is not due again for it, and one made since is there
+    /// still: each run is paid for.
+    #[test]
+    fn a_restore_begins_no_schedule_that_was_paused_and_drops_none() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let place = format!("ai/{}", schedules::PATH);
+        let one = |id: &str, paused: bool, last_run: i64| {
+            let text = format!(
+                r#"[{{"id":"{id}","brief":"Count the lanterns","everyMinutes":60,"desk":"d","paused":{paused},
+                "lastRun":{last_run},"lastConversation":"c{last_run}","profile":{{"name":"p"}}}}]"#
+            );
+            schedules::read(Some(&text)).pop().expect("a schedule")
+        };
+        let keeps = |all: &[schedules::Schedule]| {
+            root.create_dir("ai").expect("made");
+            root.write(&place, schedules::write(all).expect("words").as_bytes()).expect("kept");
+        };
+        keeps(&[one("off", false, 5), one("ran", false, 5), one("gone", false, 5), one("was off", true, 9)]);
+        let backup = read(&write(&connection, &root, &made("By hand")).expect("written")).expect("a backup");
+        keeps(&[one("off", true, 5), one("ran", false, 70), one("was off", false, 5), one("new", false, 0)]);
+        restore(&connection, &root, &backup, 100).expect("restored");
+        let now = schedules::read(Some(&String::from_utf8(root.read(&place).expect("there")).expect("words")));
+        let now: Vec<_> =
+            now.iter().map(|s| (s.id.as_str(), s.paused, s.last_run, s.last_conversation.as_str())).collect();
+        let (off, ran) = (("off", true, 5, "c5"), ("ran", false, 70, "c70"));
+        assert_eq!(now, [off, ran, ("gone", false, 5, "c5"), ("was off", true, 9, "c9"), ("new", false, 0, "c0")]);
+        // Where what is here does not read, the backup's stands.
+        root.write(&place, b"cut o").expect("kept");
+        restore(&connection, &root, &backup, 100).expect("restored");
+        assert_eq!(root.read(&place).expect("there"), backup.get(&place).expect("in it"));
+    }
+
+    /// The amount a day at which a campaign stops is the lesser of the backup's and the one here: a restore never lets it spend more.
+    #[test]
+    fn a_restore_raises_no_amount_a_day_at_which_a_campaign_stops() {
+        let place = format!("ai/{}", day_stop::path("c"));
+        let cents = |cents: i64| day_stop::write(&day_stop::DayStop { cents }).expect("words");
+        for (was, here, stands) in [
+            (cents(5_000), Some(cents(200)), cents(200)),
+            (cents(200), Some(cents(5_000)), cents(200)),
+            (cents(200), None, cents(200)),
+            (cents(200), Some("cut o".into()), cents(200)),
+        ] {
+            let dir = tempfile::tempdir().expect("a temporary folder");
+            let (connection, root) = store(dir.path());
+            let log = format!("ai/{}", swarm_paths::log("c"));
+            let bytes = zipped(&[(&log, b""), (&place, was.as_bytes()), (backup::MANIFEST, b"{}")]);
+            if let Some(here) = &here {
+                root.create_dir(place.rsplit_once('/').expect("a folder").0).expect("made");
+                root.write(&place, here.as_bytes()).expect("kept");
+            }
+            let done = restore(&connection, &root, &read(&bytes).expect("a backup"), 9).expect("restored");
+            assert!(done.left.is_empty(), "{:?}", done.left);
+            assert_eq!(String::from_utf8(root.read(&place).expect("there")).expect("words"), stands, "{was} {here:?}");
+        }
+    }
+
+    /// Ai turned off since the backup stays off, or its schedules would begin again; off in the backup it is off on a new computer.
+    #[test]
+    fn a_restore_turns_ai_on_nowhere() {
+        let with = |enabled: bool| {
+            let mut settings = documents::neue_ui(None).value;
+            settings.ai.enabled = enabled;
+            settings
+        };
+        for (was, here) in [(true, false), (false, true), (true, true), (false, false)] {
+            assert_eq!(kept_on_this_device(with(was), &with(here)).ai.enabled, was && here);
+        }
+    }
+
+    /// A rule of Ai's that the person turned off since the backup stays off, as their no to a question does.
+    #[test]
+    fn a_rule_turned_off_since_the_backup_stays_off() {
+        use neue_core::ai::lint::rule::{self, OFF, Rule, Rules};
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let place = format!("ai/{}", rule::path("d1"));
+        root.create_dir("ai/rules").expect("made");
+        let on = Rule { made: 1, yes: 1, ..Rule::default() };
+        let mut rules = Rules::default();
+        rules.rules.push(("r1".into(), on));
+        root.write(&place, rule::write(&rules).expect("words").as_bytes()).expect("kept");
+        let backup = read(&write(&connection, &root, &made("By hand")).expect("written")).expect("a backup");
+        (rules.rules[0].1.hand, rules.rules[0].1.hand_at) = (OFF.into(), 9);
+        root.write(&place, rule::write(&rules).expect("words").as_bytes()).expect("kept");
+        restore(&connection, &root, &backup, 20).expect("restored");
+        let text = String::from_utf8(root.read(&place).expect("there")).expect("words");
+        let now = rule::read(Some(&text)).expect("read");
+        assert_eq!((now.rules[0].1.hand.as_str(), now.rules[0].1.hand_at), (OFF, 9));
+    }
+
     #[test]
     fn a_document_this_build_cannot_read_whole_is_backed_up_as_it_is_stored() {
         let dir = tempfile::tempdir().expect("a temporary folder");
@@ -1284,6 +1518,7 @@ mod tests {
             (documents::NEUE_UI, backup::NEUE_UI, r#"{"scale":1.25,"fromLater":[1]}"#),
             (documents::WEBS, backup::WEBS, r#"{"webs":"in another shape"}"#),
             (documents::PREP, backup::PREP, r#"{"events": cut off"#),
+            (documents::CLASSIC_UI, backup::CLASSIC_UI, r#"{"format":"OF_LATER","searchEffects":false}"#),
         ];
         for (key, _, text) in kept {
             prefs::upsert(&connection, key, text).expect("stored");
@@ -1296,8 +1531,15 @@ mod tests {
         let (to, to_root) = store(&dir.path().join("b"));
         let good = r#"{"events":[],"active":"e1"}"#;
         prefs::upsert(&to, documents::PREP, good).expect("stored");
+        prefs::upsert(&to, documents::CLASSIC_UI, r#"{"format":"OCG"}"#).expect("stored");
         restore(&to, &to_root, &backup, 5).expect("restored");
         assert_eq!(prefs::prep(&to).expect("read").value.active.as_deref(), Some("e1"));
+        assert_eq!(prefs::classic_ui(&to).expect("read").value.format, Format::Ocg);
+        // The classic settings of the tablet's app of August read, and go in with the key that no later version has.
+        let of_august = r#"{"format":"OCG","cardBack":"OVAL"}"#;
+        prefs::upsert(&connection, documents::CLASSIC_UI, of_august).expect("stored");
+        let backup = read(&write(&connection, &root, &made("By hand")).expect("written")).expect("a backup");
+        assert_eq!(backup.get(backup::CLASSIC_UI), Some(of_august.as_bytes()));
     }
 
     #[test]
@@ -1728,6 +1970,66 @@ mod tests {
         assert!(matches!(read_rest(b"not a zip"), Err(ReadError::Zip(_))));
     }
 
+    /// A damaged one is held to the room it has as a whole one is, by its list and walked; what an entry that does not read unpacked to counts.
+    #[test]
+    fn the_rest_of_a_damaged_backup_is_held_to_its_room() {
+        let deck = br#"{"id":"a","name":"Lanterns"}"#;
+        let note = b"a made-up line of notes ".repeat(40);
+        let whole = zipped(&[("decks/a.json", deck), ("ai/MEMORY.md", &note), ("manifest.json", br#"{"format":1}"#)]);
+        let place = |of: &[u8]| whole.windows(of.len()).position(|at| at == of).expect("it is there");
+        // Its sum is hurt and not its bytes, so that it unpacks to its end.
+        let mut hurt = whole.clone();
+        let listed =
+            whole.windows(4).enumerate().filter(|(_, four)| *four == [0x50, 0x4b, 1, 2]).nth(1).expect("listed").0;
+        hurt[listed + 16] ^= 0x10;
+        assert_eq!(read_rest(&hurt).expect("the rest").damaged, ["ai/MEMORY.md"]);
+        let cut = &whole[..place(b"manifest.json") - 30];
+        for (bytes, all) in [(hurt.as_slice(), deck.len() + note.len() + 12), (cut, deck.len() + note.len())] {
+            let room = |left: usize, entries: usize| Room { left: left as u64, entry: Room::ENTRY, entries };
+            assert_eq!(rest_within(bytes, room(all, 3)).expect("it fits to the byte").decks(), 1);
+            assert!(matches!(rest_within(bytes, room(all - 1, 3)), Err(ReadError::TooMuch)));
+            assert!(matches!(rest_within(bytes, room(all, 1)), Err(ReadError::TooMuch)));
+        }
+    }
+
+    /// A zip cut short shows that it is a backup by settings alone too; a deck that is none is not counted among those that come back; and a
+    /// campaign with no log at all, or a study that nothing is missing of, is known for what it is where another entry is damaged.
+    #[test]
+    fn what_a_damaged_backup_is_known_by() {
+        let cut = |entries: &[(&str, &[u8])]| {
+            let whole = zipped(entries);
+            let list = whole.windows(4).position(|four| four == [0x50, 0x4b, 1, 2]).expect("its list");
+            read_rest(&whole[..list])
+        };
+        assert!(cut(&[("prefs/neue.ui.json", br#"{"scale":1.25}"#)]).is_ok_and(|rest| rest.cut && rest.decks() == 0));
+        assert!(matches!(cut(&[("prefs/neue.ui.json", b"[7]")]), Err(ReadError::NotABackup)));
+        let decks: [(&str, &[u8]); 3] =
+            [("decks/a.json", br#"{"id":"a","name":"Lanterns"}"#), ("decks/b.json", b"[7]"), ("ai/a.json", b"{}")];
+        assert_eq!(cut(&decks).expect("a backup").decks(), 1);
+
+        let plain = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let names: [(&str, &[u8]); 5] = [
+            ("manifest.json", br#"{"format":1,"at":7}"#),
+            ("decks/a.json", br#"{"id":"a","name":"Lanterns"}"#),
+            ("ai/swarm/night/campaign.json", b"{}"),
+            ("ai/courses/one/course.json", b"{}"),
+            ("ai/courses/one/notes/1.md", b"its last note"),
+        ];
+        for (name, data) in names {
+            zip.start_file(name, plain).expect("an entry");
+            zip.write_all(data).expect("its bytes");
+        }
+        let mut hurt = zip.finish().expect("a zip").into_inner();
+        let at = hurt.windows(8).position(|at| at == b"Lanterns").expect("it is there");
+        hurt[at] ^= 0x10;
+        let rest = read_rest(&hurt).expect("the rest");
+        assert_eq!((rest.damaged.as_slice(), rest.cut), (["decks/a.json".to_string()].as_slice(), false));
+        assert_eq!((rest.campaigns, rest.courses), (1, 0));
+        let said: Vec<&str> = rest.backup.entries().map(|(name, _)| name).collect();
+        assert_eq!(said, [names[0].0, names[3].0, names[4].0]);
+    }
+
     /// A course study counts on notes that are files of their own: one of them lost, none of it comes back, and its neighbour does.
     #[test]
     fn a_course_that_lost_a_note_is_left_out_whole() {
@@ -1805,6 +2107,10 @@ mod tests {
                 assert_eq!(held, [("ai/MEMORY.md", &b"the later"[..]), ("ai/USER.md", b"another")], "{after:?}");
                 assert_eq!(manifest_in(Cursor::new(&bytes)).map(|is| is.decks), Some(2));
             }
+            // Under a password.
+            let mut bytes = walks(b"");
+            bytes[6] |= 1;
+            assert!(matches!(read(&bytes), Err(ReadError::Zip(_))), "{after:?}");
             // Packed in another way, or not packed and with its length said only after it: where it ends is anybody's guess.
             for (at, way) in [(8, 12), (8, 0)] {
                 let mut bytes = walks(b"");

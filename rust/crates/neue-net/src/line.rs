@@ -12,8 +12,8 @@ use rustls::{Connection, ConnectionCommon, SideData};
 
 use crate::ends::Carries;
 
-/// How long the other end may take to let something be written.
-const WRITE: Duration = Duration::from_secs(10);
+/// How long the other end may take to let something be written, whatever it is.
+pub(crate) const WRITE: Duration = Duration::from_secs(10);
 
 /// A carrier read or written until a moment, as rustls reads and writes.
 pub(crate) struct Until<'a>(pub(crate) &'a dyn Carries, pub(crate) Instant);
@@ -139,7 +139,11 @@ impl Line {
         self.tls().peer_certificates().and_then(|all| all.first()).map(|c| c.to_vec())
     }
 
-    /// Says one line, whole.
+    /// Says one line, whole. What comes meanwhile is not read by TLS, which this holds: where both ends say more at once than the
+    /// way between them holds, both stand still until [`WRITE`] is up. It is the phone's part that keeps it from that: the
+    /// longest letter it may say ([`remote_messages::MOST`](neue_core::ai::remote::remote_messages::MOST), of three bytes a
+    /// letter at the most) is far less than any system holds for one who does not read. A longer one needs a line that reads
+    /// while it writes.
     ///
     /// # Errors
     ///
@@ -318,12 +322,27 @@ mod tests {
 
     /// A phone's line and its desk's, the phone's troubled as it is told.
     fn both() -> (Line, Line, Arc<Mutex<Option<io::ErrorKind>>>) {
+        both_holding(None)
+    }
+
+    /// What a way is made to hold at each end, in bytes: half of what Windows gives by itself (64 KB), and a Mac and Linux more.
+    const HOLDS: usize = 32 * 1024;
+
+    /// The same, over a way that holds no more than `holds`.
+    fn both_holding(holds: Option<usize>) -> (Line, Line, Arc<Mutex<Option<io::ErrorKind>>>) {
         let who = |name| Arc::new(crate::identity::Identity::make(name, 0).expect("made"));
         let (desk, phone) = (who("A desk"), who("A phone"));
         let print = crate::identity::fingerprint(crate::identity::Signs::certificate(&*desk));
         let server = crate::identity::desk_end(desk, Box::new(|_| true), Box::new(|| false)).expect("a desk");
         let client = Arc::new(crate::identity::phone_end(phone, &print).expect("a phone"));
         let door = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        // Before anybody is there: a way that is open already does not shrink. Whoever comes to the door has the door's own.
+        let hold = |socket: socket2::SockRef<'_>| {
+            if let Some(most) = holds {
+                socket.set_recv_buffer_size(most).and_then(|()| socket.set_send_buffer_size(most)).expect("held small");
+            }
+        };
+        hold(socket2::SockRef::from(&door));
         let at = door.local_addr().expect("its address");
         let until = Instant::now() + Duration::from_secs(10);
         let answers = std::thread::spawn(move || {
@@ -332,7 +351,10 @@ mod tests {
             Line::begin(Box::new(socket), Connection::Server(tls), until).expect("shaken")
         });
         let trouble = Arc::new(Mutex::new(Some(io::ErrorKind::Interrupted)));
-        let socket = Troubled(TcpStream::connect(at).expect("there"), Arc::clone(&trouble));
+        let socket = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).expect("a socket");
+        hold(socket2::SockRef::from(&socket));
+        socket.connect(&at.into()).expect("there");
+        let socket = Troubled(socket.into(), Arc::clone(&trouble));
         let nobody = rustls::pki_types::ServerName::from(at.ip());
         let tls = rustls::ClientConnection::new(client, nobody).expect("an end");
         let phone = Line::begin(Box::new(socket), Connection::Client(tls), until).expect("shaken, though interrupted");
@@ -358,6 +380,34 @@ mod tests {
         let took = began.elapsed();
         assert_eq!(phone.next(&mut heard, 8, soon()), Next::Broken, "and stays so");
         took
+    }
+
+    /// The longest letter of a phone's, while the desk says its longest feed and hears nothing until that is said: it is taken
+    /// though nobody reads, so neither waits for the other.
+    #[test]
+    fn a_phones_longest_letter_goes_through_beside_the_longest_feed() {
+        use neue_core::ai::remote::{remote_feed, remote_messages};
+        let letter = "界".repeat(remote_messages::MOST);
+        let feed = "界".repeat(remote_feed::BYTES_MOST);
+        let (phone, desk, trouble) = both_holding(Some(HOLDS));
+        *trouble.lock().expect("mine") = None;
+        let soon = || Instant::now() + Duration::from_secs(20);
+        let (said, begins) = (feed.clone(), Arc::new(std::sync::Barrier::new(2)));
+        let begun = Arc::clone(&begins);
+        let its = std::thread::spawn(move || {
+            begun.wait();
+            desk.say(&said).expect("the feed is taken");
+            desk.next(&mut Heard::default(), remote_messages::MOST, soon())
+        });
+        begins.wait();
+        // Until the desk stands with its feed: it is far more than is held, and nobody here has read a word of it.
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!its.is_finished());
+        phone.say(&letter).expect("the letter is taken, though the desk reads nothing yet");
+        // Neither is written out where it fails: they are long.
+        let whole = |came: Next, all: &str| matches!(came, Next::Line(line) if line == all);
+        assert!(whole(phone.next(&mut Heard::default(), remote_feed::BYTES_MOST, soon()), &feed));
+        assert!(whole(its.join().expect("no complaint"), &letter));
     }
 
     #[test]

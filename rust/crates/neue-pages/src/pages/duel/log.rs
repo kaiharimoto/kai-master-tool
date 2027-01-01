@@ -509,14 +509,11 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     let mut ends = Vec::new();
     ends.extend((!watching && !v.app.guest).then(|| action(kit, COMBOS, "Combos", opens, None)));
     ends.extend(hands::enabled(v.app).then(|| face::badge(kit, v.app, face::At::Log, BADGE, hands::LOG)));
-    let head = Node::row(
-        kit.px(6.0),
-        Bias::CENTER,
-        vec![kit.section("Log"), kit.label(&played.to_string(), true).weighted(1.0, true)]
-            .into_iter()
-            .chain(ais_head(v))
-            .chain([Node::row(kit.px(6.0), Bias::CENTER, ends)])
-            .collect(),
+    let head = headed(
+        kit,
+        played,
+        ais_head(v).into_iter().chain([Node::row(kit.px(6.0), Bias::CENTER, ends)]).collect(),
+        width - 2 * x,
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);
     let mut inside = Vec::new();
@@ -635,6 +632,22 @@ fn row(v: &View<'_>, line: &Line, width: i32) -> Node {
     }
 }
 
+/// The rail's head, `width` pixels: how much was played, and `words` that stay on or are pressed. With large letters they go on to a line of
+/// their own where one does not hold them: the last of them read "C\u{2026}".
+fn headed(kit: &neue_kit::kit::Kit, played: usize, words: Vec<Node>, width: i32) -> Node {
+    let gap = kit.px(6.0);
+    let of = [kit.section("Log"), kit.label(&played.to_string(), true)];
+    let whole = |n: &Node| measure(n, Constraints::up_to(INFINITY, INFINITY)).bounds.width + gap;
+    if kit.large() && of.iter().chain(&words).map(whole).sum::<i32>() > width + gap {
+        let lines = vec![Node::row(gap, Bias::CENTER, of.into()), Node::flow_across(gap, Bias::CENTER, 0, words)];
+        return Node::column(0, Bias::START, lines);
+    }
+    let [log, played] = of;
+    let mut row = vec![log, played.weighted(1.0, true)];
+    row.extend(words);
+    Node::row(gap, Bias::CENTER, row)
+}
+
 /// Ai's words in the rail's head: its thinking shown or not, and a new conversation.
 fn ais_head(v: &View<'_>) -> Vec<Node> {
     let (kit, duels) = (v.kit, v.duels);
@@ -677,8 +690,9 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
     let row = match duels.cue_now(app) {
         // A table put back by Undo or Redo: the search does nothing on it by itself, and says that it waits.
         _ if duels.search_waits(app) => {
-            let tip = "Search goes on from the table as it stands";
-            vec![says("Search waits for you", false), button(CUE, "Go on", true, tip, answer)]
+            let (who, _) = duels.the_apps_seat(app).unwrap_or_default();
+            let tip = format!("{who} goes on from the table as it stands");
+            vec![says(&format!("{who} waits for you"), false), button(CUE, "Go on", true, &tip, answer)]
         }
         // Woken by a watch: the person's moves wait on its answer, unless they go on.
         AiCue::DontWait => {
@@ -703,25 +717,46 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
         AiCue::NoResponse => {
             let tip = format!("Let {ai}'s link resolve");
             let respond = action(kit, RESPOND, "Respond", ActionStyle::default(), None);
-            vec![button(CUE, "No response", true, &tip, answer), respond, Node::space().weighted(1.0, true)]
+            let none = button(CUE, "No response", true, &tip, answer);
+            if kit.large() {
+                vec![Node::flow_across(kit.px(6.0), Bias::CENTER, 0, vec![none, respond]).weighted(1.0, true)]
+            } else {
+                vec![none, respond, Node::space().weighted(1.0, true)]
+            }
         }
         AiCue::Pass => {
             let tip = format!("Pass priority to {ai}");
             vec![button(CUE, "Over to you", true, &tip, answer), says("or keep acting: you hold priority", true)]
         }
+        // The app takes its turns by itself: whose it is, and nothing to hand over.
+        AiCue::YourMove if duels.the_apps_seat(app).is_some() => {
+            let (who, its) = duels.the_apps_seat(app).unwrap_or_default();
+            let rolls = duels.state().and_then(|s| s.opening.as_ref()).is_some_and(|o| !o.decided());
+            let whose = if rolls {
+                String::new()
+            } else if its {
+                format!("{who}'s turn")
+            } else {
+                "Your turn".to_string()
+            };
+            vec![says(&whose, false)]
+        }
         AiCue::YourMove => {
             let tip = format!("{ai} responds, or plays its turn");
             let catch = key_of(DeskAction::DuelAiCatchUp);
             let reads = format!("{ai} reads what you did and asks; it moves nothing");
-            vec![
-                button(CUE, Cue::YourMove.both().0, true, &tip, answer),
-                button(CATCH_UP, Cue::CatchUp.both().0, false, &reads, catch.as_deref()),
-                if duels.ai_waits(app) {
-                    says(&format!("{ai} waits for you"), true)
-                } else {
-                    Node::space().weighted(1.0, true)
-                },
-            ]
+            let mine = button(CUE, Cue::YourMove.both().0, true, &tip, answer);
+            let catches = button(CATCH_UP, Cue::CatchUp.both().0, false, &reads, catch.as_deref());
+            let waits = duels.ai_waits(app).then(|| format!("{ai} waits for you"));
+            if kit.large() {
+                // On a tablet the second read "C\u{2026}": they go on to another line.
+                let words = waits.map(|words| line_of(kit, &words, false, true, 1));
+                let ways = [mine, catches].into_iter().chain(words).collect();
+                vec![Node::flow_across(kit.px(6.0), Bias::CENTER, 0, ways).weighted(1.0, true)]
+            } else {
+                let rest = waits.map_or_else(|| Node::space().weighted(1.0, true), |words| says(&words, true));
+                vec![mine, catches, rest]
+            }
         }
     };
     let row = Node::row(kit.px(6.0), Bias::CENTER, row)

@@ -262,6 +262,41 @@ pub fn keystore_lost(kept: &[u8]) -> bool {
     lost.unwrap_or(false)
 }
 
+/// `PictureRead.java`'s class, held as [`KEYS`] is.
+static PICTURES: OnceLock<Global<JClass<'static>>> = OnceLock::new();
+
+/// `Rust.pictures(PictureRead.class)`: who reads the kinds of picture that only Android does.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_pictures<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    pictures: JClass<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        if PICTURES.set(env.new_global_ref(pictures)?).is_ok() {
+            neue_pages::faces::read_by_the_system(picture);
+        }
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `PictureRead.kept(bytes)`: a picture the app cannot read, made a PNG or a JPEG by Android's own decoder; none where it does not read it.
+fn picture(bytes: &[u8]) -> Option<Vec<u8>> {
+    let (vm, pictures) = (JavaVM::singleton().ok()?, PICTURES.get()?);
+    let made = vm.attach_current_thread(|env| -> jni::errors::Result<Option<Vec<u8>>> {
+        let bytes = env.byte_array_from_slice(bytes)?;
+        let with = [JValue::Object(&bytes)];
+        let made = env.call_static_method(pictures, jni_str!("kept"), jni_sig!("([B)[B"), &with)?.l()?;
+        if made.is_null() {
+            return Ok(None);
+        }
+        let made = JByteArray::cast_local(env, made)?;
+        env.convert_byte_array(&made).map(Some)
+    });
+    made.ok().flatten()
+}
+
 /// `Rust.watched(debuggable)`: whether the device's log may say what is typed and where everything stands.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_watched(_env: *mut c_void, _class: *mut c_void, debuggable: u8) {

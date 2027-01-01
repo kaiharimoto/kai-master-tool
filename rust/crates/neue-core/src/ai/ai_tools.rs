@@ -179,7 +179,7 @@ fn side_coverage() -> ToolSpec {
 fn side_choose() -> ToolSpec {
     let mut spec = ToolSpec::new(
         "side_choose",
-        &["A Side Deck chosen for a deck's field (Phase G part two), read-only: fifteen cards and a plan against each deck of its ", "web, from the evidence there is — what Shootout's judged hands rate each card against each opponent and the games ", "logged with their opening hands — each card with the numbers it rests on (points of win chance, 95 % range, how many ", "hands or games), the opponents nothing rates (their plans are the person's), and any plan that leaves an illegal deck. ", "Nothing is written. To measure it, the person plays it out from Siding (Choose for the field…, Play them out)."].concat(),
+        &["A Side Deck chosen for a deck's field (Phase G part two), read-only: up to fifteen cards, and against each deck of its ", "web that something rates one plan, the same going first and second, from the evidence there is — what Shootout's judged hands rate each card against each opponent and the games ", "logged with their opening hands — each card with the numbers it rests on (points of win chance, 95 % range, how many ", "hands or games), the opponents nothing rates (their plans are the person's), and any plan that leaves an illegal deck. ", "A deck in no web has no field to choose for. Nothing is written. To measure it, the person plays it out from Siding (Choose for the field…, Play them out)."].concat(),
         schema(|b| {
             b.string("deck_id", "The deck being sided (default: the builder's)", false);
         }),
@@ -572,7 +572,8 @@ fn set_siding_plan() -> ToolSpec {
         &[
             "Writes a siding plan: deck_id sided against a matchup, for one turn: ",
             "cards out of the main/extra deck, as many in from the side deck, and why. ",
-            "Replaces that turn's plan. ",
+            "It is judged whole on the deck as it is: one that could not be played is not saved, in no part. ",
+            "A plan that stands for that turn is never written over: the person is asked, shown both, and it stays until their yes. ",
             CARD_WORDS,
         ]
         .concat(),
@@ -1144,7 +1145,7 @@ fn predict() -> ToolSpec {
 fn drill() -> ToolSpec {
     let mut spec = ToolSpec::new(
         "drill",
-        &["A drill on the Leitner boxes. kind siding (default), since no notes are allowed at the table: `next` names the matchup ", "and turn most in need of practice (the plan is not shown); ask the person to say their Out and In, then `answer` ", "with what they said to score it against the plan, reveal the plan and record the result. ", CARD_WORDS, " ", "kind mistake (Phase F): a position from the person's own reviewed duels where they made a mistake or a blunder: `next` ", "gives where it was and the ways to choose from, numbered (what they played is among them, unmarked); ask which, ", "then `answer` with its number. Right is within an inaccuracy of the best way the app's own search found."].concat(),
+        &["A drill on the Leitner boxes. kind siding (default), since no notes are allowed at the table, on the plans of the event's deck (set_event): `next` names the matchup ", "and turn most in need of practice (the plan is not shown); ask the person to say their Out and In, then `answer` ", "with what they said to score it against the plan, reveal the plan and record the result. ", CARD_WORDS, " ", "kind mistake (Phase F): a position from the person's own reviewed duels where they made a mistake or a blunder: `next` ", "gives where it was and the ways to choose from, numbered (what they played is among them, unmarked); ask which, ", "then `answer` with its number. Right is within an inaccuracy of the best way the app's own search found."].concat(),
         schema(|b| {
             b.enumeration("action", "next or answer", &["next", "answer"], true);
             b.enumeration("kind", "siding (default) or mistake", &["siding", "mistake"], false);

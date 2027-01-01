@@ -35,15 +35,26 @@ pub fn field() -> String {
 impl Window {
     /// The scene's window with an empty library.
     pub fn bare(form: Form, (width, height): (i32, i32), density: f32) -> Self {
-        let dir = tempfile::tempdir().expect("a folder");
+        Self::on(tempfile::tempdir().expect("a folder"), form, (width, height), density)
+    }
+
+    /// The app out of sight on a phone, ended there with no word, and opened again on the same folder.
+    #[must_use]
+    pub fn ended(mut self) -> Self {
+        let (form, size, density) = (self.hands.app.builder.form, self.hands.size, self.hands.kit.density);
+        self.hands.app.out_of_sight();
+        let Window { hands, dir } = self;
+        drop(hands);
+        Self::on(dir, form, size, density)
+    }
+
+    fn on(dir: TempDir, form: Form, (width, height): (i32, i32), density: f32) -> Self {
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let db = neue_store::open(&root).expect("the database");
         let mut hands = Hands::new(form, width, height, density);
         hands.app.library = Some(neue_store::shelf::Shelf::new(db));
         hands.app.folder = Some(root);
         hands.app.builder.dirty = false;
-        // However long the machine takes, the World's page opens with its worlds: what it says meanwhile has a test of its own.
-        neue_pages::world::reading::held_for(&mut hands.app, Duration::from_mins(3));
         webs::start(&mut hands.app);
         Window { hands, dir }
     }

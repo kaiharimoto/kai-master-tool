@@ -6,9 +6,11 @@
 
 pub mod agent;
 pub mod asked;
+mod beside;
 pub mod carry_on;
 pub mod clearing;
 pub mod cut_calls;
+mod handing;
 pub mod hosted;
 pub mod keeper;
 pub mod outside;
@@ -20,6 +22,8 @@ pub mod seat;
 pub mod start;
 pub mod tools;
 pub mod tray;
+
+pub use beside::LookedAt;
 
 /// `take(n)`: its first `n` UTF-16 units.
 pub(crate) fn take(text: &str, n: usize) -> String {

@@ -26,6 +26,10 @@ pub const STALE: &str = "That decision is not as your phone showed it: open the 
 /// `CLASS_KIND`: a class paused or resumed by the person, in the campaign's log.
 pub const CLASS_KIND: &str = "class";
 
+/// Nothing is judged before the app has its cards.
+pub(super) const READS_CARDS: &str =
+    "Not kept: the app is still reading its cards, so the gates cannot run. Try again in a moment.";
+
 /// Whose word it is.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Said<'a> {
@@ -208,7 +212,8 @@ impl Swarms {
             return Ok("Not kept: its deck is not in the library any more. The draft stays as it is.".to_string());
         }
         if chapter::is(&of.draft) {
-            return self.chapter_by_hand(&of.draft, &of.reversal(JournalOutcome::Kept, self.now()));
+            let (decided, theirs) = (of.reversal(JournalOutcome::Kept, self.now()), of.by.device != OPERATOR);
+            return self.chapter_by_hand(&of.draft, &decided, theirs);
         }
         let Some(stored) = self.stored(&of.draft.deck) else { return Ok("The playbook cannot be read.".to_string()) };
         // An undo that failed left its entries in the playbook: keeping it again would write them twice.
@@ -220,8 +225,7 @@ impl Swarms {
         }
         let cards = self.0.home.cards();
         if cards.cards().is_empty() {
-            let why = "Not kept: the app is still reading its cards, so the gates cannot run. Try again in a moment.";
-            return Ok(why.to_string());
+            return Ok(READS_CARDS.to_string());
         }
         let Some(gates) = self.gates(&of.draft, &stored, &cards) else {
             return Ok("Not kept: the deck's brain could not be read whole, so the gates cannot run.".to_string());

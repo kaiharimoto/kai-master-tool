@@ -28,6 +28,9 @@ final class Rust {
     /** Who shuts the person's keys away ({@link Keys}), for Rust to ask on any thread. */
     static native void keys(Class<?> keys);
 
+    /** Who reads a picture the app has kept and cannot read ({@link PictureRead#kept}), for Rust to ask on any thread. */
+    static native void pictures(Class<?> pictures);
+
     /** Whether the walk may read what the device's log says of the page and the keys: a debug build alone. */
     static native void watched(boolean debuggable);
 

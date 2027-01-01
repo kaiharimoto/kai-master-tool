@@ -24,7 +24,7 @@ pub fn untold(app: &mut App) {
         "{} finished while you were away. Android could not tell you: Neue's notifications are off.",
         ai_name(app)
     );
-    app.notes.say(Note::new(words).with("Turn on", |app| app.asked.push(Ask::Notices)).lasting(12_000));
+    app.notes.say(Note::new(words).with("Turn on", |app| app.asked.push(Ask::NoticeLeave)).lasting(12_000));
 }
 
 /// The end of an answer nobody has been told of: the title, and its first line or what stopped it. Said once.

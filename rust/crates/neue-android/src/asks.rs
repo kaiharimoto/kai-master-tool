@@ -50,7 +50,7 @@ pub mod what {
     pub const PIN: i32 = 8;
     /// The sensors listened to, or let go of: `on` or `off`.
     pub const TILT: i32 = 9;
-    /// How the screen may turn, its bars' ink and whether it stays on ([`crate::handed::Screen::words`]).
+    /// How the screen may turn, its bars' ink, its pace and whether it stays on ([`crate::handed::Screen::words`]).
     pub const SCREEN: i32 = 10;
     /// A page in the browser.
     pub const BROWSE: i32 = 11;
@@ -108,10 +108,13 @@ pub mod what {
     pub const PLAY: i32 = 41;
     /// Not asked: a picture another app beside this one let go of over the page, read as the clipboard's is.
     pub const DROPPED: i32 = 42;
+    /// A mouse's pointer over the page: `arrow`, the system's own, or `none`; the app's triangle goes by `NeueActivity.give`, its side and its
+    /// tip in place of a file's name. Nothing answers.
+    pub const POINTER: i32 = 43;
     /// Not asked: a picture that a browser let go of over the page by its address alone. Done is that it is being fetched.
-    pub const LINKED: i32 = 43;
+    pub const LINKED: i32 = 44;
     /// Android's own page of what this app may tell of. Nothing answers, unless it does not open.
-    pub const NOTICES: i32 = 44;
+    pub const NOTICES: i32 = 45;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -215,6 +218,8 @@ pub struct Asks {
     given: String,
     /// Whether the clipboard's words are to be pasted where it holds no picture: into Ai's message.
     or_words: bool,
+    /// Whether the clipboard's words were asked for as a deck.
+    for_deck: bool,
     /// The name of the file an export was asked for by, to be said of how it ended; none in an app made again meanwhile.
     exporting: String,
 }
@@ -235,6 +240,7 @@ impl Asks {
             whose: Whose::kept(root),
             given: String::new(),
             or_words: false,
+            for_deck: false,
             exporting: String::new(),
         }
     }
@@ -243,6 +249,12 @@ impl Asks {
     fn asked_by(&mut self, host: &Host, whose: Whose) {
         whose.keep(host.app.folder.as_ref());
         self.whose = whose;
+    }
+
+    /// The clipboard's words asked for, as a deck or for the field that has the keys.
+    fn asks_for_words(&mut self, app: &AndroidApp, deck: bool) {
+        self.for_deck = deck;
+        ask(app, what::WORDS, "", "");
     }
 
     /// After each batch of events: what a finger asked of the platform, asked; what Java answered, made the builder's.
@@ -281,20 +293,15 @@ impl Asks {
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
                 Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &file_names::safe(&name), &text),
                 Ask::Copy { text, said } => copies(app, host, &text, &said),
-                Ask::Notices => ask(app, what::NOTICES, "", ""),
+                Ask::NoticeLeave => ask(app, what::NOTICES, "", ""),
                 Ask::KeepFile { name, from } => match from.to_str() {
                     Some(from) => ask(app, what::SHARE_VIDEO, &name, from),
                     None => host.app.note(format!("{name} could not be shared")),
                 },
-                Ask::PasteWords => ask(app, what::WORDS, "", ""),
+                pasting @ (Ask::PasteWords | Ask::PasteDeck) => self.asks_for_words(app, pasting == Ask::PasteDeck),
                 Ask::ChoosePicture => chooses(app, host, what::PICTURE),
-                Ask::PastePicture => {
-                    self.or_words = false;
-                    brought::opened(&mut host.app, true);
-                    ask(app, what::PASTE, "", "");
-                }
-                Ask::PasteForAi => {
-                    self.or_words = true;
+                paste @ (Ask::PastePicture | Ask::PasteForAi) => {
+                    self.or_words = paste == Ask::PasteForAi;
                     brought::opened(&mut host.app, true);
                     ask(app, what::PASTE, "", "");
                 }
@@ -317,6 +324,7 @@ impl Asks {
                 Ask::ChooseArt => chooses(app, host, what::ART),
                 Ask::ChooseFindings => chooses(app, host, what::FINDINGS),
                 Ask::OpenGuide { html, finish, tuner } => guide(app, host, &html, finish.as_deref(), tuner),
+                Ask::Notices => guide(app, host, &neue_host::notices::page(), None, false),
                 Ask::PickDay { opens_on, ink } => ask(app, what::DAY, &opens_on, if ink { "ink" } else { "paper" }),
                 Ask::ChooseFolder => ask(app, what::CHOOSE_FOLDER, "", ""),
                 // An address of the app's own making: no other is opened.
@@ -475,7 +483,9 @@ impl Asks {
                 host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));
             }
             Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {
-                clipboard(host, from, ended, (name, text));
+                // A copy's answer, come between, is none for the deck asked for.
+                let deck = from == what::WORDS && std::mem::take(&mut self.for_deck);
+                clipboard(host, (from, deck), ended, (name, text));
             }
             Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text }
                 if !matches!(self.whose, Whose::Builder) =>
@@ -626,7 +636,7 @@ fn shown(host: &mut Host, from: i32, ended: i32, name: &str, why: &str) {
     say(ASK, &format!("{}: {ended} {}{why}", source(from), given(name, "")));
     match (from, ended) {
         (what::DAY, outcome::DONE) => neue_pages::legality::day_picked(&mut host.app, name),
-        (what::GUIDE, outcome::FAILED) => host.app.note(format!("The guide could not be opened: {why}")),
+        (what::GUIDE, outcome::FAILED) => host.app.note(format!("The page could not be opened: {why}")),
         _ => {}
     }
 }
@@ -693,11 +703,13 @@ fn pinned(host: &mut Host, asked: bool, text: &str) {
     host.pinned(asked);
 }
 
-/// Words put on the clipboard, with the note to say of them, or read from it for the field that has the keys.
-fn clipboard(host: &mut Host, from: i32, ended: i32, (name, text): (String, String)) {
+/// Words put on the clipboard, with the note to say of them, or read from it for the field that has the keys, or as a `deck`.
+fn clipboard(host: &mut Host, (from, deck): (i32, bool), ended: i32, (name, text): (String, String)) {
     if from == what::WORDS {
         say(ASK, &format!("the clipboard's words: {} characters", text.chars().count()));
         match ended {
+            outcome::DONE if deck => host.pasted_deck(&text),
+            outcome::CANCELLED if deck => host.pasted_deck(""),
             outcome::DONE => host.pasted(&text),
             // Why is in the log, in Java's words (`NeueActivity.ask`).
             outcome::FAILED => host.app.note("The clipboard could not be read. Try again."),

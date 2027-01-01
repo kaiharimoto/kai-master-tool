@@ -769,7 +769,7 @@ fn zoom(wanted: f32) -> f32 {
 }
 
 /// The pool scrolled `pixels` down its results by a finger (the lazy grid's own drag).
-fn scroll(state: &mut BuilderState, view: &View<'_>, pixels: f32) -> Outcome {
+pub(crate) fn scroll(state: &mut BuilderState, view: &View<'_>, pixels: f32) -> Outcome {
     let Some(grid) = desk::pool_grid(state, view) else { return Outcome::default() };
     if pixels == 0.0 || !pixels.is_finite() {
         return Outcome { handled: true, ..Outcome::default() };

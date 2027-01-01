@@ -464,3 +464,77 @@ fn its_line_is_a_field_like_any_other() {
         "neither the line shut nor the duel goes back"
     );
 }
+
+/// An attack typed at a zone with nothing in it, as one is again after the monster there was destroyed: nothing moves, and it is said.
+#[test]
+fn an_attack_at_an_empty_zone_is_refused_and_gives_nobody_a_monster() {
+    let mut t = Table::desk();
+    let mine = t.zone_card();
+    t.click("duel:phase:3");
+    for line in ["a m3 om2", "attack m3 om2"] {
+        let was = t.entries();
+        t.duels(|d, _| d.open_spotlight(line, Mode::Typing));
+        t.still();
+        t.key("enter");
+        assert_eq!((t.entries(), t.zone(0, ZoneKind::Monster, 2)), (was, Some(mine)), "{line}");
+        assert!(t.window.says("Nothing is in om2"), "{line}: {:?}", t.window.said());
+        t.key("escape");
+    }
+}
+
+/// A line typed by a seat, and what the log or the refusal says of it.
+fn typed(t: &mut Table, line: &str) -> String {
+    let was = t.entries();
+    let ran = t.duels(|d, app| d.run_line(app, line));
+    if t.entries() == was {
+        return format!("{ran:?}");
+    }
+    t.window.said().into_iter().rfind(|w| w.starts_with("Robin ")).unwrap_or_default()
+}
+
+fn says(t: &mut Table, line: &str, what: &str) {
+    let said = typed(t, line);
+    assert!(said.contains(what), "{line}: {said}");
+}
+
+/// The position named is the one it takes, never the other (B1656).
+#[test]
+fn a_position_typed_by_name_is_the_one_it_takes() {
+    let mut t = Table::desk();
+    let uid = t.zone_card();
+    let name = t.name(uid);
+    says(&mut t, "p m3 atk", "is in Attack Position already");
+    assert_eq!(typed(&mut t, "p m3 def"), format!("Robin changes {name} to Defense Position"));
+    says(&mut t, "def m3", "is in Defense Position already");
+    assert_eq!(typed(&mut t, "m3 atk"), format!("Robin changes {name} to Attack Position"));
+    assert_eq!(typed(&mut t, "p m3"), format!("Robin changes {name} to Defense Position"));
+}
+
+#[test]
+fn more_counters_than_a_card_has_are_refused_with_how_many_it_has() {
+    let mut t = Table::desk();
+    t.zone_card();
+    typed(&mut t, "c m3 +3");
+    says(&mut t, "c m3 -5", "It has only 3 counters");
+    typed(&mut t, "c m3 -2");
+    says(&mut t, "c m3 -2", "It has only 1 counter");
+    typed(&mut t, "c m3 -1");
+    says(&mut t, "c m3 -1", "It has no counters to remove");
+}
+
+#[test]
+fn no_change_of_life_points_is_no_line_of_the_log() {
+    let mut t = Table::desk();
+    says(&mut t, "lp 0", "is not an LP change");
+    says(&mut t, "lp -0", "is not an LP change");
+}
+
+#[test]
+fn the_log_says_whose_zone_where_it_is_not_the_movers_own() {
+    let mut t = Table::desk();
+    let uid = t.zone_card();
+    let name = t.name(uid);
+    assert_eq!(typed(&mut t, "move m3 m1"), format!("Robin moves {name} to M1"));
+    assert_eq!(typed(&mut t, "move m1 om2"), format!("Robin moves {name} to Sam's M2"));
+    says(&mut t, "token their m4", "to Sam's M4");
+}

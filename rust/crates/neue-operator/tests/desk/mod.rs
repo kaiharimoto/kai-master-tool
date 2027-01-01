@@ -53,6 +53,8 @@ pub struct FakeDesk {
     pub more: Mutex<Vec<String>>,
     /// The number Settings' Test knocks with.
     pub nonce: Mutex<Option<String>>,
+    /// Its clock.
+    pub zone: Mutex<neue_host::log::Zone>,
     /// How far its clock is ahead, in milliseconds.
     pub ahead: AtomicI64,
 }
@@ -78,6 +80,7 @@ impl FakeDesk {
             live: Mutex::default(),
             more: Mutex::default(),
             nonce: Mutex::default(),
+            zone: Mutex::new(|_| 0),
             ahead: AtomicI64::default(),
         };
         desk.plant();
@@ -180,8 +183,8 @@ impl Desk for FakeDesk {
     fn now(&self) -> i64 {
         now() + self.ahead.load(Ordering::SeqCst)
     }
-    fn zone(&self, _at: i64) -> i64 {
-        0
+    fn zone(&self) -> neue_host::log::Zone {
+        *self.zone.lock().expect("the zone")
     }
     fn token(&self) -> Option<String> {
         self.token.lock().expect("the token").clone()

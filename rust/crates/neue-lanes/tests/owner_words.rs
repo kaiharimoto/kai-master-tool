@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 
 use neue_core::kotlin;
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 const NAME: &str = "kai";
 /// The site that was in the examples.
 const SITE: &str = "labrynth.info";
@@ -48,9 +51,9 @@ fn names(line: &str) -> usize {
 }
 
 /// What of `source` is said: its comments and its tests left out, whatever language it is in.
-fn said(source: &str, rust: bool) -> Vec<&str> {
-    let source = if rust { source.split("\n#[cfg(test)]\nmod ").next().unwrap_or(source) } else { source };
-    source.lines().filter(|line| !(rust && kotlin::trim_start(line).starts_with("//"))).collect()
+fn said(source: &str, rust: bool) -> Vec<String> {
+    let source = if rust { shipped::own(source) } else { source.to_string() };
+    source.lines().filter(|line| !(rust && kotlin::trim_start(line).starts_with("//"))).map(String::from).collect()
 }
 
 #[test]
@@ -75,7 +78,7 @@ fn nothing_the_app_says_calls_its_owner_by_a_name_they_did_not_give() {
         let name = file.strip_prefix(crates).expect("in the crates").to_string_lossy().replace('\\', "/");
         let source = fs::read_to_string(file).expect("a source");
         let rust = file.extension().is_some_and(|e| e == "rs");
-        for line in said(&source, rust) {
+        for line in &said(&source, rust) {
             let many = names(line);
             found
                 .entry(name.clone())

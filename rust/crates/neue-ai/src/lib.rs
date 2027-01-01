@@ -14,6 +14,7 @@ pub mod gemini;
 pub mod helper;
 pub mod helping;
 pub mod judged;
+pub mod last_words;
 pub mod mcp_desk;
 pub mod memory_room;
 pub mod nights;

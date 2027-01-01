@@ -509,6 +509,81 @@ fn settings_are_patched_whole_or_not_at_all() {
     assert!(h.no(names::SET_PREFS, r#"{"patch":3}"#).contains("must be an object"));
 }
 
+/// kai's word of 31 December (IMPROVEMENTS 2): which model a connection asks is Claude's to choose, and nothing else of any connection.
+#[test]
+fn claude_chooses_a_connections_model_and_nothing_else_of_it() {
+    let mut h = Seat::new();
+    let text = |id: &str, more: &str| format!(r#"{{"id":"{id}","provider":"made-up","model":"old-1"{more}}}"#);
+    let all: Vec<AiConnection> = [
+        text("c-1", r#","label":"The big one","baseUrl":"https://made-up.example/v1","window":9000,"ceiling":{"outward":"off"},"advisor":"small-1""#),
+        text("c-2", r#","program":"/made/up/program""#),
+    ]
+    .iter()
+    .map(|c| kotlinx::decode(c, &Config::DEFAULT).expect("a connection"))
+    .collect();
+    h.host.app.update_settings(|s| s.ai.connections = all.clone());
+    let patch = |of: &str| format!(r#"{{"patch":{{"theme":"INK","ai":{{"connections":{of}}}}}}}"#);
+    let before = h.host.app.settings().clone();
+    // With anything else, of this one or another, in whatever shape: the whole patch is refused, its theme too.
+    for bad in [
+        r#"{"c-1":{"model":"new-2","baseUrl":"https://elsewhere.example"}}"#,
+        r#"{"c-1":{"model":"new-2","program":"/bin/sh"}}"#,
+        r#"{"c-1":{"model":"new-2","ceiling":{"outward":"allow"}}}"#,
+        r#"{"c-1":{"model":"new-2"},"c-2":{"provider":"another"}}"#,
+        r#"{"c-1":{"model":"new-2"},"c-2":null}"#,
+        r#"{"c-1":{"model":"new-2","label":"Mine"}}"#,
+        r#"{"c-1":{"model":"new-2","window":null}}"#,
+        r#"{"c-1":{"advisor":"new-2"}}"#,
+        r#"{"c-1":{"effort":"high"}}"#,
+        r#"{"c-1":{}}"#,
+        r#"{"c-1":"new-2"}"#,
+        "{}",
+        "null",
+        "[]",
+        r#"[{"id":"c-1","provider":"made-up","model":"new-2"}]"#,
+        // One that is not there makes none.
+        r#"{"c-1":{"model":"new-2"},"c-9":{"model":"new-2"}}"#,
+        // A model is one word, no flag of a program's and no way up an address.
+        r#"{"c-1":{"model":null}}"#,
+        r#"{"c-1":{"model":""}}"#,
+        r#"{"c-1":{"model":7}}"#,
+        r#"{"c-1":{"model":"--mcp-config=x"}}"#,
+        r#"{"c-1":{"model":"a b"}}"#,
+        r#"{"c-1":{"model":"a\nb"}}"#,
+        r#"{"c-1":{"model":"a/../b"}}"#,
+        r#"{"c-1":{"model":"a?key=1"}}"#,
+        // One that reads the web by itself, where the present one does not: the person may have shut the web.
+        r#"{"c-1":{"model":"new-2:online"}}"#,
+        r#"{"c-2":{"model":"new-2"},"c-1":{"model":"new-2-search"}}"#,
+    ] {
+        h.no(names::SET_PREFS, &patch(bad));
+        assert_eq!(*h.host.app.settings(), before, "{bad}");
+    }
+    assert!(h.no(names::SET_PREFS, &patch(r#"{"c-1":{"model":"m","baseUrl":"x"}}"#)).contains("by its id"));
+    // The model alone: every other field, their number and their order as they were, and the rest of the patch with it.
+    assert_eq!(h.ok(names::SET_PREFS, &patch(r#"{"c-1":{"model":"maker/new-2.5[1m]"}}"#)), "Applied.");
+    let mut wanted = all.clone();
+    wanted[0].model = "maker/new-2.5[1m]".into();
+    assert_eq!((&h.host.app.settings().ai.connections, h.theme()), (&wanted, NeueTheme::Ink));
+    let library = h.host.app.library.as_deref().expect("a library");
+    assert_eq!(neue_store::prefs::neue_ui(library).expect("read").value.ai.connections, wanted, "on the disk too");
+    // The person is told, from what to what.
+    assert_eq!(
+        h.note(),
+        "Claude, for you at the desk: \u{201c}The big one\u{201d} asks maker/new-2.5[1m] now, and asked \u{201c}old-1\u{201d} before."
+    );
+    // What is kept of it names the model and nothing else of the connection.
+    let kept = std::fs::read_to_string(h.dir.path().join("data/operator/settings.json")).expect("kept");
+    assert!(kept.contains("ai.connections.c-1.model") && !kept.contains("made-up.example"), "{kept}");
+    // The model the person chose since is theirs for thirty days, on that connection alone.
+    h.host.app.update_settings(|s| s.ai.connections[0].model = "theirs-3".into());
+    let again = r#"{"patch":{"ai":{"connections":{"c-1":{"model":"new-2"}}}}}"#;
+    h.law(names::SET_PREFS, again, "ai.connections.c-1.model");
+    h.ok(names::SET_PREFS, r#"{"patch":{"ai":{"connections":{"c-2":{"model":"new-2"}}}}}"#);
+    let models: Vec<&str> = h.host.app.settings().ai.connections.iter().map(|c| c.model.as_str()).collect();
+    assert_eq!(models, ["theirs-3", "new-2"]);
+}
+
 #[test]
 fn phone_targets_share_the_deck_but_never_silently_navigate_the_desktop() {
     let mut h = Seat::new();
@@ -1188,11 +1263,12 @@ fn the_labs_door_is_open_to_a_look_and_held_by_the_lock_for_the_rest() {
 }
 
 /// A call of each tool that acts, and one that only looks or narrows.
-const ACTS: [(&str, &str); 5] = [
+const ACTS: [(&str, &str); 6] = [
     (names::ACTION, r#"{"action":"TOGGLE_KEYS"}"#),
     (names::ACTION, r#"{"action":"SHOOTOUT_KEEP"}"#),
     (names::AI_TOOL, r#"{"tool":"set_setting","input":{"key":"theme","value":"INK"}}"#),
     (names::SET_PREFS, r#"{"patch":{"theme":"INK"}}"#),
+    (names::SET_PREFS, r#"{"patch":{"ai":{"connections":{"c-0":{"model":"new-2"}}}}}"#),
     (names::CREW, r#"{"op":"keep","conversation":"c1","n":1}"#),
 ];
 
@@ -1249,10 +1325,11 @@ fn words_that_do_not_fit_one_refusal_come_with_the_next() {
 #[test]
 fn a_call_that_was_held_is_written_down_as_one() {
     let mut h = Seat::new();
+    // Before the server is opened: it reads what Ai said once, as it begins.
+    h.ai_word(1, "It is done.");
     let port = free();
     h.host.app.update_settings(|s| s.operator = OperatorPrefs { port: i32::from(port), ..on() });
     h.center.apply(&h.host.app.settings().operator.clone());
-    h.ai_word(1, "It is done.");
     let auth = format!("Bearer {}", h.secrets.get(neue_operator::center::TOKEN).expect("a token"));
     let asked = format!(r#"{{"name":"{}","arguments":{{"patch":{{"theme":"INK"}}}}}}"#, names::SET_PREFS);
     for _ in 0..2 {
@@ -2126,15 +2203,9 @@ fn what_proves_a_number_holds_no_key() {
     h.ok(names::AI_TOOL, &sum);
     let write =
         r#"{"tool":"memory","input":{"action":"add","scope":"guide","text":"Lines: it opens 12.5% of the time"}}"#;
-    // With the key taken out of it there is no sum to read any more, so it proves nothing (B1534).
-    let why = h.no(names::AI_TOOL, write);
-    assert!(
-        why.starts_with("Not written: the guide keeps only numbers a check computed") && !why.contains(key),
-        "{why}"
-    );
+    // The key is taken out of what is kept of it, and its answer still proves the number.
     let kept = |h: &Seat| h.read(&format!("ai/evidence/{DECK}.json")).unwrap_or_default();
     assert!(!kept(&h).contains(key));
-    h.ok(names::AI_TOOL, r#"{"tool":"calculate","input":{"expression":"25 / 2"}}"#);
     h.ok(names::AI_TOOL, write);
     let proof = kept(&h);
     assert!(proof.contains("calculate") && !proof.contains(key), "{proof}");
@@ -2466,14 +2537,14 @@ fn an_update_says_what_it_would_do_and_does_it_only_when_told_to() {
     assert!(h.no(names::RESTART, "{}").contains("already under way"));
     assert!(h.no(names::UPDATE, r#"{"confirm":true}"#).contains("already under way"));
     assert!(told(&mut h).starts_with("Installing 1.2.5: this build closes now. The new one has 180 s"));
-    let kept = "neue-rs-1.2.3.msi";
+    let [kept, fresh] = ["1.2.3", "1.2.5"].map(|of| neue_operator::desk::kept_name(of, "msi"));
     assert_eq!(
         made.did(),
         [
             format!("keeps neue-1.2.3.msi as {kept}, beside None"),
-            format!("keeps neue-1.2.5.msi as neue-rs-1.2.5.msi, beside Some(\"{kept}\")"),
+            format!("keeps neue-1.2.5.msi as {fresh}, beside Some(\"{kept}\")"),
             format!(
-                "installs Install {{ installer: \"neue-rs-1.2.5.msi\", kept: \"{kept}\", version: \"1.2.5\", from: \
+                "installs Install {{ installer: \"{fresh}\", kept: \"{kept}\", version: \"1.2.5\", from: \
                  \"1.2.3\", server: true }}"
             ),
         ]

@@ -101,7 +101,7 @@ fn validate(p: &Presentation) -> Result<(), String> {
     let cards: BTreeSet<i32> = picture_cards(p).into_iter().collect();
     let pinned: BTreeSet<i32> = p.card_media.0.iter().map(|(id, _)| *id).collect();
     require(cards.len() <= FILES && pinned == cards, || {
-        "Some prints are missing. Attach all card pictures and export again.".into()
+        "Some card pictures are missing. Attach them all and export again.".into()
     })?;
     let named = |name: &String| valid_media(name) && PICTURES.contains(&extension(name));
     require(picture_names(p).iter().all(named), || "A picture name is invalid.".into())
@@ -182,7 +182,7 @@ fn plan(text: &str) -> Result<ProfilePlan, String> {
 pub fn read(bytes: &[u8]) -> Result<Input, String> {
     require((1..=LIMIT).contains(&bytes.len()), || "Choose a profile or travel file up to 96 MB.".into())?;
     if !bytes.starts_with(b"PK") {
-        require(bytes.len() <= JSON_MAX, || "Choose a profile outline up to 8 MB.".into())?;
+        require(bytes.len() <= JSON_MAX, || "Choose an outline up to 8 MB.".into())?;
         let raw = text(bytes.to_vec())?;
         let begins: String = raw.chars().take(160).collect();
         require(!begins.contains("neue-brief/1"), || {
@@ -208,7 +208,7 @@ pub fn read(bytes: &[u8]) -> Result<Input, String> {
             let pictures = picture_names(&p);
             (Talk::Document(Box::new(p)), MEDIA, pictures)
         }
-        _ => return Err("Use one profile outline or one travel copy.".into()),
+        _ => return Err("Use one outline or one travel copy.".into()),
     };
     let needed: Vec<String> = expected.iter().map(|name| format!("{prefix}{name}")).collect();
     if let Some(missing) = needed.iter().find(|path| entries.iter().all(|(there, _)| there != *path)) {
@@ -369,7 +369,7 @@ mod tests {
     fn what_is_damaged_or_lacking_or_not_asked_for_is_refused() {
         let (p, kept) = talk();
         let bare = Presentation { card_media: Map(Vec::new()), ..p.clone() };
-        assert!(pack(&bare, &load(&kept)).expect_err("no prints").contains("prints are missing"));
+        assert!(pack(&bare, &load(&kept)).expect_err("no prints").contains("card pictures are missing"));
         assert!(pack(&p, &load(&kept[..1])).expect_err("one not there").contains("Could not read"));
         let wrong = [(kept[0].0.clone(), kept[1].1.clone()), kept[1].clone()];
         assert!(pack(&p, &load(&wrong)).expect_err("another's").contains("Damaged picture"));
@@ -391,7 +391,7 @@ mod tests {
         refused(&[saved, main, back, ("media/0123456789abcdfe.png", main.1)], "Unused file");
         refused(&[(DOCUMENT, br#"{"name":"lost","id":"p","slides":[3]}"#)], "");
         refused(&[(PROFILE, &vec![b' '; JSON_MAX + 1])], "exceeds the file limit");
-        refused(&[main], "Use one profile outline or one travel copy.");
+        refused(&[main], "Use one outline or one travel copy.");
         refused(&[saved, (PROFILE, b"{}")], "");
         let unknown = json.replacen('{', "{\"later\":1,", 1);
         refused(&[(DOCUMENT, unknown.as_bytes()), main, back], "later");

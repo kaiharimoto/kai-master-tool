@@ -25,20 +25,25 @@ use neue_host::companion::Matches;
 use neue_host::waiting::{self, LOOKS, SHOWN_AFTER};
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
+use neue_kit::kit::Kit;
 use neue_kit::text::Caret;
-use neue_kit::tokens::Look;
+use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{BuilderState, Form};
 use neue_pages::companion::{Ask, Companion, Field, Page};
 use neue_pages::desk::{self, Input};
 use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::offline::{self, Job};
 use neue_pages::pages::duel::net::Network;
-use neue_pages::{backups, effects, start, updates};
+use neue_pages::shell::Pointer;
+use neue_pages::{backups, cursor, effects, start, updates};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 use neue_store::start::Began;
 use neue_store::watch::{Far, Watch};
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
+
+/// What a mouse's pointer is made of: which it is, the look and whether its contrast is high, the screen's hundredths, and the paw's press.
+type Worn = (Pointer, Look, bool, i32, Option<bool>);
 
 /// A colour as the four bytes a pixel read back holds: red, green, blue and alpha.
 fn bytes(colour: Color) -> [u8; 4] {
@@ -195,6 +200,10 @@ struct Shell {
     accent: Option<char>,
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
+    /// What a mouse's pointer was last made of; none until a mouse has been over the page, which most phones never see.
+    pointer: Option<Worn>,
+    /// The faces its picture is made with.
+    fonts: Fonts,
     /// Whether Back is the app's to take, as Java was last told.
     takes_back: bool,
     turns: Turns,
@@ -291,6 +300,7 @@ pub fn run(app: &AndroidApp) {
         fetch::start_pool(Arc::clone(root), empty);
         Box::new(fetch::Pictures::start(Arc::clone(root))) as Box<dyn neue_host::Pictures>
     });
+    let pointers = fonts.clone();
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = VERSION.to_string();
     woken(&mut host);
@@ -320,6 +330,8 @@ pub fn run(app: &AndroidApp) {
         tellings: Typing::after(TOLD.load(Ordering::SeqCst)),
         accent: None,
         screen: None,
+        pointer: None,
+        fonts: pointers,
         takes_back: false,
         turns: Turns::default(),
         tilting: "off",
@@ -1219,6 +1231,9 @@ impl Shell {
             _ => return InputStatus::Unhandled,
         };
         let outcome = self.host.dispatch(input);
+        if self.pointer.is_none() {
+            self.follow_pointer();
+        }
         if !matches!(input, Input::Moved(..)) {
             say(TOUCH, &format!("mouse {input:?}: {outcome:?}"));
         }
@@ -1436,6 +1451,32 @@ impl Shell {
         }
     }
 
+    /// The pointer a mouse has over the page (`CursorImages`): the app's triangle, a paw over Chessy, none while a presentation is
+    /// shown and nobody moves it, or the system's arrow under a mark of the page's own and wherever a picture is refused.
+    fn follow_pointer(&mut self) {
+        let (look, high) = self.host.app.look();
+        let paw = self.host.shell.paw(&self.host.app);
+        // Whole hundredths: the same screen is the same pointer.
+        let worn = (self.host.pointer(), look, high, (self.density * 100.0) as i32, paw);
+        if self.pointer.replace(worn) == Some(worn) {
+            return;
+        }
+        let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), self.density);
+        let image = match (worn.0, paw) {
+            (Pointer::Triangle, Some(pressed)) => cursor::paw_image(&kit, pressed),
+            (Pointer::Triangle, None) => cursor::triangle_image(&kit),
+            _ => None,
+        };
+        match image {
+            Some((pixels, side, _, (tip, _))) => {
+                if let Err(why) = platform::give(&self.app, what::POINTER, (&format!("{side} {tip}"), ""), &pixels) {
+                    say(SCREEN, &format!("the pointer: {why}"));
+                }
+            }
+            None => asks::ask(&self.app, what::POINTER, if worn.0 == Pointer::Hidden { "none" } else { "arrow" }, ""),
+        }
+    }
+
     /// What the launcher, another app and the sensors handed over, and what the companion asked of the window; then the
     /// screen's way, its bars and the sensors, each asked for when it changed.
     fn follow_companion(&mut self) {
@@ -1487,6 +1528,7 @@ impl Shell {
             let screen = Screen {
                 way: self.turns.way(self.host.turn_asked(), self.host.orientation()),
                 paper: look == Look::Light,
+                calm: self.host.is_calm(),
                 on: self.host.keeps_screen_on(),
             };
             if self.screen != Some(screen) {
@@ -1494,6 +1536,9 @@ impl Shell {
                 say(SCREEN, &format!("asked for: {}", screen.words()));
                 asks::ask(&self.app, what::SCREEN, &screen.words(), "");
             }
+        }
+        if self.pointer.is_some() {
+            self.follow_pointer();
         }
     }
 

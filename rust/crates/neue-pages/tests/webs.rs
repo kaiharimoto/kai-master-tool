@@ -15,7 +15,7 @@ use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::library;
 use neue_pages::menus::{Ask, From};
-use neue_pages::shell::PageId;
+use neue_pages::shell::{Drawn, PageId};
 use neue_pages::webs::{self, View, Webs};
 use neue_store::decks;
 
@@ -982,4 +982,20 @@ fn every_web_of_a_long_list_can_be_opened() {
     assert!(r[3] - r[1] > 30.0 && r[3] <= window.hands.size.1 as f32, "in sight: {r:?}");
     window.click(&row);
     assert_eq!(window.web().id, list);
+}
+
+/// A pixel lost in the rounding of a line's height is one the box cannot be scrolled by: it was asked for again and again, and the page
+/// laid out anew each time.
+#[test]
+fn a_page_with_a_note_being_written_comes_to_rest() {
+    let mut window = Window::over(Form::Desk, (1280, 720), 1.25, PageId::Format);
+    window.hands.app.font_scale = 1.45;
+    window.settled();
+    window.click("format:notes");
+    for lines in 0..6 {
+        window.settled();
+        let drawn = Drawn { placed: &window.hands.page, size: window.hands.size, density: 1.25 };
+        assert!(!window.hands.shell.settle(&mut window.hands.app, &drawn), "{lines} lines on");
+        window.key("enter");
+    }
 }

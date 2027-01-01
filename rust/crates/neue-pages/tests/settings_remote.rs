@@ -495,7 +495,7 @@ fn a_phone_that_may_tell_nothing_out_of_sight_says_so() {
     window.settled();
     assert!(says(&window, "Neue's notifications are off in Android.") && says(&window, "Turn on in Android"));
     window.click(TURN_ON);
-    assert_eq!(window.asked(), [neue_pages::menus::Ask::Notices]);
+    assert_eq!(window.asked(), [neue_pages::menus::Ask::NoticeLeave]);
     window.hands.app.unnoticed = false;
     window.settled();
     assert!(!window.has(TURN_ON) && !says(&window, "Neue's notifications are off in Android."));
@@ -824,6 +824,39 @@ fn what_did_not_come_to_the_phone_is_counted() {
     assert!(says(&window, "72 left"), "{:?}", window.said());
 }
 
+/// How much of it the app proved, so that it is in already, is told over the list; it is no part of what is answered.
+#[test]
+fn a_list_says_how_much_is_in_already() {
+    let part = r#"{"deck":"d1","deckName":"Lanterns","title":"The start","change":"c","question":{"id":"q-1","at":1,"claim":"It is right","why":"w","changes":"It stays.","outside":["a page"]}}"#;
+    let ask = |more: &str| {
+        let feed = format!(
+            r#"{{"asks":[{{"deck":"d1","deckName":"Lanterns","title":"One thing is right","change":"It stays.","parts":[{part}]{more}}}]}}"#
+        );
+        let (mut window, pocket) = with_feed(&feed);
+        opened(&mut window, &pocket);
+        let all: Vec<_> = window.hands.page.presses().iter().map(|(p, _)| p.name.clone()).collect();
+        (window.said(), all.into_iter().find(|name| name.starts_with("desk:ask-yes")))
+    };
+    let ((said, yes), (bare, same)) = (ask(r#","proved":12,"over":3"#), ask(""));
+    let head = "12 were proved and stay in. The rest is in too, until you say. Of that, 3 were proved as well: a run keeps 20 at most by itself. Undo for the 12 is on your desk.";
+    assert!(said.iter().any(|s| s == head), "{said:?}");
+    assert!(!bare.iter().any(|s| s.contains("proved")), "{bare:?}");
+    assert!(yes.is_some() && yes == same);
+}
+
+/// Each *Read it* stands on the first line of its title: `first` begins one of the titles, and there are so many.
+fn level(window: &Window, first: &str, many: usize) {
+    let all = window.hands.page.readings();
+    let presses: Vec<_> = all.iter().filter(|r| r.value == "Read it").collect();
+    let titles: Vec<_> = all.iter().filter(|r| r.value.starts_with(&first[..5]) && !r.value.contains('\n')).collect();
+    assert_eq!((presses.len(), titles.len()), (many, many));
+    for (press, title) in presses.iter().zip(&titles) {
+        let line = press.exact[3] - press.exact[1];
+        assert!((press.exact[1] - title.exact[1]).abs() <= 1.0, "{:?} {:?}", press.exact, title.exact);
+        assert!(title.exact[3] - title.exact[1] >= line - 1.0);
+    }
+}
+
 /// A list says before any of its things how many something speaks against, and those stand first. Where it comes from stands under its title.
 #[test]
 fn a_list_begins_with_what_is_spoken_against() {
@@ -856,6 +889,8 @@ fn a_list_begins_with_what_is_spoken_against() {
         at("All that was read: "),
     ];
     assert!(order.is_sorted(), "{order:?} {said:?}");
+    // Its press stands on the title's first line, however many lines that has.
+    level(&window, "Thing q-1", 4);
     assert!(!said.iter().any(|s| s.contains("web_fetch")), "{said:?}");
 }
 

@@ -160,7 +160,7 @@ impl Takeovers {
     /// Plays it from `at` seconds.
     pub(super) fn start(&mut self, app: &mut App, at: f32, time: i64) {
         app.with(|_: &mut Pictures, _| ());
-        (app.menu, app.desk.caption) = (None, None);
+        (app.menu, app.desk.caption, app.hers) = (None, None, None);
         let form = app.builder.form;
         self.stops();
         self.run = Some(Run { start: time, from: at, frozen: None });

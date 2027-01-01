@@ -520,6 +520,8 @@ pub(super) fn draw(kit: &Kit, app: &App) -> Vec<Node> {
         parts.push(kit.working("Playing", Some(&format!("{}, {done} of {of} deals", runs.name))));
         if runs.waits {
             parts.push(quiet("Another program needs the computer: it goes on once that is over."));
+        } else if runs.there.load(Ordering::Relaxed) {
+            parts.push(quiet("It ends the game it is at, and begins no other while you are here."));
         }
         parts.push(kit.action("Stop", ActionStyle::default()).pressing(Press::new(STOP)));
     }

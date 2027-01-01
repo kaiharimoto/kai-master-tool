@@ -19,7 +19,7 @@ any website does.
 | YGOPRODeck, `db.ygoprodeck.com` | The list of cards | At the first start, then at a start once it is a week old |
 | Yugipedia, `yugipedia.com` | Where cards were printed, and the Forbidden & Limited lists | The same |
 | GitHub, `api.github.com` | Whether there is a newer version | At each start |
-| YGOPRODeck, `images.ygoprodeck.com` | A small picture of each card on screen | As a card is first shown, then kept. YGOPRODeck can tell which cards were looked at |
+| YGOPRODeck, `images.ygoprodeck.com` | A small picture of each card on screen | As a card is first shown, then kept. In the Rust app after 2.0.0, one that was kept before its card's English release, or within 60 days after it, is asked about again once a week from four weeks before that day until 60 days after it, since the English picture takes the Japanese one's place there; and any of them when *Get picture again* is pressed. YGOPRODeck can tell which cards were looked at |
 
 **None of the four can be turned off in the app**, and neither the setup nor Settings says that they are asked. Without a network the app
 works all the same, with what it has.
@@ -36,7 +36,7 @@ app, with nobody's yes, asks for anything but these four or says anything of the
 
 | What | Who is asked | On whose word | What is sent | To stop it |
 | --- | --- | --- | --- | --- |
-| Every card's large picture, about 2 GB | `images.ygoprodeck.com` | The setup's step *Offline art* or Settings. Until it is answered nothing is fetched. On Android only on Wi-Fi. Somebody who updates goes on as they had it | Which picture | Settings |
+| Every card's large picture, about 2 GB | `images.ygoprodeck.com` | The setup's step *Offline art* or Settings. Asked about again as the small ones are. Until it is answered nothing is fetched. On Android only on Wi-Fi. Somebody who updates goes on as they had it | Which picture | Settings |
 | A newer version's installer | GitHub, and its file host `release-assets.githubusercontent.com` | *Download* in the update's window | Nothing more | Do not press it |
 | Tournament lists | `ygoprodeck.com` | *Read the field* on Format, or Ai asked about the field | Which event sizes, which page | |
 | The newest set's name | `db.ygoprodeck.com` | A picture made of a deck | Nothing more | |

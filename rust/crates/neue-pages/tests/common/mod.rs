@@ -100,7 +100,10 @@ pub fn kit_in(look: Look) -> Kit {
 /// The builder as the studio shoots it for `shot`: settled as it opens, then set.
 pub fn shot(shot: Shot) -> App {
     let mut app = studio_scene();
+    // The studio lets ninety frames go by: the groups' gaps are open, and the card selected stands.
+    neue_pages::motion::stand_still(true);
     shot.settle(&kit_in(shot.look()), &mut app, WIDTH, HEIGHT);
+    neue_pages::motion::stand_still(false);
     app
 }
 
@@ -109,9 +112,12 @@ pub fn laid_out(app: &App) -> Placed {
     laid_out_in(Look::Light, app)
 }
 
-/// The page laid out in `look`.
+/// The page laid out in `look`, whatever moves on it where it is going: the studio let ninety frames go by.
 pub fn laid_out_in(look: Look, app: &App) -> Placed {
-    Shell::new().lay_out(&kit_in(look), app, WIDTH, HEIGHT)
+    neue_pages::motion::stand_still(true);
+    let placed = Shell::new().lay_out(&kit_in(look), app, WIDTH, HEIGHT);
+    neue_pages::motion::stand_still(false);
+    placed
 }
 
 /// The page laid out in a window `width` × `height` pixels at `density`.

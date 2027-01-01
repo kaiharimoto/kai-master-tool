@@ -88,6 +88,9 @@ fn what_is_too_long_for_a_phone_has_nothing_to_sign() {
         title: "c".repeat(160),
         too_long: true,
         parts: Vec::new(),
+        proved: 0,
+        over: 0,
+        mixed: false,
     };
     assert_eq!(there.asks, [glance]);
     let (q, r) = (&there.questions[0], &there.reviews[0]);

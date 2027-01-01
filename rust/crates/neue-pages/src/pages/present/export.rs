@@ -99,6 +99,7 @@ pub(super) fn ask(app: &mut App, what: What) {
         app.note("Choose at least one visible slide.");
         return;
     }
+    service::wants_art(app, &p);
     let file = Some(SlideFile::new(kind, &p, slides.len()));
     let (drawn, since) = (RefCell::default(), app.time);
     let export = Export {

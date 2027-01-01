@@ -191,6 +191,14 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Every test's data folder is made in the system's temporary folder, and each small write there is waited for. On Windows that
+      # is the disk the system itself runs from; the runner's own folder lies on the other, which is the quicker.
+      - name: Where Windows makes the tests' folders
+        if: matrix.name == 'windows'
+        run: |
+          test -d "$RUNNER_TEMP"
+          printf 'TMP=%s\nTEMP=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" | tee -a "$GITHUB_ENV"
+
       # Files read the same everywhere, and there are now more of them than one command line of Windows's holds.
       - name: Format
         if: matrix.name == 'linux'
@@ -236,6 +244,12 @@ jobs:
       - name: The notices are of what the app is built with
         if: ${{ !cancelled() && matrix.name == 'linux' }}
         run: cargo xtask notices --check
+
+      # The repository is public. Under a minute, and it names the file and the kind, never what it found.
+      - name: No file here holds a key or somebody's address
+        if: ${{ !cancelled() && matrix.name == 'linux' }}
+        working-directory: .
+        run: python3 -I tools/release/no-keys.py --planted && python3 -I tools/release/no-keys.py
 
       # The same lanes in the release profile, optimised and with its overflow checks (rust/Cargo.toml): what ships is
       # held, not only the debug build. Once is enough: the optimiser is the same on every system.
@@ -492,6 +506,21 @@ jobs:
         if: ${{ !cancelled() }}
         run: tools/lounge/walk-phones.sh
 
+      # A line that is slow, or dies without a word to either end and comes back as another one, as a phone's does. Three doors at once, for
+      # most of it is waiting.
+      - name: The Lounge over a bad line
+        if: ${{ !cancelled() }}
+        run: |
+          failed=0
+          tools/lounge/bad-line.sh > bad-line-chromium.log 2>&1 & chromium=$!
+          LOUNGE_PORT=47392 ENGINE=firefox tools/lounge/bad-line.sh faults lost dies tabs > bad-line-firefox.log 2>&1 & firefox=$!
+          LOUNGE_PORT=47393 ENGINE=webkit tools/lounge/bad-line.sh faults lost dies tabs > bad-line-webkit.log 2>&1 & webkit=$!
+          for engine in chromium firefox webkit; do
+            wait "${!engine}" || { echo "::error::The Lounge over a bad line failed in $engine"; failed=1; }
+            grep -E "^(ok|FAILED|The Lounge|page|Error)" "bad-line-$engine.log" || tail -20 "bad-line-$engine.log"
+          done
+          exit $failed
+
       - name: Upload the Lounge's screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -500,6 +529,7 @@ jobs:
           path: |
             shots/lounge-rust*
             shots/lounge-phones
+            shots/lounge-bad-line*
           if-no-files-found: ignore
           retention-days: 7
 

@@ -102,6 +102,11 @@ impl Notes {
         self.unseen = !in_sight;
     }
 
+    /// Whether what is said now can be read: not while the app is out of sight on a phone.
+    pub fn is_seen(&self) -> bool {
+        !self.unseen
+    }
+
     /// Says `note` in place of the window's own last one.
     pub fn say(&mut self, note: Note) {
         (self.own, self.own_until, self.passing) = (Some(note), None, None);

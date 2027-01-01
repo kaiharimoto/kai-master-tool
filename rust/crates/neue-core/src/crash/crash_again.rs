@@ -53,7 +53,11 @@ pub fn pattern(times: &[i64]) -> Option<String> {
 #[must_use]
 pub fn again(entries: &[CrashEntry], session: &str) -> Option<Again> {
     let crashes = || entries.iter().filter(|e| e.kind != GUARD);
-    let last = crashes().max_by_key(|e| e.at).filter(|e| e.session == session)?;
+    // Of two of one moment either may be the last: the one of that run is, whatever order the folder gives them in.
+    let last = crashes().filter(|e| e.session == session).max_by_key(|e| e.at)?;
+    if crashes().any(|e| e.at > last.at) {
+        return None;
+    }
     let mut times: Vec<i64> = crashes().filter(|e| e.id == last.id).map(|e| e.at).collect();
     times.sort_unstable();
     let mut told: Option<i64> = None;
@@ -70,18 +74,19 @@ pub fn again(entries: &[CrashEntry], session: &str) -> Option<Again> {
 }
 
 /// The entries of one kind of crash side by side, the newest first: when, the version, how long the app had run, its memory in the log's last
-/// minute, the page and what ran. `began` reads the stamp a log's line begins with, and `when` says a moment.
+/// minute, the page and what ran. `began` reads a stamp that an entry holds, its session or what a line of its log begins with, and `when`
+/// says a moment.
 #[must_use]
 pub fn side_by_side(
     entries: &[&CrashEntry],
-    began: impl Fn(&str) -> Option<i64>,
+    began: impl Fn(&CrashEntry, &str) -> Option<i64>,
     when: impl Fn(i64) -> String,
 ) -> String {
     let mut out = String::new();
     for e in entries.iter().take(ROWS) {
-        let stamp = |line: &str| line.get(..19).and_then(&began);
+        let stamp = |line: &str| line.get(..19).and_then(|stamp| began(e, stamp));
         let end = e.log.iter().rev().find_map(|line| stamp(line)).unwrap_or(e.at);
-        let ran = began(&e.session).map_or_else(|| "?".to_string(), |from| span(end.saturating_sub(from)));
+        let ran = began(e, &e.session).map_or_else(|| "?".to_string(), |from| span(end.saturating_sub(from)));
         let minute = e.log.iter().rev().find_map(|line| line.split_once("process ")).map(|(_, said)| said);
         let memory = minute.and_then(|said| said.split(" \u{b7} ").next()).unwrap_or("memory not said");
         let page = minute.and_then(|said| said.split(" \u{b7} ").find_map(|part| part.strip_prefix("page: ")));

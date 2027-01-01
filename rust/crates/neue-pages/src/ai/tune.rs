@@ -186,7 +186,7 @@ impl Tune {
             kotlin::is_blank(&self.address).then(|| "Paste the course's address".into())
         } else {
             let empty = self.mode == MODE_REFACTOR && !self.guided;
-            empty.then(|| "The guide is empty: teach or study the deck first".into())
+            empty.then(|| "There are no notes yet: teach it the deck, or let it study it, first".into())
         }
     }
 
@@ -219,7 +219,7 @@ impl Tune {
             ),
             (
                 MODE_WRITE,
-                "Write the player's guide",
+                "Write the guide",
                 format!(
                     "{name} writes a book about the deck for you to read \u{2014} the lessons, every line with the board after \
                      each play, where it breaks, each matchup, hands to solve \u{2014} a chapter at a time, from its notes and \
@@ -314,7 +314,7 @@ impl Tune {
         let about = format!(
             "It only reads and follows the guide's own links: it never types, buys, posts, follows or signs out, and loads \
                      no more pages than a person would. A video chapter is played silently and read from its captions, or heard \
-                     through the voice model on this computer (download it in {voice}), with a picture kept at \
+                     through the speech model on this computer (download it in {voice}), with a picture kept at \
                      each new scene. The DuelingBook replays it links to are opened in the same browser and read move by move. \
                      Every page, picture and replay is kept on this computer, so nothing is opened twice."
         );

@@ -77,6 +77,10 @@ impl SeatDoor for MatchDoor<'_> {
         }
         let eyes = Eyes { seat: self.seat, catalog: &*self.table.catalog, secret: game.header.seed };
         let Some(line) = spotlight::battle_line(&game.state, &o, eyes) else { return false };
-        !self.ops(&[&line]).1
+        // One with its attack: made whole however few moves of the cue are left, and counted with them after.
+        let spent = self.table.counts_anew();
+        let made = !self.ops(&[&line]).1;
+        self.table.counts_on_from(spent);
+        made
     }
 }

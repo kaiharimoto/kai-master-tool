@@ -27,7 +27,6 @@ use neue_script::store::{AppStore, threw};
 use super::desk::AGAIN_MS;
 use super::files::WorldFiles;
 use super::{NO_WORLD, Worlds, ui_words};
-use crate::library;
 use crate::shell::App;
 use crate::work::{Came, Work};
 
@@ -203,6 +202,8 @@ pub struct Apps {
     runner: Arc<JsApp>,
     /// The folder of the world they are in.
     world: Option<String>,
+    /// What the disk still refused as another world was opened, each with its world's folder: tried again until it is taken (B1344).
+    behind: Vec<(String, AppHost)>,
     read: Option<(i64, Host)>,
     unheard: Vec<String>,
     trying: Option<Trying>,
@@ -247,9 +248,10 @@ impl Apps {
     /// When it next wants to be looked at, on the wall's clock, `now` being that: a state to write, a change to send, an app
     /// that has become busy, a press that has waited long enough.
     pub(crate) fn wakes(&self, now: i64) -> Option<i64> {
+        let behind = self.behind.iter().map(|(_, h)| h.save_at);
         let hosts = self.hosts.iter().flat_map(|h| [h.save_at, h.busy_from().filter(|at| *at > now)]);
         let owed = self.hosts.iter().flat_map(|h| h.owed.iter().map(|(.., at)| Some(*at)));
-        hosts.chain(owed).chain([self.pressing.as_ref().map(|p| p.until)]).flatten().min()
+        hosts.chain(behind).chain(owed).chain([self.pressing.as_ref().map(|p| p.until)]).flatten().min()
     }
 
     /// Whether an app has become busy after `was` and by `now`: its bar says so from then on.
@@ -263,32 +265,56 @@ impl Apps {
         Some(self.hosts.remove(at))
     }
 
-    /// The states that wait, written, and every window let go: another world is opened, or this one read again.
-    pub(super) fn load(&mut self, root: Option<&DataRoot>, id: &str) {
-        self.flush(root);
+    /// What was left behind of `slug` in the world open, let go of here.
+    fn left(&mut self, slug: &str) -> Option<AppHost> {
+        let at = self.behind.iter().position(|(world, h)| self.world.as_ref() == Some(world) && h.slug == slug)?;
+        Some(self.behind.remove(at).1)
+    }
+
+    /// The states that wait, written, and every window let go: another world is opened, or this one read again. What the disk
+    /// refuses is left behind, and no more of its app than that.
+    pub(super) fn load(&mut self, root: Option<&DataRoot>, id: &str, now: i64) {
+        self.flush(root, now);
         for host in self.hosts.drain(..) {
             self.runner.stop(&host.slug);
+            if let Some(world) = self.world.clone().filter(|_| host.refused) {
+                let AppHost { slug, state, save_at, .. } = host;
+                self.behind.push((world, AppHost { slug, state, save_at, refused: true, ..AppHost::default() }));
+            }
         }
         self.world = Some(WorldFiles::folder(id));
         (self.trying, self.pressing, self.read) = (None, None, None);
     }
 
     /// Every state that waits to be written, written now. Whether nothing was refused.
-    pub(super) fn flush(&mut self, root: Option<&DataRoot>) -> bool {
+    pub(super) fn flush(&mut self, root: Option<&DataRoot>, now: i64) -> bool {
         let mut kept = true;
         for host in &mut self.hosts {
-            kept &= host.keeps(root.zip(self.world.as_deref()), library::now());
+            kept &= host.keeps(root.zip(self.world.as_deref()), now);
         }
+        kept & self.keeps_behind(root, now, true)
+    }
+
+    /// What was left behind and is due written, or `all` of it, and what was let go of. Whether nothing was refused.
+    fn keeps_behind(&mut self, root: Option<&DataRoot>, now: i64, all: bool) -> bool {
+        let mut kept = true;
+        self.behind.retain_mut(|(world, host)| {
+            if all || host.save_at.is_none_or(|at| at <= now) {
+                kept &= host.keeps(root.map(|root| (root, world.as_str())), now);
+            }
+            host.refused
+        });
         kept
     }
 
     /// Whether any waits.
     pub(super) fn waits(&self) -> bool {
-        self.hosts.iter().any(|host| host.save_at.is_some())
+        !self.behind.is_empty() || self.hosts.iter().any(|host| host.save_at.is_some())
     }
 
     /// What the disk refused let go of, as other files are put in the place of those it was for.
     pub(super) fn lets_go_of_refused(&mut self) {
+        self.behind.clear();
         self.hosts.retain(|host| !(host.leaving && host.refused));
         for host in self.hosts.iter_mut().filter(|host| host.refused) {
             (host.save_at, host.refused) = (None, false);
@@ -301,13 +327,15 @@ impl Apps {
         for host in self.hosts.iter_mut().filter(due) {
             host.keeps(root.zip(self.world.as_deref()), now);
         }
+        self.keeps_behind(root, now, false);
     }
 }
 
 impl Worlds {
     /// The states that wait, written: the page is left, or the app closes.
     pub(crate) fn keep_apps(&mut self) -> bool {
-        self.apps.flush(self.disk.root())
+        let now = self.now();
+        self.apps.flush(self.disk.root(), now)
     }
 
     /// Does `ask` with the store of the open world's apps.
@@ -324,6 +352,13 @@ impl Worlds {
         if self.apps.live(slug).is_none() {
             let mut host = AppHost { slug: slug.to_string(), state: "{}".into(), by: YOU.into(), ..AppHost::default() };
             self.start_app(&mut host);
+            if !host.missing
+                && let Some(left) = self.apps.left(slug)
+            {
+                // What it held as another world was opened, which its file has not yet.
+                (host.state, host.save_at, host.refused) = (left.state, left.save_at, true);
+                (host.next, host.failure, host.note) = (Some(Step::View(Draws::First)), None, None);
+            }
             self.apps.hosts.push(host);
             self.ask_apps(app);
         }
@@ -764,6 +799,7 @@ impl Worlds {
         let now = self.now();
         // What it had not written yet goes with it.
         self.apps.let_go(slug);
+        self.apps.left(slug);
         let key = AppRef::Made(slug.to_string()).key();
         if self.desk.desk.is_open(&key) {
             self.desk.close(&key);

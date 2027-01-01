@@ -210,7 +210,9 @@ impl Played<'_> {
         let deck = |at: usize| format!("deck-{}", step[at]);
         match step[0].as_str().expect("a step") {
             "press" => {
-                let name = self.others()[place(&step[1])].0.clone();
+                // A press at a place there is no more is the one as far on from the first again.
+                let all = self.others();
+                let name = all[place(&step[1]) % all.len()].0.clone();
                 let words = self.on.words_of(&name);
                 self.on.press(&name);
                 // Siding's own page: back at once.
@@ -221,18 +223,22 @@ impl Played<'_> {
                 return words.into();
             }
             "right" => {
-                let name = self.others()[place(&step[1])].0.clone();
+                let all = self.others();
+                let name = all[place(&step[1]) % all.len()].0.clone();
                 self.on.context(&name);
             }
             "tick" => {
                 let ways = self.on.presses(TICK);
                 let pair = &ways[2 * place(&step[1])..][..2];
-                let off = pair.iter().find(|name| self.on.window.does(name).iter().any(|said| said.contains("Turn")));
+                let off = pair.iter().find(|name| {
+                    self.on.window.does(name).iter().any(|said| said.contains("Turn") || said.contains("It is"))
+                });
                 let off = off.expect("one of the two").clone();
                 self.on.press(&off);
             }
             "write" => {
-                let name = self.on.presses("prep:in:")[place(&step[1])].clone();
+                let fields = self.on.presses("prep:in:");
+                let name = fields[place(&step[1]) % fields.len()].clone();
                 self.on.write(&name, &said::today(step[2].as_str().expect("words")));
                 self.on.window.key("escape");
             }

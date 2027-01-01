@@ -432,7 +432,7 @@ fn a_question_the_app_ended_on_says_that_no_answer_comes() {
     quiet(&w, "a call");
     send(&mut w, "And then?");
     quiet(&w, "queued");
-    let sure = Asked::Confirm { title: "Go?".into(), detail: String::new(), action: "Go".into() };
+    let sure = Asked::Confirm { title: "Go?".into(), detail: String::new(), action: "Go".into(), whole: String::new() };
     tell(&mut w, &made, [Told::Asks { id: 1, what: sure }]);
     quiet(&w, "asks first");
     w.click("ai:yes");
@@ -693,9 +693,34 @@ fn the_step_in_hand_and_what_is_asked_first_stand_out() {
     let (mut w, _) = open(DESK);
     show(&mut w, long(1));
     let todos = ["[x] One", "[>] Two", "[ ] Three"].map(str::to_string).to_vec();
-    let asked = Some(Asked::Confirm { title: "Delete it?".into(), detail: "Tin.".into(), action: "Delete".into() });
+    let asked = Some(Asked::Confirm {
+        title: "Delete it?".into(),
+        detail: "Tin.".into(),
+        action: "Delete".into(),
+        whole: String::new(),
+    });
     stand(&mut w, Standing { todos, asked, ..Standing::default() });
     w.is_set(&[("t", "\u{2192}"), ("tm", "Two"), ("tq", "One"), ("t", "Three"), ("tm", "Delete it?"), ("t", "Tin.")]);
+}
+
+/// All of what a card had to cut is one press away, and one press back; and where nothing was cut there is nothing to press.
+#[test]
+fn what_a_card_cut_is_shown_whole_when_asked_for() {
+    let (mut w, _) = open(DESK);
+    show(&mut w, long(1));
+    let ask = |whole: &str| {
+        let (title, detail) = ("Change it?".into(), "40 changes: the first.".into());
+        Some(Asked::Confirm { title, detail, action: "edit_deck".into(), whole: whole.into() })
+    };
+    stand(&mut w, Standing { asked: ask("40 changes: the first, and the last."), ..Standing::default() });
+    assert!(w.says("40 changes: the first.") && w.says("Show all"), "{:?}", w.said());
+    w.click("ai:ask-whole");
+    assert!(w.says("40 changes: the first, and the last.") && w.says("Show less") && !w.says("40 changes: the first."));
+    assert!(w.has("ai:yes") && w.has("ai:no"));
+    w.click("ai:ask-whole");
+    assert!(w.says("40 changes: the first."));
+    stand(&mut w, Standing { asked: ask(""), ..Standing::default() });
+    assert!(w.says("40 changes: the first.") && !w.has("ai:ask-whole"));
 }
 
 #[test]

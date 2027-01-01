@@ -10,10 +10,10 @@
 //!
 //! Parity lane: `ai-loop`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::ops::ControlFlow;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use super::compaction;
@@ -139,12 +139,22 @@ pub struct Thrown {
 pub struct Spent {
     refused: Arc<AtomicUsize>,
     ended: Arc<AtomicBool>,
+    /// Why, each once, in the words the model is told.
+    why: Arc<Mutex<BTreeSet<String>>>,
 }
 
 impl Spent {
-    /// A call was refused for it.
-    pub fn refuse(&self) {
+    /// A call was refused for it, in words that hold `why`.
+    pub fn refuse(&self, why: &str) {
+        self.why.lock().unwrap_or_else(PoisonError::into_inner).insert(why.to_string());
         self.refused.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Whether `answer`, what a program with a loop of its own says that a tool answered, is such a refusal.
+    #[must_use]
+    pub fn says(&self, answer: &str) -> bool {
+        let all = self.why.lock().unwrap_or_else(PoisonError::into_inner);
+        all.iter().any(|why| !why.is_empty() && answer.contains(why.as_str()))
     }
 
     /// How many were.
@@ -604,6 +614,14 @@ impl AgentLoop {
             if stop == StopReason::MaxTokens && !own_loop {
                 emit(AgentEvent::Notice(if calls.is_empty() { CUT_ANSWER } else { CUT_CALLS }.to_string()))?;
             }
+            // Refused after it began: what came before that is there, and does not pass for the whole of it.
+            let began = |t: &ChatTurn| {
+                let said = t.text();
+                !crate::kotlin::is_blank(&said) && said != provider_trouble::REFUSED
+            };
+            if stop == StopReason::Refusal && !own_loop && turn.as_ref().is_some_and(began) {
+                emit(AgentEvent::Notice(provider_trouble::REFUSED_MIDWAY.to_string()))?;
+            }
             // An app with a loop of its own came to the turns it was given: out of steps, as this loop's own end is.
             if own_loop && stop == StopReason::MaxTokens {
                 let rounds = request.max_turns.map_or_else(|| self.max_steps.to_string(), |n| n.to_string());
@@ -805,7 +823,7 @@ mod tests {
         fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
             self.2 += 1;
             if self.2 >= self.1 {
-                self.0.refuse();
+                self.0.refuse("It is spent.");
             }
             Ok(ToolResult::new(&call.id, &call.name, "So."))
         }
@@ -827,7 +845,8 @@ mod tests {
         let request = TurnRequest::new("", vec![ChatTurn::user("Go", None, 1, Vec::new())], Vec::new());
         let mut done = 0;
         let end = agent.run(&mut model, &mut tools, &request, &mut |event| {
-            done += usize::from(matches!(event, AgentEvent::Done { .. }));
+            // Its budget is not its rounds: only the loop that came to the last of those is out of them.
+            done += usize::from(matches!(event, AgentEvent::Done { out_of_steps, .. } if out_of_steps != budget));
             ControlFlow::Continue(())
         });
         assert_eq!((end, done), (ControlFlow::Continue(()), 1));
@@ -848,6 +867,11 @@ mod tests {
         // A round of the provider's own tools is a round as well.
         let paused = (StopReason::Paused, vec![Part::of_text("I look.")]);
         assert_eq!(asked([asks(1), vec![paused], asks(4)].concat(), true, 1), (2, true, 3));
+        // Words that end as if they called, and calls cut off before they were whole, ask for nothing more.
+        let (_, called) = calls(&["d"]);
+        for last in [(StopReason::ToolUse, words().1), (StopReason::MaxTokens, called)] {
+            assert_eq!(asked([asks(1), vec![last]].concat(), true, 1), (2, false, 3));
+        }
         assert_eq!(asked(asks(6), false, 4), (6, false, 18));
     }
 }

@@ -4,6 +4,21 @@ Slices R7.6b, the World's scripts, desktop and programs ([the brief](../../harne
 that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Browser
 ([its brief](../../harness/briefs/r76c.md)). R7.6c has its own part at the end.
 
+**1 January**: my read commits are laid on the joined tree `8a6c809e28` (row 14 of `docs/harness/SECOND-TREE.md`), for reviewer C. On top of it, **what is left of LATER 24**
+([the form](painted-in-part.md), its table of windows): a Mac paints in part too, over a frame of its own, and a window nobody could see is handed a whole frame when it is back. There is no window
+of Wayland's to do it for. Tried in a real X11 window made to hand out empty buffers as a Mac does. Not tried on Windows or a Mac.
+
+**31 December, evening** (the second tree's row in `docs/harness/NEXT.md`, laid on the joined tree `3903b9609f`):
+
+- **Done**: the week's build and the joined tree beside each other ([the table](two-builds.md), `tools/perf/two_builds.py`). As quick or quicker, but for a millisecond in
+  turning to World and to Shootout, and no heavier. Two losses were mine, and are given back: 20 to 29 MB (`6fab101763`), and a tenth of laying a page out (`250d782dc5`).
+- **LATER 45, its second half**: Duel opens before the duel left in play is read (`1f6e9e881e`); World's half was hunt/pages'. Both by `first_look.rs`.
+- **For 1.90.3, on the line's tip**: B1551 and B1552, the Mac's menu bar and title bar (`79436c1a79`). Not seen on a Mac.
+- **Whose yes**: `hunt/pages` to all of these, the last three by reading alone.
+- **For r72a-decks' two glides**: no frame costs more than the wheel's by a tenth, and nothing is drawn at rest ([the table](two-glides.md)).
+- **In hand**: nothing.
+- **Next**: what is left of LATER 24, which is Windows, a Mac and Wayland's own windows, not tried.
+
 **31 December, where it stands** (LATER 24, only what changed is painted; [the form](painted-in-part.md)):
 
 - **Done, pushed**: points 1 to 5, a page that stands as it was laid out, painted only where it changed (the words by the pointer, a card's light, Ai's face,

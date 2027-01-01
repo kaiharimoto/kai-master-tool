@@ -515,7 +515,7 @@ pub fn heard(app: &mut App) -> Option<Heard> {
     let came = match app.saving.as_ref()?.asked.now() {
         Answer::Waits => return None,
         Answer::Came(came) => came,
-        Answer::Never => Err(Unsaved { why: "the save broke down".into(), gone: false }),
+        Answer::Never => Err(Unsaved { why: "something went wrong in the app".into(), gone: false }),
     };
     let Saving { standing, by_hand, .. } = app.saving.take()?;
     let state = &mut app.builder;
@@ -856,7 +856,7 @@ fn copied(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>) ->
         }
         Answer::Waits | Answer::Never => {
             gone(app, &id);
-            Err("it broke down".into())
+            Err("something went wrong in the app".into())
         }
     }
 }
@@ -1030,6 +1030,27 @@ pub(crate) fn versions_unless(hurries: &AtomicBool, root: &DataRoot, id: &str) -
     all.sort_by_key(|v| v.at);
     // What was read of them before is not all of them.
     (!hurries.load(Ordering::SeqCst)).then_some(all)
+}
+
+/// The deck `id` as it came, kept as its first version, so that what is changed of it later is known.
+pub(crate) fn begins(app: &App, id: &str) {
+    let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
+    let Some(stored) = decks::by_id(library, id).ok().flatten().filter(|_| !app.builder.cards.cards().is_empty())
+    else {
+        return;
+    };
+    record(root, &of_entry(&stored.entry), Some(&|id: CardId| app.builder.cards.by_id(id)));
+}
+
+/// How many cards the deck `id`, whose list is `now`, differs by from the first list kept of it, or of the deck it was copied from.
+pub(crate) fn changed_since_it_came(app: &App, id: &str, now: &Deck) -> i32 {
+    let Some(root) = &app.folder else { return 0 };
+    let came = deck_versions::lineage(id, |id| versions(root, id));
+    let mut from = came.iter().rev().map(|(deck, _)| deck.as_str()).chain([id]);
+    let Some(first) = from.find_map(|id| versions(root, id).into_iter().next()) else { return 0 };
+    let changes = deck_versions::changes(&first.deck(), now, Some(&|id: CardId| app.builder.cards.by_id(id)));
+    let copies = |sign: i32| changes.iter().map(|c| (c.delta * sign).max(0)).sum::<i32>();
+    copies(1).max(copies(-1))
 }
 
 /// Whether the app closes on a drive that is slow, where no version of a deck is waited for.

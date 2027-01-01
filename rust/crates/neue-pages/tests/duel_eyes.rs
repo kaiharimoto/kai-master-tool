@@ -131,6 +131,7 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
     in_the_spotlight(&mut t, theirs);
     // From the other chair it is the near seat that is hidden, in the log's old lines too.
     t.duels(|d, app| d.swap(app));
+    t.key("enter");
     t.window.hands.app.notes = neue_pages::shell::Notes::default();
     t.duels(|d, _| {
         d.clear_selection();
@@ -434,14 +435,18 @@ fn a_card_read_in_an_open_deck_is_shut_as_the_table_is_turned() {
     let panel = |t: &Table| t.window.said().iter().filter(|w| **w == "A face-down card").count();
     assert_eq!(panel(&t), 0, "it is read");
     t.duels(|d, app| d.swap(app));
-    assert_eq!((t.bottom(), panel(&t)), (1, 1));
+    assert!(t.duel().covered && t.bottom() == 1);
+    silent(&t, &ours, "covered");
+    silent(&t, &theirs, "covered");
+    t.key("enter");
+    assert!(!t.duel().covered && t.duel().inspected.is_none(), "nothing is read there now");
     silent(&t, &ours, "the table turned");
     t.duels(|d, _| d.open_pile(1, PileKind::Deck));
     silent(&t, &ours, "their own Deck open");
     assert!(t.everything().iter().any(|w| w.contains(&theirs)));
     t.duels(|d, app| d.swap(app));
+    t.key("enter");
     silent(&t, &theirs, "turned back");
-    assert_eq!(panel(&t), 1, "and it is shut there too");
 }
 
 /// What the near seat does to cards it has not seen, kept as a combo from the dialog and from the log's own lines, and played
@@ -561,6 +566,7 @@ fn across((form, size, density): (Form, (i32, i32), f32), at_once: bool) -> Tabl
         shortcut::dealt(app, d, false);
         shortcut::resolves(d, at_once);
         d.swap(app);
+        d.covered = false;
     });
     assert_eq!(t.bottom(), 1);
     t
@@ -707,6 +713,7 @@ fn a_card_not_seen_is_drawn_as_its_back_among_the_candidates() {
             }
             t.duels(|d, app| {
                 d.swap(app);
+                d.covered = false;
                 // Theirs, laid by hand from where nobody saw it.
                 let theirs = |c: &&i32| d.state().and_then(|s| s.card(**c)).is_some_and(|i| i.code == code);
                 let s = d.state().expect("a duel").clone();

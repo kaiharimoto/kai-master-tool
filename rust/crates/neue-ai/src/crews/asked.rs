@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use neue_core::ai::agent_loop::Spent;
@@ -164,6 +164,19 @@ impl Crews {
         {
             return true;
         }
+        self.has_kept_a_run(conversation)
+    }
+
+    /// Whether the person started a swarm in `conversation` whose run is over: what they gave it is gone with it (B1628).
+    #[must_use]
+    pub fn run_is_over(&self, conversation: &str) -> bool {
+        let open = self.open_or_begun(conversation);
+        if open.profile.is_some() { open.crew.is_over() } else { self.has_kept_a_run(conversation) }
+    }
+
+    /// Whether a crew of `conversation` ran under a profile, by the logs that are kept of it, and by the line that is kept of one whose log was
+    /// cleared (B1692). One that cannot be read says so too.
+    fn has_kept_a_run(&self, conversation: &str) -> bool {
         let (of, files) = (folder(conversation), &*self.0.files);
         // The profile is a log's first entry.
         let profiled = |name: &String| {
@@ -171,6 +184,7 @@ impl Crews {
             crew_log::read(text.lines().next().unwrap_or_default()).first().is_none_or(|e| e.kind == crew_log::PROFILE)
         };
         files.list(&of).iter().filter(|name| is_log(name).is_some()).any(profiled)
+            || self.has_cleared_a_run(conversation)
     }
 
     /// `budgeted(conversation)`: its crew when the person started it under a profile, and its run is not over.
@@ -202,7 +216,12 @@ impl Crews {
     /// The conversation was stopped while the person was asked.
     pub fn root_spent(&self, conversation: &str, used: &Usage, on: &AiConnection, stop: &Stop) -> Result<(), Stopped> {
         self.answers(conversation);
-        self.budgeted(conversation).map_or(Ok(()), |crew| crew.root_spent(&priced(used, on), stop))
+        let used = priced(used, on);
+        if let Some(crew) = self.budgeted(conversation) {
+            return crew.root_spent(&used, stop);
+        }
+        self.settled_with(conversation, &used);
+        Ok(())
     }
 
     /// A model call of the root's that nobody took to its end, in the log of the crew the person started: also of one whose run is over,
@@ -232,10 +251,10 @@ impl Crews {
     }
 
     /// A tool of `conversation`'s root was refused because its budget is spent, or could not be read ([`Self::before_root_tool`]): said by
-    /// whoever tells the root so.
-    pub fn root_refused(&self, conversation: &str) {
+    /// whoever tells the root so, and `why` stands in what it is told.
+    pub fn root_refused(&self, conversation: &str, why: &str) {
         if let Some(spent) = held(&self.0.spent).get(conversation) {
-            spent.refuse();
+            spent.refuse(why);
         }
     }
 
@@ -745,8 +764,8 @@ impl Crews {
     pub fn delegate(&self, conversation: &str, task: &str, steps: i32, stop: &Stop) -> Option<Result<String, String>> {
         let scout = agent_role::scout();
         let brief = format!("The job: {}", kotlin::trim(task));
-        let ask = Ask { steps: Some(steps), ..Ask::new(conversation, Some(&scout), &brief) };
-        self.waited(&ask, ("The helper", "without a report"), stop)
+        let ask = Ask { steps: Some(steps), stop: Some(stop), ..Ask::new(conversation, Some(&scout), &brief) };
+        self.waited(conversation, self.spawn(&ask), ("The helper", "without a report"), stop)
     }
 
     /// `consult(conversation, caller, brief)`: an advisor, waited for. Each asking task has only so many, counted from the log.
@@ -763,6 +782,9 @@ impl Crews {
     ) -> Option<Result<String, String>> {
         let starter = caller.map_or(crew_log::ROOT, |by| by.task.as_str());
         let cap = self.profile_of(conversation).map_or(consult_brief::DEFAULT_CAP, |p| p.consults);
+        // Counted and started before the same task's next is counted: two of one round are asked at once.
+        let one = held(&self.0.consulting).entry((conversation.to_string(), starter.to_string())).or_default().clone();
+        let one = one.lock().unwrap_or_else(PoisonError::into_inner);
         let tasks = self.of(conversation).snapshot().tasks;
         let asked = tasks.iter().filter(|t| t.role == agent_role::ADVISOR && t.parent == starter).count();
         if i32::try_from(asked).map_or(true, |asked| asked >= cap) {
@@ -771,18 +793,34 @@ impl Crews {
             )));
         }
         let advisor = agent_role::advisor();
-        let ask = Ask { caller, ..Ask::new(conversation, Some(&advisor), brief) };
-        self.waited(&ask, ("The advisor", "without an answer"), stop)
+        let ask = Ask { caller, stop: Some(stop), ..Ask::new(conversation, Some(&advisor), brief) };
+        let spawned = self.spawn(&ask);
+        drop(one);
+        self.waited(conversation, spawned, ("The advisor", "without an answer"), stop)
     }
 
-    fn waited(&self, ask: &Ask<'_>, (who, without): (&str, &str), stop: &Stop) -> Option<Result<String, String>> {
-        let spawned = self.spawn(ask);
+    /// The report of the agent that was `spawned`, waited for. Once it is stopped nobody waits, so the agent works no more either: one that
+    /// went on would be paid for and read by none (B1617).
+    fn waited(
+        &self,
+        conversation: &str,
+        spawned: Spawned,
+        (who, without): (&str, &str),
+        stop: &Stop,
+    ) -> Option<Result<String, String>> {
         let Some(id) = spawned.task else {
+            if stop.stopped() {
+                return None;
+            }
             return Some(Err(spawned.refused.unwrap_or_else(|| format!("{who} could not start."))));
         };
-        let crew = self.of(ask.conversation);
+        let crew = self.of(conversation);
         let ids = [id];
-        let view = crew.wait(&ids, true, DELEGATE_WAIT, None, stop).ok()?.into_iter().next()?;
+        let Ok(views) = crew.wait(&ids, true, DELEGATE_WAIT, None, stop) else {
+            crew.cancel(&ids);
+            return None;
+        };
+        let view = views.into_iter().next()?;
         Some(match view.state {
             TaskState::Done if kotlin::is_blank(&view.report) => Err(format!("{who} came back {without}.")),
             TaskState::Done => Ok(view.report),
@@ -1025,17 +1063,25 @@ impl Crews {
     }
 
     /// Whether its latest run goes on in this app: an agent works, its root answers, is to be cued in a moment or waits for its provider. One that
-    /// was read again after the app closed under it, and waits for the person's Go on, does not.
+    /// was read again after the app closed under it, and waits for the person's Go on, does not. One that is over does for as long as its last
+    /// answer is looked at ([`Self::looked_at`]).
     #[must_use]
     pub fn goes_on(&self, conversation: &str) -> bool {
+        if held(&self.0.looked_at).contains_key(conversation) {
+            return true;
+        }
         let Some(open) = self.opened(conversation).filter(|open| !open.shut) else { return false };
-        if open.crew.is_over() || open.crew.limited().is_some() {
+        // One whose budget is spent has an answer to end in, and its agents theirs.
+        if open.crew.is_over() {
             return false;
         }
         let of_root = |kind: &str| [crew_log::ROOT_BUSY, crew_log::ROOT_IDLE].contains(&kind);
         let answers = || {
             let entries = open.crew.entries();
-            entries.iter().rfind(|e| of_root(&e.kind)).is_some_and(|e| e.kind == crew_log::ROOT_BUSY)
+            let last = entries.iter().rfind(|e| of_root(&e.kind));
+            // One begun in this app whose root nobody has heard of yet has just begun: taken for one that the app had closed under, it was told
+            // of before its first word.
+            last.map_or(!open.read, |e| e.kind == crew_log::ROOT_BUSY)
         };
         open.crew.snapshot().active().next().is_some()
             || answers()

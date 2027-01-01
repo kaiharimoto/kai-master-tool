@@ -15,9 +15,11 @@ use neue_core::present::stage::webcam_layout::{self, Box};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node, Painter, Rect as Bounds};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 use std::rc::Rc;
 
+use super::aloud;
 use super::menus;
 use super::words::{self, Words};
 use crate::desk::{Button, Wheel};
@@ -31,6 +33,10 @@ use crate::shell::{App, Drawn, MOUSE_SLOP};
 
 /// The box presses are read in.
 pub(super) const CANVAS: &str = "present:canvas";
+/// A thing on the slide, by its id, as its page's own hands know it.
+pub(super) const ITEM: &str = "present:item:";
+/// The same thing while its words are written in, as a reader knows it.
+const WORDS: &str = "present:words:";
 const ZOOM_OUT: &str = "present:zoom:out";
 const ZOOM_IN: &str = "present:zoom:in";
 const ZOOM_FIT: &str = "present:zoom:fit";
@@ -727,12 +733,37 @@ impl Sheet<'_> {
         }));
         let fill = || vec![Modifier::Width(w), Modifier::Height(h)];
         let slide = Node::place(vec![(round(corner.0), round(corner.1))], vec![slide]).outside(fill());
-        // The words being written here, a field's as any other is.
+        // The words being written here, a field's as any other is; whoever hears the page has them where they stand (`told`).
         let written = present.slide().zip(present.writing.as_ref()).and_then(|(slide, id)| slide.element(id));
-        let written = written.map(|e| Modifier::Editable(words::plain(e)));
+        let written = written.filter(|_| !self.app.listened).map(|e| Modifier::Editable(words::plain(e)));
         let over = Node::space().outside(fill().into_iter().chain([Modifier::Draw(draw)]).chain(written).collect());
-        Node::stack((Bias::START, Bias::START), vec![slide, over])
-            .outside([fill(), vec![Modifier::Named(CANVAS.into())]].concat())
+        let mut layers = vec![slide, over];
+        if self.app.listened {
+            layers.push(self.told(&on, corner, s).outside(fill()));
+        }
+        Node::stack((Bias::START, Bias::START), layers).outside([fill(), vec![Modifier::Named(CANVAS.into())]].concat())
+    }
+
+    /// What stands on the slide, each where it is drawn, for whoever hears the page: a press on one is a click there.
+    fn told(&self, on: &Seen, corner: (f32, f32), s: f32) -> Node {
+        let round = |v: f32| neue_kit::layout::kotlin_round(v);
+        let each = on.slide.elements.iter().enumerate().map(|(i, e)| {
+            let b = geometry::of(e, &on.stage);
+            let named = format!("{ITEM}{}", e.id);
+            let mut size = vec![Modifier::Width(round(b.w * s).max(1)), Modifier::Height(round(b.h * s).max(1))];
+            // Written in, it is another thing to a reader, a field, or it would hear nothing of having come to it.
+            let is = if self.present.writing.as_ref() == Some(&e.id) {
+                size.push(Modifier::Editable(words::plain(e)));
+                Is::a(What::Field).called(aloud::place(&on.slide, i)).known(&format!("{WORDS}{}", e.id))
+            } else {
+                let picked = self.present.selection.contains(&e.id);
+                Is::a(What::Item).called(aloud::element(self.app, &on.slide, i)).on(picked)
+            };
+            let is = is.hands(named, "Its menu");
+            ((round(corner.0 + b.x * s), round(corner.1 + b.y * s)), Node::space().outside(size).is(is))
+        });
+        let (places, items) = each.unzip();
+        Node::place(places, items)
     }
 
     fn marks(&self, on: &Seen) -> Marks {

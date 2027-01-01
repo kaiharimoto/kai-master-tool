@@ -94,6 +94,8 @@ class Phone:
             return False
 
     def tap(self, name, then=1.2):
+        if name.startswith("shell:go:"):
+            self.in_the_index(name)
         # The bar moves as Update comes into it, some seconds after a start (run 53125480558): what it holds is pressed once it stands still.
         l, t, r, b = self.still(name) if name.startswith(("action:", "shell:")) else self.named(name)
         self.press((l + r) // 2, (t + b) // 2)
@@ -122,6 +124,22 @@ class Phone:
             self.swipe(x, t + (b - t) * 3 // 4, x, t + (b - t) // 3)
             self.wait(0.8)
         raise Gone(f"{name} is not reached in {scroller}")
+
+    def in_the_index(self, name):
+        """The page `name` of a phone's index lying down, which scrolls. One out of sight has no height and no place, so which way it
+        lies is not said (runs 53053445703 and 53099309268): looked for down to the end, and then back up."""
+        for turn in range(12):
+            boxes = self.page()["boxes"]
+            at, strip = boxes.get(name), boxes.get("scroll:strip")
+            if not at or not strip or at[3] - at[1] >= 60:
+                if turn:
+                    self.still(name)
+                return
+            l, t, r, b = strip
+            x, low, high = (l + r) // 2, t + (b - t) * 3 // 4, t + (b - t) // 3
+            self.swipe(x, low if turn < 4 else high, x, high if turn < 4 else low)
+            self.wait(0.8)
+        raise Gone(f"{name} is not reached in the index")
 
     def more(self, name):
         """The bar's More, and its row `name`, which may stand below the screen."""
@@ -163,6 +181,8 @@ class Emulator(Phone):
     def __init__(self, out, apk):
         emulator_or_nothing()
         self.cat, self.log, self.done, self.lost = None, None, False, False
+        # The pictures of the screen that the emulator never gave.
+        self.missed = []
         self.was = {(of, name): self.shell(f"settings get {of} {name}").strip() for of, name in self.changed}
         try:
             self.made_ready(out, apk)
@@ -357,9 +377,21 @@ class Emulator(Phone):
         top = [line for line in self.shell("dumpsys activity activities").splitlines() if "topResumedActivity" in line]
         return not top or self.pkg in top[0]
 
+    def screencap(self, *how):
+        """What Android shows. An emulator may never answer one (run 53116033770, "bad color buffer handle"): one that has not come in twenty
+        seconds is asked for anew, twice, and each is written down. What was seen is never asked for again, whatever it was."""
+        for _ in range(3):
+            try:
+                return self.adb("exec-out", "screencap", *how, text=False, seconds=20)
+            except subprocess.TimeoutExpired:
+                hung = " ".join(line.split()[1] for line in self.shell("ps -A").splitlines() if line.endswith("screencap")) or "none there"
+                self.missed.append(f"{time.strftime('%H:%M:%S')}: no picture of the screen came in 20 seconds (screencap's process: {hung})")
+                print(self.missed[-1], flush=True)
+        raise Gone("the emulator gave no picture of the screen, asked three times")
+
     def paper(self):
         """The commonest colour on the screen, as Android shows it, and not as the app drew it."""
-        raw = self.adb("exec-out", "screencap", text=False)
+        raw = self.screencap()
         width, height = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
         head = len(raw) - width * height * 4
         seen = collections.Counter(raw[at:at + 3] for at in range(head, len(raw) - 3, 4 * 97))
@@ -418,7 +450,7 @@ class Emulator(Phone):
 
     def picture(self, name):
         with open(os.path.join(self.out, f"{name}.png"), "wb") as to:
-            to.write(self.adb("exec-out", "screencap", "-p", text=False))
+            to.write(self.screencap("-p"))
 
     def memory(self):
         found = re.search(r"TOTAL PSS:\s+(\d+)|TOTAL\s+(\d+)", self.shell(f"dumpsys meminfo {self.pkg}"))
@@ -789,6 +821,9 @@ class Day:
         phone.more("duel")
         if not phone.stands("duel:table", 4):
             phone.tap("duel:bar:new")
+            # Both sides, whose dice are thrown: a first duel is offered as a test hand, and an older app asks nothing.
+            if phone.stands("duel:setup:who:1", 2):
+                phone.tap("duel:setup:who:1")
             phone.tap("duel:setup:deal", 6)
             # Both throw again where they tie.
             for _ in range(6):

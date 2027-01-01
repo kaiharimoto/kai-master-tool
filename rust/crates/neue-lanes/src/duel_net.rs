@@ -399,6 +399,7 @@ fn asked(input: &Value) -> Value {
                     deck: None,
                     score: None,
                     game: None,
+                    taken: None,
                 }));
             }
             "refused" => a.hears(&Wire::Refused(Refused { seq: number(1).expect("which"), reason: "No".into() })),

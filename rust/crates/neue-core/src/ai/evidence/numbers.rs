@@ -4,11 +4,13 @@
 //!
 //! Its regular expressions are Kotlin's own, read by [`crate::kotlin::regex`] as the JVM reads them.
 //!
-//! Parity lane: `ai-evidence`. **A departure from Kotlin**, held by `tests/evidence_numbers.rs`: of a calculation its answer alone counts,
-//! where it worked something out (B1534).
+//! Parity lane: `ai-evidence`. **Two departures from Kotlin**, held by `tests/evidence_numbers.rs`: a share is one also in words, over what is
+//! counted ("9 of 10 hands", "two hands in three") and with a decimal comma (B1535); and of a calculation its answer alone counts, where it
+//! worked something out (B1534).
 
 use std::sync::LazyLock;
 
+use super::told_shares;
 use crate::ai::calc::calc;
 use crate::kotlin::{self, regex::Regex};
 
@@ -29,8 +31,7 @@ const GAP: &str = "[\\s\u{a0}\u{2000}-\u{200f}\u{2028}-\u{202f}\u{205f}-\u{2064}
 const SIGN: &str = "(?:[%\u{ff05}\u{fe6a}\u{66a}]|per[\\s\u{a0}-]?cent(?![A-Za-z])|pct(?![A-Za-z]))";
 /// Nothing that would make the number before it another one. A full stop that ends a sentence is no part of it.
 const ENDS: &str = r"(?![A-Za-z0-9]|\.\d)";
-const NUMBER: &str = r"(?<![A-Za-z0-9.])(\d{1,3}(?:\.\d+)?)";
-
+const NUMBER: &str = r"(?<![A-Za-z0-9.])(\d{1,3}(?:\.\d+|,\d{1,2})?)";
 static PERCENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("{NUMBER}{GAP}{SIGN}"), true));
 static ODDS: LazyLock<Regex> = LazyLock::new(|| {
     let between = "[\\s\u{a0}-]+";
@@ -42,7 +43,7 @@ static DECIMAL: LazyLock<Regex> =
 static ANY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"-?\d+(?:\.\d+)?(?:[eE]-?\d+)?", false));
 static RANGE: LazyLock<Regex> = LazyLock::new(|| {
     let to = "(?:[\u{2013}\u{2014}-]|to)";
-    Regex::new(&format!(r"{NUMBER}{GAP}{to}{GAP}(\d{{1,3}}(?:\.\d+)?){GAP}{SIGN}"), true)
+    Regex::new(&format!(r"{NUMBER}{GAP}{to}{GAP}(\d{{1,3}}(?:\.\d+|,\d{{1,2}})?){GAP}{SIGN}"), true)
 });
 static SLASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?<![\w.])(\d+)\s*/\s*(\d+){ENDS}"), false));
 /// "9/10 hands": a share of what is counted, never "3/3 copies" or a date.
@@ -64,9 +65,9 @@ static PROBABILITY_KEY: LazyLock<Regex> = LazyLock::new(|| {
 /// `Numbers.BARE_TOOLS`: the tools whose whole answer is a computed number, read bare by [`values`].
 pub const BARE_TOOLS: &[&str] = &["calculate", "world_run"];
 
-/// `String.toDouble()` on what a pattern of digits took: always a number.
+/// `String.toDouble()` on what a pattern of digits took: always a number. A comma in it is a decimal one.
 fn number(text: &str) -> f64 {
-    kotlin::to_double_or_null(text).unwrap_or(f64::NAN)
+    kotlin::to_double_or_null(&text.replace(',', ".")).unwrap_or(f64::NAN)
 }
 
 /// What of a tool's answer `content` is a number it worked out: of `calculate` what stands after the last "=", and nothing where the sum before
@@ -75,10 +76,10 @@ fn number(text: &str) -> f64 {
 pub fn answer<'a>(tool: &str, content: &'a str) -> &'a str {
     match content.rsplit_once('=') {
         Some((sum, answer)) if tool == "calculate" => {
-            if calc::works(kotlin::trim(sum)) {
-                answer
-            } else {
+            if calc::bare(kotlin::trim(sum)) {
                 ""
+            } else {
+                answer
             }
         }
         _ => content,
@@ -112,6 +113,21 @@ pub fn claimed(text: &str) -> Vec<Claimed> {
             if all > 0.0 && part <= all {
                 out.push((m.start, Claimed { written: m.value().to_string(), value: part / all, decimals: 3 }));
             }
+        }
+    }
+    for m in told_shares::of(text) {
+        // "One in three: 33.3%" is one number said twice, and is asked for once.
+        let again = |(at, c): &(usize, Claimed)| {
+            let end = *at + c.written.len();
+            let between = if *at >= m.end { m.end..*at } else { end..m.start };
+            let near = between.start <= between.end && between.len() <= NEAR && found(c, &[m.value]);
+            near && !text[between.clone()].contains(['\n', '!', '?']) && !text[between].contains(". ")
+        };
+        if !out.iter().any(again) {
+            out.push((
+                m.start,
+                Claimed { written: text[m.start..m.end].to_string(), value: m.value, decimals: m.decimals },
+            ));
         }
     }
     let inside = |at: usize| ranges.iter().any(|r| (r.start..r.end).contains(&at));
@@ -150,6 +166,7 @@ pub fn values(source: &str, bare: bool) -> Vec<f64> {
             }
         }
     }
+    out.extend(told_shares::of(source).into_iter().map(|share| share.value));
     for m in KEYED.find_all(source) {
         if !PROBABILITY_KEY.contains_match_in(m.group(1)) {
             continue;
@@ -172,6 +189,9 @@ pub fn values(source: &str, bare: bool) -> Vec<f64> {
     }
     out
 }
+
+/// How far apart, in bytes, two ways of saying one number may stand.
+const NEAR: usize = 120;
 
 /// `10.0.pow(-d)`: a power of ten exact below 10^22, so its reciprocal is the nearest double, as Java's `pow` gives it.
 fn tenth_power(d: i32) -> f64 {
@@ -210,7 +230,7 @@ pub fn is_estimate(text: &str) -> bool {
 
 /// `substringAfter('.', "").length`, in UTF-16 units.
 fn decimals_of(n: &str) -> i32 {
-    let after = n.find('.').map_or("", |at| &n[at + 1..]);
+    let after = n.find(['.', ',']).map_or("", |at| &n[at + 1..]);
     i32::try_from(kotlin::length(after)).unwrap_or(i32::MAX)
 }
 
