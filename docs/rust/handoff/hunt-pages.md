@@ -1,6 +1,6 @@
-# The pages' hunter: where it stands, 1 January 2027, 16:30 UTC
+# The pages' hunter: where it stands, 1 January 2027, 18:30 UTC
 
-**The branch lies on r710a-sync's `7674976a81`** (merges f2e141a19f and 9ae202be34; the clashes were lines beside each other, and B1745's second form, which is mine).
+**The branch lies on r710a-sync's `27e7deb92b`** (merges f2e141a19f, 9ae202be34 and 97b6e0f25e; the clashes were lines beside each other, and B1745's second form, which is mine).
 
 | Number | What | Commits | Read |
 | --- | --- | --- | --- |
@@ -8,17 +8,20 @@
 | B1746 | Shootout's heading by the deck's name of today | 3f1d51b594 | A |
 | B1747 | A close on a full disk asks before anything is lost | the week's: fb1ebe9028, 27745b9bfe. The tree's: 9797afdeeb, 7094f19e2f, 7681977f6a, 2494519ce7, c3854c6d47, 190073c2d0, 82b65de712 | A |
 | B1825 | What the disk refused alone is tried again; "the disk is full" and no temporary file's name | 190073c2d0, 06381ee3dd | A |
-| B1794, B1855 | What is half written in a dialog or a guide is kept at a desk's close, and brings nothing deleted back | 91efa91a0e, 6f8c413917 | A, the second waits |
-| B1865 | A guide whose write came twice is known to be up | ef8f4b0b42 | waits |
-| B1866, B1867 | A page of lists that did not read is asked for again; no part of the card pool for the whole | 2db2c481aa | waits |
-| | No web page kept in a card picture's place | a5f5f85f8d | waits |
-| B1851 | After a crash the deck first, in one note | d18d742970 | waits |
-| B1853 | Half a minute without a byte is a line that is cut; no cards, and the list folded away, is said by the page | d87fd7826b | waits |
+| B1794, B1855 | What is half written in a dialog or a guide is kept at a desk's close, and brings nothing deleted back | 91efa91a0e, 6f8c413917 | A |
+| B1865 | A guide whose write came twice is known to be up | ef8f4b0b42, 21f7ad10b5 | A |
+| B1866, B1867 | A page of lists that did not read is asked for again; no part of the card pool for the whole | 2db2c481aa | A |
+| B1868 | No web page kept in a card picture's place | a5f5f85f8d | A |
+| B1851 | After a crash the deck first, in one note | d18d742970, 03deca9eca, 4c9bffefb3 | A |
+| B1853 | Half a minute without a byte is a line that is cut; no cards, and the list folded away, is said by the page | d87fd7826b, aa8ba93827 | A |
+| B1869, B1815 | A phone put down on a full disk, and ended there: the deck beside, and what was lost is told | f0eed20de4, 3f1437a660, af7027a88c, 3a5a50b43c | A |
+| B1902 | The room kept aside is made again within a run | the commit that says so | waits |
+| asked for | A file a WebDAV server kept half of is sent again, and no device stays stuck at it | the commit that says so | waits |
 
-**Evenings of random work** (the programs are kept nowhere but in this session's `/tmp`; each is a hundred lines over `Host` or over a page's own test):
+**Evenings of random work** (two are kept: `neue-pages --test sync_evening` and `neue-runs`' `bad_line_tests.rs`, longer by `NEUE_EVENINGS`; the others were a hundred lines each over `Host` or over a page's own test, and are gone with the session):
 - Over all pages with the same facts compared, 20 of 5,000 steps: B1745, B1746.
 - At a disk that fills and empties, 64 of some 400 steps: B1825, and nothing lost.
-- A sync over WebDAV between three devices over a bad line, 210 of 250 to 300 steps: nothing lost, doubled or different at the end.
+- A sync over WebDAV between three devices over a bad line, 210 of 250 to 300 steps: nothing lost, doubled or different at the end. Since the server of the test keeps the half of some files and a device must say "Synced" at the end: two devices of three stuck for good, mended.
 - The guide on its site, 80 of 60 steps: B1865.
 - Ai by both wires, 18 of 14 questions: nothing lost or done twice. An OpenAI-like server's answer that is garbled in its middle, after tools have run, can end with no last words and nothing said of it.
 
