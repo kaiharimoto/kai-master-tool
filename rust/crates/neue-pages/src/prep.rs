@@ -652,7 +652,7 @@ impl Prep {
             let (mut calls, mut undecided) = (Vec::new(), 0);
             for (event, deck) in played {
                 let web = self.doc.event(Some(event)).and_then(|e| webs?.by_id(e.web_id.as_deref()));
-                let mut games = ledgers.read(deck, web).games;
+                let mut games = ledgers.with_rounds(deck, web);
                 // One of a deck it was duplicated from is that deck's round.
                 let own = |g: &TestGame| self.doc.games.iter().any(|o| o.id == g.id && o.deck_id == g.deck_id);
                 games.retain(|g| g.deck_id.as_deref() == deck && (g.round.is_none() || own(g)));

@@ -743,8 +743,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "prep-odds",
         file: ODDS,
-        from: "timed: event.count_time,",
-        to: "timed: false,",
+        from: "timed: event.count_time }",
+        to: "timed: false }",
         what: "the clock never counted",
     },
     Mutant {

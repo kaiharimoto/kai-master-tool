@@ -52,8 +52,19 @@ impl<'a> Ledgers<'a> {
         Ledgers { doc, saved, cards, root, records }
     }
 
-    /// A deck's, with `web`'s decks as those it met; or, with no deck, every deck's.
+    /// A deck's, with `web`'s decks as those it met; or, with no deck, every deck's. An event's round is a match's result: it is no game of
+    /// practice, and counts in no number made of them.
     pub fn read(&self, deck: Option<&str>, web: Option<&DeckWeb>) -> Ledger {
+        let practised: Vec<TestGame> = self.doc.games.iter().filter(|g| g.round.is_none()).cloned().collect();
+        self.read_of(&practised, deck, web)
+    }
+
+    /// The same games with the events' rounds among them: what each round was called from, and how it went.
+    pub fn with_rounds(&self, deck: Option<&str>, web: Option<&DeckWeb>) -> Vec<TestGame> {
+        self.read_of(&self.doc.games, deck, web).games
+    }
+
+    fn read_of(&self, logged: &[TestGame], deck: Option<&str>, web: Option<&DeckWeb>) -> Ledger {
         let sources: Vec<&str> = self.doc.sources.iter().map(String::as_str).collect();
         let read = |all: Vec<TestGame>, earlier: Option<Folded>, versions: Vec<DeckVersion>| Ledger {
             games: matchup_ledger::select(&all, &sources),
@@ -62,15 +73,13 @@ impl<'a> Ledgers<'a> {
             earlier,
             versions,
         };
-        // An event's round is a match's result: it is no game of practice, and counts in no number made of them.
-        let logged: Vec<TestGame> = self.doc.games.iter().filter(|g| g.round.is_none()).cloned().collect();
         let Some(deck) = deck else {
-            return read(matchup_ledger::every(&logged, &self.records), None, Vec::new());
+            return read(matchup_ledger::every(logged, &self.records), None, Vec::new());
         };
         let versions = |id: &str| self.root.map(|root| library::versions(root, id)).unwrap_or_default();
         let lineage = deck_versions::lineage(deck, versions);
         let lineage: Vec<(&str, &str)> = lineage.iter().map(|(d, p)| (d.as_str(), p.as_str())).collect();
-        let gathered = matchup_ledger::gather(&logged, &self.records, deck, &lineage);
+        let gathered = matchup_ledger::gather(logged, &self.records, deck, &lineage);
         let by_id = |id: &str| self.saved.iter().find(|d| d.entry.id == id);
         let cards_of = |id: &str| by_id(id).map(|d| distinct(self.cards, &d.entry.deck));
         let matchups = by_id(deck).map(|d| deck_siding::read(d.extended.as_ref()).matchups).unwrap_or_default();
