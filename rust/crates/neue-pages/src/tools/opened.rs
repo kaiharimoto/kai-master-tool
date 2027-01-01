@@ -180,6 +180,9 @@ fn asks_here<'a>(talk: &'a Talk, j: &Judged) -> Option<&'a str> {
 
 /// What is open, where what the window is about to do was asked for by a call of Ai's, which had its answer before it was done (B1831).
 pub(crate) fn before_what_ai_left(app: &mut App) -> Option<Opened> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     if !app.held::<Host>()?.talk.opened.as_ref()?.left {
         return None;
     }
@@ -193,6 +196,9 @@ pub(crate) fn before_what_ai_left(app: &mut App) -> Option<Opened> {
 
 /// That was done: Ai knows what it opened.
 pub(crate) fn did_what_ai_left(app: &mut App, before: &Opened) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let now = Opened::now(app);
     app.with(|host: &mut Host, _| {
         if let Some(known) = host.talk.opened.as_mut() {
