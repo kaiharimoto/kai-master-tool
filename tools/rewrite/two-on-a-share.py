@@ -8,7 +8,9 @@ work, and nothing that was said to be saved is gone.
 
 On Windows both reach one folder over the network: the first by `\\\\localhost`, the second by `\\\\127.0.0.1`, which are two servers to
 Windows and so two lines, and by a share of its own, so that one is cut and the other is not. The server sees two that have nothing of each other. It is
-one machine all the same: two that are far from one another, a slow line, a box that runs Samba and Offline Files are not tried here. It runs on a
+one machine all the same. What it cannot show: two clocks that differ, for both programs go by the one there is; a server that lets go of a lock
+late, for the session is closed at once here and no time runs out; a laptop's own sleep, for a program is stopped and not the computer; a slow line, a box that
+runs Samba, and Offline Files. It runs on a
 machine made to be thrown away, by an administrator (NEUE_THROWAWAY=1), and takes down what is its own at the end.
 
 `--pretend` has a plain folder for the share and tells a program that its line is cut: the script and the app's part of it, on Linux or a Mac.
