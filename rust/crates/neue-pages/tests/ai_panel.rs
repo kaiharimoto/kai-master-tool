@@ -712,6 +712,43 @@ fn on_a_phone_it_has_the_screen_and_back_goes_from_it_a_step_at_a_time() {
     assert!(ai(&w).running(), "which it goes on answering behind");
 }
 
+/// The way out stands at the head's end however large the letters are (IMPROVEMENTS 103): what it costs gives way first, and then of Chat and Groups
+/// the one that is shown already.
+#[test]
+fn on_a_phone_the_way_out_of_it_is_always_in_sight() {
+    for (size, density) in [((1080, 2340), 3.0), ((2340, 1080), 3.0), ((720, 1280), 2.25)] {
+        for letters in [1.0, 1.5, 2.0, 2.6] {
+            let at = format!("{size:?} at {letters}");
+            let (mut w, _) = open((Form::Phone { tall: size.1 > size.0 }, size, density));
+            w.hands.app.font_scale = letters;
+            show(&mut w, AiSession { context: 9_000, ..long(2) });
+            w.settled();
+            let close = w.hands.page.press_at("ai:close").unwrap_or_else(|| panic!("{at}: no way out"));
+            let more = w.hands.page.press_at("ai:more").expect("More");
+            assert!(
+                close[2] <= size.0 as f32 && close[0] >= more[2] - 1.0 && more[0] >= 0.0,
+                "{at}: {more:?} {close:?}"
+            );
+            let both = w.has("ai:chat") && w.has("ai:groups");
+            assert!(w.has("ai:groups"), "{at}: the groups are a press away");
+            assert!(both || letters > 1.0, "{at}: there is room for both");
+            if !both {
+                w.tap("ai:groups");
+                assert!(w.has("ai:chat") && !w.has("ai:groups"), "{at}: and then the way back");
+                w.tap("ai:chat");
+            }
+            w.tap("ai:more");
+            w.tap("ai:close");
+            assert!(!w.has("ai:box") && !w.hands.app.covered(), "{at}: from More to the page");
+            hands::set_open(&mut w.hands.app, true);
+            w.settled();
+            assert!(w.has("ai:box") && ai(&w).session().is_some(), "{at}: opened again it is as it was");
+        }
+    }
+    let (w, _) = open(DESK);
+    assert!(!w.has("ai:close"), "beside the page it covers nothing");
+}
+
 #[test]
 fn quick_settings_are_kept_as_they_are_chosen() {
     let (mut w, _) = open(DESK);

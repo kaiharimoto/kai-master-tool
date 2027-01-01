@@ -987,6 +987,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::SPEAK => hearing::toggle(app),
         panel::TALK => hearing::toggle_talk(app),
         panel::MORE => open_more(app),
+        panel::CLOSE => close(app),
         tray::dialog::OPEN => tray::dialog::open(app),
         nights::dialog::OPEN => nights::dialog::open(app),
         directory::BACK => app.with(|ai: &mut AiState, _| ai.back()),
@@ -1033,6 +1034,12 @@ fn write_in(app: &mut App, field: Writing) {
     app.with(|ai: &mut AiState, _| ai.writing = Some(field));
 }
 
+/// It put away by its own word, and what was behind More with it.
+fn close(app: &mut App) {
+    app.with(|ai: &mut AiState, _| ai.history_open = false);
+    set_open(app, false);
+}
+
 /// A row of what is behind More chosen: a tool of the panel's, or a conversation read before it is opened.
 fn choose_row(app: &mut App, at: usize) {
     let row = app.with(|ai: &mut AiState, app| {
@@ -1052,10 +1059,7 @@ fn choose_row(app: &mut App, at: usize) {
                 app.with(|ai: &mut AiState, _| ai.back());
             }
             "Set up a connection" => set_up(app, false),
-            "Close" => {
-                app.with(|ai: &mut AiState, _| ai.history_open = false);
-                set_open(app, false);
-            }
+            "Close" => close(app),
             "Model settings" => open_settings(app),
             "Context" => open_context(app),
             name if name.starts_with("Read ") && name.ends_with("memory") => look_into(app),

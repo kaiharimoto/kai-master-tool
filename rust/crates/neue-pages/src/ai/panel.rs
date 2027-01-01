@@ -46,6 +46,8 @@ pub(super) const SEMINAR: &str = "ai:seminar";
 pub(super) const CHAT: &str = "ai:chat";
 pub(super) const GROUPS: &str = "ai:groups";
 pub(super) const MORE: &str = "ai:more";
+/// The way out of it on a phone, whose page it covers.
+pub(super) const CLOSE: &str = "ai:close";
 pub(super) const FINISH: &str = "ai:finish";
 pub(super) const READ: &str = "ai:read";
 pub(super) const TEACH: &str = "ai:teach";
@@ -412,6 +414,8 @@ impl Panel<'_> {
             _ => talk::named(kit, self.app).pressing(Press::new(NAME).caption("Rename")),
         }];
         let over = |name: &str| self.ai.over.as_deref() == Some(name);
+        let (ends, costs) = self.ends(&who[0]);
+        let gauge = || costs.then(|| self.gauge()).flatten();
         match self.line() {
             _ if self.ai.wizard_open => who.push(kit.label("Setting up", true)),
             _ if self.app.dropping && pictures::takes(self.app) => {
@@ -419,7 +423,7 @@ impl Panel<'_> {
             }
             // Beside the groups there is room for one of the two, and what it costs is asked for sooner than which model it is, which
             // Settings and More say as well.
-            Some(_) if self.groups() && wide < ROOMY && self.gauge().is_some() => who.extend(self.gauge()),
+            Some(_) if self.groups() && wide < ROOMY && self.gauge().is_some() => who.extend(gauge()),
             Some(line) => {
                 let press =
                     Press::new(MODEL).caption("Settings").tip("Model, effort and the rest: change them here", None);
@@ -430,7 +434,7 @@ impl Panel<'_> {
         let mut row = vec![Node::row(self.unit(3), Bias::CENTER, who).weighted(1.0, true)];
         let configured = self.app.settings().ai.connection().is_some();
         if configured && !self.ai.wizard_open && (!self.groups() || wide >= ROOMY) {
-            row.extend(self.gauge());
+            row.extend(gauge());
         }
         // A crew and a seminar are the desk's alone.
         if !self.ai.wizard_open && !self.phone() && !self.app.android && roomy {
@@ -449,20 +453,48 @@ impl Panel<'_> {
             };
             row.push(kit.action(words, style).pressing(Press::new(SEMINAR).tip(&tip, None)));
         }
-        let mut ends = Vec::new();
-        if self.groups() {
-            let shown = |on: bool| ActionStyle { toggled: Some(on), ..ActionStyle::default() };
-            ends.push(self.action("Chat", CHAT, shown(!self.ai.groups_shown)));
-            ends.push(self.action("Groups", GROUPS, shown(self.ai.groups_shown)));
-        }
-        let more = Press::new(MORE).caption("Find tools and past conversations");
-        ends.push(kit.action("More...", ActionStyle::default()).pressing(more));
-        row.push(Node::row(0, Bias::CENTER, ends));
+        row.push(ends);
         Node::row(self.unit(3), Bias::CENTER, row).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Height(self.px(tokens().grid.bar)),
             Modifier::Padding(self.gutter(), 0, self.gutter(), 0),
         ])
+    }
+
+    /// What stands at the head's right, and whether there is room for what it costs beside it. On a phone that ends with the way out, which
+    /// gives way to nothing: where the words do not all fit, `who` beside them, what it costs goes first, and then of Chat and Groups the one
+    /// that is shown already.
+    fn ends(&self, who: &Node) -> (Node, bool) {
+        let kit = self.kit;
+        let drawn = |both: bool| {
+            let mut ends = Vec::new();
+            if self.groups() {
+                let shown = |on: bool| ActionStyle { toggled: both.then_some(on), ..ActionStyle::default() };
+                if both || self.ai.groups_shown {
+                    ends.push(self.action("Chat", CHAT, shown(!self.ai.groups_shown)));
+                }
+                if both || !self.ai.groups_shown {
+                    ends.push(self.action("Groups", GROUPS, shown(self.ai.groups_shown)));
+                }
+            }
+            let more = Press::new(MORE).caption("Find tools and past conversations");
+            ends.push(kit.action("More...", ActionStyle::default()).pressing(more));
+            if self.phone() {
+                let tip = format!("Back to the page; {} stays as it is", self.name());
+                ends.push(kit.action("Close", ActionStyle::default()).pressing(Press::new(CLOSE).tip(&tip, None)));
+            }
+            Node::row(0, Bias::CENTER, ends)
+        };
+        let all = drawn(true);
+        if !self.phone() {
+            return (all, true);
+        }
+        let most = Constraints { min_width: 0, max_width: INFINITY, min_height: 0, max_height: INFINITY };
+        let wide = |node: &Node| measure(node, most).bounds.width;
+        let room = self.width - 2 * self.gutter() - self.unit(3) - wide(who);
+        let costs = self.gauge().map_or(0, |gauge| wide(&gauge) + self.unit(3));
+        let ends = wide(&all);
+        if ends <= room { (all, ends + costs <= room) } else { (drawn(false), false) }
     }
 
     /// `ContextGauge`: how much the model reads each time it answers, in tokens.
