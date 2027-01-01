@@ -407,28 +407,6 @@ impl Host {
         }
     }
 
-    /// The same as a phone's app goes out of sight, where Android may end it with no word more (B1815): one copy, of the deck as it stands now,
-    /// which goes at the next such moment that finds the deck in the library.
-    pub(crate) fn copy_out_of_sight(&mut self) {
-        if !owes_deck(&self.app) || library::is_kept(&self.app) {
-            return self.uncopy();
-        }
-        let was = self.early.take();
-        self.copy_early();
-        match (was, &mut self.early) {
-            // Nothing new was written: the one that lies there is of this very deck, or the disk took no other.
-            (was, None) => self.early = was,
-            (Some(was), Some(early)) => {
-                early.before = was.before;
-                // Two of one second have one name, and are one file.
-                if let Some(root) = self.app.folder.as_ref().filter(|_| was.name != early.name) {
-                    let _ = root.remove_file(&format!("{RECOVERED}/{}", was.name));
-                }
-            }
-            (None, Some(_)) => {}
-        }
-    }
-
     /// The copy made early is of a deck that is in the library now: it goes, and what waited to be said before it waits again.
     pub(crate) fn uncopy(&mut self) {
         let (Some(Early { name, before }), Some(root)) = (self.early.take(), &self.app.folder) else { return };
@@ -811,7 +789,6 @@ mod tests {
         assert_eq!(copy_named("Neue restarted itself."), None);
     }
 
-    /// A moment as the person's clock has it, behind UTC or ahead of it and over midnight either way.
     /// "As you left it" is said of what was copied as it broke alone.
     #[test]
     fn a_copy_from_before_the_crash_says_when_it_was_made() {
@@ -825,6 +802,7 @@ mod tests {
         assert_eq!(was("Lantern Parade.ydkx"), None);
     }
 
+    /// A moment as the person's clock has it, behind UTC or ahead of it and over midnight either way.
     #[test]
     fn a_moment_is_named_by_the_clock_on_the_wall() {
         const HOUR: i64 = 3_600_000;

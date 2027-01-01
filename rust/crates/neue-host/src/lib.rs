@@ -1809,8 +1809,10 @@ impl Host {
         if self.app.builder.prefs.auto_save {
             self.save();
         }
-        // Before anything that may take its time: the system gives a few seconds, and says nothing when they are over.
-        self.copy_early();
+        // Before anything that may take its time: the system gives a few seconds, and says nothing when they are over (B1815).
+        if owes_deck(&self.app) && !neue_pages::library::is_kept(&self.app) {
+            self.copy_early();
+        }
         self.keep_duel();
         world::keep(&mut self.app);
         present::holder::out_of_sight(&mut self.app);
@@ -2016,6 +2018,10 @@ impl Host {
             Ok(seen) => {
                 self.told.0 = false;
                 self.saw(seen);
+                // The library has it, so what was copied for want of that is of no deck any more.
+                if !owes_deck(&self.app) {
+                    self.uncopy();
+                }
                 if heard.by_hand {
                     let said = neue_pages::library::saved_words(&self.app);
                     self.app.builder.say(said);

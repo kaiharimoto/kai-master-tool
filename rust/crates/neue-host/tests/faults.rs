@@ -802,11 +802,41 @@ fn what_was_lost_is_said_at_the_next_start_though_nothing_could_be_written() {
     put_down(host);
     root.refuse_place(WORD, false);
     assert!(root.is_none(WORD));
-    let words = "Not everything could be kept the last time Neue closed: the deck. Look at what you changed last.";
+    let words = "The last time Neue closed, this could not be kept: the deck. Look at what you changed last.";
     assert!(says(&mut started(&root), words));
     until_there(&root, "operator/unkept");
     std::thread::sleep(Duration::from_millis(200));
     assert!(!says(&mut started(&root), words), "once");
+}
+
+/// Somebody came back to the app, there was room, and the deck was saved: no start may say that it is lost (reviewer A).
+#[test]
+fn what_was_said_to_be_lost_is_taken_back_once_it_is_kept() {
+    const WORD: &str = "operator/guard-restart.txt";
+    for auto_save in [true, false] {
+        let (_dir, root) = root();
+        let mut host = started(&root);
+        until_there(&root, "operator/unkept");
+        host.app.update_settings(|settings| settings.auto_save_on = auto_save);
+        host.dispatch(Input::Tick);
+        change(&mut host);
+        no_room(&host, &root);
+        root.refuse_place(WORD, true);
+        host.save();
+        host.out_of_sight();
+        assert_eq!(root.size("operator/unkept").ok(), Some(1), "the deck, by its length");
+        root.refuse_place(WORD, false);
+        room_again(&host, &root);
+        put_down(host);
+        let mut next = started(&root);
+        next.tick();
+        assert!(
+            next.app.notes.said().is_none(),
+            "Auto save {auto_save}: {:?}",
+            next.app.notes.said().map(|n| n.words().to_string())
+        );
+        assert!(root.files("recovered").unwrap_or_default().is_empty());
+    }
 }
 
 /// Waits for what the library's own thread writes as the app opens.
