@@ -245,7 +245,7 @@ impl Sleep {
             answers: Some(sleep_answers::read(&asked)),
             asked,
             spent: r.spent + (first + cost(&again)),
-            cost_unknown: r.cost_unknown || terms.price().is_none(),
+            cost_unknown: r.cost_unknown || terms.unknown(first + cost(&again)),
             ..r.clone()
         };
         self.keep(&done)?;

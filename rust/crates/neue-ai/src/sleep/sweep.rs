@@ -15,6 +15,7 @@ use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_form::MAX_MINUTES;
 use neue_core::ai::providers::prices::{self, Price};
 use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::ai::usage::spend;
 use neue_core::json::Object;
 use neue_core::stored::generated::{AiConnection, SleepProfile};
 use neue_net::live::Stop;
@@ -69,14 +70,23 @@ impl Terms {
         prices::of_connection(&on.provider, on.base_url.as_deref(), &on.model)
     }
 
-    /// What one answer that `used` so much cost; nothing where the price is not known.
+    /// What one answer that `used` so much cost: by the maker's own word, else by the list; nothing where neither is known, and nothing on a
+    /// plan, whose app says what it would have been.
     pub fn cost(&self, used: &Usage) -> f64 {
+        if spend::is_plan(&self.connection.provider) {
+            return 0.0;
+        }
         used.cost_usd.or_else(|| self.price().map(|p| prices::cost(p, used))).unwrap_or(0.0)
+    }
+
+    /// Whether what it cost, `spent` in all, is not known.
+    pub fn unknown(&self, spent: f64) -> bool {
+        self.price().is_none() && spent <= 0.0
     }
 
     /// Whether `spent` has reached the profile's cap.
     pub fn capped(&self, spent: f64) -> bool {
-        self.price().is_some() && sleep_profile::cap_reached(&self.profile, spent)
+        sleep_profile::cap_reached(&self.profile, spent)
     }
 }
 
@@ -228,7 +238,7 @@ impl Sleep {
             ops,
             after: sleep_probes::score(&after, &items, &light.probes),
             spent,
-            cost_unknown: terms.price().is_none(),
+            cost_unknown: terms.unknown(spent),
             ai_shown: count(shown),
             not_reached: count(total - shown),
             ..light.clone()
