@@ -439,7 +439,7 @@ impl Dialog for Living {
 
     fn body_in(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
         let text = match &self.text {
-            None => return kit.words("Reading the guide\u{2026}", false, true),
+            None => return kit.words("Reading the notes\u{2026}", false, true),
             Some(Err(why)) => return kit.words(&format!("This cannot be read: {why}"), false, false),
             Some(Ok(text)) => text,
         };
@@ -466,7 +466,7 @@ impl Dialog for Living {
             let style = ActionStyle { disabled: off.is_some(), ..style };
             kit.action(words, style).pressing(Press::new(name).unless(off.is_some(), off))
         };
-        let edit = does("Edit in the brain", EDIT, opens, None);
+        let edit = does(&format!("Edit in {}'s notes", app.assistant()), EDIT, opens, None);
         if self.of == Of::Person {
             let ai = &app.settings().ai;
             let why = ai.connection().is_none().then(|| format!("Set up {} first", app.assistant()));
@@ -474,11 +474,11 @@ impl Dialog for Living {
             return vec![edit, does("Learn more about me", LEARN, more, why.as_deref())];
         }
         let away = (!self.on_builder(app)).then_some("Open the deck in the builder first");
-        let empty = self.read().is_none_or(|text| text.doc.is_empty()).then_some("Nothing to refactor yet");
-        let unread = self.read().is_none().then_some("The guide is being read");
+        let empty = self.read().is_none_or(|text| text.doc.is_empty()).then_some("Nothing to tidy up yet");
+        let unread = self.read().is_none().then_some("The notes are being read");
         vec![
             edit,
-            does("Refactor", REFACTOR, opens, empty.or(away)),
+            does("Tidy up", REFACTOR, opens, empty.or(away)),
             does(
                 if app.dialog_is::<Reader>() { "Back to guide" } else { "Player's guide" },
                 BOOK,

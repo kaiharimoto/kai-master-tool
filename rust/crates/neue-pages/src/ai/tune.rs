@@ -186,7 +186,7 @@ impl Tune {
             kotlin::is_blank(&self.address).then(|| "Paste the course's address".into())
         } else {
             let empty = self.mode == MODE_REFACTOR && !self.guided;
-            empty.then(|| "The guide is empty: teach or study the deck first".into())
+            empty.then(|| "There are no notes yet: teach it the deck, or let it study it, first".into())
         }
     }
 

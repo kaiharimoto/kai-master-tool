@@ -1247,14 +1247,15 @@ fn a_passage_is_chosen_written_in_and_saved() {
         assert!(!touched, "nothing in the words is touched while they are written in");
         reading.click("reader:words:start/why/0");
         reading.click("editor:field:text");
-        reading.typed("Say so. ");
+        reading.typed("**Say** so. ");
+        assert!(reading.says("[[ ]] around a card's name shows the card. ** ** around words makes them bold."));
         let before = reading.file(&guide_book::path(&reading.deck));
         reading.click("editor:cancel");
         assert!(reading.says("Discard your unsaved changes?"));
         reading.click("editor:keep");
         reading.click("editor:save");
         let after = reading.file(&guide_book::path(&reading.deck));
-        assert!(after != before && after.contains("Say so. "), "nothing was saved");
+        assert!(after != before && after.contains("**Say** so. "), "nothing was saved");
         assert!(!reading.has("editor:save") && reading.has(page::CLOSE));
         let book = guide_book::read(Some(&after)).expect("a guide");
         assert_eq!(book.chapters.len(), guide().chapters.len());

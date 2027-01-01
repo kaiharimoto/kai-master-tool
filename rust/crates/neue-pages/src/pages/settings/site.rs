@@ -153,7 +153,12 @@ impl Sheet<'_> {
         let off = site.problem.or(site.working);
         let help = match (site.working, site.problem) {
             (Some(busy), _) => busy,
-            (None, Some(problem)) if !kotlin::is_blank(&state.repo) => problem,
+            (None, Some(_)) if kotlin::is_blank(&state.repo) => {
+                "First say which repository, and save a token, above. Then open a deck's guide and press Publish there."
+            }
+            // Here is where it is saved.
+            (None, Some(site::NO_TOKEN)) => "Save a token above first.",
+            (None, Some(problem)) => problem,
             _ if kotlin::is_blank(&state.deck) => "Open a deck's guide in the reader and press Publish to put it up.",
             _ if site.stands == Stands::Orphan => {
                 "Its deck is deleted, so it can no longer be updated. Take down puts the placeholder back."

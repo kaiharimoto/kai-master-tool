@@ -1103,7 +1103,7 @@ fn what_is_said_of_a_guide_is_what_another_device_has() {
     let said = |device: &mut Device| sync::guide_status(device.app(), "d1");
     assert_eq!(
         said(&mut desk),
-        "On this device. Connect both devices in Settings \u{203a} Data & offline \u{203a} Device sync."
+        "Kept on this device. To read it on another one too, connect both in Settings \u{203a} Data & offline \u{203a} Device sync."
     );
     let root = desk.app().folder.clone().expect("a folder");
     root.create_dir("ai/guides").expect("made");
@@ -1248,7 +1248,7 @@ fn a_presentation_is_said_to_be_elsewhere_once_all_its_files_are() {
     let said = |device: &mut Device| sync::presentation_status(device.app(), &show);
     assert_eq!(
         said(&mut desk),
-        "On this device. Connect both devices in Settings \u{203a} Data & offline \u{203a} Device sync or export a travel copy."
+        "Kept on this device. To show it from another one, export a travel copy, or connect both in Settings \u{203a} Data & offline \u{203a} Device sync."
     );
     let root = desk.app().folder.clone().expect("a folder");
     root.create_dir("present/media").expect("made");
@@ -1427,7 +1427,7 @@ fn the_check_of_a_presentation_syncs_and_says_where_it_is() {
     desk.window.settled();
     desk.window.click("present:tool:9");
     presented(&mut desk, |present| !present.saving());
-    let alone = "On this device. Connect both devices in Settings \u{203a} Data & offline \u{203a} Device sync or export a travel copy.";
+    let alone = "Kept on this device. To show it from another one, export a travel copy, or connect both in Settings \u{203a} Data & offline \u{203a} Device sync.";
     assert!(desk.window.mentions(alone) && !desk.window.says("Sync now"), "{:?}", desk.window.said());
     desk.folder(folder.path());
     desk.window.settled();

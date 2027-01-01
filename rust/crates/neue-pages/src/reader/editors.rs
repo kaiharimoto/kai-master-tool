@@ -261,6 +261,10 @@ impl Dialog for TextEditor {
             column.push(words(DISCARD, false));
         }
         column.extend(self.problem().map(|problem| words(&problem, true)));
+        let signs = |part: &editing::Part| ["[[", "**"].iter().any(|sign| self.drafted(&part.key).contains(sign));
+        if !self.confirm && self.base.parts.iter().any(signs) {
+            column.push(words("[[ ]] around a card's name shows the card. ** ** around words makes them bold.", false));
+        }
         let conflicts = self.conflicts();
         column.extend(conflicts.iter().map(|part| Self::elsewhere(kit, part)));
         if self.latest.is_none() || self.feedback.is_some() || !conflicts.is_empty() {
