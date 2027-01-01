@@ -183,6 +183,15 @@ impl Dialog for Update {
                     false,
                     false,
                 ),
+                kit.words(
+                    &format!(
+                        "{} may reword paragraphs you changed yourself. You see every chapter it changed afterwards, and \
+                         Undo puts one back.",
+                        self.ai
+                    ),
+                    false,
+                    false,
+                ),
                 along(vec![first(kit, act(kit, "Writing pass", PASS, opens(false), None)), write]),
             ],
         ));
