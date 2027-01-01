@@ -113,10 +113,7 @@ class Device(day.Emulator):
         since, anew = self.mark(), not self.pid()
         self.shell(f"am start -n {self.activity}")
         self.comes(self.in_front, 20)
-        # A process begun anew says its page with the first frame, and Android hands its window no finger until it is focused: it dropped the
-        # press on Guide 0.7 s before that (run 53125599294, the tablet).
-        if anew and not self.says("NeueLife", "focus gained", since, 30):
-            print("after 30 s Android has given the app's new window no presses", flush=True)
+        self.given_presses(since, anew)
 
     def more(self, name):
         # A tablet has every page in its index.
@@ -1067,7 +1064,6 @@ class Versions(day.Day):
         """The thing whose words are or begin with `words`, which its page gives no name; drawn up to where a menu has it further `down`, at that
         part of the page's width."""
         phone, found = self.phone, []
-        left, top = (0, 0) if self.here else phone.at
 
         def there():
             found[:] = [at for said, at in phone.told() if said.startswith(words)]
@@ -1082,8 +1078,8 @@ class Versions(day.Day):
                 phone.wait(1)
         if not found:
             raise Gone(f"nothing says {words!r} on the page: {'; '.join(said for said, _ in phone.told())[:400]}")
-        x, y = found[0]
-        phone.press(x - left, y - top)
+        # Where it stands on the screen, which is what is pressed: less the bar over the page it was the row above (run 53125599294, Android 9).
+        phone.press(*found[0])
         phone.wait(2)
 
     def half_written(self):
@@ -1225,6 +1221,9 @@ class Versions(day.Day):
         media = "present/media"
         self.comes_home()
         self.goes("present")
+        # A step that ended early leaves the talk it was in open.
+        if phone.stands("present:bar:back", 3):
+            phone.tap("present:bar:back", 3)
         if not phone.comes(lambda: "present:new" in phone.page()["boxes"], 20):
             self.held(False, "Present is opened")
             return
