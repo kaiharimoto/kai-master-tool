@@ -1393,14 +1393,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-routes",
         file: ROUTES,
-        from: "&& to().all(|t| t.price.is_some());",
-        to: "&& to().any(|t| t.price.is_some());",
+        from: "&& to().all(|t| t.price.is_some() || stated(&t.connection));",
+        to: "&& to().any(|t| t.price.is_some() || stated(&t.connection));",
         what: "dollars counted with one model unpriced",
     },
     Mutant {
         lane: "crew-routes",
         file: ROUTES,
-        from: "is_plan(&panel.provider) || to()",
+        from: "plan(panel) || to()",
         to: "to()",
         what: "a plan's own bill read as dollars",
     },

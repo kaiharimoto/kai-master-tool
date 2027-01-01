@@ -1155,8 +1155,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "            self.served = model.to_string();\n        }\n        let Some",
-        to: "        }\n        let Some",
+        from: "            self.served = model.to_string();\n        }\n        // Where its key",
+        to: "        }\n        // Where its key",
         what: "the model at its start not kept",
     },
     Mutant {
