@@ -121,14 +121,17 @@ Its kept answers are not written yet.
 | r713, improve-a, hunt/pages, r67b-apps | `80edaacaea` `a05dd11b37` `1ac252199e`; `67f6deb9dd`; `a5f5f85f8d`; `32a3a4e4ba` |
 | r78a | `84e0ce035e` `79fc44ba2d` `a60efa3c40` `783f94974f` |
 | r72a-decks | its three patches at `e2712c6969` |
+| hunt/pages: B1851, B1869, B1853, B1794, B1865 to B1867 | `d18d742970` `03deca9eca` `4c9bffefb3`; `f0eed20de4` `3f1437a660` `af7027a88c` `3a5a50b43c`; `d87fd7826b` `aa8ba93827`; `91efa91a0e` `6f8c413917`; `ef8f4b0b42` `2db2c481aa`; `c268f6e163` |
+| hunt/ai again | `f7803fe9bf` `d2f60442ee` `8c87c7facd` |
+| r68a, B1800 | its `b1800-alone.patch` |
+| r78a again | `8caf421aca`, and its patch for `rust-android-day.yml` with the lead's yes |
 
-Where B1747 and B1750 met, a failure has B1747's words and stands as B1750 lets it. The test in `pool.rs` of `a5f5f85f8d` is `2db2c481aa`'s, which is not in.
+Where B1747 and B1750 met, a failure has B1747's words and stands as B1750 lets it.
 
-Settled by hand: `unkept.rs` (no word of drafts, which is B1794's); `studies.rs` reads the groups over every printing where the form stands now, since `study_own.rs`
+Settled by hand: `studies.rs` reads the groups over every printing where the form stands now, since `study_own.rs`
 (LATER 94) waits; `prep.rs`'s imports; the wrong turn limit of `match-series`, as the line reads now.
 
-Out, though read: B1707 and `fe98df209d` (kai first); `1132c34a1d` `75f6c676fd` (B1800, over r68a's B1767 to B1771);
-`b289082bbf` `2ac375a303` (over B1724); `4e5ded01c9` (over the platform's earlier words); `234882c1c3` (LATER 89, kai first). One number of PAIRING, 3, stands for
+Out, though read: B1707 and `fe98df209d` (kai first); `b289082bbf` `2ac375a303` (over B1724); `4e5ded01c9` (over the platform's earlier words); `234882c1c3` (LATER 89, kai first). One number of PAIRING, 3, stands for
 all of B1808, B1809, B1819 and B1824: one that comes later needs 4.
 
 ## Still to do
