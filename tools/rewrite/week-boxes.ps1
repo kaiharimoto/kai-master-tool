@@ -130,7 +130,8 @@ $script:open = Paste $window '10' 4
 $rows = @(Failed-Of $open.Lines)
 Say "- with Neue open: $(if ($open.Whole) { "it ends, and says under FAILED: $(($rows | ForEach-Object { "$($_.Of) $($_.Failed)" }) -join ', ')" } else { 'its prompt does not come back in 4 minutes' })"
 Holds ($open.Whole) 'pasted while Neue is open, box 10 comes to an end'
-# What it left in the copy stays: the page says to close Neue and paste the line again, over it.
+# The page says to close Neue and paste the box again. What the first time left is taken away by the box itself: beside a library that was being
+# written lies a file the check refuses, and robocopy alone would leave it there for good.
 if (-not $open.Whole) { Close-Window $window; $window = Open-Window }
 
 foreach ($one in Neue) { [void]$one.CloseMainWindow() }
@@ -138,6 +139,8 @@ for ($i = 0; $i -lt 60 -and (Neue).Count; $i++) { Start-Sleep 1 }
 Holds ($i -lt 60) 'Neue is closed by its cross'
 Neue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep 3
+New-Item -ItemType Directory -Force $copy | Out-Null
+'left' | Set-Content "$copy\kai_master_tool.db-journal"
 $before = @(Sums $data)
 
 $said = Paste $window '6'
@@ -157,6 +160,7 @@ Holds ($said.Whole -and $rows.Count -eq 3 -and -not ($rows | Where-Object { $_.F
 $same = @(Compare-Object @(Sums $data $left) @(Sums $copy))
 Holds ((Test-Path $copy) -and $same.Count -eq 0) "the copy holds the folder's files, but those left out ($($same.Count) differ)"
 foreach ($one in $same | Select-Object -First 12) { Say "  $($one.SideIndicator) $($one.InputObject)" }
+Holds (-not (Test-Path "$copy\kai_master_tool.db-journal")) 'what an earlier copy left beside the library is gone'
 Holds (-not (Get-ChildItem $copy -Recurse -Directory -Force | Where-Object { $left -contains $_.Name })) 'no picture and no key is in it'
 
 $said = Paste $window '11' 15
