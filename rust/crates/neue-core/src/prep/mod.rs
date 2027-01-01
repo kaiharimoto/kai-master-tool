@@ -12,6 +12,7 @@ pub mod drill;
 pub mod event_odds;
 pub mod ledger_record;
 pub mod matchup_ledger;
+pub mod next_round;
 pub mod opponent_match;
 pub mod policy;
 pub mod practice_plan;

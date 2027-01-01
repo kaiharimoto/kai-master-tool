@@ -91,6 +91,7 @@ guide-art/*.zip | A guide's own covers | opened | neue-store/src/guide_art.rs ::
 present/*.json, media/ | Presentations and their pictures | opened | neue-pages/src/present/files.rs :: root.write(&file
 present/*/takes/ | Recordings: the camera, the sound and what happened | opened | neue-pages/src/present/takes.rs :: store.write(&take)
 world/*/ | Ai's worlds: files, desk, boards, apps and log | opened | neue-pages/src/world/files.rs :: world_codec::
+prep/next-round.json | Who the next round of an event is against, on this device alone; gone once it is written down | opened | neue-core/src/prep/next_round.rs :: prep/next-round.json
 companion/match.json | The Duel Companion's match | opened | neue-host/src/companion.rs :: companion/match.json
 seminar-audio/*/ | The sound of a seminar, and one not finished | opened | neue-pages/src/seminars/files.rs :: seminar::AUDIO
 lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: LabPaths::LOG
