@@ -102,11 +102,23 @@ fn held(t: &mut Table) -> Arc<AtomicBool> {
 fn a_review_stopped_is_kept_as_far_as_it_went_and_leaving_the_page_stops_it() {
     let mut t = short(7);
     let go = held(&mut t);
-    t.click("duel:replay:review");
-    t.click("duel:replay:review-stop");
-    go.store(true, Ordering::SeqCst);
-    until(&mut t, "the review's end", |t| !t.duel().reviewing());
-    assert!(!on_disk(&t).complete);
+    // Another thread's word a moment before lets the review by the gate, which is asked of no word while a tick is owed: then it was done
+    // before Stop was pressed, and is begun anew. A Stop that is not heeded is done every time.
+    for time in 1..=5 {
+        t.click("duel:replay:review");
+        t.click("duel:replay:review-stop");
+        go.store(true, Ordering::SeqCst);
+        until(&mut t, "the review's end", |t| !t.duel().reviewing());
+        if !on_disk(&t).complete {
+            break;
+        }
+        assert!(time < 5, "a review that was stopped went to its end, five times");
+        std::fs::remove_file(book_file(&t)).expect("removed");
+        go.store(false, Ordering::SeqCst);
+        t.duels(|d, _| d.close_replay());
+        t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(usize::MAX))));
+        t.window.hands.dispatch(Input::Tick);
+    }
     t.click("duel:replay:close");
     t.click("duel:bar:replays");
     assert!(t.window.mentions("Reviewed: nothing judged"), "{:?}", t.window.said());

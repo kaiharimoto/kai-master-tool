@@ -135,6 +135,11 @@ pub(super) fn opened(app: &mut App) {
     });
 }
 
+/// What it is called, where one of these has the keys.
+pub(super) fn name(app: &App) -> Option<&str> {
+    app.held::<Fields>()?.writing.as_ref().map(|writing| writing.name.as_str())
+}
+
 /// Whether a field has the keys, and what it says.
 pub(super) fn field(app: &App) -> Option<&str> {
     app.held::<Fields>()?.writing.as_ref().map(|w| w.field.text())

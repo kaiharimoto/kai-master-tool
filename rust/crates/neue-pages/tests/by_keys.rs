@@ -715,7 +715,14 @@ fn ctrl_z_takes_no_step_of_a_deck_that_is_not_on_the_page() {
         w.0.hands.app.go(page, None);
         w.0.settled();
         w.waited();
-        for (shift, words) in [(false, "Nothing to undo on this page."), (true, "Nothing to redo on this page.")] {
+        // Of Shootout it is the answer last given that is changed.
+        let none = match page {
+            PageId::Shootout => {
+                "No answer of this sitting to change. An older one: Results, a card's number, Change answer."
+            }
+            _ => "Nothing to undo on this page.",
+        };
+        for (shift, words) in [(false, none), (true, "Nothing to redo on this page.")] {
             w.0.hands.app.notes = neue_pages::shell::Notes::default();
             w.chord("z", true, shift);
             assert!(w.names().iter().any(|name| name == words), "{page:?}: {:?}", w.names());
@@ -724,7 +731,7 @@ fn ctrl_z_takes_no_step_of_a_deck_that_is_not_on_the_page() {
         w.0.hands.app.notes = neue_pages::shell::Notes::default();
         w.0.hands.app.run(DeskAction::Undo);
         w.0.settled();
-        assert!(w.names().iter().any(|name| name == "Nothing to undo on this page."), "{page:?}: {:?}", w.names());
+        assert!(w.names().iter().any(|name| name == none), "{page:?}: {:?}", w.names());
         assert_eq!(w.0.hands.app.builder.deck, deck, "{page:?}");
         // On the builder it is as it was.
         w.0.hands.app.go(PageId::Builder, None);
