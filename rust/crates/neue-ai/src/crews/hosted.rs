@@ -480,7 +480,8 @@ impl Crew {
     /// The notes to `task` from `sender` that it has not read.
     #[must_use]
     pub fn unread_from(&self, task: &str, sender: &str) -> usize {
-        self.held().engine.unread_from(task, sender)
+        let held = self.held();
+        held.engine.unread_from(task, sender) + held.handing.get(task).map_or(0, |all| all.left_from(sender))
     }
 
     /// `inbox(task)`: its messages not yet read, marked read.

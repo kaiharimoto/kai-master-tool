@@ -36,6 +36,8 @@ mod model;
 #[cfg(test)]
 mod opened_tests;
 #[cfg(test)]
+mod pairs_tests;
+#[cfg(test)]
 mod proving_tests;
 #[cfg(test)]
 #[path = "../../neue-sound/tests/common/quick.rs"]
