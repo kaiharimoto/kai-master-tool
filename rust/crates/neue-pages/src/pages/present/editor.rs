@@ -199,7 +199,12 @@ impl Editor {
     }
 
     /// The words on the slide followed: begun when an element is to be written, and let go of when it no longer is.
-    pub(super) fn follow(&mut self, present: &Presentations) {
+    /// Nothing is written on a slide that was left, nor in what is no more.
+    pub(super) fn follow(&mut self, present: &mut Presentations) {
+        let here = |id: &String| present.slide().is_some_and(|slide| slide.element(id).is_some());
+        if present.writing.as_ref().is_some_and(|id| !here(id)) {
+            present.writing = None;
+        }
         if self.words.as_ref().is_none_or(|words| !words.is(present)) {
             self.words = Words::begin(present);
         } else if let Some(words) = &mut self.words {

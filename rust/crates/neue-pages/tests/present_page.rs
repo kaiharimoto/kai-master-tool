@@ -1435,3 +1435,30 @@ fn enter_is_the_words_after_a_bracket_and_the_buttons_after_tab() {
     w.settled();
     assert!(present(&w).writing.is_none());
 }
+
+/// A slide turned to while words are written on another: they are let go of, and no reader is told of a field that is not there.
+#[test]
+fn words_are_let_go_of_with_their_slide() {
+    let mut w = desk();
+    w.click("present:new");
+    w.click("presentnew:make");
+    waited(&mut w);
+    w.key("down");
+    w.hands.app.listened = true;
+    w.settled();
+    let words = present(&w).slide().expect("a slide").elements.iter().find(|e| e.kind == Element::TEXT).cloned();
+    while present(&w).selection != [words.as_ref().expect("words").id.clone()] {
+        w.key("bracketright");
+    }
+    w.key("enter");
+    w.hands.dispatch(Input::Typed("Written"));
+    w.settled();
+    assert!(w.hands.shell.written(&mut w.hands.app).is_some());
+    let was = present(&w).slide_index();
+    w.hands.dispatch(Input::Key("m", true, false, false));
+    w.settled();
+    assert_eq!(present(&w).slide_index(), was + 1, "a new slide");
+    assert_eq!(present(&w).writing, None);
+    assert_eq!(w.hands.shell.written(&mut w.hands.app), None);
+    assert_eq!(w.hands.shell.reads_on(&w.hands.app, &w.hands.page), None);
+}
