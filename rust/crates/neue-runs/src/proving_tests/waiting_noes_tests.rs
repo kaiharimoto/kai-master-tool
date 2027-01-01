@@ -140,6 +140,21 @@ fn what_was_refused_does_not_come_back_with_a_no_to_what_replaced_it() {
     }
 }
 
+/// Three writes, each of which put a line in place of the one before, and a no to each, the oldest first: the last one frees them all.
+#[test]
+fn a_no_to_the_last_of_several_frees_each_before_it() {
+    let mut room = room();
+    for (crew, line) in [("s", "first"), ("n2", "second"), ("n3", "third")] {
+        makes(&room, crew, &format!("- The {line}.\n"));
+    }
+    questions(&mut room, 3);
+    for crew in ["s", "n2", "n3"] {
+        says(&mut room, crew, 1, false).expect("taken");
+    }
+    assert_eq!(["s", "n2", "n3"].map(|crew| state(&room, crew, 1)), [UNDONE, UNDONE, UNDONE]);
+    assert!(!read(&room, GUIDE).contains("The "), "{}", read(&room, GUIDE));
+}
+
 /// A yes taken back while a later write stands on it: taken out as soon as that one is decided.
 #[test]
 fn a_yes_taken_back_waits_for_the_later_one_too() {
@@ -278,4 +293,36 @@ fn a_no_that_was_not_said_here_takes_nothing_out() {
     press(&mut room, "tray:answered");
     let all = on_show(&mut room).join("\n");
     assert!(all.contains("The first.") && !all.contains("which waits too."), "{all}");
+}
+
+/// The same of a write that a yes here had let in: a file with a no and a taking out that waits, as from another desk, leaves it in, and offers the press.
+#[test]
+fn a_no_that_was_not_said_here_takes_out_nothing_that_a_yes_let_in() {
+    let mut room = room();
+    makes(&room, "s", "- The first.\n");
+    questions(&mut room, 1);
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:yes:");
+    press(&mut room, "tray:close");
+    let tray = trays(&room);
+    let q = tray.all().next().expect("there").clone();
+    let here = asking::Here { now: hour(), on: "desk-9", via: "desk" };
+    let back = asking::take_back(&tray, &q.id, &here).expect("it was a yes");
+    let print = back.get(&q.id).expect("there").print();
+    let no = asking::answer(&back, &q.id, &print, false, "", &here).expect("taken");
+    let failed = asking::Became::Failed(neue_core::ai::crew::crew_review::LATER.to_string());
+    let theirs = asking::became(&no, &q.id, &failed, &here);
+    put(&room, &tray_file(), &tray::encode(&theirs).expect("written"));
+    room = room.cut();
+    opens(&mut room, 3);
+    makes(&room, "n2", "- The first.\n- One more.\n");
+    questions(&mut room, 1);
+    room.ticks(50);
+    assert_eq!(state(&room, "s", 1), KEPT);
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:answered");
+    let all = on_show(&mut room).join("\n");
+    assert!(!all.contains("which waits too."), "{all}");
+    press(&mut room, "tray:do:");
+    assert_eq!(state(&room, "s", 1), UNDONE, "by the person's press");
 }
