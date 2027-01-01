@@ -321,7 +321,7 @@ fn met() -> (GoalBook, Read) {
 fn a_goal_is_called_reached_or_not_and_that_is_taken_back() {
     for (press, state, tells) in [
         ("nights:reached:", record::DONE, "You called it reached."),
-        ("nights:not-yet:", record::OPEN, "You said not yet. The goal is open again"),
+        ("nights:not-yet:", record::OPEN, "You said \u{201c}Not yet\u{201d}. The goal is open again"),
     ] {
         let (mut w, acts) = desk();
         let (book, read) = met();

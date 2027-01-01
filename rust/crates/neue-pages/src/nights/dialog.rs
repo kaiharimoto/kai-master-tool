@@ -188,7 +188,9 @@ impl Called {
     fn words(&self) -> String {
         let of = telling::goal_called(&self.is.by, &one_line::flat(&self.is.words, NAME));
         if self.is.state == goal::OPEN {
-            format!("{of} You said not yet. The goal is open again, and the next swarm on this deck goes on with it.")
+            format!(
+                "{of} You said \u{201c}Not yet\u{201d}. The goal is open again, and the next swarm on this deck goes on with it."
+            )
         } else {
             format!("{of} You called it reached.")
         }
