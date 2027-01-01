@@ -1,8 +1,7 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
-**Seventh version, 31 December, 22:00 UTC: not through its tests yet, so nobody builds on this tip.** Still to come: the pages' tests in batches (`ai_shots` falls and is being looked at), and the kept answers of
-rows 50 to 57, alone and last (eight lanes by usability's words; `lab`, `tools/decks`, `tools/meta` by B1469; `scores` by B1534). Everything else has run: lint for four systems, laws, lanes, whole runs.
-Every piece that had its reader's yes and was named by the lead by 12:29 lies on this branch, in EARLY's order, and the lead's line is in it
+**Seventh version, 1 January, 00:00 UTC.** The lead's line at `9212221541` is in, the last of 1.90.3. The tests named under *Which tests have run* are through, and the kept answers are the last commit but
+notes. Every piece that had its reader's yes and was named by the lead by 12:29 lies on this branch, in EARLY's order, and the lead's line is in it
 (`fc173d07f9`, the newest base). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
 from the top.
 
@@ -69,6 +68,8 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 55 | B1550's tests, a rule read again, the kept games and the random inputs whatever fell before, reviewer A's four of B477, the phone's walk, what the laws found | the commits after it |
 | 56 | The lead's line at `9212221541`, the last of 1.90.3 | 33aee1aeeb |
 | 57 | B1609 and three tests that a slow Windows and a slow Mac showed, one of them hunt/ai's (`9220c3ee9b`) | 64e34918d3 |
+| 58 | Reviewer C's door relay, r72a's `9b849f73ae`, a start's words that stay (hunt/pages' `31315bbb7c`), and what the pages' tests found | the commits before 59 |
+| 59 | **The kept answers of rows 50 to 58, alone** | the last commit |
 
 **Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and notes alone.
 
@@ -117,6 +118,8 @@ gone.
 - **At `0d213d2ea3`**: clippy of the whole workspace is clean. Every lane answers as kept, and every planted change is noticed. The referee's evening and hands, twice each, as kept.
 - **The whole pass, 25 parts, is green**, the pictures among them: the first parts at the draft of the kept answers (the same code), the rest at `0d213d2ea3` and `3903b9609f`.
 - **After row 49**: clippy for every target, every lane (0 of 71,720 differ), the laws, core, ai, runs, store, net, xtask, the pages' lib and ten of its tests. Android's lint after row 48's code.
+- **After row 58** (at `9212221541`): lint for Linux, Windows, a Mac (each by docs/harness/LEAD.md's way) and Android; every law and lane; core, ai, host, runs, net, profile, store, takes, devices, operator;
+  neue-pages whole, its 244 files in eleven batches. A phone on a slow computer walks through within its budgets. Damaged replays: seed 180 and 20,000 cases.
 - **Never run here**: Windows, the Mac, Android.
 - rel-security's yes is at `2d7d7731d6`, and covers nothing after it. Reviewer A read every clash up to `e4f7477cfc`; B477's (row 49) has not been read as it lies here.
 
@@ -135,6 +138,10 @@ gone.
 - **What Heavy Swarm works on** (128): swarm-rate.
 - **The referee**: duel-evening, duel-hands, duel-stores, ladder-book, match-door, match-run, match-table, search-ladder, search-versions, search-worlds, by the very counts its author
   wrote down; in match-series and search-ratings the pairing of the games asked with alone.
+
+**Rows 50 to 58 move**: 21 cases of command-help, desk-menu-bar, desk-mouse, desk-shortcuts, desk-touch, desk-words, duel-vocabulary and page-gestures by usability's words; `scores` by B1534; `lab`, `tools/decks` and
+`tools/meta` by B1469 (a card that only waits for a Special Summon makes none); eight pictures, each looked at beside the old one: words (frame), no mouse's pointer on a phone (settings), Ai's face with its eyes
+(world). **The old names of places in Settings stay on in the tests** (`as_the_studio(true)` in `tests/common/decks.rs`) until `true-words.sh` runs.
 
 **The scripts of the pages that move, and why.** What the Rust app answers now is written by it and says so in its first line; it is never the reference's.
 

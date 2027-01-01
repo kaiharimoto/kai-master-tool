@@ -2285,6 +2285,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "windows_owing",
         "Kotlin's has no such words; neue-core/tests/update_script.rs holds every other line of it to `windows`, which unattended asks",
     ),
+    (
+        "operator/unattended.rs",
+        "windows_opens",
+        "Kotlin's asks Windows once (B1646); neue-core/tests/update_script.rs holds every other line of it to the script it is given",
+    ),
     ("operator/unattended.rs", "AT_START_MS", "crash_loop measures by it, which crash-loop asks"),
     ("settings/settings_catalog.rs", "rows", "the table search reads, which settings-catalogue asks row by row"),
     ("stored/in_force.rs", "TEXT_SCALES", "sanitised reads it, which the stored settings' lanes ask"),

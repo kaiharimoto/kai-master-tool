@@ -4,8 +4,6 @@
 //!
 //! What the page shows is [`Library`]'s, read as it is turned to and whenever what it was read from has changed.
 
-use std::borrow::Cow;
-
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::Card;
@@ -107,10 +105,6 @@ impl Page for Decks {
 
     fn raised_for(&self, app: &App) -> Option<&str> {
         app.held::<Library>().filter(|library| library.finding).map(|_| FIND)
-    }
-
-    fn typing_over<'a>(&'a self, app: &'a App) -> Option<Cow<'a, str>> {
-        self.raised_for(app).map(Cow::from)
     }
 
     fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {

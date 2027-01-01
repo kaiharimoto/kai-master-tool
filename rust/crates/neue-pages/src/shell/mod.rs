@@ -838,12 +838,7 @@ impl Shell {
             .map(Cow::into_owned);
         // Every box round it that scrolls down, whole: one inside another is cut as the other is scrolled, and has not changed.
         let round = typing.as_ref().and_then(|name| drawn.placed.standing("scroll:", name)).unwrap_or_default();
-        let mut lists: Vec<_> = round.into_iter().filter(|(list, ..)| !pointer::flat(list)).collect();
-        // What of a box lies behind the keyboard is not in sight.
-        let clear = (drawn.placed.bounds.height - app.ime) as f32;
-        for (_, seen, _) in &mut lists {
-            seen[3] = seen[3].min(clear).max(seen[1]);
-        }
+        let lists: Vec<_> = round.into_iter().filter(|(list, ..)| !pointer::flat(list)).collect();
         let size = |r: &[f32; 4]| ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
         let sizes = lists.iter().map(|(_, r, _)| size(r)).collect();
         let now = typing.map(|name| Followed { name, ime: app.ime, sizes });

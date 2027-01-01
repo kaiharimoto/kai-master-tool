@@ -342,34 +342,6 @@ fn a_press_elsewhere_lets_go_of_the_field_and_what_was_found_stays() {
     assert_eq!(shelf.names().len(), 3);
 }
 
-/// On a phone lying down the field scrolls with the decks, under the page's own head, and it lay behind the keyboard it asks for.
-#[test]
-fn the_field_decks_are_found_by_stands_over_the_keyboard_of_a_phone_lying_down() {
-    for (size, density, keyboard) in [((2400, 1080), 2.625, 560), ((2400, 1080), 2.625, 700), ((1480, 720), 2.0, 400)] {
-        let mut shelf = Shelf::with(Form::Phone { tall: false }, size, density, |hands| {
-            let main = ids(hands, &[0]);
-            let deck = |i: i64| {
-                stored(&format!("d{i}"), "Marsh Choir", Deck { main: main.clone(), ..Deck::default() }, NOW - i)
-            };
-            (0..40).map(deck).collect()
-        });
-        let field = |shelf: &Shelf| shelf.hands.page.press_at("decks:find").expect("the field");
-        shelf.hands.tap(shelf.at("decks:find"));
-        let before = field(&shelf);
-        shelf.hands.app.ime = keyboard;
-        for _ in 0..3 {
-            shelf.hands.dispatch(Input::Tick);
-            shelf.hands.lay_out();
-        }
-        let now = field(&shelf);
-        assert!(before[3] > (size.1 - keyboard) as f32, "it would be behind it: {before:?}");
-        assert!(
-            now[3] <= (size.1 - keyboard) as f32 && now[3] - now[1] >= before[3] - before[1],
-            "{before:?}, {now:?}"
-        );
-    }
-}
-
 /// A library whose second and third decks lean on Spells, as the pool has them.
 fn tagged() -> Shelf {
     Shelf::with(Form::Desk, (1920, 1080), 1.0, |hands| {

@@ -1,4 +1,7 @@
-# The pages' hunter: where it stands, 31 December, 23:59 UTC
+# The pages' hunter: where it stands, 1 January 2027, 06:45 UTC
+
+**Laid on the joined tree (8a6c809e28)**: 56eb3b06cf, 861fe6b8f0, db3dbaf3ed, c60a36fd5a and cef5e76700, with reviewer A's 5ee2b3a50c and reviewer C's 57c2734717, none with a clash. 31315bbb7c and
+84dce3afd2 are in that tree already. b6614f1dcc and d98fa93b48 are r72a-decks' to lay (ad531cca40, 77860390f5). The tests over it are still running as this is written. What stands below was written on older trees.
 
 1. **Before kai's week**: Kotlin's app held against Rust's for parts that Rust answers with nothing. Found and on the line: B1550 (Ai World's rows in Settings), B1551 and B1552 (the Mac's menu bar and title bar, r76b's, read by me), B1568 and B1569 (what turning Ai off stops is said; *Open folder* opens Ai's own), B1570 (a field of Settings let go of by Esc, by Tab and with the page). For after the switch: B1558 and B1559, the Mac's Dock picture and its faces at rest.
 2. **Settings, row by row**: every switch, choice and menu row pressed at the desk and on a phone; each stores Kotlin's field and value. Only read, not pressed: the operator's rows, the agents' models, schedules, a phone paired.
