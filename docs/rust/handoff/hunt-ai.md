@@ -642,3 +642,44 @@ Not asked: what DeepSeek and Gemini add to a call of their own is read from the 
 think" is sent. 261 got past those too. They were read and not each proved: most leave something out that is the same by default, take a letter off a word that is looked for, or are about errors of Anthropic's library that the app words the same.
 
 - **One fault found by reading it**: where a server says a tool's name again with every piece of its arguments, the name became the name twice over and no such tool was there. It is taken once. No server was seen to do it here; 1.90.3 and Kotlin have it.
+
+### What an answer costs, and what the app says of it (1 January)
+
+Reckoned by hand from each maker's own page as it stood on 1 January 2027 (the pages are named at `AS_OF` in `neue-core/src/ai/providers/prices.rs`), against the code. No model was asked. "Was" is 1.90.3 too. The sums are in `neue-core/tests/prices_by_hand.rs`.
+*What Ai has cost*, a run's budget, the traces and the panel take one count, each request's as it ends; where they differ, it is said.
+
+| What is paid for | Was | Is |
+| --- | --- | --- |
+| **Claude over a key**: read, read from the cache, written | right | right |
+| Kept in the cache for five minutes, which is all the app asks for (never an hour) | right | right |
+| Thinking, a picture: in the maker's own counts | right | right |
+| A request over 100,000 on Haiku 5.5 | right in a budget; too much in a trace, where many short ones were taken for one long one | right |
+| A search of Anthropic's own, a cent each, five a request at the most | **too little**, and not said (B1731) | right; of an answer cut off before its end, not known and not said |
+| Another model takes over | **too little** (B1732) | each at its price; a try that declined for nothing is counted too, so at times too much |
+| The advisor | right | right, and its searches |
+| Opus 5.6, Sonnet 5.6, Opus 4.5 | no price, said so; a budget in dollars stops (B1733) | right |
+| **OpenAI over a key**: read, from the cache, written, thinking, a picture | right, but for gpt-5.6-sol, **too little** (B1729) | right |
+| Kept in the cache, from GPT-5.6 on | **too little**: as plain reading | right |
+| A request over 272,000, from GPT-5.4 on | **too little**: half of the reading (B1730) | right |
+| **Gemini over a key**: thinking | **too little**: not counted (B1728) | right |
+| 3.6 and 3.8 Flash from 1 January 2027, and the older ones Google sends on to them | **too little**: half or less (B1729) | right |
+| 3.1 Pro over 200,000 | **too little** (B1730) | right |
+| A video watched | in a swarm right, but sound on some models is dearer; in any other chat **counted nowhere** | the same: open |
+| **Grok**: thinking | **too little**: not counted (B1728) | Grok's own word for the whole, or the table |
+| **DeepSeek** | at its dear hours always: at most twice too much. In *What Ai has cost*: no price, said so | the same in a budget; priced in *What Ai has cost* |
+| **OpenRouter, a server of one's own, any other** | cannot be known, said so; a budget in dollars stops | the same. OpenRouter is not asked what it cost |
+| **Claude Code on a plan** | what it says itself, as a cost at list prices; no budget in dollars counts it | the same |
+| **Codex on a plan** | tokens alone, no cost; no budget in dollars counts it | the same |
+| An answer cut off in the middle | at the most it can have cost, and said so; a plan's at the least, and said so | the same |
+| One asked again after an error | nothing where nothing had begun, which is what the makers take; else counted as cut off | the same |
+| A fact-check, a helper, a crew's agent | each at its own model's price | the same |
+| A Deep sleep in a batch | at half, as the makers take it | the same, each answer priced by itself |
+| An estimate before it begins | at the price of a long request where a model has one | at the ordinary price |
+
+- **A budget is looked at between two requests**, so the last one may go over it by what it cost itself. That is as it was made.
+- **The table's age**: it was of November 2026 and says its day where a cost is shown as an estimate, in *What Ai has cost* and at a match. The panel's "about $0.12" has no day.
+- **A model it does not know** has no price: tokens alone are shown, and a budget in dollars stops at once, saying why.
+- **A price that changes** takes a row in `prices.rs`, the day in `AS_OF` and a release. Nothing asks a maker for its prices, and no page of theirs is read by the app.
+- **Not on their maker's page any more**, as they were in November: gpt-5, gpt-5-mini, gpt-5-nano, gpt-4.1-nano, o3, o4-mini.
+- **Gemini 4** keeps what it is sent for a quarter more from 12 January 2027; the table has that already. Its OpenAI address is not known to say how much it kept.
+
