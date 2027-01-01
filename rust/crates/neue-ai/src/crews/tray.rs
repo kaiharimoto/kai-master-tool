@@ -23,6 +23,8 @@ pub struct Row {
     pub title: String,
     /// What it is about.
     pub detail: String,
+    /// All of it, where anything of that was cut; else empty. A paired phone is sent no more than how long it is.
+    pub whole: String,
 }
 
 #[derive(Debug)]
@@ -120,6 +122,7 @@ mod tests {
             who: some("t1, a scout"),
             title: some("A made-up question"),
             detail: String::new(),
+            whole: String::new(),
         }
     }
 

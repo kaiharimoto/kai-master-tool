@@ -84,8 +84,11 @@ impl Crews for Double {
         let world = self.world.lock().unwrap().as_ref().map(|id| claim(&format!("world:{id}")));
         self.claims.iter().cloned().chain(world).collect()
     }
-    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, _: &str) -> Waits<Option<String>> {
+    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, (detail, whole): (&str, &str)) -> Waits<Option<String>> {
         self.note(format!("asked by {} for {tool}: {title}", agent.label()));
+        if !whole.is_empty() {
+            self.note(format!("shown {}, whole {whole}", detail.len()));
+        }
         let (refuses, outside, meanwhile) = (self.refuses.clone(), self.outside.clone(), self.meanwhile);
         let moves = self.moves;
         Box::new(move |app| {
@@ -670,6 +673,17 @@ fn a_profile_only_tightens() {
         told[0].starts_with("asked by t1, a worker for playbook_write") && told.len() == 1 && u.asked.is_empty(),
         "{told:?}"
     );
+    // What is long is shown cut, and all of it goes along to be read where it is answered.
+    let end = "and here it ends";
+    let long = format!(
+        r#"{{"op":"add","entry":{{"kind":"principle","title":"Lanterns","body":"{}{end}"}}}}"#,
+        "Hold them. ".repeat(200)
+    );
+    let mut u = under(Double { profile: Some(stored(ask)), refuses: Some("Not now.".into()), ..deck() }).free();
+    assert_eq!(u.call("playbook_write", &long, worker()).content, "Not now.");
+    let told = u.told();
+    assert!(told.len() == 2 && told[1].starts_with("shown ") && told[1].contains(end), "{told:?}");
+    assert!(told[1].matches("Hold them.").count() >= 200, "{told:?}");
     // The panel is asked itself.
     assert!(!u.panel("playbook_write", write).is_error);
     assert_eq!(u.asked.len(), 1);

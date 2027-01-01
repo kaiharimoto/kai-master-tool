@@ -475,7 +475,9 @@ pub fn print_change(c: &Change) -> String {
 /// `RemoteMessages.print(q)`: a question as the phone is shown it.
 #[must_use]
 pub fn print_question(q: &Question) -> String {
-    sha256::hex_text(&[q.conversation.as_str(), &q.id, &q.who, &q.title, &q.detail].join("\n"))
+    let cut = (q.cut > 0).then(|| q.cut.to_string());
+    let all = [q.conversation.as_str(), &q.id, &q.who, &q.title, &q.detail].into_iter().chain(cut.as_deref());
+    sha256::hex_text(&all.collect::<Vec<_>>().join("\n"))
 }
 
 /// `RemoteMessages.deckRefusal(m, open)`: the phone signed another deck than the one open.

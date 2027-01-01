@@ -710,8 +710,15 @@ impl page::Engine for Runs {
 
     fn tray(&self) -> Vec<Row> {
         let rows = self.crews.tray().rows().into_iter();
-        rows.map(|r| Row { id: r.id, conversation: r.conversation, who: r.who, title: r.title, detail: r.detail })
-            .collect()
+        rows.map(|r| Row {
+            id: r.id,
+            conversation: r.conversation,
+            who: r.who,
+            title: r.title,
+            detail: r.detail,
+            whole: r.whole,
+        })
+        .collect()
     }
 
     fn reply(&self, question: &str, yes: bool) {

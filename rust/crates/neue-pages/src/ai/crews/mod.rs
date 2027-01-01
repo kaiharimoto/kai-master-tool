@@ -53,6 +53,8 @@ pub struct Row {
     pub title: String,
     /// What it would do.
     pub detail: String,
+    /// All of that, where it was cut; else empty.
+    pub whole: String,
 }
 
 /// One schedule, and what it is to this desk.

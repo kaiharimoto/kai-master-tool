@@ -1210,7 +1210,7 @@ fn an_agents_question_is_no_until_the_person_says_yes() {
             turns: Vec::new(),
             unit: None,
         };
-        let mut asked = policy.ask(&agent, "delete_deck", "Delete \u{201c}Tide\u{201d}?", "For good.");
+        let mut asked = policy.ask(&agent, "delete_deck", "Delete \u{201c}Tide\u{201d}?", ("For good.", ""));
         if asks == run_profile::WAIT {
             let row = room.until("its question", |room| {
                 assert!(asked(&mut room.host.app).is_pending(), "it waits for them");
@@ -1236,7 +1236,7 @@ fn an_agents_question_is_no_until_the_person_says_yes() {
         turns: Vec::new(),
         unit: None,
     };
-    let left = policy.ask(&agent, "delete_deck", "Delete \u{201c}Ebb\u{201d}?", "For good.");
+    let left = policy.ask(&agent, "delete_deck", "Delete \u{201c}Ebb\u{201d}?", ("For good.", ""));
     room.until("its question", |room| (!room.runs.tray().is_empty()).then_some(()));
     drop(left);
     room.until("no question", |room| room.runs.tray().is_empty().then_some(()));

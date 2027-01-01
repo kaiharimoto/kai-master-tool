@@ -66,6 +66,8 @@ pub struct Waiting {
     pub title: String,
     /// The rest of it.
     pub detail: String,
+    /// How long all of it is where that was cut; 0 where it is whole.
+    pub cut: i32,
 }
 
 /// The deck open in the builder.
@@ -278,6 +280,7 @@ fn question(w: &Waiting) -> Question {
         detail: w.detail.clone(),
         print: String::new(),
         too_long: false,
+        cut: w.cut,
     };
     q.print = remote_messages::print_question(&q);
     q
@@ -398,6 +401,9 @@ impl<'a> RemoteDesk<'a> {
                 }
                 // To assume is no, said so: a phone's assumption never grants.
                 let yes = m.reply == remote_messages::YES;
+                if yes && row.cut > 0 {
+                    return Err("Your phone was not shown all of it: say yes at your desk.".to_string());
+                }
                 app.reply(&row.id, yes);
                 Ok(if yes { "Allowed." } else { "Not allowed." }.to_string())
             }

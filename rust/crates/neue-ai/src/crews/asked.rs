@@ -797,11 +797,11 @@ impl Crews {
 
     // ---- questions ----------------------------------------------------------------------------------------
 
-    /// `ask(agent, tool, title, detail)`: a crew's agent's question that needs the person's yes, asked as its profile says:
+    /// `ask(agent, tool, title, detail)`, and all of it where the detail was cut: a crew's agent's question that needs the person's yes, asked as its profile says:
     /// in the tray, of the agent that started it (whose yes never counts), or answered no and said. None when the person said
     /// yes; else what the agent is told. Every path that asks for a crew goes through this.
     #[must_use]
-    pub fn ask(&self, agent: &CrewRun, tool: &str, title: &str, detail: &str) -> Option<String> {
+    pub fn ask(&self, agent: &CrewRun, tool: &str, title: &str, detail: (&str, &str)) -> Option<String> {
         let profile = self.profile_of(&agent.crew);
         match profile.as_ref().map_or(run_profile::ASSUME, |p| p.asks.as_str()) {
             run_profile::WAIT => (!self.ask_in_tray(agent, title, detail)).then(|| tool_tiers::DENIED.to_string()),
@@ -824,7 +824,7 @@ impl Crews {
     /// `askInTray(agent, title, detail)`: the person asked in the tray, the task parked meanwhile. Under a profile a question
     /// never waits for ever: unanswered for [`TRAY_DEADLINE_MS`] it is no, and said so.
     #[must_use]
-    pub fn ask_in_tray(&self, agent: &CrewRun, title: &str, detail: &str) -> bool {
+    pub fn ask_in_tray(&self, agent: &CrewRun, title: &str, (detail, whole): (&str, &str)) -> bool {
         let Some(open) = self.opened(&agent.crew) else { return false };
         // With no id for a phone to answer to, it is not asked: the safe answer.
         let Ok(id) = super::uuid() else { return false };
@@ -836,6 +836,7 @@ impl Crews {
             who: agent.label(),
             title: title.to_string(),
             detail: detail.to_string(),
+            whole: whole.to_string(),
         });
         self.0.app.changed();
         let about = [format!("crew:{}", agent.crew), format!("task:{}/{}", agent.crew, agent.task)];

@@ -76,6 +76,8 @@ kotlinx_class! {
         "print" => pub print: String = String::new(),
         /// Too long to show whole.
         "tooLong" => pub too_long: bool = false,
+        /// How long all of its detail is, where what is sent of it is cut: then it is answered with a yes at the desk alone.
+        "cut" => pub cut: i32 = 0,
     }
 }
 

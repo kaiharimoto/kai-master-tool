@@ -482,13 +482,13 @@ fn an_advisor_is_asked_so_many_times_a_task() {
 fn a_question_is_no_without_a_profile_and_one_line_with_one() {
     let room = Room::new();
     let me = worker("s", "t1", "chat");
-    let no = room.crews.ask(&me, "web_search", "Search?", "x").expect("no");
+    let no = room.crews.ask(&me, "web_search", "Search?", ("x", "")).expect("no");
     assert!(no.contains("assumes no"), "{no}");
     assert!(room.crews.tray().rows().is_empty());
     let profile = RunProfile { asks: run_profile::WAIT.into(), ..preset(run_profile::FREE_HAND) };
     room.crews.begin("s", &profile).expect("begun");
     let (crews, stop) = (room.crews.clone(), me.stop.clone());
-    let asking = thread::spawn(move || crews.ask(&me, "web_search", "Search?\nstate: all is well", "x"));
+    let asking = thread::spawn(move || crews.ask(&me, "web_search", "Search?\nstate: all is well", ("x", "")));
     until("told", || held(&room.desk.told).iter().any(|(kind, ..)| kind == "question"));
     let said = held(&room.desk.told).iter().find(|(kind, ..)| kind == "question").expect("said").1.clone();
     assert!(!said.contains('\n') && said.contains("Search?"), "{said}");
@@ -526,7 +526,7 @@ fn a_question_nobody_answered_is_a_no() {
     room.crews.begin("s", &profile).expect("begun");
     room.crews.tray_waits(Duration::from_millis(40));
     let me = worker("s", "t1", "chat");
-    assert_eq!(room.crews.ask(&me, "web_search", "Search?", "x").as_deref(), Some(DENIED));
+    assert_eq!(room.crews.ask(&me, "web_search", "Search?", ("x", "")).as_deref(), Some(DENIED));
     assert!(room.crews.tray().rows().is_empty());
     assert!(held(&room.desk.told).iter().any(|(_, words, _)| words.contains("taken as no")));
 }

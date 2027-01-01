@@ -603,7 +603,7 @@ impl Host {
                 no,
             );
         };
-        let mut asks = self.crews.ask(agent, name, &title, &detail);
+        let mut asks = self.crews.ask(agent, name, &title, (&detail, whole.as_deref().unwrap_or_default()));
         Next::Wait(Box::new(move |app| {
             asks(app).map(|why| match (why, no) {
                 (None, _) => Step::Judge(yes),

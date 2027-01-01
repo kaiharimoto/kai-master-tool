@@ -469,11 +469,19 @@ fn questions(pen: &Pen<'_>, feed: &RemoteFeed) -> Option<Node> {
             if !kotlin::is_blank(&q.detail) {
                 parts.push(pen.words(&q.detail));
             }
-            parts.push(pen.line(vec![
-                pen.does(&format!("desk:no:{at}"), "No"),
-                pen.does(&format!("desk:assume:{at}"), "Assume"),
-                pen.primary(&format!("desk:yes:{at}"), "Yes"),
-            ]));
+            let mut ways =
+                vec![pen.does(&format!("desk:no:{at}"), "No"), pen.does(&format!("desk:assume:{at}"), "Assume")];
+            if q.cut > 0 {
+                let here = kotlin::length(&q.detail);
+                let words = format!(
+                    "All of it is {} characters long, and {here} are here. Read it at your desk to say yes.",
+                    q.cut
+                );
+                parts.push(pen.quiet(&words));
+            } else {
+                ways.push(pen.primary(&format!("desk:yes:{at}"), "Yes"));
+            }
+            parts.push(pen.line(ways));
         }
         pen.item(parts)
     };

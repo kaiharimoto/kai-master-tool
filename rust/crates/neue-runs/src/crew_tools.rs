@@ -161,12 +161,13 @@ impl Crews for Policy {
         self.0.crews().claims_of(&run_of(agent, &Stop::new()))
     }
 
-    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
+    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, (detail, whole): (&str, &str)) -> Waits<Option<String>> {
         let (crews, agent) = (self.0.crews().clone(), agent.clone());
-        let (tool, title, detail) = (tool.to_string(), title.to_string(), detail.to_string());
+        let (tool, title) = (tool.to_string(), title.to_string());
+        let (detail, whole) = (detail.to_string(), whole.to_string());
         let lost = Some(neue_core::ai::tool_tiers::DENIED.to_string());
         waits(("ai-crew-asks", self.waker()), lost, move |stop| {
-            crews.ask(&run_of(&agent, stop), &tool, &title, &detail)
+            crews.ask(&run_of(&agent, stop), &tool, &title, (&detail, &whole))
         })
     }
 

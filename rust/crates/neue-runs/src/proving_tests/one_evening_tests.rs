@@ -182,6 +182,33 @@ fn why_a_swarm_stopped_is_in_the_note_that_stays() {
     assert!(words.contains(" stopped: Its budget of ") && words.contains("is spent. What it said is in"), "{words}");
 }
 
+/// A long change that a swarm beside the panel asks for is read whole in the tray, and answered where it is asked.
+#[test]
+fn a_long_change_of_a_swarm_beside_the_panel_is_read_whole_in_the_tray() {
+    let (mut room, _) = Room::new(|body| {
+        if !body.contains("Learn the lanterns") {
+            return Says::Words("Good evening.");
+        }
+        let text = format!(
+            r#"{{"action":"add","scope":"user","text":"{}and here it ends"}}"#,
+            "They hold the lanterns. ".repeat(60)
+        );
+        Says::Calls("memory", Box::leak(text.into_boxed_str()))
+    });
+    opens(&mut room, 3);
+    room.host.app.update_settings(|s| s.ai.tiers.write = "ask".into());
+    overnight(&mut room, 480);
+    hands::new_chat(&mut room.host.app);
+    press(&mut room, "ai:tray");
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("the middle left out") && all.contains("Show all"), "{all}");
+    press(&mut room, "tray:open:");
+    let all = on_show(&mut room).join("\n");
+    assert!(all.matches("They hold the lanterns.").count() >= 60 && all.contains("Show less"), "{all}");
+    press(&mut room, "tray:open:");
+    assert!(on_show(&mut room).join("\n").contains("the middle left out"));
+}
+
 /// What a swarm asks beside the panel is counted with what waits, stands in the tray, and is answered in its conversation; in a bar whose
 /// panel is closed it goes before a report (B1499).
 #[test]

@@ -77,7 +77,7 @@ impl Crews for Reviewed {
     fn claims_of(&self, agent: &Agent) -> Vec<Claim> {
         NoCrews.claims_of(agent)
     }
-    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
+    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: (&str, &str)) -> Waits<Option<String>> {
         NoCrews.ask(agent, tool, title, detail)
     }
     fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String> {

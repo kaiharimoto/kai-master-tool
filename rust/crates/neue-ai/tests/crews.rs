@@ -664,7 +664,7 @@ fn a_crews_question_is_asked_as_its_profile_says_on_every_path() {
     for asks in [run_profile::ASSUME, run_profile::PARENT] {
         let profile = RunProfile { asks: asks.into(), ..preset(run_profile::FREE_HAND) };
         room.crews.begin(asks, &profile).expect("begun");
-        let told = room.crews.ask(&by(asks), "fx_request", "Write a made-up newt", "1 card").expect("no");
+        let told = room.crews.ask(&by(asks), "fx_request", "Write a made-up newt", ("1 card", "")).expect("no");
         let words = if asks == run_profile::ASSUME { "assumes no" } else { "started you" };
         assert!(told.contains(words), "{told}");
     }

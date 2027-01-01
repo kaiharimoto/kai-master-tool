@@ -140,6 +140,7 @@ impl App for Desk {
             who: "a scout".into(),
             title,
             detail: String::new(),
+            cut: 0,
         }]
     }
 

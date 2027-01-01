@@ -414,6 +414,7 @@ fn an_answer_is_to_the_question_the_phone_showed() {
         who: "scout".into(),
         title: title.into(),
         detail: "a made-up deck".into(),
+        cut: 0,
     };
     *held(&desk.waiting) = vec![row("q1", "Write to it?"), row("q2", "Read it?")];
     let shown = feed(&desk).questions;
@@ -433,6 +434,24 @@ fn an_answer_is_to_the_question_the_phone_showed() {
     assert_eq!(said(&desk, &answer("yes", &shown[1].print)), no(moved));
     held(&desk.waiting)[0].detail = "another deck".into();
     assert_eq!(said(&desk, &answer("yes", &shown[0].print)), no(moved));
+    // One whose detail is cut: a yes is given at the desk, and a phone that does not know of it shows another print; a no is a no.
+    held(&desk.waiting)[0].cut = 9_000;
+    let cut = feed(&desk).questions.remove(0);
+    assert!(
+        cut.cut == 9_000
+            && cut.print
+                != remote_messages::print_question(&neue_core::ai::remote::remote_feed::Question {
+                    cut: 0,
+                    ..cut.clone()
+                })
+    );
+    assert_eq!(
+        said(&desk, &answer("yes", &cut.print)),
+        no("Your phone was not shown all of it: say yes at your desk.")
+    );
+    assert!(desk.done().is_empty());
+    assert_eq!(said(&desk, &answer("no", "")), yes("Not allowed."));
+    assert_eq!(desk.done(), [r#"("reply", "q1", false)"#]);
     let gone = "That question is no longer waiting.";
     assert_eq!(said(&desk, &answer("no", "").replace("s1", "s2")), no(gone));
     held(&desk.waiting).remove(0);

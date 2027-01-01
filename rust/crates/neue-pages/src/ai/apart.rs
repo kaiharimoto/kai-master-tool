@@ -196,6 +196,8 @@ pub(crate) struct Asks {
     pub name: String,
     /// The question.
     pub what: String,
+    /// All of it, where that is cut; else empty.
+    pub whole: String,
 }
 
 /// What they ask the person now, each in its own conversation, where it is answered.
@@ -204,11 +206,14 @@ pub(crate) fn asks(app: &App) -> Vec<Asks> {
         return Vec::new();
     }
     let one = |one: &Apart| {
-        let what = match one.ai.asked()? {
-            Asked::Question { question, .. } => question.clone(),
-            Asked::Confirm { title, detail, .. } => format!("{title}\n{detail}"),
+        let (what, whole) = match one.ai.asked()? {
+            Asked::Question { question, .. } => (question.clone(), String::new()),
+            Asked::Confirm { title, detail, whole, .. } => {
+                let all = if whole.is_empty() { String::new() } else { format!("{title}\n{whole}") };
+                (format!("{title}\n{detail}"), all)
+            }
         };
-        Some(Asks { id: one.id.clone(), name: one.ai.session().map(named).unwrap_or_default(), what })
+        Some(Asks { id: one.id.clone(), name: one.ai.session().map(named).unwrap_or_default(), what, whole })
     };
     app.held::<Aparts>().map(|all| all.0.iter().filter_map(one).collect()).unwrap_or_default()
 }

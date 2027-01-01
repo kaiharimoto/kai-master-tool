@@ -328,7 +328,7 @@ pub(super) fn under_profile(host: &mut super::Host, app: &mut App, (agent, offer
     let title = format!("Write {}", offer.what);
     let s = if n == 1 { "" } else { "s" };
     let detail = format!("{n} card{s}' effects, {cost}. A swarm asks; you decide.");
-    let mut asks = host.crews.ask(&agent, "fx_request", &title, &detail);
+    let mut asks = host.crews.ask(&agent, "fx_request", &title, (&detail, ""));
     Reply::Waits(Box::new(move |app| {
         asks(app).map(|why| {
             if let Some(why) = why {

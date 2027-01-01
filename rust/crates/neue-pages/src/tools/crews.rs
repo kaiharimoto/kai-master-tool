@@ -123,8 +123,8 @@ pub trait Crews {
     }
     /// `claimsOf`: what an agent and the one that started it claimed.
     fn claims_of(&self, agent: &Agent) -> Vec<Claim>;
-    /// `ask`: an agent's question, answered as its crew's profile says: none for yes, else what the agent is told.
-    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>>;
+    /// `ask`: an agent's question, with all of its detail where that was cut and else nothing, answered as its crew's profile says: none for yes, else what the agent is told.
+    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: (&str, &str)) -> Waits<Option<String>>;
     /// `reviews.snapshot`: the files a write may change, as they are.
     ///
     /// # Errors
@@ -261,7 +261,7 @@ impl Crews for NoCrews {
     }
 
     /// `profileOf(crew)?.asks ?: ASSUME`: nobody is there to say yes.
-    fn ask(&mut self, _: &Agent, tool: &str, title: &str, _: &str) -> Waits<Option<String>> {
+    fn ask(&mut self, _: &Agent, tool: &str, title: &str, _: (&str, &str)) -> Waits<Option<String>> {
         let no = neue_core::ai::crew::assumptions::assumed_no(tool, title);
         Box::new(move |_| Poll::Ready(Some(no.clone())))
     }

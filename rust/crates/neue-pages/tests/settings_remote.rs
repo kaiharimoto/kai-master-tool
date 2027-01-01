@@ -1195,6 +1195,20 @@ fn each_of_several_is_answered_by_its_own_press() {
     assert_eq!(did, ["connect"]);
 }
 
+/// A question whose detail was cut for the phone says how much of it is there, and is refused here or answered at the desk.
+#[test]
+fn what_was_not_shown_whole_is_said_yes_to_at_the_desk() {
+    let one = r#"{"questions":[
+        {"conversation":"s1","id":"q1","who":"w","title":"Write it?","detail":"A beginning","cut":9000},
+        {"conversation":"s1","id":"q2","who":"w","title":"And this?","detail":"Whole"}]}"#;
+    let (mut window, pocket) = with_feed(one);
+    opened(&mut window, &pocket);
+    assert!(window.mentions("All of it is 9000 characters long, and 11 are here."), "{:?}", window.said());
+    assert!(!window.has(&question(&pocket, "yes", "q1")) && window.has(&question(&pocket, "yes", "q2")));
+    let (letter, _) = sent(&mut window, &pocket, &question(&pocket, "no", "q1"));
+    assert!(letter.contains("\"no\""), "{letter}");
+}
+
 /// A press begun on one campaign, or on a batch, never ends on another that came in its place.
 #[test]
 fn a_press_on_a_campaign_is_on_no_other() {

@@ -96,8 +96,15 @@ impl Runs for OnDesk {
 
     fn waiting(&self) -> Vec<Waiting> {
         let rows = self.crews.tray().rows().into_iter();
-        rows.map(|r| Waiting { conversation: r.conversation, id: r.id, who: r.who, title: r.title, detail: r.detail })
-            .collect()
+        rows.map(|r| Waiting {
+            cut: i32::try_from(kotlin::length(&r.whole)).unwrap_or(i32::MAX),
+            conversation: r.conversation,
+            id: r.id,
+            who: r.who,
+            title: r.title,
+            detail: r.detail,
+        })
+        .collect()
     }
 
     fn reply(&self, question: &str, yes: bool) {

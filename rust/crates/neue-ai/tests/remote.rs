@@ -501,6 +501,7 @@ fn a_closed_remote_follows_a_run_and_says_its_question_and_its_end() {
         who: "scout".into(),
         title: title.into(),
         detail: String::new(),
+        cut: 0,
         too_long: false,
         print: String::new(),
     };

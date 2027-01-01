@@ -264,7 +264,7 @@ impl Crews for Outside {
     fn claims_of(&self, agent: &Agent) -> Vec<neue_core::ai::crew::claim_board::Claim> {
         self.0.claims_of(agent)
     }
-    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
+    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: (&str, &str)) -> Waits<Option<String>> {
         self.0.ask(agent, tool, title, detail)
     }
     fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String> {

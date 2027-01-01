@@ -620,13 +620,17 @@ fn others(kit: &Kit, app: &App) -> Vec<Node> {
 
 /// What the swarms beside the panel ask, each with the way to where it is answered. It stands beneath the rest: what comes meanwhile moves nothing under
 /// the person's hand.
-fn in_talks(kit: &Kit, app: &App) -> Vec<Node> {
+fn in_talks(kit: &Kit, app: &App, opened: &[String]) -> Vec<Node> {
     let one = |asks: apart::Asks| {
-        let lines = vec![
+        let whole = opened.contains(&asks.id) && !asks.whole.is_empty();
+        let mut lines = vec![
             kit.words(&format!("The swarm in {} asks:", asks.name), false, true),
-            kit.words(&asks.what, true, false),
-            does(kit, "Answer it there", format!("{TALK}{}", asks.id)),
+            kit.words(if whole { &asks.whole } else { &asks.what }, true, false),
         ];
+        if !asks.whole.is_empty() {
+            lines.push(does(kit, if whole { "Show less" } else { "Show all" }, format!("{OPENS}{}", asks.id)));
+        }
+        lines.push(does(kit, "Answer it there", format!("{TALK}{}", asks.id)));
         Node::column(0, Bias::START, lines).with(Modifier::FillMaxWidth)
     };
     apart::asks(app).into_iter().map(one).collect()
@@ -748,7 +752,7 @@ impl Dialog for Ask {
             parts.extend(self.went_in(kit, app));
         }
         if !self.answered {
-            parts.extend(in_talks(kit, app));
+            parts.extend(in_talks(kit, app, &self.opened));
             parts.extend(others(kit, app));
         }
         Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, parts).with(Modifier::FillMaxWidth))

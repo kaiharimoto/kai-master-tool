@@ -169,8 +169,10 @@ fn a_crew_the_person_started_says_its_budget_and_its_question() {
             who: "t1, a scout".into(),
             title: "Let it write?".into(),
             detail: "It would add a note.".into(),
+            whole: String::new(),
         };
-        kept.tray = vec![row("q1", "long"), row("q2", "another")];
+        let cut = Row { whole: "It would add a note, and this is all of it.".into(), ..row("q3", "long") };
+        kept.tray = vec![row("q1", "long"), row("q2", "another"), cut];
     });
     until(&mut w, "the question", |w| w.says("t1, a scout asks: Let it write?"));
     let words =
@@ -181,6 +183,12 @@ fn a_crew_the_person_started_says_its_budget_and_its_question() {
     assert!(!w.has("ai:crew:yes:q2"), "another conversation's question is not asked here");
     until(&mut w, "it is taken up", |_| acts.at(|kept| kept.did.contains(&"restore long".to_string())));
     acts.done();
+    // All of what is cut can be read before it is answered, and less of it again.
+    assert!(!w.has("ai:crew:whole:q1") && !w.mentions("this is all of it"), "{:?}", w.said());
+    w.click("ai:crew:whole:q3");
+    assert!(w.mentions("this is all of it") && w.says("Show less"), "{:?}", w.said());
+    w.click("ai:crew:whole:q3");
+    assert!(!w.mentions("this is all of it") && w.says("Show all") && acts.done().is_empty(), "{:?}", w.said());
     w.click("ai:crew:yes:q1");
     w.click("ai:crew:no:q1");
     assert_eq!(acts.done(), ["reply q1 true", "reply q1 false"]);

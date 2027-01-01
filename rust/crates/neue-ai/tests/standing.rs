@@ -329,7 +329,14 @@ impl Runs for Asked {
 
     fn waiting(&self) -> Vec<Waiting> {
         let word = |w: &str| w.to_string();
-        vec![Waiting { conversation: word("s1"), id: word("q"), who: word("w"), title: word("t"), detail: word("d") }]
+        vec![Waiting {
+            conversation: word("s1"),
+            id: word("q"),
+            who: word("w"),
+            title: word("t"),
+            detail: word("d"),
+            cut: 0,
+        }]
     }
 
     fn reply(&self, question: &str, yes: bool) {

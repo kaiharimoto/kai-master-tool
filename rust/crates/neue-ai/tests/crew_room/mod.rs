@@ -218,7 +218,7 @@ impl App for Desk {
         });
         let refused = match policy.as_deref() {
             Some(OFF) => Some("That is off.".to_string()),
-            Some(ASK) => crews.ask(by, &call.name, &format!("Run {}?", call.name), "made up"),
+            Some(ASK) => crews.ask(by, &call.name, &format!("Run {}?", call.name), ("made up", "")),
             _ => None,
         };
         if let Some(why) = refused {

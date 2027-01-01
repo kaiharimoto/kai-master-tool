@@ -204,7 +204,7 @@ impl Crews for OneClaim {
         vec![Claim { resource: "guide:deck-open".into(), write: true }]
     }
     /// The person says yes, and has opened another deck by then.
-    fn ask(&mut self, _: &Agent, _: &str, _: &str, _: &str) -> Waits<Option<String>> {
+    fn ask(&mut self, _: &Agent, _: &str, _: &str, _: (&str, &str)) -> Waits<Option<String>> {
         Box::new(|app| {
             app.builder.deck_id = Some("deck-far".into());
             Poll::Ready(None)

@@ -1,6 +1,8 @@
 //! The crew's block in the conversation (`AiChat.kt`: `CrewBlock`, `CrewReviewRows`, `CrewElsewhere`): each agent's role, how it
 //! stands and its latest line, the questions that wait, and what the agents wrote, each with Keep and Undo. Words, never colour.
 
+use std::collections::HashSet;
+
 use neue_core::ai::crew::crew_budget::ASK_AT;
 use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::crew_clearing;
@@ -23,7 +25,7 @@ use skia_safe::textlayout::TextAlign;
 use super::{Crews, REVIEW, does};
 use crate::ai::{AiState, feedback};
 use crate::library::written_day;
-use crate::shell::App;
+use crate::shell::{App, Held};
 
 /// What everything of the block's to press begins with.
 pub const OWN: &str = "ai:crew:";
@@ -34,6 +36,8 @@ const GO_ON: &str = "ai:crew:on:";
 /// What an answer to a question begins with, then the question's id.
 const YES: &str = "ai:crew:yes:";
 const NO: &str = "ai:crew:no:";
+/// All of what one is about shown, where it is cut, or less of it again.
+const WHOLE: &str = "ai:crew:whole:";
 /// What an action on a write begins with, then its number.
 const KEEP: &str = "ai:crew:keep:";
 /// Between a write and the conversation it is of, where that is not the one on screen.
@@ -215,9 +219,16 @@ impl<'a> Block<'a> {
         let asks = self.crews.tray.iter().filter(|row| row.conversation == self.conversation);
         parts.extend(asks.map(|row| {
             let mut own = vec![kit.words(&format!("{} asks: {}", row.who, row.title), true, false)];
-            if !kotlin::is_blank(&row.detail) {
-                // Whole, for a yes is to all of it.
-                own.push(kit.words(&row.detail, false, false));
+            let whole = self.app.held::<Whole>().is_some_and(|w| w.0.contains(&row.id)) && !row.whole.is_empty();
+            let said = if whole { &row.whole } else { &row.detail };
+            if !kotlin::is_blank(said) {
+                own.push(kit.words(said, false, false));
+            }
+            if !row.whole.is_empty() {
+                // A yes is to all of it, so all of it can be read here.
+                let words = if whole { "Show less" } else { "Show all" };
+                let all = self.does(words, format!("{WHOLE}{}", row.id)).outside(vec![kit.flush_start()]);
+                own.push(Node::row(0, Bias::CENTER, vec![all]));
             }
             let yes = self.does("Yes", format!("{YES}{}", row.id)).outside(vec![kit.flush_start()]);
             own.push(Node::row(0, Bias::CENTER, vec![yes, self.does("No", format!("{NO}{}", row.id))]));
@@ -339,6 +350,16 @@ impl<'a> Block<'a> {
     }
 }
 
+/// The questions whose detail the person has asked to see whole.
+#[derive(Default)]
+struct Whole(HashSet<String>);
+
+impl Held for Whole {
+    fn make(_: &App) -> Self {
+        Self::default()
+    }
+}
+
 /// The write `n` of `conversation` taken back, as its Undo in the block does it: for the page of a night, whose Undo is this one.
 pub(crate) fn undoes(app: &mut App, conversation: &str, n: i32) {
     let conversation = conversation.to_string();
@@ -364,6 +385,12 @@ pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
     } else if let Some(task) = name.strip_prefix(GO_ON) {
         let task = task.to_string();
         does(app, "ai-crew-on", move |engine| engine.resume(&conversation, &task));
+    } else if let Some(question) = name.strip_prefix(WHOLE) {
+        app.with(|whole: &mut Whole, _| {
+            if !whole.0.remove(question) {
+                whole.0.insert(question.to_string());
+            }
+        });
     } else if let Some(question) = name.strip_prefix(YES) {
         engine.reply(question, true);
     } else if let Some(question) = name.strip_prefix(NO) {
