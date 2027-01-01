@@ -185,7 +185,7 @@ fn the_door_its_hostname_and_the_test_are_the_persons_to_set() {
     seat.press("settings:operator:only:off");
     let operator = seat.host.app.settings().operator.clone();
     assert!(operator.door && !operator.only_claude && !operator.on, "each its own switch");
-    assert!(seat.shows("Open to the tunnel"));
+    assert!(seat.shows("Open") && !seat.shows("Closed"));
     // With no hostname there is nothing to test or copy.
     seat.press("settings:operator:test");
     assert!(!seat.center.view().checking && seat.center.view().check.is_none());

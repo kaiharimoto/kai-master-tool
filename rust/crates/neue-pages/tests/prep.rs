@@ -1936,8 +1936,8 @@ fn the_page_follows_a_note_that_grows_past_its_foot() {
 /// scroll never moves the caret in the page, so a letter that leaves it on its line was followed by nothing.
 #[test]
 fn a_field_scrolled_out_of_sight_comes_back_as_it_is_written_in() {
-    let mut window = ready(Window::over(Form::Desk, (1280, 760), 1.0, PageId::Builder), Tab::Plan);
-    window.hands.app.scrolls.insert("scroll:prep".into(), 160.0);
+    let mut window = ready(Window::over(Form::Desk, (1280, 460), 1.0, PageId::Builder), Tab::Plan);
+    window.hands.app.scrolls.insert("scroll:prep".into(), 600.0);
     window.settled();
     window.click("prep:in:notes");
     window.typed("Bring dice");

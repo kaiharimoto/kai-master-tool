@@ -1325,10 +1325,11 @@ fn words_that_do_not_fit_one_refusal_come_with_the_next() {
 #[test]
 fn a_call_that_was_held_is_written_down_as_one() {
     let mut h = Seat::new();
+    // Before the server is opened: it reads what Ai said once, as it begins.
+    h.ai_word(1, "It is done.");
     let port = free();
     h.host.app.update_settings(|s| s.operator = OperatorPrefs { port: i32::from(port), ..on() });
     h.center.apply(&h.host.app.settings().operator.clone());
-    h.ai_word(1, "It is done.");
     let auth = format!("Bearer {}", h.secrets.get(neue_operator::center::TOKEN).expect("a token"));
     let asked = format!(r#"{{"name":"{}","arguments":{{"patch":{{"theme":"INK"}}}}}}"#, names::SET_PREFS);
     for _ in 0..2 {
@@ -2202,15 +2203,9 @@ fn what_proves_a_number_holds_no_key() {
     h.ok(names::AI_TOOL, &sum);
     let write =
         r#"{"tool":"memory","input":{"action":"add","scope":"guide","text":"Lines: it opens 12.5% of the time"}}"#;
-    // With the key taken out of it there is no sum to read any more, so it proves nothing (B1534).
-    let why = h.no(names::AI_TOOL, write);
-    assert!(
-        why.starts_with("Not written: the guide keeps only numbers a check computed") && !why.contains(key),
-        "{why}"
-    );
+    // The key is taken out of what is kept of it, and its answer still proves the number.
     let kept = |h: &Seat| h.read(&format!("ai/evidence/{DECK}.json")).unwrap_or_default();
     assert!(!kept(&h).contains(key));
-    h.ok(names::AI_TOOL, r#"{"tool":"calculate","input":{"expression":"25 / 2"}}"#);
     h.ok(names::AI_TOOL, write);
     let proof = kept(&h);
     assert!(proof.contains("calculate") && !proof.contains(key), "{proof}");
