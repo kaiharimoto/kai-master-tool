@@ -164,7 +164,7 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
 /// Two devices of the Kotlin app that agreed on two decks, one of them handed over since: its library is there, its agreement
 /// is, and nothing of it is this app's yet.
 fn handed_over() -> Pair {
-    let mut pair = Pair::new();
+    let mut pair = Pair::that_waits();
     (pair.desk.switched, pair.phone.switched) = (true, true);
     pair.desk.deck("a", "Moss", &[1]);
     pair.desk.deck("b", "Reed", &[2]);
@@ -287,7 +287,7 @@ fn it_is_taken_over_as_often_as_a_kotlin_app_was_there() {
 #[test]
 fn a_mark_the_kotlin_app_left_is_gone_by() {
     let marked = || {
-        let mut pair = Pair::new();
+        let mut pair = Pair::that_waits();
         (pair.desk.switched, pair.phone.switched) = (true, true);
         pair.desk.deck("a", "Moss", &[1]);
         pair.desk.deck("b", "Reed", &[2]);

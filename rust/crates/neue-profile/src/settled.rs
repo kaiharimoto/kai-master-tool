@@ -28,6 +28,10 @@ fn not_offered(why: &io::Error) -> bool {
 
 fn full(file: &File) -> io::Result<()> {
     #[cfg(any(test, feature = "testing"))]
+    if NOT_WAITING.get() > 0 {
+        return Ok(());
+    }
+    #[cfg(any(test, feature = "testing"))]
     if let Some(why) = REFUSES.get() {
         return Err(io::Error::from_raw_os_error(why));
     }
@@ -37,6 +41,7 @@ fn full(file: &File) -> io::Result<()> {
 #[cfg(any(test, feature = "testing"))]
 thread_local! {
     static REFUSES: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+    static NOT_WAITING: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// What `does` gives on a drive that answers the full wait with the system's error `why`, on this thread: for a test.
@@ -52,4 +57,32 @@ pub fn refusing<T>(why: i32, does: impl FnOnce() -> T) -> T {
     let _back = Back;
     REFUSES.set(Some(why));
     does()
+}
+
+/// While one is held, this thread waits for no disk: for a test that writes some thousands of files and is over before a power cut could
+/// take one back. Whoever holds the waiting itself to its word never asks for it.
+#[cfg(any(test, feature = "testing"))]
+#[derive(Debug)]
+pub struct NotWaiting(std::marker::PhantomData<*const ()>);
+
+/// This thread waits for no disk until what is given is dropped.
+#[cfg(any(test, feature = "testing"))]
+#[must_use]
+pub fn not_waiting() -> NotWaiting {
+    NOT_WAITING.set(NOT_WAITING.get() + 1);
+    NotWaiting(std::marker::PhantomData)
+}
+
+/// Whether this thread waits for no disk now.
+#[cfg(any(test, feature = "testing"))]
+#[must_use]
+pub fn waits_for_none() -> bool {
+    NOT_WAITING.get() > 0
+}
+
+#[cfg(any(test, feature = "testing"))]
+impl Drop for NotWaiting {
+    fn drop(&mut self) {
+        NOT_WAITING.set(NOT_WAITING.get() - 1);
+    }
 }

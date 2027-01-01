@@ -33,9 +33,13 @@ pub fn next(lengths: impl IntoIterator<Item = usize>) -> usize {
 /// `does` for each of `all`, by [`AT_ONCE`] threads.
 fn each<T: Sync>(all: &[T], does: impl Fn(&T) + Sync) {
     let next = AtomicUsize::new(0);
+    #[cfg(any(test, feature = "testing"))]
+    let as_asked = crate::waits_for_none();
     std::thread::scope(|scope| {
         for _ in 0..AT_ONCE.min(all.len()) {
             scope.spawn(|| {
+                #[cfg(any(test, feature = "testing"))]
+                let _as_asked = as_asked.then(crate::not_waiting);
                 while let Some(one) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
                     does(one);
                 }

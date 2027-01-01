@@ -135,6 +135,9 @@ fn builder() -> BuilderState {
 
 pub(crate) fn app(root: &DataRoot) -> App {
     let library = neue_store::open(root).expect("a library");
+    if neue_profile::waits_for_none() {
+        library.pragma_update(None, "synchronous", "OFF").expect("its own waiting");
+    }
     let settings = prefs::neue_ui(&library).expect("settings").value;
     let mut app = App::new(builder(), Faces::new()).with_settings(settings);
     (app.library, app.folder) = (Some(neue_store::shelf::Shelf::new(library)), Some(root.clone()));
@@ -253,12 +256,30 @@ struct Pair {
     desk: Device,
     phone: Device,
     folder: tempfile::TempDir,
+    /// Thousands of files go through these tests, and Windows waits for each some milliseconds: 25 minutes of it in one run. No power goes here,
+    /// so nothing these ask hangs on it; Linux, where it costs seconds, waits as the app does.
+    _not_waiting: Option<neue_profile::NotWaiting>,
 }
 
 impl Pair {
     fn new() -> Self {
+        Self::made(cfg!(target_os = "linux"))
+    }
+
+    /// The same, with every file waited for as in the app, on every system: for the move to this app and the way back.
+    fn that_waits() -> Self {
+        Self::made(true)
+    }
+
+    fn made(waits: bool) -> Self {
         NOW.with(|now| now.set(START));
-        Pair { desk: Device::new("Desk"), phone: Device::new("Phone"), folder: tempfile::tempdir().expect("a folder") }
+        let held = (!waits).then(neue_profile::not_waiting);
+        Pair {
+            desk: Device::new("Desk"),
+            phone: Device::new("Phone"),
+            folder: tempfile::tempdir().expect("a folder"),
+            _not_waiting: held,
+        }
     }
 
     fn place(&self) -> FolderPlace {

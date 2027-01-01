@@ -59,9 +59,9 @@ mod settled;
 pub mod together;
 
 use lexical::{Lexical, fold};
-#[cfg(any(test, feature = "testing"))]
-pub use settled::refusing;
 pub use settled::settled;
+#[cfg(any(test, feature = "testing"))]
+pub use settled::{NotWaiting, not_waiting, refusing, waits_for_none};
 
 /// Whether this was built for other crates' tests (the `testing` feature): a data folder outside the system's temporary one is
 /// then refused, so an app built so opens nobody's data. The apps refuse to be built so for a release.
