@@ -22,7 +22,7 @@ use neue_core::ai::swarm::campaign_log;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
-use neue_profile::{DataRoot, names_settled, once_let_go, system_words};
+use neue_profile::{DataRoot, names_settled, once_let_go, removed_once_let_go, system_words};
 use rusqlite::{Connection, ErrorCode};
 
 use crate::check::{DATABASE, Snapshot};
@@ -940,7 +940,7 @@ fn all(within: &Path, sources: &[(PathBuf, PathBuf)], watch: &Watch) -> Result<(
         watch.goes_on()?;
         let said = |error: io::Error| if full(&error) { Stops::NoRoom(needs) } else { refused(within, source, &error) };
         copy(source, to).map_err(said)?;
-        if !same(source, to).map_err(said)? {
+        if !once_let_go(|| same(source, to)).map_err(said)? {
             return Err(refused(within, source, &io::Error::other("its copy did not read back as it was written")));
         }
         watch.copied();
@@ -1080,7 +1080,7 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
         return Err(room(why));
     }
     for path in out.iter().rev() {
-        if let Err(error) = once_let_go(|| fs::remove_file(path)).and_then(|()| names_settled(path)) {
+        if let Err(error) = removed_once_let_go(path).and_then(|()| names_settled(path)) {
             let why = refused(folder, path, &error);
             let undone = undo(home, aside.as_deref(), &[], &stood);
             clear();
@@ -1093,7 +1093,7 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
             if *to == database {
                 // A log left beside another database is read into it, so it goes first. It is among what was set aside.
                 for path in lies_beside.iter().filter(|path| path.exists()) {
-                    once_let_go(|| fs::remove_file(path))?;
+                    removed_once_let_go(path)?;
                     names_settled(path)?;
                     moment();
                 }
@@ -1172,7 +1172,7 @@ fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood:
     let is_database = |path: &Path| path.to_string_lossy().contains(DATABASE);
     for (_, to) in puts.iter().filter(|(_, to)| !stood.contains(to)) {
         if to.is_file() {
-            once_let_go(|| fs::remove_file(to))?;
+            removed_once_let_go(to)?;
         }
     }
     let agreed = |path: &Path| AGREED.iter().any(|name| *path == folder.join(name));
@@ -1182,7 +1182,7 @@ fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood:
     let Some(aside) = aside else { return Ok(()) };
     for path in stood.iter().filter(touched) {
         let from = folder.join(aside).join(home.name(path));
-        if path.is_file() && same(&from, path)? {
+        if path.is_file() && once_let_go(|| same(&from, path))? {
             continue;
         }
         let new = beside(path, ".putting");
