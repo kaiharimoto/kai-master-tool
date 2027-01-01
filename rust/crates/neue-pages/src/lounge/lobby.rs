@@ -467,7 +467,16 @@ fn ai_row(kit: &Kit, lounge: &Lounge, room: &Room, me: &Member) -> Node {
         let ways = choice(kit, AI, &["On".into(), "Off".into()], usize::from(!room.ai));
         parts.push(ways.outside(vec![Modifier::Describes("Ai in this room".into())]));
     }
-    line(kit, 12.0, parts)
+    let row = line(kit, 12.0, parts);
+    if me.host || !room.ai || lounge.ai_off.is_some() {
+        return row;
+    }
+    // Before they say a word to it: where that goes (LATER 109).
+    let goes = format!(
+        "What you ask it, your name and the table go to {}'s AI provider. Asked for just you, your own hand goes too.",
+        lounge.host()
+    );
+    Node::column(0, Bias::START, vec![row, quiet(kit, &goes)]).with(Modifier::FillMaxWidth)
 }
 
 fn swap_row(kit: &Kit, lounge: &Lounge, room: &Room, me: &Member, mine: Option<usize>) -> Option<Node> {

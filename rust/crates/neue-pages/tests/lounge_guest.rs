@@ -444,6 +444,21 @@ fn leaving_a_duel_is_asked_about_and_the_seat_then_says_why() {
 }
 
 /// Back in the lobby with nothing seen of the other hand, the seat is taken from there: in and down at once.
+/// Where Ai is in a room, a friend reads where their words to it go before they say any (LATER 109).
+#[test]
+fn where_words_to_ai_go_is_said_before_any_are() {
+    let (_t, _door, mut b, _ash) = seated(DESK, 1);
+    let goes = "What you ask it, your name and the table go to kai's AI provider.";
+    assert!(!b.says(goes));
+    for (ai, off, says) in [(true, None, true), (true, Some("it is off"), false), (false, None, false)] {
+        b.hands.app.with(|client: &mut Client, _| {
+            (client.lounge.rooms[0].ai, client.lounge.ai_off) = (ai, off.map(str::to_string));
+        });
+        b.hands.lay_out();
+        assert_eq!(b.says(goes), says, "{:?}", b.said());
+    }
+}
+
 #[test]
 fn an_empty_seat_is_taken_from_the_lobby() {
     for shape in [DESK, (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
