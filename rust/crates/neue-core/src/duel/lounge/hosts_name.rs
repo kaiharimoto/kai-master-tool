@@ -18,6 +18,14 @@ pub fn reads_as_host(nick: &str) -> bool {
     matches!(kotlin::lowercase(&letters).as_str(), "host" | "thehost")
 }
 
+/// Whether what a guest called `nick` says in the talk would read as the app's own: *Neue* and *Neue Master Tool*, as [`reads_as_host`] reads a name.
+/// (*Ai* is a name that people have.)
+#[must_use]
+pub fn reads_as_app(nick: &str) -> bool {
+    let letters: String = nick.chars().filter(|c| c.is_alphabetic()).collect();
+    matches!(kotlin::lowercase(&letters).as_str(), "neue" | "neuemastertool")
+}
+
 /// What the host is called of the name they typed: without what no name in the Lounge has in it (an apostrophe, a sign of wonder), for they would not
 /// be let into their own. Empty, which is no name given, where nothing is left or the name is the table's.
 #[must_use]

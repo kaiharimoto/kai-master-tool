@@ -1240,42 +1240,40 @@ pub(super) fn describe(name: &str, input: &Object) -> String {
 /// The tools that delete whose card says by itself what goes.
 const NAMED: [&str; 4] = ["delete_deck", "delete_web", "remove_from_web", "world_app"];
 
+/// The most of a name on such a card.
+const NAME: usize = 160;
+
 /// `consequence`: what a tool that deletes will do, for the card.
 fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String, String), String> {
     let string = |key: &str| tool_spec::string(input, key);
+    // Its own marks made single: no name ends the quotation and goes on as the card's own words.
+    let name = |of: &str| reading::quote(of, NAME);
     let deck = |app: &App| -> Result<String, String> {
         let id = string("deck_id").ok_or("NullPointerException")?;
         let stored = app.library.as_deref().map(|l| decks::by_id(l, id)).transpose().map_err(|why| why.to_string())?;
-        Ok(stored.flatten().map_or_else(|| "this deck".to_string(), |s| s.entry.named()))
+        Ok(stored.flatten().map_or_else(|| name("this deck"), |s| name(&s.entry.name)))
     };
     let web = |app: &mut App| {
-        app.with(|webs: &mut Webs, _| webs.library().by_id(string("web_id")).map(|w| (w.named(), w.entries.len())))
+        app.with(|webs: &mut Webs, _| webs.library().by_id(string("web_id")).map(|w| (name(&w.name), w.entries.len())))
     };
     let gone = "This cannot be undone.";
     Ok(match spec.name.as_str() {
-        "delete_deck" => (
-            format!("Delete \u{201c}{}\u{201d}?", deck(app)?),
-            format!("It will be removed from the library for good. {gone}"),
-        ),
+        "delete_deck" => {
+            (format!("Delete {}?", deck(app)?), format!("It will be removed from the library for good. {gone}"))
+        }
         "delete_web" => {
-            let (name, decks) = web(app).unwrap_or(("?".into(), 0));
-            (
-                format!("Delete the web \u{201c}{name}\u{201d}?"),
-                format!("The web and its {decks} decks will be deleted. {gone}"),
-            )
+            let (name, decks) = web(app).unwrap_or((name("?"), 0));
+            (format!("Delete the web {name}?"), format!("The web and its {decks} decks will be deleted. {gone}"))
         }
         "remove_from_web" => {
-            let from = web(app).map_or("the web".into(), |(name, _)| name);
-            (
-                format!("Remove \u{201c}{}\u{201d} from \u{201c}{from}\u{201d}?", deck(app)?),
-                "The web's copy of the deck is deleted with it.".into(),
-            )
+            let from = web(app).map_or_else(|| name("the web"), |(name, _)| name);
+            (format!("Remove {} from {from}?", deck(app)?), "The web's copy of the deck is deleted with it.".into())
         }
         "world_app" => {
             let slug = kotlin::lowercase(given(input, "slug").unwrap_or_default());
             let made = app.held::<Worlds>().and_then(|w| w.desk.apps.iter().find(|m| m.slug == slug));
             (
-                format!("Delete the app \u{201c}{}\u{201d}?", made.map_or(slug, AppManifest::title)),
+                format!("Delete the app {}?", name(&made.map_or(slug, AppManifest::title))),
                 format!("Its code, its earlier versions and everything kept in it go. {gone}"),
             )
         }

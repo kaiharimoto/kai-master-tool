@@ -15,6 +15,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_core::ai::providers::providers::plain_http_allowed;
+use neue_core::ai::questions::reading;
 use neue_core::ai::remote::remote_mail;
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::web::one_line;
@@ -635,8 +636,9 @@ impl SyncCenter {
         reload(app, &ended.changed);
         if let Some(name) = ended.passed.first() {
             app.note_lasting(format!(
-                "A damaged copy of a device's list is in your sync folder, and sync goes on without it. You can delete it: {name}, \
-                 in NeueMasterTool/devices."
+                "A damaged copy of a device's list is in your sync folder, and sync goes on without it. You can delete it: {}, \
+                 in NeueMasterTool/devices.",
+                reading::quote(name, 120)
             ), 30_000);
         }
         let still = self.at.as_ref() == Some(&ended.at) && place(Self::prefs(app)) == ended.at;

@@ -290,7 +290,7 @@ fn a_deck_is_copied_out_and_removing_one_asks_first() {
     window.right_click(&tile(&window, 1));
     choose(&mut window, "tile", "remove");
     says(&window, "Remove \u{201c}Marsh Choir\u{201d}");
-    says(&window, "The deck leaves Winter Regional and is deleted");
+    says(&window, "The deck leaves \u{201c}Winter Regional\u{201d} and is deleted");
     window.click("confirm:cancel");
     assert_eq!(window.names(), NAMES);
     window.right_click(&tile(&window, 1));
