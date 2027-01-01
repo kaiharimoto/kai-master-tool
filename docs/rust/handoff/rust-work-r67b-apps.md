@@ -2,17 +2,43 @@
 
 - **The laying: done.** `ff41c249d3` stands on the joined tree (`8a6c809e28`) with 22 commits of mine that were read laid on it. Reviewer A's yes
   to it and to `b627efc2ea`; r710a-sync has all of it. Every check named in CLAUDE.md passes on Linux.
-- **Backups of every age: done but for 1.3.9's half.** `neue-store/tests/every_age.rs`: a backup of each shape an older build stored put back whole,
-  cut short and over a library that stands, and what this tree writes given on.
-  - 1.90.3 (`b670a5dabc`) takes this tree's backup and gives it back with nothing lost; the campaigns wait beside it, and `lounge.nick` is the
-    device's own. By `docs/rust/handoff/tests/taking.rs`, before `78ea9dfd5a` gave it a file of every place on the list.
-  - **Not run: 1.3.9** (`docs/rust/handoff/tests/TakingTest.kt`). Maven Central answers this machine with 429. A workflow would run it, and those
-    the lead starts.
+- **Backups of every age: done.** `neue-store/tests/every_age.rs`: a backup of each shape an older build stored put back whole, cut short and over
+  a library that stands, and what this tree writes given on.
+  - **1.90.3 and 1.3.9 both took this tree's backup, a file of every place on the list of stores, and gave it back with nothing lost** (run
+    here, 1 January). Campaigns wait, and a deck counts as made when it was put back. 1.3.9 sets a duel aside in `backups/unread` that does not
+    read. By `docs/rust/handoff/tests/`: 1.3.9 after `tools/rewrite/maven.sh`, by `tools/rewrite/neue-tests.sh '*TakingTest'`.
 - **Licences and NOTICES: done.** Nothing new came to the tree since `3903b9609f`: no package, no font, no Java library.
 - **Every small mistake in `neue-pages/src/backups.rs`**: 761 tried against nine files of tests, 298 not seen at first. 22 tests in
   `backups/small.rs` see 163 of those. The 135 left change nothing a person would meet (a default said twice, a place asked for a moment
   later), are a word on a button, or need a full disk or a thread the system refuses. **No fault in the code.** `compat` has no lines of its
   own in Rust.
+- **B1675, B1676, B1678** (`21e0f72bb1`, `46df49b1e0`), reviewer A's yes: a backup lays what the window has newer over a row by the function a
+  save uses; Ai's rules are merged by a restore; a copied deck takes `remembered/guides/<deck>.json`. **B1702** is in the second: settings and format
+  that the disk refused go into the backup.
+- **B1701** (in `46df49b1e0`; **by itself on `b670a5dabc`: `d976adfe8f`**, with neue-store's tests, `keeping` and the backups' of the lib run there): a
+  schedule paused since the backup was unpaused by a restore, and due at once.
+- **What acts, and what a restore does with it** ("as it was" is right for work, and wrong for what starts, spends or lets somebody in):
+
+  | What | After a restore | Held by |
+  | --- | --- | --- |
+  | A schedule paused since, or run since | Paused stays, the later run counts, those made since stay | B1701, `a_restore_begins_no_schedule_…` |
+  | A schedule deleted since | It is back and asks: its yes went with it, and a yes is in no backup | `ai/run/confirmed.json`, `backup-paths` |
+  | Ai turned off since | Off. **Was on again, and its schedules with it** (`3d596d813f`; 1.90.3 and Kotlin have it) | `a_restore_turns_ai_on_nowhere` |
+  | A Heavy Swarm campaign, paused, ended or running | Waits for Go on | `put_logs`, the store's own tests |
+  | The amount a day at which a campaign stops | The lesser of the two. **Was the backup's** (`3d596d813f`; Rust alone) | `a_restore_raises_no_amount_…` |
+  | What a campaign spent since the backup | Not counted any more, as its log is the older: after Go on, that day's amount begins lower | Not mended: nobody spends before Go on |
+  | Heavy Swarm itself, awake, at log-in | This device's | `kept_on_this_device` |
+  | A crew and its budget | Is in no backup | `backup-paths` |
+  | A course being studied | Paused | `as_put_back` |
+  | A deck's nights | The switch is this device's, in no backup | `brain/nights.json`, `backup-paths` |
+  | A goal put aside, a no to a question, a rule turned off | The newer no stands | `with_now`, `goals_put_back.rs`, B1676 |
+  | A change Ai proposed, answered since | Waits for an answer again; it does nothing by itself | |
+  | A phone's pairing taken back | Stays so: in no backup | `ai/remote`, `backup-paths` |
+  | Ai's code let in on this device | By its exact text, in no backup; the version in use is the backup's, shut in, and spends nothing | `brain/*/admitted.json` |
+  | What Ai may do without asking | The stricter of the two | `kept_on_this_device` |
+  | The operator and its door, the Lounge, sync, the site, the lab, the World's Python, keys | This device's | `kept_on_this_device`, `DEVICE_FOLDERS` |
+  | *Ai plays its seat by itself* at the duel's table | As it was: Ai may take the turn that waits on the table put back | Left: it is a setting of the table, seen there, and off by itself on a new computer |
+  | Sleep's minutes and dollars, a course's most, which model does what | As they were | Left: nothing of these starts by itself |
 
 # The second tree: LATER 54, 73 and 75, then the notices
 
