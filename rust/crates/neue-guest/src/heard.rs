@@ -120,6 +120,11 @@ fn told(said: &Said, listed: bool, written: Option<&Written>, density: f32, numb
             }
         }
     }
+    // What scrolls may hold more than it is told: a reader has no wheel, so it goes on by a press.
+    if let Some((by, most)) = said.scrolled {
+        put("above", json!(by > 0));
+        put("below", json!(by < most));
+    }
     if !said.inside.is_empty() && said.what != What::Note {
         let lists = said.what == What::List;
         put("in", said.inside.iter().map(|inner| told(inner, lists, written, density, numbers)).collect());
@@ -136,6 +141,8 @@ pub fn asked(page: &Said, numbers: &Numbers, number: u32, ask: &str) -> Option<(
     let ask = match ask {
         "press" => Ask::Press,
         "other" if said.also.is_some() => Ask::Other,
+        "on" if said.scrolled.is_some() => Ask::On,
+        "back" if said.scrolled.is_some() => Ask::Back,
         // A card is looked at where it is: only its press picks it out.
         "focus" if !matches!(said.does, Does::Hands(_)) || said.what == What::Field => Ask::Focus,
         _ => return None,
@@ -184,6 +191,25 @@ mod tests {
         assert_eq!((&again["in"][0]["id"], &again["on"]), (&json!(2), &json!(null)));
     }
 
+    /// A list that goes on past what it shows is gone on with by a press, and only that way.
+    #[test]
+    fn a_list_goes_on_by_a_press() {
+        let does = Does::Scrolls("scroll:lobby".into());
+        let list = Said {
+            does: does.clone(),
+            scrolled: Some((40, 90)),
+            inside: vec![a(6, What::Words, "Rooms")],
+            ..a(5, What::List, "")
+        };
+        let said = of(vec![list]);
+        let mut numbers = Numbers::default();
+        let told = page(&said, (None, None), None, 1.0, &mut numbers);
+        assert_eq!((&told["in"][0]["above"], &told["in"][0]["below"]), (&json!(true), &json!(true)));
+        assert_eq!(asked(&said, &numbers, 1, "on"), Some((does.clone(), Ask::On)));
+        assert_eq!(asked(&said, &numbers, 1, "back"), Some((does, Ask::Back)));
+        assert_eq!(asked(&said, &numbers, 2, "on"), None, "its words do not scroll");
+    }
+
     /// A field that hides its words says how many there are and not what they are; another says its own, with the caret as a script
     /// counts letters.
     #[test]
@@ -210,6 +236,7 @@ mod tests {
         let told = page(&of(vec![note, list]), (None, None), None, 2.0, &mut Numbers::default());
         assert_eq!((&told["in"][0]["name"], &told["in"][0]["in"]), (&json!("Taken back. Undo"), &json!(null)));
         let one = &told["in"][1]["in"][0];
+        assert!(told["in"][1]["above"].is_null(), "nothing of it is out of sight");
         assert_eq!(
             (&told["in"][1]["is"], &one["is"], &one["place"], &one["on"]),
             (&json!("items"), &json!("item"), &json!([1, 2]), &json!(null))

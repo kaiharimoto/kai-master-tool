@@ -253,7 +253,13 @@
       // The key that ends a word written by its sound is the keyboard's own; Safari says so by its number alone.
       if (e.isComposing || e.keyCode === 229) return;
       // The one button that is the browser's own.
-      if (e.target.id === 'hears' && ['Enter', ' ', 'Tab'].includes(e.key)) return;
+      if (heard.tabs(e)) return;
+      if (e.target.id === 'hears') {
+        if (['Enter', ' '].includes(e.key)) return;
+        // From it the keys are the page's again, and this one with them.
+        canvas.focus({ preventScroll: true });
+        if (e.key === 'Tab') { e.preventDefault(); return; }
+      }
       const soft = e.target === typed;
       if (e.key === 'F2' && !e.repeat) { e.preventDefault(); heard.turns(); return; }
       // The browser's own keys stay its own, but for those the duel is played by, and the ones a field needs.
