@@ -12,7 +12,7 @@ away before the next has its name, a save that never goes through, and one that 
 with 1 where it does not; the rest is figures.
 
 It is cut three ways: the share taken away for a moment; taken away for some minutes, with the lines closed that have a file open in it; and
-the machine's file server stopped and started again. A program lives through each with the folder held, and is asked whether its own line
+the machine's file server stopped and started again, with what stood on it: for a while this machine shares no file at all. A program lives through each with the folder held, and is asked whether its own line
 still stands. Of the last two its line must be seen to be cut, or they showed nothing.
 
 A share on the computer itself has no second computer, no slow line, no other maker's server and no Offline Files: none of those is tried here.
@@ -73,7 +73,7 @@ class Share:
         self.folder, self.name = folder, f"neue-trial-{os.getpid()}"
         self.path, self.ways, self.gone, self.fell = f"\\\\localhost\\{self.name}", {}, True, None
         # Nobody else's share, though it had this name: by its folder too.
-        self.cuts, self.stopped = True, False
+        self.cuts, self.stopped, self.stood = True, False, []
         self.its = f"Get-SmbShare | Where-Object {{ $_.Name -eq '{self.name}' -and $_.Path -eq '{folder}' }}"
 
     def open(self):
@@ -96,26 +96,40 @@ class Share:
 
     def there(self):
         if self.stopped:
-            powershell("Start-Service LanmanServer")
-            self.stopped = False
+            self.serves()
         if self.gone:
-            powershell(f"if (-not ({self.its})) {{ New-SmbShare -Name '{self.name}' -Path '{self.folder}' -FullAccess ([Security.Principal.WindowsIdentity]::GetCurrent().Name) | Out-Null }}")
+            # A server that has just begun may not take one yet. Temporary: it goes with the server's end, were this one ended by force.
+            until = time.monotonic() + 60
+            while True:
+                try:
+                    powershell(f"if (-not ({self.its})) {{ New-SmbShare -Temporary $true -Name '{self.name}' -Path '{self.folder}' -FullAccess ([Security.Principal.WindowsIdentity]::GetCurrent().Name) | Out-Null }}")
+                    break
+                except RuntimeError:
+                    if time.monotonic() > until:
+                        raise
+                    time.sleep(2)
             self.gone = False
 
+    def serves(self):
+        """The file server started again, and what ran on it."""
+        powershell("Start-Service LanmanServer" + "".join(f"; Start-Service '{one}'" for one in self.stood))
+        self.stopped = False
+
     def away(self, how):
-        # Shares are kept by the server over its own end; they are looked for again all the same.
         self.gone = True
         if how == "restart":
+            self.stood = powershell("Get-Service LanmanServer -DependentServices | Where-Object Status -eq 'Running' | ForEach-Object Name").split()
             self.stopped = True
             powershell("Stop-Service LanmanServer -Force")
             return
-        # Whoever has a file open in it is cut off, as by a server that goes; nobody else's line is touched.
+        # Whoever has a file open in it is cut off, as by a server that goes. In a long cut their whole session goes, with whatever else
+        # the same user has open by it.
         lines = "foreach ($id in ($open.SessionId | Select-Object -Unique)) { Close-SmbSession -SessionId $id -Force -ErrorAction SilentlyContinue }"
         powershell(f"$open = @(Get-SmbOpenFile | Where-Object {{ ([string]$_.Path).StartsWith('{self.folder}\\') }}); {self.its} | Remove-SmbShare -Force; $open | Close-SmbOpenFile -Force -ErrorAction SilentlyContinue; " + (lines if how == "long" else ""))
 
     def takes_down(self):
         """Each step by itself, and only what is its own: the drive by what it is mapped to."""
-        server = {"the file server, which is stopped": lambda: powershell("Start-Service LanmanServer")} if self.stopped else {}
+        server = {"the file server, which is stopped": self.serves} if self.stopped else {}
         return server | {
             f"a drive mapped to {self.path}": lambda: powershell(f"Get-SmbMapping | Where-Object RemotePath -eq '{self.path}' | Remove-SmbMapping -Force"),
             f"the share {self.name}": lambda: powershell(f"{self.its} | Remove-SmbShare -Force"),
@@ -179,7 +193,9 @@ class Part:
         """Whether the line of a part that lives through a cut still stands, in its own words."""
         self.run.stdin.write("\n")
         self.run.stdin.flush()
-        return self.hears(AWAY)
+        if (word := self.hears(AWAY)) is None:
+            raise Fell(f"{self.part}: it has ended: {' '.join(self.rest)[-300:]}")
+        return word
 
     def ends(self, long=SOON):
         """All it says until its end, which must be a good one."""
