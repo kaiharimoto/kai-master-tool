@@ -61,6 +61,7 @@ may send those too." The app you have today does this already, and the page does
 
 **12. A first talk starts short.** A new deck profile makes one slide for every card: 55 slides for an ordinary deck. It would start with the switch for that turned off, which makes 13. The switch stays where it is, and if you have
 already made a profile, yours stays as you left it. *Shall it start short?*
+*Picture: the 55 slides, and the 13.*
 
 **13. Two plainer names.** "Travel copy" would be *Presentation file*: the whole talk in one file, to open on another device. "Outline (.json or .zip)" would be *Slide plan*: what another assistant fills in for you. Your files stay as they
 are. *May we rename them?*
@@ -68,6 +69,7 @@ are. *May we rename them?*
 **Asked before**
 
 **14. "Did you mean…" waits for a second Enter.** When you type a move that Neue doesn't understand, it guesses what you meant. Enter would write the guess into the line, and a second Enter plays it. So a wrong guess never becomes a move. *Shall it wait?*
+*Picture: the guess, today and ours.*
 
 **15. The three sample decks.** They are in the project's public folder, where anybody can read them. *May they stay there?*
 
@@ -86,11 +88,12 @@ are. *May we rename them?*
 *Picture: the dice, with the press.*
 
 **18. Test hand beside your deck.** From forty cards on, the Builder has *Test hand*, and an empty deck says how to begin.
-*Picture: the Builder's top.*
+*Picture: the row over your deck.*
 
 **Writing and sharing a guide**
 
 **19. What you wrote yourself stays.** When Ai updates a guide it leaves your own paragraphs as they are, and tells you which ones it left. You can show which are yours, and let Ai change one.
+*Picture: a page with "Yours".*
 
 **20. Changing where your guide is published.** If a guide is up and you type another place, Neue asks what happens to the old page: take it down, or leave it there. Today it just forgets it.
 *Picture: the question.*
@@ -106,11 +109,14 @@ are. *May we rename them?*
 **23. A goal only you can judge.** The morning report asks: *Reached*, or *Not yet*. You can take the answer back.
 *Picture: the two presses.*
 
-**24. A model too small for the job.** If a model of your own can read only part of what Ai is told, Neue says so as a conversation begins, and what to do. It knows where you have told it how large the model's window is.
+**24. A model that reads too little.** If a model of your own can read only part of what Ai is told, Neue says so as a conversation begins, and what to do. It knows where you have told it how large the model's window is.
+*Picture: the line, over where you type.*
 
 **25. Ai on your phone, with the model on another computer.** In place of an address to work out, you get a short message to send to whoever runs that computer.
+*Picture: the message.*
 
 **26. Undo where the change is.** The line that says what Ai changed has *Undo* beside it. What an effect would cost is said only if you use Ai.
+*Picture: before and after.*
 
 **On a phone**
 
@@ -132,6 +138,12 @@ are. *May we rename them?*
 
 **32. One banlist mark.** The small mark in a card's corner goes by what you play, on every page. Today Decks, Siding, Prep and the duel's table always show the TCG's, so with the OCG or Genesys a card can carry a 0 there that the Builder lets you play three times. We build it unless you say "not 32".
 *Picture: one card with its two marks.*
+
+**33. Closing Neue asks when something would be lost.** If a friend is in your Lounge or at your table, or your deck could be kept nowhere, it says so first. Otherwise it closes as it does now.
+*Picture: the question.*
+
+**34. The Lounge says who can come in.** Today it can be open while nobody but this computer reaches it. Its window says so, and *Turn on Local network* stands beside it.
+*Picture: the Lounge's window.*
 
 ---
 
@@ -160,6 +172,7 @@ are. *May we rename them?*
 | 3 | `improve/pictures/by-hand-phone.png`, its second phone alone |
 | 5 | `tablet-upright.png` |
 | 6 | `docs/improve/pictures/bring-decks-desk.png` |
+| 8 | `docs/improve/pictures/one-word-for-a-job.png` on `improve/a`, cut down to the names that change (asked for) |
 | 12 | `first-talk/slides.png` on `rust-work/r72a-decks`. Its two strips are 55 and 13 slides; on the page it needs the words "today" and "ours" beside them |
 | 14 | `docs/usability/laid-tree/did-you-mean.png` on `usability/practice`, cut to the box of the command line on either side; over them "Today: Enter plays the first guess" and "Ours: the first Enter only writes it" |
 | 16 | `laid-tree/prep.png`, cut to the date (it is small and dark as it stands) |
@@ -174,12 +187,13 @@ are. *May we rename them?*
 | 27 | `panel-close.png`, its second phone alone |
 | 30 | `docs/improve/pictures/update-in-the-bar.png` on `improve/a`, the words "before it comes", "today" and "ours" beside each three |
 | 31 | `docs/improve/pictures/decks-with-nothing.png` there, once the phone has the two presses once |
+| 33 | The one dialog, drawn anew on `rust-work/r712` once it is one |
+| 34 | `fixtures/ui/duel/lounge-open.png` there, its top alone: the address, the line and the two presses; the address a made-up one |
 
 **To be drawn**, one page or state each:
 
 | Row | What to show |
 | --- | --- |
-| 8 | Ai's *More…* on the desk, twice: with the words of today, and with *Give Ai a job…*, *Teach this deck* and *Tidy up*. Two cuts of one menu, side by side |
 | 19 | The reader on a made-up guide: a paragraph marked as the person's own, and the line that says what Ai left |
 | 24 | Ai's panel with the line about a small model's window, over the box to type in |
 | 29 | Ai's panel on a phone as it comes back: "Ai finished while you were away. Android could not tell you: Neue's notifications are off." |
@@ -187,7 +201,15 @@ are. *May we rename them?*
 
 None for 4, 7, 9, 10, 11, 13, 15 and 28: a picture of a sentence is read twice.
 
-**Read once as kai, on a phone in a queue.** The first part is some 870 words, about four minutes; the rest two or three more. Each row can be answered from its own lines, but three made me stop:
+**Read whole a second time, with all 34.** Some 1,500 words and 24 pictures: eight to ten minutes, of which the fifteen questions are about four and a half. That is what one reads in a queue, and no more would fit. What tired me was the second half: nineteen rows where nothing is asked, and by 27 I had stopped
+looking at the pictures. The five most worth seeing are 17, 18, 19, 23 and 32, for they change what kai does. So, as the last thing and together with 9 and 10:
+
+- **24 and 25 as one** ("A model of your own"), **27 and 28 as one** ("On a phone"), **30 and 31 as one** ("The bar, and an empty page"). Then there are 30 rows, and sixteen of them ask nothing.
+- **33 and 34 stand under *At the duel table***, beside 17, where a reader looks for the Lounge.
+- **21** may go altogether: plainer words are seen by themselves. It is in the release notes.
+- Every picture no higher than a third of a phone's screen. One that is higher is cut, or the row does without.
+
+**Read once as kai, on a phone in a queue.** (when it had 29) The first part is some 870 words, about four minutes; the rest two or three more. Each row can be answered from its own lines, but three made me stop:
 
 - **8** is the only one that wants thinking, and it holds up the others. The page says now that it may wait.
 - **10 and 11** lean on a page kai does not have before them. I made both shorter. 9, 10 and 11 are one thing to a reader, and **9 and 10 could be one row**: "Two sentences for the privacy page", both quoted, one *May they?* 11 stays by itself as long as r712's answer is out.
