@@ -12,7 +12,7 @@ kai reads only the other page.
 3. **The lead starts five at once**, on that branch: `rust.yml`, `rust-android.yml`, `rust-switch-trial.yml` and `rust-release.yml` with the next number as `version` (1.90.4 after 1.90.3) and no `publish`, and where a page below names one,
    its walk. **A little over four hours**: `rust.yml` was the longest on 31 December (3 h 57), the release's trial took 3 h 28, the switch trial two hours.
    Then `rust-week-boxes.yml` with `trial=` that release run, 8 minutes. A run that only lost its network is started again; one test that fell is a no for the commit.
-   **If a 1.90.4 is made for anything**, these go in with it, each a commit that lies on the week's by itself and has been tried there: `87652b8731` (B1664), `b2b8ff8eb3` (B1668), `aaed1b1ddd`, and r67b-apps' mend of B1701 once it is named here. None of them is a reason to make one.
+   **If a 1.90.4 is made for anything**, these go in with it, each a commit that lies on the week's by itself and has been tried there: `87652b8731` (B1664), `b2b8ff8eb3` (B1668), `aaed1b1ddd`, and, each once it is named here, r67b-apps' mend of B1701, rel-installs' of B1710 (a sync cut off by force) and r62-book's smallest piece of B1707. None of them is a reason to make one.
 4. `python3 -I tools/release/passed.py <the whole id>` says yes. Then kai gets the new run's page, its number, and which days to do again. **Every device that has a 1.90 takes the new one**, also where only the tablet was wrong: 2.0.0 is built from the one commit all of them ran.
 5. The mend is joined to the lead's line, and from there to the joined tree, after kai has the file.
 
