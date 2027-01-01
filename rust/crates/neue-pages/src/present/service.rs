@@ -282,8 +282,8 @@ pub fn live_deck(app: &App, id: &str) -> Option<Live> {
 pub fn outline(app: &App, present: &mut Presentations, brief: bool) {
     let Some(p) = present.open().cloned() else { return };
     let live = live(app, &p);
-    present.job("Preparing a starting outline", move || {
-        let live = live.ok_or("An assistant outline needs a saved deck. Save or sync the deck first.")?;
+    present.job("Preparing an outline", move || {
+        let live = live.ok_or("An outline needs a saved deck. Save or sync the deck first.")?;
         let text = live.read(|data| written(&p, data, brief))??;
         let kind = if brief { "brief" } else { "profile" };
         Ok(Made::File(format!("{}.{kind}.json", safe_name(&p.name)), text.into_bytes()))

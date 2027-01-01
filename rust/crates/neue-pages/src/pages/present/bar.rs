@@ -106,7 +106,7 @@ impl Tool {
             Tool::Slide => "A new slide, from a layout",
             Tool::Insert => "Cards in a row, the deck, the camera, a number, a table, a chart, the deck's code",
             Tool::Module => "Slides made from the app's data: siding, matchups, odds\u{2026}",
-            Tool::Check => "Review the outline, guide sources, artwork, camera and sync",
+            Tool::Check => "Review the outline, guide sources, card pictures, camera and sync",
             Tool::Style => "The look of every slide",
             Tool::Build => {
                 let ai = app.assistant();
@@ -211,7 +211,7 @@ pub(super) fn draw(
     let back = kit
         .glyph("\u{2190}", false, false)
         .pressing(Press::labelled(BACK, "All presentations").tip("All presentations", None));
-    let out = "Export slides, a travel copy, a starting outline or an offline show";
+    let out = "Export slides, a travel copy, an outline or an offline show";
     let tight = kit.large() && parts::under(kit, width, TIGHT);
     let ends = [
         said("Export", EXPORT, out, None, opens),

@@ -1136,13 +1136,25 @@ impl AiState {
         on.is_some() && self.session.as_ref().and_then(|s| s.connection.as_ref()) == on
     }
 
-    /// The person's press under a question the app ended on (LATER 36): it is asked as it stands, so that it is not written twice. Where an
+    /// What the last words were left without, where the app ended on them or a problem stands under them.
+    fn left_unanswered(&self) -> Option<&'static str> {
+        let since = if self.problem.is_some() { i64::MAX } else { self.opened_at };
+        self.session.as_ref().and_then(|s| unanswered::words(&s.turns, &s.mode, since))
+    }
+
+    /// What is pressed under a problem to go on, once its cause is past: none where a key has to be mended first.
+    pub(super) fn after_a_problem(&self, app: &App) -> Option<&'static str> {
+        self.problem.as_ref().filter(|p| !p.auth && !self.running() && self.is_on_its_own(app))?;
+        self.left_unanswered().map(|words| if words == unanswered::NONE { "Ask again" } else { "Go on" })
+    }
+
+    /// The person's press under a question the app ended on (LATER 36), or under a problem: it is asked as it stands, so that it is not written twice. Where an
     /// answer broke off, they say that it is to go on, as they would have typed it.
     pub(super) fn asks_again(&mut self, app: &mut App) {
         if self.running() || !self.is_on_its_own(app) {
             return;
         }
-        let words = self.session.as_ref().and_then(|s| unanswered::words(&s.turns, &s.mode, self.opened_at));
+        let words = self.left_unanswered();
         if words == Some(unanswered::BROKE_OFF) {
             self.goes_on_with(app, "Go on");
             return;

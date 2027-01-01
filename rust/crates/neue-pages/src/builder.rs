@@ -54,7 +54,7 @@ use crate::chessy::crew;
 use crate::dock::{self, Sliding};
 use crate::drafting::Swatches;
 use crate::edits::{Hand, History};
-use crate::faces::{self, Faces, Shown, Slot};
+use crate::faces::{self, Corner, Faces, Shown, Slot};
 use crate::filters::{Filling, Panel};
 use crate::finder::{Answer, Facets, Finder, Question};
 use crate::groups::{BandCache, Bands, Keying, Placer, main_bands, roles};
@@ -2097,7 +2097,7 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
                 dimmed: state.remaining(card) == 0 || held,
                 selected,
                 hovered: state.pointed.as_deref() == Some(name.as_str()) || cursor == Some(i),
-                corner: state.corner(&marks, card, None),
+                corner: state.offered(&marks, card),
                 shines: true,
                 ..Shown::default()
             };
@@ -2113,7 +2113,11 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
                 &name,
                 (false, selected),
             );
-            let is = Is::a(What::Item).called(copies_said(&card.name, shown.copies)).on(selected);
+            let mut said = copies_said(&card.name, shown.copies);
+            if shown.corner == Some(Corner::Fails) {
+                said.push_str(", not legal");
+            }
+            let is = Is::a(What::Item).called(said).on(selected);
             let is = is.place(i, results.len()).hands(name.clone(), adds);
             cells.push(faces::targeted(face, name).is(is));
             at.push((x, y));
@@ -2519,12 +2523,8 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         .then(|| plain("Show cards", SHOW_POOL, "The pool", DeskAction::TogglePool));
     let column = budget.column_layer || (budget.holds == Holds::None && !state.prefs.inspector_visible);
     let column = (beside && column).then(|| {
-        plain(
-            if on { "Show groups" } else { "Show card" },
-            SHOW_COLUMN,
-            "The card's details, or the groups",
-            DeskAction::ToggleInspector,
-        )
+        let shows = if on { "Show groups" } else { "Show card" };
+        plain(shows, SHOW_COLUMN, "The card's details, or the groups", DeskAction::ToggleInspector)
     });
     let mut before = Vec::from_iter(cards);
     let from = before.len();

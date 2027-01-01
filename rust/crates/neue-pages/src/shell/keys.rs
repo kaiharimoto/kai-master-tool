@@ -19,6 +19,7 @@ use super::rail::turned_by;
 use crate::ai::hands;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+use crate::menus::Ask;
 use crate::pages::duel::Duels;
 use crate::seminars::Seminars;
 
@@ -196,13 +197,18 @@ impl Shell {
         if app.covered() || ai_is_written_in(app) {
             return Outcome::default();
         }
-        self.page_key(app, drawn, input, time)
+        self.page_key(app, drawn, input, (time, paste))
     }
 
-    /// A key no row of the table has here, handed to the page on show.
+    /// A key no row of the table has here, handed to the page on show, but Ctrl V where decks are and no field has the keys: a deck
+    /// copied elsewhere.
     ///
     /// Ctrl Z is the builder's by Kotlin's table: elsewhere it did nothing and said nothing (B1564).
-    fn page_key(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+    fn page_key(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, (time, paste): (i64, bool)) -> Outcome {
+        if paste && matches!(self.on, PageId::Builder | PageId::Decks) {
+            app.asked.push(Ask::PasteDeck);
+            return Outcome::done();
+        }
         let writes = self.field(app).is_some();
         let outcome = self.shown_mut().input(app, drawn, input, time);
         let again = match input {

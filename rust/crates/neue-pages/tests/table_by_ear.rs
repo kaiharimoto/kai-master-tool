@@ -164,8 +164,14 @@ fn what_is_said_of_the_other_seats_moves_names_none_of_their_cards() {
     // The other seat, and back.
     for _ in 0..2 {
         key(&mut t.window, "tab");
+        // Whose turn it is to look is told as the cover comes on, and who sits there once it is off.
         let heard = said(&t.window);
-        assert!(matches!(&heard[..], [one] if one.ends_with("'s seat")), "{heard:?}");
+        let covered = "\u{2019}s turn to look. Press Enter, or click, when you are the only one here.";
+        let [one] = &heard[..] else { panic!("{heard:?}") };
+        let next = one.strip_suffix(covered).expect("whose turn it is").to_string();
+        t.pass(5_000);
+        key(&mut t.window, "enter");
+        assert_eq!(said(&t.window), [format!("{next}'s seat")]);
         t.pass(5_000);
     }
 }
@@ -249,7 +255,7 @@ fn prep_s_fields_are_called_by_what_stands_over_them() {
     let page = w.hands.page.said();
     let all = page.all();
     let groups: Vec<_> =
-        all.iter().filter(|s| s.what == What::List && s.inside.iter().any(|i| i.name == "On")).collect();
+        all.iter().filter(|s| s.what == What::List && s.inside.iter().any(|i| i.name == "Done")).collect();
     assert!(groups.len() > 3 && groups.iter().all(|s| !s.name.is_empty() && s.inside.len() == 2), "{groups:?}");
 }
 

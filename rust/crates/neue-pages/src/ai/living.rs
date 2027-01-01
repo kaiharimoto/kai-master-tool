@@ -348,7 +348,7 @@ impl Living {
                 let name = app.assistant();
                 let words = match self.of {
                     Of::Deck { .. } => format!(
-                        "The guide is empty. Teach {name} the deck, let it study it, or have it learn it from first principles."
+                        "{name} has noted nothing about this deck yet. Teach it the deck, let it study it, or have it learn it from first principles."
                     ),
                     Of::Person => format!(
                         "Nothing yet. Learn About You is an interview \u{2014} your goals, your preferences, how you work \
@@ -419,7 +419,7 @@ impl Dialog for Living {
         };
         let entries = text.map_or(0, |text| text.doc.entry_count());
         let all = if entries > 0 { format!(" {entries} entries, all of them here.") } else { String::new() };
-        Some(format!("{name}'s teaching notes for this deck, kept across every Fine Tuning session. {sessions}.{all}"))
+        Some(format!("{name}'s notes on this deck, kept across every Fine Tuning session. {sessions}.{all}"))
     }
 
     fn width(&self) -> f32 {

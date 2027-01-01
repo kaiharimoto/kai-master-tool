@@ -191,7 +191,7 @@ fn others(aims: &[&Aim]) -> String {
     let on = aims.len() - done - given_up;
     let each = [(done, "done"), (given_up, "given up"), (on, "not finished")];
     let each: Vec<String> = each.iter().filter(|(n, _)| *n > 0).map(|(n, how)| format!("{n} {how}")).collect();
-    format!("The app then set {} goals more by itself: {}.", aims.len(), each.join(", "))
+    format!("The app then set {} more goals by itself: {}.", aims.len(), each.join(", "))
 }
 
 impl Report {

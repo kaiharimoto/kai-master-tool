@@ -1,4 +1,4 @@
-//! Gameplay Mapper against the studio's (`fixtures/ui/mapper/`): each shot's whole window and every word of it, within the
+//! Mapper against the studio's (`fixtures/ui/mapper/`): each shot's whole window and every word of it, within the
 //! bounds the frame's are held to. The scripts its few written cards play by are the studio's own, as it compiled them
 //! (`fixtures/ui/mapper/effects/`). Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]

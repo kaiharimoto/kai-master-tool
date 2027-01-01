@@ -158,7 +158,7 @@ impl Studies {
         });
         let line = match &refused {
             Some(why) => why.clone(),
-            None if control => "Starting the control\u{2026}".into(),
+            None if control => "Starting the exam, untaught\u{2026}".into(),
             None => "Starting the exam\u{2026}".into(),
         };
         let sat = Sat { running: refused.is_none(), line, course: course.id.clone(), control };
@@ -383,7 +383,7 @@ impl Sits {
                     let why = words(why);
                     tries += 1;
                     if study_chunks::gives_up(study_chunks::kind(&why, auth, false), tries) {
-                        let again = if self.control { "Sit the control again" } else { "Take the exam again" };
+                        let again = if self.control { "Take it untaught again" } else { "Take the exam again" };
                         return Ok(format!(
                             "The {low} stopped at position {} of {of}: {why}. {again} to go on from there.",
                             at + 1

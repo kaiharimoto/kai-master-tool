@@ -119,6 +119,7 @@ impl Duels {
             self.ai.ends = Some(session);
         }
         self.forget_answers(true);
+        self.hands = <(Vec<DuelGame>, Vec<DuelGame>)>::default();
         (self.ai.queued, self.ai.asked_turn, self.ai.answer.put_back) = (None, None, false);
     }
 
@@ -141,7 +142,8 @@ impl Duels {
     /// whose log is shut: who waits, and the button there that asks for the move.
     pub(super) fn waits_in_the_log(&mut self, app: &App) -> Option<String> {
         let waits = if self.search_waits(app) {
-            Some("Search waits for you: move, or press Go on in the Log.".to_string())
+            let (who, _) = self.the_apps_seat(app).unwrap_or_default();
+            Some(format!("{who} waits for you: move, or press Go on in the Log."))
         } else if self.ai_waits(app) && self.cue_now(app) == AiCue::YourMove {
             let press = Cue::YourMove.both().0;
             Some(format!("{} waits for you: move, or press {press} in the Log.", ai_name(app)))

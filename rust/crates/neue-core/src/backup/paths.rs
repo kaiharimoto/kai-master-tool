@@ -183,7 +183,7 @@ pub fn restorable(path: &str) -> Option<&str> {
 /// anything in a folder by the name of one, which would stand in its place; nor what a table between two devices keeps.
 #[must_use]
 pub fn duel_syncs(rel: &str) -> bool {
-    !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt"))
+    !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt" | "cover.json"))
         && of_a_table(&format!("duel/{rel}")) != Some(OfTable::Seats)
 }
 
@@ -416,7 +416,7 @@ mod tests {
         for folder in spellings("secrets") {
             refused(&format!("{folder}/x.json"));
         }
-        for name in spellings("current.json") {
+        for name in ["current.json", "cover.json"].into_iter().flat_map(spellings) {
             assert!(!duel_syncs(&name) && !duel_syncs(&format!("{name}/x")), "{name}");
         }
         for name in spellings("net") {

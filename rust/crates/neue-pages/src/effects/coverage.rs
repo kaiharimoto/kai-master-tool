@@ -31,8 +31,8 @@ pub(crate) fn strip(kit: &Kit, app: &App, coverage: &DeckCoverage, what: &str) -
     let words = if inert == 0 {
         format!("{}.", coverage.words())
     } else {
-        let are = if inert == 1 { "is" } else { "are" };
-        format!("{}: {inert} {are} played as inert, so every share is at least what it says.", coverage.words())
+        let played = if inert == 1 { "is played as a blank" } else { "are played as blanks" };
+        format!("{}: {inert} {played}, so every share is what it says or higher.", coverage.words())
     };
     let words = kit.nu_text(&words, Role::Text, kit.colors.ink, Some(2), TextAlign::Left);
     let mut line = vec![words.weighted(1.0, false)];
@@ -56,7 +56,7 @@ pub(crate) fn strip(kit: &Kit, app: &App, coverage: &DeckCoverage, what: &str) -
             })
             .collect();
         let more = if inert > NAMED { ", …" } else { "" };
-        parts.push(kit.label("The deck, the inert cards dimmed", false));
+        parts.push(kit.label("The deck, the blanks dimmed", false));
         parts.push(Node::flow(kit.px(4.0), Along::Start, kit.px(4.0), art.collect()));
         parts.push(kit.words(&format!("Most copies first: {}{more}", named.join(", ")), false, false));
         parts.push(asks::node(kit, app, (PANE, &coverage.inert, what)));

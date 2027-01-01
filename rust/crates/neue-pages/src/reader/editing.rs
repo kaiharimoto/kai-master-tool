@@ -358,7 +358,7 @@ fn patched(source: &Element, book: &GuideBook, base: &Edit, draft: &Draft) -> Re
 }
 
 /// `updatedAt`: now, and always later than it was.
-fn stamp(root: &mut Object, book: &GuideBook) {
+pub(super) fn stamp(root: &mut Object, book: &GuideBook) {
     root.put("updatedAt", Element::literal(shelf::now().max(book.updated_at.wrapping_add(1)).to_string()));
 }
 

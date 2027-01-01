@@ -108,14 +108,21 @@ impl<'a> Played<'a> {
         told
     }
 
+    /// What there is to press at `at`; at a place there is no more, the one as far on from the first again.
+    fn other(&self, at: &Value) -> String {
+        let all = self.others();
+        all[place(at) % all.len()].0.clone()
+    }
+
     /// The second menu, where the first opened one.
     fn more(&mut self, at: &Value) -> Vec<Value> {
-        let open = self.on.window.hands.app.menu.is_some();
-        if open { vec![self.on.menu(place(at))] } else { Vec::new() }
+        let rows = self.on.window.hands.app.menu.as_ref().map_or(0, |menu| menu.rows.len());
+        if rows > 0 { vec![self.on.menu(place(at).min(rows - 1))] } else { Vec::new() }
     }
 
     fn row(&self, at: &Value) -> String {
-        self.on.presses("decks:row:")[place(at)].clone()
+        let rows = self.on.presses("decks:row:");
+        rows[place(at) % rows.len()].clone()
     }
 }
 
@@ -144,10 +151,15 @@ impl Plays for Played<'_> {
     fn play(&mut self, step: &Value) -> Value {
         match step[0].as_str().expect("a step") {
             "press" => {
-                let name = self.others()[place(&step[1])].0.clone();
+                let name = self.other(&step[1]);
                 let words = self.on.words_of(&name);
                 self.on.press(&name);
-                let menus = if self.on.phone() { self.on.menus(place(&step[2])) } else { Vec::new() };
+                let menus = if self.on.phone() {
+                    self.on.menus(place(&step[2]))
+                } else {
+                    // Import asked for a file at once, and offers the clipboard beside it now.
+                    if name == "decks:import" { self.more(&0.into()) } else { Vec::new() }
+                };
                 return [vec![words.into()], menus, self.went()].concat().into();
             }
             "find" => {
@@ -157,7 +169,8 @@ impl Plays for Played<'_> {
             "menu" => {
                 let name = self.row(&step[1]);
                 self.on.context(&name);
-                let mut told = vec![self.on.menu(place(&step[2]))];
+                // A script that went another way before may stand where a row has none.
+                let mut told = self.more(&step[2]);
                 told.extend(self.more(&step[3]));
                 return [told, self.went()].concat().into();
             }

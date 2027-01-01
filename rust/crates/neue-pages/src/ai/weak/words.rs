@@ -50,7 +50,7 @@ fn about(about: &About, named: &dyn Fn(&str) -> Option<String>, assistant: &str)
             rule::WORDS => "words never to write".to_string(),
             gate => gate.to_string(),
         },
-        About::Resource(what) => format!("a crew's write to the {what}"),
+        About::Resource(what) => format!("what a swarm wrote to the {what}"),
         About::Drafts => "Heavy Swarm's drafts".to_string(),
         About::Answers => format!("{assistant}'s answers"),
         About::Marked => "what you marked".to_string(),

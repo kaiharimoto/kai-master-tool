@@ -17,7 +17,7 @@ use neue_kit::tokens::tokens;
 
 use super::bar::{NEW, REPLAYS};
 use super::chrome::{action, glyph, key_of, over};
-use super::duels::Drawer;
+use super::duels::{Drawer, Duels};
 use super::shortcut_window;
 use super::table::{Layers, View, line_of};
 use super::{log, online, rails};
@@ -60,6 +60,28 @@ pub(super) fn empty(kit: &Kit, app: &App) -> Node {
     );
     let said = parts::empty(kit, "No duel yet.", &about, Some(kit.across(0, row).with(kit.flush_start())));
     parts::empty_scrolls(kit, app, said)
+}
+
+/// What takes the cover off.
+pub(super) const COVER: &str = "duel:cover";
+
+/// Whose turn it is to look, and what takes the cover off: read on it, and told to a listener as the table turns.
+pub(super) fn cover_words(duels: &Duels, touch: bool) -> [String; 2] {
+    let next = usize::try_from(duels.bottom).ok().and_then(|at| duels.shown()?.header.seats.get(at));
+    let who = next.map_or("", |seat| seat.name.as_str());
+    let does = if touch { "Tap" } else { "Press Enter, or click," };
+    [format!("{who}\u{2019}s turn to look."), format!("{does} when you are the only one here.")]
+}
+
+/// The table between two people at one screen: whose look it is, over everything of the duel, and nothing of it said.
+pub(super) fn cover(kit: &Kit, duels: &Duels, size: (i32, i32)) -> Node {
+    let [who, does] = cover_words(duels, kit.touch);
+    let said = parts::empty(kit, &who, &does, None);
+    Node::stack((Bias::CENTER, Bias::CENTER), vec![said]).outside(vec![
+        Modifier::Width(size.0),
+        Modifier::Height(size.1),
+        Modifier::Press(Press::labelled(COVER, "Show the table")),
+    ])
 }
 
 /// Everything round the table, over it, in the order it stands: each with its corner in pixels of the table's own room.
@@ -177,11 +199,16 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
         Modifier::Height(height),
     ]);
     let sheet = sheet.is(Is::a(What::Dialog).called(title));
+    // A card is read on plain paper: over the table its words stood among other words, and pictures among pictures.
+    let ground = match drawer {
+        Drawer::Card => Ground::Paper(kit.colors.paper),
+        Drawer::Log => Ground::Veil(kit.colors.veil),
+    };
     let veil = Node::space().outside(vec![
         Modifier::Press(Press::new(VEIL)),
         Modifier::Width(width),
         Modifier::Height(height),
-        Modifier::Ground(Ground::Veil(kit.colors.veil)),
+        Modifier::Ground(ground),
     ]);
     Node::place(vec![(0, 0), (width - wide, 0)], vec![veil, sheet])
         .outside(vec![Modifier::Width(width), Modifier::Height(height)])
