@@ -166,7 +166,7 @@ pub const ROWS: &[Row] = &[
     row("Redo", "redo"),
     row("Counters by the handful", "counter m1 +2"),
     row("An arrow from a card", "target om1 with s1"),
-    row("Read a card in the inspector", "read om1"),
+    row("Read a card's details", "read om1"),
     row("A card's words", "?m1"),
     row("Draw a card", "d"),
     row("Shuffle", "shuffle"),

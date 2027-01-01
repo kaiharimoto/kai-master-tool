@@ -173,7 +173,7 @@ impl Traces {
         if let Ok(line) = run_trace::line(&trace) {
             let root = &self.0.root;
             let file = format!("{FOLDER}/{}", run_trace::file(&today));
-            let _ = root.create_dir(FOLDER).and_then(|()| root.append(&file, format!("{line}\n").as_bytes()));
+            let _ = root.create_dir(FOLDER).and_then(|()| root.append_entry(&file, format!("{line}\n").as_bytes()));
             if held.pruned != today {
                 let all = root.list(FOLDER).unwrap_or_default();
                 let names: Vec<&str> = all.iter().map(String::as_str).collect();

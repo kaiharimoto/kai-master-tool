@@ -327,7 +327,7 @@ fn forged(added: bool) -> CrewWrite {
 fn every() -> Vec<(&'static str, Reading, usize)> {
     let plan = || SidePlan { out: vec![CardId(1)], into: vec![CardId(2)], note: FORGED.into(), ..SidePlan::default() };
     vec![
-        (writes::KIND, writes::reads(&forged(true)), 8),
+        (writes::KIND, writes::reads(&forged(true)), 10),
         (writes::KIND, writes::reads(&forged(false)), 1),
         (writes::KIND, writes::there(FORGED), 1),
         (super::ruling::KIND, super::ruling::reads(FORGED), 1),
@@ -568,4 +568,34 @@ fn claude_at_the_desk_hears_of_what_is_held_and_answered_here() {
     other.says(&id, false).expect("answered");
     one.meets(&other);
     assert_eq!((one.tray().open().len(), told()), (0, Vec::new()));
+}
+
+/// The sentence itself is read first, and a playbook's entry is called by its words: its id stands for one that has none.
+#[test]
+fn an_entry_is_read_by_its_own_words_first() {
+    let text = |title: &str, body: &str| {
+        let play =
+            Play { id: "principle-2".into(), body: body.into(), ..Play::new("", playbook::Kind::Principle, title) };
+        neue_core::kotlinx::encode(&play, &neue_core::kotlinx::Config::DEFAULT).ok()
+    };
+    let of = |before, after| {
+        let change = EntryChange { id: "principle-2".into(), before, after };
+        CrewWrite { entries: vec![change], ..forged(false) }
+    };
+    let said = writes::reads(&of(None, text("Moths first", "Open with the moths."))).text().to_string();
+    let (first, rest) = said.split_once('\n').expect("two lines");
+    assert_eq!(first, "It says: \u{201c}Open with the moths.\u{201d}");
+    assert!(rest.starts_with("Added as \u{201c}principle-2\u{201d}, a ") && !rest.contains("Open with"), "{rest}");
+    let said = writes::reads(&of(text("Moths first", "Late."), text("Moths first", "Early."))).text().to_string();
+    assert!(said.starts_with("It says now: \u{201c}Early.\u{201d}\nChanged "), "{said}");
+    assert!(said.contains("which was a ") && said.contains("\u{201c}Late.\u{201d}"), "{said}");
+    for (before, after, called) in [
+        (None, text("Moths first", "b"), "Moths first"),
+        (None, text("", "Open with the moths."), "Open with the moths."),
+        (None, text("principle-2", "Open with the moths."), "Open with the moths."),
+        (text("Moths first", "b"), None, "Moths first"),
+        (None, text("", ""), "principle-2"),
+    ] {
+        assert_eq!(writes::first(&of(before, after)), format!("\u{201c}{called}\u{201d}"));
+    }
 }

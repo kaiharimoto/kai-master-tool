@@ -328,8 +328,11 @@ pub fn priced(used: &Usage, connection: &AiConnection) -> Usage {
 /// `Crews.studyCrew(course)`: the crew a course study runs in: one a course.
 #[must_use]
 pub fn study_crew(course: &str) -> String {
-    format!("study-{course}")
+    format!("{STUDY_CREW}{course}")
 }
+
+/// What the crew of a course study's conversation begins with.
+pub(super) const STUDY_CREW: &str = "study-";
 
 pub(super) fn is_log(name: &str) -> Option<i64> {
     // By the time in its name, as a number: a name is not ordered as text once its digits differ in count.
@@ -709,7 +712,16 @@ impl Crews {
     }
 
     pub(super) fn open_or_begun(&self, conversation: &str) -> Open {
+        self.opens(&mut held(&self.0.open), conversation)
+    }
+
+    /// The crew of `conversation` as its latest log leaves it; none where it is open already: begun since the app opened, or taken up.
+    pub(super) fn left_closed(&self, conversation: &str) -> Option<Crew> {
         let mut open = held(&self.0.open);
+        (!open.contains_key(conversation)).then(|| self.opens(&mut open, conversation).crew)
+    }
+
+    fn opens(&self, open: &mut BTreeMap<String, Open>, conversation: &str) -> Open {
         let shut = open.get(conversation).cloned();
         if let Some(found) = shut.as_ref().filter(|found| !found.shut) {
             return found.clone();
@@ -771,8 +783,11 @@ impl Crews {
         if let Some(old) = self.opened(conversation) {
             old.crew.close();
         }
+        // Its log is there and it is open in one moment, for whoever looks for crews the app closed under ([`Self::reopen`]).
+        let mut open = held(&self.0.open);
         let made = self.engine(conversation, Some(profile.sanitised()), Vec::new(), None).map_err(|why| why.what)?;
-        held(&self.0.open).insert(conversation.to_string(), made.clone());
+        open.insert(conversation.to_string(), made.clone());
+        drop(open);
         // Nor is the one before it shown until this one's first agent.
         held(&self.0.shown).remove(conversation);
         Ok(made.crew)

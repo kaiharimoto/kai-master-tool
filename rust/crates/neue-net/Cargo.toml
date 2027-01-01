@@ -28,7 +28,8 @@ socket2 = { version = "0.6", features = ["all"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 # Waits for a socket to have something to read (`line::waits`), on every system.
 rustix = { version = "1.1", default-features = false, features = ["event", "std"] }
-ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+# `gzip`: an answer that comes packed is unpacked as it is read, by the `flate2` a deck is kept with already (B1595).
+ureq = { version = "3.6", default-features = false, features = ["gzip", "platform-verifier", "rustls-no-provider"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 # This computer's addresses, each with its network's name, for the person to say which the phone shares (`remote_server`):

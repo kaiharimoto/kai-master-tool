@@ -72,7 +72,7 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     // Never one that is there: a link somebody left in its place is refused, not followed.
     let mut file = mode::new_file(path)?;
     file.write_all(bytes)?;
-    file.sync_all()
+    neue_profile::settled(&file)
 }
 
 #[cfg(unix)]

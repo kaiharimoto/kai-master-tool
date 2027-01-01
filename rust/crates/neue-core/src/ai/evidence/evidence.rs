@@ -225,7 +225,8 @@ pub fn for_book(sources: &[Source], notes: &[String], admitted: &dyn Fn(&Source)
         let code = s.tool == CODE_RUN;
         if computed(s) && (!code || (!code_of(&s.content).is_empty() && admitted(s))) {
             let bare = numbers::BARE_TOOLS.contains(&s.tool.as_str());
-            if bare { &mut out.calculated } else { &mut out.sources }.push(s.content.clone());
+            let content = numbers::answer(&s.tool, &s.content).to_string();
+            if bare { &mut out.calculated } else { &mut out.sources }.push(content);
         } else if !code {
             out.heard.push(s.content.clone());
         }
@@ -696,10 +697,10 @@ fn refused_quoted(proofs: &[Proof]) -> String {
     )
 }
 
-/// `Evidence.valuesOf(s)`: the probabilities `s` states, a calculation's or a script's every number.
+/// `Evidence.valuesOf(s)`: the probabilities `s` states: a script's every number, and of a calculation its answer.
 #[must_use]
 pub fn values_of(s: &Source) -> Vec<f64> {
-    numbers::values(&s.content, numbers::BARE_TOOLS.contains(&s.tool.as_str()))
+    numbers::values(numbers::answer(&s.tool, &s.content), numbers::BARE_TOOLS.contains(&s.tool.as_str()))
 }
 
 /// The few lines of `content` around where `claim`'s number stands.

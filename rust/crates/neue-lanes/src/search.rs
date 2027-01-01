@@ -464,14 +464,27 @@ fn printed(input: &Value) -> Card {
     }
 }
 
-/// The one departure from Kotlin's answers about what a card does (improvement 89): "cannot Special Summon" and "cannot be Normal or Special
-/// Summoned" are Special Summoning to Kotlin, and to us they are not. Whether Kotlin says it of `card` where we do not.
+/// The one departure from Kotlin's answers about what a card does (improvement 89): "cannot Special Summon", "cannot be Normal or Special
+/// Summoned" and "if this card is Special Summoned" (B1469) are Special Summoning to Kotlin, and to us they are not. Whether Kotlin says it of `card` where we do not.
 pub(crate) fn only_kotlin_summons(card: &Card) -> bool {
     let mut text = kotlin::lowercase(&card.description);
     for said in ["cannot be", "must first be", "must be", "can only be", "can be"] {
         text = text.replace(&format!("{said} special summoned"), "");
     }
     text.contains("special summon") && !effect_kinds::of(card).contains(&EffectKind::SpecialSummon)
+}
+
+/// The pool as Kotlin reads it, for what goes through the whole of it: a comma before the summon of each such card, by which ours takes it for
+/// one as well. A comma is no word, so that nothing else is read otherwise.
+fn pool_as_kotlin(mut pool: Vec<Card>) -> Vec<Card> {
+    for card in pool.iter_mut().filter(|card| only_kotlin_summons(card)) {
+        card.description = card
+            .description
+            .replace(" Special Summon", ", Special Summon")
+            .replace(" special summon", ", special summon");
+        assert!(!only_kotlin_summons(card), "{}", card.description);
+    }
+    pool
 }
 
 /// What `card` does as Kotlin reads it: ours, and that one put back in its place.
@@ -511,7 +524,7 @@ fn labelled<T: Copy>(entries: &[T], name: fn(T) -> &'static str, label: fn(T) ->
 
 /// `card-filter`: which cards a filter lets through, in what order, and what a filter keeps when it is cleared.
 pub fn card_filter(input: &Value) -> Value {
-    let main = main_pool();
+    let main = pool_as_kotlin(main_pool());
     let passing =
         |f: &CardFilter<'_>| main.iter().filter(|card| f.matches(card)).map(|card| card.id.0).collect::<Vec<_>>();
     match text(input, "op") {
@@ -669,7 +682,7 @@ fn bits_text(value: f64) -> Value {
 
 /// `card-likeness`: profiles, their likeness, what a room admits and the cards most alike.
 pub fn card_likeness(input: &Value) -> Value {
-    let main = main_pool();
+    let main = pool_as_kotlin(main_pool());
     let likeness = |a: &Card, b: &Card| card_likeness::score(&profile_as_kotlin(a), &profile_as_kotlin(b));
     match text(input, "op") {
         "constants" => json!({

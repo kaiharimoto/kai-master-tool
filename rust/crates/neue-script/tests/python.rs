@@ -134,16 +134,17 @@ fn little_of_the_person_s_own_is_round_it() {
     let Some(python) = python() else { return };
     let folder = folder();
     let dir = path(&folder);
-    let code = "import os, sys\nprint(sorted(os.environ))\nprint(os.environ['HOME'])\nprint(sys.flags.isolated)";
+    let code = "import os, sys\nprint(sorted(os.environ))\nprint(os.environ['HOME'])\nprint(sys.flags.isolated)\nprint(sys.flags.utf8_mode, sys._xoptions)";
     let (_, heard) = go(&python, &dir, code, 20, || false);
     let said = out(&heard);
-    let kept = "PATH SYSTEMROOT COMSPEC PATHEXT TEMP TMP WINDIR LANG LC_ALL LC_CTYPE HOME USERPROFILE PYTHONIOENCODING MPLBACKEND __CF_USER_TEXT_ENCODING";
+    let kept = "PATH SYSTEMROOT COMSPEC PATHEXT TEMP TMP WINDIR LANG LC_ALL LC_CTYPE HOME USERPROFILE MPLBACKEND __CF_USER_TEXT_ENCODING";
     let names = said[0].trim_matches(['[', ']']).split(", ").map(|n| n.trim_matches('\'').to_uppercase());
     for name in names {
         assert!(kept.split(' ').any(|k| k == name), "{name}");
     }
     assert_eq!(said[1], dir.to_str().expect("text"));
     assert_eq!(said[2], "1");
+    assert_eq!(said[3], "1 {'utf8': True}", "whatever letters the computer's own settings have");
 }
 
 #[test]

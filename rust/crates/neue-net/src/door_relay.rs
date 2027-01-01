@@ -308,21 +308,13 @@ pub(crate) fn open(url: &str, until: Instant) -> Result<Box<dyn Carries>, String
 }
 
 fn reach(at: &Address, until: Instant) -> io::Result<Box<dyn Carries>> {
-    let mut last = io::Error::from(io::ErrorKind::NotFound);
-    for to in (at.host.as_str(), at.port).to_socket_addrs()? {
-        let left = until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        match TcpStream::connect_timeout(&to, left) {
-            Ok(under) => {
-                let _ = under.set_nodelay(true);
-                return if at.secure { secured(at, under, until) } else { Ok(Box::new(under)) };
-            }
-            Err(why) => last = why,
-        }
-    }
-    Err(last)
+    let all: Vec<_> = (at.host.as_str(), at.port).to_socket_addrs()?.collect();
+    let none = if all.is_empty() { io::ErrorKind::NotFound } else { io::ErrorKind::TimedOut };
+    let mut one = |to, wait| TcpStream::connect_timeout(&to, wait);
+    let under = crate::first::first(all, until, &mut one, &crate::line::late);
+    let under = under.map_err(|why| why.unwrap_or_else(|| none.into()))?;
+    let _ = under.set_nodelay(true);
+    if at.secure { secured(at, under, until) } else { Ok(Box::new(under)) }
 }
 
 fn secured(at: &Address, under: TcpStream, until: Instant) -> io::Result<Box<dyn Carries>> {
@@ -676,7 +668,8 @@ mod tests {
         (Secure::over(under, ours, ServerName::from(at.ip()), until).expect("shaken"), runs)
     }
 
-    const SOON: Duration = Duration::from_secs(5);
+    /// When a wait is given up: nothing here is timed by it. A Mac once took more than five seconds over 200,000 bytes to itself.
+    const SOON: Duration = Duration::from_mins(1);
 
     #[test]
     fn what_the_door_carries_goes_over_its_own_tls_both_ways() {

@@ -72,7 +72,7 @@ pub(crate) fn unread(path: &str) -> String {
 pub(super) fn or_say(app: &mut App, path: &str, did: Result<(), String>) -> Result<(), String> {
     match did {
         Err(why) if is_unread(app, path) => {
-            app.note(why);
+            app.note_lasting(why, 10_000);
             Ok(())
         }
         did => did,
