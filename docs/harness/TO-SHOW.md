@@ -35,6 +35,7 @@ to already is not here (`DECISIONS.md` has those).
 | 27 | Four lines at the app's own player: the ladder keeps games of earlier rules and does not count them; a version in use whose parent fell is asked again; *Use it at the table* goes off until the playbook's run is repeated; a misplay chart holding reviews of both kinds says so | hunt/duel `99251282c1`, `363d702e6d`, `2bcb16db4f` | Built; pictures asked for; told to kai in words with the release, asked only if critic A says so |
 | 28 | *Update* comes into the bar where it moves nothing: on the desk, a tablet and a phone (B1738) | improve-a, `5f1612a874` | Built; picture docs/improve/pictures/update-in-the-bar.png on improve/a; the lead: yes, 13:08 UTC |
 | 29 | An empty Decks page: *Import…* beside *New deck* (IMPROVEMENTS 110) | improve-a, `433009a72c` | Built; picture decks-with-nothing.png there; on the phone the two stand twice, to be once |
+| 30 | The little mark at a card's corner goes by what is played (TCG, OCG, Genesys, a day chosen) everywhere, and not by the TCG on some pages (B1790). Our advice: yes | improve-a, once kai has said so | A question, not built; critic A adds it at the page's end, with the two marks of one card side by side |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
