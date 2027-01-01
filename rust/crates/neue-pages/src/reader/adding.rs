@@ -329,7 +329,8 @@ impl Dialog for Share {
             way(
                 "A link that anyone can open",
                 LINK,
-                "The guide on the web. It needs a place of your own at GitHub, set up once in Settings \u{203a} Your site.",
+                "The guide on the web. It needs a place of your own at GitHub, set up once in Settings \u{203a} Sharing & \
+                 integrations \u{203a} Published guide.",
                 None,
             ),
             kit.words("Your notes and highlights stay with you, whichever you choose.", false, false),

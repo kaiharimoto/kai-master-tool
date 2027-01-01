@@ -25,6 +25,9 @@ use neue_pages::fingers::FingerPhase;
 use neue_pages::shell::{App, Drawn, PageId};
 use neue_pages::world::{LineKind, Worlds};
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 const SIZE: (i32, i32) = (1366, 768);
 
 fn over(form: Form, size: (i32, i32), density: f32) -> Window {
@@ -2517,7 +2520,7 @@ fn drawn_by() -> Vec<(String, usize, String)> {
         let path = entry.expect("a file").path();
         let name = path.file_name().expect("a name").to_string_lossy().to_string();
         let text = std::fs::read_to_string(&path).expect("text");
-        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+        let code = shipped::own(&text);
         let lines = code.lines().enumerate();
         out.extend(lines.map(|(i, l)| (name.clone(), i + 1, l.split("//").next().unwrap_or_default().to_string())));
     }

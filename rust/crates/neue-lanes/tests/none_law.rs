@@ -6,6 +6,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 /// Where the question is another: what is written is named by the sum of what is in it, or nothing is written or let go of by the answer.
 const OTHERS: &[&str] = &[
     "neue-ai/src/remote/mail_desk.rs",
@@ -38,8 +41,7 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 
 /// Whether `code`, without its spaces and its tests, asks a path of the data folder whether it exists.
 fn asks(code: &str) -> bool {
-    let shipped = code.split("#[cfg(test)]").next().unwrap_or_default();
-    let code: String = shipped
+    let code: String = shipped::own(code)
         .lines()
         .filter(|line| !line.trim_start_matches(' ').starts_with("//"))
         .flat_map(str::split_whitespace)

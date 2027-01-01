@@ -13,6 +13,9 @@ use neue_pages::shell::{App, PageId};
 use neue_pages::tools::{Caller, Host};
 use serde_json::json;
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 const HIDDEN: &str = "my hidden hand holds the wardens";
 
 fn session(id: &str, mode: &str, role: &str, said: &str) -> AiSession {
@@ -82,7 +85,7 @@ fn no_reader_lists_stored_conversations_around_the_filter() {
             }
             // What the app ships, without its tests.
             let whole = std::fs::read_to_string(&entry).expect("text");
-            let text = whole.split("#[cfg(test)]").next().unwrap_or_default();
+            let text = shipped::own(&whole);
             if entry.to_string_lossy().ends_with("_tests.rs") {
                 continue;
             }
