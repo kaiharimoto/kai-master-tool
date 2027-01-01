@@ -2408,3 +2408,9 @@ two are built side by side each is asked something only it says.
 printed; a digit by its place; a sign by what is written, but with Ctrl or Alt a digit's place goes first; a key let go of has the
 name it was pressed with; AltGr writes and is no shortcut. Held for eight layouts, no two rows on one press; the American keyboard
 stays as it is, row by row. Next for critic A: somebody who leaves again, and what stays of theirs.
+
+**1 January, 18:09 UTC: somebody can leave Neue again, and the app says what stays.** The help gets *Leave Neue, or give the
+computer away* (usability), whose first line is to turn sync off before anything is deleted; the questions say what goes from
+other devices and what backups still hold (B1916); a key can be taken away with Ai off (B1917); nothing that Neue set up to start
+it complains once it is gone (B1918); every deck goes out in one press (LATER 115). Nothing is deleted from a sync folder by the
+app itself: that stays the person's.
