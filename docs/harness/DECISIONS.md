@@ -2314,3 +2314,6 @@ upon it as it comes. Page: `docs/rust/handoff/critic-a-bad-days.md` on `improve/
 
 **1 January 2027, 15:15 UTC. B1707's rule has one door:** only the person's own press opens a passage of theirs. Their own turn in the panel naming the place, which the rule of this morning allowed as a second way, is left out (r62-book, with reviewer B and critic A): a yes
 is one press away, and there is nothing to read out of anybody's words. Ai's list of places never counted and is gone.
+
+**1 January 2027, 15:16 UTC. Claude may take back its own last write of a siding plan** while nobody has touched the plan since (by its print), which puts back what stood before. kai's rule, that a plan which already exists is not changed unasked and both are shown side by side, stands as it is: writing anew
+where none stands is free, where one of kai's stands it asks. This takes the place of "the rule as it is, its words say so", which was too narrow (critic A: twenty calls to get rid of its own mistake, in vain).
