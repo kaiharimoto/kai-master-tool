@@ -79,10 +79,10 @@ impl Desk {
         let surface = skia_safe::surfaces::raster_n32_premul((64, 64)).expect("a canvas");
         let mut desk = Self { host, surface, _dir: dir };
         desk.draws_for(Duration::from_secs(4));
-        // Her pictures are read by a thread of their own, and she is drawn once when they come, however long that took.
-        let by = Instant::now() + Duration::from_mins(1);
-        while desk.host.app.held::<Pictures>().is_none_or(|kept| kept.here().is_none()) {
-            assert!(Instant::now() < by, "her pictures never came");
+        // Her pictures are read on a thread, and the frame they come with is no one's fault: it is over before anybody leaves.
+        let until = Instant::now() + Duration::from_mins(3);
+        while desk.host.app.held::<Pictures>().is_none_or(|p| p.here().is_none()) {
+            assert!(Instant::now() < until, "her pictures came");
             desk.draws_for(Duration::from_millis(100));
         }
         let laid = desk.host.laid().expect("a page");

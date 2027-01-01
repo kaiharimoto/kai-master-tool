@@ -210,76 +210,76 @@
 {"bounds":[1599.0,2162.0,1625.0,2182.0],"props":{"Text":"[Talk]"}}
 {"bounds":[1751.0,2164.0,1818.0,2180.0],"props":{"Text":"[Enter sends]"}}
 {"bounds":[1838.0,2162.0,1872.0,2182.0],"props":{"Text":"[Send]"}}
-{"bounds":[680.0,432.0,865.0,460.0],"props":{"Text":"[Ai proposes a swarm]"}}
-{"bounds":[680.0,468.0,1240.0,508.0],"props":{"Text":"[Ai works on it with agents of its own, at once. What they may do and spend is yours, set here; they never go past your settings in Settings › Assistant › Permissions.]"}}
-{"bounds":[680.0,532.0,743.0,548.0],"props":{"Text":"[What to do]"}}
-{"bounds":[680.0,548.0,1240.0,576.0],"props":{"EditableText":"Read the three newest lantern lists and say what they share."}}
-{"bounds":[680.0,600.0,738.0,616.0],"props":{"Text":"[Start from]"}}
-{"bounds":[680.0,618.0,743.0,638.0],"props":{"Text":"[Look only]"}}
-{"bounds":[759.0,618.0,859.0,638.0],"props":{"Text":"[Study this deck]"}}
-{"bounds":[875.0,618.0,941.0,638.0],"props":{"Text":"[Free hand]"}}
-{"bounds":[957.0,618.0,1023.0,638.0],"props":{"Text":"[Overnight]"}}
-{"bounds":[680.0,640.0,1240.0,680.0],"props":{"Text":"[Writes about the open deck and reaches the web; a change to another deck or web is refused. Deletes nothing. Never more than Settings › Assistant › Permissions allows.]"}}
-{"bounds":[680.0,704.0,721.0,720.0],"props":{"Text":"[Budget]"}}
-{"bounds":[680.0,722.0,733.0,742.0],"props":{"Text":"[Minutes]"}}
-{"bounds":[749.0,722.0,795.0,742.0],"props":{"Text":"[Dollars]"}}
-{"bounds":[811.0,722.0,886.0,742.0],"props":{"Text":"[Plan's week]"}}
-{"bounds":[680.0,744.0,840.0,772.0],"props":{"EditableText":"45"}}
-{"bounds":[680.0,772.0,1240.0,812.0],"props":{"Text":"[At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. Undo takes back what it wrote, not what it spent.]"}}
-{"bounds":[680.0,836.0,752.0,852.0],"props":{"Text":"[Orchestrator]"}}
-{"bounds":[680.0,852.0,865.0,876.0],"props":{"ContentDescription":"[orchestrator]"}}
-{"bounds":[680.0,854.0,865.0,874.0],"props":{"Text":"[Paper Lamp · paper-lamp-2…]"}}
-{"bounds":[680.0,876.0,1240.0,916.0],"props":{"Text":"[It decides and gives the agents their work; it is the panel's connection, so this changes the panel's too.]"}}
-{"bounds":[680.0,922.0,900.0,938.0],"props":{"Text":"[Orchestrator's model · Another provider]"}}
-{"bounds":[680.0,944.0,1240.0,968.0],"props":{"EditableText":"paper-lamp-2"}}
-{"bounds":[680.0,974.0,933.0,994.0],"props":{"Text":"[Default: the server's own default model.]"}}
-{"bounds":[680.0,1018.0,766.0,1034.0],"props":{"Text":"[Agents' models]"}}
-{"bounds":[680.0,1034.0,1078.0,1054.0],"props":{"Text":"[Your own · Settings › Assistant › Runs & usage › Agents' models]"}}
-{"bounds":[680.0,1054.0,749.0,1078.0],"props":{"ContentDescription":"[agents' models]"}}
-{"bounds":[680.0,1056.0,749.0,1076.0],"props":{"Text":"[Your own…]"}}
-{"bounds":[680.0,1084.0,874.0,1100.0],"props":{"Text":"[Scouts (agents that look things up)]"}}
-{"bounds":[680.0,1104.0,750.0,1128.0],"props":{"ContentDescription":"[connection]"}}
-{"bounds":[680.0,1106.0,750.0,1126.0],"props":{"Text":"[Tin Lamp…]"}}
-{"bounds":[756.0,1104.0,875.0,1128.0],"props":{"ContentDescription":"[model]"}}
-{"bounds":[756.0,1106.0,875.0,1126.0],"props":{"Text":"[A model of its list…]"}}
-{"bounds":[881.0,1104.0,972.0,1128.0],"props":{"ContentDescription":"[thinking]"}}
-{"bounds":[881.0,1106.0,972.0,1126.0],"props":{"Text":"[Thinking low…]"}}
-{"bounds":[680.0,1132.0,1240.0,1156.0],"props":{"EditableText":"tin-lamp-mini"}}
-{"bounds":[680.0,1160.0,1004.0,1180.0],"props":{"Text":"[tin-lamp-mini on connection 'second', thinking low]"}}
-{"bounds":[680.0,1186.0,832.0,1202.0],"props":{"Text":"[Workers (agents that write)]"}}
-{"bounds":[680.0,1206.0,762.0,1230.0],"props":{"ContentDescription":"[connection]"}}
-{"bounds":[680.0,1208.0,762.0,1228.0],"props":{"Text":"[The panel's…]"}}
-{"bounds":[768.0,1206.0,867.0,1230.0],"props":{"ContentDescription":"[model]"}}
-{"bounds":[768.0,1208.0,867.0,1228.0],"props":{"Text":"[Its own model…]"}}
-{"bounds":[873.0,1206.0,954.0,1230.0],"props":{"ContentDescription":"[thinking]"}}
-{"bounds":[873.0,1208.0,954.0,1228.0],"props":{"Text":"[Its thinking…]"}}
-{"bounds":[680.0,1234.0,936.0,1254.0],"props":{"Text":"[its own model on the panel's connection]"}}
-{"bounds":[680.0,1260.0,867.0,1276.0],"props":{"Text":"[Advisors (consulted on hard calls)]"}}
-{"bounds":[680.0,1280.0,762.0,1304.0],"props":{"ContentDescription":"[connection]"}}
-{"bounds":[680.0,1282.0,762.0,1302.0],"props":{"Text":"[The panel's…]"}}
-{"bounds":[768.0,1280.0,867.0,1304.0],"props":{"ContentDescription":"[model]"}}
-{"bounds":[768.0,1282.0,867.0,1302.0],"props":{"Text":"[Its own model…]"}}
-{"bounds":[873.0,1280.0,954.0,1304.0],"props":{"ContentDescription":"[thinking]"}}
-{"bounds":[873.0,1282.0,954.0,1302.0],"props":{"Text":"[Its thinking…]"}}
-{"bounds":[680.0,1308.0,936.0,1328.0],"props":{"Text":"[its own model on the panel's connection]"}}
-{"bounds":[680.0,1328.0,923.0,1348.0],"props":{"Text":"[Scouts: tin-lamp-mini · price unknown]"}}
-{"bounds":[680.0,1348.0,934.0,1368.0],"props":{"Text":"[Workers: paper-lamp-2 · price unknown]"}}
-{"bounds":[680.0,1368.0,935.0,1388.0],"props":{"Text":"[Advisors: paper-lamp-2 · price unknown]"}}
-{"bounds":[680.0,1388.0,1240.0,1428.0],"props":{"Text":"[Changed since you last started this: scouts now run on tin-lamp-mini, not paper-lamp-1.]"}}
-{"bounds":[680.0,1452.0,844.0,1468.0],"props":{"Text":"[Nothing from outside the app]"}}
-{"bounds":[680.0,1468.0,746.0,1492.0],"props":{"ContentDescription":"[Nothing from outside the app]"}}
-{"bounds":[680.0,1470.0,700.0,1490.0],"props":{"Text":"[On]"}}
-{"bounds":[716.0,1470.0,738.0,1490.0],"props":{"Text":"[Off]"}}
-{"bounds":[680.0,1492.0,1240.0,1532.0],"props":{"Text":"[Off: it may read outside as its preset and Settings › Assistant › Permissions allow, and a write made after that waits for your Keep.]"}}
-{"bounds":[680.0,1556.0,749.0,1572.0],"props":{"Text":"[Card effects]"}}
-{"bounds":[680.0,1574.0,765.0,1594.0],"props":{"Text":"[Write effects]"}}
-{"bounds":[781.0,1574.0,830.0,1594.0],"props":{"Text":"[Ask me]"}}
-{"bounds":[846.0,1574.0,913.0,1594.0],"props":{"Text":"[No effects]"}}
-{"bounds":[680.0,1596.0,1239.0,1616.0],"props":{"Text":"[It asks you in Your yes or no before any card's effects are written, with what it would cost.]"}}
-{"bounds":[680.0,1640.0,827.0,1656.0],"props":{"Text":"[Keep this computer awake]"}}
-{"bounds":[680.0,1656.0,746.0,1680.0],"props":{"ContentDescription":"[Keep this computer awake]"}}
-{"bounds":[680.0,1658.0,700.0,1678.0],"props":{"Text":"[On]"}}
-{"bounds":[716.0,1658.0,738.0,1678.0],"props":{"Text":"[Off]"}}
-{"bounds":[680.0,1680.0,1240.0,1720.0],"props":{"Text":"[While a swarm works. The screen may still turn off. Kept for this computer, for the next swarm too.]"}}
-{"bounds":[1059.0,1746.0,1104.0,1766.0],"props":{"Text":"[Cancel]"}}
-{"bounds":[1128.0,1746.0,1232.0,1766.0],"props":{"Text":"[Start the swarm]"}}
+{"bounds":[680.0,422.0,865.0,450.0],"props":{"Text":"[Ai proposes a swarm]"}}
+{"bounds":[680.0,458.0,1240.0,498.0],"props":{"Text":"[Ai works on it with agents of its own, at once. What they may do and spend is yours, set here; they never go past your settings in Settings › Ai.]"}}
+{"bounds":[680.0,522.0,743.0,538.0],"props":{"Text":"[What to do]"}}
+{"bounds":[680.0,538.0,1240.0,566.0],"props":{"EditableText":"Read the three newest lantern lists and say what they share."}}
+{"bounds":[680.0,590.0,738.0,606.0],"props":{"Text":"[Start from]"}}
+{"bounds":[680.0,608.0,743.0,628.0],"props":{"Text":"[Look only]"}}
+{"bounds":[759.0,608.0,859.0,628.0],"props":{"Text":"[Study this deck]"}}
+{"bounds":[875.0,608.0,941.0,628.0],"props":{"Text":"[Free hand]"}}
+{"bounds":[957.0,608.0,1023.0,628.0],"props":{"Text":"[Overnight]"}}
+{"bounds":[680.0,630.0,1240.0,670.0],"props":{"Text":"[Writes about the open deck and reaches the web; a change to another deck or web is refused. Deletes nothing. Never more than Settings › Ai allows.]"}}
+{"bounds":[680.0,694.0,721.0,710.0],"props":{"Text":"[Budget]"}}
+{"bounds":[680.0,712.0,733.0,732.0],"props":{"Text":"[Minutes]"}}
+{"bounds":[749.0,712.0,795.0,732.0],"props":{"Text":"[Dollars]"}}
+{"bounds":[811.0,712.0,886.0,732.0],"props":{"Text":"[Plan's week]"}}
+{"bounds":[680.0,734.0,840.0,762.0],"props":{"EditableText":"45"}}
+{"bounds":[680.0,762.0,1240.0,822.0],"props":{"Text":"[At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. What a run used is never refunded: Undo takes back what it wrote, not what it spent.]"}}
+{"bounds":[680.0,846.0,752.0,862.0],"props":{"Text":"[Orchestrator]"}}
+{"bounds":[680.0,862.0,865.0,886.0],"props":{"ContentDescription":"[orchestrator]"}}
+{"bounds":[680.0,864.0,865.0,884.0],"props":{"Text":"[Paper Lamp · paper-lamp-2…]"}}
+{"bounds":[680.0,886.0,1240.0,926.0],"props":{"Text":"[It decides and gives the agents their work; it is the panel's connection, so this changes the panel's too.]"}}
+{"bounds":[680.0,932.0,900.0,948.0],"props":{"Text":"[Orchestrator's model · Another provider]"}}
+{"bounds":[680.0,954.0,1240.0,978.0],"props":{"EditableText":"paper-lamp-2"}}
+{"bounds":[680.0,984.0,933.0,1004.0],"props":{"Text":"[Default: the server's own default model.]"}}
+{"bounds":[680.0,1028.0,766.0,1044.0],"props":{"Text":"[Agents' models]"}}
+{"bounds":[680.0,1044.0,934.0,1064.0],"props":{"Text":"[Your own · Settings › Ai › Agents' models]"}}
+{"bounds":[680.0,1064.0,749.0,1088.0],"props":{"ContentDescription":"[agents' models]"}}
+{"bounds":[680.0,1066.0,749.0,1086.0],"props":{"Text":"[Your own…]"}}
+{"bounds":[680.0,1094.0,874.0,1110.0],"props":{"Text":"[Scouts (agents that look things up)]"}}
+{"bounds":[680.0,1114.0,750.0,1138.0],"props":{"ContentDescription":"[connection]"}}
+{"bounds":[680.0,1116.0,750.0,1136.0],"props":{"Text":"[Tin Lamp…]"}}
+{"bounds":[756.0,1114.0,875.0,1138.0],"props":{"ContentDescription":"[model]"}}
+{"bounds":[756.0,1116.0,875.0,1136.0],"props":{"Text":"[A model of its list…]"}}
+{"bounds":[881.0,1114.0,972.0,1138.0],"props":{"ContentDescription":"[thinking]"}}
+{"bounds":[881.0,1116.0,972.0,1136.0],"props":{"Text":"[Thinking low…]"}}
+{"bounds":[680.0,1142.0,1240.0,1166.0],"props":{"EditableText":"tin-lamp-mini"}}
+{"bounds":[680.0,1170.0,1004.0,1190.0],"props":{"Text":"[tin-lamp-mini on connection 'second', thinking low]"}}
+{"bounds":[680.0,1196.0,832.0,1212.0],"props":{"Text":"[Workers (agents that write)]"}}
+{"bounds":[680.0,1216.0,762.0,1240.0],"props":{"ContentDescription":"[connection]"}}
+{"bounds":[680.0,1218.0,762.0,1238.0],"props":{"Text":"[The panel's…]"}}
+{"bounds":[768.0,1216.0,867.0,1240.0],"props":{"ContentDescription":"[model]"}}
+{"bounds":[768.0,1218.0,867.0,1238.0],"props":{"Text":"[Its own model…]"}}
+{"bounds":[873.0,1216.0,954.0,1240.0],"props":{"ContentDescription":"[thinking]"}}
+{"bounds":[873.0,1218.0,954.0,1238.0],"props":{"Text":"[Its thinking…]"}}
+{"bounds":[680.0,1244.0,936.0,1264.0],"props":{"Text":"[its own model on the panel's connection]"}}
+{"bounds":[680.0,1270.0,867.0,1286.0],"props":{"Text":"[Advisors (consulted on hard calls)]"}}
+{"bounds":[680.0,1290.0,762.0,1314.0],"props":{"ContentDescription":"[connection]"}}
+{"bounds":[680.0,1292.0,762.0,1312.0],"props":{"Text":"[The panel's…]"}}
+{"bounds":[768.0,1290.0,867.0,1314.0],"props":{"ContentDescription":"[model]"}}
+{"bounds":[768.0,1292.0,867.0,1312.0],"props":{"Text":"[Its own model…]"}}
+{"bounds":[873.0,1290.0,954.0,1314.0],"props":{"ContentDescription":"[thinking]"}}
+{"bounds":[873.0,1292.0,954.0,1312.0],"props":{"Text":"[Its thinking…]"}}
+{"bounds":[680.0,1318.0,936.0,1338.0],"props":{"Text":"[its own model on the panel's connection]"}}
+{"bounds":[680.0,1338.0,923.0,1358.0],"props":{"Text":"[Scouts: tin-lamp-mini · price unknown]"}}
+{"bounds":[680.0,1358.0,934.0,1378.0],"props":{"Text":"[Workers: paper-lamp-2 · price unknown]"}}
+{"bounds":[680.0,1378.0,935.0,1398.0],"props":{"Text":"[Advisors: paper-lamp-2 · price unknown]"}}
+{"bounds":[680.0,1398.0,1240.0,1438.0],"props":{"Text":"[Changed since you last started this: scouts now run on tin-lamp-mini, not paper-lamp-1.]"}}
+{"bounds":[680.0,1462.0,844.0,1478.0],"props":{"Text":"[Nothing from outside the app]"}}
+{"bounds":[680.0,1478.0,746.0,1502.0],"props":{"ContentDescription":"[Nothing from outside the app]"}}
+{"bounds":[680.0,1480.0,700.0,1500.0],"props":{"Text":"[On]"}}
+{"bounds":[716.0,1480.0,738.0,1500.0],"props":{"Text":"[Off]"}}
+{"bounds":[680.0,1502.0,1240.0,1542.0],"props":{"Text":"[Off: it may read outside as its preset and Settings › Ai allow, and a write made after that waits for your Keep.]"}}
+{"bounds":[680.0,1566.0,749.0,1582.0],"props":{"Text":"[Card effects]"}}
+{"bounds":[680.0,1584.0,765.0,1604.0],"props":{"Text":"[Write effects]"}}
+{"bounds":[781.0,1584.0,830.0,1604.0],"props":{"Text":"[Ask me]"}}
+{"bounds":[846.0,1584.0,913.0,1604.0],"props":{"Text":"[No effects]"}}
+{"bounds":[680.0,1606.0,1240.0,1626.0],"props":{"Text":"[It asks in the Questions tray before any card's effects are written, with what it would cost.]"}}
+{"bounds":[680.0,1650.0,827.0,1666.0],"props":{"Text":"[Keep this computer awake]"}}
+{"bounds":[680.0,1666.0,746.0,1690.0],"props":{"ContentDescription":"[Keep this computer awake]"}}
+{"bounds":[680.0,1668.0,700.0,1688.0],"props":{"Text":"[On]"}}
+{"bounds":[716.0,1668.0,738.0,1688.0],"props":{"Text":"[Off]"}}
+{"bounds":[680.0,1690.0,1240.0,1730.0],"props":{"Text":"[While a swarm works. The screen may still turn off. Kept for this computer, for the next swarm too.]"}}
+{"bounds":[1059.0,1756.0,1104.0,1776.0],"props":{"Text":"[Cancel]"}}
+{"bounds":[1128.0,1756.0,1232.0,1776.0],"props":{"Text":"[Start the swarm]"}}

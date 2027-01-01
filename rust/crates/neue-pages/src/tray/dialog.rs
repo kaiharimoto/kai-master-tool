@@ -6,6 +6,7 @@
 use std::cell::RefCell;
 
 use neue_core::ai::questions::cards;
+use neue_core::ai::questions::reading;
 use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{self, Point, Question, State};
 use neue_core::ai::remote::remote_feed::Ask as Shown;
@@ -48,10 +49,11 @@ const NEXT: &str = "tray:next";
 const OPENS: &str = "tray:open:";
 const SINGLY: &str = "tray:singly";
 const BACK_ALL: &str = "tray:back-all";
+const OLDER: &str = "tray:older";
 /// The conversation that asks opened, by its id.
 const TALK: &str = "tray:talk:";
 
-/// The most answers listed.
+/// So many answers are listed, and as many more each time they are asked for.
 const MOST: usize = 60;
 
 /// What is on show: its deck, and the ids of the questions in it.
@@ -79,6 +81,8 @@ struct Ask {
     singly: bool,
     /// Those of several that they opened, by their ids.
     opened: Vec<String>,
+    /// How many times older answers were asked for.
+    older: usize,
     /// Whether the answers are on show and not the question.
     answered: bool,
 }
@@ -182,6 +186,8 @@ fn points(kit: &Kit, all: &[Point], none: &str) -> Vec<Node> {
 pub(crate) fn question(kit: &Kit, name: &str, shown: &Shown) -> Vec<Node> {
     let Some(q) = &shown.question else { return Vec::new() };
     let mut parts = vec![kit.words(&q.claim, true, false)];
+    let (from, rest) = read_from(kit, "Asked", q.outside.iter().map(String::as_str).collect());
+    parts.extend(from);
     if let Some(yes) = q.lapsed() {
         let said = "You said yes to it before it stood like this, so it is asked once more.";
         parts.push(kit.words(said, false, false));
@@ -225,11 +231,26 @@ pub(crate) fn question(kit: &Kit, name: &str, shown: &Shown) -> Vec<Node> {
     if !kotlin::is_blank(unlike) {
         parts.push(part(kit, &format!("How this one is different, by {name}"), vec![kit.words(unlike, false, false)]));
     }
-    if !q.outside.is_empty() {
-        let from = format!("Asked after reading outside the app: {}.", q.outside.join("; "));
-        parts.push(kit.words(&from, false, true));
-    }
+    parts.extend(rest);
     parts
+}
+
+/// The most places read outside the app that stand under a title.
+const FROM: usize = 3;
+
+/// What was read outside the app before it, to stand under the title, and all of it for the end where that is more than fits there.
+fn read_from(kit: &Kit, did: &str, mut from: Vec<&str>) -> (Option<Node>, Option<Node>) {
+    from.sort_unstable();
+    from.dedup();
+    if from.is_empty() {
+        return (None, None);
+    }
+    let first = reading::sources(&from[..from.len().min(FROM)]);
+    let more = from.len().saturating_sub(FROM);
+    let more = if more == 0 { ".".to_string() } else { format!("; and {more} more, named at the end.") };
+    let top = kit.words(&format!("{did} after reading outside the app: {first}{more}"), false, true);
+    let all = || kit.words(&format!("All that was read: {}.", reading::sources(&from)), false, true);
+    (Some(top), (from.len() > FROM).then(all))
 }
 
 /// What speaks against one of several, in its list and in what a phone's owner signs.
@@ -241,8 +262,18 @@ pub(crate) fn against(p: &Point) -> String {
 /// Several that are asked of at once: a line for each, by what it is called, and under it, once it was `opened`, all of it as it is read out. `press`
 /// begins the name of what opens one. At this window, and on a phone.
 pub(crate) fn several(kit: &Kit, shown: &Shown, opened: &[String], press: &str) -> Vec<Node> {
-    let mut parts = vec![kit.words(&shown.title, true, false), kit.words(&shown.change, false, false)];
-    let one = |a: &Shown| {
+    let (mut all, rest): (Vec<&Shown>, Vec<&Shown>) =
+        shown.parts.iter().partition(|a| a.question.as_ref().is_some_and(|q| !q.con.is_empty()));
+    let spoken = all.len();
+    all.extend(rest);
+    let outside = all.iter().filter_map(|a| a.question.as_ref()).flat_map(|q| &q.outside).map(String::as_str);
+    let (from, rest) = read_from(kit, "Written", outside.collect());
+    let mut parts = vec![kit.words(&shown.title, true, false)];
+    parts.extend(from);
+    parts.push(kit.words(&shown.change, false, false));
+    // Those stand first, and it is said before any of them: a long list has its end out of sight.
+    parts.extend((spoken > 0).then(|| kit.words(&spoken_against(spoken), false, false)));
+    let one = |a: &&Shown| {
         let q = a.question.as_ref()?;
         let open = opened.contains(&q.id);
         let words = if open { "Close it" } else { "Read it" };
@@ -256,13 +287,18 @@ pub(crate) fn several(kit: &Kit, shown: &Shown, opened: &[String], press: &str) 
         }
         Some(Node::column(0, Bias::START, lines).with(Modifier::FillMaxWidth))
     };
-    parts.extend(shown.parts.iter().filter_map(one));
-    let mut from: Vec<&str> =
-        shown.parts.iter().filter_map(|a| a.question.as_ref()).flat_map(|q| &q.outside).map(String::as_str).collect();
-    from.sort_unstable();
-    from.dedup();
-    parts.push(kit.words(&format!("Written after reading outside the app: {}.", from.join("; ")), false, true));
+    parts.extend(all.iter().filter_map(one));
+    parts.extend(rest);
     parts
+}
+
+/// How many of a list something speaks against.
+fn spoken_against(n: usize) -> String {
+    if n == 1 {
+        "Something speaks against 1 of them. It stands first.".to_string()
+    } else {
+        format!("Something speaks against {n} of them. They stand first.")
+    }
 }
 
 /// What this device still has to do or undo about `q`, to press.
@@ -494,16 +530,32 @@ impl Ask {
     }
 }
 
+/// The deck and the run that what is asked at once is of; no run for a question by itself.
+type Item<'a> = (&'a str, Option<String>);
+
 /// What waits on another device, which alone can carry its answer out: how many, by where.
 fn others(kit: &Kit, app: &App) -> Vec<Node> {
-    let mut all: Vec<(String, usize)> = Vec::new();
-    for there in trays(app).iter().flat_map(|of| of.tray.open()).filter_map(|q| deeds::elsewhere(app, q)) {
-        match all.iter_mut().find(|(of, _)| *of == there) {
-            Some((_, n)) => *n += 1,
-            None => all.push((there, 1)),
+    // Counted as they are asked there: what one swarm wrote of one deck is one question.
+    let mut all: Vec<(String, Vec<Item<'_>>, usize)> = Vec::new();
+    for (of, q) in trays(app).iter().flat_map(|of| of.tray.open().into_iter().map(move |q| (of, q))) {
+        let Some(there) = deeds::elsewhere(app, q) else { continue };
+        let at = all.iter().position(|(had, ..)| *had == there).unwrap_or_else(|| {
+            all.push((there, Vec::new(), 0));
+            all.len() - 1
+        });
+        let (_, asked, things) = &mut all[at];
+        *things += 1;
+        let as_one = (of.deck.as_str(), super::writes::run(q));
+        if as_one.1.is_none() || !asked.contains(&as_one) {
+            asked.push(as_one);
         }
     }
-    all.into_iter().map(|(there, n)| kit.words(&format!("{} more. {there}", telling::count(n)), false, true)).collect()
+    let one = |(there, asked, things): (String, Vec<Item<'_>>, usize)| {
+        let more = if asked.len() == 1 { "1 more question".into() } else { format!("{} more questions", asked.len()) };
+        let about = if things == asked.len() { String::new() } else { format!(", about {things} things") };
+        kit.words(&format!("{more}{about}. {there}"), false, true)
+    };
+    all.into_iter().map(one).collect()
 }
 
 /// What the swarms beside the panel ask, each with the way to where it is answered. It stands beneath the rest: what comes meanwhile moves nothing under
@@ -527,17 +579,18 @@ fn nothing_else(kit: &Kit, app: &App) -> Node {
 }
 
 /// Every answer the person gave, the newest first.
-fn answers(kit: &Kit, app: &App) -> Vec<Node> {
+fn answers(kit: &Kit, app: &App, older: usize) -> Vec<Node> {
     let mut all: Vec<(&Of, &Question)> =
         trays(app).iter().flat_map(|of| super::answered(&of.tray).into_iter().map(move |q| (of, q))).collect();
     all.sort_by_key(|(_, q)| std::cmp::Reverse(q.answer().map(|a| a.at)));
     if all.is_empty() {
         return vec![kit.words("You have answered none yet.", false, false)];
     }
-    let more = all.len().saturating_sub(MOST);
-    let mut items: Vec<Node> = all.iter().take(MOST).map(|(of, q)| answered(kit, app, of, q)).collect();
+    let most = MOST * (older + 1);
+    let more = all.len().saturating_sub(most);
+    let mut items: Vec<Node> = all.iter().take(most).map(|(of, q)| answered(kit, app, of, q)).collect();
     if more > 0 {
-        items.push(kit.words(&format!("{more} older."), false, true));
+        items.push(does(kit, &format!("{} older, of {more}", more.min(MOST)), OLDER.into()));
     }
     items
 }
@@ -603,12 +656,26 @@ impl Dialog for Ask {
             let said = format!("The questions of {decks} cannot be read by this version. The file is left as it is.");
             parts.push(kit.words(&said, false, false));
         }
-        parts.extend(if self.answered { answers(kit, app) } else { self.waits(kit, app) });
+        parts.extend(if self.answered { answers(kit, app, self.older) } else { self.waits(kit, app) });
         if !self.answered {
             parts.extend(in_talks(kit, app));
             parts.extend(others(kit, app));
         }
         Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, parts).with(Modifier::FillMaxWidth))
+    }
+
+    /// Answered, they go on to the next; and there they stand on *Later*, which decides nothing, with No and Yes after it.
+    fn leads(&self, app: &App) -> Option<String> {
+        if self.answered || self.writing.is_some() {
+            return None;
+        }
+        let (of, all, waits) = self.on_show(app)?;
+        if !waits {
+            let last = waiting(app, self.singly).is_empty();
+            return Some(if last { CLOSE } else { NEXT }.to_string());
+        }
+        let shown = (all.len() > 1).then(|| super::shown(app, of, &all));
+        Some(format!("{LATER}{}", at_all(of, &all, shown.as_ref())))
     }
 
     fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
@@ -661,6 +728,7 @@ impl Dialog for Ask {
                 app.scroll_dialog(false);
             }
             BACK_ALL => self.back_all(app),
+            OLDER => self.older += 1,
             _ if name.starts_with(TALK) => match hands::opens_kept(app, &name[TALK.len()..]) {
                 Ok(()) => {
                     hands::set_open(app, true);

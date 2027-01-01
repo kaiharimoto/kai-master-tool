@@ -1,6 +1,6 @@
 //! Who sits where, with which deck (`SetupDialog`, `testHand`, `seatNames`): the builder's, any in the library or, for the
 //! second seat, no one; or a table over the network ([`super::online`]). The Lounge's own dialog is
-//! opened from here, and so is a match of Ai against Ai.
+//! opened from here, and so is a match of Ai against Ai ([`super::match_dialog`]).
 
 use neue_core::ai::web::one_line;
 use std::cell::RefCell;

@@ -37,7 +37,7 @@
 {"bounds":[563.0,1725.0,896.0,1767.0],"props":{"Text":"[At least 3 interruptions]"}}
 {"bounds":[563.0,1772.0,689.0,1846.0],"props":{"Text":"[0.0 %]"}}
 {"bounds":[563.0,1851.0,998.0,1904.0],"props":{"Text":"[95 %: 0.0–6.0 % · 60 hands]"}}
-{"bounds":[42.0,1940.0,851.0,2046.0],"props":{"Text":"[5 of 33 cards play: 28 are played as blanks, so every share is what it says or higher.]"}}
+{"bounds":[42.0,1940.0,851.0,2046.0],"props":{"Text":"[5 of 33 cards play: 28 are played as inert, so every share is at least what it says.]"}}
 {"bounds":[904.0,1967.0,1017.0,2020.0],"props":{"Text":"[Which]"}}
 {"bounds":[43.0,2163.0,260.0,2205.0],"props":{"Text":"[2 interruptions]"}}
 {"bounds":[286.0,2163.0,413.0,2205.0],"props":{"Text":"[6 boards]"}}

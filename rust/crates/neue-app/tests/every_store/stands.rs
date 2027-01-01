@@ -26,7 +26,12 @@ pub struct GitHub(pub Arc<Mutex<Vec<String>>>);
 impl Http for GitHub {
     fn send(&self, request: &Request) -> Result<Answer, Unreached> {
         self.0.lock().expect("asked").push(format!("{} {}", request.method, request.url));
-        Ok(Answer { status: if request.method == "GET" { 404 } else { 201 }, body: b"{}".to_vec(), retry_after: None })
+        Ok(Answer {
+            status: if request.method == "GET" { 404 } else { 201 },
+            body: b"{}".to_vec(),
+            retry_after: None,
+            on: None,
+        })
     }
 }
 
@@ -81,8 +86,8 @@ impl study::ways::Ways for Browses {
     fn deaf(&self, _: &str) -> Option<String> {
         Some("nothing is heard here".into())
     }
-    fn transcribe(&self, _: &[u8], _: &str, _: f64, _: &Halt) -> Result<Vec<Line>, String> {
-        Err("nothing is heard here".into())
+    fn transcribe(&self, _: &[u8], _: &str, _: f64, _: &Halt) -> (Vec<Line>, Option<String>) {
+        (Vec::new(), Some("nothing is heard here".into()))
     }
     fn event(&self, _: &str) {}
     fn now(&self) -> i64 {

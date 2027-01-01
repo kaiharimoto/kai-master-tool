@@ -27,7 +27,7 @@ use neue_pages::lounge::center::{self, Center, PASSCODE, TUNNEL};
 use neue_pages::lounge::client::Client;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::net::{OTHERS, THEIRS_TO_KEEP};
-use neue_pages::shell::PageId;
+use neue_pages::shell::{Note, PageId};
 use neue_store::secrets::Secrets;
 
 /// The duel page, with a way to a door and a passcode kept.
@@ -475,6 +475,8 @@ fn a_passcode_that_cannot_be_kept_is_not_called_saved() {
             t.window.settled();
         }
         assert!(kept || t.window.mentions(why));
+        let stands = t.window.hands.app.notes.said().filter(|note| note.words().starts_with(why)).map(Note::lasts);
+        assert!(kept || stands == Some(10_000), "{stands:?}");
         assert_eq!(t.window.mentions("Saved."), kept, "{:?}", t.window.said());
     };
     // A file stands where the keys' folder goes.
@@ -1034,8 +1036,12 @@ fn a_guest_is_let_go_of_from_the_settings() {
     t.window.hands.app.with(|center: &mut Center, app| center.open(app));
     let friends: Vec<Friend> = (0..10).map(|n| Friend::at(&door, n + 1, &format!("Friend {n}"))).collect();
     friends[9].deck(&[1; 40]);
-    until(&mut t, "the last of them", |t| t.window.hands.app.held::<Center>().is_some_and(|c| c.guests() == 10));
-    tick(&mut t);
+    // Ten browsers at the door are not ten friends yet: the last one's name, and their deck, come after.
+    until(&mut t, "the last of them, with their deck", |t| {
+        let app = &t.window.hands.app;
+        let known = app.held::<Center>().and_then(|center| center.known(app).ok()).unwrap_or_default();
+        known.len() == 10 && known.iter().map(|friend| friend.decks).sum::<usize>() == 1
+    });
     t.window.go(PageId::Settings);
     t.window.click("settings:find");
     t.window.hands.dispatch(Input::Typed("passcode"));

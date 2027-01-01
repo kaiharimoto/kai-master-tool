@@ -119,16 +119,10 @@ pub fn set_up(app: &mut App, adding: bool) {
     setup::open(app, adding);
 }
 
-/// Ai wanted, or not (`Assistant`): off, what runs is stopped and a setup part-way through leaves nothing (`shutDown`).
+/// Ai wanted, or not (`Assistant`): off, what runs is stopped, and which that was is said ([`follows_the_switches`]).
 pub fn enable(app: &mut App, on: bool) {
-    if !on {
-        setup::put_away(app);
-        setup::forgets_key(app);
-        stops(app);
-        apart::stops_all(app);
-        hearing::off(app);
-    }
     app.update_settings(|s| s.ai.enabled = on);
+    follows_the_switches(app);
 }
 
 /// `use(connectionId)`: answers go through it from now on, in a conversation of its own.
@@ -566,8 +560,10 @@ pub(crate) fn follows_the_switches(app: &mut App) -> bool {
     if was.0 && !now.0 {
         let work = at_work(app);
         setup::put_away(app);
+        setup::forgets_key(app);
         // The answer first: one that starts an agent at this moment starts none after its crew is stopped.
         stops(app);
+        apart::stops_all(app);
         if let Some(engine) = crews::engine(app) {
             engine.stop_all();
         }
@@ -577,6 +573,7 @@ pub(crate) fn follows_the_switches(app: &mut App) -> bool {
         }
         matches::stop(app);
         crate::lab::shut(app);
+        super::nights::off(app);
         if let Some(words) = held::stopped(app.assistant(), &work) {
             app.note(words);
         }
@@ -599,6 +596,7 @@ fn at_work(app: &App) -> Vec<String> {
         (app.held::<Exams>().is_some_and(Exams::running), "Test scores".to_string()),
         (matches::running(app), "a match".to_string()),
         (app.held::<Labs>().is_some_and(Labs::runs), "a trial".to_string()),
+        (super::nights::plays(app), "a night\u{2019}s play".to_string()),
     ];
     all.into_iter().filter_map(|(is, words)| is.then_some(words)).collect()
 }

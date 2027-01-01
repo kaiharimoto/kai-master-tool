@@ -22,28 +22,27 @@
 {"bounds":[823.0,1181.0,1038.0,1307.0],"props":{"EditableText":"USA"}}
 {"bounds":[42.0,1418.0,251.0,1471.0],"props":{"Text":"[Copy as text]"}}
 {"bounds":[314.0,1418.0,546.0,1471.0],"props":{"Text":"[Decklist · PDF]"}}
-{"bounds":[42.0,1539.0,1038.0,1698.0],"props":{"Text":"[The deck is legal by the list this app has. The list for the day of the event could not be read: look again before you hand this in.]"}}
-{"bounds":[84.0,1772.0,596.0,1825.0],"props":{"Text":"[Lantern Parade · Main Deck 40]"}}
-{"bounds":[84.0,1867.0,481.0,1909.0],"props":{"Text":"[Monster]"}}
-{"bounds":[481.0,1867.0,519.0,1909.0],"props":{"Text":"[26]"}}
-{"bounds":[84.0,1938.0,126.0,1991.0],"props":{"Text":"[3]"}}
-{"bounds":[126.0,1938.0,421.0,1991.0],"props":{"Text":"[Made-up Lantern]"}}
-{"bounds":[84.0,1999.0,126.0,2052.0],"props":{"Text":"[3]"}}
-{"bounds":[126.0,1999.0,395.0,2052.0],"props":{"Text":"[Made-up Heron]"}}
-{"bounds":[84.0,2060.0,126.0,2113.0],"props":{"Text":"[3]"}}
-{"bounds":[126.0,2060.0,392.0,2113.0],"props":{"Text":"[Made-up Kettle]"}}
-{"bounds":[84.0,2121.0,126.0,2174.0],"props":{"Text":"[3]"}}
-{"bounds":[126.0,2121.0,449.0,2174.0],"props":{"Text":"[Made-up Compass]"}}
-{"bounds":[84.0,2182.0,126.0,2235.0],"props":{"Text":"[2]"}}
-{"bounds":[126.0,2182.0,428.0,2235.0],"props":{"Text":"[Made-up Orchard]"}}
-{"bounds":[84.0,2243.0,126.0,2253.0],"props":{"Text":"[2]"}}
-{"bounds":[126.0,2243.0,409.0,2253.0],"props":{"Text":"[Made-up Ledger]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[2]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Thimble]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[2]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Anchor]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[2]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Bellows]"}}
+{"bounds":[84.0,1581.0,596.0,1634.0],"props":{"Text":"[Lantern Parade · Main Deck 40]"}}
+{"bounds":[84.0,1676.0,481.0,1718.0],"props":{"Text":"[Monster]"}}
+{"bounds":[481.0,1676.0,519.0,1718.0],"props":{"Text":"[26]"}}
+{"bounds":[84.0,1747.0,126.0,1800.0],"props":{"Text":"[3]"}}
+{"bounds":[126.0,1747.0,421.0,1800.0],"props":{"Text":"[Made-up Lantern]"}}
+{"bounds":[84.0,1808.0,126.0,1861.0],"props":{"Text":"[3]"}}
+{"bounds":[126.0,1808.0,395.0,1861.0],"props":{"Text":"[Made-up Heron]"}}
+{"bounds":[84.0,1869.0,126.0,1922.0],"props":{"Text":"[3]"}}
+{"bounds":[126.0,1869.0,392.0,1922.0],"props":{"Text":"[Made-up Kettle]"}}
+{"bounds":[84.0,1930.0,126.0,1983.0],"props":{"Text":"[3]"}}
+{"bounds":[126.0,1930.0,449.0,1983.0],"props":{"Text":"[Made-up Compass]"}}
+{"bounds":[84.0,1991.0,126.0,2044.0],"props":{"Text":"[2]"}}
+{"bounds":[126.0,1991.0,428.0,2044.0],"props":{"Text":"[Made-up Orchard]"}}
+{"bounds":[84.0,2052.0,126.0,2105.0],"props":{"Text":"[2]"}}
+{"bounds":[126.0,2052.0,409.0,2105.0],"props":{"Text":"[Made-up Ledger]"}}
+{"bounds":[84.0,2113.0,126.0,2166.0],"props":{"Text":"[2]"}}
+{"bounds":[126.0,2113.0,430.0,2166.0],"props":{"Text":"[Made-up Thimble]"}}
+{"bounds":[84.0,2174.0,126.0,2227.0],"props":{"Text":"[2]"}}
+{"bounds":[126.0,2174.0,415.0,2227.0],"props":{"Text":"[Made-up Anchor]"}}
+{"bounds":[84.0,2235.0,126.0,2253.0],"props":{"Text":"[2]"}}
+{"bounds":[126.0,2235.0,418.0,2253.0],"props":{"Text":"[Made-up Bellows]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Cartwheel]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1]"}}
@@ -52,24 +51,24 @@
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Easel]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Ferry]"}}
-{"bounds":[561.0,1867.0,958.0,1909.0],"props":{"Text":"[Spell]"}}
-{"bounds":[958.0,1867.0,996.0,1909.0],"props":{"Text":"[12]"}}
-{"bounds":[561.0,1938.0,603.0,1991.0],"props":{"Text":"[2]"}}
-{"bounds":[603.0,1938.0,896.0,1991.0],"props":{"Text":"[Made-up Pergola]"}}
-{"bounds":[561.0,1999.0,603.0,2052.0],"props":{"Text":"[2]"}}
-{"bounds":[603.0,1999.0,844.0,2052.0],"props":{"Text":"[Made-up Quill]"}}
-{"bounds":[561.0,2060.0,603.0,2113.0],"props":{"Text":"[2]"}}
-{"bounds":[603.0,2060.0,871.0,2113.0],"props":{"Text":"[Made-up Rafter]"}}
-{"bounds":[561.0,2121.0,603.0,2174.0],"props":{"Text":"[2]"}}
-{"bounds":[603.0,2121.0,897.0,2174.0],"props":{"Text":"[Made-up Sextant]"}}
-{"bounds":[561.0,2182.0,603.0,2235.0],"props":{"Text":"[1]"}}
-{"bounds":[603.0,2182.0,864.0,2235.0],"props":{"Text":"[Made-up Trellis]"}}
-{"bounds":[561.0,2243.0,603.0,2253.0],"props":{"Text":"[1]"}}
-{"bounds":[603.0,2243.0,920.0,2253.0],"props":{"Text":"[Made-up Umbrella]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Valve]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Windmill]"}}
+{"bounds":[561.0,1676.0,958.0,1718.0],"props":{"Text":"[Spell]"}}
+{"bounds":[958.0,1676.0,996.0,1718.0],"props":{"Text":"[12]"}}
+{"bounds":[561.0,1747.0,603.0,1800.0],"props":{"Text":"[2]"}}
+{"bounds":[603.0,1747.0,896.0,1800.0],"props":{"Text":"[Made-up Pergola]"}}
+{"bounds":[561.0,1808.0,603.0,1861.0],"props":{"Text":"[2]"}}
+{"bounds":[603.0,1808.0,844.0,1861.0],"props":{"Text":"[Made-up Quill]"}}
+{"bounds":[561.0,1869.0,603.0,1922.0],"props":{"Text":"[2]"}}
+{"bounds":[603.0,1869.0,871.0,1922.0],"props":{"Text":"[Made-up Rafter]"}}
+{"bounds":[561.0,1930.0,603.0,1983.0],"props":{"Text":"[2]"}}
+{"bounds":[603.0,1930.0,897.0,1983.0],"props":{"Text":"[Made-up Sextant]"}}
+{"bounds":[561.0,1991.0,603.0,2044.0],"props":{"Text":"[1]"}}
+{"bounds":[603.0,1991.0,864.0,2044.0],"props":{"Text":"[Made-up Trellis]"}}
+{"bounds":[561.0,2052.0,603.0,2105.0],"props":{"Text":"[1]"}}
+{"bounds":[603.0,2052.0,920.0,2105.0],"props":{"Text":"[Made-up Umbrella]"}}
+{"bounds":[561.0,2113.0,603.0,2166.0],"props":{"Text":"[1]"}}
+{"bounds":[603.0,2113.0,859.0,2166.0],"props":{"Text":"[Made-up Valve]"}}
+{"bounds":[561.0,2174.0,603.0,2227.0],"props":{"Text":"[1]"}}
+{"bounds":[603.0,2174.0,920.0,2227.0],"props":{"Text":"[Made-up Windmill]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Trap]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[2]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1]"}}

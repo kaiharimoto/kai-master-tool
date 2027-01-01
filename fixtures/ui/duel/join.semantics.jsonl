@@ -10,34 +10,31 @@
 {"bounds":[32.0,210.0,82.0,230.0],"props":{"Text":"[Replays]"}}
 {"bounds":[108.0,210.0,191.0,230.0],"props":{"Text":"[Set up a duel]"}}
 {"bounds":[217.0,210.0,281.0,230.0],"props":{"Text":"[Test hand]"}}
-{"bounds":[668.0,248.0,752.0,276.0],"props":{"Text":"[New duel]"}}
-{"bounds":[668.0,284.0,1152.0,304.0],"props":{"Text":"[A duel on two devices. One of you opens a table and gives the other its code.]"}}
-{"bounds":[668.0,328.0,744.0,344.0],"props":{"Text":"[Who you play]"}}
-{"bounds":[668.0,346.0,732.0,366.0],"props":{"Text":"[Test hand]"}}
-{"bounds":[748.0,346.0,816.0,366.0],"props":{"Text":"[Both sides]"}}
-{"bounds":[832.0,346.0,884.0,366.0],"props":{"Text":"[A friend]"}}
-{"bounds":[668.0,392.0,707.0,408.0],"props":{"Text":"[Where]"}}
-{"bounds":[668.0,410.0,783.0,430.0],"props":{"Text":"[Open a table here]"}}
-{"bounds":[799.0,410.0,895.0,430.0],"props":{"Text":"[Join their table]"}}
-{"bounds":[668.0,456.0,724.0,472.0],"props":{"Text":"[Your deck]"}}
-{"bounds":[668.0,472.0,790.0,496.0],"props":{"ContentDescription":"[Your deck]"}}
-{"bounds":[668.0,474.0,790.0,494.0],"props":{"Text":"[deck (the builder)…]"}}
-{"bounds":[1039.0,456.0,1099.0,472.0],"props":{"Text":"[Your name]"}}
-{"bounds":[1039.0,472.0,1252.0,500.0],"props":{"EditableText":"Player 1"}}
-{"bounds":[668.0,524.0,775.0,540.0],"props":{"Text":"[Response windows]"}}
-{"bounds":[668.0,542.0,782.0,562.0],"props":{"Text":"[Never wait for me]"}}
-{"bounds":[798.0,542.0,937.0,562.0],"props":{"Text":"[Their activations wait]"}}
-{"bounds":[953.0,542.0,1152.0,562.0],"props":{"Text":"[Activations and summons wait]"}}
-{"bounds":[668.0,566.0,780.0,586.0],"props":{"Text":"[Every move waits]"}}
-{"bounds":[668.0,588.0,1252.0,628.0],"props":{"Text":"[When the other player's move opens a window, the table holds for your Respond or Pass. Chat, pings and Thinking never wait.]"}}
-{"bounds":[668.0,652.0,779.0,668.0],"props":{"Text":"[Pass by myself after]"}}
-{"bounds":[668.0,670.0,707.0,690.0],"props":{"Text":"[Never]"}}
-{"bounds":[723.0,670.0,741.0,690.0],"props":{"Text":"[5 s]"}}
-{"bounds":[757.0,670.0,784.0,690.0],"props":{"Text":"[10 s]"}}
-{"bounds":[800.0,670.0,827.0,690.0],"props":{"Text":"[20 s]"}}
-{"bounds":[668.0,716.0,758.0,732.0],"props":{"Text":"[The table's code]"}}
-{"bounds":[668.0,736.0,805.0,756.0],"props":{"Text":"[K7Q2-M9XA-3FBCP]"}}
-{"bounds":[668.0,732.0,1252.0,760.0],"props":{"EditableText":""}}
-{"bounds":[668.0,762.0,755.0,782.0],"props":{"Text":"[Join the table]"}}
-{"bounds":[767.0,762.0,823.0,782.0],"props":{"Text":"[Joining…]"}}
-{"bounds":[1207.0,810.0,1244.0,830.0],"props":{"Text":"[Close]"}}
+{"bounds":[668.0,270.0,752.0,298.0],"props":{"Text":"[New duel]"}}
+{"bounds":[668.0,306.0,1252.0,346.0],"props":{"Text":"[Both decks are shuffled and five cards drawn each. The duel is kept as you play, so closing the window loses nothing. The one on the table now goes to Replays.]"}}
+{"bounds":[668.0,370.0,707.0,386.0],"props":{"Text":"[Where]"}}
+{"bounds":[668.0,388.0,762.0,408.0],"props":{"Text":"[On this screen]"}}
+{"bounds":[778.0,388.0,910.0,408.0],"props":{"Text":"[Host on the network]"}}
+{"bounds":[926.0,388.0,999.0,408.0],"props":{"Text":"[Join a table]"}}
+{"bounds":[668.0,434.0,724.0,450.0],"props":{"Text":"[Your deck]"}}
+{"bounds":[668.0,450.0,790.0,474.0],"props":{"ContentDescription":"[Your deck]"}}
+{"bounds":[668.0,452.0,790.0,472.0],"props":{"Text":"[deck (the builder)…]"}}
+{"bounds":[1039.0,434.0,1099.0,450.0],"props":{"Text":"[Your name]"}}
+{"bounds":[1039.0,450.0,1252.0,478.0],"props":{"EditableText":"Player 1"}}
+{"bounds":[668.0,502.0,775.0,518.0],"props":{"Text":"[Response windows]"}}
+{"bounds":[668.0,520.0,782.0,540.0],"props":{"Text":"[Never wait for me]"}}
+{"bounds":[798.0,520.0,937.0,540.0],"props":{"Text":"[Their activations wait]"}}
+{"bounds":[953.0,520.0,1152.0,540.0],"props":{"Text":"[Activations and summons wait]"}}
+{"bounds":[668.0,544.0,780.0,564.0],"props":{"Text":"[Every move waits]"}}
+{"bounds":[668.0,566.0,1252.0,606.0],"props":{"Text":"[When the other player's move opens a window, the table holds for your Respond or Pass. Chat, pings and Thinking never wait.]"}}
+{"bounds":[668.0,630.0,779.0,646.0],"props":{"Text":"[Pass by myself after]"}}
+{"bounds":[668.0,648.0,707.0,668.0],"props":{"Text":"[Never]"}}
+{"bounds":[723.0,648.0,741.0,668.0],"props":{"Text":"[5 s]"}}
+{"bounds":[757.0,648.0,784.0,668.0],"props":{"Text":"[10 s]"}}
+{"bounds":[800.0,648.0,827.0,668.0],"props":{"Text":"[20 s]"}}
+{"bounds":[668.0,694.0,758.0,710.0],"props":{"Text":"[The table's code]"}}
+{"bounds":[668.0,714.0,805.0,734.0],"props":{"Text":"[K7Q2-M9XA-3FBCP]"}}
+{"bounds":[668.0,710.0,1252.0,738.0],"props":{"EditableText":""}}
+{"bounds":[668.0,740.0,755.0,760.0],"props":{"Text":"[Join the table]"}}
+{"bounds":[767.0,740.0,823.0,760.0],"props":{"Text":"[Joining…]"}}
+{"bounds":[1207.0,788.0,1244.0,808.0],"props":{"Text":"[Close]"}}

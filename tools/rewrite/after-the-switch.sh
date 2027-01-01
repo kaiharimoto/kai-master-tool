@@ -135,6 +135,9 @@ edit(f"{crates}/neue-android/tests/walks.rs",
      ('    let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));\n', ""),
      ('        ("six", vec!["python3", "-B", &six, "out", "--kotlin", "a.apk", "--rust", "b.apk", "--home", &made_up]),\n', ""),
      ('        ("tools/rewrite/day_six.py", "phone.front()\\n        phone.wait(25)"),\n', ""))
+# A course's video, whose numbers stand below by themselves: what they were read off goes.
+cut(f"{crates}/neue-app/src/study.rs", "        let kotlin = concat!(", "        assert_eq!((level(&[]), level(&[0.5; 7])", "")
+edit(f"{crates}/neue-app/src/study.rs", ("    fn its_numbers_are_kotlins() {", "    fn its_numbers_are_what_they_were() {"))
 # It presses and reads by day_six.py, which stands beside it then.
 edit("tools/release/update-on-android.py", ('sys.path.insert(0, f"{ROOT}/tools/rewrite")\n', ""))
 # What is said of a deck that could not be read was Kotlin's sentence: it stays one.
@@ -364,9 +367,7 @@ edit(trial,
      ("    name: The Kotlin app's newest installers and its scripts\n", "    name: The Kotlin app's last installers\n"),
      ("      - uses: actions/checkout@v4\n      - id: newest\n", "      - id: last\n"),
      ("steps.newest.outputs.desk", "steps.last.outputs.desk"), ("steps.newest.outputs.apk", "steps.last.outputs.apk"),
-     ("          newest() {", "          # The Kotlin app is every version under 2.\n          last() {"),
-     ('grep -E "^$1[0-9]+\\.[0-9]+\\.[0-9]+$"', 'grep -E "^${1}1\\.[0-9]+\\.[0-9]+$"'),
-     ("--limit 200", "--limit 1000"),
+     ("          newest() {", "          last() {"),
      ("desk=$(newest neue-v) apk=$(newest v)", "desk=$(last neue-v) apk=$(last v)"),
      ("inputs.version || '1.90.0'", "inputs.version || '89.0.0'"), ("default: '1.90.0'", "default: '89.0.0'"),
      ('          cargo xtask exchange --write "$RUNNER_TEMP/exchange"\n', '          cargo xtask exchange --write "$RUNNER_TEMP/exchange"\n          cargo xtask update-scripts "$RUNNER_TEMP/scripts"\n'),

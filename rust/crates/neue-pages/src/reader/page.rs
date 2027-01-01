@@ -247,6 +247,8 @@ pub struct Reader {
     owed: Cell<Option<i32>>,
     /// The row at the top and how far it has gone under: what is kept when the layout changes.
     place: RefCell<(String, i32)>,
+    /// Which row of the list that was. A book from elsewhere may give two blocks one id, and the first of them is not where the reader is.
+    placed_at: Cell<usize>,
     /// How far down the list was scrolled when [`Self::place`] was noted.
     noted: Cell<Option<u32>>,
     /// Where it was asked to open, until it is first laid out; one it does not have leaves the place kept.
@@ -412,6 +414,7 @@ impl Reader {
             sheet: RefCell::new(None),
             owed: Cell::new(None),
             place: RefCell::new(place),
+            placed_at: Cell::new(0),
             noted: Cell::new(None),
             landing: RefCell::new(None),
             size: Cell::new((0, 0)),
@@ -867,7 +870,9 @@ impl Reader {
     fn kept(&self, app: &App, tops: &[i32]) -> Option<i32> {
         self.noted.get().filter(|noted| *noted == scrolled_bits(app))?;
         let place = self.place.borrow();
-        let at = self.laid()?.rows.iter().position(|row| row.id == place.0)?;
+        let list = self.laid()?;
+        let named = list.rows.iter().enumerate().filter(|(_, row)| row.id == place.0).map(|(at, _)| at);
+        let at = named.min_by_key(|at| at.abs_diff(self.placed_at.get()))?;
         Some(tops.get(at)? + place.1)
     }
 
@@ -1020,6 +1025,7 @@ impl Reader {
         let at = first_at(&tops, by);
         if let Some(row) = list.rows.get(at) {
             *self.place.borrow_mut() = (row.id.clone(), by - tops[at]);
+            self.placed_at.set(at);
             self.noted.set(Some(scrolled_bits(app)));
         }
     }

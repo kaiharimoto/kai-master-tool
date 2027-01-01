@@ -231,7 +231,8 @@ impl WorldFiles {
     pub fn append_log(&self, id: &str, e: &WorldEvent) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
         root.create_dir(&Self::folder(id)).map_err(|e| e.to_string())?;
-        root.append(&Self::log_file(id), format!("{}\n", world_codec::line(e)).as_bytes()).map_err(|e| e.to_string())
+        root.append_entry(&Self::log_file(id), format!("{}\n", world_codec::line(e)).as_bytes())
+            .map_err(|e| e.to_string())
     }
 }
 

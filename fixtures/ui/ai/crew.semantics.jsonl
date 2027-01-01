@@ -170,7 +170,7 @@
 {"bounds":[1751.0,1044.0,1818.0,1060.0],"props":{"Text":"[Enter sends]"}}
 {"bounds":[1838.0,1042.0,1872.0,1062.0],"props":{"Text":"[Send]"}}
 {"bounds":[680.0,24.0,803.0,52.0],"props":{"Text":"[Start a swarm]"}}
-{"bounds":[680.0,60.0,1240.0,100.0],"props":{"Text":"[Ai works on it with agents of its own, at once. What they may do and spend is yours, set here; they never go past your settings in Settings › Assistant › Permissions.]"}}
+{"bounds":[680.0,60.0,1240.0,100.0],"props":{"Text":"[Ai works on it with agents of its own, at once. What they may do and spend is yours, set here; they never go past your settings in Settings › Ai.]"}}
 {"bounds":[680.0,124.0,743.0,140.0],"props":{"Text":"[What to do]"}}
 {"bounds":[680.0,144.0,1105.0,164.0],"props":{"Text":"[Find the three lists that beat Labrynth most at regionals this month]"}}
 {"bounds":[680.0,140.0,1240.0,168.0],"props":{"EditableText":""}}
@@ -179,13 +179,13 @@
 {"bounds":[759.0,210.0,859.0,230.0],"props":{"Text":"[Study this deck]"}}
 {"bounds":[875.0,210.0,941.0,230.0],"props":{"Text":"[Free hand]"}}
 {"bounds":[957.0,210.0,1023.0,230.0],"props":{"Text":"[Overnight]"}}
-{"bounds":[680.0,232.0,1240.0,272.0],"props":{"Text":"[Reads the app and nothing else. Never more than Settings › Assistant › Permissions allows.]"}}
-{"bounds":[680.0,296.0,721.0,312.0],"props":{"Text":"[Budget]"}}
-{"bounds":[680.0,314.0,733.0,334.0],"props":{"Text":"[Minutes]"}}
-{"bounds":[749.0,314.0,795.0,334.0],"props":{"Text":"[Dollars]"}}
-{"bounds":[811.0,314.0,886.0,334.0],"props":{"Text":"[Plan's week]"}}
-{"bounds":[680.0,336.0,840.0,364.0],"props":{"EditableText":"30"}}
-{"bounds":[680.0,364.0,1240.0,404.0],"props":{"Text":"[At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. Undo takes back what it wrote, not what it spent.]"}}
+{"bounds":[680.0,232.0,1119.0,252.0],"props":{"Text":"[Reads the app and nothing else. Never more than Settings › Ai allows.]"}}
+{"bounds":[680.0,276.0,721.0,292.0],"props":{"Text":"[Budget]"}}
+{"bounds":[680.0,294.0,733.0,314.0],"props":{"Text":"[Minutes]"}}
+{"bounds":[749.0,294.0,795.0,314.0],"props":{"Text":"[Dollars]"}}
+{"bounds":[811.0,294.0,886.0,314.0],"props":{"Text":"[Plan's week]"}}
+{"bounds":[680.0,316.0,840.0,344.0],"props":{"EditableText":"30"}}
+{"bounds":[680.0,344.0,1240.0,404.0],"props":{"Text":"[At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. What a run used is never refunded: Undo takes back what it wrote, not what it spent.]"}}
 {"bounds":[680.0,428.0,752.0,444.0],"props":{"Text":"[Orchestrator]"}}
 {"bounds":[680.0,444.0,865.0,468.0],"props":{"ContentDescription":"[orchestrator]"}}
 {"bounds":[680.0,446.0,865.0,466.0],"props":{"Text":"[Paper Lamp · paper-lamp-2…]"}}
@@ -194,7 +194,7 @@
 {"bounds":[680.0,536.0,1240.0,560.0],"props":{"EditableText":"paper-lamp-2"}}
 {"bounds":[680.0,566.0,933.0,586.0],"props":{"Text":"[Default: the server's own default model.]"}}
 {"bounds":[680.0,610.0,766.0,626.0],"props":{"Text":"[Agents' models]"}}
-{"bounds":[680.0,626.0,1134.0,646.0],"props":{"Text":"[Same as the panel · Settings › Assistant › Runs & usage › Agents' models]"}}
+{"bounds":[680.0,626.0,991.0,646.0],"props":{"Text":"[Same as the panel · Settings › Ai › Agents' models]"}}
 {"bounds":[680.0,646.0,806.0,670.0],"props":{"ContentDescription":"[agents' models]"}}
 {"bounds":[680.0,648.0,806.0,668.0],"props":{"Text":"[Same as the panel…]"}}
 {"bounds":[680.0,670.0,923.0,690.0],"props":{"Text":"[Scouts: paper-lamp-2 · price unknown]"}}
@@ -204,12 +204,12 @@
 {"bounds":[680.0,770.0,746.0,794.0],"props":{"ContentDescription":"[Nothing from outside the app]"}}
 {"bounds":[680.0,772.0,700.0,792.0],"props":{"Text":"[On]"}}
 {"bounds":[716.0,772.0,738.0,792.0],"props":{"Text":"[Off]"}}
-{"bounds":[680.0,794.0,1240.0,834.0],"props":{"Text":"[Off: it may read outside as its preset and Settings › Assistant › Permissions allow, and a write made after that waits for your Keep.]"}}
+{"bounds":[680.0,794.0,1240.0,834.0],"props":{"Text":"[Off: it may read outside as its preset and Settings › Ai allow, and a write made after that waits for your Keep.]"}}
 {"bounds":[680.0,858.0,749.0,874.0],"props":{"Text":"[Card effects]"}}
 {"bounds":[680.0,876.0,765.0,896.0],"props":{"Text":"[Write effects]"}}
 {"bounds":[781.0,876.0,830.0,896.0],"props":{"Text":"[Ask me]"}}
 {"bounds":[846.0,876.0,913.0,896.0],"props":{"Text":"[No effects]"}}
-{"bounds":[680.0,898.0,1239.0,918.0],"props":{"Text":"[It asks you in Your yes or no before any card's effects are written, with what it would cost.]"}}
+{"bounds":[680.0,898.0,1240.0,918.0],"props":{"Text":"[It asks in the Questions tray before any card's effects are written, with what it would cost.]"}}
 {"bounds":[680.0,942.0,827.0,958.0],"props":{"Text":"[Keep this computer awake]"}}
 {"bounds":[680.0,958.0,746.0,982.0],"props":{"ContentDescription":"[Keep this computer awake]"}}
 {"bounds":[680.0,960.0,700.0,980.0],"props":{"Text":"[On]"}}

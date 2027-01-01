@@ -10,6 +10,7 @@ use std::time::Duration;
 use neue_core::ai::chat::{self, AiSession, ChatTurn};
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_form::{self, Fields};
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::run_profile;
 use neue_core::ai::crew::schedules::{self as core, Schedule};
 use neue_core::ai::web::one_line;
@@ -20,7 +21,7 @@ use neue_net::live::Stop;
 
 use super::agent::CrewRun;
 use super::asked::Ask;
-use super::running::Crews;
+use super::running::{Crews, held};
 use super::tools::{Answer, Asks, fail, ok};
 use super::{take, uuid};
 
@@ -291,5 +292,23 @@ impl Crews {
             self.start_schedules();
         }
         Ok(yes)
+    }
+    /// The person, or whoever speaks for them, goes on in a scheduled run's `conversation` (B477): its root has read the report from here on, and
+    /// all that the run's agents had. The profile was the run's: once that is over what is done here goes by the person's own tiers, as it
+    /// would with the app opened again.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down: true while the app runs, and gone after. The report is not to be given to it.
+    pub fn gone_on_in(&self, conversation: &str) -> Result<(), String> {
+        let outside = self.reviews().outside();
+        outside.taint(conversation, crew_log::ROOT, &[core::REPORT.to_string()])?;
+        let crew = self.left(conversation)?.unwrap_or_default();
+        let agents: Vec<String> = crew.tasks.iter().map(|t| t.id.clone()).collect();
+        outside.inherit(conversation, crew_log::ROOT, &agents)?;
+        if crew.over {
+            held(&self.0.open).remove(conversation);
+        }
+        Ok(())
     }
 }
