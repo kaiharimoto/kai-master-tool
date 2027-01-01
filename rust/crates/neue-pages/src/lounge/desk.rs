@@ -204,7 +204,7 @@ impl Dialog for Desk {
             parts.push(labelled(kit, "Results here", vec![kit.words(&words, false, false)]));
         }
         // The lobby scrolls in a room of its own, so the dialog stands still whoever comes and goes.
-        let lobby = super::guest::scrolled(kit, app, "scroll:lobby:desk", self.lobby.body(kit, app, client, false));
+        let lobby = super::guest::scrolled(kit, app, "scroll:dialog:lobby", self.lobby.body(kit, app, client, false));
         parts.push(lobby.outside(vec![Modifier::FillMaxWidth, Modifier::Height(kit.px(LOBBY))]));
         Some(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth))
     }
