@@ -1255,10 +1255,12 @@ fn point_dialog(app: &mut App, drawn: &Drawn<'_>, at: Option<(f32, f32)>, time: 
     app.with_dialog(|dialog, app| (After::Stays, dialog.pointed(app, drawn, at, time))) == Some(true)
 }
 
-/// Whether what is called `name` stands clear of the veil of what is open: the bar's own, over a dialog that is its page's.
+/// Whether what is called `name` stands clear of the veil of what is open: the bar's own, over a dialog that is its page's. What a
+/// dialog has scrolled out of sight stands nowhere, and is the dialog's: the keys come to it there, and a screen reader presses it.
 fn clear_of_veil(drawn: &Drawn<'_>, name: &str) -> bool {
     let at = |name: &str| drawn.placed.press_at(name);
-    at(VEIL).zip(at(name)).is_some_and(|(veil, own)| own[3] <= veil[1] || own[2] <= veil[0] || own[1] >= veil[3])
+    let own = at(name).filter(|own| own[2] > own[0] && own[3] > own[1]);
+    at(VEIL).zip(own).is_some_and(|(veil, own)| own[3] <= veil[1] || own[2] <= veil[0] || own[1] >= veil[3])
 }
 
 /// How wide the index is where it comes out over the page, in pixels: a finger's is its strip.
