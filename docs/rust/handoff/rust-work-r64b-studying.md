@@ -616,18 +616,32 @@ A lesson (Fine Tuning, a seminar, a study of its own, a guide written) ends with
 the app in the middle of a lesson, not only a crash, left what Ai had written in the guide and never asked**. By reading Kotlin does the same. Now it is kept in `ai/run/lesson.json`, on this device
 alone, in no sync and no backup, and the next start shows the same dialog in the same words:
 
-- `r64b/lesson-at-a-start-desk.png`, `r64b/lesson-at-a-start-phone.png`.
-- Only what the lesson itself wrote is there. A line the person, or anything else, has changed since is left alone, and so is one they added. Nothing is decided by itself.
-- It is asked once. With Ai off it waits until Ai is on.
-- One new sentence, where the disk refuses: "This lesson could not be written down, and is not reviewed if the app closes in it: …".
-- **Not done**: a lesson opened again from the history and gone on with is an ordinary conversation, as today: what it writes from then on has no review.
+- `r64b/lesson-at-a-start-desk.png`, `r64b/lesson-at-a-start-phone.png`: one of three lines was changed by the person since.
+- A line says first why it comes now: "From your seminar lesson of 31 Dec, 21:40, which Neue was closed in." Of the others: "your Fine Tuning of “deck” on …", "Ai's own study of “deck” on …",
+  "Ai's work on the guide of “deck” on …", "your Shootout interview of …", "your Learn About You of …". A course's study goes on by itself at the next start and has its
+  own review at its end, so it is not among them.
+- Only what the lesson itself wrote is there: what its files said just before each of its tools is set against what they said just after. A line that the person, another device or the app
+  wrote meanwhile is none of it, and one changed since stays as it is. Then it says so: "Keep them, or take them back. 1 more was changed since, and stays as it is." Otherwise the
+  sentence is today's.
+- **Esc, a tap beside the dialog and turning to a page decide nothing**: it is asked again at the next start, until Keep or Undo all is pressed or each line is undone. In the
+  same run it does not come twice. Several lessons are asked about one after another. With Ai off they wait until Ai is on.
+- One more new sentence, where the disk refuses: "This lesson could not be written down, and is not reviewed if the app closes in it: …".
+- **Not done**: a lesson opened again from the history and gone on with is an ordinary conversation, as today: what it writes from then on has no review. A review that stands open as the
+  app closes, of a lesson that was finished, is not asked again, as today. Where a lesson writes a chapter of the reader's guide and a sync changes the same book in the middle of the
+  lesson, both count as the lesson's until the person's next start, where a chapter that is otherwise since is left alone.
+
+## A chapter and the deck's rules (B1696)
+
+A chapter that Heavy Swarm drafted was held to the deck's rules as it was written, and not as it was kept. It is asked last of its gates now (G14), of what it says anew alone, by the advisor's Keep and by the
+person's: theirs stops the rule, the operator's does not, and rules that do not read make it wait, as with an entry of the playbook. **Both have one gap left**: a rule made in the minutes in which the
+advisor thinks is not asked again before the Keep lands.
 
 # Where this stands, 1 January
 
 1. Laid and read: everything to 1782ec46de, which is in rust-work/r710a-sync. This branch stands on that tree at c19ed09a89 since; what comes after is laid on it by being here.
 2. For r710a-sync, in this order, once reviewer B has read them: `5331c59315` `32a478347a` `24521430a1` `609b200732` `f38a1fc408`, and the law's line (the commit "The law of rest
    knows…"). `5331c59315` asks `size` where none_law wants `is_none`; that is set right in `14ae82fd71`.
-3. Only after kai has seen it: B1663, `14ae82fd71` and `785462aebf`. In `private_folders.rs` the tree's list has one more since: both stay, fourteen.
+3. B1696 (`7912065659`) once reviewer B has read it. Only after kai has seen it: B1663, `14ae82fd71`, `785462aebf` and the commit "A lesson the app was closed in says which it was…". In `private_folders.rs` the tree's list has one more since: both stay, fourteen.
 4. kai sees from 31 December the sentences on a video that was not heard (0a8bb8a4d8).
 5. Red on the tree at c19ed09a89, and not by this branch: `neue-host --test killed` does not build, `neue-lanes --test settings_places` names two sentences, and
    `crews_played_tests` of `neue-runs` finds the card said in a question.
