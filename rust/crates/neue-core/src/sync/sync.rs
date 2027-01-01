@@ -379,6 +379,23 @@ pub trait SyncLocal {
         Ok(false)
     }
 
+    /// Both `sides`, this device's and another's, were changed since `base` and are `made` one: what gave way in it may be kept and said
+    /// (`gave_way.rs`). `names` are the two devices'.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written.
+    fn gave_way(
+        &self,
+        _path: &str,
+        _base: &[u8],
+        _sides: [&[u8]; 2],
+        _made: &[u8],
+        _names: [&str; 2],
+    ) -> Result<(), SyncError> {
+        Ok(())
+    }
+
     /// `path` is here as `version`, or gone, which another device published: agreed, whatever becomes of the rest of this sync. Not
     /// Kotlin's, which agrees nothing of a sync that ends early (`docs/rust/BUGS.md`, B551). A guide is not told of.
     fn took(&self, _path: &str, _version: &Version) {}
@@ -579,6 +596,9 @@ pub struct SyncReport {
     pub aside: Vec<String>,
     /// The files of this device's that the place's took the place of as the two met for the first time, each put aside (B1751).
     pub replaced: Vec<String>,
+    /// What gave way in a document that is otherwise of both, each kept: its field, its name, the other device, and whether this one's
+    /// gave way or the other's.
+    pub gave_way: Vec<(String, String, String, bool)>,
     /// What waits, for one of its sides does not read here.
     pub unread: Vec<String>,
     /// When.

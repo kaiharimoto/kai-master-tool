@@ -247,6 +247,16 @@ impl Device {
     }
 }
 
+impl Device {
+    /// This device looks at what it holds and writes down when it did: of a setting that is when it changed.
+    fn looks(&self) {
+        use neue_core::sync::sync::SyncLocal;
+        let items = Items::new(self, &self.root, &self.version, Rc::new(now), &BookLock::default()).expect("read");
+        items.snapshot().expect("read");
+        items.seen.borrow_mut().save();
+    }
+}
+
 /// Two devices, and the folder between them.
 struct Pair {
     desk: Device,
@@ -1268,6 +1278,85 @@ fn what_was_put_aside_is_said_by_its_name() {
     ] {
         assert!(said(&path, 1).starts_with(&format!("{what} was changed on two devices.")), "{}", said(&path, 1));
     }
+}
+
+/// A card added to one list on each device, or one event's notes written on both, was gone from one of them with nobody told (B1751). The later
+/// stands still; the other is kept whole, and said by its name.
+#[test]
+fn what_gives_way_in_a_document_is_kept_and_said() {
+    for phone_is_later in [true, false] {
+        let pair = Pair::new();
+        let list = |ids: &[i32]| neue_core::stored::generated::CardList {
+            id: "l".into(),
+            name: "Handtraps".into(),
+            ids: ids.to_vec(),
+        };
+        pair.desk.app.borrow_mut().update_settings(|s| s.card_lists = vec![list(&[1])]);
+        pair.settle();
+        let (one, two) = if phone_is_later { (&pair.desk, &pair.phone) } else { (&pair.phone, &pair.desk) };
+        for (n, device) in [(2, one), (3, two)] {
+            NOW.set(NOW.get() + 1_000);
+            device.app.borrow_mut().update_settings(|s| {
+                s.card_lists = vec![list(&[1, n])];
+                s.foil = format!("made up {n}");
+            });
+            device.looks();
+        }
+        let quiet = pair.sync(&pair.desk);
+        let report = pair.sync(&pair.phone);
+        pair.settle();
+        assert!(quiet.gave_way.is_empty());
+        let loser = if phone_is_later { "Desk" } else { "Phone" };
+        let gone = ("cardLists".to_string(), "Handtraps".to_string(), "Desk".to_string(), !phone_is_later);
+        assert_eq!(report.gave_way, [gone], "and the foil is nothing to tell of");
+        for device in [&pair.desk, &pair.phone] {
+            assert_eq!(device.app.borrow().settings().card_lists, [list(&[1, 3])]);
+        }
+        let kept = pair.phone.root.files("sync/kept").expect("a folder");
+        let [kept] = kept.as_slice() else { panic!("{kept:?}") };
+        assert!(kept.starts_with(&format!("sync/kept/prefs/cardLists Handtraps (from {loser}) ")), "{kept}");
+        let words = pair.phone.read(kept).expect("words");
+        assert!(words.contains(r#""ids":[1,2]"#) && words.contains(loser), "{words}");
+        let said = super::centre::gave_way(&report.gave_way).expect("said");
+        let whose = if phone_is_later {
+            "Yours is newer, and in use. The one from Desk is"
+        } else {
+            "The one from Desk is newer, and in use. Yours is"
+        };
+        let wanted = format!(
+            "Your list \u{201c}Handtraps\u{201d} was changed on two devices. {whose} kept in the data folder, under sync/kept."
+        );
+        assert_eq!(said, wanted);
+    }
+}
+
+/// Each says what kind of thing it is before its name, and a phone, which has no folder to open, says what can be done.
+#[test]
+fn what_gave_way_is_said_by_its_kind() {
+    let of = |field: &str, name: &str| (field.to_string(), name.to_string(), "Desk".to_string(), true);
+    for (field, name, what) in [
+        ("cardLists", "Moss", "Your list \u{201c}Moss\u{201d} was"),
+        ("events", "Lake Cup", "The event \u{201c}Lake Cup\u{201d} was"),
+        ("games", "Ash", "The game against \u{201c}Ash\u{201d} was"),
+        ("games", "", "A game in Prep was"),
+        ("material", "", "The look Material was"),
+        ("profile", "", "Your profile in Prep was"),
+    ] {
+        let said = super::centre::gave_way(&[of(field, name)]).expect("said");
+        assert!(said.starts_with(&format!("{what} changed on two devices.")), "{said}");
+    }
+    let all: Vec<_> = (0..20).map(|_| of("cardLists", "Moss")).collect();
+    assert_eq!(
+        super::centre::gave_way(&all).as_deref(),
+        Some(
+            "Your list \u{201c}Moss\u{201d} and 19 other things were changed on two devices. The newer of each is in use. \
+             The others are kept in the data folder, under sync/kept."
+        )
+    );
+    assert_eq!(super::centre::gave_way(&[]), None);
+    let kept = super::centre::kept;
+    assert_eq!(kept("Yours is", false, true), "Yours is kept on this device. To have it back, change it here again.");
+    assert!(kept("The others are", true, true).ends_with("To have one back, change it here again."));
 }
 
 /// A device that had files of its own before it met the others takes theirs, and puts its own aside, each said (B1751): they were written over

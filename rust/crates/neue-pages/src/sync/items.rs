@@ -18,7 +18,7 @@ use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, Ancestors, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
 use neue_core::sync::taken::{self, Undone, Was};
-use neue_core::sync::{json_merge, sync_engine, synced_deck, synced_prefs};
+use neue_core::sync::{gave_way, json_merge, sync_engine, synced_deck, synced_prefs};
 use neue_profile::DataRoot;
 use neue_profile::names::Names;
 use neue_profile::together::Together;
@@ -148,6 +148,8 @@ pub(super) struct Items<'a> {
     pub waiting: Cell<usize>,
     /// What waited on the shelf and was put aside, for its place was changed here meanwhile.
     pub aside: RefCell<Vec<String>>,
+    /// What gave way in a document and was kept ([`SyncReport::gave_way`](neue_core::sync::sync::SyncReport)).
+    pub gave_way: RefCell<Vec<(String, String, String, bool)>>,
     /// What went and came of the guides' artwork.
     pub art: Cell<Art>,
     /// The library's mark, where what comes may be written down as agreed before the sync ends.
@@ -196,6 +198,7 @@ impl<'a> Items<'a> {
             changed: RefCell::default(),
             waiting: Cell::default(),
             aside: RefCell::default(),
+            gave_way: RefCell::default(),
             art: Cell::default(),
             agrees: RefCell::default(),
             undone: RefCell::default(),
@@ -905,6 +908,41 @@ impl SyncLocal for Items<'_> {
 
     fn copied(&self) -> Option<(String, Vec<u8>)> {
         self.copied.take()
+    }
+
+    fn gave_way(
+        &self,
+        path: &str,
+        base: &[u8],
+        [mine, theirs]: [&[u8]; 2],
+        made: &[u8],
+        [here, there]: [&str; 2],
+    ) -> Result<(), SyncError> {
+        if path != SETTINGS && path != PREP {
+            return Ok(());
+        }
+        let read = |bytes: &[u8]| {
+            let read = json::parse_strict(&neue_core::kotlin::decode_to_string(bytes));
+            read.ok().and_then(|e| e.as_object().cloned())
+        };
+        let (Some(base), Some(mine), Some(theirs), Some(made)) = (read(base), read(mine), read(theirs), read(made))
+        else {
+            return Ok(());
+        };
+        for one in gave_way::found(&base, &mine, &theirs, &made) {
+            let of = if one.mine { here } else { there };
+            let mut whole = Object::default();
+            whole.put("from", Element::string(of));
+            whole.put("at", Element::literal((self.clock)().to_string()));
+            whole.put(&one.field, one.value);
+            let plain: String =
+                one.name.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(40).collect();
+            let at = format!("prefs/{} {}.json", one.field, plain.trim_ascii());
+            if self.keep_aside(&at, json::to_text(&Element::Object(whole)).as_bytes(), of)? {
+                self.gave_way.borrow_mut().push((one.field, one.name, there.to_string(), one.mine));
+            }
+        }
+        Ok(())
     }
 
     fn keep_aside(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {

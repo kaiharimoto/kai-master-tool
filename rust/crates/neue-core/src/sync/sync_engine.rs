@@ -917,7 +917,12 @@ impl Pass<'_> {
                     None => None,
                 };
                 let (one, other) = if turned { (&whole, &mine) } else { (&mine, &whole) };
-                match joined(rule, began.as_deref(), one, other, local_wins || turned)? {
+                let made = joined(rule, began.as_deref(), one, other, local_wins || turned)?;
+                if let (ConflictRule::Merge, Some(began), Some(made)) = (rule, &began, &made) {
+                    let from = self.names.get(remote.device.as_str()).copied().unwrap_or("another device");
+                    self.engine.local.gave_way(path, began, [&mine, &whole], made, [self.engine.device_name, from])?;
+                }
+                match made {
                     // One side does not read: the newer stands whole.
                     None => self.newer(path, (&mine, &theirs), local, remote, local_wins, true),
                     Some(result) if result == theirs || result == whole => {

@@ -49,7 +49,7 @@ use crate::library;
 use crate::prep::Prep;
 use crate::present::holder;
 use crate::remote;
-use crate::shell::{App, BookLock, Held, LASTS_MS, Waker};
+use crate::shell::{App, BookLock, Held, LASTS_MS, Note, Waker};
 use crate::tools::brains;
 use crate::webs::{self, Webs};
 use crate::{menus::Ask as PageAsk, own_art};
@@ -680,6 +680,9 @@ impl SyncCenter {
                 if !counted(&report).is_empty() {
                     self.did = Some(report.clone());
                 }
+                if let Some(words) = gave_way(&report.gave_way) {
+                    app.notes.beside(Note::new(words).lasting(20_000));
+                }
                 (self.last, self.waits, self.problem) = (Some(report), ended.waiting, None);
                 remote::synced(app);
             }
@@ -1278,6 +1281,27 @@ pub(super) fn replaced(app: &App, first: &str, count: usize) -> String {
     let (rest, many) = if count == 1 { ("Yours is", false) } else { ("Yours are", true) };
     let what = and_others(&called(app, first), count);
     format!("{what} not the same here as on your other devices. Theirs is in use. {}", kept(rest, many, PHONE))
+}
+
+/// What is said of what gave way in a document: the one thing both devices changed, whose is newer, and where the other is (B1751).
+pub(super) fn gave_way(all: &[(String, String, String, bool)]) -> Option<String> {
+    let (field, name, from, mine) = all.first()?;
+    let (name, from) = (library::named(name), library::named(from));
+    let what = match field.as_str() {
+        "cardLists" => format!("Your list \u{201c}{name}\u{201d}"),
+        "events" => format!("The event \u{201c}{name}\u{201d}"),
+        "games" if kotlin::is_blank(&all[0].1) => "A game in Prep".to_string(),
+        "games" => format!("The game against \u{201c}{name}\u{201d}"),
+        "material" => "The look Material".to_string(),
+        _ => "Your profile in Prep".to_string(),
+    };
+    let (stands, rest) = match (all.len(), *mine) {
+        (1, true) => (format!("The one from {from} is newer, and in use."), "Yours is".to_string()),
+        (1, false) => ("Yours is newer, and in use.".to_string(), format!("The one from {from} is")),
+        _ => ("The newer of each is in use.".to_string(), "The others are".to_string()),
+    };
+    let what = and_others(&what, all.len());
+    Some(format!("{what} changed on two devices. {stands} {}", kept(&rest, all.len() > 1, PHONE)))
 }
 
 /// `first` of `count` things, and how many more there are, up to what is said of them.

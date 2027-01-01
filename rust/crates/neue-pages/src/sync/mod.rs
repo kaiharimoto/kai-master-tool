@@ -160,6 +160,7 @@ fn met(
     let engine = SyncEngine { store: place, local: items, device: &state.device, device_name: who.name, clock: &clock };
     let (next, mut report) = engine.run(&state, known)?;
     report.aside.extend(items.aside.take());
+    report.gave_way = items.gave_way.take();
     items.shelf.borrow_mut().save()?;
     items.seen.borrow_mut().save();
     // The time alone is no reason to write it all again; one that ended before all of it was written is.

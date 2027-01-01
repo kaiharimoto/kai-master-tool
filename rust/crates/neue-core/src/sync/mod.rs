@@ -8,6 +8,7 @@
 
 pub mod cloud_sign_in;
 pub mod cloud_stores;
+pub mod gave_way;
 pub mod guide_history;
 pub mod guide_merge;
 pub mod hash_order;
