@@ -376,6 +376,11 @@ was brought always passes. `lounge_match::check` and its lane are as they were. 
 6. **The thousand random duels over a bad line are played, 0 at fault** (358,376 moves, 85,517 messages lost, the line gone 25,844 times). The two devices
    were held to each other 80,533 times on the way, whenever the line had been calm for ten beats, log and table. 992 in one go; eight stopped at a check
    that was too strict and were played again with it put right: a guest whose welcome was lost has no token, and waits until its old link has ended.
+   Played once more with reviewer C's check, that at a calm moment no move and no question of a take-back is still open: 974 passed, and 26 stopped at a
+   take-back's question. In all 26 it was the test's: it asked again in the beat the move went back, or looked before the other had had a beat to answer.
+   Put right, those 26 pass; the 974 were not played again, since the check only asks less now.
+   For later, and small: a host's question whether it may take a move back goes from the guest's screen when the line drops, and is not said again with
+   the table. The host presses again.
 7. **Eleven mistakes planted in the link.** The bad line sees six of them, `duel_link` and `duel_line` three more (a stranger dealt anew, an answer to an
    older ask, a yes that comes twice). Two change nothing that can be seen, since another line does the same work: `asks.again`, and the guest's lines past
    the table's end.
