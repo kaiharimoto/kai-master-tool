@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime};
 use neue_profile::{DataRoot, Refusal};
 
 pub use neue_pages::art_library::{PICTURES as FOLDER, kept_as};
+use neue_pages::own_art::is_picture;
 
 /// The most the pictures may hold together, in bytes: what Kotlin gives its loader's disk cache (`maxSizeBytes`,
 /// `ImageLoading.kt`). Every card's small render is under half of it.
@@ -79,12 +80,13 @@ const PACE: Duration = Duration::from_millis(90);
 /// time: one after another, no faster than the service asks for.
 pub fn picture(root: &DataRoot, url: &str, fetch: &dyn Fn(&str) -> Option<Vec<u8>>) -> Option<Vec<u8>> {
     let kept = kept_as(url);
-    if let Some(bytes) = kept.as_ref().and_then(|(_, file)| root.read(file).ok()) {
+    if let Some(bytes) = kept.as_ref().and_then(|(_, file)| root.read(file).ok()).filter(|bytes| is_picture(bytes)) {
         return Some(bytes);
     }
     let bytes = fetch(url);
     std::thread::sleep(PACE);
-    let bytes = bytes?;
+    // A page that came in its place is none, and would stand for the card from then on.
+    let bytes = bytes.filter(|bytes| is_picture(bytes))?;
     if let Some(kept) = kept {
         // One that cannot be kept is fetched again another time.
         let _ = keep(root, &kept, &bytes);
@@ -145,5 +147,23 @@ mod tests {
         for odd in ["https://images.ygoprodeck.com/", "https://images.ygoprodeck.com/images/../x.jpg", "x", ""] {
             assert_eq!(kept_as(odd), None, "{odd}");
         }
+    }
+
+    /// A network's sign-in page with a 200 on it was kept for the card, and every guide's page made after it had no picture there.
+    #[test]
+    fn a_page_in_a_pictures_place_is_not_kept_and_is_asked_for_again() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let url = "https://example.invalid/cards_small/900000001.jpg";
+        let (folder, file) = kept_as(url).expect("a name");
+        let page = b"<!DOCTYPE html><html>Sign in</html>".to_vec();
+        assert_eq!(super::picture(&root, url, &|_| Some(page.clone())), None);
+        assert!(root.is_none(&file));
+        // One that an older version kept goes as soon as there is a picture.
+        root.create_dir(&folder).expect("made");
+        root.write(&file, &page).expect("written");
+        let jpeg = [0xFF, 0xD8, 0xFF, 0xE0].to_vec();
+        assert_eq!(super::picture(&root, url, &|_| Some(jpeg.clone())), Some(jpeg.clone()));
+        assert_eq!(super::picture(&root, url, &|_| None), Some(jpeg));
     }
 }
