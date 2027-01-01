@@ -614,6 +614,11 @@ impl AgentLoop {
             if stop == StopReason::MaxTokens && !own_loop {
                 emit(AgentEvent::Notice(if calls.is_empty() { CUT_ANSWER } else { CUT_CALLS }.to_string()))?;
             }
+            // Refused after it began: what came before that is there, and does not pass for the whole of it.
+            let began = |t: &ChatTurn| t.text() != provider_trouble::REFUSED;
+            if stop == StopReason::Refusal && !own_loop && turn.as_ref().is_some_and(began) {
+                emit(AgentEvent::Notice(provider_trouble::REFUSED_MIDWAY.to_string()))?;
+            }
             // An app with a loop of its own came to the turns it was given: out of steps, as this loop's own end is.
             if own_loop && stop == StopReason::MaxTokens {
                 let rounds = request.max_turns.map_or_else(|| self.max_steps.to_string(), |n| n.to_string());
