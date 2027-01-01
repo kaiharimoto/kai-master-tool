@@ -41,7 +41,7 @@ use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use crate::guide_page::{self, Known, Lists};
-use crate::shell::{After, App, Dialog, Held, LASTS_MS, PageId, Waker};
+use crate::shell::{After, App, Dialog, Held, LASTS_MS, Waker};
 
 /// The mark's files as the app carries them (`siteFile`), in [`site_head::ASSETS`]' order.
 const FILES: [&[u8]; 5] = [
@@ -1068,7 +1068,7 @@ impl Dialog for Publish {
             }
         });
         if name == SET_UP {
-            app.go(PageId::Settings, Some(SettingsTopic::Site.name().into()));
+            app.go_to_settings(SettingsTopic::Site);
         }
         After::Closes
     }

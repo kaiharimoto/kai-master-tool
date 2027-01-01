@@ -2,6 +2,7 @@
 //! against an edit, a sync cut off, a clock an hour out, a device an older version, and a device that lost its library. Once
 //! both have synced twice they hold the same, and nothing either wrote is gone but by a rule of `docs/SYNC.md`.
 
+mod evening;
 mod fortnight;
 mod gone;
 mod lost_file;
@@ -10,6 +11,7 @@ mod open;
 mod over_the_switch;
 mod own_list;
 mod questions;
+mod roads;
 mod stripped;
 mod talk;
 mod three_versions;

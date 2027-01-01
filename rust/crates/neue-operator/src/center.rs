@@ -53,7 +53,7 @@ use crate::operate::Kept;
 use crate::server;
 use crate::sight::Shot;
 use crate::window::{Runs, Window};
-use crate::words::take;
+use crate::words::{NOTE, named, quote, take};
 
 /// `TOKEN`: what it is kept as, with the app's keys.
 pub const TOKEN: &str = "operator:token";
@@ -879,7 +879,8 @@ impl Center {
             crashes.sort_by_key(|c| c.at);
             for c in &crashes[crashes.len().saturating_sub(5)..] {
                 let headline = if kotlin::is_blank(&c.headline) { "(no headline)" } else { &c.headline };
-                let words = format!("{} on {}: {headline}. desk_crashes has it.", c.kind, c.version);
+                let (kind, version, headline) = (named(&c.kind), named(&c.version), quote(headline, NOTE));
+                let words = format!("{kind} on {version}: {headline}. desk_crashes has it.");
                 center.tell(operator_inbox::CRASH, &words, &[format!("crash:{}", c.at)]);
             }
             center.tells_update(&told);

@@ -13,6 +13,10 @@ use super::ladder_ratings::{self, LadderReading};
 /// Said of a version that passed its gate by games played before the referee and the players were mended.
 pub const EARLIER_RULES: &str = " It won under earlier rules, and is asked again when the ladder is next played.";
 
+/// Said of a version that passed against one which has lost its own place since.
+pub const WHAT_IT_BEAT_FELL: &str =
+    " What it beat has lost its place since, so it is asked anew against the search in use.";
+
 /// `LadderWords.of(r, puzzles, puzzleCount)`, `r` read for `roster`; `puzzles` is what Greedy and the search solve of
 /// `count`.
 #[must_use]
@@ -25,10 +29,20 @@ pub fn of(r: &LadderReading, roster: &LadderRoster, puzzles: Option<(i32, i32)>,
         crate::ai::double_to_int(r.coverage * 100.0)
     );
     if r.older > 0 {
-        let _ = write!(out, " {} more games are kept and not counted (an older bench, or past the deals).", r.older);
+        let _ = write!(
+            out,
+            " {} more games are kept and not counted (earlier rules, an older bench, or past the \
+             deals).",
+            r.older
+        );
     }
     out.push('\n');
-    if r.ratings.is_empty() {
+    if r.ratings.is_empty() && r.older > 0 {
+        out.push_str(
+            "Nothing has been played yet by the rules and on the bench as they are now: the person plays the ladder again from \
+             Test scores.\n",
+        );
+    } else if r.ratings.is_empty() {
         out.push_str("Nothing has been played yet: the person plays the ladder from Test scores.\n");
     } else {
         ratings(&mut out, r, roster);
@@ -59,6 +73,7 @@ fn ratings(out: &mut String, r: &LadderReading, roster: &LadderRoster) {
         let after = match (q.gate, v.pass) {
             (true, false) if roster.won_under_earlier_rules(&q.candidate) => EARLIER_RULES,
             (false, _) => "",
+            (true, true) if roster.beat_one_that_fell(&q.candidate) => WHAT_IT_BEAT_FELL,
             (true, true) => " It replaces the version in use.",
             (true, false) => " The version in use stays.",
         };

@@ -13,6 +13,8 @@ use neue_core::duel::log::{DuelEntry, DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::matches::match_door::MatchDoor;
 use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
 use neue_core::duel::matches::match_table::{MatchTable, Reaches};
+use neue_core::duel::net::{duel_host, duel_wire};
+use neue_core::duel::record::hand_count;
 use neue_core::duel::search::deciders;
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::ladder::greedy_player::GreedyPlayer;
@@ -156,6 +158,37 @@ fn a_battle_is_made_whole_on_the_last_move_of_a_cue() {
         assert!(door.ops(&["m2"]).1, "{cue_moves} moves are spent");
         assert!(in_gy(&t, target));
         assert_eq!(t.state().seat(0).expect("a seat").lp, 7400, "{cue_moves} moves");
+    }
+}
+
+/// A monster given by the word "tribute" is a Tribute in the log and to the count; one sent to the GY by another word is not
+/// (B1753). Nor is a Tribute a Summon yet: nobody is asked about it.
+#[test]
+fn a_tribute_typed_is_a_tribute() {
+    let kit = bench::kit();
+    for (lines, short) in [
+        (&["tribute m1", "m2 tribute", "s h1 m3"][..], 0),
+        (&["tribute m1 m2", "s h1 m3"], 0),
+        (&["g m1", "send m2", "s h1 m3"], 1),
+        (&["tribute m1", "s h1 m3"], 1),
+    ] {
+        let mut sat = Sat::with([[PAWN_1500; 5], [COLOSSUS, PAWN_1500, PAWN_1500, PAWN_1500, PAWN_1500]]);
+        for index in [0, 1] {
+            sat.monster(1, PAWN_1500, index, CardPosition::FaceUpAtk);
+        }
+        let windows = duel_wire::SUMMONS.to_string();
+        let mut t = sat.ruled(CueKind::Play, MatchRules { windows, ..MatchRules::default() });
+        for line in lines {
+            assert!(!typed(&mut t, 1, CueKind::Play, &[line]), "{line} of {lines:?}");
+        }
+        let count = hand_count::of(&t.game, &kit.catalog).expect("a log that holds");
+        assert_eq!(count[1].tributes, short, "{lines:?}");
+        let said = duel_host::lines(&t.game, 0, Some(1), &kit.catalog).expect("its lines");
+        let tributes = said.iter().filter(|l| l.text.contains(" Tributes ")).count();
+        assert_eq!(
+            tributes,
+            lines.iter().map(|l| l.matches("tribute").count() * l.matches(" m").count().max(1)).sum::<usize>()
+        );
     }
 }
 

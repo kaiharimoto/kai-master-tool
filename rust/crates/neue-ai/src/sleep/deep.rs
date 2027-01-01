@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::awake::Limit;
 use crate::crews::hosted::Stopped;
-use neue_core::ai::agent_loop::{Thrown, ToolRunner};
+use neue_core::ai::agent_loop::{BackendEvent, Thrown, ToolRunner};
 use neue_core::ai::blind_work;
 use neue_core::ai::brain::sleep::sleep::{DEEP, PROPOSED, STANDARD, SleepRecord};
 use neue_core::ai::brain::sleep::sleep_answers::{self, AFTER, ASKS, Asked, BEFORE, Question};
@@ -116,7 +116,15 @@ impl Sleep {
         }
         let got = batches.results(&record.batch)?;
         let terms = Terms { connection, minutes: profile.minutes, profile };
-        self.finish(&record, &got, true, &terms, stop).map(Some)
+        let done = self.finish(&record, &got, true, &terms, stop)?;
+        // In the traces as every ask is, at half as a batch is paid for: once, for one that is finished is not read again.
+        let trace = self.0.crews.traces().begin(MODE_SLEEP, "sleep-probes", &terms.connection);
+        for (_, used) in got.values() {
+            let half = terms.price().map(|_| terms.cost(used) * 0.5);
+            trace.turn_event(&BackendEvent::Spent(Usage { cost_usd: half, ..used.clone() }));
+        }
+        trace.end(false);
+        Ok(Some(done))
     }
 
     /// The deck's newest sleep where it is a Deep one that was cut off while it was asked one at a time: its tidying is done, and what
@@ -169,13 +177,13 @@ impl Sleep {
         stop: &Stop,
     ) -> Result<Answers, String> {
         let mut model = self.asker(&terms.connection, Vec::new(), &NoTools, stop)?;
-        let (mut out, mut total) = (Answers::new(), Usage::default());
+        let (mut out, mut total) = (Answers::new(), 0.0);
         let (mut half, spent) = (self.half(r, terms), r.spent + before);
         for ask in asks {
             let (id, user) = ask;
             let answered = if let Some(told) = half.of(ask) {
                 (Some(told.said.clone()), told.used.clone())
-            } else if limit.over() || terms.capped(spent, &total) {
+            } else if limit.over() || terms.capped(spent + total) {
                 (None, Usage::default())
             } else {
                 let system = sleep_answers::SYSTEM;
@@ -199,7 +207,7 @@ impl Sleep {
                 }
                 (came.said, came.used)
             };
-            total = total.plus(&answered.1);
+            total += terms.cost(&answered.1);
             out.insert(id.clone(), answered);
         }
         Ok(out)
@@ -217,11 +225,10 @@ impl Sleep {
     ) -> Result<SleepRecord, String> {
         let mut missing = self.probe_asks(r)?.asks;
         missing.retain(|(id, _)| got.get(id).is_none_or(|(said, _)| said.is_none()));
-        let sum = |of: &Answers| of.values().fold(Usage::default(), |sum, (_, used)| sum.plus(used));
-        let price = terms.price();
-        let cost = |used: &Usage| price.map_or(0.0, |p| prices::cost(p, used));
+        // Each by itself: many short ones together are no long one.
+        let cost = |of: &Answers| of.values().map(|(_, used)| terms.cost(used)).sum::<f64>();
         // What the first asks cost, a batch's at half: what is asked again stops at what is left of the cap.
-        let first = cost(&sum(got)) * if batched { 0.5 } else { 1.0 };
+        let first = cost(got) * if batched { 0.5 } else { 1.0 };
         let again = if missing.is_empty() {
             Answers::new()
         } else {
@@ -245,8 +252,8 @@ impl Sleep {
         let done = SleepRecord {
             answers: Some(sleep_answers::read(&asked)),
             asked,
-            spent: r.spent + (first + cost(&sum(&again))),
-            cost_unknown: r.cost_unknown || price.is_none(),
+            spent: r.spent + (first + cost(&again)),
+            cost_unknown: r.cost_unknown || terms.unknown(first + cost(&again)),
             ..r.clone()
         };
         self.keep(&done)?;

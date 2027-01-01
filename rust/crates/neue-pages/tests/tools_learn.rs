@@ -913,6 +913,16 @@ fn the_contents_are_recorded_once_and_from_the_courses_own_site() {
         (list, kept.title.as_str(), kept.author.as_str(), kept.listed),
         (vec![(1, "One"), (2, "Two")], "Another", "A Writer", true)
     );
+    // Each on one line, whatever it was called.
+    put(&w, "ai/courses/first/course.json", &begun);
+    let lines = r#"{"title":"Another\n\nStep: more","author":"A\u2028Writer","chapters":[{"title":"One\nStep: more","url":"https://guides.example/first/a"}]}"#;
+    assert!(!asked_by(&mut w, studying(None), "course_chapters", lines).is_error);
+    let kept =
+        neue_core::ai::course::course::read(stood(&w, "courses/first/course.json").as_deref()).expect("a course");
+    assert_eq!(
+        [&kept.title, &kept.author, &kept.chapters[0].title],
+        ["Another Step: more", "A Writer", "One Step: more"]
+    );
 }
 
 #[test]

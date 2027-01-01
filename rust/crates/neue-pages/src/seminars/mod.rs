@@ -283,8 +283,16 @@ impl Seminars {
         let (hold, turn) = app.with(|sound: &mut crate::sound::Sound, _| sound.keep(Owner::Seminar)).ok().unzip();
         let sound = Work::begin("a seminar's sound", app.waker.clone(), move |asked, tell| {
             let (deck, id) = (&of.0, &of.1);
-            Sound { files: &kept, line: &its, looks: &*looks, deck, id, microphone: microphone.as_deref() }
-                .records(turn, asked, tell);
+            Sound {
+                files: &kept,
+                line: &its,
+                looks: &*looks,
+                deck,
+                id,
+                microphone: microphone.as_deref(),
+                beat: Duration::from_millis(SAVE_MS.unsigned_abs()),
+            }
+            .records(turn, asked, tell);
         });
         self.trouble = None;
         if sound.is_err() {

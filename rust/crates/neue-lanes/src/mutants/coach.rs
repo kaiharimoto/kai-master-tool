@@ -468,8 +468,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "misplay-words",
         file: RATE,
-        from: "judged(j) && include(b, j)",
-        to: "include(b, j)",
+        from: "filter(|j| judged(j) && include(b, j))",
+        to: "filter(|j| include(b, j))",
         what: "what was not judged counted",
     },
     Mutant {

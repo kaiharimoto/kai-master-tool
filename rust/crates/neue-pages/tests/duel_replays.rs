@@ -1062,8 +1062,12 @@ fn a_duel_of_two_people_says_why_it_is_not_kept() {
 #[test]
 fn the_duel_another_takes_the_place_of_is_kept() {
     let mut t = Table::desk();
-    let again = |t: &mut Table| {
-        let header = t.duel().game.as_ref().expect("a duel").header.clone();
+    // Each is a duel of its own: by one id they would be one hand gone back to, which is one replay (B1705).
+    let mut begun = 0;
+    let mut again = |t: &mut Table| {
+        begun += 1;
+        let mut header = t.duel().game.as_ref().expect("a duel").header.clone();
+        header.id = format!("again{begun}");
         t.duels(|d, app| d.start(app, &header));
     };
     // Dealt and not played: nothing to keep.

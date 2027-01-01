@@ -7,6 +7,7 @@
 
 use super::operator_inbox::{AI_FILE, FILE};
 use super::operator_log::{FOLDER, cut};
+use crate::ai::web::untrusted::TAG;
 use crate::backup::paths::{self, OfTable};
 use crate::kotlin;
 
@@ -137,14 +138,47 @@ pub fn refusal(rel: &str) -> Option<String> {
 pub const PAGE: usize = 15_000;
 const ROOM: usize = 300;
 
+/// The opening tag of the envelope that `text` leaves open, and where an envelope's tag that was cut at its end begins.
+fn left_open(text: &str) -> (Option<&str>, Option<usize>) {
+    let (open, close) = (format!("<{TAG} source=\""), format!("</{TAG}>"));
+    let opened = text.rfind(&open).filter(|at| text.rfind(&close).is_none_or(|closed| closed < *at));
+    let tag = opened.and_then(|at| Some(&text[at..at + text[at..].find("\">")? + 2]));
+    // One that is whole and has nothing in it yet goes with what it holds.
+    let bare = |rest: &str| tag.is_none_or(|tag| rest.trim_end_matches('\n') == tag);
+    let last = text.rfind('<').filter(|at| {
+        let rest = &text[*at..];
+        open.starts_with(rest) || close.starts_with(rest) && rest != close || opened == Some(*at) && bare(rest)
+    });
+    (tag, last)
+}
+
 /// `OperatorPaging.page(text, offset, more)`: a page of a text from `offset`, its footer saying what is left and naming the
-/// argument that goes on.
+/// argument that goes on. Words from outside stay in their envelope where a page ends or begins in it, which Kotlin's do not.
 #[must_use]
 pub fn page(text: &str, offset: i32, more: &str) -> String {
     let all = kotlin::length(text);
     let from = usize::try_from(offset).unwrap_or(0).min(all);
-    let end = all.min(from + PAGE - ROOM);
-    let body = cut(text, from, end);
+    let before = cut(text, 0, from);
+    let begins = left_open(&before).0.map(|tag| format!("{tag}\n")).unwrap_or_default();
+    let mut end = all.min(from + PAGE - ROOM - kotlin::length(&begins));
+    let mut body = cut(text, from, end);
+    let close = format!("</{TAG}>");
+    // The page before ended it: nothing of it is left but its own end.
+    let ended = if begins.is_empty() { None } else { body.trim_start_matches('\n').strip_prefix(&close) };
+    body = match ended {
+        Some(after) => after.to_string(),
+        None => begins + &body,
+    };
+    // A tag is never cut in two: it goes whole to the page after.
+    if end < all
+        && let Some(at) = left_open(&body).1.filter(|at| *at > 0)
+    {
+        end -= kotlin::length(&body[at..]);
+        body.truncate(at);
+    }
+    if left_open(&body).0.is_some() {
+        body = format!("{}\n{close}", body.trim_end_matches('\n'));
+    }
     if end < all {
         let left = all - end;
         format!("{body}\n\n[Characters {from}–{end} of {all}. {left} more: call again with {more}={end}.]")

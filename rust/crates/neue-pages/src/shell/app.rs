@@ -15,6 +15,7 @@ use neue_core::edition;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::model::unknown_card;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::ydk::deck_file;
@@ -546,6 +547,16 @@ impl App {
         self.going = Some((page, about));
     }
 
+    /// Turn to Settings at `topic`: whoever is sent there is sent to the place itself (B1722).
+    pub fn go_to_settings(&mut self, topic: SettingsTopic) {
+        self.go(PageId::Settings, Some(topic.name().into()));
+    }
+
+    /// The same, and `row` of it brought into view.
+    pub fn go_to_setting(&mut self, topic: SettingsTopic, row: &str) {
+        self.go(PageId::Settings, Some(format!("{}\n{row}", topic.name())));
+    }
+
     /// The page it is about to turn to.
     pub fn going(&self) -> Option<PageId> {
         self.going.as_ref().map(|(page, _)| *page)
@@ -592,7 +603,7 @@ impl App {
         let taken = shot::follow(self);
         let paired = remote::follow(self);
         let listed = lists::follow(self);
-        let found = self.builder.seek() || listed;
+        let found = self.builder.seek() || listed || crate::offline::follow(self);
         field::beside(self) || cut || ruled || read || judged || written || presented || taken || paired || found
     }
 

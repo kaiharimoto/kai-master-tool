@@ -286,11 +286,21 @@ impl App {
         self.stands_at = kept.then(|| Instant::now() + place::SETTLES);
     }
 
+    /// As many frames a second as the screen shows that the window is on, where the system says.
+    fn follow_screen(&mut self) {
+        let screen = self.shown.as_ref().and_then(|shown| shown.window.current_monitor());
+        if let Some(rate) = screen.and_then(|screen| screen.refresh_rate_millihertz()) {
+            self.host.set_frames(f64::from(rate) / 1_000.0);
+        }
+    }
+
     fn keep_place(&mut self) {
         if self.stands_at.is_none_or(|at| Instant::now() < at) {
             return;
         }
         self.stands_at = None;
+        // It may stand on another screen now.
+        self.follow_screen();
         if !self.full.told()
             && let Some(bounds) = self.shown.as_ref().and_then(|shown| place::standing(&shown.window))
         {
@@ -559,9 +569,7 @@ impl App {
         shown.window.set_visible(true);
         last_resort::puts_away(&shown.window);
         self.host.paces();
-        if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
-            self.host.set_frames(f64::from(rate) / 1_000.0);
-        }
+        self.follow_screen();
         self.wear_triangle(event_loop);
     }
 
@@ -1060,6 +1068,7 @@ fn reaching_out(
     secrets: Option<&Secrets>,
     tunnel: Option<Tunnel>,
 ) -> Option<(Arc<neue_runs::crews::Runs>, Arc<dyn CrewWrites>)> {
+    offline::opens(app);
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));

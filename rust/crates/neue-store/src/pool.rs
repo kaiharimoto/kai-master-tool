@@ -48,6 +48,8 @@ pub enum SyncResult {
         why: String,
         /// The cards still kept.
         cards: i64,
+        /// Whether the source answered at all: one that did is not asked again soon (`PoolAgain`).
+        answered: bool,
     },
 }
 
@@ -102,6 +104,9 @@ pub fn check(connection: &Connection, source: &dyn PoolSource, now: i64) -> Resu
     }
 }
 
+/// More than this is no page of a hotel's network in the source's place.
+const A_PAGE: i64 = 200_000;
+
 /// How far another device's clock may run on, or this one be put right.
 const AN_HOUR_MS: i64 = 60 * 60 * 1000;
 
@@ -143,18 +148,22 @@ pub fn sync(
     });
     let cards = match fetched {
         Ok(cards) => cards,
-        Err(why) => return Ok(SyncResult::Failed { why, cards: count }),
+        Err(why) => {
+            let answered = version.is_some() || received > A_PAGE;
+            return Ok(SyncResult::Failed { why, cards: count, answered });
+        }
     };
     on_progress(PoolProgress::Reading);
     if cards.is_empty() {
-        return Ok(SyncResult::Failed { why: String::from("The card database returned no cards."), cards: count });
+        let why = String::from("The card database returned no cards.");
+        return Ok(SyncResult::Failed { why, cards: count, answered: true });
     }
     // Cards are added to the game and seldom taken out: an answer with fewer than half of those here is a part of it, and decks would lose the
     // names and the pictures of the rest.
     let sent = i64::try_from(cards.len()).unwrap_or(i64::MAX);
     if count >= WHOLE && sent < count / 2 {
         let why = format!("The card database returned {sent} cards, where there were {count}.");
-        return Ok(SyncResult::Failed { why, cards: count });
+        return Ok(SyncResult::Failed { why, cards: count, answered: true });
     }
 
     let total = i32::try_from(cards.len()).unwrap_or(i32::MAX);
@@ -295,11 +304,15 @@ mod tests {
         run(&mut connection, &source, 10 * DAY, false);
         let failing = MadeUp { cards: Err("no signal".into()), ..MadeUp::new("147.21", 0) };
         let (result, steps) = run(&mut connection, &failing, 10 * DAY, true);
-        assert_eq!(result, SyncResult::Failed { why: "no signal".into(), cards: 2 });
+        assert_eq!(result, SyncResult::Failed { why: "no signal".into(), cards: 2, answered: true });
+        let nobody = MadeUp { version: Err("no signal".into()), ..failing };
+        let (result, _) = run(&mut connection, &nobody, 10 * DAY, true);
+        assert_eq!(result, SyncResult::Failed { why: "no signal".into(), cards: 2, answered: false });
         assert!(!steps.contains(&PoolProgress::Reading), "nothing read from a failed fetch");
         let empty = MadeUp::new("147.21", 0);
         let (result, _) = run(&mut connection, &empty, 10 * DAY, true);
-        assert_eq!(result, SyncResult::Failed { why: "The card database returned no cards.".into(), cards: 2 });
+        let why = "The card database returned no cards.".to_string();
+        assert_eq!(result, SyncResult::Failed { why, cards: 2, answered: true });
         assert_eq!(cards::status(&connection).expect("status"), (2, Some(10 * DAY)), "the pool kept");
         let record = prefs::pool_record(&connection).expect("read").expect("kept");
         assert_eq!(record.version.as_deref(), Some("147.20"), "the record kept with it");
@@ -311,7 +324,7 @@ mod tests {
         run(&mut connection, &MadeUp::new("147.20", 1_200), 10 * DAY, false);
         let (result, _) = run(&mut connection, &MadeUp::new("147.21", 500), 10 * DAY, true);
         let why = "The card database returned 500 cards, where there were 1200.".to_string();
-        assert_eq!(result, SyncResult::Failed { why, cards: 1_200 });
+        assert_eq!(result, SyncResult::Failed { why, cards: 1_200, answered: true });
         assert_eq!(cards::status(&connection).expect("status"), (1_200, Some(10 * DAY)), "the pool kept");
         let (result, _) = run(&mut connection, &MadeUp::new("147.21", 1_190), 10 * DAY, true);
         assert!(matches!(result, SyncResult::Updated { cards: 1_190, .. }), "a few may go");

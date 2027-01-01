@@ -12,13 +12,14 @@ use neue_core::kotlin;
 use neue_core::operator::held_questions::Told;
 use neue_core::operator::operator_inbox::InboxMessage;
 use neue_core::operator::operator_log::OperatorCall;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
 use crate::ai::face;
 use crate::library::civil;
-use crate::shell::{App, Held, Menu, Note, PageId, Row};
+use crate::shell::{App, Held, Menu, Note, Row};
 
 /// The bar's Claude.
 pub(crate) const CLAUDE: &str = "shell:claude";
@@ -229,7 +230,7 @@ pub(crate) fn badge(kit: &Kit, app: &App) -> Option<Node> {
 
 /// Its menu: the last calls, all of them, and Disconnect.
 pub(crate) fn menu(app: &App, at: (f32, f32)) -> Menu {
-    let settings = |app: &mut App| app.go(PageId::Settings, None);
+    let settings = |app: &mut App| app.go_to_setting(SettingsTopic::Operator, "What Claude did");
     let mut rows = vec![Row::head("Claude at your desk")];
     let calls = view(app).map(|view| view.calls.as_slice()).unwrap_or_default();
     for (n, call) in calls.iter().take(6).enumerate() {

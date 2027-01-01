@@ -1327,8 +1327,12 @@ fn the_launcher_shows_five_worlds_then_all_and_opens_what_is_pressed() {
     assert!(!w.has("world:field:search"));
     assert_eq!(front(&mut w).as_deref(), Some("files"));
     w.click("world:apps");
+    // Its settings are there while Ai is on, and the press leads to them (B1722).
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
     w.click("world:settings");
     assert_eq!(w.hands.shell.page(), PageId::Settings);
+    w.settled();
+    assert!(w.says("Typing"), "{:?}", w.said());
     w.go(PageId::World);
     assert!(!w.has("world:field:search"));
 }
@@ -1611,8 +1615,11 @@ fn the_desktop_s_menus_say_what_can_be_done_with_each_thing_on_it() {
     assert_eq!(mode(&mut w, "files"), WindowMode::Normal);
     assert!(world(&mut w, |x, _| x.desk.desk.window("files").expect("open").minimised));
     w.click_at((700.0, 640.0), Button::Secondary);
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
     w.click("menu:world:settings");
     assert_eq!(w.hands.shell.page(), PageId::Settings);
+    w.settled();
+    assert!(w.says("Typing"), "{:?}", w.said());
 }
 
 #[test]
@@ -3030,4 +3037,27 @@ fn a_window_opened_by_a_key_has_the_keys() {
     open(&mut w, &[BuiltInApp::Terminal]);
     w.settled();
     assert_eq!(on(&w), "");
+}
+
+/// The words by the pointer are what one click does (B1725): one picks an icon or a file, and two open it; a finger's tap opens it.
+#[test]
+fn an_icon_and_a_file_say_what_one_click_does() {
+    let says = |w: &Window, name: &str| {
+        let found = w.hands.page.presses().into_iter().find(|(press, _)| press.name == name);
+        found.unwrap_or_else(|| panic!("no {name}")).0.caption.clone().unwrap_or_default()
+    };
+    let icon = "world:icon:library";
+    let mut w = desk();
+    assert_eq!(says(&w, icon), "Select");
+    w.click(icon);
+    w.settled();
+    assert_ne!(front(&mut w).as_deref(), Some("library"), "it is only picked");
+    assert_eq!(says(&w, icon), "Double-click to open");
+    w.click(icon);
+    w.settled();
+    assert_ne!(front(&mut w).as_deref(), Some("library"), "and one more click a while later picks it again");
+    double(&mut w, icon);
+    w.settled();
+    assert_eq!(front(&mut w).as_deref(), Some("library"));
+    assert_eq!(says(&over(Form::Tablet, (2560, 1600), 2.0), icon), "Open");
 }

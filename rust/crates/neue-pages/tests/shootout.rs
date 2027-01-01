@@ -3831,3 +3831,44 @@ fn a_hand_behind_a_phones_note_is_said_as_it_comes_back() {
     };
     assert_eq!(heard(&mut w, &|s| s.teach.verdict = Some(says("left"))), "Ai says: The left hand.");
 }
+
+/// A wrong number pressed: Ctrl Z opens that answer again. The log keeps the change as a change, with what was said first, and the hand
+/// on screen waits as it was.
+#[test]
+fn ctrl_z_opens_the_last_answer_to_be_changed() {
+    let back = |window: &mut Window| {
+        window.hands.dispatch(Input::Key("z", true, false, false));
+        window.settled();
+    };
+    let mut window =
+        judged(Window::over(Form::Desk, (1920, 1200), 1.0, PageId::Builder), None, &Ask::of(12, View::Setup));
+    back(&mut window);
+    assert!(window.mentions("No answer of this sitting to change. An older one: Results"), "{:?}", window.said());
+    window.key("enter");
+    wait(&mut window);
+    let was = log(&window).trials.len();
+    window.key("1");
+    wait(&mut window);
+    if s(&window).asking.is_some() {
+        window.key("enter");
+        wait(&mut window);
+    }
+    let hand = |window: &Window| s(window).dealt.as_ref().map(|dealt| format!("{:?}", dealt.proposal)).expect("a hand");
+    let dealt = hand(&window);
+    let first = kept(&window, None).trials.last().expect("the answer").clone();
+    assert_eq!(kept(&window, None).trials.len(), was + 1);
+    back(&mut window);
+    wait(&mut window);
+    window.is_set(&[("T", "Your last answer")]);
+    let five = window.does("trials:to:");
+    assert_eq!(five.len(), 5, "{five:?}");
+    let last = common::ai::called(&window, "trials:to:").pop().expect("the worst");
+    window.click(&last);
+    wait(&mut window);
+    assert!(!window.hands.app.dialog_open(), "and it is over");
+    let log = kept(&window, None);
+    let now = log.trials.iter().find(|t| t.id == first.id).expect("the same hand");
+    assert_eq!((now.first.clone(), now.given() == first.given()), (first.answer.clone(), false));
+    assert!(now.adjusted.is_some() && log.trials.len() == was + 1, "one answer, changed");
+    assert_eq!(hand(&window), dealt, "the hand on screen is the one it was");
+}

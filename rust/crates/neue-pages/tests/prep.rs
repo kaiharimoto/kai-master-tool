@@ -498,15 +498,12 @@ fn a_deck_whose_cards_have_not_come_is_not_said_to_fail() {
         ("l", "Ready to register"),
         ("l", "To do"),
         ("t", "The deck is not checked yet"),
-        ("tq", "No card pool yet."),
+        ("tq", "No cards yet."),
     ]);
     never(&window, "The deck is not legal");
     never(&window, "Passcode");
     let (_, said) = common::mapper::asked(&mut window, "prep_state", "{}");
-    assert!(
-        said.contains("\u{b7} The deck is not checked yet: No card pool yet.") && !said.contains("Passcode"),
-        "{said}"
-    );
+    assert!(said.contains("\u{b7} The deck is not checked yet: No cards yet.") && !said.contains("Passcode"), "{said}");
     tab(&mut window, 3);
     never(&window, "The deck is not legal");
 }
@@ -2436,4 +2433,57 @@ fn who_a_rate_is_against_is_named_in_a_window_of_any_width() {
             assert!(name.exact[2] - name.exact[0] > 60.0, "{dp}: {} has {:?}", name.value, name.exact);
         }
     }
+}
+
+/// A deck that stands in a web of its own, taken to an event on another field: Prep counts its plans against the decks expected
+/// there, and the plan asked for against one of them is the one that opens.
+#[test]
+fn a_deck_of_one_web_is_sided_at_an_event_against_the_event_s_field() {
+    let mut window = on_no_field();
+    window.hands.app.with(|webs: &mut Webs, app| {
+        let id = webs.create(app, "Locals");
+        webs.add(app, &id, "Made-up Kettles", &neue_core::ydk::ydk_codec::YdkDocument::default(), "").expect("added");
+        let web = webs.library().by_id(Some(&id)).cloned().expect("a web");
+        webs.adopt(app, web.with(neue_core::web::deck_web::entry_of("mine", true, None)));
+    });
+    window.click("prep:in:foe");
+    for words in ["Made-up Herons", "30"] {
+        typed(&mut window, words);
+        window.key("enter");
+    }
+    assert_eq!(field_of(&window), [("Made-up Herons".to_string(), Some(30))]);
+    let kettles = window.said().into_iter().filter(|said| said.contains("Kettles")).collect::<Vec<_>>();
+    let web = event(&window).web_id;
+    let herons = window.hands.app.held::<Webs>().and_then(|webs| webs.library().by_id(web.as_deref()).cloned());
+    let herons = herons.expect("a field").entries[0].deck_id.clone();
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, "mine", Some(&herons)));
+    window.go(PageId::Siding);
+    assert!(window.says("vs Made-up Herons"), "{:?}", window.said());
+    assert!(kettles.is_empty(), "nobody expects it there: {kettles:?}");
+}
+
+/// A deck in no web, taken to an event: the Side Deck is chosen for the field the page shows (B1775), and with no game logged Ai is told
+/// what the page says of the cut, and no percentage (B1774).
+#[test]
+fn a_deck_of_no_web_goes_by_the_event_s_field_and_ai_is_told_what_the_page_says() {
+    let mut window = on_no_field();
+    window.click("prep:in:foe");
+    for words in ["Made-up Herons", "30"] {
+        typed(&mut window, words);
+        window.key("enter");
+    }
+    window.hands.app.with(|prep: &mut Prep, app| {
+        let event = prep.active().cloned().expect("an event");
+        prep.put_event(app, PrepEvent { attendance: 300, ..event }, true, false);
+    });
+    window.hands.lay_out();
+    let page = window.said().into_iter().find(|said| said.contains("too early to say")).expect("the page says so");
+    let (_, told) = common::mapper::asked(&mut window, "expected_winrate", "{}");
+    assert!(told.contains(&page), "{told}");
+    assert!(!told.contains("at this rate"), "{told}");
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, "mine", Some("coverage")));
+    window.go(PageId::Siding);
+    window.click("siding:choose");
+    assert!(window.says("Made-up Herons"), "{:?}", window.said());
+    assert!(window.has("choice:close"));
 }

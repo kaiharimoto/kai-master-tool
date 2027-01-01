@@ -13,7 +13,7 @@ use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::{App, Note, pasting};
-use neue_pages::{backups, brought, imports, installers, study, sync, updates, webs};
+use neue_pages::{backups, brought, imports, installers, offline, study, sync, updates, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
@@ -429,6 +429,8 @@ impl Host {
     pub fn pasted_deck(&mut self, words: &str) {
         if imports::pasted(&mut self.app, words).is_some() {
             self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+        } else if offline::keeps(&mut self.app, words) {
+            self.app.note(offline::KEPT);
         } else if !neue_core::kotlin::is_blank(words) && self.app.builder.search_focused && !self.app.covered() {
             self.pasted(words);
         } else {

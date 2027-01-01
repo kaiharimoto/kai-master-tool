@@ -336,6 +336,15 @@ pub fn take_back(tray: &Tray, id: &str, here: &Here) -> Result<Tray, String> {
     Ok(answered.iter().fold(tray.clone(), |tray, q| tray.put(q.with(said(tray::BACK, "", here)))))
 }
 
+/// The app asks the question `id` again, for the person's no to it could not be carried out: it waits, and their no stands beside it until they say
+/// another word ([`Tray::refused`]). The same tray where they said none.
+#[must_use]
+pub fn reopen(tray: &Tray, id: &str, now: i64) -> Tray {
+    let Some(q) = tray.get(id) else { return tray.clone() };
+    let noes = std::iter::once(q).chain(tray.twins(q)).filter(|q| q.state() == State::No);
+    noes.fold(tray.clone(), |tray, q| tray.put(q.with(event(tray::REOPENED, "", now))))
+}
+
 /// **The person puts it off**: after all the others.
 ///
 /// # Errors

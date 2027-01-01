@@ -34,6 +34,7 @@ use neue_kit::layout::Placed;
 use neue_pages::builder::Form;
 use neue_pages::chessy::pictures as chessy;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::faces;
 use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
@@ -126,6 +127,63 @@ fn world(slow: &mut Slow) -> (f64, f64) {
     assert_ne!(top, pixels(slow), "the wheel turned the script");
     picture(&mut slow.surface, "world.png");
     took
+}
+
+/// "lantern" typed in the pool's search as a window hears it, a letter at a time and each until the page lies still again: how long the window's
+/// own thread worked for the worst of them, in milliseconds, and the most frames it drew for one. What a letter sets going after the
+/// page has answered it, a card that stands up, is in this and not in the time a frame takes.
+fn letters(slow: &mut Slow) -> (f64, usize) {
+    const STILL: Duration = Duration::from_millis(300);
+    slow.host.paces();
+    // Ai's face is awake for a minute after every touch, and no page lies still beside it.
+    slow.host.app.update_settings(|s| s.ai.enabled = false);
+    slow.whole();
+    let one = |letter| {
+        let typed = Instant::now();
+        slow.host.dispatch(Input::Typed(letter));
+        let (mut worked, mut frames, mut last) = (Duration::ZERO, 0, Instant::now());
+        while last.elapsed() < STILL {
+            let began = Instant::now();
+            slow.host.tick();
+            if slow.host.take_redraw() {
+                slow.host.lay_out().expect("a page");
+                let boxes = slow.host.changed();
+                slow.host.paint_changed(slow.surface.canvas(), boxes.as_deref());
+                (frames, last) = (frames + 1, Instant::now());
+            }
+            worked += began.elapsed();
+            // Opened by a thread of the window's, which this is not.
+            for card in slow.waiting.take() {
+                slow.host.picture(card, Some(faces::decode(card, &slow.jpeg).expect("it opens")));
+            }
+            assert!(typed.elapsed() < Duration::from_secs(20), "the page never lies still");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        (worked.as_secs_f64() * 1000.0, frames)
+    };
+    let each: Vec<(f64, usize)> = ["l", "a", "n", "t", "e", "r", "n"].into_iter().map(one).collect();
+    slow.host.app.update_settings(|s| s.ai.enabled = true);
+    slow.whole();
+    (each.iter().map(|one| one.0).fold(0.0, f64::max), each.iter().map(|one| one.1).max().unwrap_or(0))
+}
+
+/// Every card searched, a letter at a time, from a pool that shows `turned`: a frame of it, and a letter until the page lies still ([`letters`]).
+fn searched(slow: &mut Slow, turned: &[String]) -> ((f64, f64), (f64, usize)) {
+    slow.host.dispatch(Input::Key("slash", false, false, false));
+    let typed = ["a", "b", "a", "c", "u", "s"];
+    let search = slow.frames(typed.len(), |host, i| {
+        host.dispatch(Input::Typed(typed[i]));
+    });
+    let found = cards(&mut slow.host);
+    assert!(!found.is_empty() && found != turned, "the search answered");
+    picture(&mut slow.surface, "searched.png");
+    for _ in typed {
+        slow.host.dispatch(Input::Key("backspace", false, false, false));
+    }
+    slow.whole();
+    let letters = letters(slow);
+    slow.host.dispatch(Input::Key("escape", false, false, false));
+    (search, letters)
 }
 
 /// What is drawn, a number for it.
@@ -407,16 +465,7 @@ fn main() {
     let turned = cards(&mut slow.host);
     assert_ne!(top, turned, "the wheel turned the pool");
     picture(&mut slow.surface, "scrolled.png");
-    // Every card searched, a letter at a time.
-    slow.host.dispatch(Input::Key("slash", false, false, false));
-    let typed = ["a", "b", "a", "c", "u", "s"];
-    let search = slow.frames(typed.len(), |host, i| {
-        host.dispatch(Input::Typed(typed[i]));
-    });
-    let found = cards(&mut slow.host);
-    assert!(!found.is_empty() && found != turned, "the search answered");
-    picture(&mut slow.surface, "searched.png");
-    slow.host.dispatch(Input::Key("escape", false, false, false));
+    let (search, letters) = searched(&mut slow, &turned);
 
     // A duel, its table changed forty times.
     let ids = |cards: &[CardId]| cards.iter().map(|card| card.0).collect::<Vec<i32>>();
@@ -458,7 +507,7 @@ fn main() {
     let ms = |time: Duration| (time.as_secs_f64() * 1000.0).round();
     println!(
         "{{\"openMs\":{},\"firstFrameMs\":{},\"firstPicturesMs\":{},\"scrollMs\":{:.1},\"scrollP95Ms\":{:.1},\
-         \"searchP95Ms\":{:.1},\"duelMs\":{:.1},\"duelP95Ms\":{:.1},\"dragP95Ms\":{:.1},\"duelDragP95Ms\":{:.1},\"resizeP95Ms\":{:.1},\"duelResizeP95Ms\":{:.1},\"worldScrollP95Ms\":{:.1},\
+         \"searchP95Ms\":{:.1},\"letterMs\":{:.1},\"letterFrames\":{},\"duelMs\":{:.1},\"duelP95Ms\":{:.1},\"dragP95Ms\":{:.1},\"duelDragP95Ms\":{:.1},\"resizeP95Ms\":{:.1},\"duelResizeP95Ms\":{:.1},\"worldScrollP95Ms\":{:.1},\
          \"phoneFirstMs\":{},\"phoneLayP95Ms\":{:.1},\"phoneDrawP95Ms\":{:.1},\"phoneScrollP95Ms\":{:.1},\
          \"phoneCardMs\":{},\"phonePageMs\":{},\"phoneDeckMs\":{},\"mapHandMs\":{mapped:.0},\"peakMb\":{}}}",
         ms(opened),
@@ -467,6 +516,8 @@ fn main() {
         scroll.0,
         scroll.1,
         search.1,
+        letters.0,
+        letters.1,
         duel.0,
         duel.1,
         drag.1,

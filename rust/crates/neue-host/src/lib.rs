@@ -39,6 +39,7 @@ pub mod last;
 pub mod lent;
 pub mod log;
 pub mod notices;
+mod pace;
 pub mod panics;
 pub mod pool;
 #[cfg(test)]
@@ -332,10 +333,8 @@ pub struct Host {
     frame: Duration,
     /// Whether the system said how long that is.
     told_frames: bool,
-    /// When what moves on the page last took a step, where a window asks for no more of them than its screen shows ([`Host::paces`]).
-    stepped: Option<Instant>,
-    /// Whether it does.
-    paced: bool,
+    /// When what moves on the page takes its steps.
+    pace: pace::Pace,
     metered: Option<Instant>,
     /// When the first picture failed for want of a network since they were last asked for, on the hands' clock.
     missed_at: Option<i64>,
@@ -450,8 +449,7 @@ impl Host {
             day_round: None,
             frame: Duration::from_secs_f64(1.0 / 60.0),
             told_frames: false,
-            stepped: None,
-            paced: false,
+            pace: pace::Pace::default(),
             metered: None,
             missed_at: None,
             was: None,
@@ -589,6 +587,8 @@ impl Host {
         self.focused = focused;
         sync::looked_at(&mut self.app, focused);
         if focused {
+            let now = self.now();
+            neue_pages::offline::looked_at(&mut self.app, now);
             self.shown = None;
             self.somebody(self.now());
         } else {
@@ -1364,7 +1364,7 @@ impl Host {
         }
     }
 
-    /// The screen shows so many frames a second: the frame meter asks for no more.
+    /// The screen shows so many frames a second: neither the frame meter nor what moves asks for more.
     pub fn set_frames(&mut self, a_second: f64) {
         if a_second >= 1.0 {
             self.frame = Duration::from_secs_f64(1.0 / a_second);
@@ -1373,16 +1373,8 @@ impl Host {
     }
 
     /// What moves on the page takes no more steps than the screen shows frames: sixty a second where the system does not say how many that is.
-    /// A glide asks for its next frame at once, and on a window whose system does not hold a frame back until the screen is ready for it, as
-    /// none of the desk's does, it was drawn as often as the processor could. Android hands out the screen's own frames, and has no need of it.
     pub fn paces(&mut self) {
-        self.paced = true;
-    }
-
-    /// When the page may take its next step of its own; none where it may now.
-    fn next_step(&self) -> Option<Instant> {
-        let next = self.stepped.filter(|_| self.paced)? + self.frame;
-        (Instant::now() < next).then_some(next)
+        self.pace.keep();
     }
 
     /// How many frames a second the screen shows, where the system said.
@@ -2199,9 +2191,9 @@ impl Host {
             self.follow();
             self.invalidate();
         }
-        if open && (woken || self.next_step().is_none() && self.shell.wakes(&self.app, now).is_some_and(|at| now >= at))
-        {
-            self.stepped = Some(Instant::now());
+        let waits = self.pace.next(self.frame, Instant::now()).is_some();
+        if open && (woken || !waits && self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
+            self.pace.takes(self.frame, Instant::now());
             self.dispatch(Input::Tick);
         }
         let moves = self.ground_moves(self.now());
@@ -2242,7 +2234,7 @@ impl Host {
             .wakes(&self.app, now)
             .filter(|_| open)
             .map(|at| Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)))
-            .map(|at| self.next_step().map_or(at, |next| at.max(next)));
+            .map(|at| self.pace.next(self.frame, Instant::now()).map_or(at, |next| at.max(next)));
         // Material's next step, or the moment nobody has been there for a minute.
         let moves = self.ground_moves(now);
         let step =

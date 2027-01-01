@@ -227,6 +227,7 @@ impl Page for Shootout {
             }
             Input::Finger(finger) => return self.finger(app, drawn, finger),
             Input::Pressed(..) if self.writing.take().is_some() => return Outcome::done(),
+            Input::Key("z", true, false, false) if self.writing.is_none() => return changes_the_last(app),
             _ => {}
         }
         let Some(writing) = &mut self.writing else { return Outcome::default() };
@@ -286,6 +287,9 @@ impl Page for Shootout {
     }
 
     fn run(&mut self, app: &mut App, _drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        if action == DeskAction::Undo && self.shown {
+            return changes_the_last(app);
+        }
         let answer = ANSWERS.iter().position(|a| *a == action).and_then(|at| words::SCALE.get(at)).copied();
         if answer.is_none() && !KEYS.contains(&action) {
             return Outcome::default();
@@ -309,6 +313,14 @@ impl Page for Shootout {
         app.with(|s: &mut Shootouts, app| keyed(s, app, action, answer));
         Outcome::done()
     }
+}
+
+/// Ctrl Z: the last answer opened to be changed, or the way to an older one said (B1726).
+fn changes_the_last(app: &mut App) -> Outcome {
+    if !trials::last(app) {
+        app.note("No answer of this sitting to change. An older one: Results, a card's number, Change answer.");
+    }
+    Outcome::done()
 }
 
 /// The window's width, in dp, under which its bar says less (`narrow`).

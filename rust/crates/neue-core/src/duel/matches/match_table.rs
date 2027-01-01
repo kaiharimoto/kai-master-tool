@@ -142,6 +142,11 @@ pub const OVER: &str = "The duel is over: there is nothing left to play.";
 /// so that its versions are dealt the same games. 3: B1069 and the mends of the referee and the players that came with it.
 pub const PAIRING: i32 = 3;
 
+/// Whether what names `pairing` was played as games are now: the one rule by which a kept game counts and a kept pass holds good.
+pub(crate) fn played_as_now(pairing: i32) -> bool {
+    pairing == PAIRING
+}
+
 /// `seatName(i)`.
 #[must_use]
 pub fn place_name(i: usize) -> String {

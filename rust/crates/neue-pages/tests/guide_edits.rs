@@ -405,6 +405,27 @@ fn small(home: GuideHome) -> GuideBook {
     book
 }
 
+/// B1783: a page of its own design has the day the guide was last changed under its sources, as the ordinary page and the prints have, in a
+/// guide with neither sources nor a glossary as well. None is said where there is none.
+#[test]
+fn a_page_of_its_own_design_says_when_it_was_updated() {
+    let notes = BookNotes::default();
+    let of = |sources: &[&str], updated: &str| {
+        let mut book = small(component(""));
+        book.sources = sources.iter().map(ToString::to_string).collect();
+        let reading = Reading { updated, ..Reading::plain(&notes) };
+        home_page::render(&book, &home_page::Home { reading, pack: &Files::new(), cover: None, preview: false })
+            .expect("a page")
+    };
+    let day = "Updated 1 January 2027";
+    for sources in [&[][..], &["A made-up source"]] {
+        let page = of(sources, "1 January 2027");
+        assert_eq!(page.matches(day).count(), 1, "{sources:?}");
+        assert!(sources.iter().all(|source| page.find(source) < page.find(day)));
+        assert!(!of(sources, "").contains("<p>Updated") && !of(sources, " ").contains("<p>Updated"));
+    }
+}
+
 #[test]
 fn a_custom_design_uses_this_book_and_its_live_deck() {
     let styled = component(r#","css":".caption { font-weight: 500 }""#);

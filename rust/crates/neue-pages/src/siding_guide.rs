@@ -79,9 +79,11 @@ fn write(
 /// every plan against a deck outside them.
 pub fn content(app: &App, me: &str, linked: bool) -> Option<GuideContent> {
     let webs = app.held::<Webs>()?;
-    let (web, me) = (webs.library().web_of(Some(me)), webs.deck(me)?);
+    // From the Siding page, the field that page stands in; from Format, the web.
+    let field = if linked { webs.sided_in(app, me) } else { webs.library().web_of(Some(me)) };
+    let (web, me) = (field, webs.deck(me)?);
     // One plan for each opponent: a second one that nobody sides by is not printed beside it.
-    let siding = webs.in_use(app, me).0;
+    let siding = webs.used_in(app, me, web).0;
     let mut opponents = web.map(|web| webs.decks_of(web)).unwrap_or_default();
     if linked {
         let named = |deck: &&StoredDeck| siding.matchups.iter().any(|m| m.deck_id.as_ref() == Some(&deck.entry.id));
@@ -137,6 +139,6 @@ pub fn content(app: &App, me: &str, linked: bool) -> Option<GuideContent> {
         counts: [&deck.main, &deck.extra, &deck.side].map(|cards| cards.len().to_string()).join(" \u{b7} "),
         matchups,
         web_notes: web.map(|web| web.notes.clone()).unwrap_or_default(),
-        coverage: webs.coverage(app, me).guide_lines(name),
+        coverage: webs.covers(app, me, web).guide_lines(name),
     })
 }
