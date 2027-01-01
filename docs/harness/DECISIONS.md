@@ -2414,3 +2414,7 @@ computer away* (usability), whose first line is to turn sync off before anything
 other devices and what backups still hold (B1916); a key can be taken away with Ai off (B1917); nothing that Neue set up to start
 it complains once it is gone (B1918); every deck goes out in one press (LATER 115). Nothing is deleted from a sync folder by the
 app itself: that stays the person's.
+
+**1 January, 18:12 UTC: what costs does not begin by itself after a long time away** (B1923). Last open more than 14 days ago:
+schedules, a campaign, a crew and a study wait for one *Go on*. It does not touch a desk that is kept running, nor a night or a
+weekend: kai's word that a swarm goes on by itself stands for those. The next public numbers are B1919 to B1922 for r713.
