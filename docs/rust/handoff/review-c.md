@@ -535,3 +535,4 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     **Not with Ctrl M**: a new slide made while words are written left `writing` on the slide before, so what was typed next was lost (older than `2da14ba43`; lost in the run here),
     and since `2da14ba43` a reader is told of a field that is not on the page. The same wherever the slide is turned without letting go. Mend and test: `tests/b1614_left.patch`, on
     `2da14ba43`: `Editor::follow` lets go of what is not on the slide in view. Eight `present*` files and `every_press` pass with it, and the test falls without. Clippy not run.
+56. `r713` `fc3331eb8` is 55's patch, line for line: yes.
