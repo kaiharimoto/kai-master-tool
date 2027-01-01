@@ -696,3 +696,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     in force. **B**, run: two artworks of a card are two lines of the text list and of the sheet handed in (`tests/a_deck_is_one_deck_wherever_it_is_asked.patch` for both). By reading: **C** the small pictures' corner marks are the
     TCG's whatever is played, on purpose; **D** the Lounge's editor counts copies by passcode; **E** *Bring a deck* always adds one more of the same name; **F** World's sweep and `ygo.legal`, the lines of `search_cards`, and three
     spellings of a deck with no name.
+    The rows: A is B1788, B B1789, C B1790, D B1791, E B1792, F B1793.
+104. **Yes**: hunt/duel up to `c47574bb0` (B1709, with `bb04335ff` only; B1754 to B1758; the wrong ports), ai_ladder, duel_review, standing_pass and search_share there; r76b `0fb08fdb2` (B1779). **Not yet**: r76b `f1ddefbac`
+    (LATER 94, for kai first): a combo saved while the form stands open is in the run and not on the form (`tests/a_study_s_own_groups_and_combos.patch`, whose first test passes and second falls).
+105. **The fifth area: one chance, one number**, a deck of 41 with a card in two artworks, one of them in the group. **A**, run: `hand_odds` with a condition, of a deck that is not on the builder, reads the saved groups by passcode:
+    33.0 % where the group by its name, analyze_deck and World say 49.7 (`tests/one_question_of_one_deck.patch`). **B**, run: Siding's line of what a plan does to the deck's questions vanishes as the last copy of a card named goes out
+    (`tests/a_plan_that_takes_the_last_copy_out.patch`). **C**, run: `hand_odds` by a condition refuses a card whose last copy `without` cut, and by `cards` says 0 %. By reading: **D** Prep's line on bricks has both causes; **E** the
+    Mapper's Starters asks for a card's group by its own passcode alone. Alike everywhere asked: five cards first and six second, and the rounding. Not run: the guide, Present, Shootout.
