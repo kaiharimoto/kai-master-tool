@@ -1080,5 +1080,7 @@ to hunt/platform's `9718b73834` (B1760) and to r67b-apps' `550af2fd4f` in words 
 
 **1 January, 16:10 UTC.** One evening after three months: `critic-a-three-months.md`, four musts. The first: the day of an event that is over goes on deciding what is legal, without a cross or a word. Next: the words of B1851, B1852, B1853, B1834, and usability's pictures of the phone's first page at 360 and 411.
 
+**1 January, 16:45 UTC.** At an event with one thumb and no network: `critic-a-one-thumb.md`, one must (the siding plan without pictures has no names). **Yes** to r713's `1ac252199e` and `80edaacaea` (B1816: 6 tests, a planted mistake caught; B1750) and to r712's `ac51eda4a5` (the closing question, words and pictures). Kai's page has a sixteenth question.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
