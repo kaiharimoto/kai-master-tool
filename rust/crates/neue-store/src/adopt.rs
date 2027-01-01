@@ -929,8 +929,9 @@ pub(crate) fn make(home: Home<'_>, into: &Path, watch: &Watch) -> Result<(usize,
 }
 
 /// How many files are copied at once. A disk that answers many together is asked for them so, and one that answers one after another
-/// takes no longer than it did.
-const COPIED_AT_ONCE: usize = 8;
+/// takes no longer than it did. Windows makes its files one after another whoever asks, and is slower the more ask: one at a time took
+/// 59 seconds for 20,000 files where eight took 89, and 13 to 15 for 6,000 on another disk where eight took 25.
+const COPIED_AT_ONCE: usize = if cfg!(windows) { 1 } else { 8 };
 
 /// A file from which on it is copied with no other beside it: a disk that turns would go back and forth between two long ones.
 const LONG: u64 = 1 << 20;
