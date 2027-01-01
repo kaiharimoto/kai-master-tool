@@ -32,8 +32,18 @@ pub struct Record {
 
 /// What may give words from outside and may not, beside a helper's report and what Ai knows: a past conversation's, a world's, what a program
 /// printed, and a duel's. Only the record knows which it was.
-const UNSURE: [&str; 8] =
-    ["session_search", "world_run", "world_read", "world_state", "world_app", "world_open", "duel_log", "duel_state"];
+const UNSURE: [&str; 10] = [
+    "session_search",
+    "world_run",
+    "world_read",
+    "world_state",
+    "world_app",
+    "world_open",
+    "duel_log",
+    "duel_state",
+    "duel_act",
+    "duel_records",
+];
 
 /// Whether any of `passages` of `session` is to be read as read from outside the app.
 #[must_use]

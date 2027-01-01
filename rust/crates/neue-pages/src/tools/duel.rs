@@ -214,18 +214,27 @@ fn state(d: &Duels, app: &App, i: &Object) -> Said {
     if eyes == brief::AUTO {
         said += "\n\nKnowledge: auto \u{2014} duel_peek if a hidden card would change your play; every peek is logged.";
     }
-    Ok(read_of(g, Answer::ok(said, "Read the duel table")))
+    Ok(Answer::ok(said, "Read the duel table"))
 }
 
-/// Whether the tool `name` would read a duel between two devices now.
+/// The tools that tell of the table, whatever else they do.
+const TELLS: [&str; 10] = [
+    "duel_state",
+    "duel_moves",
+    "duel_solve",
+    "duel_act",
+    "duel_peek",
+    "duel_log",
+    "duel_combo",
+    "duel_ruling",
+    "duel_watch",
+    "duel_search",
+];
+
+/// Whether `name` tells of a table that two devices played at: what was typed at the other end came from outside the app.
 pub(super) fn reads_outside(app: &App, name: &str) -> bool {
     let between = || app.held::<Duels>().and_then(|d| d.game.as_ref()).is_some_and(net_replay::networked);
-    matches!(name, "duel_log" | "duel_state") && between()
-}
-
-/// `answer`, which tells of `g`: what was typed at the other end of a table between two devices came from outside the app.
-fn read_of(g: &DuelGame, answer: Answer) -> Answer {
-    Answer { outside: net_replay::networked(g), ..answer }
+    TELLS.contains(&name) && between()
 }
 
 fn moves(d: &Duels, app: &App, i: &Object) -> Said {
@@ -267,7 +276,7 @@ fn log(d: &Duels, app: &App, i: &Object) -> Said {
     let lines = duel_words::log(g, viewer, &d.pool(app))?;
     let last = lines[lines.len().saturating_sub(count)..].join("\n");
     let said = if kotlin::is_blank(&last) { "Nothing has happened yet.".to_string() } else { last };
-    Ok(read_of(g, Answer::ok(said, "Read the duel's log")))
+    Ok(Answer::ok(said, "Read the duel's log"))
 }
 
 // ---- worked out away from the window ---------------------------------------------------------------------------------
@@ -1077,7 +1086,11 @@ fn review(d: &mut Duels, app: &App, i: &Object) -> Said {
         );
     }
     let all = tool_spec::bool(i, "all") == Some(true);
-    Ok(Answer::ok(review_words::replay(b, &name(id), all), format!("Read the review of {}", name(id))))
+    let outside = net_replay::named(&b.duel);
+    Ok(Answer {
+        outside,
+        ..Answer::ok(review_words::replay(b, &name(id), all), format!("Read the review of {}", name(id)))
+    })
 }
 
 /// `aiPlaysOn(duel)`: whether `duel` is the duel in play, `live`, still going, with Ai at one of its seats: what is kept of it
@@ -1104,15 +1117,13 @@ fn records(app: &App, i: &Object, ai: &str) -> Said {
             let count = usize::try_from(tool_spec::int(i, "count").unwrap_or(20).clamp(1, 200)).unwrap_or(20);
             let theirs =
                 |r: &&DuelResult| person.is_none_or(|p| r.seats.iter().any(|s| kotlin::equals_ignore_case(&s.name, p)));
-            let rows: Vec<String> = all
-                .iter()
-                .filter(|r| what_ifs || !r.what_if)
-                .filter(theirs)
-                .take(count)
-                .map(|r| line_of(app, r, ai))
-                .collect();
+            let given: Vec<&DuelResult> =
+                all.iter().filter(|r| what_ifs || !r.what_if).filter(theirs).take(count).collect();
+            let rows: Vec<String> = given.iter().map(|r| line_of(app, r, ai)).collect();
             let said = if rows.is_empty() { "No finished duels kept yet.".to_string() } else { rows.join("\n") };
-            Ok(Answer::ok(said, format!("Read {} duel records", rows.len())))
+            // The names there are as they were typed at the other end.
+            let outside = given.iter().any(|r| r.net);
+            Ok(Answer { outside, ..Answer::ok(said, format!("Read {} duel records", rows.len())) })
         }
         "summary" => Ok(Answer::ok(duel_scores::summary(&all, person, ai, what_ifs), "Read the duel records")),
         _ => fail("action is summary or list."),

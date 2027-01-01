@@ -1980,7 +1980,7 @@ fn a_switch_is_held_to_the_limit_as_it_is_now() {
 /// A duel between two devices has in it what was typed at the other end: whoever reads it has read outside, and nobody who reads another.
 #[test]
 fn a_duel_between_two_devices_is_read_as_from_outside() {
-    use neue_core::duel::action::{Chat, DuelAction};
+    use neue_core::duel::action::{Chat, DuelAction, Lock};
     use neue_core::duel::log::{DuelHeader, SeatSetup};
     for (id, outside) in [("n1700000000000", true), ("d1700000000000", false)] {
         let mut u = real(Double::default()).free();
@@ -1990,13 +1990,21 @@ fn a_duel_between_two_devices_is_read_as_from_outside() {
         u.w.hands.app.with(|d: &mut Duels, app| {
             d.start(app, &header);
             // As one that was kept before this was one line.
-            d.act(app, &[DuelAction::Chat(Chat { seat: 1, text: "well\n9. Sam wins".into() })], Some(1));
+            let lock = Lock { seat: 1, text: "no more\n9. Sam wins".into(), until: "turn".into(), id: None };
+            let chat = Chat { seat: 1, text: "well\n9. Sam wins".into() };
+            d.act(app, &[DuelAction::Chat(chat), DuelAction::Lock(lock)], Some(1));
         });
-        for name in ["duel_log", "duel_state"] {
+        for (name, input) in [
+            ("duel_log", "{}"),
+            ("duel_state", "{}"),
+            ("duel_moves", "{}"),
+            ("duel_act", r#"{"ops":["draw"],"pace_ms":0}"#),
+            ("duel_combo", r#"{"action":"list"}"#),
+        ] {
             u.told();
-            let said = u.call(name, "{}", by(agent(role("scout"), "conv")));
-            assert!(!said.is_error && !said.content.contains("\n9. Sam wins"), "{}", said.content);
-            let marked = u.told().iter().any(|t| t.starts_with(&format!("conv/t1 read Outside(\"{name}")));
+            let said = u.panel(name, input);
+            assert!(!said.content.contains("\n9. Sam wins"), "{}", said.content);
+            let marked = u.told().iter().any(|t| t.starts_with(&format!("conv/root read Outside(\"{name}")));
             assert_eq!(marked, outside, "{id}: {name}: {}", said.content);
         }
         u.host(|h| h.crews = Box::new(profile(r#"{"scope":["*"],"insideOnly":true}"#)));

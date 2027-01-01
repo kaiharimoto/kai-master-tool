@@ -921,7 +921,8 @@ impl Host {
             }
         }
         // A program's output is outside words whether or not it ended well.
-        let outside = j.runs && (answer.outside || world::reads_outside(app, name, &j.input));
+        let outside =
+            j.runs && (answer.outside || duel::reads_outside(app, name) || world::reads_outside(app, name, &j.input));
         if name == "world_new" && !answer.is_error && j.caller.within.read_outside {
             world::made(app, &j.input);
         }

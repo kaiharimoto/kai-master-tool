@@ -385,6 +385,8 @@ pub fn describe(
             .collect()
     });
     part("House rulings (agreed at this table):", agreed);
+    // A name or a word typed at the table goes on to no line of its own.
+    let out: Vec<String> = out.iter().map(|line| one_line::joined(line)).collect();
     Ok(kotlin::trim_end(&(out.join("\n") + "\n")).to_string())
 }
 
