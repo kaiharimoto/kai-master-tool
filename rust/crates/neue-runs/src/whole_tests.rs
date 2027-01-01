@@ -140,7 +140,7 @@ fn taught(room: &mut Room) {
     let text = format!(
         r#"{{"id":"{SEMINAR}","deck":"lanterns","deckName":"Lanterns","durationMs":60000,"speech":[{said}],"transcription":{{"state":"done","upToMs":60000}}}}"#
     );
-    if room.root.size(&format!("ai/seminars/lanterns/{SEMINAR}.json")).is_err() {
+    if room.root.is_none(&format!("ai/seminars/lanterns/{SEMINAR}.json")) {
         room.root.create_dir("ai/seminars/lanterns").expect("made");
         room.root.write(&format!("ai/seminars/lanterns/{SEMINAR}.json"), text.as_bytes()).expect("kept");
     }
