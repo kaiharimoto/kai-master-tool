@@ -990,5 +990,8 @@ that what is sent goes through sync.
 
 **1 January, 00:57 UTC.** YES: hunt/platform `a5656a4141`, and with it `1aa7c99a1a` (B1645).
 
+**1 January, 01:10 UTC.** YES: hunt/platform `a6fb90862b` (B1647), read, on no device. Its ordinary recogniser may send speech to its maker, as
+the privacy page says already.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
