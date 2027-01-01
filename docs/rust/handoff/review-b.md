@@ -297,4 +297,21 @@
   `a_reading_goes_on_wherever_the_app_was_ended`, which falls by a race of its own, and behind it a small real one: an app ended between the last line
   kept and the next tick leaves the recording of a person who keeps none, and no later start takes it away. With r64b.
 - By reading, for the hour above: with *Ask me first*, a yes given after another deck was opened is refused (`still_about`).
+- **Ai's half of the second tree as one difference**, `b670a5dabc..44ff01bbbd`: the crews, the conversation's run, the nights, Heavy Swarm and the runs
+  of the desk read whole; of the operator a quarter, of `neue-core/src/ai` what those lean on. neue-ai and neue-operator whole are green there, neue-runs
+  286 with `crews_played` falling for its kept answer. Each series was right by itself; two of them together are not. The first three have tests that
+  fall, `review-b/pairs_tests.rs.txt`:
+  1. A night whose last answer is looked at is told of up to four times: each call of the look (B1631, `27433a0c0c`) is a later line of the run's log,
+     and a report is due whenever the log has one (`taking.rs` `due`, `nights.rs` `at_rest`, `da45937583`). The later ones say the same run again with the
+     cost of one call. The look is on by default.
+  2. What the person asks in a swarm's conversation after its run is over, and stops, is put in that run's log: 42,822 tokens on a run of 10
+     (`root_cut`, `d45a90328c`). Answered whole it is not (`goes_its_own_way`, `27433a0c0c`). By 1 it makes one more report too.
+  3. A note of Claude's that found no room beside an agent's long ones counts as read (`Handing::left`, `ee82c0019e`): the root never had it, and Claude
+     is not told so as the run ends (`unread_from` in `root_done` and `claudes_note`, `45a04b659d`).
+  4. By reading: a mark that Claude put on a part is told to the units as the owner's, "The owner marked it …, and said: Claude (working for the person
+     …): …" (`swarm/brief.rs`, `7f594b2b3c`). The planner is told it rightly (`scheduler.rs`, `698b5150a4`).
+  5. By reading: what the person is quietly told of a campaign Claude is told too (`tells`, `bd39c6957e`), but for the two that came after: that it
+     stopped for the day (`day.rs`, `b8a64de190`) and that it waits for the app's cards (`tick.rs`, `d01372843a`).
+  6. Small, by reading: thirty days after a swarm ended its log is cleared, and with it what `run_is_over` goes by: an agent can be started in its
+     conversation again without a budget (B1628's rule). And a computer kept awake for a swarm may sleep while its last answer is still looked at.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
