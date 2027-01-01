@@ -36,7 +36,7 @@ fn change(entry: impl Into<String>, chapter: Option<&str>, added: bool) -> Chang
 }
 
 /// A chapter's id, or its title in a book written before ids.
-fn key(c: &Chapter) -> &str {
+pub(super) fn key(c: &Chapter) -> &str {
     if kotlin::is_blank(&c.id) { &c.title } else { &c.id }
 }
 
@@ -167,7 +167,14 @@ pub fn revert(before: Option<&str>, now: Option<&str>, entry: &str, added: bool)
             }
         }
     }
-    if before.is_none() && put.chapters.is_empty() { Ok(None) } else { guide_over::write_over(now, &put).map(Some) }
+    if before.is_none() && put.chapters.is_empty() {
+        return Ok(None);
+    }
+    let text = match &change.chapter {
+        Some(chapter) => guide_over::put_back(now, (before, chapter), &put),
+        None => guide_over::write_over(now, &put),
+    };
+    text.map(Some)
 }
 
 /// A new chapter taken out, a changed one returned whole, a removed one put back where it stood.
