@@ -545,11 +545,10 @@ fn a_courses_notes_are_read_a_chapter_at_a_time() {
     let (mut w, _) = shown("course-notes", DESK);
     until(&mut w, |w| w.says("The plan"));
     assert!(w.says("Lanterns from the beginning") && w.says("What the deck is for"));
-    let of =
-        "Ai's notes on chapter 1 of \u{201c}Lanterns from the beginning\u{201d} by Robin, last written 2026-12-22.";
+    let of = "Ai's notes on chapter 1 of \u{201c}Lanterns from the beginning\u{201d} by Robin, last written on 22 December 2026.";
     assert!(w.says(of) && w.says("https://guides.example.com/lanterns/1"), "{:?}", w.said());
     // What is not there yet is said, and is nothing to press.
-    assert!(w.says("Read, and no notes yet") && w.says("Not read yet"));
+    assert!(w.says("Read, no notes yet") && w.says("Not read yet"));
     assert!(w.has("ai:notes:row:2") && !w.has("ai:notes:row:3") && !w.has("ai:notes:row:4"));
     assert_eq!(w.why_not("ai:notes:before").as_deref(), Some("These are the first notes"));
     let line = "Light the lantern before anything is shown.";
@@ -623,7 +622,9 @@ fn notes_that_are_not_here_are_said_to_be_elsewhere() {
     let (mut w, _) = window(DESK);
     notes::open(&mut w.hands.app, None);
     w.settled();
-    assert!(w.mentions("No course was studied on this device. A course's notes stay on the computer that studied it."));
+    assert!(
+        w.mentions("No course has been studied on this device. Notes stay on the computer that studied the course.")
+    );
 }
 
 /// A study writes on while its notes are read: what it has written since is there, and the reader stays where they are.
@@ -640,5 +641,5 @@ fn notes_grow_as_the_study_goes_on() {
         studies.current = Some(now);
     });
     until(&mut w, |w| w.says("Something written since."));
-    assert!(w.says("Notes of a part of it, so far") && w.has("ai:notes:row:3"));
+    assert!(w.says("Notes on part of it so far") && w.has("ai:notes:row:3"));
 }

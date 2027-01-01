@@ -19,12 +19,13 @@ use super::Studies;
 use super::studies::read;
 use crate::ai::answer::{CARD, Sheet};
 use crate::ai::cards::Names;
-use crate::ai::directory::day;
+
 use crate::ai::hands;
 use crate::ai::lazy::Lazy;
 use crate::builder::Form;
 use crate::menus::Ask;
 use crate::parts;
+use crate::reader::exports::date;
 use crate::shell::choosing;
 use crate::shell::{After, App, Dialog};
 use crate::work::{Came, Work};
@@ -209,15 +210,15 @@ impl Notes {
         if !noted {
             let why = match chapter.state {
                 _ if chapter.gave_up() => "It could not be read",
-                ChapterState::Waiting => "Its video waits to be heard",
-                state if read(state) => "Read, and no notes yet",
+                ChapterState::Waiting => "Its video has not been listened to yet",
+                state if read(state) => "Read, no notes yet",
                 _ => "Not read yet",
             };
             lines.push(kit.words(why, false, true));
             return Node::column(0, Bias::START, lines).with(Modifier::FillMaxWidth);
         }
         if chapter.state != ChapterState::Noted {
-            lines.push(kit.words("Notes of a part of it, so far", false, true));
+            lines.push(kit.words("Notes on part of it so far", false, true));
         }
         let press = Press::labelled(format!("{ROW}{i}"), name);
         let press = if on { press } else { press.caption("Read") };
@@ -233,7 +234,7 @@ impl Notes {
         let Some((course, chapter)) = self.on_show() else { return Vec::new() };
         let by = if kotlin::is_blank(&course.author) { String::new() } else { format!(" by {}", course.author) };
         let at = match self.written.as_ref() {
-            Some(Written::Here(_, Some(at))) => format!(", last written {}", day(app, *at)),
+            Some(Written::Here(_, Some(at))) => format!(", last written on {}", date(app, *at)),
             _ => String::new(),
         };
         let of = format!(
@@ -255,7 +256,7 @@ impl Notes {
     fn read(&self, kit: &Kit, app: &App, (room, height): (i32, i32)) -> Node {
         if self.chosen.is_none() {
             let none = if self.courses.is_empty() {
-                "No course was studied on this device. A course's notes stay on the computer that studied it."
+                "No course has been studied on this device. Notes stay on the computer that studied the course."
             } else {
                 "No notes yet. They are written a chapter at a time as the course is studied."
             };
@@ -305,7 +306,7 @@ impl Dialog for Notes {
 
     fn describes(&self, app: &App) -> Option<String> {
         Some(format!(
-            "What {} wrote down of each course as it studied it, a chapter at a time. To be read: nothing is changed here.",
+            "What {} wrote down of each course as it studied it, a chapter at a time. You can read them here, not change them.",
             app.assistant()
         ))
     }

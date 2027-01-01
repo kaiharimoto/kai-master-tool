@@ -731,7 +731,7 @@ has a decision by the operator, and no journal without one moved. All 309 tests 
 # A course's notes can be read (B1900), 1 January
 
 *Notes…* stands beside *Replays…*, on the strip of a course that has any and where a course is begun. The chapters are on one side and a chapter's notes on the other; on a phone upright one stands in the other's place. Over the notes stands
-whose they are and of what ("Ai's notes on chapter 1 of “Lanterns from the beginning” by Robin, last written 2026-12-22."), the chapter's address, and *Open the chapter*. A card's name opens the card, words can be picked out, nothing is changed. A chapter
+whose they are and of what ("Ai's notes on chapter 1 of “Lanterns from the beginning” by Robin, last written on 22 December 2026."), the chapter's address, and *Open the chapter*. A card's name opens the card, words can be picked out, nothing is changed. A chapter
 with none says why: not read, read and not noted yet, its video waits, or it could not be read. While a study goes on, what it writes comes in and the reader stays where they are. The pages kept of a course are not shown.
 
 - It is `neue-pages/src/ai/course/notes.rs`, held by five tests in `--test ai_course`. New scenes: `course-notes`, `course-notes-dark`, `course-notes-phone` in `fixtures/ui/ai/`; **their pictures are not written yet**, so `ai_shots` and
