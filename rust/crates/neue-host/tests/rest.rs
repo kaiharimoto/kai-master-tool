@@ -206,3 +206,38 @@ fn what_a_thread_ends_with_is_drawn_when_it_comes() {
     }
     assert!(frame(&mut host, &mut surface), "the setting offers it again");
 }
+
+/// A glide asks for its next frame at once. In a window that is let draw whenever it likes, it takes as many steps as its screen shows frames
+/// and no more; in one whose system says when to draw, each of them.
+#[test]
+fn a_glide_is_drawn_no_oftener_than_the_screen_shows() {
+    let (_dir, root) = root();
+    let glides = |paces: bool| {
+        let (mut host, mut surface) = open(&root, WINDOWS[0]);
+        if paces {
+            host.paces();
+            host.set_frames(20.0);
+        }
+        settle(&mut host, &mut surface, "the builder");
+        let out = host.app.builder.groups_on;
+        host.app.builder.set_groups(!out);
+        host.invalidate();
+        let (began, mut steps, mut spins) = (Instant::now(), Vec::new(), 0);
+        while began.elapsed() < Duration::from_secs(2) {
+            let next = host.tick();
+            if frame(&mut host, &mut surface) {
+                steps.push(began.elapsed());
+            }
+            spins += usize::from(next.is_some_and(|at| at <= Instant::now()));
+            // Woken again and again, as a window is by everything else that is said to it.
+            let waits = next.map_or(Duration::from_millis(5), |at| at.saturating_duration_since(Instant::now()));
+            std::thread::sleep(waits.min(Duration::from_millis(5)));
+        }
+        steps.retain(|at| *at < Duration::from_millis(300));
+        (steps.len(), spins)
+    };
+    let ((own, _), (paced, spins)) = (glides(false), glides(true));
+    assert!((3..=8).contains(&paced), "one every fifty milliseconds and the one that set it off, in 300 ms: {paced}");
+    assert!(spins < 3, "it waits for the next of them, and does not ask at once {spins} times");
+    assert!(own > paced, "{own} steps of its own, and {paced}");
+}
