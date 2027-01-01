@@ -890,3 +890,5 @@ The run after it is written, for critic A to read; nothing of it has run but `--
 Critic A's yes to 8bdb631059; its three shoulds and two coulds are the commit before this one.
 
 **1 January, 01:36 UTC**: the share's second run, 53068945984, is red by its script alone: no share was made, so it tried nothing. The mend is the commit before this one.
+
+**1 January, 02:10 UTC**: the third start, 53069997573, tried all but the cut for a moment; `r68a/on-a-share.md` tells it. The script's two mends are the commit before this one, and have not run on Windows.

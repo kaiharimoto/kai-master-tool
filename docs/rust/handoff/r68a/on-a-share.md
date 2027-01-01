@@ -65,9 +65,20 @@ Run 53063872886, 1 January 2027, `windows-latest`, a share of the machine with i
   one, or of a server that starts again. So the rule stands: held anew before the first write.
 - The times say nothing of a real line, for there was none.
 
-**The next run** is written and has not run: the rename on the machine's own disk too; the share away for three minutes with its lines closed; the file server stopped and started again. One that lives through
-each says whether its own line still stands while the share is away and once it is back. The answer that matters most: a line that stands again with the lock gone is an app that can write with the folder
-another's.
+## What the second trial said
+
+Run 53069997573, 1 January 2027 (53068945984 before it made no share and tried nothing). It is red, by the script alone: the cut for a moment ended in a PowerShell line that failed without a word, and took the
+fifth planted fault with it. The rest ran, by the path and by the drive.
+
+- **The refused saves are the share's.** On the machine's own disk none of 200 was refused under the same reader, and a save over a file kept open was done. On the share 192 and 169 were refused at first, and
+  one over a file kept open is refused for as long as it is open. So on a share whoever reads Neue's files, a backup program or another computer, holds its saves up.
+- **Three minutes away, and the file server stopped and started again**: nothing lost that was said to be done, and the library sound, all four times. The share was used again at once.
+- **The line of a program that lived through it was cut, and stayed cut once the share was back.** A file it has open there since before says so at the first write. What goes by a path works again. So a file
+  held open beside the lock is how the app can know, before a write, that it has to hold the folder anew.
+- **Whether its lock stood is not shown, though the run says "kept".** The second program was on the same computer, and the server had been stopped: it cannot have kept a lock. I take it that Windows' own
+  end of the line answered, from what it remembers of the dead one; another computer would then have been let in. Not known: the next run asks it on the server's own disk as well.
+
+What it means for the terms: they stand, and "held anew before the first write after any cut" has a way to be built.
 
 ## Offline Files
 
