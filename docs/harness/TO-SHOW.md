@@ -48,6 +48,7 @@ to already is not here (`DECISIONS.md` has those).
 | 38 | r713, r72a-decks, r67b-apps | When you come back after some weeks: an event's day that is past no longer decides what is legal (B1870), Decks says which web your decks stand in (B1871), a refused sync is said where one looks (B1872), "Legal by the list of June, last looked at on 1 October" (B1873); asked: one sentence when a new list has changed a deck (LATER 100). Pictures to come | not shown yet |
 | 39 | r78a | To look at, not asked: on a phone *Update* says what it would cut short (an answer, a swarm, a recording, a backup) and waits for a second press, as at a desk (B1883). Picture to come | not shown yet |
 | 40 | r72a-decks | To look at, not asked: a deck duplicated, exported or put into a web is taken as it stands on the builder, and the note says "with the changes you have not saved yet" (LATER 95); a deck nobody named is "Untitled deck" everywhere (B1793) | not shown yet |
+| 41 | hunt/pages | To look at, not asked: after Neue closed by itself the note says first that the deck is as it was left, with *Open* and *Copy report* (B1851); and where the cards did not come whole the empty page says so and tries again by itself (B1853). Picture `docs/rust/handoff/hunt-pages-b1851.png` on `hunt/pages`, in for-kai/show as closed-by-itself.png | not shown yet |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
