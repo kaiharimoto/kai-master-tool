@@ -60,19 +60,19 @@ pub fn written(text: &str) -> Written {
     }
     let number = |part: &str| {
         let plain = ["st", "nd", "rd", "th"].iter().find_map(|end| part.strip_suffix(end)).unwrap_or(part);
-        plain.parse::<u32>().ok().filter(|n| (1..=31).contains(n) && plain.len() <= 2)
+        plain.parse::<usize>().ok().filter(|n| (1..=31).contains(n) && plain.len() <= 2)
     };
     let month = |part: &str| {
-        let named = |name: &&str| kotlin::lowercase(name).starts_with(part);
-        (part.chars().count() >= 3).then(|| LONG_MONTHS.iter().position(|name| named(&name))).flatten().map(|at| at + 1)
+        let named = |name: &str| kotlin::lowercase(name).starts_with(part);
+        (part.chars().count() >= 3).then(|| LONG_MONTHS.iter().copied().position(named)).flatten().map(|at| at + 1)
     };
-    let day = |month: usize, day: u32| {
+    let day = |month: usize, day: usize| {
         parse_day(&format!("{year}-{month:02}-{day:02}")).map_or(Written::Nothing, Written::Day)
     };
     match (month(first), month(second), number(first), number(second)) {
         (Some(m), _, _, Some(d)) | (_, Some(m), Some(d), _) => day(m, d),
-        (_, _, Some(d), Some(m)) if d > 12 || d == m => day(m as usize, d),
-        (_, _, Some(m), Some(d)) if d > 12 => day(m as usize, d),
+        (_, _, Some(d), Some(m)) if d > 12 || d == m => day(m, d),
+        (_, _, Some(m), Some(d)) if d > 12 => day(m, d),
         (_, _, Some(_), Some(_)) => Written::Either,
         _ => Written::Nothing,
     }
