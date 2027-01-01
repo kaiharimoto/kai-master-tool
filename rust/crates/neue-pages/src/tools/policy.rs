@@ -220,8 +220,8 @@ impl Host {
                 if judges.policy == OFF {
                     return no(judges.off_words(spec, &j.input));
                 }
-                if !self.still_about(app, j) {
-                    return no(MOVED_ON);
+                if let Some(why) = self.moved_on(app, j) {
+                    return no(why);
                 }
                 self.lists(app, j, spec)
             }
@@ -231,6 +231,10 @@ impl Host {
                 Next::Step(Step::Judge(At::Allowed))
             }
             At::Allowed => {
+                // Another deck may have been opened while the banlists were asked about, too.
+                if let Some(why) = self.moved_on(app, j) {
+                    return no(why);
+                }
                 // Asked again as the tool is about to run: what was read meanwhile counts.
                 if let Some(why) = self.after_outside(app, j) {
                     return no(why);
@@ -727,6 +731,27 @@ impl Host {
             shown.filter(|_| on(scope_targets::PRESENT)),
         ];
         About { targets, deck: app.builder.deck_id.clone(), name: app.builder.named(), place }
+    }
+
+    /// Why a call is not made that the person was asked about: a yes holds for the deck the card named (B1890), and for what else was open.
+    /// Where it is the deck, the person is told too, who sees nothing come of their yes.
+    fn moved_on(&self, app: &mut App, j: &Judged) -> Option<String> {
+        let was = j.about.as_ref()?;
+        let own = of_the_open_deck(app, j, &j.call.name);
+        if own.is_none() && self.still_about(app, j) {
+            return None;
+        }
+        let asked = j.caller.about.as_ref().map_or(&was.name, |(_, name)| name);
+        let now = app.builder.named();
+        if own.is_none() && (app.builder.deck_id == was.deck || *asked == now) {
+            return Some(MOVED_ON.to_string());
+        }
+        app.note(format!(
+            "Not done: you were asked about \u{201c}{asked}\u{201d}, and \u{201c}{now}\u{201d} is open now."
+        ));
+        Some(format!(
+            "Not done: the person was asked about \u{201c}{asked}\u{201d}, and \u{201c}{now}\u{201d} is open now. Ask them to open \u{201c}{asked}\u{201d}, or ask again if the one that is open is meant."
+        ))
     }
 
     /// Whether that is still what it was when the person was asked. A deck with no id yet that was saved meanwhile is the same.

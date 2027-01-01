@@ -35,6 +35,8 @@ type Told = Arc<Mutex<Vec<String>>>;
 /// The crews of a test: what they are said to be, and all that they were told.
 #[derive(Default, Clone)]
 struct Double {
+    /// The deck its swarm is about.
+    keeps_to: Option<&'static str>,
     told: Told,
     /// Each write as it began, and each that ended with nothing written.
     under_way: Told,
@@ -75,6 +77,9 @@ fn whose(by: Wrote<'_>) -> String {
 impl Crews for Double {
     fn profile_of(&self, _: &str) -> Option<RunProfile> {
         self.profile.clone()
+    }
+    fn deck_of(&self, _: &str) -> Option<(String, bool)> {
+        self.keeps_to.map(|deck| (deck.to_string(), true))
     }
     fn before_root_tool(&mut self, _: &str) -> Waits<Option<String>> {
         let spent = self.spent.clone();
@@ -1490,7 +1495,11 @@ fn a_yes_is_to_what_was_asked() {
     tiers(&mut u.w.hands.app, ASKS);
     u.ran();
     let moved = u.yes("rename_deck", rename, |app| app.builder.deck_id = Some("deck-other".into()));
-    assert!(moved.is_error && moved.content.starts_with("Another deck, web, world"), "{}", moved.content);
+    assert!(
+        moved.is_error && moved.content.starts_with("Another deck, web, world"),
+        "one of the same name: {}",
+        moved.content
+    );
     assert_eq!(u.ran(), Vec::<String>::new());
     // The app's own actions are for whatever is open.
     let moved = u.yes("run_action", r#"{"action":"GROUPS"}"#, |app| app.builder.deck_id = Some("deck-3".into()));
@@ -1500,10 +1509,50 @@ fn a_yes_is_to_what_was_asked() {
     let saved = u.yes("rename_deck", rename, |app| app.builder.deck_id = Some("deck-new".into()));
     assert!(!saved.is_error, "{}", saved.content);
     u.w.hands.app.builder.deck_id = None;
-    let other = u.yes("rename_deck", rename, |app| {
-        (app.builder.deck_id, app.builder.name) = (Some("deck-old".into()), "Old".into());
-    });
+    u.w.hands.app.builder.name = "First".into();
+    let old = |app: &mut App| (app.builder.deck_id, app.builder.name) = (Some("deck-old".into()), "Old".into());
+    let other = u.yes("rename_deck", rename, old);
     assert!(other.is_error, "{}", other.content);
+    // Both hear which deck it was asked about, and which is open.
+    let told = "Not done: the person was asked about \u{201c}First\u{201d}, and \u{201c}Old\u{201d} is open now.";
+    assert!(other.content.starts_with(told), "{}", other.content);
+    u.w.settled();
+    let note = "Not done: you were asked about \u{201c}First\u{201d}, and \u{201c}Old\u{201d} is open now.";
+    assert!(u.w.says(note), "{:?}", u.w.said());
+    // The same of its cards and of its groups.
+    for (tool, input) in [("edit_deck", r#"{"ops":[{"op":"sort"}]}"#), ("set_groups", r#"{"groups":[]}"#)] {
+        (u.w.hands.app.builder.deck_id, u.w.hands.app.builder.name) = (Some("deck-first".into()), "First".into());
+        let other = u.yes(tool, input, old);
+        assert!(other.is_error && other.content.starts_with(told), "{tool}: {}", other.content);
+    }
+}
+
+/// An agent's question is answered in the tray, from a phone, or by whatever else its crew hears: a yes is to its swarm's deck by every one of
+/// them, and nothing is done to another that was opened meanwhile (B1890).
+#[test]
+fn a_yes_for_an_agent_is_to_its_swarms_deck() {
+    let asks = r#"{"scope":["*"],"tiers":{"write":"ask","outward":"allow","destructive":"allow"}}"#;
+    for (opens, done) in [("deck-mine", true), ("deck-far", false)] {
+        let moves: fn(&mut App) = if done {
+            |app| app.builder.deck_id = Some("deck-mine".into())
+        } else {
+            |app| (app.builder.deck_id, app.builder.name) = (Some("deck-far".into()), "Far".into())
+        };
+        let crews = Double {
+            claims: vec![claim("deck:deck-mine")],
+            moves: Some(moves),
+            keeps_to: Some("deck-mine"),
+            ..profile(asks)
+        };
+        let mut u = under(crews).free();
+        (u.w.hands.app.builder.deck_id, u.w.hands.app.builder.name) = (Some("deck-mine".into()), "Mine".into());
+        let mut able = role("worker");
+        able.tools.push("deck_ratios".into());
+        let said = u.call("deck_ratios", "{}", by(agent(able, "conv")));
+        assert_eq!(!said.is_error, done, "{opens}: {}", said.content);
+        assert_eq!(u.ran().len(), usize::from(done), "{opens}");
+        assert!(done || said.content.contains("\u{201c}Far\u{201d} is open now"), "{}", said.content);
+    }
 }
 
 /// The same in the areas that name no deck: the world open, and the duel.

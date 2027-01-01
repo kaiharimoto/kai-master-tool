@@ -367,6 +367,47 @@ fn keeps_to_its_deck(preset: &str) {
     assert!(book(&room, &other).is_none());
 }
 
+/// The person says yes to what was asked of the swarm's own deck. Another was opened meanwhile, and nothing is done to that one (B1890): on the
+/// card, and where the swarm goes on beside the panel, in its own conversation.
+#[test]
+fn a_yes_is_to_the_deck_it_was_asked_about() {
+    for (tool, input) in [
+        ("rename_deck", r#"{"name":"Stolen Name"}"#),
+        ("set_groups", r#"{"groups":[{"name":"Bells","cards":["Example Knight"]}]}"#),
+    ] {
+        let heard = Arc::<Mutex<Vec<String>>>::default();
+        let told = heard.clone();
+        let (mut room, _) = Room::new(move |body| {
+            if !body.contains("Learn the lanterns") {
+                return Says::Words("Good evening.");
+            }
+            if body.contains("\"role\":\"tool\"") {
+                told.lock().expect("held").push(body.to_string());
+                return Says::Words("Done for now.");
+            }
+            Says::Calls(tool, input)
+        });
+        room.host.app.update_settings(|s| {
+            s.ai.connections[0].window = Some(200_000);
+            s.ai.tiers.write = "ask".into();
+        });
+        let mine = deck(&mut room);
+        begins(&mut room, overnight(&mine));
+        room.until("asked", |room| room.host.app.held::<AiState>()?.asked().is_some().then_some(()));
+        room.host.app.builder.deck_id = None;
+        room.host.app.builder.name = "Glass Bells".into();
+        library::save_builder(&mut room.host.app).expect("the other deck is kept");
+        room.press("ai:yes");
+        room.until("it is told", |_| (!heard.lock().expect("held").is_empty()).then_some(()));
+        let said = heard.lock().expect("held")[0].clone();
+        let why = "Not done: the person was asked about \u{201c}Paper Lanterns\u{201d}, and \u{201c}Glass Bells\u{201d} is open now.";
+        assert!(said.contains(why), "{tool}: {said}");
+        let app = &room.host.app;
+        assert!(app.builder.named() == "Glass Bells" && app.builder.groups.groups.groups.is_empty(), "{tool}");
+        hands::stops(&mut room.host.app);
+    }
+}
+
 /// The tools that can only work on the deck that is open change and measure nothing of the person's for a swarm on another, and say so. Where
 /// its own is the open one they work, and a change to compare is not taken for the deck itself.
 #[test]
