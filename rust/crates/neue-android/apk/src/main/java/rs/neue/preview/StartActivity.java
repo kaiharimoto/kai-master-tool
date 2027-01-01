@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
 import android.os.SystemClock;
+import android.system.OsConstants;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -200,7 +201,7 @@ public final class StartActivity extends Activity {
             if (began > 0 && seen >= 0 && exit.getTimestamp() > seen && exit.getTimestamp() >= began) {
                 boolean away = exit.getImportance() > ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
                 Say.line(CRASH, "the run before ended by reason " + exit.getReason() + (away ? ", out of sight" : ", in sight"));
-                if (away && byTheSystem(exit.getReason())) {
+                if (away && byTheSystem(exit)) {
                     Rust.takenOut(began, exit.getTimestamp());
                 }
             }
@@ -208,9 +209,14 @@ public final class StartActivity extends Activity {
         }
     }
 
-    /** The ends that are Android's own choice: for memory, for what an app uses, or as it freezes one. */
-    private static boolean byTheSystem(int reason) {
-        return reason == ApplicationExitInfo.REASON_LOW_MEMORY || reason == ApplicationExitInfo.REASON_SIGNALED
+    /**
+     * The ends that are Android's own choice: for memory, for what an app uses, or as it freezes one. A phone that does not say it was
+     * for memory gives the signal it killed by, and no other signal is Android's.
+     */
+    private static boolean byTheSystem(ApplicationExitInfo exit) {
+        int reason = exit.getReason();
+        return reason == ApplicationExitInfo.REASON_LOW_MEMORY
+                || reason == ApplicationExitInfo.REASON_SIGNALED && exit.getStatus() == OsConstants.SIGKILL
                 || reason == ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE || reason == ApplicationExitInfo.REASON_OTHER
                 || reason == ApplicationExitInfo.REASON_FREEZER;
     }
