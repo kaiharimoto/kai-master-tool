@@ -201,6 +201,22 @@ fn a_video_with_no_key_asks_nobody_and_a_failure_holds_none() {
     assert!(!why.contains(KEY) && !why.is_empty(), "{why}");
 }
 
+/// A key is told to its own provider and to nobody else: another connection's is never tried on Gemini.
+#[test]
+fn a_video_is_never_asked_for_with_another_providers_key() {
+    let room = Room::new();
+    let by = Asker {
+        prefs: kotlinx::decode(
+            r#"{"connections":[{"id":"o-1","provider":"openai","model":"m"},{"id":"g-1","provider":"gemini","model":"m"}]}"#,
+            &SESSION_JSON,
+        )
+        .expect("settings"),
+        ..asker(None)
+    };
+    let another = room.reaching(Vec::new(), "http://127.0.0.1:9", &[("connection:o-1", "another-made-up-key")]);
+    assert_eq!(another.watch(&by, "abc", None, &Ending::default()), Some(Watched::NeedsKey));
+}
+
 /// A critic's round: one call of `tool` with `input`.
 fn verdict(tool: &'static str, input: &'static str) -> Round {
     scripted::says(move || {

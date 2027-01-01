@@ -614,3 +614,70 @@ fn android_waits_until_all_is_kept() {
     let platform = include_str!("../src/platform.rs");
     assert!(platform.contains("STOPS.follows(u64::try_from(before).unwrap_or(0), LONGEST)"), "and it does wait");
 }
+
+/// Where no voice will start Android tells of it from inside the voice's constructor: heard there and then, the dead one was kept, and
+/// from the second answer on talk mode waited for a reading nobody did (B1637).
+#[test]
+fn a_voice_that_does_not_start_is_heard_of_once_it_is_kept() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/Hearing.java");
+    let made = java.split("voice = new TextToSpeech(").nth(1).and_then(|rest| rest.split(");\n").next());
+    assert_eq!(made, Some("activity.getApplicationContext(), status -> later.post(() -> ready(status))"));
+    assert_eq!(java.matches("new TextToSpeech(").count(), 1);
+    let ready = java.split("private void ready(int status) {").nth(1).expect("it hears");
+    let at = |line: &str| ready.find(line).expect(line);
+    assert!(at("if (!voiceReady) {") < at("voice = null;") && at("voice = null;") < at("doneWaiting();"));
+}
+
+/// A recogniser on the device that lacks the person's language is followed by the phone's ordinary one: once, never by itself, and
+/// not for a listening that was let go of or stopped (B1647).
+#[test]
+fn a_recogniser_without_the_language_is_followed_by_the_ordinary_one() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/Hearing.java");
+    let part = |from: &str, to: &str| java.split(from).nth(1).and_then(|rest| rest.split(to).next()).expect(from);
+    let error = part("public void onError(int error) {", "@Override");
+    for of in [
+        "own && (",
+        "ERROR_LANGUAGE_NOT_SUPPORTED",
+        "ERROR_LANGUAGE_UNAVAILABLE",
+        "later.post(() -> instead(number, error))",
+    ] {
+        assert!(error.contains(of), "{of}");
+    }
+    let instead = part("private void instead(long number, int error) {", "private Intent intent() {");
+    let at = |line: &str| instead.find(line).expect(line);
+    assert!(at("if (number != current) {") < at("ordinary = there(activity);"));
+    assert!(
+        at("if (stopped || !ordinary) {") < at("tell(number, ERROR, error")
+            && at("tell(number, ERROR, error") < at("begin();")
+    );
+    // The ordinary one is never counted as the device's own, so its want of a language is said and begins nothing.
+    assert!(
+        part("private void begin() {", "private Intent")
+            .contains("SDK_INT >= 31 && !ordinary && SpeechRecognizer.isOnDevice")
+    );
+    // And which of the two listens is told, for the page says more of the ordinary one.
+    assert!(part("private void begin() {", "private Intent").contains("tell(number, LISTENS, own ? 1 : 0, \"\");"));
+    assert!(part("void stop(String number) {", "void letGo").contains("stopped = true;"));
+    assert!(part("void listen(String first, String second) {", "void allowed").contains("stopped = false;"));
+}
+
+/// Whatever file a person gives, one the device has no memory for is said to be too large, and does not end the app: a photo too (B1638).
+#[test]
+fn what_the_device_has_no_memory_for_is_said() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    // Every place that reads one whole, but the reader they share, which hands it on.
+    let readers: Vec<&str> = java
+        .split("\n    private ")
+        .filter(|body| body.contains("Whole.read(") || body.contains(" bytes(uri, ") || body.contains(" bytes(Uri."))
+        .filter(|body| !body.starts_with("byte[] bytes("))
+        .collect();
+    assert_eq!(readers.len(), 6, "{readers:#?}");
+    for body in readers {
+        let body = body.split("\n    }\n").next().unwrap_or(body);
+        assert!(body.contains("OutOfMemoryError e) {"), "{body}");
+    }
+    // And a photo is gone from the app's folder however it went.
+    let photo = java.split("private void photographed(").nth(1).and_then(|rest| rest.split("\n    }\n").next());
+    let last = photo.and_then(|photo| photo.split("} finally {").nth(1)).expect("it ends one way");
+    assert!(last.contains("file.exists() && !file.delete()"));
+}

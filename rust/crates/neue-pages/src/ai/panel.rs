@@ -23,7 +23,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::answer::Sheet;
 use super::face;
-use super::hearing::Hearing;
+use super::hearing::{self, Hearing};
 use super::pictures;
 use super::seminar::bar;
 use super::state::{AiState, Writing};
@@ -34,6 +34,7 @@ use crate::chessy;
 use crate::pages::duel::duels::Duels;
 use crate::parts;
 use crate::shell::{App, keys};
+use crate::sound::ORDINARY;
 use crate::{nights, tray};
 
 pub(super) const NAME: &str = "ai:name";
@@ -226,7 +227,7 @@ impl Panel<'_> {
         let typing = self.phone() && self.ai.writing.is_some() && !self.app.dialog_open();
         // So it does where a phone lying down has large letters and something waits to be sent.
         let lying = self.app.builder.form == (Form::Phone { tall: false }) && self.kit.large();
-        let typing = typing || lying && !self.ai.queue.waiting().is_empty();
+        let typing = typing || lying && (!self.ai.queue.waiting().is_empty() || self.goes_out());
         if configured && !typing {
             parts.push(self.tools());
         }
@@ -246,7 +247,12 @@ impl Panel<'_> {
         }
         let strip = super::course::strip::draw(self.kit, self.app);
         // The demo has no box to write in.
-        let compose = if self.ai.demo.is_some() { Node::space() } else { self.composer(typing) };
+        let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
+        let high = |part: &Node| measure(part, most).bounds.height;
+        let compose = if self.ai.demo.is_some() { Node::space() } else { self.composer(typing, true) };
+        // Lying down over its keyboard a phone has not room for both, and whose ear it is comes before whose face.
+        let over = self.goes_out() && parts.iter().chain([&compose]).map(high).sum::<i32>() > height;
+        let compose = if over { self.composer(typing, false) } else { compose };
         // The night's report first, then what waits for the person: one line for both.
         let lines = [
             (nights::dialog::line(self.app), nights::dialog::OPEN),
@@ -267,8 +273,6 @@ impl Panel<'_> {
             }
             None => compose,
         };
-        let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
-        let high = |part: &Node| measure(part, most).bounds.height;
         if let Some(strip) = strip {
             // With large letters it took all of a phone, and there was no box to write in.
             let left = height - parts.iter().chain([&compose]).map(high).sum::<i32>() - self.px(LEAST_TALK);
@@ -602,10 +606,10 @@ impl Panel<'_> {
     }
 
     /// `Composer`: its face and what it is doing, what waits, the box, and what goes with it.
-    fn composer(&self, compact: bool) -> Node {
+    fn composer(&self, compact: bool, faced: bool) -> Node {
         let kit = self.kit;
         let ai = self.ai;
-        let mut parts = vec![self.face(compact)];
+        let mut parts: Vec<Node> = faced.then(|| self.face(compact)).into_iter().collect();
         parts.extend(self.queued().map(|queued| {
             // On a phone lying down two of them pushed the box under them out of the window.
             let most = self.px(QUEUE_LYING);
@@ -621,6 +625,9 @@ impl Panel<'_> {
         }));
         parts.extend(pictures::waiting(kit, self.app, ai));
         parts.push(self.field());
+        if self.goes_out() && !hearing::behind(self.app) {
+            parts.push(kit.nu_text(ORDINARY, Role::Label, kit.colors.quiet, None, TextAlign::Left));
+        }
         let picture = Press::new(PICTURE)
             .caption("Attach a picture")
             .tip("Attach a picture \u{2014} or paste one, or drop it on the panel", None);
@@ -671,6 +678,11 @@ impl Panel<'_> {
     /// What is heard of the person, and said to them.
     fn hearing(&self) -> Option<&Hearing> {
         self.app.held::<Hearing>()
+    }
+
+    /// The phone's ordinary recogniser listens.
+    fn goes_out(&self) -> bool {
+        self.hearing().is_some_and(Hearing::goes_out)
     }
 
     /// The word that opens the microphone, and shuts it.
@@ -724,6 +736,12 @@ impl Panel<'_> {
             (false, false) => "Enter sends".into(),
         }
     }
+}
+
+/// Whether the panel stands with its box in sight.
+pub(super) fn has_box(app: &App) -> bool {
+    let elsewhere = |ai: &AiState| ai.groups_shown || ai.history_open || ai.wizard_open || ai.demo.is_some();
+    super::hands::open(app) && !app.held::<AiState>().is_some_and(elsewhere)
 }
 
 /// `ai.studying`: Ai is the one that learns.

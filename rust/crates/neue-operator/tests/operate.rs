@@ -414,12 +414,17 @@ impl Seat {
 
     /// A word of Ai's to Claude that nobody read.
     fn ai_says(&mut self, id: i64, words: &str) {
+        self.ai_word(id, words);
+        self.again();
+    }
+
+    /// The same, found by the operator that is open.
+    fn ai_word(&self, id: i64, words: &str) {
         let mut kept = operator_inbox::decode_ai(self.read("operator/channel.json").as_deref());
         let mut m = InboxMessage::new(id, now(), "ai_done", words);
         m.from = "ai:c9/root".to_string();
         kept.push(m);
         self.write("operator/channel.json", &operator_inbox::encode_ai(&kept));
-        self.again();
     }
 
     fn proposed(&self, all: Vec<Proposal>) {
@@ -928,6 +933,11 @@ fn the_log_reads_every_store_and_the_law_refuses_a_reversal_of_kais() {
     h.ok(names::SET_PREFS, r#"{"patch":{"duel":{"facing":true}}}"#);
     let kept = decision_log::read_changes(h.read("operator/settings.json").as_deref());
     assert!(kept.iter().any(|c| c.path == "duel.facing" && c.after == "true"), "{kept:?}");
+    // One of Ai's tools under Claude's hand is kept with what stood there before it.
+    h.ok(names::AI_TOOL, r#"{"tool":"set_setting","input":{"key":"theme","value":"INK"}}"#);
+    let kept = decision_log::read_changes(h.read("operator/settings.json").as_deref());
+    let theme = kept.iter().find(|c| c.path == "theme").expect("kept");
+    assert_eq!((theme.before.as_deref(), theme.after.as_str()), (Some("\"PAPER\""), "\"INK\""));
     // With no key in it, whatever the setting holds.
     h.secrets.put("ai:made-up", SECRET).expect("kept");
     let named = format!(r#"{{"patch":{{"cardLists":[{{"id":"l1","name":"{SECRET}","ids":[]}}]}}}}"#);
@@ -1291,6 +1301,52 @@ fn nothing_acts_while_a_word_of_ais_is_unread_and_the_refusal_hands_it_over() {
     h.no(names::CREW, r#"{"op":"stop","conversation":"c1"}"#);
     h.ok(names::SET_PREFS, r#"{"patch":{"operator":{"on":false}}}"#);
     assert!(!h.read("operator/delivered.json").is_some_and(|text| text.contains("\"9@")), "none of them read it");
+}
+
+/// A refusal hands over what fits in one, says what is left, and the next hands that over: nothing acts till all of it was read.
+#[test]
+fn words_that_do_not_fit_one_refusal_come_with_the_next() {
+    let mut h = Seat::new();
+    let long = |what: &str| format!("{what} {}", "word ".repeat(1_400));
+    for (id, what) in [(1, "One."), (2, "Two."), (3, "Three.")] {
+        h.ai_says(id, &long(what));
+    }
+    let act = r#"{"patch":{"theme":"INK"}}"#;
+    for (given, left) in [("One.", " 2 more of"), ("Two.", " 1 more of"), ("Three.", "")] {
+        let why = h.no(names::SET_PREFS, act);
+        assert!(why.starts_with("[refused_lock]") && why.contains(given) && why.contains(left), "{given}: {why}");
+        assert_eq!(why.contains("more of Ai's messages are unread"), !left.is_empty(), "{given}: {why}");
+        assert_eq!(h.theme(), NeueTheme::Paper);
+    }
+    assert_eq!(h.ok(names::SET_PREFS, act), "Applied.");
+}
+
+/// What the operator's own log keeps of a call that was held: that it was refused, by what, and how it would have acted.
+#[test]
+fn a_call_that_was_held_is_written_down_as_one() {
+    let mut h = Seat::new();
+    let port = free();
+    h.host.app.update_settings(|s| s.operator = OperatorPrefs { port: i32::from(port), ..on() });
+    h.center.apply(&h.host.app.settings().operator.clone());
+    h.ai_word(1, "It is done.");
+    let auth = format!("Bearer {}", h.secrets.get(neue_operator::center::TOKEN).expect("a token"));
+    let asked = format!(r#"{{"name":"{}","arguments":{{"patch":{{"theme":"INK"}}}}}}"#, names::SET_PREFS);
+    for _ in 0..2 {
+        let (auth, body) = (auth.clone(), rpc("tools/call", &asked));
+        let came = h.while_open(move |_| {
+            http(port, "POST", "/mcp", &[("Authorization", auth.as_str())], body.as_bytes()).status
+        });
+        assert_eq!(came, 200);
+    }
+    let calls = operator_log::read(&h.read("operator/log.jsonl").expect("kept"));
+    let [held, done] = calls.as_slice() else { panic!("two calls: {calls:?}") };
+    assert_eq!((held.ok, held.code.as_str(), held.reach.as_str()), (false, "refused_lock", "changing"));
+    assert!(held.why.starts_with("[refused_lock] This call was not made") && kotlin::length(&held.why) <= 200);
+    assert!(!held.why.contains("It is done."), "none of Ai's words: {}", held.why);
+    assert_eq!(
+        (done.ok, done.code.as_str(), done.why.as_str(), done.because.as_slice()),
+        (true, "", "", [1].as_slice())
+    );
 }
 
 #[test]
@@ -1717,6 +1773,9 @@ fn a_word_in_a_new_conversation_does_not_wait_for_a_campaign() {
     let new = r#"{"words":"What is the deck?","new":true}"#;
     let why = h.no(names::AI_SAY, new);
     assert!(why.starts_with("Not said: a crew is working (c7)"), "{why}");
+    let long = |n: usize| format!(r#"{{"words":"{}","new":true}}"#, "a".repeat(n));
+    assert_eq!(h.no(names::AI_SAY, &long(4_001)), "At most 4000 characters a turn.");
+    assert!(h.no(names::AI_SAY, &long(4_000)).starts_with("Not said: a crew is working"), "as long as may be");
     *h.crew.at_work.lock().expect("held") = vec!["swarm-c1-u1-1".to_string()];
     let said = h.op(names::AI_SAY, new);
     assert!(!said.as_ref().is_err_and(|why| why.contains("a crew is working")), "{said:?}");
@@ -1875,6 +1934,88 @@ fn a_draft_is_judged_by_its_own_row() {
     let why = h.no(names::CREW, &ask("keep", 2));
     assert!(why.starts_with("[refused_law]") && why.contains("no entry a check attaches to"), "{why}");
     assert_eq!(h.crew.told(), Vec::<String>::new());
+}
+
+/// Once a word of Ai's was read a draft is kept only when Claude has read its campaign since.
+#[test]
+fn a_draft_is_kept_after_a_word_of_ais_only_on_claudes_own_read_of_its_campaign() {
+    let mut h = Seat::new();
+    h.write("ai/swarm/camp1/campaign.json", &format!(r#"{{"id":"camp1","name":"Overnight","deck":"{DECK}"}}"#));
+    h.write("ai/swarm/camp1/journal.jsonl", &row(1, "a", "KEPT"));
+    h.write("ai/swarm/camp1/drafts/a.json", &draft("a", ""));
+    let keep = r#"{"op":"keep","campaign":"camp1","n":1}"#;
+    h.ai_says(1, "Keep it, it is good.");
+    assert!(h.no(names::CREW, keep).contains("This call was not made"));
+    let read = |of: &[&str], at: i64| {
+        let mut read = OperatorCall::new(at, "here", "127.0.0.1", names::RUNS);
+        read.reads = of.iter().map(ToString::to_string).collect();
+        operator_log::line(&read) + "\n"
+    };
+    for other in [read(&["campaign:camp1"], now() - DAY), read(&["campaign:camp2"], now() + 1_000)] {
+        h.write("operator/log.jsonl", &other);
+        let why = h.no(names::CREW, keep);
+        assert!(why.starts_with("[refused_lock]") && why.contains("campaign:camp1"), "{why}");
+        assert!(why.contains(&format!("deck:{DECK}")), "{why}");
+    }
+    assert_eq!(h.crew.told(), Vec::<String>::new());
+    h.write("operator/log.jsonl", &read(&["campaign:camp1"], now() + 1_000));
+    assert_eq!(h.ok(names::CREW, keep), "Decided.");
+}
+
+/// A call names what it decides, and one thing alone (B1517): with two it is refused before anything is read or decided, and with
+/// one it goes as it did.
+#[test]
+fn a_call_names_what_it_decides_and_one_thing_alone() {
+    let mut h = Seat::new();
+    h.write("ai/swarm/camp1/journal.jsonl", &row(1, "a", "KEPT"));
+    h.write("ai/swarm/camp1/drafts/a.json", &draft("a", ""));
+    h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
+    h.write("ai/crews/c1/wrote.json", &crew_review::write(&[written(1, "memory", "guides/d.md")]).expect("text"));
+    h.ai_says(1, "It is done.");
+    let before = stored(&h);
+    for op in ["keep", "undo", "hold"] {
+        let both = format!(r#"{{"op":"{op}","campaign":"camp1","conversation":"c1","n":1}}"#);
+        assert_eq!(h.no(names::CREW, &both), "name one: a campaign or a conversation");
+    }
+    assert!(before == stored(&h) && h.read("operator/delivered.json").is_none(), "nothing is read or decided");
+    assert_eq!(h.crew.told(), Vec::<String>::new());
+    assert_eq!(h.says.lock().expect("the log").len(), 0);
+
+    // With one name, or with the other left empty, each goes its own way.
+    let mut h = Seat::new();
+    h.write("ai/swarm/camp1/journal.jsonl", &row(1, "a", "KEPT"));
+    h.write("ai/swarm/camp1/drafts/a.json", &draft("a", ""));
+    h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
+    h.write("ai/crews/c1/wrote.json", &crew_review::write(&[written(1, "memory", "guides/d.md")]).expect("text"));
+    assert_eq!(h.ok(names::CREW, r#"{"op":"keep","campaign":"camp1","conversation":" ","n":1}"#), "Decided.");
+    assert_eq!(h.ok(names::CREW, r#"{"op":"keep","campaign":"","conversation":"c1","n":1}"#), "Kept write 1 of c1.");
+    // What decides nothing takes a word it has no use for as it did.
+    let stop = r#"{"op":"stop","campaign":"camp1","conversation":"c1"}"#;
+    assert_eq!(h.no(names::CREW, stop), "No crew c1 is open in the app: nothing to stop.");
+}
+
+/// The app's log says of a call what that call does, and not what another word in it says.
+#[test]
+fn what_the_log_says_a_call_begins_is_what_it_does() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    for (name, input, says) in [
+        (
+            names::ACTION,
+            r#"{"action":"TOGGLE_KEYS","op":"stop","tool":"calculate"}"#,
+            "desk_action begins (TOGGLE_KEYS)",
+        ),
+        (
+            names::AI_TOOL,
+            r#"{"tool":"set_setting","input":{"key":"theme","value":"INK"},"op":"stop","action":"HELP"}"#,
+            "desk_ai_tool begins (set_setting)",
+        ),
+        (names::CREW, r#"{"op":"keep","n":1,"tool":"calculate","action":"HELP"}"#, "desk_crew begins (keep)"),
+    ] {
+        let _ = h.op(name, input);
+        let said = std::mem::take(&mut *h.says.lock().expect("the log"));
+        assert_eq!(said[0], format!("Claude at your desk: {says}"), "{input}");
+    }
 }
 
 #[test]
@@ -2278,7 +2419,11 @@ struct Installed {
     mine: bool,
     cannot: bool,
     did: Mutex<Vec<String>>,
+    /// What happens while the new version is fetched.
+    meanwhile: Meanwhile,
 }
+
+type Meanwhile = Mutex<Option<Box<dyn FnOnce() + Send>>>;
 
 impl Installed {
     fn did(&self) -> Vec<String> {
@@ -2334,6 +2479,10 @@ impl Releases for Installed {
     }
     fn keep(&self, asset: &ReleaseAsset, name: &str, keep: Option<&str>) -> Result<(), String> {
         self.did.lock().expect("the record").push(format!("keeps {} as {name}, beside {keep:?}", asset.name));
+        let meanwhile = keep.and_then(|_| self.meanwhile.lock().expect("what happens").take());
+        if let Some(meanwhile) = meanwhile {
+            meanwhile();
+        }
         Ok(())
     }
 }
@@ -2449,6 +2598,47 @@ fn an_update_that_cannot_go_back_or_would_cut_something_short_is_not_made() {
     assert!(h.ok(names::UPDATE, "{}").contains("cannot install over itself: This is not an installed build."));
     assert!(h.no(names::UPDATE, r#"{"confirm":true}"#).contains("Install it by hand"));
     assert!(made.did().is_empty());
+}
+
+/// Work that runs as an update is begun, or begins while it is fetched, is never cut short, nor is an app installed over once
+/// Claude was turned off; and what was not installed may be tried again.
+#[test]
+fn an_update_is_not_made_over_work_or_once_the_operator_is_off() {
+    let confirm = r#"{"confirm":true}"#;
+    let fetching = || Arc::new(Installed { after: NEXT.to_vec(), mine: true, ..Installed::default() });
+    let installs = |made: &Installed| made.did().iter().any(|did| did.starts_with("installs"));
+    let works = |host: &mut Host| {
+        host.app.builder.prefs.auto_save = false;
+        host.app.builder.dirty = true;
+    };
+
+    let (mut h, made) = (Seat::new(), fetching());
+    h.installed(&made);
+    works(&mut h.host);
+    h.ok(names::UPDATE, confirm);
+    let why = told(&mut h);
+    assert!(why.starts_with("Not installed: Running now: unsaved changes to the deck."), "{why}");
+    assert_eq!(made.did(), Vec::<String>::new(), "not even fetched");
+    h.host.app.builder.dirty = false;
+    assert!(h.ok(names::UPDATE, confirm).starts_with("Started installing"), "nothing is under way any more");
+
+    let (mut h, made) = (Seat::new(), fetching());
+    h.installed(&made);
+    let window = h.window.clone();
+    *made.meanwhile.lock().expect("what happens") = Some(Box::new(move || window.does(works).expect("done")));
+    h.ok(names::UPDATE, confirm);
+    let why = told(&mut h);
+    assert!(why.starts_with("Not installed: work began while it downloaded. Running now: unsaved changes"), "{why}");
+    assert!(!installs(&made) && h.host.leaves.is_none());
+
+    let (mut h, made) = (Seat::new(), fetching());
+    h.installed(&made);
+    let center = Arc::clone(&h.center);
+    *made.meanwhile.lock().expect("what happens") = Some(Box::new(move || Desk::closing(center.as_ref())));
+    h.ok(names::UPDATE, confirm);
+    let why = told(&mut h);
+    assert_eq!(why, "Not installed: Claude at your desk was turned off while it downloaded.");
+    assert!(!installs(&made) && h.host.leaves.is_none());
 }
 
 #[test]

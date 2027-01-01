@@ -978,6 +978,8 @@ fn a_schedule_is_shown_whole_before_it_is_signed() {
 #[test]
 fn with_no_line_the_same_goes_through_sync() {
     let (mut window, pocket) = with_feed(FEED);
+    let place = tempfile::tempdir().expect("a place");
+    syncs(&mut window, &place);
     let feed = held(&pocket.live).feed.take();
     *held(&pocket.far) = "The desk did not answer.".into();
     let said = (1..=4).map(|n| (n, format!("Answer {n}."))).collect();
@@ -1017,6 +1019,57 @@ fn with_no_line_the_same_goes_through_sync() {
     held(&pocket.did).clear();
     window.hands.dispatch(Input::Key("escape", false, false, false));
     assert_eq!(*held(&pocket.did), ["closed"]);
+}
+
+/// With no line and sync off nothing carries a letter: none is signed, whatever was pressed, and that is said (B1645).
+#[test]
+fn with_no_line_and_no_sync_nothing_is_signed_and_the_page_says_so() {
+    let unsent = "Your desk is not reached, and sync is off on this phone: nothing was sent. Try again.";
+    for (feed, presses) in [(FEED, vec!["yes", "no"]), (SWARM, vec!["swarm:do:c1/pause"])] {
+        let (mut window, pocket) = with_feed(feed);
+        *held(&pocket.far) = "The line to your desk ended.".into();
+        opened(&mut window, &pocket);
+        assert!(!says(&window, unsent), "nothing was pressed yet");
+        for press in presses {
+            let press = if press.starts_with("swarm:") { press.to_string() } else { question(&pocket, press, "q1") };
+            window.click(&press);
+            until(&mut window, |w| says(w, unsent));
+            assert!(held(&pocket.sent).is_empty() && !remote::owes_a_sync(&mut window.hands.app), "{press}");
+        }
+        // Reached again, it is said no more, and goes as ever.
+        held(&pocket.far).clear();
+        window.click("desk:again");
+        until(&mut window, |w| !there(w, "desk:again"));
+        assert!(!says(&window, unsent));
+        if feed == FEED {
+            assert_eq!(sent(&mut window, &pocket, &question(&pocket, "yes", "q1")).1, "Read a made-up page?");
+        }
+    }
+}
+
+/// What a sync brought before it was turned off is shown still, and no sync is promised beside it (B1645).
+#[test]
+fn what_an_earlier_sync_left_promises_no_sync_while_it_is_off() {
+    let (mut window, pocket) = with_feed(FEED);
+    let feed = held(&pocket.live).feed.take();
+    *held(&pocket.far) = "The desk did not answer.".into();
+    *held(&pocket.letters) = Letters { feed, problem: None, said: vec![(4, "Answer 4.".into())] };
+    opened(&mut window, &pocket);
+    let holds = |w: &Window| {
+        assert!(says(w, "this is the desk as it last wrote. Sync is off on this phone, so nothing can be sent."));
+        assert!(!says(w, "through sync instead") && !says(w, "next sync"));
+        assert!(says(w, "Letter 4: Answer 4."), "what was sent before is listed still");
+    };
+    holds(&window);
+    window.click(&question(&pocket, "yes", "q1"));
+    until(&mut window, |w| says(w, "nothing was sent"));
+    holds(&window);
+    assert!(held(&pocket.sent).is_empty());
+    // Turned on, it is through sync again.
+    let place = tempfile::tempdir().expect("a place");
+    syncs(&mut window, &place);
+    settled(&mut window);
+    assert!(says(&window, "through sync instead") && !says(&window, "nothing can be sent"));
 }
 
 #[test]

@@ -363,7 +363,9 @@ impl Shell {
         }
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
-        layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
+        let listens = crate::ai::hearing::unsaid(app, page.fills(app));
+        let (by_her, listens) = if stage::covers(app) { (listens, None) } else { (None, listens) };
+        layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density, listens));
         layers.extend(meter::draw(kit, app));
         layers.extend(seminar::draw(kit, app));
         let hers = stage::draw(kit, app, (width, height), self.hands.pointer());
@@ -381,7 +383,12 @@ impl Shell {
             1 => layers.remove(0),
             _ => Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize),
         };
-        stage::over(kit, app, window, (width, height))
+        let window = stage::over(kit, app, window, (width, height));
+        match by_her {
+            Some(words) => Node::stack((Bias::START, Bias::START), vec![window, notes::over_her(kit, words)])
+                .with(Modifier::FillMaxSize),
+            None => window,
+        }
     }
 
     /// `kit` as the app's settings and its form have it.

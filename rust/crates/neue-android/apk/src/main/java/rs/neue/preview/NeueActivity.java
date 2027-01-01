@@ -244,6 +244,8 @@ public final class NeueActivity extends GameActivity {
     private String exportTarget;
     /** A debug build's picture: handed in when Rust asks for one, as the picker's answer would be. */
     private String pictureTarget;
+    /** A debug build's picture for the next time the picker is asked for one: what a person would have chosen there. */
+    private String pickedTarget;
     /** The phone's sensors, for the card shown alone. */
     private Tilt tilt;
     /** The phone's recogniser and its voice. */
@@ -711,6 +713,9 @@ public final class NeueActivity extends GameActivity {
                 }
             });
         }
+        if (intent.hasExtra("neue.picked")) {
+            pickedTarget = intent.getStringExtra("neue.picked");
+        }
         exportTarget = intent.getStringExtra("neue.export");
         if (exportTarget != null) {
             Rust.provoke(EXPORT);
@@ -748,7 +753,14 @@ public final class NeueActivity extends GameActivity {
                         scanCode.launch(new Intent(this, ScanActivity.class));
                         break;
                     case SCAN_PICTURE:
-                        openPicture.launch(new String[] {"image/png", "image/jpeg", "image/webp"});
+                        if (pickedTarget != null) {
+                            Uri uri = Uri.fromFile(new File(getFilesDir(), pickedTarget));
+                            pickedTarget = null;
+                            Say.line(ASK, "picture: the walk's, as the picker answers: " + uri.getLastPathSegment());
+                            off(() -> picture(uri));
+                        } else {
+                            openPicture.launch(new String[] {"image/png", "image/jpeg", "image/webp"});
+                        }
                         break;
                     case CREATE_DOCUMENT:
                         exportContent = second;
@@ -1008,8 +1020,9 @@ public final class NeueActivity extends GameActivity {
 
     /** The photo, turned upright as it is decoded ({@code faces::decode}); none taken, put away. It is kept nowhere here. */
     private void photographed(boolean taken) {
+        File file = null;
         try {
-            File file = photoFile();
+            file = photoFile();
             byte[] bytes = null;
             if (taken && file.length() > 0) {
                 try (InputStream in = new FileInputStream(file)) {
@@ -1024,11 +1037,15 @@ public final class NeueActivity extends GameActivity {
             if (bytes != null) {
                 Rust.picked(PHOTO, "photo.jpg", bytes);
             }
-            if (file.exists() && !file.delete()) {
-                Say.line(ASK, "the photo was not deleted");
-            }
         } catch (IOException e) {
             Rust.answered(PHOTO, FAILED, "photo.jpg", "the photo could not be read");
+        } catch (OutOfMemoryError e) {
+            Rust.answered(PHOTO, TOO_LARGE, "", NO_MEMORY);
+        } finally {
+            // However it went: none stays here.
+            if (file != null && file.exists() && !file.delete()) {
+                Say.line(ASK, "the photo was not deleted");
+            }
         }
     }
 

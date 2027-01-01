@@ -240,9 +240,19 @@ pub(super) fn tick(app: &mut App, time: i64) -> bool {
     went
 }
 
+fn listening(kit: &Kit, words: &str) -> Node {
+    kit.notice_pressed("shell:listens", words, None, None)
+}
+
+/// The same over everything, where Chessy has the window: at its foot, clear of her own words.
+pub(super) fn over_her(kit: &Kit, words: &str) -> Node {
+    Node::stack((Bias::CENTER, Bias::END), vec![listening(kit, words)]).with(Modifier::FillMaxSize)
+}
+
 /// The notes over a window whose bottom `under` dp are the tabs' (`Toasts`).
-pub(super) fn draw(kit: &Kit, app: &App, under: f32) -> Option<Node> {
-    if !app.notes.standing(app.builder.toast.as_ref()) {
+/// `listens`, that the phone's ordinary recogniser does, stands under them for as long as it is so.
+pub(super) fn draw(kit: &Kit, app: &App, under: f32, listens: Option<&str>) -> Option<Node> {
+    if !app.notes.standing(app.builder.toast.as_ref()) && listens.is_none() {
         return None;
     }
     let mut column = Vec::new();
@@ -261,6 +271,7 @@ pub(super) fn draw(kit: &Kit, app: &App, under: f32) -> Option<Node> {
         let away = note.dismiss.as_ref().map(|_| Press::new(AWAY));
         column.insert(at, kit.notice_pressed("shell:own", &note.words, action, away));
     }
+    column.extend(listens.map(|words| listening(kit, words)));
     let phone = app.builder.form.phone();
     // Clear of the tabs where they stand, on an upright phone.
     let (end, bottom) = (if phone { 12.0 } else { 24.0 }, if under > 0.0 { under + 12.0 } else { 24.0 });

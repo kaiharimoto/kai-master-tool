@@ -52,6 +52,8 @@ const OPENS: &str = "desk:ask-open:";
 const SINGLY: &str = "desk:ask-singly";
 const YES_ALL: &str = "You said yes to all of it.";
 const NO_ALL: &str = "You said no to all of it.";
+/// Said of what would go nowhere: with no line, only a sync carries what is signed here (B1645).
+const UNSENT: &str = "Your desk is not reached, and sync is off on this phone: nothing was sent. Try again.";
 /// Said on an item too long to show whole on the phone: it is never signed from here.
 const TOO_LONG: &str = "Too long for the phone: open it on the desk.";
 
@@ -101,6 +103,8 @@ pub(crate) struct YourDesk {
     sent: Vec<String>,
     writing: Option<Writing>,
     swarm: Swarm,
+    /// Something was pressed that nothing here could have carried to the desk.
+    unsent: bool,
 }
 
 /// The dialog opened, and the desk called.
@@ -134,6 +138,7 @@ pub fn open(app: &mut App) {
         sent: Vec::new(),
         writing: None,
         swarm: Swarm::default(),
+        unsent: false,
     };
     desk.read();
     if !desk.live.connected {
@@ -753,9 +758,15 @@ impl Dialog for YourDesk {
         let mut form = Vec::new();
         form.extend(self.live.note.as_ref().map(|note| pen.medium(note)));
         form.extend(self.letters.problem.as_ref().map(|why| pen.medium(why)));
+        form.extend(self.unsent.then(|| pen.medium(UNSENT)));
         if self.letters.feed.is_some() {
-            let through = "Not reachable now: through sync instead. What you send is signed and taken at your desk's next \
-                           sync; this is the desk as it last wrote.";
+            // A feed stays from when sync was on: nothing is promised through a sync that is off.
+            let through = if crate::sync::on(app) {
+                "Not reachable now: through sync instead. What you send is signed and taken at your desk's next sync; this is \
+                 the desk as it last wrote."
+            } else {
+                "Not reachable now: this is the desk as it last wrote. Sync is off on this phone, so nothing can be sent."
+            };
             let mut lines = vec![pen.quiet(through)];
             let said = &self.letters.said;
             for (seq, words) in &said[said.len().saturating_sub(3)..] {
@@ -809,8 +820,11 @@ impl Dialog for YourDesk {
         After::Stays
     }
 
-    fn chose(&mut self, _: &mut App, name: &str) -> After {
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
         self.writing = None;
+        // Asked before anything is signed, and before the words that would go with it are taken.
+        let unreached = !self.live.connected && !crate::sync::on(app);
+        self.unsent = false;
         match name {
             CLOSE => return After::Closes,
             AGAIN => self.call(),
@@ -830,10 +844,13 @@ impl Dialog for YourDesk {
                 }
             }
             INSIDE => self.inside_only = !self.inside_only,
+            START if unreached => self.unsent = self.start_minutes().is_ok(),
             START => self.start(),
             _ => {
                 let feed = self.live.feed.as_ref().or(self.letters.feed.as_ref()).and_then(|f| f.swarm.as_ref());
-                if let Some(feed) = feed.filter(|_| Swarm::has(name)) {
+                if unreached && (Swarm::sends(name) || self.asks(name).is_some()) {
+                    self.unsent = true;
+                } else if let Some(feed) = feed.filter(|_| Swarm::has(name)) {
                     self.writing = self.swarm.writes(name);
                     let busy = self.busy();
                     let feed = feed.clone();
@@ -888,6 +905,7 @@ impl Dialog for YourDesk {
         let moved = (live.connected, live.busy) != (self.live.connected, self.live.busy);
         if live != self.live {
             (self.live, changed) = (live, true);
+            self.unsent &= !self.live.connected;
         }
         if moved || syncs != self.syncs {
             self.syncs = syncs;

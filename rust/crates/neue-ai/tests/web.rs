@@ -190,3 +190,53 @@ fn a_long_page_is_read_as_far_as_it_is_kept() {
     assert_eq!((ask.silence.as_secs(), ask.whole.as_secs()), (30, 180));
     assert!(ask.most >= KEPT * 3 && ask.raw);
 }
+
+/// The engine's own answer is what is searched for, and the wiki is not asked beside it.
+#[test]
+fn a_search_the_engine_answers_is_its_own() {
+    let results = r#"<div class="result"><h2><a class="result__a" href="https://example.org/pond">Pond Newt - a guide</a></h2></div>"#;
+    let mut asked = 0;
+    let mut answers = |_: &str| {
+        asked += 1;
+        Ok(Page { status: 200, body: results.to_string(), ..Page::default() })
+    };
+    let (hits, from) = search(&mut answers, " pond_newt ").expect("found");
+    assert_eq!((hits.len(), hits[0].url.as_str(), from), (1, "https://example.org/pond", "the web"));
+    assert_eq!(asked, 1);
+}
+
+/// A page that sends on is not the page: where to is read of it, and none of its words.
+#[test]
+fn a_page_that_sends_on_says_where_to() {
+    let on = |head: &str| said(head, b"moved");
+    let read = read_of(vec![
+        on("302 Found\r\nLocation: /pond"),
+        on("307 Temporary Redirect\r\nLocation: https://example.org/"),
+        on("300 Multiple Choices"),
+        on("200 OK\r\nLocation: /pond"),
+    ]);
+    let read: Vec<Page> = read.into_iter().map(|page| page.expect("read")).collect();
+    let told: Vec<_> = read.iter().map(|p| (p.status, p.location.as_str(), p.body.as_str())).collect();
+    assert_eq!(told[..2], [(302, "/pond", ""), (307, "https://example.org/", "")]);
+    assert_eq!(told[2..], [(300, "", "moved"), (200, "/pond", "moved")]);
+}
+
+/// The first mark of a kind is the one that counts, whatever stands in a query.
+#[test]
+fn an_address_is_parted_at_its_first_marks() {
+    for (from, to, at) in [
+        ("https://example.com/a/b?q=/x/y#z", "c", "https://example.com/a/c"),
+        ("https://example.com?q=/x/y", "c", "https://example.com/c"),
+        ("https://example.com#/x/y", "/c", "https://example.com/c"),
+        ("https://example.com/a/b", " c?x=1/../2?y#z ", "https://example.com/a/c?x=1/../2?y"),
+        (
+            "https://example.com/a",
+            "https://example.org/?at=https://example.net/<b>",
+            "https://example.org/?at=https://example.net/%3Cb%3E",
+        ),
+        ("https://example.com/", "/<>^`{|}\"\\", "https://example.com/%3C%3E%5E%60%7B%7C%7D%22%5C"),
+        ("https://example.com/", "https://example.org?<", "https://example.org?%3C"),
+    ] {
+        assert_eq!(sent_on(from, to), at, "{to} from {from}");
+    }
+}
