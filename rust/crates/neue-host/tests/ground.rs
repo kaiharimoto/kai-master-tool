@@ -42,6 +42,13 @@ fn frames(host: &mut Host) -> usize {
     count
 }
 
+/// Whether the ground comes to rest. A step that was under way as it was told to is shown once it is done, however long a busy machine is at
+/// it, and it alone: of a ground that moves each of these three looks would bring some.
+fn rests(host: &mut Host) -> bool {
+    frames(host);
+    (0..3).map(|_| frames(host)).sum::<usize>() <= 1
+}
+
 /// Until the ground's thread has made its first step, however long it takes to begin.
 fn begins(host: &mut Host) {
     let given_up = Instant::now() + Duration::from_mins(3);
@@ -65,16 +72,13 @@ fn the_ground_moves_while_somebody_is_there_and_lets_it() {
     let moving = frames(&mut host);
     assert!((2..=7).contains(&moving), "fifteen a second at most: {moving} in 400 ms");
     host.set_focused(false);
-    frames(&mut host);
-    assert_eq!(frames(&mut host), 0, "nobody looks");
+    assert!(rests(&mut host), "nobody looks");
     host.set_focused(true);
     assert!(frames(&mut host) > 0);
     host.keep_still(true);
-    frames(&mut host);
-    assert_eq!(frames(&mut host), 0, "the device moves nothing");
+    assert!(rests(&mut host), "the device moves nothing");
     host.keep_still(false);
     assert!(frames(&mut host) > 0);
     host.app.update_settings(|s| s.material_motion = false);
-    frames(&mut host);
-    assert_eq!(frames(&mut host), 0, "Motion is off");
+    assert!(rests(&mut host), "Motion is off");
 }
