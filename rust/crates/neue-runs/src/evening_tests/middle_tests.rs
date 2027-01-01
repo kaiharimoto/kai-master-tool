@@ -294,6 +294,11 @@ fn odd() -> Vec<(&'static str, String, String)> {
         ),
         ("refused with nothing said", anthropic(vec![], "refusal"), openai(&[], json!("content_filter"))),
         (
+            "refused with an empty word",
+            anthropic(vec![said(0, "")], "refusal"),
+            openai(&[word("")], json!("content_filter")),
+        ),
+        (
             "refused in the middle",
             anthropic(vec![said(0, "The lanterns")], "refusal"),
             openai(&[word("The lanterns")], json!("content_filter")),
@@ -352,6 +357,9 @@ fn an_answer_no_server_should_give_spoils_nothing() {
             });
             let last = talk.turns.last().map(ChatTurn::text).unwrap_or_default();
             println!("{on}: {what}: {} turns, {last:?}, wrong {why:?}, notice {notice:?}", talk.turns.len());
+            if what.starts_with("refused with") && (last != "I can't help with that one." || notice.is_some()) {
+                wrong.push(format!("{on}: {what}: {last:?}, {notice:?}"));
+            }
             if last.trim().is_empty() && why.is_none() && notice.is_none() {
                 wrong.push(format!("{on}: {what}: nobody is told"));
             }
