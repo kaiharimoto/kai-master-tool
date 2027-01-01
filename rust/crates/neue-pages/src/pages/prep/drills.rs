@@ -3,7 +3,7 @@
 
 use neue_core::duel::coach::misplay_drills::{self, Choice, pts};
 use neue_core::kotlin;
-use neue_core::model::card::CardId;
+use neue_core::model::card::{Card, CardId};
 use neue_core::prep::drill::{self, Score, TOP_BOX};
 use neue_core::prep::policy::SIDING_MINUTES;
 use neue_core::siding::deck_siding::{SidePlan, Turn, counted};
@@ -374,8 +374,16 @@ fn copies(sheet: &Sheet<'_>, title: &str, cards: &[CardId], strong: bool) -> Nod
     }
     let width = sheet.px(COPY);
     let height = kotlin_round(width as f32 / CARD_RATIO);
+    let cards = counted(cards);
+    // By name where a picture is not to be had: at this size a card cannot say its own.
+    let known = cards.iter().filter_map(|(id, n)| Some((app.builder.cards.by_id(*id)?, *n)));
+    let lacks = |(card, _): &(&Card, usize)| app.faces.nameless(Slot::Side(card.id.0), card, COPY);
+    if known.clone().filter(lacks).count() > 0 {
+        lines.extend(known.map(|(card, n)| sheet.words(&format!("{} \u{d7}{n}", card.name))));
+        return Node::column(sheet.px(6.0), Bias::START, lines);
+    }
     let mut shown = Vec::new();
-    for (id, n) in counted(cards) {
+    for (id, n) in cards {
         let Some(card) = app.builder.cards.by_id(id) else { continue };
         for _ in 0..n {
             let how = Shown { dimmed: !strong, corner: app.builder.plainly(card), ..Shown::default() };

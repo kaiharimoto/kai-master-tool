@@ -3,7 +3,8 @@
 //! copy marked is the copy pressed; a press on a marked copy, or a right-click on any copy of a moved card, takes one back.
 //!
 //! On the desk the whole of it is fitted to the room it has, the Side Deck beside the Main Deck; on a phone the sections
-//! stack, sized by the width.
+//! stack, sized by the width. Where a picture is not to be had there, a card is too small to say its name, and the sections
+//! stand by name ([`Drawing::names`]).
 //!
 //! The Siding page sides on it, and a siding drill on Prep's: what a press comes to is a plan ([`pressed`], [`taken_back`]),
 //! which each keeps where it keeps its own.
@@ -15,7 +16,7 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::siding::board_fit::{self, Board, Fit};
 use neue_core::siding::deck_siding::{SidePlan, Turn, can_in, can_out, marks, ordinals};
-use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
@@ -50,6 +51,11 @@ const PIECE_GAP: f32 = 20.0;
 const FRAME: f32 = 3.0;
 const MOST: f32 = 150.0;
 const STACKED_MOST: f32 = 112.0;
+/// The least height of a row of the board by name, in dp: that of what takes a copy back, so that no row moves under
+/// the finger that sides one.
+const ROW: f32 = 48.0;
+/// What stands over the board by name, for why it does.
+const BY_NAME: &str = "Some pictures are not here and could not be fetched, so the cards stand by name.";
 
 const SECTIONS: [(DeckSection, &str); 3] =
     [(DeckSection::Main, "main"), (DeckSection::Extra, "extra"), (DeckSection::Side, "side")];
@@ -458,6 +464,59 @@ impl<'a> Drawing<'a> {
         Node::column(gap, Bias::START, places.chunks(across.max(1)).map(row).collect())
     }
 
+    /// Whether a card of a section on show, `width` dp wide, would stand as a square with neither a picture nor a name
+    /// (B1888): each is asked, so that all their pictures are wanted.
+    fn nameless(&self, main: f32, small: f32) -> bool {
+        let extra = self.shows_extra.then_some((&self.extra, small));
+        let mut found = false;
+        for (section, width) in [Some((&self.main, main)), extra, Some((&self.side, small))].into_iter().flatten() {
+            for (place, id) in section.cards.iter().enumerate() {
+                let Some(card) = self.on.app.builder.cards.by_id(*id) else { continue };
+                found |= self.on.app.faces.nameless(Slot::Board(section.of, id.0, place), card, width);
+            }
+        }
+        found
+    }
+
+    /// A section by name, a row a card in the order it is first met: a press moves one more copy of it, and what is moved
+    /// is said and can be taken back.
+    fn names(&self, section: &Section<'_>) -> Node {
+        let mut cards: Vec<(CardId, Vec<usize>)> = Vec::new();
+        for (place, id) in section.cards.iter().enumerate() {
+            match cards.iter_mut().find(|(card, _)| card == id) {
+                Some((_, places)) => places.push(place),
+                None => cards.push((*id, vec![place])),
+            }
+        }
+        Node::column(0, Bias::START, cards.iter().map(|(id, places)| self.named(section, *id, places)).collect())
+    }
+
+    fn named(&self, section: &Section<'_>, id: CardId, places: &[usize]) -> Node {
+        let (kit, into) = (self.on.kit, section.of == DeckSection::Side);
+        let name = self.on.app.builder.cards.by_id(id).map_or_else(|| format!("#{}", id.0), |c| c.name.clone());
+        let press =
+            |place: usize, caption: &str| Press::new(format!("{CARD}{}:{place}", section.word)).caption(caption);
+        let moved: Vec<usize> = places.iter().copied().filter(|p| section.marked[*p]).collect();
+        let next = places.iter().copied().find(|p| !section.marked[*p]);
+        let mut words = vec![kit.nu_text(&name, Role::Text, kit.colors.ink, Some(3), TextAlign::Left)];
+        words.extend(self.on.known.get(&id).filter(|_| moved.is_empty()).map(|known| kit.label(known, true)));
+        let gap = self.px(8.0);
+        let count = kit.label(&format!("\u{d7}{}", places.len()), true);
+        let mut row = vec![Node::column(0, Bias::START, words).weighted(1.0, true), count];
+        if !moved.is_empty() {
+            row.push(kit.label(&format!("{} {}", moved.len(), if into { "in" } else { "out" }), false));
+        }
+        let mut chain = vec![Modifier::HeightIn(self.px(ROW), INFINITY)];
+        if let Some(next) = next {
+            chain.push(Modifier::Press(press(next, if into { "Bring in" } else { "Side out" }).with_menu()));
+        }
+        let row = Node::row(gap, Bias::CENTER, row).outside(chain).weighted(1.0, true);
+        let back = moved
+            .last()
+            .map(|at| kit.action("Take back", ActionStyle::default()).pressing(press(*at, "Take back").with_menu()));
+        Node::row(gap, Bias::CENTER, std::iter::once(row).chain(back).collect()).with(Modifier::FillMaxWidth)
+    }
+
     /// The Side Deck read down, column by column, beside the Main Deck.
     fn side_columns(&self, down: usize, width: i32) -> Node {
         let gap = self.px(GAP);
@@ -550,7 +609,7 @@ fn beside(on: &Siding<'_>, b: &Drawing<'_>, room: (i32, i32), switches: Option<N
 
 /// The board's sections one under another, `width` pixels wide, as tall as they come.
 pub(super) fn stacked(on: &Siding<'_>, width: i32) -> Node {
-    let b = Drawing::of(on);
+    let mut b = Drawing::of(on);
     let kit = on.kit;
     let room = width as f32 / kit.density;
     // A pane of the screen's shape for a Fitted layout to be solved for; the width is what binds.
@@ -563,18 +622,22 @@ pub(super) fn stacked(on: &Siding<'_>, width: i32) -> Node {
     let narrow = room < NARROW;
     let across = if narrow { 10 } else { 15 };
     let small = kit.px(((room - GAP * (across - 1) as f32) / across as f32).min(main));
+    let by_name = b.nameless(main, small as f32 / kit.density);
+    // Rows of names have no groups to stand in.
+    b.offers &= !by_name;
+    let rows = |section: &Section<'_>| if by_name { b.names(section) } else { b.rows(section, across, small) };
     let hint = format!("to side out, {}", b.when());
-    let mut parts = Vec::new();
+    let mut parts: Vec<Node> = by_name.then(|| kit.words(BY_NAME, false, true)).into_iter().collect();
     if narrow {
         parts.push(b.over("Main Deck", &hint, b.main.cards.len(), width));
         parts.push(b.controls());
     } else {
         parts.push(b.header("Main Deck", &hint, b.main.cards.len(), Some(b.controls())));
     }
-    parts.push(b.main_grid(&layout, main, tab));
+    parts.push(if by_name { b.names(&b.main) } else { b.main_grid(&layout, main, tab) });
     if b.shows_extra {
         parts.push(b.over("Extra Deck", "to side out", b.extra.cards.len(), width));
-        parts.push(b.rows(&b.extra, across, small));
+        parts.push(rows(&b.extra));
     }
     parts.push(b.over("Side Deck", &format!("to bring in, {}", b.when()), b.side.cards.len(), width));
     if b.side.cards.is_empty() {
@@ -585,6 +648,6 @@ pub(super) fn stacked(on: &Siding<'_>, width: i32) -> Node {
             parts.push(way.outside(vec![kit.flush_start()]));
         }
     }
-    parts.push(b.rows(&b.side, across, small));
+    parts.push(rows(&b.side));
     Node::column(kit.px(10.0), Bias::START, parts).with(Modifier::FillMaxWidth)
 }

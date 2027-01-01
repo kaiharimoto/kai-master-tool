@@ -13,6 +13,7 @@ use neue_core::siding::deck_siding::{SidePlan, Turn};
 use neue_core::stored::generated::{PrepDoc, PrepEvent, TestGame};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::faces::Faces;
 use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::Duels;
@@ -912,6 +913,76 @@ fn what_was_missed_is_said_and_a_board_can_be_started_over() {
     if !plan.note.is_empty() {
         says(&window, &format!("Why: {}", plan.note));
     }
+}
+
+/// Every card's picture gone from `window`, as `gone` says of each why: with no network, or for there is none.
+fn bare_of_pictures(window: &mut Window, gone: fn(&mut Faces, i32)) {
+    let all: Vec<i32> = window.hands.app.builder.cards.cards().iter().map(|c| c.id.0).collect();
+    window.hands.app.faces = Faces::new();
+    for id in all {
+        gone(&mut window.hands.app.faces, id);
+    }
+    window.hands.lay_out();
+}
+
+/// B1888: on a phone in a hall with no network the board a plan is sided on was grey squares with no name on one. It stands by
+/// name for as long as the pictures are not to be had, and is sided on as before.
+#[test]
+fn a_drill_with_no_network_is_sided_by_name() {
+    let why = "could not be fetched, so the cards stand by name";
+    let mut window = phone(Tab::Drills);
+    never(&window, why);
+    let (deck, plan) = (window.deck(&window.ids()[0]).entry.deck, plan(&window, Turn::First));
+    let pictures: Vec<_> = [&deck.main, &deck.side]
+        .into_iter()
+        .flatten()
+        .filter_map(|id| Some((id.0, window.hands.app.faces.original(id.0)?)))
+        .collect();
+    assert!(!pictures.is_empty());
+
+    bare_of_pictures(&mut window, Faces::miss);
+    // It asks for what it does not draw, or it would forget that it is missing and turn back and forth.
+    for _ in 0..4 {
+        window.settled();
+        says(&window, why);
+    }
+    let name = |window: &Window, id| window.hands.app.builder.cards.by_id(id).expect("known").name.clone();
+    for id in deck.main.iter().chain(&deck.side) {
+        says(&window, &name(&window, *id));
+    }
+    // A press sides out one copy more, and there is nothing to take back before one is.
+    never(&window, "Take back");
+    let copies: Vec<usize> = (0..deck.main.len()).filter(|at| deck.main[*at] == deck.main[0]).collect();
+    assert!(copies.len() > 1, "a card with more than one copy is first");
+    window.click(&format!("siding:card:main:{}", copies[0]));
+    says(&window, "1 out");
+    window.click(&format!("siding:card:main:{}", copies[1]));
+    says(&window, "2 out");
+    window.click(&format!("siding:card:main:{}", copies[1]));
+    says(&window, "1 out");
+    window.click(&format!("siding:card:main:{}", copies[0]));
+    never(&window, "Take back");
+
+    side(&mut window, &plan.out, "main");
+    side(&mut window, &plan.into, "side");
+    window.click("prep:check");
+    says(&window, "Exactly the plan.");
+    for id in plan.out.iter().chain(&plan.into) {
+        says(&window, &format!("{} \u{d7}", name(&window, *id)));
+    }
+
+    window.click("prep:next");
+    says(&window, why);
+    for (id, picture) in pictures {
+        window.hands.app.faces.put(id, picture);
+    }
+    window.settled();
+    never(&window, why);
+
+    // A card that has no picture anywhere leaves the board as it is.
+    bare_of_pictures(&mut window, Faces::fail);
+    window.settled();
+    never(&window, why);
 }
 
 /// The plan on show gone, as Ai may take it (B778): what was sided of it is not of the next.
