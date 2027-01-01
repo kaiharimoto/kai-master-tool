@@ -167,8 +167,8 @@ are. *May we rename them?*
 
 | Row | Picture |
 | --- | --- |
-| 1 | `r78a/event-opened-again.png` |
-| 2 | `r78a/event-bye.png`, its second and fourth phone alone |
+| 1 | `r78a/event-opened-again.png`. **To be drawn again once B1887 is in**: *Round clock…* stands on its middle phone |
+| 2 | `r78a/event-bye.png`, its second and fourth phone alone. **To be drawn again once B1887 is in**: *Round clock…* stands on the fourth |
 | 3 | `improve/pictures/by-hand-phone.png`, its second phone alone |
 | 5 | `tablet-upright.png` |
 | 6 | `docs/improve/pictures/bring-decks-desk.png` |
