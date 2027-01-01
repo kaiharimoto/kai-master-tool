@@ -157,6 +157,8 @@ are. *May we rename them?*
 | 21 | `laid-tree/publish.png` |
 | 22 | `lesson-at-a-start-phone.png` |
 | 23 | `9-a-goal-reached-or-not.png`, drawn anew with the presses under the question, its two left windows |
+| 25 | `docs/usability/laid-tree/message-read.png` on `usability/practice`, drawn anew once its box begins empty and the Mac's line is in; its top half alone |
+| 26 | `docs/usability/laid-tree/undo.png` there, both halves |
 | 27 | `panel-close.png`, its second phone alone |
 
 **To be drawn**, one page or state each:
@@ -167,10 +169,9 @@ are. *May we rename them?*
 | 14 | The command line at the duel table with a move typed wrong and the guess under it, and the same after one Enter: the guess in the line, nothing played |
 | 19 | The reader on a made-up guide: a paragraph marked as the person's own, and the line that says what Ai left |
 | 24 | Ai's panel with the line about a small model's window, over the box to type in |
-| 26 | The note after Ai changed a deck, *Undo* beside it |
 | 29 | Ai's panel on a phone as it comes back: "Ai finished while you were away. Android could not tell you: Neue's notifications are off." |
 
-None for 4, 7, 9, 10, 11, 13, 15, 25 and 28: a picture of a sentence is read twice.
+None for 4, 7, 9, 10, 11, 13, 15 and 28: a picture of a sentence is read twice.
 
 **Read once as kai, on a phone in a queue.** The first part is some 870 words, about four minutes; the rest two or three more. Each row can be answered from its own lines, but three made me stop:
 
