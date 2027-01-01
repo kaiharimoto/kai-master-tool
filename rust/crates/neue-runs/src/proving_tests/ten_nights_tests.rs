@@ -53,6 +53,9 @@ struct Evening {
     /// What they wrote into the guide themselves, and what they took out of it by hand.
     mine: Vec<String>,
     struck: Vec<String>,
+    /// What was taken out of a run after the person had kept another line in its place. Left as it is (r67c's handoff page): with their yes to that one
+    /// taken back too, the older line stands in the guide again.
+    under_a_yes: Vec<String>,
 }
 
 fn texts() -> Vec<String> {
@@ -98,6 +101,7 @@ impl Evening {
             told: Vec::new(),
             mine: Vec::new(),
             struck: Vec::new(),
+            under_a_yes: Vec::new(),
         }
     }
 
@@ -167,6 +171,29 @@ impl Evening {
         let all = self.all_writes();
         let now = all.iter().rfind(|(run, w)| *run == crew && w.added.contains(&entry)).expect("written");
         assert!(now.1.pending(), "{entry} went in by itself: {:#?}", self.told);
+    }
+
+    /// A line of an earlier night with another in its place, written by this one or by the night before once more.
+    fn changes(&mut self, n: usize) {
+        let guide = read(&self.room, GUIDE);
+        let lines: Vec<&str> =
+            guide.lines().filter(|l| !l.starts_with("- Mine ")).filter_map(|l| l.strip_prefix("- ")).collect();
+        if lines.is_empty() {
+            return;
+        }
+        let was = lines[self.dice.roll(lines.len())];
+        let crew = NIGHTS[n - self.dice.roll(2).min(n)];
+        let is = format!("{} instead, night {n}.", ["Hold it", "Set it", "Side it"][self.dice.roll(3)]);
+        let reviews = self.room.runs.crews().reviews();
+        let before = reviews.snapshot("memory", &[format!("guide:{DECK}")]).expect("read");
+        put(&self.room, GUIDE, &guide.replace(&format!("- {was}\n"), &format!("- {is}\n")));
+        reviews
+            .wrote(Writer { crew, ..WORKER }, ("memory", "Wrote what the page says"), &before, None, hour())
+            .expect("put down");
+        self.notes(format!("{crew} puts {is} in place of {was}"));
+        for _ in 0..4 {
+            on_show(&mut self.room);
+        }
     }
 
     /// The two devices meet.
@@ -316,6 +343,11 @@ impl Evening {
         self.notes("restarted");
     }
 
+    /// Whether a no to `w` has to wait.
+    fn waits(&self, run: &str, w: &CrewWrite) -> bool {
+        w.pending() && self.room.runs.crews().reviews().waits_for_later(run, w.n)
+    }
+
     fn all_writes(&self) -> Vec<(&'static str, CrewWrite)> {
         let reviews = self.room.runs.crews().reviews();
         NIGHTS.iter().flat_map(|n| reviews.of(n).into_iter().map(move |w| (*n, w))).collect()
@@ -333,28 +365,45 @@ impl Evening {
             assert_eq!(n, 1, "{own} is the person's: {guide}\n{:#?}", self.told);
         }
         let writes = self.all_writes();
+        let kept = |e: &String| writes.iter().any(|(_, w)| w.state == KEPT && w.removed.contains(e));
+        let out = writes.iter().filter(|(_, w)| w.state == UNDONE).flat_map(|(_, w)| &w.added);
+        self.under_a_yes.extend(out.filter(|e| kept(e)).cloned());
         for (of, w) in &writes {
-            for entry in w.added.iter().filter(|e| !self.struck.contains(e)) {
+            for entry in w.added.iter().filter(|e| !self.struck.contains(e) && !self.under_a_yes.contains(e)) {
                 let n = entries.iter().filter(|e| *e == entry).count();
-                let there = usize::from(writes.iter().any(|(_, w)| w.state != UNDONE && w.added.contains(entry)));
+                // As the newest write that stands and speaks of it left it.
+                let of_it = |w: &CrewWrite| w.state != UNDONE && (w.added.contains(entry) || w.removed.contains(entry));
+                let last = writes.iter().map(|(_, w)| w).filter(|w| of_it(w)).max_by_key(|w| w.at);
+                let there = usize::from(last.is_some_and(|w| w.added.contains(entry)));
                 assert_eq!(n, there, "{of}/{} {} {entry}: {:#?}", w.n, w.state, self.told);
             }
         }
         for q in tray.all().filter(|q| q.does.is_some()) {
             let of = &q.does.as_ref().expect("there").of;
-            let Some((_, w)) = writes.iter().find(|(run, w)| proven_alone::asked_of(run, w.n) == *of) else {
+            let Some((run, w)) = writes.iter().find(|(run, w)| proven_alone::asked_of(run, w.n) == *of) else {
                 panic!("{of} is asked about and written nowhere: {:#?}", self.told)
             };
             let right = match tray.state(q) {
                 State::Yes => w.state == KEPT,
-                State::No => w.state == UNDONE,
+                State::No => w.state == UNDONE || self.waits(run, w),
+                // Their yes was taken back, and a later write stands on it still.
+                State::Open if w.state == KEPT => self.room.runs.crews().reviews().waits_for_later(run, w.n),
                 State::Open => w.state == PENDING,
                 State::Dropped => true,
             };
             assert!(right, "{of}: {:?} and {}: {:#?} {q:#?}", tray.state(q), w.state, self.told);
         }
-        let waiting = writes.iter().filter(|(_, w)| w.pending()).count();
-        let open = tray.open().iter().filter(|q| q.does.is_some()).count();
+        let said = |run: &str, w: &CrewWrite| {
+            let of = proven_alone::asked_of(run, w.n);
+            tray.all().any(|q| tray.state(q) == State::No && q.does.as_ref().is_some_and(|d| d.of == of))
+        };
+        let waiting = writes.iter().filter(|(of, w)| w.pending() && !said(of, w)).count();
+        let kept = |q: &Question| {
+            writes.iter().any(|(run, w)| {
+                w.state == KEPT && q.does.as_ref().is_some_and(|d| d.of == proven_alone::asked_of(run, w.n))
+            })
+        };
+        let open = tray.open().iter().filter(|q| q.does.is_some() && !kept(q)).count();
         assert_eq!(waiting, open, "each that waits is asked about once: {:#?}", self.told);
     }
 }
@@ -371,6 +420,10 @@ fn ten_nights(seed: u64) {
         e.agree();
         e.again(n);
         e.agree();
+        if e.dice.roll(2) == 0 {
+            e.changes(n);
+            e.agree();
+        }
         for _ in 0..8 {
             match e.dice.roll(14) {
                 12 => e.by_hand(),

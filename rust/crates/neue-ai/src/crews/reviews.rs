@@ -517,6 +517,19 @@ impl Reviews {
         self.takes(conversation, n, (follows, now), &|w| w.state == KEPT)
     }
 
+    /// Whether the write `n` can be taken back only once a later one was decided.
+    #[must_use]
+    pub fn waits_for_later(&self, conversation: &str, n: i32) -> bool {
+        let all = self.of(conversation);
+        all.iter().find(|w| w.n == n).is_some_and(|w| self.waits(conversation, w, &all))
+    }
+
+    fn waits(&self, conversation: &str, w: &CrewWrite, all: &[CrewWrite]) -> bool {
+        let others = || self.files.list(FOLDER).into_iter().filter(|of| of != conversation);
+        core::is_under(w, all)
+            || w.kind == MEMORY && others().any(|of| self.of(&of).iter().any(|other| core::rewritten(w, other)))
+    }
+
     fn takes(
         &self,
         conversation: &str,
@@ -529,15 +542,8 @@ impl Reviews {
         let found = all.iter().find(|w| w.n == n && may(w));
         let w = found.ok_or(DECIDED)?;
         // Later writes to the same file go first: an undo takes back one write, as it was made.
-        // Entries that were only added are taken out by themselves, whatever was added after them: a no to one waits for no other.
-        let alone = w.tainted()
-            && match w.kind.as_str() {
-                MEMORY => w.removed.is_empty(),
-                PLAYBOOK => w.entries.iter().all(|e| e.before.is_none()),
-                _ => false,
-            };
-        if !alone && all.iter().any(|other| core::after(w, other)) {
-            return Err("A later write to the same place waits: decide it first.".to_string());
+        if self.waits(conversation, w, &all) {
+            return Err(core::LATER.to_string());
         }
         let stands = kept(&*self.files, &w.path)?;
         let mut with_it = Vec::new();

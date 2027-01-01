@@ -356,6 +356,7 @@ pub(crate) fn yes(name: &str, q: &Question) -> String {
 fn over(kit: &Kit, app: &App, of: &Of, q: &Question, (waits, why, last): (bool, Option<&str>, bool)) -> Node {
     let said = match of.tray.state(q) {
         State::Yes => yes(app.assistant(), q),
+        State::No if super::writes::waits(app, q) => format!("You said no. {}", super::writes::WAITS),
         State::No => "You said no. It is not asked again.".to_string(),
         State::Open => "It comes after all the others now.".to_string(),
         State::Dropped => GONE.to_string(),
@@ -564,7 +565,7 @@ impl Ask {
         let hand = Hand::here(app);
         let failed = super::take_all_back(app, &deck, &did.ids, &hand);
         // It is no answer any more, and what it let in is out: there is nothing to say yes or no to.
-        self.did = Some(super::Did { yes: false, ids: Vec::new(), others: 0, back: true, failed });
+        self.did = Some(super::Did { back: true, failed, ..super::Did::default() });
     }
 
     fn wrote(&mut self, input: &Input<'_>) -> bool {
@@ -683,6 +684,9 @@ fn answered(kit: &Kit, app: &App, of: &Of, q: &Question) -> Node {
             tray::UNDONE => quiet.push(format!("Undone on {}", e.on)),
             _ => lines.push(kit.words(&format!("Not done on {}: {}", e.on, e.words), false, false)),
         }
+    }
+    if super::writes::waits(app, q) {
+        lines.push(kit.words(super::writes::WAITS, false, false));
     }
     lines.push(kit.words(&quiet.join(" \u{b7} "), false, true));
     // Neither where what it did is for good, nor where another device did it.

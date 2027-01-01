@@ -173,6 +173,7 @@ pub(crate) fn settle(app: &mut App) -> bool {
     }
     // A write that was judged again and went in by half has a question of its own now, and the one before it is none.
     drops(app);
+    noes(app);
     // Read after what it did itself, which is no news to it.
     let now = engine.reviewed();
     app.with(|writes: &mut Writes, _| writes.seen = Some(now));
@@ -203,6 +204,62 @@ fn drops(app: &mut App) {
             asking::drop(&tray, id, "It was decided in the swarm's review, or asked again as it is now.", now())
         });
         let _ = super::keep(app, &deck, &was, &next);
+    }
+}
+
+/// Said of a no that waits ([`waits`]).
+pub(super) const WAITS: &str =
+    "It is taken out as soon as you have answered the later change to the same place, which waits too.";
+
+/// Whether the person's no to `q` is still to be carried out, for a later change to the same place waits for their word.
+pub(super) fn waits(app: &App, q: &Question) -> bool {
+    let of = || of_all(app, q, &known(app));
+    q.state() == State::No && is(q) && of().is_ok_and(|(engine, d, _)| engine.waits_for_later(&d.of, d.n))
+}
+
+fn is(q: &Question) -> bool {
+    q.does.as_ref().is_some_and(|deed| deed.kind == KIND)
+}
+
+/// The noes given on this desk that were not carried out, for a later write had to be decided first or the app was closed under them: each once it
+/// can be. One that then cannot be is asked again, and says why.
+fn noes(app: &mut App) {
+    let mine = crews::engine(app).and_then(|engine| engine.desk());
+    let Some(mine) = mine else { return };
+    let mut due: Vec<(i64, String, String)> = Vec::new();
+    for of in app.held::<Trays>().iter().flat_map(|trays| &trays.all) {
+        for q in of.tray.all().filter(|q| q.state() == State::No && is(q)) {
+            let here = of_all(app, q, &known(app)).ok().filter(|(_, d, _)| d.desk == mine);
+            if let Some((_, _, w)) = here.filter(|_| !waits(app, q)) {
+                due.push((w.at, of.deck.clone(), q.id.clone()));
+            }
+        }
+    }
+    // The newest first, so that nothing is taken out from under what was written on top of it.
+    due.sort_by_key(|(at, ..)| std::cmp::Reverse(*at));
+    for (_, deck, id) in due {
+        // What came of it is written under the question, and said there.
+        let _ = super::refuse(app, &deck, &id);
+    }
+    backs(app);
+}
+
+/// The yeses taken back on this desk of which the write could not be taken out, for a later one waited: each once it can be. One that failed for
+/// anything else is the person's to press.
+fn backs(app: &mut App) {
+    let Some(engine) = crews::engine(app) else { return };
+    let waited = |q: &Question| {
+        // It is open again, or dropped since, for what the yes let in is no write that waits.
+        let d = data(q).filter(|_| q.answer().is_none() && is(q))?;
+        let failed = q.became().filter(|e| e.kind == super::tray::FAILED && e.words == crew_review::LATER);
+        failed.filter(|_| !engine.waits_for_later(&d.of, d.n)).map(|_| q.id.clone())
+    };
+    let due: Vec<(String, String)> = app.held::<Trays>().map_or_else(Vec::new, |trays| {
+        trays.all.iter().flat_map(|of| of.tray.all().filter_map(waited).map(|id| (of.deck.clone(), id))).collect()
+    });
+    for (deck, id) in due {
+        // Nothing, where this device has nothing of it to undo.
+        let _ = super::carry(app, &deck, &id);
     }
 }
 

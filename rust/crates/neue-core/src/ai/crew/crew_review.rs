@@ -294,6 +294,30 @@ pub fn after(w: &CrewWrite, other: &CrewWrite) -> bool {
     other.entries.iter().any(|o| o.id != ORDER && w.entries.iter().any(|c| c.id == o.id))
 }
 
+/// Why a write is not taken back yet ([`is_under`]).
+pub const LATER: &str = "A later write to the same place waits: decide it first.";
+
+/// Whether `w` can be taken back only once a later one of `all` was decided ([`after`]). Entries that were only added after reading outside are taken
+/// out by themselves, whatever was added after them: a no to one waits for no other, but for one that put something in their place ([`rewritten`]).
+#[must_use]
+pub fn is_under(w: &CrewWrite, all: &[CrewWrite]) -> bool {
+    let alone = w.tainted()
+        && match w.kind.as_str() {
+            MEMORY => w.removed.is_empty(),
+            PLAYBOOK => w.entries.iter().all(|e| e.before.is_none()),
+            _ => false,
+        };
+    all.iter().any(|other| !alone && after(w, other) || rewritten(w, other))
+}
+
+/// Whether `other`, of whatever run, waits and took out an entry that `w` had put in: taken back first, `w` would find nothing to take out, and what
+/// was refused would come back with `other`.
+#[must_use]
+pub fn rewritten(w: &CrewWrite, other: &CrewWrite) -> bool {
+    let replaced = || w.added.iter().any(|entry| other.removed.contains(entry));
+    other.pending() && (&other.kind, &other.path) == (&w.kind, &w.path) && w.kind == MEMORY && replaced()
+}
+
 /// Whether `a` and `b` are one entry and say the same, but for what a check of the app's own set or let go: that, the confidence that comes
 /// with it, and the time.
 fn same_but_for_a_check(a: &Play, b: &Play) -> bool {
