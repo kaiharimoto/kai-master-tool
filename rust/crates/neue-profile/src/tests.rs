@@ -1765,3 +1765,28 @@ fn a_reason_is_the_systems_words_and_a_full_disk_has_its_own() {
         );
     }
 }
+
+/// What is there and not followed is told apart for whoever has to put it right (B1760).
+#[cfg(unix)]
+#[test]
+fn what_stands_in_a_files_place_is_told() {
+    let (_keep, base) = scratch();
+    let root = DataRoot::open_at(&base.join("data")).expect("opened");
+    root.create_dir("ai/guides").expect("made");
+    for at in ["ai/guides/a", "ai/guides/b", "ai/c"] {
+        root.write(at, b"made up").expect("written");
+    }
+    let here = |at: &str| base.join("data").join(at);
+    fs::hard_link(here("ai/guides/b"), base.join("b too")).expect("a second name");
+    std::os::unix::fs::symlink(base.join("nothing"), here("ai/gone")).expect("a link");
+    assert_eq!(root.astray("ai/guides/a"), None);
+    assert_eq!(root.astray("ai/guides/none"), None);
+    assert_eq!(root.astray("ai/guides/b"), Some(Astray::Names("ai/guides/b".into())));
+    assert_eq!(root.astray("ai/gone/x"), Some(Astray::Link("ai/gone".into())));
+    // A folder has names of its own, its own "." among them.
+    assert_eq!(root.astray("ai/guides"), None);
+    // Nothing is said of what is not in the folder.
+    for out in ["../b too", "ai/../../b too", "/", "", "ai//c"] {
+        assert_eq!(root.astray(out), None, "{out}");
+    }
+}

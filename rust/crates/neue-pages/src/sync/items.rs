@@ -19,15 +19,15 @@ use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, Ancestors, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
 use neue_core::sync::taken::{self, Undone, Was};
 use neue_core::sync::{json_merge, sync_engine, synced_deck, synced_prefs};
-use neue_profile::DataRoot;
 use neue_profile::names::Names;
 use neue_profile::together::Together;
+use neue_profile::{DataRoot, Refusal};
 
 use super::art::{self, Art};
 use super::memory;
 use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
-use super::stores::Stores;
+use super::stores::{self, Stores};
 use super::window::{self, Came, DeckCame, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
 use crate::ai::crews::talk_of;
 use crate::shell::BookLock;
@@ -241,7 +241,13 @@ impl<'a> Items<'a> {
             out.insert(path.to_string(), item);
         }
         for (folder, name) in FOLDERS {
-            let said = |why: neue_profile::Refusal| SyncError::Said(why.to_string());
+            let said = |why: Refusal| {
+                let strayed = match &why {
+                    Refusal::Outside { path } => stores::strayed(&self.root, path),
+                    _ => None,
+                };
+                SyncError::Said(strayed.unwrap_or_else(|| why.to_string()))
+            };
             // What lies behind a link, or where a file stands in a folder's place, is not looked at: it would be told as deleted.
             let there = std::fs::symlink_metadata(self.root.file_path(folder).map_err(said)?);
             let (files, links) = self.root.files_seen(folder).map_err(said)?;
@@ -251,10 +257,7 @@ impl<'a> Items<'a> {
                 travels(folder, rel) || travels(folder, &format!("{rel}/x.json"))
             });
             if let Some(odd) = odd.or_else(|| there.is_ok_and(|t| !t.is_dir()).then(|| folder.to_string())) {
-                return Err(SyncError::Said(format!(
-                    "Put the folder \u{201c}{odd}\u{201d} back in the data folder. A link or a file stands in its place, \
-                     so sync has stopped: going on would delete what it holds on your other devices."
-                )));
+                return Err(SyncError::Said(stores::no_folder(&odd)));
             }
             for (at, meta) in files {
                 let Some(rel) = at.strip_prefix(folder).and_then(|rel| rel.strip_prefix('/')) else { continue };
@@ -599,7 +602,7 @@ impl<'a> Items<'a> {
         was: Option<&str>,
         moved: &str,
     ) -> Result<Put, SyncError> {
-        let unwritten = |why: neue_profile::Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
+        let unwritten = |why: Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
         // One that is there and cannot be looked at now is read, which says so.
         let there = !self.root.is_none(at);
         let now = if there { Some(sha256::hex(&seen::read(&self.root, at)?)) } else { None };
@@ -936,7 +939,7 @@ impl SyncLocal for Items<'_> {
         let (stem, end) = name.rsplit_once('.').unwrap_or((name, "txt"));
         let from: String =
             from.chars().map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '_' }).collect();
-        let unwritten = |why: neue_profile::Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
+        let unwritten = |why: Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
         let folder = format!("{ASIDE}/{folder}");
         self.root.create_dir(&folder).map_err(unwritten)?;
         let at = format!("{folder}/{stem} (from {from}) {}.{end}", &sha256::hex(bytes)[..8]);

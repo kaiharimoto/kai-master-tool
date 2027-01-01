@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use neue_core::kotlinx::Map;
 use neue_core::sync::sync::{self, SyncState, Version};
-use neue_profile::{DataRoot, Refusal, STORE_MARK};
+use neue_profile::{Astray, DataRoot, Refusal, STORE_MARK};
 
 use super::items::{FOLDERS, travels};
 
@@ -48,14 +48,41 @@ pub(super) fn held_text(root: &DataRoot, at: &str) -> Result<Option<String>, Str
         if root.is_none(at) {
             return Ok(None);
         }
-        if let Ok(bytes) = root.read(at) {
-            return Ok(Some(String::from_utf8_lossy(&bytes).into_owned()));
+        match root.read(at) {
+            Ok(bytes) => return Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+            // No program lets go of it: what is there has to be put right.
+            Err(Refusal::Outside { .. }) => return Err(strayed(root, at).unwrap_or_else(|| HELD.to_string())),
+            Err(_) => {}
         }
         if again < TRIES {
             std::thread::sleep(TRY_AGAIN);
         }
     }
     Err(HELD.to_string())
+}
+
+/// What to put right where a link, or a file with a second name, stands at `at` or on the way to it, which the app does not follow: it was
+/// said to be held by another program, for ever, or to "leave the data folder" (B1760). None where it is neither.
+pub(super) fn strayed(root: &DataRoot, at: &str) -> Option<String> {
+    Some(match root.astray(at)? {
+        Astray::Link(link) if FOLDERS.iter().any(|(folder, _)| *folder == link) => no_folder(&link),
+        Astray::Link(link) => format!(
+            "\u{201c}{link}\u{201d} in the data folder is a link, which Neue does not follow, so sync has stopped and nothing was changed. \
+             Put the file or folder itself in its place."
+        ),
+        Astray::Names(file) => format!(
+            "\u{201c}{file}\u{201d} in the data folder is one file with a second name elsewhere, as programs that save room make them, so sync \
+             has stopped and nothing was changed. Put a copy of it in its place."
+        ),
+    })
+}
+
+/// Where a folder that travels is not there as one.
+pub(super) fn no_folder(at: &str) -> String {
+    format!(
+        "Put the folder \u{201c}{at}\u{201d} back in the data folder. A link or a file stands in its place, so sync has stopped: going on \
+         would delete what it holds on your other devices."
+    )
 }
 
 /// The files a sync goes by that are there and cannot be read, for the log: what [`HELD`] says stops it names none.

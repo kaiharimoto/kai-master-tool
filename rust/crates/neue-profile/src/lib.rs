@@ -311,6 +311,15 @@ pub enum Refusal {
     },
 }
 
+/// What stands in a file's or a folder's place that the wall does not follow, by its path from the data folder ([`DataRoot::astray`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Astray {
+    /// A link, whatever is behind it.
+    Link(String),
+    /// A file that is somewhere else under another name too.
+    Names(String),
+}
+
 /// What is said wherever the disk or a quota had no room: nobody speaks of a phone's disk.
 pub const FULL: &str = if cfg!(target_os = "android") { "this device is full" } else { "the disk is full" };
 
@@ -1673,6 +1682,23 @@ impl DataRoot {
     /// itself (a database). The caller opens it at once and keeps no copy of the path.
     pub fn file_path(&self, relative: &str) -> Result<PathBuf, Refusal> {
         self.inside(relative)
+    }
+
+    /// What makes a file or a folder that is there [`Refusal::Outside`], for a person to put right: the first part of `relative` that is a
+    /// link, or else the file itself where it has a second name. None where it is neither.
+    #[must_use]
+    pub fn astray(&self, relative: &str) -> Option<Astray> {
+        if relative.split('/').any(|part| matches!(part, "" | "." | "..") || part.contains(['\\', '\0', ':'])) {
+            return None;
+        }
+        let ends = relative.match_indices('/').map(|(at, _)| at).chain([relative.len()]);
+        for at in ends {
+            let meta = fs::symlink_metadata(self.path.join(&relative[..at])).ok()?;
+            if meta.is_symlink() {
+                return Some(Astray::Link(relative[..at].to_string()));
+            }
+        }
+        one_of_several_names(&self.path.join(relative)).then(|| Astray::Names(relative.to_string()))
     }
 
     /// Whether nothing is at `relative`, surely. What is there and cannot be looked at now is not nothing, nor is a path the wall or the
