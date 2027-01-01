@@ -668,7 +668,8 @@ impl Reader<'_> {
         } else {
             n('-').unwrap_or_else(|| kotlin::to_int_or_null(&expr)).map(|n| by(n.wrapping_neg()))
         };
-        match action {
+        // "lp 0" changes nothing, and is no line of the log.
+        match action.filter(|a| a.set.is_some() || a.delta != 0) {
             Some(a) => Ok(one(DuelAction::Lp(a), "LP")),
             None => problem(format!("\u{201c}{expr}\u{201d} is not an LP change: try -1000, +500, =4000 or /2")),
         }
@@ -1054,7 +1055,6 @@ impl Reader<'_> {
         if DIRECT.contains(&y) {
             return Ok(true);
         }
-        let Lookup::One(t) = self.on_field(y, Want::Target)? else { return Ok(false) };
         // A zone of theirs with nothing in it is said to be empty: a monster never goes over to them for it.
         if let Some(there) =
             notation::parse(y).filter(|c| !c.mine && c.kind == notation::Kind::Monster && c.index.is_some())
@@ -1062,6 +1062,7 @@ impl Reader<'_> {
         {
             return Ok(true);
         }
+        let Lookup::One(t) = self.on_field(y, Want::Target)? else { return Ok(false) };
         Ok(self.is_monster_zone(t) && !self.mine(t))
     }
 
@@ -1273,12 +1274,12 @@ impl Reader<'_> {
         out.body = tidied(&out.body);
         if matches!(last(&out.body), "def" | "defense") {
             out.defense = true;
-            out.body.pop();
             out.position = Some(CardPosition::FaceUpDef);
+            out.body.pop();
         }
         if matches!(last(&out.body), "atk" | "attack") {
-            out.body.pop();
             out.position = Some(CardPosition::FaceUpAtk);
+            out.body.pop();
         }
         if matches!(last(&out.body), "facedown" | "fd") && out.verb == Some(DuelVerb::Banish) {
             out.verb = Some(DuelVerb::BanishDown);
@@ -1421,12 +1422,12 @@ impl Reader<'_> {
             let ask = ShortcutAsk::Use { uid, effect: None, answers: ShortcutAnswers::default() };
             return Ok(Parsed::Shortcut { ask, said: format!("Shortcut: {name}") });
         }
-        if let Some(why) = place_zone
         // The position named is the one it takes: never the other, because it stands in that one already.
         if verb == DuelVerb::Position && card.face_up() && position == Some(card.pos) {
             let at = if card.defense() { "Defense" } else { "Attack" };
             return problem(format!("{name} is in {at} Position already"));
         }
+        if let Some(why) = place_zone
             .filter(|z| z.kind == ZoneKind::Field)
             .and_then(|_| verbs::field_zone((!blind).then_some(&**card), self.catalog))
         {
@@ -1487,7 +1488,6 @@ struct Shape {
     from: Option<PileKind>,
     from_field: bool,
     defense: bool,
-}
     /// The Battle Position asked for by name: "p m3 atk", "def m3".
     position: Option<CardPosition>,
 }
@@ -1499,6 +1499,7 @@ fn position_named(word: &str) -> Option<CardPosition> {
         "def" | "defense" => Some(CardPosition::FaceUpDef),
         _ => None,
     }
+}
 
 fn blind_problem<T>(dest: Option<&str>) -> Read<T> {
     let to = dest.map(|d| format!(" (\u{201c}move \u{2026} to {d}\u{201d})")).unwrap_or_default();

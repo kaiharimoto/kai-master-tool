@@ -521,3 +521,10 @@ fn more_counters_than_a_card_has_are_refused_with_how_many_it_has() {
     typed(&mut t, "c m3 -1");
     says(&mut t, "c m3 -1", "It has no counters to remove");
 }
+
+#[test]
+fn no_change_of_life_points_is_no_line_of_the_log() {
+    let mut t = Table::desk();
+    says(&mut t, "lp 0", "is not an LP change");
+    says(&mut t, "lp -0", "is not an LP change");
+}
