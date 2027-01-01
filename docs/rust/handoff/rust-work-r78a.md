@@ -137,4 +137,6 @@ that fails is made as short as it still fails. 300 agree. `sync/tests/evening.rs
 - **B1774:** with no game logged `expected_winrate` says the page's own line, too early to say.
 - **Kept answers to write:** `siding_asked`, eight scripts: each asked for a deck outside the web and was given the first one. Everything else agrees.
 - Every third event day is of this kind, and a round's *Siding plan* is a step of them.
+- **B1806, B1807:** a typed name that is a deck of the library is that deck, the person's own is said to be theirs, and Siding goes by the field the event
+  has now (`Asked::at_event` in place of the web's id).
 - **The next round's deck** is asked of the library where the page has not read it yet (`killed.rs`; Windows in run 53125478574).
