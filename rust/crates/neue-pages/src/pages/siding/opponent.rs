@@ -32,6 +32,8 @@ pub(super) fn header(sheet: &Sheet<'_>) -> Node {
         let covers = model.matchup().map(|m| m.covers.as_slice()).unwrap_or_default();
         covers.iter().filter_map(|id| app.builder.cards.by_id(*id)).collect()
     };
+    // A face with neither a picture nor a name says nothing beside theirs.
+    let known: Vec<&Card> = known.into_iter().filter(|c| !app.faces.nameless(Slot::Mark(c.id.0), c, FACE.0)).collect();
     let mut row = Vec::new();
     if !known.is_empty() {
         let faces = known.into_iter().map(|c| parts::small(kit, app, Slot::Mark(c.id.0), c, FACE));

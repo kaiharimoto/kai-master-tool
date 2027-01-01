@@ -73,6 +73,8 @@ pub struct Asked {
     pub against: Option<String>,
     /// The field it is sided in, when that is another than its own web: the event's it is taken to.
     pub web: Option<String>,
+    /// Whether what goes out and comes in is all that is shown of it: a phone's way from *The day*, until the whole page is asked for.
+    pub glance: bool,
     /// How often another deck had come to the builder as this was asked: one more since, and Siding sides that one.
     moved: u64,
 }
@@ -502,7 +504,8 @@ impl Webs {
         if let Some(web) = self.library.web_of(Some(deck)).map(|w| w.id.clone()) {
             self.selected = Some(web);
         }
-        self.asked = Asked { deck: Some(deck.to_string()), against: None, web: field, moved: app.builder.moved };
+        self.asked =
+            Asked { deck: Some(deck.to_string()), against: None, web: field, glance: false, moved: app.builder.moved };
         let (against, said) = against.map(|whom| self.meets(app, deck, whom)).unwrap_or_default();
         self.asked.against = against;
         self.stand(app);

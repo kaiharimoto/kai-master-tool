@@ -5,6 +5,7 @@
 //!
 //! Parity lanes: `prep-day`, `prep-odds`.
 
+pub mod ahead;
 pub mod backtest;
 pub mod dates;
 pub mod decklist_sheet;

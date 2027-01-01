@@ -15,10 +15,11 @@ use neue_core::model::deck::{Deck, DeckSection};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::tokens::tokens;
 
-use super::drawing::{Look, Pictures};
+use super::drawing::{self, Look, Pictures};
 use crate::builder::CARD_RATIO;
 use crate::groups::{self, Keying};
 use crate::markers::{self, Outlines};
+use crate::pages::board;
 
 /// How tall the three sections of an overview stand at the most, in dp.
 const LIMIT: f32 = 460.0;
@@ -158,6 +159,38 @@ impl FittedDeck {
         }
         let drawing = Rc::new(Drawing { width, height, ops });
         Grid { section, keying, pieces, drawing, fixed, at, card: (wide, high) }
+    }
+
+    /// The deck in words where its cards cannot be read: a line for each group of a section, and one for what is in none.
+    pub fn in_words(&self, grids: &[Grid], look: Look<'_>) -> Vec<String> {
+        if grids.iter().filter(|grid| !drawing::nameless(look, &grid.drawing, 1.0).is_empty()).count() == 0 {
+            return Vec::new();
+        }
+        let mut lines = vec![board::BY_NAME.to_string()];
+        for grid in grids {
+            let names = grid.drawing.ops.iter().filter_map(|op| match op {
+                Op::Card { name, .. } => Some(name),
+                _ => None,
+            });
+            let cards: Vec<(Option<&str>, &String)> =
+                self.deck.section(grid.section).iter().map(|id| self.groups.group_of(*id)).zip(names).collect();
+            let groups = self.groups.ordered().into_iter().map(|group| (Some(group.id.as_str()), group.name.as_str()));
+            for (id, called) in groups.chain([(None, "")]) {
+                let mut held: Vec<(String, usize)> = Vec::new();
+                for (_, name) in cards.iter().filter(|(of, _)| *of == id) {
+                    match held.iter_mut().find(|(other, _)| other == *name) {
+                        Some((_, n)) => *n += 1,
+                        None => held.push(((*name).clone(), 1)),
+                    }
+                }
+                if !held.is_empty() {
+                    let of = if called.is_empty() { String::new() } else { format!(" \u{b7} {called}") };
+                    let held = drawing::in_words(&held);
+                    lines.push(format!("{} Deck{of}: {held}", grid.section.display_name()));
+                }
+            }
+        }
+        lines
     }
 
     /// The groups' names on their tabs: in an overview one over a single card is its mark.

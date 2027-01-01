@@ -7,6 +7,7 @@
 
 mod choice;
 mod coverage;
+mod glance;
 mod opponent;
 mod plans;
 pub(crate) mod steps;
@@ -38,6 +39,7 @@ use crate::ai::again::Again;
 use crate::ai::hands;
 use crate::cursor;
 use crate::desk::{Input, Outcome};
+use crate::faces::Slot;
 use crate::groups::pct_bare;
 use crate::library;
 use crate::lint::{self, by_hand};
@@ -67,6 +69,9 @@ pub(crate) const LOOSE: &str = "m:";
 
 const SAVE: &str = "siding:save";
 const BACK: &str = "siding:back";
+/// From the plan as *The day* opens it: back there, and the page it is changed on.
+const DAY: &str = "siding:day";
+const WHOLE: &str = "siding:whole";
 const AS: &str = "siding:as";
 const VIEW: &str = "siding:view:";
 const GUIDE: &str = "siding:guide";
@@ -124,7 +129,14 @@ impl Page for Siding {
         }
         let Some(model) = Model::of(app, webs) else { return nothing() };
         let phone = app.builder.form.phone();
-        Sheet { kit, app, page: self, model, phone }.draw(room)
+        let sheet = Sheet { kit, app, page: self, model, phone };
+        if phone
+            && webs.asked.glance
+            && sheet.model.matchup().is_some_and(|m| Turn::ENTRIES.iter().any(|t| m.plan(*t).sided()))
+        {
+            return glance::page(&sheet);
+        }
+        sheet.draw(room)
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
@@ -143,9 +155,10 @@ impl Page for Siding {
         side_out(app);
     }
 
-    fn close(&mut self, _app: &mut App) {
+    fn close(&mut self, app: &mut App) {
         self.writing = None;
         self.hovered = None;
+        app.with(|webs: &mut Webs, _| webs.asked.glance = false);
     }
 
     fn typing<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
@@ -172,6 +185,7 @@ impl Page for Siding {
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         match what {
             Unwind::Focus => self.writing = None,
+            Unwind::Siding if app.held::<Webs>().is_some_and(|webs| webs.asked.glance) => app.go(PageId::Prep, None),
             Unwind::Siding => app.with(|webs: &mut Webs, app| {
                 (webs.asked.deck, webs.asked.against, webs.asked.web) = (None, None, None);
                 webs.stand(app);
@@ -259,6 +273,8 @@ impl Page for Siding {
                 });
                 app.go(if web.is_some() { PageId::Format } else { PageId::Prep }, None);
             }
+            DAY => app.go(PageId::Prep, None),
+            WHOLE => app.with(|webs: &mut Webs, _| webs.asked.glance = false),
             AS => app.menu = as_menu(app, drawn.below(AS)),
             GUIDE => {
                 let me = app.held::<Webs>().and_then(|webs| target(app, webs).map(String::from));
@@ -798,9 +814,22 @@ impl<'a> Sheet<'a> {
         self.kit.px(dp)
     }
 
-    /// Whether plans are shown as pictures.
+    /// Whether plans are shown as pictures, by the person's choice.
     fn art(&self) -> bool {
         self.app.settings().siding_view != "list"
+    }
+
+    /// Whether a card of the matchup's plans would stand as a square with neither a picture nor a name: they stand by name then, whatever the
+    /// person chose, until it is here (B1888). Each is asked, so that all are wanted.
+    fn nameless(&self) -> bool {
+        let app = self.app;
+        let plans = Turn::ENTRIES.map(|turn| self.model.plan(turn));
+        let cards = plans.iter().flat_map(|plan| plan.out.iter().chain(&plan.into));
+        let lacks = |id: &CardId| {
+            let card = app.builder.cards.by_id(*id);
+            card.is_some_and(|card| app.faces.nameless(Slot::Side(id.0), card, plans::MOST))
+        };
+        cards.filter(|id| lacks(id)).count() > 0
     }
 
     fn draw(&self, room: Room) -> Node {
@@ -963,17 +992,23 @@ impl<'a> Sheet<'a> {
         let note = parts::written(self.page.writing.as_ref(), NOTE, &note);
         let note = parts::called(parts::notes(self.kit, self.app, NOTE, note, NOTE_SAYS), "The matchup");
         let mut out = vec![opponent::header(self), note];
+        let by_name = self.art() && self.nameless();
+        // On a phone the deck under it says so.
+        if by_name && !narrow {
+            out.push(self.kit.words(board::BY_NAME, false, true));
+        }
+        let pictures = self.art() && !by_name;
         if narrow {
             let turns = Turn::ENTRIES.iter().enumerate().map(|(i, t)| {
                 let on = *t == model.turn;
                 self.kit.chosen_word(t.title(), on, on).pressing(Press::new(format!("{TURN}{i}")))
             });
             out.push(self.kit.across(0, turns.collect()));
-            out.push(plans::turn(self, model.turn, width));
+            out.push(plans::turn(self, model.turn, width, pictures));
         } else {
             let gap = self.px(16.0);
             let each = (width - gap) / 2;
-            let turns = Turn::ENTRIES.map(|t| plans::turn(self, t, each).weighted(1.0, true));
+            let turns = Turn::ENTRIES.map(|t| plans::turn(self, t, each, pictures).weighted(1.0, true));
             out.push(Node::row(gap, Bias::START, turns.into()));
         }
         out

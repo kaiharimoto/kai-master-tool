@@ -55,7 +55,7 @@ const STACKED_MOST: f32 = 112.0;
 /// the finger that sides one.
 const ROW: f32 = 48.0;
 /// What stands over the board by name, for why it does.
-const BY_NAME: &str = "Some pictures are not here and could not be fetched, so the cards stand by name.";
+pub(crate) const BY_NAME: &str = "Some pictures are not here and could not be fetched, so the cards stand by name.";
 
 const SECTIONS: [(DeckSection, &str); 3] =
     [(DeckSection::Main, "main"), (DeckSection::Extra, "extra"), (DeckSection::Side, "side")];

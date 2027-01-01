@@ -241,6 +241,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
          came, while anything comes and somebody is there",
     ),
     (
+        "neue-pages/src/art_library/ahead.rs",
+        1,
+        "between two pictures of an event's decks, and longer after each failure; until all are here or the network costs",
+    ),
+    (
         "neue-pages/src/art_library/looks.rs",
         1,
         "for the next picture to be asked for again, no faster than the site allows, while any is due; else for a day, or a press",

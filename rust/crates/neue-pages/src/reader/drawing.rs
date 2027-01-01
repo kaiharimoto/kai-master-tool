@@ -144,6 +144,46 @@ pub fn card_places(d: &Drawing) -> HashMap<String, (f32, f32)> {
     out
 }
 
+/// The cards of `d` at `zoom` dp a point, each with its copies, where one of them stands as a square with neither a picture nor a name; else
+/// nothing.
+pub fn nameless(look: Look<'_>, d: &Drawing, zoom: f32) -> Vec<(String, usize)> {
+    fn cards(ops: &[Op], out: &mut Vec<(String, f32)>) {
+        for op in ops {
+            match op {
+                Op::Card { name, area } => out.push((name.clone(), area.w)),
+                Op::Faded { ops, .. } | Op::Clip { ops, .. } | Op::Group { ops, .. } => cards(ops, out),
+                _ => {}
+            }
+        }
+    }
+    if !look.faces.misses() {
+        return Vec::new();
+    }
+    let mut all = Vec::new();
+    cards(&d.ops, &mut all);
+    let lacks = |(name, wide): &&(String, f32)| {
+        (look.cards)(name).is_some_and(|card| look.faces.nameless(Slot::Guide(0, 0), &card, wide * zoom))
+    };
+    // Each is asked, so that all are wanted.
+    if all.iter().filter(lacks).count() == 0 {
+        return Vec::new();
+    }
+    let mut out: Vec<(String, usize)> = Vec::new();
+    for (name, _) in all {
+        match out.iter_mut().find(|(other, _)| *other == name) {
+            Some((_, n)) => *n += 1,
+            None => out.push((name, 1)),
+        }
+    }
+    out
+}
+
+/// Cards in words: each by its name, with its copies where there are several.
+pub fn in_words(cards: &[(String, usize)]) -> String {
+    let one = |(name, n): &(String, usize)| if *n > 1 { format!("{name} \u{d7}{n}") } else { name.clone() };
+    cards.iter().map(one).collect::<Vec<_>>().join(", ")
+}
+
 /// A place to touch in a picture, in points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tag {

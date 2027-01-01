@@ -109,6 +109,7 @@ pub(super) fn chose(page: &mut Prep, app: &mut App, name: &str) -> bool {
         let typed = app.held::<Kept>().map(|prep| kotlin::trim(prep.against()).to_string()).unwrap_or_default();
         let (foe, named) = (foe(app), Some(typed.as_str()).filter(|name| !name.is_empty()));
         side(app, foe.as_ref().map(|foe| Whom::Deck(&foe.key)).or(named.map(Whom::Called)));
+        app.with(|webs: &mut Webs, _| webs.asked.glance = true);
     } else if name == CLOCK {
         app.asked.push(Ask::Companion);
     } else {

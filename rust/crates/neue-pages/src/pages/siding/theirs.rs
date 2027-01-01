@@ -156,6 +156,16 @@ fn cards_in(
     }
     let columns = i32::try_from(across).unwrap_or(1);
     let wide = parts::shares(width - gap * (columns - 1), columns);
+    // By name alone where a picture is not to be had: in a square this small none can be read.
+    let across_dp = wide.first().map_or(0.0, |width| *width as f32 / kit.density);
+    let lacks = |id: &CardId| {
+        let card = app.builder.cards.by_id(*id);
+        card.is_some_and(|card| app.faces.nameless(Slot::Side(id.0), card, across_dp))
+    };
+    if cards.iter().filter(|(id, _)| lacks(id)).count() > 0 {
+        said.extend(cards.iter().map(|(id, n)| kit.words(&format!("{} \u{d7}{n}", sheet.card_name(*id)), false, out)));
+        return Node::column(kit.px(4.0), Bias::START, said);
+    }
     for row in shown.chunks(across.max(1)) {
         let cells = row.iter().zip(&wide).map(|((id, n), width)| {
             let width = *width;

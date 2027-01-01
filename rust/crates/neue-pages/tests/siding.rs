@@ -1846,3 +1846,42 @@ fn a_step_leaves_what_came_since() {
     assert!(steps(&mut window, false).starts_with("Changed since, so it stays: "), "{}", noted(&window));
     assert_eq!(kept(&window), theirs);
 }
+
+// ---- where the pictures are not here ---------------------------------------------------------------------------------
+
+/// B1888: in a hall with no network *Out*, *In* and their plan were grey squares with no name on one. They stand by name while a picture is not
+/// to be had, whatever the person chose, and as they chose once it is here.
+#[test]
+fn a_plan_stands_by_name_while_its_pictures_are_not_to_be_had() {
+    let why = "could not be fetched, so the cards stand by name";
+    for (form, size, density) in [(Form::Phone { tall: true }, (945, 6000), 2.625), (Form::Desk, (1920, 1080), 1.0)] {
+        let mut window = over(form, size, density, 1);
+        let moved = plan(&window, 1, Turn::First);
+        assert!(moved.sided());
+        let name = |window: &Window, id| window.hands.app.builder.cards.by_id(id).expect("known").name.clone();
+        let rows = |window: &Window| {
+            let all: Vec<String> = moved.out.iter().chain(&moved.into).map(|id| name(window, *id)).collect();
+            let presses = window.hands.page.presses();
+            let of = |way: &str| presses.iter().filter(|(p, _)| p.name.starts_with(way)).count();
+            (all.iter().all(|name| window.says(name)), of("siding:out:0") + of("siding:in:0"))
+        };
+        let pictures = rows(&window);
+        assert_eq!(pictures.1, moved.out.len() + moved.into.len(), "a picture a copy");
+        silent(&window, why);
+        let faces = std::mem::take(&mut window.hands.app.faces);
+        for card in window.hands.app.builder.cards.cards().to_vec() {
+            window.hands.app.faces.miss(card.id.0);
+        }
+        for _ in 0..4 {
+            window.settled();
+            says(&window, why);
+            let (named, pressed) = rows(&window);
+            assert!(named && pressed < pictures.1, "{form:?}: {:?}", window.said());
+        }
+        assert_eq!(window.hands.app.settings().siding_view, "art", "what they chose stays");
+        window.hands.app.faces = faces;
+        window.settled();
+        assert_eq!(rows(&window), pictures);
+        silent(&window, why);
+    }
+}

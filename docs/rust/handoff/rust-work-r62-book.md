@@ -692,3 +692,24 @@ made-up guide as it is heard. The code of a person's own words came after that c
 `neue-core`'s tests noticed 730 and never reached 57. What was worth holding of the rest (words moved to another kind of place, a passage back between its
 neighbours, a section begun again) is in `own_words.rs`; it was not counted again. What is left is mostly a default, a look from the other end of a list, a
 word of a list or a layout. `neue-pages`' tests were not asked of any of it.
+
+## A hall with no network (B1888), behind r64b's board
+
+![The plan as The day opened it, and as it does](rust-work-r62-book/day-plan-phone.png)
+
+- **From *The day* on a phone** a plan opens as *Out* and *In* alone, both turns under one another, by name and in the largest letters (`siding/glance.rs`). Nothing in it
+  can be pressed but *The day* and *Whole siding page*; the phone's own Back goes to the day too. Against somebody with no plan it is the whole page, as before.
+- **The Siding page** shows *Out*, *In* and how they side by name while a picture of them is not to be had, and as the person chose once it is here. Their choice is never written over.
+  The three small faces beside "vs" are left out meanwhile. On a phone the deck under the plan says why, at a desk the plan does.
+- **The guide**: under a board or a hand whose cards are too small to carry a name, "By name: …"; the deck in its groups stands as a line a group. At a desk most cards are large
+  enough and stay. A row is measured anew when it changes, so nothing lies over the next one.
+- **The days before** (`art_library/ahead.rs`, `neue-core/src/prep/ahead.rs`): the small pictures of the decks of every event from today on, the nearest first, the person's own deck
+  before its field, and the cards that the guide of a deck taken there names; 800 at the most. Read 20 seconds after the app opens and every five minutes while somebody is there, off the window's
+  thread. One at a time, at a third of the library's pace, behind it; whether the large pictures are wanted or not. Never what is here, never where the system says that the line costs. A failure waits 30
+  seconds, and twice as long after each, 16 minutes at the most.
+- **Left**: on a desk with no network the deck under a plan (`board.rs`, `fitted`) still stands as squares where its cards are under 80 dp wide. The guide's cover picture stays blank room.
+- **1.90.3**, by reading: the plan is pictures there too, with nothing said, and nothing is fetched before an event.
+
+![The guide's deck and a board](rust-work-r62-book/guide-by-name-phone.png)
+
+Looked at on a phone and a desk in Light; not in Dark, and not on a real phone.

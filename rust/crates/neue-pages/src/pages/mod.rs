@@ -1,7 +1,7 @@
 //! The pages, each in a file of its own under this folder: **the one list**. To add one, write it in its own
 //! file, name the file here and put it in its line of [`all`]; nothing else in the window changes.
 
-mod board;
+pub(crate) mod board;
 pub(crate) mod builder;
 pub(crate) mod decks;
 pub mod duel;

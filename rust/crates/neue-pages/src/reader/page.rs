@@ -312,6 +312,9 @@ pub struct Reader {
     pub own: Option<HashSet<String>>,
     /// Whether they are shown as theirs.
     pub show_own: bool,
+    /// What stands by name while its pictures are not to be had, by its row, and the blocks where that is another than it was measured with.
+    pub(super) by_name: RefCell<HashMap<String, Vec<String>>>,
+    pub(super) renamed: RefCell<Vec<String>>,
     /// Whether there is a file this version cannot read.
     pub unreadable: bool,
     /// Other decks' guides, said where this one has none.
@@ -454,6 +457,8 @@ impl Reader {
             flag_numbers: false,
             own: None,
             show_own: false,
+            by_name: RefCell::default(),
+            renamed: RefCell::default(),
             unreadable: false,
             others: Vec::new(),
             counting: None,
@@ -1782,7 +1787,11 @@ impl Dialog for Reader {
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let size = self.room(app, drawn.size);
-        let changed = self.size.replace(size) != size;
+        let mut changed = self.size.replace(size) != size;
+        for block in std::mem::take(&mut *self.renamed.borrow_mut()) {
+            self.touch_block(&block);
+            changed = true;
+        }
         self.takes_over(app, size, Some(drawn)) | changed
     }
 

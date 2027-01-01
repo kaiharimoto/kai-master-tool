@@ -361,6 +361,11 @@ impl Faces {
         width < CARRIES_A_NAME && self.missed.contains(&drawn) && self.lacks(drawn)
     }
 
+    /// Whether any picture wanted now could not be had for want of a network: without one no card is [`Faces::nameless`].
+    pub fn misses(&self) -> bool {
+        !self.missed.is_empty()
+    }
+
     /// Whether the picture for `passcode` failed and no other of it is here.
     fn lacks(&self, passcode: i32) -> bool {
         !self.has(passcode) && self.failed(passcode) && !self.has_sharp(passcode)

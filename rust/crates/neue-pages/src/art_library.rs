@@ -12,6 +12,7 @@
 //! - **It says how far it is** ([`Told`]): what is here, what there is no original of (settled, or it would stand at 99% for
 //!   ever), and how fast they come. Nobody there, nothing is told: the first look of whoever comes back says all of it.
 //! - **On a phone** it waits for a network that costs nothing ([`App::unmetered`]).
+//! - **Before an event** the small pictures of its decks are fetched too, whether the originals are or not ([`ahead`]).
 //!
 //! How a picture is fetched is the app's to hand over ([`Ways`]); it is kept in the app's own folder, under [`FOLDER`].
 
@@ -36,6 +37,7 @@ use crate::menus::Ask;
 use crate::shell::{App, Held, PageId, Waker, Work};
 use crate::start;
 
+mod ahead;
 mod looks;
 
 pub use looks::again;
@@ -189,6 +191,8 @@ struct State {
     decoded: Vec<Decoded>,
     /// Those asked for again.
     looks: Looks,
+    /// The small ones of an event's decks.
+    ahead: VecDeque<ahead::One>,
 }
 
 /// An original decoded for a face so many pixels wide; no picture where it does not read or cannot be had.
@@ -296,6 +300,8 @@ impl Library {
         begins("the art library's decodes", move || decodes_of(&decodes));
         let looks = Arc::clone(&library);
         begins("the art library's second looks", move || looks::looks_of(&looks));
+        let ahead = Arc::clone(&library);
+        begins("the art library's event", move || ahead::fetches(&ahead));
         library
     }
 
@@ -637,6 +643,8 @@ pub struct Art {
     /// The pool, the deck, the search and the card read that it was last told of.
     pool: Option<usize>,
     seen: Vec<i32>,
+    /// What an event that lies ahead needs.
+    ahead: ahead::Ahead,
 }
 
 impl std::fmt::Debug for Art {
@@ -803,6 +811,7 @@ pub(crate) fn hear(app: &mut App, time: i64) -> bool {
             if !awake {
                 return false;
             }
+            art.ahead.looks(app, &library);
             let (told, came) = {
                 let mut state = library.held();
                 (state.news, state.unheard) = (false, false);

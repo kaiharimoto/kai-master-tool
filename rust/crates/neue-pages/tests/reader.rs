@@ -2786,3 +2786,33 @@ fn words_a_listener_comes_to_out_of_sight_are_brought_into_it() {
     assert!(now.at[1] >= 0.0 && now.at[1] < foot * 0.6, "{:?}", now.at);
     assert_eq!(now.name, next.name);
 }
+
+/// B1888: with no network a board's cards were "Ma de…" and the deck in its groups white squares. Their names stand under the board, and the deck
+/// in words, until the pictures are here; and every row keeps its own room meanwhile.
+#[test]
+fn a_guide_s_boards_and_deck_are_read_by_name_while_no_picture_is_to_be_had() {
+    for (form, size, density) in [(Form::Phone { tall: true }, (720, 24_000), 2.0), (Form::Desk, (1920, 12_000), 1.0)] {
+        let mut reading = Reading::new(form, size, density, Some(GUIDE));
+        let why = "so the cards stand by name";
+        let by_name = |reading: &Reading| reading.said().iter().filter(|said| said.starts_with("By name: ")).count();
+        let stood = reading.hands.page.cut_words();
+        assert!(by_name(&reading) == 0, "{:?}", reading.said());
+        let faces = std::mem::take(&mut reading.hands.app.faces);
+        for card in reading.hands.app.builder.cards.cards().to_vec() {
+            reading.hands.app.faces.miss(card.id.0);
+        }
+        reading.settle();
+        for _ in 0..3 {
+            reading.settle();
+            // At a desk a card is large enough to carry its own, but in the deck's rows of fifteen.
+            let many = if form.phone() { 5 } else { 1 };
+            assert!(by_name(&reading) >= many, "{form:?}, {}: {:?}", by_name(&reading), reading.said());
+            assert!(reading.said().iter().any(|said| said.contains(why)));
+        }
+        drop(stood);
+        reading.hands.app.faces = faces;
+        reading.settle();
+        reading.settle();
+        assert!(by_name(&reading) == 0 && !reading.said().iter().any(|said| said.contains(why)));
+    }
+}

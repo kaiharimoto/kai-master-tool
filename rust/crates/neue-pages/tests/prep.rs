@@ -2558,3 +2558,49 @@ fn a_deck_of_no_web_goes_by_the_event_s_field_and_ai_is_told_what_the_page_says(
     assert!(window.says("Made-up Herons"), "{:?}", window.said());
     assert!(window.has("choice:close"));
 }
+
+/// B1888: from *The day* a phone opens a plan as what goes out and what comes in, both turns under one another, by name, in one screen and with
+/// nothing to press by mistake; the whole page is one press away, and *The day* another. Against somebody with no plan it is the whole page.
+#[test]
+fn from_the_day_a_plan_opens_on_out_and_in_alone() {
+    let mut window = ready(Window::over(Form::Phone { tall: true }, (720, 1600), 2.0, PageId::Builder), Tab::Day);
+    let plans: Vec<SidePlan> = Turn::ENTRIES.iter().map(|turn| plan(&window, *turn)).collect();
+    window.click("prep:round-foe:0");
+    window.click("prep:round-siding");
+    window.settled();
+    assert_eq!(window.hands.shell.page(), PageId::Siding);
+    let of = |window: &Window, start: &str| {
+        window.hands.page.presses().iter().filter(|(p, _)| p.name.starts_with(start)).count()
+    };
+    assert_eq!(of(&window, "siding:"), 2, "{:?}", window.said());
+    let titles = ["Going first", "Going second"];
+    for (title, plan) in titles.iter().zip(&plans) {
+        says(&window, title);
+        for id in plan.out.iter().chain(&plan.into) {
+            let name = window.hands.app.builder.cards.by_id(*id).expect("known").name.clone();
+            assert!(
+                window
+                    .says(&format!("{} \u{d7} {name}", plan.out.iter().chain(&plan.into).filter(|c| *c == id).count())),
+                "{name}: {:?}",
+                window.said()
+            );
+        }
+    }
+    window.click("siding:whole");
+    window.settled();
+    assert!(of(&window, "siding:card:") > 0 && of(&window, "siding:day") == 0);
+    // Back to the day, by its word and by the phone's own way.
+    for back in ["siding:day", "escape"] {
+        window.go(PageId::Prep);
+        window.click("prep:round-siding");
+        window.settled();
+        assert_eq!(of(&window, "siding:card:"), 0);
+        if back == "escape" {
+            window.hands.dispatch(Input::Key("escape", false, false, false));
+        } else {
+            window.click(back);
+        }
+        window.settled();
+        assert_eq!(window.hands.shell.page(), PageId::Prep, "{back}");
+    }
+}

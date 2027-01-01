@@ -19,12 +19,12 @@ use crate::parts;
 
 const WHY_SAYS: &str = "Why: what this turn is afraid of, what it is for.";
 /// How wide a picture of a copy is at most, what is between two, and how many stand in a row.
-const MOST: f32 = 72.0;
+pub(super) const MOST: f32 = 72.0;
 const BETWEEN: f32 = 4.0;
 const IN_A_ROW: f32 = 5.0;
 
-/// One turn, `width` pixels wide.
-pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
+/// One turn, `width` pixels wide, its cards as `pictures` or by name.
+pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32, pictures: bool) -> Node {
     let (kit, plan) = (sheet.kit, sheet.model.plan(turn));
     let active = turn == sheet.model.turn;
     let at = usize::from(turn == Turn::Second);
@@ -72,11 +72,8 @@ pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
     let (gutter, down) = (kit.px(16.0), kit.px(12.0));
     let each = (width - gutter) / 2;
     let lists = [("Out", false), ("In", true)].map(|(title, into)| {
-        let list = if sheet.art() {
-            pictures(sheet, title, at, &plan, into, each)
-        } else {
-            names(sheet, title, at, &plan, into)
-        };
+        let list =
+            if pictures { drawn(sheet, title, at, &plan, into, each) } else { names(sheet, title, at, &plan, into) };
         list.weighted(1.0, true)
     });
     parts.push(
@@ -93,7 +90,7 @@ pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
 }
 
 /// What the plan moves one way, a card once with its copies.
-fn moved(plan: &SidePlan, into: bool) -> Vec<(CardId, usize)> {
+pub(super) fn moved(plan: &SidePlan, into: bool) -> Vec<(CardId, usize)> {
     counted(if into { &plan.into } else { &plan.out })
 }
 
@@ -133,7 +130,7 @@ fn names(sheet: &Sheet<'_>, title: &str, at: usize, plan: &SidePlan, into: bool)
 }
 
 /// The list as pictures, a card for every copy, five to a row; one the deck no longer holds dimmed, and counted in words.
-fn pictures(sheet: &Sheet<'_>, title: &str, at: usize, plan: &SidePlan, into: bool, room: i32) -> Node {
+fn drawn(sheet: &Sheet<'_>, title: &str, at: usize, plan: &SidePlan, into: bool, room: i32) -> Node {
     let (kit, app) = (sheet.kit, sheet.app);
     let moved = moved(plan, into);
     let gone: usize = moved.iter().map(|(id, n)| n.saturating_sub(holds(sheet.model.deck, *id, into))).sum();

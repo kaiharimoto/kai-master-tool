@@ -286,8 +286,7 @@ impl Prep {
 
     /// `today()`: by the app's clock, where the person is (B142).
     pub fn today(&self) -> String {
-        let at = (self.clock)();
-        prep_plan::iso_of(at.saturating_add((self.zone)(at)).div_euclid(86_400_000))
+        day_of((self.clock)(), self.zone)
     }
 
     /// `newId(prefix)`.
@@ -796,6 +795,15 @@ pub(crate) fn waiting(mut items: Vec<prep_plan::Item>, why: Option<&str>) -> Vec
 pub fn print_of(app: &App, deck: &Deck) -> Option<String> {
     let cards = &app.builder.cards;
     (!deck.main.is_empty()).then(|| fingerprint(deck, Some(&|id| cards.by_id(id))))
+}
+
+fn day_of(at: i64, zone: fn(i64) -> i64) -> String {
+    prep_plan::iso_of(at.saturating_add(zone(at)).div_euclid(86_400_000))
+}
+
+/// The day it is where the person is, whether Prep was opened or not.
+pub(crate) fn today(app: &App) -> String {
+    app.held::<Prep>().map_or_else(|| day_of(now(), app.zone), Prep::today)
 }
 
 /// Whether the event's day is what the window shows, with the time left beside its round.

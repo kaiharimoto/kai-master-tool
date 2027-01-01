@@ -8,13 +8,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+use common::said::stored;
 use common::window::Window;
+use neue_core::ai::report::book::guide_book;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::present::present_model::{Element, Slide};
 use neue_core::search::card_index::CardIndex;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::start::start_steps::StartStep;
+use neue_core::stored::generated::{PrepDoc, WebLibrary};
 use neue_pages::art_library::{self, FOLDER, Library, Manners, Told, Ways};
 use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::{Input, Wheel, WheelSystem};
@@ -23,6 +26,7 @@ use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{PageId, Waker};
 use neue_pages::{shot, showcase, start};
 use neue_profile::DataRoot;
+use neue_store::prefs;
 use skia_safe::{Color, EncodedImageFormat, Image, surfaces};
 
 const FIRST: i32 = 900_000_001;
@@ -474,6 +478,13 @@ impl Drawn {
             self.settled();
             is(self).then_some(())
         });
+    }
+
+    /// So much later, with somebody there.
+    fn later(&mut self, ms: i64) {
+        self.w.hands.clock += ms;
+        self.w.hands.dispatch(Input::Moved(10.0, 10.0));
+        self.settled();
     }
 
     fn library(&self) -> &Arc<Library> {
@@ -1018,4 +1029,106 @@ fn what_the_originals_cost() {
             w.hands.dispatch(wheel(i));
         });
     }
+}
+
+// ---- before an event -------------------------------------------------------------------------------------------------
+
+/// Two decks of an event that lies ahead and one of an event that is over, in a folder of their own, with the originals not wanted.
+fn before_an_event(sets: impl FnOnce(&Server)) -> Drawn {
+    Drawn::over(DESK, |w, server| {
+        let had = w.hands.app.builder.cards.cards().to_vec();
+        let small = |card: Card| Card { image_url_small: Some(small(card.id.0)), ..card };
+        w.hands.app.builder.renew_pool(CardIndex::build(had.into_iter().map(small).collect()));
+        w.hands.app.update_settings(|s| s.hd_art = false);
+        w.hands.app.unmetered = || FREE.get();
+        let library = w.hands.app.library.as_deref().expect("a library");
+        let deck = |main: &[i32], side: &[i32]| Deck {
+            main: main.iter().map(|id| CardId(*id)).collect(),
+            extra: Vec::new(),
+            side: side.iter().map(|id| CardId(*id)).collect(),
+        };
+        for (id, deck) in [
+            ("mine", deck(&[FIRST, FIRST, FIRST + 1], &[FIRST + 2])),
+            ("theirs", deck(&[FIRST + 1, FIRST + 3], &[])),
+            ("over", deck(&[FIRST + 9], &[])),
+        ] {
+            neue_store::decks::save(library, id, id, &deck, None, "", 1).expect("kept");
+        }
+        let webs =
+            r#"{"webs":[{"id":"w","name":"Field","entries":[{"deckId":"mine","mine":true},{"deckId":"theirs"}]}]}"#;
+        prefs::save_webs(library, &stored::<WebLibrary>(webs)).expect("kept");
+        let events = r#"{"events":[{"id":"e","name":"Autumn","date":"2999-10-01","deckId":"mine","webId":"w"},
+            {"id":"o","name":"Spring","date":"2000-04-01","deckId":"over"}]}"#;
+        prefs::save_prep(library, &stored::<PrepDoc>(events)).expect("kept");
+        let guide = format!(
+            r#"{{"title":"A","chapters":[{{"id":"c","title":"B","sections":[{{"id":"s","title":"","blocks":[{{"type":"board","id":"b","monsters":["{}"]}}]}}]}}]}}"#,
+            w.hands.app.builder.cards.by_id(CardId(FIRST + 5)).expect("a card").name
+        );
+        let root = w.hands.app.folder.as_ref().expect("a folder");
+        root.create_dir("ai/guides").expect("made");
+        root.write(&format!("ai/{}", guide_book::path("mine")), guide.as_bytes()).expect("written");
+        sets(server);
+    })
+}
+
+fn small(id: i32) -> String {
+    format!("https://pictures.example/cards_small/{id}.jpg")
+}
+
+/// The passcodes of the small pictures kept.
+fn kept_small(one: &Drawn) -> Vec<i32> {
+    let root = one.w.hands.app.folder.as_ref().expect("a folder");
+    let mut all: Vec<i32> = root
+        .list("pictures/cards_small")
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|name| name.strip_suffix(".jpg")?.parse().ok())
+        .collect();
+    all.sort_unstable();
+    all
+}
+
+const NEEDED: [i32; 5] = [FIRST, FIRST + 1, FIRST + 2, FIRST + 3, FIRST + 5];
+
+/// B1888: what is needed in a hall with no network is fetched in the days before, whether the originals are wanted or not.
+#[test]
+fn the_pictures_of_an_event_s_decks_are_fetched_before_it() {
+    FREE.set(true);
+    let mut one = before_an_event(|_| {});
+    a_while();
+    assert!(one.server.asked().is_empty(), "the app opens first");
+    one.later(21_000);
+    one.until("all here", |one| kept_small(one) == NEEDED);
+    a_while();
+    // The person's own first, each once, and nobody is told.
+    assert_eq!(one.server.asked(), [FIRST, FIRST + 1, FIRST + 2, FIRST + 5, FIRST + 3]);
+    assert_eq!(one.told().problem, None);
+    // Read again a while after, nothing is asked for that is here.
+    one.later(301_000);
+    for _ in 0..5 {
+        one.settled();
+        a_while();
+    }
+    assert_eq!(one.server.asked().len(), NEEDED.len());
+}
+
+/// Never over a line that costs, and from where it was when there is another; one that could not be had is asked for again.
+#[test]
+fn an_event_s_pictures_wait_for_a_network_that_costs_nothing() {
+    FREE.set(false);
+    let mut one = before_an_event(|server| {
+        server.kept.lock().unwrap().answers.insert(small(FIRST + 1), Answer::Refuses);
+    });
+    one.later(21_000);
+    for _ in 0..5 {
+        one.settled();
+        a_while();
+    }
+    assert!(one.server.asked().is_empty(), "{:?}", one.server.asked());
+    FREE.set(true);
+    one.later(31_000);
+    one.until("the rest", |one| kept_small(one).len() == NEEDED.len() - 1);
+    assert!(!kept_small(&one).contains(&(FIRST + 1)));
+    one.server.kept.lock().unwrap().answers.clear();
+    one.until("that one too", |one| kept_small(one) == NEEDED);
 }

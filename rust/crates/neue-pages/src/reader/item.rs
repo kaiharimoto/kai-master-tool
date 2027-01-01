@@ -19,7 +19,7 @@ use neue_kit::tokens::tokens;
 
 use skia_safe::textlayout::TextAlign;
 
-use super::drawing::{Look, Moving, link_mark};
+use super::drawing::{self, Look, Moving, link_mark};
 use super::exports;
 use super::fitted;
 use super::home;
@@ -120,6 +120,31 @@ impl Page<'_, '_> {
             return self.room(drawing.width * scale, drawing.height * scale);
         }
         self.reader.pictures.view(self.look, drawing, scale, row, moving)
+    }
+
+    /// What is said in the place of the pictures of `row`, which is `block`'s, while its cards cannot be read, as `now` has it: a hall has no network (B1888).
+    /// What changed is drawn once the row was measured with it, and not before.
+    fn by_name(&self, (row, block): (&str, &str), now: impl FnOnce() -> Vec<String>) -> Vec<String> {
+        let known = self.reader.by_name.borrow().get(row).cloned().unwrap_or_default();
+        if !self.bare {
+            let now = now();
+            if now != known {
+                self.reader.by_name.borrow_mut().insert(row.to_string(), now);
+                self.reader.renamed.borrow_mut().push(block.to_string());
+            }
+        }
+        known
+    }
+
+    /// The cards of a board or a hand by name, under it, while they cannot be read on it.
+    fn named_under(&self, of: (&str, &str), drawn: &[Rc<Drawing>]) -> Option<Node> {
+        let lines = self.by_name(of, || {
+            let cards: Vec<_> = drawn.iter().flat_map(|d| drawing::nameless(self.look, d, self.scale())).collect();
+            if cards.is_empty() { Vec::new() } else { vec![format!("By name: {}", drawing::in_words(&cards))] }
+        });
+        // In the margin of the controls that stand under it too, and no wider than the page's words.
+        let words = self.kit.words(lines.first()?, false, true);
+        Some(self.inset(words, 4.0).outside(vec![Modifier::Width(self.px(self.list.shape.lay.words * self.scale()))]))
     }
 
     fn room(&self, wide: f32, tall: f32) -> Node {
@@ -417,7 +442,7 @@ impl Page<'_, '_> {
         };
         let marked = self.reader.notes.of(&own);
         column.push(match block {
-            Block::Cells(b) if row.fitted => self.fitted(id, b.overview).unwrap_or_else(Node::space),
+            Block::Cells(b) if row.fitted => self.fitted((id, &own), b.overview).unwrap_or_else(Node::space),
             Block::Checklist(_) | Block::Objectives(_) => {
                 let ticks = ticks(marked);
                 let made = self.made(format!("check/{own}/{ticks:?}"), |f| match at.of(f.book)? {
@@ -431,6 +456,11 @@ impl Page<'_, '_> {
             Block::Odds(b) => self.odds(id, at, b),
             Block::Stepper(b) => self.stepper(id, b, laid),
             Block::Line(b) if has_board(b) && laid.id == format!("{}/board", b.id) => self.board(id, at, b),
+            Block::Board(_) | Block::Cells(_) => {
+                let mut drawn = vec![self.pictures(&laid.pieces, scale, Some(id))];
+                drawn.extend(self.named_under((id, &own), &laid.pieces));
+                Node::column(0, Bias::START, drawn)
+            }
             _ => self.pictures(&laid.pieces, scale, Some(id)),
         });
         if let Block::Text(b) = block
@@ -505,12 +535,17 @@ impl Page<'_, '_> {
     }
 
     /// The deck in the builder's own grid, as wide as the words' column has room.
-    fn fitted(&self, id: &str, overview: bool) -> Option<Node> {
+    fn fitted(&self, (id, block): (&str, &str), overview: bool) -> Option<Node> {
         let lay = &self.list.shape.lay;
         let wide = self.px(if self.sheet { lay.words * lay.scale } else { lay.column * lay.scale });
         let grids = self.reader.grids(self.app, wide as f32 / self.kit.density, overview)?;
         let deck = self.reader.fitted.as_ref()?;
         let palette = self.app.builder.prefs.group_palette.as_str();
+        let lines = self.by_name((id, block), || deck.in_words(&grids, self.look));
+        if !lines.is_empty() {
+            let lines = lines.iter().map(|line| self.kit.words(line, false, false)).collect();
+            return Some(Node::column(self.px(8.0), Bias::START, lines).outside(vec![Modifier::Width(wide)]));
+        }
         Some(fitted::view((deck, &grids), self.look, &self.reader.pictures, id, (palette, overview)))
     }
 
@@ -585,6 +620,7 @@ impl Page<'_, '_> {
         let answer = shown || !asks;
         let made = self.made(format!("hand/{name}/{answer}"), |f| Some(f.puzzle(hand, answer)));
         let mut column = vec![self.pictures(made.as_slice(), self.scale(), Some(id))];
+        column.extend(self.named_under((&name, &block.id), made.as_slice()));
         if asks {
             let words = match graded {
                 _ if !shown => vec![self.word("Show the answer", true, format!("{ANSWER}{name}"))],
@@ -619,6 +655,7 @@ impl Page<'_, '_> {
     /// `StepperView`: the frame shown, and the ways to the one before and after.
     fn stepper(&self, id: &str, block: &Stepper, laid: &Laid) -> Node {
         let mut column = vec![self.pictures(&laid.pieces, self.scale(), Some(id))];
+        column.extend(self.named_under((id, &block.id), &laid.pieces));
         let at = self.reader.frame_shown(self.app, &block.id);
         let of = self.reader.frames_of(self.list, &block.id);
         if of > 1 {
@@ -643,6 +680,7 @@ impl Page<'_, '_> {
         let moving = glide.map(|g| Moving { from: &g.from, done: g.done() });
         let board = made.iter().map(|d| self.picture(d, self.scale(), Some(id), moving)).collect();
         let mut column = vec![Node::column(0, Bias::START, board)];
+        column.extend(self.named_under((id, &block.id), made.as_slice()));
         if last > 0 {
             column.push(self.back_and_next(STEP, &block.id, (step, last), 0.0));
         }

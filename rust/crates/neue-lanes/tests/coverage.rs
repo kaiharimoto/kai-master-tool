@@ -4246,6 +4246,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/report/book/guide_quoted.rs", "Quoted", "../neue-core/tests/own_words.rs"),
     ("ai/report/book/own_kept.rs", "own_kept", "../neue-core/tests/own_words.rs"),
     ("ai/report/book/own_kept.rs", "Held", "../neue-core/tests/own_words.rs"),
+    // What an event that lies ahead needs of the pictures (B1888): no Kotlin app fetched them.
+    ("prep/ahead.rs", "ahead", "../neue-core/tests/prep_ahead.rs"),
     // A room of the Lounge kept through a crash: Kotlin has it in memory alone.
     ("duel/lounge/room_kept.rs", "room_kept", "../neue-core/tests/room_kept.rs"),
     ("duel/lounge/room_kept.rs", "Player", "../neue-core/tests/room_kept.rs"),
