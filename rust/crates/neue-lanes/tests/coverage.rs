@@ -2665,6 +2665,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/report/book/ink.rs", "normal", "every picture recorded, which guide-ink asks"),
     ("ai/report/book/ink.rs", "open", "every picture recorded, which guide-ink asks"),
     ("ai/report/book/pdf_ink.rs", "NO_PICTURES", "the PDF written, which guide-export asks"),
+    ("pdf/pdf_document.rs", "web", "the PDF written, which guide-export asks"),
+    ("ai/report/book/pen.rs", "uncut", "a board's zones set, which guide-flow asks"),
     ("ai/report/book/pdf_ink.rs", "new", "the PDF written, which guide-export asks"),
     ("ai/report/book/pen.rs", "CARD", "words set by a pen, which guide-ink asks"),
     ("ai/report/book/pen.rs", "INK", "words set by a pen, which guide-ink asks"),
