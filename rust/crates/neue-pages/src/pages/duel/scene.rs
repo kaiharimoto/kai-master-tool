@@ -67,7 +67,8 @@ pub(super) struct Scene {
 
 /// One person plays both seats at this table: both hands face-up, and nobody else at the other seat.
 pub(super) fn plays_both(app: &App, duels: &Duels) -> bool {
-    DuelSeats::plays_both(&app.settings().duel, duels.between_two(), duels.ai_engaged(app).is_some())
+    !duels.is_shared()
+        && DuelSeats::plays_both(&app.settings().duel, duels.between_two(), duels.ai_engaged(app).is_some())
 }
 
 /// The builder's form as the layout takes it.

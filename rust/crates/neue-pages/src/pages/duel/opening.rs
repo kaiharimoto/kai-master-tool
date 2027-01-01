@@ -66,7 +66,9 @@ impl Duels {
             // The dice of a room that is watched are its players', though the table is drawn from a seat.
             !self.watching() && seat == self.my_seat()
         } else {
-            seat == self.bottom || plays_both
+            // The dice hide nothing, so two who share the screen both throw, and whoever wins chooses, without turning it.
+            let dice = || self.is_shared() && self.state().is_some_and(|s| s.before_turn_one());
+            seat == self.bottom || plays_both || dice()
         }
     }
 

@@ -740,12 +740,25 @@ impl Duels {
     }
 
     /// A game dealt at one shared screen begins covered, with whoever goes first at the bottom: the one who dealt it may be the other.
-    /// So does one the app finds again as it opens, whoever's turn it is.
+    /// So does one the app finds again as it opens, whoever's turn it is. While the dice are out no hand is anybody's to look at: where
+    /// it was dealt to two the table is open until it is chosen who goes first, and neither has to turn it for the other to throw.
     fn begins_covered(&mut self, app: &App) {
-        if self.takes_turns(app) {
-            self.bottom = self.state().filter(|s| !s.before_turn_one()).map_or(0, |s| s.active);
+        let active = self.state().filter(|s| !s.before_turn_one()).map(|s| s.active);
+        if self.takes_turns(app) && (active.is_some() || !self.is_shared()) {
+            self.bottom = active.unwrap_or(0);
+            self.strip = None;
             self.cover(app);
         }
+    }
+
+    /// Whether the duel on the table was dealt to two people who share this screen.
+    pub(super) fn is_shared(&self) -> bool {
+        self.replay.is_none() && !self.networked() && self.game.as_ref().is_some_and(|g| g.header.shared)
+    }
+
+    /// Whether this screen shows one seat's hand at a time: by the setting, or as the duel was dealt.
+    pub(super) fn by_one_seats_eyes(&self, app: &App) -> bool {
+        self.is_shared() || app.settings().duel.knowledge == KNOW_SEAT
     }
 
     /// Whether two people share this screen behind a cover.
@@ -873,7 +886,7 @@ impl Duels {
             // At one player's table the only seat is the first.
             ai_seat: sits.then_some(if self.state().is_some_and(|s| s.solo) { 0 } else { prefs.ai_seat }),
             ai_knows: sits.then(|| prefs.ai_knowledge.clone()),
-            eyes: (!net).then(|| prefs.knowledge.clone()),
+            eyes: (!net).then(|| if self.is_shared() { KNOW_SEAT.to_string() } else { prefs.knowledge.clone() }),
             net,
             engine: match acting {
                 Some(Acting::Engine(name)) => Some(name.clone()),
@@ -1024,6 +1037,11 @@ impl Duels {
         // The turn passed: the next one opens by itself. So does turn 1, once the opening roll's winner has chosen.
         if actions.iter().any(|a| matches!(a, DuelAction::EndTurn | DuelAction::GoFirst(_))) {
             self.begin_turn(app);
+        }
+        // At a screen two people share it is the next player's to look at from here: the one who goes first, or whose turn begins.
+        let passes = |a: &DuelAction| matches!(a, DuelAction::GoFirst(_) | DuelAction::EndTurn);
+        if self.is_shared() && actions.iter().any(passes) {
+            self.begins_covered(app);
         }
         true
     }
@@ -1394,8 +1412,7 @@ impl Duels {
     pub fn takes_turns(&self, app: &App) -> bool {
         let alone =
             !self.between_two() && !self.spectating() && self.replay.is_none() && self.ai_engaged(app).is_none();
-        let duel = &app.settings().duel;
-        alone && duel.knowledge == KNOW_SEAT && self.game.as_ref().is_some_and(|g| !g.state.solo)
+        alone && self.by_one_seats_eyes(app) && self.game.as_ref().is_some_and(|g| !g.state.solo)
     }
 
     /// The table just turned covered until its next player takes the cover off, and what the last one had open put away.
@@ -1737,7 +1754,7 @@ impl Duels {
             vec![self.my_seat()]
         } else if self.state().is_some_and(|s| s.solo) {
             vec![0]
-        } else if app.settings().duel.knowledge == KNOW_SEAT {
+        } else if self.by_one_seats_eyes(app) {
             vec![self.bottom]
         } else {
             vec![0, 1]

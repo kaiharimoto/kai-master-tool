@@ -170,7 +170,13 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
             duels.select_focused(app);
         }
         DeskAction::DuelRoll => {
-            duels.throw_dice(app, bottom, None);
+            // The other's, once one's own have been thrown, where they are this person's or this screen's to throw.
+            let both = plays_both(app, duels);
+            let waits = duels.state().and_then(|s| s.opening.clone());
+            let owed =
+                |seat: &i32| waits.as_ref().is_some_and(|o| o.waits_on(*seat)) && duels.may_roll(app, *seat, both);
+            let seat = [bottom, 1 - bottom].into_iter().find(owed).unwrap_or(bottom);
+            duels.throw_dice(app, seat, None);
         }
         DeskAction::DuelStow => {
             duels.stow_chance(app, duels.bottom, None);

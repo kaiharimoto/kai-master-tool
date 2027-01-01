@@ -292,6 +292,7 @@ impl Duels {
             seats,
             created: at,
             first: deal.first.unwrap_or(0),
+            shared: last.shared,
             opening_roll: deal.first.is_none() && app.settings().duel.opening_roll,
             ..DuelHeader::default()
         };

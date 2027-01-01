@@ -128,9 +128,8 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, fit: Fit) -> Ve
         // Watching a match there is no seat of the person's to sit at, and nothing of theirs to take back.
         if !phone && !crowded && !s.solo && !duels.networked() && !duels.spectating() {
             let words = format!("Seat: {}", words::seat_name(s, duels.bottom));
-            let press = Press::new(SEAT)
-                .caption("Sit at the other seat")
-                .tip("Sit at the other seat", key(DeskAction::DuelSwap).as_deref());
+            let way = other_seat(app, duels);
+            let press = Press::new(SEAT).caption(way).tip(way, key(DeskAction::DuelSwap).as_deref());
             row.push(action(kit, &words, ActionStyle::default(), press));
         }
         if let Some(words) = duels.own_match_words().filter(|_| !phone && !crowded) {
@@ -399,12 +398,15 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     if !s.solo && !online {
         let label = if prefs.two_sided { "One side of the table" } else { "Both sides of the table" };
         rows.push(hinted(set("sides", label, |d| d.two_sided = !d.two_sided), DeskAction::DuelSides));
-        let all = prefs.knowledge == KNOW_ALL;
-        let label = if all { "Only this seat's eyes" } else { "Both hands face-up" };
-        rows.push(set("eyes", label, |d| {
-            d.knowledge = if d.knowledge == KNOW_ALL { KNOW_SEAT } else { KNOW_ALL }.to_string();
-        }));
-        if !all {
+        // Dealt to two who share the screen, whose eyes it is seen by and that it is covered is settled.
+        let (all, settled) = (prefs.knowledge == KNOW_ALL, duels.is_shared());
+        if !settled {
+            let label = if all { "Only this seat's eyes" } else { "Both hands face-up" };
+            rows.push(set("eyes", label, |d| {
+                d.knowledge = if d.knowledge == KNOW_ALL { KNOW_SEAT } else { KNOW_ALL }.to_string();
+            }));
+        }
+        if !all && !settled {
             let label = if duels.covers() { "Turn the table without a cover" } else { "Cover the table as it turns" };
             rows.push(Row::new("cover", label, |app: &mut App| {
                 app.with(|duels: &mut Duels, app| duels.turn_cover(app));
@@ -416,7 +418,7 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         rows.push(hinted(set("facing", label, |d| d.facing = !d.facing), DeskAction::DuelFacing));
     }
     if !s.solo && !online {
-        let swap = Row::new("swap", "Sit at the other seat", |app: &mut App| {
+        let swap = Row::new("swap", other_seat(app, duels), |app: &mut App| {
             super::library::told(app, |duels, app| duels.swap(app));
         });
         rows.push(hinted(swap, DeskAction::DuelSwap));
@@ -477,6 +479,11 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         rows.push(leave.apart(!lounge));
     }
     Menu::new("dueltable", at, rows)
+}
+
+/// The way to the other seat: one's own two, or the next of two who share the screen.
+fn other_seat(app: &App, duels: &Duels) -> &'static str {
+    if duels.takes_turns(app) { "Hand over" } else { "Sit at the other seat" }
 }
 
 /// `DuelPrefs.KNOW_ALL`, `KNOW_SEAT`.

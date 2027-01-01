@@ -820,6 +820,8 @@ impl Duels {
                 // When it was made, which tells it from another what if of the same moment, and from its deal.
                 let dealt = game.entries.first().map_or(game.header.created, |e| e.at);
                 game.header.created = self.now().max(dealt.saturating_add(1));
+                // Whoever plays on from a replay is by themselves.
+                game.header.shared = false;
                 self.attacking = None;
                 self.origin = Some((id, at));
                 self.replay = None;

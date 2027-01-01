@@ -14,9 +14,9 @@ const ON: &str = "{\"cover\":true}\n";
 const OFF: &str = "{\"cover\":false}\n";
 
 impl Duels {
-    /// Whether the table is covered as it turns: only the person's own no is a no.
+    /// Whether the table is covered as it turns: only the person's own no is a no, and none at a duel dealt to two who share the screen.
     pub(super) fn covers(&self) -> bool {
-        self.uncovered.is_none_or(|off| !off)
+        self.is_shared() || self.uncovered.is_none_or(|off| !off)
     }
 
     /// What was kept here, read as the page is made.

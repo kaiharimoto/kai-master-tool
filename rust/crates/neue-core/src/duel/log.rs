@@ -68,6 +68,9 @@ kotlinx_class! {
         "openingRoll" => pub opening_roll: bool = false,
         /// `start`: a fork's starting table; none for a dealt duel.
         "start" => pub start: Option<DuelState> = None,
+        /// Not Kotlin's: two people share the screen it was dealt at, so each sees with their own seat's eyes, whatever the setting
+        /// says (LATER 107). An older app passes over it and plays by its own setting.
+        "shared" => pub shared: bool = false,
     }
 }
 
@@ -84,6 +87,7 @@ impl Default for DuelHeader {
             created: 0,
             opening_roll: false,
             start: None,
+            shared: false,
         }
     }
 }

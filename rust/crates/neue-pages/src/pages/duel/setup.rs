@@ -37,13 +37,16 @@ use neue_store::decks;
 /// What no one across the table is kept as.
 const NOBODY: &str = "-";
 /// Who the person plays, asked first (`docs/usability/test-hand.md`).
-const WHO: [&str; 4] = ["Test hand", "Both sides", THE_APP, "A friend"];
+const WHO: [&str; 5] = ["Test hand", "Both sides", THE_APP, "A friend", "Two of you, here"];
+/// The order they stand in: what two do at one screen beside what one does at it.
+const SAID: [usize; 5] = [TEST_HAND, BOTH, TWO, APP, FRIEND];
 /// What the app's own player is called, wherever it sits: it needs no account, and is not Ai.
 const THE_APP: &str = "The app";
 const TEST_HAND: usize = 0;
 const BOTH: usize = 1;
 const APP: usize = 2;
 const FRIEND: usize = 3;
+const TWO: usize = 4;
 /// Where a friend is, from [`HOST`] on; nought is this screen.
 const WHERE: [&str; 4] = ["", "Open a table here", "Join their table", "The Lounge"];
 const HOST: usize = 1;
@@ -52,6 +55,8 @@ const MINE: &str = "duel:setup:mine";
 const THEIRS: &str = "duel:setup:theirs";
 const PLAYS: &str = "duel:setup:who:";
 const PLACE: &str = "duel:setup:where:";
+/// Which way the other player's cards lie, on a tablet between two people.
+const FACING: &str = "duel:setup:facing:";
 const NAMES: [&str; 2] = ["duel:setup:me", "duel:setup:them"];
 const CANCEL: &str = "duel:setup:cancel";
 const DEAL: &str = "duel:setup:deal";
@@ -87,7 +92,12 @@ pub(super) const BUILDERS: &str = " (the builder)";
 pub(crate) fn seat_names(app: &App) -> [String; 2] {
     let typed = app.settings().duel.names.clone();
     let legacy = |n: &str| kotlin::is_blank(n) || ["you", "opponent"].contains(&kotlin::lowercase(n).as_str());
-    [0, 1].map(|i| typed.get(i).filter(|n| !legacy(n)).cloned().unwrap_or_else(|| format!("Player {}", i + 1)))
+    [0, 1].map(|i| typed.get(i).filter(|n| !legacy(n)).cloned().unwrap_or_else(|| unnamed(i)))
+}
+
+/// What a player who gave no name is called.
+fn unnamed(i: usize) -> String {
+    format!("Player {}", i + 1)
 }
 
 /// A seat with its deck under the deck's own name, as the duel is logged (B180).
@@ -207,6 +217,8 @@ struct Seated {
     last: usize,
     /// The app sits across the table.
     app: bool,
+    /// Another person does, at this screen.
+    two: bool,
 }
 
 /// "New duel".
@@ -244,6 +256,8 @@ pub(super) fn open(app: &mut App) {
     let mine = 0;
     let across = prefs.opponent_deck_id.as_ref();
     let theirs = across.filter(|id| *id != NOBODY).map(|id| find(Some(id)).unwrap_or(mine));
+    // The last duel's own word: nothing of it is kept in the settings, and the next test of a deck is open again.
+    let two = app.held::<Duels>().is_some_and(Duels::is_shared);
     let sits = prefs.ai_player == SEARCH && prefs.ai_plays && theirs.is_some() && app.settings().ai.enabled;
     // The deck made for the app is the app's alone.
     let theirs = theirs.map(|i| if Some(i) == plain && !sits { mine } else { i });
@@ -255,7 +269,7 @@ pub(super) fn open(app: &mut App) {
     };
     app.open_dialog(Setup {
         choices: Rc::new(choices),
-        seated: Rc::new(RefCell::new(Seated { mine, theirs, last: theirs.unwrap_or(mine), app: sits })),
+        seated: Rc::new(RefCell::new(Seated { mine, theirs, last: theirs.unwrap_or(mine), app: sits, two })),
         names,
         place,
         plain,
@@ -326,8 +340,11 @@ impl Setup {
             app.note("That deck has no Main Deck to draw from.");
             return After::Stays;
         }
-        let its = self.who() == APP;
-        let [me, them] = self.names.clone();
+        let (its, two) = (self.who() == APP, self.who() == TWO);
+        let named = |i: usize| {
+            Some(self.names[i].clone()).filter(|n| !two || !kotlin::is_blank(n)).unwrap_or_else(|| unnamed(i))
+        };
+        let [me, them] = [named(0), named(1)];
         let (paced, knew) = (app.settings().duel.ai_pace, app.settings().duel.ai_knowledge.clone());
         app.update_settings(|s| {
             s.duel.deck_id.clone_from(&mine.id);
@@ -363,7 +380,9 @@ impl Setup {
             |t| seat(&them, &t.deck, t.id.clone().filter(|id| id != PLAIN), &t.name),
         );
         let near = seat(&me, &mine.deck, mine.id.clone(), &mine.name);
-        app.with(|duels: &mut Duels, app| duels.start(app, &header(vec![near, across], solo, opening_roll)));
+        app.with(|duels: &mut Duels, app| {
+            duels.start(app, &DuelHeader { shared: two, ..header(vec![near, across], solo, opening_roll) });
+        });
         if !its {
             say_seated(app);
         }
@@ -376,6 +395,7 @@ impl Setup {
         match (self.place, seated.theirs) {
             (0, None) => TEST_HAND,
             (0, Some(_)) if seated.app => APP,
+            (0, Some(_)) if seated.two => TWO,
             (0, Some(_)) => BOTH,
             _ => FRIEND,
         }
@@ -387,7 +407,7 @@ impl Setup {
             FRIEND => self.place = self.place.max(HOST),
             who => {
                 self.place = 0;
-                seated.app = who == APP;
+                (seated.app, seated.two) = (who == APP, who == TWO);
                 // The app is given a deck it can play, unless it can play most of the one last chosen.
                 let (played, all) = played(app, &self.choices[seated.last].deck);
                 let last = match self.plain {
@@ -395,7 +415,7 @@ impl Setup {
                     Some(plain) if !seated.app && seated.last == plain => seated.mine,
                     _ => seated.last,
                 };
-                seated.theirs = matches!(who, BOTH | APP).then_some(last);
+                seated.theirs = matches!(who, BOTH | APP | TWO).then_some(last);
             }
         }
     }
@@ -422,14 +442,25 @@ impl Setup {
         Node::column(0, Bias::START, vec![kit.label(label, false), value])
     }
 
+    /// A seat's name as its field has it, and what stands there in quiet letters while it is empty: for two at this screen a name nobody
+    /// gave is no name to rub out first.
+    fn name_shown(&self, i: usize) -> (String, String) {
+        let name = self.names[i].clone();
+        if self.who() != TWO {
+            return (name, String::new());
+        }
+        (if name == unnamed(i) { String::new() } else { name }, unnamed(i))
+    }
+
     /// A seat's line: its deck and its name, side by side on a gutter.
     fn seat_line(&self, kit: &Kit, label: &str, name: &str, deck: &str, i: usize) -> Node {
         let gap = kit.px(tokens().grid.gutter as f32);
         let held = Self::deck_choice(kit, label, name, deck);
-        let (said, caret) = parts::written(self.writing.as_ref(), NAMES[i], &self.names[i]);
+        let (shown, hint) = self.name_shown(i);
+        let (said, caret) = parts::written(self.writing.as_ref(), NAMES[i], &shown);
         let words = if i == 0 { "Your name" } else { "Their name" };
         let field = kit
-            .field_typed(said, Some(words), "", caret, None)
+            .field_typed(said, Some(words), &hint, caret, None)
             .outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(NAMES[i]))])
             .named(NAMES[i]);
         Node::row(gap, Bias::START, vec![held.weighted(1.0, true), field.weighted(0.6, true)])
@@ -453,6 +484,10 @@ impl Dialog for Setup {
                 "You play both seats on this screen. Both decks are shuffled and five cards drawn each. Sit at the other \
                  seat from Table."
             }
+            (TWO, _) => {
+                "You share this screen. Each of you sees only your own hand, and the screen is covered as it goes from one \
+                 to the other."
+            }
             (APP, _) => "The app sits across from you and plays its own turns. It needs no account and no network.",
             _ => "A duel on two devices. One of you opens a table and gives the other its code.",
         };
@@ -469,8 +504,8 @@ impl Dialog for Setup {
         };
         let who = self.who();
         // With Ai turned off, nothing of the app's plays.
-        let whom = WHO.iter().enumerate().filter(|(i, _)| *i != APP || app.settings().ai.enabled);
-        let who_row = row("Who you play", &whom.map(|(i, words)| (i, *words)).collect::<Vec<_>>(), PLAYS, who);
+        let whom = SAID.into_iter().filter(|i| *i != APP || app.settings().ai.enabled);
+        let who_row = row("Who you play", &whom.map(|i| (i, WHO[i])).collect::<Vec<_>>(), PLAYS, who);
         let places = WHERE.iter().enumerate().skip(HOST).filter(|(i, _)| *i <= JOIN || lounge::center::available(app));
         let places: Vec<(usize, &str)> = places.map(|(i, words)| (i, *words)).collect();
         let seated = self.seated.borrow();
@@ -486,6 +521,15 @@ impl Dialog for Setup {
                     let goes = ActionStyle { goes: true, ..ActionStyle::default() };
                     let watch = kit.action("Or watch Ai play Ai", goes).pressing(Press::new(WATCH));
                     parts.push(watch.outside(vec![kit.flush_start()]));
+                }
+            }
+            (TWO, Some(theirs)) => {
+                parts.push(self.seat_line(kit, "Your deck", MINE, mine, 0));
+                parts.push(self.seat_line(kit, "Their deck", THEIRS, &self.choices[theirs].name, 1));
+                // Between two people on a table, each reads their own cards from their own side.
+                if kit.touch && !app.builder.form.phone() {
+                    let now = usize::from(app.settings().duel.facing);
+                    parts.push(row("Their cards", &[(0, "Face you"), (1, "Face them")], FACING, now));
                 }
             }
             (APP, Some(theirs)) => {
@@ -540,7 +584,9 @@ impl Dialog for Setup {
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         self.writing = None;
         if let Some(i) = NAMES.iter().position(|n| *n == name) {
-            self.writing = Some(Writing::new(NAMES[i], &self.names[i], false));
+            self.writing = Some(Writing::new(NAMES[i], &self.name_shown(i).0, false));
+        } else if let Some(way) = name.strip_prefix(FACING) {
+            app.update_settings(|s| s.duel.facing = way == "1");
         } else if let Some(who) = name.strip_prefix(PLAYS).and_then(|i| i.parse::<usize>().ok()) {
             self.plays(app, who);
         } else if let Some(i) = name.strip_prefix(PLACE).and_then(|i| i.parse::<usize>().ok()) {
