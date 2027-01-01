@@ -911,7 +911,7 @@ hook 7bf9b63112 and the beat 804ea19719, with critic A's must in db2ef21a7b; the
 the question ([share-question.png](r68a/share-question.png)), and the two windows that wait, whose words are in `neue_core::files::open_there`. Still to do: a line in Settings that says where the copies on this computer lie, once kai has seen it.
 **The trial by two computers** is written (`tools/rewrite/two-on-a-share.py`, its job `r68a/rust-two-on-a-share.yml.txt`) and not yet pushed: nothing of it has run. Before it come B1690 to B1693, by the lead's word of 09:19 UTC.
 
-**1 January, 12:25 UTC**: this branch stands on the second tree, 7a5a5203c5, with B1601 laid on it (07c994e8a3). **B1690 to B1693** are dbb3340455, e1777330d0, b464fe67a3 and b4829a0d6c; reviewer B reads. **The trial by two computers** is the commit
+**1 January, 12:07 UTC**: this branch stands on the second tree, 7a5a5203c5, with B1601 laid on it (07c994e8a3). **B1690 to B1693** are dbb3340455, e1777330d0, b464fe67a3 and b4829a0d6c; reviewer B's yes to all four, 11:58 UTC. **The trial by two computers** is the commit
 after this page's last: `tools/rewrite/two-on-a-share.py`, with the app's part in `neue-host/tests/two_on_a_share.rs`. Here, with a plain folder and programs that are told that their line is cut, all of it holds and both planted faults
 are found. On Windows nothing of it has run: the lines that make the shares, cut one session and send a program to sleep are by reading alone. **For the lead**: its job is `r68a/rust-two-on-a-share.yml.txt`, some twenty
 minutes after the build, on windows-latest, once critic A has read it.
