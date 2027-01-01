@@ -668,7 +668,7 @@ fn a_script_and_a_sweep_go_by_the_rules_in_force() {
         );
         let run = js(w, &code).expect("it ran").record;
         assert!(run.ok, "{}", run.err);
-        run.out.trim().to_string()
+        neue_core::kotlin::trim(&run.out).to_string()
     };
     let swept = |w: &mut Window| {
         let mut args = Object::default();

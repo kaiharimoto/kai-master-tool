@@ -5,6 +5,8 @@
 use super::{CLAUDE_PREFIX, CliLaunch, CliWeb, MCP_NAME, event, long, put, str, summarise, texts, truth};
 use crate::ai::agent_loop::BackendEvent;
 use crate::ai::chat::{Image, StopReason, Usage};
+use crate::ai::long_to_double;
+use crate::ai::providers::prices;
 use crate::ai::tool_spec::content_or_null;
 use crate::ai::wire::provider_trouble;
 use crate::json::{self, Element, Object};
@@ -179,9 +181,38 @@ pub struct ClaudeStream {
     answers: Vec<String>,
     /// The plan said no more for now: its own word, never the model's.
     limited: bool,
+    /// It goes on with an earlier conversation, and states what the whole of that has cost.
+    whole_cost: bool,
+    goes_on: bool,
+}
+
+/// From this version on, an answer that goes on with an earlier conversation states the cost of the whole of it, as its documentation has it
+/// (agent-sdk/cost-tracking, read on 1 January 2027).
+const WHOLE_COST: [i32; 3] = [2, 1, 277];
+
+/// Whether a version as Claude Code says it is one of those. One that is not said, or not read, is none.
+fn states_the_whole(version: &str) -> bool {
+    let parts: Vec<Option<i32>> = kotlin::split(version, '.').map(kotlin::to_int_or_null).collect();
+    matches!(parts[..], [Some(a), Some(b), Some(c)] if [a, b, c] >= WHOLE_COST)
+}
+
+/// What one turn of `model`'s cost by its own tokens, at list prices: none where there is none for it. What it keeps for an hour costs twice
+/// what it reads anew.
+fn by_its_tokens(model: &str, used: &Usage, said: &Object) -> Option<f64> {
+    let price = prices::of("anthropic", model)?;
+    let kept = said.get("cache_creation").and_then(Element::as_object);
+    let an_hour = kept.map_or(0, |kept| long(kept, "ephemeral_1h_input_tokens"));
+    let more = (price.input * 2.0 - price.cache_write).max(0.0) * long_to_double(an_hour) / 1e6;
+    Some(prices::cost(price, used) + more)
 }
 
 impl ClaudeStream {
+    /// The stream of an answer that goes on with an earlier conversation.
+    #[must_use]
+    pub fn that_goes_on() -> Self {
+        Self { goes_on: true, ..Self::default() }
+    }
+
     /// `served`: the model it says it runs, empty when it has not.
     #[must_use]
     pub fn model_served(&self) -> &str {
@@ -295,6 +326,7 @@ impl ClaudeStream {
         if let Some(model) = str(o, "model").filter(|m| !kotlin::is_blank(m)) {
             self.served = model.to_string();
         }
+        self.whole_cost = self.goes_on && str(o, "claude_code_version").is_some_and(states_the_whole);
         let Some(Element::Array(servers)) = o.get("mcp_servers") else { return };
         let ours = servers.iter().filter_map(Element::as_object).find(|s| str(s, "name") == Some(MCP_NAME));
         if let Some(status) = ours.map(|s| str(s, "status")).filter(|s| *s != Some("connected")) {
@@ -391,6 +423,14 @@ impl ClaudeStream {
             };
             // Tokens are each turn's own, the cost the run's so far: summed, and the latest cost.
             match &self.spent {
+                // Theirs is of every answer before this one too, which were counted as they ended.
+                _ if self.whole_cost => {
+                    let own = by_its_tokens(&self.served, &now, u);
+                    let none = Usage { cost_usd: Some(0.0), ..Usage::default() };
+                    let before = self.spent.as_ref().unwrap_or(&none);
+                    let cost_usd = before.cost_usd.zip(own).map(|(before, own)| before + own);
+                    Usage { cost_usd, ..before.plus(&now) }
+                }
                 Some(before) => Usage { cost_usd: now.cost_usd.or(before.cost_usd), ..before.plus(&now) },
                 None => now,
             }

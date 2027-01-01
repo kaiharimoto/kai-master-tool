@@ -859,3 +859,52 @@ fn a_program_cut_off_anywhere_is_never_taken_for_done() {
         }
     }
 }
+
+/// What an answer is counted at: `total` is what Claude Code `version` states, on a conversation begun here or gone on with.
+fn stated(version: &str, model: &str, goes_on: bool, results: &[(i64, f64)]) -> Option<f64> {
+    let init = format!(
+        r#"out {{"type":"system","subtype":"init","session_id":"s1","model":"{model}","claude_code_version":"{version}","mcp_servers":[]}}"#
+    );
+    let results: Vec<String> = results
+        .iter()
+        .map(|(hour, total)| {
+            format!(
+                r#"out {{"type":"result","subtype":"success","result":"Noted.","total_cost_usd":{total},"usage":{{"input_tokens":1000,"output_tokens":1000,"cache_read_input_tokens":10000,"cache_creation_input_tokens":4000,"cache_creation":{{"ephemeral_5m_input_tokens":{},"ephemeral_1h_input_tokens":{hour}}}}}}}"#,
+                4000 - hour
+            )
+        })
+        .collect();
+    let mut plan = vec!["args args", &*init, ANSWERS];
+    plan.extend(results.iter().map(String::as_str));
+    let mut one = One::claude(&plan);
+    let mut asks = request("And the next one");
+    asks.resume = goes_on.then(|| "s1".to_string());
+    let events = one.turn(&asks);
+    assert_eq!(after(&one.args(), "--resume").is_some(), goes_on);
+    match events.last() {
+        Some(BackendEvent::Finished { usage: Some(used), .. }) => used.cost_usd,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Since 2.1.277 an answer that goes on with a conversation states what the whole of it has cost, and each was added to the ones before it.
+#[test]
+fn an_answer_that_goes_on_costs_its_own_and_not_the_conversations_whole() {
+    let model = "claude-sonnet-5-6";
+    let near = |says: Option<f64>, dollars: f64| says.is_some_and(|says| (says - dollars).abs() < 1e-9);
+    // 1,000 at 2 and at 10, 10,000 at 0.10, 4,000 kept for five minutes at 2.50: 0.023. For an hour they are at 4.
+    for (version, goes_on, results, dollars) in [
+        ("2.1.277", false, &[(0, 0.7)][..], 0.7),
+        ("2.1.276", true, &[(0, 0.7)], 0.7),
+        ("", true, &[(0, 0.7)], 0.7),
+        ("2.1.277", true, &[(0, 0.7)], 0.023),
+        ("2.2.0", true, &[(0, 0.7)], 0.023),
+        ("3.0.1", true, &[(4_000, 0.7)], 0.029),
+        ("2.1.318", true, &[(0, 0.7), (4_000, 0.8)], 0.052),
+        ("2.1.318", false, &[(0, 0.7), (4_000, 0.8)], 0.8),
+    ] {
+        let says = stated(version, model, goes_on, results);
+        assert!(near(says, dollars), "{version} {goes_on} {results:?}: {says:?}, and it is {dollars}");
+    }
+    assert_eq!(stated("2.1.318", "made-up-1", true, &[(0, 0.7)]), None, "not known, and not said to be all of it");
+}

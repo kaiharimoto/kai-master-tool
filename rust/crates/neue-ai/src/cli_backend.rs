@@ -380,6 +380,7 @@ impl CliBackend {
         };
         let mut lines = programs::lines(&launch, fed, &self.stop);
         let mut stream = match self.app {
+            CliApp::Claude if resume.is_some() => Stream::Claude(Box::new(ClaudeStream::that_goes_on())),
             CliApp::Claude => Stream::Claude(Box::default()),
             CliApp::Codex => Stream::Codex(Box::default()),
         };
