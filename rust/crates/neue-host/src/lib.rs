@@ -48,6 +48,7 @@ pub mod reader;
 pub mod seed;
 pub mod session_end;
 pub mod system;
+pub mod unkept;
 pub mod waiting;
 
 use std::sync::Arc;
@@ -225,6 +226,11 @@ pub struct Host {
     fonts: Fonts,
     /// How the app is to close by itself; none while it is to stay.
     pub leaves: Option<Leaves>,
+    /// How it was to close when the person was asked about a deck that is nowhere ([`unkept`]), and whether their yes stands now.
+    goes: Option<unkept::Way>,
+    anyway: bool,
+    /// Why the library would not take the deck the last time it was asked.
+    refused: Option<String>,
     /// The app: the builder's state, the cards' pictures and the hands, and what the pages share.
     pub app: App,
     /// The window's frame and its pages.
@@ -377,6 +383,9 @@ impl Host {
         let mut host = Host {
             fonts,
             leaves: None,
+            goes: None,
+            anyway: false,
+            refused: None,
             app: loaded.app,
             shell: Shell::new(),
             pictures,
@@ -2246,6 +2255,7 @@ impl Host {
     /// The deck on the builder was not saved.
     fn not_saved(&mut self, why: &str) {
         (self.say)(&format!("the deck was not saved: {why}"));
+        self.refused = Some(why.to_string());
         // Said on the window once, and tried again until it is written: the deck is only in memory until then. With Auto
         // save off nothing is written unasked: what stands on the builder by then may be more than the save asked for.
         let again = self.app.builder.prefs.auto_save;
