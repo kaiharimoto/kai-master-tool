@@ -632,7 +632,8 @@ fn far(a: &Aim) -> String {
         }
         goal::DROPPED => return format!("{words} Given up at {much}: {}", ends_with(&a.ended)),
         goal::MET => {
-            return format!("{words} All that Ai said would prove it is there: whether it is reached is yours to say.");
+            let asks = if a.by == goal::PERSON { "Did it reach your goal?" } else { "Is it reached?" };
+            return format!("{words} Ai has done all it said would prove it. {asks}");
         }
         // Nobody else can, of a goal of theirs.
         goal::DONE if a.by == goal::PERSON && a.ended == goal::BY_HAND => {
@@ -643,7 +644,7 @@ fn far(a: &Aim) -> String {
         _ => return format!("{words} How it stands is from a newer version of the app."),
     }
     if of == 0 {
-        return format!("{words} What would prove it is not set yet, so nothing says how far it is.");
+        return format!("{words} Nobody has said yet what would prove it, so how far it is can\u{2019}t be told.");
     }
     let moved = match proven - a.before.clamp(0, of) {
         0 if a.tried > 0 => {

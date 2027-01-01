@@ -303,7 +303,9 @@ fn met() -> (GoalBook, Read) {
     let goal = Goal { state: record::MET.into(), proves, measure_by: record::AI.into(), ended, ..goal };
     let book = GoalBook { goals: [("g1".to_string(), goal)].into(), ..GoalBook::new(DECK) };
     let goals = vec![(DECK.to_string(), Some(book.clone()))];
-    let all = Records { goals: goals.clone(), traces: Some(Vec::new()), ..Records::default() };
+    let lines = vec![write(1, "Open with the Lantern"), write(2, "The Moth, going second")];
+    let crews = vec![crew("c1", EVENING, lines)];
+    let all = Records { goals: goals.clone(), crews, traces: Some(Vec::new()), ..Records::default() };
     let here = Here { on: HERE, name: "Desk", now: MORNING, begun: EVENING };
     let (report, reach) = taking::take(&all, DECK, None, &here);
     let text = night::encode(&report).expect("written");
@@ -347,7 +349,7 @@ fn a_goal_is_called_reached_or_not_and_that_is_taken_back() {
         there(&mut w, &acts, read.clone());
         w.click("ai:nights");
         settles(&mut w);
-        assert!(w.mentions("whether it is reached is yours to say"), "{:?}", w.said());
+        assert!(w.mentions("Did it reach your goal?"), "{:?}", w.said());
         look(&w, "nights-goal");
         let name = named(&w).expect("a press");
         w.click(&name);

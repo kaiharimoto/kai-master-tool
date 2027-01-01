@@ -865,7 +865,7 @@ fn a_goal_is_as_far_as_it_is_proven() {
     let seen = page(&[&take(&with_goals(vec![("g1", bare)]), None, 150).0]);
     let whose = "Claude\u{2019}s goal for you: \u{201c}Going second into the mirror\u{201d}.";
     assert_eq!(whose, telling::goal_called(record::CLAUDE, MIRROR));
-    says(&seen, &format!("{whose} What would prove it is not set yet, so nothing says how far it is."));
+    says(&seen, &format!("{whose} Nobody has said yet what would prove it, so how far it is can\u{2019}t be told."));
     // A book that does not read says so, and hides what waits.
     let hurt = Records { goals: vec![(DECK.into(), None)], ..of(Vec::new()) };
     let (report, _) = take(&hurt, None, 150);
@@ -904,7 +904,7 @@ fn a_goal_that_is_over_or_the_apps_own_is_told_when_it_was_worked_on() {
     )]);
     let (report, _) = take(&all, None, 150);
     says(&at_the_desk(&all, &[&report]), "Waits for you: 1 goal to call reached or not.");
-    assert!(words(&page(&[&report]))[0].ends_with("whether it is reached is yours to say."));
+    assert!(words(&page(&[&report]))[0].ends_with("Did it reach your goal?"));
     let called = with_goals(vec![("g1", goal(record::PERSON, "The mirror", &[60]))]);
     assert_eq!(at_the_desk(&called, &[&report]).count(night::WAITS), Count::Exactly(0));
     // Once they have, the page says what they said; of a goal nobody asked them about, or that reads no more, nothing is another.
