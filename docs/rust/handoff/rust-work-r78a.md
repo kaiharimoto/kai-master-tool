@@ -111,3 +111,4 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
    are of whole tiles now. Not run since.
 6. **B1665** (d847bde970): who the round is against is in `prep/next-round.json`. Its event counts as over from the second day after its date, for events of two days.
 7. `crash_again`'s test that fell now and then (6666ad1a64): two entries of one millisecond; seen by printing them.
+8. **B1674:** what a phone loses when it ends the app, and what became of it: [the table](r78a/KILLED.md).
