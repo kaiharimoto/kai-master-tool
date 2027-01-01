@@ -27,6 +27,8 @@ pub struct Field {
     hidden: bool,
     /// Such a one is drawn as its words are for now, at the person's own press (`SecretField`'s Show).
     bare: bool,
+    /// It was opened with all of it chosen, which the press that opened it leaves so.
+    opened_whole: bool,
 }
 
 /// What a field said, and its caret then.
@@ -120,6 +122,17 @@ impl Field {
     /// All of it chosen (Ctrl A).
     pub fn mark(&mut self) {
         (self.from, self.caret) = (0, self.text.len());
+    }
+
+    /// All of it chosen as it is opened, and by the press that opens it: what is typed next stands in its place.
+    pub fn open_whole(&mut self) {
+        self.mark();
+        self.opened_whole = !self.text.is_empty();
+    }
+
+    /// Whether the press under way opened it whole; asked once.
+    pub(super) fn opens_whole(&mut self) -> bool {
+        std::mem::take(&mut self.opened_whole)
     }
 
     /// The caret put at `at`, or at the letter before it: what was chosen let go, or, when it `keeps` where that began,

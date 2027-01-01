@@ -118,8 +118,10 @@ impl Shell {
         let near = |p: &&Pressing| {
             p.name == name && time - p.time < DOUBLE_MS && (p.at.0 - at.0).hypot(p.at.1 - at.1) < 4.0 * drawn.density
         };
-        let times = self.pressing.as_ref().filter(near).map_or(1, |p| p.times + 1);
+        let mut times = self.pressing.as_ref().filter(near).map_or(1, |p| p.times + 1);
         self.edits(app, &mut |field| match (before, times) {
+            // As a third press leaves it, which a hand that is not still does not undo.
+            (None, 1) if field.opens_whole() => times = 3,
             (Some(from), _) => {
                 field.put(from, false);
                 field.put_drawn(byte, true);

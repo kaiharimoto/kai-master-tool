@@ -182,6 +182,14 @@ impl Plays for Played<'_> {
             }
         }
         words.retain(|w| !w.starts_with("Checked against ") && !w.starts_with("Checked in TCG"));
+        // One over the other, the rounds are said short over the players' box and whole under the field, where Kotlin's push the field
+        // down as a number is typed: told as Kotlin has them.
+        if let Some(at) = words.iter().position(|w| w == "Players").filter(|at| words[at + 1].contains(" rounds")) {
+            words[at + 1] = "expected".into();
+            let whole = words.iter().position(|w| w.contains(" rounds of Swiss")).expect("said whole");
+            let lines: Vec<String> = words.drain(whole..whole + 2).collect();
+            words.splice(at + 3..at + 3, lines);
+        }
         // The three minutes run on.
         let clock =
             |w: &str| w.len() == 4 && w.as_bytes()[1] == b':' && w.bytes().all(|b| b == b':' || b.is_ascii_digit());

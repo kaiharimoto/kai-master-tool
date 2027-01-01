@@ -32,7 +32,7 @@ use crate::shell::{App, Drawn, Menu, Note, Row};
 use crate::webs::{self, Webs};
 
 pub(super) const NAME: &str = "prep:in:name";
-const DATE: &str = "prep:in:date";
+pub(super) const DATE: &str = "prep:in:date";
 const PLAYERS: &str = "prep:in:players";
 const REST: &str = "prep:in:rest";
 const REST_WIN: &str = "prep:in:rest-win";
@@ -342,7 +342,7 @@ pub(super) fn ask(app: &mut App) {
 pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
     let odds = sheet.prep.odds(sheet.app, sheet.mine, sheet.web, sheet.event, ALL_VERSIONS);
     // Side by side the answers stand beside the questions. One over the other they would stand two screens under them, so the
-    // rounds follow the players there, and the odds the field.
+    // rounds are said over the players there, and whole under the field with the odds.
     let beside = sheet.beside(width);
     let mut side: Vec<Node> = beside.then(|| odds_box(sheet, &odds)).into_iter().collect();
     side.extend(readings(sheet));
@@ -411,6 +411,15 @@ pub(super) fn adds(name: &str) -> bool {
     name == ADD
 }
 
+/// The same in a few words, for the line over the players' box, which stands there from the start: what comes as a number is typed
+/// pushes nothing from under a finger.
+fn rounds_short(sheet: &Sheet<'_>) -> Option<String> {
+    let e = sheet.event;
+    let swiss = (e.attendance > 0).then(|| policy::swiss(e.tier, e.attendance))?;
+    let cut = if swiss.top_cut > 0 { format!(", then Top {}", swiss.top_cut) } else { String::new() };
+    Some(format!("{} rounds{cut}", swiss.rounds))
+}
+
 /// The rounds and the record the cut takes, once the players are said: "8 rounds of Swiss, then Top 8."
 fn rounds(sheet: &Sheet<'_>) -> Option<[Node; 2]> {
     let e = sheet.event;
@@ -453,6 +462,7 @@ fn form(sheet: &Sheet<'_>, beside: bool, odds: Option<Node>) -> Node {
     let notes = parts::written(sheet.page.writing.as_ref(), NOTES, &e.notes);
     let tier = usize::try_from(e.tier - 1).ok();
     let gap = sheet.px(8.0);
+    let short = rounds_short(sheet).filter(|_| !beside);
     let mut lines = vec![
         sheet.head("Event", None),
         sheet.field(NAME, "Event", "Regional, YCS, locals\u{2026}"),
@@ -460,13 +470,13 @@ fn form(sheet: &Sheet<'_>, beside: bool, odds: Option<Node>) -> Node {
         sheet.field(DATE, "Date", "Such as 23 January 2027"),
         sheet.head("Tier", Some("Konami's")),
         sheet.sideways("scroll:across:prep:tier", sheet.choice(tier, &TIERS, TIER)),
-        sheet.head("Players", Some("expected")),
+        sheet.head("Players", Some(short.as_deref().unwrap_or("expected"))),
         sheet.field(PLAYERS, "Players", "How many are expected"),
     ];
+    lines.extend(expected(sheet));
     if !beside {
         lines.extend(rounds(sheet).into_iter().flatten());
     }
-    lines.extend(expected(sheet));
     lines.extend(odds);
     // Only someone who keeps fields on Format has one to choose.
     if !sheet.webs.library().webs.is_empty() {
@@ -476,13 +486,15 @@ fn form(sheet: &Sheet<'_>, beside: bool, odds: Option<Node>) -> Node {
         sheet.head("Everyone else", Some("their share of the room, and your match win against them")),
         Node::flow(gap, neue_kit::layout::Along::Start, gap, rest),
         sheet.head("The clock", Some("\u{a7}V.B: an unfinished match is a loss for both")),
-        sheet.sideways(
-            "scroll:across:prep:clock",
-            sheet.choice(
-                Some(usize::from(e.count_time)),
-                &["Leave the clock out", "Count long matches as losses"],
-                CLOCK,
-            ),
+        // Both ways are read whole: on a narrow phone one stands under the other.
+        Node::flow_across(
+            0,
+            Bias::CENTER,
+            0,
+            (0..)
+                .zip(["Leave the clock out", "Count long matches as losses"])
+                .map(|(i, words)| sheet.one_of(usize::from(e.count_time) == i, words, &format!("{CLOCK}{i}")))
+                .collect(),
         ),
         sheet.head("Your deck", None),
         menu(&mine, DECK, "deck"),

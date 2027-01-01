@@ -178,13 +178,18 @@ impl Page for Prep {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
-        self.writing = None;
+        let was = self.writing.take();
         let of = |prefix: &str| name.strip_prefix(prefix);
         if name.starts_with(FIELD) {
             let kept = self.kept(app, name).unwrap_or_default();
             // The name an event is given for want of one is written over, never written after.
             let kept = if name == plan::NAME && kept == prep::NEW_EVENT { String::new() } else { kept };
-            self.writing = Some(Writing::new(name, &kept, name == plan::NOTES));
+            let mut writing = Writing::new(name, &kept, name == plan::NOTES);
+            // So is a day: one is chosen whole as its box is opened, and what is typed stands in its place.
+            if name == plan::DATE && was.is_none_or(|was| was.name != name) {
+                writing.field.open_whole();
+            }
+            self.writing = Some(writing);
         } else if plan::adds(name) {
             self.expect(app);
         } else if name == NEW {
@@ -378,11 +383,13 @@ impl<'a> Sheet<'a> {
 
     /// `Choice.row`: every option in its place, each called `prefix` and its place.
     fn choice(&self, chosen: Option<usize>, options: &[&str], prefix: &str) -> Node {
-        let one = |(i, words): (usize, &&str)| {
-            let on = chosen == Some(i);
-            self.kit.chosen_word(words, on, on).pressing(Press::new(format!("{prefix}{i}")))
-        };
+        let one = |(i, words): (usize, &&str)| self.one_of(chosen == Some(i), words, &format!("{prefix}{i}"));
         self.kit.across(0, options.iter().enumerate().map(one).collect())
+    }
+
+    /// One of them.
+    fn one_of(&self, on: bool, words: &str, name: &str) -> Node {
+        self.kit.chosen_word(words, on, on).pressing(Press::new(name))
     }
 
     /// `Pick`: a word that is chosen or not, and its count.

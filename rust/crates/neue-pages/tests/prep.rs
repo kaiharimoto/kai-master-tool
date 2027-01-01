@@ -1771,7 +1771,7 @@ fn the_plan_stands_in_two_columns_beside_the_events() {
 #[test]
 fn one_column_holds_both_under_nine_hundred() {
     let narrow = ready(Window::over(Form::Desk, (1_195, 3_000), 1.0, PageId::Builder), Tab::Plan);
-    stand(&narrow, &[("Date", 272.0), ("Countdown", 272.0)], &[("expected", 1171.0)]);
+    stand(&narrow, &[("Date", 272.0), ("Countdown", 272.0)], &[("7 rounds, then Top 8", 1171.0)]);
     let wide = ready(Window::over(Form::Desk, (1_196, 3_000), 1.0, PageId::Builder), Tab::Plan);
     stand(&wide, &[("Countdown", 734.0)], &[]);
 }
@@ -2272,6 +2272,21 @@ fn a_new_event_s_name_is_written_over_and_one_given_is_not() {
     assert_eq!(event(&window).name, "Made-up City Regionals");
 }
 
+/// A new event has a day of the app's, and a day typed after it was none: "2027-01-1523 January 2027".
+#[test]
+fn a_day_typed_stands_in_the_place_of_the_one_there_was() {
+    let mut window = on(Tab::Plan);
+    assert!(!event(&window).date.is_empty());
+    window.click("prep:in:date");
+    typed(&mut window, "23 January 2027");
+    assert_eq!(event(&window).date, "2027-01-23");
+    window.key("escape");
+    window.click("prep:in:date");
+    window.key("end");
+    window.key("backspace");
+    assert_eq!(event(&window).date, "2027-01-2", "and it can be mended still");
+}
+
 #[test]
 fn a_round_just_logged_is_taken_back_from_its_note() {
     let mut window = on(Tab::Day);
@@ -2354,10 +2369,45 @@ fn on_a_phone_the_rounds_follow_the_players_and_the_odds_are_a_press_away() {
         let said = window.hands.page.readings();
         said.iter().find(|r| r.value.starts_with(words)).unwrap_or_else(|| panic!("no {words}")).exact[1]
     };
-    let order = ["Players", "7 rounds of Swiss", "The field", "Everyone else", "Your odds at this event", "Countdown"];
+    let order = [
+        "Players",
+        "7 rounds, then Top 8",
+        "The field",
+        "7 rounds of Swiss",
+        "Everyone else",
+        "Your odds at this event",
+        "Countdown",
+    ];
     let tops = order.map(top);
     assert!(tops.is_sorted(), "{order:?} at {tops:?}");
     assert_eq!(window.said().iter().filter(|said| *said == "Your odds at this event").count(), 1);
+}
+
+/// The clock's second way was cut at the phone's edge: "Count long matches as losse".
+#[test]
+fn both_ways_of_the_clock_are_read_whole_on_a_narrow_phone() {
+    for wide in [640, 720, 822] {
+        let tall = Window::over(Form::Phone { tall: true }, (wide, 8_000), 2.0, PageId::Builder);
+        let window = ready(tall, Tab::Plan);
+        for (i, words) in ["Leave the clock out", "Count long matches as losses"].iter().enumerate() {
+            let [left, _, right, _] = window.hands.page.press_at(&format!("prep:clock:{i}")).expect("a way");
+            let asks = window.hands.kit.width_of(words, neue_kit::kit::Role::Text) as f32;
+            assert!(left >= 0.0 && right <= wide as f32 && right - left >= asks, "{wide}: {words} {left} to {right}");
+        }
+    }
+}
+
+/// The number of players said, the rounds appeared under it and pushed the field's box from under the finger that went for it.
+#[test]
+fn what_the_players_say_moves_no_box_under_them() {
+    let mut window = phone(Tab::Plan);
+    let at = |w: &Window| w.hands.page.whole("prep:in:foe").expect("the next deck's box")[1];
+    write(&mut window, "prep:in:players", "");
+    let stood = at(&window);
+    for players in ["6", "120", "2000"] {
+        write(&mut window, "prep:in:players", players);
+        assert!((at(&window) - stood).abs() < 0.5, "{players}: {stood} to {}", at(&window));
+    }
 }
 
 #[test]
