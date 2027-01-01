@@ -74,7 +74,7 @@ fn a_script_asks_again_where_windows_turns_the_program_away() {
         assert_eq!(
             opens,
             format!(
-                "set /a ASKED=1\n:asks\n{once} && goto opened\nif %ASKED% GEQ 30 goto unopened\nping -n 2 127.0.0.1 >nul\nset /a ASKED+=1\ngoto asks\n\
+                "set /a ASKED=1\n:asks\nif exist \"%EXE%\" {once} && goto opened\nif %ASKED% GEQ 30 goto unopened\nping -n 2 127.0.0.1 >nul\nset /a ASKED+=1\ngoto asks\n\
                  :opened\nif %ASKED% GTR 1 {say} opened it when asked %ASKED% times\nexit /b\n\
                  :unopened\n{say} did not open it, asked %ASKED% times: open it yourself\nexit /b\n"
             )

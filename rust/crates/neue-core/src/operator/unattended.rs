@@ -260,7 +260,8 @@ pub fn windows_opens(script: &str) -> String {
     out.line(":open");
     out.line("set /a ASKED=1");
     out.line(":asks");
-    out.line(&format!("{START} && goto opened"));
+    // A program that is not there at all would be said in a box, which waits for somebody.
+    out.line(&format!("if exist \"%EXE%\" {START} && goto opened"));
     out.line(&format!("if %ASKED% GEQ {OPENINGS} goto unopened"));
     out.line(&pause(1));
     out.line("set /a ASKED+=1");
