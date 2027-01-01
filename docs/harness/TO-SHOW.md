@@ -64,6 +64,7 @@ to already is not here (`DECISIONS.md` has those).
 | 54 | hunt/ai | *Forget everything* says what goes from the other devices and what the backups still hold (B1916); with Ai off a kept key can be taken away (B1917) | not shown yet |
 | 55 | r72a-decks | *Export every deck…* on Decks: one zip of `.ydk` files (LATER 115) | not shown yet |
 | 56 | r67c | After more than 14 days away: "You were away for … days. Waiting to go on: …", *Go on* or *Leave them paused* (B1923); a schedule refused twice stops and says so (B1924) | not shown yet |
+| 57 | hunt/duel | At the duel table, Enter on *Did you mean* fills the guess in and a second Enter plays it (LATER 84): kai's yes of 1 January, shown once as it stands | not shown yet |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 

@@ -2433,3 +2433,7 @@ and the duels are the no that is explained above.
 behalf" (18:08 UTC), the fifteen questions become two or three: money, accounts, the key, deleting, the public, the privacy page's
 words. The rest is decided by our advice and said so, with its picture; kai may say otherwise, and nothing waits for it. What kai
 would see is shown before it joins, as before. Critic A cuts the page anew.
+
+**1 January, 18:17 UTC: kai says yes to LATER 84** (18:12 UTC, with their Allow): after the switch the first Enter on *Did you mean*
+fills the guess in and the second plays it. hunt/duel builds it. What kai keeps for themselves, in the same words: the sample deck
+files, the privacy page's wording, the Android key and the two files of "The days before".
