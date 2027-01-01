@@ -267,6 +267,12 @@ All of 1.90.3's update walk is green, 16 jobs (53069358674). usability: `e479ee7
 
 **1 January, 05:33 UTC.** r72a-decks: yes to hunt/pages' mend of the field *Find a deck*. To be taken from `rust-work/r72a-decks` in this order: `f18524f9dd` (B1648), `534e494ec0`, `ad531cca40`, `77860390f5`, all read. hunt/pages ran `tools`, Shootout's and every picture test over it: nothing moves.
 
+**What the sync's new merge can still lose, by kind (hunt/platform, 1 January, 10:01 UTC; reviewer A: yes to the merge).** Of 62,100 tangled plays 5,247 lose something, against
+8,665 with 1.90.3, and cut off in the middle it ends each play to the letter as today beside 1.3.9 and 1.90.3 (16,560 plays each). 4,080 are a setting that two devices changed unseen of each other with
+wrong clocks or after one was put back: one of two words has to go, and never one that the person had seen overruled. 924 are files put back by hand without what the device had agreed, which looks like
+taking out; Neue's own way back loses none of them. 138 are a switch set and set back before it synced. 77 are the first with clocks that agree: for somebody whose devices' clocks are right and who puts none
+back, the only loss there is, one setting to its other value. 28 are an older version of a deck that only the device put back still held; that one is looked at again. It joins last, once no Kotlin app syncs.
+
 **The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
 **The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).

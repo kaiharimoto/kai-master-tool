@@ -1040,13 +1040,12 @@ word on why, never deleted.
 
 ### 134. Ai looks a tool up when it needs one, in place of carrying all 188
 
-- **Seen**: every request carries the words of 188 tools, some 170,000 letters and about 48,000 tokens with Ai's instructions (counted by hunt/ai, 1 January, as B1685 was mended).
-- **Better**: the two dozen that most conversations use go along as today, and the rest are found by a tool that searches them by what they do and hands back their words. Nothing Ai can do
-  is taken away: it asks for it first. Each page names the tools that belong to it, so that the ones of the page in view are always there.
-- **Why**: a model on one's own computer reads 32,000 tokens at once and cannot work with Ai at all today; a larger one has more room for the deck's notes; the first answer comes sooner, and a
-  key's first message of a day costs less.
-- **To hold**: that no answer gets worse. The regression sets and the scripted nights before and after, with how often a tool that was needed was not found. A provider that looks tools up itself is used for that where it can.
-- **Size** M to L. After the switch; kai's yes first, since it changes how every answer is made.
+- **What happens now**: every request carries the words of 188 tools, some 170,000 letters, and about 48,000 tokens with Ai's instructions (counted by hunt/ai on 1 January, as B1685
+  was mended). A model on one's own computer reads 32,000 tokens at once, and cannot work with Ai at all.
+- **Change**: the two dozen that most conversations use go along as today, with those of the page in view; the rest are found by a tool that searches them by what they do and hands
+  back their words. Nothing Ai can do is taken away. Where a provider looks tools up itself, that is used. More room is left for the deck's notes, and a key's first message costs less.
+- **To hold**: no answer gets worse. The regression sets and the scripted nights before and after, with how often a tool that was needed was not found.
+- **Size**: M to L. **Release**: after the switch, and with kai's yes first, since it changes how every answer is made.
 
 ## Done
 
