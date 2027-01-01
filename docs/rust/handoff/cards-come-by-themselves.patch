@@ -1,4 +1,4 @@
-From 5f21d121d862aff85592ac7e0e12a92f07d995a2 Mon Sep 17 00:00:00 2001
+From 8ffbc8c3e41d080aa63390dbfd9503d862e36b44 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 12:31:00 +0000
 Subject: [PATCH] Ask again for the cards while there are none, and keep a list
@@ -15,22 +15,27 @@ Claude-Session: https://claude.ai/code/session_01Sk61mR8rsYnL4DtPZLxGcX
  rust/crates/neue-android/src/shell.rs        |   3 +
  rust/crates/neue-app/src/main.rs             |   1 +
  rust/crates/neue-core/src/data/mod.rs        |   1 +
- rust/crates/neue-core/src/data/pool_again.rs |  46 ++++++++
- rust/crates/neue-core/tests/pool_again.rs    |  68 ++++++++++++
+ rust/crates/neue-core/src/data/pool_again.rs |  46 +++++++
+ rust/crates/neue-core/tests/pool_again.rs    |  68 +++++++++++
  rust/crates/neue-host/src/lib.rs             |   2 +
- rust/crates/neue-host/src/pool.rs            |  34 ++++--
+ rust/crates/neue-host/src/pool.rs            |  41 +++++--
  rust/crates/neue-host/src/system.rs          |   4 +-
- rust/crates/neue-host/tests/settings.rs      |  41 +++++++
+ rust/crates/neue-host/tests/settings.rs      |  61 ++++++++++
  rust/crates/neue-lanes/tests/coverage.rs     |   2 +
  rust/crates/neue-lanes/tests/rest_law.rs     |   4 +
- rust/crates/neue-pages/src/builder.rs        |  30 +++--
- rust/crates/neue-pages/src/offline.rs        |  82 ++++++++++++++
+ rust/crates/neue-pages/src/builder.rs        |  32 +++--
+ rust/crates/neue-pages/src/offline.rs        | 119 +++++++++++++++++++
  rust/crates/neue-pages/src/pages/builder.rs  |   1 +
  rust/crates/neue-pages/src/shell/app.rs      |   2 +-
  rust/crates/neue-pages/src/shell/mod.rs      |   2 +
- rust/crates/neue-pages/tests/no_cards.rs     | 111 +++++++++++++++++++
+ rust/crates/neue-pages/src/shell/rail.rs     |   2 +-
+ rust/crates/neue-pages/tests/ai_panel.rs     |   4 +-
+ rust/crates/neue-pages/tests/keeping.rs      |   6 +-
+ rust/crates/neue-pages/tests/no_cards.rs     | 111 +++++++++++++++++
+ rust/crates/neue-pages/tests/prep.rs         |   7 +-
+ rust/crates/neue-pages/tests/rules.rs        |   6 +-
  rust/crates/neue-store/src/pool.rs           |  21 +++-
- 18 files changed, 434 insertions(+), 21 deletions(-)
+ 23 files changed, 510 insertions(+), 36 deletions(-)
  create mode 100644 rust/crates/neue-core/src/data/pool_again.rs
  create mode 100644 rust/crates/neue-core/tests/pool_again.rs
  create mode 100644 rust/crates/neue-pages/tests/no_cards.rs
@@ -198,7 +203,7 @@ index 0000000000..4fbadcd193
 +    assert_eq!(again.due(), Some(40_000 + pool_again::LEAST), "due already");
 +}
 diff --git a/rust/crates/neue-host/src/lib.rs b/rust/crates/neue-host/src/lib.rs
-index 396506ef4e..dc13aed933 100644
+index 657ffb86e4..5f5b3da5bc 100644
 --- a/rust/crates/neue-host/src/lib.rs
 +++ b/rust/crates/neue-host/src/lib.rs
 @@ -570,6 +570,8 @@ impl Host {
@@ -211,29 +216,30 @@ index 396506ef4e..dc13aed933 100644
              self.somebody(self.now());
          } else {
 diff --git a/rust/crates/neue-host/src/pool.rs b/rust/crates/neue-host/src/pool.rs
-index bcb909edf5..621e76fc41 100644
+index bcb909edf5..221ea91250 100644
 --- a/rust/crates/neue-host/src/pool.rs
 +++ b/rust/crates/neue-host/src/pool.rs
-@@ -6,8 +6,8 @@ use std::sync::Arc;
+@@ -6,8 +6,9 @@ use std::sync::Arc;
  use neue_core::data::pool_sync::{PoolCheck, PoolProgress, grouped};
  use neue_core::search::card_index::CardIndex;
  use neue_pages::banlists::with_regions;
 -use neue_pages::offline;
++use neue_pages::offline::Missed;
  use neue_pages::shell::Work;
 +use neue_pages::{imports, offline};
  use neue_store::pool::{PoolError, SyncResult};
  
  use crate::Host;
-@@ -23,6 +23,8 @@ pub struct Ended {
+@@ -23,6 +24,8 @@ pub struct Ended {
      pub changed: bool,
      /// What a pool just fetched is known to be, as if it had been asked after.
      pub check: Option<PoolCheck>,
-+    /// Where it failed, whether somebody answered at all.
-+    pub missed: Option<bool>,
++    /// Where it failed, why no cards came of it.
++    pub missed: Option<Missed>,
  }
  
  impl Ended {
-@@ -35,6 +37,7 @@ impl Ended {
+@@ -35,6 +38,7 @@ impl Ended {
                  note: asked.then(|| "Card database is up to date.".into()),
                  changed: false,
                  check: None,
@@ -241,7 +247,7 @@ index bcb909edf5..621e76fc41 100644
              },
              Ok(SyncResult::Updated { cards, version }) => Ended {
                  said: format!(
-@@ -49,27 +52,29 @@ impl Ended {
+@@ -49,27 +53,30 @@ impl Ended {
                      cards: i64::try_from(cards).unwrap_or(i64::MAX),
                      checked_at: now,
                  }),
@@ -260,7 +266,7 @@ index bcb909edf5..621e76fc41 100644
                      note: Some(format!("Couldn't reach the card database. {kept}")),
                      changed: false,
                      check: None,
-+                    missed: Some(answered),
++                    missed: Some(if answered { Missed::NotWhole } else { Missed::Nobody }),
                  }
              }
              Err(why) => Ended::failed(why.to_string()),
@@ -271,24 +277,30 @@ index bcb909edf5..621e76fc41 100644
 +    /// An update that could not begin, or not be kept, `why`. It is this device's own, and tried again as seldom as where the server answered.
      pub fn failed(why: String) -> Self {
 -        Ended { note: Some(why.clone()), said: why, changed: false, check: None }
-+        Ended { note: Some(why.clone()), said: why, changed: false, check: None, missed: Some(true) }
++        let missed = Some(Missed::Unkept(why.clone()));
++        Ended { note: Some(why.clone()), said: why, changed: false, check: None, missed }
      }
  }
  
-@@ -119,9 +124,20 @@ impl Host {
+@@ -119,9 +126,25 @@ impl Host {
          if let Some(check) = &ended.check {
              self.app.pool.check = Some(check.clone());
          }
 -        if let Some(note) = &ended.note {
 +        let now = self.now();
-+        let told = offline::ended(&mut self.app, now, ended.missed);
++        let told = offline::ended(&mut self.app, now, ended.missed.as_ref());
 +        // What the page says itself is said in no note besides, unless it was asked for by hand.
 +        if let Some(note) = ended.note.as_ref().filter(|_| !told) {
              self.app.builder.say(note.as_str());
          }
 +        if let Some(words) = offline::read_now(&mut self.app) {
 +            // It is a list or nothing: words that waited here are typed nowhere.
-+            if imports::pasted(&mut self.app, &words).is_some() {
++            let before = self.app.builder.deck.clone();
++            if let Some(said) = imports::pasted(&mut self.app, &words) {
++                // It may take the place of a deck begun since: said, with the way back. Where the person is asked first, they know.
++                if self.app.builder.deck != before {
++                    self.app.builder.say_undo(format!("{} {said}", offline::READ));
++                }
 +                self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
 +            } else {
 +                self.app.note(imports::NOTHING_PASTED);
@@ -297,7 +309,7 @@ index bcb909edf5..621e76fc41 100644
          self.invalidate();
      }
  }
-@@ -141,9 +157,11 @@ mod tests {
+@@ -141,9 +164,11 @@ mod tests {
          assert_eq!(done.check, Some(known), "what was just fetched is current");
          assert_eq!(ended(SyncResult::UpToDate(3), true).as_deref(), Some("Card database is up to date."));
          assert_eq!(ended(SyncResult::UpToDate(3), false), None, "nobody asked");
@@ -334,21 +346,41 @@ index a6c52adf31..a0e18b3604 100644
              self.pasted(words);
          } else {
 diff --git a/rust/crates/neue-host/tests/settings.rs b/rust/crates/neue-host/tests/settings.rs
-index b75ecd5f07..6ef3213516 100644
+index b75ecd5f07..68d759860d 100644
 --- a/rust/crates/neue-host/tests/settings.rs
 +++ b/rust/crates/neue-host/tests/settings.rs
 @@ -22,6 +22,7 @@ use neue_pages::shell::{App, PageId};
  use neue_pages::webs::Webs;
  use neue_pages::{backups, start, updates};
  use neue_profile::DataRoot;
-+use neue_store::pool::SyncResult;
++use neue_store::pool::{PoolError, SyncResult};
  use neue_store::{backup, prefs};
  
  const WINDOW: (u32, u32) = (1600, 900);
-@@ -383,3 +384,43 @@ fn the_default_deck_is_the_one_it_opens_with() {
+@@ -383,3 +384,63 @@ fn the_default_deck_is_the_one_it_opens_with() {
      drop(host);
      assert_eq!(open(&root).app.builder.deck_id.as_ref(), Some(&last));
  }
++
++/// What is this device's own fault is not put down to the network: the page says why the cards could not be kept.
++#[test]
++fn cards_that_cannot_be_kept_say_why() {
++    let (_dir, root) = root();
++    let mut host = open(&root);
++    host.app.builder.renew_pool(CardIndex::build(Vec::new()));
++    host.pool_ended(&Ended::failed("The database cannot be used: it is locked.".into()), None);
++    assert!(says(
++        &mut host,
++        "could not be kept on this device: The database cannot be used: it is locked. It tries again"
++    ));
++    let full = PoolError::Sqlite(rusqlite::Error::SqliteFailure(
++        rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_FULL),
++        Some("database or disk is full".into()),
++    ));
++    host.pool_ended(&Ended::of(Err(full), false, 1), None);
++    assert!(says(&mut host, "there is no room left on it. Make some room."));
++    assert!(!says(&mut host, "internet") && !says(&mut host, "database or disk is full"));
++}
 +
 +/// B1748, B1749: a first start without the internet. The window wakes itself a minute after a try that reached nobody; a list pasted
 +/// meanwhile is kept, and is the deck once the cards are there to read it by.
@@ -382,7 +414,7 @@ index b75ecd5f07..6ef3213516 100644
 +    assert_eq!(host.app.builder.deck, before);
 +    host.pool_ended(&Ended { changed: true, missed: None, ..Ended::failed("made up".into()) }, Some(cards));
 +    assert_eq!(host.app.builder.deck.main.len(), 5, "{:?}", host.app.builder.deck);
-+    assert!(!says(&mut host, offline::NOBODY));
++    assert!(!says(&mut host, offline::NOBODY) && says(&mut host, offline::READ) && says(&mut host, "Undo"));
 +    // Read once, and then no more: a pool brought up to date later brings no deck.
 +    let fresh = Arc::clone(&host.app.builder.cards);
 +    host.app.builder.deck = before.clone();
@@ -390,7 +422,7 @@ index b75ecd5f07..6ef3213516 100644
 +    assert_eq!(host.app.builder.deck, before);
 +}
 diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
-index 550028bc76..5401e40c87 100644
+index 8cb1b1e5bc..09e8f2e27c 100644
 --- a/rust/crates/neue-lanes/tests/coverage.rs
 +++ b/rust/crates/neue-lanes/tests/coverage.rs
 @@ -4034,6 +4034,8 @@ const OWN: &[(&str, &str, &str)] = &[
@@ -418,7 +450,7 @@ index 420c657e97..2a4d36e97a 100644
      ("neue-pages/src/pages/duel/mod.rs", "cards gliding, dice in the air, a moment said, a press until it is a hold"),
      ("neue-pages/src/pages/prep/drills.rs", "the seconds of a drill the person started"),
 diff --git a/rust/crates/neue-pages/src/builder.rs b/rust/crates/neue-pages/src/builder.rs
-index e20f9ee25d..81bee6ab0c 100644
+index e20f9ee25d..c14b4a3817 100644
 --- a/rust/crates/neue-pages/src/builder.rs
 +++ b/rust/crates/neue-pages/src/builder.rs
 @@ -356,6 +356,8 @@ pub struct BuilderState {
@@ -438,6 +470,15 @@ index e20f9ee25d..81bee6ab0c 100644
              covered: Cell::new(0),
              chosen: None,
              cards: Arc::new(CardIndex::build(cards)),
+@@ -924,7 +927,7 @@ impl BuilderState {
+     /// The same of any `deck`.
+     pub fn unjudged_of(&self, deck: &Deck) -> Option<&'static str> {
+         let waits = self.cards.size() == 0 && deck.total_cards() > 0;
+-        waits.then_some(if self.fetching { "Fetching the card pool" } else { "No card pool yet" })
++        waits.then_some(if self.fetching { "Fetching the cards" } else { "No cards yet" })
+     }
+ 
+     /// How many issues stop the deck, and how many are notes.
 @@ -1825,13 +1828,7 @@ fn pool(
          height - header_height,
      );
@@ -462,12 +503,12 @@ index e20f9ee25d..81bee6ab0c 100644
 +    let pad = kit.px(16.0);
 +    let why = state.no_cards.as_deref().map(|why| kit.words(why, false, false));
 +    let does = if state.fetching {
-+        kit.working("Fetching the card pool", None)
++        kit.working("Fetching the cards", None)
 +    } else if why.is_some() {
 +        let again = kit.action("Try again", ActionStyle::default()).pressing(Press::new(FETCH_AGAIN));
 +        again.outside(vec![kit.flush_start()])
 +    } else {
-+        kit.words("No card pool yet", false, false)
++        kit.words("No cards yet", false, false)
 +    };
 +    Node::column(kit.px(8.0), Bias::START, why.into_iter().chain([does]).collect())
 +        .with(Modifier::Padding(pad, pad, pad, pad))
@@ -487,7 +528,7 @@ index e20f9ee25d..81bee6ab0c 100644
  pub const GROUPS: &str = "deck:groups";
  /// The foil on every face.
 diff --git a/rust/crates/neue-pages/src/offline.rs b/rust/crates/neue-pages/src/offline.rs
-index 10d4e9568a..31ec95c3b4 100644
+index 10d4e9568a..0f424ea1e4 100644
 --- a/rust/crates/neue-pages/src/offline.rs
 +++ b/rust/crates/neue-pages/src/offline.rs
 @@ -7,7 +7,9 @@
@@ -500,7 +541,7 @@ index 10d4e9568a..31ec95c3b4 100644
  
  use crate::shell::App;
  
-@@ -33,8 +35,26 @@ pub struct Pool {
+@@ -33,8 +35,61 @@ pub struct Pool {
      /// How far a fetch is, once it says so (`poolProgress`).
      pub progress: Option<PoolProgress>,
      begin: Option<Begin>,
@@ -520,21 +561,56 @@ index 10d4e9568a..31ec95c3b4 100644
 +/// Somebody did, and no cards came of it.
 +const NOT_WHOLE: &str =
 +    "Neue has no cards yet. The internet is there, but the cards did not come whole. It tries again by itself.";
++/// Why no cards came of a try.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Missed {
++    /// Nobody answered: nothing was asked of the server.
++    Nobody,
++    /// The server answered, and the cards did not come whole.
++    NotWhole,
++    /// They cannot be kept on this device, and why not.
++    Unkept(String),
++}
++
++/// What the page says of `missed`, where there are no cards.
++fn words_for(missed: &Missed) -> String {
++    match missed {
++        Missed::Nobody => NOBODY.into(),
++        Missed::NotWhole => NOT_WHOLE.into(),
++        // SQLite's words, and the systems'.
++        Missed::Unkept(why)
++            if ["disk is full", "No space left", "not enough space"].iter().any(|full| why.contains(full)) =>
++        {
++            UNKEPT_FULL.into()
++        }
++        Missed::Unkept(why) => {
++            let why = kotlin::trim(why).trim_end_matches('.');
++            format!("Neue has no cards yet. They could not be kept on this device: {why}. It tries again by itself.")
++        }
++    }
++}
++
++const UNKEPT_FULL: &str = "Neue has no cards yet. They could not be kept on this device: there is no room left on it. Make some room. It \
++                           tries again by itself.";
++
++/// Said as a list that waited is read.
++pub const READ: &str = "The cards are here, and what you pasted is in the builder now.";
++
 +/// A list that waits for the cards.
-+pub const KEPT: &str =
-+    "Neue has no cards yet to read this by. What you pasted is kept, and read as soon as they are here.";
++pub const KEPT: &str = "Neue has no cards yet to read this by. What you pasted is kept while Neue is open, and read as soon as they are \
++                        here.";
 +
  /// Jobs are begun by `begin` from now on.
  pub fn worked_by(app: &mut App, begin: Begin) {
      app.pool.begin = Some(begin);
-@@ -66,9 +86,71 @@ pub fn check(app: &mut App) {
+@@ -66,7 +121,71 @@ pub fn check(app: &mut App) {
  pub fn update(app: &mut App) {
      if !app.syncing {
          app.syncing = begin(app, Job::Update);
 +        app.pool.by_hand = app.syncing;
-     }
- }
- 
++    }
++}
++
 +/// The window opens, and the pool is brought up to date behind it: where there are no cards it says so from the first.
 +pub fn opens(app: &mut App) {
 +    app.syncing |= none_here(app);
@@ -544,18 +620,20 @@ index 10d4e9568a..31ec95c3b4 100644
 +    app.builder.cards.size() == 0
 +}
 +
-+/// An update is over at `now`, on the window's clock: `missed` says whether somebody answered, where it failed. Whether the page
++/// An update is over at `now`, on the window's clock: `missed` says why, where it failed. Whether the page
 +/// says it itself, so that no note has to.
-+pub fn ended(app: &mut App, now: i64, missed: Option<bool>) -> bool {
++pub fn ended(app: &mut App, now: i64, missed: Option<&Missed>) -> bool {
 +    let by_hand = std::mem::take(&mut app.pool.by_hand);
-+    let Some(answered) = missed.filter(|_| none_here(app)) else {
++    let Some(missed) = missed.filter(|_| none_here(app)) else {
 +        (app.pool.again, app.pool.why) = (PoolAgain::default(), None);
 +        return false;
 +    };
-+    app.pool.again.missed(now, answered);
-+    let words = if answered { NOT_WHOLE } else { NOBODY };
-+    if app.pool.why.replace(words.to_string()).is_none() {
-+        app.says(words);
++    app.pool.again.missed(now, *missed != Missed::Nobody);
++    let words = words_for(missed);
++    // Said aloud once, and again where it is for another reason.
++    if app.pool.why.as_ref() != Some(&words) {
++        app.says(&words);
++        app.pool.why = Some(words);
 +    }
 +    !by_hand
 +}
@@ -576,7 +654,7 @@ index 10d4e9568a..31ec95c3b4 100644
 +    let due = wakes(app).is_some_and(|at| app.time >= at);
 +    if due {
 +        app.syncing = begin(app, Job::Update);
-+    }
+     }
 +    due
 +}
 +
@@ -594,11 +672,9 @@ index 10d4e9568a..31ec95c3b4 100644
 +/// The list that waited, once there are cards to read it by.
 +pub fn read_now(app: &mut App) -> Option<String> {
 +    if none_here(app) { None } else { app.pool.list.take() }
-+}
-+
+ }
+ 
  /// What the check ended with.
- pub fn checked(app: &mut App, check: PoolCheck) {
-     app.pool.checking = false;
 diff --git a/rust/crates/neue-pages/src/pages/builder.rs b/rust/crates/neue-pages/src/pages/builder.rs
 index 33645ea715..1f6d29c247 100644
 --- a/rust/crates/neue-pages/src/pages/builder.rs
@@ -612,10 +688,10 @@ index 33645ea715..1f6d29c247 100644
              let Some(id) = name.strip_prefix(lists::LIST) else { return false };
              let on = app.settings().pool_list.as_deref() == Some(id);
 diff --git a/rust/crates/neue-pages/src/shell/app.rs b/rust/crates/neue-pages/src/shell/app.rs
-index 5e8716e580..c10478fd5c 100644
+index cd16a0aac5..f932fc77cb 100644
 --- a/rust/crates/neue-pages/src/shell/app.rs
 +++ b/rust/crates/neue-pages/src/shell/app.rs
-@@ -585,7 +585,7 @@ impl App {
+@@ -589,7 +589,7 @@ impl App {
          let taken = shot::follow(self);
          let paired = remote::follow(self);
          let listed = lists::follow(self);
@@ -644,9 +720,62 @@ index 51e5b0dace..0dd1ff68d6 100644
          ]
          .into_iter()
          .flatten()
+diff --git a/rust/crates/neue-pages/src/shell/rail.rs b/rust/crates/neue-pages/src/shell/rail.rs
+index 8ab0bd587a..cc3daf5439 100644
+--- a/rust/crates/neue-pages/src/shell/rail.rs
++++ b/rust/crates/neue-pages/src/shell/rail.rs
+@@ -168,7 +168,7 @@ fn status(app: &App) -> Option<&'static str> {
+     if app.syncing {
+         Some("Syncing card pool")
+     } else if app.builder.cards.size() == 0 {
+-        Some("No card pool")
++        Some("No cards yet")
+     } else {
+         None
+     }
+diff --git a/rust/crates/neue-pages/tests/ai_panel.rs b/rust/crates/neue-pages/tests/ai_panel.rs
+index 82e96b8a8e..760580270b 100644
+--- a/rust/crates/neue-pages/tests/ai_panel.rs
++++ b/rust/crates/neue-pages/tests/ai_panel.rs
+@@ -1208,12 +1208,12 @@ fn ai_is_told_that_a_deck_waits_for_its_cards_in_the_bar_s_own_words() {
+         format!("{:?}", made.0.borrow().begun.last().expect("begun").session.turns.last())
+     };
+     let waits = told(&mut w, Vec::new(), "Is it any good?");
+-    assert!(waits.contains("not checked yet: No card pool yet"), "{waits}");
++    assert!(waits.contains("not checked yet: No cards yet"), "{waits}");
+     assert!(!waits.contains("rule problems") && !waits.contains("legal in"), "{waits}");
+     let past = r#"{"date":"2025-04-15","format":"genesys"}"#;
+     for (tool, input) in [("get_deck", "{}"), ("validate_deck", "{}"), ("analyze_deck", "{}"), ("past_format", past)] {
+         let (_, said) = common::mapper::asked(&mut w, tool, input);
+-        assert!(said.contains("No card pool yet") && !said.contains("Passcode") && !said.contains("legal"), "{said}");
++        assert!(said.contains("No cards yet") && !said.contains("Passcode") && !said.contains("legal"), "{said}");
+     }
+     let here = told(&mut w, pool, "And now?");
+     assert!(here.contains("legal in TCG"), "{here}");
+diff --git a/rust/crates/neue-pages/tests/keeping.rs b/rust/crates/neue-pages/tests/keeping.rs
+index e8332ec853..254e247e47 100644
+--- a/rust/crates/neue-pages/tests/keeping.rs
++++ b/rust/crates/neue-pages/tests/keeping.rs
+@@ -1627,13 +1627,13 @@ fn a_pool_that_has_not_come_yet_says_so() {
+     let empty = || neue_core::search::card_index::CardIndex::build(Vec::new());
+     window.hands.app.builder.renew_pool(empty());
+     window.settled();
+-    assert!(window.says("No card pool yet"), "{:?}", window.said());
++    assert!(window.says("No cards yet"), "{:?}", window.said());
+     window.hands.app.syncing = true;
+     window.settled();
+-    assert!(window.says("Fetching the card pool") && !window.says("No card pool yet"), "{:?}", window.said());
++    assert!(window.says("Fetching the cards") && !window.says("No cards yet"), "{:?}", window.said());
+     window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+     window.settled();
+-    assert!(!window.says("Fetching the card pool") && window.mentions("Search 60 cards"), "{:?}", window.said());
++    assert!(!window.says("Fetching the cards") && window.mentions("Search 60 cards"), "{:?}", window.said());
+ }
+ 
+ /// B1000: the backup of how things are makes eleven, and the oldest of them was let go of though it was the one going back.
 diff --git a/rust/crates/neue-pages/tests/no_cards.rs b/rust/crates/neue-pages/tests/no_cards.rs
 new file mode 100644
-index 0000000000..274ed0cc15
+index 0000000000..00507ab0a8
 --- /dev/null
 +++ b/rust/crates/neue-pages/tests/no_cards.rs
 @@ -0,0 +1,111 @@
@@ -659,7 +788,7 @@ index 0000000000..274ed0cc15
 +use common::window::Window;
 +use neue_core::search::card_index::CardIndex;
 +use neue_pages::desk::Input;
-+use neue_pages::offline::{self, Job};
++use neue_pages::offline::{self, Job, Missed};
 +use neue_pages::shell::PageId;
 +
 +fn desk() -> Window {
@@ -677,11 +806,11 @@ index 0000000000..274ed0cc15
 +    (window, asked)
 +}
 +
-+/// The try under way ends with no cards; whether somebody `answered`.
-+fn in_vain(window: &mut Window, answered: bool) {
++/// The try under way ends with no cards.
++fn in_vain(window: &mut Window, missed: &Missed) {
 +    let now = window.hands.clock;
 +    window.hands.app.syncing = false;
-+    offline::ended(&mut window.hands.app, now, Some(answered));
++    offline::ended(&mut window.hands.app, now, Some(missed));
 +    window.settled();
 +}
 +
@@ -695,31 +824,31 @@ index 0000000000..274ed0cc15
 +        if w.has("dock:Full") {
 +            w.click("dock:Full");
 +        }
-+        assert!(w.says("Fetching the card pool"), "from the first: {:?}", w.said());
-+        in_vain(&mut w, false);
-+        assert!(w.says(offline::NOBODY) && w.says("Try again") && !w.says("Fetching the card pool"), "{:?}", w.said());
++        assert!(w.says("Fetching the cards"), "from the first: {:?}", w.said());
++        in_vain(&mut w, &Missed::Nobody);
++        assert!(w.says(offline::NOBODY) && w.says("Try again") && !w.says("Fetching the cards"), "{:?}", w.said());
 +        w.hands.clock += 59_000;
 +        w.settled();
 +        assert_eq!(tries(), 0);
 +        w.hands.clock += 1_001;
 +        w.settled();
 +        assert_eq!(tries(), 1);
-+        assert!(w.says(offline::NOBODY) && w.says("Fetching the card pool") && !w.says("Try again"), "{:?}", w.said());
++        assert!(w.says(offline::NOBODY) && w.says("Fetching the cards") && !w.says("Try again"), "{:?}", w.said());
 +        w.hands.clock += 600_000;
 +        w.settled();
 +        assert_eq!(tries(), 1, "one at a time, however long it takes");
-+        in_vain(&mut w, false);
++        in_vain(&mut w, &Missed::Nobody);
 +        // By hand, and as somebody looks at the window again.
 +        w.click("pool:fetch-again");
 +        assert_eq!(tries(), 2);
-+        in_vain(&mut w, false);
++        in_vain(&mut w, &Missed::Nobody);
 +        w.hands.clock += 20_000;
 +        let now = w.hands.clock;
 +        offline::looked_at(&mut w.hands.app, now);
 +        w.settled();
 +        assert_eq!(tries(), 3);
 +        // On a phone nobody can see the app: nothing is asked.
-+        in_vain(&mut w, false);
++        in_vain(&mut w, &Missed::Nobody);
 +        w.hands.app.notes.seen(false);
 +        w.hands.clock += 3_600_000;
 +        w.settled();
@@ -742,25 +871,76 @@ index 0000000000..274ed0cc15
 +/// some thirty times, each later than the last.
 +#[test]
 +fn a_day_without_cards_asks_the_server_little() {
-+    let day = |takes: i64, answered: bool| {
++    let day = |takes: i64, missed: &Missed| {
 +        let (mut w, asked) = with_no_cards(desk());
 +        let end = w.hands.clock + 86_400_000;
-+        in_vain(&mut w, answered);
++        in_vain(&mut w, missed);
 +        while w.hands.clock < end {
 +            w.hands.clock += 60_000;
 +            w.hands.dispatch(Input::Tick);
 +            if w.hands.app.syncing {
 +                w.hands.clock += takes;
-+                in_vain(&mut w, answered);
++                in_vain(&mut w, missed);
 +            }
 +        }
 +        drop(w);
 +        Arc::into_inner(asked).map_or(0, |asked| asked.into_inner().expect("heard").len())
 +    };
-+    let (none, slow) = (day(1_000, false), day(300_000, true));
++    let (none, slow) = (day(1_000, &Missed::Nobody), day(300_000, &Missed::NotWhole));
 +    assert!((1_300..=1_440).contains(&none), "none of them reaches anybody: {none}");
 +    assert!((20..=30).contains(&slow), "{slow}");
 +}
+diff --git a/rust/crates/neue-pages/tests/prep.rs b/rust/crates/neue-pages/tests/prep.rs
+index 7f17be571f..8b4bda46ad 100644
+--- a/rust/crates/neue-pages/tests/prep.rs
++++ b/rust/crates/neue-pages/tests/prep.rs
+@@ -498,15 +498,12 @@ fn a_deck_whose_cards_have_not_come_is_not_said_to_fail() {
+         ("l", "Ready to register"),
+         ("l", "To do"),
+         ("t", "The deck is not checked yet"),
+-        ("tq", "No card pool yet."),
++        ("tq", "No cards yet."),
+     ]);
+     never(&window, "The deck is not legal");
+     never(&window, "Passcode");
+     let (_, said) = common::mapper::asked(&mut window, "prep_state", "{}");
+-    assert!(
+-        said.contains("\u{b7} The deck is not checked yet: No card pool yet.") && !said.contains("Passcode"),
+-        "{said}"
+-    );
++    assert!(said.contains("\u{b7} The deck is not checked yet: No cards yet.") && !said.contains("Passcode"), "{said}");
+     tab(&mut window, 3);
+     never(&window, "The deck is not legal");
+ }
+diff --git a/rust/crates/neue-pages/tests/rules.rs b/rust/crates/neue-pages/tests/rules.rs
+index 52944ec68b..90e870dea1 100644
+--- a/rust/crates/neue-pages/tests/rules.rs
++++ b/rust/crates/neue-pages/tests/rules.rs
+@@ -496,13 +496,13 @@ fn a_deck_whose_cards_have_not_come_yet_is_neither_legal_nor_failed() {
+         let pool = window.hands.app.builder.cards.cards().to_vec();
+         window.hands.app.builder.renew_pool(CardIndex::build(Vec::new()));
+         window.settled();
+-        assert_eq!(window.hands.app.builder.standing(), ("No card pool yet".to_string(), None));
++        assert_eq!(window.hands.app.builder.standing(), ("No cards yet".to_string(), None));
+         if form == Form::Desk {
+             let tip = window.does("action:legality").concat();
+             assert!(tip.contains("The deck is checked once the card pool is here."), "{tip}");
+         } else {
+             window.tap("action:more");
+-            assert!(window.menu().contains(&"Legality | No card pool yet".to_string()), "{:?}", window.menu());
++            assert!(window.menu().contains(&"Legality | No cards yet".to_string()), "{:?}", window.menu());
+             window.hands.app.menu = None;
+         }
+         window.hands.shell.run(
+@@ -511,7 +511,7 @@ fn a_deck_whose_cards_have_not_come_yet_is_neither_legal_nor_failed() {
+             DeskAction::Issues,
+         );
+         window.settled();
+-        says(&window, "No card pool yet.");
++        says(&window, "No cards yet.");
+         assert!(!window.mentions("issue") && !window.mentions("Passcode") && !window.says("Not legal"));
+         // One the pool lacks is told once the pool is there.
+         window.hands.app.builder.deck.main[0] = CardId(900_009_999);
 diff --git a/rust/crates/neue-store/src/pool.rs b/rust/crates/neue-store/src/pool.rs
 index 71dc609ca7..bdfcda0886 100644
 --- a/rust/crates/neue-store/src/pool.rs
