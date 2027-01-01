@@ -195,7 +195,7 @@ impl New {
             deck.push(kit.words(words, false, true));
         }
         let deck = labelled(kit, "Deck", deck);
-        let titled = source.map_or("Deck profile".to_string(), |source| format!("{} deck profile", source.name));
+        let titled = source.map_or("Deck profile".to_string(), |source| service::titled(&source.name));
         let name = self.field(kit, NAME, "Presentation title", (&self.name, &titled));
         if room as f32 >= WIDE * kit.density {
             let both = vec![deck.weighted(1.0, true), name.weighted(1.35, true)];
@@ -348,7 +348,7 @@ impl New {
         let choices = form.choices.clone();
         let name = match (&snapshot, kotlin::is_blank(&self.name)) {
             (_, false) => self.name.clone(),
-            (Some(deck), true) => format!("{} deck profile", deck.name),
+            (Some(deck), true) => service::titled(&deck.name),
             (None, true) => "Untitled presentation".to_string(),
         };
         let guide = snapshot.is_some() && choices.guide_profile;
