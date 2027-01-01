@@ -2307,3 +2307,7 @@ machine, with no frame too many. It is mended by going on until it has them, and
 
 **1 January 2027, 15:02 UTC. Android 16's phone is green** on `39e417f281` (run 53149386912), the keyboard's mend with it (B1812). The tablet had fallen in its walk, by a bar that moves as *Update…* comes (B1738); both are
 asked again on `dfc574f0e2`, whose walk waits until the bar stands still: run 53155688747.
+
+**1 January 2027, 15:04 UTC. B1747 goes into the next round, before what else has its yes.** Critic A walked nineteen bad days in the window on `b43ccb12ce`: one loses something, a full disk with the window closed, and on hunt/pages the same steps keep it. The
+question it asks at the close is among those kai is to see first; it joins the tree for after the switch all the same, since without it work is lost, and nothing of the tree reaches kai before they have seen the page. r712's one question for the close is laid
+upon it as it comes. Page: `docs/rust/handoff/critic-a-bad-days.md` on `improve/a-critic`.
