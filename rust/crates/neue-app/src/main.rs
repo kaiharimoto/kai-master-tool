@@ -248,9 +248,13 @@ impl App {
     /// says so (a Mac says all of it; Windows and Linux only that it is minimised, and there a lock takes the focus): it draws
     /// nothing then, whatever asks (`MinimisedStop.kt`, `SessionRest.kt`).
     fn follow_hidden(&mut self) {
-        let Some(shown) = &self.shown else { return };
+        let Some(shown) = &mut self.shown else { return };
         let (size, down) = (size_of(shown), shown.window.is_minimized() == Some(true));
-        self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);
+        let hidden = self.covered || down || size.0 == 0 || size.1 == 0;
+        if hidden {
+            shown.loses();
+        }
+        self.host.set_hidden(hidden);
         self.ask_frame();
     }
 
@@ -551,6 +555,7 @@ impl App {
         let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
         last_resort::puts_away(&shown.window);
+        self.host.paces();
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
         }
@@ -657,6 +662,7 @@ impl App {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Moved(_) => self.moved(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                self.shown.as_mut().into_iter().for_each(Shown::loses);
                 self.moved();
                 self.host.invalidate();
                 self.ask_frame();
@@ -846,6 +852,10 @@ impl App {
                     accesskit_winit::WindowEvent::InitialTreeRequested => self.host.listens(true),
                     accesskit_winit::WindowEvent::AccessibilityDeactivated => self.host.listens(false),
                     accesskit_winit::WindowEvent::ActionRequested(asked) => {
+                        // What is written with it is nobody's to read.
+                        if self.trace {
+                            eprintln!("{TITLE}: a reader asks {:?}", asked.action);
+                        }
                         self.host.asked_by_reader(&asked);
                     }
                 }
@@ -1097,6 +1107,7 @@ fn reaching_out(
     }
     effects::start(app);
     start::offer(app, false);
+    updates::came_back(app);
     updates::check(app, false);
     runs
 }
@@ -1385,6 +1396,12 @@ fn main() {
     ends::now(u8::from(ended != std::process::ExitCode::SUCCESS));
 }
 
+/// What this program was started as: its file's own name, which its installer gave it.
+fn called(first: Option<&std::ffi::OsStr>) -> String {
+    let name = first.and_then(|path| std::path::Path::new(path).file_stem());
+    name.map_or_else(|| neue_core::edition::THIS.agent.to_string(), |name| name.to_string_lossy().into_owned())
+}
+
 /// The app from its start to its close, and how it ended.
 fn run() -> std::process::ExitCode {
     // A file's name may hold what is no letter at all, and `args` would end the program over it.
@@ -1405,7 +1422,8 @@ fn run() -> std::process::ExitCode {
     as_it_starts();
     let Some((source, handed)) = asked(std::env::args_os().skip(1)) else {
         eprintln!(
-            "usage: neue-preview [<a deck's file> | --scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
+            "usage: {} [<a deck's file> | --scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]",
+            called(std::env::args_os().next().as_deref())
         );
         return std::process::ExitCode::FAILURE;
     };
@@ -1677,10 +1695,13 @@ mod tests {
     fn the_window_tells_the_host_what_it_hears() {
         for line in [
             "WindowEvent::Focused(focused) => {\n                // A button let go of over another window is never told to this one.\n                if !focused {\n                    self.host.composes(\"\");\n                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
-            "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
+            "let hidden = self.covered || down || size.0 == 0 || size.1 == 0;\n        if hidden {\n            shown.loses();\n        }\n        self.host.set_hidden(hidden);",
+            "ScaleFactorChanged { .. } => {\n                self.shown.as_mut().into_iter().for_each(Shown::loses);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);\n                }\n                self.host.quiet();",
             "host.app.load = Some(Arc::new(load::read));",
+            // A glide is drawn as often as the screen shows a frame.
+            "self.host.paces();",
             "self.again |= self.host.start_again(guard, memory::read);",
             "if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {",
             "operator.follow(&mut self.host);",
@@ -1863,5 +1884,13 @@ mod tests {
             exiting.contains("            app.closing();\n        }\n        if let Some(stopped) = stopped {"),
             "whichever way it ends"
         );
+    }
+
+    #[test]
+    fn the_usage_names_the_program_that_was_started() {
+        for (first, name) in [("/opt/neue/NeueMasterTool", "NeueMasterTool"), ("neue-preview.exe", "neue-preview")] {
+            assert_eq!(super::called(Some(first.as_ref())), name);
+        }
+        assert_eq!(super::called(None), neue_core::edition::THIS.agent);
     }
 }

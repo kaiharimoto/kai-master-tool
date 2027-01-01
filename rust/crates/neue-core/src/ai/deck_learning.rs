@@ -19,7 +19,7 @@ use crate::ai::memory::remembered;
 use crate::ai::playbook::playbook;
 use crate::ai::proposals::proposals;
 use crate::ai::questions::tray;
-use crate::ai::report::book::{book_notes, book_suggestions, chapter_past, guide_book};
+use crate::ai::report::book::{book_notes, book_suggestions, guide_book};
 use crate::ai::report::night::report as night;
 use crate::ai::seminar::seminar;
 use crate::ai::swarm::swarm_paths;
@@ -71,7 +71,6 @@ pub fn paths(deck_id: &str, exam_files: &[String]) -> Vec<String> {
         swarm_paths::taught(deck_id),
         remembered::path(&ai_memory::path(MemoryKind::Deck, Some(deck_id))),
         remembered::path(&ai_memory::path(MemoryKind::Guide, Some(deck_id))),
-        chapter_past::path(deck_id),
     ];
     out.extend(
         exam_files
@@ -82,7 +81,8 @@ pub fn paths(deck_id: &str, exam_files: &[String]) -> Vec<String> {
     out
 }
 
-/// `DeckLearning.folders(deckId)`: the deck's folders under `<data>/ai/`, deleted whole with it: Sleep's, its code
+/// `DeckLearning.folders(deckId)`: the deck's folders under `<data>/ai/`, deleted whole with it: Sleep's, where its guide's
+/// earlier chapters are too, its code
 /// library's, its seminars' and its nights'.
 #[must_use]
 pub fn folders(deck_id: &str) -> Vec<String> {
@@ -103,10 +103,11 @@ pub fn sitting(deck_id: &str, path: &str) -> bool {
 }
 
 /// `DeckLearning.carried(from, to)`: what a copy of a deck takes with it, `from` path to `to` path: its guide, reader's
-/// guide, marks and suggestions, reports, proofs and playbook, and the rules made of Ai's mistakes.
+/// guide, marks and suggestions, reports, proofs and playbook, the rules made of Ai's mistakes, and which of its guide's words are Ai's
+/// own (B1678).
 #[must_use]
 pub fn carried(from: &str, to: &str) -> Vec<(String, String)> {
-    let each: [fn(&str) -> String; 9] = [
+    let each: [fn(&str) -> String; 10] = [
         |d| ai_memory::path(MemoryKind::Guide, Some(d)),
         guide_book::path,
         book_notes::path,
@@ -116,12 +117,13 @@ pub fn carried(from: &str, to: &str) -> Vec<(String, String)> {
         playbook::path,
         playbook_words,
         rule::path,
+        |d| remembered::path(&ai_memory::path(MemoryKind::Guide, Some(d))),
     ];
     each.iter().map(|f| (f(from), f(to))).collect()
 }
 
 /// `DeckLearning.FORGOTTEN`: the folders under `<data>/ai/` that Forget everything empties.
-pub const FORGOTTEN: [&str; 24] = [
+pub const FORGOTTEN: [&str; 23] = [
     "decks",
     "guides",
     "reports",
@@ -145,7 +147,6 @@ pub const FORGOTTEN: [&str; 24] = [
     night::FOLDER,
     skill_versions::FOLDER,
     remembered::FOLDER,
-    chapter_past::FOLDER,
 ];
 
 /// `DeckLearning.outside(deckId)`: the deck's files outside `<data>/ai/` that Ai's learning reads: its combos.

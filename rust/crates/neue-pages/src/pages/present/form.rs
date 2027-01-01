@@ -147,6 +147,8 @@ pub(super) enum Hold {
     },
     Field {
         label: Option<String>,
+        /// What whoever hears it is told it is, where the label stands over the part it is in.
+        called: Option<&'static str>,
         text: String,
         placeholder: String,
         lines: bool,
@@ -178,6 +180,16 @@ pub(super) enum Hold {
         after: Vec<Word>,
         tail: Option<&'static str>,
     },
+}
+
+impl Hold {
+    /// A field, called `name` to whoever hears it.
+    pub(super) fn told(mut self, name: &'static str) -> Self {
+        if let Hold::Field { called, .. } = &mut self {
+            *called = Some(name);
+        }
+        self
+    }
 }
 
 /// A part: its name, what it is for, and what it holds.
@@ -377,6 +389,7 @@ impl Form {
         let act = self.act(Act::Write(text.to_string(), false, Rc::new(put), false));
         Hold::Field {
             label: label.map(str::to_string),
+            called: None,
             text: text.to_string(),
             placeholder: placeholder.to_string(),
             lines: false,
@@ -386,7 +399,14 @@ impl Form {
 
     pub(super) fn notes(&mut self, text: &str, placeholder: &str, put: impl Fn(&mut App, &str) + 'static) -> Hold {
         let act = self.act(Act::Write(text.to_string(), true, Rc::new(put), false));
-        Hold::Field { label: None, text: text.to_string(), placeholder: placeholder.to_string(), lines: true, act }
+        Hold::Field {
+            label: None,
+            called: None,
+            text: text.to_string(),
+            placeholder: placeholder.to_string(),
+            lines: true,
+            act,
+        }
     }
 
     /// A number typed (`NumberField`): read once, when it is let go of, and held at `least` or over it. Read as it is typed, 500
@@ -721,7 +741,7 @@ impl Sheet<'_> {
     fn typed(&self, hold: &Hold, width: i32) -> Node {
         let kit = self.kit;
         match hold {
-            Hold::Field { label, text, placeholder, lines, act } => {
+            Hold::Field { label, called, text, placeholder, lines, act } => {
                 let name = self.name_of(*act);
                 let said = parts::written(self.writing, &name, text);
                 if *lines {
@@ -737,7 +757,8 @@ impl Sheet<'_> {
                     }
                     None => kit.dense_typed(said.0, placeholder, said.1),
                 };
-                field.outside(vec![Modifier::Width(width), Modifier::Press(Press::field(name.clone()))]).named(name)
+                let press = Press { called: called.map(str::to_string), ..Press::field(name.clone()) };
+                field.outside(vec![Modifier::Width(width), Modifier::Press(press)]).named(name)
             }
             Hold::Number { label, text, act } => {
                 let name = self.name_of(*act);

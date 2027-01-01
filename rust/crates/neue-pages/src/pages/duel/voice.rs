@@ -20,6 +20,7 @@ use super::duels::Duels;
 use super::net::Role;
 use crate::ai::hearing;
 use crate::shell::App;
+use crate::sound::{ORDINARY, Ordinary};
 
 /// `Hints.prompt`'s and `DuelSpeech.hints`' room, in UTF-16 units.
 const HINTS: usize = 700;
@@ -102,6 +103,8 @@ pub trait Speech {
 /// What is told of a listening (`Heard`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Heard {
+    /// The system's ordinary recogniser listens, which may send what is said to its maker.
+    Ordinary,
     /// How loud the microphone is, 0 to 1.
     Level(f32),
     /// The words so far.
@@ -138,6 +141,8 @@ pub struct Voice {
     speech: Option<Box<dyn Speech>>,
     /// Where the microphone is.
     pub phase: Phase,
+    /// A reader is told of it once as the page opens.
+    ordinary: Ordinary,
     /// How loud it is, 0 to 1.
     pub level: f32,
     /// The words so far, where they are heard as they are said.
@@ -193,6 +198,11 @@ impl Voice {
         matches!(self.phase, Phase::Listening | Phase::Writing)
     }
 
+    /// It listens by the system's ordinary recogniser, which may send what is said to its maker ([`ORDINARY`]).
+    pub fn goes_out(&self) -> bool {
+        self.phase == Phase::Listening && self.ordinary.listens
+    }
+
     /// The level as the figure says it: a hundred is as loud as it shows.
     pub fn percent(&self) -> i32 {
         ((self.level * LOUD).clamp(0.0, 1.0) * 100.0) as i32
@@ -201,6 +211,7 @@ impl Voice {
     /// The page opened: what was done while it was shut is not said.
     pub(super) fn begins_anew(&mut self) {
         self.told = None;
+        self.ordinary.told = false;
     }
 
     /// `finally`: a listening that ended, whatever came of it.
@@ -254,7 +265,7 @@ impl Duels {
         // A press while the last words are still being written out drops them.
         voice.turn += 1;
         (voice.phase, voice.held, voice.level, voice.boxed) = (Phase::Listening, true, 0.0, boxed);
-        (voice.partial, voice.failure, voice.still) = (String::new(), None, None);
+        (voice.partial, voice.failure, voice.still, voice.ordinary.listens) = (String::new(), None, None, false);
         if let Some(speech) = &mut voice.speech {
             // What the duel was saying would be heard.
             speech.hush();
@@ -459,6 +470,11 @@ impl Duels {
                         && let Some(speech) = &mut voice.speech
                     {
                         speech.stop();
+                    }
+                }
+                Heard::Ordinary => {
+                    if voice.ordinary.begins() {
+                        app.says(ORDINARY);
                     }
                 }
                 Heard::Partial(words) => voice.partial = words,

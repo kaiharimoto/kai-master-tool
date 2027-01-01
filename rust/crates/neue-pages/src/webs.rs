@@ -32,6 +32,7 @@ use neue_store::shelf::{self, Answer};
 use crate::builder::BuilderState;
 use crate::library::{self, Stamp, new_id, now};
 use crate::lint;
+use crate::pages::siding::steps::Steps;
 use crate::prep;
 use crate::shell::{App, Held, PageId};
 use crate::tools::files;
@@ -110,6 +111,8 @@ pub struct Webs {
     pub asked: Asked,
     /// What the siding editor is on.
     pub editor: Editor,
+    /// What was done there, to be taken back.
+    pub(crate) steps: Steps,
     /// A copy to side out as the editor opens (Shootout's "Side it out"): the turn it was called in, and the card.
     pub siding_out: Option<(Turn, neue_core::model::card::CardId)>,
     /// What the decks were read from.
@@ -533,10 +536,19 @@ impl Webs {
         Ok(())
     }
 
+    /// The field a deck is sided against: the web it is in, else that of the event it is taken to.
+    pub fn field_of(&self, app: &App, deck: &str) -> Option<&DeckWeb> {
+        self.library.web_of(Some(deck)).or_else(|| {
+            let event = app.held::<crate::prep::Prep>()?.active()?;
+            let taken = event.deck_id.as_deref() == Some(deck);
+            self.library.by_id(event.web_id.as_deref()).filter(|_| taken)
+        })
+    }
+
     /// `coverage`: a deck's Side Deck across its field: its web's other decks at their shares, then the opponents made by
     /// name, with no share, each with its saved plans.
     pub fn coverage(&self, app: &App, me: &StoredDeck) -> SideCoverage {
-        let web = self.library.web_of(Some(&me.entry.id));
+        let web = self.field_of(app, &me.entry.id);
         let (siding, second) = self.in_use(app, me);
         let mut found: Vec<&str> = Vec::new();
         let mut field = Vec::new();
@@ -571,7 +583,7 @@ impl Webs {
     /// A deck's plans that are sided by, and those kept beside one of them against the same opponent, with whom each is against.
     pub fn in_use(&self, app: &App, me: &StoredDeck) -> (DeckSiding, Vec<(String, Matchup)>) {
         let siding = siding_of(app, me);
-        let decks = self.library.web_of(Some(&me.entry.id)).map(|web| self.decks_of(web)).unwrap_or_default();
+        let decks = self.field_of(app, &me.entry.id).map(|web| self.decks_of(web)).unwrap_or_default();
         let theirs = decks.iter().map(|d| &d.entry).filter(|d| d.id != me.entry.id);
         let theirs: Vec<(&str, &str)> = theirs.map(|d| (d.id.as_str(), d.name.as_str())).collect();
         let second: Vec<_> = siding.beside(&theirs).into_iter().map(|(who, m)| (who, m.clone())).collect();

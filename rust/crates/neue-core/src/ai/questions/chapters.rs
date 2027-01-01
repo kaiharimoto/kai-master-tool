@@ -204,6 +204,18 @@ pub fn reads(w: &CrewWrite) -> Vec<Reading> {
     out
 }
 
+/// The parts that `w` wrote for a reader: its chapters and what it did to the front. The chapters' order and the book's own stamps move with those, and are
+/// told only where nothing else was written.
+#[must_use]
+pub fn written(w: &CrewWrite) -> Vec<&EntryChange> {
+    let kept = |id: &str| {
+        [crew_review::ORDER, crew_review::WHOLE].contains(&id)
+            || id.strip_prefix(crew_review::FRONT).is_some_and(|part| UNSEEN.contains(&part))
+    };
+    let all: Vec<&EntryChange> = w.entries.iter().filter(|c| w.kind != crew_review::BOOK || !kept(&c.id)).collect();
+    if all.is_empty() { w.entries.iter().collect() } else { all }
+}
+
 /// What a question of `w` is called by: the chapter it wrote, and how many more. None where it wrote none.
 #[must_use]
 pub fn called(w: &CrewWrite) -> Option<String> {

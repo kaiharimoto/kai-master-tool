@@ -10,7 +10,7 @@ use neue_core::present::{slide_layouts, themes};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
-use neue_kit::text::Raster;
+use neue_kit::text::{Caret, Raster};
 use std::sync::Arc;
 
 use super::canvas::{self, Canvas};
@@ -187,14 +187,30 @@ pub(super) fn wrote(present: &mut Presentations, name: &str, text: &str) {
     }
 }
 
+/// A press on nothing beside the slide or over it, whose box begins at `corner`, ends the words being written there, as one on the slide
+/// does. To its right, and under it on a phone, is what is done to those words. Whether there were any.
+fn ends_words(present: &mut Presentations, at: (f32, f32), corner: (f32, f32)) -> bool {
+    (at.0 < corner.0 || at.1 < corner.1) && present.writing.take().is_some()
+}
+
 impl Editor {
     /// What the words on the slide say, while they have the keys.
     pub(super) fn writes(&self) -> Option<&str> {
         self.words.as_ref().map(Words::said)
     }
 
+    /// The words being written on the slide, for whoever hears the page: what they are known by, what they say and where the caret is.
+    pub(super) fn written(&self) -> Option<(String, String, Caret)> {
+        self.words.as_ref().map(Words::told)
+    }
+
     /// The words on the slide followed: begun when an element is to be written, and let go of when it no longer is.
-    pub(super) fn follow(&mut self, present: &Presentations) {
+    /// Nothing is written on a slide that was left, nor in what is no more.
+    pub(super) fn follow(&mut self, present: &mut Presentations) {
+        let here = |id: &String| present.slide().is_some_and(|slide| slide.element(id).is_some());
+        if present.writing.as_ref().is_some_and(|id| !here(id)) {
+            present.writing = None;
+        }
         if self.words.as_ref().is_none_or(|words| !words.is(present)) {
             self.words = Words::begin(present);
         } else if let Some(words) = &mut self.words {
@@ -261,6 +277,22 @@ impl Editor {
         })
     }
 
+    /// The keys for what stands on the slide ([`desk_shortcuts::OURS`]), while nothing is written.
+    pub(super) fn steps(app: &App, present: &mut Presentations, input: &Input<'_>) -> bool {
+        let (Input::Key(key, false, false, false) | Input::Again(key, false, false, false)) = input else {
+            return false;
+        };
+        if present.writing.is_some() || app.covered() {
+            return false;
+        }
+        match *key {
+            "bracketright" => actions::step(present, true),
+            "bracketleft" => actions::step(present, false),
+            "enter" if matches!(input, Input::Key(..)) => actions::write(present),
+            _ => false,
+        }
+    }
+
     fn hands(
         &mut self,
         app: &mut App,
@@ -281,7 +313,7 @@ impl Editor {
                 let Some((corner, on)) = corner((x, y)) else { return false };
                 if !on {
                     self.carry = Carry::begin(present, drawn, (x, y));
-                    return self.carry.is_some();
+                    return ends_words(present, (x, y), corner) || self.carry.is_some();
                 }
                 let at = own((x, y), corner);
                 let place = on_slide(present, at);
@@ -321,6 +353,9 @@ impl Editor {
                 let at = (finger.x, finger.y);
                 if finger.phase == FingerPhase::Down && !self.canvas.held() && !corner(at).is_some_and(|(_, on)| on) {
                     self.carry = Carry::begin(present, drawn, at);
+                    if corner(at).is_some_and(|(corner, _)| ends_words(present, at, corner)) {
+                        return true;
+                    }
                 }
                 if let Some(carry) = &mut self.carry {
                     match finger.phase {

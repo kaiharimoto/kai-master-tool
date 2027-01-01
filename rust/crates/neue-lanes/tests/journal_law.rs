@@ -16,6 +16,9 @@ use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_journal};
 use neue_core::kotlin;
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 /// A journal: where its kinds are declared, as constants, and those of the constants there that are no kind.
 struct Journal {
     name: &'static str,
@@ -133,6 +136,13 @@ const CRASHES: Journal = Journal {
             &[],
             &["CAUGHT", "UNCLEAN", "NATIVE", "GUARD"],
             "reads them all: whoever asks for it has a line here",
+        ),
+        reader(
+            "neue-host/src/crash.rs",
+            "prune",
+            &[],
+            &["CAUGHT", "UNCLEAN", "NATIVE", "GUARD"],
+            "asks when each was, whatever it is: the oldest go",
         ),
         reader(
             "neue-host/src/crash.rs",
@@ -567,8 +577,7 @@ fn shipped() -> Vec<(String, String)> {
         for file in files {
             let of = file.strip_prefix(&crates).expect("inside").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&file).expect("a source").replace("\r\n", "\n");
-            let own = text.split("\n#[cfg(test)]\nmod ").next().unwrap_or_default().to_string();
-            out.push((of, own));
+            out.push((of, shipped::own(&text)));
         }
     }
     assert!(out.len() > 500, "{} files", out.len());

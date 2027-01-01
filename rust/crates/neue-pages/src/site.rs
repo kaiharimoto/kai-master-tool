@@ -20,14 +20,16 @@ use std::thread;
 
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
-use neue_core::ai::report::book::book_notes;
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::ai::report::book::guide_review::{self, Against};
+use neue_core::ai::report::book::{book_freshness, book_notes};
 use neue_core::ai::report::reader_guide;
 use neue_core::ai::web::one_line;
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
+use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::site::site_publish::{self, SiteState};
 use neue_core::site::{git_blob, site_head};
 use neue_core::sync::http::{Answer, Http, Request};
@@ -40,7 +42,7 @@ use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use crate::guide_page::{self, Known, Lists};
-use crate::shell::{After, App, Dialog, Held, LASTS_MS, Waker};
+use crate::shell::{After, App, Dialog, Held, LASTS_MS, PageId, Waker};
 
 /// The mark's files as the app carries them (`siteFile`), in [`site_head::ASSETS`]' order.
 const FILES: [&[u8]; 5] = [
@@ -51,7 +53,7 @@ const FILES: [&[u8]; 5] = [
     include_bytes!("../../../../app/neue/src/commonMain/composeResources/files/site/mark-512.png"),
 ];
 
-const NO_TOKEN: &str =
+pub(crate) const NO_TOKEN: &str =
     "Save a token for the repository first (Settings \u{203a} Sharing & integrations \u{203a} Published guide).";
 /// How GitHub answers a write to a name that a repository had before.
 const MOVED: [i32; 4] = [301, 302, 307, 308];
@@ -96,6 +98,8 @@ struct Asking {
     title: Option<String>,
     methodology: bool,
     review: Option<String>,
+    /// Its chapters that were written on an older list of the deck, in words: for the person alone.
+    older: Option<String>,
     foreign: Option<Vec<&'static str>>,
     foreign_problem: Option<String>,
 }
@@ -139,6 +143,8 @@ pub(crate) enum Stands {
     Same,
     /// It was changed since.
     Behind,
+    /// The deck was, whose list the page draws.
+    OtherList,
     /// Its deck is no longer on this device.
     Orphan,
 }
@@ -256,10 +262,16 @@ impl Site {
     fn refresh(&mut self, app: &App) {
         let deck = &self.state.deck;
         let changed = || site_publish::behind(&self.state, book(app, deck).map_or(0, |book| book.updated_at));
+        let canonical = |id| card_identity::canonical(id, |id| app.builder.cards.by_id(id));
+        let other_list = || {
+            stored(app, deck)
+                .is_some_and(|stored| site_publish::deck_changed(&self.state, &stored.entry.deck, &canonical))
+        };
         self.stands = match () {
             () if kotlin::is_blank(deck) => Stands::Same,
             () if matches!(found(app, deck), Ok(None)) => Stands::Orphan,
             () if changed() => Stands::Behind,
+            () if other_list() => Stands::OtherList,
             () => Stands::Same,
         };
     }
@@ -339,6 +351,7 @@ impl Site {
         let lists = Lists::of(app, deck, &stored.entry.deck, stored.extended.as_ref());
         let made = Making {
             deck: deck.to_string(),
+            list: site_publish::listed(&stored.entry.deck),
             name: stored.entry.name,
             book: book.with_ids(),
             lists,
@@ -487,6 +500,8 @@ impl Drop for Ends {
 /// What a guide's page is made from.
 struct Making {
     deck: String,
+    /// The deck's list, as what is kept of the site has it.
+    list: String,
     name: String,
     book: GuideBook,
     lists: Lists,
@@ -638,11 +653,14 @@ impl Errand {
         let read = made.book.updated_at;
         if hash == self.state.page_hash && self.state.deck == made.deck {
             self.put_mark()?;
-            self.keep(|state| state.book_at = read);
+            self.keep(|state| (state.book_at, state.list) = (read, made.list.clone()));
             return Ok(format!("Already up to date at {}.", site_publish::shown_at(&self.state)));
         }
         self.upload(page.as_bytes(), &site_publish::message(title), site_publish::PAGE, Some((&made.deck, title)))?;
-        self.keep(|state| (state.published_at, state.book_at, state.page_hash) = (made.now, read, hash));
+        self.keep(|state| {
+            (state.published_at, state.book_at, state.page_hash) = (made.now, read, hash);
+            state.list.clone_from(&made.list);
+        });
         let icon = self.put_mark();
         let at = site_publish::shown_at(&self.state);
         if let Err(why) = icon {
@@ -660,6 +678,7 @@ impl Errand {
         self.keep(|state| {
             (state.deck, state.title, state.allowed) = (String::new(), String::new(), String::new());
             (state.published_at, state.book_at, state.page_hash) = (now, 0, hash);
+            state.list = String::new();
         });
         let icon = self.put_mark();
         let at = site_publish::shown_at(&self.state);
@@ -723,6 +742,13 @@ fn review(app: &App, deck: &str, book: &GuideBook, held: Option<&Deck>) -> Optio
     })
 }
 
+/// The chapters that go up and were written on an older list of the deck, as the reader marks them.
+fn older(app: &App, book: &GuideBook, held: &Deck) -> Option<String> {
+    let print = ledger::fingerprint(held, Some(&|id| app.builder.cards.by_id(id)));
+    let of = book_freshness::of(&site_publish::book_for(book), Some(&print), None, &[ledger::fingerprint_v1(held)]);
+    site_publish::on_an_older_list(book, &of.older_deck)
+}
+
 // ---- what the app asks of it -----------------------------------------------------------------------------------------
 
 /// GitHub and the pictures are reached with `reach` from now on, and the token is in `secrets`.
@@ -778,6 +804,7 @@ pub fn ask(app: &mut App, deck: &str) {
     let guide = book(app, deck);
     let held = stored(app, deck).map(|stored| stored.entry.deck);
     let review = guide.as_ref().and_then(|book| review(app, deck, book, held.as_ref()));
+    let older = guide.as_ref().zip(held.as_ref()).and_then(|(book, held)| older(app, book, held));
     app.with(|site: &mut Site, app| {
         site.known(app);
         site.turns += 1;
@@ -788,6 +815,7 @@ pub fn ask(app: &mut App, deck: &str) {
             title: guide.as_ref().map(|book| book.title.clone()),
             methodology: guide.is_some_and(|book| !kotlin::is_blank(&book.methodology)),
             review,
+            older,
             // With nothing to read it from there is nothing to say of it.
             foreign: Some(Vec::new()),
             foreign_problem: None,
@@ -967,6 +995,8 @@ pub(crate) fn take_down(app: &mut App) {
 
 const CANCEL: &str = "site:cancel";
 const YES: &str = "site:publish";
+/// To where the repository and the token are said.
+const SET_UP: &str = "site:set-up";
 
 /// `SitePublishDialog`: where, in place of what, what goes and what stays.
 struct Publish;
@@ -997,7 +1027,14 @@ impl Dialog for Publish {
         let state = &site.state;
         let title = asking.title.as_deref().filter(|title| !kotlin::is_blank(title)).unwrap_or("this guide");
         let mut said = Vec::new();
-        if let Some(problem) = site.problem() {
+        if kotlin::is_blank(&state.repo) {
+            said.push(kit.words(
+                "A guide goes up at a place of your own at GitHub. Set it up once, in Settings \u{203a} Sharing & integrations \
+                 \u{203a} Published guide, and then press Publish again.",
+                true,
+                false,
+            ));
+        } else if let Some(problem) = site.problem() {
             said.push(kit.words(problem, true, false));
         } else {
             let place = match () {
@@ -1011,6 +1048,7 @@ impl Dialog for Publish {
         let replacing = asking.foreign.as_deref().map(site_publish::replacing).filter(|words| !words.is_empty());
         said.extend(replacing.map(|words| kit.words(&words, true, false)));
         said.extend(asking.foreign_problem.as_deref().map(|words| kit.words(words, false, true)));
+        said.extend(asking.older.as_deref().map(|words| kit.words(words, true, false)));
         said.extend(asking.review.as_deref().map(|words| kit.words(words, true, false)));
         if asking.methodology {
             said.push(kit.words("Includes the public Methodology text.", false, true));
@@ -1031,6 +1069,10 @@ impl Dialog for Publish {
             return vec![cancel];
         };
         let off = Self::off(site, asking);
+        if site.problem().is_some() && !site.unread {
+            let goes = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
+            return vec![cancel, kit.action("Set it up", goes).pressing(Press::new(SET_UP))];
+        }
         let words = if site.state.deck == asking.deck { "Update the guide" } else { "Publish the guide" };
         let style = ActionStyle { primary: true, disabled: off.is_some(), ..ActionStyle::default() };
         vec![cancel, kit.action(words, style).pressing(Press::new(YES).unless(off.is_some(), off))]
@@ -1043,6 +1085,9 @@ impl Dialog for Publish {
                 site.publish(app, &asking.deck);
             }
         });
+        if name == SET_UP {
+            app.go(PageId::Settings, Some(SettingsTopic::Site.name().into()));
+        }
         After::Closes
     }
 

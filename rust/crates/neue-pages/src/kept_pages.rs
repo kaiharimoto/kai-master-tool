@@ -7,11 +7,12 @@
 use crate::ai::ladder;
 use crate::mapper::puzzles;
 use crate::pages::duel::duels::Duels;
+use crate::pages::duel::store::Files;
 use crate::present::holder;
 use crate::reader::shelf;
 use crate::shell::App;
 use crate::world::Worlds;
-use crate::{effects, mapper, nights, present, shootout, tray};
+use crate::{effects, first_look, mapper, nights, present, shootout, tray};
 
 /// Where the files came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +25,9 @@ pub(crate) enum From {
 
 /// The folders `came` names read again by the pages open on them.
 pub(crate) fn read_again(app: &mut App, came: impl Fn(&str) -> bool, from: From) {
+    if came("duel") {
+        first_look::again::<Files>(app);
+    }
     if came("duel") && app.held::<Duels>().is_some() {
         app.with(|duels: &mut Duels, app| match from {
             From::Sync => duels.read_again(app),

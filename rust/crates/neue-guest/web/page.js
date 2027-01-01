@@ -8,6 +8,8 @@
   // A phone's finest screens are drawn at twice the size and no more: the page is drawn by the processor.
   const density = () => Math.min(devicePixelRatio || 1, 2.625);
   const say = new TextEncoder(), read = new TextDecoder();
+  // The page a second time, for a screen reader (heard.js).
+  let heard = null;
   let guest = null, socket = null, held = false, ended = false, due = 0, timer = 0, field = false;
   // What the page waits for before it tries the door again, and whether a finger is being lifted.
   let waiting = 0, lifting = false, raises = null;
@@ -18,6 +20,63 @@
   const within = (ms, what) => {
     const ends = new AbortController(), clock = setTimeout(() => ends.abort(), ms);
     return what(ends.signal).finally(() => clearTimeout(clock));
+  };
+
+  // Who this is, which may be asked as often as one likes. A browser asks on the connections it has, and after the line was another one for
+  // a while those are dead, without its knowing: up to six of them, and it opens no seventh. So every five seconds five more are asked at
+  // once, and those before them let go of with the connections they were on. The first stays: a line may only be slow.
+  const who = (ms, at_once) => new Promise((done, fails) => {
+    const first = new AbortController(), all = [first];
+    const ask = ends => fetch('/api/me', { signal: ends.signal }).then(r => [r.status, r.headers.get('X-Lounge-Known') === '1']);
+    const five = () => {
+      if (all.length > 1) all.pop().abort();
+      const ends = new AbortController();
+      all.push(ends);
+      for (let i = 0; i < 5; i++) ask(ends).then(over(done), () => {});
+    };
+    const over = does => it => { clearTimeout(clock); clearInterval(more); does(it); for (const ends of all.splice(0)) ends.abort(); };
+    const more = setInterval(five, 5000), clock = setTimeout(over(fails), ms);
+    // Turned away at once there is nobody there.
+    if (at_once) five(); else ask(first).then(over(done), over(fails));
+  });
+
+  // The passcode given. Never simply asked twice: a wrong one would count twice at the door. So after five seconds the door is asked who this
+  // is, which counts nothing; where that is answered and the passcode is not, it went out on a connection that is dead, and is given once more,
+  // on the one that has just answered. A line that hangs gives the button back.
+  const enters = body => new Promise(done => {
+    const gives = () => {
+      const ends = new AbortController(), clock = setTimeout(() => ends.abort(), 20000);
+      const came = fetch('/api/enter', { signal: ends.signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).then(async r => [r.status, await r.text()]);
+      return { ends, came: came.catch(() => [0, '']).finally(() => clearTimeout(clock)) };
+    };
+    const first = gives();
+    let over = false, again = false;
+    const told = came => { over = true; clearTimeout(looks); done(came); };
+    const looks = setTimeout(() => who(15000, true).then(() => {
+      if (over) return;
+      again = true;
+      first.ends.abort();
+      gives().came.then(told);
+    }).catch(() => {}), 5000);
+    first.came.then(came => { if (!again) told(came); });
+  });
+
+  // One whose length is its own matter is given up once nothing of it has come for `ms`: over a line that died a browser waits for
+  // minutes, and says nothing. `counts` is told how long each part is, and `lost` that the line went, which is no fault of what came.
+  const flows = (ms, path, counts, lost) => {
+    const ends = new AbortController();
+    let clock = 0;
+    // Only while something is waited for: a phone that is slow to take what came is no line that died.
+    const waits = what => { clock = setTimeout(() => ends.abort(), ms); return what.catch(e => { if (lost) lost(); throw e; }).finally(() => clearTimeout(clock)); };
+    return waits(fetch(path, { signal: ends.signal })).then(answer => {
+      if (!answer.ok || !answer.body || typeof ReadableStream !== 'function') return answer;
+      const reads = answer.body.getReader();
+      const body = new ReadableStream({
+        pull: to => waits(reads.read()).then(({ done, value }) => { if (done) to.close(); else { if (counts) counts(value.length); to.enqueue(value); } }),
+        cancel: why => reads.cancel(why),
+      });
+      return new Response(body, { status: answer.status, headers: answer.headers });
+    });
   };
 
   const stop = why => {
@@ -57,7 +116,8 @@
     while (fetching < 6 && pictures.length) {
       const id = pictures.shift(); fetching++;
       // What is had, nothing where there is none, and in how many seconds where it may be had in a while: the door is busy, or did not answer.
-      fetch(`/art/s/${id}.jpg`).then(r => r.ok ? r.arrayBuffer() : r.status >= 500 ? Number(r.headers.get('Retry-After')) || 0 : new ArrayBuffer(0)).catch(() => 0)
+      // Six that never answer are all a browser asks of one door at a time, and nothing else would be asked of it.
+      within(30000, signal => fetch(`/art/s/${id}.jpg`, { signal }).then(r => r.ok ? r.arrayBuffer() : r.status >= 500 ? Number(r.headers.get('Retry-After')) || 0 : new ArrayBuffer(0))).catch(() => 0)
         .then(bytes => { fetching--; if (typeof bytes === 'number') tell({ is: 'later', id, after: bytes }); else gives(id, new Uint8Array(bytes)); next(); });
     }
   };
@@ -81,15 +141,16 @@
     mine.onmessage = e => { if (mine === socket) tell({ is: 'heard', text: String(e.data) }); };
     mine.onclose = e => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept(), code: e.code || 0 }); } };
   };
+  // The other tabs of this browser, which are the same friend: told when this one is in. (Safari has it since 15.4.)
+  const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('lounge') : null;
+  if (tabs) tabs.onmessage = () => tell({ is: 'elsewhere' });
   const does = {
-    me: () => fetch('/api/me').then(r => [r.status, r.headers.get('X-Lounge-Known') === '1']).catch(() => [0, false])
+    me: () => who(20000).catch(() => [0, false])
       .then(([status, known]) => tell({ is: 'me', status, known })),
-    // Safari takes away what a script kept after a week without a visit, and leaves the door's own cookies.
-    remember: a => { fetch('/api/keep', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body }).catch(() => {}); },
-    // A line that hangs gives the button back too.
-    enter: a => within(20000, signal => fetch('/api/enter', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })
-      .then(async r => [r.status, await r.text()])).catch(() => [0, '']).then(([status, words]) => tell({ is: 'entered', status, words })),
-    cards: () => fetch('/cards.json').then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0))
+    // It is in: the host said so. Safari takes away what a script kept after a week without a visit, and leaves the door's own cookies.
+    remember: a => { if (tabs) tabs.postMessage('in'); within(20000, signal => fetch('/api/keep', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })).catch(() => {}); },
+    enter: a => enters(a.body).then(([status, words]) => tell({ is: 'entered', status, words })),
+    cards: () => flows(30000, '/cards.json').then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0))
       .then(bytes => gives(0, new Uint8Array(bytes))),
     open,
     send: a => { if (socket && socket.readyState === WebSocket.OPEN) socket.send(a.text); },
@@ -123,6 +184,7 @@
       // An iPhone asks first whether to download it, and reads it only then.
       setTimeout(() => URL.revokeObjectURL(url), 600000);
     }),
+    page: a => heard.told(a),
     field: a => {
       field = a.says !== null;
       if (!touch) return;
@@ -143,11 +205,13 @@
   };
   // Tried at once when the page is looked at again or the line is back: a timer in a tab put away hardly runs.
   const soon = () => { if (waiting) { clearTimeout(waiting); waiting = 0; tell({ is: 'time' }); } };
-  const answers = () => {
+  const asked = () => {
     const at = guest._asks(), long = guest._long();
     for (const ask of JSON.parse(read.decode(guest.HEAPU8.slice(at, at + long)))) does[ask.do](ask);
-    draws();
   };
+  const answers = () => { asked(); draws(); };
+
+  heard = window.hears(tell, canvas, typed, touch, kept);
 
   // ---- the frame ----
   const draws = () => { if (!due) due = requestAnimationFrame(paints); };
@@ -156,6 +220,8 @@
     safely(() => {
       const at = guest._frame(now()), { width, height } = canvas;
       if (at) ink.putImageData(new ImageData(new Uint8ClampedArray(guest.HEAPU8.buffer, at, width * height * 4), width, height), 0, 0);
+      // What changed by itself is said too.
+      if (heard.is()) asked();
       clearTimeout(timer);
       const wakes = guest._wakes(now());
       if (wakes >= 0) {
@@ -203,7 +269,7 @@
       lifts.length = 0;
       try { canvas.setPointerCapture(e.pointerId); } catch { /* It has gone already. */ }
       e.preventDefault();
-      if (!touch) canvas.focus({ preventScroll: true });
+      if (!touch && !heard.is()) canvas.focus({ preventScroll: true });
       pointer('down', 'down')(e);
     });
     canvas.addEventListener('pointerup', e => {
@@ -223,7 +289,16 @@
     addEventListener('keydown', e => {
       // The key that ends a word written by its sound is the keyboard's own; Safari says so by its number alone.
       if (e.isComposing || e.keyCode === 229) return;
+      // The one button that is the browser's own.
+      if (heard.tabs(e)) return;
+      if (['hears', 'unhears'].includes(e.target.id)) {
+        if (['Enter', ' '].includes(e.key)) return;
+        // From it the keys are the page's again, and this one with them.
+        (heard.is() ? document.getElementById('heard') : canvas).focus({ preventScroll: true });
+        if (e.key === 'Tab') { e.preventDefault(); return; }
+      }
       const soft = e.target === typed;
+      if (e.key === 'F2' && !e.repeat) { e.preventDefault(); heard.turns(); return; }
       // The browser's own keys stay its own, but for those the duel is played by, and the ones a field needs.
       const ours = !(e.ctrlKey || e.metaKey) || (held && 'lkzyLKZY'.includes(e.key)) || (field && 'aA'.includes(e.key));
       if (!ours || /^F([2-9]|1[0-2])$/.test(e.key) || (e.key === 'F1' && !held)) return;
@@ -262,19 +337,11 @@
   // How much of the page is here. The door sends it packed, so its whole length is written into the page as it is built.
   const whole = Number(document.body.dataset.long) || 0;
   let here = 0, shown = -1;
+  const TRIES = 5;
   const comes = long => {
     here += long;
     const part = Math.min(100, Math.floor(100 * here / whole));
     if (whole && part !== shown && !ended) { shown = part; loading.textContent = part < 100 ? `The Lounge is loading, ${part} %` : 'The Lounge is starting'; }
-  };
-  const counted = answer => {
-    if (!answer.ok || !answer.body || typeof ReadableStream !== 'function') return answer;
-    const reads = answer.body.getReader();
-    const body = new ReadableStream({
-      pull: to => reads.read().then(({ done, value }) => { if (done) to.close(); else { comes(value.length); to.enqueue(value); } }),
-      cancel: why => reads.cancel(why),
-    });
-    return new Response(body, { status: answer.status, headers: answer.headers });
   };
   window.Module = {
     onAbort: () => { if (!guest) fails(); },
@@ -286,8 +353,20 @@
         ? WebAssembly.instantiateStreaming(answer, imports) : whole(answer);
       // What a phone with too little free says, in every engine's own words.
       const little = e => e instanceof RangeError || /memory/i.test(String(e));
-      // Nor is a browser that cannot read it as it comes: it is asked for once more, uncounted, and read whole.
-      fetch('guest.wasm').then(came).then(counted).then(reads).catch(e => { if (little(e)) throw e; return fetch('guest.wasm').then(came).then(whole); })
+      // Nor is a browser that cannot read it as it comes: it is asked for once more, at once, and read whole. A line that went meanwhile is
+      // waited for, a few times.
+      const asked = (tries, again) => {
+        here = 0;
+        let lost = false;
+        return flows(30000, 'guest.wasm', comes, () => { lost = true; }).then(came).then(tries === TRIES ? reads : whole).catch(e => {
+          if (little(e) || tries === 1 || (!lost && again)) throw e;
+          if (!lost) return asked(tries - 1, true);
+          loading.textContent = 'The line to the host was lost. Asking for the Lounge again';
+          shown = -1;
+          return new Promise(done => setTimeout(done, 3000)).then(() => asked(tries - 1, again));
+        });
+      };
+      asked(TRIES, false)
         .then(made => takes(made.instance, made.module)).catch(e => {
           console.error(e);
           if (little(e)) stop('This device has too little memory free for the Lounge. Close other tabs or apps, then reload the page.');
@@ -306,8 +385,14 @@
       });
       listens();
       canvas.focus({ preventScroll: true });
+      heard.begins();
     },
   };
+  // While it loads, what has the page read is there already: the first Tab comes to it, and F2 is it.
+  addEventListener('keydown', e => {
+    if (guest || heard.tabs(e) || e.key !== 'F2' || e.repeat) return;
+    e.preventDefault(); heard.turns();
+  });
   const script = document.createElement('script');
   script.src = 'guest.js';
   script.onerror = fails;

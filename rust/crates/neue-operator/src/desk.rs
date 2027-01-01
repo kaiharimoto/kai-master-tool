@@ -17,6 +17,8 @@ use neue_core::stored::generated::OperatorPrefs;
 use neue_core::update::release_track::{ReleaseAsset, Update};
 use neue_profile::DataRoot;
 
+use neue_host::log::Zone;
+
 use crate::inbox::Inbox;
 use crate::sight::Shot;
 
@@ -79,12 +81,7 @@ pub trait Launch: Send + Sync {
     fn end(&self);
 }
 
-/// Where a version's installer is kept (`Unattended.keptName`), under the preview's own name: its folder takes no file named as
-/// the shipping app's are.
-#[must_use]
-pub fn kept_name(version: &str, extension: &str) -> String {
-    format!("neue-rs-{version}.{extension}")
-}
+pub use neue_pages::installers::{kept_among, kept_name};
 
 /// A version put in place of the one that runs. An installer is named as it is kept in `updates/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,7 +268,7 @@ pub trait Desk: Send + Sync + 'static {
     /// Now, in epoch milliseconds.
     fn now(&self) -> i64;
     /// How far this computer's clock is ahead of UTC then, in milliseconds.
-    fn zone(&self, at: i64) -> i64;
+    fn zone(&self) -> Zone;
     /// The token every knock is held against; none while there is none, and then nobody comes in.
     fn token(&self) -> Option<String>;
     /// Its switches.

@@ -12,13 +12,15 @@ use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::text::spotlight::Mode;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::settings::settings_catalog::SettingsTopic;
+use neue_kit::reader::What;
 use neue_pages::ai::hearing;
 use neue_pages::ai::run::{Problem, Told};
 use neue_pages::builder::Form;
+use neue_pages::chessy::stage;
 use neue_pages::desk::Input;
 use neue_pages::pages::duel::net::{Network, table_over};
 use neue_pages::shell::PageId;
-use neue_pages::sound::Sound;
+use neue_pages::sound::{ORDINARY, Sound};
 use neue_sound::Heard;
 
 const DESK: (Form, (i32, i32), f32) = (Form::Desk, (2560, 1440), 1.0);
@@ -88,6 +90,161 @@ fn what_is_said_goes_into_the_box_after_what_is_there_and_is_not_sent() {
     w.typed("!");
     assert_eq!(draft(&w), "Look at this and what of that?!", "the keys are the box's");
     assert!(w.says("Enter sends"));
+}
+
+/// How often a screen reader was told that what is said may leave the phone: what stands for it now.
+fn told(w: &Window) -> usize {
+    w.hands.app.aloud.said().iter().filter(|said| said.name == ORDINARY).count()
+}
+
+/// The phone's ordinary recogniser may send what is said to its maker: that is said for as long as it listens, by the box, and over the
+/// page where the box is out of sight. The device's own is never said to (B1647).
+#[test]
+fn that_what_is_said_may_leave_the_phone_is_said_while_it_may() {
+    let (mut w, _, mouth) = desk();
+    w.hands.app.listened = true;
+    w.click(SPEAK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    mouth.hears(Heard::Level(0.05));
+    until(&mut w, "a level", |w| w.says("30%"));
+    assert!(!w.says(ORDINARY) && told(&w) == 0, "the device's own");
+    // It lacks the language, and the other takes over.
+    mouth.hears(Heard::Ordinary);
+    until(&mut w, "said so", |w| w.says(ORDINARY));
+    assert_eq!(told(&w), 1);
+    for words in ["and", "and what"] {
+        mouth.hears(Heard::Partial(words.into()));
+        until(&mut w, "words so far", |w| draft(w) == words);
+        assert!(w.says(ORDINARY) && told(&w) == 1, "not at every word");
+    }
+    let times = |w: &Window| w.said().iter().filter(|words| *words == ORDINARY).count();
+    // Out of sight or behind the list of conversations, the box says nothing: the window does, once.
+    for open in [false, true] {
+        neue_pages::ai::hands::set_open(&mut w.hands.app, open);
+        w.settled();
+        assert_eq!((times(&w), told(&w)), (1, 1), "open: {open}");
+    }
+    mouth.hears(Heard::Transcribing);
+    until(&mut w, "written out", |w| w.mentions("writing down what you said"));
+    assert!(!w.says(ORDINARY), "it listens no more");
+    mouth.hears(Heard::Final("and what".into()));
+    until(&mut w, "over", |w| !hearing::microphone(&w.hands.app));
+    // The next is the device's own until it is told otherwise.
+    w.click(SPEAK);
+    until(&mut w, "listened to", |_| listens(&mouth, 2));
+    assert!(!w.says(ORDINARY));
+}
+
+type Does = Box<dyn Fn(&mut Window)>;
+
+/// Whatever comes over the box, the window says it there, once and over it; and the box again once that is gone.
+#[test]
+fn what_stands_over_the_box_does_not_hide_that_what_is_said_may_leave_the_phone() {
+    let (mut w, _) = open((Form::Phone { tall: true }, (720, 1280), 2.0));
+    let mouth = Mouth::given(&mut w.hands.app);
+    w.click(SPEAK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    mouth.hears(Heard::Ordinary);
+    until(&mut w, "said so", |w| w.says(ORDINARY));
+    // How often it is said, and whether over the page: the window's own stands on a ground.
+    let said = |w: &Window| {
+        let noted = w.hands.page.said().all().iter().filter(|s| s.what == What::Note && s.name == ORDINARY).count();
+        (w.said().iter().filter(|words| *words == ORDINARY).count(), noted)
+    };
+    assert_eq!(said(&w), (1, 0));
+    let card = w.hands.app.builder.deck.main[0];
+    let over: [(&str, Does); 4] = [
+        ("a dialog", Box::new(|w| neue_pages::ai::hands::open_context(&mut w.hands.app))),
+        ("the card large", Box::new(move |w| w.hands.app.desk.viewing = Some(card))),
+        ("the palette", Box::new(|w| does(w, DeskAction::Palette))),
+        ("a menu", Box::new(|w| w.click("ai:more"))),
+    ];
+    for (what, comes) in over {
+        comes(&mut w);
+        w.settled();
+        assert!(w.hands.app.covered(), "{what}");
+        assert_eq!(said(&w), (1, 1), "{what}");
+        w.key("escape");
+        w.settled();
+        assert_eq!(said(&w), (1, 0), "{what} gone");
+        assert!(hearing::microphone(&w.hands.app), "{what}");
+    }
+}
+
+/// Over Chessy as well, who has the window for herself.
+#[test]
+fn chessy_does_not_hide_that_what_is_said_may_leave_the_phone() {
+    let (mut w, _) = open((Form::Phone { tall: true }, (720, 1280), 2.0));
+    let mouth = Mouth::given(&mut w.hands.app);
+    w.click(SPEAK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    mouth.hears(Heard::Ordinary);
+    until(&mut w, "said so", |w| w.says(ORDINARY));
+    let clock = w.hands.clock;
+    stage::take_over(&mut w.hands.app, clock);
+    for _ in 0..20 {
+        w.hands.wait(500);
+        assert!(stage::covers(&w.hands.app) && hearing::microphone(&w.hands.app));
+        assert_eq!(w.said().iter().filter(|words| *words == ORDINARY).count(), 1, "once");
+    }
+}
+
+/// At every turn of talk mode it is there to be read, and a reader is told once.
+#[test]
+fn talk_mode_says_at_every_turn_that_what_is_said_may_leave_the_phone() {
+    let (mut w, made, mouth) = desk();
+    w.hands.app.listened = true;
+    w.click(TALK);
+    for turn in 1..=2 {
+        until(&mut w, "listened to", |_| listens(&mouth, turn));
+        mouth.hears(Heard::Ordinary);
+        until(&mut w, "said so", |w| w.says(ORDINARY));
+        assert_eq!(told(&w), usize::from(turn == 1), "turn {turn}");
+        mouth.hears(Heard::Final("draw".into()));
+        until(&mut w, "sent", |_| made.0.borrow().begun.len() == turn);
+        assert!(!w.says(ORDINARY));
+        lands(&made, "An answer.");
+        until(&mut w, "read", |_| mouth.kept().read.len() == turn);
+        w.hands.wait(5_000);
+        mouth.kept().reads = 0;
+    }
+}
+
+/// On the smallest phone, either way up, with the largest letters, over the keyboard or not, the words are whole and the microphone's
+/// own button and Send stand in the window.
+#[test]
+fn a_small_phone_has_room_for_it_and_for_the_microphone_s_button() {
+    let (upright, lying) = ((Form::Phone { tall: true }, (720, 1280)), (Form::Phone { tall: false }, (1280, 720)));
+    for (form, size) in [upright, lying] {
+        for letters in [1.0, 1.3, 2.0] {
+            for keyboard in [0, 300] {
+                let (mut w, _) = open((form, size, 2.0));
+                let mouth = Mouth::given(&mut w.hands.app);
+                w.hands.app.font_scale = letters;
+                w.hands.app.ime = keyboard;
+                w.settled();
+                let stands = |w: &Window, name: &str| {
+                    let (seen, whole) = (w.hands.page.press_at(name), w.hands.page.whole(name));
+                    seen.zip(whole).is_some_and(|(a, b)| (a[3] - a[1]) + 1.0 >= b[3] - b[1] && a[2] + 1.0 >= b[2])
+                };
+                let of = format!("{form:?} x{letters} keyboard {keyboard}");
+                let before = (stands(&w, SPEAK), stands(&w, TALK), stands(&w, "ai:send"));
+                w.click(SPEAK);
+                until(&mut w, "listened to", |_| listens(&mouth, 1));
+                mouth.hears(Heard::Ordinary);
+                until(&mut w, "said so", |w| w.says(ORDINARY));
+                let read = w.hands.page.readings();
+                let line = read.iter().find(|r| r.value == ORDINARY).expect("the line").exact;
+                let low = (size.1 - keyboard) as f32;
+                assert!(
+                    line[0] >= 0.0 && line[1] >= 0.0 && line[2] <= size.0 as f32 && line[3] <= low,
+                    "{of}: {line:?}"
+                );
+                let after = (stands(&w, SPEAK), stands(&w, TALK), stands(&w, "ai:send"));
+                assert_eq!((before, after), ((true, true, true), (true, true, true)), "{of}");
+            }
+        }
+    }
 }
 
 #[test]

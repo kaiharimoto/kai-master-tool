@@ -209,6 +209,8 @@ impl OpenAiBackend {
                     }
                 },
                 Got::End => return self.whole(&mut stream, emit),
+                // It had said why it ended: the line broke after an answer that was whole.
+                Got::Failed(_) if stream.so_far().whole => return self.whole(&mut stream, emit),
                 Got::Failed(why) => return self.lost(&stream, &why, emit),
                 Got::Bytes(_) | Got::Stopped => return None,
             }

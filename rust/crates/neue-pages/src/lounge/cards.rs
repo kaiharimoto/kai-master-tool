@@ -94,3 +94,79 @@ fn card(v: &Value) -> Option<Card> {
         ..Card::default()
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn full() -> Card {
+        let words = |all: &[&str]| all.iter().map(ToString::to_string).collect::<Vec<_>>();
+        Card {
+            id: CardId(900_000_001),
+            name: "Made-up Lantern".into(),
+            type_name: "Link Monster".into(),
+            frame_type: "link".into(),
+            description: "It gives light.".into(),
+            race: Some("Spellcaster".into()),
+            attribute: Attribute::Dark,
+            atk: Some(1_800),
+            def: Some(900),
+            level: Some(4),
+            link_value: Some(2),
+            link_markers: words(&["Top", "Bottom"]),
+            pendulum_scale: Some(7),
+            archetype: Some("Lantern".into()),
+            image_url: Some("/art/f/900000001.jpg".into()),
+            image_url_small: Some("/art/s/900000001.jpg".into()),
+            tcg_ban_status: BanStatus::Limited,
+            ocg_ban_status: BanStatus::Forbidden,
+            alternate_ids: vec![CardId(900_000_002), CardId(900_000_003)],
+            konami_id: Some(77),
+            tcg_date: Some("2020-01-02".into()),
+            ocg_date: Some("2019-03-04".into()),
+            formats: words(&["TCG", "OCG"]),
+            genesys_points: Some(33),
+            ..Card::default()
+        }
+    }
+
+    /// A friend's tab may be of an older version, Kotlin's too: what a card is called to it never changes.
+    #[test]
+    fn a_card_is_written_by_the_names_every_page_reads() {
+        let wire = json!([{
+            "id": 900_000_001, "name": "Made-up Lantern", "type": "Link Monster", "frameType": "link", "description": "It gives light.",
+            "race": "Spellcaster", "attribute": "DARK", "atk": 1_800, "def": 900, "level": 4, "linkValue": 2, "linkMarkers": ["Top", "Bottom"],
+            "pendulumScale": 7, "archetype": "Lantern", "imageUrl": "/art/f/900000001.jpg", "imageUrlSmall": "/art/s/900000001.jpg",
+            "tcgBanStatus": "LIMITED", "ocgBanStatus": "FORBIDDEN", "alternateIds": [900_000_002, 900_000_003], "konamiId": 77,
+            "tcgDate": "2020-01-02", "ocgDate": "2019-03-04", "formats": ["TCG", "OCG"], "genesysPoints": 33,
+        }]);
+        assert_eq!(serde_json::from_slice::<Value>(&written(&[full()])).unwrap(), wire);
+        assert_eq!(read(wire.to_string().as_bytes()), Some(vec![full()]));
+    }
+
+    /// What is at its default is left out, and read as that again: the whole pool is a megabyte less for it.
+    #[test]
+    fn what_is_at_its_default_is_left_out() {
+        let (id, small) = (900_000_004, "/art/s/900000004.jpg");
+        let bare = Card { id: CardId(id), name: "Made-up Loom".into(), ..Card::default() };
+        let wire = json!([{
+            "id": id, "name": "Made-up Loom", "type": "", "frameType": "", "imageUrl": "/art/f/900000004.jpg", "imageUrlSmall": small,
+        }]);
+        assert_eq!(serde_json::from_slice::<Value>(&written(std::slice::from_ref(&bare))).unwrap(), wire);
+        let pictures = (Some("/art/f/900000004.jpg".to_string()), Some(small.to_string()));
+        let back = Card { image_url: pictures.0, image_url_small: pictures.1, ..bare };
+        assert_eq!(read(wire.to_string().as_bytes()), Some(vec![back]));
+    }
+
+    #[test]
+    fn a_card_that_will_not_read_is_passed_over() {
+        let good = json!({ "id": 1, "name": "A", "type": "B", "frameType": "c" });
+        for lost in ["id", "name", "type", "frameType"] {
+            let mut bad = good.clone();
+            bad.as_object_mut().unwrap().remove(lost);
+            let all = json!([bad, good]).to_string();
+            assert_eq!(read(all.as_bytes()).map(|all| all.len()), Some(1), "without its {lost}");
+        }
+        assert!(read(b"{}").is_none() && read(b"<html>").is_none());
+    }
+}

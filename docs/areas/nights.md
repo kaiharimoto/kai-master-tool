@@ -1,6 +1,7 @@
 # A night's work: goals, questions, rules, the report
 
-Paths are under `rust/crates/`. How each came to be: `docs/IMPROVEMENTS.md` 122 to 133, and `docs/improve/`.
+Paths are under `rust/crates/`. How they began: `docs/IMPROVEMENTS.md` 122 and 123, and `docs/improve/`.
+The numbers in brackets below are the ones they were planned by; 124 to 133 have no entry there.
 
 **What it does.** Ai works on a deck while nobody is there. It works towards goals that the app judges, asks in a tray where it is unsure, is held to
 rules made of its own mistakes, and leaves a report of what came of it. The app then plays the deck with what it knew before and with what it knows

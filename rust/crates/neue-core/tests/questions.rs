@@ -325,6 +325,14 @@ fn what_is_asked_again_over_a_no_is_still_refused() {
     assert_eq!(of(&says(&again, &id, false, "", 9)), (State::No, true));
     // To a yes it says nothing.
     assert_eq!(asking::reopen(&yes, &id, 10), yes);
+    // One change asked in two ways on two devices: a yes to the other is their newer word on both.
+    let (here, one) = held(&Tray::of("d1"), &plan("The Lantern goes in", "in: 3"), 1);
+    let (there, other) = held(&Tray::of("d1"), &plan("Three Lanterns are better", "in: 3"), 2);
+    assert_ne!(one, other);
+    let both = asking::reopen(&tray::join(&says(&here, &one, false, "", 5), &there), &one, 6);
+    let refused = |tray: &Tray| [&one, &other].map(|id| tray.refused(tray.get(id).expect("there")));
+    assert_eq!(refused(&both), [true, true]);
+    assert_eq!(refused(&says(&both, &other, true, "", 7)), [false, false]);
 }
 
 /// What did not come from asking is no question: nobody is shown it, and nothing is made of it.
@@ -865,6 +873,9 @@ fn shown(q: &Question) -> remote_feed::Ask {
         title: String::new(),
         too_long: false,
         parts: Vec::new(),
+        proved: 0,
+        over: 0,
+        mixed: false,
     }
 }
 
@@ -1447,18 +1458,63 @@ mod what_the_person_taught {
         let (tray, id) = held(&Tray::of("d1"), &asked, 1);
         let mine = taught::theirs(&p);
         let new = Play { body: "Never hold one back.".into(), ..mine.clone() };
-        assert_eq!(taught::reworded(&tray, &["principle-1"], &new, &[]), None, "no yes was given");
+        assert_eq!(taught::reworded(&tray, &["principle-1"], &new, &[], &|_| false), None, "no yes was given");
         let print = tray.get(&id).expect("held").print();
         let tray = asking::answer(&tray, &id, &print, true, "", &DESK).expect("a yes");
-        assert_eq!(taught::reworded(&tray, &["principle-1"], &mine, &[]), None, "word for word what they said yes to");
-        assert_eq!(taught::reworded(&tray, &["principle-2"], &new, &[]), None, "another entry");
+        assert_eq!(
+            taught::reworded(&tray, &["principle-1"], &mine, &[], &|_| false),
+            None,
+            "word for word what they said yes to"
+        );
+        assert_eq!(taught::reworded(&tray, &["principle-2"], &new, &[], &|_| false), None, "another entry");
         let said = |words: &str| [words.to_string()];
-        assert_eq!(taught::reworded(&tray, &["principle-1"], &new, &said("Never hold one back, please")), None);
+        assert_eq!(
+            taught::reworded(&tray, &["principle-1"], &new, &said("Never hold one back, please"), &|_| false),
+            None
+        );
         // That they wrote its title makes none of the new words theirs.
-        let again = taught::reworded(&tray, &["principle-1"], &new, &said("Hold the Lantern, always"))
+        let again = taught::reworded(&tray, &["principle-1"], &new, &said("Hold the Lantern, always"), &|_| false)
             .expect("another's words");
         assert_eq!((again.sources, again.confidence), (p.sources.clone(), Confidence::Inferred));
         assert_eq!(again.body, "Never hold one back.");
+    }
+
+    /// Their own words and Ai's account of them may be of one day, or of none: the yes is to the account alone.
+    #[test]
+    fn of_two_sources_of_one_day_the_yes_made_one_is_ais_again() {
+        for day in ["", ", 2026-12-31"] {
+            for note in ["Hold it.", ""] {
+                let mut p = account();
+                p.sources[0].ref_ = format!("Ai's account of the person{day}");
+                p.sources.insert(0, Source { ref_: format!("the person{day}"), note: note.into() });
+                let asked = Ask { does: taught::deed(&p, "d1", "print"), ..ask("You told Ai this") };
+                let (tray, id) = held(&Tray::of("d1"), &asked, 1);
+                let print = tray.get(&id).expect("held").print();
+                let tray = asking::answer(&tray, &id, &print, true, "", &DESK).expect("a yes");
+                let new = Play { body: "Never hold one back.".into(), ..taught::theirs(&p) };
+                let again = taught::reworded(&tray, &["principle-1"], &new, &[], &|_| false).expect("another's words");
+                let mut now = again.sources;
+                now.sort_by_key(|s| p.sources.iter().position(|was| was == s));
+                assert_eq!(now, p.sources, "{day} {note}");
+            }
+        }
+    }
+
+    /// What they wrote themselves was theirs before any yes, and is after Ai changes the words beside it.
+    #[test]
+    fn what_was_theirs_without_a_yes_stays_theirs() {
+        let mut p = Play { confidence: Confidence::Stated, ..account() };
+        p.sources.insert(0, Source { ref_: "the person, 2026-11-01".into(), note: "Hold it.".into() });
+        let asked = Ask { does: taught::deed(&p, "d1", "print"), ..ask("You told Ai this") };
+        let (tray, id) = held(&Tray::of("d1"), &asked, 1);
+        let print = tray.get(&id).expect("held").print();
+        let tray = asking::answer(&tray, &id, &print, true, "", &DESK).expect("a yes");
+        let new = Play { body: "Never hold one back.".into(), ..taught::theirs(&p) };
+        let again = taught::reworded(&tray, &["principle-1"], &new, &[], &|_| false).expect("another's words");
+        let mut refs: Vec<&str> = again.sources.iter().map(|s| s.ref_.as_str()).collect();
+        refs.sort_unstable();
+        assert_eq!(refs, ["Ai's account of the person, 2026-12-31", "course 3", "the person, 2026-11-01"]);
+        assert_eq!(again.confidence, Confidence::Stated);
     }
 
     #[test]
@@ -1583,4 +1639,63 @@ fn where_it_was_read_is_told_in_words() {
         assert_eq!(reading::sources(&[source]), said);
     }
     assert_eq!(reading::sources(&["web_fetch", "web_search"]), "a page of the web; a search of the web");
+}
+
+/// The head over what a swarm wrote, in each of its states, and what came of its Undo.
+#[test]
+fn what_went_in_by_itself_is_told_over_the_rest() {
+    for ((inside, over, wait), said) in [
+        ((0, 6, 6), None),
+        ((12, 0, 5), Some("12 were proved and stay in. The other 5 are in too, until you say.")),
+        ((12, 0, 0), Some("12 were proved and are in.")),
+        ((1, 0, 0), Some("1 was proved and is in.")),
+        ((1, 0, 1), Some("1 was proved and stays in. The rest is in too, until you say.")),
+        (
+            (20, 6, 1),
+            Some(
+                "20 were proved and stay in. The rest is in too, until you say. Of that, 6 were proved as well: a run keeps 20 at most by itself.",
+            ),
+        ),
+        (
+            (20, 1, 2),
+            Some(
+                "20 were proved and stay in. The other 2 are in too, until you say. Of that, 1 was proved as well: a run keeps 20 at most by itself.",
+            ),
+        ),
+    ] {
+        assert_eq!(telling::went_in(inside, over, (wait, true)).as_deref(), said);
+        // Where some of it was taken out or changed, nothing says that all of it is in.
+        let done = said.map(|said| said.replace("is in too", "is done too").replace("are in too", "are done too"));
+        assert_eq!(telling::went_in(inside, over, (wait, false)), done);
+    }
+    assert_eq!([1, 12].map(telling::undoes), ["Undo the proved one", "Undo the 12 proved"]);
+    let one = ["Hold\u{201d} one.".to_string()];
+    let two = ["One.".to_string(), "Two.".to_string()];
+    assert_eq!(telling::went_out(12, &[], &[]), "12 taken out again.");
+    assert_eq!(
+        telling::went_out(1, &one, &[]),
+        "1 taken out again. 1 is not as written any more, so it stays as it is: \u{201c}Hold' one.\u{201d}."
+    );
+    assert_eq!(
+        telling::went_out(0, &two, &["Why.".to_string()]),
+        "None was taken out. 2 are not as written any more, so they stay as they are: \u{201c}One.\u{201d}; \u{201c}Two.\u{201d}.\nNot done: Why."
+    );
+}
+
+/// Of a book's write the chapters and the front are what a reader sees; the chapters' order and the book's stamps count where nothing else was written.
+#[test]
+fn what_was_written_of_a_book_is_its_chapters_and_its_front() {
+    let write = |kind: &str, ids: &[&str]| -> neue_core::ai::crew::crew_review::CrewWrite {
+        let entries: Vec<String> = ids.iter().map(|id| format!(r#"{{"id":"{id}"}}"#)).collect();
+        neue_core::kotlinx::constant(&format!(
+            r#"{{"n":1,"task":"","role":"","tool":"","resource":"","words":"","at":0,"path":"","kind":"{kind}","entries":[{}]}}"#,
+            entries.join(",")
+        ))
+    };
+    let ids = |kind: &str, of: &[&str]| -> Vec<String> {
+        neue_core::ai::questions::chapters::written(&write(kind, of)).iter().map(|c| c.id.clone()).collect()
+    };
+    assert_eq!(ids("book", &["@chapters", "@book", "@deckPrint", "@bigIdea", "c-1"]), ["@bigIdea", "c-1"]);
+    assert_eq!(ids("book", &["@chapters"]), ["@chapters"]);
+    assert_eq!(ids("playbook", &["@chapters", "line-1"]), ["@chapters", "line-1"]);
 }

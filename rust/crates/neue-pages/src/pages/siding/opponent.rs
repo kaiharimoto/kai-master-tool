@@ -75,6 +75,19 @@ const DONE: &str = "opponent:done";
 const SUGGESTED: usize = 12;
 const FOUND: usize = 24;
 
+const NO_NAME: &str = "No archetype in that name: search the pool below.";
+const NO_CARD: &str = "No card by that name.";
+
+/// Whoever listens is told the first of `cards`, as many as are taken where none is picked, or that there are none.
+fn tell(app: &App, what: &str, cards: &[Card], none: &str) {
+    let names: Vec<&str> = cards.iter().take(COVERS).map(|card| card.name.as_str()).collect();
+    match cards.len() {
+        0 => app.says(none),
+        of if of > COVERS => app.says(&format!("{what}: {}, of {of}", names.join(", "))),
+        _ => app.says(&format!("{what}: {}", names.join(", "))),
+    }
+}
+
 /// An opponent made by hand, or changed.
 pub(super) struct Opponent {
     /// The matchup being changed; none for a new one.
@@ -130,9 +143,16 @@ impl Opponent {
             Wrote::Changed => {
                 let said = writing.field.text().to_string();
                 if writing.name == NAME {
+                    let was = (kotlin::is_blank(&self.name), self.suggestions(app));
                     self.name = said;
-                    self.suggested = Some(self.guess(app));
+                    let now = self.guess(app);
+                    let names = !kotlin::is_blank(&self.name);
+                    if was != (!names, now.clone()) && names {
+                        tell(app, "Suggested", &now, NO_NAME);
+                    }
+                    self.suggested = Some(now);
                 } else {
+                    let was = (kotlin::is_blank(&self.query), std::mem::take(&mut self.found));
                     let cards = &app.builder.cards;
                     self.found = if kotlin::is_blank(&said) {
                         Vec::new()
@@ -141,6 +161,10 @@ impl Opponent {
                         found.cards.into_iter().cloned().collect()
                     };
                     self.query = said;
+                    let seeks = !kotlin::is_blank(&self.query);
+                    if seeks && was != (false, self.found.clone()) {
+                        tell(app, "Found", &self.found, NO_CARD);
+                    }
                 }
             }
         }
@@ -227,7 +251,7 @@ impl Dialog for Opponent {
             let label = format!("Suggested for \u{201c}{guess}\u{201d}");
             form.push(labelled(&label, vec![self.choices(kit, app, &suggested, PICK)]));
         } else if !guess.is_empty() {
-            form.push(kit.words("No archetype in that name: search the pool below.", false, true));
+            form.push(kit.words(NO_NAME, false, true));
         }
         let mut own = Vec::new();
         let (width, height) = thumb(kit, app);
@@ -251,7 +275,7 @@ impl Dialog for Opponent {
         form.push(labelled(&format!("Its cards, {} of {COVERS}", self.covers.len()), own));
         let mut search = vec![self.field(kit, FIND, "Or search the pool", &self.query, "A card of theirs, by name")];
         if !kotlin::is_blank(&self.query) && self.found.is_empty() {
-            search.push(kit.words("No card by that name.", false, true));
+            search.push(kit.words(NO_CARD, false, true));
         }
         search.push(self.choices(kit, app, &self.found, PICK));
         form.push(Node::column(0, Bias::START, search));
@@ -282,6 +306,10 @@ impl Dialog for Opponent {
                 let id = name.strip_prefix(PICK).or_else(|| name.strip_prefix(TAKE)).and_then(|id| id.parse().ok());
                 if let Some(id) = id {
                     self.turn(CardId(id));
+                    if let Some(card) = app.builder.cards.by_id(CardId(id)) {
+                        let does = if self.covers.contains(&CardId(id)) { "added" } else { "taken out" };
+                        app.says(&format!("{} {does}, {} of {COVERS}", card.name, self.covers.len()));
+                    }
                 }
             }
         }

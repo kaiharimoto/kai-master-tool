@@ -364,10 +364,15 @@ fn ai_tool() -> ToolSpec {
     )
 }
 
+/// What Kotlin's `desk_set_prefs` does not say, for it cannot: a connection's model may be chosen (IMPROVEMENTS 2).
+pub const MODELS: &str = " One thing of a connection may change: the model it asks, by the connection's id, {\"ai\":{\"connections\":{\"<id>\":{\"model\":\"<model>\"}}}}. With anything else of a connection beside it the whole patch is refused. A model that reads the web by itself is refused where the present one does not. A dearer model costs the owner more, and nothing but their budget holds it. The owner is told from what to what.";
+
 fn set_prefs() -> ToolSpec {
     operating(
         SET_PREFS,
-        "Changes settings with a JSON merge-patch into the app's settings (NeuePreferences, Ai's under \"ai\"): objects merge, null resets a field, anything else replaces. Decoded whole before it is applied, so a field the settings do not have is refused, never half written. Refused: this server's own switches (it may only turn itself off, {\"operator\":{\"on\":false}}, and set Keep Neue running, {\"operator\":{\"keepRunning\":true}} or false), world, mapperTrain, lab, ai.connections, ai.courseBrowser, sync's service and addresses, lounge.address.",
+        &["Changes settings with a JSON merge-patch into the app's settings (NeuePreferences, Ai's under \"ai\"): objects merge, null resets a field, anything else replaces. Decoded whole before it is applied, so a field the settings do not have is refused, never half written. Refused: this server's own switches (it may only turn itself off, {\"operator\":{\"on\":false}}, and set Keep Neue running, {\"operator\":{\"keepRunning\":true}} or false), world, mapperTrain, lab, ai.connections, ai.courseBrowser, sync's service and addresses, lounge.address.",
+            MODELS
+        ].concat(),
         schema(|b| {
             b.any("patch", "The merge-patch, an object.", true);
         }),
@@ -442,14 +447,16 @@ fn goal() -> ToolSpec {
     )
 }
 
+/// `desk_note` says something and changes nothing, so that it is the one of these that is not marked as destructive (IMPROVEMENTS 7).
 fn note() -> ToolSpec {
-    operating(
+    let spec = operating(
         NOTE,
         "Puts a note in the app from Claude (\"Claude: …\"), shown as the app's notes are and kept in this server's log: how Claude advises the owner in the app itself.",
         schema(|b| {
             b.string("text", "What to say, briefly.", true);
         }),
-    )
+    );
+    ToolSpec { destructive: false, ..spec }
 }
 
 fn update() -> ToolSpec {

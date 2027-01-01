@@ -226,7 +226,9 @@ impl Transcriber for Whisper {
 
 #[cfg(test)]
 mod tests {
-    use super::{Clip, Settings};
+    use neue_sound::mic::{Mic, Owner};
+
+    use super::{Asked, Clip, Settings, Transcriber, Whisper, cannot_run, command_tuning, cores, pcm};
 
     #[test]
     fn a_model_of_many_languages_names_the_language_and_goes_on() {
@@ -243,6 +245,42 @@ mod tests {
         // whisper-rs keeps what it was told to itself: the one word that would stop it is not in this file's code.
         let stops = concat!("set_detect", "_language(");
         assert!(!include_str!("whisper.rs").contains(stops), "whisper.cpp then writes no words");
+    }
+
+    /// A command is written out for speed, a message whole, and a seminar's window with its times and half the computer.
+    #[test]
+    fn each_kind_of_sound_is_asked_for_its_own_way() {
+        let samples = vec![0.0; pcm::RATE * 2];
+        let clip = |command| Clip { samples: &samples, hints: "a made-up name", command };
+        let hints = String::from("a made-up name");
+        let threads = cores(1, 8);
+        let message =
+            Settings { threads, hints, language: "en".into(), timestamps: false, single: false, frames: None };
+        assert_eq!(Settings::of_clip(false, clip(false)), message);
+        let frames = Some(command_tuning::audio_ctx(2.0));
+        assert_eq!(Settings::of_clip(false, clip(true)), Settings { single: true, frames, ..message.clone() });
+        let window = Settings { threads: cores(2, 4), timestamps: true, ..message };
+        assert_eq!(Settings::of_window(false, "a made-up name", ""), window);
+        assert!((1..=8).contains(&threads) && (1..=4).contains(&window.threads) && cores(1_000_000, 4) == 1);
+    }
+
+    #[test]
+    fn a_model_that_cannot_be_read_or_waited_for_is_said() {
+        let folder = std::env::temp_dir().join("a-model-nobody-has.bin");
+        let clip = || Clip { samples: &[0.0; 1_600], hints: "", command: true };
+        let whisper = Whisper::default();
+        let why = whisper.write_out(&folder, false, clip(), &Asked::default()).expect_err("there is none");
+        assert!(why.starts_with("The speech model could not be read (") || cannot_run() == Some(&why), "{why}");
+        if cannot_run().is_some() {
+            return;
+        }
+        // Another clip is being written out, and nobody wants this one any more.
+        let mic = Mic::default();
+        let (wants, turn) = mic.take(Owner::Ai).expect("free");
+        drop(wants);
+        let writes = whisper.0.lock().expect("free");
+        assert_eq!(whisper.write_out(&folder, false, clip(), turn.asked()), Err("Stopped.".to_string()));
+        drop(writes);
     }
 
     #[test]

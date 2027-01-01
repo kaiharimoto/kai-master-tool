@@ -8,6 +8,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use neue_core::ai::deck_learning;
+use neue_core::ai::drafts::{Draft, Word};
 use neue_core::ai::exam::author_exam;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::playbook::playbook::{self, Playbook};
@@ -20,10 +21,15 @@ use neue_core::kotlin;
 use neue_profile::DataRoot;
 
 use super::suggestions::Asking;
+use crate::drafts;
 use crate::library;
 use crate::shell::{App, Held};
 use crate::sync;
 use crate::work::{Asked, Came, Tell, Work};
+
+/// A note's words, and a suggestion's, among what is kept of a guide.
+const NOTED: &str = "note|";
+const ASKED: &str = "ask|";
 
 /// What reading keeps while the app is open: where each guide was left, and the step each line and stepper shows.
 #[derive(Debug, Default)]
@@ -73,6 +79,66 @@ pub struct Begun {
 impl Held for Books {
     fn make(_: &App) -> Self {
         Self::default()
+    }
+}
+
+/// What is half written in each guide that was left, as the app goes out of sight; the one that is open says its own after it.
+pub(crate) fn out_of_sight(app: &App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
+    for (deck, left) in app.held::<Books>().into_iter().flat_map(|books| &books.left) {
+        drafts::put(app, &left_key(deck), left.draft(deck));
+    }
+}
+
+/// What was half written in the guide of `deck` when the app was last there, left where the reader takes it up.
+pub(super) fn take_up(app: &mut App, deck: &str) {
+    let Some(draft) = drafts::take(app, &left_key(deck)) else { return };
+    let (mut left, marks) = (Left::of(&draft), marks(app, deck));
+    // One that was kept before the app ended some other way is half written no more.
+    left.notes.retain(|begun| marks.of(&begun.block).is_none_or(|mark| mark.note != begun.text));
+    app.with(|books: &mut Books, _| {
+        books.left.entry(deck.to_string()).or_insert(left);
+    });
+}
+
+pub(super) fn left_key(deck: &str) -> String {
+    format!("reader|{deck}")
+}
+
+impl Left {
+    /// The same, to be kept: a note by its block, and the words for a suggestion by what they are for, with the run they are about.
+    pub(super) fn draft(&self, deck: &str) -> Draft {
+        let mut draft = Draft::of(deck);
+        for note in &self.notes {
+            draft = draft.with(&format!("{NOTED}{}", note.block), &note.text, &note.base);
+        }
+        let (pass, asking) = &self.asking;
+        for ask in asking {
+            let quote = ask.quote.map(|(from, to)| format!("{from} {to} {}", ask.quoted)).unwrap_or_default();
+            let word = Word { text: ask.text.clone(), base: ask.base.clone(), about: format!("{pass}\n{quote}") };
+            draft.words.insert(format!("{ASKED}{}", ask.key), word);
+        }
+        draft
+    }
+
+    fn of(draft: &Draft) -> Self {
+        let mut left = Left::default();
+        for (name, word) in &draft.words {
+            let (text, base) = (word.text.clone(), word.base.clone());
+            if let Some(block) = name.strip_prefix(NOTED) {
+                left.notes.push(Begun { block: block.to_string(), text, base });
+            } else if let Some(key) = name.strip_prefix(ASKED) {
+                let (pass, quote) = word.about.split_once('\n').unwrap_or_default();
+                let mut quote = quote.splitn(3, ' ');
+                let run = quote.next().and_then(|n| n.parse().ok()).zip(quote.next().and_then(|n| n.parse().ok()));
+                let quoted = quote.next().unwrap_or_default().to_string();
+                left.asking.0 = pass.to_string();
+                left.asking.1.push(Asking { key: key.to_string(), text, base, quote: run, quoted });
+            }
+        }
+        left
     }
 }
 
@@ -289,6 +355,7 @@ fn save_marks_held(app: &App, deck: &str, base: &BookNotes, next: &BookNotes) ->
 /// `forgetDeckLearning`: everything Ai learned of a deck that is deleted goes with it, its guide and the person's marks on
 /// it among them (`DeckLearning`, the one list).
 pub fn forget(app: &App, deck: &str) {
+    drafts::forget(app, deck);
     let Some(root) = &app.folder else { return };
     let sittings = root.list(&placed(author_exam::DIR)).unwrap_or_default();
     let mut files: Vec<String> = deck_learning::paths(deck, &sittings).iter().map(|path| placed(path)).collect();
@@ -331,4 +398,26 @@ pub fn carry(root: &DataRoot, from: &str, to: &str) -> Result<(), String> {
         all_kept = all_kept.and(write_in(root, &copy, &text));
     }
     all_kept
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The words for a suggestion come back in their pass and on the run they are about, whatever is in it.
+    #[test]
+    fn what_was_left_half_written_is_read_again_as_it_was() {
+        let ask = |key: &str, quote: Option<(usize, usize)>, quoted: &str| Asking {
+            key: key.into(),
+            text: "Plainer".into(),
+            base: String::new(),
+            quote,
+            quoted: quoted.into(),
+        };
+        let note = Begun { block: "a|b".into(), text: "Say it".into(), base: "Said".into() };
+        let asks = vec![ask("change|ch|s|a", Some((2, 9)), "two  \nwords"), ask("rename|ch", None, "")];
+        let left = Left { notes: vec![note], asking: ("p-1".into(), asks) };
+        assert_eq!(Left::of(&left.draft("deck")), left);
+        assert_eq!(Left::default().draft("deck").words.len(), 0);
+    }
 }

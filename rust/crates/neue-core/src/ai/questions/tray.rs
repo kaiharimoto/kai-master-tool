@@ -330,7 +330,12 @@ impl Tray {
     #[must_use]
     pub fn refused(&self, q: &Question) -> bool {
         let no = |q: &Question| q.events.iter().rev().find(|e| is_theirs(e)).is_some_and(|e| e.kind == NO);
-        std::iter::once(q).chain(self.twins(q)).any(no)
+        // A yes to any of them is their newer word: one that stands beside a no would be none.
+        match self.state(q) {
+            State::No => true,
+            State::Yes => false,
+            State::Open | State::Dropped => std::iter::once(q).chain(self.twins(q)).any(no),
+        }
     }
 
     /// The person's word on `q`, or on the same change in other words.

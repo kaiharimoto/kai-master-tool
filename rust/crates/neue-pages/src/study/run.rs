@@ -844,3 +844,28 @@ fn net(path: &str, changes: &[MemoryChange], now: Option<&str>) -> Option<Memory
     let change = MemoryChange { path: path.to_string(), added, removed };
     (!change.is_empty()).then_some(change)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a study wrote of the guide, put before the person: each entry once, none that it took back itself or that is no more so.
+    #[test]
+    fn a_studys_changes_are_told_as_they_came_out() {
+        let change = |path: &str, added: &[&str], removed: &[&str]| MemoryChange {
+            path: path.into(),
+            added: added.iter().map(|e| (*e).to_string()).collect(),
+            removed: removed.iter().map(|e| (*e).to_string()).collect(),
+        };
+        let all = [
+            change("g", &["Kept", "Taken back", "Gone since"], &["Old", "Put back"]),
+            change("other", &["Another file's"], &[]),
+            change("g", &["Put back"], &["Taken back"]),
+            change("g", &["Kept"], &["Old", "There again"]),
+        ];
+        let now = "# The guide\n\n- Kept\n- Put back\n- There again\n";
+        let told = net("g", &all, Some(now)).expect("a change");
+        assert_eq!((told.added, told.removed), (vec!["Kept".to_string()], vec!["Old".to_string()]));
+        assert!(net("g", &all[1..2], Some(now)).is_none());
+    }
+}

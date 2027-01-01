@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Both scripts of the switch, run to their ends on a copy of the commit that is checked out, and the copy thrown away: work beside
+# The scripts of the switch, run to their ends on a copy of the commit that is checked out, and the copy thrown away: work beside
 # them (a new workflow, a file moved, a line reworded) stops one of them here and not on the day it is wanted. Half a minute; it
-# builds nothing. Once `switched.sh` has been run it tries the one that is left.
+# builds nothing. Once `switched.sh` has been run it tries those that are left.
 #
 #   tools/rewrite/try-the-switch.sh
 set -euo pipefail
@@ -31,6 +31,8 @@ for file in git("diff", "--name-only", "--no-renames", "--diff-filter=D", "HEAD~
 if missed:
     sys.exit("try-the-switch: the Kotlin app reads what switched.sh takes away\n  " + "\n  ".join(missed))
 P
+fi
+if ! grep -q "true-words" fixtures/SWITCHED; then
     bash tools/rewrite/true-words.sh --words-only
     # It says so itself once the pictures are drawn and the tests are green, which is not tried here.
     echo "true-words.sh, for the trial" >> fixtures/SWITCHED
@@ -54,4 +56,4 @@ for flow in sorted(Path(".github/workflows").glob("*.yml")):
 P
 # And a release would still know what to ask for.
 python3 -I tools/release/passed-try.py
-echo "try-the-switch: both scripts would run today."
+echo "try-the-switch: what is left of them would run today."

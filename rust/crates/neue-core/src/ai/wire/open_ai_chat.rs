@@ -669,8 +669,11 @@ impl OpenAiStream {
                         }
                     }
                     if let Some(Element::Object(f)) = call.get("function") {
-                        if let Some(name) = f.get("name").and_then(content_or_null) {
-                            slot.name.push_str(&whole(name));
+                        // Some servers say the whole name again with every piece of the arguments: it is one name.
+                        if let Some(name) =
+                            f.get("name").and_then(content_or_null).map(whole).filter(|n| *n != slot.name)
+                        {
+                            slot.name.push_str(&name);
                         }
                         match f.get("arguments") {
                             Some(Element::Primitive { content, .. }) => slot.args.push_str(&slot.halves.feed(content)),

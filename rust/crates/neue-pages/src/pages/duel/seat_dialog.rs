@@ -99,7 +99,7 @@ pub(super) fn seat(kit: &Kit, app: &App, duels: &Duels) -> Vec<Node> {
         }
     }
     let of = |table: &[(&str, &str, &str)], kept: &str| table.iter().position(|(key, ..)| *key == kept);
-    let knows = of(&EYES, &prefs.ai_knowledge);
+    let knows = of(&EYES, duels.ai_knows(app));
     // Kotlin's words for anything else kept there are the last's.
     let eyes = quiet(EYES[knows.unwrap_or(EYES.len() - 1)].2);
     parts.push(labelled(kit, "Knows", vec![choices(kit, KNOWS, knows, EYES.iter().map(|e| e.1)), eyes]));
@@ -153,7 +153,7 @@ pub(super) fn chose(app: &mut App, name: &str) -> Option<After> {
     } else if let Some(i) = at(PLAYER) {
         app.update_settings(|s| s.duel.ai_player = if i == 1 { SEARCH } else { MODEL }.into());
     } else if let Some((key, ..)) = at(KNOWS).and_then(|i| EYES.get(i)) {
-        app.update_settings(|s| s.duel.ai_knowledge = (*key).into());
+        app.with(|duels: &mut Duels, app| duels.lets_ai_know(app, key));
     } else if let Some((key, ..)) = at(STRENGTH).and_then(|i| STRENGTHS.get(i)) {
         app.update_settings(|s| s.duel.ai_strength = (*key).into());
     } else if let Some((ms, _)) = at(PACE).and_then(|i| PACES.get(i)) {

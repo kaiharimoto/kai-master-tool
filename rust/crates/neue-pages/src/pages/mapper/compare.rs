@@ -592,7 +592,12 @@ impl Sheet<'_> {
         difference.push(self.quiet(&format!("95 %: {}", compare_words::interval(p.interval()))));
         let cells = [figure("As it is", &pct(p.a())), figure("With the change", &pct(p.b())), difference];
         let cells = cells.into_iter().map(|cell| self.column(0.0, cell)).collect();
-        form.push(Node::row(self.px(grid.pane as f32), Bias::START, cells));
+        let apart = self.px(grid.pane as f32);
+        form.push(if self.kit.large() {
+            Node::flow_plain(apart, 0, cells)
+        } else {
+            Node::row(apart, Bias::START, cells)
+        });
         form.push(self.column(0.0, self.compared_words(x, r)));
         if !r.changed.is_empty() {
             let shown = if all { r.changed.len() } else { r.changed.len().min(SHOWN) };

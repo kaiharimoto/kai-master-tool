@@ -16,6 +16,7 @@ mod dialog;
 mod editing;
 mod field;
 mod focus;
+mod gutter;
 mod help;
 mod keys;
 pub(crate) mod menu;
@@ -52,6 +53,7 @@ pub(crate) use app::{UNKEPT, UNREACHED};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
 pub use field::Field;
+pub(crate) use keys::nothing_to_step;
 pub use menu::{Deed, MENU, Menu, Row};
 pub use meter::FrameMeter;
 pub use notes::{LASTS_MS, Note, Notes};
@@ -103,6 +105,15 @@ fn turn(page: PageId) -> String {
     format!("{TURN}{}", page.title().to_lowercase())
 }
 
+/// What was so a moment ago, for the shell to see that it has changed.
+#[derive(Default)]
+struct Before {
+    /// A field of Ai's had the keys when an input was last answered (`one_field`).
+    ai_wrote: bool,
+    /// Chessy had the whole window as it was last laid out (`comes_back`).
+    under_her: bool,
+}
+
 /// The window's own state (`NeueState`): the page on show and every page there is, whether the index is out, and what the
 /// hands are doing to the window's own chrome.
 pub struct Shell {
@@ -112,8 +123,12 @@ pub struct Shell {
     revealed: Revealed,
     /// The index held out by its place in the bar (`railHeld`).
     held: bool,
-    /// Whether a field of Ai's had the keys when an input was last answered (`one_field`).
-    ai_wrote: bool,
+    before: Before,
+    /// Whether it is the palette, and what the field a list is walked from said as the arrows last walked it: what is typed since is
+    /// not walked yet.
+    walked: Option<(bool, String)>,
+    /// What the search and the palette had found when a listener was last told: the first of it, and how many.
+    found: Option<(String, usize)>,
     /// How tall the bar is, in pixels (`FoldedBars.topOr`).
     folded: Cell<i32>,
     /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
@@ -127,6 +142,8 @@ pub struct Shell {
     focus: focus::Focus,
     /// Where the caret last stood in each box that scrolls round its field, so only one that moved is followed.
     caret: Vec<CaretIn>,
+    /// What stood in that field then, so that one written in brings its caret back into sight.
+    wrote: Option<u64>,
     /// The last press in a field.
     pressing: Option<editing::Pressing>,
     /// The field last brought into sight.
@@ -180,7 +197,9 @@ impl Shell {
             on,
             revealed: Revealed::NONE,
             held: false,
-            ai_wrote: false,
+            before: Before::default(),
+            walked: None,
+            found: None,
             folded: Cell::new(0),
             echo: ActionEcho::new(),
             passed_by: None,
@@ -188,6 +207,7 @@ impl Shell {
             hands: Hands::default(),
             focus: focus::Focus::default(),
             caret: Vec::new(),
+            wrote: None,
             pressing: None,
             followed: None,
             brought: Vec::new(),
@@ -359,7 +379,9 @@ impl Shell {
         }
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
-        layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
+        let listens = crate::ai::hearing::unsaid(app, page.fills(app));
+        let (by_her, listens) = if stage::covers(app) { (listens, None) } else { (None, listens) };
+        layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density, listens));
         layers.extend(meter::draw(kit, app));
         layers.extend(seminar::draw(kit, app));
         let hers = stage::draw(kit, app, (width, height), self.hands.pointer());
@@ -377,7 +399,12 @@ impl Shell {
             1 => layers.remove(0),
             _ => Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize),
         };
-        stage::over(kit, app, window, (width, height))
+        let window = stage::over(kit, app, window, (width, height));
+        match by_her {
+            Some(words) => Node::stack((Bias::START, Bias::START), vec![window, notes::over_her(kit, words)])
+                .with(Modifier::FillMaxSize),
+            None => window,
+        }
     }
 
     /// `kit` as the app's settings and its form have it.
@@ -539,8 +566,12 @@ impl Shell {
         self.focus.follows(drawn.placed);
         // Ai's box may have taken the keys since the last input, by a thread's word.
         let took = self.one_field(app);
+        app.by_key = matches!(input, Input::Key(..) | Input::Again(..) | Input::LetGo(_) | Input::Holding(_));
         let mut outcome = self.answer(app, drawn, input, time);
+        app.by_key = false;
         outcome.redraw |= took | self.one_field(app);
+        self.stands_still(app);
+        self.tells_found(app);
         outcome.redraw |= crate::start::follow(app);
         outcome.with(face::follow(app, drawn, self.hands.pointer(), time));
         outcome
@@ -550,11 +581,11 @@ impl Shell {
     /// for a press in the box (B788). Whether it had them.
     fn one_field(&mut self, app: &mut App) -> bool {
         let writes = crate::ai::hands::field(app).is_some();
-        let took = writes && !self.ai_wrote && self.shown().field(app).is_some();
+        let took = writes && !self.before.ai_wrote && self.shown().field(app).is_some();
         if took {
             self.shown_mut().unwind(app, Unwind::Focus);
         }
-        self.ai_wrote = writes;
+        self.before.ai_wrote = writes;
         took
     }
 
@@ -665,10 +696,14 @@ impl Shell {
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
             // What was chosen on a page is the newest thing chosen: a press in a field lets it go.
             Input::Key("c", true, false, false) if app.menu.is_none() && choosing::copy(app) => Outcome::done(),
-            Input::Key(key, ctrl, ..) | Input::Again(key, ctrl, ..) => {
+            Input::Key(key, ctrl, _, alt) | Input::Again(key, ctrl, _, alt) => {
                 let newer = writes(key, ctrl) && self.field(app).is_some() && choosing::written(app);
                 let mut outcome = self.key(app, drawn, input, time);
                 outcome.redraw |= newer;
+                self.arrowed(app, key, outcome.handled && !(ctrl || alt));
+                if ["up", "down"].contains(&key) && outcome.handled {
+                    self.walked = self.field(app).map(|said| (app.palette.is_some(), said.to_string()));
+                }
                 outcome
             }
             Input::LetGo(key) => self.let_go(app, key),
@@ -762,6 +797,21 @@ impl Shell {
         self.shown_mut().prepare(app);
     }
 
+    /// The page come back to from under Chessy, who had the whole window, told where the pointer has gone since: what it said of the card
+    /// it left stood there until the pointer moved again. Whether that changes anything.
+    fn comes_back(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        let covers = stage::covers(app);
+        if !std::mem::replace(&mut self.before.under_her, covers) || covers {
+            return false;
+        }
+        let time = app.time;
+        let outcome = match self.hands.pointer {
+            Some(at) if !app.builder.form.touch() => self.moved(app, drawn, at, time),
+            _ => self.left(app, drawn, time),
+        };
+        outcome.redraw || outcome.repaint
+    }
+
     /// After the window is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         self.within_reach(app, drawn);
@@ -779,7 +829,11 @@ impl Shell {
         let panel = crate::ai::hands::settle(app) | face::settle(app, drawn);
         let at = self.pointer().filter(|_| !app.covered() && !app.builder.form.touch());
         let rests = at.is_some_and(|at| self.shown_mut().rests(app, drawn, at));
-        self.shown_mut().settle(app, drawn) || rests || led || dressed || moved || over || panel
+        let back = self.comes_back(app, drawn);
+        let settled = self.shown_mut().settle(app, drawn) || back;
+        let stood = app.keys_on.take().filter(|_| !app.covered());
+        let stood = stood.is_some_and(|(name, text)| self.stand(app, drawn, &name, text).redraw);
+        settled || stood || rests || led || dressed || moved || over || panel
     }
 
     /// A box whose words grew shorter stands at their end from now on (`ScrollState.maxValue`): it is drawn there already, and
@@ -794,11 +848,13 @@ impl Shell {
         }
     }
 
-    /// A field scrolled to its caret when that moved out of sight, as `BasicTextField` scrolls: never while it stands still,
-    /// so the wheel may look elsewhere. Whether it scrolled.
+    /// A field scrolled to its caret when that moved out of sight, or was written at there, as `BasicTextField` scrolls: never while
+    /// it stands still, so the wheel may look elsewhere. Whether it scrolled.
     fn follow_caret(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let boxes = drawn.placed.caret_in();
-        if boxes == self.caret {
+        let stands = self.stands(app);
+        let wrote = std::mem::replace(&mut self.wrote, stands) != stands;
+        if boxes == self.caret && !wrote {
             return false;
         }
         let was = boxes.clone();
@@ -807,6 +863,9 @@ impl Shell {
         for CaretIn { name, top, foot, room } in boxes {
             let at = app.scrolled(&name);
             let to = CaretIn { name: String::new(), top: top - moved, foot: foot - moved, room }.follows(at);
+            // No further than the box goes: a pixel more, lost in the rounding, would be asked for without end.
+            let most = drawn.placed.scroll(&name).map_or(to, |(_, most)| most.max(at));
+            let to = to.min(most);
             if to != at {
                 app.scrolls.insert(name, to as f32);
                 (moved, followed) = (moved + to - at, true);
@@ -830,7 +889,12 @@ impl Shell {
             .map(Cow::into_owned);
         // Every box round it that scrolls down, whole: one inside another is cut as the other is scrolled, and has not changed.
         let round = typing.as_ref().and_then(|name| drawn.placed.standing("scroll:", name)).unwrap_or_default();
-        let lists: Vec<_> = round.into_iter().filter(|(list, ..)| !pointer::flat(list)).collect();
+        let mut lists: Vec<_> = round.into_iter().filter(|(list, ..)| !pointer::flat(list)).collect();
+        // What of a box lies behind the keyboard is not in sight.
+        let clear = (drawn.placed.bounds.height - app.ime) as f32;
+        for (_, seen, _) in &mut lists {
+            seen[3] = seen[3].min(clear).max(seen[1]);
+        }
         let size = |r: &[f32; 4]| ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
         let sizes = lists.iter().map(|(_, r, _)| size(r)).collect();
         let now = typing.map(|name| Followed { name, ime: app.ime, sizes });

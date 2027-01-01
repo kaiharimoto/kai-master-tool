@@ -230,6 +230,20 @@ fn nothing_typed_is_lost_to_another_file_to_reading_or_to_esc() {
 /// A way out of the brain, by what a person would call it.
 type Way = (&'static str, fn(&mut Window));
 
+/// A phone ends an app that is out of sight and says nothing, so nothing of Ai's memory is closed first.
+#[test]
+fn what_is_typed_is_saved_as_the_app_goes_out_of_sight_and_goes_on_from_there() {
+    let mut w = open(PHONE, &[("USER.md", YOU)], "USER.md");
+    edit(&mut w, "- Plays on Sundays\n");
+    w.hands.app.out_of_sight();
+    assert!(get(&w, "USER.md").contains("Plays on Sundays"), "{}", get(&w, "USER.md"));
+    read(&mut w);
+    edit(&mut w, "- Plays on Mondays\n");
+    w.hands.app.out_of_sight();
+    let kept = get(&w, "USER.md");
+    assert!(kept.contains("Mondays") && !kept.contains("Sundays"), "{kept}");
+}
+
 #[test]
 fn words_that_cannot_be_saved_stop_whoever_leaves_them_once() {
     let ways: [Way; 3] = [

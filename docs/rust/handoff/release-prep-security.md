@@ -13,21 +13,29 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   laws. Two fell, those that wait for `d95c29ffe9`: `neue-pages --test tools` (`the_decks_the_cards_and_the_app_answer_as_kotlins_do`) and `neue-runs` (`whole_crews_run_as_kotlin_ran_them`).
 - **The second tree read**, all that came into it from `8a6c809e28` to `732f1b1b2f` where words from outside are read, kept or told to Ai. Small mends of it, each with its test seen to fall:
   `aaed1b1ddd`, what an agent is at is said by the names the app has for its tools (Reviewer B's yes; on the second tree already, `44ff01bbbd`); `810035ef95`, what a course, its writer and
-  its pages are called is one line of a study's steps. The second wants a reader.
+  its pages are called is one line of a study's steps (the lead's and Reviewer B's yes).
 - **Quotation marks in what the desk's tools answer** (B1671), Reviewer B's yes on both trees: `73fd1e856f`, `5eec7c989b`, `0c77708ac0`, and `c1116210b7` with the four kept lanes that
   move. `neue-operator/tests/bare.rs` asks it of every text of every record the tools read: **a store that a tool begins to read is added to its list**. `925d4dfba0` asks it of a held
   question, a deck's goals and a morning's report too. For the end: `fixtures/crews/played.json` moves by the quotation marks.
-- **A Keep asks the question list first** (B1694): `64e8542d18`, with Reviewer B. The kept lane `operator-tools` moves by one sentence.
-- **To lay them on the second tree**, as it was at `fbf5a3aeca`, in this order: `810035ef95`, `a91e239dbf`, `5eec7c989b`, `0c77708ac0`, `c1116210b7`,
-  [this patch](release-prep-security/why-it-ended-on-the-second-tree.patch) for `73fd1e856f`, `09a487c77e`,
-  [this one](release-prep-security/a-keep-asks-on-the-second-tree.patch) for `64e8542d18`, `925d4dfba0`, `4e05c29588`. The last is needed there: without it `a91e239dbf` does not build.
-  Run there with all of them: `neue-operator`'s `bare`, `operate`, `server` and `law`, `neue-ai`'s crews, reviews and laws, the whole of `neue-runs` (one falls, `played.json`), and clippy.
-- **Three readers more at the doors**, `a91e239dbf`, wants a reader: what a plan's own app prints, a sum, a crash that was kept. Fifteen minutes each: 11, 110 and 14 million words, nothing fell.
-- **Under way**: an hour of random input at each door, in a build of `d09ba5b346`. Through, and nothing fell: the three `doors.rs` (core, net, store), Ai World (92,000 folders), a phone's feed
-  (1.5 million), pictures (21 million), travel copies (11 million), the Lounge (48 million messages). Sync, 62,000 lists: two runs of 1,545 fell on the test's own counting, which `09a487c77e`
-  mends; nothing was lost in them. Still to come: a guide, Claude's server, a table.
+- **A Keep asks the question list first** (B1694): `64e8542d18`, Reviewer B's yes. The kept lane `operator-tools` moves by one sentence.
+- **Where a No meets what carries it out later** (B1694 beside r67c's B1695): `f936982d08` and the last commit but this page's, with
+  [the pages' half](release-prep-security/noes-with-b1695.patch), to
+  be laid on `16a4199217` by r67c. The app's asking again is an event of its own, and a no is carried out later only by the device that took it. Run together: the whole of `proving_tests`, and parity.
+- **The site**: the page that is up is behind once its deck has another list (B1780), and *Publish* names the chapters written on an older one (B1782, **for kai to see first**:
+  [picture](release-prep-security/publish-names-older-chapters.png)), each a commit of its own. Reviewer C reads.
+- **The branch stands on the joined tree at `d0b7b58401`**: what is mine on it is `d0b7b58401..<the merge>^2`, in order, one clash settled by hand (two tests at one file's end). What was
+  run on it stands in the message of the merge.
+- **Three readers more at the doors**, `a91e239dbf`, read by the lead and Reviewer B: what a plan's own app prints, a sum, a crash that was kept. Fifteen minutes each: 11, 110 and 14 million words, nothing fell.
+- **An hour of random input at each door, done**, in a build of `d09ba5b346`; nothing in the app fell. The three `doors.rs` (core, net, store), Ai World (92,000 folders), a phone's feed
+  (1.5 million), pictures (21 million), travel copies (11 million), the Lounge (48 million messages), Claude's server (531,000), a guide (2,800), sync (62,000 lists), a table (1,273 games of six
+  turns). Three rounds fell by the tests' own counting, twice sync's (`09a487c77e`) and once the table's, both mended.
 - **Told to usability**, and mended there: a long text pasted that is no deck held the window for seconds (`c5ba8624b7`).
-- **Next**: what joins the second tree after `732f1b1b2f`.
+- **What a person sees, and could take for Neue's own word.** Gone through: every note, every question with a yes, the cards of *Ask me first*, a crew's questions, the tray, a phone's notifications
+  and its remote, the Lounge, a table of two, a guide's links, the World's notices, schedules, sync. Mended, the last commit but the page's: a name in a question is one line between its marks
+  (the cards before something is deleted, the questions before a deck or a web goes, a damaged copy in the sync folder), and no guest of the Lounge is called Neue. Right as it was, and why:
+  a schedule that changed elsewhere is shown whole before its *Confirm* counts; a phone's notification names nothing; no link in an answer of Ai's can be pressed, and a guide's shows its
+  address; the table's own lines at the Lounge have a name no guest can have; a page's notices in the World count pages and name none.
+- **Next**: what joins the tree after `d0b7b58401`.
 
 ## On top of the joined tree, 31 December 2026
 

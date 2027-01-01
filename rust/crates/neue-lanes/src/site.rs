@@ -1,6 +1,8 @@
 //! `site-publish`, in the shapes `ParitySite.kt` wrote Kotlin's answers.
 
 use neue_core::ai::report::book::{book_notes, guide_book};
+use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
 use neue_core::site::site_head;
 use neue_core::site::site_publish::{self as site, SiteState};
 use serde_json::{Value, json};
@@ -90,6 +92,23 @@ pub fn site_publish(input: &Value) -> Value {
                 list(input, "times").iter().map(|t| site::behind(&state, long_of(t))).collect::<Vec<_>>()
             };
             json!(texts(input, "states").iter().map(behind).collect::<Vec<_>>())
+        }
+        // Rust's own: a deck's list beside the one the page went up with, where 9 is another art of 1.
+        "listed" => {
+            let canonical = |id: CardId| if id == CardId(9) { CardId(1) } else { id };
+            let of = |list: &Value| {
+                let section = |at: usize| {
+                    list[at].as_array().map_or_else(Vec::new, |ids| ids.iter().map(|id| CardId(int_of(id))).collect())
+                };
+                let deck = Deck { main: section(0), extra: section(1), side: section(2) };
+                let state = site::read(Some(text(input, "state")));
+                json!([site::listed(&deck), site::deck_changed(&state, &deck, &canonical)])
+            };
+            json!(list(input, "lists").iter().map(of).collect::<Vec<_>>())
+        }
+        "older" => {
+            let book = guide_book::read(Some(text(input, "book"))).expect("a book");
+            json!(list(input, "of").iter().map(|ids| site::on_an_older_list(&book, &texts_of(ids))).collect::<Vec<_>>())
         }
         "book" => {
             let book = guide_book::read(Some(text(input, "book"))).expect("Kotlin's own book");

@@ -190,7 +190,9 @@ pub(super) fn draw(v: &View<'_>, out: &mut Layers<'_>) {
     let frames = frames.map(|(_, b)| [b.left * px, b.top * px, b.width * px, b.height * px]).collect();
     out.put(0.0, (0.0, 0.0), size(Node::space().with(Modifier::Draw(marks::outlines(kit, frames)))));
     pile_labels(v, out);
-    if let Some(p) = v.duels.placed.filter(|p| v.duels.now() < p.until) {
+    // Only where there are keys to press: on a phone they were "Sh…" in every zone.
+    let keys = !v.app.builder.form.touch() || v.app.keyboard;
+    if let Some(p) = v.duels.placed.filter(|p| keys && v.duels.now() < p.until) {
         zone_numbers(v, out, &p);
     }
     cards(v, out);

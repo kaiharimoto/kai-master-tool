@@ -79,7 +79,7 @@ fn the_apps_own_sentence_goes_in_and_no_other_does() {
         &format!(" {OWN}"),
     ] {
         assert!(verified(other), "Claude, who has read it, may keep it: {other}");
-        assert_eq!(parted(&write(&[other]), &[]), Parted { proven: vec![], rest: vec![other.to_string()] });
+        assert_eq!(parted(&write(&[other]), &[]), Parted { proven: vec![], rest: vec![other.to_string()], over: 0 });
     }
 }
 
@@ -178,7 +178,10 @@ fn what_takes_anothers_place_is_the_persons_to_say() {
 fn one_that_is_not_proven_holds_no_other_back() {
     let quote = "Made-up Moth: \u{201c}Draw 2 cards.\u{201d}";
     let judged = parted(&write(&[OWN, "It beats everything.", quote]), &[]);
-    assert_eq!(judged, Parted { proven: vec![OWN.into(), quote.into()], rest: vec!["It beats everything.".into()] });
+    assert_eq!(
+        judged,
+        Parted { proven: vec![OWN.into(), quote.into()], rest: vec!["It beats everything.".into()], over: 0 }
+    );
 }
 
 /// So many lines of one card's text, each another.
@@ -195,6 +198,8 @@ fn a_night_puts_no_more_in_by_itself_than_a_person_would_look_over() {
     let judged = |room| proven_alone::guide(&many, &|_| Vec::new(), (room, false), &here);
     assert_eq!((judged(99).proven.len(), judged(99).rest.len()), (proven_alone::MOST, 25 - proven_alone::MOST));
     assert_eq!((judged(1).proven.len(), judged(0).proven.len()), (1, 0));
+    // Those that found no room are counted: they are asked about, and were proven all the same.
+    assert_eq!((judged(99).over, judged(1).over, judged(0).over), (5, 24, 25));
 }
 
 /// The same twice is one, and what stands there already is neither put in nor asked about.
@@ -202,7 +207,7 @@ fn a_night_puts_no_more_in_by_itself_than_a_person_would_look_over() {
 fn an_entry_goes_in_once() {
     assert_eq!(
         parted(&write(&[OWN, OWN, "It wins.", "It wins."]), &[]),
-        Parted { proven: vec![OWN.into()], rest: vec!["It wins.".into()] }
+        Parted { proven: vec![OWN.into()], rest: vec!["It wins.".into()], over: 0 }
     );
     let stood = [OWN.to_string(), "It wins.".to_string()];
     let here = Here { stood: &stood, ..here(&[]) };
@@ -267,6 +272,17 @@ fn a_write_is_parted_and_nothing_of_it_is_lost() {
     assert_eq!(proven_alone::part(&all, 9, &[OWN.to_string()], "so"), all);
     let decided = [CrewWrite { state: "undone".into(), ..w }];
     assert_eq!(proven_alone::part(&decided, 1, &[OWN.to_string()], "so"), decided);
+}
+
+/// One the app had kept and the person took back is known for that, and for nothing else: a no to one that waited is another thing.
+#[test]
+fn what_was_taken_back_is_known_for_it() {
+    let of = |state: &str, why: &str| CrewWrite { state: state.into(), why: why.into(), ..write(&[OWN]) };
+    let proved = format!("{}again", proven_alone::PROVED);
+    assert!(proven_alone::taken_back(&of("undone", proven_alone::TAKEN)));
+    for other in [of("undone", ""), of("undone", &proved), of("kept", proven_alone::TAKEN), of("pending", "")] {
+        assert!(!proven_alone::taken_back(&other), "{other:?}");
+    }
 }
 
 /// A question about a write, answered with a no where `no`, and its id.

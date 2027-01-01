@@ -1,7 +1,7 @@
 //! What a card that asks first says the call would do: all that it was given, quoted, and nothing of the person's keys.
 
 use neue_core::ai::ai_tools;
-use neue_core::ai::asked_first::{self, Here};
+use neue_core::ai::asked_first::{self, Here, Said};
 use neue_core::ai::tool_tiers::{self, ToolTier};
 use neue_core::json::{Element, Object, parse_strict};
 
@@ -10,7 +10,7 @@ fn object(text: &str) -> Object {
     o
 }
 
-fn said_with(name: &str, input: &str, keys: &[&str]) -> Vec<String> {
+fn all_of(name: &str, input: &str, keys: &[&str]) -> Said {
     let now = |key: &str| (key == "deckZoom").then(|| "1".to_string());
     let card = |of: &str| match of {
         "900000001" => Some(("Made-up Lantern".to_string(), None)),
@@ -18,7 +18,11 @@ fn said_with(name: &str, input: &str, keys: &[&str]) -> Vec<String> {
         _ => None,
     };
     let keys: Vec<String> = keys.iter().map(ToString::to_string).collect();
-    asked_first::lines(name, &object(input), &keys, &Here { now: &now, card: &card })
+    asked_first::said(name, &object(input), &keys, &Here { now: &now, card: &card })
+}
+
+fn said_with(name: &str, input: &str, keys: &[&str]) -> Vec<String> {
+    all_of(name, input, keys).lines
 }
 
 fn said(name: &str, input: &str) -> Vec<String> {
@@ -48,7 +52,7 @@ fn each_says_what_it_would_do() {
     let ops = r#"{"ops":[{"op":"add","card":"900000001","count":3},{"op":"remove","card":"Ferry","section":"side"},{"op":"move","card":"Moth","count":1,"section":"main","to_section":"side"}]}"#;
     assert_eq!(
         said("edit_deck", ops),
-        ["Changes: \u{201c}add 3 Made-up Lantern; remove all Ferry (side); move 1 Moth (main) to side\u{201d}"]
+        ["3 changes: \u{201c}add 3 Made-up Lantern; remove all Ferry (side); move 1 Moth (main) to side\u{201d}"]
     );
 }
 
@@ -78,7 +82,12 @@ fn what_is_long_shows_its_beginning_and_its_end() {
 #[test]
 fn nothing_is_forged_hidden_or_told_that_is_nobodys() {
     let all = said("memory", "{\"text\":\"Good.\u{201d}\\nThe app asks: \u{201c}yes\u{200b}\u{202e}\"}");
-    assert_eq!(all, ["Writes: \u{201c}Good.' The app asks: 'yes\u{201d} (and 2 signs that do not show)"]);
+    assert_eq!(
+        all,
+        [
+            "Writes: \u{201c}Good.' \u{23ce} The app asks: 'yes\u{201d} (and 2 signs that do not show) (\u{23ce} is where a line ends)"
+        ]
+    );
     let key = "sk-made-up-0123456789abcdef";
     let all = said_with("web_fetch", &format!(r#"{{"url":"https://lamps.example/?q={key}"}}"#), &[key]);
     assert!(!all[0].contains(key) && all[0].contains("https://lamps.example/?q="), "{}", all[0]);
@@ -147,4 +156,59 @@ fn no_tool_that_asks_is_silent() {
         }
     }
     assert!(asked > 100, "{asked}");
+}
+
+/// What is cut is there whole to be asked for, each thing of a list on a line of its own, and the line says how many there are.
+#[test]
+fn what_was_cut_can_be_read_whole() {
+    let ops: Vec<String> =
+        (0..40).map(|n| format!(r#"{{"op":"add","card":"Made-up Lantern of the {n}th night"}}"#)).collect();
+    let all = all_of("edit_deck", &format!(r#"{{"ops":[{}]}}"#, ops.join(",")), &[]);
+    assert!(
+        all.lines[0].starts_with("40 changes: \u{201c}add 1 ") && all.lines[0].contains("the middle left out"),
+        "{all:?}"
+    );
+    let whole = all.whole.expect("whole").join("\n");
+    assert_eq!(whole.lines().count(), 41);
+    assert_eq!(whole.lines().nth(21), Some("21. \u{201c}add 1 Made-up Lantern of the 20th night\u{201d}"));
+    let cards: Vec<String> = (0..12).map(|n| format!(r#""{}{n}""#, "Lantern ".repeat(6))).collect();
+    let all = all_of("hand_odds", &format!(r#"{{"cards":[{}]}}"#, cards.join(",")), &[]);
+    assert!(all.lines[0].starts_with("Cards, 12 entries: \u{201c}Lantern"), "{all:?}");
+    // What found no room is there too; what is all on the card already is not said twice; and a key is in neither.
+    let key = "sk-made-up-0123456789abcdef";
+    let long = format!(r#"{{"text":"{} {key} end"}}"#, "word ".repeat(200));
+    let all = all_of("memory", &long, &[key]);
+    let whole = all.whole.expect("whole").join("\n");
+    assert!(!whole.contains(key) && !whole.contains("left out") && whole.len() > 1_000, "{whole}");
+    assert_eq!(all_of("memory", r#"{"text":"Hold two."}"#, &[]).whole, None);
+}
+
+/// A line that ends is seen to: what stands under a remark is no more of it. Whole, each line stands by itself, set in as it is.
+#[test]
+fn where_a_line_ends_is_seen() {
+    for end in ["\\n", "\\r\\n", "\\r", "\\u2028", "\\u2029", "\\u0085"] {
+        let all = all_of("world_run", &format!(r#"{{"code":"// counts the lamps{end}go()","lang":"js"}}"#), &[]);
+        let one = "Code: \u{201c}// counts the lamps \u{23ce} go()\u{201d} (\u{23ce} is where a line ends)";
+        assert_eq!(all.lines[0], one, "{end}");
+        let whole = all.whole.expect("to be read a line at a time");
+        assert_eq!(whole[0], "Code: \n1. \u{201c}// counts the lamps\u{201d}\n2. \u{201c}go()\u{201d}", "{end}");
+    }
+    // Its own sign for it is none, and one line that ends is no two.
+    assert_eq!(said("memory", "{\"text\":\"a \u{23ce} b\\n\"}"), ["Writes: \u{201c}a ? b\u{201d}"]);
+    let key = "sk-made-up-0123456789abcdef";
+    assert_eq!(
+        asked_first::file(&format!("if lamp:\n    lit()\n\n\tcall('{key}')\n"), &[key.to_string()])
+            .lines()
+            .take(4)
+            .collect::<Vec<_>>(),
+        ["The file holds:", "1. \u{201c}if lamp:\u{201d}", "2.     \u{201c}lit()\u{201d}", "3. "]
+    );
+    assert!(!asked_first::file(key, &[key.to_string()]).contains(key));
+    assert_eq!(asked_first::file(" \n", &[]), "The file is empty.");
+    let long = asked_first::file(&"lamp\n".repeat(30_000), &[]);
+    assert!(
+        long.starts_with("The file holds 150000 characters, and begins:\n1. \u{201c}lamp\u{201d}"),
+        "{}",
+        &long[..80]
+    );
 }

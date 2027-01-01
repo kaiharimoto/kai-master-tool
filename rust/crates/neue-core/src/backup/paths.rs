@@ -22,6 +22,8 @@ pub const DEVICE_FOLDERS: &[&str] = &[
     "updates",
     "lab",
     "guide-art",
+    // Rust alone: what is chosen at this device's table (`pages/duel/cover.rs`).
+    "duel-here",
 ];
 
 /// The longest path taken, in UTF-16 units.
@@ -50,8 +52,7 @@ fn plain(folder: &str) -> bool {
 
 /// Ai's folders that are a device's own, or in part: a file by the name of one would stand in its place, and the app could write nothing
 /// there.
-const AI_FOLDERS: [&str; 10] =
-    ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses", "better", "chapters"];
+const AI_FOLDERS: [&str; 9] = ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses", "better"];
 
 /// `InboundPath.aiPrivate`: what in Ai's folder (`rel` below it) is this device's alone, however it is spelt.
 #[must_use]
@@ -69,12 +70,7 @@ pub fn ai_private(rel: &str) -> bool {
         || (rel.starts_with("brain/") && !brain_synced(given))
         || rel.starts_with("remote/")
         || rel.starts_with("swarm/")
-        // What a chapter of the guide was before Ai wrote over it (IMPROVEMENTS 17): the way back on the device where it was written over.
-        || rel.starts_with("chapters/")
         || rel.starts_with("sessions/seat-")
-        // Whether the person has turned *What is weak* on here (improvement 133), which Kotlin has no word for; nor may a folder stand in
-        // its place.
-        || rel.strip_prefix("better/").and_then(|file| file.split('/').next()).is_some_and(|name| told(name) == "device.json")
 }
 
 /// `InboundPath.brainSynced`: a deck brain's items and archive, which travel.
@@ -395,7 +391,7 @@ mod tests {
 
     #[test]
     fn what_is_this_devices_own_is_so_however_it_is_spelt() {
-        for own in ["run", "remote", "crews", "swarm", "cache", "traces", "chapters"] {
+        for own in ["run", "remote", "crews", "swarm", "cache", "traces"] {
             refused(&format!("ai/{own}/x.json"));
             for folder in spellings(own) {
                 refused(&format!("ai/{folder}/x.json"));
@@ -404,14 +400,6 @@ mod tests {
         for folder in spellings("brain") {
             refused(&format!("ai/{folder}/deck/admitted.json"));
         }
-        for folder in spellings("better") {
-            refused(&format!("ai/{folder}/device.json"));
-        }
-        for name in spellings("device.json") {
-            refused(&format!("ai/better/{name}"));
-            refused(&format!("ai/better/{name}/x"));
-        }
-        refused("ai/better/device.json");
         for own in super::AI_FOLDERS {
             refused(&format!("ai/{own}"));
             for name in spellings(own).into_iter().filter(|name| !name.ends_with(' ')) {
@@ -482,7 +470,7 @@ mod tests {
         use crate::ai::report::{book, session_report};
         use crate::ai::seminar::seminar;
         use crate::ai::trace::run_trace;
-        use crate::ai::{deck_learning, eval, feedback, skills::skills, swarm::swarm_paths, unsent};
+        use crate::ai::{deck_learning, drafts, eval, feedback, skills::skills, swarm::swarm_paths, unsent};
 
         const DECK: &str = "My_Deck-2";
         let deck = Some(DECK);
@@ -537,6 +525,7 @@ mod tests {
             ("crew/schedules.rs", schedules::CONFIRMED_PATH.into(), false),
             ("crew/routes.rs", routes::SEEN_PATH.into(), false),
             ("unsent.rs", unsent::UNSENT_PATH.into(), false),
+            ("drafts.rs", drafts::DRAFTS_PATH.into(), false),
             ("swarm/swarm_paths.rs", swarm_paths::campaign("c1"), false),
             ("swarm/swarm_paths.rs", swarm_paths::deck_gates(DECK), false),
             ("swarm/swarm_paths.rs", swarm_paths::draft("c1", "d1"), false),
@@ -553,7 +542,6 @@ mod tests {
             ("guide-recovery/My_Deck/1.json", true),
             ("credentials.json", false),
             ("cache/page.txt", false),
-            ("better/device.json", false),
             ("remote/started.json", false),
         ] {
             all.push(("", name.to_string(), travels));
@@ -563,7 +551,7 @@ mod tests {
 
     /// Of those, what the Rust app alone writes: an older app passes it by.
     fn this_apps_alone(deck: &str) -> Vec<(&'static str, String, bool)> {
-        use crate::ai::better::skill_versions;
+        use crate::ai::better::{skill_versions, weak};
         use crate::ai::brain::sleep::sleep_half;
         use crate::ai::crew::crew_awake;
         use crate::ai::goal::{asked, manager, record};
@@ -589,6 +577,7 @@ mod tests {
             ("report/night/own.rs", night::own::PATH.into(), false),
             ("report/night/own.rs", night::own::SEEN.into(), false),
             ("report/book/chapter_past.rs", book::chapter_past::path(deck), false),
+            ("better/weak.rs", weak::PATH.into(), false),
             ("better/skill_versions.rs", skill_versions::HERE.into(), false),
             ("better/skill_versions.rs", skill_versions::UNREAD.into(), false),
             ("brain/sleep/sleep_half.rs", sleep_half::path(deck), false),
@@ -639,6 +628,25 @@ mod tests {
             .filter(|file| !on.iter().any(|place| holds(place, file)))
             .collect();
         assert!(missed.is_empty(), "no row of the list for {missed:#?}");
+    }
+
+    /// What an older app keeps at home, by `InboundPath.aiPrivate` as it is from 1.3.9 to 2.0.0: it knows none of the files that came
+    /// since, and takes every other to the person's cloud and to their other devices.
+    fn an_older_app_keeps(rel: &str) -> bool {
+        ["credentials.", "run/", "cache/", "traces/", "crews/", "remote/", "swarm/", "sessions/seat-"]
+            .iter()
+            .any(|own| rel.starts_with(own))
+            || rel.starts_with("brain/") && !brain_synced(rel)
+    }
+
+    /// An older app put back on this computer sends nothing of it that this one keeps at home: a new file of a device's own stands where
+    /// that app already looks for one.
+    #[test]
+    fn an_older_app_put_back_here_sends_nothing_that_is_this_devices_own() {
+        let own: Vec<String> = ais_own().into_iter().filter(|(_, _, travels)| !travels).map(|row| row.1).collect();
+        assert!(own.len() > 20, "{own:?}");
+        let sent: Vec<&String> = own.iter().filter(|name| !an_older_app_keeps(name)).collect();
+        assert!(sent.is_empty(), "{sent:?}");
     }
 
     /// A source of Ai's that names a file, and has no row above, is one of these: what it names is no file of Ai's folder, and why.

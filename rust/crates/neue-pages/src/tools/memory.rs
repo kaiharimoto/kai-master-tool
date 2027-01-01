@@ -594,6 +594,7 @@ fn skill_manage(desk: &mut Desk<'_>, i: &Object) -> Reply {
                 built_in.description.trim_end_matches('.')
             ),
             action: "skill_manage".into(),
+            whole: String::new(),
         };
         let input = i.clone();
         let then = move |desk: &mut Desk<'_>, said: Said| {

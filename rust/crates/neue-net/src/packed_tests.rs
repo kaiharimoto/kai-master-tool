@@ -34,7 +34,7 @@ const PACKED: &str = "Content-Encoding: gzip\r\nContent-Type: application/json\r
 fn read(url: &str, most: u64, from: Option<u64>) -> (Result<Vec<u8>, NetError>, usize) {
     let mut all = Vec::new();
     let agent = agent_for(Duration::from_secs(20), AutoHeaderValue::Default);
-    let came = asked_by(&agent, most, url, from, &mut None, &mut |_, piece| {
+    let came = asked_by(&agent, most, url, (from, None), &mut Said::default(), &mut |_, piece| {
         all.extend_from_slice(piece);
         Ok(())
     });
@@ -77,7 +77,7 @@ fn what_is_read_as_it_comes_is_not_asked_for_packed() {
     let (at, asked) = gives("", b"whole".to_vec());
     assert!(read(&at, MOST, Some(0)).0.is_ok());
     let speech = agent_for(Duration::from_secs(20), AutoHeaderValue::None);
-    asked_by(&speech, MOST, &at, None, &mut None, &mut |_, _| Ok(())).expect("read");
+    asked_by(&speech, MOST, &at, (None, None), &mut Said::default(), &mut |_, _| Ok(())).expect("read");
     let mut model = live::ask(live::Ask::new(live::Place::Model, &at), &live::Stop::new());
     assert_eq!(model.got(), live::Got::Head(live::Head { status: 200, ..live::Head::default() }));
     assert_eq!(model.rest(100).as_deref(), Ok("whole"));

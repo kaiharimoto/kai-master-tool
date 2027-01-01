@@ -392,10 +392,12 @@ fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Said {
     }
     desk.app.go(PageId::Builder, None);
     let broke = cut_breaks(desk.app, id.as_deref(), &before, &now);
+    // Which deck, since the person may have opened another than the one it means.
+    let of = desk.app.builder.named();
     let mut content = if done.is_empty() {
-        "Nothing changed.".to_string()
+        format!("Nothing changed in \u{201c}{of}\u{201d}.")
     } else {
-        format!("Done: {}. Now {}.", done.join("; "), sizes(&now))
+        format!("Done in \u{201c}{of}\u{201d}: {}. Now {}.", done.join("; "), sizes(&now))
     };
     content += &noted(&a.problems);
     if !broke.is_empty() {

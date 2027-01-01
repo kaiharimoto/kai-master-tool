@@ -25,6 +25,9 @@ use neue_pages::fingers::FingerPhase;
 use neue_pages::shell::{App, Drawn, PageId};
 use neue_pages::world::{LineKind, Worlds};
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 const SIZE: (i32, i32) = (1366, 768);
 
 fn over(form: Form, size: (i32, i32), density: f32) -> Window {
@@ -2517,7 +2520,7 @@ fn drawn_by() -> Vec<(String, usize, String)> {
         let path = entry.expect("a file").path();
         let name = path.file_name().expect("a name").to_string_lossy().to_string();
         let text = std::fs::read_to_string(&path).expect("text");
-        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+        let code = shipped::own(&text);
         let lines = code.lines().enumerate();
         out.extend(lines.map(|(i, l)| (name.clone(), i + 1, l.split("//").next().unwrap_or_default().to_string())));
     }
@@ -2911,4 +2914,120 @@ fn a_hand_on_ai_s_face_on_the_desktop_is_answered_and_one_beside_it_is_not() {
     let shy = neue_core::ai::avatar::expression::Expression::Shy;
     assert_eq!(pets(0.0), shy);
     assert_ne!(pets(300.0), shy);
+}
+
+/// The window that comes to the front is said, and what the Terminal answers, beside the line the keys are on.
+#[test]
+fn a_window_that_comes_to_the_front_and_what_the_terminal_answers_are_said() {
+    let mut w = desk();
+    w.hands.app.listened = true;
+    w.settled();
+    let heard = |w: &mut Window, does: &dyn Fn(&mut Window)| {
+        let was: Vec<u64> = w.hands.app.aloud.said().iter().map(|said| said.id).collect();
+        does(w);
+        w.settled();
+        let now = w.hands.app.aloud.said().into_iter().filter(|said| !was.contains(&said.id));
+        now.map(|said| said.name).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(heard(&mut w, &|w| w.alt("1")), "Files window.");
+    assert_eq!(heard(&mut w, &|w| w.alt("3")), "Terminal window.");
+    let answer = heard(&mut w, &|w| {
+        w.click("world:field:prompt");
+        w.typed("ls");
+        w.key("enter");
+    });
+    let last = world(&mut w, |x, _| x.terminal.last().expect("a line").text.clone());
+    assert!(!last.is_empty() && answer.ends_with(&last) && !answer.contains("window"), "{answer:?}, {last:?}");
+}
+
+/// Tab comes to the Terminal's line as a pointer does: what is typed is in it, and what it answers is said.
+#[test]
+fn the_terminal_is_typed_in_by_the_keys_alone() {
+    let mut w = desk();
+    w.hands.app.listened = true;
+    w.settled();
+    world(&mut w, |x, _| x.terminal = Vec::new());
+    w.alt("3");
+    let mut met = Vec::new();
+    for _ in 0..60 {
+        w.key("tab");
+        w.settled();
+        met.extend(w.hands.shell.reads_on(&w.hands.app, &w.hands.page));
+        if w.hands.shell.field(&w.hands.app).is_some() {
+            break;
+        }
+    }
+    // Nor to what only a pointer has a use for: the window itself, the bar and the edges it is dragged by.
+    let told: Vec<String> = w.hands.page.said().all().iter().map(|said| said.name.clone()).collect();
+    assert_eq!(
+        (met.last().map(String::as_str), told.iter().filter(|t| *t == "A command").count()),
+        (Some("world:field:prompt"), 1)
+    );
+    assert!(!told.contains(&"Resize".to_string()), "{told:?}");
+    w.key("escape");
+    for _ in 0..60 {
+        w.key("tab");
+        met.extend(w.hands.shell.reads_on(&w.hands.app, &w.hands.page));
+        if w.hands.shell.field(&w.hands.app).is_some() {
+            break;
+        }
+    }
+    let dragged =
+        met.iter().filter(|name| ["world:win:", "world:title:", "world:edge:"].iter().any(|p| name.starts_with(p)));
+    assert_eq!(dragged.count(), 0, "{met:?}");
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some(""));
+    w.typed("ls");
+    w.settled();
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some("ls"));
+    w.key("enter");
+    w.settled();
+    let heard: Vec<String> = w.hands.app.aloud.said().into_iter().map(|said| said.name).collect();
+    let last = world(&mut w, |x, _| x.terminal.last().expect("a line").text.clone());
+    assert!(heard.iter().any(|said| said.ends_with(&last)), "{heard:?}, {last:?}");
+}
+
+/// A window opened by a key has the keys, the Terminal on its line; one put away gives them to the next, and the last to its icon. Never
+/// one a hand opened, one that Ai brings, or one that comes while something is being written (B1616).
+#[test]
+fn a_window_opened_by_a_key_has_the_keys() {
+    let on = |w: &Window| w.hands.shell.reads_on(&w.hands.app, &w.hands.page).unwrap_or_default();
+    let mut w = desk();
+    w.alt("3");
+    w.settled();
+    assert_eq!((on(&w).as_str(), w.hands.shell.field(&w.hands.app)), ("world:field:prompt", Some("")));
+    // Nothing is written in it yet, and the next window has them too.
+    w.alt("1");
+    w.settled();
+    assert!(w.hands.shell.field(&w.hands.app).is_none() && on(&w) != "world:field:prompt", "{}", on(&w));
+    w.alt("1");
+    w.settled();
+    w.typed("ls");
+    // What is being written has the keys whatever opens.
+    w.alt("1");
+    w.settled();
+    assert_eq!((front(&mut w).as_deref(), w.hands.shell.field(&w.hands.app)), (Some("files"), Some("ls")));
+    w.key("escape");
+    w.alt("1");
+    w.settled();
+    assert_eq!(front(&mut w).as_deref(), Some("terminal"), "put down again");
+    assert_eq!(on(&w), "world:field:prompt", "the next in front");
+    w.key("escape");
+    w.alt("3");
+    w.settled();
+    assert_eq!((front(&mut w), on(&w)), (None, "world:icon:terminal".to_string()));
+    w.alt("1");
+    w.settled();
+    let file = on(&w);
+    let (room, at) = (w.hands.page.press_at("world:win:files"), w.hands.page.press_at(&file));
+    let (room, at) = (room.expect("the window"), at.expect("something in it"));
+    assert!(at[0] >= room[0] && at[1] > room[1] + 20.0 && at[3] <= room[3], "{file}");
+    // Ai's window, and one a pointer opened.
+    let mut w = desk();
+    world(&mut w, |x, app| x.arrive_now(app, &BuiltInApp::Terminal.app(), &AiDoes::Run("a.js".into())));
+    w.settled();
+    assert_eq!((on(&w).as_str(), w.hands.app.keys_on.is_none()), ("", true));
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Terminal]);
+    w.settled();
+    assert_eq!(on(&w), "");
 }

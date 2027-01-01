@@ -633,7 +633,10 @@ impl Duels {
         }
         let (id, at) = (r.id.clone(), i32::try_from(r.at).unwrap_or(i32::MAX));
         match replays::branch(&r.record, at) {
-            Ok(game) => {
+            Ok(mut game) => {
+                // When it was made, which tells it from another what if of the same moment, and from its deal.
+                let dealt = game.entries.first().map_or(game.header.created, |e| e.at);
+                game.header.created = self.now().max(dealt.saturating_add(1));
                 self.keep_left(app);
                 self.attacking = None;
                 self.origin = Some((id, at));

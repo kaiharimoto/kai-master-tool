@@ -183,6 +183,38 @@ asks for one where sync goes by itself, and an open desk on the phone looks ever
 The whole Rust check without Android passes with `b0b8dc42`: format, clippy, dependencies, stores, every lane, 1,489 tests, and 13 of 13 wrong
 ports of `store-rows`. What came after is being checked whole.
 
+
+## Where it stands, in eleven lines (1 January)
+
+1. **kai's week can begin**: every run is green on 1.90.3 (`b670a5dabc`, files of run 53069356885, there until 31 January). It begins with kai's two check files, made with 1.90.3.
+2. **For the lead and me**: [what each day needs and what we do when a line goes wrong](../../release/week-for-us.md). A mend is back with kai a little over four hours after its reader's yes.
+3. **[The plan of the updates](../../release/updates-plan.md)**: 1.90.3 to 2.0.0, on to the joined tree, and back to 1.3.9. Walked on 1 January with a home as full as a year leaves it
+   (`tools/release/there-and-back.py`): nothing lost at any turn. To be asked again of the second tree before its release.
+4. **2.0.0 is best made from the week's commit and one document more**, not from the lead's line: then the week's runs stand for it. `main` does not move until it is out.
+5. **Found, and mended by the lead for 1.90.3**: from 2.0.0 on the switch trial would have taken our own release for the Kotlin app.
+6. **Found, and moved in the joined tree** (r62-book): two private files the old Neue would have sent to the person's own cloud. No key.
+7. **1.3.9 and the joined tree, there and back**: tried here on made-up data, every store the old app has: written by 1.3.9, changed by the joined tree, read back whole by 1.3.9.
+8. **Reviewer C has read all of it: yes.** For the switched joined tree (`7a9864973a`): [one patch of three commits](release-prep-installs/first-copy-on-the-switched-tree.patch), `git am`. The copy's lock, two tests
+   more, and **four tests of the copy that `26fc2baa45` dropped as the pieces were joined**. `neue-store` and `neue-profile` are green there. Then `rust-soak.yml` with `first_start`.
+   **Measured side by side (run 53099254766, 1 January, one machine of each, 1, 2, 4 and 8 at once in turn and back), all of the first start:**
+
+   | | Files | One at a time, s | Two | Four | Eight |
+   | --- | --- | --- | --- | --- | --- |
+   | Windows, the system's disk | 6,000 | 23.2, 20.6 | 31.1, 30.4 | 39.4, 38.7 | 36.3, 35.1 |
+   | | 20,000 | 60.1, 58.4 | | | 88.7, 88.4 |
+   | Windows, another disk | 6,000 | 12.8, 15.5 | 19.7, 19.5 | 25.0, 25.4 | 24.9, 26.4 |
+   | The Mac | 6,000 | 3.5, 3.3 | 1.6, 2.0 | 1.7, 1.5 | 1.6, 1.7 |
+   | | 20,000 | 11.0, 11.3 | | | 8.7, 6.6 |
+
+   **So Windows copies one at a time again, and the others eight** (`COPIED_AT_ONCE`). No release had eight. 1.90.3 copies one at a time everywhere and needs nothing. The joined tree has eight still, until this line is laid there.
+9. **Mended on this branch since, for the joined tree; 1.90.3 has both and neither loses data** (rows for `BUGS.md`, the lead's):
+   - A virus scanner that holds one fresh file on Windows ended the whole first start, the way back, an update's download or a rendered video. They ask again for ten seconds (`docs/release/INSTALLERS.md`, "On the computers strangers have").
+   - **Download pressed while Claude's own update runs took away the installer that update goes back with.** Had the new build then not answered, the script would have taken it out with nothing to put in its place: no app, the data whole. The
+     download leaves the installers of the version that runs and of the one it fetches, and the script takes the new build out only while the kept one is there. `WinScripts.java` has a scene for it, and its `update-silent` needs the kept file now: **the
+     script and the harness go together.** Neither has run on a real Windows.
+10. **Not begun, after the week**: a sentence at the start after an update that did not go on; `rust-release.yml`'s Start jobs, which begin though `version` refused.
+11. **For kai alone**: where people report a problem with installing Neue. Public issues until there is an address; it holds nothing up.
+
 ## Day 1 on Windows beside what a machine walks (25 December)
 
 - **Walked**: the 1.90 installer over Kotlin's by the Install button's own script, the decks and the copy made first, and the way back.
@@ -360,7 +392,7 @@ In 1.3.7's update window the notes begin with what to do before updating and scr
 | 80 requests a second, whatever they are | 1,000 | 36.6 | 20.7 (before the order of inodes) |
 | | 6,000 | 135.8 | 120.6 |
 
-- Eight short files are copied at once; one of 1 MB or more is copied alone, so that a drive that turns does not go back and forth between two long ones. Two files are compared 64 KB at a time, where both were read
+- Eight short files are copied at once (on Windows one: 1 January, above); one of 1 MB or more is copied alone, so that a drive that turns does not go back and forth between two long ones. Two files are compared 64 KB at a time, where both were read
   whole into the memory: eight at once hold 1 MB, whatever the files are.
 - On Linux and the Mac the files are read in the order of their inodes. The made-up files lay so on a new disk, so a folder used for years gains less from this than the table says.
 - **A drive that answers one request after another, however near they lie, gains the wait alone** (136 to 121 s): a file is a read, and nothing short of keeping all files in one changes that. 6,000 files there are over an update's

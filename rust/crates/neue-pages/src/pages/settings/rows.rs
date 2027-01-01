@@ -57,6 +57,7 @@ const REPORT: &str = "settings:report";
 const PRIVACY: &str = "settings:privacy";
 const DIAGNOSTICS: &str = "settings:diagnostics";
 const DATA: &str = "settings:data";
+const NOTICES: &str = "settings:notices";
 const PHONE: &str = "settings:phone";
 const PHONE_TURNED: &str = "settings:phone-turned";
 
@@ -487,7 +488,7 @@ impl Sheet<'_> {
 
     fn navigation(&mut self) {
         let zen = format!(
-            "In immersive mode, idle ten seconds and the deck floats on its own. Off, zen comes only when asked for with {}.",
+            "In full screen, idle ten seconds and the deck floats on its own. Off, zen comes only when asked for with {}.",
             chord(DeskAction::Zen)
         );
         let itself = self.toggle(&ZEN);
@@ -629,7 +630,12 @@ impl Sheet<'_> {
         if checking {
             said.push(kit.working("Checking", None));
         }
-        said.push(self.action(CHECK_UPDATES, "Check now", ActionStyle::default(), checking.then_some("Checking")));
+        said.push(self.action(
+            CHECK_UPDATES,
+            "Check for updates",
+            ActionStyle::default(),
+            checking.then_some("Checking"),
+        ));
         let said = Node::row(self.px(12.0), Bias::CENTER, said);
         self.row("Version", &updates::status(app), None, said);
         let again = self.action(SETUP, "Show again", goes, None);
@@ -687,9 +693,11 @@ impl Sheet<'_> {
 
     fn licences(&mut self) {
         let words = "Instrument Sans, Inter and JetBrains Mono, SIL Open Font License 1.1. Card images and data from \
-                     YGOPRODeck. Neue Master Tool is not affiliated with Konami.";
+                     YGOPRODeck. Rulings from YGOrganization and Yugipedia. Banlists and guides to archetypes from Yugipedia, CC BY-SA 4.0. Neue Master Tool is not affiliated with Konami.";
         self.labels.push("Licences".to_string());
         self.rows.push(self.kit.words(words, false, true).named(format!("{ROW}Licences")));
+        let open = self.action(NOTICES, "Open", ActionStyle::default(), None);
+        self.row("All licences", "Who wrote everything Neue is built with, and each licence in full.", None, open);
     }
 }
 
@@ -800,6 +808,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             PHONE => app.preview = app.preview.is_none().then(Viewport::default),
             PHONE_TURNED => app.preview = app.preview.map(Viewport::rotated),
             DATA => app.asked.push(crate::menus::Ask::DataFolder),
+            NOTICES => app.asked.push(crate::menus::Ask::Notices),
             name => {
                 let chosen = swarm::chose(app, name).or_else(|| lab::chose(app, name));
                 let chosen = chosen.or_else(|| world::chose(app, name)).or_else(|| seminar::chose(app, name));

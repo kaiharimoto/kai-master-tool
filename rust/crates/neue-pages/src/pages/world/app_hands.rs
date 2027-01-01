@@ -335,7 +335,7 @@ fn menu(w: &Worlds, slug: &str, at: (f32, f32)) -> Vec<Row> {
     }
     rows.push(
         Row::new("fresh", "Start fresh", of(|app, w, slug| w.start_app_fresh(app, slug)))
-            .hint("The state kept aside as state.prev.json")
+            .hint("What it held is kept in state.prev.json")
             .apart(true),
     );
     let (slug, name) = (slug.to_string(), w.desk.title(&AppRef::Made(slug.to_string()).key()));

@@ -139,8 +139,8 @@ impl Crews for Policy {
         // Counted here, where the refusal is what the root is told: one that could not be read too.
         Box::new(move |app| {
             let said = asks(app);
-            if matches!(said, Poll::Ready(Some(_))) {
-                own.root_refused(&root);
+            if let Poll::Ready(Some(why)) = &said {
+                own.root_refused(&root, why);
             }
             said
         })

@@ -13,6 +13,7 @@ use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, TurnRequest};
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Image, Part, Role, SESSION_JSON, StopReason, ToolResult, Usage};
+use neue_core::ai::compaction;
 use neue_core::ai::providers::prices;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
@@ -380,6 +381,74 @@ fn a_call_that_was_cut_off_is_priced_as_those_beside_it() {
     assert!(left.usage.read() > 0 && left.usage.cost_usd.is_none() && trace.cost_usd.is_none(), "{trace:?}");
 }
 
+/// A window smaller than the instructions and the tools alone: nothing is gained by a summary of a few short turns, and every one of them is
+/// sent. Once the turns themselves are too many they are summed up, as ever.
+#[test]
+fn a_small_window_keeps_what_was_said() {
+    for window in [Some(32_000), Some(60_000)] {
+        let mut room = Room::new();
+        room.connection.window = window;
+        let mut session = asking("Question 0");
+        session.system = "An instruction. ".repeat(12_000);
+        let counts = |said: &'static str| -> Round {
+            Box::new(move |request, stop, emit| {
+                // As a provider counts: all that it was sent.
+                let all = written(request).iter().map(String::len).sum::<usize>() / 4;
+                let mut done = finished(StopReason::End, vec![Part::of_text(said)]);
+                if let BackendEvent::Finished { usage: Some(usage), .. } = &mut done {
+                    usage.input = i64::try_from(all).expect("few");
+                }
+                let _ = stop;
+                emit(done)
+            })
+        };
+        for n in 1..6 {
+            let told = room.all(&session, vec![counts("Noted.")]);
+            assert_eq!((over(&told).0, room.asked().len()), (None, n), "{window:?}");
+            session = last(&told).clone();
+            assert_eq!(session.summarized, 0, "{window:?}, message {n}");
+            session.turns.push(ChatTurn::user(&format!("Question {n}"), None, 3, Vec::new()));
+        }
+        let sent = written(room.asked().last().expect("asked")).join(" ");
+        assert!((0..5).all(|n| sent.contains(&format!("Question {n}"))), "{window:?}");
+        // So much said that it does not fit beside them.
+        session.turns.last_mut().expect("one").parts = vec![Part::of_text(&"word ".repeat(80_000))];
+        session.turns.push(ChatTurn::new(Role::Assistant, vec![Part::of_text("So.")], 4));
+        session.turns.push(ChatTurn::user("And then?", None, 5, Vec::new()));
+        session.context = 0;
+        let told = room.all(&session, vec![answer("Made-up summary."), counts("Noted.")]);
+        assert!(last(&told).summarized > 0, "{window:?}");
+    }
+}
+
+/// And one that was made there stands for a while: it is not made again with each message, and no message is asked about twice in a row.
+#[test]
+fn a_summary_in_a_small_window_stands_for_a_while() {
+    let mut room = Room::new();
+    room.connection.window = Some(32_000);
+    let mut session = asking("Question 0");
+    session.system = "An instruction. ".repeat(12_000);
+    let mut made = Vec::new();
+    for n in 1..60 {
+        let before = (room.asked().len(), session.summarized);
+        let rounds: Vec<Round> = vec![Box::new(move |request, stop, emit| {
+            let sums = request.tools.is_empty() && request.history.len() == 1 && n > 1;
+            answer(if sums { "Made-up summary." } else { "Noted." })(request, stop, emit)
+        })];
+        let told = room.all(&session, rounds);
+        session = last(&told).clone();
+        // The count of a provider that reads all it is sent.
+        session.context = i64::from(compaction::estimate(&session.system, &session.sent(), &[]));
+        if session.summarized > before.1 {
+            made.push(n);
+        }
+        assert!(room.asked().len() - before.0 <= 2, "message {n}");
+        session.turns.push(ChatTurn::user(&format!("Question {n}: {}", "word ".repeat(700)), None, 3, Vec::new()));
+    }
+    println!("{made:?}");
+    assert!(made.len() >= 2 && made.windows(2).all(|two| two[1] - two[0] >= 3), "{made:?}");
+}
+
 /// A summary that broke off is counted though the answer goes on without it.
 #[test]
 fn a_summary_that_broke_off_is_counted_beside_the_answer() {
@@ -706,6 +775,92 @@ fn a_summary_is_made_a_piece_at_a_time_and_never_with_a_hole_in_it() {
     let told = to_the_end(room.begin_with(&session, vec![answer("x")], two(), Work::Summary { focus: None }));
     let Told::Event(AgentEvent::Notice(said)) = &told[0] else { panic!("{told:?}") };
     assert!(said.ends_with(" keeps its own history and compacts it itself."), "{said}");
+}
+
+/// A summary that was cut off, or that the model refused, stands for nothing: every turn is still sent, and the person is told (B1519).
+#[test]
+fn a_summary_that_did_not_come_whole_is_kept_nowhere() {
+    let notices = |told: &[Told]| {
+        let said =
+            told.iter().filter_map(|t| if let Told::Event(AgentEvent::Notice(w)) = t { Some(w.clone()) } else { None });
+        said.collect::<Vec<_>>()
+    };
+    let unsummed = ["The start of the conversation could not be summarised whole, so it stays as it was."];
+    for stop in [StopReason::MaxTokens, StopReason::Refusal] {
+        // The first piece, and the second after a first that was whole.
+        for first_is_whole in [false, true] {
+            let mut room = Room::new();
+            room.connection.window = Some(200_000);
+            let cut = || -> Round {
+                Box::new(move |request, _, emit| {
+                    let whole = first_is_whole && !request.history[0].text().contains("Summary so far: ");
+                    emit(finished(if whole { StopReason::End } else { stop }, vec![Part::of_text("The person wants")]))
+                })
+            };
+            let mut session = long(12, 3_000);
+            session.summary = "Made before.".into();
+            let told = to_the_end(room.begin_with(&session, vec![cut()], two(), Work::Summary { focus: None }));
+            assert_eq!((last(&told).summary.as_str(), last(&told).summarized), ("Made before.", 0), "{stop:?}");
+            assert_eq!(notices(&told), unsummed);
+            let told = to_the_end(room.begin_with(&session, vec![cut()], two(), Work::Fresh));
+            assert!(told.contains(&Told::Summed(None)), "{stop:?}: {told:?}");
+        }
+        // Made by itself before an answer: the answer is made with everything, as if none had been asked for.
+        let mut room = Room::new();
+        room.connection.window = Some(6_000);
+        let mut session = long(12, 200);
+        session.context = 5_900;
+        let cut: Round = Box::new(move |_, _, emit| emit(finished(stop, vec![Part::of_text("The person wants")])));
+        let told = room.all(&session, vec![cut, answer("Done.")]);
+        assert_eq!((last(&told).summary.as_str(), last(&told).summarized), ("", 0), "{stop:?}");
+        assert_eq!(last(&told).turns.last().map(ChatTurn::text).as_deref(), Some("Done."));
+        assert_eq!(notices(&told), unsummed);
+        let sent = &room.asked()[1].history;
+        assert!(sent.len() >= session.turns.len() && !sent.iter().any(|t| t.text().contains("The person wants")));
+    }
+}
+
+/// A model that would not sum a long conversation up is not asked for it again before each answer: it is paid for each time. It is after a few
+/// more turns, another model is at once, and so is the same one where only the line had broken down.
+#[test]
+fn a_model_that_gives_no_summary_is_not_asked_before_each_answer() {
+    let refuses =
+        || -> Round { Box::new(|_, _, emit| emit(finished(StopReason::Refusal, vec![Part::of_text("I cannot.")]))) };
+    let breaks = || -> Round {
+        Box::new(|_, _, emit| {
+            emit(BackendEvent::Failed { message: "It broke off.".into(), auth: false, retryable: false })
+        })
+    };
+    let mut room = Room::new();
+    room.connection.window = Some(6_000);
+    let mut session = long(12, 200);
+    session.context = 5_900;
+    let asks = |room: &Room, session: &AiSession, rounds: Vec<Round>| {
+        let before = room.asked().len();
+        let told = room.all(session, rounds);
+        let mut next = last(&told).clone();
+        (next.context, next.summary) = (5_900, String::new());
+        next.turns.push(ChatTurn::user("And then?", None, 1, Vec::new()));
+        (room.asked().len() - before, next)
+    };
+    let (n, mut session) = asks(&room, &session, vec![breaks(), answer("One.")]);
+    assert_eq!(n, 2);
+    let mut asked = Vec::new();
+    for _ in 0..5 {
+        // It answers whatever it is asked; the first of two rounds is the summary's.
+        let tries = room.asked().len();
+        let rounds: Vec<Round> = vec![Box::new(move |request, stop, emit| {
+            let sums = request.tools.is_empty() && request.history.len() == 1;
+            if sums { refuses()(request, stop, emit) } else { answer("So.")(request, stop, emit) }
+        })];
+        let (_, next) = asks(&room, &session, rounds);
+        asked.push(room.asked().len() - tries);
+        session = next;
+    }
+    assert_eq!(asked, [2, 1, 1, 2, 1], "two turns a message, and again after six");
+    room.connection.model = "another".into();
+    let (n, _) = asks(&room, &session, vec![refuses(), answer("So.")]);
+    assert_eq!(n, 2, "another model may do it");
 }
 
 #[test]

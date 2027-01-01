@@ -102,10 +102,16 @@ fn a_pressed_card_rises_as_its_hold_runs_and_settles_once_let_go() {
     hands.dispatch(Input::Left);
     let mut hands = desk();
     hands.dispatch(Input::Moved(x, y));
-    hands.dispatch(Input::Pressed(x, y, Button::Primary, false));
-    hands.clock += 40;
-    hands.dispatch(Input::Released(x, y, Button::Primary));
-    assert!(run(&mut hands).0 < 12, "a click's rise is gone in an eighth of a second");
+    let click = |hands: &mut Hands| {
+        hands.dispatch(Input::Pressed(x, y, Button::Primary, false));
+        hands.clock += 40;
+        hands.dispatch(Input::Released(x, y, Button::Primary));
+        run(hands).0
+    };
+    let stood_up = click(&mut hands);
+    assert!((12..=15).contains(&stood_up), "the first selects it, and it stands up over 180 ms: {stood_up}");
+    hands.clock += 1_000;
+    assert!(click(&mut hands) < 12, "a click's rise is gone in an eighth of a second");
 }
 
 #[test]

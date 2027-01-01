@@ -641,12 +641,19 @@ fn a_deck_deleted_on_another_device_leaves_its_guide_up_and_says_so() {
 fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     let mut desk = Desk::new();
     desk.asks("d1");
-    assert_eq!(desk.window.why_not("site:publish").as_deref(), Some("Type the repository as owner/name."));
-    desk.window.click("site:cancel");
-    desk.settings();
-    assert!(desk.window.says("Not set up."));
+    // What sends a person to Settings takes them to the place itself.
+    assert!(
+        !desk.window.has("site:publish")
+            && desk
+                .window
+                .mentions("Set it up once, in Settings \u{203a} Sharing & integrations \u{203a} Published guide")
+    );
+    desk.window.click("site:set-up");
+    desk.rest();
+    assert_eq!(desk.window.hands.shell.page(), PageId::Settings);
+    assert!(desk.window.says("Not set up.") && desk.window.has("settings:site:repo"));
     assert!(!desk.window.has("settings:site:remove"));
-    assert!(desk.window.says("Open a deck's guide in the reader and press Publish to put it up."));
+    assert!(desk.window.mentions("First say which repository, and save a token, above."));
     assert_eq!(desk.window.why_not("settings:site:save").as_deref(), Some("Type a token first"));
     desk.window.click("settings:site:make");
     assert_eq!(std::mem::take(&mut desk.app().asked), [Ask::Browse(site_publish::TOKEN_PAGE.into())]);
@@ -663,9 +670,7 @@ fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     desk.window.key("backspace");
     desk.window.key("backspace");
     desk.window.key("tab");
-    assert!(desk.window.says(
-        "Save a token for the repository first (Settings \u{203a} Sharing & integrations \u{203a} Published guide)."
-    ));
+    assert!(desk.window.says("Save a token above first.") && !desk.window.mentions("Save a token for the repository"));
     desk.window.typed(TOKEN);
     let dots = "\u{2022}".repeat(TOKEN.len());
     assert!(desk.window.says(&dots) && desk.window.hands.page.readings().iter().all(|r| !r.value.contains(TOKEN)));
@@ -1097,4 +1102,65 @@ fn a_write_sent_on_to_another_host_is_not_made_there() {
     desk.rest();
     assert!(desk.holds("GitHub answered 307: Temporary Redirect"), "{:?}", desk.window.said());
     assert_eq!(place(&mut desk)[2], "d1", "it is still known to be up");
+}
+
+/// The page draws the deck and works out its odds, so a deck that changed leaves the page that is up behind, its words untouched.
+#[test]
+fn a_page_whose_deck_changed_since_is_said_to_be_behind() {
+    let mut desk = Desk::ready();
+    let roles = r#"{"roles":[{"name":"Starters","cards":[{"card":"Made-up Lantern","copies":2}]}],"#;
+    let words = r#"{"type":"text","id":"c1/0""#;
+    let drawn = r#"{"type":"cells","id":"c1/9"},{"type":"odds","id":"c1/8","title":"Opening one","rows":[{"label":"Any starter","role":"Starters"}]},"#;
+    let book = guide("Rowing upstream", 5, "").replacen('{', roles, 1);
+    desk.write("ai/guides/d1.book.json", &book.replacen(words, &format!("{drawn}{words}"), 1));
+    desk.publish("d1");
+    let was = desk.github.page();
+    desk.settings();
+    desk.rest();
+    assert!(!desk.holds("has changed since"), "{:?}", desk.window.said());
+    // The same cards in another order are the same list.
+    desk.window.go(PageId::Decks);
+    desk.window.keep("d1", "Reed Boats", &[1, 0, 0], None);
+    desk.settings();
+    assert!(!desk.holds("has changed since"), "{:?}", desk.window.said());
+    desk.window.go(PageId::Decks);
+    desk.window.keep("d1", "Reed Boats", &[0, 1, 1, 2, 2, 2], None);
+    desk.settings();
+    desk.rest();
+    assert!(desk.holds("The deck\u{2019}s list has changed since the guide went up."), "{:?}", desk.window.said());
+    desk.window.click("settings:site:update");
+    desk.rest();
+    assert!(was != desk.github.page(), "the deck and its odds are on the page");
+    desk.window.go(PageId::Decks);
+    desk.settings();
+    assert!(!desk.holds("has changed since"), "{:?}", desk.window.said());
+    // One that went up before its list was kept says nothing new, and its next Update keeps it.
+    let state = site_publish::SiteState { list: String::new(), ..desk.state() };
+    desk.write("site/site.json", &site_publish::write(&state).expect("text"));
+    let root = desk.app().folder.clone().expect("a folder");
+    let mut later = Desk { window: Window::bare(Form::Desk, (1920, 1080), 1.0), github: desk.github.clone() };
+    later.app().folder = Some(root.clone());
+    later.window.keep("d1", "Reed Boats", &[2], None);
+    site::reached_by(later.app(), Arc::new(desk.github.clone()), Secrets::new(root, None));
+    later.settings();
+    assert!(later.holds("is up at") && !later.holds("has changed since"), "{:?}", later.window.said());
+}
+
+/// What was written on an older list of the deck is named to the person before it goes up, and nothing of it is on the page.
+#[test]
+fn chapters_written_on_an_older_list_are_named_before_they_go_up() {
+    let mut desk = Desk::ready();
+    let older = guide("Rowing upstream", 5, "")
+        .replacen(r#"{"id":"c1","#, r#"{"id":"c1","deckPrint":"0123456789abcdef","#, 1)
+        .replacen(r#"{"id":"swarm-progress","#, r#"{"id":"swarm-progress","deckPrint":"0123456789abcdef","#, 1);
+    desk.asks("d1");
+    assert!(!desk.holds("older list"), "nothing says which it was written on: {:?}", desk.window.said());
+    desk.window.click("site:cancel");
+    desk.write("ai/guides/d1.book.json", &older);
+    desk.asks("d1");
+    let said = "1 chapter was written on an older list: Chapter 1. Its numbers may be old.";
+    assert!(desk.window.says(said), "the swarm's stays home, and is not named: {:?}", desk.window.said());
+    desk.window.click("site:publish");
+    desk.rest();
+    assert!(!desk.github.page().contains("older list"));
 }

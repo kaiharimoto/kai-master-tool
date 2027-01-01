@@ -206,6 +206,7 @@ const BEHIND: &[(&str, &[&str], &str)] = &[
     ),
     ("solve.rs", &["effects::kit"], "a turn solved, which `solve` shuts"),
     ("store.rs", &["tools::unknown"], "words about a file read, and a friend has no folder"),
+    ("store.rs", &["sync::app_in"], "a test's app, and its tests alone ask for it"),
     (
         "voice.rs",
         &["ai::hearing::mic_taken", "ai::hearing::model"],

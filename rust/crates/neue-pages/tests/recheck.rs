@@ -178,6 +178,35 @@ fn what_the_person_said_still_proves_its_own_number() {
     assert_eq!((now.status, &now.proofs[1]), (Status::Checked, &said), "{now:?}");
 }
 
+/// A number kept once because it was put into the calculator is told from one the app worked out, when it is asked again and not before.
+#[test]
+fn a_number_put_into_a_sum_loses_its_mark_when_it_is_asked_again() {
+    let (asked, there) = odds(&window(AT).0);
+    let bare = Proof { excerpt: "61.7 = 61.7".into(), ..proof("calculate", "{}", "") };
+    let worked = Proof { excerpt: "617/1000 = 0.617 (61.7%)".into(), ..proof("calculate", "{}", "") };
+    let cut = Proof { excerpt: format!("0.617+{}", "0+".repeat(197)), ..proof("calculate", "{}", "") };
+    let entry = |of: &str| format!("Odds: {of}, in the opener {there} of the time, and I win 61.7% of those games.");
+    let hand = |list: &str| proof("hand_odds", &asked, list);
+    let all = [
+        proven(&entry("one"), Status::Stale, vec![hand("another list"), bare.clone()]),
+        proven(&entry("two"), Status::Stale, vec![hand("another list"), worked]),
+        proven(&entry("three"), Status::Stale, vec![hand("another list"), cut]),
+        proven("I win 61.7% of games.", Status::Checked, vec![bare]),
+    ];
+    let (mut w, _made) = with(&all);
+    recheck::read(&mut w.hands.app, DECK);
+    settled(&mut w);
+    let now = of(&w, &entry("one"));
+    assert_eq!((now.status, &*now.note), (Status::Stale, ledger::PUT_INTO_A_SUM), "nothing says it is wrong: {now:?}");
+    let worn = recheck::read(&mut w.hands.app, DECK);
+    let told = "[stale: the number was only put into a sum, which does not work it out \u{2014} compute it before relying on it]";
+    assert!(worn.iter().any(|e| *e == format!("{} {told}", entry("one"))), "{worn:?}");
+    assert!(!recheck::under_way(&w.hands.app), "what asking again does not mend is not asked at each reading");
+    assert_eq!(of(&w, &entry("two")).status, Status::Checked);
+    assert_eq!(of(&w, &entry("three")).note, ledger::PUT_INTO_A_SUM, "a sum cut short holds no answer");
+    assert_eq!(of(&w, "I win 61.7% of games."), all[3], "what is not asked again stands");
+}
+
 /// Odds asked of another deck are that deck's, and never this one's.
 #[test]
 fn odds_of_another_deck_are_asked_of_it_again() {

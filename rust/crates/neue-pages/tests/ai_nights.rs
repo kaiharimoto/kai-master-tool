@@ -178,7 +178,14 @@ fn a_night_makes_way_for_the_person_and_ends_with_ai() {
     minute(&mut w, HOUR);
     until(&mut w, "playing", |w| w.mentions("of 48 deals"));
     nights::somebody(&w.hands.app);
-    until(&mut w, "at rest", |w| !w.mentions("of 48 deals"));
+    let said = std::cell::Cell::new(false);
+    until(&mut w, "at rest", |w| {
+        let plays = w.mentions("of 48 deals");
+        assert_eq!(plays, w.mentions("It ends the game it is at"), "{:?}", w.said());
+        said.set(said.get() || plays);
+        !plays
+    });
+    assert!(said.get(), "a game takes a while, and what is still at work is said");
     assert!(at_work(&w) && w.mentions("While nobody uses the app"), "{:?}", w.said());
     let done = |w: &Window| kept(w).expect("kept").running.expect("a run").done().0;
     let was = done(&w);
@@ -189,6 +196,7 @@ fn a_night_makes_way_for_the_person_and_ends_with_ai() {
     assert!(at_work(&w) && done(&w) == was && !w.mentions("of 48 deals"));
     minute(&mut w, HOUR + 660_000);
     until(&mut w, "going on", |w| w.mentions("of 48 deals") && done(w) > was);
+    assert!(!w.mentions("It ends the game it is at"));
 
     w.hands.app.update_settings(|s| s.ai.enabled = false);
     w.settled();

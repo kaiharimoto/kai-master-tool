@@ -16,9 +16,10 @@ use super::keep_gates::{self, G1, G4, G7, G8, G9, G10, G13, Refusal};
 use super::keeper_verdict::Facts;
 use crate::ai::brain::brain_items::{PERSON, source_of};
 use crate::ai::evidence::evidence::{self, Source};
+use crate::ai::lint::claim::Claim;
 use crate::ai::playbook::playbook::{Kind, Play, Playbook, line_print};
 use crate::ai::playbook::playbook_search::render;
-use crate::ai::report::book::book_checks::number_texts;
+use crate::ai::report::book::book_checks::{self, number_texts};
 use crate::ai::report::book::book_notes::BookNotes;
 use crate::ai::report::book::book_suggestions::{BookSuggestions, OPEN, Target};
 use crate::ai::report::book::guide_book::{self, Block, Chapter, GuideBook};
@@ -283,6 +284,14 @@ pub fn judge(d: &Draft, c: &Context<'_>) -> Vec<Refusal> {
         }
     }
     out
+}
+
+/// What a chapter's draft says that the chapter it was written over did not, as the deck's rules are asked of it: each claim with the words
+/// its place is said in.
+#[must_use]
+pub fn claims(op: &DraftOp) -> Vec<(String, Claim)> {
+    let had = chapter(op.before.as_deref());
+    chapter(Some(&op.after)).map(|after| book_checks::claims(&after, had.as_ref())).unwrap_or_default()
 }
 
 /// Whether the chapter the unit read is another now, or is gone, or one stands where there was none.

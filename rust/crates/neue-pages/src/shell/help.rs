@@ -104,12 +104,18 @@ impl Dialog for Help {
                 true,
             ));
         }
-        Some(Node::column(kit.px(24.0), Bias::START, tables).outside(vec![
-            Modifier::Named(SCROLL.into()),
-            Modifier::HeightIn(0, kit.px(TALL)),
-            Modifier::Padding(0, 0, kit.px(BAR), 0),
-            Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(SCROLL)),
-        ]))
+        // A list to be gone into: the dialog says what it is for, and not every key there is.
+        let keys = Is::a(What::List).called("Keys and gestures").in_view();
+        Some(
+            Node::column(kit.px(24.0), Bias::START, tables)
+                .outside(vec![
+                    Modifier::Named(SCROLL.into()),
+                    Modifier::HeightIn(0, kit.px(TALL)),
+                    Modifier::Padding(0, 0, kit.px(BAR), 0),
+                    Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(SCROLL)),
+                ])
+                .is(keys),
+        )
     }
 }
 
@@ -174,6 +180,9 @@ fn shortcuts(kit: &Kit, room: f32, ai_on: bool) -> Node {
                 let chord = desk_shortcuts::kbd(&row.chord, cfg!(target_os = "macos"));
                 rows.push(line(kit, row.description, &chord, half));
             }
+        }
+        for own in desk_shortcuts::OURS.iter().filter(|own| own.scope == *scope) {
+            rows.push(line(kit, own.description, &desk_shortcuts::kbd(&own.chord, cfg!(target_os = "macos")), half));
         }
         rows
     })

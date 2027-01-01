@@ -438,7 +438,7 @@ fn caller(by: &Value) -> Caller {
 /// What the person is asked, as the fixture writes it, and what they say.
 fn asked(asked: &Asked, says: Option<&Value>) -> (Value, Said) {
     match asked {
-        Asked::Confirm { title, detail, action } => {
+        Asked::Confirm { title, detail, action, .. } => {
             let yes = says.and_then(Value::as_bool).unwrap_or_else(|| panic!("it asks whether it may: {title}"));
             (serde_json::json!({ "title": title, "detail": detail, "action": action }), Said::Confirmed(yes))
         }

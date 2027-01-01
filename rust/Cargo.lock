@@ -1952,6 +1952,7 @@ dependencies = [
  "chrono",
  "gethostname",
  "log",
+ "memmap2",
  "muda",
  "neue-ai",
  "neue-core",
@@ -2183,6 +2184,7 @@ dependencies = [
  "neue-specimen",
  "neue-store",
  "serde_json",
+ "skia-safe",
  "tempfile",
 ]
 

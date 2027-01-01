@@ -116,7 +116,7 @@ pub fn cut_record(swiss: Swiss, players: i32) -> String {
 }
 
 /// `cutLine`: the most losses whose every player fits in the cut (-1: not even the undefeated), and how many that is.
-fn cut_line(swiss: Swiss, players: i32) -> (i32, f64) {
+pub(super) fn cut_line(swiss: Swiss, players: i32) -> (i32, f64) {
     let (r, cut) = (swiss.rounds, swiss.top_cut);
     let mut cumulative = 0.0;
     let mut safe = -1;

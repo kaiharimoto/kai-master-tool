@@ -9,6 +9,7 @@
 
 use std::sync::LazyLock;
 
+use crate::ai::calc::calc;
 use crate::ai::chat::{ChatTurn, Role};
 use crate::ai::crew::knowledge_reach;
 use crate::ai::report::book::{book_style, reader_guide_tool, suggestions_tool};
@@ -550,13 +551,14 @@ pub(crate) fn judged(
     let mut any_quoted = false;
     let mut status = Status::Checked;
     let keep = |proofs: &mut Vec<Proof>, s: &Source, c: &Claimed| {
-        if !proofs.iter().any(|p| p.tool == s.tool && p.input == s.input) {
-            let deck_of =
-                if DECK_TOOLS.contains(&s.tool.as_str()) || s.tool == GOLDFISH || facts(s) { deck } else { "" };
+        let deck_of = if DECK_TOOLS.contains(&s.tool.as_str()) || s.tool == GOLDFISH || facts(s) { deck } else { "" };
+        // What hangs on no deck is never asked again, only read again: each number needs words that hold it.
+        let held = |p: &Proof| !deck_of.is_empty() || numbers::found(c, &values_in(&s.tool, &p.excerpt));
+        if !proofs.iter().any(|p| p.tool == s.tool && p.input == s.input && held(p)) {
             proofs.push(Proof {
                 tool: s.tool.clone(),
                 input: s.input.clone(),
-                excerpt: excerpt(&s.content, c),
+                excerpt: excerpt(&s.tool, &s.content, c),
                 at: now,
                 deck: deck_of.to_string(),
                 library: if simulated(s) { library_of(&s.content) } else { String::new() },
@@ -700,11 +702,19 @@ fn refused_quoted(proofs: &[Proof]) -> String {
 /// `Evidence.valuesOf(s)`: the probabilities `s` states: a script's every number, and of a calculation its answer.
 #[must_use]
 pub fn values_of(s: &Source) -> Vec<f64> {
-    numbers::values(numbers::answer(&s.tool, &s.content), numbers::BARE_TOOLS.contains(&s.tool.as_str()))
+    values_in(&s.tool, &s.content)
 }
 
-/// The few lines of `content` around where `claim`'s number stands.
-fn excerpt(content: &str, claim: &Claimed) -> String {
+/// What of `content` counts as a number that `tool` gave.
+fn values_in(tool: &str, content: &str) -> Vec<f64> {
+    numbers::values(numbers::answer(tool, content), numbers::BARE_TOOLS.contains(&tool))
+}
+
+/// The few lines of `content` around where `claim`'s number stands. A calculation is kept whole, for its answer comes last.
+fn excerpt(tool: &str, content: &str, claim: &Claimed) -> String {
+    if tool == "calculate" {
+        return take(content, calc::MAX_LENGTH + 100);
+    }
     let lines = kotlin::lines(content);
     let at = lines
         .iter()
@@ -714,5 +724,26 @@ fn excerpt(content: &str, claim: &Claimed) -> String {
         None => &lines[..lines.len().min(3)],
         Some(at) => &lines[at.saturating_sub(1)..(at + 2).min(lines.len())],
     };
-    take(&pick.join("\n"), 400)
+    around(tool, &pick.join("\n"), claim)
+}
+
+/// The most of a text that is kept as a proof.
+const KEPT: usize = 400;
+
+/// The first of `text` that is kept, or where `claim`'s number stands past it, as much from a word nearer to the number.
+fn around(tool: &str, text: &str, claim: &Claimed) -> String {
+    let first = take(text, KEPT);
+    let holds = |of: &str| numbers::found(claim, &values_in(tool, of));
+    if first.len() == text.len() || holds(&first) || !holds(text) {
+        return first;
+    }
+    let mut from = 0;
+    while let Some(next) = text.get(from + take(&text[from..], KEPT / 2).len()..).and_then(|rest| rest.find(' ')) {
+        from += take(&text[from..], KEPT / 2).len() + next + 1;
+        let part = take(&text[from..], KEPT);
+        if holds(&part) {
+            return part;
+        }
+    }
+    first
 }
