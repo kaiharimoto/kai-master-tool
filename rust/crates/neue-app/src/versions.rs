@@ -120,6 +120,6 @@ impl Releases for Versions {
         let wanted = Wanted { name: name.to_string(), ..wanted };
         let fetch: &installers::Fetch =
             &|url, from, on_piece| releases::installer(url, from, on_piece).map_err(|why| why.to_string());
-        installers::take(&self.root, &wanted, keep, fetch, &mut |_| {})
+        installers::take(&self.root, &wanted, keep.as_slice(), fetch, &mut |_| {})
     }
 }

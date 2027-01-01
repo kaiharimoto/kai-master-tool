@@ -154,6 +154,10 @@ fn wanted(app: &App) -> Option<Wanted> {
 fn install(app: &mut App) {
     let (Some(wanted), Some(root)) = (wanted(app), app.folder.clone()) else { return };
     let waker = app.waker.clone();
+    // Claude at the desk may be installing just now: what it goes back with and what it is about to run are not this download's to clear.
+    let extension = wanted.name.rsplit_once('.').map_or("", |(_, end)| end);
+    let newer = available(app).map_or("", |update| &update.version_name);
+    let [going_back, at_hand] = [&*app.version, newer].map(|version| installers::kept_name(version, extension));
     app.with(|updates: &mut Updates, _| {
         let Some(fetch) = updates.installs.clone().filter(|_| updates.coming.is_none()) else { return };
         updates.coming = Some(0);
@@ -168,7 +172,8 @@ fn install(app: &mut App) {
                     waker.wake();
                 }
             };
-            let ended = installers::take(&root, &wanted, None, &*fetch, &mut on_bytes).map(|()| wanted.name.clone());
+            let keep = [going_back.as_str(), at_hand.as_str()];
+            let ended = installers::take(&root, &wanted, &keep, &*fetch, &mut on_bytes).map(|()| wanted.name.clone());
             // The app may have closed; then there is no one to tell.
             let _ = tell.send(Came::Ended(ended));
             waker.wake();

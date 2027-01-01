@@ -184,12 +184,13 @@ The whole Rust check without Android passes with `b0b8dc42`: format, clippy, dep
 ports of `store-rows`. What came after is being checked whole.
 
 
-## Where it stands, in ten lines (31 December, for 22:00 UTC)
+## Where it stands, in eleven lines (1 January)
 
-1. **kai's week can begin**: every run is green on its base `fc173d07f9` (1.90.2, files of run 52941355315). It begins with kai's two check files.
+1. **kai's week can begin**: every run is green on 1.90.3 (`b670a5dabc`, files of run 53069356885, there until 31 January). It begins with kai's two check files, made with 1.90.3.
 2. **For the lead and me**: [what each day needs and what we do when a line goes wrong](../../release/week-for-us.md). A mend is back with kai a little over four hours after its reader's yes.
-3. **[The plan of the updates](../../release/updates-plan.md)**: 1.90.2 to 2.0.0, on to the joined tree, and back to 1.3.9, with what the lead starts, in order. No workflow of it was started.
-4. **2.0.0 is best made from the week's commit and one document more**, not from the lead's line: then the runs of 31 December stand for it.
+3. **[The plan of the updates](../../release/updates-plan.md)**: 1.90.3 to 2.0.0, on to the joined tree, and back to 1.3.9. Walked on 1 January with a home as full as a year leaves it
+   (`tools/release/there-and-back.py`): nothing lost at any turn. To be asked again of the second tree before its release.
+4. **2.0.0 is best made from the week's commit and one document more**, not from the lead's line: then the week's runs stand for it. `main` does not move until it is out.
 5. **Found, and mended by the lead for 1.90.3**: from 2.0.0 on the switch trial would have taken our own release for the Kotlin app.
 6. **Found, and moved in the joined tree** (r62-book): two private files the old Neue would have sent to the person's own cloud. No key.
 7. **1.3.9 and the joined tree, there and back**: tried here on made-up data, every store the old app has: written by 1.3.9, changed by the joined tree, read back whole by 1.3.9.
@@ -206,8 +207,13 @@ ports of `store-rows`. What came after is being checked whole.
    | | 20,000 | 11.0, 11.3 | | | 8.7, 6.6 |
 
    **So Windows copies one at a time again, and the others eight** (`COPIED_AT_ONCE`). No release had eight. 1.90.3 copies one at a time everywhere and needs nothing. The joined tree has eight still, until this line is laid there.
-9. **Not begun, after the week**: a sentence at the start after an update that did not go on; Claude's kept installer safe from the person's own download; `rust-release.yml`'s Start jobs, which begin though `version` refused.
-10. **For kai alone**: where people report a problem with installing Neue. Public issues until there is an address; it holds nothing up.
+9. **Mended on this branch since, for the joined tree; 1.90.3 has both and neither loses data** (rows for `BUGS.md`, the lead's):
+   - A virus scanner that holds one fresh file on Windows ended the whole first start, the way back, an update's download or a rendered video. They ask again for ten seconds (`docs/release/INSTALLERS.md`, "On the computers strangers have").
+   - **Download pressed while Claude's own update runs took away the installer that update goes back with.** Had the new build then not answered, the script would have taken it out with nothing to put in its place: no app, the data whole. The
+     download leaves the installers of the version that runs and of the one it fetches, and the script takes the new build out only while the kept one is there. `WinScripts.java` has a scene for it, and its `update-silent` needs the kept file now: **the
+     script and the harness go together.** Neither has run on a real Windows.
+10. **Not begun, after the week**: a sentence at the start after an update that did not go on; `rust-release.yml`'s Start jobs, which begin though `version` refused.
+11. **For kai alone**: where people report a problem with installing Neue. Public issues until there is an address; it holds nothing up.
 
 ## Day 1 on Windows beside what a machine walks (25 December)
 

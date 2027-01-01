@@ -1110,6 +1110,31 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
     assert_eq!(root.read("updates/neue-rs-preview-0.5.0.msi").expect("there").len(), 100_000);
 }
 
+/// Claude at the desk may be installing the same version: the installer it goes back with, and the one it is about to run, are not the
+/// person's download's to take away. What is older than both is.
+#[test]
+fn a_download_leaves_what_an_update_by_claude_goes_back_with() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.version = "0.4.0".into();
+    let (update, bytes) = with_installer(true);
+    updates::installers_by(&mut window.hands.app, Arc::new(move |_, _, on_piece| on_piece(0, &bytes)));
+    let root = window.hands.app.folder.clone().expect("a folder");
+    root.create_dir("updates").expect("made");
+    for name in ["neue-rs-0.3.0.msi", "neue-rs-0.4.0.msi", "neue-rs-0.5.0.msi.part", "neue-rs-0.5.0.msi"] {
+        root.write(&format!("updates/{name}"), b"made up").expect("written");
+    }
+    updates::offer(&mut window.hands.app, update);
+    window.settled();
+    window.click("update:install");
+    waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
+    let mut there = root.list("updates").expect("listed");
+    there.sort();
+    assert_eq!(
+        there,
+        ["neue-rs-0.4.0.msi", "neue-rs-0.5.0.msi", "neue-rs-0.5.0.msi.part", "neue-rs-preview-0.5.0.msi"]
+    );
+}
+
 /// Where the app puts the newer version over itself, it says so before it is asked to: it closes once the installer is here.
 #[test]
 fn an_update_that_goes_by_itself_says_so() {

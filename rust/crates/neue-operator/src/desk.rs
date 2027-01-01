@@ -70,12 +70,7 @@ pub trait Launch: Send + Sync {
     fn end(&self);
 }
 
-/// Where a version's installer is kept (`Unattended.keptName`), under the preview's own name: its folder takes no file named as
-/// the shipping app's are.
-#[must_use]
-pub fn kept_name(version: &str, extension: &str) -> String {
-    format!("neue-rs-{version}.{extension}")
-}
+pub use neue_pages::installers::kept_name;
 
 /// A version put in place of the one that runs. An installer is named as it is kept in `updates/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
