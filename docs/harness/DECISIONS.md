@@ -2339,3 +2339,6 @@ run is counted in money by the program's stated cost, a dollar budget holds it, 
 **1 January 2027, 15:56 UTC. Somebody who comes back after three months** (critic A, `docs/rust/handoff/critic-a-three-months.md` on `improve/a-critic`) found the day's worst: an event's day goes on deciding what is legal after it is past (B1870, both apps). Decided: *Today* again by itself the day after, said once, with *Undo*; what was chosen by hand for a past
 day stays; no new field in the settings. A web's decks stay with their web and Decks says where they are (B1871). A refused sign-in of the sync is said once where one looks, and never a network that is away (B1872). From fourteen days on a legality says by which list and when it was last looked at (B1873). kai sees all four before they join; kai has
 been told to look at *Lists and cards as of* before an event.
+
+**1 January 2027, 15:55 UTC. The locked round's tip is `4b6a88cdcf`** with its written answers; neue-lanes whole with hurt is green (69 of 69), and neue-pages whole runs on two machines. Five of the pages' tests fell as commits met; four were the tests' own, one an older fault of the app (B1878), mended in the round, as it is small, has a test over every topic and two readers.
+It gets its four runs once the pages are whole.
