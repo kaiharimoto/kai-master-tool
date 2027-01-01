@@ -266,4 +266,19 @@
 - **r67c, to `87cf0896dd`**: yes to B1640 (`32f91efd07` with `87cf0896dd`) and `63f152a6de`. **r64b**: yes to `f9caf6c8d8`, `f9dce22bed`, `12ffebf6a4`.
   **Critic A's** two tests of the study (`critic-a-study/two-tests.patch`): yes.
   The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
+- **An hour with Ai as its person, on the first joined tree `8a6c809e28`**, by scripted models through the real window, 1 January. Wrong:
+  - Another deck opened while Ai answers is the one that `edit_deck` and the deck's notes then change, and the person is not told (B1649, hunt/ai).
+  - **With a window under about 80,000 tokens Ai forgets all but the last message, and asks twice for each.** "hello" from the builder sends 191,808
+    letters, about 48,000 tokens: 170,396 of them the 168 tools, 20,962 the instructions. The rule that sums a conversation up past six tenths of the
+    window counts them in, and no summary makes them less, so it sums up at every message. Five messages to a model that counts truly, with its window
+    unset (32,000 is taken for one on this computer) or 65,536: nine requests, and the last one held the fifth message alone. At 131,072: five requests,
+    and all five messages. Nothing is said to the person. Kotlin by reading has the same rule (`AiContext.kt:72`). The conversation on disk is whole.
+    To mend it: fewer tools for a small window; or sum up only by what the turns themselves take; and say it where the tools alone pass the window.
+  - Small: the card of a proposal does not say which deck it is for, which shows once another is open. By reading: Apply asks `dirty` and not
+    `unkept()`, so a new deck emptied again, with nothing to lose, holds it off.
+
+  Right: Apply goes to its own deck, and holds off while another has unsaved changes; Ai's `undo` leaves the person's own step; Ai off, Stop, another
+  connection, one forgotten and a new chat, each in the middle of an answer, and the change that answer then asked for was not made; a deck deleted
+  under an answer is changed on the builder alone; charts, tables and lists that are broken, 200 deep or 228,000 letters long (28 ms a frame), and
+  352,000 letters pasted in the box (50 ms a frame at most, test build). Not tried: pictures, voice, webs and siding, a command-line app, a phone.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
