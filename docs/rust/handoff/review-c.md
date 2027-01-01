@@ -776,3 +776,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 133. **Card by card on a phone**, with a watcher on another phone who came in after the deal ([as it was played](tests/card_by_card_on_a_phone.rs.txt)), at `27e7deb92`: a card is summoned or Set in two taps, the phases and the turn in one, and the watcher sees each move and its log.
     One thing, with hunt/duel: an attack armed and never made stands through the other player's turn at every networked table, in words alone.
 134. hunt/ai `2feb7ef7f` (B1877): **yes**, read. `c6abb6271` (B1834): **yes** to the money, **not yet** to the words: "(a plan)" is said of Claude Code and Codex also where a key paid for all, and nothing says that "no key named" is a guess.
+135. **kai's week, days 1 to 4 and "If something is wrong", walked by hand** on 1.90.3 (`b670a5dab`, switched), at 1920 by 1080 and partly at 1366 by 768 ([how](tests/walk-by-hand/README.md)). No stop. What the page said otherwise than the screen is mended on the lead's line: a deck in a web is
+    not in *Decks* and its own menu has neither *Versions…* nor *Player's guide* (LATER 113), a swarm may be done before its minutes are, and after a restore every deck is changed "just now" in the order turned round (LATER 112). Not walked: anything of Windows, the old app itself, a real Ai,
+    days 5 to 7.
+136. **Yes**: hunt/duel `61a65e502` (B1895) and `e1537610c` (B1817), read and run; r76b `8fe5b7cd2`, `a534d76e0`, `68fe4d3ae` on r64b's road, read; hunt/ai `9a8425179` (the words of B1834), read.
