@@ -574,3 +574,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     The rest holds: `skipped` is what `desk` is when the version was refused; the pages say what the two commits do; a path in a `const` is still seen, whole or after a folder, a `static` or a `let` is not and
     was not. `lead-bad-line.patch`: yes, for after `r712`'s laying, and not before Firefox and WebKit have walked it once on a branch: nobody has yet, and a red job there is red for that commit for good. Its
     pictures and the door's log (`shots/lounge-bad-line*`) are not among what is uploaded.
+67. The lead's two patches as they stand at `1120f81f6` (the two minutes, the upload, the two lines about hops): yes; both lay on `71a3fb158`, `passed-try.py` 95 of 95, and `xtask`'s `workflow` passes.
+68. `rust-work/r76b`'s laying `d7628bf1a` (10 commits, `ad7ff0a46`): yes. It is to the byte the tree that git makes by itself: nothing was settled by hand. Not run.
