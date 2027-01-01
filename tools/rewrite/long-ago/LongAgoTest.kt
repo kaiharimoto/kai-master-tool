@@ -16,7 +16,8 @@ import kotlinx.serialization.json.jsonObject
 /**
  * A duel as this release writes it, and as this release reads one. `NEUE_LONG_AGO` names a folder: with `write` in
  * `NEUE_LONG_AGO_DOES` made-up duels are written there by this release's own code, each as `<n>.duel`; and either way every `*.duel`
- * there is read, and what this release makes of it, step by step, goes beside it as `<n>.<NEUE_LONG_AGO_AS>`. Nothing here names
+ * there is read, and what this release makes of it, step by step, goes beside it as `<n>.<NEUE_LONG_AGO_AS>`. With `on` each
+ * duel there is first played on by this release, and written again (`there-and-back.py`). Nothing here names
  * what came after 1.0.76: a move is told in JSON, and one this release has no word for is not made.
  */
 class LongAgoTest {
@@ -119,6 +120,25 @@ class LongAgoTest {
         return DuelCodec.json.decodeFromString(DuelRecord.serializer(), JsonObject(whole + ("entries" to JsonArray(made))).toString())
     }
 
+    private fun on(from: DuelGame, steps: Int): DuelGame {
+        var g = from
+        for (step in 0 until steps) {
+            val seat = if (below(5) == 0) 1 - g.state.active else g.state.active
+            if (below(12) == 0) { g = if (below(3) > 0) g.undo() else g.undo().undo().redo(); continue }
+            val moves = if (below(5) < 3) verb(g.state, seat) else listOfNotNull(act(raw(g.state)))
+            if (moves.isNotEmpty()) g = g.act(moves, seat, 1000L * step).game
+        }
+        return g
+    }
+
+    /** A duel another version left in play, gone on with and left again, and a note put in its past. */
+    private fun goesOn(n: Int, text: String): String {
+        seed = n * 104_729L + 3
+        val r = DuelCodec.decode(text) ?: error("$n is not read")
+        val g = on(DuelGame.of(r), 45)
+        return DuelCodec.encode(Replays.annotate(g.record(r.name, parent = r.parent, parentAt = r.parentAt, saved = r.saved + 1), 14 + below(20), "later", 1))
+    }
+
     private fun play(n: Int): DuelRecord {
         seed = n * 7_919L + 11
         fun deck(from: Int, size: Int) = List(size) { from + below(25) }
@@ -132,12 +152,7 @@ class LongAgoTest {
             for (seat in 0..1) act("""{"t":"opening-roll","seat":$seat}""")?.let { a -> g = g.act(listOf(a), seat, 6).game }
             for (seat in 0..1) act("""{"t":"go-first","seat":$seat,"first":${below(2) == 0}}""")?.let { a -> g = g.act(listOf(a), seat, 6).game }
         }
-        for (step in 0 until 150) {
-            val seat = if (below(5) == 0) 1 - g.state.active else g.state.active
-            if (below(12) == 0) { g = if (below(3) > 0) g.undo() else g.undo().undo().redo(); continue }
-            val moves = if (below(5) < 3) verb(g.state, seat) else listOfNotNull(act(raw(g.state)))
-            if (moves.isNotEmpty()) g = g.act(moves, seat, 1000L * step).game
-        }
+        g = on(g, 150)
         if (below(3) == 0) g = g.undo().undo()
         var r = g.record("Example duel $n", parent = if (n % 5 == 0) "r9" else null, parentAt = if (n % 5 == 0) 12 else null, saved = 17L * n)
         if (n % 4 == 0) {
@@ -204,6 +219,11 @@ class LongAgoTest {
             File(folder, "$n.duel").writeText(text)
             val steps = told(text).lineSequence().last { it.startsWith("combo\t") }.removePrefix("combo\t")
             File(folder, "$n.combo").writeText(steps)
+        }
+        if (System.getenv("NEUE_LONG_AGO_DOES") == "on") for (f in folder.listFiles()!!.filter { it.extension == "duel" }) {
+            val text = goesOn(f.nameWithoutExtension.toInt(), f.readText())
+            f.writeText(text)
+            File(folder, "kept/duel/replays/d${f.nameWithoutExtension}.json").writeText(text)
         }
         for (f in folder.listFiles()!!.filter { it.extension == "duel" }) {
             val out = runCatching { told(f.readText()) }.getOrElse { "threw ${it.stackTraceToString()}" }
