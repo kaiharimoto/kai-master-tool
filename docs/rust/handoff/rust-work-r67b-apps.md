@@ -44,10 +44,21 @@
   sync that went well (`sync/left.rs`), what Ai made of a deck goes where the deletion agreed with the others is thirty days old, the file has lain as it is for as long, and the deck
   is in no library, web, copy or shelf. **Nothing new is stored**: the deletion's own day in `sync/state.json` says when. Decided here: a guide, its marks and `ai/decks` may hold a
   person's words and stay, as do combos; a file whose deck nothing says was deleted stays too.
+  A device away for longer than the thirty days that comes back with an edit of the deck has the deck stand again everywhere, and without Ai's files of it, as after the person's own
+  deletion (reviewer A, by three devices).
 - **B1856, and the lead's word on the notes** (reviewer A reads, critic A the words, kai sees `r67b-b1751-note-*.png` and `r67b-b1856-note-*.png`): what this device had set in its settings and
   in Prep before it met the others is kept whole in `sync/kept` and named (`gave_way::at_first`): only what is neither as on a new device nor written by the app as it goes (`THE_APPS`). What wins
   is as it was. A list of cards says what was on the one not in use, by name, three at most; anything else has *Show the folder* on a desk; more than one thing to say stands until
   it is put away.
+- **A new install's first sync, played** (`9dd81140a3`, `neue-host/tests/first_sync.rs`): a desk's window and a phone's on an empty folder, the setup gone through, every page looked at, then a
+  folder that somebody has used. Nothing is said but of what was chosen against. Reviewer A's two missing tests, `duel.names` and `ai.persona` are in it.
+- **B1872** (`9679b13f5a`; reviewer A, critic A, kai: `r67b-b1872-*.png`): a sign-in that the place refuses is said once where one looks, after a second refusal at least three minutes after the first, and until it is put
+  away; then not before a sync ended well in between (`sync/refused.txt`, on this device alone). Only WebDAV's 401, a Drive token that cannot be renewed, and a Drive sign-in without leave for the files.
+  WebDAV's 403 is not one: it says that the account may not do a thing, not that it is not let in.
+- **B1893** (`79034ba024`; reviewer A, critic A, kai: `r67b-b1893-*.png`): what is in no backup is said as one is saved; a backup is asked about wherever a file is opened, dropped or handed over; the setup's third step
+  offers *Open a backup* first and asks no more what it answered; *Find a setting* knows "new phone". The deck is open after a restore. Open: *Back up now* does not say where it stays; the recordings have no
+  press of their own; the setup's order is as it was. The Java is compiled by `javac`, and no APK was made or walked.
+- **Kept answers that move, for r710a-sync**: `settings-catalogue` (*Export* and *Restore* found by more words) and the setup's words.
 - **What acts, and what a restore does with it** ("as it was" is right for work, and wrong for what starts, spends or lets somebody in):
 
   | What | After a restore | Held by |
