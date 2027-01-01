@@ -783,3 +783,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 137. **Yes**, read and run: improve-a `1dbd0d61c` and `33f61fbea` (B1887, B1901), who mends besides that the last Swiss round ended the day of one who makes the cut; r76b's three of 136, run too (one_number 3, prep 93, event_day 2).
 138. r78a `fd4da81c2` (*Next match*): **not yet**. Three matches of one evening ([as they were played](tests/three_matches_of_one_evening.rs.txt)): a round written down late puts a match in play away where its clock is stopped or was never begun, and once the app was closed it is gone for good.
     It should go by itself only where its time is up or a player is at nothing, and else be offered.
+139. **Yes**, read and run: hunt/duel `e0fac2a8d` (B1896), `ccddcb49a` (an armed attack ends with its phase), `c57dd6780` with `90225fa2b` (the table's press and the code before the response windows), net_match 17 and duel_net 63; hunt/ai `9a8425179`, now run as well (ai_settings and tools_learn, 50).
+    Read only: usability's `95fc723bf`, `d05daa67a` (B1773), `f37627135` (B1739).
