@@ -420,3 +420,10 @@ was brought always passes. `lounge_match::check` and its lane are as they were. 
    asked on activations alone, and lost with its Traps Set). Played against itself, the one asked at every moment was better in 45 of 121 paired deals and worse in 2; 240 had been set. What is left is LATER 97 and 98. For
    a person's own table there is [a form](hunt-duel/asked.md) for kai to see first.
 9. **B1810, B1811, B1819** and the shared screen's cover are mended, each with its test.
+10. **LATER 97, kept apart**: [the patch](hunt-duel/later-97.patch) over `0e0c9b7b62` has the next battle's count, the weight `next`, the version that carries it, its tests and the paired trial
+    (`zz_next.rs`, a scratch file that is never joined). Of 330 paired deals it was better in 53 and worse in 22; of the ladder's own 24, better in 4 and worse in 3, which its gate refuses. It waits for a gate
+    of 240 deals, settled before any candidate is asked. By an exact count such a gain passes 24 deals 11 times in 100, 120 deals 65 times and 240 deals 91 times (85 as the second candidate); an equal
+    passes 1, 3.5 and 4 times.
+11. **The gate of 240, what it needs**: deals of its own that nobody has looked at, for every candidate alike; Tune's steps on 24 deals of their own, kept as steps and never as passes (an older app takes any
+    version with a pass into use), and one candidate made of what the tuning ends with; the steps left out of `attempts`; the time said before *Play*, by this computer's own pace.
+12. **LATER 107** is built, [its pictures](hunt-duel/two-here/) beside this note.

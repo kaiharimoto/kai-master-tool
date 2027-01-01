@@ -1,0 +1,337 @@
+diff --git a/rust/crates/neue-core/src/duel/search/mod.rs b/rust/crates/neue-core/src/duel/search/mod.rs
+index d60575e3ef..1858fce8a0 100644
+--- a/rust/crates/neue-core/src/duel/search/mod.rs
++++ b/rust/crates/neue-core/src/duel/search/mod.rs
+@@ -15,6 +15,7 @@ pub mod deciders;
+ pub mod ladder;
+ pub mod play_around;
+ pub mod playbook_order;
++pub mod next_battle;
+ pub mod regret;
+ pub mod search_player;
+ pub mod search_version;
+diff --git a/rust/crates/neue-core/src/duel/search/next_battle.rs b/rust/crates/neue-core/src/duel/search/next_battle.rs
+new file mode 100644
+index 0000000000..a6ac5d4c40
+--- /dev/null
++++ b/rust/crates/neue-core/src/duel/search/next_battle.rs
+@@ -0,0 +1,65 @@
++//! What the other player's monsters, as they stand, would do to a seat's field in the battle after its turn (LATER 97). The search
++//! values the table as its own turn ends, and left a small monster in Attack Position before a large one turn after turn.
++
++use crate::duel::effects::fx_state::FxTable;
++use crate::duel::state::CardInst;
++
++use super::battle_plan;
++
++/// What that battle comes to.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
++pub struct NextBattle {
++    /// The seat's face-up monsters it takes.
++    pub bodies: i32,
++    /// The life points it takes.
++    pub damage: i32,
++}
++
++/// One of the seat's monsters, as an attack finds it.
++#[derive(Clone, Copy)]
++struct Stands {
++    /// What an attack has to be above.
++    holds: i32,
++    /// In Attack Position, where the difference is taken from its player.
++    open: bool,
++    up: bool,
++}
++
++/// Each of theirs attacks once: the weakest first and each where it takes the most, so that the strong are left for what the weak
++/// cannot beat; then those that had nothing to beat, at the player, where nothing stands any more. Nothing is counted of what is in
++/// a hand, Set or drawn.
++#[must_use]
++pub fn of(t: &FxTable, seat: i32) -> NextBattle {
++    let s = &t.state;
++    let number = |c: &CardInst, attack: bool| {
++        let printed = || t.card(c.uid).and_then(|card| if attack { card.atk } else { card.def });
++        (if attack { c.atk } else { c.def }).or_else(printed).unwrap_or(0)
++    };
++    let of = |seat: i32| battle_plan::monsters(s, seat).into_iter().filter_map(|uid| s.card(uid));
++    let mut attacks: Vec<i32> = of(1 - seat).filter(|c| c.face_up()).map(|c| number(c, true)).collect();
++    attacks.sort_unstable();
++    let mut stand: Vec<Stands> = of(seat)
++        .map(|c| {
++            let open = c.face_up() && !c.defense();
++            Stands { holds: number(c, open), open, up: c.face_up() }
++        })
++        .collect();
++    let mut out = NextBattle::default();
++    let mut waits = 0_i32;
++    for power in attacks {
++        let takes = |m: &Stands| if m.open { power.saturating_sub(m.holds) } else { 0 };
++        let worth = |m: &Stands| i64::from(takes(m)) + if m.up { 1_000 } else { 500 };
++        let beaten = stand.iter().enumerate().filter(|(_, m)| power > m.holds);
++        let Some(at) = beaten.max_by_key(|(_, m)| worth(m)).map(|(at, _)| at) else {
++            waits = waits.saturating_add(power);
++            continue;
++        };
++        let m = stand.swap_remove(at);
++        out.damage = out.damage.saturating_add(takes(&m));
++        out.bodies += i32::from(m.up);
++    }
++    if stand.is_empty() {
++        out.damage = out.damage.saturating_add(waits);
++    }
++    out
++}
+diff --git a/rust/crates/neue-core/src/duel/search/search_version.rs b/rust/crates/neue-core/src/duel/search/search_version.rs
+index be0c8e83c8..02ca98bc25 100644
+--- a/rust/crates/neue-core/src/duel/search/search_version.rs
++++ b/rust/crates/neue-core/src/duel/search/search_version.rs
+@@ -237,6 +237,26 @@ pub fn canonical_ties(from: &SearchVersion, n: i32, at: i64) -> SearchVersion {
+     }
+ }
+ 
++/// How much of what the other player's monsters would take in the next battle counts against a table, in the one version that
++/// counts it. Chosen on paired deals of its own, never on those the gate judges by.
++pub const NEXT_BATTLE: f64 = 1.0;
++
++/// `from`, which values a table by what the other player's monsters leave of it as well ([`super::next_battle`]), as version `n`.
++#[must_use]
++pub fn sees_next_battle(from: &SearchVersion, n: i32, at: i64) -> SearchVersion {
++    SearchVersion {
++        weights: ValueWeights { version: n, next: NEXT_BATTLE, ..from.weights },
++        hold: from.hold,
++        chance: from.chance,
++        parent: Some(from.n),
++        source: PROPOSED.to_string(),
++        note: "a table is worth what the other player's monsters leave of it".to_string(),
++        at,
++        ties: from.ties.clone(),
++        ..SearchVersion::new(n)
++    }
++}
++
+ /// The newest that beat a version which has lost its own place since, asked anew against the one in use: as a version of its own,
+ /// so that the verdict it has stays the answer to what it was asked. None where there is none, or it was asked so already.
+ #[must_use]
+diff --git a/rust/crates/neue-core/src/duel/search/turn_value.rs b/rust/crates/neue-core/src/duel/search/turn_value.rs
+index db3595b3a0..78644042cb 100644
+--- a/rust/crates/neue-core/src/duel/search/turn_value.rs
++++ b/rust/crates/neue-core/src/duel/search/turn_value.rs
+@@ -10,6 +10,7 @@ use crate::duel::state::START_LP;
+ use crate::kotlinx_class;
+ 
+ use super::battle_plan;
++use super::next_battle;
+ 
+ kotlinx_class! {
+     /// `ValueWeights`: a player's weights, not a ranking of boards.
+@@ -37,6 +38,8 @@ kotlinx_class! {
+         "theirBodies" => pub their_bodies: f64 = 1.5,
+         /// `theirInterruptions`.
+         "theirInterruptions" => pub their_interruptions: f64 = 3.0,
++        /// Not Kotlin's: how much of what the next battle would take counts against the table ([`next_battle`]); absent, none of it.
++        "next" => pub next: f64 = 0.0,
+     }
+ }
+ 
+@@ -54,6 +57,7 @@ impl Default for ValueWeights {
+             taken: 0.5,
+             their_bodies: 1.5,
+             their_interruptions: 3.0,
++            next: 0.0,
+         }
+     }
+ }
+@@ -83,6 +87,9 @@ pub const WIN: f64 = 1_000_000.0;
+ /// `TurnValue.LOSS`.
+ pub const LOSS: f64 = -1_000_000.0;
+ 
++/// What it weighs to be beaten next turn by what stands there already: much, and far from [`LOSS`], for a hand may still answer.
++const LAST_LP: f64 = 10.0;
++
+ impl TurnValue {
+     /// `TurnValue(weights)`.
+     #[must_use]
+@@ -115,7 +122,19 @@ impl TurnValue {
+     /// `of(t, seat, fodder)`.
+     #[must_use]
+     pub fn of_table(&self, t: &FxTable, seat: i32, fodder: &[i32]) -> f64 {
+-        self.of(&self.parts(t, seat, fodder))
++        let parts = self.parts(t, seat, fodder);
++        let value = self.of(&parts);
++        if self.weights.next <= 0.0 || parts.won || parts.lost { value } else { value - self.takes(t, seat) }
++    }
++
++    /// What the next battle takes from it, by these weights: the monsters, the life points, and the duel where they are the last.
++    fn takes(&self, t: &FxTable, seat: i32) -> f64 {
++        let (w, next) = (&self.weights, next_battle::of(t, seat));
++        let last = t.state.seat(seat).is_ok_and(|s| next.damage >= s.lp);
++        w.next
++            * (w.bodies * f64::from(next.bodies)
++                + w.damage * f64::from(next.damage) / 1000.0
++                + if last { LAST_LP } else { 0.0 })
+     }
+ 
+     /// `of(p)`.
+diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
+index e54be4cd0d..ec747a9a6b 100644
+--- a/rust/crates/neue-core/tests/match_mends.rs
++++ b/rust/crates/neue-core/tests/match_mends.rs
+@@ -24,12 +24,14 @@ use neue_core::duel::search::ladder::bench;
+ use neue_core::duel::search::ladder::greedy_player::GreedyPlayer;
+ use neue_core::duel::search::ladder::ladder::{self, LadderBook, LadderGame, LadderMatch, LadderRoster};
+ use neue_core::duel::search::ladder::{ladder_ratings, ladder_words};
++use neue_core::duel::search::next_battle;
+ use neue_core::duel::search::regret::{self, Ask};
+ use neue_core::duel::search::search_player::{SearchPlayer, Strength};
+ use neue_core::duel::search::search_version::{self, GateRecord, SearchVersion};
+ use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
+ use neue_core::duel::search::seen::Seen;
+ use neue_core::duel::search::turn_search::Root;
++use neue_core::duel::search::turn_value::TurnValue;
+ use neue_core::duel::search::worlds::{self, Prior};
+ use neue_core::duel::state::{PileKind, ZoneKind};
+ 
+@@ -798,3 +800,51 @@ fn a_battle_answered_by_an_unwritten_card_is_left_to_the_players() {
+         }
+     }
+ }
++
++/// Its turn ended, the other player's monsters are what it is left with: a small monster in Attack Position before a large one is
++/// lost with the difference, in Defence Position alone, and behind it stands the player.
++#[test]
++fn what_the_next_battle_would_take_is_counted_from_what_stands() {
++    use CardPosition::{FaceDownDef, FaceUpAtk, FaceUpDef};
++    let of = |mine: &[(i32, CardPosition)], theirs: &[(i32, CardPosition)]| {
++        let mut sat = Sat::with([[PAWN_1500, PAWN_1500, KNIGHT_2100, KNIGHT_2100, KNIGHT_2100]; 2]);
++        for (seat, them) in [(1, mine), (0, theirs)] {
++            for (at, (code, pos)) in (0..).zip(them) {
++                sat.monster(seat, *code, at, *pos);
++            }
++        }
++        let next = next_battle::of(&world(&sat.game, 1, PAWN_1500).1, 1);
++        (next.bodies, next.damage)
++    };
++    let (pawn, knight) = ((PAWN_1500, FaceUpAtk), (KNIGHT_2100, FaceUpAtk));
++    assert_eq!(of(&[pawn], &[]), (0, 0));
++    assert_eq!(of(&[], &[pawn, knight]), (0, 3600));
++    assert_eq!(of(&[pawn], &[knight]), (1, 600));
++    assert_eq!(of(&[(PAWN_1500, FaceUpDef)], &[knight]), (1, 0));
++    assert_eq!(of(&[(PAWN_1500, FaceDownDef)], &[knight]), (0, 0));
++    assert_eq!(of(&[knight], &[pawn]), (0, 0));
++    assert_eq!(of(&[pawn], &[pawn]), (0, 0));
++    // What lies face-down on their side is nothing anybody knows of.
++    assert_eq!(of(&[pawn], &[(KNIGHT_2100, FaceDownDef)]), (0, 0));
++    // The one that can, first, and then the other at the player.
++    assert_eq!(of(&[pawn], &[pawn, knight]), (1, 2100));
++    assert_eq!(of(&[pawn, knight], &[knight]), (1, 600));
++}
++
++/// The version that counts the next battle does not leave a small monster in Attack Position before a large one; the one built in did.
++#[test]
++fn a_version_that_sees_the_next_battle_keeps_its_small_monster_back() {
++    let v0 = search_version::v0();
++    let v = search_version::sees_next_battle(&v0, 2, 5);
++    assert_eq!((v.parent, v.source.as_str(), v.weights.version, v.at), (Some(0), search_version::PROPOSED, 2, 5));
++    assert_eq!(search_version::decode(&search_version::encode(&v).expect("written")), Some(v.clone()));
++    let worth = |v: &SearchVersion, pos: CardPosition| {
++        let mut sat = Sat::with([[KNIGHT_2100; 5], [PAWN_1500; 5]]);
++        sat.monster(0, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
++        sat.monster(1, PAWN_1500, 2, pos);
++        TurnValue::new(v.weights).of_table(&world(&sat.game, 1, PAWN_1500).1, 1, &[])
++    };
++    let (open, set) = (CardPosition::FaceUpAtk, CardPosition::FaceDownDef);
++    assert!(worth(&v0, open) >= worth(&v0, set));
++    assert!(worth(&v, open) < worth(&v, set));
++}
+diff --git a/rust/crates/neue-lanes/src/duel_search.rs b/rust/crates/neue-lanes/src/duel_search.rs
+index 3378aa1245..56d02466ad 100644
+--- a/rust/crates/neue-lanes/src/duel_search.rs
++++ b/rust/crates/neue-lanes/src/duel_search.rs
+@@ -404,6 +404,7 @@ fn weights_tried() -> Vec<(String, ValueWeights)> {
+             taken: 1.1,
+             their_bodies: 0.3,
+             their_interruptions: 7.0,
++            ..ValueWeights::default()
+         },
+     ));
+     out
+@@ -882,6 +883,7 @@ fn weights_of(text: &str) -> ValueWeights {
+         taken: d(8),
+         their_bodies: d(9),
+         their_interruptions: d(10),
++        ..ValueWeights::default()
+     }
+ }
+ 
+diff --git a/rust/crates/neue-lanes/tests/zz_next.rs b/rust/crates/neue-lanes/tests/zz_next.rs
+new file mode 100644
+index 0000000000..2aef86e936
+--- /dev/null
++++ b/rust/crates/neue-lanes/tests/zz_next.rs
+@@ -0,0 +1,45 @@
++#![allow(clippy::all, clippy::pedantic)]
++use std::cell::RefCell;
++use std::rc::Rc;
++use neue_core::duel::log::{DuelCodec, DuelGame};
++use neue_core::duel::matches::ai_match::{AiMatch, Player};
++use neue_core::duel::matches::match_referee::MatchRules;
++use neue_core::duel::matches::match_table::{self, MatchSeat, MatchTable, Reaches};
++use neue_core::duel::record::duel_results::Engine;
++use neue_core::duel::search::ladder::{bench, ladder};
++use neue_core::duel::search::search_player::{SearchPlayer, Strength};
++use neue_core::duel::search::search_version;
++#[test]
++fn paired() {
++    let part = std::env::var("TRY").unwrap();
++    let (k, of) = part.split_once('/').unwrap();
++    let (k, of): (usize, usize) = (k.parse().unwrap(), of.parse().unwrap());
++    let far: usize = std::env::var("FAR").map_or(0, |v| v.parse().unwrap());
++    let next: f64 = std::env::var("NEXT").unwrap().parse().unwrap();
++    let (kit, decks, seeds) = (bench::kit(), bench::decks(), ladder::seeds());
++    let n = if far > 0 { far } else { seeds.len() };
++    let from: usize = std::env::var("FROM").map_or(0, |v| v.parse().unwrap());
++    for i in (from..n).filter(|i| i % of == k) {
++        let s = &seeds[i % seeds.len()];
++        let seed = s.seed + if far > 0 { 7_000_009 * (1 + i as i64) } else { 0 };
++        let mut score = 0.0;
++        for new in 0..2usize {
++            let seats: Vec<MatchSeat> = [&s.decks.0, &s.decks.1].iter().enumerate().map(|(i, d)| {
++                let d = decks.iter().find(|x| x.id == **d).unwrap();
++                MatchSeat { name: match_table::place_name(i), deck_name: d.name.clone(), main: d.main.clone(), extra: d.extra.clone(), ..MatchSeat::default() }
++            }).collect();
++            let header = match_table::header(&format!("p-{i}"), seed, &seats, 0);
++            let table = MatchTable::new(DuelGame::start(&header, 0).unwrap(), Rc::new(kit.catalog.clone()), MatchRules::of_the_app_s_own(10), Reaches::default());
++            let players = (0..2).map(|p| {
++                let mut v = search_version::v0();
++                if p == new { v.weights.next = next; }
++                Player::Door(Box::new(SearchPlayer::new(Rc::new(|_| bench::prior()), Strength::Fast, Rc::new(|| false), v, Box::new(|_, _| {}))))
++            }).collect();
++            let mut m = AiMatch::new(table, players, vec![Engine::default(), Engine::default()], Rc::new(RefCell::new(|_: &str| {})), Some(kit.clone()));
++            let end = m.run().unwrap().unwrap();
++            if let Ok(dir) = std::env::var("KEEP") { std::fs::write(format!("{dir}/{i}-{new}.json"), DuelCodec::encode(&m.table.game.record("", None, None, 0)).unwrap()).unwrap(); }
++            score += match end.result.and_then(|r| r.winner) { Some(w) if w as usize == new => 1.0, Some(_) => 0.0, None => 0.5 };
++        }
++        println!("DEAL {i} {score}");
++    }
++}
+diff --git a/rust/crates/neue-pages/src/ai/ladder.rs b/rust/crates/neue-pages/src/ai/ladder.rs
+index 323f3c7fa5..3fc695c052 100644
+--- a/rust/crates/neue-pages/src/ai/ladder.rs
++++ b/rust/crates/neue-pages/src/ai/ladder.rs
+@@ -314,6 +314,16 @@ impl Runs {
+         while !asked.stopped() {
+             let owed = ladder_of::owed(&book, &LadderRoster::new(versions(&self.store)), &print);
+             if owed.is_empty() {
++                // One at a time: what it is made from is the version in use once the one before it is judged.
++                if self.with(|all| {
++                    let known = all.iter().any(|v| v.weights.next > 0.0);
++                    let next = search_version::next(all);
++                    (!known).then(|| {
++                        search_version::sees_next_battle(&search_version::in_use(all), next, library::now())
++                    })
++                })? {
++                    continue;
++                }
+                 if self.tuning && self.with(|all| search_version::tuning_next(all, library::now()))? {
+                     continue;
+                 }
