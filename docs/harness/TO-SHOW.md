@@ -61,6 +61,8 @@ to already is not here (`DECISIONS.md` has those).
 | 51 | hunt/ai | In the tray: a swarm asks for matches between two decks; a yes opens the deck and the comparison and plays nothing (LATER 99). Picture to come | not shown yet |
 | 52 | r67b-apps | To look at, not asked: a new phone in place of the old one (B1893): what a backup does not hold is said as it is made, and offered as it is taken back. Six pictures b1893-* in for-kai/show | not shown yet |
 | 53 | r713 | To look at, not asked: *How to use Neue*, the first row under *App & support*, opens the help in the browser (B1912). Picture to come | not shown yet |
+| 54 | hunt/ai | *Forget everything* says what goes from the other devices and what the backups still hold (B1916); with Ai off a kept key can be taken away (B1917) | not shown yet |
+| 55 | r72a-decks | *Export every deck…* on Decks: one zip of `.ydk` files (LATER 115) | not shown yet |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
