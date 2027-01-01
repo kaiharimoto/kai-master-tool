@@ -35,7 +35,8 @@ use crate::window::Late;
 use crate::words::take;
 
 mod campaign;
-mod crew;
+mod catalogue;
+pub(crate) mod crew;
 mod goal;
 mod lab;
 pub mod law;
@@ -306,6 +307,11 @@ impl Center {
 
     fn ai_tool(&self, input: &Object) -> Operated {
         const MORE: &str = "and offset";
+        // What Ai's tools are, which is no run of one: it says what the app would offer, whether Ai is on or not.
+        if let Some(about) = tool_spec::string(input, "about") {
+            let about = about.to_string();
+            return self.in_window(move |host| catalogue::about(&catalogue::offered(host), kotlin::trim(&about)));
+        }
         // The rest of a long answer, by its id.
         if let Some(id) = tool_spec::string(input, "page_of") {
             let kept = held(&self.operating.pages);
@@ -316,7 +322,7 @@ impl Center {
             let offset = tool_spec::int(input, "offset").unwrap_or(0);
             return Ok(operator_files::page(text, offset, &format!("page_of={id} {MORE}")));
         }
-        let tool = trimmed(input, "tool").ok_or("Which tool? tool is required.")?.to_string();
+        let tool = trimmed(input, "tool").ok_or(catalogue::WHICH)?.to_string();
         let args = input.get("input").and_then(Element::as_object).cloned().unwrap_or_default();
         let (law, named, given) = (self.law()?, tool.clone(), args.clone());
         // What only the window knows, and the way to its tools.
@@ -332,6 +338,7 @@ impl Center {
             if host.companion.is_some() {
                 return Err(DISMISS_FIRST.to_string());
             }
+            catalogue::will_do(&catalogue::offered(host), &named, &given)?;
             Ok(host.app.with(|tools: &mut tools::Host, _| tools.calls()))
         });
         let calls = asked.map_err(late)??;

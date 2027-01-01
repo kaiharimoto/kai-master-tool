@@ -11,6 +11,7 @@ use neue_core::ai::evidence::ledger;
 use neue_core::ai::swarm::keep::draft::{self, Draft};
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::{campaign, swarm_paths};
+use neue_core::ai::web::one_line;
 use neue_core::ai::{operator_words, tool_spec, tool_tiers};
 use neue_core::json::Object;
 use neue_core::kotlin;
@@ -47,7 +48,7 @@ fn runs(center: &Center) -> Result<Arc<dyn CrewRuns>, String> {
 }
 
 /// `Swarms.PREFIX`: a Heavy Swarm unit's conversation.
-pub(super) const SWARM: &str = "swarm-";
+pub(crate) const SWARM: &str = "swarm-";
 
 impl Center {
     pub(super) fn crew(&self, input: &Object) -> Operated {
@@ -71,8 +72,14 @@ impl Center {
                 if !crews.has(c) {
                     return Err(format!("No crew {c} is open in the app: nothing to stop."));
                 }
+                let works = crews.working().iter().any(|id| id == c);
                 crews.stop(c);
-                Ok(format!("Stopping crew {c}."))
+                // Said of one that had ended, "Stopping" would be read as though it had worked until now (B1770).
+                Ok(if works {
+                    format!("Stopping crew {c}.")
+                } else {
+                    format!("No task of crew {c} was at work: nothing of it goes on. desk_runs {c} says how it ended.")
+                })
             }
             "open" => {
                 let c = conversation("open needs a conversation.")?;
@@ -198,9 +205,13 @@ impl Center {
                 open.then(|| app.builder.name.clone())
             };
             let may = profile.may_change(&named);
-            Ok((profile, may))
+            // The deck its root finds open: what was open before, or what Claude itself brought in a moment ago (B1768).
+            let on = app.builder.deck_id.as_deref().map(|id| {
+                format!("the deck open in the builder is {} ({id})", one_line::quoted(&app.builder.name, 80))
+            });
+            Ok((profile, may, on.unwrap_or_else(|| "no saved deck is open in the builder".to_string())))
         });
-        let (profile, may) = read.map_err(super::late)??;
+        let (profile, may, on) = read.map_err(super::late)??;
         // A new crew's start opens a new conversation, which stops the one in view: never while a crew works. A campaign's units
         // are in no view, and go on; were they counted, no crew could be started for as long as a campaign runs.
         let mut working = crews.working();
@@ -218,8 +229,9 @@ impl Center {
         self.says(&format!("Claude at your desk started a crew ({preset}, {budget})"));
         let reads = if profile.inside_only { " It reads nothing from outside the app." } else { "" };
         Ok(format!(
-            "Started a crew under '{preset}' with a budget of {budget}, in conversation {id}; it may change {may}.{reads} \
-             desk_wait tells you when it ends."
+            "Started a crew under '{preset}' with a budget of {budget}, in conversation {id}; {on}; it may change {may}.{reads} \
+             It ends with its work, at that time, at a provider's limit or by a stop; no sum in dollars is set for it. desk_wait \
+             tells you when it ends."
         ))
     }
 
@@ -241,15 +253,29 @@ impl Center {
         let conversation = tool_spec::string(input, "conversation")
             .ok_or_else(|| format!("{op} needs a campaign (Heavy Swarm) or a conversation (a crew's write)."))?;
         let writes = self.crews().ok_or(NO_CREWS)?;
+        let write = writes.of(conversation).into_iter().find(|w| w.n == n);
+        // What it was, and for one that is decided which way: a number alone says neither (B1770).
+        if let Some(write) = write.as_ref().filter(|w| !w.pending()) {
+            return Err(format!(
+                "Write {n} of {conversation} is decided already: {}{}. Nothing here decides it again.",
+                write.state,
+                if kotlin::is_blank(&write.why) {
+                    String::new()
+                } else {
+                    format!(", {}", one_line::flat(&write.why, 120))
+                }
+            ));
+        }
+        let what = write.map(|w| format!(": {}", one_line::quoted(&w.words, 160))).unwrap_or_default();
         if op == "undo" {
             writes.undo(conversation, n)?;
-            return Ok(format!("Undid write {n} of {conversation}."));
+            return Ok(format!("Undid write {n} of {conversation}{what}."));
         }
         let why = self.kept_for(&*writes, conversation, n)?;
         writes.keep(conversation, n, &why)?;
         let read =
             if why.contains(UNVERIFIED) { ": read, not verified \u{2014} no check stands behind it." } else { "." };
-        Ok(format!("Kept write {n} of {conversation}{read}"))
+        Ok(format!("Kept write {n} of {conversation}{what}{read} A write is decided once."))
     }
 
     /// What a Keep of a crew's write rests on, as its journal says it. One that read from outside the app, or in a conversation

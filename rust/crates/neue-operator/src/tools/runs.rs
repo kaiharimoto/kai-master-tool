@@ -3,7 +3,8 @@
 use neue_core::ai::chat::Usage;
 use neue_core::ai::crew::crew_clearing::{self, EndedCrew, Looks};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
-use neue_core::ai::crew::crew_log;
+use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::ai::crew::crew_review::{self, CrewWrite};
 use neue_core::ai::swarm::campaign;
 use neue_core::ai::swarm::campaign_log;
 use neue_core::ai::swarm::failover::for_review;
@@ -17,6 +18,7 @@ use neue_pages::library::fixed;
 
 use super::{Tools, or_none, safe_id, said};
 use crate::files::{Files, Found, size};
+use crate::operate::crew::SWARM;
 use crate::words::take;
 
 /// A crew's run, read off its log.
@@ -25,6 +27,8 @@ pub(super) struct CrewRun {
     pub(super) file: Found,
     pub(super) started: i64,
     pub(super) snapshot: CrewSnapshot,
+    /// When its run was over, where its log says so.
+    over_at: Option<i64>,
 }
 
 /// `stampOf(f)`.
@@ -55,7 +59,34 @@ impl CrewLog {
     fn read(self, files: &Files) -> CrewRun {
         let entries = crew_log::read(&files.text(&self.file.rel).unwrap_or_default());
         let snapshot = crew_fold::fold(&entries, self.live);
-        CrewRun { conversation: self.conversation, file: self.file, started: self.started, snapshot }
+        let over = |e: &&CrewEntry| e.kind == crew_log::BUDGET && e.state.as_deref() == Some(crew_log::OVER);
+        let over_at = entries.iter().rev().find(over).map(|e| e.at);
+        CrewRun { conversation: self.conversation, file: self.file, started: self.started, snapshot, over_at }
+    }
+}
+
+impl CrewRun {
+    /// When it was over, of one that is told by itself.
+    fn told_over(&self) -> Option<i64> {
+        self.over_at.filter(|_| !self.conversation.starts_with(SWARM))
+    }
+}
+
+fn because(why: &str) -> String {
+    if kotlin::is_blank(why) { String::new() } else { format!(": {}", take(why, 200)) }
+}
+
+/// What a crew wrote, by the numbers its keep and its undo take.
+fn wrote(files: &Files, conversation: &str) -> Vec<CrewWrite> {
+    crew_review::read(files.text(&format!("ai/{}", crew_review::path(conversation))).as_deref())
+}
+
+/// How many of them wait to be decided, for a line.
+fn waiting(writes: &[CrewWrite]) -> Option<String> {
+    match writes.iter().filter(|w| w.pending()).count() {
+        0 => None,
+        1 => Some("1 write waits for a keep or an undo".to_string()),
+        n => Some(format!("{n} writes wait for a keep or an undo")),
     }
 }
 
@@ -112,7 +143,8 @@ impl Tools {
         all
     }
 
-    /// `lastEnds(n)`: the last tasks to end anywhere, with their reasons. A task's end is in its log by the time the log was last
+    /// `lastEnds(n)`: the last crews and tasks to end anywhere, with their reasons: a crew whose root worked alone has no task, and its
+    /// end is the one asked for (B1769). A campaign's units are told by the campaign. An end is in its log by the time the log was last
     /// written, so once `n` ends are later than that of the next one, no more are read.
     pub(super) fn last_ends(&self, files: &Files, n: usize) -> String {
         let mut logs: Vec<(usize, CrewLog)> = self.crew_logs(files, None).into_iter().enumerate().collect();
@@ -125,6 +157,7 @@ impl Tools {
             }
             let run = log.read(files);
             latest.extend(run.snapshot.tasks.iter().filter(|t| t.state.ended()).map(|t| t.ended_at.unwrap_or(0)));
+            latest.extend(run.told_over());
             latest.sort_unstable_by_key(|end| std::cmp::Reverse(*end));
             latest.truncate(n);
             crews.push((at, run));
@@ -135,21 +168,22 @@ impl Tools {
         let cleared = if short { Self::cleared(files, None) } else { Vec::new() };
         let cleared: Vec<(&str, CrewSnapshot)> =
             cleared.iter().map(|crew| (crew.conversation.as_str(), crew.snapshot())).collect();
-        let crews = crews.iter().map(|(_, r)| (r.conversation.as_str(), &r.snapshot));
-        let mut ends: Vec<_> = crews
-            .chain(cleared.iter().map(|(of, snapshot)| (*of, snapshot)))
-            .flat_map(|(of, s)| s.tasks.iter().filter(|t| t.state.ended()).map(move |t| (of, t)))
-            .collect();
-        ends.sort_by_key(|(_, t)| std::cmp::Reverse(t.ended_at.unwrap_or(0)));
-        let lines: Vec<String> = ends
-            .iter()
-            .take(n)
-            .map(|(crew, t)| {
-                let why = if kotlin::is_blank(&t.why) { String::new() } else { format!(": {}", take(&t.why, 200)) };
-                let when = self.when(t.ended_at.unwrap_or(0));
-                format!("- {when} \u{b7} crew {crew} \u{b7} {} ({}) {}{why}\n", t.id, t.role, t.state.word())
+        let tasks = crews.iter().map(|(_, r)| (r.conversation.as_str(), &r.snapshot));
+        let tasks = tasks.chain(cleared.iter().map(|(of, snapshot)| (*of, snapshot))).flat_map(|(of, s)| {
+            s.tasks.iter().filter(|t| t.state.ended()).map(move |t| {
+                let words = format!("crew {of} \u{b7} {} ({}) {}{}", t.id, t.role, t.state.word(), because(&t.why));
+                (t.ended_at.unwrap_or(0), words)
             })
-            .collect();
+        });
+        let over = crews.iter().filter_map(|(_, r)| {
+            let why = because(r.snapshot.over_why.as_deref().unwrap_or_default());
+            r.told_over().map(|at| (at, format!("crew {} \u{b7} the run is over{why}", r.conversation)))
+        });
+        // A crew's end before the ends of its tasks, where they came together.
+        let mut ends: Vec<(i64, String)> = over.chain(tasks).collect();
+        ends.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        let lines: Vec<String> =
+            ends.iter().take(n).map(|(at, words)| format!("- {} \u{b7} {words}\n", self.when(*at))).collect();
         or_none(&lines.concat()).to_string()
     }
 
@@ -169,8 +203,14 @@ impl Tools {
                 match runs.first() {
                     Some(newest) if brief => {
                         out.push_str(&format!("{}\n", runs_brief::crew(id, &newest.snapshot, now)));
+                        if let Some(waits) = waiting(&wrote(&files, id)) {
+                            out.push_str(&format!("{waits}: desk_runs {id} without brief lists them.\n"));
+                        }
                     }
                     _ => runs.iter().for_each(|r| out.push_str(&format!("{}\n", self.crew_in_full(&files, r)))),
+                }
+                if !brief {
+                    out.push_str(&Self::writes_in_full(&wrote(&files, id)));
                 }
                 if !brief || runs.is_empty() {
                     for crew in Self::cleared(&files, Some(id)) {
@@ -210,7 +250,7 @@ impl Tools {
             let short = logs.len() < 20 || logs.last().is_some_and(|log| log.started <= old);
             let cleared = if short { Self::cleared(&files, None) } else { Vec::new() };
             let mut lines: Vec<(i64, String)> =
-                logs.into_iter().map(|log| (log.started, self.crew_line(&log.read(&files)))).collect();
+                logs.into_iter().map(|log| (log.started, self.crew_line(&files, &log.read(&files)))).collect();
             let kept = cleared.iter().take(20);
             lines.extend(kept.map(|c| (c.began, self.run_line(&c.conversation, c.began, &c.snapshot()))));
             lines.sort_by_key(|(began, _)| std::cmp::Reverse(*began));
@@ -227,8 +267,31 @@ impl Tools {
         Ok(out)
     }
 
-    pub(super) fn crew_line(&self, r: &CrewRun) -> String {
-        self.run_line(&r.conversation, r.started, &r.snapshot)
+    fn crew_line(&self, files: &Files, r: &CrewRun) -> String {
+        let mut line = self.run_line(&r.conversation, r.started, &r.snapshot);
+        line.truncate(line.trim_end_matches('\n').len());
+        // Said of one whose log is there: of one that was cleared there is no other kind.
+        if r.snapshot.over {
+            line.push_str(&format!(" \u{b7} over{}", because(r.snapshot.over_why.as_deref().unwrap_or_default())));
+        }
+        if let Some(waits) = waiting(&wrote(files, &r.conversation)) {
+            line.push_str(&format!(" \u{b7} {waits}"));
+        }
+        line + "\n"
+    }
+
+    /// Each write with what its keep and its undo are asked by.
+    fn writes_in_full(all: &[CrewWrite]) -> String {
+        if all.is_empty() {
+            return String::new();
+        }
+        let line = |w: &CrewWrite| {
+            let state = if w.pending() { "waits" } else { w.state.as_str() };
+            let outside = if w.tainted() { " \u{b7} its task had read from outside the app" } else { "" };
+            format!("- n {} \u{b7} {state} \u{b7} {}{outside}\n", w.n, one_line::quoted(&w.words, 200))
+        };
+        let lines: String = all.iter().map(line).collect();
+        format!("What it wrote (desk_crew keep or undo takes the conversation and the n of one that waits):\n{lines}\n")
     }
 
     fn run_line(&self, conversation: &str, started: i64, s: &CrewSnapshot) -> String {
@@ -346,7 +409,10 @@ impl Tools {
             out.push_str(&format!("Its budget asks: {asking}\n"));
         }
         if s.over {
-            out.push_str("The run is over.\n");
+            out.push_str(&match s.over_why.as_deref().filter(|why| !kotlin::is_blank(why)) {
+                Some(why) => format!("The run is over{}\n", because(why)),
+                None => "The run is over.\n".to_string(),
+            });
         }
         for t in &s.tasks {
             let lane = if kotlin::is_blank(&t.lane) { "?" } else { &t.lane };

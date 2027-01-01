@@ -124,8 +124,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-reach",
         file: LOCK,
-        from: "tool_spec::string(input, \"page_of\").is_none()",
-        to: "input.get(\"page_of\").is_none()",
+        from: "tool_spec::string(input, key).is_some()",
+        to: "input.get(key).is_some()",
         what: "a page with no id taken for one",
     },
     Mutant {
@@ -677,8 +677,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-tools",
         file: TOOLS,
-        from: "pub const CONTRACT: i32 = 12;",
-        to: "pub const CONTRACT: i32 = 11;",
+        from: "pub const CONTRACT: i32 = 13;",
+        to: "pub const CONTRACT: i32 = 12;",
         what: "an older contract",
     },
     Mutant {

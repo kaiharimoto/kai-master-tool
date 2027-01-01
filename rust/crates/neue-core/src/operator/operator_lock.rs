@@ -159,7 +159,8 @@ pub fn reach_of(tool: &str, input: &Object) -> Reach {
         operator_tools::AI_TOOL => {
             let none = Object::default();
             let given = input.get("input").and_then(Element::as_object).unwrap_or(&none);
-            tool_spec::string(input, "page_of").is_none() && ai_tool_changes(trimmed("tool").unwrap_or_default(), given)
+            let only_reads = ["about", "page_of"].iter().any(|key| tool_spec::string(input, key).is_some());
+            !only_reads && ai_tool_changes(trimmed("tool").unwrap_or_default(), given)
         }
         operator_tools::SET_PREFS => prefs_change(input.get("patch").and_then(Element::as_object)),
         _ => false,

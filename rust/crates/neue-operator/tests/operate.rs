@@ -683,7 +683,6 @@ fn ais_tools_run_as_the_person_and_codex_is_refused() {
     assert!(python.contains("Python is refused"), "{python}");
     h.no(names::AI_TOOL, r#"{"tool":"train_start","input":{}}"#);
     h.no(names::AI_TOOL, r#"{"tool":"no_such_tool","input":{}}"#);
-    h.no(names::AI_TOOL, "{}");
     // Under the companion no tool is answered, and none waits for ever.
     h.ok(names::ACTION, r#"{"action":"DUEL_COMPANION"}"#);
     assert!(h.no(names::AI_TOOL, calculate).contains("Dismiss Duel Companion first"));
@@ -699,6 +698,43 @@ fn ais_tools_run_as_the_person_and_codex_is_refused() {
     assert!(h.no(names::AI_TOOL, calculate).contains("Codex"));
     h.host.app.update_settings(|s| s.ai.route_connections = kotlinx::Map(Vec::new()));
     h.ok(names::AI_TOOL, calculate);
+}
+
+/// Claude at the desk has no other list of Ai's tools, and guessed five names of six wrong without one (B1767).
+#[test]
+fn ais_tools_are_told_by_name_and_by_what_they_take() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    let lists = h.no(names::AI_TOOL, "{}");
+    assert!(lists.contains("about: \"all\""), "{lists}");
+    let all = h.ok(names::AI_TOOL, r#"{"about":"all"}"#);
+    let offered = h.host.app.with(|tools: &mut neue_pages::tools::Host, app| tools.tools(app));
+    for spec in &offered {
+        let refused = operator_reach::tool_refusal(&spec.name, &Object::default()).is_some();
+        // What Claude may not run is not offered to it.
+        assert_eq!(all.contains(&format!("\n- {}: ", spec.name)), !refused, "{}", spec.name);
+    }
+    assert!(!all.contains("train_start"), "{all}");
+    assert!(all.encode_utf16().count() <= 15_000, "one page holds it: {}", all.encode_utf16().count());
+    let one = h.ok(names::AI_TOOL, r#"{"about":"get_siding"}"#);
+    assert!(one.contains("\"deck_id\"") && one.contains("\"required\""), "{one}");
+    // A name that is nobody's, with those near it; and a call that lacks something, with what it takes.
+    let near = h.no(names::AI_TOOL, r#"{"tool":"set_siding","input":{}}"#);
+    assert!(near.contains("no tool set_siding") && near.contains("Nearest: get_siding, "), "{near}");
+    // Three at the most, the nearest first.
+    let many = h.no(names::AI_TOOL, r#"{"tool":"get_decks","input":{}}"#);
+    let nearest = many.split_once("Nearest: ").and_then(|(_, rest)| rest.split_once('.')).expect("some").0;
+    assert!(nearest.starts_with("get_deck, ") && nearest.split(", ").count() == 3, "{many}");
+    assert!(h.no(names::AI_TOOL, r#"{"about":"lis_decks"}"#).contains("list_decks"));
+    let lacks = h.no(names::AI_TOOL, r#"{"tool":"get_siding","input":{}}"#);
+    assert!(lacks.contains("Missing deck_id for get_siding.") && lacks.contains("\"required\""), "{lacks}");
+    // It runs nothing: what is named beside it is not done, and Ai may be off.
+    let deck = h.host.app.builder.deck.clone();
+    h.host.app.update_settings(|s| s.ai.enabled = false);
+    let both = r#"{"about":"edit_deck","tool":"edit_deck","input":{"ops":[{"op":"remove","card":"900000001"}]}}"#;
+    assert!(h.ok(names::AI_TOOL, both).starts_with("edit_deck: "));
+    assert_eq!(h.host.app.builder.deck, deck);
+    assert_eq!(operator_lock::reach_of(names::AI_TOOL, &parsed(both)), operator_lock::Reach::Open);
 }
 
 struct NoLaw;
@@ -1200,10 +1236,17 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
     let why = h.no(names::CREW, &keep(1));
     assert!(why.starts_with("[refused_law]") && why.contains("unknown: not begun on this desk"), "{why}");
     h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
-    assert_eq!(h.ok(names::CREW, &keep(1)), "Kept write 1 of c1.");
-    assert!(h.no(names::CREW, &keep(1)).contains("decided already"), "once");
+    assert!(h.no(names::CREW, &keep(9)).contains("This crew has no write 9"), "before any is decided too");
+    let said = h.ok(names::CREW, &keep(1));
+    assert!(said.starts_with("Kept write 1 of c1: \u{201c}") && said.ends_with(". A write is decided once."), "{said}");
+    // Once, and it says which way.
+    let why = h.no(names::CREW, &keep(1));
+    assert!(why.contains("decided already: kept, Claude, for you at the desk"), "{why}");
+    assert_eq!(h.no(names::CREW, r#"{"op":"undo","conversation":"c1","n":1}"#), why);
     assert!(h.no(names::CREW, &keep(9)).contains("This crew has no write 9"), "and none that is not there");
-    assert_eq!(h.ok(names::CREW, r#"{"op":"undo","conversation":"c1","n":2}"#), "Undid write 2 of c1.");
+    assert!(
+        h.ok(names::CREW, r#"{"op":"undo","conversation":"c1","n":2}"#).starts_with("Undid write 2 of c1: \u{201c}")
+    );
     assert_eq!(h.read("ai/x/made-up.txt").as_deref(), Some("old"));
     let all = crew_review::read(h.read("ai/crews/c1/wrote.json").as_deref());
     let of = |n: i32| all.iter().find(|w| w.n == n).map(|w| (w.state.clone(), w.why.clone())).expect("kept");
@@ -1692,7 +1735,7 @@ fn a_write_with_its_proofs_is_kept_on_them() {
     h.write("operator/log.jsonl", &read(now() - 2 * DAY));
     assert!(h.no(names::CREW, keep).contains("Read it yourself first"));
     h.write("operator/log.jsonl", &read(now()));
-    assert_eq!(h.ok(names::CREW, keep), "Kept write 1 of c1.");
+    assert!(h.ok(names::CREW, keep).starts_with("Kept write 1 of c1: "));
     let all = crew_review::read(h.read("ai/crews/c1/wrote.json").as_deref());
     assert!(all[0].why.contains("verified: hand_odds"), "{}", all[0].why);
 }
@@ -1718,11 +1761,13 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     let said = h.ok(names::CREW, study);
     assert!(
         said.starts_with(
-            "Started a crew under 'study' with a budget of 45 minutes, in conversation made-up; it may change "
+            "Started a crew under 'study' with a budget of 45 minutes, in conversation made-up; the deck open in the \
+             builder is \u{201c}"
         ),
         "{said}"
     );
-    assert!(said.contains(" It reads nothing from outside the app. desk_wait tells you when it ends."), "{said}");
+    assert!(said.contains(&format!("\u{201d} ({DECK}); it may change ")), "{said}");
+    assert!(said.contains(" It reads nothing from outside the app. It ends with its work, at that time,"), "{said}");
     let told = h.crew.told();
     let [told] = &told[..] else { panic!("{told:?}") };
     assert!(told.starts_with("Study it|study|45|") && told.ends_with("|One Two|true|operator:claude"), "{told}");
@@ -1730,6 +1775,10 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     // Nothing said of it, it only looks, for as long as that preset has.
     let said = h.ok(names::CREW, r#"{"op":"start","brief":"Look"}"#);
     assert!(said.contains("under 'look-only'") && !said.contains("reads nothing"), "{said}");
+    let open = h.host.app.builder.deck_id.take();
+    let said = h.ok(names::CREW, r#"{"op":"start","brief":"Look"}"#);
+    assert!(said.contains("; no saved deck is open in the builder; "), "{said}");
+    h.host.app.builder.deck_id = open;
     h.crew.told();
     assert_eq!(h.no(names::CREW, r#"{"op":"start","brief":"nobody"}"#), "Not started: Set up a connection first.");
     // A campaign's units are in nobody's view, and one is at work all night.
@@ -1748,6 +1797,10 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     h.write("ai/crews/over/wrote.json", &crew_review::write(&[written(1, "memory", "guides/d.md")]).expect("text"));
     let over = h.ok(names::CREW, r#"{"op":"open","conversation":"over"}"#);
     assert!(over.contains(" One write of its waits for its Keep or Undo. desk_runs"), "{over}");
+    // One that had ended is not said to be stopped now.
+    let ended = h.ok(names::CREW, r#"{"op":"stop","conversation":"open"}"#);
+    assert_eq!(ended, "No task of crew open was at work: nothing of it goes on. desk_runs open says how it ended.");
+    *h.crew.at_work.lock().expect("held") = vec!["open".to_string()];
     assert_eq!(h.ok(names::CREW, r#"{"op":"stop","conversation":"open"}"#), "Stopping crew open.");
     assert_eq!(h.ok(names::CREW, r#"{"op":"resume","conversation":"c8","task":"t1"}"#), "Resumed t1 in c8.");
     assert_eq!(
@@ -1756,7 +1809,7 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     );
     let answered = h.ok(names::CREW, r#"{"op":"answer","row":"row","yes":false}"#);
     assert_eq!(answered, "Answered no to The scout: Read it? false");
-    assert_eq!(h.crew.told(), ["restore c8", "restore over", "restore over", "stop open", "c8 t1"]);
+    assert_eq!(h.crew.told(), ["restore c8", "restore over", "restore over", "stop open", "stop open", "c8 t1"]);
     // Nothing runs on a connection whose app has a shell of its own.
     h.ai(&["codex"]);
     for input in [study, r#"{"op":"open","conversation":"c8"}"#, r#"{"op":"resume","conversation":"c8","task":"t1"}"#] {
@@ -1989,7 +2042,10 @@ fn a_call_names_what_it_decides_and_one_thing_alone() {
     h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
     h.write("ai/crews/c1/wrote.json", &crew_review::write(&[written(1, "memory", "guides/d.md")]).expect("text"));
     assert_eq!(h.ok(names::CREW, r#"{"op":"keep","campaign":"camp1","conversation":" ","n":1}"#), "Decided.");
-    assert_eq!(h.ok(names::CREW, r#"{"op":"keep","campaign":"","conversation":"c1","n":1}"#), "Kept write 1 of c1.");
+    assert!(
+        h.ok(names::CREW, r#"{"op":"keep","campaign":"","conversation":"c1","n":1}"#)
+            .starts_with("Kept write 1 of c1: ")
+    );
     // What decides nothing takes a word it has no use for as it did.
     let stop = r#"{"op":"stop","campaign":"camp1","conversation":"c1"}"#;
     assert_eq!(h.no(names::CREW, stop), "No crew c1 is open in the app: nothing to stop.");

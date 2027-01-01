@@ -238,18 +238,61 @@ fn an_argument_no_tool_knows_is_refused_and_named() {
     assert!(!fine.is_error, "{}", fine.content);
 }
 
+/// A crew whose root worked alone has no task: "Ends lately: none" was said of a night that had stopped at a limit, and of its writes
+/// that they wait, nowhere by what number (B1769).
+#[test]
+fn a_crew_that_is_over_says_why_and_what_it_wrote() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let entry = |seq: i32, at: i64, state: &str, more: &str| {
+        format!(r#"{{"seq":{seq},"at":{at},"from":"supervisor","kind":"budget","state":"{state}"{more}}}"#)
+    };
+    let why = r#","text":"The swarm's run is over.","why":"its provider's limit""#;
+    let over = format!("{}\n{}\n", entry(1, 90_000, "set", ""), entry(2, 99_000, "over", why));
+    desk.write("ai/crews/night/log-90000.jsonl", &over);
+    desk.write("ai/crews/swarm-c1-u1/log-90000.jsonl", &over);
+    let write = |n: i32, state: &str, outside: &str| {
+        format!(
+            r#"{{"n":{n},"task":"root","role":"root","tool":"playbook_write","resource":"playbook:d","words":"Line {n}","at":1,"path":"p","kind":"playbook","state":"{state}","outside":[{outside}]}}"#
+        )
+    };
+    let all = [write(1, "kept", ""), write(2, "pending", r#""web: made up""#), write(3, "pending", "")].join(",");
+    desk.write("ai/crews/night/wrote.json", format!("[{all}]"));
+    let full = ask(&tools, names::RUNS, r#"{"id":"night"}"#).content;
+    assert!(full.contains("The run is over: its provider's limit"), "{full}");
+    assert!(full.contains("- n 1 \u{b7} kept \u{b7} \u{201c}Line 1\u{201d}\n"), "{full}");
+    let outside = "- n 2 \u{b7} waits \u{b7} \u{201c}Line 2\u{201d} \u{b7} its task had read from outside the app\n";
+    assert!(full.contains(outside), "{full}");
+    let list = ask(&tools, names::RUNS, r#"{"kind":"crew"}"#).content;
+    let line = list.lines().find(|l| l.starts_with("- night ")).expect("its line");
+    assert!(line.ends_with("over: its provider's limit \u{b7} 2 writes wait for a keep or an undo"), "{line}");
+    let ends = list.split_once("Ends lately:\n").expect("the ends").1;
+    let end = "- 1970-01-01 00:01:39 \u{b7} crew night \u{b7} the run is over: its provider's limit\n";
+    assert!(ends.contains(end) && !ends.contains("swarm-c1"), "{ends}");
+    assert!(ask(&tools, names::STATUS, "{}").content.contains(end));
+    let brief = ask(&tools, names::RUNS, r#"{"id":"night","brief":true}"#).content;
+    assert!(brief.contains("2 writes wait for a keep or an undo: desk_runs night"), "{brief}");
+}
+
 /// A campaign leaves a log a unit, and a listing is asked for all night: what was last written before the ends told is not read.
 #[test]
 fn the_last_ends_are_read_from_the_logs_last_written() {
     let desk = FakeDesk::new();
     let tools = tools(&desk);
+    let logged = |crew: &str, written: u64, lines: String| {
+        let at = format!("ai/crews/{crew}/log-1.jsonl");
+        desk.write(&at, lines);
+        let file = std::fs::File::options().write(true).open(desk.path(&at)).expect("the log");
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_millis(written)).expect("its time");
+    };
     let log = |crew: &str, written: u64, ended: i64| {
         let spawned = r#"{"seq":1,"at":1,"from":"x","kind":"spawned","text":"Work","role":"worker","parent":"root"}"#;
         let ends = format!(r#"{{"seq":2,"at":{ended},"from":"x","kind":"ended","state":"failed","text":"Late"}}"#);
-        let at = format!("ai/crews/{crew}/log-1.jsonl");
-        desk.write(&at, format!("{spawned}\n{ends}\n"));
-        let file = std::fs::File::options().write(true).open(desk.path(&at)).expect("the log");
-        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_millis(written)).expect("its time");
+        logged(crew, written, format!("{spawned}\n{ends}\n"));
+    };
+    let over = |crew: &str, written: u64, at: i64| {
+        let line = format!(r#"{{"seq":1,"at":{at},"from":"supervisor","kind":"budget","state":"over","text":"Over"}}"#);
+        logged(crew, written, line + "\n");
     };
     for n in 1..=30u32 {
         log(&format!("m{n:02}"), u64::from(n) * 1_000 + 500, i64::from(n) * 1_000);
@@ -262,6 +305,13 @@ fn the_last_ends_are_read_from_the_logs_last_written() {
         ends.lines().filter_map(|l| Some(l.split_once("crew ")?.1.split(' ').next()?.to_string())).collect()
     };
     let last: Vec<String> = (21..=30).rev().map(|n| format!("m{n}")).collect();
+    assert_eq!(ends("{}"), last);
+    // So is a crew's own end: with thirty that were over later, the older log is not opened for its.
+    for n in 1..=30u32 {
+        over(&format!("n{n:02}"), u64::from(n) * 1_000 + 100_500, i64::from(n) * 1_000 + 100_000);
+    }
+    over("n00", 100_000, 900_000);
+    let last: Vec<String> = (21..=30).rev().map(|n| format!("n{n}")).collect();
     assert_eq!(ends("{}"), last);
     assert_eq!(ends(r#"{"brief":true}"#), last[..5]);
 }

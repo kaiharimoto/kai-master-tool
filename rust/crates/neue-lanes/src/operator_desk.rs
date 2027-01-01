@@ -69,10 +69,70 @@ fn group(g: ToolGroup) -> &'static str {
 /// where that repository is in Claude's workspace (LATER 78).
 const KOTLINS_IMPROVEMENTS: &str = "Write each one down as an entry in docs/IMPROVEMENTS.md in the kai-master-tool repository (what happened, the change, size, release). If you cannot reach the repository, say each one in a desk_note starting \"Improvement:\".";
 
+/// Where Claude begins: ours by what it is asked, Kotlin's with the crashes whatever it is asked (B1771).
+const OUR_START: &str = r#"Start from what the owner asks. How last night went and what waits for them: desk_report, then desk_runs with the crew's id. Anything of their decks, cards, siding, legality, lessons or guide: desk_ai_tool, whose about: "all" lists Ai's tools. What runs now: desk_status. Nothing asked: desk_digest, what happened since you last looked. A crash: desk_crashes, every crash kept, one line a fingerprint, with whether a release fixed it or it came back. A new or returned fingerprint: read its newest entry (desk_crashes with its id), then the log around it. To see"#;
+const KOTLINS_START: &str = "Start with desk_crashes: every crash kept, one line a fingerprint, with whether a release fixed it or it came back. A new or returned fingerprint: read its newest entry (desk_crashes with its id), then the log around it. Then desk_status. To see";
+
+/// What is said otherwise since a Claude who had never seen the app was given these words and nothing else (B1767 to B1771): ours, and what
+/// Kotlin says in its place. Each tool's has to be there, so that none is put back where nothing was changed.
+const SINCE: &[(&str, &str, &str)] = &[
+    (operator_tools::STATUS, "their reasons. Pages", "their reasons. Start here. Pages"),
+    (operator_tools::CRASHES, "Where a crash is asked about, begin here.", "Start every diagnosis here."),
+    (
+        operator_tools::DIGEST,
+        "For your own check-in; what the owner asks of last night is in desk_report.",
+        "Read it first at each check-in.",
+    ),
+    (
+        operator_tools::RUNS,
+        "a campaign's journal, why a crew's run is over, and what the crew wrote, each with the n that desk_crew keep and undo take;",
+        "a campaign's journal;",
+    ),
+    (
+        operator_tools::AI_TOOL,
+        "Everything of decks, cards, siding, legality, lessons and the guide is done with them: `about`: \"all\" lists them, `about`: \"<name>\" says what one takes, and neither runs anything.",
+        "Ai's tools and their inputs are Ai's catalogue.",
+    ),
+    (
+        operator_tools::CREW,
+        "(look-only 30 minutes, study 60 minutes, free-hand 60 minutes, overnight 480 minutes), a budget of `minutes` and",
+        "(look-only, study, free-hand, overnight), an optional `minutes` budget and",
+    ),
+    (
+        operator_tools::CREW,
+        " It works with the deck open in the builder (Ai's open_deck opens another), and minutes are the one budget set here.",
+        "",
+    ),
+    (
+        operator_tools::CREW,
+        "(`conversation`, `n`: desk_runs with that id lists them), decided once.",
+        "(`conversation`, `n`).",
+    ),
+];
+/// The same of an input.
+const SINCE_IN: &[(&str, &str, &str)] = &[
+    (operator_tools::AI_TOOL, "Not needed with page_of or about.", "Not needed with page_of."),
+    (
+        operator_tools::AI_TOOL,
+        r#""about":{"type":"string","description":"Runs nothing: \"all\" for the names of Ai's tools with a line each, or one tool's name for all its words and its input."},"#,
+        "",
+    ),
+    (operator_tools::CREW, "a clock budget in minutes; the preset's own without it.", "a clock budget in minutes."),
+];
+
+fn put_back(name: &str, words: &str, since: &[(&str, &str, &str)]) -> String {
+    since.iter().filter(|(of, ..)| *of == name).fold(words.to_string(), |words, (_, ours, kotlins)| {
+        assert!(words.matches(ours).count() == 1, "{name} no longer says: {ours}\n{words}");
+        words.replace(ours, kotlins)
+    })
+}
+
 /// `OperatorTools.INSTRUCTIONS`: ours, with those words put back.
 fn instructions_as_kotlin() -> String {
     let (before, rest) = operator_tools::INSTRUCTIONS.split_once("Write each one down: ").expect("it says how");
     let (_, after) = rest.split_once("write nothing to that repository.").expect("its end");
+    let before = before.replace(OUR_START, KOTLINS_START);
+    assert!(before.contains(KOTLINS_START), "where it starts is said otherwise");
     format!("{before}{KOTLINS_IMPROVEMENTS}{after}")
 }
 
@@ -80,7 +140,16 @@ fn instructions_as_kotlin() -> String {
 pub fn operator_tools(input: &Value) -> Value {
     let said = |t: &ToolSpec| {
         let schema = json::to_text(&Element::Object(t.schema.clone()));
-        json!([t.name, held(&t.description), held(&schema), group(t.group), t.destructive, t.read_only, t.phase])
+        let schema = put_back(&t.name, &schema, SINCE_IN);
+        json!([
+            t.name,
+            held(&put_back(&t.name, &t.description, SINCE)),
+            held(&schema),
+            group(t.group),
+            t.destructive,
+            t.read_only,
+            t.phase
+        ])
     };
     let names = |all: Vec<ToolSpec>| all.into_iter().map(|t| t.name).collect::<Vec<_>>();
     match text(input, "op") {
@@ -107,7 +176,8 @@ pub fn operator_tools(input: &Value) -> Value {
         "named" => json!([
             names(operator_tools::all()),
             names(operator_tools::operate()),
-            operator_tools::CONTRACT,
+            // Kotlin's is 12: `about` of desk_ai_tool came after it.
+            operator_tools::CONTRACT - 1,
             operator_tools::REQUEST_ID,
             held(&instructions_as_kotlin())
         ]),

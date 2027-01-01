@@ -4,10 +4,12 @@
 //! Parity lane: `operator-tools`.
 
 use super::{campaign_seat, decision_log, operator_digest};
+use crate::ai::crew::run_profile;
 use crate::ai::goal::record;
 use crate::ai::goal_tools;
 use crate::ai::lab::lab_desk;
 use crate::ai::tool_spec::{ToolGroup, ToolSpec, schema};
+use crate::ai::tool_tiers;
 use crate::json::{Element, Object};
 
 /// `STATUS`.
@@ -69,7 +71,7 @@ pub const GOAL: &str = "desk_goal";
 /// `LAB`: the harness lab.
 pub const LAB: &str = lab_desk::NAME;
 /// `CONTRACT`: rises when a tool's shape changes. Tools are added, never renamed.
-pub const CONTRACT: i32 = 12;
+pub const CONTRACT: i32 = 13;
 /// `REQUEST_ID`: the argument that makes an operate call safe to send again.
 pub const REQUEST_ID: &str = "request_id";
 
@@ -143,7 +145,7 @@ fn guide() -> ToolSpec {
 fn crashes() -> ToolSpec {
     reading(
         CRASHES,
-        "The crash journal (<data>/crashes/): every crash the app caught, every launch that ended without \"closed\" (unclean), and the Java runtime's reports of native crashes. With no input, one line a fingerprint — the exception and our first frames, line numbers left out, so one bug on many versions is one line — with first and last seen, the count on each version, and its status: new, fixed in vX (release X's notes say \"Fixes crash <id>\"), or back in vY (seen again on X or later). With `fingerprint` (its id or its words), its newest entry whole: trace, version, what ran, the page, the log's last 200 lines. Start every diagnosis here. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
+        "The crash journal (<data>/crashes/): every crash the app caught, every launch that ended without \"closed\" (unclean), and the Java runtime's reports of native crashes. With no input, one line a fingerprint — the exception and our first frames, line numbers left out, so one bug on many versions is one line — with first and last seen, the count on each version, and its status: new, fixed in vX (release X's notes say \"Fixes crash <id>\"), or back in vY (seen again on X or later). With `fingerprint` (its id or its words), its newest entry whole: trace, version, what ran, the page, the log's last 200 lines. Where a crash is asked about, begin here. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
         schema(|b| {
             b.string(
                 "fingerprint",
@@ -158,7 +160,7 @@ fn crashes() -> ToolSpec {
 fn status() -> ToolSpec {
     reading(
         STATUS,
-        "The desk now: the app's version, OS, uptime, memory and data folder; every Ai connection (provider, label, model, effort; never a key); the page in view and open dialogs; what runs now (crews and their tasks, Heavy Swarm campaigns, studies); and the last ten ends with their reasons. Start here. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
+        "The desk now: the app's version, OS, uptime, memory and data folder; every Ai connection (provider, label, model, effort; never a key); the page in view and open dialogs; what runs now (crews and their tasks, Heavy Swarm campaigns, studies); and the last ten ends with their reasons. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
         schema(|b| {
             b.integer("offset", "Where to continue a long answer, from the last page's footer.", false, Some(0), None);
         }),
@@ -216,7 +218,7 @@ fn log() -> ToolSpec {
 fn runs() -> ToolSpec {
     reading(
         RUNS,
-        "Crews (ai/crews/<conversation>/log-<started>.jsonl folded as the app folds them), Heavy Swarm campaigns (ai/swarm/) and course studies (ai/courses/): with an `id`, that one in full — each task's role, lane (connection), model, state, spend and its end's reason (\"Stalled: …\", \"Stopped: …\", \"The connection refused its key: …\"), the budget's words, the transcript's path, a campaign's journal; with none, the last twenty of each. brief: true gives a crew one line, and each task one line (role, model served, state, minutes, spend, part, last progress or end) — no briefs or reports: the cheap read to check on a run. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
+        "Crews (ai/crews/<conversation>/log-<started>.jsonl folded as the app folds them), Heavy Swarm campaigns (ai/swarm/) and course studies (ai/courses/): with an `id`, that one in full — each task's role, lane (connection), model, state, spend and its end's reason (\"Stalled: …\", \"Stopped: …\", \"The connection refused its key: …\"), the budget's words, the transcript's path, a campaign's journal, why a crew's run is over, and what the crew wrote, each with the n that desk_crew keep and undo take; with none, the last twenty of each. brief: true gives a crew one line, and each task one line (role, model served, state, minutes, spend, part, last progress or end) — no briefs or reports: the cheap read to check on a run. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
         schema(|b| {
             b.string("id", "A crew's conversation id, a campaign's id or a course's id. Empty lists them.", false);
             b.boolean("brief", "One line a task, no briefs or reports (default false).", false);
@@ -229,7 +231,7 @@ fn runs() -> ToolSpec {
 fn digest() -> ToolSpec {
     reading(
         DIGEST,
-        "The digest (G4): what ran, what ended and why, what was decided, what was refused, the channel's volume, what was spent, the app's health and who has been in touch, over a window — by default since the digest you last read, else the last day. Computed from the app's logs alone, never written by a model; each line names the files it came from. A quiet night is a few lines. Read it first at each check-in. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
+        "The digest (G4): what ran, what ended and why, what was decided, what was refused, the channel's volume, what was spent, the app's health and who has been in touch, over a window — by default since the digest you last read, else the last day. Computed from the app's logs alone, never written by a model; each line names the files it came from. A quiet night is a few lines. For your own check-in; what the owner asks of last night is in desk_report. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
         schema(|b| {
             b.integer(
                 "hours",
@@ -266,7 +268,7 @@ fn feedback() -> ToolSpec {
 fn report() -> ToolSpec {
     reading(
         REPORT,
-        "The morning report, as the person reads it: how far each goal is, what Ai's runs changed, took back and dropped, what waits for the person, what is left, what it cost, and what is not known, over the time since the last one. Made by the app's code out of its own records at every end of a run and each morning, never by a model; each thing names the record it is out of. The first page is what the person has not read yet, else what they read last. Reading it here marks nothing as read and decides nothing. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
+        "How last night went, and what waits for the owner: the morning report, as the person reads it: how far each goal is, what Ai's runs changed, took back and dropped, what waits for the person, what is left, what it cost, and what is not known, over the time since the last one. Made by the app's code out of its own records at every end of a run and each morning, never by a model; each thing names the record it is out of. The first page is what the person has not read yet, else what they read last. Reading it here marks nothing as read and decides nothing. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
         schema(|b| {
             b.integer("back", "How many reports back from the first (default 0).", false, Some(0), Some(100));
             b.integer("offset", "Where to continue, from the last page's footer.", false, Some(0), None);
@@ -349,9 +351,13 @@ fn action() -> ToolSpec {
 fn ai_tool() -> ToolSpec {
     operating(
         AI_TOOL,
-        "Runs one of Ai's tools by name with its input, as the owner: no ask-first card, the owner's tiers read as Allow for this call. The engine's own refusals hold (budgets, the Keep gates, blind work). Refused: a World's Python, and anything while a connection it would use is Codex. Ai's tools and their inputs are Ai's catalogue. A number written by a call (a guide entry, a chapter, a proposal) is proved only by what Ai's tools answered you under the same scope in the last six hours — hand_odds, calculate, the deck's facts — never by your words and never by Ai's open conversation. Compute it under the scope first, then write it.",
+        "Runs one of Ai's tools by name with its input, as the owner: no ask-first card, the owner's tiers read as Allow for this call. The engine's own refusals hold (budgets, the Keep gates, blind work). Refused: a World's Python, and anything while a connection it would use is Codex. Everything of decks, cards, siding, legality, lessons and the guide is done with them: `about`: \"all\" lists them, `about`: \"<name>\" says what one takes, and neither runs anything. A number written by a call (a guide entry, a chapter, a proposal) is proved only by what Ai's tools answered you under the same scope in the last six hours — hand_odds, calculate, the deck's facts — never by your words and never by Ai's open conversation. Compute it under the scope first, then write it.",
         schema(|b| {
-            b.string("tool", "The tool's name, e.g. card_info, edit_deck, prep_state. Not needed with page_of.", false);
+            b.string(
+                "tool",
+                "The tool's name, e.g. card_info, edit_deck, prep_state. Not needed with page_of or about.",
+                false,
+            );
             b.any("input", "The tool's input, an object.", false);
             b.string(
                 "page_of",
@@ -359,6 +365,7 @@ fn ai_tool() -> ToolSpec {
                 false,
             );
             b.integer("offset", "With page_of: where to continue.", false, Some(0), None);
+            b.string("about", "Runs nothing: \"all\" for the names of Ai's tools with a line each, or one tool's name for all its words and its input.", false);
             b.string("scope", "Your evidence scope's name (default \"desk\"): one piece of work, e.g. \"guide-odds\". Results under it prove numbers written under it.", false);
         }),
     )
@@ -379,10 +386,20 @@ fn set_prefs() -> ToolSpec {
     )
 }
 
+/// The presets a crew starts under, each with the time it has when none is given.
+fn presets() -> String {
+    let minutes = |id: &str| run_profile::preset(id, tool_tiers::ASK, None, None).budget.minutes;
+    let all: Vec<String> = run_profile::PRESETS.iter().map(|id| format!("{id} {} minutes", minutes(id))).collect();
+    all.join(", ")
+}
+
 fn crew() -> ToolSpec {
     operating(
         CREW,
-        "Ai's crews, through the owner's own buttons. op start: a new crew with `brief` under a `preset` (look-only, study, free-hand, overnight), an optional `minutes` budget and its `parts` (the app keeps the root going while one is open), and `inside_only` for a crew that reads nothing from outside the app; refused while another crew works, since starting one would stop it. stop: a crew (`conversation`). open: a crew the app closed under, taken up again from its log without changing the panel (`conversation`); crews begun in the last day are taken up at launch by themselves. resume: a stopped task (`conversation`, `task`). say: your `words` to a crew at work, to its root while it answers in the panel or to a `task`, read as a note at its next step; it gives nobody leave to do more, and after three that nothing followed the next waits until something moves. answer: a question in the Questions tray (`row` from desk_status, `yes`). keep / undo: a Heavy Swarm journal entry (`campaign`, `n`, `why`) or a crew's write waiting for review (`conversation`, `n`). hold: a Heavy Swarm draft held for later (`campaign`, `n`). Refused while a connection the crew would use is Codex.",
+        &format!(
+            "Ai's crews, through the owner's own buttons. op start: a new crew with `brief` under a `preset` ({}), a budget of `minutes` and its `parts` (the app keeps the root going while one is open), and `inside_only` for a crew that reads nothing from outside the app; refused while another crew works, since starting one would stop it. It works with the deck open in the builder (Ai's open_deck opens another), and minutes are the one budget set here. stop: a crew (`conversation`). open: a crew the app closed under, taken up again from its log without changing the panel (`conversation`); crews begun in the last day are taken up at launch by themselves. resume: a stopped task (`conversation`, `task`). say: your `words` to a crew at work, to its root while it answers in the panel or to a `task`, read as a note at its next step; it gives nobody leave to do more, and after three that nothing followed the next waits until something moves. answer: a question in the Questions tray (`row` from desk_status, `yes`). keep / undo: a Heavy Swarm journal entry (`campaign`, `n`, `why`) or a crew's write waiting for review (`conversation`, `n`: desk_runs with that id lists them), decided once. hold: a Heavy Swarm draft held for later (`campaign`, `n`). Refused while a connection the crew would use is Codex.",
+            presets()
+        ),
         schema(|b| {
             b.enumeration(
                 "op",
@@ -397,7 +414,13 @@ fn crew() -> ToolSpec {
                 &["look-only", "study", "free-hand", "overnight"],
                 false,
             );
-            b.integer("minutes", "start: a clock budget in minutes.", false, Some(1), None);
+            b.integer(
+                "minutes",
+                "start: a clock budget in minutes; the preset's own without it.",
+                false,
+                Some(1),
+                None,
+            );
             b.strings("parts", "start: the parts the work is made of; the app cues the crew's root to carry on while one is not marked done in its plan and budget remains.", false, None);
             b.boolean("inside_only", "start: nothing from outside the app for the root and every agent (no web, rulings, community lists, course pages or provider search), so what it writes from the app and the owner's words is kept as an inside write. Only narrows.", false);
             b.string("conversation", "The crew's conversation id.", false);
@@ -573,7 +596,7 @@ pub fn served() -> Vec<ToolSpec> {
 /// `INSTRUCTIONS`: what the desk is, where things are, and the laws.
 pub const INSTRUCTIONS: &str = r#"You are connected to Neue Master Tool on its owner's computer: a Yu-Gi-Oh! deck builder and tournament-prep app, with an in-app assistant called Ai that runs crews of agents, Heavy Swarm campaigns and course studies, often overnight. "The owner" is the person whose app this is and who turned this server on. This server is "the operator": Claude working for the owner from outside the app. It is not Ai and shares none of Ai's tools. It reads, and it operates as the owner (below).
 
-Start with desk_crashes: every crash kept, one line a fingerprint, with whether a release fixed it or it came back. A new or returned fingerprint: read its newest entry (desk_crashes with its id), then the log around it. Then desk_status. To see the window: desk_tree first (what it shows and what can be pressed, each with its box in the window's pixels), then desk_screenshot of that part (crop), and compare_to an earlier picture to see what moved. To diagnose a run that failed: desk_runs (no id lists crews, campaigns and studies; an id gives a crew's tasks with each end's reason), then desk_log for the app's own log around that time, then desk_read on the files below.
+Start from what the owner asks. How last night went and what waits for them: desk_report, then desk_runs with the crew's id. Anything of their decks, cards, siding, legality, lessons or guide: desk_ai_tool, whose about: "all" lists Ai's tools. What runs now: desk_status. Nothing asked: desk_digest, what happened since you last looked. A crash: desk_crashes, every crash kept, one line a fingerprint, with whether a release fixed it or it came back. A new or returned fingerprint: read its newest entry (desk_crashes with its id), then the log around it. To see the window: desk_tree first (what it shows and what can be pressed, each with its box in the window's pixels), then desk_screenshot of that part (crop), and compare_to an earlier picture to see what moved. To diagnose a run that failed: desk_runs (no id lists crews, campaigns and studies; an id gives a crew's tasks with each end's reason), then desk_log for the app's own log around that time, then desk_read on the files below.
 
 The data folder:
 - logs/neue.log (and neue.1.log): the app's log. A launch with no final "closed" ended in a way the app could not catch (killed, out of memory, a native crash); its last lines say what ran and the memory it had.
