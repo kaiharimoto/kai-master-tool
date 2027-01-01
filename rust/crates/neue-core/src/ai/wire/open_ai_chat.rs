@@ -589,9 +589,11 @@ impl OpenAiStream {
             let prompt = read(u.get("prompt_tokens"))?;
             let cache_read = read(cached)?;
             // OpenAI counts the cached tokens inside the prompt's; kept apart here, as Anthropic does.
+            // Google and Grok say what was thought in the total alone, and it is paid for as what was written.
+            let thought_too = read(u.get("total_tokens"))?.saturating_sub(prompt);
             self.so_far.usage = Some(Usage {
                 input: prompt.wrapping_sub(cache_read),
-                output: read(u.get("completion_tokens"))?,
+                output: read(u.get("completion_tokens"))?.max(thought_too),
                 cache_read,
                 ..Usage::default()
             });
