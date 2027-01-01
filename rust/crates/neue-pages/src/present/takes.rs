@@ -324,6 +324,8 @@ pub struct Takes {
     made: usize,
     /// The Takes dialog is wanted on this presentation: whoever draws it opens it.
     pub asked_for: Option<String>,
+    /// By a hand: in front of a show as well, and not only once it is over (B1720).
+    pub at_once: bool,
     /// The devices being chosen, while they are.
     pub devices: Option<Devices>,
     /// Held by the one video that is being made.
@@ -358,6 +360,7 @@ impl Held for Takes {
             ending: Vec::new(),
             made: 0,
             asked_for: None,
+            at_once: false,
             devices: None,
             one: Arc::default(),
             filled: false,
@@ -1140,7 +1143,13 @@ impl Takes {
 
 /// `words` said, with the takes of the presentation `of` a press away.
 fn shows(words: String, of: String) -> Note {
-    let shows = move |app: &mut App| app.with(|takes: &mut Takes, _| takes.asked_for = Some(of.clone()));
+    let shows = move |app: &mut App| {
+        app.with(|takes: &mut Takes, _| {
+            (takes.asked_for, takes.at_once) = (Some(of.clone()), true);
+            // Seen now, they are not shown again as the show ends.
+            takes.made = 0;
+        });
+    };
     Note::new(words).with("Takes", shows).lasting(10_000)
 }
 
