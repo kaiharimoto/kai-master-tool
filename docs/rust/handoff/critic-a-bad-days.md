@@ -43,3 +43,32 @@ megabytes. Desk only. Not walked: a phone, whose crash screen is its own; an ins
 - "GitHub returned 404 Not Found": "GitHub did not answer as it should. Try again later."
 - *Undo* beside "Restored 8 decks", which brings back the one made before it; and no three dots on a press that asks nothing.
 - The steps on the left of the first page look like the index and cannot be pressed.
+
+## The same days on a phone's form
+
+The same afternoon, on `rust-work/r710a-sync` at `c7d14e9802`: the desk's program in a phone's form (360 × 800, standing, Android's words), with a mouse. So not walked: a real phone's keyboard, its files and its camera, Android putting an app to sleep, an update's own screen, a crash's own screen.
+
+| The day | What is said | Beside the desk |
+| --- | --- | --- |
+| First start, no network | The same sentence, **in the list, which is open**: better than the desk. But in *Split*, which is how it opens, only its first two lines are in sight, and ***Try again* is below the edge**; *Pool* shows all of it. The first seconds "Tap reads a card …" lies over it | Half better |
+| A friend's list pasted before there are cards | *More…*, *Import*, *Paste a deck*; kept, and there when the cards came | As good |
+| The cards stop in the middle | "… and could not reach it. It tries again by itself. **Fetching the cards**", and "Sync" in the place of "1 issue" | No percent at all, and the old sentence stays above the new |
+| A file that is no deck | The same words, over the cards, above the index | As good |
+| A web cut off | "Opened “Spring Regional”: 2 decks" | The same fault (B1850) |
+| A backup made, one damaged | "Backed up"; "This backup is damaged …", *Put back the rest* | As good; the longest text fits |
+| The disk full | "The deck was not saved: database or disk is full. It will be tried again.", four seconds, once. Written by itself when there was room | The same |
+| **The disk full, and the phone put down** | **Nothing, and the change is gone** | **Worse: see 6** |
+
+### Must
+
+6. **B1747 does not reach a phone.** What `hunt/pages` built asks as somebody *closes* the app, and keeps a copy of the deck then. Nobody closes an app on a phone: it is put down, and Android ends it when it likes, without a word. `neue-android`'s `MainEvent::Stop` calls `save` and `out_of_sight`; neither
+   makes a copy, nor uses the room that is kept aside for this. Tried at `2db2c481aa` with a probe in `neue-host/tests/faults.rs` (the library refuses for want of room, a file beside it could still be written; `save`, `out_of_sight`, and the next start): no copy, the deck as it was before, and no word of it.
+   As the app goes out of sight with a deck it owes, `copy_early`, and the spare room if need be; the next start says it as it does at a desk. The same for the duel and the slides, if they are refused. And a phone with no room is a common thing, more so than a desk.
+
+### Shoulds
+
+- While something is not saved, it stays said: "Not saved" in the place of "1 issue" under the deck's name, until it is. A phone has the line, and four seconds are short for whoever looks at cards.
+- *Try again* in sight in *Split*: with no cards at all, let the list have the page (*Pool*), or leave out the line of lists and filters, which have nothing to work on.
+- One sentence at a time: while it fetches, "Fetching the cards: 5%" in the place of "could not reach it".
+- "Press and hold a card in the pool for the side deck, or drag it here" has its second line cut in half, on every phone with an empty side deck. "Hold a card for the side deck, or drag it here" fits.
+- The first page of setting up: *Next →* stands half below the edge of 800. It belongs at the foot, always in sight.

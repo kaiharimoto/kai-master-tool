@@ -1075,5 +1075,8 @@ seat is told when its deck is brought again. Asked of the lead: a number for the
 
 **1 January, 15:25 UTC.** The ten things at the desk, played: `critic-a-at-the-desk.md`, two musts to r68a. **Yes** to r67b-apps' words and pictures of B1751 and B1752 (163 of the library's sync tests) and to hunt/duel's form `asked.md`, which is kai's fourth question now: the page has thirty rows.
 
+**1 January, 15:50 UTC.** The bad days on a phone's form, at the end of `critic-a-bad-days.md`: one must, that B1747's copy is never made on a phone (probe at `hunt/pages` `2db2c481aa`). **Yes** to r67c's `2f2b674d7b` and `ab1badbc24` (B1683, B1778), to r62-book's `234882c1c3` (*Earlier versions*: 10 and 11 tests, a planted mistake caught),
+to hunt/platform's `9718b73834` (B1760) and to r67b-apps' `550af2fd4f` in words and pictures (B1751, B1856; its tests not run by me).
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
