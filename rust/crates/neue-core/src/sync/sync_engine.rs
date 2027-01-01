@@ -25,6 +25,7 @@ use super::sync_plan::{self, LocalMeta, Step};
 use super::taken::Was;
 use crate::ai::lint;
 use crate::ai::memory::{ai_memory, remembered};
+use crate::ai::web::one_line;
 use crate::backup::paths::guide_deck;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
@@ -294,6 +295,10 @@ impl SyncEngine<'_> {
                 continue;
             }
             let bytes = bytes.ok_or_else(|| SyncError::said("A device list changed during sync. Try again."))?;
+            // Before anything else is asked of it: a later version may write what this one cannot even read.
+            if let Some(said) = later(&bytes, own(&name)) {
+                return Err(SyncError::Said(said));
+            }
             let m = read.ok_or_else(|| SyncError::Said(unread(&name, &bytes)))?;
             if !whole(&m) {
                 return Err(SyncError::said(format!(
@@ -342,20 +347,51 @@ fn whole(m: &Manifest) -> bool {
     m.format == FORMAT && !kotlin::is_blank(&m.device) && !m.items.0.iter().any(|(_, v)| bad(v))
 }
 
-/// Whether `bytes` are a list in a later version's format, which only that version may write over.
+/// The list in a later version's format that `bytes` are, which only that version may write over; none where they are no list, or one of ours.
+fn of_later(bytes: &[u8]) -> Option<Object> {
+    let Ok(Element::Object(list)) = json::parse_strict(std::str::from_utf8(bytes).ok()?) else { return None };
+    let format = list.get("format").and_then(Element::content)?.parse::<i64>().ok()?;
+    (format > i64::from(FORMAT)).then_some(list)
+}
+
+/// The same, asked alone.
 fn newer(bytes: &[u8]) -> bool {
-    let list = std::str::from_utf8(bytes).ok().and_then(|text| json::parse_strict(text).ok());
-    let format = list.as_ref().and_then(Element::as_object).and_then(|o| o.get("format")).and_then(Element::content);
-    format.and_then(|f| f.parse::<i64>().ok()).is_some_and(|f| f > i64::from(FORMAT))
+    of_later(bytes).is_some()
+}
+
+/// What is said where a list is in a later version's format: this device is the one to bring up to date, and not the one it names (B1835).
+/// `own`, it is this device's, whose app was newer before.
+fn later(bytes: &[u8], own: bool) -> Option<String> {
+    let whose = |list: &Object| list.get("device").and_then(Element::content).is_some_and(|d| !kotlin::is_blank(d));
+    let list = of_later(bytes).filter(whose)?;
+    if own {
+        return Some(
+            "This device has synced with a newer Neue before. Update Neue here, then sync again. Nothing was changed."
+                .to_string(),
+        );
+    }
+    let name = list.get("name").and_then(Element::content).and_then(called);
+    let whose = name.unwrap_or_else(|| "Another device".to_string());
+    Some(format!("{whose} has a newer Neue than this device. Update this one, then sync again. Nothing was changed."))
+}
+
+/// The most of a device's name that is said.
+const NAME_MOST: usize = 60;
+
+/// What a list says its device is called, on one line and quoted; none where that is nothing.
+fn called(name: &str) -> Option<String> {
+    let name: String =
+        one_line::flat(name, NAME_MOST).chars().filter(|c| !matches!(c, '\u{201c}' | '\u{201d}')).collect();
+    (!kotlin::is_blank(&name)).then(|| format!("\u{201c}{}\u{201d}", kotlin::trim(&name)))
 }
 
 /// What is said of another device's list that does not read: whose it is, where its beginning still says so, and what cures it.
 fn unread(name: &str, bytes: &[u8]) -> String {
     let text = kotlin::decode_to_string(bytes);
-    let called = Regex::new(r#""name":("(?:[^"\\]|\\.)*")"#, false).find(&text);
-    let called = called.and_then(|m| json::parse_strict(m.group(1)).ok());
-    let called = called.as_ref().and_then(Element::content).filter(|n| !kotlin::is_blank(n));
-    let whose = called.map_or_else(|| "a device's list".to_string(), |n| format!("the list of \u{201c}{n}\u{201d}"));
+    let found = Regex::new(r#""name":("(?:[^"\\]|\\.)*")"#, false).find(&text);
+    let found = found.and_then(|m| json::parse_strict(m.group(1)).ok());
+    let found = found.as_ref().and_then(Element::content).and_then(called);
+    let whose = found.map_or_else(|| "a device's list".to_string(), |name| format!("the list of {name}"));
     format!(
         "Could not read devices/{name}, {whose}, so nothing was synced. It may still be on its way: try again in a moment. If it \
          stays so, bring Neue up to date on that device and sync there once more, and the list is written anew. If you no longer \

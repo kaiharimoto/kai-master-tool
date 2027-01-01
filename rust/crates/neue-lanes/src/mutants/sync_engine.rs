@@ -308,8 +308,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "format.and_then(|f| f.parse::<i64>().ok()).is_some_and(|f| f > i64::from(FORMAT))",
-        to: "format.is_some()",
+        from: "(format > i64::from(FORMAT)).then_some(list)",
+        to: "(format >= i64::from(FORMAT)).then_some(list)",
         what: "a list of this format taken for a later version's",
     },
     Mutant {
@@ -329,8 +329,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "called.as_ref().and_then(Element::content).filter(|n| !kotlin::is_blank(n))",
-        to: "called.as_ref().and_then(Element::content)",
+        from: "(!kotlin::is_blank(&name)).then(||",
+        to: "true.then(||",
         what: "a device with no name called by it",
     },
 ];

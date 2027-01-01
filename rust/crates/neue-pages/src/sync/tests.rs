@@ -7,6 +7,7 @@ mod fortnight;
 mod gone;
 mod links;
 mod lost_file;
+mod newer_list;
 mod nights;
 mod open;
 mod over_the_switch;
