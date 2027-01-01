@@ -101,7 +101,7 @@ impl Evening {
         }
     }
 
-    fn says(&mut self, what: impl Into<String>) {
+    fn notes(&mut self, what: impl Into<String>) {
         self.told.push(what.into());
     }
 
@@ -131,7 +131,7 @@ impl Evening {
             outside: Vec::new(),
             unlike: String::new(),
         };
-        self.says(format!("night {n}: {proved} proved, {} prose", words.len()));
+        self.notes(format!("night {n}: {proved} proved, {} prose", words.len()));
         for _ in 0..4 {
             on_show(&mut self.room);
         }
@@ -159,7 +159,7 @@ impl Evening {
         if guide.contains(&entry) || writes.iter().any(|(_, w)| w.state != UNDONE && w.added.contains(&entry)) {
             return;
         }
-        self.says(format!("{crew} writes {entry}"));
+        self.notes(format!("{crew} writes {entry}"));
         super::writes(&self.room, crew, &[&entry]);
         for _ in 0..4 {
             on_show(&mut self.room);
@@ -175,7 +175,7 @@ impl Evening {
         assert_eq!(both, tray::join(&self.there, &trays(&self.room)), "{:#?}", self.told);
         put(&self.room, &tray_file(), &tray::encode(&both).expect("written"));
         self.there = both;
-        self.says("synced");
+        self.notes("synced");
     }
 
     /// Something said on the other device, to what stands there.
@@ -194,7 +194,7 @@ impl Evening {
         };
         if let Ok(next) = next {
             self.there = next;
-            self.says(format!("there: {did} to {}", q.claim));
+            self.notes(format!("there: {did} to {}", q.claim));
         }
     }
 
@@ -209,7 +209,7 @@ impl Evening {
     }
 
     fn clicks(&mut self, name: &str, at: [f32; 4], twice: bool) {
-        self.says(format!("{}{name}", if twice { "twice " } else { "" }));
+        self.notes(format!("{}{name}", if twice { "twice " } else { "" }));
         self.room.click(at);
         if twice {
             self.room.click(at);
@@ -225,13 +225,13 @@ impl Evening {
         let strikes = self.dice.roll(3) == 0 && !of_a_swarm.is_empty();
         let next = if strikes {
             let out = of_a_swarm[self.dice.roll(of_a_swarm.len())].to_string();
-            self.says(format!("strikes out {out}"));
+            self.notes(format!("strikes out {out}"));
             let next = guide.replace(&format!("- {out}\n"), "");
             self.struck.push(out);
             next
         } else {
             let own = format!("Mine {}.", self.mine.len());
-            self.says(format!("writes {own}"));
+            self.notes(format!("writes {own}"));
             let next = if self.dice.roll(2) == 0 { format!("{guide}- {own}\n") } else { format!("- {own}\n{guide}") };
             self.mine.push(own);
             next
@@ -243,14 +243,14 @@ impl Evening {
     fn opens_the_tray(&mut self) {
         if names(&mut self.room).iter().any(|n| n == "ai:tray") {
             press(&mut self.room, "ai:tray");
-            return self.says("opens the tray");
+            return self.notes("opens the tray");
         }
         press(&mut self.room, "ai:more");
         press(&mut self.room, "ai:directory:find");
         self.room.host.dispatch(Input::Typed("waiting tray"));
         press(&mut self.room, "ai:directory:row:");
         on_show(&mut self.room);
-        self.says("opens the tray by More");
+        self.notes("opens the tray by More");
         assert!(names(&mut self.room).iter().any(|n| n == "tray:close"), "{:#?}", names(&mut self.room));
     }
 
@@ -284,7 +284,7 @@ impl Evening {
     fn phone(&mut self) {
         if let Some(letter) = self.letter.take() {
             let said = neue_pages::remote::decided(&mut self.room.host.app, &letter, "phone-1");
-            self.says(format!("phone {} {}: {said:?}", letter.id, letter.yes));
+            self.notes(format!("phone {} {}: {said:?}", letter.id, letter.yes));
             if self.dice.roll(2) == 0 {
                 let again = neue_pages::remote::decided(&mut self.room.host.app, &letter, "phone-1");
                 assert!(again.is_err(), "twice: {again:?} {:#?}", self.told);
@@ -313,7 +313,7 @@ impl Evening {
         self.room = next;
         same_as_opened(&mut self.room);
         self.late = None;
-        self.says("restarted");
+        self.notes("restarted");
     }
 
     fn all_writes(&self) -> Vec<(&'static str, CrewWrite)> {
