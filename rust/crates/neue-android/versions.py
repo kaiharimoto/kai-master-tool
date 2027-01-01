@@ -821,7 +821,7 @@ class Versions(day.Day):
         """Ai asked, Android's question for notifications answered, the app put away, and the answer told of."""
         phone = self.phone
         self.comes_home()
-        phone.tap("ai:badge", 2)
+        self.opens_ai()
         phone.tap("ai:box")
         phone.types("How many lanterns")
         phone.wait(1)
@@ -894,7 +894,7 @@ class Versions(day.Day):
         """Swiped out of the recent apps by a finger while Ai answers, and opened again: what it had said so far is kept (B1300)."""
         phone = self.phone
         self.comes_home()
-        phone.tap("ai:badge", 2)
+        self.opens_ai()
         phone.tap("ai:box")
         words = "Count the lanterns once more and take your time"
         phone.types(words)
@@ -950,8 +950,7 @@ class Versions(day.Day):
         # Its page is laid out before Android gives the window its touches: one pressed in between is nobody's (run 52365141491).
         phone.says("NeueLife", "focus gained", since, 20)
         phone.wait(2)
-        if not phone.stands("ai:box", 2):
-            phone.tap("ai:badge", 2)
+        self.opens_ai()
         phone.tap("ai:more")
         phone.tap("ai:directory:scope:2")
         phone.tap("ai:directory:row:0")
@@ -1124,7 +1123,7 @@ class Versions(day.Day):
             self.presses("Restyle", 0.65)
 
         def memory():
-            phone.tap("ai:badge", 2)
+            self.opens_ai()
             phone.tap("ai:more", 2)
             self.presses("Read Ai")
             self.presses("Edit")
@@ -1185,7 +1184,7 @@ class Versions(day.Day):
         phone.shell(f"run-as {phone.pkg} mkdir -p cache/shared")
         for kind, surely, size, file in KINDS:
             self.comes_home()
-            phone.tap("ai:badge", 2)
+            self.opens_ai()
             came, read, since = self.lets_go(kind, file)
             box = read and phone.comes(lambda: any(name.startswith("ai:out:") for name in phone.page()["boxes"]), 10)
             phone.picture(f"13-a-{kind}")
