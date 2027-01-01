@@ -134,3 +134,31 @@ fn a_note_of_claudes_that_found_no_room_is_not_read() {
     let unread = room.runs.crews().of(&id).unread_from(crew_log::ROOT, operator_words::BY);
     assert_eq!(unread, 1, "by which `root_done` tells Claude that nobody read it, and a tool's answer its root");
 }
+
+// ---- In `proving_tests.rs`, by its own helpers ------------------------------------------------------------------------
+
+/// A no given one by one to a write that changed a line, while a later write to the same guide waits. It falls: the no stands as failed, the
+/// later write is decided, and what the person said no to stays in the guide with nothing left to press in the tray.
+#[test]
+fn a_no_that_had_to_wait_is_carried_out_once_it_can_be() {
+    let mut room = room();
+    let reviews = room.runs.crews().reviews();
+    let by = ("memory", "Wrote what the page says");
+    put(&room, GUIDE, "- An old line.\n");
+    let before = reviews.snapshot("memory", &[format!("guide:{DECK}")]).expect("read");
+    put(&room, GUIDE, "- Another line.\n");
+    reviews.wrote(WORKER, by, &before, None, 7).expect("put down");
+    let before = reviews.snapshot("memory", &[format!("guide:{DECK}")]).expect("read");
+    put(&room, GUIDE, "- Another line.\n- One more.\n");
+    reviews.wrote(WORKER, by, &before, None, 8).expect("put down");
+    asked(&mut room);
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:singly");
+    press(&mut room, "tray:no:");
+    press(&mut room, "tray:next");
+    press(&mut room, "tray:no:");
+    room.ticks(50);
+    let all: Vec<_> = review(&room).iter().map(|w| (w.n, w.state.clone())).collect();
+    assert_eq!(all, [(1, UNDONE.to_string()), (2, UNDONE.to_string())]);
+    assert_eq!(read(&room, GUIDE), "- An old line.\n");
+}

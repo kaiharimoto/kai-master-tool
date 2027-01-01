@@ -314,4 +314,19 @@
      stopped for the day (`day.rs`, `b8a64de190`) and that it waits for the app's cards (`tick.rs`, `d01372843a`).
   6. Small, by reading: thirty days after a swarm ended its log is cleared, and with it what `run_is_over` goes by: an agent can be started in its
      conversation again without a budget (B1628's rule). And a computer kept awake for a swarm may sleep while its last answer is still looked at.
+  The lead has numbered these B1687 to B1693. **The rest of that half** (the operator whole; goals, questions, rules, what goes in by itself, skills'
+  versions and the chapters a study writes, of `neue-core/src/ai` and where the window does them) has two more, and one by message:
+  7. A no given *One by one* to a write that changed something, while a later write to the same place waits, cannot be carried out then and never is:
+     the later one is decided, and what the person said no to stays in the guide. `left` (`tray/mod.rs`) knows a yes that is still to do and the undoing
+     of one, and no no; so the tray has nothing to press, and `drops` looks at open questions alone. *No to all* is right: it takes the newest first.
+     The test that falls stands last in `review-b/pairs_tests.rs.txt`.
+  8. By reading: a chapter that a study drafted is not asked of the deck's rules at its Keep. The playbook's drafts are (`judge.rs`, `ruled`, G14,
+     `969eeffc3b`); `chapter_gates` (`chapters.rs`, `fca5ad6c52`, a day's work beside it) has no rules in its context. The rules are asked as the
+     chapter is drafted, so it is one made between the draft and the Keep that is missed: a chapter waits where no advisor can be asked.
+- **The World and sound of the same difference**: `neue-script`, `neue-sound`, `neue-takes`, `neue-core/src/world` and the pages' `world` and seminars
+  read; nothing of two series together found. Of the pages' words for a reader (the `aloud.rs` files) only how they meet the microphone.
+- **r67c's ten nights and help page**, `2bd87889c3..ea40bb36b8`: yes. The ten nights ran here with six other seeds (20 to 25), green; clippy and format
+  clean. The page was held against the app: its words, its presses, its pictures and what Overnight may do are so. Two things beside it:
+  "Where you changed the same words since, it says so" is true of *Undo the 2 proved*, and not of a No: the tray says "You said no. It is not asked
+  again." and not that the changed words stay. And the ten nights write only lines that are added; one that changes a line would have met 7.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
