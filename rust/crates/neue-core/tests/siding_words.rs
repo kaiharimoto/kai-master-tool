@@ -153,16 +153,21 @@ fn what_is_true_is_not_sent_back() {
         "Bring in 1 Made-up Bell from their graveyards",
         "Bring in 1 Made-up Bell from graveyards",
         "Cut 123 Ferry",
-        "Cut Ferry",
-        "-3Made-up Lantern",
         "It is 5-3 Made-up Lantern +1 Made-up Bell",
-        "- 3 Made-up Lantern + 1 Made-up Bell",
         "-2 Tide, the Made-up Gate +1 Ferry",
         "| Out | In |\nNext:\n| 3 Made-up Lantern | 1 Made-up Bell |",
         "| Out | In |\n|---|---|\n| the slow cards | the fast ones |",
         "Going first, look out 2 Ferry",
         "Going first, no way out 2 Ferry",
     ] {
+        assert_eq!(why(body), None, "{body}");
+    }
+}
+
+/// Plans all the same, in wordings that nothing finds today: kept here so that whoever reads them too knows which answers are to move.
+#[test]
+fn what_is_let_past_though_it_is_a_plan() {
+    for body in ["Cut Ferry", "-3Made-up Lantern +1Made-up Bell", "- 3 Made-up Lantern + 1 Made-up Bell"] {
         assert_eq!(why(body), None, "{body}");
     }
 }
