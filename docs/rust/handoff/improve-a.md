@@ -7,7 +7,20 @@ laying (`518afee6f1`, `30f78759c6`, `c20928299b`, `b9a943e7ae`).
 - **Left out**: `40dc17ece5` and `93ab7e5325`, which the tree has; `5f644f3111` of the row, a pin of a Kotlin file from 26 December that the tree has no more; and the kept answers `3cf1b0e052` and `8575485c71`.
 - **Waiting for the kept answers**: lanes `ai-catalogue` (6 cases) and `ai-skills` (13), and so `neue-lanes`' `parity`; in neue-pages `tools`, `ai_shots` and `lab`.
 - **Run on it**: fmt, clippy whole, the laws named in SECOND-TREE.md, the whole parity (19 of 71,720 differ, the two lanes above), the tests of evidence, playbook and siding in neue-core. Tests: 24 more, none gone.
-- **Second job**: [the open entries of IMPROVEMENTS](../../improve/the-open-entries.md), for the lead to lay. **Third**: under way.
+- **Reviewer B's yes** to the laying, its four commits of tests included (07:36 UTC).
+- **Every test of neue-core, ai, runs, operator and pages on it**: red for the kept answers alone (`ai_shots`, `lab`, two of `tools`), but for one: `what_proves_a_number_holds_no_key`.
+  **`6a19490b8f` goes with the series**: the tree had turned that test round (`77cc21395b`: a sum a key was taken out of proves nothing) while `540cbd2cc7` was being read, which
+  says the other, with Reviewer B's yes. The test asks again what it asked before: the sum proves its answer, and no key is in what is kept.
+
+**After the laying**, each by itself, for critic A:
+- **Second job**: [the open entries of IMPROVEMENTS](../../improve/the-open-entries.md), for the lead to lay.
+- **Third job.** `810487dbad` (39): no source holds a character that cannot be seen; seen to fall. `fe08a85d86` (41): the face never asked for a frame because the pointer moved, but the
+  deck's lean did: over the foot of the deck, where no card is near enough to lean, each move painted the whole window again as it was (268 frames for 268 moves; 125 for 362 since, which
+  are the face's own). Each card keeps how it leant as it was painted, and the page is painted again where one leans otherwise. Held by a walk of 240 moves: each frame left out is
+  held to a whole new one, pixel by pixel. And `tools/mistakes` finds the lanes of the files it is given by itself, and asks neue-core's own tests for what those let through.
+- `4d567f946e`: Reviewer B's word on the siding test, the plans that are let past apart from the true words.
+- **For the lead**: in BUGS.md, B13's row says "Open in both" and its mend `7361d3b848` is in the tree; and *Open today* counts the Rust app's bugs eight times over, from a merge:
+  `python3 -I tools/rewrite/open-bugs.py` writes it right.
 
 **Before the laying.** It stood so (1 January, 01:10 UTC; ten lines, kept as it goes on). The branch is laid on the joined tree at `3903b9609f`; all before it is in that tree.
 1. **What Ai is told of siding and plays** (`6a2d56e287`), **B1547** (`40dc17ece5`), **LATER 79** (`709d1130f2`), **B1534** (`93ab7e5325`), **B1535** (`52e22d443d`) and five mends after reviewer B's reading (`3b6d3861f2` to `3cf1b0e052`): reviewer B's yes to all of it, up to `3cf1b0e052`.
