@@ -32,6 +32,7 @@ use neue_core::kotlin;
 use super::duels::Duels;
 use super::look;
 use super::open_deck::OpenDeck;
+use super::replays::InItsPlace;
 use super::room::{ROOMS_OWN, Room};
 use super::setup;
 use super::store::Kept;
@@ -77,6 +78,7 @@ const HELLO: Duration = Duration::from_secs(10);
 /// Why whoever is at the seat, or at the door, is turned away.
 const SILENT: &str = "The table heard nothing. Join again with its code.";
 const TAKEN: &str = "A duel is in play at this table.";
+const NOT_READY: &str = "The table is not ready for a duel yet. Ask whose it is, and join again.";
 const NO_CODE: &str = "The code is not this table's.";
 const ELSEWHERE: &str = "This seat was taken up again from elsewhere.";
 /// What whoever only watches a room is told, as they press what is a player's.
@@ -639,6 +641,9 @@ impl Duels {
         let back = self.is_the_guest(hello);
         if seated && !back {
             return self.net.hang_up(Some(&rejected(TAKEN)));
+        }
+        if !back && !self.makes_way(app, InItsPlace::Later) {
+            return self.net.hang_up(Some(&rejected(NOT_READY)));
         }
         self.net.greeted = true;
         self.net.guest_windows.clone_from(&hello.windows);

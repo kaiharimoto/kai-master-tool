@@ -51,7 +51,7 @@ use super::effects::Effects;
 use super::matches::{Matches, ON_THE_TABLE};
 use super::net::{Net, OTHERS, Role};
 use super::records::Records;
-use super::replays::{Library, Replay};
+use super::replays::{HeldUp, InItsPlace, Library, Replay};
 use super::reviews::Reviews;
 use super::room;
 use super::saves::{A_MOMENT, LONGEST, Saves};
@@ -294,6 +294,11 @@ pub struct Duels {
     known: RefCell<(Pooled, Known)>,
     /// Where a what-if branched from: carried from the file to the file.
     pub(super) origin: Option<(String, i32)>,
+    /// What waits for the duel on the table to be kept, and whether that is still to be said.
+    pub(super) held_up: Option<HeldUp>,
+    pub(super) says_held_up: bool,
+    /// The duel the person let go unkept, as it stood then.
+    pub(super) lets_go: Option<(String, usize)>,
     pub(super) store: Store,
     /// The duel in play on its way to its file.
     saves: Saves,
@@ -506,6 +511,9 @@ impl Duels {
             tally: RefCell::default(),
             known: RefCell::default(),
             origin: None,
+            held_up: None,
+            says_held_up: false,
+            lets_go: None,
             store,
             saves: Saves::default(),
             unread: Vec::new(),
@@ -646,7 +654,9 @@ impl Duels {
             Ok(game) => game,
             Err(thrown) => return self.refuse(thrown.what),
         };
-        self.keep_left(app);
+        if !self.makes_way(app, InItsPlace::Deal(Box::new(header.clone()), by_ai)) {
+            return;
+        }
         // A match of Ai's that is over and being read is put away for the new duel; one under way stays on the table.
         self.close_match();
         self.replay = None;

@@ -750,7 +750,13 @@ fn deal(app: &mut App, i: &Object, ai: &str) -> Said {
     };
     let seats = vec![setup::seat(&names[0], &mine.2, mine.0, &mine.1), across];
     let header = setup::header(seats, solo, rolls);
-    duels(app, |d, app| d.deals(app, &header, true));
+    let why = duels(app, |d, app| {
+        d.deals(app, &header, true);
+        d.why_not_dealt(&header)
+    });
+    if let Some(why) = why {
+        return fail(why);
+    }
     app.go(PageId::Duel, None);
     let against = theirs.map_or_else(|| ", one player's table".into(), |(_, name, _)| format!(" against {name}"));
     Ok(Answer::ok(

@@ -12,7 +12,7 @@ use neue_core::companion::cards::saved_at;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::folds::DuelFolds;
-use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelRecord};
+use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelHeader, DuelRecord};
 use neue_core::duel::net::net_replay;
 use neue_core::duel::replay::replays::{self, Mark, ReplayUnit};
 use neue_core::duel::rules::{self, DuelRandom};
@@ -22,7 +22,7 @@ use super::duels::Duels;
 use super::net::OTHERS;
 use super::store::{Found, Kept, Store};
 use super::{records, reviews};
-use crate::shell::{App, Waker};
+use crate::shell::{App, Note, Waker};
 use crate::work::{Asked, Came, Work};
 
 /// Where they are kept, and what each file's name ends with.
@@ -58,6 +58,37 @@ pub struct ReplayInfo {
     pub parent: Option<String>,
     /// The duel it is of, by its id.
     pub duel: String,
+}
+
+/// What was to take the place of a duel that could not be kept, and is made once that is let go.
+pub(super) enum InItsPlace {
+    /// A duel dealt from this header, by Ai or not.
+    Deal(Box<DuelHeader>, bool),
+    /// The what if of the replay that is open.
+    WhatIf,
+    /// Something another device or the person begins again.
+    Later,
+}
+
+/// Why the duel on the table was not put away, and what waits for it.
+pub(super) struct HeldUp {
+    why: String,
+    next: InItsPlace,
+}
+
+/// How long it is said, in milliseconds: there is something to do about it.
+const HELD_UP_MS: i64 = 30_000;
+
+/// The duel on the table let go unkept, as the person said, and what waited put in its place.
+fn lets_it_go(app: &mut App) {
+    app.with(|duels: &mut Duels, app| {
+        duels.lets_go = duels.game.as_ref().map(|g| (g.header.id.clone(), g.cursor));
+        match duels.held_up.take().map(|held| held.next) {
+            Some(InItsPlace::Deal(header, by_ai)) => duels.deals(app, &header, by_ai),
+            Some(InItsPlace::WhatIf) => duels.branch(app),
+            Some(InItsPlace::Later) | None => {}
+        }
+    });
 }
 
 /// `Replay`: a replay open on the table, where it stands, and whether it is playing.
@@ -337,21 +368,72 @@ impl Duels {
         kept
     }
 
+    /// Whether the duel in play may go for `next`. One somebody played and that could not be kept stays on the table: the next
+    /// would be written over it too, and it was lost (B1810). Said with its reason, and the person may let it go.
+    pub(super) fn makes_way(&mut self, app: &App, next: InItsPlace) -> bool {
+        let let_go = self
+            .game
+            .as_ref()
+            .is_some_and(|g| self.lets_go.as_ref().is_some_and(|(id, at)| (id, at) == (&g.header.id, &g.cursor)));
+        match self.keep_left(app) {
+            Err(why) if !let_go => {
+                self.held_up = Some(HeldUp { why, next });
+                self.says_held_up = true;
+                false
+            }
+            _ => {
+                self.held_up = None;
+                true
+            }
+        }
+    }
+
+    /// Why `header` was not dealt, for Ai who asked for it: the duel on the table could not be kept. It is the person's to let go.
+    pub(crate) fn why_not_dealt(&self, header: &DuelHeader) -> Option<String> {
+        let held = self.held_up.as_ref()?;
+        let waits = matches!(&held.next, InItsPlace::Deal(waits, _) if waits.id == header.id);
+        waits.then(|| {
+            format!(
+                "Nothing was dealt: the duel on the table could not be kept ({}), and only the person may let it go.",
+                held.why
+            )
+        })
+    }
+
+    /// The note of it, once: with the way to go on.
+    pub(super) fn tells_what_held_up(&mut self, app: &mut App) {
+        if !std::mem::take(&mut self.says_held_up) {
+            return;
+        }
+        let Some(held) = &self.held_up else { return };
+        let words = format!(
+            "The duel on the table could not be kept: {}. Nothing takes its place until it is, or until you let it go.",
+            held.why
+        );
+        app.notes.beside(Note::new(words).with("Let it go", lets_it_go).lasting(HELD_UP_MS));
+    }
+
     /// `keepLeft()`: the duel in play kept as a replay as another takes its place. One nobody played, and one that is a replay
     /// already, is left.
-    pub(super) fn keep_left(&mut self, app: &App) {
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be kept.
+    pub(super) fn keep_left(&mut self, app: &App) -> Result<(), String> {
         let origin = self.origin.as_ref();
         let from = origin.map_or(0, |(_, at)| usize::try_from(*at).unwrap_or(0));
-        let Some(g) = self.game.as_ref().filter(|g| net_replay::keeps_left(g, from)) else { return };
+        let Some(g) = self.game.as_ref().filter(|g| net_replay::keeps_left(g, from)) else { return Ok(()) };
         let now = self.now();
         let name = format!("Duel of {}", stamp(app, now));
         let record = g.record(&name, origin.map(|(id, _)| id.as_str()), origin.map(|(_, at)| *at), now);
         self.load_replays();
         let print = DuelCodec::print(&record);
         if !self.library.replays.iter().any(|r| r.print == print) {
-            self.write_replay(&self.free_id(now), &record);
+            let text = DuelCodec::encode(&record).map_err(|_| "its log does not write".to_string())?;
+            self.store.write(&format!("{FOLDER}/{}{ENDS}", self.free_id(now)), &text)?;
             self.load_replays();
         }
+        Ok(())
     }
 
     /// The id a replay kept now has, which no file there has.
@@ -621,7 +703,9 @@ impl Duels {
         let (id, at) = (r.id.clone(), i32::try_from(r.at).unwrap_or(i32::MAX));
         match replays::branch(&r.record, at) {
             Ok(game) => {
-                self.keep_left(app);
+                if !self.makes_way(app, InItsPlace::WhatIf) {
+                    return;
+                }
                 self.attacking = None;
                 self.origin = Some((id, at));
                 self.replay = None;
