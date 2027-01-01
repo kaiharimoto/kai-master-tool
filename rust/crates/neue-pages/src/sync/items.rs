@@ -18,7 +18,7 @@ use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, Ancestors, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
 use neue_core::sync::taken::{self, Undone, Was};
-use neue_core::sync::{gave_way, json_merge, sync_engine, synced_deck, synced_prefs};
+use neue_core::sync::{gave_way, json_merge, kinds, sync_engine, synced_deck, synced_prefs};
 use neue_profile::DataRoot;
 use neue_profile::names::Names;
 use neue_profile::together::Together;
@@ -774,6 +774,10 @@ impl SyncLocal for Items<'_> {
 
     fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
         self.set(path, bytes)
+    }
+
+    fn is(&self, path: &str, bytes: &[u8]) -> Option<bool> {
+        kinds::is(path, bytes)
     }
 
     fn has_fields(&self, path: &str) -> bool {

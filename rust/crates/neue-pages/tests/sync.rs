@@ -2355,10 +2355,6 @@ fn a_folder_of_broken_and_strange_files_ends_no_sync_badly() {
     }
     let mut dice = Dice(hurt::seed());
     for n in 0..hurt::cases(40) {
-        // One list at a time: a phone that took a bad one at its word says the same in a list of its own.
-        for other in std::fs::read_dir(&devices).expect("the devices").flatten().filter(|e| e.path() != written) {
-            std::fs::remove_file(other.path()).expect("an earlier phone's");
-        }
         let bad = hurt::spoilt(&mut dice, std::slice::from_ref(&good));
         // As it was when it is read again: one that was bad stops nothing after it.
         std::fs::write(&written, if n % 8 == 0 { &good } else { &bad }).expect("another device's list");

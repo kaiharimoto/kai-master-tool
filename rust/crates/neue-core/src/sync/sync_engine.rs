@@ -13,6 +13,7 @@ use super::guide_history;
 use super::guide_merge;
 use super::hash_order::HashOrdered;
 use super::json_merge;
+use super::kinds;
 use super::sha256;
 use super::sync::{
     BLOBS, ConflictRule, DEVICES, FORMAT, GUIDE_CHANGED, GUIDE_RECOVERY, LocalItem, Manifest, Runs, SyncError,
@@ -589,6 +590,17 @@ impl Pass<'_> {
         good.map_or(Ok(false), |(at, mine)| self.send(path, &mine, at).map(|()| true))
     }
 
+    /// Whether `bytes`, which a list names for `path` as `v`, are surely no such thing: by themselves, or because this device or a list
+    /// knows them as a file of another kind (B1776).
+    fn strange(&self, path: &str, v: &Version, bytes: &[u8]) -> bool {
+        let elsewhere = || {
+            let here = self.snapshot.iter().map(|(at, item)| (at, Some(item.hash.as_str())));
+            let there = self.manifests.iter().flat_map(|list| &list.items.0).map(|(at, one)| (at, one.content()));
+            here.chain(there).any(|(at, hash)| hash == v.content() && kinds::apart(path, at))
+        };
+        self.engine.local.is(path, bytes).map_or_else(elsewhere, |is| !is)
+    }
+
     fn take(&mut self, path: &str, v: &Version, republish: bool) -> Result<(), SyncError> {
         let bytes = if v.content().is_some() { Some(self.fetch(v)?) } else { None };
         if let Some(theirs) = bytes.as_deref()
@@ -611,6 +623,11 @@ impl Pass<'_> {
         }
         // Settings and Prep are looked at by who holds them, and kept on the shelf.
         if rule != ConflictRule::Merge && bytes.as_deref().is_some_and(|b| !sync_merges::reads(path, rule, b)) {
+            self.waits(path);
+            return Ok(());
+        }
+        // Nor is what is another kind of file altogether, which a damaged list may name.
+        if bytes.as_deref().is_some_and(|b| self.strange(path, v, b)) {
             self.waits(path);
             return Ok(());
         }
@@ -772,6 +789,7 @@ impl Pass<'_> {
                     let rule = self.engine.local.rule(path);
                     if fits(&mut came, &bytes)
                         && (rule == ConflictRule::Merge || sync_merges::reads(path, rule, &bytes))
+                        && !self.strange(path, version, &bytes)
                     {
                         into.push((path.clone(), bytes.clone()));
                     }
@@ -859,6 +877,7 @@ impl Pass<'_> {
         }
         let rule = self.engine.local.rule(path);
         let (here, there) = (sync_merges::reads(path, rule, &mine), sync_merges::reads(path, rule, &theirs));
+        let there = there && !self.strange(path, remote, &theirs);
         // A guide's other copy is kept beside the one that reads. Of anything else nothing is made.
         if if rule.is_guide() { !here && !there } else { !here || !there } {
             self.waits(path);

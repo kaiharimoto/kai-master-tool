@@ -1646,6 +1646,34 @@ fn newer(pair: &Pair, items: &[(&str, &str)]) {
     place.write("devices/rs-newer.json", encode(&manifest).expect("words").as_bytes()).expect("sent");
 }
 
+/// A damaged list names a deck's file, a web's and Prep with what is another file's (B1776): none is taken, what is here stands, each is named as
+/// what it is, and this device does not say the same in its own list. A newer app's deck, which this one cannot read, still waits and is said on.
+#[test]
+fn what_is_not_what_its_name_says_is_not_taken() {
+    use neue_core::sync::sha256;
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    NOW.set(NOW.get() + 1_000);
+    let (voice, later) = ("calm", r#"{"name":"Later","main":[{"id":1}]}"#);
+    let web = r#"{"id":"w","name":"Spring","notes":"","entries":[]}"#;
+    let wrong = [("decks/a.json", web), ("decks/b.json", voice), ("prefs/prep.json", voice), ("webs/v.json", web)];
+    newer(&pair, &[&wrong[..], &[("decks/c.json", later), ("webs/w.json", web), ("ai/SOUL.md", voice)]].concat());
+    for device in [&pair.desk, &pair.phone, &pair.desk] {
+        let report = pair.sync(device);
+        assert_eq!(report.unread, strings(&["decks/a.json", "decks/b.json", "prefs/prep.json", "webs/v.json"]));
+        assert_eq!(device.decks(), ["Moss"]);
+    }
+    for (path, text) in wrong {
+        let strange = sha256::hex(text.as_bytes());
+        for (device, held) in said(&pair, path) {
+            assert!(device == "rs-newer" || held.as_ref() != Some(&strange), "{device} says {path} on");
+        }
+    }
+    let on = said(&pair, "decks/c.json");
+    assert!(on.len() == 3 && on.values().all(|held| *held == Some(sha256::hex(later.as_bytes()))), "{on:?}");
+}
+
 /// What every device in the place last said of an item: its hash, or none for one it says is deleted.
 fn said(pair: &Pair, path: &str) -> HashMap<String, Option<String>> {
     use neue_core::sync::sync::{Manifest, decode};

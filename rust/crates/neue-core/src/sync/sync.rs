@@ -282,6 +282,11 @@ pub trait SyncLocal {
     /// It could not be written.
     fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError>;
 
+    /// Whether `bytes`, another device's, are what `path` names; none where that is not known (`kinds.rs`). What is not is not taken.
+    fn is(&self, _path: &str, _bytes: &[u8]) -> Option<bool> {
+        Some(true)
+    }
+
     /// Whether `path` is a document of which an app writes the fields it knows, and leaves out those of a newer one: only of these is
     /// [`Self::completed`] asked.
     fn has_fields(&self, _path: &str) -> bool {
