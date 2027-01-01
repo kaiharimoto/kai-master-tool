@@ -2311,3 +2311,6 @@ asked again on `dfc574f0e2`, whose walk waits until the bar stands still: run 53
 **1 January 2027, 15:04 UTC. B1747 goes into the next round, before what else has its yes.** Critic A walked nineteen bad days in the window on `b43ccb12ce`: one loses something, a full disk with the window closed, and on hunt/pages the same steps keep it. The
 question it asks at the close is among those kai is to see first; it joins the tree for after the switch all the same, since without it work is lost, and nothing of the tree reaches kai before they have seen the page. r712's one question for the close is laid
 upon it as it comes. Page: `docs/rust/handoff/critic-a-bad-days.md` on `improve/a-critic`.
+
+**1 January 2027, 15:15 UTC. B1707's rule has one door:** only the person's own press opens a passage of theirs. Their own turn in the panel naming the place, which the rule of this morning allowed as a second way, is left out (r62-book, with reviewer B and critic A): a yes
+is one press away, and there is nothing to read out of anybody's words. Ai's list of places never counted and is gone.
