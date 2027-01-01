@@ -54,6 +54,8 @@ fn over(room: &mut Room, id: &str) -> (AiSession, CrewSnapshot) {
     room.until("it is over", |room| quiet(room));
     room.ticks(30);
     room.until("it is over", |room| quiet(room));
+    // What a crew shows of itself is written by the files' own thread, after its log.
+    room.runs.crews().settle();
     (room.talk().expect("a talk"), room.runs.crews().shown(id).expect("a crew"))
 }
 
