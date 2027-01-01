@@ -27,6 +27,7 @@ import concurrent.futures
 import json
 import os
 import random
+import re
 import shutil
 import sys
 
@@ -631,7 +632,7 @@ class Three(f.Play):
         for d in self.devices:
             for here, _, files in os.walk(f"{d.data}/sync/kept"):
                 for name in files:
-                    path = os.path.relpath(f"{here}/{name}", f"{d.data}/sync/kept")
+                    path = re.sub(r" \(from [^)]*\) [0-9a-f]{8}(?=\.[^.]*$)", "", os.path.relpath(f"{here}/{name}", f"{d.data}/sync/kept"))
                     with open(f"{here}/{name}", "rb") as file:
                         held = file.read()
                     try:
@@ -790,6 +791,8 @@ def main():
               + (f", turns to agree {play.turns}" if hasattr(play, "turns") else ""), flush=True)
         for what in play.wrong[:12] + play.told_of[:12]:
             print("   ", what[:600], flush=True)
+        for what in play.ledger.bare if play.ledger else []:
+            print("    no copy of one version, by the apps' rule:", what[:400])
         if play.ledger:
             known.update(play.ledger.known)
             rule.update(play.ledger.rule)

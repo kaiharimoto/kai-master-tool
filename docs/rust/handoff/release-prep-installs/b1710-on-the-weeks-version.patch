@@ -1,0 +1,640 @@
+From cf7fdbea15b2aa61bb3e1bce59152990e706faf2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 13:05:16 +0000
+Subject: [PATCH] What a sync that broke off had taken is never an edit of this
+ device (B1710) [skip ci]
+
+Before a group of files is taken, one line on the disk says what is about to come over what is here. The next sync takes a file
+that is exactly that for come. Guides too. Read by hunt/platform and reviewer A; the last test and its line are reviewer A's.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
+---
+ rust/crates/neue-core/src/sync/sync.rs        |   7 +-
+ rust/crates/neue-core/src/sync/sync_engine.rs |  36 +++-
+ rust/crates/neue-core/src/sync/taken.rs       |  45 ++++-
+ rust/crates/neue-core/tests/sync_apart.rs     |  11 +-
+ rust/crates/neue-pages/src/sync/items.rs      |  16 +-
+ rust/crates/neue-pages/src/sync/memory.rs     |  34 +++-
+ rust/crates/neue-pages/src/sync/mod.rs        |   4 +-
+ rust/crates/neue-pages/src/sync/tests.rs      |  12 +-
+ .../src/sync/tests/ended_between.rs           | 181 ++++++++++++++++++
+ 9 files changed, 307 insertions(+), 39 deletions(-)
+ create mode 100644 rust/crates/neue-pages/src/sync/tests/ended_between.rs
+
+diff --git a/rust/crates/neue-core/src/sync/sync.rs b/rust/crates/neue-core/src/sync/sync.rs
+index 409a10c6cc..f1aa3c038a 100644
+--- a/rust/crates/neue-core/src/sync/sync.rs
++++ b/rust/crates/neue-core/src/sync/sync.rs
+@@ -370,6 +370,10 @@ pub trait SyncLocal {
+     /// Kotlin's, which agrees nothing of a sync that ends early (`docs/rust/BUGS.md`, B551). A guide is not told of.
+     fn took(&self, _path: &str, _version: &Version) {}
+ 
++    /// Each of `items` is about to be written over what is here, as its version says: on the disk before it is, so that one that came as the
++    /// app ended is known for what came ([`super::taken::stands`]). A help: what cannot be written down is as it was before.
++    fn comes(&self, _items: Vec<(String, Version)>) {}
++
+     /// `coming(files)`: what is about to be [`SyncLocal::apply`]'d, by path: a help as [`SyncStore::ahead`] is. Answers those that are
+     /// in their place already, before their turn: they came, whatever becomes of the rest of this sync ([`SyncLocal::took`]).
+     fn coming(&self, _files: Vec<(String, Vec<u8>)>) -> Vec<String> {
+@@ -392,7 +396,8 @@ pub trait SyncLocal {
+     }
+ 
+     /// `undone(items, snapshot)`: what was agreed, `items`, but for the deletions that [`Self::deletes`] was told of and that a sync that
+-    /// ended there did not do: what was to go is in `snapshot` as it was ([`super::taken::stands`], B1285).
++    /// ended there did not do, and with what [`Self::comes`] was told of and that came: what was to go is in `snapshot` as it was, and what
++    /// was to come as it was to be ([`super::taken::stands`], B1285).
+     fn undone(&self, items: &Map<String, Version>, _snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
+         items.clone()
+     }
+diff --git a/rust/crates/neue-core/src/sync/sync_engine.rs b/rust/crates/neue-core/src/sync/sync_engine.rs
+index a2acd0f81a..5f2e494fa5 100644
+--- a/rust/crates/neue-core/src/sync/sync_engine.rs
++++ b/rust/crates/neue-core/src/sync/sync_engine.rs
+@@ -724,21 +724,43 @@ impl Pass<'_> {
+     /// Every step in its order, some at a time where the store is a folder here. However they end, what came is on the disk and
+     /// written down.
+     fn all(&mut self, steps: Vec<Step>) -> Result<(), SyncError> {
+-        let at_once = if self.engine.store.near() { AHEAD } else { 1 };
++        let near = self.engine.store.near();
+         let mut steps = steps.into_iter().peekable();
+         while steps.peek().is_some() {
+-            let some: Vec<Step> = steps.by_ref().take(at_once).collect();
+-            if at_once > 1 {
++            let some: Vec<Step> = steps.by_ref().take(AHEAD).collect();
++            self.comes(&some);
++            if near {
+                 self.ahead(&some);
++                self.each(some)?;
++            } else {
++                some.into_iter().try_for_each(|step| self.each(vec![step]))?;
+             }
+-            let done = some.into_iter().try_for_each(|step| self.step(step));
+-            self.engine.local.settle();
+-            self.read.borrow_mut().clear();
+-            done?;
+         }
+         Ok(())
+     }
+ 
++    fn each(&mut self, steps: Vec<Step>) -> Result<(), SyncError> {
++        let done = steps.into_iter().try_for_each(|step| self.step(step));
++        self.engine.local.settle();
++        self.read.borrow_mut().clear();
++        done
++    }
++
++    /// Of `steps`, those that put another device's version whole over one that is here are said before any is done.
++    fn comes(&self, steps: &[Step]) {
++        let whole = |path: &str| matches!(self.engine.local.rule(path), ConflictRule::KeepBoth | ConflictRule::Newer);
++        let coming = steps.iter().filter_map(|step| match step {
++            Step::Take { path, version, republish: false } => Some((path, version)),
++            Step::Conflict { path, remote, local_wins: false, .. } if whole(path) => Some((path, remote)),
++            _ => None,
++        });
++        let coming = coming.filter(|(path, v)| v.content().is_some() && self.snapshot.contains_key(*path));
++        let coming: Vec<_> = coming.map(|(path, version)| (path.clone(), version.clone())).collect();
++        if !coming.is_empty() {
++            self.engine.local.comes(coming);
++        }
++    }
++
+     /// The files of the next `steps` written ahead, those that only go out and those that only come in. What does not read, or has changed
+     /// by the time its step comes, is that step's to meet.
+     fn ahead(&mut self, steps: &[Step]) {
+diff --git a/rust/crates/neue-core/src/sync/taken.rs b/rust/crates/neue-core/src/sync/taken.rs
+index f9ca6df0b2..747ee4feec 100644
+--- a/rust/crates/neue-core/src/sync/taken.rs
++++ b/rust/crates/neue-core/src/sync/taken.rs
+@@ -38,6 +38,8 @@ kotlinx_class! {
+         "lastSync" => pub last_sync: i64 = 0,
+         /// What was about to go, as it was; none in a line of an app of before B1285.
+         "was" => pub was: Map<String, Was> = Map::default(),
++        /// What is about to come over what is here, and may not have: an app of before passes over it.
++        "comes" => pub comes: Map<String, Version> = Map::default(),
+     }
+ }
+ 
+@@ -58,11 +60,20 @@ impl Undone {
+     }
+ }
+ 
+-/// `SyncTaken.over(state, taken)`: `taken` laid over `state`, and which deletions of it may not have been done. The last word on a thing
++/// What a sync that ended early wrote down ahead of the deed.
++#[derive(Debug, Clone, PartialEq, Eq, Default)]
++pub struct Unended {
++    /// The deletions that may not have been done.
++    pub undone: Vec<Undone>,
++    /// What was about to come, and is not said to have.
++    pub coming: Vec<(String, Version)>,
++}
++
++/// `SyncTaken.over(state, taken)`: `taken` laid over `state`, and what of it may not have been done. The last word on a thing
+ /// is what is here, though it be the older: an older deletion, met while the list with the newer edit was away. One left behind once the
+ /// state was written, or of an app that did not say which it was laid over, says only what is newer.
+-pub fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = Taken>) -> Vec<Undone> {
+-    let mut undone: Vec<Undone> = Vec::new();
++pub fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = Taken>) -> Unended {
++    let Unended { mut undone, mut coming } = Unended::default();
+     for taken in taken {
+         let over = taken.last_sync == state.last_sync;
+         for (path, version) in taken.items.0 {
+@@ -70,6 +81,7 @@ pub fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = Taken>) -> Ve
+             if known.as_ref().is_some_and(|(_, known)| !over && !version.newer_than(known)) {
+                 continue;
+             }
++            coming.retain(|(of, _)| *of != path);
+             let earlier = undone.iter().position(|one| one.path == path).map(|at| undone.remove(at));
+             // A line that does not say what was to go is of what came, or of a deletion that was done.
+             if let Some((_, was)) = taken.was.0.iter().find(|(of, _)| *of == path) {
+@@ -85,26 +97,43 @@ pub fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = Taken>) -> Ve
+                 None => state.items.0.push((path, version)),
+             }
+         }
++        for (path, version) in taken.comes.0 {
++            let known = state.items.0.iter().find(|(known, _)| *known == path);
++            if over || known.is_none_or(|(_, known)| version.newer_than(known)) {
++                // Beside what an earlier one had said: whichever of them came is known by what is here.
++                coming.push((path, version));
++            }
++        }
+     }
+-    undone
++    Unended { undone, coming }
+ }
+ 
+-/// `SyncTaken.stands(items, undone, snapshot)`: what was agreed, where of `undone` the very thing that was to go is here still. The app
++/// `SyncTaken.stands(items, unended, snapshot)`: what was agreed, where of `undone` the very thing that was to go is here still. The app
+ /// ended between the word and the deed: it is as if it had not been said, and what is to become of it is asked again. One that is here as
+-/// something else was made or put back since, and stays.
++/// something else was made or put back since, and stays. And of what was about to come, what is here to the letter came: the app ended
++/// before it could say so, and it is no edit of this device's, which would stand over an edit made elsewhere before it came.
+ #[must_use]
+ pub fn stands<S: std::hash::BuildHasher>(
+     items: &Map<String, Version>,
+-    undone: &[Undone],
++    unended: &Unended,
+     snapshot: &HashMap<String, LocalItem, S>,
+ ) -> Map<String, Version> {
+     let mut out = items.clone();
+-    for one in undone.iter().filter(|one| snapshot.get(&one.path).is_some_and(|here| Was::of(here) == one.was)) {
++    for one in unended.undone.iter().filter(|one| snapshot.get(&one.path).is_some_and(|here| Was::of(here) == one.was))
++    {
+         let Some(at) = out.0.iter().position(|(path, said)| *path == one.path && *said == one.said) else { continue };
+         match &one.before {
+             Some(before) => out.0[at].1 = before.clone(),
+             None => drop(out.0.remove(at)),
+         }
+     }
++    for (path, version) in &unended.coming {
++        if snapshot.get(path).is_some_and(|here| version.content() == Some(here.hash.as_str())) {
++            match out.0.iter_mut().find(|(of, _)| of == path) {
++                Some(known) => known.1 = version.clone(),
++                None => out.0.push((path.clone(), version.clone())),
++            }
++        }
++    }
+     out
+ }
+diff --git a/rust/crates/neue-core/tests/sync_apart.rs b/rust/crates/neue-core/tests/sync_apart.rs
+index 7eef9f9d6b..3a962d5ba2 100644
+--- a/rust/crates/neue-core/tests/sync_apart.rs
++++ b/rust/crates/neue-core/tests/sync_apart.rs
+@@ -12,7 +12,7 @@ use neue_core::sync::sync::{
+     LocalItem, Manifest, SyncError, SyncLocal, SyncReport, SyncState, SyncStore, Version, decode, encode,
+ };
+ use neue_core::sync::sync_engine::SyncEngine;
+-use neue_core::sync::taken::{self, Taken, Undone, Was};
++use neue_core::sync::taken::{self, Taken, Unended, Was};
+ 
+ type Files = BTreeMap<String, Vec<u8>>;
+ 
+@@ -30,7 +30,7 @@ struct Device {
+     aside: RefCell<Vec<String>>,
+     /// What came in a sync that ended early, which the app writes down as it comes.
+     taken: RefCell<Vec<Taken>>,
+-    undone: RefCell<Vec<Undone>>,
++    unended: RefCell<Unended>,
+     /// The lists it put into its store since its state was last saved.
+     sent: RefCell<Vec<i64>>,
+     /// How many of the store's requests are answered before it goes away.
+@@ -100,7 +100,7 @@ impl SyncLocal for Device {
+         Ok(())
+     }
+     fn undone(&self, items: &Map<String, Version>, snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
+-        taken::stands(items, &self.undone.borrow(), snapshot)
++        taken::stands(items, &self.unended.borrow(), snapshot)
+     }
+     fn keep_aside(&self, _: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
+         self.aside.borrow_mut().push(format!("{from}: {}", String::from_utf8_lossy(bytes)));
+@@ -119,7 +119,7 @@ impl Device {
+             state,
+             aside: RefCell::default(),
+             taken: RefCell::default(),
+-            undone: RefCell::default(),
++            unended: RefCell::default(),
+             sent: RefCell::default(),
+             left: Cell::new(u32::MAX),
+             now: Cell::new(1_000),
+@@ -133,6 +133,7 @@ impl Device {
+             items: Map(vec![(path.into(), version.clone())]),
+             last_sync: self.state.borrow().last_sync,
+             was: Map(was.into_iter().map(|was| (path.into(), was)).collect()),
++            comes: Map::default(),
+         });
+     }
+ 
+@@ -160,7 +161,7 @@ impl Device {
+         let device = self.name.to_lowercase();
+         let engine = SyncEngine { store: self, local: self, device: &device, device_name: self.name, clock: &clock };
+         let mut state = self.state.borrow().clone();
+-        self.undone.replace(taken::lay_over(&mut state, self.taken.borrow().iter().cloned()));
++        self.unended.replace(taken::lay_over(&mut state, self.taken.borrow().iter().cloned()));
+         let (next, report) = engine.run(&state, None)?;
+         self.state.replace(next);
+         self.taken.borrow_mut().clear();
+diff --git a/rust/crates/neue-pages/src/sync/items.rs b/rust/crates/neue-pages/src/sync/items.rs
+index 86b7545561..4547571bd8 100644
+--- a/rust/crates/neue-pages/src/sync/items.rs
++++ b/rust/crates/neue-pages/src/sync/items.rs
+@@ -17,7 +17,7 @@ use neue_core::kotlinx::Map;
+ use neue_core::sync::hash_order::HashOrdered;
+ use neue_core::sync::sha256;
+ use neue_core::sync::sync::{self, Ancestors, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
+-use neue_core::sync::taken::{self, Undone, Was};
++use neue_core::sync::taken::{self, Unended, Was};
+ use neue_core::sync::{json_merge, sync_engine, synced_deck, synced_prefs};
+ use neue_profile::DataRoot;
+ use neue_profile::names::Names;
+@@ -146,8 +146,8 @@ pub(super) struct Items<'a> {
+     pub art: Cell<Art>,
+     /// The library's mark, where what comes may be written down as agreed before the sync ends.
+     pub agrees: RefCell<Option<memory::Over>>,
+-    /// The deletions that a sync that ended early wrote down, and may not have done.
+-    pub undone: RefCell<Vec<Undone>>,
++    /// What a sync that ended early wrote down ahead, and may not have done.
++    pub unended: RefCell<Unended>,
+     /// The times of this device's lists that earlier syncs put into the store and may not have ended after ([`memory::lists`]).
+     pub lists: RefCell<String>,
+     /// What was deleted from the shelf, where it waited unread: nothing is written down of it.
+@@ -190,7 +190,7 @@ impl<'a> Items<'a> {
+             aside: RefCell::default(),
+             art: Cell::default(),
+             agrees: RefCell::default(),
+-            undone: RefCell::default(),
++            unended: RefCell::default(),
+             lists: RefCell::default(),
+             passed: RefCell::default(),
+             stores: RefCell::default(),
+@@ -833,6 +833,12 @@ impl SyncLocal for Items<'_> {
+         }
+     }
+ 
++    fn comes(&self, items: Vec<(String, Version)>) {
++        if let Some(over) = self.agrees.borrow().as_ref() {
++            memory::comes(&self.root, over, items);
++        }
++    }
++
+     fn coming(&self, files: Vec<(String, Vec<u8>)>) -> Vec<String> {
+         let here = self.place_decks(&files);
+         // Only what has a place here, with nothing in its way; the rest is looked at as its turn comes.
+@@ -865,7 +871,7 @@ impl SyncLocal for Items<'_> {
+     }
+ 
+     fn undone(&self, items: &Map<String, Version>, snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
+-        let mut stands = taken::stands(items, &self.undone.borrow(), snapshot);
++        let mut stands = taken::stands(items, &self.unended.borrow(), snapshot);
+         // Told as deleted, it would go on every device that takes the name.
+         stands.0.retain(|(path, version)| version.deleted || snapshot.contains_key(path) || !stays(path));
+         stands
+diff --git a/rust/crates/neue-pages/src/sync/memory.rs b/rust/crates/neue-pages/src/sync/memory.rs
+index 1d1f1e3737..48707db8a6 100644
+--- a/rust/crates/neue-pages/src/sync/memory.rs
++++ b/rust/crates/neue-pages/src/sync/memory.rs
+@@ -12,7 +12,7 @@ use neue_core::kotlin;
+ use neue_core::kotlinx::Map;
+ use neue_core::sync::own_place;
+ use neue_core::sync::sync::{self, SyncError, SyncState, Version};
+-use neue_core::sync::taken::{self, Taken, Undone, Was};
++use neue_core::sync::taken::{self, Taken, Undone, Unended, Was};
+ use neue_profile::DataRoot;
+ use neue_store::{Database, prefs};
+ 
+@@ -161,8 +161,8 @@ pub(crate) fn read(root: &DataRoot, place: &str, mark: &str, switched: bool) ->
+ 
+ /// What came whole in syncs that ended early, laid over `state`: agreed all the same (`docs/rust/BUGS.md`, B551). Taken for
+ /// changes made here, each would be kept beside what the other device made of it since. Whether more of it may be written down:
+-/// not before something was agreed with this place by this library, for until then it is met afresh; then, the deletions of it that may
+-/// not have been done.
++/// not before something was agreed with this place by this library, for until then it is met afresh; then, what of it may not have been
++/// done.
+ ///
+ /// # Errors
+ ///
+@@ -172,7 +172,7 @@ pub(crate) fn resume(
+     state: &mut SyncState,
+     place: &str,
+     mark: &str,
+-) -> Result<Option<Vec<Undone>>, String> {
++) -> Result<Option<Unended>, String> {
+     if !holds(root, place, mark)? || stored(root)?.is_none_or(|kept| kept.device != state.device) {
+         return Ok(None);
+     }
+@@ -190,6 +190,20 @@ pub(crate) fn took(root: &DataRoot, over: &Over, came: Vec<(String, Version)>) {
+     }
+ }
+ 
++/// Each of `coming` is about to be written over what is here: on the disk before it is.
++pub(crate) fn comes(root: &DataRoot, (mark, last_sync): &Over, coming: Vec<(String, Version)>) {
++    let taken = Taken {
++        device: mark.clone(),
++        items: Map::default(),
++        last_sync: *last_sync,
++        was: Map::default(),
++        comes: Map(coming),
++    };
++    if let Ok(line) = sync::encode(&taken) {
++        let _ = root.append_line(TAKEN, format!("{line}\n").as_bytes());
++    }
++}
++
+ /// `path`, which is as `was` says, is about to go, as `version` says: on the disk before it does (B907).
+ pub(crate) fn deletes(
+     root: &DataRoot,
+@@ -207,7 +221,13 @@ fn line(
+     was: Option<(String, Was)>,
+ ) -> Result<String, SyncError> {
+     let was = Map(was.into_iter().collect());
+-    let line = sync::encode(&Taken { device: mark.clone(), items: Map(came), last_sync: *last_sync, was })?;
++    let line = sync::encode(&Taken {
++        device: mark.clone(),
++        items: Map(came),
++        last_sync: *last_sync,
++        was,
++        comes: Map::default(),
++    })?;
+     Ok(format!("\n{line}\n"))
+ }
+ 
+@@ -219,8 +239,8 @@ pub(super) fn began(root: &DataRoot, library: &Database, here: impl Fn(&str) ->
+     let mut state = on_disk(root)?;
+     let over = (mark, state.last_sync);
+     let ours = lines.into_iter().filter(|taken| taken.device == over.0);
+-    let undone = taken::lay_over(&mut state, ours);
+-    let gone: Vec<_> = undone.iter().map(Undone::said).filter(|(path, _)| !here(path)).collect();
++    let unended = taken::lay_over(&mut state, ours);
++    let gone: Vec<_> = unended.undone.iter().map(Undone::said).filter(|(path, _)| !here(path)).collect();
+     if gone.is_empty() {
+         return None;
+     }
+diff --git a/rust/crates/neue-pages/src/sync/mod.rs b/rust/crates/neue-pages/src/sync/mod.rs
+index c2f168191c..58aeb0211a 100644
+--- a/rust/crates/neue-pages/src/sync/mod.rs
++++ b/rust/crates/neue-pages/src/sync/mod.rs
+@@ -138,8 +138,8 @@ fn met(
+     let mut state = memory::read(who.root, at, &mark, who.switched).map_err(SyncError::Said)?;
+     items.lists.replace(memory::lists(who.root).map_err(SyncError::Said)?);
+     let agreed = state.items.clone();
+-    if let Some(undone) = memory::resume(who.root, &mut state, at, &mark).map_err(SyncError::Said)? {
+-        items.undone.replace(undone);
++    if let Some(unended) = memory::resume(who.root, &mut state, at, &mark).map_err(SyncError::Said)? {
++        items.unended.replace(unended);
+         items.agrees.replace(Some((mark.clone(), state.last_sync)));
+     }
+     let stores = Stores::begin(who.root, &state.items).map_err(SyncError::Said)?;
+diff --git a/rust/crates/neue-pages/src/sync/tests.rs b/rust/crates/neue-pages/src/sync/tests.rs
+index 5a04b8bcd5..938cdf77f9 100644
+--- a/rust/crates/neue-pages/src/sync/tests.rs
++++ b/rust/crates/neue-pages/src/sync/tests.rs
+@@ -2,6 +2,7 @@
+ //! against an edit, a sync cut off, a clock an hour out, a device an older version, and a device that lost its library. Once
+ //! both have synced twice they hold the same, and nothing either wrote is gone but by a rule of `docs/SYNC.md`.
+ 
++mod ended_between;
+ mod fortnight;
+ mod gone;
+ mod lost_file;
+@@ -1035,9 +1036,9 @@ fn a_journal_of_another_library_is_passed_over() {
+     let place = pair.place();
+     let taken = (0..60).any(|at| {
+         let _ = pair.phone.sync(&Fails { place: &place, left: Cell::new(at), after: false });
+-        pair.phone.root.read("sync/taken.jsonl").is_ok()
++        pair.phone.root.read("sync/taken.jsonl").is_ok() && pair.phone.decks().contains(&"two".to_string())
+     });
+-    assert!(taken && pair.phone.decks().contains(&"two".to_string()));
++    assert!(taken);
+     pair.phone.app.borrow_mut().library = None;
+     std::fs::write(pair.phone.dir.path().join("data").join(neue_store::FILE), older).expect("put back");
+     pair.phone.restart();
+@@ -2491,7 +2492,7 @@ fn as_sync_is_opened_what_was_deleted_is_said() {
+     let state = SyncState { device: "rs-d".into(), items: all(&agreed), last_sync: 5 };
+     root.write("sync/state.json", sync::encode(&state).expect("words").as_bytes()).expect("written");
+     let was = Map(paths.iter().map(|path| ((*path).to_string(), Was { hash: "a".into(), at: 1 })).collect());
+-    let line = Taken { device: "made-up".into(), items: all(&goes), last_sync: 5, was };
++    let line = Taken { device: "made-up".into(), items: all(&goes), last_sync: 5, was, comes: Map::default() };
+     let lines = format!("{}\n", sync::encode(&line).expect("words"));
+     root.write("sync/taken.jsonl", lines.as_bytes()).expect("written");
+     reached_by(&mut app, std::sync::Arc::new(Nowhere), Secrets::new(root.clone(), None));
+@@ -2499,7 +2500,10 @@ fn as_sync_is_opened_what_was_deleted_is_said() {
+     let said: Taken =
+         sync::decode(neue_core::kotlin::trim(now.strip_prefix(&lines).expect("after what was there"))).expect("a line");
+     let gone = paths[..3].iter().map(|path| ((*path).to_string(), goes.clone())).collect();
+-    assert_eq!(said, Taken { device: "made-up".into(), items: Map(gone), last_sync: 5, was: Map::default() });
++    assert_eq!(
++        said,
++        Taken { device: "made-up".into(), items: Map(gone), last_sync: 5, was: Map::default(), comes: Map::default() }
++    );
+ }
+ 
+ /// Rewritten with the length and the time it had, a file reads as unchanged until what came is refused; then it is read again.
+diff --git a/rust/crates/neue-pages/src/sync/tests/ended_between.rs b/rust/crates/neue-pages/src/sync/tests/ended_between.rs
+new file mode 100644
+index 0000000000..7b3f78b4a4
+--- /dev/null
++++ b/rust/crates/neue-pages/src/sync/tests/ended_between.rs
+@@ -0,0 +1,181 @@
++//! The app ended by force after a file had come and before it was written down that it had: what is on the disk then is the file as it
++//! was sent, with the time it came. It is no edit of that device's.
++
++use std::cell::Cell;
++
++use super::{Meanwhile, NOW, Pair};
++
++const FILES: [&str; 4] =
++    ["ai/crewhistory/ended-0123456789ab-700.jsonl", "duel/rulings.json", "world/w/files/a.js", "custom-art/1/own.png"];
++
++fn later(by: i64) {
++    NOW.with(|now| now.set(now.get() + by));
++}
++
++/// The desk makes "two" of `at`, sends it, and makes "three" of it. The phone is ended as it takes "two", with `left` in its place.
++fn ended(at: &str, left: &str) -> Pair {
++    let pair = Pair::new();
++    pair.desk.write(at, "\"one\"");
++    pair.settle();
++    later(60_000);
++    pair.desk.write(at, "\"two\"");
++    pair.sync(&pair.desk);
++    later(60_000);
++    pair.desk.write(at, "\"three\"");
++    later(60_000);
++    let place = pair.place();
++    let happens: Box<dyn FnOnce()> = Box::new(|| pair.phone.write(at, left));
++    let ends = Meanwhile { place: &place, happens: Cell::new(Some(happens)) };
++    // What was written there meanwhile ends this sync, with no word that anything came.
++    assert!(pair.phone.sync(&ends).is_err(), "{at}");
++    drop(ends);
++    pair.phone.restart();
++    later(60_000);
++    pair
++}
++
++fn both(pair: &Pair, at: &str) -> [Option<String>; 2] {
++    [pair.desk.read(at), pair.phone.read(at)]
++}
++
++/// An edit made where the file came from, before it came here and sent after, is not put aside for the older version that came.
++#[test]
++fn what_came_is_not_an_edit_of_this_device() {
++    for at in FILES {
++        let pair = ended(at, "\"two\"");
++        pair.sync(&pair.desk);
++        assert_eq!(pair.sync(&pair.phone).aside, Vec::<String>::new(), "{at}");
++        pair.settle();
++        assert_eq!(both(&pair, at), [Some("\"three\"".to_string()), Some("\"three\"".to_string())], "{at}");
++    }
++}
++
++/// What did not come is not taken for agreed: an edit made here since is one, and the newer stands.
++#[test]
++fn what_did_not_come_is_asked_again() {
++    for at in FILES {
++        let pair = ended(at, "\"mine\"");
++        pair.settle();
++        assert_eq!(both(&pair, at), [Some("\"mine\"".to_string()), Some("\"mine\"".to_string())], "{at}");
++    }
++}
++
++/// The line of what is coming cut off in the middle, by a power cut: it says nothing, and the newer edit is put aside as it was before.
++#[test]
++fn half_a_line_of_what_was_coming_says_nothing() {
++    let at = FILES[1];
++    for part in 1..4 {
++        let pair = ended(at, "\"two\"");
++        let whole = pair.phone.read("sync/taken.jsonl").expect("what was coming");
++        pair.phone.root.write("sync/taken.jsonl", &whole.as_bytes()[..whole.len() * part / 4]).expect("cut");
++        pair.sync(&pair.desk);
++        assert_eq!(pair.sync(&pair.phone).aside, [at], "{part}");
++        pair.settle();
++        assert_eq!(both(&pair, at), [Some("\"two\"".to_string()), Some("\"two\"".to_string())], "{part}");
++    }
++}
++
++/// A guide's text taken as a sync ended, here for a file that had not come to the place yet: the next text of the same writer's stands, and
++/// neither is kept aside as if two had written.
++#[test]
++fn a_guide_that_came_as_a_sync_ended_is_not_an_edit_of_this_device() {
++    let at = "ai/guides/a.book.json";
++    let text = |words: &str| {
++        format!(r#"{{"title":"Moss","chapters":[{{"id":"c","title":"One","summary":"{words}","sections":[]}}]}}"#)
++    };
++    let pair = Pair::new();
++    pair.desk.write(at, &text("one"));
++    pair.desk.write("world/w/files/a.js", "\"one\"");
++    pair.settle();
++    later(60_000);
++    pair.desk.write(at, &text("two"));
++    pair.desk.write("world/w/files/a.js", "\"two\"");
++    pair.sync(&pair.desk);
++    later(60_000);
++    pair.desk.write(at, &text("three"));
++    later(60_000);
++    let late = pair.folder.path().join("NeueMasterTool/blobs").join(neue_core::sync::sha256::hex(b"\"two\""));
++    std::fs::remove_file(&late).expect("not there yet");
++    assert!(pair.phone.sync(&pair.place()).is_err());
++    assert_eq!(pair.phone.read(at), Some(text("two")), "it came before the sync ended");
++    later(60_000);
++    std::fs::write(&late, "\"two\"").expect("it comes");
++    pair.sync(&pair.desk);
++    assert_eq!(pair.sync(&pair.phone).conflicts, 0);
++    pair.settle();
++    let said = |device: &super::Device| device.read(at).expect("a guide");
++    for device in [&pair.desk, &pair.phone] {
++        assert!(said(device).contains("three"), "{}: {}", device.name, said(device));
++    }
++}
++
++/// The app ended by force in several syncs, one after the other, each with something newer about to come: whichever of them had come is
++/// known for what it is.
++#[test]
++fn several_forced_ends_in_a_row_make_no_edit_of_this_device() {
++    for at in FILES {
++        for (ends, came) in [(2, 1), (2, 2), (3, 1), (3, 2), (3, 3)] {
++            let pair = Pair::new();
++            pair.desk.write(at, "\"v0\"");
++            pair.settle();
++            for n in 1..=ends {
++                later(60_000);
++                pair.desk.write(at, &format!("\"v{n}\""));
++                pair.sync(&pair.desk);
++                later(60_000);
++                let (place, text) = (pair.place(), format!("\"v{n}\""));
++                if n <= came {
++                    // What is written there as it comes is what stands there as the app ends.
++                    let happens: Box<dyn FnOnce()> = Box::new(|| pair.phone.write(at, &text));
++                    let ends = Meanwhile { place: &place, happens: Cell::new(Some(happens)) };
++                    assert!(pair.phone.sync(&ends).is_err(), "{at}");
++                } else {
++                    // Said to come, and not there to be read.
++                    let blob = neue_core::sync::sha256::hex(text.as_bytes());
++                    let blob = pair.folder.path().join("NeueMasterTool/blobs").join(blob);
++                    std::fs::remove_file(&blob).expect("it was sent");
++                    assert!(pair.phone.sync(&place).is_err(), "{at}");
++                    std::fs::write(&blob, &text).expect("it comes");
++                }
++                assert_eq!(pair.phone.read(at), Some(format!("\"v{}\"", n.min(came))), "{at}");
++                pair.phone.restart();
++            }
++            later(60_000);
++            pair.desk.write(at, "\"last\"");
++            pair.sync(&pair.desk);
++            later(60_000);
++            assert_eq!(pair.sync(&pair.phone).aside, Vec::<String>::new(), "{at}: {came} of {ends} came");
++            pair.settle();
++            assert_eq!(
++                both(&pair, at),
++                [Some("\"last\"".to_string()), Some("\"last\"".to_string())],
++                "{at}: {came} of {ends}"
++            );
++        }
++    }
++}
++
++/// What did not come, with what was here as it was: it is no edit of this device's either, and what was sent comes.
++#[test]
++fn what_did_not_come_over_what_stands_still_comes() {
++    for at in FILES {
++        for after in 0..40 {
++            let pair = Pair::new();
++            pair.desk.write(at, "\"one\"");
++            pair.settle();
++            later(60_000);
++            pair.desk.write(at, "\"two\"");
++            pair.sync(&pair.desk);
++            later(60_000);
++            let place = pair.place();
++            let ended = pair.phone.sync(&super::Fails { place: &place, left: Cell::new(after), after: false }).is_err();
++            pair.phone.restart();
++            later(60_000);
++            pair.settle();
++            assert_eq!(both(&pair, at), [Some("\"two\"".to_string()), Some("\"two\"".to_string())], "{at} {after}");
++            if !ended {
++                break;
++            }
++        }
++    }
++}
+-- 
+2.43.0
+

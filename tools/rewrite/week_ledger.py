@@ -100,7 +100,7 @@ class Ledger:
         self.ended = False  # Whether a sync broke off, by force or for a file that had not come yet.
         self.rule = collections.Counter()
         self.known = collections.Counter()
-        self.held = 0
+        self.held, self.bare = 0, []  # Files changed on two of which one version is nowhere.
 
     def flat(self, holds):
         out = {}
@@ -210,6 +210,8 @@ class Ledger:
                     last = heads[-1] == got
                     there = key == "file" and other in aside
                     rule[f"{self.kind(item)}: changed on two, the {'later' if last else 'earlier'} stands" + (", the other kept aside" if there else "")] += 1
+                    if key == "file" and not there:
+                        self.bare.append(f"{path}: {[(d, str(v)[-60:]) for d, _, v, *_ in writes]}, {str(got)[-60:]} stands")
         return out, rule, held
 
     @staticmethod
@@ -225,6 +227,8 @@ class Ledger:
         path, key = item
         if path.startswith("prefs/"):
             return "a setting" if "#" not in key and not path.endswith("prep.json") else "a thing in Prep or a list of the settings"
+        if path.startswith("shootout/") and path.endswith(".json"):
+            return "judged hands, which are merged"
         return "a web" if path.startswith("webs/") else "a file" if key == "file" else "an entry"
 
     @staticmethod

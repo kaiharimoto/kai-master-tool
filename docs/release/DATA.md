@@ -189,17 +189,43 @@ is changed; the play had changed the script. So did the Rust, Kotlin play above,
 
 ### kai's week on three devices
 
-`tools/rewrite/day_five.py --weeks`, on 1 January 2027, with the two apps of the week itself: 1.90.3 (`b670a5dabc`) and 1.3.9, whose sync 1.5.15 has too. First the page line by line: it holds. Then
-140 weeks from a seed in every order the page allows: the PC on the new app, back and forward again; day 5; the tablet; the phone; and the PC's way back at any point after day 5 (89 times), synced on the old app or not. All three
-are used between two steps, sync in turn or at the same moment, and one may be off. In 60 of the weeks syncs are cut off in the middle, in 60 the cloud's own program brings its files late and in no order.
+`tools/rewrite/day_five.py --weeks`, played again on 1 January 2027 after its first check was found to pass over six kinds of loss. The apps are the week's own: 1.90.3 (`b670a5dabc`) and 1.3.9, whose sync 1.5.15
+has too. First the page line by line. Then 140 weeks from a seed in every order the page allows: the PC on the new app, back and forward again; day 5; the tablet; the phone; and the PC's way back at any point after day 5
+(148 times), synced on the old app or not. All three are used between two steps, sync in turn or at the same moment, and one may be off. In 60 weeks syncs are ended by force in the middle (160 times), in 60 the cloud's own program
+brings its files late and in no order.
 
-**Nothing was lost, each device read all that the others had written, and after every step all three held the same.** 69 times a sync said "A file another device sent is missing from the store": only
-where the cloud was late, and the next one had it. A loss planted in each of two weeks was found.
+Each thing is held by its name and by what is in it, from the evening before the week to its end: a deck with its groups and its siding plan, a web, a game, a drill, an event, a setting, a pin, a line of a note, an entry of a
+list, a report, a seminar, a talk, a replay and every other file (`tools/rewrite/week_ledger.py`). What nobody touched has to be as it was, and what somebody changed as the last who had seen it made it. At the end of each week one of each kind is changed, and
+then each is lost by hand, one at a time.
 
-What this does not show: both old devices are the desktop's Kotlin by other names, so no Android ran and no Google Drive; *Put back* in Backups is not in it, which the page tells kai not to use; and a setting that is
-*cleared* may come back from an old app while one still syncs (B1088, above).
+- **Nothing was lost for good, and opening the other app changed nothing that travels.** Each device read all that the others had written. 224,980 things were held.
+- **All of the 27,339 losses made by hand were found**, of 65 kinds.
+- **Twice in 140 weeks an older text stood over a newer one (B1710)**, both times in a guide's book. A sync had stopped in its middle, once by force and once at "A file another device sent is missing from the store", and the
+  same chapter was changed again meanwhile where it had come from. On the new app the newer text is kept beside the guide, in `ai/guide-recovery`; on 1.3.9, which has the fault too, a chapter that was taken out came back. It is mended for after the week.
+- **Where two devices change one thing not knowing of each other**, the play does so far more often than a person would, and this is the apps' rule: a deck is there twice (281 of 281 times); of an effect, a replay or another whole
+  file one stands and the other is kept aside (160 of 160). Of a web, a setting, a thing in Prep or the words of an entry one stands and no copy is kept (137 times; in 30 of them, settings and Prep but for one, it was the earlier of the two, as B1007 has it).
+  Judged hands are merged, and the words of one stand. The page's own lines walk into none of these.
 
-To run it: `WALK=day_five.py KOTLIN=<a checkout of neue-v1.3.9> tools/rewrite/fortnight.sh <empty folder> --weeks 1-20 [--cuts] [--carried]`, from a checkout of the new app's commit.
+What this does not show: both old devices are the desktop's Kotlin by other names, so no Android ran and no Google Drive; *Put back* in Backups is not in it, which the page tells kai not to use; the new app's first start makes its copy of the data here, but
+without its window; the three are only held against each other after steps in which the PC syncs; and a setting that is *cleared* may come back from an old app while one still syncs (B1088, above).
+
+To run it: `WALK=day_five.py KOTLIN=<a checkout of neue-v1.3.9> tools/rewrite/fortnight.sh <empty folder> --weeks 1-20 [--cuts] [--carried]`, from a checkout of the new app's commit. Both checkouts need this branch's
+`FortnightDevice.kt` and `sync/tests/fortnight.rs`, which are tests alone: they let a deck's groups and siding plan be changed.
+
+### What goes of old crews, on three devices
+
+kai's word of 25 December 2026 (B814): thirty days after a crew ends its full log and its agents' conversations go, and one line stays. `tools/rewrite/old_crews.py` lives 110 days on three devices over one synced folder, with crews that
+end on each, and has every device look once a day as the app does. Devices are off for forty days, have a wrong clock, go back to 1.3.9 and forward again, or have their folder put back from an older copy; in some plays a look or a sync is ended in the
+middle. On 1 January 2027, with 1.3.9, 1.90.3 and the second tree in 13 mixes: 90 plays, in the last 36 of them 696 crews cleared in 10,344 looks.
+
+- **Nothing else ever went**: no duel, no guide, no conversation of the person's, no deck, and not the note of what a conversation read from outside. Each look is held file by file.
+- **What was cleared did not come back**, from no device and after no absence. Put back from an older copy, a folder brings its old log with it, and the next look clears it again; where a change waits in that copy, the crew stays.
+- **A crew whose changes wait for a Keep was never cleared.** What waits is known to its own device alone, and only that device clears the crew.
+- **The line can be lost to B1710**, in one play of those with forced ends: a sync ended by force on another device just as it took the file of lines, and the older file stood. The line then lies in `sync/kept` on that device. With the mend it does not happen.
+- **A wrong clock can clear a crew early**: 34 of the 696 went 2 to 29 days after their true end, where a device's clock was more than a day out as the crew ended or as it looked. The line stays; the log is gone.
+- A device on the old app clears nothing until it is updated.
+
+A duel deleted by hand, and a cleared crew's history put back by hand, were both found. Not shown: Android, and a cloud that is no folder.
 
 ### What was only opened over
 

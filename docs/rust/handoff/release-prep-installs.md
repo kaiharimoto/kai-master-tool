@@ -184,7 +184,7 @@ The whole Rust check without Android passes with `b0b8dc42`: format, clippy, dep
 ports of `store-rows`. What came after is being checked whole.
 
 
-## Where it stands, in eleven lines (1 January)
+## Where it stands (1 January)
 
 1. **kai's week can begin**: every run is green on 1.90.3 (`b670a5dabc`, files of run 53069356885, there until 31 January). It begins with kai's two check files, made with 1.90.3.
 2. **For the lead and me**: [what each day needs and what we do when a line goes wrong](../../release/week-for-us.md). A mend is back with kai a little over four hours after its reader's yes.
@@ -220,6 +220,15 @@ ports of `store-rows`. What came after is being checked whole.
      `tools/release/there-and-back.py`, by which that tree is asked before its release. One clash was settled (`put_over` in `adopt.rs`, where the tree's own test hook stands). This page is not in it.
 10. **Not begun, after the week**: a sentence at the start after an update that did not go on; `rust-release.yml`'s Start jobs, which begin though `version` refused.
 11. **For kai alone**: where people report a problem with installing Neue. Public issues until there is an address; it holds nothing up.
+12. **kai's week on three devices is held thing by thing now** (`day_five.py --weeks`, `week_ledger.py`; `DATA.md`): 140 weeks, nothing lost for good, 27,339 losses made by hand and all found. Reader: r76b.
+13. **B1710, found by it and by the play of old crews; 1.90.3 and 1.3.9 have it; mended** in `74a000201f`, `c87f4f4601` and `fcbb42a235`. For a 1.90.4, if one is ever made: [one patch on `b670a5dabc`](release-prep-installs/b1710-on-the-weeks-version.patch),
+    tried there (`sync::` 155, `sync_apart` 24, clippy). Beside hunt/platform's merge of sync, `Pass::each` has to call `self.tried(step)`.
+    **Every way a sync stops, and what it had taken and not written down on 1.90.3** (by the code; the first line by tests that fail at each request in turn):
+    - A cloud that answers 429 or 507, a wrong password, a line that goes, a file that has not come, a file another program holds: each is an error that ends the sync in one place, and there the files and decks that came are written down. A guide was not.
+    - The app closed in the middle, by its window or by the phone: the sync ends in that same place, if it gets there before the process is gone.
+    - Ended by force, a crash, the power, a phone that ends a sleeping app: the files of the group under way, 32 at the most, and guides.
+    All of it is known now from the one line written ahead. What is left is B906: a file that a sync *joined* from two devices' edits before it stopped is not said, and a line taken out elsewhere can come back once.
+14. **What goes of old crews** (B814): `tools/rewrite/old_crews.py`, 90 plays (`DATA.md`). Nothing else ever goes and nothing comes back. A wrong clock can clear a crew early. Reader: reviewer A.
 
 ## Day 1 on Windows beside what a machine walks (25 December)
 
