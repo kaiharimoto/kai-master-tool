@@ -205,7 +205,8 @@ pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
     let (now, wait) = waits(app);
     let after = PASSES.iter().position(|s| *s == settings.auto_pass).unwrap_or(PASSES.len());
     let words = PASSES.map(|s| if s == 0 { "Never".to_string() } else { format!("{s} s") });
-    let mut parts = vec![
+    // After the table's own press or its code: on a phone they stood out of sight under these.
+    let windows = [
         labelled(
             kit,
             "Response windows",
@@ -219,6 +220,7 @@ pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
         ),
         labelled(kit, "Pass by myself after", vec![choices(kit, AFTER, after, &words)]),
     ];
+    let mut parts = Vec::new();
     let net = app.held::<Duels>().map(|d| &d.net);
     let status = |role: Role| net.filter(|n| n.role == Some(role)).and_then(|n| n.status.as_deref());
     if with.hosting {
@@ -239,6 +241,7 @@ pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
                 ],
             ),
         });
+        parts.extend(windows);
         return parts;
     }
     let (said, caret) = written(with.writing, CODE, with.code);
@@ -254,6 +257,7 @@ pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
     row.extend(status(Role::Guest).map(|s| kit.words(s, false, false).with(Modifier::Padding(unit, 0, unit, 0))));
     let row = kit.across(0, row).outside(vec![kit.flush_start()]);
     parts.push(Node::column(0, Bias::START, vec![field, row]).with(Modifier::FillMaxWidth));
+    parts.extend(windows);
     parts
 }
 
