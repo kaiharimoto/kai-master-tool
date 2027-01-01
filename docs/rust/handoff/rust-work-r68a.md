@@ -895,3 +895,13 @@ Critic A's yes to 8bdb631059; its three shoulds and two coulds are the commit be
 
 **1 January, 03:35 UTC**: the share's last run, 53080813576, is green. It corrects what this page's 02:10 and the page on the share said of the lock after a cut: the server still had it. What no run asked is at the end of that part of
 `r68a/on-a-share.md`. **In hand: nothing.**
+
+**1 January, 09:30 UTC**: laid on the joined tree 8a6c809e28 (reviewer B's yes to be3e354954 and b9b04255ea). **B1601 is being built**, by `r68a/opening-on-a-share.md` and in its order: the line and its doors e478f28b67; the library's
+hook 7bf9b63112 and the beat 804ea19719, with critic A's must in db2ef21a7b; the files of `open/` 48fa9d5b0c, the backup on this computer 91cb71e121 and the start 82eba7d6d2. Where a word of the form became something else:
+
+- **The question stands in a window of Neue's own** (`neue_host::question`). The system's box has no words of ours on its buttons, or the program needs a part of Windows named in its file, without which it would not start at all.
+- **Nobody there** is said by a word after the program's name, `--kept-running`, which the keeper's script gives on a share and nowhere else.
+- **The data folder is opened in one place of the app** (`folder.rs`): the card pool and the pictures opened it once more, and on a share that one would never have been held.
+- **What writes by a path** asks `file_to_write`, or writes on this computer's own side (`of_this_computer`); `neue-lanes --test share_law` reads the sources for it and names the twelve files that do neither, with why.
+- **Left as it is, and said here**: a World's Python and the Mapper's training write some files of their own by themselves for as long as they run, also once the line is cut; they are files of that run alone. Two spellings of one server
+  (its name and its number) are two folders to this computer: a second set of backups, and one question more than is needed.

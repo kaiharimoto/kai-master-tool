@@ -69,7 +69,7 @@ fn the_command_line_apps_folder_is_empty_and_outside_ais_and_the_keys() {
     put(&data.path().join("ai/run/system.md"), "instructions");
     put(&data.path().join("cli-run/mcp-crashed.json"), "Bearer dead");
     put(&data.path().join("cli-run/deep/er"), "x");
-    let run = private_folders::prepare_cli_run(data.path()).expect("made");
+    let run = private_folders::prepare_cli_run(data.path(), data.path()).expect("made");
     assert_eq!(run, data.path().join("cli-run"));
     assert!(!data.path().join("ai/run").exists());
     assert_eq!(fs::read_dir(&run).expect("there").count(), 0);
@@ -95,7 +95,7 @@ fn what_the_app_keeps_in_ais_run_folder_outlives_a_launch() {
     put(&data.path().join("ai/run/mcp.json"), "Bearer old");
     put(&data.path().join("ai/run/deep/desk-id"), "x");
     for _ in 0..2 {
-        private_folders::prepare_cli_run(data.path()).expect("made");
+        private_folders::prepare_cli_run(data.path(), data.path()).expect("made");
         for path in private_folders::KEPT_IN_RUN {
             assert_eq!(fs::read_to_string(data.path().join("ai").join(path)).expect(path), path);
         }
@@ -143,7 +143,7 @@ fn a_link_left_behind_takes_nothing_with_it() {
     std::os::unix::fs::symlink(data.path().join("decks"), data.path().join("cli-run/away")).expect("a link");
     std::os::unix::fs::symlink(data.path().join("decks/one.ydk"), data.path().join("secrets/.credentials.tmp"))
         .expect("a link");
-    private_folders::prepare_cli_run(data.path()).expect("made");
+    private_folders::prepare_cli_run(data.path(), data.path()).expect("made");
     private_folders::write_private(&data.path().join("secrets/.credentials.tmp"), b"made-up").expect("written");
     assert_eq!(fs::read_to_string(data.path().join("decks/one.ydk")).expect("there"), "kept");
     assert!(!data.path().join("cli-run/away").exists());

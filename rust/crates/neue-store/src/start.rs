@@ -185,6 +185,8 @@ pub fn begin_watched(root: &DataRoot, version: &str, watch: &Watch) -> Result<Be
         let (folder, library) = places(root)?;
         let (tried, begun) = asked.fold((0, false), |(n, _), line| (n + usize::from(line != BEGUN), true));
         let begins = || {
+            // What follows is put in its place file by file, and by no door of the folder's.
+            root.line_stands().map_err(refused)?;
             if begun {
                 return Ok(());
             }

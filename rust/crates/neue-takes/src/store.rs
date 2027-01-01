@@ -66,6 +66,15 @@ impl Store {
         self.root.file_path(&format!("{}/{file}", Self::folder(presentation, id))).map_err(said)
     }
 
+    /// The same for who writes it there, and asked for once more before it has its name.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::place`]'s; or the folder is on a share that cannot be written to now.
+    pub fn to_write(&self, presentation: &str, id: &str, file: &str) -> Result<PathBuf, String> {
+        self.root.file_to_write(&format!("{}/{file}", Self::folder(presentation, id))).map_err(said)
+    }
+
     /// The folder of a take, made, with the presentation frozen in it as it is now.
     ///
     /// # Errors
@@ -201,7 +210,7 @@ impl Store {
     }
 
     fn gone(&self, folder: &str) -> Result<(), String> {
-        let path = self.root.file_path(folder).map_err(said)?;
+        let path = self.root.file_to_write(folder).map_err(said)?;
         match std::fs::remove_dir_all(path) {
             Err(why) if why.kind() != io::ErrorKind::NotFound => Err(said(why)),
             _ => Ok(()),

@@ -272,17 +272,25 @@ impl Launches {
         Ok(self.home()?.join("Library").join("LaunchAgents").join(format!("{label}.plist")))
     }
 
+    /// Where the scripts lie, and what they read and write: beside the data, or on this computer where that is on a share. `cmd.exe` stands in
+    /// no folder there, and another computer's scripts are its own.
+    fn here(&self) -> Result<DataRoot, String> {
+        self.root.of_this_computer().map_err(|why| why.to_string())
+    }
+
     /// The path of a file of the operator's, its folder made.
     fn path(&self, name: &str) -> Result<String, String> {
-        self.root.create_dir(operator_log::FOLDER).map_err(|why| why.to_string())?;
-        let path = self.root.file_path(&own(name)).map_err(|why| why.to_string())?;
+        let root = self.here()?;
+        root.create_dir(operator_log::FOLDER).map_err(|why| why.to_string())?;
+        let path = root.file_path(&own(name)).map_err(|why| why.to_string())?;
         path.to_str().map(plain).ok_or_else(|| "The data folder's name cannot be written down.".to_string())
     }
 
     /// The path of an installer, or of a script beside them, the folder made.
     fn kept(&self, name: &str) -> Result<String, String> {
-        self.root.create_dir(unattended::UPDATES).map_err(|why| why.to_string())?;
-        let path = self.root.file_path(&format!("{}/{name}", unattended::UPDATES)).map_err(|why| why.to_string())?;
+        let root = self.here()?;
+        root.create_dir(unattended::UPDATES).map_err(|why| why.to_string())?;
+        let path = root.file_path(&format!("{}/{name}", unattended::UPDATES)).map_err(|why| why.to_string())?;
         path.to_str().map(plain).ok_or_else(|| "The data folder's name cannot be written down.".to_string())
     }
 
@@ -313,7 +321,7 @@ impl Launches {
         let (new, kept) = (self.kept(what.installer)?, self.kept(what.kept)?);
         if self.os == Os::Mac {
             let said = format!("{} {} to {}: {why}\n", unattended::ROLLED_BACK, what.version, what.from);
-            self.root.append(&own(unattended::LOG), said.as_bytes()).map_err(|why| why.to_string())?;
+            self.here()?.append(&own(unattended::LOG), said.as_bytes()).map_err(|why| why.to_string())?;
             let out = self.kept("neue-update.out")?;
             let script = mac_install::script(&kept, self.bundle()?, pid, &out, None, Some(&quit));
             return self.hand_over("neue-rollback.sh", script.as_bytes());
@@ -372,7 +380,11 @@ impl Launches {
             }
             return Ok(());
         }
-        let script = unattended::windows_keeper(self.installed()?, &self.path(unattended::QUIT)?);
+        let mut script = unattended::windows_keeper(self.installed()?, &self.path(unattended::QUIT)?);
+        if self.root.on_a_share() {
+            // A start that may have to ask is told that nobody is there.
+            script = script.replace("\"\"\", 1, False", &format!("\"\" {}\", 1, False", crate::BY_ITSELF));
+        }
         let (keeper, task) = (self.path(KEEPER)?, self.path(TASK_FILE)?);
         write(Path::new(&keeper), &wide(&script))?;
         write(Path::new(&task), &wide(&unattended::windows_task(&keeper, &local(now()))))?;
@@ -520,7 +532,10 @@ impl Launch for Launches {
 
     fn keep_running_left(&self) -> bool {
         let files = match self.os {
-            Os::Windows => vec![self.startup(), self.root.file_path(&own(KEEPER)).map_err(|why| why.to_string())],
+            Os::Windows => {
+                let keeper = self.here().and_then(|root| root.file_path(&own(KEEPER)).map_err(|why| why.to_string()));
+                vec![self.startup(), keeper]
+            }
             Os::Mac => vec![self.agent(self.is.starts.agent)],
             Os::Linux => Vec::new(),
         };

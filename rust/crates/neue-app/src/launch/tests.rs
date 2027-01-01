@@ -480,3 +480,23 @@ fn two_updates_at_once_are_one() {
     assert_eq!(no.update(Path::new(&new)), Err(UNDER_WAY.to_string()));
     assert_eq!((read(Path::new(&script)), place.asked.ran()), (was, vec!["begun neue-update.cmd".to_string()]));
 }
+
+/// B1601: on a share nothing of the scripts is written there, and a start by what keeps Neue running says that nobody began it.
+#[test]
+fn on_a_share_the_scripts_lie_on_this_computer() {
+    let place = Place::new();
+    let data = place.dir.path().join("data");
+    fs::create_dir(&data).expect("made");
+    let of = Launches { root: DataRoot::open_shared_at(&data).expect("a share"), ..place.at(Os::Windows, WINDOWS_EXE) };
+    of.keep_running(true).expect("registered");
+    assert!(of.keep_running_left() && of.kept("neue-9.9.9.msi").is_ok());
+    let there = fs::read_dir(&data).expect("listed").map(|one| one.expect("one").file_name()).collect::<Vec<_>>();
+    assert_eq!(there, ["neue-rs-preview.json"], "the folder's own mark, as it was opened");
+    let script = read(Path::new(&of.path(KEEPER).expect("its place")));
+    let runs = format!("Run \"\"\"{WINDOWS_EXE}\"\" --kept-running\", 1, False");
+    assert!(script.contains(&runs), "{script}");
+    let on_its_own = place.at(Os::Windows, WINDOWS_EXE);
+    on_its_own.keep_running(true).expect("registered");
+    let script = read(Path::new(&on_its_own.path(KEEPER).expect("its place")));
+    assert!(!script.contains("--kept-running"), "on this computer's own disk as ever: {script}");
+}

@@ -13,7 +13,7 @@ use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
 use neue_core::operator::paired_measures::MeasuredDeck;
-use neue_core::operator::{operator_log, operator_prefs_view, unattended};
+use neue_core::operator::{operator_prefs_view, unattended};
 use neue_host::Host;
 use neue_pages::ai::hands;
 use neue_pages::lounge;
@@ -21,6 +21,7 @@ use neue_pages::prep::Prep;
 use neue_pages::shell::{App, Waker};
 use neue_pages::webs::Webs;
 
+use crate::center::of_the_scripts;
 use crate::sight::{self, Shot};
 
 /// How long the window has to answer: what it is doing (`OperatorCenter.live`), a picture (`WAIT_MS`), its tree
@@ -294,9 +295,8 @@ fn live(host: &Host, about: &About, runs: &Runs) -> String {
     let setup = if hands::setting_up(&host.app) { " \u{b7} Ai's setup is open" } else { "" };
     let folder = host.app.folder.as_ref().map(neue_profile::DataRoot::describe).unwrap_or_default();
     // How the last update ended, as its script and the version it put here wrote it.
-    let log = format!("{}/{}", operator_log::FOLDER, unattended::LOG);
-    let log = host.app.folder.as_ref().and_then(|root| root.read(&log).ok());
-    let last = unattended::last(log.map(|bytes| kotlin::decode_to_string(&bytes)).as_deref());
+    let log = host.app.folder.as_ref().and_then(|root| of_the_scripts(root, unattended::LOG));
+    let last = unattended::last(log.as_deref());
     let last = last.map_or("none by Claude".to_string(), |last| last.line);
     let ai = &settings.ai;
     let or = |words: &str, none: &str| if kotlin::is_blank(words) { none.to_string() } else { words.to_string() };

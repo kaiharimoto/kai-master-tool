@@ -320,7 +320,7 @@ impl Host {
         if updates::waits(&mut self.app, &busy) {
             return;
         }
-        let file = self.app.folder.as_ref().map(|folder| folder.file_path(&installers::file(name)));
+        let file = self.app.folder.as_ref().map(|folder| installers::place(folder, name));
         let opened = match file {
             Some(Ok(file)) => system.install(&file),
             Some(Err(why)) => Err(why.to_string()),

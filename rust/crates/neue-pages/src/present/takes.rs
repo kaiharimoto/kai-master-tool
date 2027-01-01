@@ -698,7 +698,7 @@ impl Takes {
             if let Err(why) = store.write(&take) {
                 return Some(Done::Failed(format!("{} could not be saved. {why}", take.name)));
             }
-            if let Some(old) = old.and_then(|old| store.place(&take.presentation_id, &take.id, &old).ok()) {
+            if let Some(old) = old.and_then(|old| store.to_write(&take.presentation_id, &take.id, &old).ok()) {
                 let _ = std::fs::remove_file(old);
             }
             let files = Files::of(&store, &take);
@@ -1317,7 +1317,7 @@ impl Takes {
                 own.clock.lock().unwrap_or_else(PoisonError::into_inner).start(own.awake.of(now));
                 own.phase = Phase::Recording;
                 own.log.observe(0, view(shown));
-                let place = |file: &str| self.store.as_ref()?.place(&own.of.id, &own.id, file).ok();
+                let place = |file: &str| self.store.as_ref()?.to_write(&own.of.id, &own.id, file).ok();
                 // The camera had the count-in to open; a take without it records the slides and the sound.
                 let camera = self.camera.as_ref().filter(|_| own.of.webcam.enabled).zip(place(Take::CAMERA_FRAMES));
                 own.pictures = camera.is_some_and(|(it, to)| it.record(&to, own.moment(&self.steady)).is_ok());

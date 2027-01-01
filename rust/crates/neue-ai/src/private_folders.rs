@@ -158,14 +158,15 @@ pub fn migrate(old: &Path, now: &Path) {
 }
 
 /// `CliRun.prepare(data)`: the command-line apps' folder made its owner's alone and emptied of what a crash left, and what they
-/// left in the old one in Ai's folder deleted. Run once a launch, before any turn starts.
+/// left in the old one in Ai's folder deleted. Run once a launch, before any turn starts. It is made in `own`, this computer's own side of the
+/// data folder `data`: the same one, but where that is on a share.
 ///
 /// # Errors
 ///
 /// Where it cannot be made. What is left in it and cannot be deleted is passed by, as Kotlin does.
-pub fn prepare_cli_run(data: &Path) -> io::Result<PathBuf> {
+pub fn prepare_cli_run(data: &Path, own: &Path) -> io::Result<PathBuf> {
     old_run_gone(&data.join(OLD_CLI_RUN));
-    let folder = data.join(CLI_RUN);
+    let folder = own.join(CLI_RUN);
     fs::create_dir_all(&folder)?;
     let _ = owner_only(&folder);
     for left in fs::read_dir(&folder)?.flatten() {

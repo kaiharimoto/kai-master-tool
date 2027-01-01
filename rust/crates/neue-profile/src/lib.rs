@@ -1782,6 +1782,17 @@ impl DataRoot {
         Self::taken_over(real, others, &[])
     }
 
+    /// The path of a file inside the folder for who writes it by that and through no door of this, asked for once more before the file is
+    /// given its name: a line that is cut gives none.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::file_path`]'s; [`Refusal::Cut`].
+    pub fn file_to_write(&self, relative: &str) -> Result<PathBuf, Refusal> {
+        self.may_write(When::InPlace)?;
+        self.file_path(relative)
+    }
+
     /// Where what is this computer's alone is kept: in this folder itself, but for one on a share, whose other computers would read it too
     /// ([`Self::on_this_computer`]).
     ///

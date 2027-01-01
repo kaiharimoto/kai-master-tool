@@ -53,6 +53,15 @@ fn seen(path: &Path) -> io::Result<Option<Seen>> {
     }
 }
 
+/// Where the installer called `name` is, once it is here: on this computer, also where `root` is on a share.
+///
+/// # Errors
+///
+/// There is no such place.
+pub fn place(root: &DataRoot, name: &str) -> Result<std::path::PathBuf, neue_profile::Refusal> {
+    root.of_this_computer()?.file_path(&file(name))
+}
+
 /// The installer `wanted` fetched with `fetch` into `root`'s [`FOLDER`], unless it is there already, `on_bytes` told how much of
 /// it is here as it comes. The other installers there but `keep`'s are taken away first: one is about as large as the app.
 ///
@@ -66,6 +75,7 @@ pub fn take(
     fetch: &Fetch,
     on_bytes: &mut dyn FnMut(u64),
 ) -> Result<(), String> {
+    let root = &root.of_this_computer().map_err(|why| why.to_string())?;
     root.create_dir(FOLDER).map_err(|why| why.to_string())?;
     let whole = root.file_path(&file(&wanted.name)).map_err(|why| why.to_string())?;
     let part = root.file_path(&file(&format!("{}{PART}", wanted.name))).map_err(|why| why.to_string())?;
@@ -188,6 +198,19 @@ mod tests {
         fn take(&self, name: &str, fetch: &Fetch) -> Result<(), String> {
             take(&self.root, &wanted(name), Some("now.msi"), fetch, &mut |_| {})
         }
+    }
+
+    /// B1601: on a share it is fetched for this computer, and the folder there gets none of it.
+    #[test]
+    fn a_folder_on_a_share_gets_no_installer() {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let data = dir.path().join("data");
+        fs::create_dir(&data).expect("made");
+        let root = DataRoot::open_shared_at(&data).expect("a share");
+        let fetch = server(bytes(), LENGTH, true);
+        assert_eq!(take(&root, &wanted("a.msi"), None, &*fetch, &mut |_| {}), Ok(()));
+        assert_eq!(fs::read(place(&root, "a.msi").expect("its place")).expect("there"), bytes());
+        assert_eq!(fs::read_dir(&data).expect("listed").count(), 0);
     }
 
     #[test]

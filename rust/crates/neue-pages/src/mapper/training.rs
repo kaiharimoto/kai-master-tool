@@ -708,7 +708,7 @@ impl Training {
 /// Where the trainer's files are laid out: the folder made, and its path.
 fn home_of(root: Option<&DataRoot>) -> Result<String, String> {
     let root = root.ok_or("There is no folder to lay the trainer out in.")?;
-    let made = root.create_dir(TRAINER).and_then(|()| root.file_path(TRAINER));
+    let made = root.of_this_computer().and_then(|own| own.create_dir(TRAINER).and_then(|()| own.file_path(TRAINER)));
     made.map(|path| path.display().to_string()).map_err(|why| why.to_string())
 }
 

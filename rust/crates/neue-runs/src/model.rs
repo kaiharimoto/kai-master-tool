@@ -104,10 +104,12 @@ impl Models {
                 let lost = || format!("Set up {label} again: the app lost where it is installed.");
                 let program = connection.program.as_ref().ok_or_else(lost)?;
                 let served = served.ok_or_else(|| format!("The app could not open its tools to {label}."))?;
-                let at = |folder: &str| self.root.file_path(folder).map_err(|why| why.to_string());
-                let made = self.root.create_dir(CLI_RUN).and_then(|()| self.root.create_dir("ai"));
-                made.map_err(|why| why.to_string())?;
-                let (run, ai) = (at(CLI_RUN)?, at("ai")?);
+                // It runs on this computer's own disk: no command line of Windows' stands in a folder on a share.
+                let made = |root: &DataRoot, folder: &str| {
+                    root.create_dir(folder).and_then(|()| root.file_path(folder)).map_err(|why| why.to_string())
+                };
+                let own = self.root.of_this_computer().map_err(|why| why.to_string())?;
+                let (run, ai) = (made(&own, CLI_RUN)?, made(&self.root, "ai")?);
                 let reaches = served.reaches().clone();
                 let backend = CliBackend::new(app, program, (&run, &ai), reaches, stop.clone(), Box::new(now));
                 Ok(Box::new(WithheldBackend::new(backend, held)))

@@ -135,7 +135,7 @@ impl Phone {
     fn opens_page(&mut self) {
         let Some(name) = self.waits.take_if(|_| self.in_sight) else { return };
         if self.leave {
-            let place = self.host.app.folder.as_ref().and_then(|root| root.file_path(&installers::file(&name)).ok());
+            let place = self.host.app.folder.as_ref().and_then(|root| installers::place(root, &name).ok());
             self.handed = place.map(|place| place.display().to_string());
         } else {
             updates::asks_leave(&mut self.host.app);
