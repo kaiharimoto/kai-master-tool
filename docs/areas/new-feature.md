@@ -47,6 +47,7 @@ If a rule cannot be tested without a window, it stands too high.
 | `cargo xtask parity` | 3 to 12 minutes | an answer you did not know you moved |
 | `cargo test -p neue-lanes --test coverage --test stale --test rest_law --test guest_law --test settings_places --test log_law` | 3 minutes | a public function no lane asks, a wait nobody named, a door a friend may come to |
 | `cargo test -p neue-pages --test every_picture --test screen_reader --test every_press --test large_letters` | 5 minutes | a state with no picture, a press with no name, a word cut off |
+| For the builder's page: `cargo run -p neue-pages --example builder_page -- <folder>`, then `cargo xtask builder-page --candidate <folder>` | 2 minutes | its six first pictures, which no test holds |
 | The other tests of your page, and of whoever calls what you changed: `grep -rl "<its name>" crates/*/tests` | as many as they are | a button another crate's test presses too |
 
 **The last row is the one that is forgotten.** When seventeen series were laid together on this day, every fall but one was a test in another crate
