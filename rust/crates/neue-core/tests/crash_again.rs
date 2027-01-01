@@ -39,6 +39,16 @@ fn the_third_in_a_day_is_told_of_and_then_none_of_its_kind_for_a_day() {
 }
 
 #[test]
+fn two_of_one_moment_are_told_of_in_whatever_order_they_are_read() {
+    let run = |n: i64, at| CrashEntry { session: format!("run {n}"), ..crash("a", at) };
+    let (one, two, three) = (run(1, 0), run(2, 1), run(3, 1));
+    for all in [[one.clone(), two.clone(), three.clone()], [three, one, two]] {
+        assert_eq!(crash_again::again(&all, "run 3"), Some(Again { times: 3, since: 0 }));
+        assert_eq!(crash_again::again(&all, "run 1"), None, "two came after it");
+    }
+}
+
+#[test]
 fn it_is_the_crash_of_the_run_before_and_of_one_kind() {
     let mut all: Vec<CrashEntry> = [0, 1, 2].map(|n| crash("a", n * HOUR)).to_vec();
     assert_eq!(crash_again::again(&all, "run 7200000"), Some(Again { times: 3, since: 0 }));
