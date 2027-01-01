@@ -316,6 +316,7 @@ fn move_verb(a: &action::Move) -> &'static str {
         Some("attach") => "Attach",
         Some("detach") => "Detach",
         Some("battle") => "Destroy",
+        Some("tribute") if !matches!(a.to, Place::Zone(_)) => "Tribute",
         Some("flip") => "Turn over",
         _ if matches!(a.to, Place::Zone(_)) => "Move",
         _ => "Return",
