@@ -722,3 +722,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     outside the web was asked for. Two small things it leaves (`tests/a_deck_that_is_here_at_the_event.patch`, both fall): a round against a deck of the library that is not in the field, or against one's own deck, says "No deck here is
     called …"; and an event given another field meanwhile is still sided in the old one until *Siding plan* is pressed again. **Yes**: r72a-decks' `a-guide-prints-its-whole-deck.patch` at `925ce48d6` (B1781, B1783), laid on `dfd606fb4`: guide_edits,
     guide_forms and reader pass.
+110. **Yes**: r712 `68916d63a` with `c13e8b1fd`, `1dee7d464` and the picture `7a111e3e2` (B1721), and `86179045d` (B1723's words). Run at `7a111e3e2`: lounge_door, lounge_desk, lounge_guest, duel_net and settings pass; and with an address of this
+    machine's own that was truly taken away under the open door: back again, it answers again; another is taken in a quarter of a millisecond, the port is free there at once, and as the door is shut. Small, by reading: where the computer's address
+    becomes another and the door can answer there, `follows_the_network` says nothing changed, so the window may show the old one until something else draws it; *Copy* gives the right one.
