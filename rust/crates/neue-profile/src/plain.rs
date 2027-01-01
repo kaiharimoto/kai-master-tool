@@ -1,4 +1,4 @@
-//! What a system says of its own faults in a person's words (B1750): "No such file or directory (os error 2)" is the program talking. The six a
+//! What a system says of its own faults in a person's words (B1750): "No such file or directory (os error 2)" is the program talking. Those a
 //! person is likeliest to meet have words of ours, asked for wherever a note or a dialog joins one to a sentence; the log keeps the system's.
 
 /// What most often goes wrong.
@@ -14,6 +14,8 @@ pub enum Cause {
     Taken,
     /// No way to any network.
     Offline,
+    /// An address that nobody knows: one written wrong, or looked up without a network.
+    Unfound,
     /// A file larger than the disk or the system takes.
     Large,
 }
@@ -47,12 +49,12 @@ const SAID: &[(&str, Cause)] = &[
     ("No route to host", Cause::Offline),
     ("A socket operation was attempted to an unreachable network", Cause::Offline),
     ("A socket operation was attempted to an unreachable host", Cause::Offline),
-    // A name that cannot be looked up is most often a hall without a network.
+    // No answer is a hall without a network; a no may as well be an address written wrong.
     ("failed to lookup address information: Temporary failure in name resolution", Cause::Offline),
-    ("failed to lookup address information: Name or service not known", Cause::Offline),
-    ("failed to lookup address information: nodename nor servname provided, or not known", Cause::Offline),
-    ("failed to lookup address information", Cause::Offline),
-    ("No such host is known", Cause::Offline),
+    ("failed to lookup address information: Name or service not known", Cause::Unfound),
+    ("failed to lookup address information: nodename nor servname provided, or not known", Cause::Unfound),
+    ("failed to lookup address information", Cause::Unfound),
+    ("No such host is known", Cause::Unfound),
     ("File too large", Cause::Large),
     ("The file size exceeds the limit allowed and cannot be saved", Cause::Large),
 ];
@@ -82,7 +84,7 @@ pub(crate) fn of_windows(number: i32) -> Option<&'static str> {
 }
 
 impl Cause {
-    /// What went wrong in `said`, the system's words alone or in a sentence of ours; none of anything but the six.
+    /// What went wrong in `said`, the system's words alone or in a sentence of ours; none of anything but these.
     #[must_use]
     pub fn of(said: &str) -> Option<Self> {
         first(said).map(|(_, _, cause)| cause)
@@ -97,6 +99,7 @@ impl Cause {
             Self::Full => "the disk is full",
             Self::Taken => "another program is using it",
             Self::Offline => "this device is not online",
+            Self::Unfound => "that address was not found: look at it, or at the connection",
             Self::Large => "it is too large",
         }
     }
@@ -152,7 +155,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_six_are_said_in_a_persons_words() {
+    fn they_are_said_in_a_persons_words() {
         let of = |said: &str, plainly: &str| assert_eq!(plain(said), plainly);
         of(
             "gone.ydk could not be read: No such file or directory (os error 2)",
@@ -179,7 +182,7 @@ mod tests {
     }
 
     #[test]
-    fn what_is_none_of_the_six_loses_its_number_alone() {
+    fn what_is_none_of_them_loses_its_number_alone() {
         assert_eq!(
             plain("x could not be read: Input/output error (os error 5)."),
             "x could not be read: Input/output error."
