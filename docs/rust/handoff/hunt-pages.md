@@ -1,4 +1,32 @@
-# The pages' hunter: where it stands, 1 January 2027, 06:45 UTC
+# The pages' hunter: where it stands, 1 January 2027, 16:30 UTC
+
+**The branch lies on r710a-sync's `7674976a81`** (merges f2e141a19f and 9ae202be34; the clashes were lines beside each other, and B1745's second form, which is mine).
+
+| Number | What | Commits | Read |
+| --- | --- | --- | --- |
+| B1745 | A plan against a deck of the field goes by its name of today; an opponent made by name keeps the person's | a27759dccd, 40c3a09342 | A, the lead |
+| B1746 | Shootout's heading by the deck's name of today | 3f1d51b594 | A |
+| B1747 | A close on a full disk asks before anything is lost | the week's: fb1ebe9028, 27745b9bfe. The tree's: 9797afdeeb, 7094f19e2f, 7681977f6a, 2494519ce7, c3854c6d47, 190073c2d0, 82b65de712 | A |
+| B1825 | What the disk refused alone is tried again; "the disk is full" and no temporary file's name | 190073c2d0, 06381ee3dd | A |
+| B1794, B1855 | What is half written in a dialog or a guide is kept at a desk's close, and brings nothing deleted back | 91efa91a0e, 6f8c413917 | A, the second waits |
+| B1865 | A guide whose write came twice is known to be up | ef8f4b0b42 | waits |
+| B1866, B1867 | A page of lists that did not read is asked for again; no part of the card pool for the whole | 2db2c481aa | waits |
+| | No web page kept in a card picture's place | a5f5f85f8d | waits |
+| B1851 | After a crash the deck first, in one note | d18d742970 | waits |
+| B1853 | Half a minute without a byte is a line that is cut; no cards, and the list folded away, is said by the page | d87fd7826b | waits |
+
+**Evenings of random work** (the programs are kept nowhere but in this session's `/tmp`; each is a hundred lines over `Host` or over a page's own test):
+- Over all pages with the same facts compared, 20 of 5,000 steps: B1745, B1746.
+- At a disk that fills and empties, 64 of some 400 steps: B1825, and nothing lost.
+- A sync over WebDAV between three devices over a bad line, 210 of 250 to 300 steps: nothing lost, doubled or different at the end.
+- The guide on its site, 80 of 60 steps: B1865.
+- Ai by both wires, 18 of 14 questions: nothing lost or done twice. An OpenAI-like server's answer that is garbled in its middle, after tools have run, can end with no last words and nothing said of it.
+
+**Kept answers that wait for r710a-sync**: `prep_asked` (B1745: "What it was called" is "Two ways" now).
+**For kai to see before it joins**: [the note after a crash, and the page without cards](hunt-pages-b1851.png); the question at the close.
+**Left**: the Lounge and the card pictures over a bad line in the window; the World's log line that a full disk refuses is not written later; planted faults in neue-pages' own tests; a control that is off with no reason told (after r713's mend).
+
+## Where it stood at 06:45 UTC
 
 **Laid on the joined tree (8a6c809e28)**: 56eb3b06cf, 861fe6b8f0, db3dbaf3ed, c60a36fd5a and cef5e76700, with reviewer A's 5ee2b3a50c and reviewer C's 57c2734717, none with a clash. 31315bbb7c and
 84dce3afd2 are in that tree already. b6614f1dcc and d98fa93b48 are r72a-decks' to lay (ad531cca40, 77860390f5). The tests over it are still running as this is written. What stands below was written on older trees.
