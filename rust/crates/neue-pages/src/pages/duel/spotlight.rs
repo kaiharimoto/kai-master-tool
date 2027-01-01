@@ -35,6 +35,7 @@ use super::rails::keys;
 use super::scene::seen_box;
 use super::table::{Layers, View, line_of};
 use super::voice::Phase;
+use crate::ai::hearing;
 use crate::desk::Input;
 use crate::faces;
 use crate::parts;
@@ -471,7 +472,7 @@ pub(super) fn layer(v: &View<'_>, (width, height): (i32, i32)) -> Option<Node> {
     let column = drawn(v, st, &view, phone, false);
     let high = measure(&column, bounds).bounds.height;
     // Whose ear it is stays in sight where a phone lying down has large letters: what is heard goes into the line above it.
-    let tight = phone && v.duels.voice.goes_out() && high > kit.px(tall - DOWN_PHONE - EDGE);
+    let tight = phone && hearing::table_says(v.app, v.duels) && high > kit.px(tall - DOWN_PHONE - EDGE);
     let column = if tight { drawn(v, st, &view, phone, true) } else { column };
     let high = high as f32 / kit.density;
     let top = if phone { DOWN_PHONE } else { stands(&spans(v), high.max(LEAST), tall) };
@@ -617,7 +618,7 @@ fn body(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
     let mut out = Vec::new();
     if st.mode == Mode::Listening {
         out.push(listening(v, st));
-        if v.duels.voice.goes_out() {
+        if hearing::table_says(v.app, v.duels) {
             let (words, y) = (line_of(kit, ORDINARY, false, true, 6), kit.px(4.0));
             out.push(words.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, 0, x, y)]));
         }

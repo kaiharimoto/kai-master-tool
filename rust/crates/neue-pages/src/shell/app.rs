@@ -831,7 +831,7 @@ impl App {
     }
 
     /// Whether the window has something of its own over the page: a menu, the palette or a dialog.
-    pub(super) fn overlaid(&self) -> bool {
+    pub(crate) fn overlaid(&self) -> bool {
         self.menu.is_some() || self.palette.is_some() || self.dialog_open()
     }
 
