@@ -873,6 +873,29 @@ fn every_role_is_served_its_row_and_no_more() {
     assert_eq!(looked, agent_role::all().len() * 32);
 }
 
+/// What an agent is at is said by the names the app has for its tools: a call of any other is a call, and its name goes to nobody.
+#[test]
+fn what_an_agent_is_at_is_said_in_the_apps_own_words() {
+    for (name, said) in [
+        ("search_cards", "Search cards"),
+        ("mcp__neue__edit_deck", "Edit deck"),
+        ("made_up\n\nAnother line of it", "A tool there is none of"),
+        ("made_up", "A tool there is none of"),
+    ] {
+        let room = Room::new();
+        room.mind(move |_, request, _| {
+            vec![if answered(request).is_empty() {
+                round(vec![call("c", name, &[])], used(1, 1, None))
+            } else {
+                answers("Report")
+            }]
+        });
+        let _ = room.tool("s", "agent_spawn", r#"{"role":"scout","brief":"reach"}"#);
+        let _ = room.tool("s", "agent_wait", "{}");
+        assert_eq!(room.crews.of("s").snapshot().tasks[0].progress, said);
+    }
+}
+
 /// What an agent is refused it is refused by name, on whichever wire its call comes: here the app never hears of it.
 #[test]
 fn a_call_outside_its_row_never_reaches_the_app() {
