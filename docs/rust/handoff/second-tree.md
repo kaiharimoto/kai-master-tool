@@ -90,9 +90,17 @@ Its kept answers are not written yet. hunt/duel sends the list of its lanes that
 | r72a-decks | its patch for cards that come by themselves (B1748, B1749) |
 | The lead | `8490b943d4` `5608eebbbd` |
 | B1695, as one and never in parts | `16a4199217` `f936982d08` `58546b79a0` and release-prep/security's `noes-with-b1695.patch`; `3877286c83` before them |
+| hunt/ai again | `c7305895a5` `cb13de6340` `bd7c01d6cb` `7ee5bf5e39` `aa6da1e6c5` `64cd50da7a` `90ec894f33` `1962b41775` `a3c3deb0aa` `c486d96633` |
+| r78a, and its walks with hunt/platform's | `815d5f3327` `dfd606fb4b`; `ec8e6ba8bb` `3cf42987a4` `39e417f281` `343ccd3220` |
+| r64b again, r712 again | `537311b9ac` `87bc9da82d`; `24ab388932` |
+| r72a-decks again | its patch for a guide that prints its whole deck (B1781, B1783) |
+| Reviewer A | `37d4ca10c6` `5c3ad71452` |
 
-Out, though read, for what they stand on waits: `a0dad2cb53`, `00c585ae9c` and `b3ceb66dc3` (upon B1663); `c7305895a5`, `cb13de6340`, `bd7c01d6cb` (until `aa6da1e6c5` is read); `8cb840bf27`
-(B1723, to be one question with B1747's).
+Settled by hand: `prep.rs` (who is next, in a call that says where it cannot write); `usage.rs` (other connections' use, and the free plan's line); the lines of
+the wrong ports that count cached tokens.
+
+Out, though read, for what they stand on waits: `a0dad2cb53` `00c585ae9c` `a7974c83fb` `7dd6740660` `b3ceb66dc3` (upon B1663); `8cb840bf27` `86179045dc` (B1723, to be one question
+with B1747's); B1721; B1708 with *Test hand*; B1683; `006a4d250d`.
 
 ## Still to do
 

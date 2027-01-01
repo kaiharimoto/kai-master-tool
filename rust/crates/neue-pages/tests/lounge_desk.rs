@@ -116,6 +116,11 @@ fn dealt() -> (Table, Door, Friend, Friend) {
     (t, door, mira, kim)
 }
 
+/// Whether anything said has these words in it.
+fn part(t: &Table, words: &str) -> bool {
+    t.window.said().iter().any(|said| said.contains(words))
+}
+
 fn roll(t: &mut Table, mira: &Friend) {
     let act = |friend: &Friend, action| {
         friend.says(&LoungeWire::Table(TableWire { wire: Wire::Intent(Intent::new(1, vec![action], false)) }));
