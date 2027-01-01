@@ -1,6 +1,6 @@
 //! An evening of three devices that sync over a bad line, by both wires: a server of one's own (`WebDAV`) and Google Drive. Decks, webs, events,
 //! games and Ai's memory are made on each at random while one answer in five is lost before or after what it asked for was done, comes twice, late,
-//! cut in its middle, or is somebody else's page. Once the line is good again every device has all of it, once, and the same.
+//! cut in its middle, or is somebody else's page, and a device is put down and ended in the middle of a sync. Once the line is good again every device has all of it, once, and the same.
 //!
 //! A longer one: `NEUE_EVENINGS=100 cargo test -p neue-pages --test sync_evening`.
 
@@ -241,24 +241,49 @@ type Holds = Vec<String>;
 impl Device {
     fn of(name: &str, line: &Line, drive: bool) -> Self {
         let mut device = Device(Window::bare(Form::Desk, (1280, 800), 1.0));
-        let app = device.app();
-        (app.device, app.zone, app.version) = (name.into(), |_| 0, "0.4.0".into());
-        sync::timed(app, now);
-        let secrets = Secrets::new(app.folder.clone().expect("a folder"), None);
-        if drive {
+        let root = device.app().folder.clone().expect("a folder");
+        let (key, words) = if drive {
             let tokens =
                 r#"{"refresh":"refresh","access":"access-1","expiresAt":9000000000000,"account":"rowan@example.com"}"#;
-            secrets.put("sync:gdrive", tokens).expect("kept");
-            let account = ("gdrive".to_string(), "rowan@example.com".to_string());
-            app.update_settings(|settings| (settings.sync.service, settings.sync.account) = account);
-        }
-        sync::reached_by(app, Arc::new(Ways(line.clone())), secrets);
-        if !drive {
-            sync::connect(app, "https://dav.example/files/", "rowan", "a made-up password");
-        }
-        device.rest();
+            ("sync:gdrive", tokens)
+        } else {
+            ("sync:webdav", "a made-up password")
+        };
+        Secrets::new(root, None).put(key, words).expect("kept");
+        device.opens(name, line, drive);
         device.asks();
         assert!(sync::status(device.app()).starts_with("Synced at"), "{}", sync::status(device.app()));
+        device
+    }
+
+    /// As the app opens: its settings, and the way to its place.
+    fn opens(&mut self, name: &str, line: &Line, drive: bool) {
+        let app = self.app();
+        (app.device, app.zone, app.version) = (name.into(), |_| 0, "0.4.0".into());
+        sync::timed(app, now);
+        app.update_settings(|settings| {
+            let sync = &mut settings.sync;
+            if drive {
+                (sync.service, sync.account) = ("gdrive".into(), "rowan@example.com".into());
+            } else {
+                (sync.service, sync.webdav_url) = ("webdav".into(), "https://dav.example/files/".into());
+                sync.webdav_user = "rowan".into();
+            }
+        });
+        let secrets = Secrets::new(app.folder.clone().expect("a folder"), None);
+        sync::reached_by(app, Arc::new(Ways(line.clone())), secrets);
+        self.rest();
+    }
+
+    /// Put down `after` so many milliseconds of a sync, as a phone is, and ended there; and opened again on what was kept.
+    fn ended(self, after: usize, name: &str, line: &Line, drive: bool) -> Self {
+        let mut device = self;
+        NOW.set(now() + 400_000);
+        sync::follow(device.app());
+        std::thread::sleep(Duration::from_millis(u64::try_from(after).expect("few")));
+        sync::looked_at(device.app(), false);
+        let mut device = Device(device.0.ended());
+        device.opens(name, line, drive);
         device
     }
 
@@ -347,11 +372,17 @@ fn evening(seed: u64, drive: bool) -> Vec<String> {
     let service =
         Service { files: BTreeMap::new(), held: Vec::new(), asked: 0, dice: Dice::of(seed), bad: 0, went_wrong: 0 };
     let line = Line(Arc::new(Mutex::new(service)));
-    let mut devices: Vec<Device> = ["Desk", "Phone", "Laptop"].map(|name| Device::of(name, &line, drive)).into();
+    let names = ["Desk", "Phone", "Laptop"];
+    let mut devices: Vec<Device> = names.map(|name| Device::of(name, &line, drive)).into();
     let (mut dice, mut made) = (Dice::of(seed.wrapping_add(7_777)), Vec::new());
     line.is_bad(BAD);
     for step in 0..160 {
         let at = dice.up_to(devices.len());
+        if dice.up_to(12) == 0 {
+            let after = dice.up_to(12);
+            let device = devices.remove(at).ended(after, names[at], &line, drive);
+            devices.insert(at, device);
+        }
         let device = &mut devices[at];
         if dice.up_to(5) < 2 {
             let name = format!("Made-{at}-{step:03}");
