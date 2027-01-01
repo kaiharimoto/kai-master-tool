@@ -85,41 +85,48 @@ impl<'a> Walk<'a> {
         words.filter(|words| is_words(words)).collect()
     }
 
-    /// What `own` of the controls `alike` stands by, the nearest to its beginning first: the words of the widest box that holds it and none of
-    /// the others, or where they all stand in one, those that stand before it as far back as the others' do.
-    fn by(&self, own: &str, alike: &[&str]) -> Vec<&'a str> {
-        let Some((at, round)) = self.stands.get(own) else { return Vec::new() };
-        let others: Vec<usize> =
-            alike.iter().filter(|name| **name != own).filter_map(|name| Some(self.stands.get(name)?.0)).collect();
-        let alone = round.iter().map(|at| &self.boxes[*at]).find(|own| !others.iter().any(|at| own.contains(at)));
-        let words = alone.map(|own| self.words(own.clone())).unwrap_or_default();
-        if !words.is_empty() {
-            return words;
-        }
-        let mut all = others;
-        all.push(*at);
+    /// Where the controls `alike` stand, in order.
+    fn places(&self, alike: &[&str]) -> Vec<usize> {
+        let mut all: Vec<usize> = alike.iter().filter_map(|name| Some(self.stands.get(name)?.0)).collect();
         all.sort_unstable();
-        let back = all.windows(2).map(|pair| self.words(pair[0]..pair[1]).len()).min().unwrap_or_default();
-        if back > 0 {
-            let from = all.iter().rev().find(|before| *before < at).copied().unwrap_or_default();
+        all
+    }
+
+    /// The widest box round a control that holds no other of those at `all`.
+    fn alone(&self, round: &[usize], all: &[usize]) -> Option<Range<usize>> {
+        let holds =
+            |own: &Range<usize>| all.partition_point(|at| *at < own.end) - all.partition_point(|at| *at < own.start);
+        round.iter().map(|at| &self.boxes[*at]).find(|own| holds(own) <= 1).cloned()
+    }
+
+    /// What each of the controls `alike` stands by, the nearest to its beginning first: the words of the widest box that holds it and none of
+    /// the others, or where they all stand in one, those that stand before it as far back as the others' do.
+    fn by(&self, alike: &[&str]) -> Vec<Vec<&'a str>> {
+        let all = self.places(alike);
+        let between = || all.windows(2).map(|pair| self.words(pair[0]..pair[1]).len()).min().unwrap_or_default();
+        let back = std::cell::OnceCell::new();
+        let of = |own: &&str| {
+            let Some((at, round)) = self.stands.get(own) else { return Vec::new() };
+            let words = self.alone(round, &all).map(|own| self.words(own)).unwrap_or_default();
+            let back = if words.is_empty() { *back.get_or_init(between) } else { 0 };
+            if back == 0 {
+                return words;
+            }
+            let from = all[..all.partition_point(|before| before < at)].last().copied().unwrap_or_default();
             let before = self.words(from..*at);
-            return before[before.len().saturating_sub(back)..].to_vec();
-        }
-        Vec::new()
+            before[before.len().saturating_sub(back)..].to_vec()
+        };
+        alike.iter().map(of).collect()
     }
 
     /// What the first control beside each of `alike` shows, where no two of those show the same: a row that is a switch by its own name and what
     /// is done to it.
     fn beside(&self, alike: &[&str], called: &str) -> Option<Vec<String>> {
+        let all = self.places(alike);
         let each = alike.iter().map(|own| {
             let (_, round) = self.stands.get(own)?;
-            let others: Vec<usize> =
-                alike.iter().filter(|name| *name != own).filter_map(|name| Some(self.stands.get(name)?.0)).collect();
-            let alone =
-                round.iter().map(|at| &self.boxes[*at]).find(|own| !others.iter().any(|at| own.contains(at)))?;
-            let mut shown = self.met[alone.clone()]
-                .iter()
-                .filter_map(|met| if let Met::Press(shown) = met { *shown } else { None });
+            let shown = self.met[self.alone(round, &all)?].iter();
+            let mut shown = shown.filter_map(|met| if let Met::Press(shown) = met { *shown } else { None });
             shown.find(|words| *words != called).map(|words| short(words, MOST))
         });
         let each: Vec<String> = each.collect::<Option<_>>()?;
@@ -128,8 +135,7 @@ impl<'a> Walk<'a> {
 
     /// What each of `alike` is told with, where anything tells them apart.
     fn apart(&self, alike: &[&str], called: &str) -> Option<Vec<String>> {
-        let by: Vec<Vec<&str>> = alike.iter().map(|own| self.by(own, alike)).collect();
-        apart(&by).or_else(|| self.beside(alike, called))
+        apart(&self.by(alike)).or_else(|| self.beside(alike, called))
     }
 }
 
@@ -194,7 +200,8 @@ fn alike(page: &Said) -> Vec<(&str, Vec<&str>)> {
             alike.entry((format!("{:?}", said.what), &said.name, of)).or_default().push(name);
         }
     }
-    alike.retain(|_, of| of.len() > 1);
+    // One press in two places is one thing.
+    alike.retain(|_, of| of.iter().collect::<BTreeSet<_>>().len() > 1);
     alike.into_iter().map(|((_, called, _), of)| (called, of)).collect()
 }
 
@@ -208,12 +215,13 @@ pub(crate) fn tells(page: &mut Said, placed: &Placed) {
     let mut walk = Walk::default();
     walk.goes(placed, &mut Vec::new());
     let presses = placed.presses();
-    let given = |name: &str| presses.iter().any(|(press, _)| press.name == name && press.called.is_some());
+    let given: BTreeSet<&str> =
+        presses.iter().filter(|(press, _)| press.called.is_some()).map(|(press, _)| press.name.as_str()).collect();
     let mut told = BTreeMap::new();
     for (called, names) in alike {
         let Some(by) = walk.apart(&names, called) else { continue };
         for (own, by) in names.into_iter().zip(by) {
-            if by != called && !by.is_empty() && !given(own) {
+            if by != called && !by.is_empty() && !given.contains(own) {
                 told.insert(own.to_string(), by);
             }
         }
@@ -230,13 +238,18 @@ pub(crate) fn unsaid(page: &Said, placed: &Placed) -> Vec<(String, Vec<String>)>
     }
     let mut walk = Walk::default();
     walk.goes(placed, &mut Vec::new());
-    let place = |name: &str| page.all().into_iter().find(|s| matches!(&s.does, Does::Press(p) if p == name))?.place;
-    let placed = |names: &[&str]| {
-        let at: BTreeSet<_> = names.iter().filter_map(|name| place(name)).collect();
-        at.len() == names.len()
-    };
+    let listed: BTreeMap<&str, (usize, usize)> = page
+        .all()
+        .into_iter()
+        .filter_map(|said| {
+            let Does::Press(name) = &said.does else { return None };
+            Some((name.as_str(), said.place?))
+        })
+        .collect();
+    let placed =
+        |names: &[&str]| names.iter().filter_map(|name| listed.get(name)).collect::<BTreeSet<_>>().len() == names.len();
     let nothing = |(_, names): &(&str, Vec<&str>)| {
-        let by: BTreeSet<Vec<&str>> = names.iter().map(|own| walk.by(own, names)).collect();
+        let by: BTreeSet<Vec<&str>> = walk.by(names).into_iter().collect();
         by.len() > 1 || by.iter().any(Vec::is_empty)
     };
     let left = alike.into_iter().filter(|(_, names)| !placed(names)).filter(nothing);

@@ -34,6 +34,7 @@ const MAY: &[&str] = &[
     "suggest:",
     // Two connections, two events, two presentations, and two decks of a web or of the library, that the person called the same: nothing there says more to the eye either.
     "menu:ai-connection:",
+    "format:",
     "menu:weblibrary:",
     "prep:event:",
     "present:more:",
@@ -41,10 +42,6 @@ const MAY: &[&str] = &[
     "present:open:",
     "present:show:",
     "present:tile:",
-    "format:tile:",
-    "format:mine:",
-    "format:costs:",
-    "format:side:",
     "siding:to:",
     "compare:other:",
     // Each place in a guide that names a card, by its own words.
@@ -53,22 +50,32 @@ const MAY: &[&str] = &[
     "chessy:gift:",
 ];
 
-/// The screens that were asked already, by the names of what can be pressed on them: a frame that changed none of them is asked once.
-static ASKED: Mutex<Option<HashSet<u64>>> = Mutex::new(None);
+/// The screens that were asked already, by what is on them: a frame that changed none of it is asked once.
+#[derive(Default)]
+pub struct Asked(Mutex<Option<HashSet<u64>>>);
 
-/// Whether nothing of `names` has been asked before.
-fn is_new(names: &[String]) -> bool {
-    let mut hasher = DefaultHasher::new();
-    names.hash(&mut hasher);
-    ASKED.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(hasher.finish())
+impl Asked {
+    /// None asked yet.
+    pub const fn none() -> Self {
+        Asked(Mutex::new(None))
+    }
+
+    /// Whether nothing of `names` has been asked before.
+    pub fn is_new(&self, names: &[String]) -> bool {
+        let mut hasher = DefaultHasher::new();
+        names.hash(&mut hasher);
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(hasher.finish())
+    }
 }
+
+static ASKED: Asked = Asked::none();
 
 /// # Panics
 ///
 /// Where two controls of `page` are called alike, and neither may be.
 pub fn asks(page: &Placed) {
     let names: Vec<String> = page.presses().iter().map(|(press, _)| press.name.clone()).collect();
-    if !is_new(&names) {
+    if !ASKED.is_new(&names) {
         return;
     }
     let may = |(_, of): &(String, Vec<String>)| of.iter().all(|name| MAY.iter().any(|begins| name.starts_with(begins)));
