@@ -172,7 +172,7 @@ pub fn prep_day(input: &Value) -> Value {
     match text(input, "op") {
         "policy" => json!({
             "round": policy::ROUND_MINUTES, "siding": policy::SIDING_MINUTES, "report": policy::REPORT_MINUTES,
-            "rules": policy::RULES,
+            "rules": policy::RULES, "paper": policy::ON_PAPER, "notes": policy::NO_NOTES,
         }),
         "swiss" => swiss(input),
         "cut" => {
