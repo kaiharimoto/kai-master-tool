@@ -55,7 +55,8 @@ Everything was reached. Nobody had tried the redesigns on a phone before.
 | "Logged: won against Heron" lies over *Won*, *Lost* and *Draw* until it goes | Open |
 | The tip about gestures stays over the menu opened while it stands | Open, for twelve seconds and once |
 | The event is *New event*, beside a press *New event…* | Open |
-| Cut: "Count long matches as losse", "Settle the Side Deck a…", "Ch…", "Draw…", "Sh…" | Open, some as the day before |
+| "Sh…" in every free zone after a card is set: *Shift* and a number, for a keyboard | **Mended**: a key is said only where there are keys |
+| Cut: "Count long matches as losse", "Settle the Side Deck a…", "Ch…", "Draw…" | Open, some as the day before |
 | Nothing says that the deck is kept until one is far down *More…* | Open |
 
 **Good, in their words**: pasting the message in one tap; the draw by itself; the sentence on rounds and the cut, "exactly what Noor wanted"; naming Heron without a list; dark.
