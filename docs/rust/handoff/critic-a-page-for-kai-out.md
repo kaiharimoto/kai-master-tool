@@ -5,37 +5,39 @@ hold. Its numbers and these:
 
 | Working page | Here |
 | --- | --- |
-| 1 to 8 | the same |
-| 9 and 10 | 9 |
-| 11 to 15 | 10 to 14 |
-| 16 | 15 |
-| 18 | 16 |
-| 17 | 17 |
-| 33 | 18 |
-| 34 | 19 |
-| 19 | 20 |
-| 20 | 21 |
-| 22 | 22 |
-| 23 | 23 |
-| 24 and 25 | 24 |
-| 26 | 25 |
-| 27 and 28 | 26 |
-| 29 | 27 |
-| 30 and 31 | 28 |
-| 32 | 29 |
+| 1 to 3 | the same |
+| 35 | 4 |
+| 4 to 8 | 5 to 9 |
+| 9 and 10 | 10 |
+| 11 to 15 | 11 to 15 |
+| 16 | 16 |
+| 18 | 17 |
+| 17 | 18 |
+| 33 | 19 |
+| 34 | 20 |
+| 19 | 21 |
+| 20 | 22 |
+| 22 | 23 |
+| 23 | 24 |
+| 24 and 25 | 25 |
+| 26 | 26 |
+| 27 and 28 | 27 |
+| 29 | 28 |
+| 30 and 31 | 29 |
+| 32 | 30 |
 | 21 | only in the release notes |
 
-- If kai has answered 14 and 15 of the working page by then, 13 and 14 here come out and the rest goes down by two.
-- 29 here (one banlist mark) is built unless kai says no: if a word comes back to it, that is the word.
+- If kai has answered 14 and 15 of the working page by then, 14 and 15 here come out and the rest goes down by two.
+- 30 here (one banlist mark) is built unless kai says no: if a word comes back to it, that is the word.
 - As it goes out, the marks in `docs/releases/drafts/2.1.0.md` take these numbers.
 
 ---
 
 # What the next Neue changes
 
-These are built or drawn, and not in your app. They come after your week and after 2.0.0. Only the first fourteen ask something, and each yes is what we advise. Answer with **"yes to all"**, or **"all but 4"**. You can answer 8 another day: nothing waits for it.
+These are built or drawn, and not in your app. They come after your week and after 2.0.0. Only the first fifteen ask something, and each yes is what we advise. Answer with **"yes to all"**, or **"all but 4"**. You can answer 9 another day: nothing waits for it.
 
-## First, fourteen things to decide
+## First, fifteen things to decide
 
 **At an event**
 
@@ -53,57 +55,61 @@ than the rest, because the app you have today would read it as an ordinary win. 
 *May it stand there?*
 *Picture: a first hand.*
 
-**4. No starter deck from us.** Somebody with no deck gets *Import* and a short page on starting from nothing. We would not choose a deck for them: it would name real cards and be old by the next banlist. *Is that right?*
+**4. The app answers you, in a duel against it.** Today it lets its Traps lie while you attack. It could answer your attack, your Summon or your next phase with its own cards. It takes one second, always the same, so the wait tells you nothing, and your next move goes on at once.
+And when its attack sets off an effect of yours, it stops and asks you whether to use it. A row in *Table…* turns this off. *Shall it, from the start?*
+*Picture: the line over the table, "Use …'s effect?"*
+
+**5. No starter deck from us.** Somebody with no deck gets *Import* and a short page on starting from nothing. We would not choose a deck for them: it would name real cards and be old by the next banlist. *Is that right?*
 
 **Building a deck**
 
-**5. A tablet held upright shows the cards under your deck.** Today the lower half is empty, and the cards to add lie over the deck. It would work as on your phone. Lying down, nothing changes. We build it once you say yes.
+**6. A tablet held upright shows the cards under your deck.** Today the lower half is empty, and the cards to add lie over the deck. It would work as on your phone. Lying down, nothing changes. We build it once you say yes.
 *Shall we?*
 *Picture: the tablet, today and ours.*
 
-**6. Bringing many decks in.** Today Neue takes one deck file at a time. You could choose several, or a folder, and it would say what it found: new, here already, not read. Nothing is added before you press *Add*, decks you have already stay out until you ask, and one *Undo* takes them
+**7. Bringing many decks in.** Today Neue takes one deck file at a time. You could choose several, or a folder, and it would say what it found: new, here already, not read. Nothing is added before you press *Add*, decks you have already stay out until you ask, and one *Undo* takes them
 all out again. *Shall we build it?*
 *Picture: what was found, at a desk and on a phone.*
 
 **With Ai**
 
-**7. Chessy waits until you are there.** Her takeover plays once, after the fifth answer. If you had gone for a coffee you missed it. She would come when you touch the app again. *Shall she wait?*
+**8. Chessy waits until you are there.** Her takeover plays once, after the fifth answer. If you had gone for a coffee you missed it. She would come when you touch the app again. *Shall she wait?*
 
-**8. One word for what Ai does on its own.** *Swarm*, *Heavy Swarm*, *campaign*, *Schedules*, *Sleep*, *Fine Tuning*: somebody new cannot tell which to press. They would be *a job*, *a long study*, *repeating jobs*, *Tidy up* and *Teach this deck*. Nothing of yours changes but the names. If you want to keep *Heavy
+**9. One word for what Ai does on its own.** *Swarm*, *Heavy Swarm*, *campaign*, *Schedules*, *Sleep*, *Fine Tuning*: somebody new cannot tell which to press. They would be *a job*, *a long study*, *repeating jobs*, *Tidy up* and *Teach this deck*. Nothing of yours changes but the names. If you want to keep *Heavy
 Swarm*, say so and the rest still holds. *Shall we?*
 *Picture: Ai's More… menu, before and after.*
 
 **On the privacy page**
 
-**9. Two sentences for the privacy page.**
+**10. Two sentences for the privacy page.**
 - Card pictures: "If a card's picture was saved before there was an English one, the app asks for it again about once a week, until the English one has come or two months have gone by."
 - Your voice on an Android phone, where the page says already that the sound may go to your phone's maker: "On newer phones it is also given names of cards in your deck or on the table, so that it spells them right, and it may send those too." The app you have today does this already.
 
 *May they go in?*
 
-**10. A friend at your Lounge.** An iPhone forgets a friend after a week, and their decks at your Lounge with them. A cookie in their browser stops that, and the page would say: "A friend's browser keeps a cookie for up to 30 days that says the passcode was given and who they are at your tables." *May it?*
+**11. A friend at your Lounge.** An iPhone forgets a friend after a week, and their decks at your Lounge with them. A cookie in their browser stops that, and the page would say: "A friend's browser keeps a cookie for up to 30 days that says the passcode was given and who they are at your tables." *May it?*
 
 **Presenting a deck**
 
-**11. A first talk starts short.** A new deck profile makes one slide for every card: 55 slides for an ordinary deck. It would start with the switch for that turned off, which makes 13. The switch stays where it is, and if you have
+**12. A first talk starts short.** A new deck profile makes one slide for every card: 55 slides for an ordinary deck. It would start with the switch for that turned off, which makes 13. The switch stays where it is, and if you have
 already made a profile, yours stays as you left it. *Shall it start short?*
 *Picture: the 55 slides, and the 13.*
 
-**12. Two plainer names.** "Travel copy" would be *Presentation file*: the whole talk in one file, to open on another device. "Outline (.json or .zip)" would be *Slide plan*: what another assistant fills in for you. Your files stay as they
+**13. Two plainer names.** "Travel copy" would be *Presentation file*: the whole talk in one file, to open on another device. "Outline (.json or .zip)" would be *Slide plan*: what another assistant fills in for you. Your files stay as they
 are. *May we rename them?*
 
 **Asked before**
 
-**13. "Did you mean…" waits for a second Enter.** When you type a move that Neue doesn't understand, it guesses what you meant. Enter would write the guess into the line, and a second Enter plays it. So a wrong guess never becomes a move. *Shall it wait?*
+**14. "Did you mean…" waits for a second Enter.** When you type a move that Neue doesn't understand, it guesses what you meant. Enter would write the guess into the line, and a second Enter plays it. So a wrong guess never becomes a move. *Shall it wait?*
 *Picture: the guess, today and ours.*
 
-**14. The three sample decks.** They are in the project's public folder, where anybody can read them. *May they stay there?*
+**15. The three sample decks.** They are in the project's public folder, where anybody can read them. *May they stay there?*
 
-**That was all we ask.** "Yes to all", or "all but" and the numbers. One more, 29, we build unless you say no.
+**That was all we ask.** "Yes to all", or "all but" and the numbers. One more, 30, we build unless you say no.
 
 ## To look at when you like
 
-**15. Dates as you write them.** "23 January 2027" is understood, and one press counts a deck as everyone else counts it.
+**16. Dates as you write them.** "23 January 2027" is understood, and one press counts a deck as everyone else counts it.
 *[Picture 16 of the working page]*
 <details><summary>More</summary>
 
@@ -111,7 +117,7 @@ For 3/4/2027 it asks which is the month. You no longer work out a percentage.
 
 </details>
 
-**16. Test hand.** From forty cards on it stands over your deck.
+**17. Test hand.** One press over your deck, beside the counts, and on a phone first under *More…*.
 *[Picture 18 of the working page]*
 <details><summary>More</summary>
 
@@ -119,7 +125,7 @@ An empty deck says how to begin.
 
 </details>
 
-**17. Both seats on one screen.** When it is the other seat's turn to throw or choose, one press sits you there.
+**18. Both seats on one screen.** When it is the other seat's turn to throw or choose, one press sits you there.
 *[Picture 17 of the working page]*
 <details><summary>More</summary>
 
@@ -127,7 +133,7 @@ The table says whose turn it is.
 
 </details>
 
-**18. Closing Neue.** It asks first if a friend is there, or if your deck could be kept nowhere.
+**19. Closing Neue.** It asks first if a friend is there, or if your deck could be kept nowhere.
 *[Picture 33 of the working page]*
 <details><summary>More</summary>
 
@@ -135,7 +141,7 @@ With nobody in your Lounge or at your table, and the deck saved, it closes as it
 
 </details>
 
-**19. Who can come into your Lounge.** Its window says so.
+**20. Who can come into your Lounge.** Its window says so.
 *[Picture 34 of the working page]*
 <details><summary>More</summary>
 
@@ -143,7 +149,7 @@ Today it can be open while nobody but this computer reaches it. *Turn on Local n
 
 </details>
 
-**20. What you wrote in a guide stays.** Ai leaves it as it is, and tells you.
+**21. What you wrote in a guide stays.** Ai leaves it as it is, and tells you.
 *[Picture 19 of the working page]*
 <details><summary>More</summary>
 
@@ -151,7 +157,7 @@ You can show which passages are yours, and let Ai change one. What it would have
 
 </details>
 
-**21. Your guide's address.** Type another, and Neue asks what becomes of the old page.
+**22. Your guide's address.** Type another, and Neue asks what becomes of the old page.
 *[Picture 20 of the working page]*
 <details><summary>More</summary>
 
@@ -159,7 +165,7 @@ Take it down, or leave it there. Today it just forgets it.
 
 </details>
 
-**22. A lesson you had not answered.** It asks you again the next time.
+**23. A lesson you had not answered.** It asks you again the next time.
 *[Picture 22 of the working page]*
 <details><summary>More</summary>
 
@@ -167,7 +173,7 @@ If you close Neue before you say what Ai may keep from a lesson. Until you answe
 
 </details>
 
-**23. A goal only you can judge.** The morning report asks: *Reached*, or *Not yet*.
+**24. A goal only you can judge.** The morning report asks: *Reached*, or *Not yet*.
 *[Picture 23 of the working page]*
 <details><summary>More</summary>
 
@@ -175,7 +181,7 @@ You can take the answer back.
 
 </details>
 
-**24. A model of your own.** Neue says when it can read only part of what Ai is told, and writes the message for whoever runs it.
+**25. A model of your own.** Neue says when it can read only part of what Ai is told, and writes the message for whoever runs it.
 *[Picture 24 and 25 of the working page]*
 <details><summary>More</summary>
 
@@ -183,7 +189,7 @@ It says so as a conversation begins, where you have told it how large the model'
 
 </details>
 
-**25. Undo where the change is.** It stands beside the line that says what Ai changed.
+**26. Undo where the change is.** It stands beside the line that says what Ai changed.
 *[Picture 26 of the working page]*
 <details><summary>More</summary>
 
@@ -191,7 +197,7 @@ What an effect would cost is said only if you use Ai.
 
 </details>
 
-**26. On a phone.** Ai's panel has *Close*.
+**27. On a phone.** Ai's panel has *Close*.
 *[Picture 27 and 28 of the working page]*
 <details><summary>More</summary>
 
@@ -199,7 +205,7 @@ You could only leave it with the phone's Back. Setting up says *tap*, and names 
 
 </details>
 
-**27. When Android says no.** Neue says which it was, and what you can do.
+**28. When Android says no.** Neue says which it was, and what you can do.
 *[Picture 29 of the working page]*
 <details><summary>More</summary>
 
@@ -207,7 +213,7 @@ A full phone, a microphone that a call has taken, notifications that are off. To
 
 </details>
 
-**28. The bar, and an empty page.** *Update* moves no other word any more, and an empty Decks page has *Import…*.
+**29. The bar, and an empty page.** *Update* moves no other word any more, and an empty Decks page has *Import…*.
 *[Picture 30 and 31 of the working page]*
 <details><summary>More</summary>
 
@@ -215,7 +221,7 @@ A full phone, a microphone that a call has taken, notifications that are off. To
 
 </details>
 
-**29. One banlist mark.** The mark in a card's corner goes by what you play, on every page. Say "not 29" if you would rather keep it.
+**30. One banlist mark.** The mark in a card's corner goes by what you play, on every page. Say "not 30" if you would rather keep it.
 *[Picture 32 of the working page]*
 <details><summary>More</summary>
 

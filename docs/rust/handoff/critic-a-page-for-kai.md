@@ -191,6 +191,7 @@ are. *May we rename them?*
 | 31 | `docs/improve/pictures/decks-with-nothing.png` there, `25c07527f1`: read, yes |
 | 33 | The one dialog, drawn anew on `rust-work/r712` once it is one |
 | 34 | `fixtures/ui/duel/lounge-open.png` there, its top alone: the address, the line and the two presses; the address a made-up one |
+| 35 | `docs/rust/handoff/hunt-duel/asked-of-you-desk.png` on `hunt/duel`: the line at the top and the row of cards under it alone. On the page it is the fourth question, with the duel's |
 
 **To be drawn**, one page or state each:
 
