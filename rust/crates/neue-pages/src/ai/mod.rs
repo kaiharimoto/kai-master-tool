@@ -28,6 +28,7 @@ pub(crate) mod joined;
 pub mod lab;
 pub mod ladder;
 mod lazy;
+mod left;
 mod lessons;
 mod living;
 mod marks;

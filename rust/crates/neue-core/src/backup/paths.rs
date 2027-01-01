@@ -537,6 +537,7 @@ mod tests {
             ("crew/schedules.rs", schedules::CONFIRMED_PATH.into(), false),
             ("crew/routes.rs", routes::SEEN_PATH.into(), false),
             ("unsent.rs", unsent::UNSENT_PATH.into(), false),
+            ("unsent.rs", unsent::LESSON_PATH.into(), false),
             ("swarm/swarm_paths.rs", swarm_paths::campaign("c1"), false),
             ("swarm/swarm_paths.rs", swarm_paths::deck_gates(DECK), false),
             ("swarm/swarm_paths.rs", swarm_paths::draft("c1", "d1"), false),

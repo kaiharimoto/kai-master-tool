@@ -102,7 +102,7 @@ pub(super) fn takes(app: &mut App, turned: bool) -> bool {
         if let Some(words) = filled {
             // Told now, and again as the lesson ends, whose conversation is then no longer on screen.
             if let Some(lesson) = &mut ai.lesson {
-                lesson.filled = Some(words.clone());
+                (lesson.filled, lesson.unkept) = (Some(words.clone()), true);
             }
             ai.notice = Some(words);
         }

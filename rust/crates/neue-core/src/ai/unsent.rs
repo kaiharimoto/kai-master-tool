@@ -3,3 +3,7 @@
 
 /// Where it is kept, in Ai's folder (B790): this device's alone, as all of `run/` is.
 pub const UNSENT_PATH: &str = "run/unsent.json";
+
+/// Where a lesson is kept while it is open, in Ai's folder: what the files it writes said before it. This device's alone as well, and this
+/// app's: the Kotlin one passes it over.
+pub const LESSON_PATH: &str = "run/lesson.json";

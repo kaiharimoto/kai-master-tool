@@ -323,6 +323,8 @@ pub struct AiState {
     stood: Option<(String, Stood)>,
     /// The lesson under way, when the conversation on screen is one.
     pub(super) lesson: Option<Lesson>,
+    /// Whether the disk may hold one that is open no more.
+    pub(super) lesson_kept: bool,
     /// The reviews a later one came before the person over, the newest last (`reviewsUnder`).
     pub(super) under: Vec<Under>,
     /// The lesson that Finish asked for its report, until that answer is done (`wrapping`): its conversation.
@@ -398,7 +400,10 @@ impl Held for AiState {
         // It opens on no conversation, and what was written to none is back at once.
         let draft = Field::new(unsent.take(None, &[]).unwrap_or_default());
         let opened_at = crate::library::now();
-        AiState { asked: FxAsked::decode(kept.as_deref()), draft, unsent, opened_at, ..AiState::default() }
+        // A lesson the app before this one was left in: its conversation is not on screen, so it is over.
+        let lesson = app.folder.as_ref().and_then(super::left::read);
+        let (asked, lesson_kept) = (FxAsked::decode(kept.as_deref()), lesson.is_some());
+        AiState { opened_at, draft, unsent, asked, lesson, lesson_kept, ..AiState::default() }
     }
 }
 

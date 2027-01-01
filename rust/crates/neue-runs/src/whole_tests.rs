@@ -140,7 +140,7 @@ fn taught(room: &mut Room) {
     let text = format!(
         r#"{{"id":"{SEMINAR}","deck":"lanterns","deckName":"Lanterns","durationMs":60000,"speech":[{said}],"transcription":{{"state":"done","upToMs":60000}}}}"#
     );
-    if room.root.size(&format!("ai/seminars/lanterns/{SEMINAR}.json")).is_err() {
+    if room.root.is_none(&format!("ai/seminars/lanterns/{SEMINAR}.json")) {
         room.root.create_dir("ai/seminars/lanterns").expect("made");
         room.root.write(&format!("ai/seminars/lanterns/{SEMINAR}.json"), text.as_bytes()).expect("kept");
     }
@@ -185,6 +185,10 @@ fn a_lesson_from_a_seminar_is_gone_on_from_wherever_the_app_was_ended() {
         ticks(&mut room, 100);
         let mut after = ends(&mut room);
         taught(&mut after);
+        // What it had written by then is put before the person first.
+        if ends_at > 2 {
+            after.press("ai:review:keep");
+        }
         opens_the_one(&mut after);
         ticks(&mut after, 100);
         after.says("Go on, please.");
@@ -194,6 +198,65 @@ fn a_lesson_from_a_seminar_is_gone_on_from_wherever_the_app_was_ended() {
             assert_eq!(guide.matches(line).count(), 1, "ended at {ends_at}: {guide}");
         }
         assert!(count.load(Ordering::SeqCst) <= STEPS + 1, "ended at {ends_at}");
+    }
+}
+
+/// A lesson open as the app ended: what it wrote is put before the person by the next app, once, and its Undo takes back that and no more.
+#[test]
+fn what_a_lesson_wrote_before_the_app_ended_is_reviewed_by_the_next() {
+    let guide = |room: &Room| {
+        let read = room.root.read("ai/guides/lanterns.md").expect("the guide");
+        String::from_utf8(read).expect("text")
+    };
+    let played = |room: &Room| {
+        let read = room.root.read("ai/playbooks/lanterns.json").expect("the playbook");
+        String::from_utf8(read).expect("text").contains("Hang the third one last")
+    };
+    for (chosen, stays) in [("ai:review:keep", true), ("ai:review:undo-all", false)] {
+        let (_shut, waits) = door();
+        let (mut room, asked) = Room::new(move |body| match heard(body) {
+            0 => Says::Calls(
+                "memory",
+                r#"{"action":"add","scope":"guide","text":"Three lanterns: two burn out (per seminar:s1800000000000@00:01)."}"#,
+            ),
+            1 => Says::Calls(
+                "playbook_write",
+                r#"{"op":"add","entries":[{"kind":"principle","title":"Hang the third one last","body":"It burns the longest.","sources":[{"ref":"seminar:s1800000000000@00:30"}]}]}"#,
+            ),
+            _ => {
+                waits();
+                Says::Words("That is what you taught me.")
+            }
+        });
+        taught(&mut room);
+        room.root.create_dir("ai/guides").expect("made");
+        room.root.write("ai/guides/lanterns.md", b"# Guide\n\n- Plan: Light the red lamp first\n").expect("kept");
+        hands::teach(&mut room.host.app, Some(MODE_SEMINAR));
+        room.press("ai:tune:start");
+        room.until("both written", |_| (count(&asked) == 2).then_some(()));
+        ticks(&mut room, 200);
+        assert!(guide(&room).contains("Three lanterns") && played(&room));
+        room.host.app.update_settings(|s| s.ai.enabled = false);
+        let mut after = ends(&mut room);
+        taught(&mut after);
+        // With Ai off nothing of Ai's is asked about, and nothing is let go of.
+        let asks = |room: &mut Room| {
+            room.host.lay_out().is_some_and(|drawn| drawn.placed.press_at("ai:review:keep").is_some())
+        };
+        ticks(&mut after, 100);
+        assert!(!asks(&mut after) && !after.root.is_none("ai/run/lesson.json"));
+        after.host.app.update_settings(|s| s.ai.enabled = true);
+        after.press(chosen);
+        ticks(&mut after, 50);
+        let now = guide(&after);
+        assert!(now.contains("Light the red lamp first"), "{now}");
+        assert_eq!((now.contains("Three lanterns"), played(&after)), (stays, stays), "{chosen}: {now}");
+        // It is asked about once.
+        assert!(after.root.is_none("ai/run/lesson.json"));
+        let mut again = after.cut();
+        taught(&mut again);
+        ticks(&mut again, 100);
+        assert!(!asks(&mut again));
     }
 }
 

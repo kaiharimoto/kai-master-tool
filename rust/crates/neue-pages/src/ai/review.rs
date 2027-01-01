@@ -27,7 +27,7 @@ use super::cards::Names;
 use super::context::form;
 use super::memory::{self, on_disk, to_disk};
 use super::state::AiState;
-use super::{lessons, living, skill_files};
+use super::{left, lessons, living, skill_files};
 use crate::shell::{After, App, Dialog};
 use crate::shootout::Shootouts;
 use crate::study;
@@ -43,11 +43,11 @@ const UNDO: &str = "ai:review:undo:";
 
 /// Files as they stood, by their path in Ai's folder.
 #[derive(Debug, Clone, Default)]
-struct Stood {
+pub(super) struct Stood {
     /// What each said; none for one that was not there.
-    said: BTreeMap<String, Option<String>>,
+    pub(super) said: BTreeMap<String, Option<String>>,
     /// Those that could not be read then: what changed in them is not known, so it is never listed and never undone.
-    unread: HashSet<String>,
+    pub(super) unread: HashSet<String>,
 }
 
 impl Stood {
@@ -64,14 +64,16 @@ impl Stood {
 /// A session that teaches Ai something: which conversation it is, and what Ai's files said as it began (`tuneBefore`).
 #[derive(Debug, Default)]
 pub(crate) struct Lesson {
-    conversation: String,
-    before: Stood,
+    pub(super) conversation: String,
+    pub(super) before: Stood,
     /// What it wrote in a deck's playbook, write by write (B1396): its review lists it, and Undo all takes it back.
     pub(crate) wrote: Vec<MemoryChange>,
     /// The siding plans it wrote, in words: they are the deck's own, so the review says them and Undo all leaves them.
-    sided: Vec<String>,
+    pub(super) sided: Vec<String>,
     /// What the person is told as it ends, once it used all of its room in the guide (`guideFilled`).
     pub(super) filled: Option<String>,
+    /// Whether the disk has it otherwise, for an app that is ended in it.
+    pub(super) unkept: bool,
 }
 
 impl Lesson {
@@ -88,7 +90,12 @@ pub(crate) fn taught(app: &mut App, by: &Caller, tells: impl FnOnce(&mut Lesson)
     if by.study.is_some() || by.agent.is_some() || by.operator.is_some() || app.held::<AiState>().is_none() {
         return;
     }
-    app.with(|ai: &mut AiState, _| ai.lesson.as_mut().map(tells));
+    app.with(|ai: &mut AiState, _| {
+        if let Some(lesson) = &mut ai.lesson {
+            tells(lesson);
+            lesson.unkept = true;
+        }
+    });
 }
 
 /// `sidedWords(sided)`: what a run did to siding, for its review: a plan is kept with its deck, not in Ai's memory.
@@ -151,6 +158,7 @@ pub(super) fn lesson(app: &mut App, begins: impl FnOnce(&mut AiState, &mut App) 
             wrote: Vec::new(),
             sided: Vec::new(),
             filled: None,
+            unkept: true,
         });
     });
 }
@@ -161,7 +169,31 @@ pub(super) fn settle(app: &mut App) -> bool {
     let left = |ai: &AiState| {
         ai.lesson.as_ref().is_some_and(|of| ai.session().map(|s| s.id.as_str()) != Some(of.conversation.as_str()))
     };
-    app.held::<AiState>().is_some_and(left) && over(app)
+    // One the last app was left in waits for Ai to be on.
+    let offered = app.settings().ai.enabled && app.held::<AiState>().is_some_and(left) && over(app);
+    keeps(app);
+    offered
+}
+
+/// The lesson under way is on the disk as it is now, and one that is over no more.
+fn keeps(app: &mut App) {
+    let Some(ai) = app.held::<AiState>() else { return };
+    if ai.lesson.as_ref().map_or(!ai.lesson_kept, |lesson| !lesson.unkept && ai.lesson_kept) {
+        return;
+    }
+    let Some(root) = app.folder.clone() else { return };
+    let why = app.with(|ai: &mut AiState, _| {
+        ai.lesson_kept = ai.lesson.is_some();
+        let Some(lesson) = &mut ai.lesson else {
+            left::lets_go(&root);
+            return None;
+        };
+        // Asked once for each thing it does: a disk that refuses is not asked at every look.
+        std::mem::take(&mut lesson.unkept).then(|| left::keep(&root, lesson).err()).flatten()
+    });
+    if let Some(why) = why {
+        app.note(format!("This lesson could not be written down, and is not reviewed if the app closes in it: {why}"));
+    }
 }
 
 /// The lesson over, and what it learned offered. Whether there was anything.
@@ -272,6 +304,7 @@ pub(crate) fn deck_gone(app: &mut App, id: &str) {
             if let Some(lesson) = &mut ai.lesson {
                 lesson.before.said.retain(|path, _| !its.contains(path));
                 lesson.wrote.retain(|change| !its.contains(&change.path));
+                lesson.unkept = true;
             }
         });
     }
@@ -384,6 +417,7 @@ pub(crate) fn by_hand(app: &mut App, path: &str, loaded: Option<&str>, text: &st
         let was = lesson.before.of(path);
         let is = if memory::is_entries(path) { memory::merged(loaded, was, text) } else { text.to_string() };
         lesson.before.said.insert(path.to_string(), Some(is));
+        lesson.unkept = true;
     });
 }
 
