@@ -1,0 +1,128 @@
+diff --git a/rust/crates/neue-pages/tests/duel_own_match.rs b/rust/crates/neue-pages/tests/duel_own_match.rs
+index 602c33d42f..2a727145e2 100644
+--- a/rust/crates/neue-pages/tests/duel_own_match.rs
++++ b/rust/crates/neue-pages/tests/duel_own_match.rs
+@@ -382,3 +382,123 @@ fn a_duel_of_one_seat_ends_quietly() {
+     t.still();
+     assert!(t.window.mentions("conceded") && !t.window.has("duel:match:next"), "{:?}", t.window.said());
+ }
++
++// ---- one match, each way it is written down -------------------------------------------------------------------------------
++
++/// The match of [`a_match_is_played_at_one_table`]: Tin Harbour wins 2-1, sided for games 2 and 3. Its decks are in a web, and Prep's event
++/// is for it.
++fn two_one() -> Table {
++    use neue_core::stored::generated::{DeckWeb, PrepEvent, WebEntry};
++    use neue_pages::webs::Webs;
++    let (mut t, ..) = seated(Table::bare(neue_pages::builder::Form::Desk, (1920, 4000), 1.0));
++    loses(&mut t, 1);
++    t.click("duel:match:side");
++    t.click("lounge:side:done");
++    t.still();
++    loses(&mut t, 0);
++    t.click("duel:match:first:1");
++    t.click("duel:match:next");
++    t.still();
++    loses(&mut t, 1);
++    let app = &mut t.window.hands.app;
++    let entry = |id: &str, share| WebEntry { deck_id: id.into(), mine: share == 0, share: Some(share), share_source: None };
++    let entries = vec![entry("d0", 0), entry("d1", 100)];
++    let web = DeckWeb { id: "w".into(), name: "The room".into(), notes: String::new(), entries, updated_at_epoch_ms: 1 };
++    app.with(|webs: &mut Webs, app| (webs.adopt(app, web), webs.reread(app)));
++    app.with(|prep: &mut Prep, app| {
++        let mut doc = prep.doc().clone();
++        let mut event: PrepEvent = neue_core::kotlinx::constant(r#"{"id":"e","name":"Regional","date":"2027-02-01"}"#);
++        (event.web_id, event.deck_id) = (Some("w".into()), Some("d0".into()));
++        (doc.events, doc.active) = (vec![event], Some("e".into()));
++        prep.commit(app, doc, false);
++    });
++    t
++}
++
++/// The records of the match written over as `change` has them, a moment old.
++fn records(t: &Table, change: impl Fn(&mut neue_core::duel::record::duel_results::DuelResult)) {
++    use neue_core::duel::record::duel_results;
++    let root = t.window.hands.app.folder.clone().expect("a folder");
++    for (i, file) in (0_i64..).zip(root.files("duel/records").expect("listed")) {
++        let text = String::from_utf8(root.read(&file).expect("read")).expect("words");
++        let mut r = duel_results::decode(&text).expect("a record");
++        change(&mut r);
++        r.ended = neue_pages::library::now() - 100_000 + i;
++        root.write(&file, duel_results::encode(&r).as_bytes()).expect("written");
++    }
++}
++
++fn counted(t: &mut Table) -> Vec<TestGame> {
++    t.window.hands.app.with(|prep: &mut Prep, app| {
++        prep.look_again();
++        prep.read_ledger(app, Some("d0"), None).games
++    })
++}
++
++/// A match in the Lounge is games 1, 2 and 3 of the deck that was brought, as it is when it is written down by hand.
++#[test]
++fn a_match_in_the_lounge_has_its_games_by_number_and_by_the_deck_brought() {
++    let mut t = two_one();
++    t.window.hands.app.with(|prep: &mut Prep, app| {
++        let doc = neue_core::stored::generated::PrepDoc { games: Vec::new(), ..prep.doc().clone() };
++        prep.commit(app, doc, false);
++    });
++    // As the Lounge's host keeps one: the same record, and no library but the person's own.
++    records(&t, |r| {
++        r.kind = Some("lounge".into());
++        (r.seats[0].player, r.seats[1].player, r.seats[1].deck_id) = ("person".into(), "guest".into(), None);
++    });
++    let games = counted(&mut t);
++    assert_eq!(games.len(), 3);
++    let same = games.iter().all(|g| g.deck_print == games[0].deck_print);
++    assert_eq!((games.iter().map(|g| g.game).collect::<Vec<_>>(), same), (vec![1, 2, 3], true));
++}
++
++/// Games with one person at both seats are beside the people's on Prep, and so they are on a slide and in Ai World.
++#[test]
++fn what_prep_does_not_count_is_on_no_slide() {
++    use neue_pages::webs::Webs;
++    let mut t = two_one();
++    assert!(counted(&mut t).is_empty(), "Prep counts none of them");
++    let app = &mut t.window.hands.app;
++    let doc = app.with(|prep: &mut Prep, _| prep.doc().clone());
++    let webs = app.held::<Webs>().expect("webs").library().clone();
++    let web = |id: &str| webs.by_id(Some(id));
++    let (rows, _) = neue_pages::present::module_data::practice(&doc, Some("d0"), Some(NAMES[0]), web);
++    assert_eq!(rows.iter().map(|r| r.games).sum::<i32>(), 0);
++}
++
++/// A duel against Ai is on Prep and among the duels' records, and is one game in the list of what is weak.
++#[test]
++fn a_duel_against_ai_is_lost_once() {
++    use neue_core::settings::settings_catalog::SettingsTopic;
++    let mut t = two_one();
++    records(&t, |r| {
++        (r.seats[0].player, r.seats[1].player, r.winner) = ("person".into(), "ai".into(), Some(0));
++        r.ai = Some(neue_core::kotlinx::constant(r#"{"seat":1}"#));
++    });
++    t.window.hands.app.with(|prep: &mut Prep, app| {
++        let mut doc = prep.doc().clone();
++        for g in &mut doc.games {
++            (g.source, g.result, g.at) = (Some("ai".into()), "W".into(), neue_pages::library::now() - 100_000);
++        }
++        prep.commit(app, doc, false);
++    });
++    let root = t.window.hands.app.folder.clone().expect("a folder");
++    root.create_dir("ai/run").expect("a folder");
++    root.write("ai/run/better.json", b"{\"weak\":true}").expect("written");
++    let (w, topic) = (&mut t.window, SettingsTopic::Runs);
++    w.go(PageId::Settings);
++    let place = SettingsTopic::ENTRIES.iter().position(|t| *t == topic).expect("a topic");
++    w.click(&format!("settings:family:{}", topic.family().ordinal()));
++    w.click(&format!("settings:topic:{place}"));
++    w.click("settings:weak:on:on");
++    w.click("settings:weak");
++    w.until("the list", |w| !w.says("Reading\u{2026}") && w.says("What proven things cost"));
++    if w.has("ai:weak:small:0") {
++        w.click("ai:weak:small:0");
++    }
++    let said = w.said();
++    assert!(!said.iter().any(|s| s.contains("of 6 in")), "{said:?}");
++    assert!(said.iter().any(|s| s.starts_with("3 of 3 in")), "{said:?}");
++}
