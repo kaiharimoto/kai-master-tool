@@ -106,6 +106,7 @@ pub mod installers;
 mod kept_pages;
 pub mod lab;
 mod lean;
+pub mod leaving;
 pub mod legality;
 mod letters;
 pub mod library;

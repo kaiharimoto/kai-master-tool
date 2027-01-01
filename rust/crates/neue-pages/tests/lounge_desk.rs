@@ -1127,3 +1127,42 @@ fn the_rooms_key_goes_with_the_lounge() {
     assert!(!third.contains(&first) && third.len() == 64, "{}", third.len());
 }
 
+/// Closing the app with a friend in the Lounge would send them out of it, so it is asked first (B1723): once, and closed again it closes.
+#[test]
+fn closing_the_app_with_a_friend_there_is_asked_about() {
+    let (mut t, door) = opened();
+    let asks = |t: &mut Table| {
+        let asks = neue_pages::leaving::asks(&mut t.window.hands.app);
+        t.window.hands.lay_out();
+        asks
+    };
+    assert!(!asks(&mut t), "nobody is there");
+    let ash = Friend::at(&door, 1, "Ash");
+    tick(&mut t);
+    assert!(asks(&mut t) && t.window.has("leaving:stay"));
+    assert!(t.window.says("Ash is in your Lounge: if Neue closes now, the Lounge closes."), "{:?}", t.window.said());
+    t.click("leaving:stay");
+    assert!(!t.window.hands.app.quits && !t.window.has("leaving:stay") && center(&t).is_open());
+    // The window closed a second time is an answer.
+    assert!(asks(&mut t) && !asks(&mut t));
+    t.click("leaving:close");
+    assert!(t.window.hands.app.quits && !t.window.has("leaving:stay"));
+    // With a duel on it says what becomes of that, and of several friends no more than two are named.
+    ash.says(&LoungeWire::Create(Create { name: "Locals".into() }));
+    let _kim = Friend::at(&door, 2, "Kim");
+    tick(&mut t);
+    let ends = |t: &Table| neue_pages::leaving::ends(&t.window.hands.app);
+    assert_eq!(ends(&t).as_deref(), Some("Ash and Kim are in your Lounge: if Neue closes now, the Lounge closes."));
+    let _sol = Friend::at(&door, 3, "Sol");
+    tick(&mut t);
+    t.window.hands.app.with(|client: &mut Client, _| client.lounge.rooms[0].playing = true);
+    assert_eq!(
+        ends(&t).as_deref(),
+        Some(
+            "Ash and 2 others are in your Lounge: if Neue closes now, the Lounge closes, and the duel there ends with it."
+        )
+    );
+    // Closed, or with everybody gone, there is nothing to ask.
+    t.window.hands.app.with(|center: &mut Center, app| center.close(app));
+    assert_eq!(ends(&t), None);
+}
