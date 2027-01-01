@@ -115,7 +115,8 @@ fn seated() -> (Table, Table, String) {
 /// Whether the guest's table stands where the host's log does.
 fn level(two: &[&mut Table]) -> bool {
     let host = two[0].duel().game.as_ref().map(|g| g.cursor);
-    let sent = two[1].duel().net.lines.last().map(|l| usize::try_from(l.i).expect("a line") + 1);
+    // None for a number no line has, which the other end may send and the next true one puts right.
+    let sent = two[1].duel().net.lines.last().and_then(|l| usize::try_from(l.i).ok()).map(|i| i + 1);
     host == sent
 }
 
