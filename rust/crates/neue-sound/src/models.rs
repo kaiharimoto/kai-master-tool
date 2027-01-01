@@ -365,6 +365,39 @@ mod tests {
         assert!(data.root().list("voice/m.bin").is_ok(), "it is there still");
     }
 
+    /// One found damaged is needed again until another is put there, and a download's own name is free once it is over.
+    #[test]
+    fn what_is_known_of_a_model_is_the_last_that_was_found() {
+        let data = DataRoot::scratch().expect("a folder");
+        let models = Models::new(data.root().clone(), refused);
+        let model = VoiceModel::BaseEn;
+        data.root().create_dir(FOLDER).expect("a folder");
+        // As long as the real one, with nothing in it: its sum is another.
+        File::create(models.file(model).expect("a place")).expect("a file").set_len(model.bytes()).expect("a length");
+        assert!(!models.needs(model));
+        assert_eq!(models.whole(model), Err(NOT_WHOLE.to_string()));
+        assert!(models.needs(model));
+        models.found(model, true);
+        assert!(!models.needs(model) && models.whole(model).is_ok());
+        let first = models.part("m.bin");
+        assert_eq!((first.name.as_str(), models.part("m.bin").name.as_str()), ("m.bin.part", "m.bin.2.part"));
+        drop(first);
+        assert_eq!(models.part("m.bin").name, "m.bin.part");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_disk_that_fills_as_a_model_comes_ends_it_and_is_said() {
+        let data = DataRoot::scratch().expect("a folder");
+        let models = Models::new(data.root().clone(), endless);
+        let mut told = 0;
+        let ended = models.fetched(Path::new("/dev/full"), "x", (9_999, ""), &mut |_| {
+            told += 1;
+            true
+        });
+        assert_eq!((ended, told), (Err("No space left on device".to_string()), 0));
+    }
+
     /// The disk's refusal was said with the number the system gives it (B1016).
     #[cfg(unix)]
     #[test]

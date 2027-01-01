@@ -42,6 +42,9 @@ fn seated(mut t: Table) -> (Table, [Deck; 2], SidePlan) {
     }
     app.update_settings(|s| (s.duel.deck_id, s.duel.opponent_deck_id) = (Some("d0".into()), Some("d1".into())));
     t.click("duel:bar:new");
+    // New duel begins with the deck in the builder.
+    t.click("duel:setup:mine");
+    t.choose(NAMES[0]);
     t.click("duel:setup:deal");
     t.still();
     assert_eq!(t.duel().game.as_ref().expect("dealt").header.seats[1].deck_name, NAMES[1]);

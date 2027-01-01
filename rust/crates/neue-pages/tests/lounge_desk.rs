@@ -73,6 +73,7 @@ fn opened() -> (Table, Door) {
     let (mut t, door) = page();
     t.window.keep("mine", "Mine", &(0..40).collect::<Vec<usize>>(), None);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     assert!(t.window.says("The Lounge") && !t.window.says("Shuffle and draw"), "{:?}", t.window.said());
     t.click("loungedesk:open");
@@ -446,6 +447,7 @@ fn its_dialog_does_not_open_it_without_a_passcode() {
     let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
     center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), secrets);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     let open = t.window.hands.page.presses().into_iter().find(|(press, _)| press.name == "loungedesk:open").unwrap().0;
     assert!(open.off && open.reason.as_deref() == Some("Set a passcode first"));
@@ -730,6 +732,7 @@ fn the_door_hands_out_the_cards_the_app_has_now_and_the_window_knows_its_decks()
     assert_eq!(client(&t).decks.len(), 1);
     t.click("loungedesk:close");
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     t.click("loungedesk:open");
     tick(&mut t);
@@ -744,6 +747,7 @@ fn without_a_token_the_tunnel_is_not_begun_and_that_is_said() {
     secrets.put(PASSCODE, "made-up").unwrap();
     center::opened_by(&mut t.window.hands.app, Box::new(door.clone()), secrets);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     t.click("loungedesk:open");
     assert_eq!(center(&t).tunnel.as_deref(), Some("No tunnel token yet: friends can only come in on this network"));
@@ -775,6 +779,7 @@ fn the_host_sends_a_friend_away_and_never_themselves() {
     t.click("loungedesk:close");
     if t.window.hands.page.press_at("loungedesk:open").is_none() {
         t.click("duel:bar:new");
+        t.click("duel:setup:who:3");
         t.click("duel:setup:where:3");
     }
     t.click("loungedesk:open");
@@ -793,6 +798,7 @@ fn the_decks_to_bring_are_in_the_order_they_were_last_changed() {
         neue_store::decks::put(library, &deck).unwrap();
     }
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     t.click("loungedesk:open");
     t.click("loungedesk:bring");
@@ -992,6 +998,7 @@ fn an_evening_from_table_to_table_shows_no_card_that_was_not_shown() {
     mira.says(&LoungeWire::Create(Create { name: "Theirs".into() }));
     tick(&mut t);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     hides(&t, "the Lounge opened over the table");
     t.click("lounge:go:0");
@@ -1045,7 +1052,7 @@ fn a_guest_is_let_go_of_from_the_settings() {
     t.window.click("settings:lounge:guests:all");
     assert!(t.window.says("Friend 0"), "{:?}", t.window.said());
     t.window.click("settings:lounge:guest:0");
-    assert!(t.window.mentions("Let go of Friend 9 and one deck here? It cannot be undone."));
+    assert!(t.window.mentions("Remove Friend 9 and one deck here? It cannot be undone."));
     t.window.click("settings:lounge:guests:no");
     assert!(t.window.says("Friend 9") && !t.window.mentions("cannot be undone"));
     t.window.click("settings:lounge:guest:0");

@@ -136,6 +136,8 @@ file listed under `users` calls it. A file that has no Kotlin before it stands i
 
 ## How a change is made
 
+[In which order, where each part goes and how long each check takes](docs/areas/new-feature.md), for whoever begins a new feature.
+
 1. Write the rule in `neue-core` with a test, then what draws it or calls it.
 2. Run fmt, clippy over the workspace, the tests your area's page names, the whole of `cargo xtask parity`, and
    `cargo test -p neue-lanes --test coverage --test stale --test rest_law`.

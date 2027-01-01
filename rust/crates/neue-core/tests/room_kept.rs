@@ -5,6 +5,7 @@
 use neue_core::duel::action::{Draw, DuelAction};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::lounge::lounge_match;
+use neue_core::duel::lounge::lounge_rules::MAX_MEMBERS;
 use neue_core::duel::lounge::room_kept::{self, Cards, KEY, Player, RoomKept};
 use neue_core::duel::lounge::rooms::{Lounge, Member, Room, Seat};
 use neue_core::model::card::CardId;
@@ -12,6 +13,12 @@ use neue_core::model::deck::Deck;
 
 const OURS: [u8; KEY] = [7; KEY];
 const NONCE: [u8; 16] = [1; 16];
+/// A room with Ash in it, sealed with those two.
+const BEFORE: &str = "\
+    neue-room-1.01010101010101010101010101010101.176f51005783afe82ebc6d555542d0e0a4d04b5b9bfcf3309819c21\
+    748fcaffb17dfd544a6f7f24ab4334164769481ec549ecc4426969a5729f416ecad6e272abe34e3a91711f75753898e2944a\
+    aad393dac52d4ec267529552d995690cea28d8d693bf1db2a050f80c3.5ca1cbfe2a9382c962ec0329eedf6e53dcd424091d\
+    f34908cf7ebda3e2646fcd";
 
 fn sits(id: &str) -> Seat {
     Seat { member: Some(id.into()), deck: Some("d1".into()), ready: true, ..Seat::default() }
@@ -35,7 +42,7 @@ fn kept() -> (RoomKept, DuelGame) {
     room.swap_ask = Some("m1".into());
     room.score = Some(lounge_match::start(3));
     room.watched = vec!["m9".into()];
-    let deck = Deck { main: vec![CardId(1), CardId(2)], extra: vec![CardId(3)], side: vec![] };
+    let deck = Deck { main: vec![CardId(1), CardId(2)], extra: vec![CardId(3)], side: vec![CardId(4)] };
     let kept = RoomKept {
         version: room_kept::VERSION,
         at: 9,
@@ -46,7 +53,7 @@ fn kept() -> (RoomKept, DuelGame) {
         registered: vec![Cards::from(&deck); 2],
         sided: vec![None, Some(Cards::from(&deck))],
     };
-    assert_eq!(Deck::from(&kept.registered[0]), deck);
+    assert_eq!(Deck::from(&kept.registered[0]), deck, "its Side Deck too, which the next game is sided from");
     (kept, game)
 }
 
@@ -104,6 +111,9 @@ fn nothing_of_a_duel_is_read_in_its_file() {
 fn a_rooms_file_is_named_by_nothing_that_leads_elsewhere() {
     assert_eq!(room_kept::file("r1-abc").as_deref(), Some("rooms/r1-abc.room"));
     assert!(room_kept::file("r1-abc").unwrap().ends_with(room_kept::ENDS));
+    for plain in ["r", &"r".repeat(64)] {
+        assert_eq!(room_kept::file(plain), Some(format!("rooms/{plain}.room")));
+    }
     for odd in ["", "../r1", "r1/x", "R1", "r1.x", "r1 ", &"r".repeat(65)] {
         assert_eq!(room_kept::file(odd), None, "{odd}");
     }
@@ -153,6 +163,15 @@ fn what_cannot_be_gone_on_with_does_not_stand_again() {
     // A Lounge has only so many rooms.
     let rooms = (0..8).map(|n| Room::new(&format!("r{n}-x"), "Full", "host")).collect();
     assert_eq!(room_kept::again(&Lounge { rooms, ..Lounge::default() }, &kept, &all, 1), None);
+    // Nor is one with another number of seats a table.
+    let mut three = kept.clone();
+    three.room.seats.push(Seat::default());
+    assert_eq!(room_kept::again(&Lounge::default(), &three, &all, 1), None);
+    // In a full Lounge there is a place for the one, and none for the other.
+    let guest = |n: usize| Member { id: format!("g{n}"), nick: format!("G{n}"), room: None, online: true, host: false };
+    let near = Lounge { members: (1..MAX_MEMBERS).map(guest).collect(), ..Lounge::default() };
+    let l = room_kept::again(&near, &kept, &all, 1).unwrap();
+    assert_eq!((l.members.len(), l.rooms[0].seats[0].empty(), l.rooms[0].seats[1].empty()), (MAX_MEMBERS, false, true));
     // Nobody sits in two rooms.
     let other = RoomKept { room: Room { id: "r2-b".into(), ..kept.room.clone() }, ..kept.clone() };
     let l = room_kept::again(&Lounge::default(), &kept, &all, 1).unwrap();
@@ -167,4 +186,12 @@ fn keys_are_read_as_they_were_kept_and_what_is_none_is_passed_over() {
     assert_eq!(room_kept::keys(&kept), some);
     assert_eq!(room_kept::keys(&format!("no {} 01 {kept}x", "g".repeat(64))), [some[0]]);
     assert!(room_kept::keys("").is_empty());
+}
+
+/// A room kept by this version is opened by every later one: its seal, its cover and its mark stay as they are.
+#[test]
+fn a_file_of_before_is_opened() {
+    let kept = room_kept::opened(BEFORE, &OURS).expect("the same seal");
+    assert_eq!((kept.at, kept.room.id.as_str(), kept.players.len()), (9, "r1-abc", 1));
+    assert_eq!(room_kept::sealed(&kept, &OURS, &NONCE).unwrap(), BEFORE);
 }

@@ -1,3 +1,26 @@
+# 31 December, on the joined tree (`3903b9609f`)
+
+1. **`docs/rust/start/` says what the joined pieces brought**, by area. A night's work (goals, the tray, rules, the report, the games of a night, what is
+   weak, a skill's versions) has a page of its own, `areas/nights.md`; ai, crews, builder, duel, kit, lounge, guide, present, world, storage and operator say theirs. Android
+   and release had nothing to add. `by-itself.md` has twelve more things that start by themselves; `CLAUDE.md` seven more laws.
+2. **`after-the-switch.sh` stopped on the joined tree**: `tests/lab.rs` named a file of `app/`. It goes through `answers::kotlin_s` now, `unnamed.txt` is
+   true again (15 names let go of, two explained), and `try-the-switch.sh` ends well.
+3. **Built by the pages alone: what was left of LATER 66**. At one screen with one seat's eyes the other player's dice, and their first or second, waited for Tab
+   unsaid. Now it says so, and one press sits there; not where Ai plays that seat. New words, two pictures: **kai sees them before it joins**.
+4. What the pages had left out is in them now, and in `proof.md` as a fourth stranger.
+5. **LATER 30 to 33 stand there as open and are built** (`phone_room.rs`). I left the rows to whoever keeps the list.
+6. Seen and not touched: where the person talks with Ai at the table and Ai does not take that seat's turns, its dice can be thrown by nobody
+   with one seat's eyes: both hands face-up, or Ai taking the seat, is the way out. Kotlin's too, by reading.
+7. **B1501, B1490 and B1489 are mended**, each with a test seen to fall; what Java does in the last two is held by its words alone, for no device is here. A walk with
+   a mouse on a tablet should look at the pointer (`NeueActivity.points`).
+8. **`rust-android.yml` fell on the joined tree at its lint**: `Runs::report` in `neue-runs/src/crews.rs` is called by the desk alone and wants the
+   `cfg` its neighbours have. Left to r710a-sync.
+9. **Every small mistake in neue-core's `deck`, `search` and `library`**: 2,837 planted, the lanes let 293 through, and `neue-core/tests/deck_edges.rs` takes 93 of
+   them (a deck of exactly sixty, one that costs exactly its Genesys cap, a card with no release data, …). The code was right each time. The other 200 I read by their lines:
+   shortcuts for speed, a first or last of a list that holds each thing once, a word a letter short that matches the same, and a few names of no weight.
+   For the pages, `tools/mistakes/pages.py build … --tests a,b` builds only the tests named: the whole crate's filled this disk.
+10. Not run: the whole of `parity`, and `neue-pages` beyond `duel_dice`, `duel_shots`, `every_press`, `screen_reader`, `every_picture`, `lab`.
+
 # R7.9a, the guide's reader (`rust-work/r72a-decks`)
 
 **Done.** The reader over the window, custom homes as words and pictures, marks, the editors, Editor Suggestions, Update guide
@@ -257,3 +280,9 @@ the screen's own density. `lying` sets the far Decks' counts aside, for Kotlin's
 14. **For after the switch**: B1462, the seats of Ai against Ai as tasks of the crews, is built here and not read yet. Left: B1465, the tip under a held
     finger, whose form is in the list; then the list's way over the phone's own library.
 15. A slide of Present is painted again when its cards' pictures change, by `Faces::print`. Whatever else keeps a picture of a face may ask the same.
+16. **Kai's pick 12** is two commits, the card and then the gaps. The gaps fit the deck anew at every frame, for a card grows as they close: Kotlin does, and so
+    does the wheel's glide (B1460). The card is its layer's alone. In Fitted and Separate the cards change rows at the first frame, as in Kotlin, and only the gaps
+    glide. A covers picker's card rises in Kotlin too, and stands at once here.
+17. **Small mistakes planted in `filters.rs`, `pages/decks.rs` and `pages/builder.rs`** (1,655 that compile, all but some 95 of the bar's drawing tried, against 24 files of tests). Most of what
+    got past changes a word, a measure or nothing at all; the builder's is held by files that were not asked (`panes`, `rules`, `webs`, `lying_room`). One was a fault (B1648): the last
+    decks found lay behind a phone's soft keyboard. Seven tests are new, each seen to fall.

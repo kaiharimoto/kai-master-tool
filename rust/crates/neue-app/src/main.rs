@@ -248,9 +248,13 @@ impl App {
     /// says so (a Mac says all of it; Windows and Linux only that it is minimised, and there a lock takes the focus): it draws
     /// nothing then, whatever asks (`MinimisedStop.kt`, `SessionRest.kt`).
     fn follow_hidden(&mut self) {
-        let Some(shown) = &self.shown else { return };
+        let Some(shown) = &mut self.shown else { return };
         let (size, down) = (size_of(shown), shown.window.is_minimized() == Some(true));
-        self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);
+        let hidden = self.covered || down || size.0 == 0 || size.1 == 0;
+        if hidden {
+            shown.loses();
+        }
+        self.host.set_hidden(hidden);
         self.ask_frame();
     }
 
@@ -657,6 +661,7 @@ impl App {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Moved(_) => self.moved(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                self.shown.as_mut().into_iter().for_each(Shown::loses);
                 self.moved();
                 self.host.invalidate();
                 self.ask_frame();
@@ -846,6 +851,10 @@ impl App {
                     accesskit_winit::WindowEvent::InitialTreeRequested => self.host.listens(true),
                     accesskit_winit::WindowEvent::AccessibilityDeactivated => self.host.listens(false),
                     accesskit_winit::WindowEvent::ActionRequested(asked) => {
+                        // What is written with it is nobody's to read.
+                        if self.trace {
+                            eprintln!("{TITLE}: a reader asks {:?}", asked.action);
+                        }
                         self.host.asked_by_reader(&asked);
                     }
                 }
@@ -1097,6 +1106,7 @@ fn reaching_out(
     }
     effects::start(app);
     start::offer(app, false);
+    updates::came_back(app);
     updates::check(app, false);
     runs
 }
@@ -1684,7 +1694,8 @@ mod tests {
     fn the_window_tells_the_host_what_it_hears() {
         for line in [
             "WindowEvent::Focused(focused) => {\n                // A button let go of over another window is never told to this one.\n                if !focused {\n                    self.host.composes(\"\");\n                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
-            "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
+            "let hidden = self.covered || down || size.0 == 0 || size.1 == 0;\n        if hidden {\n            shown.loses();\n        }\n        self.host.set_hidden(hidden);",
+            "ScaleFactorChanged { .. } => {\n                self.shown.as_mut().into_iter().for_each(Shown::loses);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);\n                }\n                self.host.quiet();",
             "host.app.load = Some(Arc::new(load::read));",

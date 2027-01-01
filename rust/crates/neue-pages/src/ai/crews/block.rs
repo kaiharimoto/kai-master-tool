@@ -216,7 +216,8 @@ impl<'a> Block<'a> {
         parts.extend(asks.map(|row| {
             let mut own = vec![kit.words(&format!("{} asks: {}", row.who, row.title), true, false)];
             if !kotlin::is_blank(&row.detail) {
-                own.push(self.cut(&row.detail, false, 4));
+                // Whole, for a yes is to all of it.
+                own.push(kit.words(&row.detail, false, false));
             }
             let yes = self.does("Yes", format!("{YES}{}", row.id)).outside(vec![kit.flush_start()]);
             own.push(Node::row(0, Bias::CENTER, vec![yes, self.does("No", format!("{NO}{}", row.id))]));

@@ -105,3 +105,26 @@ fn one_that_says_its_size_in_two_ways_is_refused() {
         }
     }
 }
+
+/// Its reader holds more of a point than Skia does, so a WebP may have fewer of them than another picture, however large its file.
+#[test]
+fn a_large_file_of_it_may_not_hold_as_much_as_another_kind() {
+    // All of one colour: each of its five codes has one word, which then takes no room at all.
+    let plain = |side: u32| {
+        let mut bits = u64::from(side - 1) | u64::from(side - 1) << 14;
+        let mut at = 28 + 1 + 3 + 3;
+        for word in [1, 1, 1, 1, 0] {
+            bits |= (0b0001 | word << 3) << at;
+            at += 4;
+        }
+        let holds = [&[0x2f], &bits.to_le_bytes()[..]].concat();
+        let mut file = [b"RIFF\0\0\0\0WEBPVP8L\x09\0\0\0".as_slice(), &holds, &[0]].concat();
+        file.resize(4_000_000, 0);
+        file
+    };
+    let small = faces::pixels(&plain(300)).expect("it reads");
+    let its = small.peek_pixels().expect("its pixels").get_color((299, 299));
+    assert_eq!((small.width(), its), (300, Color::from_rgb(1, 1, 1)));
+    assert_eq!(faces::size(&plain(9_000)), Some((9_000, 9_000)));
+    assert!(faces::pixels(&plain(9_000)).is_none());
+}

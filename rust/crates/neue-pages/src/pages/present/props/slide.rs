@@ -41,7 +41,7 @@ impl Of<'_> {
         let title = form.field(None, &slide.title, "Untitled", move |app, words| {
             on_slide(app, "Title", Some(&key), |s| Slide { title: words.to_string(), ..s });
         });
-        form.part("Title", Some("for the list and the notes"), vec![title]);
+        form.part("Title", Some("for the list and the notes"), vec![title.told("Title")]);
         self.background(form);
         self.transition(form);
         self.camera(form);

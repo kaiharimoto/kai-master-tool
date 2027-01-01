@@ -734,7 +734,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
         Ok(None) => {
             let turn = m.table.state().turn;
             let _ = m.table.say("Stopped by the person: no result is kept.");
-            stopped(format!("Stopped by the person in turn {turn}."))
+            stopped(format!("Stopped by you in turn {turn}."))
         }
         Err(thrown) => stopped(format!("The match stopped: {}.", thrown.what)),
     };

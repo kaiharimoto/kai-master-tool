@@ -516,7 +516,8 @@ impl Placed {
     /// How far its words reach, with what is chosen of them and the caret.
     fn words_reach(&self) -> SkRect {
         let Some((paragraph, x, y)) = &self.paragraph else { return SkRect::default() };
-        let ink = *self.ink.get_or_init(|| reach(|canvas| paragraph.paint(canvas, (0.0, 0.0))));
+        let asks = || reach(|canvas| paragraph.paint(canvas, (0.0, 0.0)));
+        let ink = self.ink.as_ref().map_or_else(asks, |ink| *ink.get_or_init(asks));
         // Where it is drawn is a part of a pixel off, and hinting may take a letter over the next.
         let mut all = if ink.is_empty() { ink } else { ink.with_offset((*x, *y)).with_outset((2.0, 2.0)) };
         let chosen = self.chosen.iter().flat_map(|(boxes, _)| boxes.iter().copied());
@@ -600,6 +601,17 @@ mod tests {
         paper(whole.canvas());
         placed.paint_on(whole.canvas(), tile);
         (boxes, bytes(&mut window) == bytes(&mut whole))
+    }
+
+    /// How far words reach is kept with the words, for every page they are on. Most boxes have none, and there are thousands to a page:
+    /// one that held a place for it all the same made each page a tenth dearer to lay out.
+    #[test]
+    fn only_words_keep_how_far_they_reach_and_a_page_laid_out_again_has_it_still() {
+        let node = Node::column(0, Bias::START, vec![Node::text(words("Lantern")), square(9, made(Color::RED))]);
+        let [one, again] = [(); 2].map(|()| measure(&node, Constraints::fixed(SIZE.0, SIZE.1)));
+        let ink = |placed: &Placed| placed.children[0].ink.clone().expect("words");
+        assert!(Rc::ptr_eq(&ink(&one), &ink(&again)));
+        assert!(one.children[1].ink.is_none() && one.ink.is_none());
     }
 
     #[test]

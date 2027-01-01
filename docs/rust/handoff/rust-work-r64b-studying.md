@@ -541,8 +541,8 @@ neue-lanes and neue-pages that read these files, clippy over the crates touched,
   less; **that is reckoned, not measured**. Fast took 36 seconds for the same 14 minutes.
 - **What is good to know.** The computer is busy while it writes out. Pause and Stop end it at once. Nothing of the sound leaves the computer, and no file
   of it is kept. Names of cards may come out as they sound, so the first notes made of a video are worth a look.
-- **When it goes wrong.** The chapter's text says so in brackets at its end ("What was heard ends soon after 12:30. The video's sound could not be read:
-  …"), and the study goes on with the next. The page itself does not show that yet.
+- **When it goes wrong.** The chapter's text and the course's page say so ("Part of chapter 3's video was not heard, so its notes may miss something. Its sound could not be read."),
+  and the study goes on with the next. In 1.90.3 only the chapter's text says it.
 - **Tried**: once whole on Linux, with a made-up film on a page of that machine. **Not tried**: Windows, a Mac, a real course.
 
 ## For whoever goes on with it
@@ -554,4 +554,45 @@ neue-lanes and neue-pages that read these files, clippy over the crates touched,
   `cargo test -p neue-app --bin neue-preview a_recording -- --ignored --nocapture`.
 - **Open**: `FFmpeg` ends without an error on a recording that is damaged or cut short, so what is missing is not said. The seconds that came of it, held
   against how far the video played over its pace, would tell.
-- **Open**: `video_note` keeps why a video was not heard whole, and no page shows it, in Kotlin's app neither.
+
+# Courses that behave badly, 31 December
+
+- **Done**, each with a test in a real Chromium or in the study's own: words counted in a writing without spaces (d50d2b4d0e); a login in a frame, a shadow root or another
+  language (e9213f9ef4); a page that brings its next part as one scrolls (c8aae4f9b0); a film with no sound, or whose site keeps it back, played for its pictures
+  (5ded06744b); one that does not say how long it is (090de14172); what was not heard told on the course's page (0a8bb8a4d8). Reviewer B has them.
+- **Looked at and right as they were**: a page that drips, one that grows by itself, one that loads itself again, one that puts up an alert, redirects in a circle. A page that hangs
+  or never stops working is given up after its tries and passed over.
+- **What to know**: the scripts in `neue-net/src/browser/scripts/` were Kotlin's to the letter and are not any more: the login, the links, the pictures and the listening. A page is scrolled by the app's clock
+  (`Browser::whole`), 20 seconds and 60,000 pixels at most: a page's own timers are slowed as its window is covered (reviewer B measured 57 seconds for 3), so no
+  script that reads a page waits by them. The browser is told not to slow, and the page is in view to itself behind another tab (3011bc4a74, b589b29bec). The
+  three arguments alone are on the week's line (B1583, 643a9fcb7f).
+- **Not looked at**: a login that opens in a window of its own, a video inside another site's frame that has no sound, Windows, a Mac, any real course.
+- A seminar that hears nothing (kai's yes, 15) and a match of Ai against Ai kept as it goes (LATER 51) were in the joined tree already.
+
+# Every small mistake in `ai/course`, `ai/exam` and `study`, 31 December
+
+- **neue-core**: 4,103 planted; 3,536 noticed by the lanes, 471 not, 24 never reached. `tests/course_small.rs` (034beeab8b) holds 104 more. What is left and was read is nearly all the
+  same answer another way: a check made twice, a word of the log, a bound that no text comes to. It was read by eye and not proved.
+- **neue-pages' study**: 3,850 planted. The first 1,000 were drawn by chance; of the other 2,850 the 1,681 that change what is done were tried, and those that change only a word, a
+  number by one, the log or an order were left out. Each was asked of ten tests, and what got through of every test that comes by it: 488 got through of these and 93 were never
+  reached. All were read by their line. About 45 that would cost a person something are held now: an exam that outlives its deck or Ai, a chapter or replay from elsewhere, a study
+  without Ai, notes of another chapter or none, words changed under the notes that cite them, the end of a video's sound, a part of the playbook or the guide cut short, the notes
+  of a first part, a replay with no notes, captions that come late, and what the review says was changed.
+- **What is left** is mostly the same answer another way (an address judged twice), the words of a tool's answer, and a few bounds nobody comes near. It was read and not
+  proved, **and that reading was wrong at least once**: critic A showed that a later part of a chapter or a replay adds to the notes before it only because the study makes it, and
+  that a step which forgets to say so would write over them. That, a review that finds another waiting, a guide that cannot be read as a study ends and notes that cannot be read as
+  a step adds to them are held now, two of the four tests by critic A.
+- The pages' tool is ten times as quick where `settle` in the copy's `tests/study.rs` gives up after 12 seconds: a mistake that hangs waits out its two minutes otherwise.
+- **One fault found by it** (b4b3dc998b): captions that roll were cut by letters, so "So" and then "Some lamps" was kept as "me lamps". In Kotlin too.
+- `pages.py build --tests study,ai_course` builds those tests alone: all of them together do not fit this machine's disk.
+- Known and left: an address like `/add2cart` (a digit between small letters) is not known as one that buys. The study opens only links of the course's own site.
+
+# Where this stands, 31 December, evening
+
+1. B1518 is on the line to d3761c2b24, B1583 at 643a9fcb7f; both read.
+2. On this branch, laid on the joined tree at 7a9864973a: B1518 again, the badly behaved courses (reviewer B: yes to 3011bc4a74), and after that b589b29bec, b4b3dc998b, 034beeab8b,
+   279946781d and the study's tests. Reviewer B: yes to 034beeab8b, 279946781d and 64b08cef15; f9caf6c8d8, f9dce22bed and the last one wait.
+3. Before the join, kai sees the sentences on a video that was not heard (0a8bb8a4d8).
+4. LATER 51 and the seminar that hears nothing were in the joined tree already.
+5. Not run here: the whole of parity, the whole suite on this tree, Windows, a Mac, a real course.
+

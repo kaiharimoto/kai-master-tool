@@ -10,10 +10,10 @@
 //!
 //! Parity lane: `ai-loop`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::ops::ControlFlow;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use super::compaction;
@@ -139,12 +139,22 @@ pub struct Thrown {
 pub struct Spent {
     refused: Arc<AtomicUsize>,
     ended: Arc<AtomicBool>,
+    /// Why, each once, in the words the model is told.
+    why: Arc<Mutex<BTreeSet<String>>>,
 }
 
 impl Spent {
-    /// A call was refused for it.
-    pub fn refuse(&self) {
+    /// A call was refused for it, in words that hold `why`.
+    pub fn refuse(&self, why: &str) {
+        self.why.lock().unwrap_or_else(PoisonError::into_inner).insert(why.to_string());
         self.refused.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Whether `answer`, what a program with a loop of its own says that a tool answered, is such a refusal.
+    #[must_use]
+    pub fn says(&self, answer: &str) -> bool {
+        let all = self.why.lock().unwrap_or_else(PoisonError::into_inner);
+        all.iter().any(|why| !why.is_empty() && answer.contains(why.as_str()))
     }
 
     /// How many were.
@@ -805,7 +815,7 @@ mod tests {
         fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
             self.2 += 1;
             if self.2 >= self.1 {
-                self.0.refuse();
+                self.0.refuse("It is spent.");
             }
             Ok(ToolResult::new(&call.id, &call.name, "So."))
         }

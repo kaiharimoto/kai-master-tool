@@ -483,6 +483,27 @@ mod tests {
         let said = String::from_utf8(root.read(&at).expect("kept")).expect("words");
         let counted = whole.launched("1.2.3", NOON).ticked("1.2.3", NOON + 11 * MINUTE, 11);
         assert_eq!(said, counted.write());
+        // They were added once.
+        keeper.minute(NOON + 12 * MINUTE);
+        keeper.closing();
+        let said = String::from_utf8(root.read(&at).expect("kept")).expect("words");
+        assert_eq!(said, counted.ticked("1.2.3", NOON + 12 * MINUTE, 1).write());
+    }
+
+    #[test]
+    fn hours_the_disk_refused_are_written_at_the_next_minute() {
+        const NOON: i64 = 1_797_811_200_000;
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = Arc::new(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+        root.write(HoursKeeper::FOLDER, b"in the way").expect("written");
+        let mut keeper = HoursKeeper::launched(Arc::clone(&root), "1.2.3", NOON);
+        for n in 1..=i64::from(HoursKeeper::EVERY) {
+            keeper.minute(NOON + n);
+        }
+        root.remove_file(HoursKeeper::FOLDER).expect("out of the way");
+        keeper.minute(NOON + 11);
+        let said = String::from_utf8(root.read(&HoursKeeper::file()).expect("kept")).expect("words");
+        assert_eq!(said, RunHours::default().launched("1.2.3", NOON).ticked("1.2.3", NOON + 11, 11).write());
     }
 
     /// A clock set back, or a laptop closed for a night, changes neither what was counted nor what comes first.

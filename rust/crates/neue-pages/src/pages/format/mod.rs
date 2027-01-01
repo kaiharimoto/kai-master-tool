@@ -396,7 +396,7 @@ fn ask_delete(app: &mut App, web: &DeckWeb) {
 }
 
 /// The question before a deck leaves its web, which is the only place it is.
-fn ask_remove(app: &mut App, deck: &str) {
+pub(in crate::pages) fn ask_remove(app: &mut App, deck: &str) {
     let Some((web, name)) = app.held::<Webs>().and_then(|webs| {
         let web = webs.library().web_of(Some(deck))?;
         Some((web.clone(), webs.deck(deck)?.entry.name.clone()))

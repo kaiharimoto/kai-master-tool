@@ -7,6 +7,9 @@ use std::path::PathBuf;
 
 use neue_core::kotlin as rules;
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 /// The Kotlin files the words are looked for in.
 const KOTLIN: &[&str] = &[
     "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder",
@@ -38,13 +41,21 @@ const RUST: &[&str] = &[
 ];
 
 /// What is said here and not there: a value stands where Kotlin's words have a dot in them, a search on a thread of its own
-/// can stop, an action with no page here yet is named in the note that says so, a menu's caption is the kit's, and what
-/// Kotlin calls the inspector is called the card's details to a person.
+/// can stop, an action with no page here yet is named in the note that says so, a menu's caption is the kit's, what Kotlin calls
+/// the inspector is called the card's details to a person, a card's picture is asked for again here alone (B1580), and what stands in
+/// columns or is only a colour is put in words for a screen reader (B1612).
 const OURS: &[&str] = &[
+    "% going first,",
+    "% going second",
+    "Asking for it",
     "Choose the group",
+    "Get picture again",
     "Hide the card's details",
+    "of 6",
+    "on the card picked",
     "The rules in force \u{b7}",
     "The search for cards like it stopped:",
+    "This picture is your own",
     "\u{201c}Full screen\u{201d}",
 ];
 
@@ -80,7 +91,7 @@ fn plain(text: &str) -> String {
 
 /// The string literals of a Rust file but for its tests and comments.
 fn literals(source: &str) -> Vec<String> {
-    let code = source.split("#[cfg(test)]").next().unwrap_or(source);
+    let code = shipped::own(source);
     let code: String = code.lines().filter(|l| !rules::trim_start(l).starts_with("//")).collect::<Vec<_>>().join("\n");
     let mut out = Vec::new();
     let mut open: Option<String> = None;

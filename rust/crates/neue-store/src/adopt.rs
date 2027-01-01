@@ -22,7 +22,7 @@ use neue_core::ai::swarm::campaign_log;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
-use neue_profile::{DataRoot, names_settled, system_words};
+use neue_profile::{DataRoot, names_settled, once_let_go, removed_once_let_go, system_words};
 use rusqlite::{Connection, ErrorCode};
 
 use crate::check::{DATABASE, Snapshot};
@@ -287,10 +287,10 @@ fn copy(from: &Path, to: &Path) -> io::Result<()> {
     }
     #[cfg(test)]
     ends::cut(from, to);
-    fs::copy(from, to)?;
+    once_let_go(|| fs::copy(from, to))?;
     moment();
-    writable(to)?;
-    let written = fs::File::options().write(true).open(to)?;
+    once_let_go(|| writable(to))?;
+    let written = once_let_go(|| fs::File::options().write(true).open(to))?;
     if let Ok(changed) = fs::metadata(from)?.modified() {
         written.set_modified(changed)?;
         moment();
@@ -319,11 +319,11 @@ fn writable(path: &Path) -> io::Result<()> {
 fn put_over(new: &Path, to: &Path) -> io::Result<()> {
     #[cfg(not(unix))]
     if to.is_file() {
-        writable(to)?;
+        once_let_go(|| writable(to))?;
     }
     #[cfg(test)]
     ends::may_be_named()?;
-    fs::rename(new, to)?;
+    once_let_go(|| fs::rename(new, to))?;
     names_settled(to)?;
     moment();
     Ok(())
@@ -402,7 +402,8 @@ fn files_settled(files: &[&Path], late: impl Fn() -> bool + Sync) -> io::Result<
         let some = files.chunks(files.len().div_ceil(AT_ONCE).max(1)).map(|some| {
             scope.spawn(|| {
                 some.iter().take_while(|_| !late()).try_for_each(|file| {
-                    fs::File::options().write(true).open(file).and_then(|file| neue_profile::settled(&file))
+                    let open = once_let_go(|| fs::File::options().write(true).open(file));
+                    open.and_then(|file| neue_profile::settled(&file))
                 })
             })
         });
@@ -675,7 +676,7 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str, watch: &Watch) -> Result<Cop
             // Before the copy has its name: a list that names one that never came is passed over.
             relist(folder, &place, Some(0))?;
         }
-        fs::rename(&part, folder.join(&place)).map_err(said)?;
+        once_let_go(|| fs::rename(&part, folder.join(&place))).map_err(said)?;
         names_settled(&part).map_err(said)?;
         moment();
         if !settled {
@@ -928,8 +929,9 @@ pub(crate) fn make(home: Home<'_>, into: &Path, watch: &Watch) -> Result<(usize,
 }
 
 /// How many files are copied at once. A disk that answers many together is asked for them so, and one that answers one after another
-/// takes no longer than it did.
-const COPIED_AT_ONCE: usize = 8;
+/// takes no longer than it did. Windows makes its files one after another whoever asks, and is slower the more ask: one at a time took
+/// 59 seconds for 20,000 files where eight took 89, and 13 to 15 for 6,000 on another disk where eight took 25.
+const COPIED_AT_ONCE: usize = if cfg!(windows) { 1 } else { 8 };
 
 /// A file from which on it is copied with no other beside it: a disk that turns would go back and forth between two long ones.
 const LONG: u64 = 1 << 20;
@@ -959,7 +961,7 @@ fn all(within: &Path, sources: &[(PathBuf, PathBuf)], watch: &Watch) -> Result<(
         watch.goes_on()?;
         let said = |error: io::Error| if full(&error) { Stops::NoRoom(needs) } else { refused(within, source, &error) };
         copy(source, to).map_err(said)?;
-        if !same(source, to).map_err(said)? {
+        if !once_let_go(|| same(source, to)).map_err(said)? {
             return Err(refused(within, source, &io::Error::other("its copy did not read back as it was written")));
         }
         watch.copied();
@@ -1106,7 +1108,7 @@ pub(crate) fn put_back_held(
         return Err(room(why));
     }
     for path in out.iter().rev() {
-        if let Err(error) = fs::remove_file(path).and_then(|()| names_settled(path)) {
+        if let Err(error) = removed_once_let_go(path).and_then(|()| names_settled(path)) {
             let why = refused(folder, path, &error);
             let undone = undo(home, aside.as_deref(), &[], &stood);
             clear();
@@ -1119,7 +1121,7 @@ pub(crate) fn put_back_held(
             if *to == database {
                 // A log left beside another database is read into it, so it goes first. It is among what was set aside.
                 for path in lies_beside.iter().filter(|path| path.exists()) {
-                    fs::remove_file(path)?;
+                    removed_once_let_go(path)?;
                     names_settled(path)?;
                     moment();
                 }
@@ -1182,9 +1184,10 @@ fn set_aside(home: Home<'_>, stood: &[PathBuf], watch: &Watch) -> Result<String,
     }
     let inside = |path: &PathBuf| part.join(home.name(path));
     let copies: Vec<_> = stood.iter().map(|path| (path.clone(), inside(path))).collect();
-    let moved = all(folder, &copies, watch)
-        .and_then(|()| settled(folder, &paths(&copies)).map_err(said))
-        .and_then(|()| fs::rename(&part, folder.join(&name)).and_then(|()| names_settled(&part)).map_err(said));
+    let moved =
+        all(folder, &copies, watch).and_then(|()| settled(folder, &paths(&copies)).map_err(said)).and_then(|()| {
+            once_let_go(|| fs::rename(&part, folder.join(&name))).and_then(|()| names_settled(&part)).map_err(said)
+        });
     moment();
     moved.map(|()| name).inspect_err(|_| {
         let _ = fs::remove_dir_all(&part);
@@ -1198,7 +1201,7 @@ fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood:
     let is_database = |path: &Path| path.to_string_lossy().contains(DATABASE);
     for (_, to) in puts.iter().filter(|(_, to)| !stood.contains(to)) {
         if to.is_file() {
-            fs::remove_file(to)?;
+            removed_once_let_go(to)?;
         }
     }
     let agreed = |path: &Path| AGREED.iter().any(|name| *path == folder.join(name));
@@ -1208,7 +1211,7 @@ fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood:
     let Some(aside) = aside else { return Ok(()) };
     for path in stood.iter().filter(touched) {
         let from = folder.join(aside).join(home.name(path));
-        if path.is_file() && same(&from, path)? {
+        if path.is_file() && once_let_go(|| same(&from, path))? {
             continue;
         }
         let new = beside(path, ".putting");

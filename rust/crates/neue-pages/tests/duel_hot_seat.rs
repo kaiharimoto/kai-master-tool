@@ -9,18 +9,20 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::table::{NAMES, Table, clock_at};
+use neue_core::ai::asked::Asked;
 use neue_core::ai::chat::{AiSession, MODE_CHAT, MODE_DUEL, ToolUse};
-use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::action::{self, DuelAction, Place, Zone};
 use neue_core::duel::fork::DuelFork;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
-use neue_core::duel::state::PileKind;
+use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::DuelVerb;
 use neue_core::duel::view::DuelSight;
 use neue_core::json::{Element, Object};
 use neue_pages::ai::face::hold_still;
 use neue_pages::builder::Form;
-use neue_pages::desk::Button;
+use neue_pages::desk::{Button, Input};
+use neue_pages::fingers::FingerPhase;
 use neue_pages::pages::duel::duels::{Aim, Duels};
 use neue_pages::tools::{Answer, Caller, Desk, Group, Host, Reply};
 use skia_safe::{Color, surfaces};
@@ -336,6 +338,16 @@ fn played(seed: u64, screen: Screen, moves: usize, apart: bool) -> usize {
         done(&mut b, &does);
         assert_eq!(a.bottom(), b.bottom(), "after {does:?}");
         rests(&mut a, &so_far);
+        if a.duel().covered {
+            // Between the two nothing of either seat's shows, whichever of them is about to look.
+            assert!(b.duel().covered);
+            one(&a, &b, &so_far);
+            held += 1;
+            for t in [&mut a, &mut b] {
+                t.key("enter");
+                assert!(!t.duel().covered);
+            }
+        }
         if a.window.hands.shell.page() != neue_pages::shell::PageId::Duel || seen(&a) || seen(&b) {
             break;
         }
@@ -378,6 +390,159 @@ fn the_window_is_one_for_an_hour() {
             seed % 2 == 0,
         );
         seed += 1;
+    }
+}
+
+// ---- the cover between the two ----------------------------------------------------------------------------------------
+
+/// Neither hand, no Set card and no line of the log, whatever is pressed, until the next player says it is them.
+#[test]
+fn a_cover_lies_over_the_table_until_its_next_player_takes_it_off() {
+    for screen in SCREENS {
+        let mut t = dealt(screen, "Trap Card", 0);
+        let (ours, theirs) = (t.hand(0), t.hand(1));
+        t.window.point(t.card(ours[0]));
+        t.key("tab");
+        assert!(t.duel().covered && t.bottom() == 1);
+        assert!(t.window.says("Sam\u{2019}s turn to look."), "{:?}", t.window.said());
+        let bare = |t: &Table| {
+            let said = t.everything();
+            let named = |uid: &i32| said.iter().any(|words| words.contains(&t.name(*uid)));
+            !ours.iter().chain(&theirs).any(|uid| t.has_card(*uid) || named(uid))
+        };
+        assert!(bare(&t));
+        let before = t.entries();
+        for key in KEYS.iter().filter(|key| !["enter", "f1"].contains(key)) {
+            t.key(key);
+            assert!(
+                t.duel().covered && t.bottom() == 1 && bare(&t),
+                "{key} took the cover off, or told of what is under"
+            );
+        }
+        assert_eq!(t.entries(), before, "nothing was played under it");
+        if screen.0.touch() {
+            t.tap("duel:cover");
+        } else {
+            t.window.click("duel:cover");
+        }
+        t.still();
+        let seat = (t.duel().covered, t.bottom(), t.has_card(theirs[0]));
+        assert_eq!(seat, (false, 1, true), "{screen:?}: {:?}", t.window.said());
+        t.key("tab");
+        t.key("enter");
+        assert!(!t.duel().covered && t.bottom() == 0);
+    }
+}
+
+/// A card in the air as the table turns is put down where it was, however its press ends: it hung on the pointer, and the next
+/// player's first click played it.
+#[test]
+fn what_was_held_as_the_table_turned_is_nobodys_afterwards() {
+    for screen in SCREENS {
+        let mut t = dealt(screen, "Trap Card", 0);
+        let (from, to) = (t.card(t.hand(0)[0]), t.at_zone(0, ZoneKind::Spell, 2));
+        let before = t.entries();
+        t.lift(from, to);
+        assert_eq!(t.entries(), before, "it is still in the air");
+        t.key("tab");
+        assert!(t.duel().covered);
+        // Let go under the cover.
+        if screen.0.touch() {
+            t.window.hands.finger(1, FingerPhase::Up, to);
+        } else {
+            t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+        }
+        t.key("enter");
+        assert!(!t.duel().covered && t.bottom() == 1);
+        t.window.click_at(t.bare_felt(), Button::Primary);
+        t.still();
+        t.key("tab");
+        t.key("enter");
+        t.window.click_at(t.bare_felt(), Button::Primary);
+        t.still();
+        assert_eq!((t.entries(), t.hand(0).len()), (before, 5), "{screen:?}: nobody played it");
+    }
+}
+
+/// The same with the press held right through, and let go of over the next player's table.
+#[test]
+fn a_press_held_through_the_cover_plays_nothing_after_it() {
+    for screen in SCREENS {
+        let mut t = dealt(screen, "Trap Card", 0);
+        let (from, to) = (t.card(t.hand(0)[0]), t.at_zone(0, ZoneKind::Spell, 2));
+        let before = t.entries();
+        if screen.0.touch() {
+            t.window.hands.finger(1, FingerPhase::Down, from);
+            t.window.hands.finger(1, FingerPhase::Moved, to);
+        } else {
+            t.lift(from, to);
+        }
+        t.key("tab");
+        t.key("enter");
+        assert!(!t.duel().covered);
+        if screen.0.touch() {
+            t.window.hands.finger(1, FingerPhase::Up, to);
+        } else {
+            t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+        }
+        t.still();
+        assert_eq!((t.entries(), t.hand(0).len()), (before, 5), "{screen:?}: played by nobody");
+    }
+}
+
+/// What was played before the table turned stays played under the cover: an Undo there is nobody's, and no hand plays a card.
+#[test]
+fn nothing_is_taken_back_or_played_from_under_the_cover() {
+    for screen in SCREENS {
+        let mut t = dealt(screen, "Trap Card", 0);
+        let put = Zone { seat: 0, kind: ZoneKind::Monster, index: 2 };
+        t.put(t.hand(0)[0], Place::Zone(put));
+        t.still();
+        let (from, to) = (t.card(t.hand(0)[1]), t.at_zone(0, ZoneKind::Spell, 2));
+        let log = t.log();
+        t.key("tab");
+        t.key("ctrl z");
+        assert_eq!(t.log(), log, "{screen:?}: taken back under the cover");
+        if screen.0.touch() {
+            for (phase, at) in [(FingerPhase::Down, from), (FingerPhase::Moved, to), (FingerPhase::Up, to)] {
+                t.window.hands.finger(1, phase, at);
+            }
+            t.still();
+        } else {
+            t.carry(from, to);
+        }
+        assert_eq!(t.log(), log, "{screen:?}: played under the cover");
+        // A press on the cover may have taken it off by now.
+        if t.duel().covered {
+            t.key("enter");
+        }
+        t.key("ctrl z");
+        assert_ne!(t.log(), log, "{screen:?}: the cover off, it is taken back");
+    }
+}
+
+/// With both hands open, or one player's table, there is nobody to hide a card from; and the switch turns it off.
+#[test]
+fn no_cover_where_there_is_nothing_to_hide() {
+    let mut t = dealt(SCREENS[0], "Trap Card", 0);
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "all".into());
+    t.key("tab");
+    assert!(!t.duel().covered && t.bottom() == 1);
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+    t.click("duel:bar:table");
+    t.click("menu:dueltable:cover");
+    t.key("tab");
+    assert!(!t.duel().covered && t.bottom() == 0);
+    // It is kept on this device, for the next time the app is opened; and a file that does not read is no word of the person's.
+    let file = t.window.dir.path().join("data").join("duel").join("cover.json");
+    for (holds, covered) in [(None, false), (Some("{\"cover\":true}"), true), (Some("[1"), true)] {
+        if let Some(holds) = holds {
+            std::fs::write(&file, holds).expect("written");
+        }
+        t.duels(|d, app| d.reload(app));
+        t.window.settled();
+        t.key("tab");
+        assert_eq!(t.duel().covered, covered, "{holds:?}");
     }
 }
 
@@ -629,11 +794,13 @@ fn ais_seat_and_the_persons_for_an_hour() {
 fn the_box_shuts_as_the_table_is_turned() {
     let mut t = dealt(SCREENS[0], "Effect Monster", 0);
     t.duels(|d: &mut Duels, app| d.swap(app));
+    t.key("enter");
     let name = t.name(t.hand(1)[0]);
     t.duels(|d, _| d.open_spotlight("my hand", Mode::Typing));
     t.key("enter");
     assert!(t.everything().iter().any(|w| w.contains("Your hand") && w.contains(&name)));
     t.duels(|d: &mut Duels, app| d.swap(app));
+    t.key("enter");
     assert!(!t.everything().iter().any(|w| w.contains(&name)));
 }
 
@@ -700,5 +867,43 @@ fn what_it_works_at_names_no_card_at_the_table() {
             "{line:?} {:?}",
             t.window.said()
         );
+    }
+}
+
+/// What it asks the person first for may name a card of its hand too: its card at the table says that it does not say.
+#[test]
+fn what_it_asks_first_for_names_no_card_at_the_table() {
+    for (mode, thinking, shows) in [(MODE_DUEL, true, true), (MODE_DUEL, false, false), (MODE_CHAT, false, true)] {
+        let mut t = dealt_to(SCREENS[0], 1, "Trap Card", 0);
+        let held = t.hand(1).first().map(|uid| t.name(*uid)).expect("a card");
+        let app = &mut t.window.hands.app;
+        hold_still(app, false);
+        app.update_settings(|s| (s.duel.ai_thinking, s.ai.tiers.write) = (thinking, "ask".into()));
+        app.with(|host: &mut Host, _| {
+            host.talk.session = Some(AiSession { mode: mode.into(), ..AiSession::new("s") });
+        });
+        let Ok(Element::Object(input)) = neue_core::json::parse(&format!(r#"{{"ops": ["set {held}"]}}"#)) else {
+            panic!()
+        };
+        let made =
+            ToolUse { id: "call".into(), name: "duel_act".into(), input, extra: None, extra_from: String::new() };
+        let waiting = app.with(|h: &mut Host, _| h.calls()).ask(made, Caller::default);
+        let mut said = None;
+        let mut came = None;
+        for _ in 0..2_000 {
+            t.window.settled();
+            came = came.or(waiting.now().map(|r| r.content));
+            let app = &mut t.window.hands.app;
+            said = app.with(|h: &mut Host, _| match h.asking() {
+                Some((_, Asked::Confirm { detail, .. })) => Some(detail.clone()),
+                _ => None,
+            });
+            if said.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let said = said.unwrap_or_else(|| panic!("{mode}: {came:?}"));
+        assert_eq!((said.contains(&held), said.contains("stays its own")), (shows, !shows), "{mode}: {said}");
     }
 }

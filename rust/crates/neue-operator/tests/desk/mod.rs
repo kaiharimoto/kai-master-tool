@@ -6,6 +6,7 @@
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -54,6 +55,8 @@ pub struct FakeDesk {
     pub nonce: Mutex<Option<String>>,
     /// Its clock.
     pub zone: Mutex<neue_host::log::Zone>,
+    /// How far its clock is ahead, in milliseconds.
+    pub ahead: AtomicI64,
 }
 
 pub fn jpeg() -> Vec<u8> {
@@ -78,6 +81,7 @@ impl FakeDesk {
             more: Mutex::default(),
             nonce: Mutex::default(),
             zone: Mutex::new(|_| 0),
+            ahead: AtomicI64::default(),
         };
         desk.plant();
         Arc::new(desk)
@@ -177,7 +181,7 @@ impl Desk for FakeDesk {
         "9.9.9-test"
     }
     fn now(&self) -> i64 {
-        now()
+        now() + self.ahead.load(Ordering::SeqCst)
     }
     fn zone(&self) -> neue_host::log::Zone {
         *self.zone.lock().expect("the zone")

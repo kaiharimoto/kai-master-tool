@@ -166,7 +166,8 @@ impl Played {
 
     /// What is named by the moment it was made, by the order it was met in; a moment and how long a run took, left out.
     fn plain_words(&mut self, said: &str) -> String {
-        let said = &unbroken(said);
+        // What a file's going is said as is this app's own.
+        let said = &unbroken(&said.replace(" is deleted. Its runs", " goes from this world. Its runs"));
         let mut out = String::new();
         let mut rest = said.as_str();
         let mut before = ' ';

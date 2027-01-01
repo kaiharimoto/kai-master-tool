@@ -336,7 +336,7 @@ fn answer(input: &Value) -> Value {
             let kept: Vec<Source> =
                 texts(input, "kept").into_iter().map(|ref_| Source { ref_, note: String::new() }).collect();
             let (made, why) =
-                playbook_edits::from_person(&draft_of(field(input, "draft")), &texts(input, "said"), &kept);
+                playbook_edits::from_person(&draft_of(field(input, "draft")), &texts(input, "said"), &kept, &|_| false);
             json!([draft_json(&made), why])
         }
         "review" => reviewed(input),

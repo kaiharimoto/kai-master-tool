@@ -33,6 +33,7 @@ use neue_core::duel::net::{net_match, net_replay, pair_code};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
+use neue_core::duel::view::DuelView;
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan};
 use neue_core::world::world::YOU;
@@ -85,6 +86,7 @@ fn until(two: &mut [&mut Table], what: &str, done: impl Fn(&[&mut Table]) -> boo
 /// A table opened from New duel, and its code.
 fn hosted(host: &mut Table) -> String {
     host.click("duel:bar:new");
+    host.click("duel:setup:who:3");
     host.click("duel:setup:where:1");
     host.click("duel:setup:open");
     host.duel().net.code.clone().expect("a code")
@@ -93,6 +95,7 @@ fn hosted(host: &mut Table) -> String {
 /// The code typed in New duel on the other device, and the table joined.
 fn joins(guest: &mut Table, code: &str) {
     guest.click("duel:bar:new");
+    guest.click("duel:setup:who:3");
     guest.click("duel:setup:where:2");
     guest.click("duel:setup:code");
     guest.window.hands.typed(code);
@@ -612,6 +615,31 @@ fn a_window_passes_by_itself_when_that_was_asked_for() {
     assert_eq!(host.duel().waiting_for(), None);
 }
 
+/// A phone in a pocket passed for its player before they were back (B1501): the seconds begin once the window can be seen, and one that was
+/// seen goes on while they are away.
+#[test]
+fn a_window_that_comes_out_of_sight_waits_to_be_seen() {
+    let (mut host, mut guest, _) = seated();
+    guest.window.hands.app.update_settings(|s| s.duel.auto_pass = 5);
+    let trap = host.held(0, false, 0);
+    guest.window.hands.app.notes.seen(false);
+    both(&mut host, &mut guest, "the activation", |host, _| {
+        assert!(host.duels(|d, app| d.verb(app, trap, DuelVerb::Activate, Aim::default())));
+    });
+    let at_once = |t: &Table| t.duel().next_moment(&t.window.hands.app).is_some_and(|at| at <= t.duel().now());
+    guest.window.hands.dispatch(Input::Tick);
+    assert!(!at_once(&guest), "nothing is asked for while nobody sees it");
+    guest.pass(9_000);
+    assert_eq!(guest.duel().waiting_for(), Some(1), "it waits for whoever is away");
+    guest.window.hands.app.notes.seen(true);
+    assert!(at_once(&guest), "it begins as they are back");
+    guest.pass(4_000);
+    assert_eq!(guest.duel().waiting_for(), Some(1), "all of its time is theirs");
+    guest.window.hands.app.notes.seen(false);
+    both(&mut host, &mut guest, "the pass", |_, guest| guest.pass(1_500));
+    assert_eq!(host.duel().waiting_for(), None);
+}
+
 /// Both on "Every move waits", both passing by themselves: they went on alone and filled the log (B1258).
 #[test]
 fn windows_that_pass_by_themselves_end_with_one_pass() {
@@ -1029,6 +1057,7 @@ fn a_duel_of_two_is_neither_kept_nor_solved_nor_swapped_while_it_goes_on() {
 fn how_long_the_table_waits_is_chosen_where_it_is_opened() {
     let mut host = app();
     host.click("duel:bar:new");
+    host.click("duel:setup:who:3");
     host.click("duel:setup:where:1");
     for words in ["Response windows", "Pass by myself after", "Your deck", "Your name", "Close"] {
         assert!(host.window.says(words), "{words}: {:?}", host.window.said());
@@ -1064,6 +1093,7 @@ fn how_long_the_table_waits_is_chosen_where_it_is_opened() {
 fn with_no_way_to_a_network_that_is_said() {
     let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:1");
     t.click("duel:setup:open");
     assert_eq!(t.note(), "There is no network here to open a table on");
@@ -1267,16 +1297,25 @@ fn a_guest_moves_only_what_is_its_own() {
     let to_gy = Move { uid: hosts, to: onto(0, PileKind::Gy), pos: None, how: None, over: false };
     let nowhere = Place::zone(9, ZoneKind::Monster, -4);
     let nothing = Move { uid: i32::MIN, to: nowhere, pos: None, how: None, over: false };
+    // Two moves in one, of which the second would be refused after the first: a card of the host's with one of its own on it.
+    let at = Place::zone(0, ZoneKind::Monster, 1);
+    let duel = host.duel().shown().expect("a duel").clone();
+    let epoch = duel.state.epoch.0.iter().find(|(of, _)| *of == hosts).map_or(0, |(_, epoch)| *epoch);
+    let veiled = DuelView::veil(duel.header.seed, hosts, epoch);
+    let (down, up) = (Some(CardPosition::FaceDownDef), Some(CardPosition::FaceUpAtk));
+    let first = Move { uid: veiled, to: at, pos: down, how: None, over: false };
+    let then = Move { uid: host.hand(1)[0], to: at, pos: up, how: None, over: true };
     let asked = [
-        DuelAction::Move(to_gy),
-        DuelAction::Move(nothing),
-        DuelAction::Lp(action::Lp { seat: 0, delta: 0, set: Some(0) }),
-        DuelAction::EndTurn,
-        DuelAction::Draw(action::Draw { seat: 1, n: 1_000_000 }),
+        vec![DuelAction::Move(to_gy)],
+        vec![DuelAction::Move(nothing)],
+        vec![DuelAction::Lp(action::Lp { seat: 0, delta: 0, set: Some(0) })],
+        vec![DuelAction::EndTurn],
+        vec![DuelAction::Draw(action::Draw { seat: 1, n: 1_000_000 })],
+        vec![DuelAction::Move(first), DuelAction::Move(then)],
     ];
     let count = asked.len();
-    for (seq, action) in (1..).zip(asked) {
-        guest.says(&Wire::Intent(Intent::new(seq, vec![action], true)));
+    for (seq, moves) in (1..).zip(asked) {
+        guest.says(&Wire::Intent(Intent::new(seq, moves, true)));
     }
     // Lines that are no message are no message.
     for text in ["{}", "[1, 2", "{\"t\": \"nothing\"}", "\u{0}"] {
@@ -1298,7 +1337,7 @@ fn a_guest_moves_only_what_is_its_own() {
             refused.push(no.seq);
         }
     }
-    assert_eq!(refused, [1, 2, 3, 4, 5]);
+    assert_eq!(refused, [1, 2, 3, 4, 5, 6]);
     assert_eq!(host.log(), was, "nothing of it was done");
     // What it asks for the host's seat is done at its own.
     let concedes = DuelAction::Concede(action::Concede { seat: 0 });

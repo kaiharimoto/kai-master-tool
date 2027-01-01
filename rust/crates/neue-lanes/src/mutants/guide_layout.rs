@@ -835,9 +835,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-export",
         file: SLIDES,
-        from: "Some(Block::Text(b)) if noted(&b.text) => {}\n",
+        from: "Some(Block::Text(b)) if noted(&b.text) && b.links.is_empty() => {}\n",
         to: "",
         what: "a line's note said twice on its slides",
+    },
+    Mutant {
+        lane: "guide-export",
+        file: FLOW,
+        from: "&& (i == 0 || chapters[i - 1].part != ch.part)",
+        to: "",
+        what: "a heading over several chapters said above each of them",
     },
     Mutant {
         lane: "guide-export",

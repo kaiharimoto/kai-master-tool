@@ -250,6 +250,9 @@ impl Shot {
         settle(framed);
         framed.app.with(|d: &mut Duels, app| {
             self.on_table(app, d);
+            if self.flag("duel-cover") {
+                d.swap(app);
+            }
             self.by_keys(app, d);
             self.typed_in(app, d);
             if let Some(question) = self.arg("duel-shortcut") {

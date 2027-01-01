@@ -309,7 +309,7 @@ pub fn windows(u: &WindowsUpdate<'_>) -> String {
 
 /// The same as this app runs it, otherwise than Kotlin's on purpose (the lead's word, 25 December 2026): an installer that ended with
 /// [`RESTART_OWED`] did install, and the log says that a restart is owed. Kotlin's takes any code for a failure, and says that the
-/// version before it stays.
+/// version before it stays. And it takes the new build out again only while the kept installer is there.
 #[must_use]
 pub fn windows_owing(u: &WindowsUpdate<'_>) -> String {
     update(u, true)
@@ -364,7 +364,8 @@ fn update(u: &WindowsUpdate<'_>, ours: bool) -> String {
     // The new build deleted the hold as it started: held again before it is ended and the kept one goes back.
     s.line(HOLD_LINE);
     s.line(&format!("taskkill /IM \"{}\" /F >nul 2>&1", image_of(u.exe)));
-    s.line("if \"%KEPT%\"==\"\" (");
+    // Ours looks for it as well: the new build is never taken out with nothing to put in its place.
+    s.line(if ours { "if not exist \"%KEPT%\" (" } else { "if \"%KEPT%\"==\"\" (" });
     s.say("  ", &format!("{FAILED} {version}: {late}, and no installer of {from} was kept to put back"));
     s.line("  goto end");
     s.line(")");

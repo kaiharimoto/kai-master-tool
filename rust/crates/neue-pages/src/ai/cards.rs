@@ -111,6 +111,11 @@ impl Sheet<'_> {
         boxed(parts)
     }
 
+    /// The card `name` alone, `width` pixels across, as it stands among words.
+    pub(super) fn small(&self, name: &str, width: f32) -> Node {
+        self.card(name, width, How::default())
+    }
+
     /// `GroupHead`: a label over a group of cards, and how many there are.
     fn head(&self, label: &str, count: Option<i32>) -> Node {
         let mut words = vec![self.kit.label(label, false)];

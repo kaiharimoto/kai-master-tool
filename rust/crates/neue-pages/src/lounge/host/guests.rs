@@ -83,7 +83,13 @@ impl LoungeHost {
         forget(&self.files, id)?;
         self.infos.remove(id);
         self.change(&LoungeAsk::Leave { id: id.into() });
-        self.forgets(id, &format!("{} let you go: your name and decks here are gone", beginning(self.lounge.host())));
+        self.forgets(
+            id,
+            &format!(
+                "{} removed you from this Lounge. Your name and decks here are deleted",
+                beginning(self.lounge.host())
+            ),
+        );
         self.push(around);
         Ok(())
     }

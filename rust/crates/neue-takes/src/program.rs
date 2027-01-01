@@ -19,8 +19,10 @@ use neue_core::present::record::encoder_pick;
 use crate::camera::{Next, Source};
 use crate::frames::MOST_BYTES;
 
-/// How long a camera is given for its first picture, each time it is tried.
-const OPENS: Duration = Duration::from_secs(5);
+/// How long a camera is given for its first picture, as each of [`ASKS`] is tried. The first is the one that nearly every camera answers, and
+/// it may take its time: a phone used as one over the air, a camera that wakes, or a Mac that asks whether the app may have it, with the
+/// person still reading the question. Ended too soon it was asked for from the start again, three times, and given up (B1606).
+const OPENS: [Duration; 3] = [Duration::from_mins(1), Duration::from_secs(10), Duration::from_secs(10)];
 /// How long the cameras are given to be listed.
 const LISTS: Duration = Duration::from_secs(10);
 /// How often a wait looks up.
@@ -91,12 +93,12 @@ impl Program {
     /// Why it would not open, in the program's own words, or that it is no longer `wanted`.
     pub fn camera(&self, os: &str, input: &str, wanted: &dyn Fn() -> bool) -> Result<Source, String> {
         let mut why = String::new();
-        for asks in ASKS {
+        for (asks, opens) in ASKS.into_iter().zip(OPENS) {
             let mut command = self.command();
             command.args(camera_arguments(os, input, asks)).stdout(Stdio::piped());
             let mut running = Running::new(command).map_err(|why| why.to_string())?;
             let pictures = running.pictures().map_err(|why| why.to_string())?;
-            let until = Instant::now() + OPENS;
+            let until = Instant::now() + opens;
             loop {
                 if !wanted() {
                     return Err("It is no longer wanted.".into());

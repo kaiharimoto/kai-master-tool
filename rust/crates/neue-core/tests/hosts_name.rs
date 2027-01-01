@@ -1,8 +1,8 @@
 //! The name nobody but the host of a Lounge goes by (`duel/lounge/hosts_name.rs`).
 
-use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::lounge::lounge_rules::{self, LoungeAsk};
 use neue_core::duel::lounge::rooms::{Lounge, NAMELESS};
+use neue_core::duel::lounge::{hosts_name, lounge_auth, lounge_words};
 
 /// Nobody else is let in under a name that would pass for that of a host who has said none.
 #[test]
@@ -53,4 +53,43 @@ fn a_host_is_let_in_whatever_name_they_typed() {
         let ask = LoungeAsk::Join { id: "host".into(), nick, host: true };
         lounge_rules::apply(&Lounge::default(), &ask).expect(typed);
     }
+}
+
+/// Whoever comes back under a name that is let through no more has the first number nobody else has, and keeps it.
+#[test]
+fn a_name_given_for_another_is_nobody_elses() {
+    let join = |l: &Lounge, id: &str, nick: &str| {
+        lounge_rules::apply(l, &LoungeAsk::Join { id: id.into(), nick: nick.into(), host: false }).expect(nick)
+    };
+    let two = join(&join(&Lounge::default(), "m1", "guest 2"), "m2", "Guest 3");
+    for (id, raw, given) in [
+        ("m3", "Host", "Guest 4"),
+        ("m3", " ", "Guest 4"),
+        ("m1", "Host", "Guest 2"),
+        ("m2", "Host", "Guest 3"),
+        ("m3", "The table", "The table 2"),
+        ("m3", "Rowan", "Rowan"),
+    ] {
+        assert_eq!(lounge_rules::again(&two, id, raw), given, "{id}: {raw:?}");
+    }
+}
+
+/// A passcode's hash with no rounds, or more than anybody waits for, is damaged, and lets nobody in.
+#[test]
+fn a_damaged_hash_lets_nobody_in() {
+    let kept = lounge_auth::hash("made-up", &[7; 16], 1);
+    assert!(lounge_auth::verify("made-up", &kept) && !lounge_auth::verify("made up", &kept));
+    for rounds in ["0", "", "+1", "-1", " 1", "1 ", "99999999999"] {
+        let other = kept.replacen("$1$", &format!("${rounds}$"), 1);
+        assert!(other != kept && !lounge_auth::verify("made-up", &other), "{rounds:?}");
+    }
+}
+
+/// Signs that only join others are no name, with a blank between them either.
+#[test]
+fn a_name_nobody_can_see_is_none() {
+    for unseen in ["\u{200d}", "\u{200d} \u{200d}", " \u{200d} ", "   "] {
+        assert_eq!(lounge_words::plain(unseen), "", "{unseen:?}");
+    }
+    assert_eq!(lounge_words::plain(" Zo\u{eb}  M. "), "Zo\u{eb} M.");
 }

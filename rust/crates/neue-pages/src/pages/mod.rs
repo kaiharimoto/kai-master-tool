@@ -16,7 +16,7 @@ pub(crate) use present::devices;
 mod sheet;
 pub(crate) use settings::{LoungeStep, SyncStep};
 mod shootout;
-mod siding;
+pub(crate) mod siding;
 pub mod world;
 
 use crate::shell::Page;

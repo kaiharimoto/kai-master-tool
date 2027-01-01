@@ -445,7 +445,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "session-report", at_least: 33, answer: sheets::session_report },
     LaneRunner { name: "sheet-pages", at_least: 6, answer: sheets::sheet_pages },
     LaneRunner { name: "siding-guide", at_least: 10, answer: sheets::siding_guide },
-    LaneRunner { name: "guide-export", at_least: 41, answer: guide_export::guide_export },
+    LaneRunner { name: "guide-export", at_least: 44, answer: guide_export::guide_export },
     LaneRunner { name: "guide-facts", at_least: 243, answer: guide::guide_facts },
     LaneRunner { name: "guide-flow", at_least: 71, answer: guide_flow::guide_flow },
     LaneRunner { name: "guide-home", at_least: 32, answer: guide::guide_home },

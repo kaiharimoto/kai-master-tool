@@ -20,6 +20,8 @@ fn open(auto: bool) -> Window {
     w.click("groups:more");
     w.click("menu:groups:share");
     away(&mut w);
+    // The gaps between the groups have opened.
+    w.hands.wait(500);
     w
 }
 

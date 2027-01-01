@@ -1,0 +1,82 @@
+What Orca 46.1 says of the walk `lounge` in tools/ear/walk.py, 31 December: a friend in Chromium at a made-up table of the Lounge, everything made up.
+
+(as it opens) The Lounge frame. | Finished loading The Lounge. | The Lounge
+
+## The way in
+until:The Lounge is ready The Lounge is loading, 13 % | The Lounge is ready. Press F2 to have the page read by a screen reader.
+Tab            Have the page read by a screen reader: Enter here, or F2 at any time push button.
+Return         Passcode password text. | Focus mode
+=made-up-nigh  (nothing)
+Return         That is not the passcode
+.1             (nothing)
+ctrl+a         (nothing)
+=made-up-night (nothing)
+Return         Nickname entry. | Joining the Lounge Fetching the cards
+.3             (nothing)
+=Rin           (nothing)
+Return         The Lounge embedded. | Joining the Lounge You are in the Lounge
+.2             (nothing)
+
+## A deck
+to:Decks       Decks. | not selected radio button
+Return         (nothing)
+to:Paste       Paste a ydke:// code entry.
+=ydke://...  (nothing)
+Tab            Add push button.
+Return         The Lounge embedded. | Pasted deck is in your decks
+.1             (nothing)
+Tab            Lobby. | not selected radio button
+
+## A seat
+to:Lobby       Lobby. | not selected radio button
+Return         (nothing)
+to:Go in       Go in, Locals push button.
+Return         The Lounge embedded. | You are in Locals
+.1             (nothing)
+to:Sit         Sit, seat 2 push button.
+Return         The Lounge embedded. | You have seat 2
+.1             (nothing)
+to:Use         Use, Pasted deck push button.
+Return         The Lounge embedded. | You are ready Turn 1. kai shuffles their Deck. kai draws 5 cards. Rin shuffles their Deck. Rin draws 5 cards
+.4             (nothing)
+
+## The roll
+shift+r        Rin rolls 1 and 3 (4) kai rolls 6 and 3 (9) · kai wins the roll and chooses kai wins the roll and goes second
+.5             (nothing)
+.5             (nothing)
+slash          Type a move, or ask entry.
+=go first      (nothing)
+Return         The Lounge embedded. | Who goes first is decided
+.1             (nothing)
+Escape         (nothing)
+
+## A turn
+d              Rin draws Made-up Compass
+.1             (nothing)
+n              Standby Phase
+n              Main 1 Phase
+Down           Made-up Thimble, in hand, 1 of 6 push button.
+Right          Made-up Easel, in hand, 2 of 6 push button.
+Right          Made-up Cartwheel, in hand, 3 of 6 push button.
+Return         Summon push button.
+Down           Special Summon push button.
+Return         Made-up Cartwheel, Monster Zone 3, 2700 ATK, 300 DEF push button. | Rin Special Summons Made-up Cartwheel from the hand to M3
+.1             (nothing)
+Up             their Extra Monster Zone on the left, empty push button.
+Right          their Extra Monster Zone on the right, empty
+slash          Type a move, or ask entry.
+=life          (nothing)
+Return         You: 8000 LP. kai: 8000 LP
+Escape         their Extra Monster Zone on the right, empty push button.
+ctrl+z         Asked the other player to let you take it back
+.2             (nothing)
+shift+n        Turn 2. Rin ends the turn · Turn 2
+.4             (nothing)
+
+## Said to the host
+Escape         (nothing)
+Escape         (nothing)
+Return         Say something · / for a command · Enter entry.
+=Good game     (nothing)
+Return         Rin: Good game
+.1             (nothing)

@@ -387,14 +387,23 @@ impl BuilderState {
     pub fn add_card(&mut self, card: &Card, section: DeckSection) -> bool {
         let rules = self.rules();
         let edit = deck_editor::add(&self.deck, card, section, self.format, Some(&*rules.ban_source()));
-        self.apply(edit)
+        self.added(edit, card)
     }
 
     /// `addCardAt`: a copy at a place.
     pub fn add_card_at(&mut self, card: &Card, section: DeckSection, index: i32) -> bool {
         let rules = self.rules();
         let edit = deck_editor::add_at(&self.deck, card, section, index, self.format, Some(&*rules.ban_source()));
-        self.apply(edit)
+        self.added(edit, card)
+    }
+
+    /// A copy put in, and said where no copy of it is legal.
+    fn added(&mut self, edit: DeckEdit, card: &Card) -> bool {
+        let made = self.apply(edit);
+        if made {
+            self.tell_barred(card);
+        }
+        made
     }
 
     /// `setCount`: `count` copies in `section`, as many of them as the rules and the section let in.

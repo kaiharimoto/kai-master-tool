@@ -480,6 +480,7 @@ fn a_summary_keeps_the_guide_beside_it() {
     }
     guide(&room, "Hang four before anything.");
     press(&mut room, "ai:context");
+    press(&mut room, "ai:context:whole");
     press(&mut room, "ai:context:compact");
     let talk = room.until("a summary", |room| {
         room.host.app.held::<AiState>().filter(|ai| !ai.running())?;

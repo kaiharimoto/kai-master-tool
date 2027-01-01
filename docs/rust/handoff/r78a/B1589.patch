@@ -1,0 +1,287 @@
+From 55330730b5e6b9f480d94468e58f04e96ba8494b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 19:47:36 +0000
+Subject: [PATCH] Have Android read what a phone saves and Skia does not, where
+ a picture is pasted, dropped or chosen (B1589) [skip ci]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mTtQ4MgHdkcRg1rL2t
+---
+ .../rs/neue/preview/PictureKindCheck.java     | 45 +++++++++++++++
+ .../java/rs/neue/preview/NeueActivity.java    | 32 ++++++++++-
+ .../java/rs/neue/preview/PictureKind.java     | 47 +++++++++++++++
+ .../java/rs/neue/preview/PictureRead.java     | 57 +++++++++++++++++++
+ rust/crates/neue-android/src/takes.rs         | 24 ++++++++
+ 5 files changed, 204 insertions(+), 1 deletion(-)
+ create mode 100644 rust/crates/neue-android/apk/checks/rs/neue/preview/PictureKindCheck.java
+ create mode 100644 rust/crates/neue-android/apk/src/main/java/rs/neue/preview/PictureKind.java
+ create mode 100644 rust/crates/neue-android/apk/src/main/java/rs/neue/preview/PictureRead.java
+
+diff --git a/rust/crates/neue-android/apk/checks/rs/neue/preview/PictureKindCheck.java b/rust/crates/neue-android/apk/checks/rs/neue/preview/PictureKindCheck.java
+new file mode 100644
+index 0000000000..a5dfcb7049
+--- /dev/null
++++ b/rust/crates/neue-android/apk/checks/rs/neue/preview/PictureKindCheck.java
+@@ -0,0 +1,45 @@
++package rs.neue.preview;
++
++import java.nio.charset.StandardCharsets;
++
++/**
++ * Holds {@link PictureKind} on any JVM, as {@link WholeCheck} does its own. From {@code rust/crates/neue-android}:
++ *
++ * <pre>
++ * javac -d /tmp/checks apk/src/main/java/rs/neue/preview/PictureKind.java apk/checks/rs/neue/preview/PictureKindCheck.java
++ * java -cp /tmp/checks rs.neue.preview.PictureKindCheck
++ * </pre>
++ */
++public final class PictureKindCheck {
++    private PictureKindCheck() {}
++
++    private static void holds(boolean so, String what) {
++        if (!so) {
++            throw new AssertionError(what);
++        }
++    }
++
++    /** The bytes of {@code words}, a letter a byte. */
++    private static byte[] file(String words) {
++        return words.getBytes(StandardCharsets.ISO_8859_1);
++    }
++
++    public static void main(String[] args) {
++        for (String known : new String[] {"\u0089PNG\r\n\u001a\n....", "\u00ff\u00d8\u00ff\u00e0....", "RIFF\1\2\3\4WEBPVP8 "}) {
++            holds(PictureKind.known(file(known)), "the app reads it itself: " + known);
++        }
++        String[] others = {"\0\0\0\u0018ftypheic....", "\0\0\0\u001cftypavif....", "GIF89a......", "BM..........", "RIFF\1\2\3\4WAVEfmt ", "RIFF", "\u0089P", "\u00ff", ""};
++        for (String other : others) {
++            holds(!PictureKind.known(file(other)), "Android is asked for it: " + other);
++        }
++        holds(PictureKind.sample(4096, 3072) == 1, "as it is");
++        holds(PictureKind.sample(4097, 3) == 2, "a pixel over is halved");
++        holds(PictureKind.sample(8192, 6144) == 2 && PictureKind.sample(6144, 16_384) == 4, "halved until it is small enough");
++        holds(PictureKind.sample(Integer.MAX_VALUE, 1) > 0, "the largest there can be ends too");
++        holds(PictureKind.named("IMG_0001.HEIC", "jpg").equals("IMG_0001.jpg"), "its ending goes");
++        holds(PictureKind.named("lantern", "png").equals("lantern.png"), "one with none gets one");
++        holds(PictureKind.named("Mr. Lantern at noon", "jpg").equals("Mr. Lantern at noon.jpg"), "a dot in the name stays");
++        holds(PictureKind.named(".heic", "jpg").equals(".heic.jpg"), "a name that is all ending stays");
++        System.out.println("PictureKindCheck: ok");
++    }
++}
+diff --git a/rust/crates/neue-android/apk/src/main/java/rs/neue/preview/NeueActivity.java b/rust/crates/neue-android/apk/src/main/java/rs/neue/preview/NeueActivity.java
+index c5c4ca1ff5..ee7c734e6e 100644
+--- a/rust/crates/neue-android/apk/src/main/java/rs/neue/preview/NeueActivity.java
++++ b/rust/crates/neue-android/apk/src/main/java/rs/neue/preview/NeueActivity.java
+@@ -697,6 +697,20 @@ public final class NeueActivity extends GameActivity {
+             pictureTarget = null;
+             off(() -> picture(uri));
+         }
++        String dropped = intent.getStringExtra("neue.dropped");
++        if (dropped != null) {
++            Say.line(ASK, "a picture: let go of by the walk, as another app's: " + dropped);
++            off(() -> {
++                try {
++                    // The name alone: the provider lends what lies in its one folder, and nothing beside it.
++                    File file = new File(shared(), new File(dropped).getName());
++                    Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
++                    brought(ClipData.newRawUri("", uri), DROPPED);
++                } catch (IOException | RuntimeException e) {
++                    Say.line(ASK, "the walk's picture was not let go of: " + e.getClass().getSimpleName());
++                }
++            });
++        }
+         exportTarget = intent.getStringExtra("neue.export");
+         if (exportTarget != null) {
+             Rust.provoke(EXPORT);
+@@ -954,6 +968,11 @@ public final class NeueActivity extends GameActivity {
+         try {
+             // A backup is as large as what it holds: it has no limit but the device's.
+             bytes = bytes(uri, what == BACKUP ? Integer.MAX_VALUE : Rust.most(what));
++            if (what == PICTURE && bytes != null) {
++                PictureRead read = readable(name, bytes);
++                name = read.name;
++                bytes = read.bytes;
++            }
+         } catch (IOException e) {
+             Rust.answered(what, FAILED, name, "the file could not be read");
+             return;
+@@ -1062,7 +1081,8 @@ public final class NeueActivity extends GameActivity {
+                     return;
+                 }
+                 String name = displayName(uri);
+-                Rust.picked(what, name != null ? name : what == PASTE ? "pasted.png" : "picture.png", bytes);
++                PictureRead read = readable(name != null ? name : what == PASTE ? "pasted.png" : "picture.png", bytes);
++                Rust.picked(what, read.name, read.bytes);
+                 return;
+             } catch (IOException e) {
+                 Say.line(ASK, "a picture was not read: " + e.getClass().getSimpleName());
+@@ -1386,6 +1406,16 @@ public final class NeueActivity extends GameActivity {
+         }
+     }
+ 
++    /** A picture that came in, as the app reads it ({@link PictureRead}); one made another kind, said so in the log. */
++    private static PictureRead readable(String name, byte[] bytes) {
++        PictureRead read = PictureRead.of(name, bytes);
++        if (read.bytes != bytes) {
++            String as = read.name.substring(read.name.lastIndexOf('.') + 1);
++            Say.line(ASK, "a picture of another kind, " + bytes.length + " bytes, read by Android: " + as + ", " + read.bytes.length + " bytes");
++        }
++        return read;
++    }
++
+     /** What {@code uri} holds; null where that is more than {@code most} bytes. One this device cannot hold is thrown. */
+     private byte[] bytes(Uri uri, long most) throws IOException {
+         try (InputStream in = getContentResolver().openInputStream(uri)) {
+diff --git a/rust/crates/neue-android/apk/src/main/java/rs/neue/preview/PictureKind.java b/rust/crates/neue-android/apk/src/main/java/rs/neue/preview/PictureKind.java
+new file mode 100644
+index 0000000000..ffd568ac25
+--- /dev/null
++++ b/rust/crates/neue-android/apk/src/main/java/rs/neue/preview/PictureKind.java
+@@ -0,0 +1,47 @@
++package rs.neue.preview;
++
++import java.util.Locale;
++
++/** What kind of picture some bytes are, by the bytes alone: a name and a type are another app's words. Nothing of Android's is in it. */
++final class PictureKind {
++    /** The longest side a picture of another kind is read at ({@code MAX_PICTURE_SIDE}). */
++    static final int SIDE = 4096;
++
++    private PictureKind() {}
++
++    /** Whether the app itself reads {@code bytes}: a PNG, a JPEG or a WebP ({@code own_art::kind}). */
++    static boolean known(byte[] bytes) {
++        return starts(bytes, 0, 0x89, 'P', 'N', 'G')
++                || starts(bytes, 0, 0xFF, 0xD8)
++                || bytes.length > 12 && starts(bytes, 0, 'R', 'I', 'F', 'F') && starts(bytes, 8, 'W', 'E', 'B', 'P');
++    }
++
++    private static boolean starts(byte[] bytes, int at, int... with) {
++        if (bytes.length < at + with.length) {
++            return false;
++        }
++        for (int i = 0; i < with.length; i++) {
++            if ((bytes[at + i] & 0xFF) != with[i]) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    /** By how much a picture so wide and high is made smaller as it is read: halved until its longest side is {@link #SIDE} at most. */
++    static int sample(int width, int height) {
++        int sample = 1;
++        while (Math.max(width, height) / sample > SIDE) {
++            sample *= 2;
++        }
++        return sample;
++    }
++
++    /** {@code name} with {@code ending} in the place of its own, or after it where it has none. */
++    static String named(String name, String ending) {
++        int dot = name.lastIndexOf('.');
++        // What stands after the last dot of "Mr. Lantern" is no ending.
++        boolean has = dot > 0 && name.length() - dot <= 6 && name.substring(dot + 1).toLowerCase(Locale.ROOT).matches("[a-z0-9]+");
++        return (has ? name.substring(0, dot) : name) + "." + ending;
++    }
++}
+diff --git a/rust/crates/neue-android/apk/src/main/java/rs/neue/preview/PictureRead.java b/rust/crates/neue-android/apk/src/main/java/rs/neue/preview/PictureRead.java
+new file mode 100644
+index 0000000000..6e91fde9c9
+--- /dev/null
++++ b/rust/crates/neue-android/apk/src/main/java/rs/neue/preview/PictureRead.java
+@@ -0,0 +1,57 @@
++package rs.neue.preview;
++
++import android.graphics.Bitmap;
++import android.graphics.BitmapFactory;
++import android.graphics.ColorSpace;
++import java.io.ByteArrayOutputStream;
++
++/**
++ * A picture that came in by a paste, a drop or the picker, as the app can read it: a PNG, a JPEG and a WebP as they came, and what
++ * Android alone reads (HEIC, AVIF, a GIF, a BMP) made one of the first two by Android's own decoder, as Kotlin's app reads it (B1589).
++ */
++final class PictureRead {
++    final String name;
++    final byte[] bytes;
++
++    private PictureRead(String name, byte[] bytes) {
++        this.name = name;
++        this.bytes = bytes;
++    }
++
++    /**
++     * {@code bytes}, called {@code name}, as the app reads them. What is no picture of Android's either stays as it came, and is
++     * refused in the app's own words. One this device cannot hold is thrown. Not for the main thread.
++     */
++    static PictureRead of(String name, byte[] bytes) {
++        PictureRead as = new PictureRead(name, bytes);
++        if (PictureKind.known(bytes)) {
++            return as;
++        }
++        // Its size first, off its first bytes: a small file may say that it is as large as it likes.
++        BitmapFactory.Options options = new BitmapFactory.Options();
++        options.inJustDecodeBounds = true;
++        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
++        if (options.outWidth <= 0 || options.outHeight <= 0) {
++            return as;
++        }
++        options.inJustDecodeBounds = false;
++        options.inSampleSize = PictureKind.sample(options.outWidth, options.outHeight);
++        options.inPreferredConfig = Bitmap.Config.ARGB_8888;
++        // A phone's photograph has more colours than a page has: they are made the page's here.
++        options.inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB);
++        Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
++        if (bitmap == null) {
++            return as;
++        }
++        try {
++            boolean through = bitmap.hasAlpha();
++            ByteArrayOutputStream out = new ByteArrayOutputStream();
++            if (!bitmap.compress(through ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 95, out)) {
++                return as;
++            }
++            return new PictureRead(PictureKind.named(name, through ? "png" : "jpg"), out.toByteArray());
++        } finally {
++            bitmap.recycle();
++        }
++    }
++}
+diff --git a/rust/crates/neue-android/src/takes.rs b/rust/crates/neue-android/src/takes.rs
+index 61e606bac2..8603cb9612 100644
+--- a/rust/crates/neue-android/src/takes.rs
++++ b/rust/crates/neue-android/src/takes.rs
+@@ -67,5 +67,29 @@ mod tests {
+         {
+             assert_eq!(activity.matches(line).count(), 1, "{line}");
+         }
++        // What a phone saves and Skia does not read is made a PNG or a JPEG by Android's own decoder, at each door a picture comes in by
++        // and nowhere else, asked for by its bytes and never by what it is called (B1589).
++        let kinds = [
++            (
++                "chosen(Uri uri, int what) {",
++                "if (what == PICTURE && bytes != null) {\n                PictureRead read = readable(name, bytes);",
++            ),
++            ("brought(ClipData clip, int what) {", "Rust.picked(what, read.name, read.bytes);"),
++        ];
++        for (door, line) in kinds {
++            let door = activity
++                .split(&format!("    private void {door}"))
++                .nth(1)
++                .and_then(|rest| rest.split("\n    }\n").next());
++            assert!(door.is_some_and(|door| door.contains(line) && door.contains("= readable(")), "{line}");
++        }
++        let read = read("PictureRead.java");
++        let (first, after) = read.split_once("PictureKind.known(bytes)").expect("its bytes say what it is");
++        assert!(!first.contains("decodeByteArray"), "what the app reads itself stays as it came");
++        let size = after.find("inSampleSize = PictureKind.sample(").expect("made smaller as it is read");
++        assert!(
++            after.find("inJustDecodeBounds = true").is_some_and(|at| at < size),
++            "its size is read before any pixel"
++        );
+     }
+ }
+-- 
+2.43.0
+

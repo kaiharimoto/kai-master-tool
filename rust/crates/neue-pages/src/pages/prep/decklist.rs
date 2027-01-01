@@ -10,9 +10,10 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
-use super::{OPENS, PLAIN, PRIMARY, Prep, Sheet, plan, stands};
+use super::{GOES, OPENS, PLAIN, PRIMARY, Prep, Sheet, plan, stands};
 use crate::decklist_pdf;
 use crate::menus::Ask;
+use crate::pages::decks::open_deck;
 use crate::parts::figures;
 use crate::prep::Prep as Kept;
 use crate::shell::{After, App, Dialog, Stands};
@@ -27,6 +28,7 @@ const ALONE: &str = "prep:list-alone";
 const CLOSE: &str = "prep:list-close";
 /// What the list scrolls in, shown alone.
 const LIST: &str = "scroll:prep:list";
+const MEND: &str = "prep:mend-deck";
 
 pub(super) fn kept(doc: &PrepDoc, name: &str) -> Option<String> {
     let p = &doc.profile;
@@ -83,6 +85,12 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
             }
         }
         ALONE => app.open_dialog(Alone),
+        MEND => {
+            let mine = app.held::<Kept>().zip(app.held::<Webs>()).and_then(|(prep, webs)| stands(prep, webs)?.2);
+            if let Some(id) = mine.map(|deck| deck.entry.id.clone()) {
+                open_deck(app, &id);
+            }
+        }
         _ => return false,
     }
     true
@@ -144,14 +152,21 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
         Node::column(0, Bias::START, vec![sheet.head(words, hint), sheet.field(name, words, "")])
     };
     let who = vec![
-        field("Your name", Some("as on your ID"), NAME).weighted(1.0, true),
-        field("CARD GAME ID", None, GAME_ID).weighted(1.0, true),
-        field("Country", None, COUNTRY).weighted(0.6, true),
+        (field("Your name", Some("as on your ID"), NAME), 1.0),
+        (field("CARD GAME ID", None, GAME_ID), 1.0),
+        (field("Country", None, COUNTRY), 0.6),
     ];
     let intro = "Our own sheet with every field a KDE-US decklist asks for, printed before the event: there are no \
                  printers there. Names are written out in full; an abbreviation on a list is a Deck Error waiting to \
                  happen.";
-    let mut lines = vec![sheet.quiet(intro), Node::row(sheet.px(12.0), Bias::START, who).with(Modifier::FillMaxWidth)];
+    // Three beside one another cut "as on your ID" on a phone with large letters.
+    let who = if sheet.phone && sheet.kit.large() {
+        sheet.column(8.0, who.into_iter().map(|(field, _)| field).collect())
+    } else {
+        let who = who.into_iter().map(|(field, share)| field.weighted(share, true)).collect();
+        Node::row(sheet.px(12.0), Bias::START, who)
+    };
+    let mut lines = vec![sheet.quiet(intro), who.with(Modifier::FillMaxWidth)];
     let Some(content) = content(sheet.app) else {
         lines.push(sheet.quiet("Choose your deck on Plan to make its decklist."));
         return sheet.column(12.0, lines);
@@ -170,8 +185,11 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
     }
     // Said where the list is handed in from, and not on Plan alone: a judge finds it out at the deck check.
     if let Some(why) = sheet.mine.and_then(|mine| plan::not_legal(sheet.app, sheet.event, mine)) {
-        let said = vec![sheet.kit.words(&why.title, true, false), sheet.words(&why.detail)];
+        let mend = sheet.act("Mend it in the Builder", GOES, MEND).outside(vec![sheet.kit.flush_start()]);
+        let said = vec![sheet.kit.words(&why.title, true, false), sheet.words(&why.detail), mend];
         lines.push(sheet.column(0.0, said));
+    } else if let Some(mine) = sheet.mine {
+        lines.push(sheet.words(&plan::legal_words(sheet.app, sheet.event, mine)));
     }
     lines.push(preview(sheet, &content, width));
     sheet.column(12.0, lines)
