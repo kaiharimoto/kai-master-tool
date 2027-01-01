@@ -27,6 +27,12 @@ pub trait CrewWrites: Send + Sync {
     fn of(&self, conversation: &str) -> Vec<CrewWrite>;
     /// `unknownOf(conversation)`: what this desk does not know of how it began.
     fn unknown(&self, conversation: &str) -> Vec<Unwatched>;
+    /// Whether Claude may keep `write`, by what the person said no to in the list of questions.
+    ///
+    /// # Errors
+    ///
+    /// It may not, or that is not known: why.
+    fn may_keep(&self, conversation: &str, write: &CrewWrite) -> Result<(), String>;
     /// `keep(conversation, n, why)`.
     ///
     /// # Errors

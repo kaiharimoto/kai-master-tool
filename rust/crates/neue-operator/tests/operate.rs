@@ -22,6 +22,8 @@ use neue_core::ai::goal::manager::{self, GoalRun};
 use neue_core::ai::goal::record as goal_record;
 use neue_core::ai::operator_words;
 use neue_core::ai::proposals::proposals::{self, Proposal, ProposalBook};
+use neue_core::ai::questions::asking::{self, Ask, Held, Here};
+use neue_core::ai::questions::tray::{self, Asker, Deed, Tray};
 use neue_core::ai::swarm::campaign::{self, Campaign};
 use neue_core::ai::swarm::campaign_log::{self, kinds};
 use neue_core::ai::swarm::keep::keep_journal::{self, DecidedBy, JournalEntry, JournalOutcome};
@@ -78,6 +80,9 @@ impl CrewWrites for Writes {
     }
     fn unknown(&self, conversation: &str) -> Vec<Unwatched> {
         self.0.writes().outside().unknown_of(conversation)
+    }
+    fn may_keep(&self, conversation: &str, write: &CrewWrite) -> Result<(), String> {
+        self.0.writes().may_keep(conversation, write)
     }
     fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
         self.0.writes().keep(conversation, n, why)
@@ -1155,6 +1160,57 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
         let why = h.no(names::CREW, input);
         assert!(why.contains(says), "{input}: {why}");
     }
+}
+
+/// The question about the write `of`, which the person said no to, as its file holds it.
+fn refused(of: &str, data: &str) -> String {
+    let ask = Ask {
+        claim: format!("What a worker wrote is right: {of}"),
+        why: "It did not say.".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "It is in the guide already.".into(),
+        does: Some(Deed {
+            kind: tray::WROTE.into(),
+            of: of.into(),
+            data: data.into(),
+            key: of.into(),
+            was: String::new(),
+            deck: String::new(),
+        }),
+        by: Asker { who: "crew".into(), run: String::new(), task: String::new() },
+        outside: vec!["web_fetch a page".into()],
+        unlike: String::new(),
+    };
+    let Held::New(tray, id) = asking::hold(&Tray::of("d-1"), &ask, 5) else { panic!("not held") };
+    let print = tray.get(&id).expect("there").print();
+    let here = Here { now: 6, on: "desk-1", via: "desk" };
+    tray::encode(&asking::answer(&tray, &id, &print, false, "", &here).expect("taken")).expect("text")
+}
+
+/// A Keep asks the list of questions first: what the person said no to there waits for them, read or not, also in another write.
+#[test]
+fn a_keep_asks_the_list_of_questions_first() {
+    let mut h = Seat::new();
+    h.write("ai/guides/d.md", "- One");
+    let write = |n| {
+        let w = written(n, "memory", "guides/d.md");
+        CrewWrite { resource: "guide:d".into(), added: vec!["One".into()], outside: vec!["web: made up".into()], ..w }
+    };
+    h.write("ai/crews/c1/wrote.json", &crew_review::write(&[write(3), write(4)]).expect("text"));
+    h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
+    let mut read = OperatorCall::new(now(), "here", "127.0.0.1", names::RUNS);
+    read.reads = vec!["crew:c1".to_string()];
+    h.write("operator/log.jsonl", &(operator_log::line(&read) + "\n"));
+    let keep = |n: i32| format!(r#"{{"op":"keep","conversation":"c1","n":{n}}}"#);
+    h.write("ai/questions/d.json", &refused("c1/3", r#"{"resource":"guide:d","added":["One"]}"#));
+    h.law(names::CREW, &keep(3), "said no to this write");
+    h.law(names::CREW, &keep(4), "the same in another write");
+    h.write("ai/questions/d.json", "{\"questions\":");
+    h.law(names::CREW, &keep(3), "questions/d.json is there and could not be read");
+    assert!(crew_review::read(h.read("ai/crews/c1/wrote.json").as_deref()).iter().all(CrewWrite::pending));
+    h.write("ai/questions/d.json", "{}");
+    assert!(h.ok(names::CREW, &keep(3)).contains("read, not verified"));
 }
 
 /// The lab's door opens on the lab's own words, its reads and its stop held by nothing.

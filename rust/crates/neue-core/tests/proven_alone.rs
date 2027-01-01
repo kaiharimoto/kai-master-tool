@@ -4,6 +4,8 @@
 use neue_core::ai::crew::crew_review::{self, CrewWrite, PENDING};
 use neue_core::ai::crew::proven_alone::{self, Here, Parted};
 use neue_core::ai::evidence::ledger::{Proof, Proven, Status};
+use neue_core::ai::questions::asking::{self, Ask, Held, Here as At};
+use neue_core::ai::questions::tray::{Asker, Deed, Tray};
 use neue_core::json::{self, Element};
 use neue_core::operator::operator_keep;
 
@@ -281,4 +283,49 @@ fn what_was_taken_back_is_known_for_it() {
     for other in [of("undone", ""), of("undone", &proved), of("kept", proven_alone::TAKEN), of("pending", "")] {
         assert!(!proven_alone::taken_back(&other), "{other:?}");
     }
+}
+
+/// A question about a write, answered with a no where `no`, and its id.
+fn answered(kind: &str, of: &str, data: &str, no: bool) -> (Tray, String) {
+    let ask = Ask {
+        claim: format!("What a worker wrote is right: {of}"),
+        why: "It did not say.".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "It is in the guide already.".into(),
+        does: Some(Deed {
+            kind: kind.into(),
+            of: of.into(),
+            data: data.into(),
+            key: of.into(),
+            was: String::new(),
+            deck: String::new(),
+        }),
+        by: Asker { who: "crew".into(), run: String::new(), task: String::new() },
+        outside: vec!["web_fetch a page".into()],
+        unlike: String::new(),
+    };
+    let Held::New(tray, id) = asking::hold(&Tray::of("d-1"), &ask, 5) else { panic!("not held") };
+    let print = tray.get(&id).expect("there").print();
+    let here = At { now: 6, on: "desk-1", via: "desk" };
+    (asking::answer(&tray, &id, &print, !no, "", &here).expect("taken"), id)
+}
+
+/// A no is to the one write, and to the same entry in another of the same place, until it is taken back.
+#[test]
+fn a_no_is_known_by_its_write_and_by_what_it_said() {
+    let (wrote, data) = (proven_alone::KIND, r#"{"resource":"guide:d1","added":["The lanterns go last."]}"#);
+    let (tray, id) = answered(wrote, "c1/7", data, true);
+    let to = |tray: &Tray, of: &str, n: i32| proven_alone::no_to(tray, of, n).is_some();
+    assert!(to(&tray, "c1", 7));
+    assert!(!to(&tray, "c1", 8) && !to(&tray, "c2", 7) && !to(&Tray::of("d1"), "c1", 7));
+    assert!(!to(&answered(wrote, "c1/7", data, false).0, "c1", 7), "a yes is no no");
+    assert!(!to(&answered("siding", "c1/7", data, true).0, "c1", 7), "nor is a no to another kind of thing");
+    let same = |tray: &Tray, w: &CrewWrite| proven_alone::no_to_the_same(tray, w).is_some();
+    assert!(same(&tray, &write(&["Another.", "the lanterns go last"])), "in other capitals, among others");
+    assert!(!same(&tray, &write(&["The lanterns go first."])));
+    assert!(!same(&tray, &CrewWrite { resource: "guide:d2".into(), ..write(&["The lanterns go last."]) }));
+    assert!(!same(&answered(wrote, "c1/7", "nothing that reads", true).0, &write(&["The lanterns go last."])));
+    let back = asking::take_back(&tray, &id, &At { now: 9, on: "desk-1", via: "desk" }).expect("taken back");
+    assert!(!to(&back, "c1", 7) && !same(&back, &write(&["The lanterns go last."])));
 }
