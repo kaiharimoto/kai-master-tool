@@ -1015,5 +1015,8 @@ day after each writing). release-prep/security `fdb4275fa2` (B1651, B1658): one 
 **1 January, 09:10 UTC.** r68a, B1601: yes to steps 1 and 2 (`e478f28b67`, `7bf9b63112`, `804ea19719` with `db2ef21a7b`, `d8a41f774b`, `6804054ea2`); step 3 so far (`48fa9d5b0c`, `91cb71e121`): two musts. hunt/ai `1a5c0aad49..915928237b`: yes, but for one line in
 `2890dccbcc`. usability to `d720f5901d`: yes, but for `f2ddd9f226`, whose test of neue-app falls.
 
+**1 January, 10:10 UTC.** usability whole to `9567c03d93`: yes. improve/a to `5c209e9705`: yes (41, 103, 106, the tools, the open entries; of 56 I would wait one minute and not ten). hunt/ai: yes to B1686, B1687, B1688 and B1689; B1649 (`9f26fe8332`) one must: of
+two calls in one answer the second still goes into the deck that was opened meanwhile. r68a, B1601 steps 3 to 5 at `8610c3af1e`: two musts (the copy just made may be let go of; the update's script is not told).
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
