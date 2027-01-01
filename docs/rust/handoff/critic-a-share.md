@@ -42,6 +42,9 @@ The first question after a cut can hold its thread for as long as Windows tries,
 **3. Yes, under three conditions.** What is compared is written inside the backup or under its own print, not beside it. The one that is there is opened and found whole at that start, not merely present. And a name, length or time that cannot be read
 counts as changed. Then a backup of that opening's state stands on this computer, which is what the term is for.
 
+**To the first, since** (the lead, 06:55 UTC): ask only where the holder's file has stood still for three of its renewals. The form has none: `saved` moves with a save alone, and an idle Neue stands still. So on a share the file is renewed by a
+clock, every 20 seconds, and the same beat asks the line (must 3). A test: a holder that only renews is refused without a question.
+
 ## Should
 
 - **Newest five** can all be from one afternoon, and the loss is noticed a week later. Keep also the last of each of some earlier days, and never let go of the last one from before *two were open at once*.
