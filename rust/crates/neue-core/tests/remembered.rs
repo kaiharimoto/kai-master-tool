@@ -84,6 +84,10 @@ fn they_go_with_the_deck_and_travel_as_marks() {
     let own = deck_learning::paths("lamps", &[]);
     assert!(own.contains(&at) && own.contains(&remembered::path("guides/lamps.md")), "{own:?}");
     assert!(deck_learning::FORGOTTEN.contains(&remembered::FOLDER));
+    // A copy takes its source's guide, and so which of its words are Ai's (B1678): its notes on the deck it does not take.
+    let carried = deck_learning::carried("lamps", "copy");
+    assert!(carried.contains(&(remembered::path("guides/lamps.md"), remembered::path("guides/copy.md"))));
+    assert!(carried.iter().all(|(from, _)| *from != at));
     let synced = [format!("ai/{at}"), "ai/remembered/USER.json".to_string()];
     for at in &synced {
         assert_eq!(sync::rule(at), ConflictRule::Remembered);
