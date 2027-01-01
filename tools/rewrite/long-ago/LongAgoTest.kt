@@ -48,7 +48,9 @@ class LongAgoTest {
         val zone = """{"t":"zone","seat":$seat,"kind":"${any(listOf("MONSTER", "SPELL", "MONSTER", "FIELD", "EMZ"))}","index":${below(5)}}"""
         val pile = """{"t":"pile","seat":$seat,"kind":"${any(listOf("HAND", "DECK", "EXTRA", "GY", "BANISHED"))}","at":${any(listOf("null", "0", "-1", "2"))}}"""
         val pos = any(listOf("FACE_UP_ATK", "FACE_UP_DEF", "FACE_DOWN_DEF", "FACE_DOWN_ATK"))
-        return when (below(48)) {
+        val mine = any(s.onField().filter { s.card(it)?.controller == s.active }) ?: field
+        val theirs = any(s.onField().filter { s.card(it)?.controller != s.active })
+        return when (below(62)) {
             0, 1, 2 -> """{"t":"phase","phase":"${any(phases)}"}"""
             3, 4 -> """{"t":"end"}"""
             5, 6 -> """{"t":"draw","seat":$seat,"n":${1 + below(2)}}"""
@@ -84,6 +86,17 @@ class LongAgoTest {
             41 -> """{"t":"answer","seat":$seat,"respond":${below(2) == 0}}"""
             42 -> """{"t":"move","uid":$field,"to":{"t":"void"}}"""
             43 -> if (below(12) == 0) """{"t":"concede","seat":$seat}""" else """{"t":"draw","seat":$seat,"n":1}"""
+            // An attack by whoever's turn it is, and the Battle Phase where it is another.
+            in 48..52 -> if (s.phase.name != "BATTLE") """{"t":"phase","phase":"BATTLE"}"""
+            else """{"t":"attack","seat":${s.active},"attacker":$mine,"target":$theirs}"""
+            53 -> """{"t":"ping","seat":$seat,"kind":"think","place":$zone}"""
+            54 -> """{"t":"stow","seat":$seat,"coin":${below(2) == 0}}"""
+            55 -> """{"t":"pick","seat":$seat,"to":{"t":"pile","seat":$seat,"kind":"BANISHED"},"among":[$uid,$other,$hand],"n":2,"pos":"FACE_DOWN_DEF","how":"banish"}"""
+            56 -> """{"t":"propose","seat":${1 - s.active},"end":true}"""
+            57 -> """{"t":"thinking","seat":$seat,"on":false}"""
+            58 -> """{"t":"token","seat":$seat,"to":$zone,"pos":"FACE_UP_ATK","code":900000099}"""
+            59 -> """{"t":"target","seat":$seat,"from":$field,"to":[$uid],"on":false}"""
+            60 -> """{"t":"chain","seat":$seat}"""
             else -> {
                 val how = any(listOf("tribute", "ritual", "fusion", "synchro", "xyz", "link", "search", "detach", "material", "pendulum"))
                 """{"t":"move","uid":${any(listOf(uid, hand, field))},"to":${any(listOf(zone, zone, pile))},"pos":"$pos","how":"$how"}"""
@@ -115,6 +128,10 @@ class LongAgoTest {
             val fx = any(uids)?.takeIf { below(5) == 0 }?.let { """{"uid":$it,"effect":"${any(listOf("e1", "proc", "rule"))}","part":"${any(listOf("cost", "activate", "resolve", "proc"))}","verified":${below(2) == 0}}""" }
             val more = mutableMapOf<String, JsonElement>("by" to DuelCodec.json.parseToJsonElement(by))
             if (fx != null) more["fx"] = DuelCodec.json.parseToJsonElement(fx)
+            // A move of a version still to come, which changes nothing here and is kept as it is.
+            val later = DuelCodec.json.parseToJsonElement("""{"t":"from-later","seat":1,"what":[1,{"é":null}]}""")
+            val kind = (e.jsonObject["action"]!!.jsonObject["t"] as JsonPrimitive).content
+            if (kind == "note" && below(2) == 0 && runCatching { DuelCodec.json.decodeFromString(DuelEntry.serializer(), JsonObject(e.jsonObject + ("action" to later)).toString()) }.isSuccess) more["action"] = later
             JsonObject(e.jsonObject + more)
         }
         return DuelCodec.json.decodeFromString(DuelRecord.serializer(), JsonObject(whole + ("entries" to JsonArray(made))).toString())
@@ -145,7 +162,7 @@ class LongAgoTest {
         val seats = (0..1).joinToString(",") { """{"name":"${listOf("Aster", "Birch")[it]}","main":${deck(900000001, 40)},"extra":${deck(900000901, 15)},"deckId":"d$it","deckName":"Deck $it"}""" }
         val header = DuelCodec.json.decodeFromString(
             DuelHeader.serializer(),
-            """{"id":"d$n","seed":${n * 1_000_003L},"seats":[$seats],"first":${n % 2},"solo":${n % 7 == 0},"created":17$n,"openingRoll":${n % 3 == 0}}""",
+            """{"id":"d$n","seed":${n * 1_000_003L},"seats":[$seats],"first":${n % 2},"solo":${n % 7 == 0},"created":17$n,"openingRoll":${n % 3 == 0}${if (n % 4 == 1) ",\"startLp\":4000,\"handSize\":4" else ""}}""",
         )
         var g = DuelGame.start(header, 5)
         if (n % 3 == 0) for (round in 0 until 8) {
