@@ -2487,3 +2487,53 @@ fn a_deck_of_no_web_goes_by_the_event_s_field_and_ai_is_told_what_the_page_says(
     assert!(window.says("Made-up Herons"), "{:?}", window.said());
     assert!(window.has("choice:close"));
 }
+
+/// The bricks are held against the deck's first question over every copy of its starters, whatever artwork each is of, and a starter the deck
+/// has lost is no copy and not no question (B1796).
+#[test]
+fn bricks_are_held_against_every_copy_of_a_starter() {
+    use neue_core::model::card::{Card, CardId};
+    use neue_core::search::card_index::CardIndex;
+    let mut window = on(Tab::Practice);
+    demo::ledger(&mut window.hands.app);
+    let id = window.ids()[0].clone();
+    let mut stored = window.deck(&id);
+    let mut cards: Vec<Card> = window.hands.app.builder.cards.cards().to_vec();
+    let other = CardId(900_500_001);
+    let at = cards.iter().position(|card| card.id == stored.entry.deck.main[0]).expect("its card");
+    let (own, name) = (cards[at].id, cards[at].name.clone());
+    cards[at].alternate_ids = vec![own, other];
+    let lost = cards.iter().find(|card| !card.is_extra_deck() && !stored.entry.deck.main.contains(&card.id)).cloned();
+    window.hands.app.builder.renew_pool(CardIndex::build(cards));
+    let copies: Vec<usize> = (0..stored.entry.deck.main.len()).filter(|i| stored.entry.deck.main[*i] == own).collect();
+    assert!(copies.len() > 1, "{name}");
+    let mut line = |group: CardId, held: CardId, asks: &str| {
+        for at in &copies {
+            stored.entry.deck.main[*at] = held;
+        }
+        let text = format!(
+            r#"{{"groups":{{"cards":{{"{}":"g"}},"defs":[{{"color":0,"id":"g","name":"Starters","order":0}}],"goals":[{{"id":"q","name":"Opens","hand":5,"asks":{{}},"condition":{}}}]}}}}"#,
+            group.0,
+            neue_core::json::write(&neue_core::json::Element::string(asks)).expect("words")
+        );
+        let Ok(neue_core::json::Element::Object(extended)) = neue_core::json::parse_strict(&text) else {
+            panic!("{text}")
+        };
+        stored.extended = Some(extended);
+        neue_store::decks::put(window.hands.app.library.as_deref().expect("a library"), &stored).expect("kept");
+        webs::reread(&mut window.hands.app);
+        window.go(PageId::Builder);
+        window.go(PageId::Prep);
+        window.settled();
+        let said = window.said().into_iter().find(|said| said.contains("games bricked"));
+        said.unwrap_or_else(|| panic!("no bricks in {:#?}", window.said()))
+    };
+    let whole = line(own, own, "Starters>=1");
+    assert_eq!(line(own, own, &format!("\"{name}\">=1")), whole);
+    // The version that was played holds the one artwork, and the group or the deck as it is now the other.
+    assert_eq!(line(other, own, "Starters>=1"), whole, "in its group by another artwork");
+    assert_eq!(line(other, other, "Starters>=1"), whole, "and the deck changed to that one since");
+    if let Some(lost) = lost {
+        assert!(line(own, own, &format!("\"{}\">=1", lost.name)).contains("(100%)"), "none of it in the deck");
+    }
+}

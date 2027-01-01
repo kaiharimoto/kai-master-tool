@@ -23,6 +23,7 @@ use crate::mapper::{Starters, StartersOf};
 use crate::pages::rows::{List, hash, in_view};
 use crate::pages::sheet::{GOES, PLAIN, PRIMARY};
 use crate::parts;
+use crate::saved_groups;
 use crate::shell::Room;
 
 /// A starter's name in a press: its cards.
@@ -209,9 +210,8 @@ impl Sheet<'_> {
 
     /// The name of the group a card is in.
     fn group_name(&self, code: i32) -> Option<String> {
-        let groups = &self.app.builder.groups.groups;
-        let id = groups.group_of(CardId(code))?;
-        groups.groups.iter().find(|group| group.id == id).map(|group| group.name.clone())
+        let b = &self.app.builder;
+        saved_groups::group_of(&b.cards, &b.groups.groups, CardId(code)).map(|group| group.name.clone())
     }
 
     /// `withoutWords`: a starter's worth without a copy of it; nothing when that was not measured on this deck and side.

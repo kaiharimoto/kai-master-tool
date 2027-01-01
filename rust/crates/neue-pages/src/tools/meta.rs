@@ -15,7 +15,7 @@ use neue_core::ai::tool_spec;
 use neue_core::ai::web::untrusted;
 use neue_core::cards::banlist_store::page_url;
 use neue_core::cards::banlist_words;
-use neue_core::deck::{deck_groups_codec, legality};
+use neue_core::deck::legality;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::model::card::{CardId, Format};
@@ -38,6 +38,7 @@ use crate::banlists::Banlists;
 use crate::field::{self, Site};
 use crate::library::{self, now};
 use crate::rules;
+use crate::saved_groups;
 use crate::shell::App;
 use crate::tournaments::{self, RecentDecks};
 use crate::webs::Webs;
@@ -116,7 +117,8 @@ fn analyze(app: &App, id: Option<&str>) -> Result<Answer, String> {
     } else {
         let id = id.unwrap_or_default();
         let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
-        (s.entry.named(), s.entry.deck, deck_groups_codec::read(s.extended.as_ref()).groups)
+        let groups = saved_groups::of(&state.cards, &s.entry.deck, s.extended.as_ref());
+        (s.entry.named(), s.entry.deck, groups)
     };
     // With no pool nothing of it can be told, and each card would be a problem (B1014).
     if let Some(waits) = state.unjudged_of(&deck) {

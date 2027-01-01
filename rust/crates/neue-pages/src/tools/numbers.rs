@@ -7,7 +7,7 @@ use neue_core::ai::crew::run_profile;
 use neue_core::ai::tool_spec;
 use neue_core::deck::deck_groups::DeckGroup;
 use neue_core::deck::deck_groups::DeckGroups;
-use neue_core::deck::{deck_groups_codec, legality};
+use neue_core::deck::legality;
 use neue_core::duel::effects::goldfish::kit::BLANK;
 use neue_core::hand::further::{self, Further};
 use neue_core::hand::goal_count::{self, Over};
@@ -22,6 +22,7 @@ use neue_core::world::goals;
 use super::decks::{Dated, list_on, open, stored};
 use super::odds::{self, Need};
 use super::{Answer, Desk, Group, Reply, must};
+use crate::saved_groups;
 use crate::shell::App;
 
 /// The most cards `hand_odds` counts a deck to.
@@ -124,7 +125,10 @@ fn hand_odds(desk: &mut Desk<'_>, i: &Object) -> Reply {
     } else {
         let id = id.unwrap_or_default();
         match stored(app, id) {
-            Ok(Some(s)) => (s.entry.named(), s.entry.deck, deck_groups_codec::read(s.extended.as_ref()).groups),
+            Ok(Some(s)) => {
+                let groups = saved_groups::of(&app.builder.cards, &s.entry.deck, s.extended.as_ref());
+                (s.entry.named(), s.entry.deck, groups)
+            }
             Ok(None) => return Answer::fail(format!("No deck {id}. list_decks shows the ids.")).into(),
             Err(why) => return Reply::Threw(why),
         }
@@ -245,10 +249,46 @@ impl Asked<'_> {
         }
         Ok(format!(" with {} (saved nowhere)", changed.join(", ")))
     }
+
+    /// The odds of a hand that answers `goal`, and of more cards after it where they are asked for.
+    fn by_condition(&self, goal: &HandGoal, over: Over<'_>, changes: &str) -> Reply {
+        let (name, dated, many, words) = (self.name, self.dated, over.main.len(), goals::words(&goal.condition));
+        // A card of the pool that the deck has no copy of counts as nought, and is said.
+        let gone = || match goal_count::absent(goal, over) {
+            none if none.is_empty() => String::new(),
+            gone => format!("\nNo copy in the deck: {}.", gone.join(", ")),
+        };
+        let did = format!("Worked out the odds of {words}");
+        let more = |key: &str| tool_spec::int(self.i, key).unwrap_or(0);
+        let more = Further { draws: more("draws"), look: more("look") };
+        // What asks of cards beyond the hand is read there alone: elsewhere `look(X)` is no group and no card.
+        if more != Further::default() || further::beyond(goal) {
+            return match further::further(goal, over, more) {
+                Err(why) => Answer::fail(format!("{why} Groups: {}.", self.group_names())).into(),
+                Ok(odds) => {
+                    let of = |n: i32, what: &str| (n > 0).then(|| format!("{n} {what}"));
+                    let then: Vec<String> = [of(more.draws, "drawn after it"), of(more.look, "looked at next")]
+                        .into_iter()
+                        .flatten()
+                        .collect();
+                    let lines = self.lines(odds.first, odds.second);
+                    let head = format!("\u{201c}{name}\u{201d}{changes}, {many} cards, {words}, {}:", then.join(", "));
+                    Answer::ok(format!("{head}\n{lines}{}{dated}", gone()), did).into()
+                }
+            };
+        }
+        if let Some(why) = goal_count::problem(goal, over) {
+            return Answer::fail(format!("{why} Groups: {}.", self.group_names())).into();
+        }
+        goal_count::odds(goal, over).map_or_else(Reply::Threw, |odds| {
+            let lines = self.lines(odds.first, odds.second);
+            let head = format!("\u{201c}{name}\u{201d}{changes}, {many} cards, {words}:");
+            Answer::ok(format!("{head}\n{lines}{}{dated}", gone()), did).into()
+        })
+    }
 }
 
 fn counted(cards: &CardIndex, asked: &Asked<'_>, mut main: Vec<CardId>) -> Reply {
-    let (name, dated) = (asked.name, asked.dated);
     let changes = match asked.changed(cards, &mut main) {
         Ok(changes) => changes,
         Err(why) => return Answer::fail(why).into(),
@@ -262,37 +302,9 @@ fn counted(cards: &CardIndex, asked: &Asked<'_>, mut main: Vec<CardId>) -> Reply
             asks: Vec::new(),
             condition: condition.into(),
         };
-        let named = |id: CardId| cards.by_id(id).map(|c| c.name.clone());
         let searchers = |targets: &[CardId]| odds::searchers(&main, cards, targets);
-        let over = Over { main: &main, groups: asked.groups, name: &named, searchers: Some(&searchers), known: None };
-        let more = |key: &str| tool_spec::int(asked.i, key).unwrap_or(0);
-        let more = Further { draws: more("draws"), look: more("look") };
-        // What asks of cards beyond the hand is read there alone: elsewhere `look(X)` is no group and no card.
-        if more != Further::default() || further::beyond(&goal) {
-            return match further::further(&goal, over, more) {
-                Err(why) => Answer::fail(format!("{why} Groups: {}.", asked.group_names())).into(),
-                Ok(odds) => {
-                    let words = goals::words(condition);
-                    let of = |n: i32, what: &str| (n > 0).then(|| format!("{n} {what}"));
-                    let then: Vec<String> = [of(more.draws, "drawn after it"), of(more.look, "looked at next")]
-                        .into_iter()
-                        .flatten()
-                        .collect();
-                    let lines = asked.lines(odds.first, odds.second);
-                    let head =
-                        format!("\u{201c}{name}\u{201d}{changes}, {} cards, {words}, {}:", main.len(), then.join(", "));
-                    Answer::ok(format!("{head}\n{lines}{dated}"), format!("Worked out the odds of {words}")).into()
-                }
-            };
-        }
-        if let Some(why) = goal_count::problem(&goal, over) {
-            return Answer::fail(format!("{why} Groups: {}.", asked.group_names())).into();
-        }
-        let words = goals::words(condition);
-        return goal_count::odds(&goal, over).map_or_else(Reply::Threw, |odds| {
-            let lines = asked.lines(odds.first, odds.second);
-            let head = format!("\u{201c}{name}\u{201d}{changes}, {} cards, {words}:", main.len());
-            Answer::ok(format!("{head}\n{lines}{dated}"), format!("Worked out the odds of {words}")).into()
+        return saved_groups::asked(cards, &main, asked.groups, Some(&searchers), |over| {
+            asked.by_condition(&goal, over, &changes)
         });
     }
     of_sets(cards, asked, &main, &changes).unwrap_or_else(|why| Answer::fail(why).into())

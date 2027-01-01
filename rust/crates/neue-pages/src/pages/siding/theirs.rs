@@ -3,10 +3,8 @@
 //! their deck by its groups.
 
 use neue_core::ai::meta::field_profile::StrategyProfile;
-use neue_core::deck::deck_groups_codec;
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
-use neue_core::model::card_identity;
 use neue_core::prep::pct;
 use neue_core::siding::deck_siding::{Turn, counted};
 use neue_kit::kit::{ActionStyle, Role};
@@ -20,6 +18,7 @@ use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
 use crate::field::Field;
 use crate::parts;
+use crate::saved_groups;
 use crate::webs;
 
 /// How long a name is at least before a strategy is looked for by it, and how many of its cards are drafted.
@@ -109,24 +108,19 @@ fn sided(sheet: &Sheet<'_>, theirs: &StoredDeck, width: i32) -> Vec<Node> {
 /// Their deck by its groups, in words: what they play, as they sorted it.
 fn by_group(sheet: &Sheet<'_>, theirs: &StoredDeck) -> Vec<Node> {
     let (kit, app) = (sheet.kit, sheet.app);
-    let groups = deck_groups_codec::read(webs::extended_of(app, theirs).as_ref()).groups;
+    let (cards, deck) = (&app.builder.cards, webs::deck_of(app, theirs));
+    let groups = saved_groups::of(cards, deck, webs::extended_of(app, theirs).as_ref());
     if groups.groups.is_empty() {
         return Vec::new();
     }
-    let cards = &app.builder.cards;
-    let deck = webs::deck_of(app, theirs);
     let held: Vec<CardId> = deck.main.iter().chain(&deck.extra).copied().collect();
-    // By card, whatever printing their list holds.
-    let of = |id: CardId| {
-        groups.group_of(id).or_else(|| groups.group_of(card_identity::canonical(id, |id| cards.by_id(id))))
-    };
     let mut out = vec![
         Node::space().with(Modifier::Height(kit.px(12.0))),
         kit.label(&format!("{}, by its groups", theirs.entry.name), false),
     ];
     for group in groups.ordered() {
         let mut names: Vec<&str> = Vec::new();
-        for id in held.iter().filter(|id| of(**id) == Some(group.id.as_str())) {
+        for id in held.iter().filter(|id| groups.group_of(**id) == Some(group.id.as_str())) {
             if let Some(card) = cards.by_id(*id).filter(|card| !names.contains(&card.name.as_str())) {
                 names.push(&card.name);
             }
