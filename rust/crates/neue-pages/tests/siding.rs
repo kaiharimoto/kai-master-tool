@@ -1572,8 +1572,7 @@ fn a_deck_only_linked_is_in_the_guide_from_siding_and_named_alone_from_format() 
     });
     let last = |said: GuideContent| said.matchups.last().map(|m| (m.name.clone(), m.covers.len())).expect("one");
     assert_eq!(last(guide(&window, true)), ("Outside".to_string(), 2));
-    // By the name it has today, as in the other, and not by the one it had when the plan was written.
-    assert_eq!(last(guide(&window, false)), ("Outside".to_string(), 0));
+    assert_eq!(last(guide(&window, false)), ("By name".to_string(), 0));
 }
 
 #[test]

@@ -666,7 +666,8 @@ impl Webs {
     }
 
     /// A deck's plans that are sided by, and those kept beside one of them against the same opponent, with whom each is against. One
-    /// linked to a deck goes by that deck's name as it is now, whatever it was called when the plan was written.
+    /// against a deck of the field goes by that deck's name as it is now, whatever it was called when the plan was written. An opponent made by
+    /// name keeps the one the person gave it, whichever deck it is linked to, as it does on Siding.
     pub fn in_use(&self, app: &App, me: &StoredDeck) -> (DeckSiding, Vec<(String, Matchup)>) {
         self.used_in(app, me, self.field_of(app, &me.entry.id))
     }
@@ -685,8 +686,9 @@ impl Webs {
         let second: Vec<_> = siding.beside(&theirs).into_iter().map(|(who, m)| (who, m.clone())).collect();
         let used = |m: &Matchup| !second.iter().any(|(_, s)| s.id == m.id);
         let now = |m: Matchup| {
-            let linked = m.deck_id.as_deref().and_then(|id| self.deck(id)).map(|d| d.entry.name.clone());
-            Matchup { name: linked.unwrap_or(m.name), ..m }
+            let theirs =
+                theirs.iter().find(|(id, _)| m.deck_id.as_deref() == Some(id)).map(|(_, name)| (*name).to_string());
+            Matchup { name: theirs.unwrap_or(m.name), ..m }
         };
         (DeckSiding { matchups: siding.matchups.into_iter().filter(used).map(now).collect() }, second)
     }
