@@ -296,6 +296,23 @@ pub fn deck_changed(state: &SiteState, deck: &Deck, canonical: &dyn Fn(CardId) -
     !kotlin::is_blank(&state.deck) && !state.list.is_empty() && by_card(&state.list) != by_card(&listed(deck))
 }
 
+/// The most chapters that [`on_an_older_list`] names.
+const NAMED: usize = 8;
+
+/// Said to the person before the guide goes up, of its chapters `older` (by id) that were written on an older list of the deck: each by its place, as
+/// the reader numbers them. None where there are none.
+#[must_use]
+pub fn on_an_older_list(book: &GuideBook, older: &[String]) -> Option<String> {
+    let places = book.chapters.iter().enumerate().filter(|(_, c)| older.contains(&c.id));
+    let all: Vec<String> = places.map(|(at, _)| format!("Chapter {}", at + 1)).collect();
+    let (were, their) = if all.len() == 1 { ("chapter was", "Its") } else { ("chapters were", "Their") };
+    let more = all.len().saturating_sub(NAMED);
+    let named = all.iter().take(NAMED).cloned().chain((more > 0).then(|| format!("{more} more")));
+    let named = named.collect::<Vec<_>>().join(", ");
+    (!all.is_empty())
+        .then(|| format!("{} {were} written on an older list: {named}. {their} numbers may be old.", all.len()))
+}
+
 /// `SitePublish.read(text)`.
 #[must_use]
 pub fn read(text: Option<&str>) -> SiteState {

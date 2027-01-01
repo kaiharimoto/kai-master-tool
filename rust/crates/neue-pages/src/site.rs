@@ -20,9 +20,9 @@ use std::thread;
 
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
-use neue_core::ai::report::book::book_notes;
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::ai::report::book::guide_review::{self, Against};
+use neue_core::ai::report::book::{book_freshness, book_notes};
 use neue_core::ai::report::reader_guide;
 use neue_core::ai::web::one_line;
 use neue_core::json::{self, Element};
@@ -98,6 +98,8 @@ struct Asking {
     title: Option<String>,
     methodology: bool,
     review: Option<String>,
+    /// Its chapters that were written on an older list of the deck, in words: for the person alone.
+    older: Option<String>,
     foreign: Option<Vec<&'static str>>,
     foreign_problem: Option<String>,
 }
@@ -740,6 +742,13 @@ fn review(app: &App, deck: &str, book: &GuideBook, held: Option<&Deck>) -> Optio
     })
 }
 
+/// The chapters that go up and were written on an older list of the deck, as the reader marks them.
+fn older(app: &App, book: &GuideBook, held: &Deck) -> Option<String> {
+    let print = ledger::fingerprint(held, Some(&|id| app.builder.cards.by_id(id)));
+    let of = book_freshness::of(&site_publish::book_for(book), Some(&print), None, &[ledger::fingerprint_v1(held)]);
+    site_publish::on_an_older_list(book, &of.older_deck)
+}
+
 // ---- what the app asks of it -----------------------------------------------------------------------------------------
 
 /// GitHub and the pictures are reached with `reach` from now on, and the token is in `secrets`.
@@ -795,6 +804,7 @@ pub fn ask(app: &mut App, deck: &str) {
     let guide = book(app, deck);
     let held = stored(app, deck).map(|stored| stored.entry.deck);
     let review = guide.as_ref().and_then(|book| review(app, deck, book, held.as_ref()));
+    let older = guide.as_ref().zip(held.as_ref()).and_then(|(book, held)| older(app, book, held));
     app.with(|site: &mut Site, app| {
         site.known(app);
         site.turns += 1;
@@ -805,6 +815,7 @@ pub fn ask(app: &mut App, deck: &str) {
             title: guide.as_ref().map(|book| book.title.clone()),
             methodology: guide.is_some_and(|book| !kotlin::is_blank(&book.methodology)),
             review,
+            older,
             // With nothing to read it from there is nothing to say of it.
             foreign: Some(Vec::new()),
             foreign_problem: None,
@@ -1037,6 +1048,7 @@ impl Dialog for Publish {
         let replacing = asking.foreign.as_deref().map(site_publish::replacing).filter(|words| !words.is_empty());
         said.extend(replacing.map(|words| kit.words(&words, true, false)));
         said.extend(asking.foreign_problem.as_deref().map(|words| kit.words(words, false, true)));
+        said.extend(asking.older.as_deref().map(|words| kit.words(words, true, false)));
         said.extend(asking.review.as_deref().map(|words| kit.words(words, true, false)));
         if asking.methodology {
             said.push(kit.words("Includes the public Methodology text.", false, true));

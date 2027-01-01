@@ -106,6 +106,10 @@ pub fn site_publish(input: &Value) -> Value {
             };
             json!(list(input, "lists").iter().map(of).collect::<Vec<_>>())
         }
+        "older" => {
+            let book = guide_book::read(Some(text(input, "book"))).expect("a book");
+            json!(list(input, "of").iter().map(|ids| site::on_an_older_list(&book, &texts_of(ids))).collect::<Vec<_>>())
+        }
         "book" => {
             let book = guide_book::read(Some(text(input, "book"))).expect("Kotlin's own book");
             json!(guide_book::write(&site::book_for(&book)).expect("a book is written"))

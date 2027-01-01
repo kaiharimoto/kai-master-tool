@@ -1145,3 +1145,22 @@ fn a_page_whose_deck_changed_since_is_said_to_be_behind() {
     later.settings();
     assert!(later.holds("is up at") && !later.holds("has changed since"), "{:?}", later.window.said());
 }
+
+/// What was written on an older list of the deck is named to the person before it goes up, and nothing of it is on the page.
+#[test]
+fn chapters_written_on_an_older_list_are_named_before_they_go_up() {
+    let mut desk = Desk::ready();
+    let older = guide("Rowing upstream", 5, "")
+        .replacen(r#"{"id":"c1","#, r#"{"id":"c1","deckPrint":"0123456789abcdef","#, 1)
+        .replacen(r#"{"id":"swarm-progress","#, r#"{"id":"swarm-progress","deckPrint":"0123456789abcdef","#, 1);
+    desk.asks("d1");
+    assert!(!desk.holds("older list"), "nothing says which it was written on: {:?}", desk.window.said());
+    desk.window.click("site:cancel");
+    desk.write("ai/guides/d1.book.json", &older);
+    desk.asks("d1");
+    let said = "1 chapter was written on an older list: Chapter 1. Its numbers may be old.";
+    assert!(desk.window.says(said), "the swarm's stays home, and is not named: {:?}", desk.window.said());
+    desk.window.click("site:publish");
+    desk.rest();
+    assert!(!desk.github.page().contains("older list"));
+}
