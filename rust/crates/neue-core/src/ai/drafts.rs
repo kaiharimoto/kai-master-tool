@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use crate::kotlin;
-use crate::kotlinx::{self, Config};
+use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 
 /// Where it is kept, in Ai's folder.
@@ -53,9 +53,12 @@ pub fn read(text: &str) -> Option<Drafts> {
 }
 
 /// The text to keep.
-#[must_use]
-pub fn write(drafts: &Drafts) -> String {
-    kotlinx::encode(drafts, &JSON).unwrap_or_default()
+///
+/// # Errors
+///
+/// Where it cannot be written.
+pub fn write(drafts: &Drafts) -> Result<String, Failure> {
+    kotlinx::encode(drafts, &JSON)
 }
 
 impl Word {

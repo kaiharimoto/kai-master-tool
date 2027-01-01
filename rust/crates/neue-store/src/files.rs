@@ -197,7 +197,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
         let by = |folder: &str| app_codec::decode(Some(t), folder);
         app_codec::encode(&named.and_then(|name| by(&name)).or_else(|| by("app"))?).ok()
     }),
-    ("prep/next-round.json", Whole, |t| Some(next_round::write(&next_round::read(t)?))),
+    ("prep/next-round.json", Whole, |t| next_round::write(&next_round::read(t)?).ok()),
     ("companion/match.json", Whole, |t| CompanionSession::read(t).ok()?.write().ok()),
     ("site/site.json", Whole, |t| site_publish::write(&site_publish::read(Some(t))).ok()),
     ("crashes/*.json", Whole, |t| Some(crash_journal::encode(&crash_journal::decode(t)?))),

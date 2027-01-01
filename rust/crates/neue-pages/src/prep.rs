@@ -444,14 +444,21 @@ impl Prep {
         self.round = if kept { Owed::No } else { Owed::Refused };
     }
 
-    fn next_round_write(&self, app: &App, root: &DataRoot) -> bool {
+    fn next_round_write(&self, app: &mut App, root: &DataRoot) -> bool {
         let (event, against) = self.against.clone();
         let web = self.doc.event(Some(&event)).and_then(|event| event.web_id.as_deref());
         let deck = app.held::<Webs>().and_then(|webs| {
             let named = |id: &String| webs.deck(id).is_some_and(|deck| deck.entry.name == against);
             webs.library().by_id(web)?.entries.iter().map(|entry| &entry.deck_id).find(|id| named(id)).cloned()
         });
-        let text = next_round::write(&NextRound { event, against, deck });
+        let text = match next_round::write(&NextRound { event, against, deck }) {
+            Ok(text) => text,
+            // The same the next time too: said once, and what the file holds is left.
+            Err(why) => {
+                app.note(format!("Who the round is against is not kept if the app ends: {why}"));
+                return true;
+            }
+        };
         root.create_dir(next_round::FOLDER).and_then(|()| root.write(next_round::PATH, text.as_bytes())).is_ok()
     }
 

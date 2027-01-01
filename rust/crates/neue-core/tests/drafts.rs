@@ -12,7 +12,7 @@ fn what_is_kept_is_read_again_and_what_does_not_read_is_no_draft() {
     all.drafts.insert("crew".into(), Draft::of("").with("brief", "Look at the field", ""));
     all.drafts.insert("text|d-1".into(), Draft::of("d-1").with("title", "New", "Old").with("summary", "Same", "Same"));
     assert_eq!(all.drafts["text|d-1"].words.len(), 1, "a field left alone is none of it");
-    assert_eq!(drafts::read(&drafts::write(&all)), Some(all));
+    assert_eq!(drafts::read(&drafts::write(&all).expect("written")), Some(all));
     assert_eq!(drafts::read("{\"later\":1}"), Some(Drafts::default()), "a later build's");
     for text in ["", "{", "[]"] {
         assert_eq!(drafts::read(text), None, "{text}");
