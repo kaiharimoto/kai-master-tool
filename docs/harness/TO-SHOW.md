@@ -52,6 +52,7 @@ to already is not here (`DECISIONS.md` has those).
 | 42 | usability | To look at, not asked: where a model of one's own no longer answers because its computer's address at home has changed, *Change the address…* beside *Ask again* changes that same connection (LATER 96, `b0f5712b34`) | not shown yet |
 | 43 | usability | **Asked**: "Shall the first press of End turn wait when you hold more than six cards?" Advice yes: it says "8 cards in your hand: discard 2 first. Or press End turn again.", and the second press ends the turn as today (B1817). Form `docs/usability/a-word-at-end-turn.md`, pictures end-turn-desk.png and end-turn-phone.png in for-kai/show; nothing of it is built | not shown yet |
 | 44 | r713 | To look at, not asked: when something fails, Neue says it in a person's words in place of the system's, and a note of two lines stands as long as it takes to read (B1750). Picture r713-b1750.png in for-kai/show | not shown yet |
+| 45 | r64b | To look at, not asked: in a hall without a network the siding drill and the Siding page stand by name in place of grey squares, and say why (B1888). Picture drill-by-name.png in for-kai/show | not shown yet |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
