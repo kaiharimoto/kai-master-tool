@@ -312,7 +312,11 @@ Not read: what only draws, and the duel.
   [`review-a-b1710.patch`](review-a-b1710.patch) adds the test that falls (every cut of a sync, with what is here left as it was).
 - **The second tree**, 655020c17b, 437e493922, fbf5a3aeca: yes. `log_law` was red on the first and is mended in the second.
 - **The stranger's trial**: [`review-a-stranger.md`](review-a-stranger.md).
-- **Next**: B1710's next hash with two and three ends in a row; B1717 once r67b-apps names it.
+- **Next**: B1710's next hash, with two and three ends in a row.
 - Yes by reading only: r62-book 61a19d9b81 and 0c4365d2c1, r67b-apps 3d596d813f, df4825a6d7 and d976adfe8f (B1701), r72a-decks' patch for
   B1677, 959c6e9d08 and 54beadb37c, and the places settled by hand on the second tree at 7a5a5203c5.
 - Never run by me: the whole parity, Windows, a Mac, an Android device, a phone.
+- **For the next round, mine**, both on 781d720f37 and reachable from this branch: **06c8e57015**, an agent asked for while the log of the first is being begun is no more told that
+  its swarm is over (wants a number; hunt/ai has read it); **204b0039ae**, `NEUE_ANSWERS_WRITE=1 cargo test -p neue-runs crews_played` writes `fixtures/crews/played.json` (nobody has read it).
+- **Yes since**: r67b-apps caf4288663 (B1717, by reading), cfa57b0990, 1ccb63e1cb with a969426bec (B1724); r72a-decks 95e52bc0ea (B1720), 5e70db292e, 47b39d7480,
+  fa18dfbd25, and its `the-pages-after-a-stranger.patch`.
