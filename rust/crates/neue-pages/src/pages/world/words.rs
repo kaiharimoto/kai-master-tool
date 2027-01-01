@@ -15,7 +15,7 @@ use crate::shell::App;
 pub(super) fn markdown((kit, app, names): (&Kit, &App, &Names), text: &str, width: i32) -> Node {
     let corner = |card: &_| app.builder.listed(card);
     let (pool, phone) = (&app.builder.cards, app.builder.form.phone());
-    let sheet = Sheet { kit, pool, names, faces: &app.faces, corner: &corner, phone };
+    let sheet = Sheet { kit, pool, names, faces: &app.faces, corner: &corner, phone, pictured: true };
     sheet.blocks(&chat_markdown::parse(text, false), width.max(0))
 }
 

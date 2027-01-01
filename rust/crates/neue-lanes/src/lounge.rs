@@ -186,7 +186,8 @@ pub fn lounge_wire(input: &Value) -> Value {
             let say = text(input, "text");
             let padded = |more: usize| {
                 let words = "x".repeat(lounge_wire::MAX_IN - say.len() + more);
-                lounge_wire::decode(&say.replace("\"\"", &format!("\"{words}\""))).is_some().to_string()
+                // Its one empty place, and no more: a text of many is padded to this length too, and not to this length at each.
+                lounge_wire::decode(&say.replacen("\"\"", &format!("\"{words}\""), 1)).is_some().to_string()
             };
             json!([lounge_wire::MAX_IN.to_string(), lounge_wire::PROTO.to_string(), padded(0), padded(1)])
         }

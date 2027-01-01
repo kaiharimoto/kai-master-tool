@@ -18,12 +18,13 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::answer::Sheet;
 use super::face;
-use super::hearing::Hearing;
+use super::hearing::{self, Hearing};
 use super::pictures;
 use super::seminar::bar;
 use super::state::{AiState, Writing};
@@ -34,6 +35,7 @@ use crate::chessy;
 use crate::pages::duel::duels::Duels;
 use crate::parts;
 use crate::shell::{App, keys};
+use crate::sound::ORDINARY;
 use crate::{nights, tray};
 
 pub(super) const NAME: &str = "ai:name";
@@ -231,7 +233,7 @@ impl Panel<'_> {
         let typing = self.phone() && self.ai.writing.is_some() && !self.app.dialog_open();
         // So it does where a phone lying down has large letters and something waits to be sent.
         let lying = self.app.builder.form == (Form::Phone { tall: false }) && self.kit.large();
-        let typing = typing || lying && !self.ai.queue.waiting().is_empty();
+        let typing = typing || lying && (!self.ai.queue.waiting().is_empty() || self.goes_out());
         let beside = self.beside() && !typing;
         // What stands under one another is as wide as the panel, or as the column beside the conversation.
         let own = Panel { width: if beside { self.width * BESIDE.0 / BESIDE.1 } else { self.width }, ..*self };
@@ -254,10 +256,14 @@ impl Panel<'_> {
         }
         let strip = super::course::strip::draw(self.kit, self.app);
         // The demo has no box to write in.
-        let compose = if self.ai.demo.is_some() { Node::space() } else { own.composer(typing) };
-        let compose = self.reported(compose, typing);
         let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
         let high = |part: &Node| measure(part, most).bounds.height;
+        let compose = if self.ai.demo.is_some() { Node::space() } else { own.composer(typing, true) };
+        // Lying down over its keyboard a phone has not room for both, and whose ear it is comes before whose face. Beside the conversation
+        // the box has a column of its own, which scrolls.
+        let over = !beside && self.goes_out() && parts.iter().chain([&compose]).map(high).sum::<i32>() > height;
+        let compose = if over { own.composer(typing, false) } else { compose };
+        let compose = self.reported(compose, typing);
         // Lying down the box and what goes with it stand beside the conversation, which has the height: under one another they left it
         // ninety dp, and forty with large letters.
         let (mut parts, aside, compose) = if beside {
@@ -287,6 +293,7 @@ impl Panel<'_> {
             faces: &self.app.faces,
             corner: &|card| self.app.builder.listed(card),
             phone: self.app.builder.form.phone(),
+            pictured: false,
         };
         let room = (height - taken).max(0);
         let talk = Talk { sheet, ai: self.ai, app: self.app, width: wide };
@@ -410,6 +417,9 @@ impl Panel<'_> {
             _ if self.app.dropping && pictures::takes(self.app) => {
                 who.push(kit.label("Drop it: the picture goes with your next message", false));
             }
+            // Beside the groups there is room for one of the two, and what it costs is asked for sooner than which model it is, which
+            // Settings and More say as well.
+            Some(_) if self.groups() && wide < ROOMY && self.gauge().is_some() => who.extend(self.gauge()),
             Some(line) => {
                 let press =
                     Press::new(MODEL).caption("Settings").tip("Model, effort and the rest: change them here", None);
@@ -464,7 +474,7 @@ impl Panel<'_> {
         let share = (used as f64 / window as f64).clamp(0.0, 1.0);
         let words = context_windows::words;
         let tip = format!(
-            "{}{} of {} tokens \u{2014} {}% of what the model can read at once. {}Click to see what fills it.",
+            "{}{} of {} tokens \u{2014} {}% of what the model can read at once. {}Click to see what it has cost, and what fills it.",
             if measured { "" } else { "About " },
             words(used),
             words(window),
@@ -473,8 +483,10 @@ impl Panel<'_> {
         );
         let loud = share >= 0.6 || self.ai.over.as_deref() == Some(CONTEXT);
         let figure = format!("{}{}", if measured { "" } else { "\u{2248}" }, words(used));
-        let press = Press::new(CONTEXT).caption("Context").tip(&tip, None);
-        Some(self.kit.label(&figure, !loud).pressing(press))
+        let press = Press::new(CONTEXT).caption("Cost").tip(&tip, None);
+        // In money, until how much it reads is what there is to look at.
+        let said = if share >= 0.6 { &figure } else { "Cost\u{2026}" };
+        Some(self.kit.label(said, !loud).pressing(press))
     }
 
     /// What teaches it, or while a lesson runs what ends it.
@@ -522,7 +534,15 @@ impl Panel<'_> {
     /// What it is doing, beside its face (`FaceStrip`); none at rest.
     fn status(&self) -> Option<String> {
         let (ai, live) = (self.ai, &self.ai.live);
-        if ai.is_checked_now() && !ai.running() {
+        // An answer of a swarm's is looked at once its agents are done, and until then nothing is.
+        let agents = || {
+            let on = ai.session().map(|s| s.id.as_str());
+            super::crews::busy(self.app).iter().any(|busy| Some(busy.as_str()) == on)
+        };
+        if !ai.running() && ai.check_waits() && agents() {
+            return Some("Waiting for its agents".into());
+        }
+        if ai.is_checked_now() && !ai.running() && !ai.check_waits() {
             return Some("Checking its answer against the card text".into());
         }
         let heard = self.hearing().and_then(|h| match () {
@@ -646,7 +666,9 @@ impl Panel<'_> {
             Modifier::Silent,
             Modifier::VerticalScrolled(0, down),
         ]));
-        Node::stack((Bias::START, Bias::START), inside).outside(vec![
+        // It keeps its name once a message is begun.
+        let is = Is::a(What::Field).called(format!("Ask {}", self.name()));
+        Node::stack((Bias::START, Bias::START), inside).is(is).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::HeightIn(self.px(tokens().grid.line), most),
             Modifier::Press(Press::field(BOX)),
@@ -654,10 +676,10 @@ impl Panel<'_> {
     }
 
     /// `Composer`: its face and what it is doing, what waits, the box, and what goes with it.
-    fn composer(&self, compact: bool) -> Node {
+    fn composer(&self, compact: bool, faced: bool) -> Node {
         let kit = self.kit;
         let ai = self.ai;
-        let mut parts = vec![self.face(compact)];
+        let mut parts: Vec<Node> = faced.then(|| self.face(compact)).into_iter().collect();
         parts.extend(self.queued().map(|queued| {
             // On a phone lying down two of them pushed the box under them out of the window.
             let most = self.px(QUEUE_LYING);
@@ -673,6 +695,9 @@ impl Panel<'_> {
         }));
         parts.extend(pictures::waiting(kit, self.app, ai));
         parts.push(self.field());
+        if self.goes_out() && !hearing::behind(self.app) {
+            parts.push(kit.nu_text(ORDINARY, Role::Label, kit.colors.quiet, None, TextAlign::Left));
+        }
         let picture = Press::new(PICTURE)
             .caption("Attach a picture")
             .tip("Attach a picture \u{2014} or paste one, or drop it on the panel", None);
@@ -730,6 +755,11 @@ impl Panel<'_> {
         self.app.held::<Hearing>()
     }
 
+    /// The phone's ordinary recogniser listens.
+    fn goes_out(&self) -> bool {
+        self.hearing().is_some_and(Hearing::goes_out)
+    }
+
     /// The word that opens the microphone, and shuts it.
     fn speak(&self) -> Node {
         let on = self.hearing().is_some_and(Hearing::hears);
@@ -781,6 +811,12 @@ impl Panel<'_> {
             (false, false) => "Enter sends".into(),
         }
     }
+}
+
+/// Whether the panel stands with its box in sight.
+pub(super) fn has_box(app: &App) -> bool {
+    let elsewhere = |ai: &AiState| ai.groups_shown || ai.history_open || ai.wizard_open || ai.demo.is_some();
+    super::hands::open(app) && !app.held::<AiState>().is_some_and(elsewhere)
 }
 
 /// `ai.studying`: Ai is the one that learns.

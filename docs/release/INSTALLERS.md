@@ -96,3 +96,26 @@ on this computer".
 
 The wording of the Windows and Mac windows is from memory of those systems, not from pictures taken for this. The pictures
 have to be taken on real machines before the public page is written.
+
+## On the computers strangers have
+
+Looked at on 1 January 2027, one kind of computer at a time. "Walked" is done on a real system, "played" with its own script or call in a test, "read" in the code alone.
+
+| The computer | Windows | A Mac | Linux |
+| --- | --- | --- | --- |
+| No rights to install | Installed for one person, no administrator asked. Walked under an account with none (`windows-letters.yml`) | Before anything is downloaded over it, the app tries whether it may write beside itself, and says "The folder it is in cannot be written to by this user." Opened from the image or from Downloads it says to move it first. Played | The system asks for the password. The app never installs itself |
+| A name in other letters | Walked, both apps' installers, there and back | Played: quoted in the script, and a name the script could not look for is refused in words | `dpkg`'s own |
+| A full disk | The download stops and says how much room is needed; a step that fails is undone by Windows Installer, and the old app is opened. Read, and walked with a package cut in half | The new bundle is whole beside the old one before the old one moves, and otherwise the old one is opened. Played (`mac_script.rs`) | `dpkg` unpacks beside the old files. Read |
+| A virus scanner that holds a file | See below | No system holds a file so | The same |
+| An older Neue of each kind | One kind: the upgrade's number, the install for one person and its folder are the same in the 21 releases read, from 1.0.0 to 1.3.6, one in twelve. Data of the older ones: `tools/rewrite/long-ago.py` | The same bundle name and identity in all of them | The same package name in all of them |
+
+**The scanner.** A scanner opens each file as it is finished. While it does, Windows refuses to give the file another name, and refuses it to the whole *folder* that the file is in.
+The app waited a tenth of a second for its own small files. Nothing waited in the long work, 1.90.3's included:
+
+- the first start and the way back copy up to thousands of files, open each once more, and then name their folder. One file held at one of those moments ended the whole start. Nothing was
+  lost, and the next start begins again from the first file, to meet the same scanner;
+- a finished download of an update was refused its name, and the person read a system's words;
+- a rendered video was refused all nine of its names within a moment.
+
+All three now ask again for up to ten seconds, soon at first (5 ms, then twice as long each time), for this one fault and on Windows alone (`neue_profile::once_let_go`). A full disk is still said at once. Held by three tests in `neue-profile`, one of
+them a real folder on a real Windows, which has not run yet: it compiles for Windows here.

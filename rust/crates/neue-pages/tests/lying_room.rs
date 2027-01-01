@@ -231,6 +231,9 @@ fn what_is_typed_on_the_builder_is_seen_over_the_keyboard() {
             } else {
                 w.hands.app.builder.set_groups(true);
                 w.hands.app.builder.start_draft(None);
+                w.settled();
+                // The gaps between the groups have opened.
+                w.hands.wait(1_000);
             }
             w.settled();
             w.settled();

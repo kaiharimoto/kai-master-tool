@@ -225,6 +225,9 @@ fn most_pixels(bytes: usize) -> i64 {
     i64::try_from(bytes).unwrap_or(MOST).saturating_mul(A_BYTE).clamp(ANY, MOST)
 }
 
+/// The most a WebP may have of them: its reader holds some ten bytes a point while it reads, where Skia holds four.
+const MOST_WEBP: i64 = 80_000_000;
+
 /// What makes a PNG or a JPEG of a picture that the app itself does not read.
 type Reads = fn(&[u8]) -> Option<Vec<u8>>;
 
@@ -256,7 +259,7 @@ pub fn pixels(encoded: &[u8]) -> Option<Image> {
     match by_skia(encoded) {
         Some(image) => drawn_now(&image, encoded.len()),
         None if crate::GUESTS_ALONE => None,
-        None => webp::image(&webp::points(encoded, most_pixels(encoded.len()))?),
+        None => webp::image(&webp::points(encoded, most_pixels(encoded.len()).min(MOST_WEBP))?),
     }
 }
 
@@ -593,6 +596,18 @@ impl Faces {
             drawn |= self.on.contains(id) || self.beside.contains(id) || self.waited(*id);
         }
         drawn
+    }
+
+    /// Another original of `passcode` is on the disk than what was decoded of it, or none any more. Whether it is on screen.
+    pub(crate) fn renewed(&mut self, passcode: i32) -> bool {
+        self.sharp.get_mut().remove(&passcode);
+        self.lights.forget(passcode);
+        self.failed.remove(&whole(passcode));
+        if self.has_whole(passcode) {
+            self.whole = None;
+        }
+        self.comes(passcode);
+        self.arrived(&[passcode])
     }
 
     /// The decodes the frames since this was last asked have wanted, and the whole of what something being made waits for.

@@ -544,10 +544,12 @@ def fits(yaml):
             raise OSError(done.stderr)
         return done.stdout.splitlines()
     named = re.compile(r'docs/[\w./-]+\.md')
-    opens = re.compile(r'include_str|include_bytes|read(_|\(|Text|Bytes|Lines)|open\(|File\(|Path|join|const |test -|cat |cp |fs\.')
+    opens = re.compile(r'include_str|include_bytes|read(_|\(|Text|Bytes|Lines)|open\(|File\(|Path|join|test -|cat |cp |fs\.')
+    # A name kept for later is a file's where nothing but a folder stands before it; in a sentence it is a word.
+    kept = re.compile(r'const .*["\'/`]docs/')
     for line in git('grep', '-nIE', r'docs/[A-Za-z0-9_./-]+\.md', '--', ':/rust', ':/app', ':/tools/lounge', ':/tools/android', *(f':/.github/workflows/{file}' for file in RULES)):
         where, number, words = line.split(':', 2)
-        if where.endswith('.md') or re.match(r'\s*(//|#|\*|/\*|<!--)', words) or not opens.search(words):
+        if where.endswith('.md') or re.match(r'\s*(//|#|\*|/\*|<!--)', words) or not (opens.search(words) or kept.search(words)):
             continue
         for name in named.findall(words):
             if name not in LIST['but_read'] and any(re.fullmatch('[^/]*'.join(map(re.escape, one.split('*'))), name) for one in LIST['documents']):

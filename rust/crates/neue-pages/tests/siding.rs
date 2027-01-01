@@ -1758,3 +1758,90 @@ fn an_opponent_s_name_saved_leaves_the_plans_made_meanwhile() {
     let now = kept(&window).by_id(Some("m-river")).cloned().expect("still there");
     assert_eq!(now.plan(Turn::First).note, "Ai's");
 }
+
+/// What the note said last says.
+fn noted(window: &Window) -> String {
+    let of_a_step = |said: &String| {
+        ["Taken back: ", "Done again: ", "Nothing to ", "Changed since"].iter().any(|begins| said.starts_with(begins))
+    };
+    window.said().into_iter().rfind(of_a_step).unwrap_or_default()
+}
+
+fn steps(window: &mut Window, shift: bool) -> String {
+    window.hands.dispatch(Input::Key("z", true, shift, false));
+    window.hands.lay_out();
+    noted(window)
+}
+
+/// Ctrl Z on Siding takes back what was done on Siding, a thing at a time and in words, and Ctrl Shift Z does it again. The deck, which is
+/// not on the page, keeps what was done to it (B1564).
+#[test]
+fn ctrl_z_takes_back_what_was_done_on_the_page_and_nothing_of_the_deck() {
+    let mut window = siding(1);
+    let was = kept(&window);
+    // A step of the deck's own, on the builder: its last.
+    let ids = window.ids();
+    neue_pages::library::step_to(&mut window.hands.app, &ids[0]);
+    let gone = window.hands.app.builder.deck.main[39];
+    let gone = window.hands.app.builder.cards.by_id(gone).expect("a card").clone();
+    assert!(window.hands.app.builder.remove_at(&gone, neue_core::model::deck::DeckSection::Main, 39));
+    let deck = window.hands.app.builder.deck.clone();
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[1])));
+    window.settled();
+    let name = |window: &Window, id: CardId| window.hands.app.builder.cards.by_id(id).expect("a card").name.clone();
+    window.click("siding:turn:0");
+    let before = plan(&window, 1, Turn::First);
+    let at = (0..40).find(|at| !before.out.contains(&card(&window, "main", *at))).expect("one not out");
+    let out = card(&window, "main", at);
+    window.click(&format!("siding:card:main:{at}"));
+    let marked = plan(&window, 1, Turn::First);
+    assert_eq!(marked.out.len(), before.out.len() + 1);
+    window.click("siding:turn:1");
+    window.click("siding:why:1");
+    for letter in ["T", "h", "e", "y"] {
+        window.typed(letter);
+    }
+    window.key("escape");
+    assert!(plan(&window, 1, Turn::Second).note.contains("They"));
+
+    assert_eq!(steps(&mut window, false), "Taken back: the why, going second", "the letters are one thing");
+    assert_eq!(
+        plan(&window, 1, Turn::Second),
+        was.against(None, None).map_or_else(|| plan(&window, 1, Turn::Second), |m| m.second.clone())
+    );
+    let words = format!("{} out, going first", name(&window, out));
+    assert_eq!(steps(&mut window, false), format!("Taken back: {words}"));
+    assert_eq!(kept(&window), was, "as it was before any of it");
+    assert_eq!(
+        window.hands.app.held::<Webs>().expect("webs").editor.turn,
+        Turn::First,
+        "and the turn is the one changed"
+    );
+    assert_eq!(steps(&mut window, false), "Nothing to undo on this page.");
+    assert_eq!(window.hands.app.builder.deck, deck, "the deck's own step is the builder's to take back");
+    assert_eq!(steps(&mut window, true), format!("Done again: {words}"));
+    assert_eq!(plan(&window, 1, Turn::First), marked);
+    assert_eq!(steps(&mut window, true), "Done again: the why, going second");
+    assert_eq!(steps(&mut window, true), "Nothing to redo on this page.");
+}
+
+/// What has changed since, by Ai's hand or another device's, is not written over; what is of another matchup stays as well.
+#[test]
+fn a_step_leaves_what_came_since() {
+    let mut window = siding(3);
+    window.click("siding:card:main:0");
+    let id = window.ids()[0].clone();
+    let mut theirs = kept(&window);
+    let own = matchup(&window, 3).id;
+    theirs.matchups[0].note = "Ai's".into();
+    window.hands.app.with(|webs: &mut Webs, app| webs.save_siding(app, &id, &theirs)).expect("kept");
+    assert!(steps(&mut window, false).starts_with("Taken back: "), "{}", noted(&window));
+    let now = kept(&window);
+    assert!(now.by_id(Some(&own)).is_none() && now.matchups[0].note == "Ai's", "{now:?}");
+    window.click("siding:card:main:0");
+    let mut theirs = kept(&window);
+    theirs.matchups.last_mut().expect("one").note = "Ai's".into();
+    window.hands.app.with(|webs: &mut Webs, app| webs.save_siding(app, &id, &theirs)).expect("kept");
+    assert!(steps(&mut window, false).starts_with("Changed since, so it stays: "), "{}", noted(&window));
+    assert_eq!(kept(&window), theirs);
+}

@@ -454,6 +454,25 @@ fn a_file_that_did_not_read_is_not_written_over() {
     assert_eq!(files.write(GUIDE, None), Ok(()));
 }
 
+/// Several files at once are held to the same: one of them that did not read, and none is written.
+#[test]
+fn of_several_files_one_that_did_not_read_holds_up_all() {
+    let room = Room::new();
+    let files = AiFiles::new(room.root.clone());
+    let both = [("made-up/new.json".to_string(), "{}".to_string()), (GUIDE.to_string(), "- New.\n".to_string())];
+    let at = room.path("../guides/d-1.md");
+    std::fs::create_dir_all(&at).expect("in its place");
+    assert_eq!(files.read(GUIDE), None);
+    assert!(files.write_all(&both).is_err_and(|why| why.contains("could not be read just now")));
+    assert_eq!(files.size("made-up/new.json"), None, "nor is the one beside it");
+    // Gone, it is a new one: nothing is there to be written over.
+    std::fs::remove_dir(&at).expect("mended");
+    assert_eq!(files.write_all(&both), Ok(()));
+    for (path, words) in &both {
+        assert_eq!(files.read(path).as_ref(), Some(words), "{path}");
+    }
+}
+
 /// A write whose own reading nobody could write down is tainted by that alone, and never kept by itself.
 #[test]
 fn a_write_whose_reading_is_not_known_waits_for_the_person() {

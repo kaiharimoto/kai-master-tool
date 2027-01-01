@@ -41,6 +41,8 @@ const MOVED: &str = "The page went on to another as it was pressed: read its ele
 const LOOK: Duration = Duration::from_millis(50);
 /// How long a page is given to settle.
 const SETTLES: Duration = Duration::from_secs(20);
+/// How long a page that goes on growing is scrolled.
+const SCROLLS: Duration = Duration::from_secs(20);
 /// How long something the page is still receiving is waited for, and how often it is asked for.
 const ARRIVES: Duration = Duration::from_secs(4);
 const COMES: Duration = Duration::from_millis(200);
@@ -194,6 +196,15 @@ pub fn flags(profile: &Path, start: &str, visible: bool) -> Vec<OsString> {
         start.into(),
     ]);
     out
+}
+
+/// Where a page stands as it is scrolled, in its pixels.
+struct Scrolled {
+    high: u32,
+    whole: u32,
+    step: u32,
+    /// The pictures still on their way.
+    coming: u32,
 }
 
 /// One browser and its one page.
@@ -423,6 +434,9 @@ impl Browser {
         self.target = page;
         self.send("Page.enable", &json!({}))?;
         self.send("Runtime.enable", &json!({}))?;
+        // In view to itself behind a tab the person opened too: a hidden page hears of no scrolling, and its players may stop. No window is
+        // brought to the front for it. A browser that has not got it reads as it did.
+        let _ = self.send("Emulation.setFocusEmulationEnabled", &json!({ "enabled": true }));
         // Nothing is ever downloaded, whatever a link or a page asks.
         self.ask("Browser.setDownloadBehavior", &json!({ "behavior": "deny" }), None, ANSWER)?;
         self.measure();
@@ -557,7 +571,10 @@ impl Browser {
     }
 
     /// `links()`: every link, its words and its whole address, in the page's order.
+    /// Those too that come only as the page is scrolled.
     pub fn links(&self) -> Asked<Vec<(String, String)>> {
+        // Where it cannot be scrolled, the links that are there are given.
+        let _ = self.whole();
         let all = self.eval_json(scripts::LINKS)?;
         let pair = |link: &Value| Some((link.get(0)?.as_str()?.to_string(), link.get(1)?.as_str()?.to_string()));
         Ok(all.as_array().into_iter().flatten().filter_map(pair).collect())
@@ -670,8 +687,54 @@ impl Browser {
 
     // ---- keeping a page
 
+    fn scrolled(&self, y: Option<u32>, done: bool) -> Asked<Scrolled> {
+        let said = self.eval(&scripts::scroll_to(y, done))?;
+        let [high, whole, step, coming] = serde_json::from_str(&said).map_err(|why| why.to_string())?;
+        Ok(Scrolled { high, whole, step, coming })
+    }
+
+    /// The page scrolled to its end, and on for as long as it grows as it is: one that loads its next part when a person comes near the end
+    /// is read whole. One without an end is left at 60,000 pixels, or after [`SCROLLS`]. The time between is taken here and not in the page,
+    /// whose own clock a browser slows as its window is covered, to one look a minute.
+    fn whole(&self) -> Asked<()> {
+        let until = Instant::now() + SCROLLS;
+        let mut page = self.scrolled(None, false)?;
+        if page.whole == page.high {
+            return Ok(());
+        }
+        let mut y = 0;
+        while y < 60_000 && Instant::now() < until {
+            if y < page.high {
+                self.scrolled(Some(y), false)?;
+                pause(Duration::from_millis(120), &self.stop)?;
+                y += page.step;
+                page = self.scrolled(Some(y.min(page.high)), false)?;
+                continue;
+            }
+            let was = page.high;
+            for _ in 0..10 {
+                pause(Duration::from_millis(100), &self.stop)?;
+                page = self.scrolled(Some(was), false)?;
+                if page.high != was {
+                    break;
+                }
+            }
+            if page.high == was {
+                break;
+            }
+        }
+        self.scrolled(Some(0), true).map(|_| ())
+    }
+
     /// `pictures()`: the page's pictures in order, each loaded first and marked with its number; none when it cannot be asked.
     pub fn pictures(&self) -> Vec<PageImage> {
+        let _ = self.whole().and_then(|()| {
+            let until = Instant::now() + ARRIVES;
+            while self.scrolled(Some(0), false)?.coming > 0 && Instant::now() < until {
+                pause(LOOK, &self.stop)?;
+            }
+            Ok(())
+        });
         self.eval_as(scripts::PICTURES).unwrap_or_default()
     }
 

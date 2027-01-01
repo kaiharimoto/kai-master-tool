@@ -1,0 +1,42 @@
+What VoiceOver says of the walk in tools/ear/walk.py on macOS 15, 31 December, run 52999774644 at a7b353f1e8, read by eye off the pictures of
+its panel; everything made up. The script read the whole screen for the panel, so the walks went astray at the first `to:`, and only what was
+heard before that is kept.
+
+# A made-up home, its cards not there (the app fetched the real ones over them)
+
+(as it opens)  neue-preview is not responding | application, Neue (Rust preview), window, Builder: Open the index, button
+Tab            Builder: Open the index, button
+Tab            deck, Insertion at beginning of text., Deck name, edit text
+Tab            42 issues, button
+slash          (nothing, and the search did not open)
+space          Legality, dialog, Legality, Heading
+Escape         42 issues, button
+Right          900000001, (1 of 40)
+Right          900000002, (2 of 40)
+Delete         Removed 900000002. Undo
+ctrl+z         900000003, (3 of 40)
+ctrl+s         Saved "deck".
+to:format      format, TCG, button
+Return         Menu, menu, 3 items
+Escape         format, TCG, button
+ctrl+2         Decks
+Tab            Decks: Open the index, button | New deck, button | Import, button | Card art, 8% | Ai, idle, button | Full screen, button
+ctrl+4         Format
+Tab            Format: Open the index, button | New web, button | Open a .ydkw, button | Card art, 9%, button | Ai, idle, button | Full screen, button
+ctrl+3         Siding
+Return on Full screen   Finder, desktop, Desktop, empty, group (the window filled the screen, and no key reached it from then on)
+
+# The first start of somebody new
+
+(as it opens)  application, Neue (Rust preview), window Welcome to Neue Master Tool | Setup, dialog Welcome to Neue Master Tool
+Tab            Leaving Setup. Entering dialog. Later, button
+Tab            Leaving dialog. Entering Setup dialog. Privacy, button
+Tab            Light, selected, radio button
+Tab            Dark, radio button
+Tab            Holographic, selected, radio button
+Tab            Classic, radio button
+Tab            Off, radio button
+Return         selected, Off, radio button
+Tab            Next, button
+Escape         Builder: Open the index, button
+Tab            Untitled Deck, Insertion at beginning of text., Deck name, edit text

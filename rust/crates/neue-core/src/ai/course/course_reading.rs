@@ -146,28 +146,15 @@ fn white(unit: u16) -> bool {
 
 /// Where the `n`th word of `s` ends, when more words follow it; none when `s` holds no more than `n` words.
 fn word_end(s: &[u16], n: usize) -> Option<usize> {
-    let mut count = 0;
-    let mut i = 0;
-    let mut end = None;
-    while i < s.len() {
-        while i < s.len() && white(s[i]) {
-            i += 1;
+    let (mut count, mut end) = (0, None);
+    chapters::word_ends(s, white, |at| {
+        count += 1;
+        if count == n {
+            end = Some(at);
         }
-        let from = i;
-        while i < s.len() && !white(s[i]) {
-            i += 1;
-        }
-        if s[from..i].iter().any(|u| kotlin::is_letter_or_digit(*u)) {
-            count += 1;
-            if count == n {
-                end = Some(i);
-            }
-            if count > n {
-                return end;
-            }
-        }
-    }
-    None
+        count <= n
+    });
+    end.filter(|_| count > n)
 }
 
 /// `Sections.numbered(text)`: each section headed by its number: what the notes cite.
@@ -309,7 +296,8 @@ pub fn search(docs: &[Doc], query: &str, limit: usize) -> Vec<Hit> {
         QUOTED.find_all(query).iter().map(|m| norm(m.group(1))).filter(|p| !p.is_empty()).collect();
     let mut words: Vec<String> = Vec::new();
     for w in words_of(&ANY_QUOTED.replace(query, " ")) {
-        if kotlin::length(&w) >= 2 && !STOP.contains(&w.as_str()) && !words.contains(&w) {
+        if (kotlin::length(&w) >= 2 || chapters::is_unspaced(&w)) && !STOP.contains(&w.as_str()) && !words.contains(&w)
+        {
             words.push(w);
         }
     }

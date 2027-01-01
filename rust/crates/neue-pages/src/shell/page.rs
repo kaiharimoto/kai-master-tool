@@ -8,6 +8,7 @@ use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::input::key_chord::KeyChord;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Node, Placed};
+use neue_kit::text::Caret;
 
 use super::app::App;
 use super::field::Field;
@@ -390,6 +391,12 @@ pub trait Page {
     /// What its own keys stand on while the window's are on nothing, by the name of its press or what its hands know it by: the
     /// arrows on the duel's table.
     fn stands(&self, _app: &App) -> Option<String> {
+        None
+    }
+
+    /// What is written in by its own hands and is no [`Field`], for a reader: the name its hands know it by, its words, and the caret in
+    /// them. The words on a slide.
+    fn written(&self, _app: &App) -> Option<(String, String, Caret)> {
         None
     }
 

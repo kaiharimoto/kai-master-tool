@@ -56,6 +56,11 @@ fn said(kit: &Kit, words: &str, medium: bool, quiet: bool, most: usize) -> Node 
     kit.nu_text(words, role, if quiet { kit.colors.quiet } else { kit.colors.ink }, Some(most), TextAlign::Left)
 }
 
+/// A passage without the signs its writer types for a card's name and for bold: it is only read here.
+fn unsigned(text: &str) -> String {
+    ["[[", "]]", "**"].iter().fold(text.to_string(), |text, sign| text.replace(sign, ""))
+}
+
 // ---- Update -----------------------------------------------------------------------------------------------------------
 
 const REVIEWED: &str = "review:done";
@@ -539,7 +544,7 @@ impl Reviews {
         let notes = &self.notes;
         let head = format!("{done} of {} reviewed   \u{b7}   {gates} release checks open", all.len());
         let mut column = vec![kit.words(&head, true, false)];
-        let scope = "Set the region and list date in Scope and tools before reviewing.";
+        let scope = "Publishing does not wait for this. To begin, set the region and list date in Scope and tools.";
         let scope = if kotlin::is_blank(&notes.review_scope) { scope } else { &notes.review_scope };
         column.push(kit.words(scope, false, true));
         if !notes.review_storage_readable() || !notes.unread_reviews.is_empty() {
@@ -579,7 +584,7 @@ impl Reviews {
     }
 
     fn passage(&self, kit: &Kit, item: &ReviewItem) -> Node {
-        let mut column = vec![small(kit, &item.location, false, 3), said(kit, &item.text, false, false, 3)];
+        let mut column = vec![small(kit, &item.location, false, 3), said(kit, &unsigned(&item.text), false, false, 3)];
         if !kotlin::is_blank(&item.blocker) {
             column.push(said(kit, &item.blocker, true, false, 3));
         }
@@ -684,7 +689,7 @@ impl Reviews {
         let Deciding { item, original, draft, .. } = deciding;
         let dirty = self.dirty();
         let words = |said: &str, medium: bool, quiet: bool| kit.words(said, medium, quiet);
-        let mut column = vec![small(kit, &item.location, false, 4), words(&item.text, false, false)];
+        let mut column = vec![small(kit, &item.location, false, 4), words(&unsigned(&item.text), false, false)];
         let mut go = Vec::new();
         if Self::place(item).is_some_and(|place| self.words_at(app, &place).is_some()) {
             go.push(act(kit, "Edit passage", EDIT, opens(dirty), None));
@@ -955,5 +960,13 @@ impl Reviews {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_passage_is_read_without_its_writers_signs() {
+        assert_eq!(super::unsigned("[[Made-up Lantern]] is the **starter**."), "Made-up Lantern is the starter.");
     }
 }

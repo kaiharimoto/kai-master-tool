@@ -253,13 +253,14 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
     said.extend(ledger::decided(sheet, &read, &counted, &log.version));
     let mut lines = Vec::new();
     if sheet.phone {
-        lines.extend(said);
-        lines.push(space());
+        // The form first, and what it adds to under it: over it, each game logged moved the buttons under the thumb.
         if log.logging {
             lines.extend(form(sheet));
         } else {
             lines.push(sheet.act("Log a game", PRIMARY, LOGGING).outside(vec![sheet.kit.flush_start()]));
         }
+        lines.push(space());
+        lines.extend(said);
     } else {
         lines.extend(form(sheet));
         lines.push(space());
@@ -366,7 +367,7 @@ fn summary(sheet: &Sheet<'_>, games: &[TestGame], odds: &Reading, width: i32) ->
         kit.figure("Record", &format!("{}-{}-{}", ended(WIN), ended(LOSS), ended(DRAW))),
     ];
     let how = if shares.is_empty() {
-        "Give the field's decks their shares on Format and the match win to expect against it follows."
+        "Give each deck of the field its share on Plan and the match win to expect against it follows."
     } else {
         "Best of three against the field by its shares: game 1's turn a coin flip at the Game 1 rates, then the loser of \
          each duel going first at the sided ones. Your own deck's share is the mirror, at its games or else even. Few \
@@ -377,9 +378,7 @@ fn summary(sheet: &Sheet<'_>, games: &[TestGame], odds: &Reading, width: i32) ->
         lines.push(sheet.quiet("No games logged yet."));
         return sheet.column(14.0, lines);
     }
-    lines.extend(
-        plan::next_words(odds).map(|words| sheet.words(&format!("{words}: the games that narrow the range most."))),
-    );
+    lines.extend(plan::practise(odds, sheet.webs).iter().map(|words| sheet.words(words)));
     lines.push(matrix(sheet, &rows, &shares, &risk, width));
     if !risk.is_empty() {
         let who: Vec<&str> =

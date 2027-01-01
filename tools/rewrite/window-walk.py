@@ -513,6 +513,8 @@ def a_duel(w):
     w.key("ctrl+7")
     w.shown("Duel", "frame")
     w.key("ctrl+shift+n")
+    # Whose dice are thrown: a first duel is offered as a test hand.
+    w.press(w.shown("Both sides", "(push|toggle|radio) button"))
     for whose in ["Your deck", "Across the table"]:
         w.press(w.shown(f"{whose},.*", "push button"))
         w.press(w.shown("deck.*", "menu item"))

@@ -124,10 +124,10 @@ impl Sheet<'_> {
         let name = ai_name(app);
         let help = if on {
             format!(
-                "Your phone, paired with this computer, follows {name}'s swarms, answers their questions and starts or stops \
-                 them while you are away from the desk \u{2014} on this network, or away from home when Also through your \
-                 door is on; every yes signed after you unlock the phone. The door listens only while it is open here. \
-                 Letters a phone sends through sync are taken at each sync while {name} is on."
+                "Your phone, paired with this computer, follows {name}'s swarms, answers their questions and starts or \
+                 stops them while you are away. Each yes is given after you unlock the phone. It works on this \
+                 network, and away from home when Also through your door is on. What a phone sends through sync \
+                 is taken at each sync while {name} is on."
             )
         } else {
             "The assistant is off: the door is closed and nothing a phone sends is acted on \u{2014} not through the door, \

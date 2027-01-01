@@ -32,7 +32,7 @@
 {"bounds":[1056.0,296.0,1105.0,316.0],"props":{"Text":"[Version]"}}
 {"bounds":[1056.0,316.0,1161.0,336.0],"props":{"Text":"[Not checked yet]"}}
 {"bounds":[1416.0,298.0,1457.0,318.0],"props":{"Text":"[studio]"}}
-{"bounds":[1477.0,298.0,1549.0,318.0],"props":{"Text":"[Check now]"}}
+{"bounds":[1477.0,298.0,1595.0,318.0],"props":{"Text":"[Check for updates]"}}
 {"bounds":[1056.0,352.0,1095.0,372.0],"props":{"Text":"[Setup]"}}
 {"bounds":[1056.0,372.0,1400.0,432.0],"props":{"Text":"[The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Those the app can see are done are left out.]"}}
 {"bounds":[1424.0,354.0,1498.0,374.0],"props":{"Text":"[Show again]"}}

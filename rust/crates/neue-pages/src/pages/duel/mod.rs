@@ -27,6 +27,7 @@ use crate::builder::Form;
 use crate::cursor;
 use crate::desk::{self, Button, Holding, Input, Outcome};
 use crate::fingers::{Finger, FingerPhase};
+use crate::first_look;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Command, Drawn, Field, Hold, Menu, Page, PageId, Room};
@@ -39,6 +40,7 @@ pub mod brain_pairs;
 mod charts;
 mod chrome;
 mod combos;
+mod cover;
 pub mod dice;
 pub mod duels;
 mod ear;
@@ -96,7 +98,11 @@ pub use duels::Duels;
 use glide::Glides;
 use hands::{Hands, Who};
 use scene::{Hit, Scene};
+use store::Files;
 use table::{Layers, View};
+
+/// What stands on the page while the duel left in play is read from a slow disk.
+const READING: &str = "Reading the duel you left\u{2026}";
 
 /// The table's own box, in which every press on it is the arbiter's.
 const TABLE: &str = "duel:table";
@@ -151,6 +157,8 @@ pub(crate) struct Duel {
     made_good: Option<(u64, (f32, f32, bool))>,
     /// It is the page on show.
     on: bool,
+    /// The duel left is still read, and what the page is asked to open with once it is; empty for nothing.
+    waits: Option<String>,
 }
 
 /// The page's own rows `width` pixels wide, and how high they stand: no more than `most`, past which they scroll.
@@ -568,6 +576,15 @@ impl Duel {
         });
     }
 
+    /// The cover taken off, and what was held as the table turned put down: a press held right through would have been let go of
+    /// over the next player's table.
+    fn uncover(&mut self, app: &mut App) {
+        self.on_table(app, |page, _, duels| {
+            page.hands.cut_off(duels);
+            duels.covered = false;
+        });
+    }
+
     fn lifted(&mut self, app: &mut App, drawn: &Drawn<'_>, who: Who, at: (f32, f32), time: i64) {
         let held = app.holding;
         self.on_table(app, |page, app, duels| {
@@ -826,6 +843,9 @@ impl Duel {
     fn on_bar(app: &mut App, duels: &mut Duels, drawn: &Drawn<'_>, name: &str) -> bool {
         match name {
             bar::NEW => setup::open(app),
+            bar::HAND => setup::new_hand(app, duels),
+            bar::HAND_BEFORE => duels.turn_to_hand(true),
+            bar::HAND_AFTER => duels.turn_to_hand(false),
             bar::REPLAYS => library::open(app, duels),
             bar::TABLE => {
                 if let Some(s) = duels.state().cloned() {
@@ -838,7 +858,7 @@ impl Duel {
                     ));
                 }
             }
-            bar::SEAT => duels.swap(app),
+            bar::SEAT | around::ACROSS => duels.swap(app),
             bar::UNDO => duels.undo(app),
             bar::REDO => duels.redo(app),
             bar::COMMAND => duels.open_spotlight("", Mode::Typing),
@@ -865,6 +885,11 @@ impl Duel {
         }
         let _ = app;
     }
+}
+
+/// Whether the table waits for its next player to take the cover off.
+fn covered(app: &App) -> bool {
+    app.held::<Duels>().is_some_and(|d| d.covered)
 }
 
 /// The replay's timeline when a point of the window is on it: left, top, right and bottom, in pixels.
@@ -928,6 +953,13 @@ impl Page for Duel {
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let duels = app.held::<Duels>();
+        if self.waits.is_some() && duels.is_none() {
+            let words = kit.label(READING, true);
+            return Node::stack((Bias::CENTER, Bias::CENTER), vec![words]).with(Modifier::FillMaxSize);
+        }
+        if let Some(duels) = duels.filter(|d| d.covered) {
+            return around::cover(kit, duels, (room.width, room.height));
+        }
         let mut rows = Vec::new();
         let mut used = 0;
         let beside = !answering(app) && duels.is_some_and(|d| self.beside(kit, app, d, room));
@@ -954,6 +986,10 @@ impl Page for Duel {
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
         let narrow = ((room.left + room.width) as f32) / kit.density < NARROW;
+        // Under the cover nothing is done to the table, and nothing says it could be.
+        if covered(app) {
+            return Bar::Own { edge: None, items: Box::new(|_: f32| Node::space()), switches: false };
+        }
         let crowded = bar::crowded(kit, app.held::<Duels>(), room.left + room.width);
         let fit = bar::Fit { narrow, phone: false, crowded };
         let items = Box::new(move |_: f32| bar::bar(kit, app, app.held::<Duels>(), fit));
@@ -977,8 +1013,17 @@ impl Page for Duel {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        if covered(app) {
+            if name == around::COVER {
+                self.uncover(app);
+            }
+            return Outcome::done();
+        }
         if asks::chose(app, name) {
             return Outcome::done();
+        }
+        if self.waits.is_some() {
+            return Outcome::default();
         }
         let known = self.on_table(app, |page, app, duels| {
             if name == chrome::PHASE_NOW {
@@ -995,10 +1040,27 @@ impl Page for Duel {
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        if self.waits.is_some() && first_look::ready::<Files>(app) {
+            let about = self.waits.take().filter(|about| !about.is_empty());
+            self.open(app, about.as_deref());
+            return Outcome::done();
+        }
         if !self.on || app.held::<Duels>().is_none() {
             return Outcome::default();
         }
         self.ahead = app.held::<Duels>().map(|d| time - d.now());
+        if covered(app) {
+            // Nothing under the cover hears a hand, and what was held as the table turned is put down where it was: its press is let go
+            // of here, and would have been the next player's. Where the pointer is, it is once the cover is off.
+            self.writing = None;
+            self.on_table(app, |page, _, duels| page.hands.cut_off(duels));
+            match input {
+                Input::Moved(x, y) => self.at = Some((x, y)),
+                Input::Left => self.at = None,
+                _ => {}
+            }
+            return Outcome::default();
+        }
         let down =
             matches!(input, Input::Pressed(..)) || matches!(input, Input::Finger(f) if f.phase == FingerPhase::Down);
         // A press anywhere else lets the field go, and goes on to do what it does.
@@ -1061,6 +1123,9 @@ impl Page for Duel {
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         if !self.on || app.held::<Duels>().is_none() {
             return false;
+        }
+        if covered(app) {
+            return app.desk.caption.take().is_some();
         }
         let mut changed = log::follow(app, drawn, (&mut self.read, &self.log));
         self.on_table(app, |_, app, duels| duels.effects.look(app));
@@ -1127,7 +1192,7 @@ impl Page for Duel {
     }
 
     fn stands(&self, app: &App) -> Option<String> {
-        let d = app.held::<Duels>().filter(|d| self.on && d.by_keys() && d.drawer.is_none())?;
+        let d = app.held::<Duels>().filter(|d| self.on && !d.covered && d.by_keys() && d.drawer.is_none())?;
         if let Some(at) = d.verb_cursor.filter(|_| d.verbs_shown()) {
             return Some(format!("{}{at}", chrome::VERB));
         }
@@ -1139,6 +1204,9 @@ impl Page for Duel {
     }
 
     fn asked(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, ask: desk::Ask) -> Option<Outcome> {
+        if self.waits.is_some() {
+            return None;
+        }
         let done = self.on_table(app, |page, app, duels| {
             let scene = page.scene(app, duels, drawn)?;
             let (slot, hit) = if let Some(uid) = name.strip_prefix(table::CARD) {
@@ -1178,6 +1246,9 @@ impl Page for Duel {
     }
 
     fn hold(&mut self, app: &mut App, what: Hold<'_>, down: bool) -> Option<Outcome> {
+        if covered(app) {
+            return Some(Outcome::done());
+        }
         let voice = matches!(what, Hold::Key(DeskAction::DuelVoice) | Hold::Press(bar::SPEAK));
         if !voice || app.held::<Duels>().is_none() {
             return None;
@@ -1193,6 +1264,9 @@ impl Page for Duel {
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
+        if self.waits.is_some() {
+            return;
+        }
         match what {
             Unwind::Focus => self.writing = None,
             _ => {
@@ -1204,6 +1278,12 @@ impl Page for Duel {
     fn run(&mut self, app: &mut App, _drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         if !self.on {
             return Outcome::default();
+        }
+        if covered(app) {
+            if action == DeskAction::DuelFocusAct {
+                self.uncover(app);
+            }
+            return Outcome { handled: true, ..Outcome::done() };
         }
         match action {
             DeskAction::Undo => self.on_table(app, |_, app, duels| duels.undo(app)),
@@ -1222,6 +1302,11 @@ impl Page for Duel {
     }
 
     fn open(&mut self, app: &mut App, about: Option<&str>) {
+        if !first_look::ready::<Files>(app) {
+            // Nothing is on the table yet, and nothing of the page is asked of it.
+            self.waits = Some(about.unwrap_or_default().to_string());
+            return;
+        }
         self.on = true;
         self.on_table(app, |_, app, duels| {
             duels.plays_on();
@@ -1240,6 +1325,9 @@ impl Page for Duel {
     }
 
     fn close(&mut self, app: &mut App) {
+        if self.waits.take().is_some() {
+            return;
+        }
         self.on = false;
         self.at = None;
         self.writing = None;

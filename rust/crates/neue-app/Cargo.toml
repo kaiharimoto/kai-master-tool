@@ -45,6 +45,8 @@ accesskit_winit = { version = "0.34.3", default-features = false, features = ["r
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen"] }
 # softbuffer's pixels are words and Skia's are bytes: the same memory seen as either, by the crate softbuffer and winit use.
 bytemuck = "1"
+# Where a part of a frame is painted, the system's own memory and given back to it (`src/shown.rs`): what reads the prior's network has it already.
+memmap2 = "0.9.12"
 
 # The desk's own dialogs and clipboard, which `neue-host` asks for through its `System` and never names (Android has its
 # own). rfd opens the system's file dialogs: on Linux the desktop portal's, never GTK's; pollster waits for one on a thread.

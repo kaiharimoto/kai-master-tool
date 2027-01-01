@@ -24,6 +24,8 @@ enum Does {
     Answers(u64),
     SaysNothing,
     Refuses,
+    /// It is stopped as this one is tried.
+    Stopped,
 }
 
 /// What came of it, and each address that was tried with how long it was waited for.
@@ -39,10 +41,15 @@ fn tried(all_do: &[Does], within: Duration) -> Tried {
         match all_do[usize::from(n)] {
             Does::Answers(after) if Duration::from_millis(after) <= wait => Ok(n),
             Does::Refuses => Err("no"),
+            Does::Stopped => Err("stopped"),
             _ => Err("late"),
         }
     };
-    let came = first(to, Instant::now() + within, &mut one, &|why| *why == "late");
+    let came = first(to, Instant::now() + within, &mut one, &|why| match *why {
+        "late" => Of::Late,
+        "no" => Of::No,
+        _ => Of::Neither,
+    });
     (came, all)
 }
 
@@ -60,6 +67,9 @@ fn the_next_address_is_tried_after_a_quarter_of_a_second() {
     assert!(came == Ok(1) && all[1..].iter().all(|(n, wait)| *n == 1 && *wait > 59_000), "{all:?}");
     let (came, all) = tried(&[Does::Refuses, Does::Refuses], MINUTE);
     assert!(came == Err(Some("no")) && all.len() == 2, "both said no, and that is the end: {all:?}");
+    // One that is stopped asks no other address, whatever those would do.
+    let stopped = tried(&[NEVER, Does::Stopped, Does::Answers(20)], MINUTE);
+    assert_eq!(stopped, (Err(Some("stopped")), vec![(0, 250), (1, 250)]));
     assert_eq!(tried(&[], MINUTE).0, Err(None));
     assert_eq!(tried(&[NEVER], Duration::ZERO), (Err(None), vec![]));
 }
@@ -130,6 +140,17 @@ fn a_request_goes_past_an_address_nobody_answers_at() {
         let (came, took) = ask(vec![one, two, there], Duration::from_secs(30));
         assert_eq!(came.expect("it answers"), "ok");
         assert!((SOON * 2..Duration::from_secs(5)).contains(&took), "{took:?}");
+        // Stopped as the first is waited for, it is over with the next that answers: it does not go round the silent ones to the end of the time.
+        let config = Agent::config_builder().proxy(None).timeout_connect(Some(Duration::from_secs(20))).build();
+        let agent = Agent::with_parts(config, connector(), Says(vec![one, two, there, there]));
+        let (its, began) = (agent.clone(), Instant::now());
+        let hand = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            its.shutdown();
+        });
+        assert!(agent.get("http://lantern.example/").call().is_err());
+        hand.join().expect("stopped");
+        assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
         // Where nobody answers at all, it is over when its time is.
         let (came, took) = ask(vec![one, two], Duration::from_secs(1));
         assert!(matches!(came, Err(ureq::Error::Timeout(_))) && took < Duration::from_secs(5), "{took:?}");

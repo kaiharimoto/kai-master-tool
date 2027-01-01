@@ -153,10 +153,26 @@ fn a_camera_file_that_does_not_read_is_said_and_one_that_is_not_there_is_none() 
     let why = ours.film(&store, &take(Take::CAMERA), &|| true).err();
     assert_eq!(why.as_deref(), Some("The camera's file could not be read: EBML header parsing failed"));
     // Two moments and one picture, as of a file cut off: the last picture stands.
-    let script = "case \"$*\" in *mkvtimestamp_v2*) printf '# timecode format v2\\n0\\n33\\n100\\n';; \
+    let script = "case \"$*\" in *-copyts\\ -f\\ matroska\\ -i*mkvtimestamp_v2*) printf '# timecode format v2\\n0\\n33\\n100\\n';; \
                   *) printf -- '--ffmpeg\\r\\nContent-length: 2\\r\\n\\r\\nab\\r\\n--ffmpeg\\r\\nContent-length: 2\\r\\n\\r\\ncd\\r\\n';; esac";
     let ours = program(tools.path(), script);
     let mut film = ours.film(&store, &take(Take::CAMERA), &|| true).expect("read").expect("one");
     let mut at = |ms: i64| film.advance_to(ms, &|| true).expect("read");
     assert_eq!((at(0), at(32), at(66), at(100), at(500)), (Some(b"ab".into()), None, Some(b"cd".into()), None, None));
+}
+
+/// A phone's take rendered on a desk: its pictures are read as they are, and no program is asked.
+#[test]
+fn a_phones_camera_file_is_read_without_the_program() {
+    let dir = DataRoot::scratch().expect("a folder");
+    let store = Store::new(dir.root().clone());
+    store.begin(&Presentation::new("p", "A made-up talk"), "t").expect("begun");
+    let take = Take { camera: Some("camera.frames".into()), ..Take::new("t", "p") };
+    let path = store.place("p", "t", "camera.frames").expect("a place");
+    let mut writer = neue_takes::frames::Writer::new(&path).expect("begun");
+    writer.write(b"ab", 0).expect("written");
+    writer.close().expect("whole");
+    let tools = tempfile::tempdir().expect("a folder");
+    let mut film = program(tools.path(), "exit 1").film(&store, &take, &|| true).expect("read").expect("one");
+    assert_eq!(film.advance_to(10, &|| true).expect("read"), Some(b"ab".into()));
 }

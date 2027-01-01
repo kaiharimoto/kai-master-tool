@@ -80,6 +80,8 @@ pub struct Asker {
     pub tools: Vec<ToolSpec>,
     /// The deck that is open, when it is a kept one.
     pub deck: Option<String>,
+    /// The conversation whose crew asks, where one may, and who of it: what the model costs is that crew's (B1632).
+    pub crew: Option<(String, String)>,
 }
 
 /// What came of asking for a video to be watched.

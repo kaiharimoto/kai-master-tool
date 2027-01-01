@@ -132,8 +132,9 @@ impl<B: ModelBackend> HeldBackend<B> {
     }
 }
 
-/// `reachesWeb(tool)`.
+/// `reachesWeb(tool)`: by its own name, whatever server it is of.
 fn reaches_web(tool: &str) -> bool {
+    let tool = tool.rsplit('/').next().unwrap_or(tool);
     matches!(tool.to_lowercase().replace('_', "").as_str(), "websearch" | "webfetch")
 }
 

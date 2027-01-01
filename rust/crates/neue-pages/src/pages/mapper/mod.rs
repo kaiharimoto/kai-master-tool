@@ -334,7 +334,7 @@ fn default_hands(app: &App) -> i32 {
 /// What the cards the Mapper plays as inert are, where they are asked to be written.
 fn inert(app: &App) -> String {
     let name = &app.builder.name;
-    format!("the cards the Mapper plays as inert in {}", if kotlin::is_blank(name) { "the deck" } else { name })
+    format!("the cards the Mapper plays as blanks in {}", if kotlin::is_blank(name) { "the deck" } else { name })
 }
 
 /// `said` put in the field called `name`, cut to what it takes.

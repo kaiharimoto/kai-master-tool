@@ -413,7 +413,7 @@ impl View<'_> {
     fn book_outline(&self, text: &str) -> Node {
         let line = self.px(tokens().grid.line as f32);
         let said = match guide_book::read(Some(text)) {
-            None => vec![self.quiet("The book would not read.")],
+            None => vec![self.quiet("This guide could not be read.")],
             Some(book) => {
                 let idea = Some(&book.big_idea).filter(|idea| !kotlin::is_blank(idea));
                 let mut said: Vec<Node> = idea.map(|idea| self.kit.words(idea, false, false)).into_iter().collect();
@@ -443,7 +443,7 @@ impl View<'_> {
         let reports = session_report::read(Some(text));
         let mut said: Vec<Node> = reports.iter().rev().map(|r| self.report(r)).collect();
         if said.is_empty() {
-            said.push(self.quiet("No reports would read."));
+            said.push(self.quiet("The reports could not be read."));
         }
         Node::column(self.px((tokens().grid.line * 2) as f32), Bias::START, said).outside(vec![self.measure()])
     }
@@ -602,7 +602,7 @@ impl View<'_> {
             hit.ranges.iter().filter_map(|(from, to)| Some(*byte.get(*from)?..*byte.get(*to)?)).collect();
         found.sort_by_key(|of| of.start);
         if let Kind::Text(words) = &mut words.kind {
-            words.spans = found.into_iter().map(|of| Span { of, look, press: None }).collect();
+            words.spans = found.into_iter().map(|of| Span { of, look, ..Span::default() }).collect();
         }
         words
     }

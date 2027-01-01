@@ -103,7 +103,12 @@ fn it_wears_what_ai_is_doing_and_says_so_beside_the_box() {
         ],
     );
     assert!(face(&w) == Expression::Speaking && w.mentions("  writing"));
-    let asks = Asked::Confirm { title: "Delete it?".into(), detail: "For good.".into(), action: "Delete".into() };
+    let asks = Asked::Confirm {
+        title: "Delete it?".into(),
+        detail: "For good.".into(),
+        action: "Delete".into(),
+        whole: String::new(),
+    };
     tell(&mut w, &made, [Told::Asks { id: 1, what: asks }]);
     assert!(face(&w) == Expression::Waiting && w.mentions("  waiting on you"));
     w.click("ai:no");

@@ -224,7 +224,7 @@ pub(super) fn called(app: &App, names: &HashMap<String, String>, path: &str) -> 
         }
         // The guide a person reads, beside what Ai has noted of the same deck.
         Some(("guides", name)) if name.ends_with(BOOK) => {
-            format!("{} \u{b7} the player's guide", deck(name.strip_suffix(BOOK).unwrap_or(name)))
+            format!("{} \u{b7} the guide", deck(name.strip_suffix(BOOK).unwrap_or(name)))
         }
         Some(("playbooks", name)) if name.strip_suffix(".json").is_some() => {
             format!("{} \u{b7} its playbook", deck(name.strip_suffix(".json").unwrap_or(name)))
@@ -578,6 +578,7 @@ impl Memory {
         kit.typed_lines(said, caret).outside(vec![
             Modifier::Width(width),
             Modifier::Height(height),
+            Modifier::Is(Box::new(Is::a(What::Field).called("The words of this file"))),
             Modifier::Press(Press::field(TEXT)),
             Modifier::Named(WRITING.into()),
             Modifier::Editable(said.to_string()),
@@ -671,6 +672,7 @@ impl Memory {
             faces: &app.faces,
             corner: &|card| app.builder.listed(card),
             phone: app.builder.form.phone(),
+            pictured: false,
         };
         sheet.blocks(blocks, width)
     }
@@ -766,7 +768,7 @@ impl Dialog for Memory {
         let save = ActionStyle { primary: true, disabled: !waits, ..ActionStyle::default() };
         let opens = ActionStyle { opens: true, ..ActionStyle::default() };
         let document = match () {
-            () if self.path.starts_with("guides/") => Some("View teaching notes"),
+            () if self.path.starts_with("guides/") => Some("View its notes"),
             () if self.path == MemoryKind::User.file() => Some("Open as your profile"),
             () => None,
         };

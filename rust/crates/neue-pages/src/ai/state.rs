@@ -114,6 +114,8 @@ pub(super) struct Ask {
     pub own: Field,
     /// Until when, on the window's clock, it is only read, where it took another's place with nobody's press ([`SETTLES`]).
     pub settles: Option<i64>,
+    /// Whether all that it was given is on show, and not what fits a card.
+    pub whole: bool,
 }
 
 /// How long what comes in another's place by itself takes no answer: a hand may be on its way to the one that stood there (B1387).
@@ -130,6 +132,8 @@ pub(super) struct Live {
     /// The tool that runs, by its name, for its face.
     pub tool: Option<String>,
     pub status: Option<String>,
+    /// It said something the person is still to read once it is over.
+    noticed: bool,
     memo: RefCell<MarkdownMemo>,
     read: RefCell<(usize, Rc<Vec<Block>>)>,
 }
@@ -358,6 +362,8 @@ pub struct AiState {
     waker: Option<Waker>,
     /// A check of the last answer is under way.
     checking: bool,
+    /// As it was last drawn, that check only waited yet.
+    check_waited: bool,
     /// The last thing sent at the duel's table was the person's own words, and not a cue (`duelAsked`).
     duel_asked: bool,
     /// How many answers have begun, so that one can be told from the next.
@@ -538,6 +544,7 @@ impl AiState {
             picked: Vec::new(),
             own: Field::default(),
             settles: None,
+            whole: false,
         });
         self.problem = problem;
         self.notice = notice;
@@ -1132,13 +1139,25 @@ impl AiState {
         on.is_some() && self.session.as_ref().and_then(|s| s.connection.as_ref()) == on
     }
 
-    /// The person's press under a question the app ended on (LATER 36): it is asked as it stands, so that it is not written twice. Where an
+    /// What the last words were left without, where the app ended on them or a problem stands under them.
+    fn left_unanswered(&self) -> Option<&'static str> {
+        let since = if self.problem.is_some() { i64::MAX } else { self.opened_at };
+        self.session.as_ref().and_then(|s| unanswered::words(&s.turns, &s.mode, since))
+    }
+
+    /// What is pressed under a problem to go on, once its cause is past: none where a key has to be mended first.
+    pub(super) fn after_a_problem(&self, app: &App) -> Option<&'static str> {
+        self.problem.as_ref().filter(|p| !p.auth && !self.running() && self.is_on_its_own(app))?;
+        self.left_unanswered().map(|words| if words == unanswered::NONE { "Ask again" } else { "Go on" })
+    }
+
+    /// The person's press under a question the app ended on (LATER 36), or under a problem: it is asked as it stands, so that it is not written twice. Where an
     /// answer broke off, they say that it is to go on, as they would have typed it.
     pub(super) fn asks_again(&mut self, app: &mut App) {
         if self.running() || !self.is_on_its_own(app) {
             return;
         }
-        let words = self.session.as_ref().and_then(|s| unanswered::words(&s.turns, &s.mode, self.opened_at));
+        let words = self.left_unanswered();
         if words == Some(unanswered::BROKE_OFF) {
             self.goes_on_with(app, "Go on");
             return;
@@ -1399,8 +1418,15 @@ impl AiState {
                 }
             }
             Told::Asks { id, what } => {
-                self.asks =
-                    Some(Ask { id, what, of_tool: false, picked: Vec::new(), own: Field::default(), settles: None });
+                self.asks = Some(Ask {
+                    id,
+                    what,
+                    of_tool: false,
+                    picked: Vec::new(),
+                    own: Field::default(),
+                    settles: None,
+                    whole: false,
+                });
             }
             Told::Over { problem, .. } => {
                 let ran = self.answering.take();
@@ -1419,9 +1445,12 @@ impl AiState {
                     let chat = self.session.as_ref().is_some_and(|s| s.mode == MODE_CHAT);
                     self.passed.push(Passed::Answered { chat });
                 }
+                let noticed = self.live.noticed;
                 self.over();
+                // What the run said of it itself stands: it knows whether there was too little, or it was not made whole.
                 if let (Work::Summary(_), before) = &self.does
                     && !failed
+                    && !noticed
                 {
                     let now = self.session.as_ref().map_or(0, |s| s.summarized);
                     self.notice = Some(if now > *before {
@@ -1476,12 +1505,16 @@ impl AiState {
         let Some(run) = &mut self.run else { return false };
         let checked = run.checked(self.session.as_ref(), now());
         if checked == Checked::Waits {
-            return false;
+            // Drawn anew as it stops waiting and begins to look.
+            let waits = run.check_waits();
+            return std::mem::replace(&mut self.check_waited, waits) != waits;
         }
         self.checking = false;
         let Checked::Done(session, corrected) = checked else { return true };
+        let found = self.session.as_ref().is_none_or(|before| session.checks.len() > before.checks.len());
         // Of a talk about the deck, a wrong claim of a card becomes a rule that waits for the person's yes.
         if session.mode == MODE_CHAT
+            && found
             && let Some((deck, check)) = crate::tools::learn::deck_in_view(app, false).zip(session.checks.last())
         {
             for said in crate::lint::drafted::answer_checked(app, &deck, check) {
@@ -1493,6 +1526,9 @@ impl AiState {
         if let Some((corrected, connection)) = corrected.zip(connection).filter(|_| !self.running()) {
             self.show(Some((*corrected).clone()));
             self.begin(app, *corrected, connection, Work::Correction);
+        } else if let Some(run) = &mut self.run {
+            // Nobody puts it right: it is looked at no longer.
+            run.uncheck();
         }
         true
     }
@@ -1500,6 +1536,11 @@ impl AiState {
     /// Whether an answer is being checked (`checking`).
     pub fn is_checked_now(&self) -> bool {
         self.checking
+    }
+
+    /// Whether that check only waits yet, for the end of its swarm's run.
+    pub fn check_waits(&self) -> bool {
+        self.checking && self.run.as_ref().is_some_and(|run| run.check_waits())
     }
 
     fn happened(&mut self, app: &App, event: AgentEvent) {
@@ -1515,7 +1556,10 @@ impl AiState {
             }
             // One of nothing says that the last is over.
             AgentEvent::Status(words) => live.status = Some(words).filter(|words| !kotlin::is_blank(words)),
-            AgentEvent::Notice(words) => self.notice = Some(words),
+            AgentEvent::Notice(words) => {
+                live.noticed = true;
+                self.notice = Some(words);
+            }
             AgentEvent::Retrying => live.reasoning = String::new(),
             AgentEvent::Appended(turn) => {
                 if turn.role == Role::Assistant {

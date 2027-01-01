@@ -7,6 +7,7 @@ use neue_core::world::terminal_command;
 use neue_kit::kit::Role;
 use neue_kit::layout::{Bias, Kind, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::lazy::List;
@@ -137,6 +138,7 @@ impl View<'_> {
         let hint = if said.is_empty() && caret.is_none() { "run, js, tool, open, ls, cat, help" } else { "" };
         let field = kit.bare_typed(said, hint, caret).outside(vec![
             Modifier::FillMaxWidth,
+            Modifier::Is(Box::new(Is::a(What::Field).called("A command"))),
             Modifier::Named(PROMPT.into()),
             Modifier::Press(Press::field(PROMPT)),
         ]);

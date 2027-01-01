@@ -23,8 +23,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `ai/images/` | Pictures shown to Ai in a conversation | yes | yes | `neue-ai/src/talks.rs` |
 | `ai/skills/*/SKILL.md` | Skills written for Ai | yes | yes | `neue-pages/src/tools/memory.rs` |
 | `ai/better/skills/*/*.json` | Every text a skill of Ai's has had | yes | yes | `neue-pages/src/ai/skill_files.rs` |
-| `ai/better/device.json` | Whether *What is weak* is on, on this device | no | no | `neue-pages/src/ai/weak/mod.rs` |
-| `ai/chapters/*.json` | A guide's chapters as they were before Ai wrote over them | no | no | `neue-pages/src/tools/guide.rs` |
+| `ai/brain/*/chapters.json` | A guide's chapters as they were before Ai wrote over them | no | no | `neue-pages/src/tools/guide.rs` |
 | `ai/reports/*.json` | Fine Tuning's reports | yes | yes | `neue-pages/src/tools/memory.rs` |
 | `ai/evidence/*.json` | The proof behind each number in a guide | yes | yes | `neue-pages/src/tools/memory.rs` |
 | `ai/evals/*.json` | Test scores | yes | yes | `neue-pages/src/ai/exams.rs` |
@@ -55,7 +54,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `ai/schedules.json` | Work set to start by itself | yes | yes | `neue-pages/src/ai/memory.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal, and `day-stop.json`: the amount a day at which one stops | no | in part | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | no | no | `neue-ai/src/swarm/files.rs` |
-| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and what is half written in a dialog, whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, and which versions of the skills it wrote | no | no | `neue-ai/src/crews/start.rs` |
+| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and what is half written in a dialog, whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, which versions of the skills it wrote, and whether what is weak is shown | no | no | `neue-ai/src/crews/start.rs` |
 | `ai/remote/started.json` | What paired phones started here of late, so that a second press begins nothing twice | no | no | `neue-ai/src/remote/desk.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | no | no | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | no | yes | `neue-pages/src/pages/duel/duels.rs` |

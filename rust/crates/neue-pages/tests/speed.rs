@@ -90,3 +90,75 @@ fn a_letter_typed_in_the_pools_search() {
         told(&format!("a letter, a window that {}", ["waits", "does not"][usize::from(away)]), took);
     }
 }
+
+/// A turn of the wheel in a guide of some five hundred printed pages, as it is read and as its editor marks it up, with nine hundred
+/// suggestions in it, a tenth of them on parts that a rewrite took out. On 1 January 2027: 7 ms and 18 ms at a desk.
+#[test]
+#[ignore = "a measurement"]
+fn a_turn_of_the_wheel_in_a_long_guide() {
+    use neue_core::ai::report::book::{book_suggestions, guide_book};
+    use neue_pages::builder::Form;
+    use neue_pages::desk::{Wheel, WheelSystem};
+    use neue_pages::reader::{page, shelf};
+
+    let (name, lines) = ("../../../fixtures/ui/reader/guide.json", "Lantern before the Kettle, and never both. ");
+    let made = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name)).expect("a guide");
+    let mut book: serde_json::Value = serde_json::from_str(&made).expect("json");
+    let chapters = book["chapters"].as_array().expect("chapters").clone();
+    let (mut all, mut targets) = (Vec::new(), Vec::new());
+    for copy in 0..14 {
+        for (c, chapter) in chapters.iter().enumerate() {
+            let (mut chapter, id) = (chapter.clone(), format!("c{copy}-{c}"));
+            chapter["id"] = id.clone().into();
+            for (s, section) in chapter["sections"].as_array_mut().into_iter().flatten().enumerate() {
+                let section_id = format!("{id}/{s}");
+                section["id"] = section_id.clone().into();
+                for (b, block) in section["blocks"].as_array_mut().into_iter().flatten().enumerate() {
+                    block["id"] = format!("{section_id}/{b}").into();
+                    if block["type"] == "text" {
+                        block["text"] = lines.repeat(copy % 9 + 1).into();
+                    }
+                    targets.push((id.clone(), section_id.clone(), format!("{section_id}/{b}")));
+                }
+            }
+            all.push(chapter);
+        }
+    }
+    book["chapters"] = all.into();
+    let items = (0..900).map(|n| {
+        let (chapter, section, block) = &targets[n * 7 % targets.len()];
+        let block = if n % 10 == 0 { format!("{block}-gone") } else { block.clone() };
+        serde_json::json!({"id": format!("s{n}"), "pass": "p", "kind": "change", "text": lines, "at": 1, "state": (["OPEN", "CLEARED"][n % 2]),
+            "target": {"chapter": chapter, "section": section, "block": block}})
+    });
+    let suggestions = serde_json::json!({"version": 1, "passes": [{"id": "p", "name": "A year's"}], "items": items.collect::<Vec<_>>()});
+    for (form, width, height, density) in
+        [(Form::Desk, 1920, 1080, 1.0), (Form::Phone { tall: true }, 1080, 2400, 2.625)]
+    {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = neue_profile::DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let mut hands = common::hands::Hands::new(form, width, height, density);
+        hands.app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("the database")));
+        hands.app.folder = Some(root);
+        neue_pages::library::save_builder(&mut hands.app).expect("the deck is saved");
+        let deck = hands.app.builder.deck_id.clone().expect("a kept deck");
+        shelf::write(&hands.app, &guide_book::path(&deck), &book.to_string()).expect("the guide");
+        shelf::write(&hands.app, &book_suggestions::path(&deck), &suggestions.to_string()).expect("the suggestions");
+        let begun = Instant::now();
+        page::open(&mut hands.app, None);
+        hands.lay_out();
+        println!("{form:?}: open after {} ms", begun.elapsed().as_millis());
+        for what in ["read", "marked up"] {
+            let took = (0..300).map(|_| {
+                let begun = Instant::now();
+                hands.dispatch(Input::Moved(width as f32 * 0.6, height as f32 * 0.6));
+                let wheel = Wheel { notches: 3.0, shift: false, system: WheelSystem::Linux, lines: 3.0 };
+                hands.dispatch(Input::Wheel(wheel));
+                begun.elapsed()
+            });
+            told(&format!("{form:?}, a turn of the wheel, {what}"), took.collect());
+            page::turn_suggesting(&mut hands.app);
+            hands.lay_out();
+        }
+    }
+}

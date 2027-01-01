@@ -209,7 +209,7 @@ impl Sheet<'_> {
             view.tunnel.as_deref().unwrap_or_default()
         );
         let toggle = self.toggle(&DOOR);
-        let state = kit.words(if prefs.door { "Open to the tunnel" } else { "Closed" }, false, true);
+        let state = kit.words(if prefs.door { "Open" } else { "Closed" }, false, true);
         let control = self.line(vec![toggle, state]);
         self.row("Through your door", kotlin::trim_end(&help), Some(&DOOR), control);
         let help = format!(
@@ -250,7 +250,9 @@ impl Sheet<'_> {
         let connector = operator_door::connector_url(&prefs.hostname);
         let help = format!(
             "Customize \u{203a} Connectors \u{203a} Add custom connector: the address {}, and under request headers, \
-             Authorization with the value Bearer and the token. Then start a new chat: connectors are read when a chat begins.",
+             Authorization with the value Bearer and the token. Then start a new chat: connectors are read when a chat begins. \
+             Claude asks before it uses a tool here: Always allow, where it asks, \
+             stops that for that one tool, and Tool permissions on the connector's own page changes it back.",
             connector.as_deref().unwrap_or("https://<hostname>/mcp")
         );
         let copy = connector.map(|_| self.action(COPY_CONNECTOR, "Copy the address", ActionStyle::default(), None));

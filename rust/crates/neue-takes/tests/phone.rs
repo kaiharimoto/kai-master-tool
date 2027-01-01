@@ -419,3 +419,129 @@ fn a_phone_reads_its_own_camera_s_file_and_no_other() {
     std::fs::write(store.place("talk", "take-1", "camera.mkv").expect("a place"), [1; 64]).expect("written");
     assert!(!film(&take));
 }
+
+/// Twenty seconds of sound wait for whoever is slow, and past them it is the oldest that is lost.
+#[test]
+fn sound_that_waits_gives_way_from_its_oldest() {
+    let java = Java::new(Box::new(|phone, what, number, _, _| {
+        if what == "microphone" {
+            phone.told(number, Told::Open(1_000, String::new()));
+        }
+    }));
+    let held_up = Arc::new(Mutex::new(()));
+    let (own, waiting) = (Arc::clone(&held_up), Arc::new(AtomicUsize::new(0)));
+    let begins = Arc::clone(&waiting);
+    let slow: Woken = Arc::new(move || {
+        begins.fetch_add(1, Ordering::SeqCst);
+        drop(own.lock());
+    });
+    let microphone = java.device().microphone(None, slow, &|| true).expect("open");
+    until("open", || microphone.open() && waiting.load(Ordering::SeqCst) == 1);
+    let dir = tempfile::tempdir().expect("a folder");
+    let path = dir.path().join("audio.wav");
+    microphone.record(&path, Box::new(|| Some(0))).expect("begun");
+    let stopped = held_up.lock().expect("held");
+    java.phone.told(1, Told::Silenced(true));
+    until("held up", || waiting.load(Ordering::SeqCst) == 2);
+    for n in 0..600 {
+        java.phone.told(1, Told::Samples(vec![n]));
+    }
+    drop(stopped);
+    java.phone.told(1, Told::Gone("over".into()));
+    until("over", || microphone.error().is_some());
+    drop(microphone);
+    let mut sound = neue_takes::sound::Reader::open(&path).expect("reads").expect("a sound");
+    assert_eq!(sound.samples().1, 500);
+    assert_eq!(sound.take(500).expect("read"), (100..600).collect::<Vec<i16>>());
+}
+
+/// The camera says when it took each in thousand-millionths of a second, by a clock of its own.
+#[test]
+fn a_phones_pictures_stand_where_they_were_taken() {
+    let java = Java::new(Box::new(|phone, what, number, _, _| {
+        if what == "camera" {
+            phone.told(number, Told::Open(0, "Back camera".into()));
+        }
+    }));
+    let camera = java.device().camera(None, nobody(), &|| true).expect("open");
+    let dir = tempfile::tempdir().expect("a folder");
+    let path = dir.path().join("camera.frames");
+    let shown = |n: u64| until("a picture", || camera.picture().is_some_and(|it| it.number == n));
+    let taken = |ms: i64| 5_000_000_000_000 + ms * 1_000_000;
+    java.phone.told(1, Told::Picture(vec![0], taken(0)));
+    shown(1);
+    let began = Instant::now();
+    camera.record(&path, Box::new(move || i64::try_from(began.elapsed().as_millis()).ok())).expect("begun");
+    std::thread::sleep(Duration::from_millis(500));
+    // Both come now, and by the camera's clock the first was taken a tenth of a second before the other.
+    java.phone.told(1, Told::Picture(vec![1], taken(400)));
+    java.phone.told(1, Told::Picture(vec![2], taken(500)));
+    shown(3);
+    camera.stop_recording();
+    let at: Vec<i64> =
+        neue_takes::frames::Reader::open(&path).expect("whole").entries().iter().map(|it| it.at).collect();
+    assert_eq!(at.len(), 2, "{at:?}");
+    assert!((90..=110).contains(&(at[1] - at[0])), "{at:?}");
+}
+
+#[test]
+fn a_phone_that_gives_silence_for_another_app_says_so() {
+    let java = Java::new(Box::new(|phone, what, number, _, _| {
+        if what == "microphone" {
+            phone.told(number, Told::Open(1_000, String::new()));
+        }
+    }));
+    let microphone = java.device().microphone(None, nobody(), &|| true).expect("open");
+    for now in [true, false] {
+        java.phone.told(1, Told::Silenced(now));
+        until("said", || microphone.silenced() == now);
+    }
+}
+
+#[test]
+fn a_size_no_video_has_is_not_taken_and_nothing_is_held_for_the_question() {
+    for (w, h) in [(0, 720), (1_280, 0), (1_280, 719), (1_280, 1_082), (1_922, 720), (-2, 720), (1_280, -2)] {
+        let java = Java::new(Box::new(move |phone, _, number, _, _| phone.told(number, Told::Size(w, h))));
+        assert_eq!(java.device().size((1_920, 1_080), &|| true), (1_920, 1_080), "{w} by {h}");
+        std::thread::sleep(Duration::from_millis(20));
+        assert_eq!(java.asked(), ["size 1 1920 1080"]);
+    }
+}
+
+#[test]
+fn an_encoder_that_lets_go_unasked_made_no_video() {
+    let (java, _) = makes(&Told::Released);
+    let to = std::path::Path::new("/nowhere/rendering.mp4");
+    let (video, _) = java.device().video(to, &SHAPE, None, &|| true).expect("begun");
+    assert_eq!(video.finish(&|| true).err().as_deref(), Some("the encoder stopped"));
+}
+
+/// An encoder's room is its own to give: a picture that does not fit is not written past it.
+#[test]
+fn a_picture_that_does_not_fit_is_not_given() {
+    let phone = Arc::<Phone>::default();
+    let (own, device) = (Arc::clone(&phone), Handheld(Arc::clone(&phone)));
+    let opens = std::thread::spawn(move || {
+        until("asked", || !own.take().is_empty());
+        own.told(1, Told::Open(0, String::new()));
+    });
+    let to = std::path::Path::new("/nowhere/rendering.mp4");
+    let (mut video, _) = device.video(to, &SHAPE, None, &|| true).expect("begun");
+    opens.join().expect("opened");
+    for (room, piece) in [(7, Piece::LetGo), (9, Piece::LetGo), (11, Piece::LetGo), (12, Piece::Picture)] {
+        video.picture(&picture(1), &|| true).expect("taken");
+        assert_eq!(phone.next(1, &mut vec![0; room]), piece, "in {room}");
+    }
+    phone.told(1, Told::Released);
+}
+
+#[test]
+fn the_app_is_woken_for_every_question() {
+    static WOKEN: AtomicUsize = AtomicUsize::new(0);
+    let phone = Arc::<Phone>::default();
+    phone.woken_by(|| {
+        WOKEN.fetch_add(1, Ordering::SeqCst);
+    });
+    let device = Handheld(Arc::clone(&phone));
+    assert_eq!((device.cameras(&|| false).is_err(), WOKEN.load(Ordering::SeqCst)), (true, 1));
+}

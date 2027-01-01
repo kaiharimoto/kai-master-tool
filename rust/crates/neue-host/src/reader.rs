@@ -60,6 +60,9 @@ pub fn standing(mut told: TreeUpdate, (x, y): (i32, i32)) -> TreeUpdate {
     told
 }
 
+/// Whether a dialog is told its words. Orca puts them together by itself without the title, and says them again where they are told.
+const DESCRIBES: bool = cfg!(windows);
+
 fn role(said: &Said) -> Role {
     match said.what {
         _ if said.id == PAGE => Role::Window,
@@ -134,8 +137,17 @@ fn told(said: &Said, title: &str, written: Option<&Written>, nodes: &mut Vec<(No
     if let Some(more) = &said.more {
         node.set_description(more.as_str());
     }
+    if DESCRIBES && said.what == What::Dialog && said.more.is_none() {
+        // Its own words: NVDA would put them together of whatever stands in it, its title again among them (B1515).
+        let words = said.words();
+        if !words.is_empty() {
+            node.set_description(words);
+        }
+    }
     match (said.what, said.on) {
-        (What::Item, Some(on)) => node.set_selected(on),
+        (What::Item, Some(true)) => node.set_selected(true),
+        // One that is not says nothing of it: NVDA would say "not selected" of each card of a hand (B1512).
+        (What::Item, Some(false)) => {}
         (_, Some(on)) => node.set_toggled(if on { Toggled::True } else { Toggled::False }),
         _ => {}
     }
@@ -143,7 +155,15 @@ fn told(said: &Said, title: &str, written: Option<&Written>, nodes: &mut Vec<(No
         What::Opens => node.set_has_popup(HasPopup::Menu),
         What::Field => node.set_value(said.value.as_deref().unwrap_or_default()),
         What::Dialog | What::Menu => node.set_modal(),
-        What::Note => node.set_live(Live::Polite),
+        What::Note => {
+            // Said whole, its action after its words: what is new in a tree is told in no order (B1513).
+            let words = std::iter::once(said.name.as_str()).chain(said.inside.iter().map(|own| own.name.as_str()));
+            let words: Vec<&str> = words.map(|words| words.trim_end_matches('.')).collect();
+            if words.len() > 1 {
+                node.set_label(words.join(". "));
+            }
+            node.set_live(Live::Polite);
+        }
         _ => {}
     }
     if let Some(level) = said.level {
@@ -196,7 +216,13 @@ fn told(said: &Said, title: &str, written: Option<&Written>, nodes: &mut Vec<(No
     nodes.push((NodeId(said.id), node));
     nodes.extend(runs);
     for inner in &said.inside {
+        let at = nodes.len();
         told(inner, title, written, nodes);
+        if said.what == What::Note
+            && let Some((_, own)) = nodes.get_mut(at)
+        {
+            own.set_live(Live::Off);
+        }
     }
 }
 
@@ -236,15 +262,4 @@ pub fn nothing() -> Said {
 /// The number of what the page's own hands know as `name`.
 pub fn handled(page: &Said, name: &str) -> Option<u64> {
     page.all().into_iter().find(|said| said.does == Does::Hands(name.to_string())).map(|said| said.id)
-}
-
-/// The number of what the keys are on, by the name of its press or what the page's own hands know it by; else the newest thing
-/// open over the page, which is where the reader is until the keys stand somewhere in it.
-pub fn focused(page: &Said, name: Option<&str>) -> Option<u64> {
-    let all = page.all();
-    let on = name.and_then(|name| {
-        all.iter().find(|said| matches!(&said.does, Does::Press(own) | Does::Hands(own) if own == name))
-    });
-    let open = || all.iter().rfind(|said| matches!(said.what, What::Dialog | What::Menu));
-    on.or_else(open).map(|said| said.id)
 }

@@ -66,6 +66,8 @@ pub struct ServerWords {
     pub icons: Vec<McpIcon>,
     /// `sessions`: a session's id given at `initialize`, and told when its list changed under it.
     pub sessions: bool,
+    /// A tool that neither only reads nor destroys says so. The app's own lists leave it out, as Kotlin's do.
+    pub every_hint: bool,
 }
 
 impl Default for ServerWords {
@@ -77,6 +79,7 @@ impl Default for ServerWords {
             pictures: false,
             icons: Vec::new(),
             sessions: false,
+            every_hint: false,
         }
     }
 }
@@ -179,8 +182,9 @@ fn event(message: Object) -> String {
     format!("event: message\ndata: {}\n\n", text(message))
 }
 
-/// The answer to `tools/list`: every tool with its schema and annotations.
-fn tool_list(tools: &[ToolSpec]) -> Object {
+/// The answer to `tools/list`: every tool with its schema and annotations. With `every`, one that neither only reads nor destroys says so: a client
+/// takes a tool that says nothing for one that destroys.
+fn tool_list(tools: &[ToolSpec], every: bool) -> Object {
     let one = |t: &ToolSpec| {
         let mut out = object([
             ("name", Element::string(t.name.as_str())),
@@ -193,6 +197,8 @@ fn tool_list(tools: &[ToolSpec]) -> Object {
         }
         if t.destructive {
             notes.put("destructiveHint", truth(true));
+        } else if every && !t.read_only {
+            notes.put("destructiveHint", truth(false));
         }
         if !notes.is_empty() {
             out.put("annotations", whole(notes));
@@ -272,7 +278,7 @@ impl McpServerCore {
                 let method = said(&message, "method");
                 let asks = message.get("id").is_some();
                 if self.said.sessions && asks && method.as_deref() == Some("initialize") {
-                    let id = format!("{}-{:x}", list_print(&tool_list(tools)), fresh());
+                    let id = format!("{}-{:x}", list_print(&tool_list(tools, self.said.every_hint)), fresh());
                     let Answer::Ready(answer) = self.one(&message, Some(&id), tools) else {
                         return Step::Reply(McpReply::of(202, None));
                     };
@@ -347,7 +353,7 @@ impl McpServerCore {
         let Some(session) = session.filter(|_| self.said.sessions) else { return false };
         let began = session.split_once('-').map_or(session, |(print, _)| print);
         let seen = self.listed.iter().find(|(s, _)| s == session).map_or(began, |(_, print)| print);
-        seen != list_print(&tool_list(tools))
+        seen != list_print(&tool_list(tools, self.said.every_hint))
     }
 
     /// Whether a session is told in words now: once a session.
@@ -372,7 +378,7 @@ impl McpServerCore {
             "initialize" => result(id, self.initialize(params)),
             "ping" => result(id, nothing),
             "tools/list" => {
-                let list = tool_list(tools);
+                let list = tool_list(tools, self.said.every_hint);
                 if let Some(session) = session.filter(|_| self.said.sessions) {
                     // The list this session now holds: its requests are fresh until the list changes again.
                     self.listed.retain(|(s, _)| s != session);

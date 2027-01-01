@@ -6,6 +6,7 @@
 
 use super::book_prose;
 use super::guide_book::{self, Chapter, GuideBook};
+use super::guide_over;
 use crate::ai::report::reader_guide;
 use crate::kotlin;
 use crate::kotlinx::{Failure, Map, Typed};
@@ -166,7 +167,7 @@ pub fn revert(before: Option<&str>, now: Option<&str>, entry: &str, added: bool)
             }
         }
     }
-    if before.is_none() && put.chapters.is_empty() { Ok(None) } else { guide_book::write(&put).map(Some) }
+    if before.is_none() && put.chapters.is_empty() { Ok(None) } else { guide_over::write_over(now, &put).map(Some) }
 }
 
 /// A new chapter taken out, a changed one returned whole, a removed one put back where it stood.

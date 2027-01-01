@@ -381,8 +381,7 @@ impl Start {
         } else {
             "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops."
         };
-        let about =
-            format!("{ends} What a run used is never refunded: Undo takes back what it wrote, not what it spent.");
+        let about = format!("{ends} Undo takes back what it wrote, not what it spent.");
         holds.push(kit.words(&about, false, true));
         labelled(kit, "Budget", holds)
     }
@@ -493,7 +492,7 @@ impl Start {
                 )
             }
             OFF => "It writes no card effects: it says in its report which would help.".to_string(),
-            _ => "It asks in the Questions tray before any card's effects are written, with what it would cost."
+            _ => "It asks you in Your yes or no before any card's effects are written, with what it would cost."
                 .to_string(),
         };
         holds.push(kit.words(&about, false, true));

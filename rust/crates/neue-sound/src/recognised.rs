@@ -19,8 +19,11 @@ use crate::{Ask, Heard, NOTHING_SAID, Voice};
 /// What the system tells of a listening, or of words read aloud.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Told {
-    /// The recogniser listens: the microphone was allowed.
-    Listens,
+    /// A recogniser listens: the microphone was allowed. Told again where another takes over.
+    Listens {
+        /// It works on the device. The system's ordinary one may send what is said to its maker.
+        own: bool,
+    },
     /// The microphone was not allowed.
     Refused,
     /// How loud it is, in the system's decibels, about -2 to 10.
@@ -103,6 +106,10 @@ fn error(number: i32) -> String {
         9 => "The microphone was not allowed.".to_string(),
         // ERROR_NETWORK, ERROR_NETWORK_TIMEOUT
         2 | 1 => "The recogniser needs the network, and could not reach it.".to_string(),
+        // ERROR_LANGUAGE_NOT_SUPPORTED, ERROR_LANGUAGE_UNAVAILABLE
+        12 | 13 => {
+            "Your phone cannot hear your language yet. Add it in the phone's settings for voice typing.".to_string()
+        }
         // ERROR_RECOGNIZER_BUSY
         8 => "The recogniser is busy; try again.".to_string(),
         other => format!("The recogniser stopped ({other})."),
@@ -168,7 +175,12 @@ impl<S: System> SystemVoice<S> {
             }
             let Some(told) = waits.next() else { continue };
             match told {
-                Told::Listens => listens = true,
+                Told::Listens { own } => {
+                    listens = true;
+                    if !own {
+                        hears(Heard::Ordinary);
+                    }
+                }
                 Told::Refused => {
                     let to = if ask.command { "commands." } else { "to Ai." };
                     return Some(Heard::Failed(format!(

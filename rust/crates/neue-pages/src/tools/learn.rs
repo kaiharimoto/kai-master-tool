@@ -439,6 +439,11 @@ struct Reader<'a> {
     run: Option<(String, String)>,
 }
 
+/// Whether words, as [`playbook_search::norm`] leaves them, are a card's name.
+fn is_card(app: &App) -> impl Fn(&str) -> bool + '_ {
+    |words| app.builder.cards.cards().iter().any(|card| playbook_search::norm(&card.name) == words)
+}
+
 impl Reader<'_> {
     fn card(&self, written: &str) -> Read {
         let cards = &self.app.builder.cards;
@@ -475,7 +480,7 @@ impl Reader<'_> {
             note(playbook_edits::UNSAID.to_string());
         }
         let kept = was.map_or(&[][..], |play| &play.sources);
-        let (written, claimed) = playbook_edits::from_person(&written, &self.theirs, kept);
+        let (written, claimed) = playbook_edits::from_person(&written, &self.theirs, kept, &is_card(self.app));
         claimed.into_iter().for_each(&mut note);
         let (read, names) = playbook_names::apply(&written, &|name: &str| self.card(name));
         let said = playbook_names::words(&names);
@@ -650,7 +655,7 @@ fn reworded(app: &App, asks: &Asks, book: &Playbook, out: &mut playbook_edits::O
     }
     let tray = crate::tray::of(app, &asks.of)?;
     for p in out.book.entries.iter_mut().filter(|p| out.changed.contains(&p.id)) {
-        if let Some(account) = taught::reworded(&tray, &was, p, &asks.theirs) {
+        if let Some(account) = taught::reworded(&tray, &was, p, &asks.theirs, &is_card(app)) {
             *p = account;
         }
     }

@@ -19,9 +19,9 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
 - **`pair-duel.py`**: the two apps at one table for two, each in a program of its own, over a real socket with the pair code: a duel
   with everything in it (the roll, a chain, a phase asked for, a take-back, the line cut, words nobody knows), then random ones, with
   each app as the host. After every step both show one table and one log, and nothing hidden from the guest is in what is sent.
-  `--kotlin DIR` is a tree of Kotlin's (`git worktree add <dir> neue-v1.3.6`), `--newer looks look deck` the words it is too old to
-  know; without it both ends are the Rust app. First a match of three (`--only -1`): siding, a deck nobody brought, the line cut, an
-  end taken back, a side that leaves; with Kotlin's end (`--newer next played side match game` for 1.3.9) the next game as an app of
+  `--kotlin DIR` is a tree of Kotlin's (`git worktree add <dir> neue-v1.3.6`), `--before DIR` an older commit of the Rust app's, and
+  `--newer looks look deck` the words either is too old to know; with neither both ends are the Rust app. First a match of three (`--only -1`): siding, a deck nobody brought, the line cut, an
+  end taken back, a side that leaves; with an end of before (`--newer next played side match game` for 1.3.9 and for the week's commit) the next game as an app of
   before has it. `--wrong leak` (`number`, `life`, `words`, `drop`, `siding`) spoils what the host sends, and every duel must then be
   at fault. Twelve minutes for ten duels each way, once both are built. No Android SDK.
 - **`long-ago.py <empty folder>`**: replays, combos, rulings, results, puzzles and a duel left in play as seven releases since 1.0.76

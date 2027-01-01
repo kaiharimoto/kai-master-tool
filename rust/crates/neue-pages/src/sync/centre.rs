@@ -1386,7 +1386,9 @@ pub fn presentation_status(app: &App, p: &Presentation) -> String {
     let prefs = SyncCenter::prefs(app);
     let Some(centre) = app.held::<SyncCenter>().filter(|centre| centre.on(app)) else {
         let sync = crate::places::to(SettingsTopic::Sync, None, "Sync");
-        return format!("On this device. Connect both devices in {sync} or export a travel copy.");
+        return format!(
+            "Kept on this device. To show it from another one, export a travel copy, or connect both in {sync}."
+        );
     };
     if centre.running {
         return "Checking presentations\u{2026}".to_string();
@@ -1410,11 +1412,11 @@ pub fn presentation_status(app: &App, p: &Presentation) -> String {
     let peers: Vec<&String> = first.filter(|peer| held.iter().all(|who| who.contains(peer))).collect();
     let at = app.clock(report.at);
     if peers.is_empty() {
-        return format!("Synced at {at}. No other device has confirmed this copy yet.");
+        return format!("Synced at {at}. No other device has said that it has it.");
     }
     let called = |id: &&String| report.peer_names.iter().find(|(of, _)| of == *id).map(|(_, name)| name.as_str());
     let names: Vec<&str> = peers.iter().filter_map(called).collect();
-    format!("Matched {} at {at}.", names.join(", "))
+    format!("The same as on {}, checked at {at}.", names.join(", "))
 }
 
 /// `guideStatus(deckId)`: whether another device has this guide as it is here. Sent and seen are not the same.
@@ -1422,7 +1424,7 @@ pub fn guide_status(app: &App, deck: &str) -> String {
     let p = SyncCenter::prefs(app);
     let Some(centre) = app.held::<SyncCenter>().filter(|centre| centre.on(app)) else {
         let sync = crate::places::to(SettingsTopic::Sync, None, "Sync");
-        return format!("On this device. Connect both devices in {sync}.");
+        return format!("Kept on this device. To read it on another one too, connect both in {sync}.");
     };
     if centre.running {
         return "Checking this guide\u{2026}".to_string();
@@ -1446,7 +1448,7 @@ pub fn guide_status(app: &App, deck: &str) -> String {
             let so = if peers.is_empty() {
                 format!("Synced at {at}. Waiting for another device.")
             } else {
-                format!("Matched {} at {at}.", peers.join(", "))
+                format!("The same as on {}, checked at {at}.", peers.join(", "))
             };
             if centre.art.failed > 0 { so + " Artwork pending." } else { so }
         }

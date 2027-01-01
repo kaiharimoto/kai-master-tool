@@ -204,7 +204,7 @@ object PlayerPages {
         }
     }
 
-    /** A deck's number from a YGOPRODeck deck address (`/deck/ignister-maliss-735623`) or the number itself. */
+    /** A deck's number from a YGOPRODeck deck address (`/deck/lantern-parade-12`) or the number itself. */
     fun numberOf(s: String): Int? = s.trim().toIntOrNull() ?: deckNumber.find(s.trim().substringBefore('?').trimEnd('/'))?.groupValues?.get(1)?.toIntOrNull()
 
     /** Names compared as a person types them: case, accents and spacing ignored. */

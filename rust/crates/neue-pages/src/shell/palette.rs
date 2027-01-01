@@ -54,6 +54,11 @@ pub struct Command {
 }
 
 impl Command {
+    /// It to a screen reader: its words, and the group they stand in.
+    pub(super) fn called(&self) -> String {
+        format!("{}, {}", self.label, self.group)
+    }
+
     /// A command that does `does`.
     pub fn new(group: impl Into<String>, label: impl Into<String>, does: impl Fn(&mut App) + 'static) -> Self {
         Command {
@@ -194,10 +199,7 @@ impl Palette {
                 words,
             ];
             cells.extend(row.hint.as_ref().map(|hint| kit.label(hint, true)));
-            let is = Is::a(What::Item)
-                .called(format!("{}, {}", row.label, row.group))
-                .place(i, self.rows.len())
-                .on(i == self.at);
+            let is = Is::a(What::Item).called(row.called()).place(i, self.rows.len()).on(i == self.at);
             let caption = if row.alt.is_some() { "Add" } else { "Run" };
             out.push(Node::row(kit.px(16.0), Bias::CENTER, cells).is(is).outside(vec![
                 Modifier::FillMaxWidth,

@@ -321,6 +321,7 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     let (x, y) = (f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3]));
     host.dispatch(Input::Pressed(x, y, neue_pages::desk::Button::Primary, false));
     host.dispatch(Input::Released(x, y, neue_pages::desk::Button::Primary));
+    // An event not named yet is named from nothing (the redesign).
     host.dispatch(Input::Typed("!"));
     let wake = host.tick().expect("it is owed");
     assert!(wake <= Instant::now() + neue_host::KEEP_SETTINGS);
@@ -336,11 +337,11 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     std::thread::sleep(neue_host::KEEP_SETTINGS);
     turn(&mut host);
     host.app.library.as_ref().expect("one").settle();
-    assert_eq!(stored().events[0].name, "New event!!");
+    assert_eq!(stored().events[0].name, "!!");
     // And as the window closes.
     host.dispatch(Input::Typed("?"));
     host.keep_settings();
-    assert_eq!(stored().events[0].name, "New event!!?");
+    assert_eq!(stored().events[0].name, "!!?");
 }
 
 #[test]
@@ -507,12 +508,10 @@ fn a_finger_on_ais_field_asks_for_the_keyboard_that_was_put_away() {
             assert!(!host.shell.let_go_of_field(&mut host.app) && host.shell.field(&host.app).is_some(), "{name}");
         }
     };
-    // Without a connection what opens is the setup of one: Ai's name, then a key of a provider's own address.
+    // Without a connection what opens is the setup of one: who answers, then a key of a provider's own address.
     hands::set_open(&mut host.app, true);
     host.dispatch(Input::Tick);
-    written_in(&mut host, &["ai:setup:field:0"]);
-    asks_for_its_keyboard(&mut host, "ai:setup:next");
-    asks_for_its_keyboard(&mut host, "ai:setup:kind:1");
+    asks_for_its_keyboard(&mut host, "ai:setup:kind:2");
     // The last of them is any other provider's, which asks for its address too.
     let page = &host.lay_out().expect("a page").placed;
     let own = page

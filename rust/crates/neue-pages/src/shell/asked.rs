@@ -6,7 +6,7 @@ use neue_kit::reader::Does;
 use super::Shell;
 use super::app::App;
 use super::page::Drawn;
-use super::pointer::{SCROLL, scroll};
+use super::pointer::{SCROLL, into_view, scroll};
 use crate::builder::DECK_SCROLL;
 use crate::desk::{Ask, Button, Input, MOST_OF, Outcome, Wheel, WheelSystem};
 use crate::fingers::{Finger, FingerPhase};
@@ -36,6 +36,11 @@ impl Shell {
             (Does::Press(name), Ask::Other) => {
                 let Some(at) = drawn.placed.press_at(name).map(middle) else { return Outcome::default() };
                 self.shown_mut().menu(app, drawn, name, at)
+            }
+            // To be seen is all that is asked, and VoiceOver asks it of the very field it has come to: whatever is written in keeps
+            // the keys.
+            (Does::Press(name), Ask::Show) if self.field(app).is_some() => {
+                Outcome { redraw: into_view(app, drawn, name), ..Outcome::taken() }
             }
             (Does::Press(name), Ask::Focus | Ask::Show) => {
                 let text = drawn.placed.presses().iter().any(|(press, _)| press.name == *name && press.text);

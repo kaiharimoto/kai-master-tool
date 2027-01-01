@@ -186,7 +186,7 @@ fn who_the_round_is_against_is_there_when_the_app_was_killed_while_it_was_played
     // A deck of the event's web is the next opponent while it is in that web.
     let (web, deck) = host.app.with(|webs: &mut Webs, app| {
         let web = webs.create(app, "Lamps");
-        let deck = webs.add(app, &web, "Glass Heron", &YdkDocument::default()).expect("a deck in it");
+        let deck = webs.add(app, &web, "Glass Heron", &YdkDocument::default(), "").expect("a deck in it");
         (web, deck)
     });
     host.app.with(|prep: &mut Prep, app| {

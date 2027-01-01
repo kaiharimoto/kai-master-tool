@@ -10,9 +10,9 @@
 //! - **What the person queued** is taken between two steps, under the same lock a stop takes, so that nothing is taken after it.
 //! - The model, the tools and what stands beside a summary are handed in, so each is tested against a made-up other.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::ops::ControlFlow;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
@@ -20,7 +20,7 @@ use std::time::Duration;
 use neue_core::ai::agent_loop::{
     self, AgentEvent, AgentLoop, BackendEvent, MAX_STEPS, ModelBackend, Spent, ToolRunner, TurnRequest,
 };
-use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, Role, ToolResult, Usage};
+use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, Role, StopReason, ToolResult, Usage};
 use neue_core::ai::cli::{self, CliWeb};
 use neue_core::ai::course::study_chunks::{self, RetryKind};
 use neue_core::ai::crew::crew_log::ROOT;
@@ -155,7 +155,14 @@ pub struct Talker {
     talks: Talks,
     traces: Traces,
     crews: Option<Crews>,
+    unsummed: Unsummed,
 }
+
+/// The conversations whose start a model would not sum up, each with that model and how many turns it had then: for as long as the app runs.
+type Unsummed = Arc<Mutex<BTreeMap<String, (String, usize)>>>;
+
+/// So many turns are said before such a model is asked for a summary again: each try is paid for.
+const ASKED_AGAIN: usize = 6;
 
 /// A run under way. Let go of, it is stopped.
 pub struct Talk {
@@ -179,6 +186,7 @@ struct Shared {
     heard: Mutex<Heard>,
     /// Its calls to the model. Locked after what was heard, never before it.
     calls: Calls,
+    unsummed: Unsummed,
 }
 
 /// What was heard of a run so far: enough to settle it at any moment.
@@ -207,7 +215,7 @@ impl Talker {
     /// Conversations kept in `talks`, traced in `traces`.
     #[must_use]
     pub fn new(talks: Talks, traces: Traces) -> Self {
-        Self { talks, traces, crews: None }
+        Self { talks, traces, crews: None, unsummed: Unsummed::default() }
     }
 
     /// The same on a desk, where a conversation may have a crew: under a profile it is offered what that lets it reach and no
@@ -252,6 +260,7 @@ impl Talker {
             inbox: begin.inbox.clone(),
             heard: Mutex::new(Heard { root: root.is_some(), ..Heard::new(begin.session.clone()) }),
             calls: Calls::default(),
+            unsummed: self.unsummed.clone(),
         });
         // As it was begun it is kept, so that the person's words are on the disk before anybody is asked.
         self.talks.save(&begin.session);
@@ -260,7 +269,7 @@ impl Talker {
             stop: begin.stop.clone(),
             reads_queue: matches!(begin.work, Work::Answer | Work::Correction) && begin.model.takes_queue_mid_run(),
         };
-        let running = Running { shared, stop: begin.stop.clone() };
+        let running = Running { shared, stop: begin.stop.clone(), of_a_run: AtomicBool::new(false) };
         let run = thread::Builder::new().name("neue-ai-run".into()).spawn(move || running.all(begin));
         match run {
             Ok(_) => Ok(talk),
@@ -347,6 +356,9 @@ impl Drop for Talk {
         let _ = self.stop();
     }
 }
+
+/// Said where a summary was cut off, refused or failed: the turns it was to stand for are all still sent.
+const UNSUMMED: &str = "The start of the conversation could not be summarised whole, so it stays as it was.";
 
 /// Why a night's page says an answer ended, where "in an error" would leave the person to find out what to do about it.
 fn kind_of(problem: &Problem) -> Option<&'static str> {
@@ -605,6 +617,8 @@ impl Drop for Studies {
 struct Running {
     shared: Arc<Shared>,
     stop: Stop,
+    /// It answers for its crew's run, as it was when it began: what the person asks there once that is over is theirs, stopped or not.
+    of_a_run: AtomicBool,
 }
 
 impl Drop for Running {
@@ -725,6 +739,12 @@ impl Running {
         };
     }
 
+    /// The root begins: working time on its crew's clock, and whether it is the run's.
+    fn at_work(&self, crews: &Crews, session: &str) {
+        crews.root_busy(session);
+        self.of_a_run.store(crews.of_a_run(session), Ordering::SeqCst);
+    }
+
     /// `respond(…)`'s job.
     fn answer(&self, begin: Begin) -> ControlFlow<()> {
         let Begin {
@@ -755,8 +775,7 @@ impl Running {
         };
         let profile = crews.as_ref().and_then(|crews| crews.profile_of(&session.id));
         if let Some(crews) = &crews {
-            // Working time on its crew's clock.
-            crews.root_busy(&session.id);
+            self.at_work(crews, &session.id);
         }
         let rounds = of_its_profile(crews.as_ref(), &session.id, profile.as_ref()).or(rounds);
         let (effort, steps) = pace(&session, &prefs, &connection, &strength, rounds);
@@ -854,7 +873,14 @@ impl Running {
             });
         });
         let Some(crews) = crews else { return counted };
-        counted.for_a_crew(move |used, words| crews.root_cut(session, used, words))
+        counted.for_a_crew(move |used, words| self.root_cut(crews, session, used, words))
+    }
+
+    /// A call nobody took to its end, in the log of the crew whose run it was asked for, over by now or not.
+    fn root_cut(&self, crews: &Crews, session: &str, used: &Usage, words: &str) {
+        if self.of_a_run.load(Ordering::SeqCst) {
+            crews.root_cut(session, used, words);
+        }
     }
 
     /// An event of a conversation's own run, with what its crew hears of it.
@@ -877,7 +903,7 @@ impl Running {
         if self.shared.event(event).is_break() {
             // Stopped in the moment it was answered: it is paid for all the same.
             if let Some(spent) = spent {
-                crews.root_cut(session, &crate::crews::running::priced(&spent, connection), "");
+                self.root_cut(crews, session, &crate::crews::running::priced(&spent, connection), "");
             }
             return ControlFlow::Break(());
         }
@@ -927,17 +953,20 @@ impl Running {
                 .tell(AgentEvent::Notice(format!("{provider} keeps its own history and compacts it itself.")));
         }
         let mut model = self.counted(&mut *model, (None, &session.id, &connection));
-        self.summarised(&connection, &mut model, &*desk, &tools, window(&connection), Some(focus.unwrap_or_default()))?;
+        let keep = Some(focus.unwrap_or_default());
+        let unmade = self.summarised(&connection, &mut model, &*desk, &tools, window(&connection), keep)?;
         let summarised = self.shared.heard().session.summarized;
         self.shared.tell(AgentEvent::Notice(if summarised > session.summarized {
             format!("The start of the conversation was summarised: {summarised} messages in a few paragraphs.")
+        } else if unmade {
+            UNSUMMED.to_string()
         } else {
             "There was not enough to summarise yet.".to_string()
         }))
     }
 
     /// `summarizedIfLong(…)`: the conversation's oldest turns folded into a summary the model writes, once they no longer fit;
-    /// or now, with `forced`: what the person asked that it keep, if anything.
+    /// or now, with `forced`: what the person asked that it keep, if anything. Whether one was asked for and did not come whole.
     fn summarised(
         &self,
         connection: &AiConnection,
@@ -946,7 +975,7 @@ impl Running {
         tools: &[ToolSpec],
         budget: i32,
         forced: Option<&str>,
-    ) -> ControlFlow<()> {
+    ) -> ControlFlow<(), bool> {
         let session = self.shared.heard().session.clone();
         let sent = session.sent();
         // What the provider counted last, and the newest turns since, where there is a count.
@@ -957,17 +986,27 @@ impl Running {
             compaction::estimate(&session.system, &sent, tools)
         };
         if forced.is_none() && f64::from(used) <= f64::from(budget) * compaction::SUMMARIZE_AT {
-            return ControlFlow::Continue(());
+            return ControlFlow::Continue(false);
         }
         // As `toInt()` cuts it: a window is far within an `Int`.
         let most = (f64::from(budget) * 0.3) as i32;
         let keep = if forced.is_some() { most.min(used / 4) } else { most };
         let from = usize::try_from(session.summarized).unwrap_or(0);
+        let asked = self.shared.unsummed.lock().unwrap_or_else(PoisonError::into_inner).get(&session.id).cloned();
+        let lately = |(model, turns): (String, usize)| {
+            model == connection.model && session.turns.len() < turns.saturating_add(ASKED_AGAIN)
+        };
+        if forced.is_none() && asked.is_some_and(lately) {
+            return ControlFlow::Continue(false);
+        }
         let Some(cut) = compaction::cut_at(&session.turns, keep, from).filter(|cut| *cut > from) else {
-            return ControlFlow::Continue(());
+            return ControlFlow::Continue(false);
         };
         let Some(summary) = self.summary(&session, connection, model, (from, cut), forced, forced.is_none())? else {
-            return ControlFlow::Continue(());
+            if forced.is_none() {
+                self.shared.tell(AgentEvent::Notice(UNSUMMED.to_string()))?;
+            }
+            return ControlFlow::Continue(true);
         };
         let standing = desk.standing(&session);
         self.shared.on(|shared, heard| {
@@ -975,11 +1014,12 @@ impl Running {
             heard.session.summarized = i32::try_from(cut).unwrap_or(i32::MAX);
             heard.session.context = 0;
             shared.commit(heard);
-        })
+        })?;
+        ControlFlow::Continue(false)
     }
 
     /// `summarise(…)`: the turns `from..to` with what was summarised before, in the model's own words, a piece at a time with
-    /// the summary carried along; none when a piece could not be, rather than one with a hole in it. As `root`, made inside the
+    /// the summary carried along; none when a piece could not be, or was cut off or refused by the model, rather than one with a hole in it. As `root`, made inside the
     /// conversation's own answer, its crew's budget is spent by it as by a round (B443).
     fn summary(
         &self,
@@ -1011,7 +1051,7 @@ impl Running {
             request.effort = "low".to_string();
             // A run of its own in the traces: a summary costs time and tokens too.
             self.traced("compact", &session.id, connection)?;
-            let (mut said, mut spent) = (String::new(), None::<Usage>);
+            let (mut said, mut ended, mut spent) = (String::new(), None, None::<Usage>);
             let mut over = model.turn(&request, None, &mut |event| {
                 // Told of before its answer, it is this one's to count, stopped in the same moment or not.
                 if let BackendEvent::Spent(usage) | BackendEvent::Lost { usage: Some(usage), .. } = &event {
@@ -1023,7 +1063,8 @@ impl Running {
                     }
                     // One that was lost is paid for too.
                     let usage = match event {
-                        BackendEvent::Finished { turn, usage, text, .. } => {
+                        BackendEvent::Finished { stop, turn, usage, text, .. } => {
+                            ended = Some(stop);
                             said = turn.map(|t| t.text()).filter(|t| !kotlin::is_blank(t)).unwrap_or(text);
                             if let Some(usage) = &usage {
                                 spent = Some(spent.take().unwrap_or_default().plus(usage));
@@ -1051,7 +1092,7 @@ impl Running {
             let spent = spent.filter(|_| root).zip(self.shared.crews.as_ref());
             if over.is_break() {
                 if let Some((spent, crews)) = spent {
-                    crews.root_cut(&session.id, &crate::crews::running::priced(&spent, connection), "");
+                    self.root_cut(crews, &session.id, &crate::crews::running::priced(&spent, connection), "");
                 }
                 return over.map_continue(|()| None);
             }
@@ -1060,7 +1101,12 @@ impl Running {
             {
                 return ControlFlow::Break(());
             }
-            if kotlin::is_blank(&said) {
+            if ended != Some(StopReason::End) || kotlin::is_blank(&said) {
+                // The model's own doing, where it answered at all: a line that broke down is asked again with the next message.
+                if root && ended.is_some() {
+                    let of = (connection.model.clone(), session.turns.len());
+                    self.shared.unsummed.lock().unwrap_or_else(PoisonError::into_inner).insert(session.id.clone(), of);
+                }
                 status(String::new())?;
                 return ControlFlow::Continue(None);
             }
