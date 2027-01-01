@@ -12,7 +12,7 @@ pub const TOUCH_INTRO: &str = "Tap reads a card. Double-tap adds it, or takes it
 /// `TOUCH_FOOTER`: what the help says of the rest: pinch, zen, and how to learn a button's name.
 pub const TOUCH_FOOTER: &str = concat!(
     "Pinch in to see the whole deck smaller; pinch out to fit it again, and out once more ",
-    "to hide the pool and the inspector. With the groups on, slide two fingers up or down to set the gaps ",
+    "to hide the pool and the card's details. With the groups on, slide two fingers up or down to set the gaps ",
     "between them. In deep zen a pinch breaks the deck into its groups and sets their gaps. ",
     "Hold any button to read its name.",
 );

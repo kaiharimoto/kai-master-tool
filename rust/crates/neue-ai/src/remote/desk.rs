@@ -374,6 +374,7 @@ impl<'a> RemoteDesk<'a> {
             deck_name: deck.map(|d| d.name).unwrap_or_default(),
             swarm: self.app.swarm().and_then(|s| fitted(&s.shown())),
             asks: self.app.asks(),
+            asks_more: 0,
         }
     }
 

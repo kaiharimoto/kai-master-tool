@@ -49,7 +49,15 @@ since a release cannot be taken back.
     - `ai/course`, `course-phone`: Ai's face moves by itself, and is caught at another moment.
     - `ai/takeover-tall-light-43.8`, `-wide-dark-43.8`: where Kotlin's had grey patches, the two faces are drawn.
 11. ☁ **Push the branch**, wait for the same two workflows, and push the commit to `main`. Nothing in it reaches a person, so it needs no release.
-12. **The first new feature** is made by [the first page](../../../CLAUDE.md#how-a-change-is-made), under what [the way back](../../areas/storage.md#while-the-way-back-is-open)
+12. **The joined tree** goes on, from `rust-work/r710a-sync` ([how it was laid](../handoff/rust-work-r710a-sync.md)), on a branch of its own and after the switch. What was met in trying it:
+    - **No row goes to `xtask/src/stores.txt`**: Kotlin's own test makes one of each store on it, and cannot make a new one. The app's list is `neue-store/tests/stores.txt`, and two tests
+      say when a store has no row there: `neue-store --test homes` and `all_of_ais_folder_is_on_the_list_of_stores`.
+    - **Count the tests after it**: `tools/rewrite/tests-lost.py <the commit before>` lists every test a picked commit brought that is gone, and who took it out. A join by hand loses
+      one without a sound; four went so on 31 December. Whatever it calls LOST is put back, or told here with why.
+    - What a piece changed under `docs/rust/start/areas/` and in its `CLAUDE.md` is laid at `docs/areas/` and `CLAUDE.md`, where step 9 moved them.
+    - `rust.yml`'s step for the ladder's players goes in the commit after the referee's mends.
+    - Memory: `(cd app && ./gradlew --stop)` before the first `cargo`, on a machine of 16 GB.
+13. **The first new feature** is made by [the first page](../../../CLAUDE.md#how-a-change-is-made), under what [the way back](../../areas/storage.md#while-the-way-back-is-open)
     still forbids: no new field in settings, webs, Prep or decks until every device of kai's names 2.0.0 or later under Device sync, and
     in others' hands not before the way back is closed. Which one is kai's choice, from the list of [improvements](../../IMPROVEMENTS.md).
 

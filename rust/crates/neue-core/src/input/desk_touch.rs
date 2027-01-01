@@ -121,7 +121,7 @@ const fn bind(
 
 /// `DeskTouch.all`: the table, in Kotlin's order, which is the order it is read in.
 pub static ALL: &[TouchBinding] = &[
-    bind(MouseTarget::Pool, TouchGesture::Tap, MouseAction::Select, "Select it, and read it in the inspector"),
+    bind(MouseTarget::Pool, TouchGesture::Tap, MouseAction::Select, "Select it, and read its details"),
     bind(MouseTarget::Pool, TouchGesture::DoubleTap, MouseAction::Add, "Add it to the deck"),
     bind(MouseTarget::Pool, TouchGesture::LongPress, MouseAction::View, "Open it large, with everything else"),
     bind(
@@ -131,7 +131,7 @@ pub static ALL: &[TouchBinding] = &[
         "Drag it across onto the deck; up and down scrolls the pool",
     ),
     bind(MouseTarget::Pool, TouchGesture::PenButtonTap, MouseAction::Add, "With the pen, its button held: add it"),
-    bind(MouseTarget::Deck, TouchGesture::Tap, MouseAction::Select, "Select it, and read it in the inspector"),
+    bind(MouseTarget::Deck, TouchGesture::Tap, MouseAction::Select, "Select it, and read its details"),
     bind(MouseTarget::Deck, TouchGesture::DoubleTap, MouseAction::Remove, "Remove this copy"),
     bind(MouseTarget::Deck, TouchGesture::LongPress, MouseAction::View, "Open it large, with everything else"),
     bind(MouseTarget::Deck, TouchGesture::Drag, MouseAction::PickUp, "Move it, or drop it on the pool to remove it"),

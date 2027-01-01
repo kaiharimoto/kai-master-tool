@@ -117,6 +117,20 @@ pub(crate) fn items<'a>(app: &App, of: &'a Of, singly: bool) -> Vec<Vec<&'a Ques
     out.into_iter().map(|(_, all)| all).collect()
 }
 
+/// How many times the person is asked `questions` (a deck, and a question's id): what one swarm wrote is asked at once. One that no longer waits here
+/// counts by itself.
+pub(crate) fn turns(app: &App, questions: &[(&str, &str)]) -> usize {
+    let trays = app.held::<Trays>().map_or(&[][..], |trays| &trays.all);
+    let mut turns = questions.len();
+    for of in trays {
+        for all in items(app, of, false) {
+            let among = all.iter().filter(|q| questions.contains(&(of.deck.as_str(), q.id.as_str()))).count();
+            turns -= among.saturating_sub(1);
+        }
+    }
+    turns
+}
+
 /// What is asked of at once, as this window and a phone show it: the question itself, or a list of them.
 pub(crate) fn shown(app: &App, of: &Of, all: &[&Question]) -> Shown {
     if let [q] = all {

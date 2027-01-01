@@ -1,3 +1,17 @@
+# rust-work/r62-book: my read commits laid on the joined tree (1 January)
+
+On `8a6c809e28`, in their order. The tree had the two of B1639 already, and what stands there is mine, line for line.
+
+- **One clash**, of `e7fe18c241` with the tree's own list of stores: both tests of `backup/paths.rs` stand, the rows of `ai/chapters/` and `ai/better/device.json` are
+  one row now, `ai/brain/*/chapters.json`, and the switch lies under `ai/run/`. `docs/release/updates-plan.md` still names the two old places as a fault to come:
+  with this it is mended, and release-prep/installs may say so there.
+- **Waits for the answers and pictures, which are made once at the end**, and falls until then: lanes `ai-words`, `pdf`, `guide-drawings`, `sheet-pages`,
+  `guide-export`, `guide-flow` and `guide-ink`; `neue-pages --test tools` (two conversations, the chapters' new place) and `--test reader_shots` (eighteen, the headings on
+  the cover). `guide-export` also wants **three new questions** first: its last three cases in `git show 0ab84eaba5:fixtures/parity/guide-export.json` ("links as …"), each with
+  `"expect":null`, then `--write --lane guide-export` before the others. That is why it says 41 and wants 44.
+- **Asked**: format, clippy over the workspace, neue-core, neue-ai, neue-store and neue-runs whole, neue-pages whole (4,404 pass, those three fall), the kit's law and the five
+  of neue-lanes. No test is gone but `a_book_whose_blocks_share_their_ids_is_read_to_its_end`, which the wider `a_guide_is_read_to_its_end_and_back_…` holds too.
+
 # rust-work/r62-book: a guide's three forms, held against each other (from 31 December, NEXT.md)
 
 Laid on the joined tree with the switch on it, `cbe68c121d`. One made-up book with every kind of block, chart and hard letter

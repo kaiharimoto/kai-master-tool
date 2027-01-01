@@ -31,6 +31,7 @@ use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::ai::tune_intensity::TuneIntensity;
 use neue_core::ai::vision::sight;
+use neue_core::ai::wire::provider_trouble;
 use neue_core::ai::{advisor, ai_tools, claude_tools, compaction, context_windows, providers::prices, tool_tiers};
 use neue_core::duel::ai::strength;
 use neue_core::kotlin;
@@ -347,6 +348,14 @@ impl Drop for Talk {
     }
 }
 
+/// Why a night's page says an answer ended, where "in an error" would leave the person to find out what to do about it.
+fn kind_of(problem: &Problem) -> Option<&'static str> {
+    if problem.auth {
+        return Some(crew_carry_on::LOCKED_OUT);
+    }
+    provider_trouble::says_no_credit(&problem.message).then_some(crew_carry_on::EMPTY)
+}
+
 impl Heard {
     /// How a crew's root ended its answer; none when it is no crew's.
     fn ended(&self, stopped: bool) -> Option<Answered> {
@@ -356,6 +365,7 @@ impl Heard {
             failed: self.problem.is_some(),
             passes: self.passes,
             waits: false,
+            error: self.problem.as_ref().and_then(kind_of),
         })
     }
 

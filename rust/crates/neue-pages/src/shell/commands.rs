@@ -46,7 +46,7 @@ pub(super) fn commands(app: &App, pages: &[Box<dyn Page>], on: PageId, query: &s
         .map(|page| {
             let label = match page {
                 PageId::World => "Ai World",
-                PageId::Mapper => "Gameplay Mapper",
+                PageId::Mapper => "Mapper",
                 page => page.title(),
             };
             Command::action("Go", label, turns(page))
@@ -96,9 +96,9 @@ fn assistant(app: &App) -> Vec<Command> {
         does(format!("{name}: settings \u{2014} model, effort and the rest"), hands::open_settings),
         does(format!("{name}: Fine Tuning, teach it this deck"), |app| hands::teach(app, None)),
         does(format!("{name}: learn this deck from first principles"), |app| hands::teach(app, Some(MODE_PRINCIPLES))),
-        does(format!("{name}: refactor this deck's teaching notes"), |app| hands::teach(app, Some(MODE_REFACTOR))),
-        does(format!("{name}: this deck's teaching notes"), |app| hands::open_notes(app, None)),
-        does(format!("{name}: write the player's guide for this deck"), |app| hands::teach(app, Some(MODE_WRITE)))
+        does(format!("{name}: tidy its notes on this deck"), |app| hands::teach(app, Some(MODE_REFACTOR))),
+        does(format!("{name}: its notes on this deck"), |app| hands::open_notes(app, None)),
+        does(format!("{name}: write the guide for this deck"), |app| hands::teach(app, Some(MODE_WRITE)))
             .also(&["write this deck's reader's guide", "player\u{2019}s guide"]),
         does(format!("{name}: learn about you"), hands::learn_about),
         does(format!("{name}: your profile"), hands::open_profile),
@@ -211,11 +211,13 @@ fn rest(app: &App) -> Vec<Command> {
     }));
     let paper = settings.theme == NeueTheme::Paper;
     rows.extend([
-        act("App", if paper { "Switch to ink (dark)" } else { "Switch to paper (light)" }, DeskAction::ToggleTheme),
+        act("App", if paper { "Switch to Dark" } else { "Switch to Light" }, DeskAction::ToggleTheme)
+            .also(&["theme", "ink", "paper"]),
         act("App", "Show or hide the pool", DeskAction::TogglePool),
-        act("App", "Show or hide the inspector", DeskAction::ToggleInspector),
-        act("App", if app.immersive() { "Leave immersive mode" } else { "Immersive mode" }, DeskAction::Immersive),
-        act("Deck", "Screenshot of the deck", DeskAction::Screenshot),
+        act("App", "Show or hide the card's details", DeskAction::ToggleInspector).also(&["inspector", "column"]),
+        act("App", if app.immersive() { "Leave full screen" } else { "Full screen" }, DeskAction::Immersive)
+            .also(&["immersive mode"]),
+        act("Deck", "Picture of the deck", DeskAction::Screenshot).also(&["screenshot", "image"]),
         act("App", "Larger interface", DeskAction::ZoomIn),
         act("App", "Smaller interface", DeskAction::ZoomOut),
         act("App", "Keyboard shortcuts", DeskAction::Help),
@@ -299,7 +301,7 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
     rows.push(go("duel", "Duel", PageId::Duel));
     rows.push(go("world", "Ai World", PageId::World));
     rows.push(go("shootout", "Shootout", PageId::Shootout));
-    rows.push(go("mapper", "Gameplay Mapper", PageId::Mapper));
+    rows.push(go("mapper", "Mapper", PageId::Mapper));
     rows.extend(own.then);
     rows.push(menus::save(app));
     rows.push(menus::auto_save(app));
@@ -312,11 +314,7 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
     let full = if app.immersive() { "Leave full screen" } else { "Full screen" };
     rows.push(act("full", full, DeskAction::Immersive));
     let paper = app.settings().theme == NeueTheme::Paper;
-    rows.push(Row::new(
-        "theme",
-        if paper { "Ink, the dark theme" } else { "Paper, the light theme" },
-        App::toggle_theme,
-    ));
+    rows.push(Row::new("theme", if paper { "Switch to Dark" } else { "Switch to Light" }, App::toggle_theme));
     rows.push(act("gestures", "Gestures", DeskAction::Help));
     let newer = updates::available(app).map(|release| format!("Update to {}", release.version_name));
     rows.push(

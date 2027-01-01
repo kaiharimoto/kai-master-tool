@@ -170,7 +170,7 @@ await p.screenshot({path:`${out}/chromium-${n}.png`,fullPage:true})}await b.clos
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CODES = set("""id type ref kind compute of for url template imageAsset role other unit layout card cards representativeCard cardAliases
-archetypes updatedAt math equation captions roles stoppedBy endBoard endSet monsters backrow up down lit""".split())
+archetypes updatedAt math equation part links captions roles stoppedBy endBoard endSet monsters backrow up down lit""".split())
 
 
 def phrases(of, key=""):

@@ -332,7 +332,7 @@ fn an_agent_asks_and_what_it_read_outside_is_said() {
     let read = call(&mut w, "held_questions", "{}", Caller::default).content;
     assert!(read.contains("Two Moths") && read.contains("from outside the app") && !read.contains("Harbour"), "{read}");
     w.click("ai:tray");
-    assert!(w.mentions("web_fetch a page"), "{:?}", w.said());
+    assert!(w.mentions("Asked after reading outside the app: \u{201c}a page\u{201d}."), "{:?}", w.said());
 }
 
 /// Which deck a question is about is the run's to say: not the model's, and never no deck at all.
