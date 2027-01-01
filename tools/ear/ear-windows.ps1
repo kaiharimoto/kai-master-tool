@@ -107,9 +107,11 @@ try {
                 Start-Sleep 1
             }
             $words = @{ ArgumentList = "--user-data-dir=`"$own\edge`"", '--no-first-run', '--no-default-browser-check', '--disable-sync',
-                '--start-maximized', '--app=http://127.0.0.1:47391/' }
+                '--start-maximized', '--remote-debugging-port=9333', '--app=http://127.0.0.1:47391/' }
         }
         $app = Start-Process $Program @words -PassThru -RedirectStandardOutput "$kept\app.txt" -RedirectStandardError "$kept\app-errors.txt"
+        # Which keys came to the page itself, where NVDA may have kept one.
+        if ($House) { Start-Process node -ArgumentList 'tools/ear/page-keys.mjs', '9333', "`"$kept\page-keys.txt`"" | Out-Null }
         try {
             # Beside the walk, which hears the window open from its first word.
             $begins = Start-Job -ScriptBlock { param($picture, $at) Start-Sleep 8; & ([scriptblock]::Create($picture)) $at } `
