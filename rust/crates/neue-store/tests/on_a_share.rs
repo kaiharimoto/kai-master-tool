@@ -110,6 +110,20 @@ fn holds(at: &Path) {
     let _ = io::stdin().read_line(&mut String::new());
 }
 
+/// The folder held, and for each line that comes in whether this program's own line to it still stands: a file it has had open since is
+/// written to, which goes by the same line as the lock does.
+fn lives(at: &Path) {
+    let hold = lock::take(&at.join(lock::KOTLINS), Duration::ZERO).expect("it can be locked");
+    let mut open = fs::File::create(at.join("open-since")).expect("opened");
+    say(if hold.is_some() { "held" } else { "refused" });
+    for _ in io::stdin().lines() {
+        match open.write_all(b"here\n").and_then(|()| open.sync_all()) {
+            Ok(()) => say("line stands"),
+            Err(why) => say(&format!("line cut: {why}")),
+        }
+    }
+}
+
 /// Whether the folder is another's.
 fn tries(at: &Path) {
     match lock::take(&at.join(lock::KOTLINS), Duration::ZERO) {
@@ -303,6 +317,7 @@ fn a_part() {
     let part = std::env::var(PART).expect("a part");
     match part.split_once(' ').unwrap_or((&part, "")) {
         ("holds", _) => holds(&at),
+        ("lives", _) => lives(&at),
         ("tries", _) => tries(&at),
         ("locks", _) => locks(&at),
         ("renames", _) => renames(&at),

@@ -1,7 +1,7 @@
 """What a data folder on a share holds, on Windows (B1601): the lock, the rename, a thousand small saves, and the share taken away in the
 middle of one and brought back. The app's own doors do the work (`rust/crates/neue-store/tests/on_a_share.rs`); this makes the share.
 
-    on-a-share.py [--many 1000] [--pretend]
+    on-a-share.py [--many 1000] [--minutes 3] [--pretend]
 
 It shares a folder of its own with this same computer and maps a drive to it, so it runs only on a machine made to be thrown away, by an
 administrator: NEUE_THROWAWAY=1. Its share, its drive and its folder are taken down at the end, each by itself, also where it fell or was called
@@ -10,6 +10,10 @@ off, and what stayed is said. Ended by force, it leaves them.
 First five faults are put in on purpose, and each must be found: a lock that is another file's, a file written over in its place, one taken
 away before the next has its name, a save that never goes through, and one that is said to be done before it is. Then all of it without them, by the share's own path and by the drive. What must hold ends it
 with 1 where it does not; the rest is figures.
+
+It is cut three ways: the share taken away for a moment; taken away for some minutes, with the lines closed that have a file open in it; and
+the machine's file server stopped and started again. A program lives through each with the folder held, and is asked whether its own line
+still stands. Of the last two its line must be seen to be cut, or they showed nothing.
 
 A share on the computer itself has no second computer, no slow line, no other maker's server and no Offline Files: none of those is tried here.
 
@@ -69,6 +73,7 @@ class Share:
         self.folder, self.name = folder, f"neue-trial-{os.getpid()}"
         self.path, self.ways, self.gone, self.fell = f"\\\\localhost\\{self.name}", {}, True, None
         # Nobody else's share, though it had this name: by its folder too.
+        self.cuts, self.stopped = True, False
         self.its = f"Get-SmbShare | Where-Object {{ $_.Name -eq '{self.name}' -and $_.Path -eq '{folder}' }}"
 
     def open(self):
@@ -90,18 +95,28 @@ class Share:
         self.fell = f"no drive could be mapped: {fell}"
 
     def there(self):
+        if self.stopped:
+            powershell("Start-Service LanmanServer")
+            self.stopped = False
         if self.gone:
             powershell(f"if (-not ({self.its})) {{ New-SmbShare -Name '{self.name}' -Path '{self.folder}' -FullAccess ([Security.Principal.WindowsIdentity]::GetCurrent().Name) | Out-Null }}")
             self.gone = False
 
-    def away(self):
+    def away(self, how):
+        # Shares are kept by the server over its own end; they are looked for again all the same.
         self.gone = True
+        if how == "restart":
+            self.stopped = True
+            powershell("Stop-Service LanmanServer -Force")
+            return
         # Whoever has a file open in it is cut off, as by a server that goes; nobody else's line is touched.
-        powershell(f"{self.its} | Remove-SmbShare -Force; Get-SmbOpenFile | Where-Object {{ ([string]$_.Path).StartsWith('{self.folder}\\') }} | Close-SmbOpenFile -Force -ErrorAction SilentlyContinue")
+        lines = "foreach ($id in ($open.SessionId | Select-Object -Unique)) { Close-SmbSession -SessionId $id -Force -ErrorAction SilentlyContinue }"
+        powershell(f"$open = @(Get-SmbOpenFile | Where-Object {{ ([string]$_.Path).StartsWith('{self.folder}\\') }}); {self.its} | Remove-SmbShare -Force; $open | Close-SmbOpenFile -Force -ErrorAction SilentlyContinue; " + (lines if how == "long" else ""))
 
     def takes_down(self):
         """Each step by itself, and only what is its own: the drive by what it is mapped to."""
-        return {
+        server = {"the file server, which is stopped": lambda: powershell("Start-Service LanmanServer")} if self.stopped else {}
+        return server | {
             f"a drive mapped to {self.path}": lambda: powershell(f"Get-SmbMapping | Where-Object RemotePath -eq '{self.path}' | Remove-SmbMapping -Force"),
             f"the share {self.name}": lambda: powershell(f"{self.its} | Remove-SmbShare -Force"),
         }
@@ -110,6 +125,8 @@ class Share:
 class Pretend:
     def __init__(self, folder):
         self.folder, self.ways, self.gone, self.fell = folder, {"a plain folder": folder}, False, None
+        # Whoever has a file open in a folder that is renamed has it still.
+        self.cuts = False
 
     def open(self):
         if os.name != "nt":
@@ -122,7 +139,7 @@ class Pretend:
             self.folder.with_name("away").rename(self.folder)
             self.gone = False
 
-    def away(self):
+    def away(self, _):
         self.folder.rename(self.folder.with_name("away"))
         self.gone = True
 
@@ -158,6 +175,12 @@ class Part:
         except queue.Empty:
             raise Fell(f"{self.part}: not a word for {long} s") from None
 
+    def asks(self):
+        """Whether the line of a part that lives through a cut still stands, in its own words."""
+        self.run.stdin.write("\n")
+        self.run.stdin.flush()
+        return self.hears(AWAY)
+
     def ends(self, long=SOON):
         """All it says until its end, which must be a good one."""
         until, words = time.monotonic() + long, []
@@ -187,12 +210,12 @@ def fresh(folder):
             time.sleep(0.5)
 
 
-def cut(program, share, at, planted=""):
-    """The share taken away in the middle of a save, and brought back, whatever comes between."""
+def cut(program, share, at, planted="", how="brief", minutes=0):
+    """The share taken away in the middle of a save, `how` and for so long, and brought back, whatever comes between."""
     fresh(share.folder)
     parts = []
     try:
-        return cut_by(program, share, at, planted, parts)
+        return cut_by(program, share, at, planted, parts, how, minutes)
     finally:
         # The way back first: whoever waits for the share ends by it.
         for step in [share.there, *[part.stops for part in parts]]:
@@ -202,11 +225,13 @@ def cut(program, share, at, planted=""):
                 said(f"  after a cut: {why}")
 
 
-def cut_by(program, share, at, planted, parts):
-    holder = Part(program, "holds", at)
+def cut_by(program, share, at, planted, parts, how, minutes):
+    holder = Part(program, "lives", at)
     parts.append(holder)
     if holder.hears(60) != "held":
         raise Fell("the folder could not be held")
+    if (line := holder.asks()) != "line stands":
+        raise Fell(f"before any cut: {line}")
     writer, done, went = Part(program, "goes-on", at, planted), 0, None
     parts.append(writer)
     while (one := writer.hears(AWAY)) is not None:
@@ -214,7 +239,7 @@ def cut_by(program, share, at, planted, parts):
             done = int(one[5:])
             if done == 60 and went is None:
                 went = time.monotonic()
-                share.away()
+                share.away(how)
         else:
             stopped = one
             break
@@ -224,6 +249,13 @@ def cut_by(program, share, at, planted, parts):
         raise Fell(f"it stopped before the share was taken away: {stopped}")
     words = [f"away: {stopped}, {time.monotonic() - went:.1f} s after it was taken away was begun"]
     writer.ends(60)
+    lines = [holder.asks()]
+    if minutes:
+        time.sleep(minutes * 60)
+        lines.append(holder.asks())
+    words.append(f"while it was away, for {time.monotonic() - went:.0f} s, to one that lived through it: {'; then '.join(lines)}")
+    if how != "brief" and share.cuts and not all(line.startswith("line cut") for line in lines):
+        raise Fell(f"its line was not cut, so this showed nothing: {'; then '.join(lines)}")
     share.there()
     back = time.monotonic()
     while True:
@@ -238,7 +270,9 @@ def cut_by(program, share, at, planted, parts):
         time.sleep(1)
     words.append(f"back: used again after {time.monotonic() - back:.1f} s")
     # A figure: where it is gone, whoever lived through it has to hold the folder anew before a byte is written.
-    words.append(f"the lock of a program that lived through it: {'kept' if found == 'taken' else 'gone'}")
+    line = holder.asks()
+    lost = ", so IT CAN WRITE WITH THE FOLDER ANOTHER'S" if line == "line stands" and found != "taken" else ""
+    words.append(f"once it is back: the lock of the one that lived through it is {'kept' if found == 'taken' else 'gone'}, and its {line}{lost}")
     holder.stops()
     return words + Part(program, f"is-there {done}", at).ends()
 
@@ -265,7 +299,7 @@ def built():
     raise RuntimeError("cargo named no program")
 
 
-def tried(program, share, many):
+def tried(program, share, many, minutes):
     bad, plain = [], share.folder.with_name("plain")
     plain.mkdir()
     if share.fell:
@@ -305,13 +339,16 @@ def tried(program, share, many):
             bad.append(f"the fault {fault}")
             said(f"  {fault}: NOT FOUND, so what follows says nothing")
     said("This computer's own disk:")
+    one("rename", lambda: part("renames", plain))
     one("saves", lambda: part(f"saves {many}", plain, long=LONG))
     for way, at in share.ways.items():
         said(f"By {way}:")
         one("lock", lambda: part("locks", at))
         one("rename", lambda: part("renames", at))
         one("saves", lambda: part(f"saves {many}", at, long=LONG))
-        one("cut", lambda: cut(program, share, at))
+        one("cut for a moment", lambda: cut(program, share, at))
+        one(f"cut for {minutes} minutes", lambda: cut(program, share, at, how="long", minutes=minutes))
+        one("the server started again", lambda: cut(program, share, at, how="restart"))
     if len(share.ways) > 1:
         # Two programs that came to one folder by two ways, and one that has it as its own disk's.
         for way, at in [*list(share.ways.items())[1:], ("the server's own disk", share.folder)]:
@@ -322,6 +359,7 @@ def tried(program, share, many):
 def main():
     asked = argparse.ArgumentParser()
     asked.add_argument("--many", type=int, default=1000)
+    asked.add_argument("--minutes", type=float, default=3)
     asked.add_argument("--pretend", action="store_true")
     asked = asked.parse_args()
     if not asked.pretend and (os.environ.get("NEUE_THROWAWAY") != "1" or os.name != "nt"):
@@ -337,7 +375,7 @@ def main():
     share, bad = (Pretend if asked.pretend else Share)(folder), ["the run, which did not come to its end"]
     try:
         share.open()
-        bad = tried(program, share, asked.many)
+        bad = tried(program, share, asked.many, asked.minutes)
     except FALLS as why:
         said(f"It could not go on: {why}")
     finally:
