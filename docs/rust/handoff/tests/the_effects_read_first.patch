@@ -1,0 +1,12 @@
+diff --git a/rust/crates/neue-pages/tests/duel_setup.rs b/rust/crates/neue-pages/tests/duel_setup.rs
+index c37a121b69..e397f4182f 100644
+--- a/rust/crates/neue-pages/tests/duel_setup.rs
++++ b/rust/crates/neue-pages/tests/duel_setup.rs
+@@ -373,6 +373,7 @@ fn the_app_is_somebody_to_play() {
+     let mut t = stocked();
+     with_plain_monsters(&mut t);
+     neue_pages::effects::start(&mut t.window.hands.app);
++    until(&mut t, "the effects read", |t| t.window.hands.app.held::<Effects>().is_some_and(|e| e.loaded));
+     t.window.hands.app.update_settings(|s| (s.ai.enabled, s.duel.opening_roll) = (true, false));
+     t.click("duel:bar:new");
+     t.click("duel:setup:who:2");
