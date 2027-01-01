@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use common::mapper::{asked, asking, came, until};
 use common::table::{Table, header};
 use common::window::Window;
-use neue_core::ai::asked::Said;
+use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::compaction::RESULT_CAP;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
@@ -308,4 +308,36 @@ fn a_hand_is_asked_with_what_is_drawn_and_looked_at_after_it() {
     assert!((share(&said) - (1.0 - none) * 100.0).abs() < 0.01, "{said}");
     let (refused, said) = odds(&mut w, "", &format!("look({name})>=1"));
     assert!(refused && said.contains("look does not say how many cards"), "{said}");
+}
+
+/// The card says the setting, what it is and what it would be, and what runs after the yes is just that.
+#[test]
+fn a_yes_is_to_what_the_card_says() {
+    let mut w = Window::desk(PageId::Builder);
+    let waiting = asking(&mut w, "set_setting", r#"{"key":"deckZoom","value":0.5}"#);
+    w.hands.app.update_settings(|s| s.ai.tiers.write = "ask".into());
+    let card = |w: &mut Window| {
+        w.hands.app.with(|h: &mut Host, _| match h.asking() {
+            Some((id, Asked::Confirm { detail, .. })) => Some((id, detail.clone())),
+            _ => None,
+        })
+    };
+    let mut asked = None;
+    for _ in 0..2_000 {
+        w.settled();
+        asked = card(&mut w);
+        if asked.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let (id, said) = asked.expect("it asks");
+    assert!(
+        said.contains("Setting: \u{201c}deckZoom\u{201d}") && said.contains("It would be: \u{201c}0.5\u{201d}"),
+        "{said}"
+    );
+    assert!((w.hands.app.settings().deck_zoom - 1.0).abs() < 0.001, "nothing before the yes");
+    w.hands.app.with(|h: &mut Host, app| h.say(app, id, Said::Confirmed(true)));
+    assert!(!came(&mut w, "set_setting", &waiting).0);
+    assert!((w.hands.app.settings().deck_zoom - 0.5).abs() < 0.001);
 }

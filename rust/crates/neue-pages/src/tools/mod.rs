@@ -31,7 +31,7 @@ mod mapper;
 mod matches;
 pub(crate) mod measure;
 mod memory;
-mod meta;
+pub(crate) mod meta;
 pub(crate) mod numbers;
 pub(crate) mod odds;
 mod outside;
