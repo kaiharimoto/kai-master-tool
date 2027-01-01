@@ -91,6 +91,8 @@ impl Reading {
         self.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
         self.hands.clock += 40;
         self.hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+        // A hand's next press is no sooner; two a moment apart are a double-click.
+        self.hands.clock += 1_000;
         self.settle();
     }
 
