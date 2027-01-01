@@ -243,6 +243,9 @@ at, to = text.index("# How it is built\n"), text.index("## License\n")
 text = text[:at] + Path("tools/rewrite/after/README-built.md").read_text() + "\n" + text[to:]
 Path("README.md").write_text(text.replace("actions/workflows/build-app.yml", "actions/workflows/rust.yml"))
 Path("CONTRIBUTING.md").write_text(Path("tools/rewrite/after/CONTRIBUTING.md").read_text())
+# And two lines of the areas' pages that name what goes with Kotlin.
+edit("docs/areas/duel.md", ("Played from both ends by `tools/rewrite/pair-duel.py`; held by", "Held by"))
+edit("docs/areas/storage.md", (": the workflow `rust-switch-trial.yml`, and here `tools/rewrite/stores.sh`.", ": the workflow `rust-switch-trial.yml`."))
 key = f"{APK}/keystore/README.md"
 edit(key, ("| File | `androidApp/keystore/kai-master-tool.jks`", "| File | `kai-master-tool.jks`, beside this page"),
      ("password is in `app/gradle.properties`", "password is in `../signing.properties`"))
