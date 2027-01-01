@@ -163,9 +163,19 @@ pub fn logged_by(log: fn(&str)) {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemMicrophones;
 
+/// Whether `device` is more than a name. Linux has a default of each kind whether or not there is any sound in the machine, and only asked
+/// what it gives does it say that there is none (B1608). One that somebody else holds is there.
+fn is_there(device: &cpal::Device) -> bool {
+    !cfg!(target_os = "linux") || device.default_input_config().map_or_else(|why| may_be_there(why.kind()), |_| true)
+}
+
+fn may_be_there(why: ErrorKind) -> bool {
+    matches!(why, ErrorKind::DeviceBusy | ErrorKind::PermissionDenied)
+}
+
 impl Microphones for SystemMicrophones {
     fn any(&self) -> bool {
-        cpal::default_host().default_input_device().is_some()
+        cpal::default_host().default_input_device().is_some_and(|device| is_there(&device))
     }
 
     fn open(&self) -> Source {
@@ -217,7 +227,7 @@ fn for_a_take(device: &cpal::Device) -> Result<SupportedStreamConfig, String> {
 impl Ears for SystemMicrophones {
     fn names(&self) -> Vec<String> {
         let host = cpal::default_host();
-        let own = host.default_input_device().as_ref().and_then(called);
+        let own = host.default_input_device().filter(is_there).as_ref().and_then(called);
         let all = host.input_devices().into_iter().flatten().filter_map(|device| called(&device));
         let mut names: Vec<String> = Vec::new();
         for name in own.into_iter().chain(all) {
