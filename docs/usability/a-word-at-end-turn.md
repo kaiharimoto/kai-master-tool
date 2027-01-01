@@ -7,7 +7,7 @@ A form, for kai's word first. Nothing of it is built. Part of B1817: a turn ende
 ![On a phone](end-turn/phone.png)
 
 - **When**: *End turn* is pressed (in a test hand it is called *Next turn*), by its word, its key or typed alone, with more than six cards in the hand of whoever ends their turn. The turn does not end on that press.
-- **The word: "8 cards in your hand: discard 2 first. Or press End turn again."** At a desk it stands beside *End turn*, where the eye is; on a phone in the free band over one's own hand. Where the app's passing
+- **The word: "You have 8 cards in hand: discard 2 first. Or press End turn again."** In a test hand it ends "Or press Next turn again.", and for whoever typed it "Or type end again." At a desk it stands beside *End turn*, where the eye is; on a phone in the free band over one's own hand. Where the app's passing
   words stand it would lie on the very cards to choose from. It goes with the next thing done, and there is nothing to answer. The pictures are drawn by hand over the table as it is.
 - **The second press ends the turn**, as it does today, since a card may say that more than six may stay. The app does not know the cards' text, and does not say that it is wrong.
 - **Once a turn**: after the word was said, no press of that turn is held again, whatever the hand holds by then.
