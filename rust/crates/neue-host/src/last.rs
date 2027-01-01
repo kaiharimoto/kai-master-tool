@@ -135,6 +135,11 @@ impl Last {
         told.turn < 2 || (!told.copied && told.owed.iter().any(|what| [DECK, COPY].contains(what)))
     }
 
+    /// What the disk refused, as far as the close has come.
+    pub(crate) fn refused(&self) -> Vec<&'static str> {
+        self.told().refused.clone()
+    }
+
     /// What the log's last line says of it: nothing where all was kept.
     pub fn words(&self) -> String {
         let told = self.told();

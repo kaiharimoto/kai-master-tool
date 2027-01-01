@@ -596,3 +596,48 @@ fn whatever_closes_the_app_for_the_person_asks_first_and_then_goes_its_own_way()
     assert_eq!(host.leaving(), Some(Leaves::HandedOver));
     assert!(!host.closes(), "that yes was for that once");
 }
+
+/// What is kept aside for a full disk is there from a start on, whole.
+#[test]
+fn a_start_keeps_some_room_aside() {
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    host.restarted(&root);
+    host.app.library.as_ref().expect("a library").settle();
+    let size = root.size(neue_host::spare::PATH).expect("kept aside");
+    assert_eq!(size, 256 * 1024);
+    // A start that finds it writes it no more, and one that finds half of it makes it whole.
+    root.write(neue_host::spare::PATH, b"half").expect("written");
+    neue_host::spare::is_kept(&root);
+    assert_eq!(root.size(neue_host::spare::PATH).expect("whole"), size);
+}
+
+/// A duel, a talk or what was typed to Ai may be in memory alone as well, with the deck saved: they are named.
+#[test]
+fn whatever_else_could_not_be_kept_is_asked_about_by_its_name() {
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    host.app.with(|prep: &mut Prep, app| {
+        prep.new_event(app);
+        let event = prep.active().expect("an event").clone();
+        prep.put_event(
+            app,
+            neue_core::stored::generated::PrepEvent { name: "The Lantern Op".into(), ..event },
+            true,
+            true,
+        );
+    });
+    let library = host.app.library.as_deref().expect("a library");
+    library
+        .execute_batch(
+            "CREATE TEMP TRIGGER no_room BEFORE UPDATE ON main.preferenceEntity BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;
+             CREATE TEMP TRIGGER no_room_new BEFORE INSERT ON main.preferenceEntity BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;",
+        )
+        .expect("refuses");
+    assert!(!host.closes());
+    assert!(says(&mut host, "Your events could not be saved."));
+    press(&mut host, "unkept:keep");
+    let library = host.app.library.as_deref().expect("a library");
+    library.execute_batch("DROP TRIGGER temp.no_room; DROP TRIGGER temp.no_room_new").expect("takes again");
+    assert!(host.closes());
+}
