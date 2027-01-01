@@ -152,7 +152,8 @@ impl Swarms {
         reasons.extend(decided.reasons.iter().cloned());
         let line = JournalEntry {
             outcome: JournalOutcome::Held,
-            by: DecidedBy { gate: G14.to_string(), ..decided.by.clone() },
+            // The gate's word, whoever said Keep: that the person held it is never said in their name.
+            by: DecidedBy { gate: G14.to_string(), person: String::new(), ..decided.by.clone() },
             reasons,
             reverses: None,
             agrees: None,
