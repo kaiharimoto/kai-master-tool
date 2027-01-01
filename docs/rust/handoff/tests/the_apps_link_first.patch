@@ -1,0 +1,68 @@
+diff --git a/rust/crates/neue-pages/src/pages/duel/duels.rs b/rust/crates/neue-pages/src/pages/duel/duels.rs
+index 42f145823f..d1d1d8cac1 100644
+--- a/rust/crates/neue-pages/src/pages/duel/duels.rs
++++ b/rust/crates/neue-pages/src/pages/duel/duels.rs
+@@ -1581,7 +1581,7 @@ impl Duels {
+         if !solo && seat != active {
+             return self.act(app, &[DuelAction::Propose(action::Propose { seat, phase, end })], Some(seat));
+         }
+-        if let Some(why) = self.not_theirs_to_end(app).filter(|_| end) {
++        if let Some(why) = self.not_theirs_to_end(app) {
+             self.refuse(why);
+             return false;
+         }
+diff --git a/rust/crates/neue-pages/src/pages/duel/search_seat.rs b/rust/crates/neue-pages/src/pages/duel/search_seat.rs
+index 0c97f190ed..3b2d5f35f0 100644
+--- a/rust/crates/neue-pages/src/pages/duel/search_seat.rs
++++ b/rust/crates/neue-pages/src/pages/duel/search_seat.rs
+@@ -592,10 +592,16 @@ impl Duels {
+         self.search_on(app, false) && self.search.busy() && app.settings().duel.ai_seat == seat
+     }
+ 
+-    /// Why the person does not end the turn now: the app is at it. An End turn pressed twice ended their own next one.
++    /// Why the person moves neither the phase nor the turn on now: the app is at it, or waits for their answer to its link. An End
++    /// turn pressed twice ended their own next one, and one pressed in place of an answer ended the app's with its chain open.
+     pub(super) fn not_theirs_to_end(&self, app: &App) -> Option<String> {
+-        let (who, its) = self.the_apps_seat(app)?;
+-        (its && self.search.busy()).then(|| format!("{who} is still playing its turn."))
++        let (who, _) = self.the_apps_seat(app).filter(|(_, its)| *its)?;
++        if self.search.busy() {
++            return Some(format!("{who} is still playing its turn."));
++        }
++        // Put back by Undo, the table is the person's to go on from.
++        let asks = self.state().is_some_and(|s| !s.chain.is_empty()) && !self.search_waits(app);
++        asks.then(|| format!("{who} waits for your answer first: No response, or Respond."))
+     }
+ 
+     /// `poke(force)`: the table changed. Where something may wait on the seat and the search is not at it already, it is cued.
+diff --git a/rust/crates/neue-pages/tests/duel_search.rs b/rust/crates/neue-pages/tests/duel_search.rs
+index 8b3ac88096..272983376f 100644
+--- a/rust/crates/neue-pages/tests/duel_search.rs
++++ b/rust/crates/neue-pages/tests/duel_search.rs
+@@ -650,6 +650,26 @@ fn its_turn_is_said_and_is_its_own_to_end() {
+     t.window.hands.app.with(|d: &mut Duels, app| assert!(d.go_phase(app, None, true)));
+ }
+ 
++/// Its link waits for the person's answer, and nothing it is at is thought of then: the keys that move a turn on end neither its
++/// turn nor its phase with the chain open. Put back by Undo, the table is the person's to go on from.
++#[test]
++fn a_link_of_its_own_is_answered_before_its_turn_moves_on() {
++    let mut t = seated(5);
++    end(&mut t);
++    until(&mut t, "a link of its own", |t| idle(t) && !t.state().chain.is_empty());
++    let stood = |t: &Table| (t.state().turn, t.state().phase, t.entries());
++    let was = stood(&t);
++    for key in ["n", "shift n"] {
++        t.key(key);
++        assert_eq!(stood(&t), was, "{key}");
++        assert_eq!(t.note(), "Sam waits for your answer first: No response, or Respond.", "{key}");
++    }
++    t.duels(|d, app| assert!(d.pass(app)));
++    played_out(&mut t, 3);
++    t.key("n");
++    assert_ne!(t.state().phase, DuelPhase::Draw, "the person's own turn is theirs");
++}
++
+ /// A duel that is over waits on nobody.
+ #[test]
+ fn it_makes_nothing_of_a_duel_that_has_ended() {

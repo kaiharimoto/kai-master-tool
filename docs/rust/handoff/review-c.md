@@ -603,3 +603,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     field go for that: the letters typed next were the page's own keys. Now only *Focus* and *Press* move the keys while something is written in; 1.90.3 has the fault too, and `r713` has asked the lead for its number.
     The two laid by hand change one thing a person meets: a held finger's menu shows no name over itself. Run at `6708cd2b8`: `screen_reader` 9, `tabbing` 12, `fingers` 13, `decks` 67, `lounge_guest` 70, `builder_words`.
     It joins the second tree with no clash. A Mac has not heard the mend yet.
+78. **A duel against the app on the second tree (`e4eadca2e`), used as in 59**, from *New duel* to the end of its turn. The four choices read well and by the keys too. What was wrong:
+    1. *The app's turn is ended by the person with its chain open.* Its own link waits for *No response* or *Respond*, and nothing is thought of meanwhile; `0783d42dd`'s guard asks only whether it thinks. Shift N
+       there gave the person turn 2, the link gone; N skipped its phases, and did so while it thought as well. `tests/the_apps_link_first.patch` says whose answer is waited for and moves nothing; after an
+       Undo the table is the person's as before. Its test falls without it; `duel_search` 32, `duel_page` 62, `duel_setup` 13, `duel_undone` 9, `duel_own_match` 11 pass with it.
+    2. Small, and Kotlin's too: before the opening roll is decided N and an attack are refused, and D draws a sixth card, face down (`Opening.waits`). A question and no patch: the shared rules would move.
+79. `rust-work/r712` `5d0955d79`, `4260da360` (B1669), `1b1116c07` (59's microphone): yes. `/api/me` changes nothing at the door, so it may be asked four times over; a quick refusal is told at once, as before. Run:
+    `lounge_guest` 69, `fingers` 12; the browsers' walk by reading. One thing for later in `line.js`: a friend whose sending was held back for the line's rate as `holds(true)` came is not let go on by
+    `holds(false)`, which resumes the door's side alone. `spotlight.rs` clashes with the second tree, whose box is drawn in `drawn` now: the tree's side stays, with `v` handed to `footer` there.
