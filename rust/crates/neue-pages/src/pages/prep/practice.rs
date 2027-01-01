@@ -536,7 +536,7 @@ fn recent(sheet: &Sheet<'_>, games: &[TestGame]) -> Node {
 pub(super) fn result(sheet: &Sheet<'_>, how: &str) -> Node {
     let kit = sheet.kit;
     let word = kit.nu_text(how, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left);
-    word.with(Modifier::Width(sheet.px(22.0)))
+    word.with(Modifier::Width(sheet.px(if kit.large() { 32.0 } else { 22.0 })))
 }
 
 /// A game's line, and the way to take it out of the log; `what` is the game to who hears that and does not see the line.

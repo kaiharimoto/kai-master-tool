@@ -34,6 +34,8 @@ use crate::world::AppHost;
 pub(super) const PAGE: usize = 50;
 /// How many cards a picker offers.
 const FOUND: usize = 6;
+/// How many of a column's longest words are measured.
+const LONGEST: usize = 12;
 /// How many addresses stand under an app's words.
 const LINKS: usize = 8;
 /// What the box a widget of an app is in is called: this, its window's key, a bar and its id.
@@ -360,7 +362,7 @@ impl Screen<'_> {
                 let shown = of.map_or("Choose a deck", |(_, name)| name.as_str());
                 self.part(label, "", vec![self.menu(at, id, shown, Some("deck"))])
             }
-            Ui::Table { .. } => self.table(&n.ui, at),
+            Ui::Table { .. } => self.table(&n.ui, at, width),
             Ui::Cards { id, cards, pickable } => {
                 let strip = cards.iter().enumerate().map(|(i, raw)| {
                     let press = self.press(at, Part::Option(i), id.as_deref().unwrap_or_default());
@@ -540,7 +542,7 @@ impl Screen<'_> {
     }
 
     /// `AppTable`: a page of rows at a time.
-    fn table(&self, table: &Ui, at: usize) -> Node {
+    fn table(&self, table: &Ui, at: usize, width: i32) -> Node {
         let Ui::Table { id, columns, rows, more, pickable, open, card_columns } = table else { return Node::space() };
         let kit = self.view.kit;
         let id = id.as_deref().unwrap_or_default();
@@ -552,11 +554,12 @@ impl Screen<'_> {
         let down = self.px(6.0);
         let head = Node::row(0, Bias::START, head.collect())
             .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, down, 0, down)]);
-        let mut said = vec![head];
+        let stacked = self.view.app.builder.form.phone() && self.too_narrow(table, width);
+        let mut said = if stacked { Vec::new() } else { vec![head] };
         for (i, row) in rows.iter().enumerate().skip(page * PAGE).take(PAGE) {
             let cell = |c: usize| {
                 let words = row.get(c).map_or("", String::as_str);
-                let cell = self.lines(words, false, 2);
+                let cell = if stacked && c == 0 { kit.words(words, true, false) } else { self.lines(words, false, 2) };
                 let art = i32::try_from(c).is_ok_and(|c| card_columns.contains(&c)) && !kotlin::is_blank(words);
                 let cell = if art {
                     let chip = self.chip(words, (at, i * columns.len() + c), 20.0);
@@ -564,6 +567,11 @@ impl Screen<'_> {
                 } else {
                     cell
                 };
+                if stacked {
+                    let head = columns.get(c).filter(|head| c > 0 && !kotlin::is_blank(head));
+                    let head = head.map(|head| kit.label(head, true));
+                    return Node::row(self.px(6.0), Bias::CENTER, head.into_iter().chain([cell]).collect());
+                }
                 cell.outside(vec![Modifier::Padding(across, 0, across, 0)]).weighted(1.0, true)
             };
             let down = self.px(5.0);
@@ -574,7 +582,16 @@ impl Screen<'_> {
                 of.push(Modifier::Press(press.caption(if address { "Open" } else { "Pick" })));
             }
             of.push(Modifier::Padding(0, down, 0, down));
-            said.push(Node::row(0, Bias::CENTER, (0..columns.len()).map(cell).collect()).outside(of));
+            let cells: Vec<Node> = (0..columns.len()).map(cell).collect();
+            let row = if stacked {
+                let mut cells = cells.into_iter();
+                let first = cells.next().into_iter();
+                let rest = Node::flow_across(self.px(16.0), Bias::CENTER, 0, cells.collect());
+                Node::column(0, Bias::START, first.chain([rest]).collect())
+            } else {
+                Node::row(0, Bias::CENTER, cells)
+            };
+            said.push(row.outside(of));
         }
         if rows.is_empty() {
             said.push(self.words("No rows.", true).with(Modifier::Padding(across, across, across, across)));
@@ -595,6 +612,26 @@ impl Screen<'_> {
             );
         }
         Node::column(0, Bias::START, said).with(Modifier::FillMaxWidth)
+    }
+
+    /// Whether a word of the table, a column's own or a cell's, is wider than its column's share of `width`: such a word was broken in
+    /// the middle, so the table goes a row at a time, each figure beside its column's word.
+    fn too_narrow(&self, table: &Ui, width: i32) -> bool {
+        let Ui::Table { columns, rows, card_columns, .. } = table else { return false };
+        let kit = self.view.kit;
+        let share = width / i32::try_from(columns.len().max(1)).unwrap_or(1) - self.px(16.0);
+        let wide = |word: &str, role| kit.width_of(word, role);
+        (0..columns.len()).any(|c| {
+            let art = if i32::try_from(c).is_ok_and(|c| card_columns.contains(&c)) { self.px(28.0) } else { 0 };
+            // Of every row, so that a page turned has the form of the one before it; the longest few alone are measured, for a table may
+            // have two thousand rows.
+            let mut words: Vec<&str> =
+                rows.iter().filter_map(|row| row.get(c)).flat_map(|cell| cell.split(' ')).collect();
+            words.sort_unstable_by_key(|word| (std::cmp::Reverse(word.chars().count()), *word));
+            words.dedup();
+            columns[c].split(' ').any(|word| wide(word, Role::Label) > share)
+                || words.iter().take(LONGEST).any(|word| wide(word, Role::Text) + art > share)
+        })
     }
 
     /// What a card an app names is called: a passcode's card by its name.

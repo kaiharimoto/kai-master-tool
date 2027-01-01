@@ -498,9 +498,19 @@ impl Sheet<'_> {
             lines.push(self.line(12.0, row));
         } else if !quiet {
             let why = refusal(self.app, m);
-            let mut row = vec![self.lines(&self.counted_from(), false, 1).weighted(1.0, true)];
+            // A phone's one line of it ended before its seed, and with large letters in its second word; two keep the first board in sight.
+            let most = match (self.phone, self.kit.large()) {
+                (true, true) => 6,
+                (true, false) => 2,
+                (false, _) => 1,
+            };
+            let mut row = vec![self.lines(&self.counted_from(), false, most).weighted(1.0, true)];
             if self.phone {
-                row.push(self.act("Map again", OPENS, SETTINGS));
+                let again = self.act("Map again", OPENS, SETTINGS);
+                if self.kit.large() {
+                    lines.push(self.line(0.0, std::mem::take(&mut row)));
+                }
+                row.push(again);
             } else {
                 let fold = if m.run_settings { "Hide hands and seed" } else { "Hands and seed" };
                 row.push(self.act(fold, PLAIN, SETTINGS));

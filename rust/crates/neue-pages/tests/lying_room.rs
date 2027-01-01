@@ -10,6 +10,7 @@ use common::window::Window;
 use neue_kit::layout::Placed;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::library;
 use neue_pages::shell::PageId;
 use neue_pages::world::Worlds;
@@ -405,6 +406,128 @@ fn the_search_pop_out_is_typed_in_over_the_keyboard_of_a_phone_lying_down() {
             assert!(w.hands.shell.field(&w.hands.app).is_some_and(|said| said.ends_with('7')), "{letters}: {field}");
             let [_, top, _, foot] = w.hands.page.press_at(field).expect("the field");
             assert!(foot - top > 60.0 && foot <= 420.0, "{letters}: {field} from {top} to {foot}");
+        }
+    }
+}
+
+/// What is watched on a phone never takes the table's place: across a phone lying down a replay's bar with its review left the table
+/// sixty dp, with both players' life points over each other, and upright large letters did the same (LATER 48, 52).
+#[test]
+fn a_replay_and_a_match_watched_leave_the_table_its_room() {
+    let shots = shots_of("duel");
+    for name in ["replay-phone", "replay-review-phone", "match-live-phone", "match-over-phone"] {
+        for size in [(360, 740), (412, 892), (640, 360), (740, 360), (892, 412)] {
+            for letters in [1.0, 2.0] {
+                let mut scene = shots.iter().find(|shot| shot.name == name).expect("the shot").scene();
+                let w = &mut scene.framed;
+                (w.size, w.density, w.app.font_scale) = (size, 1.0, letters);
+                w.app.builder.form = Form::Phone { tall: size.1 > size.0 };
+                settle(w);
+                settle(w);
+                let at = format!("{name} {size:?} x{letters}");
+                let placed = w.lay_out();
+                let table = placed.whole("duel:table").expect("the table");
+                // The smallest phone lying down has no column beside its table: its rows have their share alone.
+                let least = if size.1 > size.0 {
+                    300.0
+                } else if size.0 < 700 {
+                    150.0
+                } else {
+                    size.1 as f32 * 0.8
+                };
+                assert!(table[3] - table[1] >= least, "{at}: the table has {} dp", table[3] - table[1]);
+                if let (Some(near), Some(far)) = (placed.whole("duel:score:0"), placed.whole("duel:score:1")) {
+                    assert!(near[1] >= far[3] || far[1] >= near[3], "{at}: life points at {near:?} and {far:?}");
+                }
+                if name.starts_with("match") && least > 160.0 && size.0 > size.1 {
+                    let logs = [placed.whole("duel:bar:log"), placed.whole("duel:tab:1")];
+                    assert_eq!(logs.iter().flatten().count(), 1, "{at}: one Log, {logs:?}");
+                }
+                for ends in ["duel:replay:close", "duel:replay:better", "duel:match:stop"] {
+                    let Some(r) = placed.whole(ends) else { continue };
+                    assert!(r[0] >= 0.0 && r[2] <= size.0 as f32 + 1.0, "{at}: {ends} is at {r:?}");
+                }
+            }
+        }
+    }
+}
+
+/// What is done with the replay is in sight there with letters of their own size, and what is said of the moment goes on under a
+/// finger; with large letters a finger draws them all up.
+#[test]
+fn a_replay_s_rows_are_a_finger_s_beside_the_table() {
+    let shots = shots_of("duel");
+    for (size, letters) in [((740, 360), 1.0), ((892, 412), 1.0), ((740, 360), 2.0)] {
+        let mut scene = shots.iter().find(|shot| shot.name == "replay-review-phone").expect("the shot").scene();
+        let w = &mut scene.framed;
+        (w.size, w.density, w.app.font_scale) = (size, 1.0, letters);
+        w.app.builder.form = LYING;
+        settle(w);
+        settle(w);
+        let rows = w.lay_out().whole("scroll:duel:rows").expect("they scroll");
+        let sight = |w: &common::frame::Framed, what: &str| {
+            w.lay_out().press_at(what).is_some_and(|r| r[3] - r[1] > 30.0 && r[2] <= rows[2] + 1.0)
+        };
+        let ways = ["note", "cut", "branch", "review", "solve"].map(|way| format!("duel:replay:{way}"));
+        if letters <= 1.0 {
+            for way in &ways {
+                assert!(sight(w, way), "{size:?}: {way} is in sight");
+            }
+            assert!(sight(w, "duel:replay:better"), "{size:?}: the better line is in sight");
+        }
+        let (x, low) = (f32::midpoint(rows[0], rows[2]), rows[3] - 10.0);
+        for step in 0..=10_i16 {
+            let phase = match step {
+                0 => FingerPhase::Down,
+                10 => FingerPhase::Up,
+                _ => FingerPhase::Moved,
+            };
+            let y = low - f32::from(step) * 12.0;
+            let time = 5_000 + i64::from(step) * 16;
+            w.dispatch_at(Input::Finger(Finger { id: 0, phase, x, y, time }), time);
+        }
+        settle(w);
+        assert!(w.app.scrolled("scroll:duel:rows") > 40, "{size:?}: {}", w.app.scrolled("scroll:duel:rows"));
+        w.app.scrolls.insert("scroll:duel:rows".into(), 4_000.0);
+        settle(w);
+        settle(w);
+        assert!(letters <= 1.0 || ways.iter().any(|way| sight(w, way)), "{size:?}, letters x{letters}");
+    }
+}
+
+/// Ai's conversation had ninety of a phone's 360 dp lying down, and forty with letters twice their size: the box stands beside it (LATER
+/// 48, 52), with all that goes with it in sight or a finger's draw away. While it is written in it is over the keyboard, as it was.
+#[test]
+fn ai_s_conversation_has_the_height_of_a_phone_lying_down() {
+    let shots = shots_of("ai");
+    for name in ["words-phone", "tables-phone", "listening-phone"] {
+        for size in [(640, 360), (740, 360), (892, 412)] {
+            for letters in [1.0, 2.0] {
+                let mut scene = shots.iter().find(|shot| shot.name == name).expect("the shot").scene();
+                let w = &mut scene.framed;
+                (w.size, w.density, w.app.font_scale) = (size, 1.0, letters);
+                w.app.builder.form = LYING;
+                settle(w);
+                settle(w);
+                let at = format!("{name} {size:?} x{letters}");
+                let placed = w.lay_out();
+                let talk = placed.whole("scroll:ai").expect("the conversation");
+                assert!(talk[3] - talk[1] >= size.1 as f32 * 0.8, "{at}: {talk:?}");
+                for one in ["ai:box", "ai:picture", "ai:speak", "ai:talk", "ai:send"] {
+                    let r = placed.whole(one).unwrap_or_else(|| panic!("{at}: no {one}"));
+                    assert!(r[0] >= 0.0 && r[2] <= talk[0] + 1.0 && r[2] - r[0] >= 24.0, "{at}: {one} at {r:?}");
+                }
+                let send = placed.press_at("ai:send").expect("Send");
+                assert!(send[3] - send[1] >= 24.0, "{at}: Send is in sight, {send:?}");
+                drop(placed);
+                if name == "words-phone" {
+                    w.press("ai:box");
+                    w.app.ime = size.1 * 9 / 20;
+                    settle(w);
+                    let written = w.lay_out().whole("ai:box").expect("the box");
+                    assert!(written[3] <= (size.1 - w.app.ime) as f32 && written[1] > 0.0, "{at}: {written:?}");
+                }
+            }
         }
     }
 }

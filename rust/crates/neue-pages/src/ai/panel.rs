@@ -70,6 +70,11 @@ const WITH_GROUPS: f32 = 128.0;
 /// The edge, in dp: as it is laid out, and as wide as a finger needs to find it.
 const EDGE_DP: f32 = 7.0;
 const EDGE_TOUCH: f32 = 32.0;
+/// The panel's width, in dp, from which a phone lying down has the box beside the conversation, and the box's share of it.
+const BESIDE_LEAST: i32 = 560;
+const BESIDE: (i32, i32) = (2, 5);
+/// What that column scrolls in.
+const ASIDE: &str = "scroll:ai:aside";
 /// The most the box grows to, in dp, before it scrolls.
 const BOX_MOST: f32 = 160.0;
 /// The tools this build's phase offers (`AiState.PHASE`).
@@ -229,8 +234,11 @@ impl Panel<'_> {
         // So it does where a phone lying down has large letters and something waits to be sent.
         let lying = self.app.builder.form == (Form::Phone { tall: false }) && self.kit.large();
         let typing = typing || lying && (!self.ai.queue.waiting().is_empty() || self.goes_out());
+        let beside = self.beside() && !typing;
+        // What stands under one another is as wide as the panel, or as the column beside the conversation.
+        let own = Panel { width: if beside { self.width * BESIDE.0 / BESIDE.1 } else { self.width }, ..*self };
         if configured && !typing {
-            parts.push(self.tools());
+            parts.push(own.tools());
         }
         // Read by whoever opens it, it is never told that these are not the log's words (LATER 56). Opened on a phone the box is written in
         // at once, so there it stays over the keyboard where there is room for it: upright.
@@ -250,30 +258,22 @@ impl Panel<'_> {
         // The demo has no box to write in.
         let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
         let high = |part: &Node| measure(part, most).bounds.height;
-        let compose = if self.ai.demo.is_some() { Node::space() } else { self.composer(typing, true) };
-        // Lying down over its keyboard a phone has not room for both, and whose ear it is comes before whose face.
-        let over = self.goes_out() && parts.iter().chain([&compose]).map(high).sum::<i32>() > height;
-        let compose = if over { self.composer(typing, false) } else { compose };
-        // The night's report first, then what waits for the person: one line for both.
-        let lines = [
-            (nights::dialog::line(self.app), nights::dialog::OPEN),
-            (tray::dialog::line(self.app), tray::dialog::OPEN),
-        ];
-        let shows = !typing && self.ai.demo.is_none();
-        let opens: Vec<Node> = lines
-            .into_iter()
-            .filter_map(|(line, opens)| Some((line.filter(|_| shows)?, opens)))
-            .map(|(line, opens)| self.action(&line, opens, ActionStyle { opens: true, ..ActionStyle::default() }))
-            .collect();
-        let compose = match (!opens.is_empty()).then_some(opens) {
-            Some(opens) => {
-                let line = Node::flow(0, Along::Start, 0, opens).outside(vec![self.kit.flush_start()]);
-                let line =
-                    line.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)]);
-                Node::column(0, Bias::START, vec![line, compose]).with(Modifier::FillMaxWidth)
-            }
-            None => compose,
+        let compose = if self.ai.demo.is_some() { Node::space() } else { own.composer(typing, true) };
+        // Lying down over its keyboard a phone has not room for both, and whose ear it is comes before whose face. Beside the conversation
+        // the box has a column of its own, which scrolls.
+        let over = !beside && self.goes_out() && parts.iter().chain([&compose]).map(high).sum::<i32>() > height;
+        let compose = if over { own.composer(typing, false) } else { compose };
+        let compose = self.reported(compose, typing);
+        // Lying down the box and what goes with it stand beside the conversation, which has the height: under one another they left it
+        // ninety dp, and forty with large letters.
+        let (mut parts, aside, compose) = if beside {
+            let aside = parts.split_off(1);
+            let room = height - high(&parts[0]);
+            (parts, Some(own.aside(aside, compose, room)), Node::space())
+        } else {
+            (parts, None, compose)
         };
+        let wide = if aside.is_some() { self.width - own.width } else { self.width };
         if let Some(strip) = strip {
             // With large letters it took all of a phone, and there was no box to write in.
             let left = height - parts.iter().chain([&compose]).map(high).sum::<i32>() - self.px(LEAST_TALK);
@@ -296,12 +296,66 @@ impl Panel<'_> {
             pictured: false,
         };
         let room = (height - taken).max(0);
-        let talk = Talk { sheet, ai: self.ai, app: self.app, width: self.width };
+        let talk = Talk { sheet, ai: self.ai, app: self.app, width: wide };
         let talk = self.ai.demo.as_ref().map_or_else(|| talk.draw(room), |demo| talk.demo(demo));
         let talk = Node::stack((Bias::START, Bias::START), vec![talk]);
         parts.push(talk.outside(vec![Modifier::FillMaxWidth, Modifier::Height(room), Modifier::Clip]));
-        parts.push(compose);
+        let Some(aside) = aside else {
+            parts.push(compose);
+            return Node::column(0, Bias::START, parts);
+        };
+        let said = Node::column(0, Bias::START, parts.split_off(1)).with(Modifier::Width(wide));
+        parts.push(Node::row(0, Bias::START, vec![aside, said]));
         Node::column(0, Bias::START, parts)
+    }
+
+    /// `compose` with the lines over it that open what came in the night and what waits for the person.
+    fn reported(&self, compose: Node, typing: bool) -> Node {
+        // The night's report first, then what waits for the person: one line for both.
+        let lines = [
+            (nights::dialog::line(self.app), nights::dialog::OPEN),
+            (tray::dialog::line(self.app), tray::dialog::OPEN),
+        ];
+        let shows = !typing && self.ai.demo.is_none();
+        let opens: Vec<Node> = lines
+            .into_iter()
+            .filter_map(|(line, opens)| Some((line.filter(|_| shows)?, opens)))
+            .map(|(line, opens)| self.action(&line, opens, ActionStyle { opens: true, ..ActionStyle::default() }))
+            .collect();
+        match (!opens.is_empty()).then_some(opens) {
+            Some(opens) => {
+                let line = Node::flow(0, Along::Start, 0, opens).outside(vec![self.kit.flush_start()]);
+                let line =
+                    line.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)]);
+                Node::column(0, Bias::START, vec![line, compose]).with(Modifier::FillMaxWidth)
+            }
+            None => compose,
+        }
+    }
+
+    /// Whether the conversation stands beside the box: on a phone lying down that is wide enough for two parts.
+    fn beside(&self) -> bool {
+        self.phone()
+            && self.app.builder.form == (Form::Phone { tall: false })
+            && self.ai.demo.is_none()
+            && self.width >= self.px(BESIDE_LEAST)
+    }
+
+    /// The column beside the conversation, `room` pixels high: what teaches it at the top, and the box at the foot. Where they are taller
+    /// than that the box comes first, and a finger draws up the rest.
+    fn aside(&self, above: Vec<Node>, compose: Node, room: i32) -> Node {
+        let width = Modifier::Width(self.width);
+        let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
+        let high: i32 = above.iter().chain([&compose]).map(|part| measure(part, within).bounds.height).sum();
+        if high <= room {
+            let mut parts = above;
+            parts.push(Node::space().weighted(1.0, true));
+            parts.push(compose);
+            return Node::column(0, Bias::START, parts).outside(vec![width, Modifier::Height(room)]);
+        }
+        let parts = std::iter::once(compose).chain(above).collect();
+        let scrolled = Modifier::VerticalScrolled(self.px(30), self.app.scrolled(ASIDE));
+        Node::column(0, Bias::START, parts).outside(vec![width, Modifier::Height(room), scrolled]).named(ASIDE)
     }
 
     /// The line beside the name: what the conversation is, and the model by its name, with the one that answered where the
@@ -672,6 +726,11 @@ impl Panel<'_> {
         };
         // In a small panel the last of them had no width while Ai worked, and it is Stop.
         let last = row.split_off(at);
+        // Nor was there one for Talk in a column with large letters: they go on under one another.
+        let asks: i32 = row.iter().map(|node| measure(node, most).bounds.width + between).sum();
+        if asks - between > self.width - 2 * self.gutter() {
+            row = vec![Node::flow(between, Along::Start, 0, row)];
+        }
         parts.push(parts::ends(kit, self.width - 2 * self.gutter(), between, row, hint, last));
         let around = self.gutter();
         Node::column(self.unit(2), Bias::START, parts)
