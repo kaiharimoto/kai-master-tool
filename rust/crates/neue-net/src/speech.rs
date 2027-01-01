@@ -3,7 +3,6 @@
 //! asked for once more by hand: every other request still follows nothing.
 
 use std::sync::OnceLock;
-use std::time::Duration;
 
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::ai::wire::unreachable;
@@ -17,9 +16,6 @@ const KEPT: [&str; 2] = ["huggingface.co", ".hf.co"];
 
 /// How often an answer may only say where to ask instead.
 const HOPS: usize = 4;
-
-/// The longest a model may take: the largest is half a gigabyte, and a slow line takes an hour or two over it.
-const LONGEST: Duration = Duration::from_hours(3);
 
 /// Whether `url` is a speech model's own address.
 fn models(url: &str) -> bool {
@@ -45,7 +41,7 @@ fn hop(from: &str, to: &str) -> String {
 
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
-    AGENT.get_or_init(|| crate::agent_for(LONGEST, AutoHeaderValue::None))
+    AGENT.get_or_init(|| crate::agent_for(crate::quiet::SILENCE, AutoHeaderValue::None))
 }
 
 /// The most that is read of the model at `url`: a byte past its own length, which says that it is another.

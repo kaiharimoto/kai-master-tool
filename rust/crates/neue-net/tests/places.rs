@@ -32,6 +32,8 @@ enum Wrong {
     To(String),
     /// Promises more than there ever is, and goes on sending.
     Endless,
+    /// Sends so many pieces, a while apart, of the ten it promises; and then nothing.
+    Slow(usize),
 }
 
 #[derive(Default)]
@@ -127,6 +129,15 @@ fn answer(visitor: TcpStream, kept: &Mutex<Kept>) -> std::io::Result<()> {
             return Ok(());
         }
         Some(Wrong::Cut) => return to.write_all(b"HTTP/1.1 200 X\r\nContent-Length: 100\r\n\r\nhalf"),
+        Some(Wrong::Slow(pieces)) => {
+            to.write_all(b"HTTP/1.1 200 X\r\nContent-Length: 50\r\n\r\n")?;
+            for _ in 0..pieces {
+                thread::sleep(Duration::from_millis(200));
+                to.write_all(b"piece")?;
+            }
+            thread::sleep(Duration::from_secs(if pieces < 10 { 30 } else { 0 }));
+            return Ok(());
+        }
         Some(Wrong::Endless) => {
             to.write_all(b"HTTP/1.1 200 X\r\nContent-Length: 999999999999\r\n\r\n")?;
             let piece = vec![b'x'; 1 << 20];
@@ -268,4 +279,47 @@ fn a_file_is_followed_by_whatever_status_and_a_busy_server_says_how_long() {
     server.wrong("GET /here", Wrong::Says(429, "Retry-After: 12".into()), false);
     let busy = server.carrier().send(&server.get("/here")).expect("answered");
     assert_eq!((busy.status, busy.retry_after.as_deref()), (429, Some("12")));
+}
+
+/// As long as something comes it goes on, however long the whole takes; one in which nothing does is ended (B1909).
+#[test]
+fn a_slow_answer_is_waited_for_and_a_silent_one_is_not() {
+    let server = Server::open();
+    let carrier = || Carrier::web_dav(&server.at).expect("on this computer").silent(Duration::from_millis(900));
+    server.wrong("GET /x", Wrong::Slow(10), false);
+    let began = Instant::now();
+    assert_eq!(carrier().send(&server.get("/x")).expect("whole").body, b"piece".repeat(10));
+    assert!(began.elapsed() > Duration::from_millis(1_800), "longer than it may say nothing");
+    server.wrong("GET /x", Wrong::Slow(3), false);
+    let began = Instant::now();
+    assert_eq!(carrier().send(&server.get("/x")), Err(Unreached));
+    assert!(began.elapsed() > Duration::from_millis(1_400) && began.elapsed() < Duration::from_secs(10));
+}
+
+/// What is sent over a slow line goes on too. The system takes no more of it than goes in a while: with megabytes of it taken at once, the last of it
+/// would be on its way while nothing seems to go.
+#[test]
+fn a_slow_line_up_is_waited_for() {
+    const BODY: usize = 1_500_000;
+    let door = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).expect("a socket");
+    door.set_recv_buffer_size(16 * 1024).expect("a small one");
+    door.bind(&std::net::SocketAddr::from(([127, 0, 0, 1], 0)).into()).expect("a port");
+    door.listen(1).expect("open");
+    let door = TcpListener::from(door);
+    let at = format!("http://{}", door.local_addr().expect("an address"));
+    let reads = thread::spawn(move || {
+        let (mut from, _) = door.accept().expect("came");
+        let (mut piece, mut all) = (vec![0; 32 * 1024], 0);
+        while all < BODY {
+            thread::sleep(Duration::from_millis(40));
+            all += from.read(&mut piece).expect("read");
+        }
+        from.write_all(b"HTTP/1.1 201 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").expect("said");
+    });
+    let carrier = Carrier::web_dav(&at).expect("on this computer").silent(Duration::from_millis(1_200));
+    let began = Instant::now();
+    let put = Request::new("PUT", format!("{at}/x")).with("application/octet-stream", vec![1; BODY]);
+    assert_eq!(carrier.send(&put).expect("it went").status, 201);
+    assert!(began.elapsed() > Duration::from_millis(1_800), "{:?}", began.elapsed());
+    reads.join().expect("read");
 }

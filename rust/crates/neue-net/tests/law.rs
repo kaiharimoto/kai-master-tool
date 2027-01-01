@@ -45,8 +45,14 @@ const TESTS: [&str; 3] = ["error_tests.rs", "first_tests.rs", "packed_tests.rs"]
 /// Which of a server's addresses is gone to, by the library's own way there.
 const FIRST: &str = "first.rs";
 
+/// The connection the one agent speaks over. It opens one itself, for the library neither lends its own nor says how much the system may take of
+/// what is sent at a time (B1909); it reaches nothing that the library's own did not.
+const QUIET: &str = "quiet.rs";
+
 fn source() -> String {
-    let own = |name: &str| LOUNGE.contains(&name) || REMOTE.contains(&name) || TESTS.contains(&name) || name == FIRST;
+    let own = |name: &str| {
+        LOUNGE.contains(&name) || REMOTE.contains(&name) || TESTS.contains(&name) || [FIRST, QUIET].contains(&name)
+    };
     read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, KNOCK, DOOR, RELAY, ENDS, SECOND].contains(&name) && !own(name))
 }
 
@@ -156,6 +162,22 @@ fn the_first_address_that_answers_is_one_that_was_given() {
         assert!(!first.contains(word), "{word}");
     }
     assert!(first.contains("for at in all.clone()") && first.contains("details.addrs.iter().copied()"));
+}
+
+/// It is the agent's alone, to an address that [`FIRST`] was given: it looks none up, and is asked by nobody else.
+#[test]
+fn the_agents_connection_goes_where_the_agent_was_sent() {
+    let quiet = read(|name| name == QUIET);
+    for word in
+        ["ToSocketAddrs", "to_socket_addrs", "resolve", "UdpSocket", "TcpListener", "Agent::", "println", "log("]
+    {
+        assert!(!quiet.contains(word), "{word}");
+    }
+    assert_eq!(quiet.matches("TcpStream::connect").count(), 1);
+    assert!(quiet.contains("TcpStream::connect_timeout(&at, wait)"));
+    let all = read(|name| !TESTS.contains(&name));
+    assert_eq!(all.matches("quiet::connect(").count(), 1, "by one alone");
+    assert!(read(|name| name == FIRST).contains("|at, wait: Duration| quiet::connect(details, at, wait);"));
 }
 
 #[test]

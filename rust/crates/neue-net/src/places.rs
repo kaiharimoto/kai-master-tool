@@ -8,7 +8,7 @@
 //!   anything, but that a `GET` sent on may be followed to one, without the password or the token.
 //! - **How.** `https`, and plain `http` only on this computer or the local network, where a home's own server is.
 //! - **How much and how long.** An answer is read to [`MOST`] bytes and no further, whatever it says of its own length; a
-//!   request has [`TIME`], and [`CONNECT`] of it to be answered at all; one is sent on [`HOPS`] times at most.
+//!   request goes on as long as something of it goes ([`quiet`]), and has [`CONNECT`] to find the server; one is sent on [`HOPS`] times at most.
 //! - **What is said.** Only that nothing came back: no address, header or body of a request is in an error or a log.
 
 use std::io::Read;
@@ -20,10 +20,10 @@ use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use ureq::Agent;
 use ureq::http::{Method, Uri};
 
+use crate::quiet;
+
 /// The most an answer may be: a synced file, as a folder's may.
 pub const MOST: u64 = 200 * 1024 * 1024;
-/// How long a request may take (`HttpClientFactory`), its answer read.
-pub const TIME: Duration = Duration::from_mins(3);
 /// How long to wait for a server to be there.
 pub const CONNECT: Duration = Duration::from_secs(30);
 /// How many times a request may be sent on.
@@ -49,11 +49,12 @@ pub struct Carrier {
     /// The origins that may be asked, with what is only theirs.
     origins: Vec<Origin>,
     time: Duration,
+    silence: Duration,
 }
 
 impl Carrier {
     fn to(origins: Vec<Origin>) -> Self {
-        Carrier { origins, time: TIME }
+        Carrier { origins, time: quiet::LONGEST, silence: quiet::SILENCE }
     }
 
     /// The way to the server at the address the person typed.
@@ -83,7 +84,13 @@ impl Carrier {
         Self::to(vec![("https".to_string(), GITHUB.to_string(), 443)])
     }
 
-    /// The same way with another time for each request.
+    /// The same way, ended after so much `silence`.
+    #[must_use]
+    pub fn silent(self, silence: Duration) -> Self {
+        Self { silence, ..self }
+    }
+
+    /// The same way with another time for the whole of each request.
     #[must_use]
     pub fn within(self, time: Duration) -> Self {
         Self { time, ..self }
@@ -102,7 +109,12 @@ impl Carrier {
         }
         let agent = agent(url.host().is_some_and(|host| plain_http_allowed(&format!("http://{host}/"))));
         let asked = asked.body(&request.body[..]).map_err(|_| Unreached)?;
-        let asked = agent.configure_request(asked).timeout_global(Some(self.time)).build();
+        let asked = agent
+            .configure_request(asked)
+            .timeout_per_read(Some(self.silence))
+            .timeout_per_write(Some(self.silence))
+            .timeout_global(Some(self.time))
+            .build();
         let answer = agent.run(asked).map_err(|_| Unreached)?;
         let status = i32::from(answer.status().as_u16());
         let header = |name| answer.headers().get(name).and_then(|to| to.to_str().ok()).map(str::to_string);

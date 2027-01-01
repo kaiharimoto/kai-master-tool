@@ -32,6 +32,7 @@ pub mod places;
 #[cfg(test)]
 #[path = "../../neue-sound/tests/common/quick.rs"]
 mod quick;
+pub mod quiet;
 pub mod releases;
 pub mod remote_server;
 pub mod second_start;
@@ -129,19 +130,17 @@ fn trust() -> TlsConfig {
         .build()
 }
 
-/// The one agent every request goes through: rustls on aws-lc, the system's own roots, a generous timeout for the pool's
-/// answer (tens of megabytes), and no redirect away from what [`allowed`] judged.
+/// The one agent every request goes through: rustls on aws-lc, the system's own roots, as long as something goes ([`quiet`]), and no redirect away from what [`allowed`] judged.
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
-    AGENT.get_or_init(|| agent_for(Duration::from_mins(5), AutoHeaderValue::Default))
+    AGENT.get_or_init(|| agent_for(quiet::SILENCE, AutoHeaderValue::Default))
 }
 
-/// An agent whose requests take `longest` at the most, and say as `packed` has it that an answer may come packed (B1595).
-fn agent_for(longest: Duration, packed: AutoHeaderValue) -> Agent {
-    let config = Agent::config_builder()
+/// An agent whose requests are ended after so much `silence`, and say as `packed` has it that an answer may come packed (B1595).
+fn agent_for(silence: Duration, packed: AutoHeaderValue) -> Agent {
+    let config = quiet::limits(Agent::config_builder(), silence, quiet::LONGEST)
         .tls_config(trust())
         .max_redirects(0)
-        .timeout_global(Some(longest))
         .timeout_resolve(Some(REACH))
         .timeout_connect(Some(REACH))
         .accept_encoding(packed)
@@ -156,8 +155,8 @@ fn connects(config: ureq::config::Config) -> Agent {
 }
 
 /// How long a server is looked for (`HttpClientFactory.CONNECT_TIMEOUT_MS`): a network that swallows what is sent, as one does
-/// that wants a page of its own clicked first, would otherwise hold a request, and the picture behind it, for the whole five
-/// minutes.
+/// that wants a page of its own clicked first, would otherwise hold a request, and the picture behind it, for as long as a server may say
+/// nothing.
 const REACH: Duration = Duration::from_secs(30);
 
 /// The most an answer may be, unpacked: the pool is about thirty megabytes, so this is room to grow, not a limit it meets.
@@ -511,7 +510,9 @@ mod tests {
     fn a_server_that_is_not_there_is_looked_for_half_a_minute() {
         let timeouts = agent().config().timeouts();
         assert_eq!((timeouts.resolve, timeouts.connect), (Some(REACH), Some(REACH)));
-        assert_eq!(timeouts.global, Some(Duration::from_mins(5)));
+        assert_eq!(timeouts.global, Some(quiet::LONGEST));
+        let silent = (agent().config().timeout_per_read(), agent().config().timeout_per_write());
+        assert_eq!(silent, (Some(Duration::from_mins(1)), Some(Duration::from_mins(1))));
     }
 
     #[test]

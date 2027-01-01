@@ -60,6 +60,11 @@
   press of their own; the setup's order is as it was. No APK was made or walked, and the Java is not compiled whole: `javac`
   finds no fault in `NeueActivity.java` but the generated `R`, which only the APK's own build makes.
 - **Kept answers that move, for r710a-sync**: `settings-catalogue` (*Export* and *Restore* found by more words) and the setup's words.
+- **B1909** (reviewer A reads): a request goes on as long as something of it goes, and ends after a minute in which nothing does, up or down (`neue-net/src/quiet.rs`; three hours for the whole, against a server that says a
+  letter a minute). For the card list, pictures, an installer, a speech model, a sync's files and publishing. What is sent is given to the system 128 kB at a time: with megabytes of it taken at once nothing seemed to go
+  while the last went over a slow line, and the minute ended it (seen by a test). That needs a connection of the agent's own, so `tests/law.rs` has one rule more: it goes only where the agent was sent.
+  **The card list does not go on from where it was**: whether its server would let it is not known here, where nothing may be asked of it, and what comes packed cannot be asked for by its unpacked length. It now
+  comes whole at any speed, and begins anew only after a break of more than a minute.
 - **What acts, and what a restore does with it** ("as it was" is right for work, and wrong for what starts, spends or lets somebody in):
 
   | What | After a restore | Held by |

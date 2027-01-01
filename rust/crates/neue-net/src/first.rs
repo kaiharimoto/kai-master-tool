@@ -9,9 +9,9 @@
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use ureq::unversioned::transport::{
-    ConnectProxyConnector, ConnectionDetails, Connector, NextTimeout, RustlsConnector, TcpConnector, Transport, time,
-};
+use ureq::unversioned::transport::{ConnectProxyConnector, ConnectionDetails, Connector, RustlsConnector, Transport};
+
+use crate::quiet;
 
 /// How long an address is waited for before the next is tried, the first time.
 pub(crate) const SOON: Duration = Duration::from_millis(250);
@@ -71,38 +71,20 @@ pub(crate) fn connector() -> impl Connector {
     ().chain(ConnectProxyConnector::default()).chain(Soon::default()).chain(RustlsConnector::default())
 }
 
-/// The library's own way to one address, asked for each in turn.
+/// Each address asked in turn, by a connection of [`quiet`]'s.
 #[derive(Debug, Default)]
-struct Soon(TcpConnector);
+struct Soon(());
 
 impl<In: Transport> Connector<In> for Soon {
-    type Out = <TcpConnector as Connector<In>>::Out;
+    type Out = Box<dyn Transport>;
 
     fn connect(&self, details: &ConnectionDetails<'_>, chained: Option<In>) -> Result<Option<Self::Out>, ureq::Error> {
         // A proxy's, which is there already.
-        if chained.is_some() {
-            return self.0.connect(details, chained);
+        if let Some(there) = chained {
+            return Ok(Some(there.boxed()));
         }
         let most = (*details.timeout.after).min(Duration::from_hours(1));
-        let mut one = |at, wait: Duration| {
-            let mut addrs = details.addrs.clone();
-            addrs.truncate(0);
-            addrs.push(at);
-            let timeout = NextTimeout { after: time::Duration::Exact(wait), ..details.timeout };
-            let one = ConnectionDetails {
-                uri: details.uri,
-                addrs,
-                config: details.config,
-                request_level: details.request_level,
-                resolver: details.resolver,
-                now: (details.current_time)(),
-                timeout,
-                current_time: details.current_time.clone(),
-                run_connector: details.run_connector.clone(),
-                register_shutdown: details.register_shutdown.clone(),
-            };
-            Connector::<In>::connect(&self.0, &one, None)
-        };
+        let mut one = |at, wait: Duration| quiet::connect(details, at, wait);
         let of = |why: &ureq::Error| match why {
             ureq::Error::Timeout(_) => Of::Late,
             // The agent was shut down meanwhile, by a Stop: the library says so of a connection it has made and lets go of.
@@ -111,6 +93,7 @@ impl<In: Transport> Connector<In> for Soon {
             _ => Of::Neither,
         };
         first(details.addrs.iter().copied().collect(), Instant::now() + most, &mut one, &of)
+            .map(|line| Some(line.boxed()))
             .map_err(|why| why.unwrap_or(ureq::Error::Timeout(details.timeout.reason)))
     }
 }
