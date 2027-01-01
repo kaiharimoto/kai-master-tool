@@ -102,7 +102,7 @@ fn the_log_names_nothing_a_person_named() {
     {
         sources(&crates.join(of).join("src"), &mut files);
     }
-    for file in files {
+    for file in shipped::without_tests(files) {
         let text = fs::read_to_string(&file).expect("a source");
         // What a file's own tests write goes to no log.
         let text = shipped::own(&text);

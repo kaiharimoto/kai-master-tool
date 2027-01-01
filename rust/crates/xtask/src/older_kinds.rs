@@ -81,6 +81,7 @@ use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config, Map, Typed};
 use neue_core::operator::operator_inbox::{self, InboxMessage, OperatorReader};
 use neue_core::operator::operator_log::{self, OperatorAlive, OperatorCall};
+use neue_core::prep::next_round::NextRound;
 use neue_core::present::present_model::Presentation;
 use neue_core::present::record::take::Take;
 use neue_core::shootout::store::shootout_log::ShootoutLog;
@@ -220,6 +221,7 @@ pub const FILES: &[(&str, Make)] = &[
     }),
     ("world/*/log.jsonl", of::<WorldEvent>),
     ("world/*/apps/*/app.json", of::<AppManifest>),
+    ("prep/next-round.json", of::<NextRound>),
     ("companion/match.json", of::<CompanionSession>),
     ("site/site.json", of::<SiteState>),
     ("crashes/*.json", of::<CrashEntry>),

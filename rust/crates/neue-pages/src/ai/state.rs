@@ -1526,6 +1526,9 @@ impl AiState {
         if let Some((corrected, connection)) = corrected.zip(connection).filter(|_| !self.running()) {
             self.show(Some((*corrected).clone()));
             self.begin(app, *corrected, connection, Work::Correction);
+        } else if let Some(run) = &mut self.run {
+            // Nobody puts it right: it is looked at no longer.
+            run.uncheck();
         }
         true
     }

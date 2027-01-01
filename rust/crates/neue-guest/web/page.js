@@ -22,6 +22,18 @@
     return what(ends.signal).finally(() => clearTimeout(clock));
   };
 
+  // The same for what may be asked twice, and asked again beside itself every five seconds: a browser asks on the connections it has, and after
+  // the line was another one for a while those are dead, without its knowing, one after the other.
+  const beside = (ms, path, reads) => {
+    const ends = new AbortController(), clock = setTimeout(() => ends.abort(), ms);
+    let asked = 0, more = 0;
+    return new Promise((done, fails) => {
+      const ask = () => { asked++; fetch(path, { signal: ends.signal }).then(reads).then(done).catch(e => { if (!--asked) fails(e); }); };
+      more = setInterval(ask, 5000);
+      ask();
+    }).finally(() => { clearTimeout(clock); clearInterval(more); ends.abort(); });
+  };
+
   // One whose length is its own matter is given up once nothing of it has come for `ms`: over a line that died a browser waits for
   // minutes, and says nothing. `counts` is told how long each part is, and `lost` that the line went, which is no fault of what came.
   const flows = (ms, path, counts, lost) => {
@@ -106,7 +118,7 @@
   const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('lounge') : null;
   if (tabs) tabs.onmessage = () => tell({ is: 'elsewhere' });
   const does = {
-    me: () => within(20000, signal => fetch('/api/me', { signal }).then(r => [r.status, r.headers.get('X-Lounge-Known') === '1'])).catch(() => [0, false])
+    me: () => beside(20000, '/api/me', r => [r.status, r.headers.get('X-Lounge-Known') === '1']).catch(() => [0, false])
       .then(([status, known]) => tell({ is: 'me', status, known })),
     // It is in: the host said so. Safari takes away what a script kept after a week without a visit, and leaves the door's own cookies.
     remember: a => { if (tabs) tabs.postMessage('in'); within(20000, signal => fetch('/api/keep', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })).catch(() => {}); },

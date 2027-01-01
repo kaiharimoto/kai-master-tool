@@ -116,6 +116,7 @@ public final class NeueActivity extends GameActivity {
         System.loadLibrary("neue_android");
         Rust.loadedNow();
         Rust.keys(Keys.class);
+        Rust.pictures(PictureRead.class);
     }
 
     /** What Rust asks ({@code src/asks.rs}'s {@code what}). */
@@ -1096,7 +1097,12 @@ public final class NeueActivity extends GameActivity {
             DragAndDropPermissions grant = requestDragAndDropPermissions(event);
             off(() -> {
                 try {
-                    brought(clip, DROPPED);
+                    if (ours(clip)) {
+                        // This app lets go of nothing over itself: another names a file of ours, and gets no further with it.
+                        Rust.answered(DROPPED, NOT_FOUND, "", "");
+                    } else {
+                        brought(clip, DROPPED);
+                    }
                 } finally {
                     if (grant != null) {
                         grant.release();
@@ -1105,6 +1111,19 @@ public final class NeueActivity extends GameActivity {
             });
         }
         return true;
+    }
+
+    /** Whether {@code clip} names anything that this app itself lends. */
+    private boolean ours(ClipData clip) {
+        for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
+            Uri uri = clip.getItemAt(i).getUri();
+            String lender = uri != null ? uri.getAuthority() : null;
+            // A user's number may stand before it.
+            if (lender != null && lender.substring(lender.lastIndexOf('@') + 1).startsWith(getPackageName() + ".")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The first picture on the clipboard, or in what was let go of here ({@code pictureIn}); none, said so. */
@@ -1464,8 +1483,7 @@ public final class NeueActivity extends GameActivity {
     private static PictureRead readable(String name, byte[] bytes) {
         PictureRead read = PictureRead.of(name, bytes);
         if (read.bytes != bytes) {
-            String as = read.name.substring(read.name.lastIndexOf('.') + 1);
-            Say.line(ASK, "a picture of another kind, " + bytes.length + " bytes, read by Android: " + as + ", " + read.bytes.length + " bytes");
+            Say.line(ASK, "a picture of another kind, " + read.said(bytes.length));
         }
         return read;
     }

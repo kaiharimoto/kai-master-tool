@@ -67,7 +67,33 @@ impl ModelBackend for Beside {
     }
 }
 
+/// A run whose last answer is looked at, or is being put right: for as long as this is held it goes on, and nothing is told of it yet.
+pub struct LookedAt {
+    crews: Crews,
+    conversation: String,
+}
+
+impl Drop for LookedAt {
+    fn drop(&mut self) {
+        let mut all = held(&self.crews.0.looked_at);
+        if let Some(by) = all.get_mut(&self.conversation) {
+            *by -= 1;
+            if *by == 0 {
+                all.remove(&self.conversation);
+            }
+        }
+    }
+}
+
 impl Crews {
+    /// The last answer of `conversation`'s run is looked at from here on, and what that and the answer put right by it cost is the run's: its
+    /// report waits for it, or each call of theirs would be a report of its own.
+    #[must_use]
+    pub fn looked_at(&self, conversation: &str) -> LookedAt {
+        *held(&self.0.looked_at).entry(conversation.to_string()).or_default() += 1;
+        LookedAt { crews: self.clone(), conversation: conversation.to_string() }
+    }
+
     /// `model` on `on`, each of its calls counted as one that `from` of `conversation`'s crew asked beside its own conversation; as it is where
     /// that has no crew to count for.
     #[must_use]
@@ -126,6 +152,12 @@ impl Crews {
     /// An answer is asked for that is no part of the run any more.
     pub fn goes_its_own_way(&self, conversation: &str) {
         held(&self.0.settling).remove(conversation);
+    }
+
+    /// Whether what the root of `conversation` answers now is its run's: that goes on, or the last answer of it is put right.
+    #[must_use]
+    pub(crate) fn of_a_run(&self, conversation: &str) -> bool {
+        self.budgeted(conversation).is_some() || held(&self.0.settling).contains(conversation)
     }
 
     /// What the root spends once its run is over, where it is still that run's.

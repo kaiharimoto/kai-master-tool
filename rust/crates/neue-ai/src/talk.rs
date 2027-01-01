@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::ops::ControlFlow;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
@@ -269,7 +269,7 @@ impl Talker {
             stop: begin.stop.clone(),
             reads_queue: matches!(begin.work, Work::Answer | Work::Correction) && begin.model.takes_queue_mid_run(),
         };
-        let running = Running { shared, stop: begin.stop.clone() };
+        let running = Running { shared, stop: begin.stop.clone(), of_a_run: AtomicBool::new(false) };
         let run = thread::Builder::new().name("neue-ai-run".into()).spawn(move || running.all(begin));
         match run {
             Ok(_) => Ok(talk),
@@ -617,6 +617,8 @@ impl Drop for Studies {
 struct Running {
     shared: Arc<Shared>,
     stop: Stop,
+    /// It answers for its crew's run, as it was when it began: what the person asks there once that is over is theirs, stopped or not.
+    of_a_run: AtomicBool,
 }
 
 impl Drop for Running {
@@ -737,6 +739,12 @@ impl Running {
         };
     }
 
+    /// The root begins: working time on its crew's clock, and whether it is the run's.
+    fn at_work(&self, crews: &Crews, session: &str) {
+        crews.root_busy(session);
+        self.of_a_run.store(crews.of_a_run(session), Ordering::SeqCst);
+    }
+
     /// `respond(…)`'s job.
     fn answer(&self, begin: Begin) -> ControlFlow<()> {
         let Begin {
@@ -767,8 +775,7 @@ impl Running {
         };
         let profile = crews.as_ref().and_then(|crews| crews.profile_of(&session.id));
         if let Some(crews) = &crews {
-            // Working time on its crew's clock.
-            crews.root_busy(&session.id);
+            self.at_work(crews, &session.id);
         }
         let rounds = of_its_profile(crews.as_ref(), &session.id, profile.as_ref()).or(rounds);
         let (effort, steps) = pace(&session, &prefs, &connection, &strength, rounds);
@@ -866,7 +873,14 @@ impl Running {
             });
         });
         let Some(crews) = crews else { return counted };
-        counted.for_a_crew(move |used, words| crews.root_cut(session, used, words))
+        counted.for_a_crew(move |used, words| self.root_cut(crews, session, used, words))
+    }
+
+    /// A call nobody took to its end, in the log of the crew whose run it was asked for, over by now or not.
+    fn root_cut(&self, crews: &Crews, session: &str, used: &Usage, words: &str) {
+        if self.of_a_run.load(Ordering::SeqCst) {
+            crews.root_cut(session, used, words);
+        }
     }
 
     /// An event of a conversation's own run, with what its crew hears of it.
@@ -889,7 +903,7 @@ impl Running {
         if self.shared.event(event).is_break() {
             // Stopped in the moment it was answered: it is paid for all the same.
             if let Some(spent) = spent {
-                crews.root_cut(session, &crate::crews::running::priced(&spent, connection), "");
+                self.root_cut(crews, session, &crate::crews::running::priced(&spent, connection), "");
             }
             return ControlFlow::Break(());
         }
@@ -1078,7 +1092,7 @@ impl Running {
             let spent = spent.filter(|_| root).zip(self.shared.crews.as_ref());
             if over.is_break() {
                 if let Some((spent, crews)) = spent {
-                    crews.root_cut(&session.id, &crate::crews::running::priced(&spent, connection), "");
+                    self.root_cut(crews, &session.id, &crate::crews::running::priced(&spent, connection), "");
                 }
                 return over.map_continue(|()| None);
             }

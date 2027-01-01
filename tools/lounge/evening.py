@@ -896,6 +896,22 @@ def quarry(of, n):
     of.until(lambda: not of.room("Tam").get("playing"), "put Ai's table away", 30)
 
 
+def brings_up(app, given):
+    """The app begun once, closed, given what it needs for an evening, and open again with its clocks hurried."""
+    app.process = app.start()
+    app.pid = app.process.pid
+    app.opened("drew its window", lambda: "first frame drawn" in app.log() and app.library.is_file())
+    time.sleep(3)
+    app.closes()
+    app.extra = {"factCheck": False, "active": "c", "connections": [
+        {"id": "c", "provider": "custom", "label": "Paper Lamp", "model": "lamp", "baseUrl": app.model.at}]}
+    lays(app, given.port, given.faster)
+    subprocess.run(["cc", "-O2", "-shared", "-fPIC", "-o", str(app.home / "clock.so"), str(HERE.parent / "rewrite/walk_clock.c"), "-ldl"], check=True)
+    of = Evening(app, given)
+    app.comes_up()
+    return of
+
+
 def main():
     ask = argparse.ArgumentParser()
     ask.add_argument("--rust", type=Path)
@@ -926,17 +942,7 @@ def main():
     app.out, app.model = github, Model()
     of = None
     try:
-        app.process = app.start()
-        app.pid = app.process.pid
-        app.opened("drew its window", lambda: "first frame drawn" in app.log() and app.library.is_file())
-        time.sleep(3)
-        app.closes()
-        app.extra = {"factCheck": False, "active": "c", "connections": [
-            {"id": "c", "provider": "custom", "label": "Paper Lamp", "model": "lamp", "baseUrl": app.model.at}]}
-        lays(app, given.port, given.faster)
-        subprocess.run(["cc", "-O2", "-shared", "-fPIC", "-o", str(app.home / "clock.so"), str(HERE.parent / "rewrite/walk_clock.c"), "-ldl"], check=True)
-        of = Evening(app, given)
-        app.comes_up()
+        of = brings_up(app, given)
         of.friends = Friends(f"http://127.0.0.1:{given.port}/", given.faster)
         evening(of)
     except Trouble as why:

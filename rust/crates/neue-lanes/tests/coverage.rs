@@ -4054,6 +4054,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/report/book/said_again.rs", "said_again", "../neue-core/tests/said_again.rs"),
     ("ai/code/code_mounts.rs", "code_mounts", "../neue-core/tests/code_mounts.rs"),
     ("ai/unsent.rs", "unsent", "../neue-core/tests/unsent.rs"),
+    ("prep/next_round.rs", "next_round", "../neue-core/tests/next_round.rs"),
+    ("prep/next_round.rs", "NextRound", "../neue-core/tests/next_round.rs"),
     ("ai/held.rs", "held", "../neue-core/tests/held.rs"),
     ("ai/lint/claim.rs", "claim", "../neue-core/tests/lint.rs"),
     ("ai/lint/claim.rs", "Move", "../neue-core/tests/lint.rs"),
@@ -4196,6 +4198,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/better/weak.rs", "Group", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Cost", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Absent", "../neue-core/tests/weak.rs"),
+    // A guide written over one that a newer app wrote in: Kotlin's Ai leaves out what it does not know.
+    ("ai/report/book/guide_over.rs", "guide_over", "../neue-core/tests/guide_over.rs"),
     // A room of the Lounge kept through a crash: Kotlin has it in memory alone.
     ("duel/lounge/room_kept.rs", "room_kept", "../neue-core/tests/room_kept.rs"),
     ("duel/lounge/room_kept.rs", "Player", "../neue-core/tests/room_kept.rs"),

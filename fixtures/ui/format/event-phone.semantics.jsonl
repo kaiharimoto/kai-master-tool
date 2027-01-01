@@ -23,11 +23,12 @@
 {"bounds":[471.0,1752.0,758.0,1805.0],"props":{"Text":"[Marsh Choir 30%]"}}
 {"bounds":[42.0,1805.0,327.0,1858.0],"props":{"Text":"[Glass Heron 15%]"}}
 {"bounds":[369.0,1805.0,792.0,1858.0],"props":{"Text":"[The rest of the room 10%]"}}
-{"bounds":[42.0,1975.0,268.0,2017.0],"props":{"Text":"[Your match win]"}}
-{"bounds":[42.0,2017.0,145.0,2091.0],"props":{"Text":"[54%]"}}
-{"bounds":[42.0,2091.0,393.0,2144.0],"props":{"Text":"[33%–71% · 11 games]"}}
+{"bounds":[42.0,2087.0,268.0,2129.0],"props":{"Text":"[Your match win]"}}
+{"bounds":[42.0,2129.0,145.0,2203.0],"props":{"Text":"[54%]"}}
+{"bounds":[42.0,2203.0,393.0,2253.0],"props":{"Text":"[33%–71% · 11 games]"}}
 {"bounds":[452.0,1895.0,1038.0,2054.0],"props":{"Text":"[Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers.]"}}
-{"bounds":[452.0,2065.0,1038.0,2224.0],"props":{"Text":"[Practise next: 5 Game 1s going first against Lantern Parade (−3 points of width).]"}}
+{"bounds":[452.0,2065.0,1038.0,2224.0],"props":{"Text":"[Practise to get better: going second against Glass Heron, where you are 0–2.]"}}
+{"bounds":[452.0,2235.0,1038.0,2253.0],"props":{"Text":"[Practise to know your chances. These tell you the most: 5 Game 1s going first against Lantern Parade.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[What the field interrupts with]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Read the field to see the hand traps and negates of every list that topped lately, and how often it opens them.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Read the field]"}}

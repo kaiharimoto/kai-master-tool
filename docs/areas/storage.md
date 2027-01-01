@@ -64,7 +64,8 @@ choose, each device writing only its own list.
    `neue-pages/src/library.rs` for the rest.
 6. If a page holds it in memory, the page joins `neue-pages/src/kept_pages.rs`, or it writes the old one over what a sync brought.
 7. A new kind of file is a row of `neue-store/tests/stores.txt` (never of `xtask/src/stores.txt`: that is the list of what Kotlin can write, which its own test reads until `app/` goes): `neue-store --test homes` backs
-   one of each up, moves it and restores it.
+   one of each up, moves it and restores it. Then the page of stores is written anew from that list, and is red until it is:
+   `NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --lib stores_page` (`docs/release/STORES.md`, never edited by hand).
 8. A shape you change later leaves its old one in `fixtures/old/documents.json`, a line: what it is a test of, what reads it (a name in
    `neue-store/tests/old_data/mod.rs`), its text. `neue-store --test old_shapes` reads each.
 

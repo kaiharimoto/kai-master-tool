@@ -11,48 +11,50 @@
 {"bounds":[365.0,606.0,452.0,659.0],"props":{"Text":"[Drills]"}}
 {"bounds":[494.0,606.0,633.0,659.0],"props":{"Text":"[Decklist]"}}
 {"bounds":[675.0,606.0,811.0,659.0],"props":{"Text":"[The day]"}}
-{"bounds":[42.0,779.0,171.0,821.0],"props":{"Text":"[Counted]"}}
-{"bounds":[203.0,774.0,322.0,827.0],"props":{"Text":"[People]"}}
-{"bounds":[343.0,779.0,381.0,821.0],"props":{"Text":"[16]"}}
-{"bounds":[402.0,774.0,577.0,827.0],"props":{"Text":"[Against Ai]"}}
-{"bounds":[598.0,779.0,617.0,821.0],"props":{"Text":"[6]"}}
-{"bounds":[638.0,774.0,823.0,827.0],"props":{"Text":"[Earlier lists]"}}
-{"bounds":[844.0,779.0,863.0,821.0],"props":{"Text":"[2]"}}
-{"bounds":[42.0,884.0,1038.0,1043.0],"props":{"Text":"[2 games from earlier lists counted: games against an older list of the same strategy, a re-import or another web, found by the cards it plays.]"}}
-{"bounds":[42.0,1106.0,154.0,1148.0],"props":{"Text":"[Version]"}}
-{"bounds":[221.0,1101.0,267.0,1154.0],"props":{"Text":"[All]"}}
-{"bounds":[307.0,1106.0,345.0,1148.0],"props":{"Text":"[14]"}}
-{"bounds":[382.0,1101.0,515.0,1154.0],"props":{"Text":"[v3 · now]"}}
-{"bounds":[536.0,1106.0,555.0,1148.0],"props":{"Text":"[3]"}}
-{"bounds":[613.0,1101.0,655.0,1154.0],"props":{"Text":"[v2]"}}
-{"bounds":[697.0,1106.0,716.0,1148.0],"props":{"Text":"[6]"}}
-{"bounds":[774.0,1101.0,816.0,1154.0],"props":{"Text":"[v1]"}}
-{"bounds":[858.0,1106.0,877.0,1148.0],"props":{"Text":"[4]"}}
-{"bounds":[42.0,1211.0,1038.0,1317.0],"props":{"Text":"[v2 → v3: 33% (10–70%) of 6 games → 67% (21–94%) of 3 games; +33 points (−25 to +69), within chance.]"}}
-{"bounds":[42.0,1349.0,341.0,1391.0],"props":{"Text":"[Expected match win]"}}
-{"bounds":[42.0,1391.0,317.0,1444.0],"props":{"Text":"[53% (32%–71%)]"}}
-{"bounds":[425.0,1349.0,529.0,1391.0],"props":{"Text":"[Games]"}}
-{"bounds":[425.0,1391.0,470.0,1444.0],"props":{"Text":"[14]"}}
-{"bounds":[613.0,1349.0,718.0,1391.0],"props":{"Text":"[Record]"}}
-{"bounds":[613.0,1391.0,717.0,1444.0],"props":{"Text":"[7-6-1]"}}
-{"bounds":[42.0,1481.0,1038.0,1746.0],"props":{"Text":"[Best of three against the field by its shares: game 1's turn a coin flip at the Game 1 rates, then the loser of each duel going first at the sided ones. Your own deck's share is the mirror, at its games or else even. Few games are pulled toward even.]"}}
-{"bounds":[42.0,1783.0,1038.0,1942.0],"props":{"Text":"[Practise next: 5 sided games going second against Marsh Choir (−3 points of width): the games that narrow the range most.]"}}
-{"bounds":[42.0,1990.0,358.0,2032.0],"props":{"Text":"[Against]"}}
-{"bounds":[358.0,1990.0,630.0,2032.0],"props":{"Text":"[First]"}}
-{"bounds":[630.0,1990.0,902.0,2032.0],"props":{"Text":"[Second]"}}
-{"bounds":[902.0,1990.0,1038.0,2032.0],"props":{"Text":"[Min]"}}
-{"bounds":[42.0,2054.0,358.0,2107.0],"props":{"Text":"[Marsh Choir]"}}
-{"bounds":[358.0,2054.0,630.0,2107.0],"props":{"Text":"[75% (4)]"}}
-{"bounds":[630.0,2054.0,902.0,2107.0],"props":{"Text":"[100% (1)]"}}
-{"bounds":[902.0,2054.0,1038.0,2107.0],"props":{"Text":"[12]"}}
-{"bounds":[42.0,2129.0,358.0,2182.0],"props":{"Text":"[Glass Heron]"}}
-{"bounds":[358.0,2129.0,630.0,2182.0],"props":{"Text":"[0% (1)]"}}
-{"bounds":[630.0,2129.0,902.0,2182.0],"props":{"Text":"[0% (2)]"}}
-{"bounds":[902.0,2129.0,1038.0,2182.0],"props":{"Text":"[12]"}}
-{"bounds":[42.0,2204.0,358.0,2253.0],"props":{"Text":"[Quiet Harbour]"}}
-{"bounds":[358.0,2204.0,630.0,2253.0],"props":{"Text":"[100% (1)]"}}
-{"bounds":[630.0,2204.0,902.0,2253.0],"props":{"Text":"[100% (1)]"}}
-{"bounds":[902.0,2204.0,1038.0,2253.0],"props":{"Text":"[12]"}}
+{"bounds":[42.0,774.0,239.0,827.0],"props":{"Text":"[Log a game]"}}
+{"bounds":[42.0,1001.0,171.0,1043.0],"props":{"Text":"[Counted]"}}
+{"bounds":[203.0,996.0,322.0,1049.0],"props":{"Text":"[People]"}}
+{"bounds":[343.0,1001.0,381.0,1043.0],"props":{"Text":"[16]"}}
+{"bounds":[402.0,996.0,577.0,1049.0],"props":{"Text":"[Against Ai]"}}
+{"bounds":[598.0,1001.0,617.0,1043.0],"props":{"Text":"[6]"}}
+{"bounds":[638.0,996.0,823.0,1049.0],"props":{"Text":"[Earlier lists]"}}
+{"bounds":[844.0,1001.0,863.0,1043.0],"props":{"Text":"[2]"}}
+{"bounds":[42.0,1106.0,1038.0,1265.0],"props":{"Text":"[2 games from earlier lists counted: games against an older list of the same strategy, a re-import or another web, found by the cards it plays.]"}}
+{"bounds":[42.0,1328.0,154.0,1370.0],"props":{"Text":"[Version]"}}
+{"bounds":[221.0,1323.0,267.0,1376.0],"props":{"Text":"[All]"}}
+{"bounds":[307.0,1328.0,345.0,1370.0],"props":{"Text":"[14]"}}
+{"bounds":[382.0,1323.0,515.0,1376.0],"props":{"Text":"[v3 · now]"}}
+{"bounds":[536.0,1328.0,555.0,1370.0],"props":{"Text":"[3]"}}
+{"bounds":[613.0,1323.0,655.0,1376.0],"props":{"Text":"[v2]"}}
+{"bounds":[697.0,1328.0,716.0,1370.0],"props":{"Text":"[6]"}}
+{"bounds":[774.0,1323.0,816.0,1376.0],"props":{"Text":"[v1]"}}
+{"bounds":[858.0,1328.0,877.0,1370.0],"props":{"Text":"[4]"}}
+{"bounds":[42.0,1433.0,1038.0,1539.0],"props":{"Text":"[v2 → v3: 33% (10–70%) of 6 games → 67% (21–94%) of 3 games; +33 points (−25 to +69), within chance.]"}}
+{"bounds":[42.0,1571.0,341.0,1613.0],"props":{"Text":"[Expected match win]"}}
+{"bounds":[42.0,1613.0,317.0,1666.0],"props":{"Text":"[53% (32%–71%)]"}}
+{"bounds":[425.0,1571.0,529.0,1613.0],"props":{"Text":"[Games]"}}
+{"bounds":[425.0,1613.0,470.0,1666.0],"props":{"Text":"[14]"}}
+{"bounds":[613.0,1571.0,718.0,1613.0],"props":{"Text":"[Record]"}}
+{"bounds":[613.0,1613.0,717.0,1666.0],"props":{"Text":"[7-6-1]"}}
+{"bounds":[42.0,1703.0,1038.0,1968.0],"props":{"Text":"[Best of three against the field by its shares: game 1's turn a coin flip at the Game 1 rates, then the loser of each duel going first at the sided ones. Your own deck's share is the mirror, at its games or else even. Few games are pulled toward even.]"}}
+{"bounds":[42.0,2005.0,1038.0,2111.0],"props":{"Text":"[Practise to get better: going second against Glass Heron, where you are 0–2.]"}}
+{"bounds":[42.0,2148.0,1038.0,2253.0],"props":{"Text":"[Practise to know your chances. These tell you the most: 5 games after siding, going second, against Marsh Choir.]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Against]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[First]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Second]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Min]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Marsh Choir]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[75% (4)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[100% (1)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[12]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Glass Heron]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[0% (1)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[0% (2)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[12]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Quiet Harbour]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[100% (1)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[100% (1)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[12]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Tin Orchard, the list from the winter regional and a name long enough to wrap]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[100% (1)]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[0% (1)]"}}
@@ -119,7 +121,6 @@
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[50% · 2]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[--]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The deck won 54% of 13. Opened: the games a card was in the opening hand (the Duel page's deal); decided: the games it was logged as deciding. Quiet under five games, which say little yet.]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Log a game]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Recent games]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[W]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Marsh Choir · second · game 1]"}}

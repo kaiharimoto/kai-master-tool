@@ -7,6 +7,7 @@
 // does. Each walk is a visit of its own, by a friend of its own. The clicks are where the page draws things at 1280 by 800.
 'use strict';
 const net = require('net'), http = require('http'), fs = require('fs');
+const { Line } = require('./line.js');
 const engine = process.env.ENGINE || 'chromium', browsers = require('playwright');
 const [door, shots, deck, ...only] = process.argv.slice(2);
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -16,46 +17,6 @@ const code = ids => {
   ids.forEach((id, i) => all.writeUInt32LE(id, i * 4));
   return `ydke://${all.toString('base64')}!!!`;
 };
-
-/** A line to the door: `late` ms each way, `rate` bytes a second, and what it carries lost for good once it `dies`. */
-class Line {
-  constructor() {
-    [this.late, this.rate, this.dead, this.pairs, this.asked] = [0, Infinity, false, new Set(), []];
-    this.server = net.createServer(friend => this.takes(friend));
-  }
-  opens() { return new Promise(done => this.server.listen(0, '127.0.0.1', () => done(this.server.address().port))); }
-  takes(friend) {
-    // What is opened while it is dead reaches nobody, and is told nothing.
-    const pair = { friend, host: null, lost: this.dead };
-    this.pairs.add(pair);
-    friend.on('error', () => {});
-    friend.on('data', bytes => { const line = /^(?:GET|POST) (\S+)/.exec(bytes.toString('latin1', 0, 300)); if (line) this.asked.push([line[1], Date.now(), pair.lost]); });
-    friend.on('close', () => this.pairs.delete(pair));
-    if (pair.lost) return friend.resume();
-    pair.host = net.connect(Number(door), '127.0.0.1');
-    pair.host.on('error', () => {});
-    this.carries(pair, friend, pair.host);
-    this.carries(pair, pair.host, friend);
-  }
-  carries(pair, from, to) {
-    let free = 0;
-    from.on('data', bytes => {
-      if (pair.lost) return;
-      const starts = Math.max(free, Date.now());
-      free = starts + 1000 * bytes.length / this.rate;
-      // It holds no more than half a second's worth, as a line does.
-      if (free - Date.now() > 500) { from.pause(); setTimeout(() => from.resume(), free - Date.now() - 400); }
-      setTimeout(() => { if (!pair.lost && !to.destroyed) to.write(bytes); }, free - Date.now() + this.late);
-    });
-    // Its end comes behind what it carries.
-    from.on('close', () => setTimeout(() => { if (!pair.lost) to.end(); }, Math.max(0, free - Date.now()) + this.late + 1));
-  }
-  dies() { this.dead = true; for (const pair of this.pairs) pair.lost = true; }
-  /** Another line: what was open on the old one is never heard of again. */
-  lives() { this.dead = false; }
-  /** How often this was asked since `at`. */
-  since(at, what) { return this.asked.filter(([path, when]) => when >= at && path.startsWith(what)).length; }
-}
 
 /** A page of another version, out of its `folder`: only what it asks the door for comes from the door, by the line at `port`. */
 const serves = (folder, port) => {
@@ -85,13 +46,16 @@ class Friend {
   static async comes(browser, nick, older) {
     const one = new Friend();
     one.nick = nick;
-    one.line = new Line();
+    one.line = new Line(door);
     const port = await one.line.opens();
     one.url = `http://127.0.0.1:${older ? await serves(older, port) : port}/`;
     one.context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
     one.page = await one.context.newPage();
     [one.told, one.said, one.wrong] = [[], [], []];
     one.page.on('pageerror', e => one.wrong.push(e.message));
+    // When the door last answered to a passcode, and when the cards were had or given up: the field for the name stands after that.
+    one.page.on('response', r => { if (r.url().endsWith('/api/enter')) one.entered = Date.now(); });
+    for (const ended of ['requestfinished', 'requestfailed']) one.page.on(ended, r => { if (r.url().endsWith('/cards.json')) one.cards = Date.now(); });
     one.page.on('websocket', ws => {
       ws.on('framereceived', f => one.told.push([Date.now(), String(f.payload)]));
       ws.on('framesent', f => one.said.push([Date.now(), String(f.payload)]));
@@ -99,11 +63,21 @@ class Friend {
     return one;
   }
   async opens() {
+    this.known = false;
+    this.page.on('response', r => { this.known = this.known || r.url().endsWith('/api/me'); });
     await this.page.goto(this.url);
     await this.page.waitForFunction(() => { const loading = document.getElementById('loading'); return !loading || loading.hidden || getComputedStyle(loading).display === 'none'; }, null, { timeout: 180000 });
+    // The field for the passcode, or what comes in its place, stands once the door has said who this is.
+    if (!this.known) await this.page.waitForResponse(r => r.url().endsWith('/api/me'), { timeout: 60000 });
     await wait(800 + 4 * this.line.late);
   }
   async types(words) { await this.page.keyboard.type(words); await this.page.keyboard.press('Enter'); }
+  /** Where the name is asked for; null where it is not within a minute and a half. */
+  async isAsked() {
+    for (const until = Date.now() + 90000; !this.cards; await wait(50)) if (Date.now() > until) return null;
+    await wait(800);
+    return this.cards;
+  }
   async clicks(x, y, ms = 800) { await this.page.mouse.click(x, y); await wait(ms + 3 * this.line.late); }
   shot(name) { return this.page.screenshot({ path: `${shots}/${name}.png` }); }
   /** The first message with `words` since `at`, waited for; how long it took, or null. */
@@ -117,7 +91,7 @@ class Friend {
   async comesIn() {
     await this.opens();
     await this.types('made-up-night');
-    await wait(3000 + 6 * this.line.late);
+    await this.isAsked();
     await this.types(this.nick);
     return this.hears('"welcome"', 0, 20000);
   }
@@ -253,19 +227,36 @@ const walks = {
   },
   /** The line dies in each of the steps on the way in, and is another one half a minute later. */
   async dies(browser) {
+    // As it asks who they are, before anything can be typed. On the connections that died with the line nothing is answered any more.
+    const ned = await Friend.comes(browser, 'Ned');
+    await ned.page.route('**/api/me', async r => { if (!ned.line.dead && !ned.died) { ned.died = true; ned.line.dies(); } await r.continue(); });
+    await ned.page.goto(ned.url);
+    await wait(5000);
+    const lives = Date.now(), says = ned.page.waitForResponse(r => r.url().endsWith('/api/me'), { timeout: 90000 }).then(() => Date.now() - lives, () => null);
+    ned.line.lives();
+    const known = await says;
+    await wait(800);
+    await ned.shot('dies-as-who-they-are-is-asked');
+    holds(known !== null && known <= 22000, `dies as who they are is asked: they are asked for the passcode ${known} ms after the line is back`);
+    await ned.leaves();
     for (const [step, nick] of [['before the passcode is given', 'Kim'], ['as the cards are asked for', 'Lou'], ['as they join', 'Max']]) {
       const kim = await Friend.comes(browser, nick);
       await kim.opens();
       if (step.startsWith('before')) kim.line.dies();
       if (step.startsWith('as the cards')) await kim.page.route('**/api/enter', async r => { const answer = await r.fetch(); kim.line.dies(); await r.fulfill({ response: answer }); });
       await kim.types('made-up-night');
-      if (step === 'as they join') { await wait(3000); kim.line.dies(); await kim.types(nick); }
+      if (step === 'as they join') { await kim.isAsked(); kim.line.dies(); await kim.types(nick); }
       await wait(30000);
       kim.line.lives();
       const at = Date.now();
       // The passcode stays in its field, and is given again by its button; everything after it the page does by itself.
-      if (step.startsWith('before')) { await kim.types(''); await wait(3000); await kim.types(nick); }
-      if (step.startsWith('as the cards')) { await wait(17000); await kim.types(nick); }
+      if (step.startsWith('before')) {
+        await kim.types('');
+        await kim.isAsked();
+        holds(kim.entered >= at, `dies ${step}: the passcode is answered ${kim.entered - at} ms after the line is back`);
+        await kim.types(nick);
+      }
+      if (step.startsWith('as the cards')) { await kim.isAsked(); await kim.types(nick); }
       const came = await kim.hears('"welcome"', at, 30000);
       await kim.shot(`dies-${step.replace(/ /g, '-')}`);
       holds(came !== null, `dies ${step}: they are in ${came} ms after the line is back`);
