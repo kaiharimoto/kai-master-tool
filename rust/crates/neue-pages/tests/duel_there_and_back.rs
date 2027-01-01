@@ -84,7 +84,13 @@ fn any_move(s: &DuelState, d: &mut Dice) -> DuelAction {
     let pos = d.of(&["FACE_UP_ATK", "FACE_UP_DEF", "FACE_DOWN_DEF", "FACE_DOWN_ATK"]).expect("a position");
     let phase = d.of(&["DRAW", "STANDBY", "MAIN1", "BATTLE", "MAIN2", "END"]).expect("a phase");
     let hundred = 100 * d.below(9);
-    let made = match d.below(40) {
+    let side = |mine: bool| {
+        s.on_field().into_iter().filter(move |u| s.card(*u).is_some_and(|c| (c.controller == s.active) == mine))
+    };
+    let (mine, theirs) =
+        (d.of(&side(true).collect::<Vec<_>>()).unwrap_or(field), d.of(&side(false).collect::<Vec<_>>()));
+    let battle = s.phase.label() == "Battle";
+    let made = match d.below(54) {
         0 | 1 => json!({"t": "phase", "phase": phase}),
         2 | 3 => json!({"t": "end"}),
         4 | 5 => json!({"t": "draw", "seat": seat, "n": 1}),
@@ -117,6 +123,19 @@ fn any_move(s: &DuelState, d: &mut Dice) -> DuelAction {
         36 => json!({"t": "stow", "seat": seat}),
         37 => json!({"t": "clear"}),
         38 => json!({"t": "answer", "seat": seat, "respond": false}),
+        40..=44 if !battle => json!({"t": "phase", "phase": "BATTLE"}),
+        40..=44 => json!({"t": "attack", "seat": s.active, "attacker": mine, "target": theirs}),
+        45 => json!({"t": "ping", "seat": seat, "kind": "think", "place": zone}),
+        46 => json!({"t": "stow", "seat": seat, "coin": true}),
+        47 => {
+            json!({"t": "pick", "seat": seat, "to": {"t": "pile", "seat": seat, "kind": "BANISHED"}, "among": [uid, other],
+            "n": 2, "pos": "FACE_DOWN_DEF", "how": "banish"})
+        }
+        48 => json!({"t": "propose", "seat": 1 - s.active, "end": true}),
+        49 => json!({"t": "thinking", "seat": seat, "on": false}),
+        50 => json!({"t": "token", "seat": seat, "to": zone, "pos": "FACE_UP_ATK", "code": 900_000_099}),
+        51 => json!({"t": "target", "seat": seat, "from": field, "to": [uid], "on": false}),
+        52 => json!({"t": "chain", "seat": seat}),
         _ => json!({"t": "move", "uid": field, "to": pile, "how": "tribute"}),
     };
     let text = made.to_string();
