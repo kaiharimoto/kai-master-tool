@@ -660,6 +660,38 @@ person's: theirs stops the rule, the operator's does not, and rules that do not 
 What it refuses is held for the person, with the rule first in the journal and the advisor's own reasons after it. Their Keep then stops the rule and lands.
 Where it was the person's own Keep that waited, it is the rule that holds it and not they.
 
+# One match, counted the same everywhere (B1801 to B1804, B1818), 1 January
+
+Reviewer C wrote the same 2–1 down each way it can be and asked every page what it counts. What is so now:
+
+- **The record of a duel has two fields more, with defaults**: `game`, which of its match it was (0: not said), and each seat's `brought`, the print of the deck brought to the match; `deckPrint` stays
+  what was dealt. By reading, Kotlin's app reads past both, and writes a record again only where a duel on its own table ends otherwise than it did. So nothing stands beside the file. A game 4 is no
+  new thing to it: a table kept one before, and it asks only whether a game is the first.
+- **An older record of the Lounge is read by its order**: the dice are rolled for a match's first game alone, so one without a roll follows the last before it of the same two seats, within a day, while
+  nobody has won two. It is one of the deck that one was brought with. One with none before it stays a game 1.
+- **A sided game is one of the deck that was brought**, in the Lounge, at this screen's table and by hand. Lines kept on Prep before, with the sided print, stay as they are, and are said as what
+  they are: "Games with cards no kept version has", apart from "Games from before versions were kept". On Prep's page *Earlier* is now *Not kept*.
+- **The one ledger is read by** Present's matchups slide, Ai World, `prep_state` (with what is beside it), the rounds scored, *Choose for the field*, the proposals' score in *Test scores* and the count
+  `log_game` ends with. `neue-lanes --test games_law` names who else may look at Prep's document, and why.
+- **A deck met under its name alone** (the Lounge's of a friend, or one typed) is today's deck of that name in the field. It counted as "an older list" before, and left the row where those are off.
+- ***What is weak***: a duel against Ai that has a record is counted by it alone, and a round of an event, a whole match, is no game lost.
+- **After a drawn game** it is "game 4, best of three". The form offers *Game 4* and `log_game` takes it where a drawn one was written down before it and nobody has won two; otherwise it is refused
+  with the reason.
+- **Found on the way**: *Test scores* looked for the duels' records in `records/`, where there are none, and so never settled what Ai had called of a duel. It reads `duel/records/` now.
+
+# The small mistakes of the seminars' files, 1 January
+
+1,097 planted that compile; 885 are noticed now (769 before `tests/seminars/small.rs`), 191 get through and 21 are reached by no test. All were read by their line, and this is why each was left. **Read, not proved.**
+
+- **Said in the log alone**, or the last letter of a sentence: over thirty.
+- **Held twice**: what goes with a deleted deck or seminar is stopped by the list of what is gone, by the text having to be there, and by the sound's own end; taking away any one changes nothing.
+- **The same by another way**: a look at what did not change, a window read once more often, a file whose names are sorted again, a working copy written again.
+- **Waits and bounds** a step longer or shorter, or a thread that looks without resting: slower or warmer, never another answer.
+- **What cannot be had in a test**: a thread the system will not begin, a microphone of the system's own, the page in a browser.
+- **Whether the window is drawn again**: each goes with a note, which draws it.
+
+**Left for another day**: study's, 3,869 planted in the same build and not tried again; its page of 31 December stands.
+
 # Where this stands, 1 January
 
 1. Laid and read: everything to 1782ec46de, which is in rust-work/r710a-sync. This branch stands on that tree at c19ed09a89 since; what comes after is laid on it by being here.
