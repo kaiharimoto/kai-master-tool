@@ -400,8 +400,8 @@ fn numbered(
     }
     let (site, seen) = (field::site(app), seen.clone());
     let reads = move |_: &super::outside::Reader<'_>| {
-        let page = site.text(&format!("{SITE}/deck/{number}"))?;
-        let read = player_pages::read_deck(&page, "", number).map_err(|why| unread(&why))?;
+        let read = |page: &str| player_pages::read_deck(page, "", number).map_err(|why| unread(&why));
+        let read = site.read(&format!("{SITE}/deck/{number}"), read)?;
         read.ok_or_else(|| format!("YGOPRODeck has no list numbered {number}."))
     };
     away(app, "a list", reads, move |app, read: Result<TournamentDeck, String>| match read {
@@ -509,19 +509,23 @@ fn import(app: &mut App, i: &Object, d: &TournamentDeck) -> Result<Answer, Strin
 fn players_called(site: &Site, query: &str) -> Result<Vec<TournamentPlayer>, String> {
     let words = player_pages::player_path(query);
     let words = words.rsplit('/').next().unwrap_or_default().to_string();
-    let body = site.text(&format!("{SITE}/tournaments/player-search/?search={words}"))?;
-    let found = player_pages::search(&body);
+    site.read(&format!("{SITE}/tournaments/player-search/?search={words}"), |body| players_on(site, body))
+}
+
+/// The players a page of the site's search names.
+fn players_on(site: &Site, body: &str) -> Result<Vec<TournamentPlayer>, String> {
+    let found = player_pages::search(body);
     if !found.is_empty() {
         return Ok(found);
     }
-    let career = player_pages::career(&body).filter(|c| !c.results.is_empty());
+    let career = player_pages::career(body).filter(|c| !c.results.is_empty());
     if let Some(PlayerCareer { name, country, results, .. }) = career {
         let path = player_pages::player_path(&name);
-        site.also(&format!("{SITE}{path}"), &body);
+        site.also(&format!("{SITE}{path}"), body);
         let last_seen = results.into_iter().next().map(|r| r.date).unwrap_or_default();
         return Ok(vec![TournamentPlayer { name, country, last_seen, path }]);
     }
-    if player_pages::no_matches(&body) || player_pages::not_found(&body, "") {
+    if player_pages::no_matches(body) || player_pages::not_found(body, "") {
         return Ok(Vec::new());
     }
     Err(unread(&Unread::Layout("player search")))
@@ -562,8 +566,8 @@ fn player(app: &mut App, name: String, archetype: Option<String>) -> Reply {
             },
         };
         let Some(path) = path else { return which(&name, &found) };
-        let career = site.text(&format!("{SITE}{path}")).and_then(|body| {
-            let read = player_pages::read_career(&body, "").map_err(|why| unread(&why))?;
+        let career = site.read(&format!("{SITE}{path}"), |body| {
+            let read = player_pages::read_career(body, "").map_err(|why| unread(&why))?;
             Ok(read.filter(|c| !c.results.is_empty()))
         });
         match career {

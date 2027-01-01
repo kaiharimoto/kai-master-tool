@@ -170,6 +170,21 @@ fn text(fetch: &Fetch, texts: &Mutex<Texts>, url: &str, clock: fn() -> i64, paus
     Ok(body)
 }
 
+/// [`text`] as `reads` takes it. One that does not read is not kept: asked again it may be whole, where the hour would have given the same
+/// half of a page, or a page that said to come back later, each time.
+fn read_as<T>(
+    (fetch, texts): (&Fetch, &Mutex<Texts>),
+    url: &str,
+    (clock, pause): (fn() -> i64, Duration),
+    reads: impl FnOnce(&str) -> Result<T, String>,
+) -> Result<T, String> {
+    let read = reads(&text(fetch, texts, url, clock, pause)?);
+    if read.is_err() {
+        texts.lock().unwrap_or_else(PoisonError::into_inner).remove(url);
+    }
+    read
+}
+
 impl Field {
     /// The field read from the kept lists; none until some are.
     pub fn read(&self) -> Option<&Rc<Read>> {
@@ -253,7 +268,7 @@ impl Field {
         let asked = move || {
             let page = |tier: i32, page: i32| {
                 let url = tournaments::page_url(tier, page);
-                tournament_decks::parse(&text(&fetch, &texts, &url, clock, pause)?, tier)
+                read_as((&fetch, &texts), &url, (clock, pause), |body| tournament_decks::parse(body, tier))
             };
             let read = tournaments::recent((TIER, DAYS, Some(format), PAGES), clock(), page);
             let got = if !read.decks.is_empty() {
@@ -332,15 +347,15 @@ pub(crate) struct Site {
 }
 
 impl Site {
-    /// `fetched(url)`: what a page says, or why it was not read, in words.
-    pub fn text(&self, url: &str) -> Result<String, String> {
+    /// `fetched(url)`: what a page says as `reads` takes it, or why it was not read, in words.
+    pub fn read<T>(&self, url: &str, reads: impl FnOnce(&str) -> Result<T, String>) -> Result<T, String> {
         let Some(fetch) = &self.fetch else { return Err(unreachable::of(url, &banlists::offline())) };
-        text(fetch, &self.texts, url, self.clock, self.pause)
+        read_as((fetch, &self.texts), url, (self.clock, self.pause), reads)
     }
 
     /// `page(tier, page)`: a page of a tier's lists, newest first.
     pub fn page(&self, tier: i32, page: i32) -> Result<Vec<TournamentDeck>, String> {
-        tournament_decks::parse(&self.text(&tournaments::page_url(tier, page))?, tier)
+        self.read(&tournaments::page_url(tier, page), |body| tournament_decks::parse(body, tier))
     }
 
     /// The time it goes by.
@@ -448,5 +463,29 @@ fn format(app: &App) -> DeckFormat {
         _ if app.settings().genesys => DeckFormat::Genesys,
         Format::Ocg => DeckFormat::Ocg,
         Format::Tcg => DeckFormat::Tcg,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    /// Half a page, or one that says to come back later, was given again for an hour, whoever asked.
+    #[test]
+    fn a_page_that_does_not_read_is_asked_for_again_and_one_that_does_is_not() {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counts = Arc::clone(&asked);
+        let fetch: Fetch = Arc::new(move |_| {
+            let first = counts.fetch_add(1, Ordering::SeqCst) == 0;
+            Ok(if first { "[1, 2" } else { "[1, 2]" }.to_string())
+        });
+        let texts = Mutex::new(Texts::default());
+        let whole = |body: &str| if body.ends_with(']') { Ok(body.len()) } else { Err("half of it".to_string()) };
+        let reads = || read_as((&fetch, &texts), "https://made-up.example/", (|| 5, Duration::ZERO), whole);
+        assert_eq!(reads(), Err("half of it".into()));
+        assert_eq!((reads(), reads()), (Ok(6), Ok(6)));
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
     }
 }

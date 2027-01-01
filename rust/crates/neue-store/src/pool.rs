@@ -110,6 +110,9 @@ const A_PAGE: i64 = 200_000;
 /// How far another device's clock may run on, or this one be put right.
 const AN_HOUR_MS: i64 = 60 * 60 * 1000;
 
+/// How many cards make a pool that an answer is held against: the game has had more for twenty years.
+const WHOLE: i64 = 1_000;
+
 /// `CardRepository.sync`: the pool fetched again unless it is younger than `max_age_ms` (or `force`), whole or not at
 /// all, with the record beside it. A pool stored without release data is fetched again whatever its age.
 ///
@@ -154,6 +157,13 @@ pub fn sync(
     if cards.is_empty() {
         let why = String::from("The card database returned no cards.");
         return Ok(SyncResult::Failed { why, cards: count, answered: true });
+    }
+    // Cards are added to the game and seldom taken out: an answer with fewer than half of those here is a part of it, and decks would lose the
+    // names and the pictures of the rest.
+    let sent = i64::try_from(cards.len()).unwrap_or(i64::MAX);
+    if count >= WHOLE && sent < count / 2 {
+        let why = format!("The card database returned {sent} cards, where there were {count}.");
+        return Ok(SyncResult::Failed { why, cards: count });
     }
 
     let total = i32::try_from(cards.len()).unwrap_or(i32::MAX);
@@ -306,6 +316,18 @@ mod tests {
         assert_eq!(cards::status(&connection).expect("status"), (2, Some(10 * DAY)), "the pool kept");
         let record = prefs::pool_record(&connection).expect("read").expect("kept");
         assert_eq!(record.version.as_deref(), Some("147.20"), "the record kept with it");
+    }
+
+    #[test]
+    fn a_part_of_the_pool_never_replaces_the_whole() {
+        let mut connection = database();
+        run(&mut connection, &MadeUp::new("147.20", 1_200), 10 * DAY, false);
+        let (result, _) = run(&mut connection, &MadeUp::new("147.21", 500), 10 * DAY, true);
+        let why = "The card database returned 500 cards, where there were 1200.".to_string();
+        assert_eq!(result, SyncResult::Failed { why, cards: 1_200 });
+        assert_eq!(cards::status(&connection).expect("status"), (1_200, Some(10 * DAY)), "the pool kept");
+        let (result, _) = run(&mut connection, &MadeUp::new("147.21", 1_190), 10 * DAY, true);
+        assert!(matches!(result, SyncResult::Updated { cards: 1_190, .. }), "a few may go");
     }
 
     #[test]
