@@ -207,6 +207,8 @@ struct Heard {
     out_of_steps: bool,
     over: bool,
     trace: Option<Tracing>,
+    /// The connection that answers.
+    on: Option<AiConnection>,
     /// It is a crew's root that answers.
     root: bool,
 }
@@ -395,6 +397,7 @@ impl Heard {
             out_of_steps: false,
             over: false,
             trace: None,
+            on: None,
             root: false,
         }
     }
@@ -532,7 +535,10 @@ impl Shared {
                 }
                 AgentEvent::Round { usage, measured, .. } => {
                     // Counted as it is spent: a run stopped or failed used what it used (B460).
-                    heard.session.usage = heard.session.usage.plus(usage);
+                    heard.session.usage = match &heard.on {
+                        Some(on) => prices::with(&heard.session.usage, usage, on),
+                        None => heard.session.usage.plus(usage),
+                    };
                     if *measured {
                         heard.session.context = usage.window();
                     }
@@ -925,7 +931,7 @@ impl Running {
 
     fn traced(&self, mode: &str, session: &str, connection: &AiConnection) -> ControlFlow<()> {
         let trace = self.shared.traces.begin(mode, session, connection).of(&self.shared.calls);
-        self.shared.on(|_, heard| heard.trace = Some(trace))
+        self.shared.on(|_, heard| (heard.trace, heard.on) = (Some(trace), Some(connection.clone())))
     }
 
     /// `startFresh()`'s job. A command-line app keeps its own history, which nothing here can sum up.
