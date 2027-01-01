@@ -164,14 +164,14 @@ fn why_there_are_no_words_is_said() {
         (7, NOTHING_SAID),
         (6, NOTHING_SAID),
         (9, "The microphone was not allowed."),
-        (1, "The recogniser needs the network, and could not reach it."),
-        (2, "The recogniser needs the network, and could not reach it."),
-        (8, "The recogniser is busy; try again."),
+        (1, "Your phone's speech service needs the network, and could not reach it."),
+        (2, "Your phone's speech service needs the network, and could not reach it."),
+        (8, "Your phone's speech service is busy. Try again."),
         (3, "The microphone could not be used: a call or another app may have it. Try again once it is free."),
         (10, "Your phone's speech service needs a moment. Wait a little, then try again."),
-        (4, "The recogniser stopped. Try again."),
-        (5, "The recogniser stopped. Try again."),
-        (11, "The recogniser stopped. Try again."),
+        (4, "Your phone's speech service stopped. Try again."),
+        (5, "Your phone's speech service stopped. Try again."),
+        (11, "Your phone's speech service stopped. Try again."),
         (12, "Your phone cannot hear your language yet. Add it in the phone's settings for voice typing."),
         (13, "Your phone cannot hear your language yet. Add it in the phone's settings for voice typing."),
     ] {
@@ -251,7 +251,7 @@ fn a_recogniser_that_never_answers_is_given_up_on() {
     until(|| listener.hold.active());
     thread::sleep(Duration::from_millis(50));
     listener.hold.stop();
-    assert_eq!(listener.end(), [failed("The recogniser did not answer; try again.")]);
+    assert_eq!(listener.end(), [failed("Your phone's speech service did not answer. Try again.")]);
     assert!((10..14).contains(&begun.elapsed().as_secs()));
 }
 

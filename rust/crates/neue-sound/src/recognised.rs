@@ -105,20 +105,20 @@ fn error(number: i32) -> String {
         // ERROR_INSUFFICIENT_PERMISSIONS
         9 => "The microphone was not allowed.".to_string(),
         // ERROR_NETWORK, ERROR_NETWORK_TIMEOUT
-        2 | 1 => "The recogniser needs the network, and could not reach it.".to_string(),
+        2 | 1 => "Your phone's speech service needs the network, and could not reach it.".to_string(),
         // ERROR_LANGUAGE_NOT_SUPPORTED, ERROR_LANGUAGE_UNAVAILABLE
         12 | 13 => {
             "Your phone cannot hear your language yet. Add it in the phone's settings for voice typing.".to_string()
         }
         // ERROR_RECOGNIZER_BUSY
-        8 => "The recogniser is busy; try again.".to_string(),
+        8 => "Your phone's speech service is busy. Try again.".to_string(),
         // ERROR_AUDIO
         3 => "The microphone could not be used: a call or another app may have it. Try again once it is free."
             .to_string(),
         // ERROR_TOO_MANY_REQUESTS
         10 => "Your phone's speech service needs a moment. Wait a little, then try again.".to_string(),
         // Its number is in the log (`Hearing.java`).
-        _ => "The recogniser stopped. Try again.".to_string(),
+        _ => "Your phone's speech service stopped. Try again.".to_string(),
     }
 }
 
@@ -177,7 +177,7 @@ impl<S: System> SystemVoice<S> {
                 self.system.stop(waits.number);
             }
             if stopped_at.is_some_and(|at| at.elapsed() >= ANSWERS) {
-                return failed("The recogniser did not answer; try again.");
+                return failed("Your phone's speech service did not answer. Try again.");
             }
             let Some(told) = waits.next() else { continue };
             match told {
