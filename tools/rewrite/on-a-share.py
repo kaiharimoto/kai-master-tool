@@ -102,7 +102,7 @@ class Share:
             until = time.monotonic() + 60
             while True:
                 try:
-                    powershell(f"if (-not ({self.its})) {{ New-SmbShare -Temporary $true -Name '{self.name}' -Path '{self.folder}' -FullAccess ([Security.Principal.WindowsIdentity]::GetCurrent().Name) | Out-Null }}")
+                    powershell(f"if (-not ({self.its})) {{ New-SmbShare -Temporary:$true -Name '{self.name}' -Path '{self.folder}' -FullAccess ([Security.Principal.WindowsIdentity]::GetCurrent().Name) | Out-Null }}")
                     break
                 except RuntimeError:
                     if time.monotonic() > until:
