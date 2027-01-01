@@ -48,6 +48,7 @@ mod quick;
 pub mod reader;
 pub mod seed;
 pub mod session_end;
+pub mod spare;
 pub mod system;
 pub mod unkept;
 pub mod waiting;
@@ -230,6 +231,8 @@ pub struct Host {
     /// How it was to close when the person was asked about a deck that is nowhere ([`unkept`]), and whether their yes stands now.
     goes: Option<unkept::Way>,
     anyway: bool,
+    /// The person knows what is lost by closing now: they let it go.
+    told_so: bool,
     /// Why the library would not take the deck the last time it was asked.
     refused: Option<String>,
     /// The app: the builder's state, the cards' pictures and the hands, and what the pages share.
@@ -388,6 +391,7 @@ impl Host {
             leaves: None,
             goes: None,
             anyway: false,
+            told_so: false,
             refused: None,
             app: loaded.app,
             shell: Shell::new(),
@@ -1638,6 +1642,8 @@ impl Host {
     /// not, or that could not be saved, is copied beside the library.
     pub fn closing(&mut self) {
         self.keeps_first();
+        let refused = self.last.refused();
+        self.leaves_word_of(&refused);
         // Whoever goes on after all waits for the library as ever.
         if let Some(library) = &self.app.library {
             library.waits_as_ever();
