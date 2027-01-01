@@ -727,3 +727,20 @@ has a decision by the operator, and no journal without one moved. All 309 tests 
 5. Red on the tree at c19ed09a89, and not by this branch: `neue-host --test killed` does not build, `neue-lanes --test settings_places` names two sentences, and
    `crews_played_tests` of `neue-runs` finds the card said in a question.
 6. Not run here: the whole of parity, the whole suite, Windows, a Mac, a real course, a real microphone.
+
+# A course's notes can be read (B1900), 1 January
+
+*Notes…* stands beside *Replays…*, on the strip of a course that has any and where a course is begun. The chapters are on one side and a chapter's notes on the other; on a phone upright one stands in the other's place. Over the notes stands
+whose they are and of what ("Ai's notes on chapter 1 of “Lanterns from the beginning” by Robin, last written 2026-12-22."), the chapter's address, and *Open the chapter*. A card's name opens the card, words can be picked out, nothing is changed. A chapter
+with none says why: not read, read and not noted yet, its video waits, or it could not be read. While a study goes on, what it writes comes in and the reader stays where they are. The pages kept of a course are not shown.
+
+- It is `neue-pages/src/ai/course/notes.rs`, held by five tests in `--test ai_course`. New scenes: `course-notes`, `course-notes-dark`, `course-notes-phone` in `fixtures/ui/ai/`; **their pictures are not written yet**, so `ai_shots` and
+  `every_picture` are red until the kept answers are made. The pictures `course*`, `teach-course*` and `replays*` change their words as well. kai has not seen it: [the desk](r64b-notes/desk.png), [a phone](r64b-notes/phone.png).
+- "Kept on this computer" on a course's strip and in *Replays* is "on this device", and "1 messages" is "1 message".
+- A device that has the course and not its notes says "These notes are on the computer that studied this course.", and one with no course at all that notes stay there.
+
+**To carry the notes to the person's other devices** (nothing of it is built):
+
+1. `ai/courses/` is kept back in two places: `sync/items.rs` leaves the whole folder out, and `backup/paths.rs` names `courses` among `AI_FOLDERS`. Only `*/notes/*.md` and `*/replay-notes/*.md` would be let through, by a line of their own in each.
+2. A reader needs the chapters' titles and addresses, and `course.json` must not travel: it is a study's queue, written at each step, and two devices would go on with one study. So one small file more a course, its title, author and chapters, written as a study ends.
+3. An older app that syncs would carry the new files and show nothing. Deleting a course has to take them from the other devices, and notes on a course somebody sells would lie in the person's own cloud, which is for kai to say yes to.

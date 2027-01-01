@@ -7,7 +7,7 @@ use common::ai::{DESK, Made, connection, courses, open, put, window};
 use common::window::Window;
 use neue_core::ai::chat::{ToolResult, ToolUse};
 use neue_core::json;
-use neue_pages::ai::course::{Studies, replays};
+use neue_pages::ai::course::{Studies, notes, replays};
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
@@ -171,7 +171,7 @@ fn a_paused_course_says_where_it_is_and_what_is_kept() {
     let (mut w, made) = shown("course", DESK);
     assert!(w.says("Studying \u{b7} Lanterns from the beginning"));
     assert!(w.says("Paused. \u{b7} 2 of 4 chapters \u{b7} 2 of 3 replays"), "{:?}", w.said());
-    assert!(w.says("Kept on this computer: 3 of 4 pages, 6 pictures, 2 replays."));
+    assert!(w.says("Kept on this device: 3 of 4 pages, 6 pictures, 2 replays."));
     assert!(w.mentions("Last exam: ") && w.mentions("1 chapter video without captions waits to be heard"));
     for name in ["resume", "exam", "control", "replays", "copy", "stop"] {
         assert!(w.has(&format!("ai:course:{name}")), "{name}");
@@ -358,7 +358,7 @@ fn a_replay_is_read_and_played_from_on_a_phone_held_either_way() {
 fn a_replay_is_found_and_read_a_turn_at_a_time() {
     let (mut w, _) = shown("replays", DESK);
     until(&mut w, |w| w.has("ai:replays:row:100-0001"));
-    assert!(w.says("Every DuelingBook replay kept on this computer: 3. Read here, never from DuelingBook again."));
+    assert!(w.says("Every DuelingBook replay kept on this device: 3. Read here, never from DuelingBook again."));
     assert!(w.says("2 games \u{b7} Lanterns from the beginning \u{b7} replay 1, ch. 1 \u{b7} noted"));
     assert!(
         w.says("1 game \u{b7} added \u{b7} locals")
@@ -537,4 +537,108 @@ fn the_courses_come_in_once_they_are_read() {
     assert_eq!(known(&w), Some((false, 1)));
     let current = |w: &Window| w.hands.app.held::<Studies>().is_some_and(|s| s.current.is_some());
     assert!(current(&w), "the one to go on with is on screen");
+}
+
+/// B1900: what is written down of a course for hours could be read by Ai and by nobody else.
+#[test]
+fn a_courses_notes_are_read_a_chapter_at_a_time() {
+    let (mut w, _) = shown("course-notes", DESK);
+    until(&mut w, |w| w.says("The plan"));
+    assert!(w.says("Lanterns from the beginning") && w.says("What the deck is for"));
+    let of =
+        "Ai's notes on chapter 1 of \u{201c}Lanterns from the beginning\u{201d} by Robin, last written 2026-12-22.";
+    assert!(w.says(of) && w.says("https://guides.example.com/lanterns/1"), "{:?}", w.said());
+    // What is not there yet is said, and is nothing to press.
+    assert!(w.says("Read, and no notes yet") && w.says("Not read yet"));
+    assert!(w.has("ai:notes:row:2") && !w.has("ai:notes:row:3") && !w.has("ai:notes:row:4"));
+    assert_eq!(w.why_not("ai:notes:before").as_deref(), Some("These are the first notes"));
+    let line = "Light the lantern before anything is shown.";
+    assert_eq!(w.drags(line).as_deref(), Some(line), "what is read is picked out by dragging");
+
+    w.click("ai:notes:open");
+    assert_eq!(w.asked(), [Ask::Browse("https://guides.example.com/lanterns/1".into())]);
+    w.click("ai:notes:after");
+    until(&mut w, |w| w.mentions("The heron goes back for the kettle"));
+    assert!(w.says("One lantern, step by step") && !w.says("The plan"));
+    assert_eq!(w.why_not("ai:notes:after").as_deref(), Some("There are no notes after these"));
+    w.click("ai:notes:row:1");
+    until(&mut w, |w| w.says("The plan"));
+    w.click("ai:notes:close");
+    assert!(!w.has("ai:notes:close"));
+
+    // From the strip of the course, and from where a course is begun.
+    w.click("ai:course:notes");
+    until(&mut w, |w| w.says("The plan"));
+    w.click("ai:notes:close");
+}
+
+#[test]
+fn notes_are_read_on_a_phone_in_the_place_of_their_contents() {
+    let (mut w, _) = shown("course-notes", (Form::Phone { tall: true }, (1080, 2400), 2.625));
+    until(&mut w, |w| w.has("ai:notes:row:1"));
+    assert!(!w.says("The plan") && !w.has("ai:notes:contents") && !w.has("ai:notes:after"));
+    w.tap("ai:notes:row:1");
+    until(&mut w, |w| w.says("The plan"));
+    assert!(!w.has("ai:notes:row:1"));
+    w.tap("ai:notes:contents");
+    assert!(w.has("ai:notes:row:1") && !w.says("The plan"));
+    w.tap("ai:notes:row:2");
+    until(&mut w, |w| w.mentions("The heron goes back for the kettle"));
+    // Back leads to the contents first, and then out.
+    w.key("escape");
+    assert!(w.has("ai:notes:row:1") && w.has("ai:notes:close"));
+    w.key("escape");
+    assert!(!w.has("ai:notes:close"));
+}
+
+#[test]
+fn a_courses_notes_have_room_to_be_read_on_a_phone_held_either_way() {
+    let lying = (Form::Phone { tall: false }, (800, 360));
+    let upright = (Form::Phone { tall: true }, (360, 740));
+    for ((form, size), letters) in [lying, upright].into_iter().flat_map(|at| [(at, 1.0), (at, 1.3)]) {
+        let (mut w, _) = shown("course-notes", DESK);
+        until(&mut w, |w| w.says("The plan"));
+        w.click("ai:notes:row:1");
+        for name in ["ai:notes:after", "ai:notes:close"] {
+            w.hands.brings(form, size, letters, name);
+        }
+        let page = w.hands.page.whole("scroll:dialog:ai:notes-page").expect("its page");
+        assert!(page[3] - page[1] >= 100.0, "{size:?} at {letters}: {page:?}");
+    }
+}
+
+/// Notes that are on another computer, or do not read, are said to be; and so is that no course was studied here at all.
+#[test]
+fn notes_that_are_not_here_are_said_to_be_elsewhere() {
+    let mut talk = file("course-notes");
+    talk["files"].as_object_mut().expect("files").remove("ai/courses/lanterns/notes/1.md");
+    let (mut w, _) = showing(&talk, DESK);
+    until(&mut w, |w| w.says("These notes are on the computer that studied this course."));
+    assert!(w.mentions("Ai's notes on chapter 1") && !w.mentions("last written"));
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/courses/lanterns/notes/1.md").expect("what does not read as a file");
+    w.click("ai:notes:row:1");
+    until(&mut w, |w| w.mentions("These notes could not be read just now."));
+
+    let (mut w, _) = window(DESK);
+    notes::open(&mut w.hands.app, None);
+    w.settled();
+    assert!(w.mentions("No course was studied on this device. A course's notes stay on the computer that studied it."));
+}
+
+/// A study writes on while its notes are read: what it has written since is there, and the reader stays where they are.
+#[test]
+fn notes_grow_as_the_study_goes_on() {
+    let (mut w, _) = shown("course-notes", DESK);
+    until(&mut w, |w| w.says("The plan"));
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.write("ai/courses/lanterns/notes/1.md", b"- Something written since.\n").expect("kept");
+    w.hands.app.with(|studies: &mut Studies, _| {
+        let mut now = studies.courses()[0].clone();
+        now.updated_at += 1;
+        now.chapters[2].noted_through = 1;
+        studies.current = Some(now);
+    });
+    until(&mut w, |w| w.says("Something written since."));
+    assert!(w.says("Notes of a part of it, so far") && w.has("ai:notes:row:3"));
 }

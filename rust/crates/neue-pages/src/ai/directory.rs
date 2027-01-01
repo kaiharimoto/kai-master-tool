@@ -732,5 +732,6 @@ fn detail(app: &App, s: &Summary) -> String {
         mode => ai_modes::of(mode).heading,
     };
     let mode = mode.map(|mode| format!(" \u{b7} {mode}")).unwrap_or_default();
-    format!("{}{mode} \u{b7} {} messages", day(app, s.updated_at), s.messages)
+    let many = if s.messages == 1 { "" } else { "s" };
+    format!("{}{mode} \u{b7} {} message{many}", day(app, s.updated_at), s.messages)
 }

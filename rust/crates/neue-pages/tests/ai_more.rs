@@ -232,7 +232,7 @@ fn a_conversation_says_what_it_was_and_where_it_was_kept() {
     assert_eq!(rows(&w), ["Untitled", "A game", "A lesson"], "the latest first");
     let day = |w: &Window, more: &str| w.said().iter().any(|said| said.ends_with(more));
     assert!(w.says("2026-12-23 \u{b7} 2 messages") || w.says("2026-12-22 \u{b7} 2 messages"), "{:?}", w.said());
-    assert!(day(&w, " \u{b7} Ai vs Ai \u{b7} 1 messages") && day(&w, " \u{b7} Fine Tuning \u{b7} 1 messages"));
+    assert!(day(&w, " \u{b7} Ai vs Ai \u{b7} 1 message") && day(&w, " \u{b7} Fine Tuning \u{b7} 1 message"));
     read(&mut w, "ai:directory:row:0");
     assert!(w.says("Delete") && w.says("Open conversation"));
     assert!(w.says("Saved on another connection. Sending here starts a new conversation."));

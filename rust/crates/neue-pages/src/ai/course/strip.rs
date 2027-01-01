@@ -9,7 +9,7 @@ use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::studies::{Studies, held, read};
-use super::{monitor, replays};
+use super::{monitor, notes, replays};
 use crate::shell::App;
 use crate::study;
 
@@ -24,6 +24,7 @@ const EXAM: &str = "ai:course:exam";
 const CONTROL: &str = "ai:course:control";
 const END_EXAM: &str = "ai:course:endexam";
 const REPLAYS: &str = "ai:course:replays";
+const NOTES: &str = "ai:course:notes";
 const COPY: &str = "ai:course:copy";
 const WATCH: &str = "ai:course:watch";
 
@@ -94,7 +95,7 @@ fn progress(course: &Course) -> String {
     out
 }
 
-/// What of it is kept on this computer.
+/// What of it is kept here.
 fn kept(course: &Course) -> Option<String> {
     let pages = course.chapters.iter().filter(|c| c.saved).count();
     let pictures: i32 = course.chapters.iter().map(|c| c.pictures).sum();
@@ -102,7 +103,7 @@ fn kept(course: &Course) -> Option<String> {
     let pictures = if pictures > 0 { format!(", {pictures} pictures") } else { String::new() };
     let replays = if replays > 0 { format!(", {replays} replays") } else { String::new() };
     let of = course.chapters.len();
-    (pages > 0).then(|| format!("Kept on this computer: {pages} of {of} pages{pictures}{replays}."))
+    (pages > 0).then(|| format!("Kept on this device: {pages} of {of} pages{pictures}{replays}."))
 }
 
 fn controls(kit: &Kit, app: &App, studies: &Studies, course: &Course, studying: bool) -> Vec<Node> {
@@ -140,6 +141,9 @@ fn controls(kit: &Kit, app: &App, studies: &Studies, course: &Course, studying: 
     if course.replays.iter().any(|r| read(r.state)) {
         action("Replays", REPLAYS, opens, None);
     }
+    if notes::any(course) {
+        action("Notes", NOTES, opens, None);
+    }
     if course.chapters.iter().any(|c| read(c.state)) {
         action("Save a copy", COPY, plain, None);
     }
@@ -168,6 +172,7 @@ pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
         NOT_NOW => asks(app, |study, _| study.dismiss()),
         WATCH => monitor::open(app),
         REPLAYS => replays::open(app),
+        NOTES => notes::open(app, on_show(app).as_ref()),
         BEGIN => asks(app, study::Studies::begin),
         DEEPER | RESUME => asks(app, study::Studies::resume),
         NOW => asks(app, study::Studies::try_now),

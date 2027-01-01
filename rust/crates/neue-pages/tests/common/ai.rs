@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, MODE_COURSE, MODE_PRINCIPLES, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE,
@@ -18,7 +18,7 @@ use neue_core::ai::remote::remote_messages::RemoteMessage;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_core::{json, kotlinx};
-use neue_pages::ai::course::{Studies, monitor, replays};
+use neue_pages::ai::course::{Studies, monitor, notes, replays};
 use neue_pages::ai::crew::start::{self, Proposal};
 use neue_pages::ai::run::{Answer, Asked, Begin, Problem, Run, Told};
 use neue_pages::ai::seminar::{self, list as seminars};
@@ -368,6 +368,16 @@ fn opens(talk: &Value, app: &mut App) {
             start::open(app, talk.get("proposal").map(of));
         }
         Some("replays") => replays::open(app),
+        Some("course-notes") => {
+            // They say when they were last written, which is the same day in every picture.
+            let root = app.folder.clone().expect("a folder");
+            for path in root.files("ai/courses").expect("its files").iter().filter(|path| path.contains("/notes/")) {
+                let file =
+                    std::fs::File::options().write(true).open(root.file_path(path).expect("inside")).expect("there");
+                file.set_modified(UNIX_EPOCH + Duration::from_millis(super::demo::PICTURED as u64)).expect("dated");
+            }
+            notes::open(app, None);
+        }
         Some("campaign") => campaign::open(app),
         Some("seminar") => seminar::start::open(app),
         Some("seminars") => seminars::open(app),

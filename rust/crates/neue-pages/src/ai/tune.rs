@@ -13,13 +13,13 @@ use neue_core::kotlin;
 use neue_core::prep::prep_plan;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_store::decks;
 use skia_safe::textlayout::TextAlign;
 
 use super::context::{form, labelled};
-use super::course::{Studies, replays};
+use super::course::{Studies, notes, replays};
 use super::lessons;
 use super::{hands, review};
 use crate::desk::Input;
@@ -31,6 +31,7 @@ use crate::{reader, study};
 const CANCEL: &str = "ai:tune:cancel";
 const START: &str = "ai:tune:start";
 const REPLAYS: &str = "ai:tune:replays";
+const NOTES: &str = "ai:tune:notes";
 const ADDRESS: &str = "ai:tune:address";
 const AGAINST: &str = "ai:tune:against";
 const SEMINAR: &str = "ai:tune:seminar";
@@ -316,7 +317,7 @@ impl Tune {
                      no more pages than a person would. A video chapter is played silently and read from its captions, or heard \
                      through the speech model on this computer (download it in {voice}), with a picture kept at \
                      each new scene. The DuelingBook replays it links to are opened in the same browser and read move by move. \
-                     Every page, picture and replay is kept on this computer, so nothing is opened twice."
+                     Every page, picture and replay is kept on this device, so nothing is opened twice."
         );
         let opens = ActionStyle { opens: true, ..ActionStyle::default() };
         let problem = app.held::<Studies>().and_then(|studies| studies.problem.as_deref());
@@ -324,8 +325,9 @@ impl Tune {
         let said = [field, kit.words(&about, false, true)].into_iter();
         let said = said.chain(problem.map(|problem| kit.words(problem, false, false))).collect();
         let form = [Node::column(0, Bias::START, said)];
-        let replays = kit.action("Replays", opens).pressing(Press::new(REPLAYS)).outside(vec![kit.flush_start()]);
-        form.into_iter().chain(self.orphans(kit, app)).chain([replays]).collect()
+        let way = |words: &str, name: &str| kit.action(words, opens).pressing(Press::new(name));
+        let kept = Node::flow(0, Along::Start, 0, vec![way("Notes", NOTES), way("Replays", REPLAYS)]);
+        form.into_iter().chain(self.orphans(kit, app)).chain([kept.outside(vec![kit.flush_start()])]).collect()
     }
 
     /// `A matchup, too`: the deck they expect to face.
@@ -513,6 +515,7 @@ impl Dialog for Tune {
             CANCEL => return After::Closes,
             ADDRESS => self.writing = Some(Writing::new(ADDRESS, &self.address, false)),
             REPLAYS => replays::open(app),
+            NOTES => notes::open(app, None),
             START if self.course() => {
                 if self.studies(app) {
                     return After::Closes;

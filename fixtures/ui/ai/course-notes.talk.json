@@ -1,0 +1,15 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "files": {
+  "ai/courses/lanterns/course.json": "{\"id\": \"lanterns\", \"start\": \"https://guides.example.com/lanterns\", \"title\": \"Lanterns from the beginning\", \"author\": \"Robin\", \"deckId\": \"<deck>\", \"deckName\": \"deck\", \"listed\": true, \"createdAt\": 1797975000000, \"updatedAt\": 1797975000000, \"chapters\": [{\"n\": 1, \"title\": \"What the deck is for\", \"url\": \"https://guides.example.com/lanterns/1\", \"kind\": \"TEXT\", \"state\": \"NOTED\", \"words\": 900, \"scanned\": true, \"depth\": 2, \"videoChecked\": true, \"saved\": true, \"pictures\": 2}, {\"n\": 2, \"title\": \"One lantern, step by step\", \"url\": \"https://guides.example.com/lanterns/2\", \"kind\": \"TEXT\", \"state\": \"NOTED\", \"words\": 900, \"scanned\": true, \"depth\": 2, \"videoChecked\": true, \"saved\": true, \"pictures\": 2, \"hasVideo\": true}, {\"n\": 3, \"title\": \"Against a deck that waits\", \"url\": \"https://guides.example.com/lanterns/3\", \"kind\": \"TEXT\", \"state\": \"READ\", \"words\": 900, \"scanned\": true, \"depth\": 2, \"videoChecked\": true, \"saved\": true, \"pictures\": 2}, {\"n\": 4, \"title\": \"What to side\", \"url\": \"https://guides.example.com/lanterns/4\", \"kind\": \"TEXT\", \"state\": \"PENDING\", \"words\": 900, \"scanned\": true, \"depth\": 2, \"videoChecked\": true, \"saved\": false, \"pictures\": 0}], \"replays\": [{\"n\": 1, \"url\": \"https://www.duelingbook.com/replay?id=100-0001\", \"chapter\": 1, \"state\": \"NOTED\", \"players\": \"Robin vs Noor\", \"games\": 2, \"depth\": 2}, {\"n\": 2, \"url\": \"https://www.duelingbook.com/replay?id=100-0002\", \"chapter\": 2, \"state\": \"READ\", \"players\": \"Sasha vs Robin\", \"games\": 2, \"depth\": 2, \"exam\": true}, {\"n\": 3, \"url\": \"https://www.duelingbook.com/replay?id=100-0003\", \"chapter\": 3, \"state\": \"PENDING\", \"players\": \"Robin vs Sasha\", \"games\": 2, \"depth\": 2}], \"examDrawn\": true, \"state\": \"PAUSED\"}",
+  "ai/courses/lanterns/notes/1.md": "## The plan\n\n- The deck wins by lighting [[Made-up Lantern]] twice, and everything else is there to reach the second time (ch. 1 §1).\n- Robin keeps [[Made-up Kettle]] back in the first turn: \"a kettle on the table is a kettle answered\" (ch. 1 §2).\n- It gives up a stronger first turn for a hand that is never empty. That is a choice, and Robin says when it is wrong: against a deck that has to go off at once (ch. 1 §4).\n\n## What to remember\n\n1. Light the lantern before anything is shown.\n2. Hold two cards, whichever they are.\n3. Count the herons left: with none, the second lantern is out of reach.\n",
+  "ai/courses/lanterns/notes/2.md": "- Begin with [[Made-up Lantern]]; it finds [[Made-up Heron]] (ch. 2 §1).\n- The heron goes back for the kettle only when the other side has one card or none (ch. 2 §3).\n"
+ },
+ "open": "course-notes"
+}

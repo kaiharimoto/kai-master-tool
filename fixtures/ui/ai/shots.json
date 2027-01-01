@@ -106,5 +106,8 @@
   {"name": "voice", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/voice.talk.json"]},
   {"name": "listening-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/listening.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
   {"name": "talking-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/talking.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
-  {"name": "listening-dark", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/listening.talk.json", "--theme=ink"]}
+  {"name": "listening-dark", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/listening.talk.json", "--theme=ink"]},
+  {"name": "course-notes", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/course-notes.talk.json", "--save=true"]},
+  {"name": "course-notes-dark", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/course-notes.talk.json", "--save=true", "--theme=ink"]},
+  {"name": "course-notes-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/course-notes.talk.json", "--save=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]}
 ]

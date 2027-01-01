@@ -50,7 +50,7 @@ const BESIDE: f32 = 720.0;
 const STACKS: f32 = 360.0;
 
 /// Said of a replay whose file is gone, or does not read as one.
-const UNREAD: &str = "This replay could not be read: its file on this computer is gone or is not whole.";
+const UNREAD: &str = "This replay could not be read: its file on this device is gone or is not whole.";
 
 /// What was kept of the replays, each parsed once while the library is open.
 struct Kept {
@@ -430,9 +430,7 @@ impl Dialog for Library {
 
     fn describes(&self, _: &App) -> Option<String> {
         let many = self.all.len();
-        Some(format!(
-            "Every DuelingBook replay kept on this computer: {many}. Read here, never from DuelingBook again."
-        ))
+        Some(format!("Every DuelingBook replay kept on this device: {many}. Read here, never from DuelingBook again."))
     }
 
     fn width(&self) -> f32 {
