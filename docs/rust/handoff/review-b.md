@@ -261,7 +261,9 @@
 - **hunt/platform's** `c61c7665e6`: yes. **hunt/ai's** `836c1521a3` (B1617): yes.
 - **hunt/ai to `84538cad6e`**, the whole of `neue-net`, `neue-ai` and `neue-runs` run: yes to B1627 (`13b56efaa6` with `6b4eeb8e66`), B1631 (`9ba4a02a9e`),
   B1632 (`1624fb6242`, `847ec30c3a`, `becfaf32a4`), B1628 (`7ae1b94f72`), `93a16179cc` and `73d24d94a2`. `b1627-on-the-line.patch` was made before its mend
-  and has to be made anew. Left over: a night beside the panel ends with its last answer not checked and nothing said; the panel says that it checks
-  while it waits for agents; a video by a model without a known price counts as nothing in a budget of dollars.
+  is gone. What was left over is mended too, yes to `72bae6c3c9`, `2490d3708d` and `d45678fb88`: a night beside the panel has its last answer looked at,
+  the panel says when it only waits for agents, and a video without a known price is said to be unpriced.
+- **r67c, to `87cf0896dd`**: yes to B1640 (`32f91efd07` with `87cf0896dd`) and `63f152a6de`. **r64b**: yes to `f9caf6c8d8`, `f9dce22bed`, `12ffebf6a4`.
+  **Critic A's** two tests of the study (`critic-a-study/two-tests.patch`): yes.
   The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
