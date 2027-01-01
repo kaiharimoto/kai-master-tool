@@ -39,6 +39,7 @@ use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
 use neue_core::ai::{ai_settings, asked_first};
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
+use neue_core::operator::operator_lock;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_core::sync::sha256;
 use neue_core::world::apps::app_manifest::AppManifest;
@@ -341,6 +342,13 @@ impl Host {
                 return no(format!("The input for {name} was not JSON."));
             }
             if let Some(why) = tool_spec::problem(spec, &j.input) {
+                return no(why);
+            }
+            let sees = j.caller.operator.as_ref().and_then(|o| o.sees.as_ref());
+            if operator_lock::ai_tool_changes(name, &j.input)
+                && super::seen::on_the_builder(name, &j.input)
+                && let Some(why) = sees.and_then(|deck| deck.moved(app))
+            {
                 return no(why);
             }
             // Outside any conversation's mode, crew or study.
@@ -1060,7 +1068,7 @@ fn given_deck(spec: &ToolSpec, input: &mut Object, deck: &str) {
 }
 
 /// The tools whose deck, where none is named, is another than the open one: the event's, a seat's at the table, a new show's.
-const DECK_OF_ITS_OWN: &[&str] = &[
+pub(super) const DECK_OF_ITS_OWN: &[&str] = &[
     "set_event",
     "log_game",
     "matchup_matrix",

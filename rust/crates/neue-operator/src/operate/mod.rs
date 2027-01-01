@@ -10,7 +10,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use neue_core::ai::chat::ToolUse;
+use neue_core::ai::chat::{ToolResult, ToolUse};
 use neue_core::ai::operator::operator_evidence::{self, OperatorEvidence};
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -25,7 +25,7 @@ use neue_host::Host;
 use neue_pages::phone_preview::Viewport;
 use neue_pages::reader::page as reader;
 use neue_pages::shell::{Note, PageId};
-use neue_pages::tools::{self, Caller, Ends, Operator};
+use neue_pages::tools::{self, Caller, Ends, Operator, Seen};
 use neue_pages::world::Worlds;
 
 use crate::center::{Center, held};
@@ -93,6 +93,8 @@ pub(crate) struct Kept {
     calls: AtomicU64,
     /// How often the server has closed: a wait that was begun before one ends.
     closings: AtomicU64,
+    /// The deck on the builder as Claude last read or changed it (B1848).
+    sees: Mutex<Option<Seen>>,
     /// An update or a restart is under way (`OperatorUnattended.underway`).
     under_way: AtomicBool,
 }
@@ -110,6 +112,23 @@ impl Kept {
 /// `ToolArgs.string(input, key)?.trim()?.takeIf { it.isNotEmpty() }`.
 fn trimmed<'a>(input: &'a Object, key: &str) -> Option<&'a str> {
     tool_spec::string(input, key).map(kotlin::trim).filter(|s| !s.is_empty())
+}
+
+/// Whether an action, by its name, changes the deck on the builder.
+fn edits_the_deck(name: &str) -> bool {
+    const ALL: [DeskAction; 10] = [
+        DeskAction::Undo,
+        DeskAction::Redo,
+        DeskAction::Save,
+        DeskAction::PoolAdd,
+        DeskAction::PoolAddToSide,
+        DeskAction::RemoveSelected,
+        DeskAction::GroupArrangement,
+        DeskAction::NewGroup,
+        DeskAction::NextArt,
+        DeskAction::PreviousArt,
+    ];
+    ALL.iter().any(|action| kotlin::equals_ignore_case(action.name(), name))
 }
 
 /// `providersInPlay()`: what a run started now would use: the panel's connection, and every one a route names.
@@ -286,12 +305,34 @@ impl Center {
         }
         // Read before the window is asked: what the person decided lies in files.
         let law = self.law()?;
+        let desk = self.shared().ok_or("The app is closing.")?;
         self.in_window(move |host| {
+            // The deck on the builder is the one Claude last saw there, or it hears of the other first.
+            let edits = !phone && host.app.page() == PageId::Builder && edits_the_deck(&name);
+            let stamp = |host: &Host| {
+                let (id, edits, name) = host.app.builder.stamp();
+                (id.map(str::to_string), edits, name.to_string())
+            };
+            let was = stamp(host);
+            if edits {
+                let mut sees = held(&desk.operating.sees);
+                let moved = sees.as_ref().and_then(|deck| deck.moved(&host.app));
+                *sees = Some(Seen::now(&host.app));
+                if let Some(why) = moved {
+                    return Err(why);
+                }
+            }
             if phone {
                 let done = host.in_preview(|phone| run_action(phone, &law, &name));
                 done.unwrap_or_else(|| Err(NO_PHONE.to_string()))
             } else {
-                run_action(host, &law, &name)
+                let done = run_action(host, &law, &name);
+                if stamp(host) == was {
+                    return done;
+                }
+                *held(&desk.operating.sees) = Some(Seen::now(&host.app));
+                let unkept = host.keep_deck().map(|why| format!(" {why}")).unwrap_or_default();
+                done.map(|said| said + &unkept)
             }
         })
     }
@@ -344,9 +385,11 @@ impl Center {
                 return Err(DISMISS_FIRST.to_string());
             }
             catalogue::will_do(&catalogue::offered(host), &named, &given)?;
-            Ok(host.app.with(|tools: &mut tools::Host, _| tools.calls()))
+            let calls = host.app.with(|tools: &mut tools::Host, _| tools.calls());
+            Ok((calls, Seen::now(&host.app), host.app.builder.stamp().1))
         });
-        let calls = asked.map_err(late)??;
+        let (calls, there, edits) = asked.map_err(late)??;
+        let sees = held(&self.operating.sees).clone();
         let n = self.operating.calls.fetch_add(1, Ordering::SeqCst);
         let id = format!("operator-{}-{n}", self.at());
         // What proves a number it writes: what Ai's tools answered Claude under this scope, never the panel's conversation.
@@ -354,13 +397,16 @@ impl Center {
         let turns = held(&self.operating.evidence).turns(&scope, self.at());
         let call = ToolUse { id: id.clone(), name: tool, input: args, extra: None, extra_from: String::new() };
         // For this one call: a tool that runs others inside it calls them as anybody does.
-        let caller =
-            move || Caller { operator: Some(Operator { own: true, turns, law: law.shared() }), ..Caller::default() };
+        let caller = move || Caller {
+            operator: Some(Operator { own: true, turns, law: law.shared(), sees }),
+            ..Caller::default()
+        };
         let waiting = calls.ask(call.clone(), caller);
         held(&self.operating.waits).push((id.clone(), waiting.ends()));
         let came = waiting.wait();
         held(&self.operating.waits).retain(|(of, _)| *of != id);
         let mut result = came.ok_or("This server closed before the app answered: whether it was done is not known.")?;
+        self.after_the_builder(&mut result, (&call.name, &call.input), (there, edits));
         // Once, before anything of it is kept, cut into pages or written: what proves a number is copied into the deck's own
         // files, and a key across a page's edge would be told in two halves.
         let keys = Keys::new(&self.keys());
@@ -385,6 +431,37 @@ impl Center {
         }
         pages.push_back((id, now, text));
         said(page)
+    }
+
+    /// What Claude knows of the deck on the builder once a tool was answered, and what was changed of it on the disk before it is told of it; where it
+    /// is not, that is said. `there` is the deck as the call was made, and how often it had been edited.
+    fn after_the_builder(&self, result: &mut ToolResult, (tool, input): (&str, &Object), there: (Seen, u64)) {
+        let (was, edits) = (there.0.clone(), there.1);
+        let after = self.window().does(move |host| {
+            let edited = host.app.builder.stamp().1 != edits;
+            // One that the person opened while the call ran is told of with the answer, as one that the call opened is.
+            let seen = if edited { Seen::now(&host.app) } else { there.0 };
+            (seen, edited.then(|| host.keep_deck()).flatten())
+        });
+        let Ok((seen, unkept)) = after else { return };
+        if !result.is_error {
+            let mut more = Vec::new();
+            if seen != was {
+                more.push(format!("On the builder now: {}. Before: {}.", seen.called(), was.called()));
+            } else if tools::on_the_builder(tool, input)
+                && operator_lock::ai_tool_changes(tool, input)
+                && !result.content.contains(&was.called())
+            {
+                more.push(format!("The deck: {}.", was.called()));
+            }
+            more.extend(unkept);
+            for line in more {
+                result.content.push_str(&format!("\n{line}"));
+            }
+        }
+        if tools::shows_the_builder(tool, input) {
+            *held(&self.operating.sees) = Some(seen);
+        }
     }
 
     fn note(&self, input: &Object) -> Operated {
@@ -489,6 +566,7 @@ fn acted(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     if steps
         && !matches!(host.app.page(), PageId::Present | PageId::Duel)
         && let Some(why) = tools::steps_refused(&host.app, law, action == DeskAction::Redo, 1)
+            .or_else(|| tools::step_not_claudes(&host.app, action == DeskAction::Redo))
     {
         return Err(why);
     }

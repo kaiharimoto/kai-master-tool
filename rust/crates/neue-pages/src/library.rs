@@ -658,6 +658,22 @@ pub fn save_builder(app: &mut App) -> Result<(), String> {
     Ok(())
 }
 
+/// The deck on the builder written as it stands, and not said to be saved: Auto save follows in its own time, and keeps one version of all that was
+/// done until then. Why not, when it was not.
+///
+/// # Errors
+///
+/// The library cannot be written, said in words.
+pub fn put_down(app: &mut App) -> Result<(), String> {
+    if app.builder.deck_id.is_none() {
+        return save_builder(app);
+    }
+    let Some(library) = &app.library else { return Err("there is no library to save it in".into()) };
+    // One that is under way is older, and would lie over this one.
+    library.settle();
+    Standing::of(&app.builder).write(library)
+}
+
 /// What is said once the person's own save is done.
 pub fn saved_words(app: &App) -> String {
     format!("Saved \"{}\".", named(&app.builder.name))

@@ -373,6 +373,16 @@ fn first_three(done: &[String]) -> String {
     done.iter().take(3).map(String::as_str).collect::<Vec<_>>().join(", ")
 }
 
+/// Which deck it was, for Claude at the desk: it works beside the person, who may have opened another since Claude last looked. Ai works in the deck its
+/// conversation is about, and is stopped where another came into view.
+fn to_claude(desk: &Desk<'_>, word: &str) -> String {
+    if desk.caller.operator.is_none() {
+        return String::new();
+    }
+    let name = one_line::quoted(&desk.app.builder.named(), one_line::MAX);
+    desk.app.builder.deck_id.as_ref().map_or_else(|| format!(" {word} {name}"), |id| format!(" {word} {name} ({id})"))
+}
+
 fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Said {
     if ops.is_empty() {
         return Ok(Answer::fail("No ops given."));
@@ -387,7 +397,9 @@ fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Said {
     let (done, now) = (a.done, a.deck);
     if !done.is_empty() {
         let more = if done.len() > 3 { "\u{2026}" } else { "" };
-        let said = format!("{}: {}{more}", desk.name(), first_three(&done));
+        // Whose it was, as the person is told.
+        let name = if desk.caller.operator.is_some() { "Claude".to_string() } else { desk.name() };
+        let said = format!("{name}: {}{more}", first_three(&done));
         desk.app.builder.set_cards(now.clone(), &said);
     }
     desk.app.go(PageId::Builder, None);
@@ -395,7 +407,7 @@ fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Said {
     let mut content = if done.is_empty() {
         "Nothing changed.".to_string()
     } else {
-        format!("Done: {}. Now {}.", done.join("; "), sizes(&now))
+        format!("Done{}: {}. Now {}.", to_claude(desk, "on"), done.join("; "), sizes(&now))
     };
     content += &noted(&a.problems);
     if !broke.is_empty() {
@@ -957,6 +969,21 @@ pub(super) fn not_yours(desk: &Desk<'_>, redo: bool) -> Option<String> {
     })
 }
 
+/// The same for Claude's own press of Undo or Redo: why the builder's next step is not its to take, in the words of `app`.
+pub fn step_not_claudes(app: &App, redo: bool) -> Option<String> {
+    let (what, by) = steps_ahead(&app.builder, redo).into_iter().next()?;
+    let (step, tool) = if redo { ("put back", "redo: true and all: true") } else { ("taken back", "all: true") };
+    let whose = match by {
+        Hand::Claude => return None,
+        Hand::Person => "the person's",
+        Hand::Ai => "Ai's",
+    };
+    Some(format!(
+        "The next step is {whose}, and not yours: \u{201c}{what}\u{201d}. It is {step} only if the person asked for that, by desk_ai_tool undo \
+         with {tool}."
+    ))
+}
+
 /// `steps` taken back or put back, up to the first that is somebody else's unless `all` were asked for, and each said (LATER 62).
 fn undo(desk: &mut Desk<'_>, steps: i32, redo: bool, all: bool) -> Answer {
     let steps = usize::try_from(steps.clamp(1, 50)).unwrap_or(1);
@@ -983,7 +1010,8 @@ fn undo(desk: &mut Desk<'_>, steps: i32, redo: bool, all: bool) -> Answer {
     }
     let said = if own == 0 { ".".to_string() } else { format!(": {said}.") };
     let left = left.map(|why| format!(" {why}")).unwrap_or_default();
-    Answer::ok(format!("{did} {own} step{}{said}{left}", if own == 1 { "" } else { "s" }), format!("{did} {own}"))
+    let of = to_claude(desk, "of");
+    Answer::ok(format!("{did} {own} step{}{of}{said}{left}", if own == 1 { "" } else { "s" }), format!("{did} {own}"))
 }
 
 fn import_deck(app: &mut App, text: &str, name: Option<&str>) -> Said {

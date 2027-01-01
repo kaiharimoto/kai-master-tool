@@ -44,6 +44,7 @@ mod questions;
 mod roles;
 mod ruled;
 mod rulings;
+mod seen;
 mod seminars;
 mod settings;
 mod shootout;
@@ -57,7 +58,7 @@ pub(crate) mod wrote;
 
 pub(crate) use decks::{follow, is_gone, print, stored};
 pub(crate) use edits::Cut;
-pub use edits::{apply_proposal, steps_refused};
+pub use edits::{apply_proposal, step_not_claudes, steps_refused};
 pub use files::soul_of;
 pub(crate) use files::{carry_files, delete, forget_deck};
 pub(crate) use files::{known as known_file, read as read_file, soul, unknown, unread, write as write_file};
@@ -65,6 +66,7 @@ pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;
 pub(crate) use policy::{SWARM, scope};
+pub use seen::{Seen, on_the_builder, shows_the_builder};
 pub use settings::steps_nothing;
 pub use settings::{PLACES, under_law};
 pub(crate) use webs::{WebTools, fold_into_web, plan_stands};
@@ -228,6 +230,8 @@ pub struct Operator {
     pub turns: Vec<ChatTurn>,
     /// What it is held to.
     pub law: Rc<dyn Law>,
+    /// The deck on the builder as Claude last read or changed it; none before it did either.
+    pub sees: Option<Seen>,
 }
 
 /// In whose name a tool is called: Kotlin's coroutine context. None of them is the conversation on the panel.

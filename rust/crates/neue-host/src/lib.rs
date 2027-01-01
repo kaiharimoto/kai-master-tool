@@ -1465,8 +1465,11 @@ impl Host {
         let laid = self.laid.as_ref()?;
         let filled = self.app.immersive();
         self.app.at_desk = true;
+        // Its steps on the deck are Claude's, as those of a tool are.
+        self.app.claudes_hand(true);
         let outcome = self.shell.does(&mut self.app, &laid.drawn(), deed, time);
         self.app.at_desk = false;
+        self.app.claudes_hand(false);
         Some(self.after(outcome, filled, true))
     }
 
@@ -2268,6 +2271,22 @@ impl Host {
         if owes_deck(&self.app) {
             self.write_deck();
         }
+    }
+
+    /// The deck written now where Auto save would write it in a moment: what Claude at the desk is told is done is on the disk by then, and the app
+    /// may be ended by force the moment after. What is to be said where it is not (B1847).
+    pub fn keep_deck(&mut self) -> Option<String> {
+        let app = &mut self.app;
+        if !owes_deck(app) {
+            return None;
+        }
+        if !app.builder.prefs.auto_save {
+            return Some("Not saved: Auto save is off.".to_string());
+        }
+        if backups::restoring(app) {
+            return Some("Not saved yet: a backup is being put back.".to_string());
+        }
+        neue_pages::library::put_down(app).err().map(|why| format!("Not saved yet: {why}."))
     }
 
     /// The deck on the builder was not saved.

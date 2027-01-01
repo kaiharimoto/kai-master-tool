@@ -429,7 +429,7 @@ fn caller(by: &Value) -> Caller {
         };
     }
     if let Some(own) = by["operator"].as_bool() {
-        let operator = Operator { own, turns: Vec::new(), law: Rc::new(NoLaw) };
+        let operator = Operator { own, turns: Vec::new(), law: Rc::new(NoLaw), sees: None };
         return Caller { operator: Some(operator), ..Caller::default() };
     }
     Caller { agent: by["agent"].is_string().then(|| agent(by)), ..Caller::default() }

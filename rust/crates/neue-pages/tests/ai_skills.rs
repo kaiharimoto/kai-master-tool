@@ -354,7 +354,7 @@ fn whoever_changed_it_is_written_down() {
     let patch =
         |to: &str| format!(r#"{{"action":"patch","name":"pond-folding","old_text":"Fold","new_text":"{to} fold"}}"#);
     let by_claude = || Caller {
-        operator: Some(Operator { own: true, turns: Vec::new(), law: Rc::new(NoLaw) }),
+        operator: Some(Operator { own: true, turns: Vec::new(), law: Rc::new(NoLaw), sees: None }),
         ..Caller::default()
     };
     assert!(!asked_by(&mut w, by_claude, &patch("Then")).is_error);

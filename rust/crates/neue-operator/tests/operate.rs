@@ -803,7 +803,7 @@ fn asked(h: &mut Seat, own: bool, name: &str, input: &str) -> ToolResult {
     let calls = h.host.app.with(|tools: &mut tools::Host, _| tools.calls());
     let call = called(name, parsed(input));
     let caller = move || Caller {
-        operator: Some(Operator { own, turns: Vec::new(), law: std::rc::Rc::new(NoLaw) }),
+        operator: Some(Operator { own, turns: Vec::new(), law: std::rc::Rc::new(NoLaw), sees: None }),
         ..Caller::default()
     };
     h.while_open(move |_| calls.ask(call, caller).wait().expect("an answer"))

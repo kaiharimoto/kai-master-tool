@@ -498,7 +498,7 @@ impl Law for Held {
 }
 
 fn claude(own: bool) -> Caller {
-    let operator = Operator { own, turns: Vec::new(), law: std::rc::Rc::new(Held::default()) };
+    let operator = Operator { own, turns: Vec::new(), law: std::rc::Rc::new(Held::default()), sees: None };
     Caller { operator: Some(operator), ..Caller::default() }
 }
 
@@ -876,7 +876,7 @@ fn claudes_settings_are_held_to_its_law() {
             let by = move || {
                 let law = Held { refuses, kept: told };
                 Caller {
-                    operator: Some(Operator { own: true, turns: Vec::new(), law: std::rc::Rc::new(law) }),
+                    operator: Some(Operator { own: true, turns: Vec::new(), law: std::rc::Rc::new(law), sees: None }),
                     ..Caller::default()
                 }
             };
@@ -975,6 +975,7 @@ fn a_setting_changed_on_the_way_is_held_to_the_law_too() {
                     own: true,
                     turns: Vec::new(),
                     law: std::rc::Rc::new(Held { refuses, kept: told }),
+                    sees: None,
                 }),
                 ..Caller::default()
             });
@@ -1079,7 +1080,7 @@ fn a_deck_claude_changes_is_held_to_its_law() {
         let told = kept.clone();
         move || {
             let law = std::rc::Rc::new(Held { refuses, kept: told });
-            Caller { operator: Some(Operator { own: true, turns: Vec::new(), law }), ..Caller::default() }
+            Caller { operator: Some(Operator { own: true, turns: Vec::new(), law, sees: None }), ..Caller::default() }
         }
     };
     let add = r#"{"ops":[{"op":"add","card":"Lantern Keeper"}]}"#;

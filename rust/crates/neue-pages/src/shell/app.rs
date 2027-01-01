@@ -554,6 +554,11 @@ impl App {
         self.going.is_some() || !self.doing.is_empty()
     }
 
+    /// Whether the steps on the deck are Claude's at the desk from now on, as it presses a key of the person's, or the person's own again.
+    pub fn claudes_hand(&mut self, on: bool) {
+        self.builder.hand = if on { Hand::Claude } else { Hand::Person };
+    }
+
     /// What was being changed when it broke down is let go of, and made again from what is kept when it is next asked for.
     pub(crate) fn mend(&mut self) {
         self.out = HashSet::new();

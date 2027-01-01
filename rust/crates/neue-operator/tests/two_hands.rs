@@ -1,0 +1,380 @@
+//! Two hands on one deck: the person's, on the window, and Claude's at the desk, each doing at any moment what it can do to the same one, by a
+//! seed. What each was told is true, whose step it was is known, neither takes the other's for its own, and what either made stands until somebody
+//! takes it back, also where the app is closed or ended by force between two of them.
+
+mod desk;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use desk::{now, parsed};
+use neue_core::ai::chat::ToolUse;
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::kotlinx;
+use neue_core::model::card::Card;
+use neue_core::model::deck::{Deck, DeckSection};
+use neue_core::operator::operator_door::Way;
+use neue_core::operator::operator_tools as names;
+use neue_host::{Host, builder, seed};
+use neue_kit::fonts::Fonts;
+use neue_operator::center::{Center, Outside};
+use neue_operator::desk::Desk;
+use neue_operator::tools::{Tools, Who};
+use neue_operator::window::{About, Window};
+use neue_pages::desk::Input;
+use neue_pages::edits::Hand;
+use neue_pages::library;
+use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
+
+const DECK: &str = seed::DECK_ID;
+const OTHER: &str = "made-up-other";
+
+/// Chance that can be had again: xorshift.
+struct Dice(u64);
+
+impl Dice {
+    fn next(&mut self, below: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 % below as u64).expect("small")
+    }
+}
+
+struct Two {
+    dir: tempfile::TempDir,
+    host: Host,
+    center: Arc<Center>,
+    window: Window,
+}
+
+fn open(at: &Path) -> (Host, Arc<Center>, Window) {
+    let root = DataRoot::open_at(&at.join("data")).expect("a data folder");
+    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, Box::new(|_| {}));
+    host.set_window(1_600, 900, 1.0);
+    let window = Window::default();
+    let center = Center::new(Outside {
+        root: root.clone(),
+        secrets: Secrets::new(root, None),
+        version: "9.9.9-test".to_string(),
+        now,
+        zone: |_| 0,
+        says: Arc::new(|_| {}),
+        window: window.clone(),
+        tunnel: None,
+        knocks: |_| Err("nobody asks".to_string()),
+        crews: None,
+        launch: None,
+        releases: None,
+        runs: None,
+        changed: Box::new(|| {}),
+    });
+    (host, center, window)
+}
+
+impl Two {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+        seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
+        let library = neue_store::open(&root).expect("the library");
+        let first = neue_store::decks::by_id(&library, DECK).expect("it reads").expect("the deck").entry.deck;
+        neue_store::decks::save(&library, OTHER, "The other", &first, None, "", 1).expect("another deck");
+        drop(library);
+        let (mut host, center, window) = open(dir.path());
+        host.app.update_settings(|s| {
+            let one = r#"{"id":"c","provider":"anthropic","model":"made-up"}"#;
+            s.ai.connections = vec![kotlinx::decode(one, &kotlinx::Config::DEFAULT).expect("a connection")];
+            s.ai.active = Some("c".to_string());
+        });
+        library::open_kept(&mut host.app, DECK);
+        host.tick();
+        Self { dir, host, center, window }
+    }
+
+    /// Claude's call, answered by the window as the app answers it: whether it was refused, and what was said.
+    fn claude(&mut self, name: &str, input: &str) -> (bool, String) {
+        let call = ToolUse {
+            id: "t".to_string(),
+            name: name.to_string(),
+            input: parsed(input),
+            extra: None,
+            extra_from: String::new(),
+        };
+        let center = Arc::clone(&self.center);
+        let asks = std::thread::spawn(move || {
+            let tools = Tools::new(center as Arc<dyn Desk>, Arc::default());
+            let came = tools.call(&call, &Who { way: Way::Here, address: "127.0.0.1".to_string() });
+            (came.is_error, came.content)
+        });
+        while !asks.is_finished() {
+            self.window.answer(&mut self.host, &About::default);
+            self.host.tick();
+            std::thread::sleep(Duration::from_micros(200));
+        }
+        asks.join().expect("answered")
+    }
+
+    /// The app closed as the person closes it, or ended by force, and opened again.
+    fn again(&mut self, by_force: bool) {
+        if !by_force {
+            self.host.save();
+        }
+        let (host, center, window) = open(self.dir.path());
+        (self.host, self.center, self.window) = (host, center, window);
+        self.host.tick();
+    }
+
+    fn kept(&self, id: &str) -> Deck {
+        let library = self.host.app.library.as_deref().expect("a library");
+        neue_store::decks::by_id(library, id).expect("it reads").expect("the deck").entry.deck
+    }
+
+    fn card(&self, n: usize) -> Arc<Card> {
+        let cards = self.host.app.builder.cards.cards();
+        Arc::new(cards[n % cards.len()].clone())
+    }
+
+    /// What the person is shown now, in the builder's note and the app's.
+    fn shown(&self) -> String {
+        let note = self.host.app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+        format!("{} {note}", self.host.app.builder.said().unwrap_or_default())
+    }
+}
+
+#[derive(Default)]
+struct Found(BTreeMap<String, (usize, String)>);
+
+impl Found {
+    fn unless(&mut self, holds: bool, what: &str, how: &dyn Fn() -> String) {
+        if !holds {
+            self.0.entry(what.to_string()).or_insert_with(|| (0, how())).0 += 1;
+        }
+    }
+}
+
+/// What one step was, and what Claude was told where it was Claude's.
+struct Done {
+    does: &'static str,
+    by: Hand,
+    refused: bool,
+    told: String,
+}
+
+/// How it stood before the step.
+struct Before {
+    deck: Deck,
+    on: Option<String>,
+    /// Whose the newest step of the history was.
+    last: Option<Hand>,
+}
+
+impl Two {
+    /// Something the person does, or what befalls the app.
+    fn person(&mut self, what: usize, dice: &mut Dice) -> &'static str {
+        let card = self.card(dice.next(40));
+        let state = &mut self.host.app.builder;
+        match what {
+            0..=2 => {
+                state.add_card(&card, DeckSection::Main);
+                "person adds"
+            }
+            3 => {
+                let mut deck = state.deck.clone();
+                deck.main.pop();
+                state.set_cards(deck, "Took one out.");
+                "person takes out"
+            }
+            4 => {
+                state.undo();
+                "person undoes"
+            }
+            5 => {
+                state.redo();
+                "person redoes"
+            }
+            6 => {
+                self.host.app.run(DeskAction::Save);
+                self.host.dispatch(Input::Tick);
+                "person saves"
+            }
+            7 => {
+                let to = if state.deck_id.as_deref() == Some(DECK) { OTHER } else { DECK };
+                library::open_kept(&mut self.host.app, to);
+                "person opens the other"
+            }
+            _ => {
+                let force = dice.next(2) == 0;
+                self.again(force);
+                if force { "ended by force" } else { "closed and opened" }
+            }
+        }
+    }
+
+    fn step(&mut self, dice: &mut Dice) -> Done {
+        let what = dice.next(14);
+        if what < 9 {
+            let does = self.person(what, dice);
+            return Done { does, by: Hand::Person, refused: false, told: String::new() };
+        }
+        let (does, (refused, told)) = match what {
+            9..=10 => {
+                let card = self.card(dice.next(40)).id.0;
+                let input = format!(r#"{{"tool":"edit_deck","input":{{"ops":[{{"op":"add","card":"{card}"}}]}}}}"#);
+                ("Claude adds", self.claude(names::AI_TOOL, &input))
+            }
+            11 => ("Claude undoes", self.claude(names::AI_TOOL, r#"{"tool":"undo","input":{}}"#)),
+            12 => ("Claude presses Undo", self.claude(names::ACTION, r#"{"action":"UNDO"}"#)),
+            _ => {
+                let action = ["NEW_DECK", "REMOVE_SELECTED", "SAVE"][dice.next(3)];
+                ("Claude presses a key", self.claude(names::ACTION, &format!(r#"{{"action":"{action}"}}"#)))
+            }
+        };
+        Done { does, by: Hand::Claude, refused, told }
+    }
+
+    /// What has to hold after any step, whoever made it.
+    fn judge(&self, was: &Before, done: &Done, found: &mut Found, how: &dyn Fn() -> String) {
+        let (does, state, claudes) = (done.does, &self.host.app.builder, done.by == Hand::Claude);
+        let changed = state.deck != was.deck;
+        found.unless(!(done.refused && changed), &format!("{does}: refused, and the deck is another"), how);
+        if !changed {
+            return;
+        }
+        if ["person adds", "person takes out", "Claude adds", "Claude presses a key"].contains(&does) {
+            let whose = state.history.undo.last().map(|step| step.by);
+            found.unless(whose == Some(done.by), &format!("{does}: the step is said to be somebody else's"), how);
+        }
+        if ["Claude undoes", "Claude presses Undo"].contains(&does) {
+            found.unless(was.last == Some(Hand::Claude), &format!("{does}: it took back another's"), how);
+        }
+        if does == "Claude adds" {
+            found.unless(done.told.contains(&state.named()), "Claude adds: it is not told to which deck", how);
+        }
+        // The person's own save may be heard of meanwhile, and its word stands in place of the other.
+        let shown = self.shown();
+        if does == "Claude adds" && !shown.contains("Saved ") {
+            found.unless(shown.contains("Claude: +1"), "Claude adds: the person is told that another did", &|| {
+                format!("{}; shown: {shown}", how())
+            });
+        }
+        found.unless(!(claudes && done.refused), &format!("{does}: done though refused"), how);
+    }
+
+    /// What is on the disk once the app is open again, `told` being whether Claude was told that the last step was done.
+    fn judge_kept(&self, was: &Before, does: &str, told: bool, found: &mut Found, how: &dyn Fn() -> String) {
+        // One begun and given no card is nothing to keep.
+        let Some(on) = was.on.as_deref().filter(|_| was.deck.total_cards() > 0) else { return };
+        let stands = self.kept(on) == was.deck;
+        match does {
+            "closed and opened" => found.unless(stands, "closed and opened: the deck is not as it was left", how),
+            // The person's own edit is kept in a second and a half. Claude was told of its own.
+            "ended by force" => {
+                found.unless(!told || stands, "ended by force: what Claude was told is done is gone", how);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The deck Claude last read or changed: another is never changed by it before it heard of it.
+enum Knows {
+    Nothing,
+    /// By its id, which one that was never saved has not.
+    Deck(Option<String>),
+}
+
+impl Knows {
+    fn judge(&mut self, t: &Two, was: &Before, done: &Done, found: &mut Found, how: &dyn Fn() -> String) {
+        if ["closed and opened", "ended by force"].contains(&done.does) {
+            *self = Self::Nothing;
+        }
+        if done.by != Hand::Claude {
+            return;
+        }
+        let changed = t.host.app.builder.deck != was.deck;
+        let heard = done.told.contains("is on the builder now");
+        if changed && done.does != "Claude presses a key" {
+            // One that was never saved has its id from the save on.
+            let same = !matches!(self, Self::Deck(seen) if *seen != was.on && seen.is_some());
+            found.unless(same, &format!("{}: on a deck that it had not seen there", done.does), how);
+        }
+        if done.refused && heard {
+            // Undo may bring back a deck as it was before its first save: that one is looked at again.
+            let another = was.on.is_none() || !matches!(self, Self::Deck(seen) if *seen == was.on);
+            found.unless(another, &format!("{}: refused for a deck that it had seen", done.does), how);
+        }
+        if heard || changed {
+            *self = Self::Deck(t.host.app.builder.deck_id.clone());
+        }
+    }
+}
+
+fn run(seed: u64, steps: usize, found: &mut Found) {
+    let (mut t, mut dice, mut knows) = (Two::new(), Dice(seed * 2_654_435_761 + 1), Knows::Nothing);
+    let mut log: Vec<String> = Vec::new();
+    // Whether the step before this one was Claude's, and made something.
+    let mut told = false;
+    for step in 0..steps {
+        let state = &t.host.app.builder;
+        let last = state.history.undo.last().map(|step| step.by);
+        let was = Before { deck: state.deck.clone(), on: state.deck_id.clone(), last };
+        let done = t.step(&mut dice);
+        log.push(format!("{} {}", done.does, done.told));
+        let from = log.len().saturating_sub(5);
+        let how = || format!("seed {seed}, step {step}: {}", log[from..].join(" | "));
+        t.judge(&was, &done, found, &how);
+        t.judge_kept(&was, done.does, told, found, &how);
+        knows.judge(&t, &was, &done, found, &how);
+        told = done.by == Hand::Claude && t.host.app.builder.deck != was.deck;
+        t.host.tick();
+    }
+}
+
+#[test]
+fn two_hands_on_one_deck() {
+    let mut found = Found::default();
+    let steps = std::env::var("NEUE_HANDS").ok().and_then(|n| n.parse().ok()).unwrap_or(150);
+    for seed in 1..=8 {
+        run(seed, steps, &mut found);
+    }
+    let all: Vec<String> = found.0.iter().map(|(what, (n, how))| format!("{n} × {what}\n    {how}")).collect();
+    assert!(all.is_empty(), "\n{}", all.join("\n"));
+}
+
+/// What opens another deck says so, and what writes beside the deck says of which: a guide once went into the wrong one (B1860).
+#[test]
+fn an_answer_says_which_deck_it_was() {
+    let mut t = Two::new();
+    let first = t.host.app.builder.named();
+    let import = r#"{"tool":"import_deck","input":{"name":"From a text","text":"3 Made-up Orchard"}}"#;
+    let (refused, said) = t.claude(names::AI_TOOL, import);
+    let both =
+        said.contains("On the builder now: \u{201c}From a text\u{201d} (") && said.contains(&format!("({DECK})"));
+    assert!(!refused && both, "{said}");
+    let outline = r#"{"tool":"reader_guide","input":{"action":"set_outline","chapters":[{"title":"The plan"}]}}"#;
+    let (refused, said) = t.claude(names::AI_TOOL, outline);
+    assert!(!refused && said.contains("The deck: \u{201c}From a text\u{201d} ("), "{said}");
+    // The person opens the first again: what Claude writes next is refused once, with both named, and then done.
+    library::open_kept(&mut t.host.app, DECK);
+    let (refused, said) = t.claude(names::AI_TOOL, outline);
+    assert!(refused && said.contains(&first) && said.contains("From a text") && said.contains("is on the builder now"));
+    let (refused, said) = t.claude(names::AI_TOOL, outline);
+    assert!(!refused && said.contains(&format!("({DECK})")), "{said}");
+    // What names its deck is not held by the one in view, and a read is not either.
+    library::open_kept(&mut t.host.app, OTHER);
+    let named = format!(r#"{{"tool":"hand_odds","input":{{"deck_id":"{DECK}","cards":["Made-up Lantern"]}}}}"#);
+    assert!(!t.claude(names::AI_TOOL, &named).1.contains("is on the builder now"));
+    // With Auto save off nothing is kept for it, and it hears that.
+    t.host.app.builder.prefs.auto_save = false;
+    let card = t.host.app.builder.deck.main[0].0;
+    let less = format!(r#"{{"tool":"edit_deck","input":{{"ops":[{{"op":"remove","card":"{card}"}}]}}}}"#);
+    t.claude(names::AI_TOOL, &less);
+    let (refused, said) = t.claude(names::AI_TOOL, &less);
+    assert!(!refused && said.ends_with("Not saved: Auto save is off."), "{said}");
+    assert_ne!(t.kept(OTHER), t.host.app.builder.deck);
+}
