@@ -25,6 +25,9 @@ use neue_profile::DataRoot;
 
 use crate::zone;
 
+/// The stamp a version's start is told by, in the operator's folder.
+pub const STARTED: &str = ALIVE;
+
 /// `WinScripts.RUN_KEY`, as `reg` names it.
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 

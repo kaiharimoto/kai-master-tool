@@ -7,13 +7,13 @@ use neue_core::files::open_there::{Here, OPENS, OpenThere, STAYS};
 use neue_core::operator::operator_log::{self, OperatorAlive};
 use neue_host::share_opens::{self, Desk, No, Opener};
 use neue_host::waiting::NAMED_SIZE;
-use neue_operator::center::ALIVE;
 use neue_profile::DataRoot;
 use neue_store::adopt::Stops;
 use neue_store::share;
 use neue_store::watch::Watch;
 use winit::event_loop::EventLoop;
 
+use crate::launch::STARTED;
 use crate::{AppEvent, VERSION, asks, system, waiting, zone};
 
 /// How long a start waits for a folder on a share that another program has. Its server may take some time to see that a computer has gone.
@@ -91,7 +91,7 @@ fn at_work(root: &DataRoot) {
     let alive = OperatorAlive { version: VERSION.to_string(), at: here().now, port: 0, server_at: 0 };
     let _ = root.of_this_computer().and_then(|own| {
         own.create_dir(operator_log::FOLDER)?;
-        own.write(&format!("{}/{ALIVE}", operator_log::FOLDER), alive.encode().as_bytes())
+        own.write(&format!("{}/{STARTED}", operator_log::FOLDER), alive.encode().as_bytes())
     });
 }
 
