@@ -342,11 +342,14 @@ fn library_menu(app: &App, web: &str, at: (f32, f32)) -> Menu {
     }
     let mut rows = vec![line("said", "A copy comes into the web; the library keeps its own")];
     rows.extend(decks.iter().enumerate().map(|(i, stored)| {
-        let (web, id, name) = (web.to_string(), stored.entry.id.clone(), stored.entry.name.clone());
+        let stored = library::as_it_stands(app, (*stored).clone());
+        let (web, id, name) = (web.to_string(), stored.entry.id, stored.entry.name);
         Row::new(id.clone(), name.clone(), move |app: &mut App| {
             let done = app.with(|webs: &mut Webs, app| {
                 let into = webs.library().by_id(Some(&web)).map(|w| w.name.clone()).unwrap_or_default();
-                webs.add_from_library(app, &web, &id).map(|_| format!("Copied \u{201c}{name}\u{201d} into {into}"))
+                let changed = library::changed(app, &id);
+                let said = library::with_changes(format!("Copied \u{201c}{name}\u{201d} into {into}"), changed);
+                webs.add_from_library(app, &web, &id).map(|_| said)
             });
             said(app, done);
         })
@@ -462,8 +465,11 @@ fn tile_menu(app: &App, deck: &str, at: (f32, f32)) -> Option<Menu> {
 
 fn copy_out(app: &mut App, deck: &str) {
     let done = app.with(|webs: &mut Webs, app| {
-        let name = webs.deck(deck).map(|d| d.entry.name.clone()).unwrap_or_default();
-        webs.copy_to_library(app, deck).map(|_| format!("\u{201c}{name}\u{201d} copied to your library"))
+        let stands = webs.deck(deck).map(|d| library::as_it_stands(app, d.clone()));
+        let name = stands.map(|d| d.entry.name).unwrap_or_default();
+        let changed = library::changed(app, deck);
+        let said = library::with_changes(format!("\u{201c}{name}\u{201d} copied to your library"), changed);
+        webs.copy_to_library(app, deck).map(|_| said)
     });
     said(app, done);
 }

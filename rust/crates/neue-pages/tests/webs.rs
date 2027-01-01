@@ -325,6 +325,46 @@ fn a_library_deck_is_copied_in_with_everything_it_has() {
     assert!(!window.web().entries[5].mine);
 }
 
+/// The deck called `id` on the builder, with another name and its last card gone, which nobody saved.
+fn with_changes(window: &mut Window, id: &str) -> neue_core::model::deck::Deck {
+    let app = &mut window.hands.app;
+    assert!(library::load(app, id));
+    app.builder.prefs.auto_save = false;
+    app.builder.name = "River at Night".into();
+    app.builder.deck.main.pop();
+    app.builder.dirty = true;
+    window.settled();
+    window.hands.app.builder.deck.clone()
+}
+
+/// A copy is of the deck as a person sees it, into a web and out of one, and that is said (LATER 95).
+#[test]
+fn a_deck_with_changes_not_saved_goes_into_a_web_and_out_of_one_with_them() {
+    let mut window = format();
+    window.keep("mine", "River Clock", &[0, 0, 1], Some(r#"{"notes":"kept"}"#));
+    let stands = with_changes(&mut window, "mine");
+    window.click("format:library");
+    assert_eq!(window.menu()[1], "River at Night | 2");
+    choose(&mut window, "weblibrary", "mine");
+    says(
+        &window,
+        "Copied \u{201c}River at Night\u{201d} into Winter Regional, with the changes you have not saved yet",
+    );
+    let (copy, own) = (window.deck(&window.ids()[5]), window.deck("mine"));
+    assert_eq!((copy.entry.name.as_str(), &copy.entry.deck), ("River at Night", &stands));
+    assert_eq!((own.entry.name.as_str(), own.entry.deck.main.len()), ("River Clock", 3), "what is saved stays");
+    assert!(copy.extended.is_some_and(|all| all.get("notes").is_some()));
+
+    let (id, before) = (window.ids()[1].clone(), window.kept());
+    let stands = with_changes(&mut window, &id);
+    window.right_click(&tile(&window, 1));
+    choose(&mut window, "tile", "copy");
+    says(&window, "\u{201c}River at Night\u{201d} copied to your library, with the changes you have not saved yet");
+    let new: Vec<_> = window.kept().into_iter().filter(|d| !before.contains(d)).collect();
+    assert_eq!(new.len(), 1, "the copy, and nothing else is written");
+    assert_eq!(new[0].entry.deck, stands);
+}
+
 #[test]
 fn a_file_is_asked_for_and_read_into_the_web_or_as_one() {
     let mut window = format();

@@ -413,7 +413,7 @@ impl Webs {
     ///
     /// The deck is gone, or the library cannot be written.
     pub fn add_from_library(&mut self, app: &mut App, web: &str, deck: &str) -> Kept<String> {
-        let stored = self.as_kept(app, deck)?;
+        let stored = crate::library::as_it_stands(app, self.as_kept(app, deck)?);
         let document = YdkDocument { deck: stored.entry.deck, extended: stored.extended, ..YdkDocument::default() };
         let id = self.add(app, web, &stored.entry.name, &document, &stored.entry.notes)?;
         crate::library::begins(app, &id);
@@ -434,7 +434,7 @@ impl Webs {
     ///
     /// The deck is gone, or the library cannot be written.
     pub fn copy_to_library(&mut self, app: &mut App, deck: &str) -> Kept<String> {
-        let stored = self.as_kept(app, deck)?;
+        let stored = crate::library::as_it_stands(app, self.as_kept(app, deck)?);
         let entry = &stored.entry;
         let id = keep(app, &entry.name, &entry.deck, stored.extended.as_ref(), &entry.notes)?;
         library::carry(app, deck, &id);

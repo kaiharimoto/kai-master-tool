@@ -669,6 +669,30 @@ pub fn named(name: &str) -> &str {
     or_untitled(name)
 }
 
+/// Whether the deck called `id` is on the builder with changes that are not saved yet.
+pub fn changed(app: &App, id: &str) -> bool {
+    app.builder.dirty && app.builder.deck_id.as_deref() == Some(id)
+}
+
+/// A saved deck as it stands, which is as a person sees it: one that is on the builder with changes not saved yet, with them
+/// ([`changed`]). What is saved stays as it is.
+pub fn as_it_stands(app: &App, mut stored: StoredDeck) -> StoredDeck {
+    if changed(app, &stored.entry.id) {
+        let state = &app.builder;
+        stored.extended = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
+        (stored.entry.name, stored.entry.deck) = (named(&state.name).to_string(), state.deck.clone());
+    }
+    stored
+}
+
+/// What was made of a deck, `said`, and that it was made of changes not saved yet where it was.
+pub(crate) fn with_changes(said: String, changed: bool) -> String {
+    if changed { format!("{said}, {NOT_SAVED_YET}") } else { said }
+}
+
+/// What is said of whatever is made of a deck as it stands, and not as it was saved last ([`as_it_stands`]).
+pub(crate) const NOT_SAVED_YET: &str = "with the changes you have not saved yet";
+
 /// The deck called `id` put on the builder (`DeckBuilderState.load`). Whether it was there.
 pub fn load(app: &mut App, id: &str) -> bool {
     let stored = app.library.as_deref().and_then(|library| decks::by_id(library, id).ok().flatten());
@@ -743,6 +767,8 @@ pub(crate) struct Copying {
     /// The id of what it is a copy of, and its name.
     source: String,
     of: String,
+    /// Whether it has changes of the builder's that its source has not.
+    changed: bool,
     asked: Asked<Result<(), String>>,
 }
 
@@ -805,7 +831,7 @@ pub fn copies_wait(app: &App) -> bool {
 fn copy_said(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>) -> bool {
     let made = copied(app, copying, came);
     let kept = made.is_ok();
-    let made = made.map(|_| format!("Duplicated \u{201c}{}\u{201d}", copying.of));
+    let made = made.map(|_| with_changes(format!("Duplicated \u{201c}{}\u{201d}", copying.of), copying.changed));
     app.note_ended(made.map_err(|why| format!("{NOT_DUPLICATED}: {why}")));
     kept
 }
@@ -814,19 +840,27 @@ fn copy_said(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>)
 /// them is refused the row is taken out again.
 fn copies(app: &mut App, id: &str) -> Result<Copying, String> {
     let held = app.held::<Library>().and_then(|library| library.deck(id)).cloned();
-    let library = app.library.as_mut().ok_or("there is no library")?;
+    let library = app.library.as_ref().ok_or("there is no library")?;
     // As the page has it; the thread reads it anew.
     let stored = match held {
         Some(stored) => stored,
         None => decks::by_id(library, id).map_err(|why| why.to_string())?.ok_or("the deck is gone")?,
     };
+    let (stored, changed) = (as_it_stands(app, stored), changed(app, id));
+    let library = app.library.as_mut().ok_or("there is no library")?;
     let (of, at, new) = (stored.entry.name.clone(), now(), new_id());
     let entry =
         DeckEntry { id: new.clone(), name: copy_name(&of), created_at: at, updated_at: at, ..stored.entry.clone() };
     let copy = StoredDeck { entry, ..stored };
-    let (from, root, cards) = (id.to_string(), app.folder.clone(), Arc::clone(&app.builder.cards));
+    let (from, root, cards, named_of) =
+        (id.to_string(), app.folder.clone(), Arc::clone(&app.builder.cards), of.clone());
+    let standing = changed.then(|| copy.clone());
     let asked = library.ask_each(move |library| {
-        let stored = decks::by_id(library, &from).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
+        let mut stored = decks::by_id(library, &from).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
+        if let Some(standing) = standing {
+            (stored.entry.name, stored.entry.deck, stored.extended) =
+                (named_of, standing.entry.deck, standing.extended);
+        }
         let (entry, extended) = (&stored.entry, stored.extended.as_ref());
         decks::save(library, &new, &copy_name(&entry.name), &entry.deck, extended, &entry.notes, at)
             .map_err(|why| why.to_string())?;
@@ -836,7 +870,7 @@ fn copies(app: &mut App, id: &str) -> Result<Copying, String> {
         }
         carried
     });
-    Ok(Copying { copy, source: id.to_string(), of, asked })
+    Ok(Copying { copy, source: id.to_string(), of, changed, asked })
 }
 
 fn copy_name(of: &str) -> String {

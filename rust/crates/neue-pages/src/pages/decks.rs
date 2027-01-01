@@ -328,9 +328,15 @@ fn which(app: &App, id: &str) -> Which {
     if app.builder.deck_id.as_deref() == Some(id) { Which::Builder } else { Which::Stored(id.into()) }
 }
 
-/// A row's Export: the deck as it is saved, but for its code to scan and the share sheet, which take the live one.
+/// A row's Export: the deck as it stands, which its first line says where that is not as it was saved last.
 fn export_menu(app: &App, id: &str, at: (f32, f32)) -> Menu {
-    deck_files::export_menu(app, &Which::Stored(id.into()), &which(app, id), at)
+    if !library::changed(app, id) {
+        return deck_files::export_menu(app, &Which::Stored(id.into()), &which(app, id), at);
+    }
+    let mut menu = deck_files::export_menu(app, &Which::Builder, &Which::Builder, at);
+    let says = Row::new("said", "With the changes you have not saved yet", |_: &mut App| {}).unless(true, "");
+    menu.rows.insert(0, says);
+    menu
 }
 
 /// Everything a row can do (`rowMenu`), for a right-click, a finger held on it, and More.
