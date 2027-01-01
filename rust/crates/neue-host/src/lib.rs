@@ -1745,6 +1745,7 @@ impl Host {
         world::keep(&mut self.app);
         present::holder::out_of_sight(&mut self.app);
         neue_pages::ai::hands::keep_unsent(&mut self.app);
+        self.app.out_of_sight();
         // What changed since the last input is owed with the rest.
         self.follow();
         self.keep_settings();

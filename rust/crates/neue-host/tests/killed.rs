@@ -11,6 +11,7 @@ use neue_kit::fonts::Fonts;
 use neue_pages::ai::{face::hold_still, hands};
 use neue_pages::pages::duel::Duels;
 use neue_pages::prep::{Prep, Tab};
+use neue_pages::shell::{App, Dialog};
 use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 use neue_profile::DataRoot;
@@ -204,6 +205,29 @@ fn who_the_round_is_against_is_there_when_the_app_was_killed_while_it_was_played
     host.app.with(|prep: &mut Prep, _| prep.set_against("Glass Heron"));
     drop(ended(host));
     assert_eq!(root.read(KEPT).expect("there"), b"[1, 2");
+}
+
+/// A dialog is told that the app is out of sight, each there is, and stays as it is: Ai's memory is saved so (`ai_memory.rs`).
+#[test]
+fn a_dialog_is_told_that_the_app_is_out_of_sight() {
+    struct Told(&'static str);
+    impl Dialog for Told {
+        fn title(&self, _: &App) -> String {
+            self.0.to_string()
+        }
+
+        fn out_of_sight(&mut self, app: &mut App) {
+            app.folder.as_ref().expect("a folder").write(self.0, b"told").expect("written");
+        }
+    }
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let mut host = open(&root);
+    host.app.open_dialog(Told("under"));
+    host.app.open_dialog(Told("over"));
+    host.out_of_sight();
+    assert!(!root.is_none("under") && !root.is_none("over"));
+    assert!(host.app.close_dialog() && host.app.close_dialog(), "both are open still");
 }
 
 /// A phone with no room left refuses the last move's file, and has room again before the app leaves: the move is kept.

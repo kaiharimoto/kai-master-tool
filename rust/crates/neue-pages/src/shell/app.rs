@@ -701,6 +701,17 @@ impl App {
         self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, picture))) == Some(true)
     }
 
+    /// Every dialog open told that the app is out of sight.
+    pub fn out_of_sight(&mut self) {
+        let mut open = std::mem::take(&mut self.dialogs);
+        for dialog in &mut open {
+            dialog.out_of_sight(self);
+        }
+        // One that had another opened has it over itself.
+        open.append(&mut self.dialogs);
+        self.dialogs = open;
+    }
+
     /// The dialogs open, the first opened first.
     pub(crate) fn dialogs(&self) -> impl Iterator<Item = &dyn Dialog> {
         self.dialogs.iter().map(AsRef::as_ref)
