@@ -114,7 +114,7 @@ impl Files for AiFiles {
     }
 
     fn remove_folder(&self, folder: &str) {
-        if let Ok(path) = self.root.file_path(&Self::at(folder)) {
+        if let Ok(path) = self.root.file_to_write(&Self::at(folder)) {
             // Sync's mark stays, and with it the folder: one without it would be taken for lost, and brought back.
             for name in std::fs::read_dir(&path).into_iter().flatten().flatten() {
                 if name.file_name() != STORE_MARK {
@@ -128,7 +128,7 @@ impl Files for AiFiles {
     }
 
     fn remove_empty(&self, folder: &str) {
-        if let Ok(path) = self.root.file_path(&Self::at(folder)) {
+        if let Ok(path) = self.root.file_to_write(&Self::at(folder)) {
             // The system refuses it for one that holds anything.
             let _ = std::fs::remove_dir(path);
         }

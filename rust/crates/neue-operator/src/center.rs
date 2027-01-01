@@ -208,6 +208,12 @@ fn path(name: &str) -> String {
     format!("{FOLDER}/{name}")
 }
 
+/// What the file `name` says that an update's script reads or writes beside the app: on this computer, also where the data folder `root` is on
+/// a share.
+pub(crate) fn of_the_scripts(root: &DataRoot, name: &str) -> Option<String> {
+    root.of_this_computer().ok()?.read(&path(name)).ok().map(|bytes| kotlin::decode_to_string(&bytes))
+}
+
 /// What the tunnel said to this door.
 enum Told {
     Line(String),
@@ -500,12 +506,16 @@ impl Center {
         let _ = self.launched.compare_exchange(0, (self.outside.now)(), Ordering::SeqCst, Ordering::SeqCst);
         let at = self.launched.load(Ordering::SeqCst);
         let alive = OperatorAlive { version: self.outside.version.clone(), at, port, server_at };
-        self.write_whole(ALIVE, &alive.encode());
+        self.writes(self.outside.root.of_this_computer(), ALIVE, &alive.encode());
     }
 
     pub(crate) fn write_whole(&self, name: &str, text: &str) -> bool {
-        let root = &self.outside.root;
-        let wrote = root.create_dir(FOLDER).and_then(|()| root.write(&path(name), text.as_bytes()));
+        self.writes(Ok(self.outside.root.clone()), name, text)
+    }
+
+    fn writes(&self, root: Result<DataRoot, neue_profile::Refusal>, name: &str, text: &str) -> bool {
+        let wrote =
+            root.and_then(|root| root.create_dir(FOLDER).and_then(|()| root.write(&path(name), text.as_bytes())));
         if let Err(why) = &wrote {
             self.says(&format!("Claude at your desk: {name} could not be written ({why})"));
         }

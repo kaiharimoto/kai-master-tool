@@ -24,7 +24,7 @@ use super::{Answer, DAY_MS, Tools, safe_id, said, trimmed};
 use neue_host::crash;
 use neue_host::log::{self, Stamps};
 
-use crate::center::{ALIVE, BEFORE, REFUSED};
+use crate::center::{ALIVE, BEFORE, REFUSED, of_the_scripts};
 use crate::decisions;
 use crate::files::{Files, Found, size};
 
@@ -127,7 +127,7 @@ impl Tools {
             traces: Self::traces(&files, from - DAY_MS),
             crashes: crash_journal::crashes(Self::entries(&files)),
             readers: self.readers(|readers| (readers.clone(), false)),
-            alive: own(ALIVE).and_then(|text| OperatorAlive::decode(&text)),
+            alive: of_the_scripts(self.desk.data(), ALIVE).and_then(|text| OperatorAlive::decode(&text)),
             knocks_refused: knocked,
             last_digest: last,
             measures: self.measures(false, Some(2), |input, me| paired_measures::latest(input, |at| me.day(at)))?,
@@ -315,7 +315,7 @@ impl Tools {
             self.desk.version(),
             self.desk.data().describe()
         ));
-        let alive = files.text(&format!("{}/{ALIVE}", operator_log::FOLDER));
+        let alive = of_the_scripts(self.desk.data(), ALIVE);
         out.push_str(&match alive.and_then(|text| OperatorAlive::decode(&text)) {
             None => "alive.json: none this launch\n".to_string(),
             Some(a) => {

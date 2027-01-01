@@ -20,7 +20,7 @@ use neue_core::update::release_track::ReleaseAsset;
 use neue_host::{Leaves, guard};
 
 use super::{Operated, late};
-use crate::center::{ALIVE, Center};
+use crate::center::{ALIVE, Center, of_the_scripts};
 use crate::desk::{Desk, Install, kept_name};
 
 /// `MAX_WAIT_MINUTES`.
@@ -116,7 +116,9 @@ impl Center {
 
     /// How the last update ended, told once (`tellLaunch`).
     pub(crate) fn tells_update(&self, told: &[String]) {
-        let Some(last) = unattended::last(self.read_file(unattended::LOG).as_deref()) else { return };
+        let Some(last) = unattended::last(of_the_scripts(&self.outside().root, unattended::LOG).as_deref()) else {
+            return;
+        };
         let key = format!("update:{}:{}", last.word, last.version);
         if !told.contains(&key) {
             self.tell(operator_inbox::UPDATE, &last.line, &[key]);
@@ -125,7 +127,7 @@ impl Center {
 
     /// How the last update ended, by its log.
     fn last_update(&self) -> String {
-        let last = unattended::last(self.read_file(unattended::LOG).as_deref());
+        let last = unattended::last(of_the_scripts(&self.outside().root, unattended::LOG).as_deref());
         last.map_or("No update by Claude yet.".to_string(), |last| format!("Last update: {}", last.line))
     }
 
@@ -147,7 +149,9 @@ impl Center {
         let read = notes::merge(&self.release_notes(), &fresh);
         self.keep_release_notes(&read);
         let kept = kept_name(&current, launch.extension());
-        let way = if self.outside().root.list(unattended::UPDATES).unwrap_or_default().contains(&kept) {
+        let installers =
+            self.outside().root.of_this_computer().and_then(|own| own.list(unattended::UPDATES)).unwrap_or_default();
+        let way = if installers.contains(&kept) {
             format!("Way back: the installer of {current} kept in updates/{kept}.")
         } else {
             format!(
@@ -257,7 +261,7 @@ impl Center {
         }
         self.says(&format!("Claude at your desk installs {version} over {from}"));
         // The operator served before the update, so the new build must open it too, or it is put back.
-        let alive = self.read_file(ALIVE).and_then(|text| OperatorAlive::decode(&text));
+        let alive = of_the_scripts(&self.outside().root, ALIVE).and_then(|text| OperatorAlive::decode(&text));
         let server = unattended::needs_server(Desk::prefs(self).on, alive.as_ref());
         launch.install(&Install { installer: &fresh, kept: &kept, version, from, server })?;
         self.leaves(Leaves::HandedOver);

@@ -60,8 +60,8 @@ impl Apart {
         Apart { root, keys: Arc::new(Kept(secrets)), traces, version: version.to_string(), desk }
     }
 
-    fn folder(&self, name: &str) -> Result<PathBuf, String> {
-        self.root.file_path(name).map_err(|why| why.to_string())
+    fn folder(root: &DataRoot, name: &str) -> Result<PathBuf, String> {
+        root.file_path(name).map_err(|why| why.to_string())
     }
 
     /// A model of its own for one piece of work.
@@ -86,7 +86,8 @@ impl Apart {
         } else {
             None
         };
-        let (work, pictures) = (self.folder(private_folders::CLI_RUN)?, self.folder("ai")?);
+        let own = self.root.of_this_computer().map_err(|why| why.to_string())?;
+        let (work, pictures) = (Self::folder(&own, private_folders::CLI_RUN)?, Self::folder(&self.root, "ai")?);
         let backend = connect::backend(
             &connection,
             With {

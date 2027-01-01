@@ -1135,7 +1135,8 @@ fn reaching_out(
 /// This computer's microphone, speech and speaker, for the pages: nothing is opened until somebody listens or plays. What a course's video is
 /// listened to with is given back: the same models and the same Whisper, which reads one once.
 fn sounding(app: &mut neue_pages::shell::App) -> Option<study::Ears> {
-    let data = app.folder.clone()?;
+    // The models are fetched for this computer.
+    let data = app.folder.as_ref()?.of_this_computer().ok()?;
     let fetch = |url: &str, piece: &mut dyn FnMut(&[u8]) -> bool| {
         neue_net::speech::model(url, piece).map_err(|why| match why {
             neue_net::NetError::Status(code) => Unfetched::Status(code),

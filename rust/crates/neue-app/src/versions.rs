@@ -16,7 +16,7 @@ use crate::launch::Launches;
 
 /// `Unattended.LOG`, in the operator's folder.
 fn log(root: &DataRoot) -> Option<String> {
-    let bytes = root.read(&format!("{}/{}", operator_log::FOLDER, unattended::LOG)).ok()?;
+    let bytes = root.of_this_computer().ok()?.read(&format!("{}/{}", operator_log::FOLDER, unattended::LOG)).ok()?;
     Some(neue_core::kotlin::decode_to_string(&bytes))
 }
 
@@ -40,7 +40,7 @@ pub fn puts_back(root: &DataRoot, version: &str, launch: &Launches) -> bool {
         let line = unattended::started_line(version, now()) + "\n";
         said += &line;
         let at = format!("{}/{}", operator_log::FOLDER, unattended::LOG);
-        if let Err(why) = root.append(&at, line.as_bytes()) {
+        if let Err(why) = root.of_this_computer().and_then(|own| own.append(&at, line.as_bytes())) {
             crashes::event(&format!("the update's log could not be written: {why}"));
         }
     }
@@ -52,7 +52,7 @@ pub fn puts_back(root: &DataRoot, version: &str, launch: &Launches) -> bool {
     let begins = format!("{} {version} over ", unattended::INSTALLING);
     let from = said.lines().filter_map(|line| line.rsplit_once(&begins)).next_back();
     let from = from.map(|(_, rest)| neue_core::kotlin::trim(rest).split(' ').next().unwrap_or_default().to_string());
-    let there = root.list(unattended::UPDATES).unwrap_or_default();
+    let there = root.of_this_computer().and_then(|own| own.list(unattended::UPDATES)).unwrap_or_default();
     let kept = |of: &str| kept_among(&there, of, launch.extension());
     let back = from.and_then(|from| Some((kept(&from)?, kept(version)?, from)));
     let Some((before, this, from)) = back.filter(|_| launch.can_install().is_ok()) else {

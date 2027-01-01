@@ -367,7 +367,7 @@ fn with_no_inbox_the_program_gets_plain_words_on_a_closed_input_as_before() {
 fn claude_code_runs_in_the_empty_folder_and_its_token_file_lasts_the_turn_only() {
     let lost = "resumed No conversation found with session ID: old-session";
     let mut one = One::claude(&["all heard", "args args", "env env", lost, "place place", INIT, DONE]);
-    let run = private_folders::prepare_cli_run(&one.app.at("")).expect("prepared");
+    let run = private_folders::prepare_cli_run(&one.app.at(""), &one.app.at("")).expect("prepared");
     assert_eq!(run, one.app.at("cli-run"));
     let mut asks = request("Side it");
     asks.history = vec![

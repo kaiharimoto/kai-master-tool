@@ -245,7 +245,7 @@ fn named(order: &Order, half: &std::path::Path, container: &str) -> Result<Strin
     for n in 1..=9 {
         let numbered = if n == 1 { String::new() } else { format!(" ({n})") };
         let name = format!("{bare}{numbered}.{container}");
-        places.push((order.store.place(&order.take.presentation_id, &order.take.id, &name)?, name));
+        places.push((order.store.to_write(&order.take.presentation_id, &order.take.id, &name)?, name));
     }
     // One that no name can be given is held itself, by a virus scanner, and is let go of in a moment.
     let given = neue_profile::once_let_go(|| {
@@ -264,7 +264,7 @@ fn named(order: &Order, half: &std::path::Path, container: &str) -> Result<Strin
 /// The video of `order` drawn and written, and all that comes of it told. One begun before ends first: both write one half.
 pub(super) fn draws(order: &Order, asked: &Asked, tell: &Tell<Told>) {
     let _alone = order.one.lock().unwrap_or_else(PoisonError::into_inner);
-    let to = order.store.place(&order.take.presentation_id, &order.take.id, HALF);
+    let to = order.store.to_write(&order.take.presentation_id, &order.take.id, HALF);
     let done = to.clone().and_then(|to| made(order, asked, tell).map(|codec| (to, codec)));
     let done = done.and_then(|(half, codec)| Ok((named(order, &half, encoder_pick::container(codec))?, codec)));
     match done {
@@ -358,7 +358,12 @@ fn made(order: &Order, asked: &Asked, tell: &Tell<Told>) -> Result<&'static str,
     let mut film = order.studio.film(store, take, &wanted)?;
     let place = |file: &str| store.place(&take.presentation_id, &take.id, file);
     let sound = take.audio.as_deref().filter(|file| store.size_of(take, file).is_some()).map(place).transpose()?;
-    let (mut video, codec) = order.studio.video(&place(HALF)?, &shape, sound.as_deref(), &wanted)?;
+    let (mut video, codec) = order.studio.video(
+        &store.to_write(&take.presentation_id, &take.id, HALF)?,
+        &shape,
+        sound.as_deref(),
+        &wanted,
+    )?;
     let info = ImageInfo::new(size, ColorType::BGRA8888, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None).ok_or("there is no room to draw it")?;
     let walk = render_plan::walk(take, take.fps, Cursor::new(0, 0));

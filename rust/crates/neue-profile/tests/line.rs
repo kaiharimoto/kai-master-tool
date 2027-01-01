@@ -80,6 +80,7 @@ const DOORS: &[Door] = &[
     ("append_line", |r| cut(&r.append_line("a.json", b"new\n"))),
     ("append_entry", |r| cut(&r.append_entry("a.json", b"new\n"))),
     ("cut", |r| cut(&r.cut("a.json", 1))),
+    ("file_to_write", |r| cut(&r.file_to_write("a.json"))),
     ("create_dir", |r| cut(&r.create_dir("made"))),
     ("rename", |r| cut(&r.rename("a.json", "c.json"))),
     ("no_place", |r| cut(&r.no_place("empty", true))),

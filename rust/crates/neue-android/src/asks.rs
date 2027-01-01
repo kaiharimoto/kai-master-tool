@@ -333,7 +333,7 @@ impl Asks {
                 Ask::Companion | Ask::Rotate | Ask::Web { .. } => {}
                 Ask::Show(path) => plays(app, host, &path),
                 Ask::OpenInstaller(name) => {
-                    let place = host.app.folder.as_ref().and_then(|root| root.file_path(&installers::file(&name)).ok());
+                    let place = host.app.folder.as_ref().and_then(|root| installers::place(root, &name).ok());
                     match place.as_deref().and_then(Path::to_str) {
                         Some(from) => {
                             host.before_the_installer();

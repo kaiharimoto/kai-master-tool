@@ -253,7 +253,10 @@ impl Ways for Desk {
 
     fn launch(&self, root: &DataRoot, start: &str, custom: &str, halt: &Halt) -> Result<Box<dyn WebSurface>, Fault> {
         let program = finder::find(custom).ok_or_else(|| Fault::Said(finder::MISSING.into()))?;
-        let profile = root.file_path(PROFILE).map_err(|why| Fault::Said(why.to_string()))?;
+        let profile = root
+            .of_this_computer()
+            .and_then(|own| own.file_path(PROFILE))
+            .map_err(|why| Fault::Said(why.to_string()))?;
         let stop = Stop::new();
         let ends = stop.clone();
         let halts = halt.also(Box::new(move || ends.stop()));

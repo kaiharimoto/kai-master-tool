@@ -322,7 +322,7 @@ impl Host {
         if updates::waits(&mut self.app, &busy) {
             return;
         }
-        let file = self.app.folder.as_ref().map(|folder| folder.file_path(&installers::file(name)));
+        let file = self.app.folder.as_ref().map(|folder| installers::place(folder, name));
         // Before anything is begun that ends this app.
         updates::leaves(&self.app);
         let opened = match file {
