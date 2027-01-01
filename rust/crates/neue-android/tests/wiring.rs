@@ -626,6 +626,37 @@ fn a_voice_that_does_not_start_is_heard_of_once_it_is_kept() {
     assert!(at("if (!voiceReady) {") < at("voice = null;") && at("voice = null;") < at("doneWaiting();"));
 }
 
+/// A recogniser on the device that lacks the person's language is followed by the phone's ordinary one: once, never by itself, and
+/// not for a listening that was let go of or stopped (B1647).
+#[test]
+fn a_recogniser_without_the_language_is_followed_by_the_ordinary_one() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/Hearing.java");
+    let part = |from: &str, to: &str| java.split(from).nth(1).and_then(|rest| rest.split(to).next()).expect(from);
+    let error = part("public void onError(int error) {", "@Override");
+    for of in [
+        "own && (",
+        "ERROR_LANGUAGE_NOT_SUPPORTED",
+        "ERROR_LANGUAGE_UNAVAILABLE",
+        "later.post(() -> instead(number, error))",
+    ] {
+        assert!(error.contains(of), "{of}");
+    }
+    let instead = part("private void instead(long number, int error) {", "private Intent intent() {");
+    let at = |line: &str| instead.find(line).expect(line);
+    assert!(at("if (number != current) {") < at("ordinary = there(activity);"));
+    assert!(
+        at("if (stopped || !ordinary) {") < at("tell(number, ERROR, error")
+            && at("tell(number, ERROR, error") < at("begin();")
+    );
+    // The ordinary one is never counted as the device's own, so its want of a language is said and begins nothing.
+    assert!(
+        part("private void begin() {", "private Intent")
+            .contains("SDK_INT >= 31 && !ordinary && SpeechRecognizer.isOnDevice")
+    );
+    assert!(part("void stop(String number) {", "void letGo").contains("stopped = true;"));
+    assert!(part("void listen(String first, String second) {", "void allowed").contains("stopped = false;"));
+}
+
 /// Whatever file a person gives, one the device has no memory for is said to be too large, and does not end the app: a photo too (B1638).
 #[test]
 fn what_the_device_has_no_memory_for_is_said() {

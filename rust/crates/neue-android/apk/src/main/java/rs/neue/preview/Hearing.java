@@ -18,7 +18,7 @@ import java.util.Arrays;
 
 /**
  * The phone's own recogniser and its own voice, for Rust ({@code src/voice.rs}), as Kotlin's {@code Voice.android.kt} asks
- * them: on the device where it has one (Android 12 and later), the words live as they come. The microphone is asked for the
+ * them: on the device where it has one (Android 12 and later) that knows the person's language, the words live as they come. The microphone is asked for the
  * first time somebody speaks, and never before. Everything here runs on the main thread, one listening at a time; each is told
  * by its number, so what comes late is nobody's.
  */
@@ -51,6 +51,10 @@ final class Hearing {
     private String[] hints = new String[0];
     private boolean asking;
     private SpeechRecognizer recognizer;
+    /** The listening was asked to stop: nothing begins again for it. */
+    private boolean stopped;
+    /** The recogniser on the device has not the person's language: the phone's ordinary one is asked from then on (B1647). */
+    private boolean ordinary;
 
     private TextToSpeech voice;
     private boolean voiceReady;
@@ -79,6 +83,7 @@ final class Hearing {
         String[] asked = first.split(" ");
         current = Long.parseLong(asked[0]);
         command = "command".equals(asked[1]);
+        stopped = false;
         hints = second.isEmpty() ? new String[0] : second.split("\n");
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             begin();
@@ -106,10 +111,10 @@ final class Hearing {
     private void begin() {
         long number = current;
         try {
-            boolean own = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(activity);
+            boolean own = Build.VERSION.SDK_INT >= 31 && !ordinary && SpeechRecognizer.isOnDeviceRecognitionAvailable(activity);
             recognizer = own ? SpeechRecognizer.createOnDeviceSpeechRecognizer(activity)
                     : SpeechRecognizer.createSpeechRecognizer(activity);
-            recognizer.setRecognitionListener(new Heard(number));
+            recognizer.setRecognitionListener(new Heard(number, own));
             recognizer.startListening(intent());
             tell(number, LISTENS, 0, "");
             Say.line(TAG, "listening " + number + (own ? " on the device" : ""));
@@ -118,6 +123,22 @@ final class Hearing {
             tell(number, ERROR, SpeechRecognizer.ERROR_CLIENT, "");
             end();
         }
+    }
+
+    /** The recogniser on the device said {@code error} for want of the language: the phone's ordinary one listens instead. */
+    private void instead(long number, int error) {
+        if (number != current) {
+            return;
+        }
+        ordinary = there(activity);
+        if (stopped || !ordinary) {
+            tell(number, ERROR, error, "");
+            return;
+        }
+        Say.line(TAG, "listening " + number + " has no language on the device: " + error);
+        end();
+        current = number;
+        begin();
     }
 
     private Intent intent() {
@@ -140,6 +161,7 @@ final class Hearing {
     /** It is over, and what was said is still wanted. */
     void stop(String number) {
         if (Long.parseLong(number) == current && recognizer != null) {
+            stopped = true;
             recognizer.stopListening();
         }
     }
@@ -189,14 +211,16 @@ final class Hearing {
     }
 
     /** One listening's answers. */
-    private static final class Heard implements RecognitionListener {
+    private final class Heard implements RecognitionListener {
         private final long number;
+        private final boolean own;
 
-        Heard(long number) {
+        Heard(long number, boolean own) {
             this.number = number;
+            this.own = own;
         }
 
-        private static String first(Bundle results) {
+        private String first(Bundle results) {
             ArrayList<String> all = results == null ? null
                     : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
             return all == null || all.isEmpty() || all.get(0) == null ? "" : all.get(0);
@@ -223,6 +247,12 @@ final class Hearing {
 
         @Override
         public void onError(int error) {
+            if (own && (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
+                    || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)) {
+                // From the next turn of this thread: a recogniser is not put away from inside its own answer.
+                later.post(() -> instead(number, error));
+                return;
+            }
             tell(number, ERROR, error, "");
         }
 
