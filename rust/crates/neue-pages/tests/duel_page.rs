@@ -7,7 +7,7 @@ use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll, Ping, Propose};
 use neue_core::duel::state::{PileKind, ZoneKind};
-use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, HAND_CUT, solve};
+use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, HAND_CUT, LogPlace, solve};
 use neue_core::layout::form_factor::FormFactor;
 use neue_kit::kit::Role;
 use neue_pages::builder::Form;
@@ -1068,6 +1068,48 @@ fn a_table_for_two_on_a_phone_lying_down_has_the_height_of_the_page() {
         assert!(!t.window.menu().is_empty());
         // One player's table has them in a row of its own, as it was.
         t.key("escape");
+    }
+}
+
+/// Enter with nothing in focus, and Ctrl Enter, write to the others wherever the log is (B1736): behind its tab, in its drawer, or put away with
+/// the card. Escape brings back what stood there, and what was said stays to be read.
+#[test]
+fn the_keys_write_in_a_log_that_is_out_of_sight() {
+    let forms = [
+        (Form::Desk, (1024, 700), 1.0, LogPlace::Tab),
+        (Form::Phone { tall: false }, (2100, 1024), 2.625, LogPlace::Tab),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625, LogPlace::Drawer),
+        (Form::Desk, (1920, 1080), 1.0, LogPlace::Drawer),
+    ];
+    for (form, size, density, place) in forms {
+        let mut t = Table::new(form, size, density);
+        t.window.hands.app.update_settings(|s| {
+            s.ai.enabled = false;
+            s.duel.log_shown = size.0 != 1920;
+        });
+        t.window.settled();
+        let writes = |t: &Table| t.window.hands.shell.field(&t.window.hands.app).map(str::to_string);
+        let out = |t: &Table| !t.window.has("duel:say");
+        for ctrl in [false, true] {
+            assert!(out(&t) && writes(&t).is_none(), "{size:?} {:?}", t.window.said());
+            t.window.hands.dispatch(Input::Key("enter", ctrl, false, false));
+            t.window.settled();
+            assert_eq!(t.duel().layout.borrow().as_ref().map(|l| l.log_place()), Some(place), "{size:?}");
+            assert_eq!(writes(&t).as_deref(), Some(""), "{size:?} {ctrl}");
+            assert!(t.window.has("duel:say"), "{size:?} {ctrl}");
+            t.key("escape");
+            t.window.settled();
+        }
+        assert!(out(&t) && writes(&t).is_none(), "{size:?}");
+        t.key("enter");
+        t.window.typed("Good game");
+        t.key("enter");
+        t.window.settled();
+        assert_eq!(writes(&t).as_deref(), Some(""), "{size:?}: more can be said");
+        assert!(t.window.mentions("Good game"), "{size:?} {:?}", t.window.said());
+        t.key("escape");
+        t.window.settled();
+        assert!(out(&t) && writes(&t).is_none(), "{size:?}");
     }
 }
 
