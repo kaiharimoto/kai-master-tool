@@ -1,0 +1,52 @@
+# The second tree: everybody lays their own
+
+By the lead, 1 January 2027. The first joined tree is `rust-work/r710a-sync` at `8a6c809e28`. Some 260 commits with a reader's yes came after it. One
+session laying them all would take a day and more, and would settle each clash without knowing what was meant. So **each owner lays their own**, all
+on the same ground, and r710a-sync puts the seventeen series one on another in the order below. It joins the line only after the switch, as the first tree does.
+
+## How
+
+```
+git fetch origin rust-work/r710a-sync
+git worktree add /tmp/laid 8a6c809e28 --detach      # or any folder of yours outside the repository
+cd /tmp/laid && git cherry-pick <your commits, in order>
+```
+
+1. **Which**: your row, oldest first, pairs together. The row was made by the lead's list, not by looking at your branch: **whatever of yours has a yes and is neither in the tree nor in the row goes in too**, and what is in the tree already comes out empty and is left out (`--skip`). A commit that has no yes stays out and is named.
+2. **A clash** is settled by what both sides wanted, never by taking one file whole. `docs/rust/BUGS.md` and the other lists stay as the tree has them; your own handoff page comes along.
+3. **Kept answers and pictures are made once, by r710a-sync, at the end.** Leave yours out, and say which tests wait for them.
+4. **Asked before it is handed on**: format, whole clippy over what you touched and what uses it, `cargo test` of those crates, the laws (`neue-kit --test law`, `neue-lanes --test rest_law --test settings_places --test coverage --test log_law --test stale`), and where a file of `neue-android` moved its lint too. Tests counted before and after: which are gone is said.
+5. **Pushed on your own branch**, without force and without a new branch, as a merge whose tree is the laid one:
+
+```
+git push origin "$(git commit-tree 'HEAD^{tree}' -p origin/<your branch> -p HEAD -m 'Stand on the joined tree, with what is read laid on it')":refs/heads/<your branch>
+```
+
+   From then on your branch stands on the joined tree, and your next work goes on top of it. r710a-sync takes `8a6c809e28..<that commit>^2`, which is your series in one line.
+6. **Read by its differences alone**: your reader asks `git range-diff` for what the laying changed, and says yes to that. What was read is not read again.
+
+## Who, in the order they are joined
+
+| | Owner | What is to be laid | The laying is read by |
+| --- | --- | --- | --- |
+| 1 | hunt/duel | `998a2132ae` `73942e70f6` `85ee7a8373` `3b46e4c2ba` `a177be3147` `91c7a6aa6d` `b312406a26` `7071d22f32` `cc40ae211a` `6b1c0f484c` `d89d466bd2` `2bb2338d4b` `006197aa52` `01d15dff6f` `76854f2761` `dd482de588` `621c7ce1fe` `c1ad2a038d` | Reviewer C |
+| 2 | hunt/ai | `ffe22c4683` `1f38cdb813` `43324943ce` `c11fb31e51` `e4efc5f7e7` `9b7bf75724` `836c1521a3` `22aa2041af` `37534186ed` `ac70b58d7d` `ffe92e59db` `13b56efaa6` `6b4eeb8e66` `9ba4a02a9e` `1624fb6242` `847ec30c3a` `becfaf32a4` `7ae1b94f72` `93a16179cc` `73d24d94a2` `8db3ccbcc1` `4e9169c290` `8d72940cee` `3a21b5ed81` `01eebc7845` `871f51407d` `72bae6c3c9` `2490d3708d` `d45678fb88` | Reviewer B |
+| 3 | r67c | `f68a5f5850` `1a85168123` `6d22e733bb` `5e9b393c6a` `d8e23f5d7c` `cf9468d0b5` `b1bbbde79c` `e99a828dec` `488ec35e02` `32f91efd07` `87cf0896dd` `b499f4caad` `48de9d7a5f` `20460ba750` `72fdc6db7a` | Reviewer B |
+| 4 | improve/a | `6a2d56e287` `3cf1b0e052` `540cbd2cc7` `330a6ea8c4` `410953d65e` `58f0092e94` `51f0bf4dc3` `8575485c71` `b9a943e7ae` `5f644f3111` | Reviewer B |
+| 5 | r68a | `a89befdf0f` `d3b4dec9d9` `cf61a4e7ec` `03a254ab9f` `df1f0a32ac` `4560e231d9` `fcb8bf608a` `46740cf261` `58f0ad6f59` | Reviewer B |
+| 6 | release-prep/security | `12cfcb8a5a` `459273b715` `99fd244554` `a6cd01a364` `8ddc662a22` `45bf6ab0a0` `b6af94f5a1` `a06c0ea105` `546b1fe2ea` `de37fc98f2` `ee2572b869` `add28074b6` `d95c29ffe9` | Reviewer C |
+| 7 | r64b | `e74d7ba9dc` `3011bc4a74` `b589b29bec` `b4b3dc998b` `034beeab8b` `279946781d` `64b08cef15` `f9dce22bed` `12ffebf6a4` `e3f96a3f09` `f9caf6c8d8` | Reviewer B |
+| 8 | r62-book | `2af02d9f1b` `e7fe18c241` `ecd8124a75` `13a91c71d4` `a088b4d047` `2bdeff3fb8` `9304022513` `3be93ac7fa` `ba06b58abb` `26e18531ee` `fc7f08736f` `45d544d279` `4910d91226` `0ab84eaba5` | Reviewer A |
+| 9 | r67b-apps | `90df500c94` `fe61d32ee3` `3b08a7ce14` `af6de10eee` `1ada2b10fd` `7e248bea84` `c7a06236d4` `50fdf75279` `1064725c9d` `4683a861fe` `09e50c59e0` `65428acaf2` `aaef570c33` `9de54138da` | Reviewer A |
+| 10 | hunt/platform | `2ef789125e` `2dd72ee43c` `3d55a9a312` `3cce4867be` `2e9265f66c` `125d7079eb` `d2051f2c52` `507b817d86` `cd204999d2` `4310d0c524` `fc6b40626b` `0643843a4e` `6d2b6ae13c` `8998ac2775` `e4de0e195b` `1aa7c99a1a` `a5656a4141` `a6fb90862b` `dd98ea6bd6` `c6558d64e3` `7e27522dc1` `1b6a320473` `d0b487e372` `81c1abb7c8` `fa5f09676f` `096c8e68b5` `5c0197d5ca` `c6f6ed3169` `c61c7665e6` | Reviewer A |
+| 11 | r712 | `d856f8e1a3` `78fff00ec4` `c44e7796b6` `3e48db2a68` `ed4ed474a7` `936d2f0aa5` `fff305f4b8` `4503225bdb` `8474ebc614` `c97878c21a` `626116aa6f` `1b31d32d61` `d32fba9536` `c1c43742dd` | Reviewer C |
+| 12 | r713 | `2c29c7d3e4` `2797dc5bd7` `64593c41cc` `7baefb22c9` `861a60a2ec` `35345676c2` `6da480a95d` `4bbe4feeac` `b16b945ae2` `b800f6e7e8` `ebe7296c3d` `4e823300e4` `53dfa6955d` `8a39e47016` `2da14ba43c` `fc3331eb88` `30a3a7d974` `d5836a2c7d` | Reviewer C |
+| 13 | r78a | `82f4376480` `cad96e0f57` `66297acb25` `d5421f02e2` | Reviewer A |
+| 14 | r76b | `6fab101763` `1f6e9e881e` `6787684375` `8565a986b7` `250d782dc5` `728e957d27` | Reviewer C |
+| 15 | hunt/pages | `56eb3b06cf` `861fe6b8f0` `db3dbaf3ed` `c60a36fd5a` `31315bbb7c` `84dce3afd2` `cef5e76700` `5ee2b3a50c` `57c2734717` | Reviewer A |
+| 16 | r72a-decks | `2a9c909827` `7d64fd8bf6` `08591ba1b4` `1418325f4e` `8ba9e4b4ea` `8413a0a895` `8dde354278` `f18524f9dd` `534e494ec0` `ad531cca40` `77860390f5` `f5c31e25ae` | Reviewer A |
+| 17 | usability | `0c8b85eeb4` `73ef5ae441` `8506c5527f` `d35b5fe5d5` `b9af0d7db9` `fbc98bd378` `e8f6c266e1` `63f4ec7c2e` `87d75cb4f7` `25da657318` `c18435f61b` `c5ab6e6757` `35123d13c1` `538786fb0a` `14f5cf2977` `d94bd30164` `184d8f90d8` `02ed336058` `753208ebcf` `73520bc281` `027c8590b5` `c04bf78e88` `9d5a3eabd8` `a9a6d81e89` `50cc0f76a0` `c262604576` `7f5b406c8d` `98cb1b4486` `12549395c0` `cde9d78591` `f720b7d73f` `dc7671ba0b` `e479ee7813` `d1d3520b9c` `2c3d0bc9fa` | Critic A |
+
+**Together or not at all:** `a06c0ea105` with `546b1fe2ea`; `8ba9e4b4ea` with `8413a0a895` and `8dde354278`; `7d64fd8bf6` and `08591ba1b4` with `1418325f4e`; `540cbd2cc7` with `93ab7e5325`; `58f0092e94` with `51f0bf4dc3`; `25da657318` with `c18435f61b`, `c5ab6e6757` and `35123d13c1`; `1aa7c99a1a` with `a5656a4141`; `53dfa6955d` with `4e823300e4`; `65428acaf2` with `aaef570c33`; `a6fb90862b` with `dd98ea6bd6` and `c6558d64e3`; `f68a5f5850` with `1a85168123`; `a89befdf0f` with `d3b4dec9d9`; `df1f0a32ac` with `4560e231d9`; `f18524f9dd`, `534e494ec0`, `ad531cca40`, `77860390f5` in that order.
+
+**Left out on purpose:** the sync's merge (hunt/platform, last of all, once no Kotlin app syncs) and what leans on it (`49badce110`, `a64008bb24`, the line of `3cce4867be` in `sync_engine.rs`); the trial of a shared folder (r68a's `f252ed4727` and what stands on it); every paused redesign on `usability/practice` and `improve/a` that has no yes; whatever NEXT.md says waits for kai to see it.
