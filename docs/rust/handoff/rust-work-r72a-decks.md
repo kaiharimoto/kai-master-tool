@@ -35,6 +35,12 @@
 15. **LATER 95**: [the patch](a-deck-as-it-stands.patch), after item 14. *Duplicate*, a row's *Export* and a web's copies, in and out, take the deck as it stands on the builder, its name and groups with it; the note says ", with the changes you have
     not saved yet", and Export's menu has it for a first line, before anything is chosen. The saved deck stays as it is. Three tests, seen to fall on the old code. In `fixtures/pages/decks.json` 41 steps move: a copy has a card fewer
     there, so one script that picks covers by place goes another way from it, and wants reading; in `format.json` two.
+16. **B1840**: [the patch](an-empty-section-says-it-all.patch), by itself on `c7d14e9802` or after items 13 to 15; [pictures](r72a-b1840-phone.png), after it, at 412 and 360 dp, in plain and in double letters. An empty section was one row of cards
+    high, 54 dp or less, and the side deck's hint is two lines of 20. It is as tall as its words now, which have the whole column; large letters have their own size where no card is smaller for it. Asked at six sizes of a phone, five of letters,
+    with 0, 6, 40 and 60 cards, and seen to fall on the old code. Kotlin reserves one row too (`DeckColumn.kt:536`), by reading. No kept picture shows one. At the largest letters, on the smallest phone lying down, a deck of sixty
+    scrolls to the words.
+
+`lying_room`'s three tests of the keyboard are red on `c7d14e9802` without anything of mine: the lab's four fields in Settings stay under it.
 
 # 31 December, on the joined tree (`3903b9609f`)
 

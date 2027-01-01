@@ -1,0 +1,240 @@
+From ddedf51679b7fbd5de435ad4e8b34c74e413a10c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 16:35:56 +0000
+Subject: [PATCH] An empty section of a phone's deck is as tall as what it says
+
+It was one row of cards high, which is less than the two lines the side deck's hint has on most phones, and the second was cut (B1840). The words have the whole column now, and large letters their own size where no card is smaller for it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mR8rsYnL4DtPZLxGcX
+---
+ rust/crates/neue-pages/src/builder.rs      | 82 +++++++++++++++++++---
+ rust/crates/neue-pages/tests/phone_room.rs | 49 ++++++++++++-
+ 2 files changed, 119 insertions(+), 12 deletions(-)
+
+diff --git a/rust/crates/neue-pages/src/builder.rs b/rust/crates/neue-pages/src/builder.rs
+index c14b4a3817..358a7c4fd1 100644
+--- a/rust/crates/neue-pages/src/builder.rs
++++ b/rust/crates/neue-pages/src/builder.rs
+@@ -1070,6 +1070,8 @@ pub struct Section {
+     pub gap_x: f32,
+     /// And down.
+     pub gap_y: f32,
++    /// What an empty one is taller by than a row of cards, so that all of its words are seen ([`Frame::with_words`]).
++    pub words: f32,
+ }
+ 
+ /// The deck's pieces as `DeckBody` works them out before it fits: each section's groups and pieces, the Main Deck's bands
+@@ -1116,7 +1118,7 @@ impl Pieces {
+                     let live = group_pieces::of(&keying.of_cell, enlarged.unwrap_or_else(|| columns_of(section)));
+                     opening.pieces(section, live)
+                 };
+-                Section { section, keying, pieces, gap_x: gap, gap_y: gap }
++                Section { section, keying, pieces, gap_x: gap, gap_y: gap, words: 0.0 }
+             })
+             .collect();
+         Pieces { sections, bands, crack, tab: name_tab * density, enlarged }
+@@ -1185,7 +1187,8 @@ impl Pieces {
+                     chrome_height: chrome_of(section, phone) * density,
+                     extra_width: s.pieces.span_x() as f32 * s.gap_x * self.crack,
+                     extra_height: s.pieces.span_y() as f32 * s.gap_y * self.crack
+-                        + self.name_lines(s) as f32 * self.tab * self.crack,
++                        + self.name_lines(s) as f32 * self.tab * self.crack
++                        + s.words,
+                     ..SectionFitRequest::new(count, self.columns(section), baseline, 0.0)
+                 }
+             })
+@@ -1325,6 +1328,54 @@ fn physical(dp: i32, density: f32, scale: f32) -> i32 {
+ impl Frame {
+     /// The page `width` × `window` pixels at `density` (the window under its bar), laid out for the builder's form.
+     pub fn of(state: &BuilderState, width: i32, window: i32, density: f32) -> Self {
++        Self::laid(state, (width, window), density, [0.0; 3])
++    }
++
++    /// The same with an empty section of a phone's deck as tall as its words, which may be more lines than a row of cards has
++    /// room for (B1840). Large letters have their own size where no card is smaller for it, and the smaller one where one
++    /// would be ([`hint`]).
++    fn with_words(kit: &Kit, state: &BuilderState, width: i32, window: i32) -> Self {
++        let plain = Self::of(state, width, window, kit.density);
++        let empty = |s: &Section| state.deck.section(s.section).is_empty();
++        if !state.form.phone() || !plain.pieces.sections.iter().any(empty) {
++            return plain;
++        }
++        let roomy = |scale: f32| {
++            let mut words = [0.0; 3];
++            let mut frame = Self::laid(state, (width, window), kit.density, words);
++            let across = Constraints::up_to(frame.deck_width, INFINITY);
++            // The cards may be smaller for the room that was made, and the row with them, by less each time.
++            for _ in 0..4 {
++                let mut short = false;
++                for (at, (s, fit)) in frame.pieces.sections.iter().zip(&frame.fit.fit.sections).enumerate() {
++                    if !empty(s) {
++                        continue;
++                    }
++                    let tall = measure(&hint(kit, state, s.section, scale), across).bounds.height;
++                    let less = tall - frame.round_trip(fit.grid_height);
++                    if less > 0 {
++                        words[at] += less as f32;
++                        short = true;
++                    }
++                }
++                if !short {
++                    break;
++                }
++                frame = Self::laid(state, (width, window), kit.density, words);
++            }
++            frame
++        };
++        let own = kit.text_scale;
++        let least = roomy(own.min(1.0));
++        if own <= 1.0 {
++            return least;
++        }
++        let whole = roomy(own);
++        let (a, b) = (&whole.fit.fit, &least.fit.fit);
++        if a.fits && a.content_width >= b.content_width { whole } else { least }
++    }
++
++    fn laid(state: &BuilderState, (width, window): (i32, i32), density: f32, words: [f32; 3]) -> Self {
+         let under = window - strip(state, density);
+         // The panes' widths are the window's own (`physical`): the interface's size grows what is in them, never them.
+         let scale = state.prefs.scale;
+@@ -1377,6 +1428,9 @@ impl Frame {
+             }
+         };
+         let mut pieces = Pieces::of(state, deck_width as f32, room as f32, density);
++        for (section, words) in pieces.sections.iter_mut().zip(words) {
++            section.words = words;
++        }
+         // `deckHeight.toPx()`: the column less its row and the paper under it, each a dp length.
+         let deck_height = (room as f32 / density - row_dp(state) as f32 - bottom_safe(state) as f32) * density;
+         let (fit, full) = pieces.fitted(state, deck_width as f32, deck_height, density);
+@@ -1430,7 +1484,7 @@ pub(crate) fn body(
+         state.pool_header.set(tall as f32 / kit.density);
+     }
+     state.text_scale.set(kit.text_scale);
+-    let frame = Rc::new(Frame::of(state, width, height, kit.density));
++    let frame = Rc::new(Frame::with_words(kit, state, width, height));
+     *state.frame.borrow_mut() = Some(Rc::clone(&frame));
+     let page = match state.form {
+         Form::Desk | Form::Tablet => panes(kit, state, faces, &frame, docked),
+@@ -2802,6 +2856,12 @@ fn cell_layers(
+     layers
+ }
+ 
++/// What an empty section says of how a card gets there, its letters at `scale`.
++fn hint(kit: &Kit, state: &BuilderState, section: DeckSection, scale: f32) -> Node {
++    let quick = (section == DeckSection::Side) == state.prefs.pool_to_side;
++    kit.clone().with_text(scale).words(desk_words::empty_section(state.form.touch(), quick), false, true)
++}
++
+ /// A section of the deck (`DeckSectionPane`): its paper over and under, its pieces' outlines and name tabs behind its
+ /// cards, and its cards each in its own cell, placed as `PiecePlacer` places them at rest and rounded as `DeckCardSlot`
+ /// rounds them.
+@@ -2880,18 +2940,18 @@ fn section_pane(
+         stays += 1;
+     }
+     let empty = ids.is_empty().then(|| {
+-        let quick = (section.section == DeckSection::Side) == state.prefs.pool_to_side;
+-        let words = desk_words::empty_section(state.form.touch(), quick);
+-        // A phone's section may be no higher than a line: large letters give way there, down to their own size.
+-        let said = |scale: f32| kit.clone().with_text(scale).words(words, false, true);
+-        let whole = |scale: &f32| measure(&said(*scale), Constraints::up_to(width, INFINITY)).bounds.height <= height;
++        // A phone's words have the whole of the deck's column, however small its cards are drawn.
++        let across = if state.form.phone() { frame.deck_width } else { width };
++        // A phone's section may be no higher than its words are in letters of their own size: large ones give way there to it.
++        let said = |scale: f32| hint(kit, state, section.section, scale);
++        let whole = |scale: &f32| measure(&said(*scale), Constraints::up_to(across, INFINITY)).bounds.height <= height;
+         let own = kit.text_scale;
+         let scale = if state.form.phone() && own > 1.0 {
+             (0..=8).map(|step| own - (own - 1.0) * step as f32 / 8.0).find(whole).unwrap_or(1.0)
+         } else {
+             own
+         };
+-        said(scale).outside(vec![zen.quiet()])
++        (said(scale).outside(vec![zen.quiet()]), across)
+     });
+     // The card the bump is over is drawn above its neighbours, so its lift is never tucked under the next one along.
+     let over = Over(lean::under_the_bump(&state.lean), stays);
+@@ -2904,9 +2964,9 @@ fn section_pane(
+     under.push(grid);
+     let mut grid =
+         Node::stack((Bias::START, Bias::START), under).with(Modifier::Width(width)).with(Modifier::Height(height));
+-    if let Some(words) = empty {
++    if let Some((words, across)) = empty {
+         grid = Node::stack((Bias::CENTER, Bias::CENTER), vec![grid, words])
+-            .with(Modifier::Width(width))
++            .with(Modifier::Width(across))
+             .with(Modifier::Height(height));
+     }
+     let aimed = section.section == DeckSection::Side && state.form.touch() && state.prefs.pool_to_side;
+diff --git a/rust/crates/neue-pages/tests/phone_room.rs b/rust/crates/neue-pages/tests/phone_room.rs
+index 9cc0eeb8f8..44476bc663 100644
+--- a/rust/crates/neue-pages/tests/phone_room.rs
++++ b/rust/crates/neue-pages/tests/phone_room.rs
+@@ -9,7 +9,7 @@ use common::decks::{settle, shots_of};
+ use common::window::Window;
+ use neue_core::input::desk_shortcuts::DeskAction;
+ use neue_kit::kit::{Kit, Role};
+-use neue_kit::layout::{Property, Reading};
++use neue_kit::layout::{Constraints, INFINITY, Property, Reading, measure};
+ use neue_pages::builder::Form;
+ use neue_pages::desk::Input;
+ use neue_pages::fingers::{Finger, FingerPhase};
+@@ -228,6 +228,53 @@ fn an_empty_deck_s_hints_are_whole_lines_with_large_letters() {
+     }
+ }
+ 
++/// The side deck's hint is two lines on most phones, and its second was cut where a row of cards is lower than two (B1840).
++#[test]
++fn an_empty_section_is_as_tall_as_its_words() {
++    use neue_core::model::deck::Deck;
++    let hints = [
++        "Press and hold a card in the pool for the side deck, or drag it here",
++        "Double-tap a card in the pool, or drag it here",
++    ];
++    let mut cut = Vec::new();
++    for size in UPRIGHT.into_iter().chain(LYING) {
++        for letters in [0.85, 1.0, 1.3, 2.0, 2.6] {
++            for main in [0, 6, 40, 60] {
++                let mut w = phone(size, letters, PageId::Builder);
++                let deck = &mut w.hands.app.builder.deck;
++                let card = deck.main[0];
++                *deck = Deck { main: vec![card; main], ..Deck::default() };
++                still(&mut w);
++                let at = format!("{size:?} x{letters}, {main} cards");
++                let frame = w.hands.app.builder.frame().expect("a frame");
++                let (own, across) = (letters, frame.deck_width);
++                let empty = if main == 0 { 3 } else { 2 };
++                let said: Vec<_> =
++                    w.hands.page.readings().into_iter().filter(|r| hints.contains(&r.value.as_str())).collect();
++                assert_eq!(said.len(), empty, "{at}");
++                for one in &said {
++                    let tall = one.exact[3] - one.exact[1];
++                    let all = |scale: f32| {
++                        let words = w.hands.kit.clone().with_text(scale).words(&one.value, false, true);
++                        measure(&words, Constraints::up_to(across, INFINITY)).bounds.height as f32
++                    };
++                    let mut sizes = (0..=8).map(|step| own - (own - 1.0).max(0.0) * step as f32 / 8.0);
++                    if !sizes.any(|scale| (all(scale) - tall).abs() <= 1.0) {
++                        cut.push(format!("{at}: {} px of {}", tall, all(1.0)));
++                    }
++                }
++                for two in said.windows(2) {
++                    assert!(two[0].exact[3] <= two[1].exact[1] + 0.5, "{at}: one over the other, {said:?}");
++                }
++                // Sixty cards over the largest letters there are, on the smallest phone lying down, scroll to them.
++                let least = size == LYING[0] && letters > 2.0 && main == 60;
++                assert!(frame.fit.fit.fits != least, "{at}: the deck is over its room, or was");
++            }
++        }
++    }
++    assert!(cut.is_empty(), "{cut:#?}");
++}
++
+ /// A page of Settings had 124 dp of a phone lying down, under its own name said twice.
+ #[test]
+ fn settings_are_named_once_on_a_phone_lying_down() {
+-- 
+2.43.0
+
