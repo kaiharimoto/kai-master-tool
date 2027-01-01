@@ -648,3 +648,23 @@ fn a_fourth_game_is_logged_only_after_a_drawn_one() {
     assert!(!logs(&mut t, 4, "win").0);
     assert!(logs(&mut t, 5, "win").0, "won two: the match is over");
 }
+
+/// Ai is told a duel of the Lounge as one, with both names and decks on one line, and finds it by the name it has.
+#[test]
+fn a_duel_of_the_lounge_is_told_by_its_names() {
+    let mut t = two_one();
+    records(&t, |r| {
+        r.kind = Some("lounge".into());
+        (r.seats[1].name, r.seats[1].deck_name) = ("Mira".into(), "River\u{201d}\nClock".into());
+    });
+    let told = |t: &mut Table, input: &str| common::mapper::asked(&mut t.window, "duel_records", input).1;
+    for person in ["", r#","person":"mira""#] {
+        let said = told(&mut t, &format!(r#"{{"action":"list"{person}}}"#));
+        assert_eq!(said.lines().count(), 3, "{said}");
+        let whole = |l: &str| {
+            l.contains("\u{201c}River Clock\u{201d}") && l.contains("in the Lounge") && !l.contains("unreleased")
+        };
+        assert!(said.lines().all(whole), "{said}");
+    }
+    assert!(told(&mut t, r#"{"action":"list","person":"Nobody"}"#).contains("No finished duels"));
+}

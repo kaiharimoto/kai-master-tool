@@ -9,7 +9,12 @@ use std::path::{Path, PathBuf};
 const TOLD: [&str; 4] =
     ["neue-pages/src/tools", "neue-pages/src/study", "neue-pages/src/effects", "neue-pages/src/lab"];
 /// What reads the name as it is stored, a line each, and why it may.
-const STORED: [(&str, &str); 2] = [
+const STORED: [(&str, &str); 3] = [
+    // Read to be put in quotation marks.
+    (
+        "tools/duel.rs",
+        "for name in r.seats.iter_mut().flat_map(|s| [&mut s.name, &mut s.deck_name]).filter(|n| !kotlin::is_blank(n)) {",
+    ),
     // Ai's new name, on one line already, in its place.
     ("tools/edits.rs", "if state.name != name {"),
     ("tools/edits.rs", "state.name.clone_from(&name);"),
@@ -78,5 +83,6 @@ fn a_name_is_told_on_one_line() {
         }
     }
     assert!(wrong.is_empty(), "say it by named():\n{}", wrong.join("\n"));
-    assert_eq!(seen, [0, 1], "an allowance nothing needs is taken out");
+    seen.sort_unstable();
+    assert_eq!(seen, [0, 1, 2], "an allowance nothing needs is taken out");
 }

@@ -79,7 +79,7 @@ impl<'a> Ledgers<'a> {
             .filter(|e| e.deck_id != deck)
             .filter_map(|e| {
                 let them = by_id(&e.deck_id)?;
-                let known = matchups.iter().find(|m| m.deck_id.as_deref() == Some(&*e.deck_id));
+                let known = matchups.iter().rev().find(|m| m.deck_id.as_deref() == Some(&*e.deck_id));
                 Some(Opponent {
                     id: e.deck_id.clone(),
                     name: them.entry.name.clone(),

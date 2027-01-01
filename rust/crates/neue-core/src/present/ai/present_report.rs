@@ -5,6 +5,7 @@
 //! Parity lane: `present-report`.
 
 use crate::ai::text::chat_chart;
+use crate::ai::web::one_line;
 use crate::kotlin;
 use crate::layout::{at_least, float, float_to_int};
 use crate::present::modules;
@@ -81,6 +82,7 @@ pub fn outline_of(p: &Presentation, name: &dyn Fn(i32) -> Option<String>, start:
         if s.hidden {
             out.push_str(" (skipped)");
         }
+        let met = s.module.as_ref().is_some_and(|m| m.kind == modules::MATCHUPS);
         if let Some(m) = &s.module {
             out.push_str(&format!(" \u{2014} module {}", modules::name(&m.kind)));
         }
@@ -116,7 +118,7 @@ pub fn outline_of(p: &Presentation, name: &dyn Fn(i32) -> Option<String>, start:
         }
         let stage = show.stage(i);
         for e in &s.elements {
-            out.push_str(&element_line(e, &geometry::of(e, &stage), &card));
+            out.push_str(&element_line(e, &geometry::of(e, &stage), &card, met));
         }
         if !kotlin::is_blank(&s.notes) {
             out.push_str(&format!("   Notes: {}\n", s.notes));
@@ -128,7 +130,7 @@ pub fn outline_of(p: &Presentation, name: &dyn Fn(i32) -> Option<String>, start:
     out
 }
 
-fn element_line(e: &Element, b: &Box, card: &dyn Fn(i32) -> String) -> String {
+fn element_line(e: &Element, b: &Box, card: &dyn Fn(i32) -> String, met: bool) -> String {
     let mut out = format!("   - {} {}", e.id, lower(&e.kind));
     if e.kind == Element::SHAPE {
         out.push_str(&format!(" {}", lower(&e.shape)));
@@ -141,6 +143,8 @@ fn element_line(e: &Element, b: &Box, card: &dyn Fn(i32) -> String) -> String {
         out.push_str(" (stage)");
     }
     let words = e.plain_text().replace('\n', " ");
+    // A table of matchups names the decks that were met: its words have no mark that could end the quotation.
+    let words = if met { one_line::joined(&words).replace(['"', '\u{201c}', '\u{201d}'], "") } else { words };
     let words = kotlin::trim(&words);
     if !words.is_empty() {
         out.push_str(&format!(": \u{201c}{words}\u{201d}"));

@@ -25,7 +25,7 @@ use neue_core::duel::ai::secrets;
 use neue_core::duel::coach::review_words;
 use neue_core::duel::log::{DuelCodec, DuelGame, SeatSetup};
 use neue_core::duel::net::duel_host::MAX_ACTIONS;
-use neue_core::duel::record::duel_results::{AI_VS_AI, CONCEDE, DuelResult, LIMIT, ROLL};
+use neue_core::duel::record::duel_results::{AI_VS_AI, CONCEDE, DuelResult, LIMIT, LOUNGE, ROLL};
 use neue_core::duel::record::duel_scores;
 use neue_core::duel::replay::past;
 use neue_core::duel::search::regret;
@@ -1086,25 +1086,56 @@ fn records(app: &App, i: &Object, ai: &str) -> Said {
     let mut all = super::predict::results(app);
     all.sort_by_key(|r| std::cmp::Reverse(r.ended));
     let person = trimmed(i, "person");
+    if let Some(person) = person {
+        all.retain(|r| r.seats.iter().any(|s| kotlin::equals_ignore_case(kotlin::trim(&s.name), person)));
+    }
+    let all: Vec<DuelResult> = all.into_iter().map(told).collect();
+    // Found by the name as it is kept, and said as it is told.
+    let person = person.map(|p| if all.iter().any(typed) { one_line::quoted(p, NAMED) } else { p.to_string() });
+    let all: Vec<DuelResult> = all.into_iter().map(|r| same_name(r, person.as_deref())).collect();
     let what_ifs = tool_spec::bool(i, "what_ifs") == Some(true);
     match string(i, "action").unwrap_or("summary") {
         "list" => {
             let count = usize::try_from(tool_spec::int(i, "count").unwrap_or(20).clamp(1, 200)).unwrap_or(20);
-            let theirs =
-                |r: &&DuelResult| person.is_none_or(|p| r.seats.iter().any(|s| kotlin::equals_ignore_case(&s.name, p)));
-            let rows: Vec<String> = all
-                .iter()
-                .filter(|r| what_ifs || !r.what_if)
-                .filter(theirs)
-                .take(count)
-                .map(|r| line_of(app, r, ai))
-                .collect();
+            let rows: Vec<String> =
+                all.iter().filter(|r| what_ifs || !r.what_if).take(count).map(|r| line_of(app, r, ai)).collect();
             let said = if rows.is_empty() { "No finished duels kept yet.".to_string() } else { rows.join("\n") };
             Ok(Answer::ok(said, format!("Read {} duel records", rows.len())))
         }
-        "summary" => Ok(Answer::ok(duel_scores::summary(&all, person, ai, what_ifs), "Read the duel records")),
+        "summary" => {
+            Ok(Answer::ok(duel_scores::summary(&all, person.as_deref(), ai, what_ifs), "Read the duel records"))
+        }
         _ => fail("action is summary or list."),
     }
+}
+
+/// The longest name of a player or a deck that is said of a record, in characters.
+const NAMED: usize = 60;
+
+/// Whether its names were typed on another device: in the Lounge, or at a table of two.
+fn typed(r: &DuelResult) -> bool {
+    r.net || r.kind.as_deref() == Some(LOUNGE)
+}
+
+/// A record as it is told: names that came from another device in quotation marks, on one line.
+fn told(mut r: DuelResult) -> DuelResult {
+    if typed(&r) {
+        for name in r.seats.iter_mut().flat_map(|s| [&mut s.name, &mut s.deck_name]).filter(|n| !kotlin::is_blank(n)) {
+            *name = one_line::quoted(name, NAMED);
+        }
+    }
+    r
+}
+
+/// Each duel of `person`'s under the one name they are told by.
+fn same_name(mut r: DuelResult, person: Option<&str>) -> DuelResult {
+    for s in &mut r.seats {
+        let plain = one_line::quoted(&s.name, NAMED);
+        if let Some(person) = person.filter(|p| kotlin::equals_ignore_case(p, &plain)) {
+            s.name = person.to_string();
+        }
+    }
+    r
 }
 
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -1159,6 +1190,7 @@ fn line_of(app: &App, r: &DuelResult, ai: &str) -> String {
             let said = r.said.as_ref().map(|said| format!(" \u{b7} {said}")).unwrap_or_default();
             format!(" \u{b7} Ai vs Ai: {engines}, seed {seed}{said}")
         }
+        Some(LOUNGE) => " \u{b7} in the Lounge".to_string(),
         Some(kind) => format!(" \u{b7} a {kind} table of an unreleased build, counted nowhere"),
     };
     format!(

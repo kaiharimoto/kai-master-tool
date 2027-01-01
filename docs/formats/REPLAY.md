@@ -18,6 +18,10 @@ entries themselves, so every reader folds the same table. The code is `core/duel
 The Duel page writes through `FileDuelStore`: to `<name>.tmp`, then renamed over the file. Results (`<data>/duel/records/`), combos and
 house rulings in the same folder are other documents, not this one.
 
+A result (`DuelResult`) is written once, as its duel ends. Two of its fields are the Rust app's alone, and an older app reads past them: `game`, which game of its match it
+was, and each seat's `brought`, the print of the deck brought to the match, where `deckPrint` is the one that was dealt. **Missing**, `game` is not known: a duel of the Lounge
+is then read by its order (`prep/matchup_ledger.rs`), and any other is a game 1; and `brought` is what was dealt.
+
 ## The record
 
 The app writes it on one line with no spaces, leaving out every key whose value is its default (`DuelCodec.json`:
