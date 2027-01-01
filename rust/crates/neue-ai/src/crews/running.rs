@@ -197,6 +197,8 @@ pub(super) struct Open {
     pub hosting: Arc<Hosting>,
     /// Its log is there and did not read: looked at again each time it is asked for.
     pub shut: bool,
+    /// It was read again from its log: what it was at work on, the app closed under.
+    pub read: bool,
 }
 
 /// The app's own work, done in a task.
@@ -821,7 +823,7 @@ impl Crews {
         history: Vec<CrewEntry>,
         into: Option<String>,
     ) -> Result<Open, Failure> {
-        let now = self.now();
+        let (now, read) = (self.now(), !history.is_empty());
         let log = into.unwrap_or_else(|| format!("{}/{}", folder(conversation), crew_log::file(now)));
         let name = log.rsplit_once('/').map_or(log.as_str(), |(_, name)| name);
         let before = crew_fold::fold(&history, false);
@@ -879,6 +881,6 @@ impl Crews {
             let (hosting, shared) = (hosting.clone(), self.0.clone());
             self.0.keeper.put(move || hosting.tell(&shared));
         }
-        Ok(Open { crew, profile, hosting, shut: false })
+        Ok(Open { crew, profile, hosting, shut: false, read })
     }
 }

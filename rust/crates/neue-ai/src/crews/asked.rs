@@ -1076,8 +1076,10 @@ impl Crews {
         let of_root = |kind: &str| [crew_log::ROOT_BUSY, crew_log::ROOT_IDLE].contains(&kind);
         let answers = || {
             let entries = open.crew.entries();
-            // One nobody has heard of yet has just begun: said to have had the app close under it, it was told of before its first word.
-            entries.iter().rfind(|e| of_root(&e.kind)).is_none_or(|e| e.kind == crew_log::ROOT_BUSY)
+            let last = entries.iter().rfind(|e| of_root(&e.kind));
+            // One begun in this app whose root nobody has heard of yet has just begun: taken for one that the app had closed under, it was told
+            // of before its first word.
+            last.map_or(!open.read, |e| e.kind == crew_log::ROOT_BUSY)
         };
         open.crew.snapshot().active().next().is_some()
             || answers()
