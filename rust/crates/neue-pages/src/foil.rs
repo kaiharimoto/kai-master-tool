@@ -531,7 +531,7 @@ pub(crate) fn leaning(pose: &LeanPose, bounds: Rect) -> Option<M44> {
 /// leaning.
 pub fn face(kit: &Kit, faces: &Faces, card: &Card, (width, height): (i32, i32), pose: Option<LeanPose>) -> Node {
     let plain = faces::picture(kit, faces, Slot::Reader, card, width);
-    let ready = faces.has(card.id.0) || faces.has_whole(card.id.0);
+    let ready = faces.width(card.id.0) > 0;
     let frame = ArtFrame::of(&card.frame_type);
     let draw = Painter::still(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         let size = (bounds.width as f32, bounds.height as f32);
@@ -563,6 +563,7 @@ pub fn face(kit: &Kit, faces: &Faces, card: &Card, (width, height): (i32, i32), 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neue_kit::layout::{Constraints, measure};
     use skia_safe::V4;
     use skia_safe::surfaces;
     use std::cell::Cell;
@@ -612,6 +613,29 @@ mod tests {
         stamp(canvas, (w, h), Some(light), ArtFrame::of(frame).as_ref(), (shine, Some(&letters())));
         INTERPRETED.set(false);
         surface.peek_pixels().expect("pixels").bytes().expect("bytes").to_vec()
+    }
+
+    /// A card turned in the light shines on whichever picture of it is here, its original's decode alone among them (B1762); with none
+    /// there is nothing to shine on.
+    #[test]
+    fn a_card_drawn_from_its_original_alone_is_foiled() {
+        neue_kit::fonts::draws_its_fastest();
+        let card = neue_core::duel::effects::fx_ref::cards().swap_remove(0);
+        let colours = *neue_kit::tokens::tokens().colors(neue_kit::tokens::Look::Light, false);
+        let kit = Kit::new(neue_kit::fonts::Fonts::new().expect("the fonts"), colours, 1.0);
+        let (mut faces, _dir) = crate::faces::tests::from_a_library();
+        let foiled = |faces: &Faces| {
+            let drawn = |pose| {
+                let mut surface = surfaces::raster_n32_premul((203, 296)).expect("a surface");
+                let face = super::face(&kit, faces, &card, (203, 296), pose);
+                measure(&face, Constraints::fixed(203, 296)).paint(surface.canvas());
+                surface.peek_pixels().expect("pixels").bytes().expect("bytes").to_vec()
+            };
+            drawn(None) != drawn(Some(LeanPose::REST))
+        };
+        assert!(!foiled(&faces), "no picture");
+        faces.put_sharp(card.id.0, 256, Some(busy((256, 373))));
+        assert!(foiled(&faces));
     }
 
     /// A card larger than its window, as one shown alone is, comes out as if all of its foil had been worked out.

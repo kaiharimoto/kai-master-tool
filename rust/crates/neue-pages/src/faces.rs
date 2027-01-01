@@ -537,6 +537,11 @@ impl Faces {
         self.whole(passcode).or_else(widest).or_else(|| self.originals.get(&passcode).cloned())
     }
 
+    /// How many pixels wide [`Faces::best`] is, 0 where there is none: whether there is a picture to draw, and whether a better one came.
+    pub fn width(&self, passcode: i32) -> i32 {
+        self.best(passcode).map_or(0, |picture| picture.width())
+    }
+
     /// Cards are drawn from the originals `library` has from now on.
     pub(crate) fn drawn_from(&mut self, library: &Arc<Library>) {
         self.library = Some(Arc::clone(library));
@@ -1482,7 +1487,7 @@ pub(crate) fn skia_rect(r: Rect) -> skia_safe::Rect {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{Arc, Faces, KEPT, Library, Slot, whole};
     use crate::art_library::{Manners, Ways};
     use crate::shell::Waker;
@@ -1580,7 +1585,7 @@ mod tests {
     }
 
     /// Faces drawn from a library whose server never answers.
-    fn from_a_library() -> (Faces, tempfile::TempDir) {
+    pub(crate) fn from_a_library() -> (Faces, tempfile::TempDir) {
         struct Away;
         impl Ways for Away {
             fn may_ask(&self, _: &str) -> bool {

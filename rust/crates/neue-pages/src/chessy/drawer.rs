@@ -35,8 +35,9 @@ pub(super) const GIFT: &str = "chessy:gift:";
 const TILES: &str = "scroll:chessy:gifts";
 const DETAIL: &str = "scroll:chessy:gift";
 
-/// What a still tile depends on: its gift, whether it is yours, its look, its side, and whether its picture is here.
-type Key = (String, bool, [u32; 2], i32, bool);
+/// What a still tile depends on: its gift, whether it is yours, its look, its side, and how wide its card's picture is
+/// and whether she is here.
+type Key = (String, bool, [u32; 2], i32, (i32, bool));
 
 /// The tiles that hold still, drawn once: there are scores of them, and only the one looked at turns.
 #[derive(Default)]
@@ -201,6 +202,7 @@ fn tile(
         within: (inner as f32, inner as f32),
     };
     let (colours, px) = (kit.colors, kit.density);
+    let here = (faces.wide, all.is_some());
     let draws = move |canvas: &Canvas| {
         let pen = Pen { canvas, colours, px };
         if owned {
@@ -209,8 +211,7 @@ fn tile(
             gifts::silhouette(&pen, model, pose);
         }
     };
-    let art = item.kind != GiftKind::Card || app.faces.has(item.passcode) || app.faces.has_whole(item.passcode);
-    let key: Key = (item.id.clone(), owned, [argb(colours.ink), argb(colours.paper)], inner, art && all.is_some());
+    let key: Key = (item.id.clone(), owned, [argb(colours.ink), argb(colours.paper)], inner, here);
     let still = if looked { None } else { out.tiles.of(key, inner, &draws) };
     let shows = Painter::unknown(Rc::new(move |canvas: &Canvas, r: Rect| {
         let saved = canvas.save();
