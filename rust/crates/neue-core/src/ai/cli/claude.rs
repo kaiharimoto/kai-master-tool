@@ -343,7 +343,9 @@ impl ClaudeStream {
                 self.steps += 1;
             }
         }
-        if let Some(Element::Array(content)) = message.and_then(|m| m.get("content")) {
+        // What the program says itself is never Ai's answer: its end says it again, as what went wrong (B1838).
+        let content = message.filter(|_| model != Some(OWN_WORDS)).and_then(|m| m.get("content"));
+        if let Some(Element::Array(content)) = content {
             for block in content.iter().filter_map(Element::as_object) {
                 match str(block, "type") {
                     Some("text") => {

@@ -675,3 +675,17 @@ fn a_conversation_the_app_lost_is_carried_into_a_new_session() {
     let capped = cli::carried(&history, "Now side it", 30);
     assert!(capped.contains("Ai: Here it is.") && !capped.contains("Build me a deck"), "{capped}");
 }
+
+/// What Claude Code says itself, where no model answered, was Ai's answer and then the failure, the same words twice (B1838).
+#[test]
+fn a_programs_own_words_are_said_once_and_never_as_ais() {
+    let mut stream = claude::ClaudeStream::default();
+    let own = r#"{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Credit balance is too low"}]}}"#;
+    assert!(stream.line(own).is_empty(), "nothing of it is an answer");
+    stream.line(r#"{"type":"result","subtype":"success","is_error":true,"result":"Credit balance is too low"}"#);
+    let Some(BackendEvent::Failed { message, .. }) = stream.finished() else { panic!("it failed") };
+    assert!(message.contains("Credit balance is too low"), "{message}");
+    // A model's are an answer as they were.
+    let model = own.replace("<synthetic>", "a-model");
+    assert!(!claude::ClaudeStream::default().line(&model).is_empty());
+}
