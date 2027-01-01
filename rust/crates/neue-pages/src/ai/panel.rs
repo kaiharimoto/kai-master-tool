@@ -261,13 +261,7 @@ impl Panel<'_> {
             .filter_map(|(line, opens)| Some((line.filter(|_| shows)?, opens)))
             .map(|(line, opens)| self.action(&line, opens, ActionStyle { opens: true, ..ActionStyle::default() }))
             .collect();
-        // Where a conversation begins, and no longer: it is so at every answer, and is known by then.
-        let small = shows.then(|| self.too_small()).flatten().map(|words| {
-            let opens = ActionStyle { opens: true, ..ActionStyle::default() };
-            let wider = self.action("Model and window", WIDER, opens).outside(vec![self.kit.flush_start()]);
-            Node::column(0, Bias::START, vec![self.kit.words(&words, false, true), wider])
-                .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)])
-        });
+        let small = shows.then(|| self.small_window()).flatten();
         let compose = match small {
             Some(small) => Node::column(0, Bias::START, vec![small, compose]).with(Modifier::FillMaxWidth),
             None => compose,
@@ -310,6 +304,16 @@ impl Panel<'_> {
         parts.push(talk.outside(vec![Modifier::FillMaxWidth, Modifier::Height(room), Modifier::Clip]));
         parts.push(compose);
         Node::column(0, Bias::START, parts)
+    }
+
+    /// That said over the box, and under it where a larger window is written. Where a conversation begins, and no longer: it is so at every
+    /// answer, and is known by then.
+    fn small_window(&self) -> Option<Node> {
+        let words = self.kit.words(&self.too_small()?, false, true);
+        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+        let wider = self.action("Model and window", WIDER, opens).outside(vec![self.kit.flush_start()]);
+        let line = Node::column(0, Bias::START, vec![words, wider]);
+        Some(line.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)]))
     }
 
     /// That the model in use cannot read all that Ai is told, by the window the person gave it: up to its first answer and under it.
