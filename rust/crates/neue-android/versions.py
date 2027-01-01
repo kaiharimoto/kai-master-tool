@@ -110,8 +110,13 @@ class Device(day.Emulator):
 
     def front(self):
         # `am start -W` never comes back on Android 8 where the app was running already.
+        since, anew = self.mark(), not self.pid()
         self.shell(f"am start -n {self.activity}")
         self.comes(self.in_front, 20)
+        # A process begun anew says its page with the first frame, and Android hands its window no finger until it is focused: it dropped the
+        # press on Guide 0.7 s before that (run 53125599294, the tablet).
+        if anew and not self.says("NeueLife", "focus gained", since, 30):
+            print("after 30 s Android has given the app's new window no presses", flush=True)
 
     def more(self, name):
         # A tablet has every page in its index.
