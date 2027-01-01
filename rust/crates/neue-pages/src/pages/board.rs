@@ -498,22 +498,34 @@ impl<'a> Drawing<'a> {
             |place: usize, caption: &str| Press::new(format!("{CARD}{}:{place}", section.word)).caption(caption);
         let moved: Vec<usize> = places.iter().copied().filter(|p| section.marked[*p]).collect();
         let next = places.iter().copied().find(|p| !section.marked[*p]);
-        let mut words = vec![kit.nu_text(&name, Role::Text, kit.colors.ink, Some(3), TextAlign::Left)];
+        let mut words = vec![kit.nu_text(&name, Role::Text, kit.colors.ink, None, TextAlign::Left)];
         words.extend(self.on.known.get(&id).filter(|_| moved.is_empty()).map(|known| kit.label(known, true)));
         let gap = self.px(8.0);
-        let count = kit.label(&format!("\u{d7}{}", places.len()), true);
-        let mut row = vec![Node::column(0, Bias::START, words).weighted(1.0, true), count];
+        let mut counts = vec![kit.label(&format!("\u{d7}{}", places.len()), true)];
         if !moved.is_empty() {
-            row.push(kit.label(&format!("{} {}", moved.len(), if into { "in" } else { "out" }), false));
+            counts.push(kit.label(&format!("{} {}", moved.len(), if into { "in" } else { "out" }), false));
+        }
+        let back = moved
+            .last()
+            .map(|at| kit.action("Take back", ActionStyle::default()).pressing(press(*at, "Take back").with_menu()));
+        // Large letters have no room for them beside a long name, so they stand under it.
+        let under = kit.text_scale > 1.0 && back.is_some();
+        let mut row = vec![Node::column(0, Bias::START, words).weighted(1.0, true)];
+        if !under {
+            row.append(&mut counts);
         }
         let mut chain = vec![Modifier::HeightIn(self.px(ROW), INFINITY)];
         if let Some(next) = next {
             chain.push(Modifier::Press(press(next, if into { "Bring in" } else { "Side out" }).with_menu()));
         }
-        let row = Node::row(gap, Bias::CENTER, row).outside(chain).weighted(1.0, true);
-        let back = moved
-            .last()
-            .map(|at| kit.action("Take back", ActionStyle::default()).pressing(press(*at, "Take back").with_menu()));
+        chain.push(Modifier::Padding(0, self.px(GAP), 0, self.px(GAP)));
+        let row = Node::row(gap, Bias::CENTER, row);
+        if under {
+            counts.extend(back);
+            let row = row.outside(chain).with(Modifier::FillMaxWidth);
+            return Node::column(0, Bias::START, vec![row, Node::row(gap, Bias::CENTER, counts)]);
+        }
+        let row = row.outside(chain).weighted(1.0, true);
         Node::row(gap, Bias::CENTER, std::iter::once(row).chain(back).collect()).with(Modifier::FillMaxWidth)
     }
 

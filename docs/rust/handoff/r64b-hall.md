@@ -16,7 +16,7 @@ The guide, the brain, the deck's notes, a course and Prep were drawn and looked 
 
 **The siding drill stands by name** while a picture of the board could not be fetched and a card is under 80 dp wide: a row a card, a tap sides out or brings in a copy, "1 out" and *Take back* beside it, and over it "Some pictures are not here
 and could not be fetched, so the cards stand by name." The plan it is checked against is by name too. It is the Siding page's own board (`pages/board.rs`, `stacked`), so that page's deck stands by name as well: the lower half of B1888. The pictures are still asked for,
-and the board turns back when they come. A card that has no picture anywhere does not turn it. Held by `neue-pages --test prep a_drill_with_no_network_is_sided_by_name`. New to look at: kai has not seen it. [How it stands, with a card out, and the answer](r64b-hall/drill-by-name.png).
+and the board turns back when they come. A card that has no picture anywhere does not turn it. With larger letters the copies out and *Take back* stand under the name, which then has the whole width (`--test large_letters`, to twice the size, with a name of fifty letters). Held by `neue-pages --test prep a_drill_with_no_network_is_sided_by_name`. New to look at: kai has not seen it. [How it stands, with a card out, and the answer](r64b-hall/drill-by-name.png).
 
 ## Left, for who has the guide and B1888
 

@@ -8,10 +8,12 @@ use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::{desk_touch, desk_words, duel_input, mapper_input, present_input, shootout_input};
 use neue_core::kotlinx;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{PrepDoc, TestGame};
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Constraints, INFINITY, Property, Reading, measure};
 use neue_pages::builder::{ADVANCED, FILTERS, Form, SEARCH, TO_SIDE};
+use neue_pages::faces::Faces;
 use neue_pages::shell::{Drawn, Note, PageId};
 use neue_pages::webs::Webs;
 
@@ -74,6 +76,55 @@ fn a_card_sided_out_says_so_whole_on_a_small_card() {
                 assert!(whole(&window, mark, Role::Label, 16.0), "x{letters}, {:?}: {:?}", place.1, mark.exact);
             }
         }
+    }
+}
+
+/// The board by name, with no network (B1888): a long name is whole beside the copies out and the way back.
+#[test]
+fn a_card_sided_out_by_name_has_room_for_its_name_and_the_way_back() {
+    const LONG: &str = "Made-up Lanternkeeper of the Northernmost Lighthouse";
+    for letters in LETTERS {
+        let mut window = over(UPRIGHT, letters, PageId::Format);
+        let ids = window.ids();
+        window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[1])));
+        window.settled();
+        let first = window.deck(&window.ids()[0]).entry.deck.main[0];
+        let mut cards = window.hands.app.builder.cards.cards().to_vec();
+        cards.iter_mut().filter(|c| c.id == first).for_each(|c| c.name = LONG.into());
+        window.hands.app.faces = Faces::new();
+        for card in &cards {
+            window.hands.app.faces.miss(card.id.0);
+        }
+        window.hands.app.builder.cards = std::sync::Arc::new(CardIndex::build(cards));
+        window.hands.lay_out();
+        let name = "siding:card:main:0";
+        let seen = |r: &Reading| (700.0..1_650.0).contains(&r.exact[1]);
+        let comes = |window: &mut Window, words: &str| {
+            let found = (0..160).any(|step| {
+                window.hands.app.scrolls.insert("scroll:siding:body".to_string(), step as f32 * 60.0);
+                window.hands.lay_out();
+                said(window, words).iter().any(seen)
+            });
+            assert!(found, "x{letters}: no {words:?}");
+        };
+        comes(&mut window, LONG);
+        window.click(name);
+        window.settled();
+        comes(&mut window, "1 out");
+        for (words, role, line) in [("1 out", Role::Label, 16.0), ("Take back", Role::Text, 20.0)] {
+            comes(&mut window, words);
+            for read in said(&window, words).iter().filter(|r| seen(r)) {
+                assert!(whole(&window, read, role, line), "{words} at x{letters}: {:?}", read.exact);
+            }
+        }
+        // Its longest word is not broken over two lines, and none of it is left out.
+        let kit = drawn(&window);
+        // The plan over the board has it too, on a card's square.
+        let wide = |r: &Reading| r.exact[2] - r.exact[0];
+        let rooms = said(&window, LONG).into_iter().filter(seen);
+        let room = rooms.max_by(|a, b| wide(a).total_cmp(&wide(b))).expect("its name");
+        let asks = kit.width_of("Lanternkeeper", Role::Text) as f32;
+        assert!(wide(&room) + 1.0 >= asks, "x{letters}: {:?} for {asks}", room.exact);
     }
 }
 
