@@ -313,6 +313,9 @@ mod tests {
         assert_eq!(quiet.hears(&none, true, 81_000), Some(Heard::Quiet { ever: true }));
         assert_eq!(quiet.hears(&none, true, 99_000), None, "it is said once");
         assert_eq!(quiet.hears(&loud, true, 100_000), Some(Heard::Sounds));
+        // A microphone that is off gives a little all the same, and that is nothing heard.
+        let mut off = Quiet::default();
+        assert_eq!([0, 20_000].map(|now| off.hears(&[1, -1], true, now)), [None, Some(Heard::Quiet { ever: false })]);
     }
 
     #[test]
@@ -343,6 +346,31 @@ mod tests {
         }
         assert_eq!(heard, [Heard::Open]);
         assert_eq!(folder.root().size(&seminar::audio("a", "s1")), Ok(44 + 2 * 13 * 1_600));
+    }
+
+    /// A microphone that stopped is said once, and the window is woken no oftener than it has to be.
+    #[test]
+    fn a_microphone_that_stopped_is_said_once_and_the_window_left_to_sleep() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let files = Arc::new(Files::new(folder.root().clone(), Arc::new(Here)));
+        let line = Arc::new(Line::default());
+        let (beat, begun) = (Duration::from_millis(200), std::time::Instant::now());
+        let work = Work::begin("a test's sound", Waker::default(), move |asked, tell| {
+            Sound { files: &files, line: &line, looks: &|| 0, deck: "a", id: "s1", microphone: None, beat }
+                .records(None, asked, tell);
+        });
+        let (work, mut heard) = (work.expect("begun"), Vec::new());
+        let of = |heard: &[Heard], what: Heard| heard.iter().filter(|one| **one == what).count();
+        while of(&heard, Heard::Beat) < 3 {
+            match work.next() {
+                Some(Came::Found(what)) => heard.push(what),
+                Some(_) => break,
+                None => std::thread::yield_now(),
+            }
+        }
+        work.stop();
+        assert!(begun.elapsed() >= 3 * beat, "{:?}", begun.elapsed());
+        assert_eq!([of(&heard, Heard::Open), of(&heard, Heard::Lost), heard.len()], [1, 1, 5]);
     }
 
     /// While nobody touches anything the window sleeps, and it is this that has the working copy kept. A file that will not take any more
