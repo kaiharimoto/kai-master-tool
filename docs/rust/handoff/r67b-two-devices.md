@@ -73,30 +73,34 @@ Not before: what joins goes by that merge's word in each device's list, `lines`.
   above, and of one deck on both sides `mine`, `share` and `shareSource` together from whoever changed them, or from the later.
 - **The third device in between**, of 1.90.3: the gate is shut for as long as it syncs there, on every device that sees its list. To be tried before
   anything else is built: two that join, an old one that comes, takes the whole and sends it on, and goes; what had been joined must not
-  come out as taken out.
+  come out as taken out. And once more where the gate **had been open** and an old one comes back: a desk put back to 1.90.3 (critic A).
 
-## Form 3, which picture is shown (critic A, then kai)
+## Form 3, which picture is shown (LATER 91)
 
 A choice is kept by the picture itself and not by its place in the row. What is stored now is a number, and an older app reads it, so that stays as it is,
 and beside it goes the file's name, on this device and synced as the choice is. Where the named file is here it is the one shown; where it is not, the
 number says. A person sees nothing new: the picture they chose stays the one they see. It is a new stored field, so it waits until the way
 back is closed. **Is it worth it?** Only to who adds pictures of one card on two devices. I would leave it as a row in LATER.
 
-## Form 4, one note on both devices (critic A, then kai)
+## Form 4, one note on both devices (LATER 92; critic A's yes with the row, and their words in it; then kai)
 
-For what stands whole: a web until step 2, a talk, a World's file, a conversation, a skill, Ai's voice, a seminar, combos, a puzzle, presets, an effect.
+For what stands whole: a web until step 2, a talk, a World's file, a skill, Ai's voice, a seminar, combos, a puzzle, presets, an effect.
 
 **What a person reads**, once, on each of the two devices:
 
-- where the other's stands: "“Lantern talk” was changed on two devices. The newer is in use. Yours is kept: put it back?" Press: *Put mine back*.
-- where one's own stands: "“Lantern talk” was changed on two devices. Yours is the newer, and in use." No press; the other device has the other.
-- several at once: "3 things were changed on two devices. The newer of each is in use." Press: *Show them*, which opens the list below.
+- where the other's stands: "“Lantern talk” was changed on two devices. The newer is in use, and yours is kept." Press: *Put mine back*.
+- where one's own stands: "“Lantern talk” was changed on two devices. Yours is the newer, and in use. The other is kept."
+- several at once: "3 things were changed on two devices. The newer of each is in use." Press: *Show them*, on both devices, which opens the list
+  below.
 
 **Where it stays**: Settings › Data & offline › Device sync, a row *Kept aside*, with each by its name, its device and its day, and *Put mine back*
-beside it; on a phone too, where nobody can open the folder. Thirty days, then it goes.
+beside it; on a phone too, where nobody can open the folder. Thirty days from when the note
+was shown on that device, and not from when it was put aside: a phone that lay for six weeks would lose it unseen.
 
 **What *Put mine back* does**: the one in use goes aside in its turn, and one's own is written as a new edit, which goes to the other devices. Pressed again
-it is the other way round, so nothing is lost by pressing. Where the thing is open on the screen, it is read again there.
+it is the other way round, so nothing is lost by pressing. Where the same thing is open on another device and being written in there, it is changed
+on two devices once more, and the same note comes once more: that is a new edit of a person's each time. **Nothing goes round by itself**: only a
+press puts one back, never a sync, and a test holds that two devices at rest have nothing more to say after it. Where the thing is open on the screen, it is read again there.
 
 **How the first device comes to have its own**, without each file's sync being twice as dear: it asks only as another's version is put over a file here
 (`Items::file`, where what stood is read already to see that it is what it was). Was that version this device's own last word, as its own list
@@ -104,4 +108,5 @@ says (`Version::device` is this one), and is what comes not made from it? Then w
 more for a file changed on both, and nothing for any other. What the newer was made from is known only with hunt/platform's merge, whose
 lines say it; without it every edit made elsewhere on top of one's own would be put aside too. So this stands on that merge as well.
 
-**What I do not know**: whether a row *Kept aside* is wanted in Settings at all, or the note's press alone; and whether thirty days are right.
+**Left out of the first build**: a conversation with Ai. Putting one back takes the newer answers out of sight; joined, or kept as two conversations,
+would be right, as a deck is (critic A).
