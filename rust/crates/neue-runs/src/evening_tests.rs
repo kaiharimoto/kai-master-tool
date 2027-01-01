@@ -3,6 +3,7 @@
 //! conversations and the crews' logs can be added up against it. The app is ended by force in the middle and opened again.
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // The server is the test's own, and so is the program it ends.
 
+mod bad_line_tests;
 mod campaign_ends_tests;
 mod middle_tests;
 #[cfg(target_os = "linux")]
