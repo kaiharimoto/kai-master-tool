@@ -52,6 +52,11 @@ impl Plans {
         Self { base }
     }
 
+    /// Where they are.
+    pub(super) fn base(&self) -> &Path {
+        self.base.path()
+    }
+
     /// The panel put on `which`, its agents beside it.
     pub(super) fn used_by(&self, app: &mut App, which: &str) {
         app.on_plan(self.base.path(), which);
