@@ -422,7 +422,14 @@ impl Placed {
         if self.silent {
             return;
         }
-        if let Some(text) = self.text.as_ref().filter(|text| !away && !text.trim_matches(' ').is_empty()) {
+        // Words that are one name to press, a card's in a table, are said by what is pressed, and once.
+        let pressed = |text: &str| {
+            self.children.iter().filter_map(|child| child.press.as_ref()).any(|press| {
+                !press.holds() && press.called.as_deref().or(press.label.as_deref()) == Some(text.trim_matches(' '))
+            })
+        };
+        let words = self.text.as_ref().filter(|text| !away && !text.trim_matches(' ').is_empty());
+        if let Some(text) = words.filter(|text| !pressed(text)) {
             let id = number(way.parent, &format!("words {}", out.len()));
             out.push(Said { id, name: text.clone(), at, ..Said::default() });
         }
