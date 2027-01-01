@@ -290,6 +290,15 @@ fn what_was_thought_is_counted_however_its_maker_says_it() {
     }
 }
 
+/// What OpenAI wrote to its cache is a part of what it read, at a price of its own.
+#[test]
+fn what_was_written_to_the_cache_is_counted_apart() {
+    let usage = r#"{"prompt_tokens":12000,"completion_tokens":5,"total_tokens":12005,
+        "prompt_tokens_details":{"cached_tokens":4000,"cache_write_tokens":7000}}"#;
+    let is = Usage { input: 1_000, output: 5, cache_read: 4_000, cache_write: 7_000, ..Usage::default() };
+    assert_eq!(counted(&usage.replace('\n', " ")), is);
+}
+
 /// Words that were shown count as said, whatever the answer ends in.
 #[test]
 fn an_answer_whose_words_were_shown_has_said_something() {
