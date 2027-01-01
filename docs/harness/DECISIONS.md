@@ -2279,3 +2279,7 @@ for kai sees it, and it stands on the new merge too. One's own pictures were nev
 system people know. All of it after the switch; hunt/platform was asked about (2) and the answer
 moves it: the only way to tell that every other device understands a joined file comes with their merge, which 1.90.3 does not know either, so (2) stands on that merge and joins after it, last of all. Until then nothing is silent: where a
 merge finds that both devices changed one list or one field, the value that gives way is written beside what is put aside, and named in the note.
+
+**1 January 2027, 13:53 UTC. The trial of one data folder by two computers (B1601) waits for kai's word.** It is ready and has held against its stand-in, and it wants a job of its own in a workflow file. The session that
+wrote it was refused that change by its own permission check. So nobody lays it in its stead, the lead neither: kai is told in two sentences and may say yes. Nothing waits for it: until the trial has held, Neue opens no
+folder on a share, and says so.
