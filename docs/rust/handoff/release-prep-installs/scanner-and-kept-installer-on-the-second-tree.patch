@@ -1,7 +1,7 @@
-From 2080d2d90bb6b8c8dacb118e78d883c10b58d6b5 Mon Sep 17 00:00:00 2001
+From 58ae92e6ac198b00cb3cc6b9af368f3ac611ef51 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 06:55:03 +0000
-Subject: [PATCH 1/5] Wait on Windows for a virus scanner to let go in the
+Subject: [PATCH 1/6] Wait on Windows for a virus scanner to let go in the
  first start, an update's download and a finished video [skip ci]
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -327,10 +327,10 @@ index d4996cf063..e3a3381917 100644
 2.43.0
 
 
-From 1c962c8d073192231a250de85d430ef526b697ae Mon Sep 17 00:00:00 2001
+From 9794f7ae7b807d44219ea9f342208ca60e158911 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 06:59:56 +0000
-Subject: [PATCH 2/5] Copy one file at a time in the first start on Windows,
+Subject: [PATCH 2/6] Copy one file at a time in the first start on Windows,
  where eight were slower [skip ci]
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -359,10 +359,10 @@ index e3a3381917..0ef6147243 100644
 2.43.0
 
 
-From d975fe5c842e1828bc658874983aabed75e51eff Mon Sep 17 00:00:00 2001
+From 27c18b55e2898c38910e05f1308328c8766ef4dc Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 07:18:51 +0000
-Subject: [PATCH 3/5] Ask soon and then less often for a file that is held, and
+Subject: [PATCH 3/6] Ask soon and then less often for a file that is held, and
  take one that went meanwhile for removed [skip ci]
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -618,10 +618,10 @@ index 0ef6147243..10fb23a956 100644
 2.43.0
 
 
-From d52f4a53711eca4841d0aae52f19c1d91bdf60af Mon Sep 17 00:00:00 2001
+From cabb8a04526825eb73fcfe1fea10a333c95750a9 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 07:18:52 +0000
-Subject: [PATCH 4/5] Keep what Claude's update goes back with when a download
+Subject: [PATCH 4/6] Keep what Claude's update goes back with when a download
  is pressed meanwhile [skip ci]
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -900,10 +900,10 @@ index 1b2bdb9c8a..4aac257d41 100644
 2.43.0
 
 
-From b34514cff849f511a74fa7b5c0c76d5c9f81eb62 Mon Sep 17 00:00:00 2001
+From 0a7cf0627c319f42628ac2911400fe901fd03445 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 06:42:28 +0000
-Subject: [PATCH 5/5] Walk a year's folder through 1.3.9, 1.90.3, 2.0.0 and the
+Subject: [PATCH 5/6] Walk a year's folder through 1.3.9, 1.90.3, 2.0.0 and the
  joined tree, there and back [skip ci]
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1165,6 +1165,221 @@ index 0000000000..af65fc9079
 +
 +if __name__ == "__main__":
 +    main()
+-- 
+2.43.0
+
+
+From 1228c35e763e022360a815bebd863309b3fef3f0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 08:13:35 +0000
+Subject: [PATCH 6/6] Leave the old app's own installer for the way back, and
+ hold the updater's small turns by tests [skip ci]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
+---
+ rust/crates/neue-pages/src/installers.rs | 74 ++++++++++++++++++++----
+ rust/crates/neue-pages/src/updates.rs    |  5 ++
+ rust/crates/neue-pages/tests/keeping.rs  | 47 +++++++++++++++
+ 3 files changed, 116 insertions(+), 10 deletions(-)
+
+diff --git a/rust/crates/neue-pages/src/installers.rs b/rust/crates/neue-pages/src/installers.rs
+index 246bbbcc2f..eaff1e90a2 100644
+--- a/rust/crates/neue-pages/src/installers.rs
++++ b/rust/crates/neue-pages/src/installers.rs
+@@ -6,6 +6,8 @@ use std::fs::{self, File};
+ use std::io::{self, Read, Seek, SeekFrom, Write};
+ use std::path::Path;
+ 
++use neue_core::operator::unattended;
++use neue_core::update::app_version::AppVersion;
+ use neue_core::update::download::{self, Fault, Next, Seen, Wanted};
+ use neue_profile::DataRoot;
+ 
+@@ -131,15 +133,27 @@ pub fn take(
+     neue_profile::once_let_go(|| fs::rename(&part, &whole)).map_err(disk)
+ }
+ 
+-/// The installers in the folder but `name` and `keep`, and their unfinished parts, taken away. One that will not go is left.
++/// The old app's own installer among `names`, the newest if there are more: it was kept as the person went over to this app, for the way
++/// back (`docs/rust/R8.md`, "The last Kotlin release"), and is theirs for as long as they like.
++fn old_apps(names: &[String]) -> Option<&String> {
++    /// The first version of this app in the old one's place.
++    const OURS: [i32; 2] = [1, 90];
++    let version = |name: &String| unattended::kept_version(name).map(|version| AppVersion::parse(&version));
++    let old = names.iter().filter_map(|name| Some((version(name)?, name))).filter(|(of, _)| of.numbers < OURS.to_vec());
++    old.max_by(|(one, _), (other, _)| one.compare(other)).map(|(_, name)| name)
++}
++
++/// The installers in the folder but `name`, `keep` and the old app's own, and their unfinished parts, taken away. One that will not go is
++/// left.
+ fn clear(root: &DataRoot, name: &str, keep: &[&str]) {
+-    let unfinished = format!("{name}{PART}");
+-    for other in root.list(FOLDER).unwrap_or_default() {
+-        let of = other.strip_suffix(PART).unwrap_or(&other);
++    let all = root.list(FOLDER).unwrap_or_default();
++    let old = old_apps(&all);
++    for other in &all {
++        let of = other.strip_suffix(PART).unwrap_or(other);
+         let ends = of.rsplit_once('.').map_or("", |(_, end)| end);
+         let an_installer = matches!(ends, "msi" | "dmg" | "deb" | "apk");
+-        if an_installer && other != name && other != unfinished && !keep.contains(&of) {
+-            let _ = root.remove_file(&file(&other));
++        if an_installer && of != name && !keep.contains(&of) && Some(other) != old {
++            let _ = root.remove_file(&file(other));
+         }
+     }
+ }
+@@ -215,8 +229,11 @@ mod tests {
+             assert_eq!(kept.names(), ["a.msi"]);
+             assert_eq!(kept.root.read("updates/a.msi").expect("read"), bytes());
+             assert_eq!(told.borrow().last(), Some(&(LENGTH as u64)));
+-            // Asked for again, it is here: nothing is fetched.
+-            assert_eq!(kept.take("a.msi", &|_, _, _| panic!("asked again")), Ok(()));
++            // Asked for again, it is here: nothing is fetched, and all of it is said to be here.
++            told.borrow_mut().clear();
++            let again: &Fetch = &|_, _, _| panic!("asked again");
++            assert_eq!(take(&kept.root, &wanted("a.msi"), &[], again, &mut |n| told.borrow_mut().push(n)), Ok(()));
++            assert_eq!(*told.borrow(), [LENGTH as u64]);
+         }
+     }
+ 
+@@ -252,15 +269,52 @@ mod tests {
+         }
+     }
+ 
++    /// More under its name than there is of it: begun anew, and nothing of the other file stays behind its end.
++    #[test]
++    fn what_is_longer_than_the_installer_is_written_over_to_its_end() {
++        for resumes in [true, false] {
++            let kept = kept();
++            kept.root.create_dir(FOLDER).expect("made");
++            kept.root.write("updates/a.msi.part", &vec![9; LENGTH + 10]).expect("written");
++            let told = RefCell::new(Vec::new());
++            let fetch = server(bytes(), LENGTH, resumes);
++            let taken = take(&kept.root, &wanted("a.msi"), &[], &*fetch, &mut |n| told.borrow_mut().push(n));
++            assert_eq!(taken, Ok(()), "resumes: {resumes}");
++            assert_eq!(kept.root.read("updates/a.msi").expect("read"), bytes());
++            assert_eq!(told.borrow().first(), Some(&0), "nothing of it was here");
++        }
++    }
++
+     #[test]
+     fn the_folder_holds_the_new_one_and_the_one_to_go_back_with() {
+         let kept = kept();
+         kept.root.create_dir(FOLDER).expect("made");
+-        for name in ["old.msi", "older.dmg.part", "now.msi", "notes.json", "update.cmd"] {
++        for name in ["old.msi", "older.dmg.part", "old.deb", "old.apk", "now.msi", "notes.json", "update.cmd", "noname"]
++        {
+             kept.root.write(&file(name), b"x").expect("written");
+         }
+         assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Ok(()));
+-        assert_eq!(kept.names(), ["a.msi", "notes.json", "now.msi", "update.cmd"]);
++        assert_eq!(kept.names(), ["a.msi", "noname", "notes.json", "now.msi", "update.cmd"]);
++    }
++
++    /// The old app kept its own installer as it went over to this one (`NeueUpdates.keepOwn`), for the person to go back with. No later
++    /// download takes it away; what is older than it, and this app's own before, go.
++    #[test]
++    fn the_old_apps_installer_stays_for_the_way_back() {
++        let dir = tempfile::tempdir().expect("a scratch folder");
++        let root = DataRoot::open_taken_at(dir.path()).expect("a folder");
++        root.create_dir(FOLDER).expect("made");
++        let old = ["1.2.27", "1.3.10", "1.3.9", "1.90.3", "2.0.0", "2.0.1"];
++        for version in old {
++            root.write(&file(&format!("neue-master-tool-{version}.msi")), b"x").expect("written");
++        }
++        root.write(&file("neue-master-tool-1.3.11.msi.part"), b"x").expect("written");
++        let next = "neue-master-tool-2.0.2.msi";
++        let fetch = server(bytes(), LENGTH, true);
++        take(&root, &wanted(next), &["neue-master-tool-2.0.1.msi"], &*fetch, &mut |_| {}).expect("here");
++        let mut names = root.list(FOLDER).expect("listed");
++        names.sort();
++        assert_eq!(names, ["neue-master-tool-1.3.10.msi", "neue-master-tool-2.0.1.msi", next]);
+     }
+ 
+     #[test]
+diff --git a/rust/crates/neue-pages/src/updates.rs b/rust/crates/neue-pages/src/updates.rs
+index 9952eedac7..753e22c477 100644
+--- a/rust/crates/neue-pages/src/updates.rs
++++ b/rust/crates/neue-pages/src/updates.rs
+@@ -595,6 +595,9 @@ mod tests {
+             ("/home/someone/.local/share/neue".to_string(), "<data>"),
+             ("C:\\Users\\Some One\\".to_string(), "<home>"),
+             ("/".to_string(), "<root>"),
++            ("/etc".to_string(), "<one part>"),
++            ("/srv/made up/".to_string(), "<srv>"),
++            ("D:/Made Up/box".to_string(), "<box>"),
+         ];
+         let said = "at /home/someone/.local/share/neue/a.db, /HOME/Someone/x, C:\\Users\\Some One\\y, \
+                     \"C:\\\\Users\\\\some one\\\\z\", C:/Users/Some One/w and /etc/hosts \u{b7} \u{130}";
+@@ -603,6 +606,8 @@ mod tests {
+             told,
+             "at <data>/a.db, <home>/x, <home>\\y, \"<home>\\\\z\", <home>/w and /etc/hosts \u{b7} \u{130}"
+         );
++        // Named with a stroke after it, or with its strokes the other way.
++        assert_eq!(without_folders("/srv/made up, D:\\Made Up\\box\\q", &folders), "<srv>, <box>\\q");
+         // A folder whose name is in what stands for it ends all the same.
+         assert_eq!(without_folders("/a/b/a/b", &[("/a/b".to_string(), "</a/b>")]), "</a/b></a/b>");
+         let crash = issue("0.4.0", Some(said), &folders).to_lowercase();
+diff --git a/rust/crates/neue-pages/tests/keeping.rs b/rust/crates/neue-pages/tests/keeping.rs
+index 8837cb7720..8d84451de2 100644
+--- a/rust/crates/neue-pages/tests/keeping.rs
++++ b/rust/crates/neue-pages/tests/keeping.rs
+@@ -1042,6 +1042,53 @@ fn github_is_asked_once_at_a_time_and_its_answer_said_only_to_who_asked() {
+     assert_eq!(versions, ["0.3.9", "0.4.0", "0.4.1"]);
+ }
+ 
++/// What nobody asked for is on the bar and in no one's way, and what is no longer so goes from there again.
++#[test]
++fn a_newer_version_nobody_asked_after_opens_nothing() {
++    type Answer = Result<Option<Release>, String>;
++    let mut window = desk();
++    // A window with no way to GitHub says so to who asks, and nothing to who did not.
++    updates::check(&mut window.hands.app, false);
++    assert_eq!(note(&window), "");
++    updates::check(&mut window.hands.app, true);
++    assert_eq!(note(&window), "This window has no releases to ask after");
++    window.hands.app.notes = Notes::default();
++    assert!(!updates::follow(&mut window.hands.app), "nothing came");
++
++    let answer: Arc<Mutex<Answer>> = Arc::new(Mutex::new(Ok(None)));
++    let gives = Arc::clone(&answer);
++    updates::fetched_by(&mut window.hands.app, Arc::new(move || gives.lock().expect("an answer").clone()));
++    let told = |window: &mut Window, says: Answer, asked: bool| {
++        *answer.lock().expect("an answer") = says;
++        updates::check(&mut window.hands.app, asked);
++        let until = Instant::now() + Duration::from_mins(1);
++        // It says that something came, or the window would not be drawn again.
++        while !updates::follow(&mut window.hands.app) {
++            assert!(Instant::now() < until, "it never came");
++            std::thread::sleep(Duration::from_millis(2));
++        }
++        assert!(!updates::checking(&window.hands.app));
++        window.settled();
++    };
++    told(&mut window, Ok(Some(release("0.4.1", "One line."))), false);
++    assert_eq!((window.has("shell:update"), window.hands.app.dialog_open(), note(&window).as_str()), (true, false, ""));
++    // Opened twice, it is one dialog.
++    updates::open(&mut window.hands.app);
++    updates::open(&mut window.hands.app);
++    window.settled();
++    window.click("update:later");
++    assert!(!window.hands.app.dialog_open());
++    // A failure without words has the app's own.
++    told(&mut window, Err(" ".into()), true);
++    assert_eq!(note(&window), "Update check failed: Could not reach GitHub");
++    assert!(window.has("shell:update"), "what was known stays");
++    window.hands.app.notes = Notes::default();
++    // Taken back by who published it.
++    told(&mut window, Ok(None), false);
++    assert!(!window.has("shell:update") && updates::available(&window.hands.app).is_none());
++    assert_eq!(note(&window), "");
++}
++
+ /// The phone's menu opened, and run up by a finger until its last row is in sight.
+ fn more(window: &mut Window) {
+     window.tap("action:more");
 -- 
 2.43.0
 
