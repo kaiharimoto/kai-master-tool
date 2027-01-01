@@ -739,6 +739,12 @@ impl Running {
         };
     }
 
+    /// The root begins: working time on its crew's clock, and whether it is the run's.
+    fn at_work(&self, crews: &Crews, session: &str) {
+        crews.root_busy(session);
+        self.of_a_run.store(crews.of_a_run(session), Ordering::SeqCst);
+    }
+
     /// `respond(…)`'s job.
     fn answer(&self, begin: Begin) -> ControlFlow<()> {
         let Begin {
@@ -769,9 +775,7 @@ impl Running {
         };
         let profile = crews.as_ref().and_then(|crews| crews.profile_of(&session.id));
         if let Some(crews) = &crews {
-            // Working time on its crew's clock.
-            crews.root_busy(&session.id);
-            self.of_a_run.store(crews.of_a_run(&session.id), Ordering::SeqCst);
+            self.at_work(crews, &session.id);
         }
         let rounds = of_its_profile(crews.as_ref(), &session.id, profile.as_ref()).or(rounds);
         let (effort, steps) = pace(&session, &prefs, &connection, &strength, rounds);
