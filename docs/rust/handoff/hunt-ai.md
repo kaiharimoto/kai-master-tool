@@ -675,7 +675,8 @@ Reckoned by hand from each maker's own page as it stood on 1 January 2027 (the p
 | **Grok**: thinking | **too little**: not counted (B1728) | Grok's own word for the whole, or the table |
 | **DeepSeek** | at its dear hours always: at most twice too much. In *What Ai has cost*: no price, said so | the same in a budget; priced in *What Ai has cost* |
 | **OpenRouter, a server of one's own, any other** | cannot be known, said so; a budget in dollars stops | the same. OpenRouter is not asked what it cost |
-| **Claude Code on a plan** | what it says itself, as a cost at list prices; no budget in dollars counts it | the same |
+| **Claude Code on a plan** | what it says itself, as a cost at list prices; no budget in dollars counts it. Since its 2.1.277 **far too much** from the second answer on (B1877) | the first answer by its word, each that goes on by its own tokens |
+| Claude Code or Codex **by an API key** | as on a plan: **in no day's total and no budget** (B1834) | in dollars, in *What Ai has cost* and in a budget; Codex at the list price of its model |
 | **Codex on a plan** | tokens alone, no cost; no budget in dollars counts it | the same |
 | An answer cut off in the middle | at the most it can have cost, and said so; a plan's at the least, and said so | the same |
 | One asked again after an error | nothing where nothing had begun, which is what the makers take; else counted as cut off | the same |
@@ -701,3 +702,11 @@ Reckoned by hand from each maker's own page as it stood on 1 January 2027 (the p
 - **B1831**, `a6da975f76`: what one of the app's actions opens for Ai is done once Ai has its answer, and was taken for the person's. The window tells it now.
 - **B1788** and **B1793**'s first two, `1b43f4957a` and `0fc37d58b3`: a deck asked about plainly, a search's lines, a sweep over copies and `ygo.legal` go by the rules in force, a chosen day or Genesys, and say so.
 - **B1817**: what Test scores asks of the rules and of card truth stands in `neue-core/tests/rules_told.rs` with the words that answer it, or the tool and the words that send Ai to it. A new question needs its row.
+
+### Who pays for Claude Code and Codex (1 January, evening)
+
+- **B1877**: an answer that goes on with a conversation states since Claude Code 2.1.277 what the whole conversation has cost, and each was added to the ones before. It is counted by its own tokens at the list price of the model it says it ran on, and as not known where
+  there is no price. A difference between two stated sums would be wrong after a Stop: what was spent before one is not restored. What older conversations carry stays as it is.
+- **B1834, the money**: Claude Code's first line says where its key comes from (`apiKeySource`), and `Counted` tells `Traces`, which holds it while the app is open (`Traces::by_key`). Until it has said so, a key in the environment is a hint: `ANTHROPIC_API_KEY`, which
+  `claude -p` always takes before the plan, and `CODEX_API_KEY`, the one `codex exec` heeds. Whoever asks `claude auth status` or `codex login status` tells `Traces::paid`. Such a run is marked `byKey` in its trace.
+- **Not known**: "none" is the plan, but also a Console sign-in without a key, Bedrock and the like, which are paid for otherwise. Only `claude auth status` may tell them apart.
