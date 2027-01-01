@@ -67,12 +67,12 @@ pub(super) fn strayed(root: &DataRoot, at: &str) -> Option<String> {
     Some(match root.astray(at)? {
         Astray::Link(link) if FOLDERS.iter().any(|(folder, _)| *folder == link) => no_folder(&link),
         Astray::Link(link) => format!(
-            "\u{201c}{link}\u{201d} in the data folder is a link, which Neue does not follow, so sync has stopped and nothing was changed. \
-             Put the file or folder itself in its place."
+            "Put the file or folder itself back at \u{201c}{link}\u{201d} in the data folder. A link stands in its place, which Neue does not follow, so sync \
+             has stopped. Nothing was changed."
         ),
         Astray::Names(file) => format!(
-            "\u{201c}{file}\u{201d} in the data folder is one file with a second name elsewhere, as programs that save room make them, so sync \
-             has stopped and nothing was changed. Put a copy of it in its place."
+            "Put a plain copy in the place of \u{201c}{file}\u{201d} in the data folder. The file there has a second name elsewhere, as programs that save space \
+             give it, so sync has stopped. Nothing was changed."
         ),
     })
 }

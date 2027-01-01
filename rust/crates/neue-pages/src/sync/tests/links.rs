@@ -66,8 +66,8 @@ fn a_sync_says_which_file_or_folder_is_a_link() {
     for (at, kind) in own.iter().flat_map(|at| [(at, Kind::Nowhere), (at, Kind::Elsewhere)]) {
         let (pair, here, real) = stands(at, kind);
         let says = format!(
-            "\u{201c}{at}\u{201d} in the data folder is a link, which Neue does not follow, so sync has stopped and nothing was changed. \
-             Put the file or folder itself in its place."
+            "Put the file or folder itself back at \u{201c}{at}\u{201d} in the data folder. A link stands in its place, which Neue does not follow, so sync \
+             has stopped. Nothing was changed."
         );
         assert_eq!(stops(&pair), says);
         // Done as it says, all is as it was.
@@ -104,8 +104,8 @@ fn a_sync_says_which_file_has_a_second_name() {
     for at in FILES.map(|(path, _)| path).into_iter().chain(["sync/state.json", "sync/folders.json"]) {
         let (pair, here, _) = stands(at, Kind::Named);
         let says = format!(
-            "\u{201c}{at}\u{201d} in the data folder is one file with a second name elsewhere, as programs that save room make them, so sync \
-             has stopped and nothing was changed. Put a copy of it in its place."
+            "Put a plain copy in the place of \u{201c}{at}\u{201d} in the data folder. The file there has a second name elsewhere, as programs that save space \
+             give it, so sync has stopped. Nothing was changed."
         );
         assert_eq!(stops(&pair), says);
         let copy = pair.desk.dir.path().join("copy");
