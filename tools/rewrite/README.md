@@ -27,6 +27,10 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
 - **`long-ago.py <empty folder>`**: replays, combos, rulings, results, puzzles and a duel left in play as seven releases since 1.0.76
   wrote them, each by its own code, opened by this tree's Kotlin and Rust and compared at every step; the page then opens them all from
   its folder. What the release itself made of them is told beside it. An hour of a small computer, no Android SDK, `maven.sh` first.
+- **`there-and-back.py <empty folder> --week <an older commit's folder>`**: the duels, replays, combos, rulings, results and puzzles of Kotlin's
+  1.3.9 gone on with by the older Rust app, this one, the older again, Kotlin and this one, each in turn opening all that the last left,
+  playing every duel on, working on every replay and adding to every list; after each, all three read everything and are compared at every
+  step. Two hours for forty duels on a small computer, no Android SDK, `maven.sh` first.
 - **`window-duel.py`**: a whole duel by mouse in the real window on Linux, the program held to half of two cores, and what each press
   took to be seen; the same duel by finger on an emulator is `rust/crates/neue-android/duel.py` (`--here` tries it on this computer).
   Two minutes once both are built. `rust-phone-duel.yml` plays both, as these files change or by hand.
