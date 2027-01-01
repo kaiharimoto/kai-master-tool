@@ -5,12 +5,13 @@ use std::rc::Rc;
 
 use neue_core::duel::net::asked::ON_ITS_WAY;
 use neue_core::duel::net::{duel_wire, pair_code};
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Painter, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-use super::chrome::{action, over};
+use super::chrome::{action, key_of, over};
 use super::duels::Duels;
 use super::net::Role;
 use super::table::line_of;
@@ -22,6 +23,7 @@ use crate::shell::App;
 const RESPOND: &str = "duel:net:respond";
 const PASS: &str = "duel:net:pass";
 const ANYWAY: &str = "duel:net:anyway";
+const RESOLVE: &str = "duel:net:resolve";
 const ALLOW: &str = "duel:net:allow";
 const REFUSE: &str = "duel:net:refuse";
 const LEAVE: &str = "duel:net:leave";
@@ -108,6 +110,21 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
     Some(line_or_two(kit, across - before - after, label, status, said, answers).outside(room))
 }
 
+/// The chain that stands at a networked table and waits for nobody: how it resolves, where the chain itself has no room to say it. After the
+/// other player's pass nothing else told whose turn it was to do something.
+pub(super) fn open_chain(kit: &Kit, duels: &Duels, across: i32) -> Option<Node> {
+    duels.net.role.filter(|_| !duels.watching())?;
+    duels.state().filter(|s| !s.chain.is_empty())?;
+    let key = key_of(DeskAction::DuelResolve).filter(|_| !kit.touch);
+    let words =
+        key.map_or_else(|| "The chain is to be resolved".to_string(), |key| format!("{key} resolves the chain"));
+    let said = vec![kit.words(&words, false, false), action(kit, RESOLVE, "Resolve", ActionStyle::default(), None)];
+    let (before, after) = (kit.px(12.0), kit.px(4.0));
+    let room = [Modifier::WidthIn(0, across), Modifier::HeightIn(kit.px(ROW), INFINITY), over(kit)];
+    let padded = Modifier::Padding(before, 0, after, 0);
+    Some(Node::row(kit.px(10.0), Bias::CENTER, said).outside(room.into_iter().chain([padded]).collect()))
+}
+
 /// `LineOrTwo`: `rest` in what the others leave of a line `width` pixels wide. Where they leave none, the answers have a line of
 /// their own under what is asked, and `rest` is not said: on a phone the last of them had no width, so nobody could answer
 /// (B960).
@@ -145,6 +162,9 @@ pub(super) fn chose(app: &App, duels: &mut Duels, name: &str) -> bool {
         RESPOND => duels.respond(app, true),
         PASS => duels.respond(app, false),
         ANYWAY => duels.go_on_anyway(),
+        RESOLVE => {
+            duels.resolve_chain(app, false);
+        }
         ALLOW => duels.answer_take_back(app, true),
         REFUSE => duels.answer_take_back(app, false),
         LEAVE => duels.leave_table(),

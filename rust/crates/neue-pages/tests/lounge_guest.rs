@@ -2932,6 +2932,35 @@ fn what_waits_for_its_answer_is_said_to_be_on_its_way() {
     assert!(!said(&b) && b.duels().state().unwrap().seats[1].hand.len() == 6, "{:?}", b.said());
 }
 
+/// In a low window the chain has no room for how it resolves, so after the other player's pass that is said over the table, and pressed
+/// there; where it has the room it says it itself.
+#[test]
+fn a_chain_in_a_low_window_says_how_it_goes_on() {
+    for (height, over) in [(800, false), (600, true)] {
+        let (mut t, _door, mut b, ash) = dealt((Form::Desk, (1280, height), 1.0));
+        roll(&mut t, &mut b, &ash);
+        assert!(!b.has("duel:net:resolve"));
+        let note = "a made-up effect";
+        mine(&mut b, DuelAction::ChainAdd(ChainAdd { seat: 1, uid: None, note: note.into(), targets: Vec::new() }));
+        b.runs(&mut t);
+        assert!(b.says("Waiting for Ash to respond") && !b.has("duel:net:resolve"), "{height}: {:?}", b.said());
+        intent(&ash, DuelAction::Answer(neue_core::duel::action::Answer { seat: 0, respond: false }));
+        b.runs(&mut t);
+        assert_eq!(
+            (b.has("duel:net:resolve"), b.says("Q resolves the chain")),
+            (over, over),
+            "{height}: {:?}",
+            b.said()
+        );
+        assert!(over || b.says("Q resolves"), "{:?}", b.said());
+        if over {
+            b.click("duel:net:resolve");
+            b.runs(&mut t);
+            assert!(b.duels().state().unwrap().chain.is_empty() && !b.has("duel:net:resolve"), "{:?}", b.said());
+        }
+    }
+}
+
 /// How much of the other player's moves waits is chosen in the room by whoever has a seat, kept in their browser, and told to the
 /// host alone.
 #[test]

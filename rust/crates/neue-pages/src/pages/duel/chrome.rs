@@ -41,7 +41,7 @@ const SCORE_TWO: f32 = 44.0;
 const DECK_LINES: usize = 3;
 const DECK_EDGE: f32 = 8.0;
 /// A chain well tall enough for a link's name on two lines and its keys under it.
-const CHAIN_ROOMY: f32 = 100.0;
+pub(super) const CHAIN_ROOMY: f32 = 100.0;
 /// The most links the well writes.
 const CHAIN_LINKS: usize = 6;
 const BATTLE_CHIP_W: f32 = 176.0;

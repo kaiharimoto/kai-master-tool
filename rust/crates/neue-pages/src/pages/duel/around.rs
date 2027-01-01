@@ -20,7 +20,7 @@ use super::chrome::{action, glyph, key_of, over};
 use super::duels::{Drawer, Duels};
 use super::shortcut_window;
 use super::table::{Layers, View, line_of};
-use super::{log, online, rails};
+use super::{chrome, log, online, rails};
 use crate::parts;
 use crate::shell::App;
 
@@ -118,7 +118,11 @@ fn waited_for(v: &View<'_>, height: i32, out: &mut Vec<((i32, i32), Node)>) {
     // What a networked table waits on, over its top edge: never a row that pushes the cards down. The other seat's ask
     // stands over it, as Kotlin has them.
     if !v.app.builder.form.phone() {
-        out.extend(online::bar(kit, v.duels, across, true).map(|node| (at, node)));
+        // A low window has no room under the chain for how it resolves.
+        let low = l.get(DuelSpot::Chain).is_some_and(|slot| slot.height < chrome::CHAIN_ROOMY);
+        let bar = online::bar(kit, v.duels, across, true)
+            .or_else(|| online::open_chain(kit, v.duels, across).filter(|_| low));
+        out.extend(bar.map(|node| (at, node)));
     }
     // A replay neither asks nor ends.
     if v.duels.replay.is_some() {
