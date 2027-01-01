@@ -54,6 +54,8 @@ to already is not here (`DECISIONS.md` has those).
 | 44 | r713 | To look at, not asked: when something fails, Neue says it in a person's words in place of the system's, and a note of two lines stands as long as it takes to read (B1750). Picture r713-b1750.png in for-kai/show | not shown yet |
 | 45 | r64b | To look at, not asked: in a hall without a network the siding drill and the Siding page stand by name in place of grey squares, and say why (B1888). Picture drill-by-name.png in for-kai/show | not shown yet |
 | 46 | hunt/duel | To look at, not asked: *New duel* offers "Two of you, here": names and decks for both, each sees only their own hand, the screen is covered as it changes hands (LATER 107). Two pictures to come | not shown yet |
+| 47 | r64b | To look at, not asked: *Notes…* opens what Ai noted on a course, a chapter at a time (B1900). Picture to come | not shown yet |
+| 48 | r62-book | To look at, not asked: in the reader a tap on a paragraph brings *Highlight* and *Note*, which stood under every one (B1899). Picture to come | not shown yet |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
