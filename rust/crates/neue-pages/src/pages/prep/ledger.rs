@@ -108,7 +108,7 @@ fn versions(sheet: &Sheet<'_>, read: &Ledger, version: &str) -> Vec<Node> {
         let (name, caption) = match (number(&v.print), &v.print) {
             (Some(n), _) => (format!("v{n}"), "Only this version's games".to_string()),
             (None, None) => ("Unknown".to_string(), format!("Games {}", crate::versions::BEFORE)),
-            (None, Some(_)) => ("Not kept".to_string(), format!("Games {}", crate::versions::NOT_KEPT)),
+            (None, Some(_)) => ("List not kept".to_string(), format!("Games {}", crate::versions::NOT_KEPT)),
         };
         let name = if v.print == now { format!("{name} \u{b7} now") } else { name };
         let print = v.print.as_deref().unwrap_or("");

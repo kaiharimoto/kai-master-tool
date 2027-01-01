@@ -123,11 +123,11 @@ pub fn first_next(m: &MatchScore) -> i32 {
     m.first.or(m.chooser).unwrap_or(0)
 }
 
-/// A game by its number in its match: "2 of 3"; and past the last there should be, after a drawn one, "4, best of three" (B1818).
+/// A game by its number in its match: "2 of 3"; and past the last there should be, after a drawn one, "4 after a draw" (B1818).
 #[must_use]
 pub fn numbered(game: i32, best_of: i32) -> String {
     match best_of {
-        3 if game > 3 => format!("{game}, best of three"),
+        3 if game > 3 => format!("{game} after a draw"),
         _ => format!("{game} of {best_of}"),
     }
 }

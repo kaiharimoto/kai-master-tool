@@ -670,12 +670,12 @@ Reviewer C wrote the same 2–1 down each way it can be and asked every page wha
 - **An older record of the Lounge is read by its order**: the dice are rolled for a match's first game alone, so one without a roll follows the last before it of the same two seats, within a day, while
   nobody has won two. It is one of the deck that one was brought with. One with none before it stays a game 1.
 - **A sided game is one of the deck that was brought**, in the Lounge, at this screen's table and by hand. Lines kept on Prep before, with the sided print, stay as they are, and are said as what
-  they are: "Games with cards no kept version has", apart from "Games from before versions were kept". On Prep's page *Earlier* is now *Not kept*.
+  they are: "Games with a list Neue has not kept", apart from "Games from before Neue kept your lists". On Prep's page *Earlier* is now *List not kept*.
 - **The one ledger is read by** Present's matchups slide, Ai World, `prep_state` (with what is beside it), the rounds scored, *Choose for the field*, the proposals' score in *Test scores* and the count
   `log_game` ends with. `neue-lanes --test games_law` names who else may look at Prep's document, and why.
 - **A deck met under its name alone** (the Lounge's of a friend, or one typed) is today's deck of that name in the field. It counted as "an older list" before, and left the row where those are off.
 - ***What is weak***: a duel against Ai that has a record is counted by it alone, and a round of an event, a whole match, is no game lost.
-- **After a drawn game** it is "game 4, best of three". The form offers *Game 4* and `log_game` takes it where a drawn one was written down before it and nobody has won two; otherwise it is refused
+- **After a drawn game** it is "game 4 after a draw". The form offers *Game 4* and `log_game` takes it where a drawn one was written down before it and nobody has won two; otherwise it is refused
   with the reason.
 - **Found on the way**: *Test scores* looked for the duels' records in `records/`, where there are none, and so never settled what Ai had called of a duel. It reads `duel/records/` now.
 

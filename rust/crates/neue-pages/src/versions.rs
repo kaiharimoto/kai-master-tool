@@ -24,9 +24,9 @@ use crate::webs::Webs;
 
 /// What putting a version back is called: `versions:back:<print>`.
 /// What is said of the games with no print: nothing says what was played.
-pub const BEFORE: &str = "from before versions were kept";
+pub const BEFORE: &str = "from before Neue kept your lists";
 /// What is said of those whose print is no kept version's: a list that was never saved, or a deck sided by an older app (B1802).
-pub const NOT_KEPT: &str = "with cards no kept version has";
+pub const NOT_KEPT: &str = "with a list Neue has not kept";
 
 const BACK: &str = "versions:back:";
 const CLOSE: &str = "versions:close";

@@ -534,8 +534,8 @@ fn a_game_with_cards_no_version_has_is_said_as_that() {
     let line = |what: &str| {
         said.lines().find(|l| l.contains(what)).unwrap_or_else(|| panic!("no {what} in {said}")).to_string()
     };
-    assert!(line("with cards no kept version has").contains("of 2 games"), "{said}");
-    assert!(line("from before versions were kept").contains("of 1 game"), "{said}");
+    assert!(line("with a list Neue has not kept").contains("of 2 games"), "{said}");
+    assert!(line("from before Neue kept your lists").contains("of 1 game"), "{said}");
 }
 
 /// A duel against Ai is on Prep and among the duels' records, and is one game in the list of what is weak.
@@ -600,7 +600,7 @@ fn a_drawn_game_makes_no_fourth_of_three() {
     t.click("duel:match:next");
     t.still();
     loses(&mut t, 0);
-    assert!(t.window.says("1\u{2013}1, game 4, best of three"), "{:?}", t.window.said());
+    assert!(t.window.says("1\u{2013}1, game 4 after a draw"), "{:?}", t.window.said());
     let said: Vec<_> = t.window.said().into_iter().filter(|s| s.contains(" of 3")).collect();
     t.click("duel:match:next");
     t.still();
