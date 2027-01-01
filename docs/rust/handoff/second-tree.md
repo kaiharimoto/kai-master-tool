@@ -68,6 +68,7 @@ Each with its reader's yes, in this order; its kept answers are not written yet,
 | r67b-apps again | `cfa57b0990` |
 | r68a | `dbb3340455` `e1777330d0` `b464fe67a3` `b4829a0d6c` (B1690 to B1693) |
 | The lead | the tests' folders on Windows' other disk |
+| Reviewer A | `06c8e57015` (B1765, joined by hand with r68a's B1692 in `crews/asked.rs`), `204b0039ae` |
 
 Settled by hand: `neue-ai/src/talk.rs` (`is_busy` is this tree's `at_work`), one line of `whole_tests.rs` (`is_none`). `729c4b254a` is left out: the tree's
 `tools/mistakes/pages.py` has the same by the name `--tests`. `day.py`: a page of the index is brought into sight, then pressed once it stands still. `carry_on.rs`:
