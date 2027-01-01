@@ -1648,6 +1648,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_review.rs", "is_under", "`Reviews::undo` refuses by it, which crew-review asks"),
     ("ai/crew/crew_review.rs", "LATER", "`Reviews::undo` says it, which crew-review asks"),
     ("ai/crew/crew_review.rs", "rewritten", "`Reviews::undo` refuses by it, which crew-review asks"),
+    ("ai/crew/crew_review.rs", "by_claude", "`decision_log::crew` says whose by it, which operator-decisions asks"),
+    ("ai/crew/crew_review.rs", "claudes_reason", "`decision_log::crew` tells it, which operator-decisions asks"),
     ("ai/crew/crew_review.rs", "readable", "`crew_review::read` reads by it, which crew-review asks"),
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),

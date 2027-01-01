@@ -36,7 +36,7 @@ use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config, Typed as _};
 use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
-use neue_core::operator::decision_log::{self, SettingChange};
+use neue_core::operator::decision_log::{self, DecidedWho, SettingChange};
 use neue_core::operator::operator_door::Way;
 use neue_core::operator::operator_inbox::{self, InboxMessage};
 use neue_core::operator::operator_log::{self, OperatorCall};
@@ -87,8 +87,8 @@ impl CrewWrites for Writes {
     fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
         self.0.writes().keep(conversation, n, why)
     }
-    fn undo(&self, conversation: &str, n: i32) -> Result<(), String> {
-        self.0.take_back(conversation, n)
+    fn undo(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
+        self.0.take_back(conversation, n, why)
     }
 }
 
@@ -1208,12 +1208,21 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
     assert_eq!(h.ok(names::CREW, &keep(1)), "Kept write 1 of c1.");
     assert!(h.no(names::CREW, &keep(1)).contains("decided already"), "once");
     assert!(h.no(names::CREW, &keep(9)).contains("This crew has no write 9"), "and none that is not there");
-    assert_eq!(h.ok(names::CREW, r#"{"op":"undo","conversation":"c1","n":2}"#), "Undid write 2 of c1.");
+    assert_eq!(
+        h.ok(names::CREW, r#"{"op":"undo","conversation":"c1","n":2,"why":"It \"read\", not verified\nat all"}"#),
+        "Undid write 2 of c1."
+    );
     assert_eq!(h.read("ai/x/made-up.txt").as_deref(), Some("old"));
     let all = crew_review::read(h.read("ai/crews/c1/wrote.json").as_deref());
     let of = |n: i32| all.iter().find(|w| w.n == n).map(|w| (w.state.clone(), w.why.clone())).expect("kept");
     assert_eq!(of(1), ("kept".to_string(), "Claude, for you at the desk".to_string()));
-    assert_eq!(of(2).0, "undone");
+    // With its reason in quotation marks of its own, and read as Claude's, not as the person's own no.
+    let why = "Claude, for you at the desk \u{2014} \u{201c}It read, not verified at all\u{201d}".to_string();
+    assert_eq!(of(2), ("undone".to_string(), why));
+    let decided = decision_log::crew("c1", &all, "its record");
+    assert!(decided.iter().all(|d| d.who == DecidedWho::Claude), "{decided:?}");
+    let told = decision_log::lines(&decided, now(), |_| "then".to_string());
+    assert!(told.contains(" at the desk \u{b7} because \u{201c}It read, not verified at all\u{201d}"), "{told}");
     // One that read outside: only once Claude read it, and then said not to be verified.
     let tainted = CrewWrite { outside: vec!["web: made up".to_string()], ..written(3, "memory", "guides/d.md") };
     h.write("ai/crews/c1/wrote.json", &crew_review::write(&[tainted]).expect("text"));

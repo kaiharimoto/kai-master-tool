@@ -11,6 +11,7 @@ use neue_core::ai::evidence::ledger;
 use neue_core::ai::swarm::keep::draft::{self, Draft};
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::{campaign, swarm_paths};
+use neue_core::ai::web::one_line;
 use neue_core::ai::{operator_words, tool_spec, tool_tiers};
 use neue_core::json::Object;
 use neue_core::kotlin;
@@ -28,8 +29,21 @@ use crate::words::{NOTE, quote};
 const RUNS: [&str; 3] = ["start", "open", "resume"];
 const NO_CREWS: &str = "No crew runs in this app: nothing was done.";
 const NO_SWARM: &str = "Heavy Swarm does not run in this app: nothing was decided.";
+/// Whose a keep or an undo is, as the crew's record says it; `decision_log::crew` goes by its first word.
+const BY_CLAUDE: &str = "Claude, for you at the desk";
+/// How much of Claude's own why is kept with a crew's write.
+const WHY: usize = 300;
 /// How a write kept unverified says so in its journal (`OperatorKeep`).
 const UNVERIFIED: &str = "read, not verified";
+
+/// Whose a decision is and on what it rests (`by`, the app's own words), then why Claude made it: in quotation marks, so that its words are
+/// never taken for what the app proved.
+fn in_its_words(by: &str, input: &Object) -> String {
+    let Some(why) = trimmed(input, "why") else { return by.to_string() };
+    // With its commas and apostrophes, and no mark of its own that could end the quotation.
+    let why = one_line::flat(why, WHY).replace(['"', '\u{201c}', '\u{201d}'], "");
+    format!("{by} \u{2014} \u{201c}{why}\u{201d}")
+}
 
 fn needs<'a>(input: &'a Object, key: &str, words: &str) -> Result<&'a str, String> {
     tool_spec::string(input, key).ok_or_else(|| words.to_string())
@@ -244,11 +258,12 @@ impl Center {
             .ok_or_else(|| format!("{op} needs a campaign (Heavy Swarm) or a conversation (a crew's write)."))?;
         let writes = self.crews().ok_or(NO_CREWS)?;
         if op == "undo" {
-            writes.undo(conversation, n)?;
+            // Without a word of whose it is, the record reads as the person's own no (B1800).
+            writes.undo(conversation, n, &in_its_words(BY_CLAUDE, input))?;
             return Ok(format!("Undid write {n} of {conversation}."));
         }
         let why = self.kept_for(&*writes, conversation, n)?;
-        writes.keep(conversation, n, &why)?;
+        writes.keep(conversation, n, &in_its_words(&why, input))?;
         let read =
             if why.contains(UNVERIFIED) { ": read, not verified \u{2014} no check stands behind it." } else { "." };
         Ok(format!("Kept write {n} of {conversation}{read}"))
@@ -257,7 +272,7 @@ impl Center {
     /// What a Keep of a crew's write rests on, as its journal says it. One that read from outside the app, or in a conversation
     /// this desk does not know, is judged by its proofs, and only once Claude read it.
     fn kept_for(&self, writes: &dyn CrewWrites, conversation: &str, n: i32) -> Result<String, String> {
-        let plain = "Claude, for you at the desk".to_string();
+        let plain = BY_CLAUDE.to_string();
         // Kotlin takes one it does not find for a plain one, and one that did not read just then would be kept unjudged.
         let Some(write) = writes.of(conversation).into_iter().find(|w| w.n == n) else {
             return Err(format!("This crew has no write {n}, or its record does not read just now."));
