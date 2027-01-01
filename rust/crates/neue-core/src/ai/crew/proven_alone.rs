@@ -10,7 +10,7 @@
 use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange, KEPT};
 use crate::ai::distinct;
 use crate::ai::evidence::ledger::Proof;
-use crate::ai::questions::tray::{self, Question, State, Tray};
+use crate::ai::questions::tray::{self, Question, Tray};
 use crate::ai::tool_spec;
 use crate::json::{self, Element, Object};
 
@@ -206,7 +206,7 @@ pub fn asked_of(conversation: &str, n: i32) -> String {
 }
 
 /// The person's no to the write numbered `n` of `conversation`, where `tray` holds one. It stands until they take it back, also while it could not be
-/// carried out and the write still waits.
+/// carried out, and the write still waits or is asked about again.
 #[must_use]
 pub fn no_to<'a>(tray: &'a Tray, conversation: &str, n: i32) -> Option<&'a Question> {
     let of = asked_of(conversation, n);
@@ -228,7 +228,7 @@ pub fn no_to_the_same<'a>(tray: &'a Tray, w: &CrewWrite) -> Option<&'a Question>
 
 /// The questions about a write that the person said no to.
 fn noes(tray: &Tray) -> impl Iterator<Item = &Question> {
-    let of = |q: &&Question| q.does.as_ref().is_some_and(|deed| deed.kind == KIND) && tray.state(q) == State::No;
+    let of = |q: &&Question| q.does.as_ref().is_some_and(|deed| deed.kind == KIND) && tray.refused(q);
     tray.all().filter(of)
 }
 

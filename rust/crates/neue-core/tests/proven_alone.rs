@@ -310,6 +310,12 @@ fn a_no_is_known_by_its_write_and_by_what_it_said() {
     assert!(!same(&tray, &write(&["The lanterns go first."])));
     assert!(!same(&tray, &CrewWrite { resource: "guide:d2".into(), ..write(&["The lanterns go last."]) }));
     assert!(!same(&answered(wrote, "c1/7", "nothing that reads", true).0, &write(&["The lanterns go last."])));
+    // Asked again by the app, for it could not be carried out: their word is a no still, until they say another.
+    let again = asking::reopen(&tray, &id, 8);
+    assert!(again != tray && to(&again, "c1", 7) && same(&again, &write(&["The lanterns go last."])));
+    let q = again.get(&id).expect("there");
+    let yes = asking::answer(&again, &id, &q.print(), true, "", &At { now: 9, on: "desk-1", via: "desk" });
+    assert!(!to(&yes.expect("taken"), "c1", 7));
     let back = asking::take_back(&tray, &id, &At { now: 9, on: "desk-1", via: "desk" }).expect("taken back");
     assert!(!to(&back, "c1", 7) && !same(&back, &write(&["The lanterns go last."])));
 }

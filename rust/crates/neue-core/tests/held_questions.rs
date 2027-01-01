@@ -192,6 +192,12 @@ fn a_no_to_what_a_crew_wrote_says_that_it_cannot_be_kept() {
         let said = told(&held, &says(&held, &id, false, "", 6)).remove(0).words;
         assert_eq!(said.contains("You cannot keep that write."), kept, "{kind}: {said}");
         assert!(said.ends_with("hold to it yourself."), "{said}");
+        let no = says(&held, &id, false, "", 6);
+        let again = told(&no, &asking::reopen(&no, &id, 7)).remove(0).words;
+        assert!(again.contains("could not be carried out, so it is asked again"), "{again}");
+        assert_eq!(again.contains("You cannot keep that write."), kept, "{kind}: {again}");
+        let rows = held_questions::decisions(&asking::reopen(&no, &id, 7), "x");
+        assert_eq!(rows.iter().map(|d| d.outcome.as_str()).collect::<Vec<_>>(), ["no"], "nobody took it back");
         assert!(!told(&held, &says(&held, &id, true, "", 6))[0].words.contains("keep that write"));
     }
 }
