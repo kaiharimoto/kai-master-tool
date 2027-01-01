@@ -1039,5 +1039,8 @@ deck's name, so where one device also renamed it, the device whose version stand
 other device does say it). Match them by the deck's id. Words: what Undo does to the other version should be said, or the sentence left out; the two
 pictures show Undo grey under a note that offers it.
 
+r72a-decks' three mends of the other hour: `95e52bc0ea` (B1720), `5e70db292e`, and `47b39d7480` with `fa18dfbd25`, read and their two suites run. Their two
+questions for kai are 10 and 11 on the page.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
