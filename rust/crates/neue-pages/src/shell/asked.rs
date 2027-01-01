@@ -87,17 +87,21 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         let mut outcome = Outcome::taken();
+        // No hand's: what was pressed before it is no first half of a double-click, nor is this one.
+        self.hands.did = None;
         if app.builder.form.touch() && button == Button::Primary {
             for phase in [FingerPhase::Down, FingerPhase::Up] {
                 let finger = Finger { id: READER, phase, x, y, time };
                 outcome.with(self.input(app, drawn, Input::Finger(finger), time));
             }
+            self.hands.did = None;
             return outcome;
         }
         let was = self.hands.pointer;
         for input in [Input::Moved(x, y), Input::Pressed(x, y, button, false), Input::Released(x, y, button)] {
             outcome.with(self.input(app, drawn, input, time));
         }
+        self.hands.did = None;
         outcome.with(self.input(app, drawn, was.map_or(Input::Left, |(x, y)| Input::Moved(x, y)), time));
         outcome
     }
