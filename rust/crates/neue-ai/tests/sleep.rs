@@ -533,6 +533,7 @@ fn a_deep_sleep_cut_off_asks_only_what_is_missing() {
 #[test]
 fn a_batch_waits_in_the_record_and_is_resumed_by_its_id_and_keys() {
     let bed = deep_bed();
+    bed.on("c-priced", "anthropic", "claude-opus-5-5");
     let made = Arc::new(Made::default());
     *held(&bed.brains.batches) = Some(made.clone());
     let of = made.clone();
@@ -562,9 +563,15 @@ fn a_batch_waits_in_the_record_and_is_resumed_by_its_id_and_keys() {
     // Every ask but the one that failed twice is answered; that one counts neither way.
     assert_eq!(done.answers.as_ref().map(|a| a.not_answered), Some(1), "{:?}", done.answers);
     assert_eq!(bed.sleep.sleeps(DECK), std::slice::from_ref(&done));
+    // What the batch answered is one run in the traces, and all of them together cost what the sleep says it did.
+    let batches = || bed.room.crews.traces().recent().iter().filter(|t| t.rounds.len() > 10).count();
+    assert_eq!(batches(), 1);
+    let traced: f64 = bed.room.crews.traces().recent().iter().filter_map(|t| t.cost_usd).sum();
+    assert!(done.spent > 0.0 && (traced - done.spent).abs() < 1e-9, "{traced}, and the sleep says {}", done.spent);
     // Finished, it is not read again.
     held(&made.asked).clear();
     assert_eq!(resume(), done);
+    assert_eq!(batches(), 1);
     assert_eq!(bed.sleep.resume("no such deck", &Stop::new()), Ok(None));
 }
 

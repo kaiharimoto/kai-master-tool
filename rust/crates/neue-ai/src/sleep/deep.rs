@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::awake::Limit;
 use crate::crews::hosted::Stopped;
-use neue_core::ai::agent_loop::{Thrown, ToolRunner};
+use neue_core::ai::agent_loop::{BackendEvent, Thrown, ToolRunner};
 use neue_core::ai::blind_work;
 use neue_core::ai::brain::sleep::sleep::{DEEP, PROPOSED, STANDARD, SleepRecord};
 use neue_core::ai::brain::sleep::sleep_answers::{self, AFTER, ASKS, Asked, BEFORE, Question};
@@ -116,7 +116,15 @@ impl Sleep {
         }
         let got = batches.results(&record.batch)?;
         let terms = Terms { connection, minutes: profile.minutes, profile };
-        self.finish(&record, &got, true, &terms, stop).map(Some)
+        let done = self.finish(&record, &got, true, &terms, stop)?;
+        // In the traces as every ask is, at half as a batch is paid for: once, for one that is finished is not read again.
+        let trace = self.0.crews.traces().begin(MODE_SLEEP, "sleep-probes", &terms.connection);
+        for (_, used) in got.values() {
+            let half = terms.price().map(|_| terms.cost(used) * 0.5);
+            trace.turn_event(&BackendEvent::Spent(Usage { cost_usd: half, ..used.clone() }));
+        }
+        trace.end(false);
+        Ok(Some(done))
     }
 
     /// The deck's newest sleep where it is a Deep one that was cut off while it was asked one at a time: its tidying is done, and what
