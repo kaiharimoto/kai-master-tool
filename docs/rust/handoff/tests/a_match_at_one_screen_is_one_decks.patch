@@ -1,0 +1,33 @@
+diff --git a/rust/crates/neue-pages/tests/duel_own_match.rs b/rust/crates/neue-pages/tests/duel_own_match.rs
+index 654b676c14..0611d8281b 100644
+--- a/rust/crates/neue-pages/tests/duel_own_match.rs
++++ b/rust/crates/neue-pages/tests/duel_own_match.rs
+@@ -501,3 +501,28 @@ fn a_game_at_one_shared_screen_is_covered_as_it_comes_back() {
+     t.opened_again();
+     assert!(!t.window.has("duel:cover"));
+ }
++
++/// A match is one deck's against the other, whoever sits at the bottom of the shared screen as each game ends.
++#[test]
++fn a_match_at_one_shared_screen_is_one_decks_in_prep() {
++    let mut t = shared_by_two();
++    for loser in [1, 0, 1] {
++        // Whoever gives up has the screen.
++        t.duels(|d, app| {
++            if d.bottom != loser {
++                d.swap(app);
++            }
++        });
++        t.click("duel:cover");
++        loses(&mut t, loser);
++        if t.window.has("duel:match:side") {
++            t.click("duel:match:next");
++            t.still();
++            t.click("duel:cover");
++        }
++    }
++    let games = practised(&mut t);
++    let of = |g: &TestGame| (g.game, g.deck_id.clone().unwrap_or_default(), g.result.clone());
++    let all: Vec<_> = games.iter().map(of).collect();
++    assert!(all.iter().all(|(_, deck, _)| *deck == all[0].1), "{all:?}");
++}

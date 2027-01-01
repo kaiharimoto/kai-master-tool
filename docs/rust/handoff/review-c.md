@@ -760,3 +760,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 126. **A whole best of three** on `4b6a88cdc` with r712's `68e24e1d5`: the host at 1280 by 720, a friend on a phone 360 wide, the friend's line cut in game 2. It holds to its end ([as it was played](tests/two_evenings_in_the_lounge.rs.txt)). Five small things, with r712:
     the bar at the last game's end does not say that the match is won; *Next* and *End turn* still act over a finished game, and ask the other player; the phone's second siding page opens where the first was scrolled to, at *Ready*; the words of a slip
     that can be taken back come back for every earlier game; the host's lobby between two games begins with the address, and the board stands at its foot.
+127. **A match at one shared screen is split between its two decks on Prep.** A game without Ai is logged as the deck's of whoever sits at the bottom as it ends (`records.rs`, `log_to_prep`: `map_or(self.bottom, …)`), and at a shared screen the seats turn. Of a match of
+    2 to 1 where each who gave up had the screen, Prep has three losses: two of the one deck, one of the other, and no win. [The test](tests/a_match_at_one_screen_is_one_decks.patch), on `b4108eb57`. *New duel* calls the first seat's deck "Your deck": I would log
+    every game without Ai as that seat's. One duel by itself goes the same way in 1.90.3.
+128. **Two at one screen, as two friends find it.** *New duel* says of *Both sides* "You play both seats on this screen" and offers two people who share one nothing; the way is *Table* › "Only this seat's eyes", which a stranger would not take for it, and a
+    table already dealt shows both hands until then. At the dice each throw is the seat's at the bottom, so a tie turns and covers the screen four times before a card is played, with nothing to hide. After that it holds: covers, siding in turn, the choice of who begins,
+    "Player 1 won the match 2–1".
