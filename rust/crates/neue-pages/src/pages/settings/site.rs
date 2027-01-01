@@ -45,6 +45,9 @@ static TOKEN: Line =
 
 /// The repository and the branch as they are typed, kept; what was typed is said again as it was understood.
 fn keep(app: &mut App, forms: &mut Forms) {
+    if !forms.wrote(&REPO) && !forms.wrote(&BRANCH) {
+        return;
+    }
     let [repo, branch] = [&REPO, &BRANCH].map(|line| forms.says(app, line).to_string());
     let was = site::shown(app).map(|site| (site.state.repo.clone(), site.state.branch.clone()));
     site::set_repo(app, &repo, &branch);

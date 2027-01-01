@@ -437,7 +437,12 @@ impl Site {
             && kotlin::is_blank(&self.state.deck)
             && let Some(moves) = self.moves.take()
         {
+            let place =
+                if moves.repo == self.state.repo { format!("The branch {}", moves.branch) } else { moves.repo.clone() };
             self.moves_to(app, moves);
+            let words = format!("{} {place} is used from now on.", self.said.take().unwrap_or_default());
+            self.said = Some(kotlin::trim(&words).to_string());
+            app.note(kotlin::trim(&words));
         }
     }
 
@@ -877,13 +882,16 @@ pub(crate) fn set_repo(app: &mut App, typed: &str, branch: &str) {
             app.note(UNREAD);
             return;
         }
+        // The place that is used, named again: a slip before it is put right.
         if (&repo, &branch) == (&site.state.repo, &site.state.branch) {
+            site.moves = None;
             return;
         }
         // GitHub takes a name in large and small letters for the same one.
         if branch == site.state.branch && repo.eq_ignore_ascii_case(&site.state.repo) {
             let state = SiteState { repo, ..site.state.clone() };
             site.save(app, state);
+            site.moves = None;
             return;
         }
         let waits = site.working.is_some() || !kotlin::is_blank(&site.state.deck);
