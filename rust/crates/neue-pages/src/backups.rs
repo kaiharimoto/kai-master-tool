@@ -7,6 +7,8 @@
 //! written. Here is when one is made, the list of them, and what is said. Each is made and put back on a thread of its own,
 //! one at a time, on a connection of its own; what it ended with waits for the window's next tick ([`follow`]).
 
+#[cfg(test)]
+mod small;
 mod whose;
 
 use std::collections::HashMap;
