@@ -26,6 +26,7 @@ to already is not here (`DECISIONS.md` has those).
 | 18 | The sentences a person gets where Android refuses something: notifications off, Ai stopped out of sight, no room for a picture, no camera, too much to copy, the microphone taken (B1711 to B1716) | hunt/platform | built at `8d9a0f7bc7`, its tests still going; the sentences are under this table |
 | 19 | `/` with words already in the search chooses them, so that typing begins a new search; an arrow keeps them (LATER 87) | r713 | being built; no picture wanted |
 | 20 | **A talk made of a deck for the first time has 55 slides**: the form's *One slide per card in each pile (42)* is on. It would begin off, which makes 13, for whoever has chosen nothing; whoever has chosen keeps it. And two names that nobody new understands, with no better one written yet: "travel copy", and "outline (.json or .zip)" | r72a-decks | Not built: words and a picture of the form first, by critic A |
+| 21 | One deck changed on two devices is said, once on each: "“Lantern Parade” was changed on two devices. Both are kept: yours is “Lantern Parade (from Desk)”. Undo puts yours back in its place.", with *Open it* (B1724) | r67b-apps | built at `1ccb63e1cb`; pictures b1724-desk.png and b1724-phone.png; critic A reads the words |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
