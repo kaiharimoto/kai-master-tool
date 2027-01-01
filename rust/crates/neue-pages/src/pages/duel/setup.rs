@@ -5,6 +5,7 @@
 use neue_core::ai::web::one_line;
 use std::cell::RefCell;
 use std::cmp::Reverse;
+use std::iter;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 
@@ -182,11 +183,11 @@ fn plain(cards: &CardIndex) -> Option<DeckChoice> {
 }
 
 /// How many cards of a deck the app can play, and how many it has: the rest stay where they are drawn
-/// ([`GoldfishKit::inert`]).
-fn played(app: &App, deck: &Deck) -> (usize, usize) {
-    let Some(kit) = app.held::<Effects>().map(|e| e.kit(app)) else { return (0, 0) };
+/// ([`GoldfishKit::inert`]). None until the library of effects has been read: till then nothing is known of any card.
+fn played(app: &App, deck: &Deck) -> Option<(usize, usize)> {
+    let kit = app.held::<Effects>().filter(|e| e.loaded)?.kit(app);
     let all = || deck.main.iter().chain(&deck.extra);
-    (all().filter(|id| kit.known(kit.canonical(id.0))).count(), all().count())
+    Some((all().filter(|id| kit.known(kit.canonical(id.0))).count(), all().count()))
 }
 
 /// Something done to the table from the dialog, and what it has to say said over it.
@@ -389,9 +390,9 @@ impl Setup {
                 self.place = 0;
                 seated.app = who == APP;
                 // The app is given a deck it can play, unless it can play most of the one last chosen.
-                let (played, all) = played(app, &self.choices[seated.last].deck);
+                let most = played(app, &self.choices[seated.last].deck).is_some_and(|(played, all)| played * 2 >= all);
                 let last = match self.plain {
-                    Some(plain) if seated.app && played * 2 < all => plain,
+                    Some(plain) if seated.app && !most => plain,
                     Some(plain) if !seated.app && seated.last == plain => seated.mine,
                     _ => seated.last,
                 };
@@ -491,7 +492,7 @@ impl Dialog for Setup {
             (APP, Some(theirs)) => {
                 parts.push(Self::deck_choice(kit, "Your deck", MINE, mine));
                 let across = &self.choices[theirs];
-                let plays = match played(app, &across.deck) {
+                let plays = played(app, &across.deck).map(|plays| match plays {
                     (0, _) => {
                         "The app can play no card of this deck, so it would draw and pass. Choose another.".into()
                     }
@@ -499,9 +500,10 @@ impl Dialog for Setup {
                     (some, all) => {
                         format!("The app can play {some} of this deck's {all} cards. The others stay in its hand.")
                     }
-                };
+                });
                 let held = Self::deck_choice(kit, "Its deck", THEIRS, &across.name);
-                parts.push(Node::column(0, Bias::START, vec![held, kit.words(&plays, false, true)]));
+                let plays = plays.map(|words| kit.words(&words, false, true));
+                parts.push(Node::column(0, Bias::START, iter::once(held).chain(plays).collect()));
             }
             _ => {
                 parts.push(row("Where", &places, PLACE, self.place));
