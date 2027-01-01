@@ -125,10 +125,11 @@ class Phone:
 
     def more(self, name):
         """The bar's More, and its row `name`, which may stand below the screen."""
-        l, t, r, b = self.named("action:more")
-        # The menu hangs below it, whichever way the phone lies: a finger beside the menu puts it away.
-        x = (l + r) // 2
         self.tap("action:more")
+        # The menu hangs below it, whichever way the phone lies: a finger beside the menu puts it away. Read once it was pressed, for the
+        # bar may have moved until then.
+        l, t, r, b = self.named("action:more")
+        x = (l + r) // 2
         name = f"menu:more:{name}"
         for _ in range(8):
             at = self.page()["boxes"].get(name)
