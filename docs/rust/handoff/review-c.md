@@ -565,3 +565,12 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 63. `release-prep/installs` `e9bcb1466` (one file at a time on Windows, by what was measured): yes by reading. With one at a time 60's first wait of 100 ms counts for more.
 64. **How a laying is read whole**: `git merge-tree --write-tree --merge-base=3903b9609f <old tip> 8a6c809e28` gives the tree that git makes by itself, clashes marked; `git diff` of it and the laid tree shows
     what a hand settled, and nothing else. Done for 58's two as well: nothing more found.
+65. `release-prep/installs` `e356600cf` (60's three) and `eec7fa765` (a download leaves the installers of the version that runs and of the one it fetches; the script takes the new build out only while
+    the kept one is there): yes. Run here: `neue-store`, `update_script` and `keeping` pass; `neue-profile`'s lib but for `a_test_can_open_only_a_scratch_folder`, which falls in this reader's own
+    worktree, under the temporary folder and without a `target`. Left as it is: a download within the hour of an update still takes away the version before, and with it the way back from three crashes,
+    which then says so. Nothing of it was seen on Windows.
+66. The lead's two patches for the second tree, laid on `8a6c809e2`, `passed-try.py` 95 of 95 with each. `lead-joined.patch`: yes, with one change. `known-faults.py` may wait three times a minute for each
+    answer, and the job has ten minutes: a list that answers slowly would end the job by its time, which `passed.py` takes for a hanging test, and the mend would have to be a new commit. `timeout 120` before it.
+    The rest holds: `skipped` is what `desk` is when the version was refused; the pages say what the two commits do; a path in a `const` is still seen, whole or after a folder, a `static` or a `let` is not and
+    was not. `lead-bad-line.patch`: yes, for after `r712`'s laying, and not before Firefox and WebKit have walked it once on a branch: nobody has yet, and a red job there is red for that commit for good. Its
+    pictures and the door's log (`shots/lounge-bad-line*`) are not among what is uploaded.
