@@ -120,8 +120,8 @@ impl Ways for Played {
         None
     }
 
-    fn transcribe(&self, _: &[u8], _: &str, _: f64, _: &Halt) -> Result<Vec<Line>, String> {
-        Err("nothing listens".into())
+    fn transcribe(&self, _: &[u8], _: &str, _: f64, _: &Halt) -> (Vec<Line>, Option<String>) {
+        (Vec::new(), Some("nothing listens".into()))
     }
 
     fn event(&self, _: &str) {}

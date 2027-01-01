@@ -28,7 +28,8 @@ fn cores(share: usize, most: usize) -> i32 {
 
 /// Why Whisper cannot run here, when it cannot: whisper.cpp asks nothing itself, and ends the app on a computer that has not
 /// what it was built for (`.cargo/config.toml`).
-fn cannot_run() -> Option<&'static str> {
+#[must_use]
+pub fn cannot_run() -> Option<&'static str> {
     #[cfg(target_arch = "x86_64")]
     if !(is_x86_feature_detected!("avx2")
         && is_x86_feature_detected!("fma")

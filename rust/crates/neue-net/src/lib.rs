@@ -20,6 +20,7 @@ pub mod browser;
 pub mod door;
 pub mod door_relay;
 mod ends;
+mod first;
 pub mod handles;
 pub mod identity;
 pub mod knock;
@@ -50,6 +51,7 @@ use neue_core::model::card::Card;
 use neue_core::remote::card_dto;
 use neue_core::update::download;
 use ureq::Agent;
+use ureq::config::AutoHeaderValue;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 /// Whether the port `authority` names is one, where it names any. An address is taken with one that does not read, and would be asked
@@ -130,20 +132,26 @@ fn trust() -> TlsConfig {
 /// answer (tens of megabytes), and no redirect away from what [`allowed`] judged.
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
-    AGENT.get_or_init(|| agent_for(Duration::from_mins(5)))
+    AGENT.get_or_init(|| agent_for(Duration::from_mins(5), AutoHeaderValue::Default))
 }
 
-/// An agent whose requests take `longest` at the most.
-fn agent_for(longest: Duration) -> Agent {
-    Agent::config_builder()
+/// An agent whose requests take `longest` at the most, and say as `packed` has it that an answer may come packed (B1595).
+fn agent_for(longest: Duration, packed: AutoHeaderValue) -> Agent {
+    let config = Agent::config_builder()
         .tls_config(trust())
         .max_redirects(0)
         .timeout_global(Some(longest))
         .timeout_resolve(Some(REACH))
         .timeout_connect(Some(REACH))
+        .accept_encoding(packed)
         .user_agent(USER_AGENT)
-        .build()
-        .into()
+        .build();
+    connects(config)
+}
+
+/// An agent that goes to the first address of a name that answers ([`first`]).
+fn connects(config: ureq::config::Config) -> Agent {
+    Agent::with_parts(config, first::connector(), ureq::unversioned::resolver::DefaultResolver::default())
 }
 
 /// How long a server is looked for (`HttpClientFactory.CONNECT_TIMEOUT_MS`): a network that swallows what is sent, as one does
@@ -151,7 +159,7 @@ fn agent_for(longest: Duration) -> Agent {
 /// minutes.
 const REACH: Duration = Duration::from_secs(30);
 
-/// The most an answer may be: the pool is about thirty megabytes, so this is room to grow, not a limit it meets.
+/// The most an answer may be, unpacked: the pool is about thirty megabytes, so this is room to grow, not a limit it meets.
 const MOST: u64 = 200 * 1024 * 1024;
 
 /// What is read from the network at a time (`YgoProDeckApi.CHUNK`).
@@ -194,10 +202,14 @@ pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, NetE
 }
 
 /// The one request every other is made through, by `agent`, of an address its caller has judged ([`allowed`],
-/// [`releases::installer`], [`speech::model`]): each piece of the answer, `most` bytes of it, handed to `on_piece` with the byte
+/// [`releases::installer`], [`speech::model`]): each piece of the answer, unpacked where it came packed and `most` bytes of it then, handed to `on_piece` with the byte
 /// of the file it begins at. `from`: an installer's, and asked for from that byte on.
 fn asked_by(agent: &Agent, most: u64, url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
     let mut request = agent.get(url);
+    if from.is_some() {
+        // A part of a file is a part of it as it is, and no server packs it.
+        request = request.config().accept_encoding(AutoHeaderValue::None).build();
+    }
     if let Some(from) = from.filter(|from| *from > 0) {
         request = request.header("Range", format!("bytes={from}-"));
     }
@@ -206,7 +218,7 @@ fn asked_by(agent: &Agent, most: u64, url: &str, from: Option<u64>, on_piece: On
         other => NetError::Failed(live::words(&other, url)),
     })?;
     let status = response.status().as_u16();
-    let header = |name: &str| response.headers().get(name).and_then(|value| value.to_str().ok()).map(str::to_string);
+    let header = |name: &str| response.headers().get(name).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned());
     if response.status().is_redirection()
         && let Some(to) = header("location")
     {
@@ -239,10 +251,54 @@ fn asked(url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, Net
     asked_by(agent(), most, url, from, on_piece)
 }
 
+/// How many times a request for words is sent on at the most.
+const HOPS: usize = 5;
+
+/// What `get` brings of `url`, or of where that sends on to: only an address that this same call may ask ([`allowed`]), and with nothing
+/// but the address, as every request here.
+fn followed(url: &str, get: &mut dyn FnMut(&str) -> Result<Vec<u8>, NetError>) -> Result<Vec<u8>, NetError> {
+    let mut at = url.to_string();
+    for _ in 0..HOPS {
+        match get(&at) {
+            Err(NetError::Moved(to)) => match sent_on(&at, &to).filter(|to| allowed(to)) {
+                Some(to) => at = to,
+                None => return Err(NetError::Moved(to)),
+            },
+            came => return came,
+        }
+    }
+    get(&at)
+}
+
+/// Where a page at `from` sends on to: a whole address, or one on the same server; none for any other. A letter of a player's name that
+/// may not stand in an address is written as one may.
+fn sent_on(from: &str, to: &str) -> Option<String> {
+    let to = neue_core::kotlin::trim(to).split('#').next().unwrap_or_default();
+    let whole = if to.starts_with('/') && !to.starts_with("//") {
+        let host = from.strip_prefix("https://")?.split(['/', '?', '#']).next()?;
+        format!("https://{host}{to}")
+    } else if to.starts_with("https://") {
+        to.to_string()
+    } else {
+        return None;
+    };
+    let mut out = String::with_capacity(whole.len());
+    for b in whole.bytes() {
+        if b.is_ascii_graphic() && !matches!(b, b'"' | b'<' | b'>' | b'\\' | b'^' | b'`' | b'{' | b'|' | b'}') {
+            out.push(char::from(b));
+        } else {
+            out += &format!("%{b:02X}");
+        }
+    }
+    Some(out)
+}
+
 /// The words at `url`, and what went wrong said as Kotlin's request says it (`BanlistCenter.get`): a server that answered
 /// with an error in its own words, anything else as a failure to reach it.
+///
+/// Where the server sends whoever asks on to another of its pages, that is read, as Kotlin's request does by itself ([`sent_on`]).
 pub fn text(url: &str) -> Result<String, Fault> {
-    let bytes = get(url).map_err(|why| {
+    let bytes = followed(url, &mut get).map_err(|why| {
         let (message, answered) = match why {
             NetError::Status(code) => {
                 let reason = ureq::http::StatusCode::from_u16(code).ok().and_then(|status| status.canonical_reason());
@@ -308,6 +364,8 @@ pub fn version_of(bytes: &[u8]) -> Result<PoolVersion, NetError> {
 }
 
 #[cfg(test)]
+mod packed_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -331,6 +389,42 @@ mod tests {
             assert!(!allowed(refused), "{refused}");
             assert!(matches!(get(refused), Err(NetError::Refused(_))), "{refused}");
         }
+    }
+
+    /// B1593: a player found by a whole name is the page the search sends on to.
+    #[test]
+    fn a_page_that_sends_on_is_followed_on_the_same_servers_alone() {
+        const SEARCH: &str = "https://ygoprodeck.com/tournaments/player-search/?search=lantern";
+        let read = |answers: &[(&str, &str)]| {
+            let mut asked = Vec::new();
+            let came = followed(SEARCH, &mut |url| {
+                asked.push(url.to_string());
+                let to = answers.iter().find(|(from, _)| *from == url).map(|(_, to)| (*to).to_string());
+                to.map_or_else(|| Ok(url.as_bytes().to_vec()), |to| Err(NetError::Moved(to)))
+            });
+            (came.map(|bytes| String::from_utf8(bytes).expect("words")), asked.len())
+        };
+        assert!(matches!(read(&[]), (Ok(at), 1) if at == SEARCH));
+        for to in ["https://ygoprodeck.com/tournaments/player/x%20y", "/tournaments/player/x y#top"] {
+            let page = "https://ygoprodeck.com/tournaments/player/x%20y";
+            assert!(matches!(read(&[(SEARCH, to)]), (Ok(at), 2) if at == page), "{to}");
+        }
+        let accent = read(&[(SEARCH, "/tournaments/player/\u{e9}")]);
+        assert!(matches!(accent, (Ok(at), 2) if at.ends_with("/player/%C3%A9")));
+        // To no other server, in the clear to none, and with no name or port in it: it is not asked at all.
+        for to in [
+            "https://example.org/x",
+            "http://ygoprodeck.com/x",
+            "//example.org/x",
+            "https://me:word@ygoprodeck.com/x",
+            "https://ygoprodeck.com:8443/x",
+            "https://ygoprodeck.com.example.org/x",
+            "x",
+            "",
+        ] {
+            assert!(matches!(read(&[(SEARCH, to)]), (Err(NetError::Moved(_)), 1)), "{to}");
+        }
+        assert!(matches!(read(&[(SEARCH, SEARCH)]), (Err(NetError::Moved(_)), 6)), "round and round is over soon");
     }
 
     #[test]

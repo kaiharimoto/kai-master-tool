@@ -3,11 +3,11 @@
 What has to be true before each day, and what we do when a line of [kai's page](kais-week.md) does not go as it says. For the lead and `release-prep/installs`.
 kai reads only the other page.
 
-**The week's commit is `fc173d07f9`** (1.90.2, files of run 52941355315, at GitHub until 30 January) until 1.90.3 is out of its runs; from then on it is that one's, and every run named here is made on it. The old versions are 1.3.9 and 1.5.15.
+**The week's commit is `b670a5dabc`** (1.90.3, files of run 53069356885, at GitHub for thirty days). 1.90.2 was `fc173d07f9`, of run 52941355315. The old versions are 1.3.9 and 1.5.15.
 
 ## When anything has to be mended
 
-1. **On the week's commit, never on the joined tree**: a `claude/**` branch from `fc173d07f9`, or from the newest 1.90's commit. The mend, its test that failed first, nothing else.
+1. **On the week's commit, never on the joined tree**: a `claude/**` branch from `b670a5dabc`, or from the newest 1.90's commit. The mend, its test that failed first, nothing else.
 2. A reader's yes. For storage, sync or installing: Reviewer C.
 3. **The lead starts five at once**, on that branch: `rust.yml`, `rust-android.yml`, `rust-switch-trial.yml` and `rust-release.yml` with the next number as `version` (1.90.4 after 1.90.3) and no `publish`, and where a page below names one,
    its walk. **A little over four hours**: `rust.yml` was the longest on 31 December (3 h 57), the release's trial took 3 h 28, the switch trial two hours.
@@ -62,7 +62,7 @@ Both good: the lead tells kai so, with the three numbers. That is the yes for da
 
 | Day | Has to be true before | Likely, and what we do |
 | --- | --- | --- |
-| **Before** | Run 52941355315 is still there, with its five files. All three devices sync, on 1.3.9 and 1.5.15 | A device on an older one: it updates by its own button, else we look at it first. Sync does not end well: **not our build**, but day 1 waits until it does |
+| **Before** | Run 53069356885 is still there, with its five files. All three devices sync, on 1.3.9 and 1.5.15 | A device on an older one: it updates by its own button, else we look at it first. Sync does not end well: **not our build**, but day 1 waits until it does |
 | **1** | Both files good. Sync *By itself* is off on the PC. An export lies in `Neue week`, and kai has the number of decks | **Windows warns of the file**: as the page says; it is not signed. **"Files are in use"**: the old Neue is still ending. **The first start is slow**: the window counts, and that is no fault ([how long](SLOW.md#a-slow-disk)). It is quicker in `f9b64c85e2`, which joins after the week. **The number is smaller, or a deck is missing: stop, back to 1.3.9**, the whole folder is kept in `backups/before-1.3.9`. The log says what was not read. **It does not open**: back to 1.3.9, its words name the cause |
 | **2** | Day 1 good | **1.3.9 will not go over it**: nothing is removed by hand. The switch trial did this on Windows many times, so it is this PC: the installer's own log (`msiexec /i <file> /l*v <log>`) before anything else. **1.3.9 lacks a deck made in 1.90**: stop, the way back is what the week rests on. Kotlin opens the same shape in a test here first, then a mend in the Rust app's writing |
 | **3** | Day 2 good, on the new Neue again | Something looks or works otherwise: a note, no stop. Whether it is meant is asked of the port's pages before it is mended. All small ones go into one newer 1.90 after day 4, not one each. **A page that ends the app**: a new 1.90 that day |

@@ -1,5 +1,43 @@
 # The next jobs, on top of the joined tree
 
+## Now: from 1 January 2027, 06:27 UTC, through the night and Friday
+
+kai asks that every session that rests takes a useful job now, with another behind it, and goes on through the night. **Nobody waits for a word between two
+jobs**, and nobody makes work up: a job that turns out to be done, wrong or not worth it is said to be so in one line, and the next is taken. Who is through
+all three takes one more from the same area as their third, and writes one line to the lead on what it is. The five rules under *Before* stand, and so:
+existing sessions only, no paid run of Ai, own branches, nothing joined before the switch, every new thing a person would see shown to kai first, workflows
+started by the lead alone. **Push after every step**: the usage may end in the middle of one, and then everything waits until Monday 4 January, 18:00 UTC.
+
+**First, for all who build: lay your own read commits on the joined tree**, as [SECOND-TREE.md](SECOND-TREE.md) says. Everything after it stands on that.
+
+| Session | Second | Third | Reader |
+| --- | --- | --- | --- |
+| r710a-sync | The mends of `8a6c809e28`'s five falls, then **the second tree**: the series of SECOND-TREE.md one on another as they come in with their reader's yes, hunt/duel's first; the kept answers and pictures made once at the end; the hash to the lead, who starts its runs | `switched.sh` and `true-words.sh` in a copy of the second tree: what clashes, what falls. Then **one short page for whoever begins a new feature there**: what to run before a push and how long it takes, what CI asks besides, and which folder a thing belongs in | Reviewer A |
+| hunt/duel | **Old duels in the new tree**: every shape of a duel, replay, record, combo and ruling that 1.3.9 and 1.90.3 write, opened, played on, saved and opened again in the old ones; then a thousand random duels at two devices over a bad line, held to the referee with its mends in | The search's road of B1192 and B1069's neighbours: a thousand random tables solved twice, by the old values and the new; where they differ, who is right by the printed text | Reviewer C |
+| hunt/ai | **A week of scripted nights under the app's own settings on the laid tree**, nothing turned off: 123, 127, 129, 130 and 132 at work at once, each request held against the log and the budget | What each kind of connection does in the middle of an answer: cut off, empty, twice the same call, a refusal in the stream, a clock an hour wrong. Every one of the forms the app speaks, from answers recorded or made up | Critic A |
+| r67c | The tray over ten nights, with what came from the web and its Undo: each yes, no and Undo pressed twice, late, after a restart, on two devices | The help page of a night: what Ai did, what waits for you, how to take it back, with pictures. It waits with its workflow if that still moves | Reviewer B |
+| improve-a | **`docs/IMPROVEMENTS.md` held against the second tree**, every entry under *Open*: built, gone with the Kotlin app, or still wanted, with the proof of each; the lead lays it. After the switch that list is where new features come from | The three of what is left that save Claude or kai the most and show a person nothing new, built | Critic A |
+| r68a | **A folder on a share, opened as the terms of 31 December ask** (B1601, DECISIONS at 21:27 UTC): the form first, read by critic A, then built on your own branch | The trial for it: two computers, the line cut while each writes. The lead starts it | Critic A |
+| release-prep/security | The laid tree read as somebody who wants in: what joined since `8a6c809e28`, and every door that takes words from outside (web, sync, phone, Lounge, desk, files) under an hour of random input each | The history of every branch searched for keys, names and decklists before the branches are tidied, told to the lead by message alone; then the list for the public launch, again | Reviewer C |
+| r64b | **A course of sixty made-up chapters from its address to the exam**, the app ended at each of some forty steps: what is done twice, lost, or paid for twice | The same for a seminar, from *Record* to the guide, and what the two leave on the disk | Reviewer B |
+| r62-book | The longest guide anybody will have (three hundred pages, every kind of block, the marks and suggestions of a year) in the reader, the HTML and the PDF: time, memory, what is cut, and on a phone | A guide begun by hand (usability's) and carried on by Ai, and the other way round: nothing of either is lost | Reviewer A |
+| r67b-apps | **Backups of every age into the laid tree**: made by 1.0.69's shapes up to 1.90.3's, whole, cut short, from another device, with a library that stands; and the laid tree's own back into 1.90.3 and 1.3.9 | The licences and `NOTICES` of what the tree brought; then every small mistake in `compat` and in `neue-pages/src/backups.rs` | Reviewer A |
+| hunt/platform | B1605 to B1608, which waited for kai's week only because of its machines: built now, on your branch | **The sync's merge laid on the second tree once more**, and the mixed play with 1.3.9's and 1.90.3's own engines as two of the devices | Reviewer A |
+| r712 | The Lounge with eight rooms, their watchers and bad lines for four hours by a turned clock: memory, threads, files, who is told what; an older page at a newer host | `tools/lounge/bad-line.sh` as a step for Firefox and WebKit, tried as far as it goes here, ready for the lead to lay; then every small mistake in `neue-pages/src/lounge` | Reviewer C |
+| r713 | What run 53099277825 says (a Mac in full screen, NVDA on the Lounge's page: B1623), then **every page and every dialog of the laid tree by keys alone and by Orca**, the new ones first: the tray, rules, goals, a night's report, the rounds | The help page for people who use the app by ear: what works, by which keys, and what does not yet | Critic A |
+| r78a | The laid tree on a phone and a tablet, both ways up, at 100 and 200 % letters, every page by the walk; B1592; a photo held upright that comes in on its side | What is left of LATER 76 on a day at an event, as a form with pictures for kai, not built | hunt/pages |
+| r76b | **Is the second tree slower or heavier than the week's?** As on 31 December, once the series are in; what lost more than a tenth is given back | LATER 24's rest: only what changed is painted, on Windows, a Mac and Wayland, as far as it can be built and held here | Reviewer C |
+| hunt/pages | Random runs over the laid tree's whole window (`hunt`), the new pages most; every fall with its seed, mended by whose page it is | `neue-pages`' own tests: a press left out, a word changed, a state not kept; which test sees it | Reviewer A |
+| r72a-decks | **`CLAUDE.md` and `docs/rust/start/` as they stand after the switch**, every sentence held against the second tree: what is wrong there sends the next session astray for months | Somebody who knows nothing else builds one small entry of IMPROVEMENTS by those pages alone, as on 31 December; what the pages did not say is the result | The lead |
+| usability | **Strangers again, on the laid tree with its redesigns**, at a desk and on a phone: first launch, a deck brought in, a hand practised, an event, a guide, Ai. Steps counted as last time, every place one is stuck noted | The pages of `docs/help/` for each workflow that held: each step tried, each picture drawn by the script | Critic A |
+| release-prep/installs | What the soak of the first start says (53099254766); then **the way from 1.90.3 to 2.0.0, to a build of the second tree, and back to 1.3.9**, with a home as full as a year leaves it | An installer on the computers strangers have: no rights to install, a full disk, a virus scanner that holds a file, a name with other letters, an older Neue of each kind still there | Reviewer C |
+| Reviewers A, B, C, critic A | The layings as they come in, by their differences. Until the first is there, and between them: **use one area of the joined tree for an hour as its person would**, and write down what is wrong: A storage, sync and backups; B Ai's harness; C the duel and the Lounge; critic A the words, the guide and Your site | The same area of the second tree once it stands | One of the others |
+
+Who meets a fault that is not in their own area writes to its owner, with the steps; a number is asked of the lead first. A fault that 1.90.3 has as well and
+that loses something or shows a person's own work wrong is told to the lead **at once**: kai's week runs on it from Monday.
+
+## Before: the jobs of 31 December
+
 By the lead, 31 December 2026. kai asks that a week's work is begun early in the week and not saved for its end. So every session has a row here: it
 begins **now** and goes on through Friday 1 January (kai, 31 December, 15:22 UTC: "Let's speed it up to Friday afternoon"), then from where it stopped
 **after Monday 4 January, 18:00 UTC**, when the lead writes to it. Nobody waits for a word in between: whoever is through both jobs takes their third below.
@@ -93,3 +131,7 @@ as the page showed it, and builds what is not.
 | 23 | The privacy page | The lead | Up in both places |
 | 24, 25, 26 | "18 or older, or as your provider allows" where Ai is set up; help with installing goes to the public issues; the takeover's line in the guide to Ai stays | usability | 24 to build |
 | 27 | No switch for the update check now: one after the first public release | - | LATER 37's words stay as built |
+| 28 | Claude at the desk may change `model` and `effort` of a connection that is there, nothing else of it, and says so each time (IMPROVEMENTS 2; 31 December, 18:09 UTC) | r68a | To build |
+| 29 | A line in Settings: where Claude's asking is turned off. `desk_note` is no longer marked as destructive (IMPROVEMENTS 7) | r68a | To build |
+| 30 | YGOPRODeck's lists are read until they answer, and never put up. *Your site* asks before the guide of a deck that came whole from there | release-prep/security | To build; its words are shown to kai first |
+| - | Card pictures saved before the English one was out: looked at again about once a week, those cards alone, and *Get picture again* on each card (B1580; 31 December, 18:10 UTC) | r67b-apps | To build; kai sees the button first |

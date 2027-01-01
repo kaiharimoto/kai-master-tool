@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use neue_core::ai::held::Standing;
 use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
+use neue_core::edition;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::model::unknown_card;
@@ -84,7 +85,7 @@ pub(crate) const UNREACHED: &str = "Ai cannot work in this window: the app's dat
 
 /// The words for something of the Kotlin app's that is not here yet.
 pub(crate) fn not_here(what: &str) -> String {
-    format!("{what} is not in this version yet. The app you have now has it.")
+    edition::THIS.says(&format!("{what} is not in this version yet."), "The app you have now has it.")
 }
 
 /// The same of a key, which is kept in that folder.

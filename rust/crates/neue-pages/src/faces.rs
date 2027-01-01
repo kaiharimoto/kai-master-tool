@@ -27,6 +27,7 @@ use crate::art_library::Library;
 use crate::decode;
 use crate::foil::{self, Mask, Shine, Style};
 use crate::light::{Foil, Key, Lies, Lights};
+use crate::webp;
 
 /// The width of the full-size original (`ORIGINAL_WIDTH`).
 const ORIGINAL_WIDTH: i32 = 813;
@@ -207,7 +208,7 @@ pub fn whole(passcode: i32) -> i32 {
     -passcode - 1
 }
 
-/// A picture's file, PNG or JPEG, decoded to pixels: on any thread, so a window decodes off its own.
+/// A picture's file decoded to pixels: on any thread, so a window decodes off its own.
 pub fn decode(passcode: i32, encoded: &[u8]) -> Result<Image, String> {
     pixels(encoded).ok_or_else(|| format!("the picture of {passcode} does not decode"))
 }
@@ -224,15 +225,25 @@ fn most_pixels(bytes: usize) -> i64 {
     i64::try_from(bytes).unwrap_or(MOST).saturating_mul(A_BYTE).clamp(ANY, MOST)
 }
 
-/// A picture's file as pixels, now and once, rather than at every draw of a lazy picture. None for what is no picture, and
-/// for one that says it is far larger than its file could be: its size is read off its first bytes, before any pixel.
+/// A picture's file as pixels, now and once, rather than at every draw of a lazy picture: the one door for a file of the person's, a
+/// course's, a pack's or a site's. None for what is no picture, and for one that says it is far larger than its file could be: its size is
+/// read off its first bytes, before any pixel. What Skia does not read may be a WebP, which today's app reads (B1588); a page of the
+/// Lounge's is sent none.
 pub fn pixels(encoded: &[u8]) -> Option<Image> {
-    let image = Image::from_encoded(Data::new_copy(encoded))?;
-    let size = i64::from(image.width()) * i64::from(image.height());
-    if size > most_pixels(encoded.len()) {
+    let most = most_pixels(encoded.len());
+    let Some(image) = Image::from_encoded(Data::new_copy(encoded)) else {
+        return if crate::GUESTS_ALONE { None } else { webp::image(&webp::points(encoded, most)?) };
+    };
+    if i64::from(image.width()) * i64::from(image.height()) > most {
         return None;
     }
     image.make_raster_image(None, None)
+}
+
+/// How wide and high the picture in a file is, read off its first bytes: none of it is decoded, however large it says it is.
+pub fn size(encoded: &[u8]) -> Option<(i32, i32)> {
+    let image = Image::from_encoded(Data::new_copy(encoded)).map(|image| (image.width(), image.height()));
+    if crate::GUESTS_ALONE { image } else { image.or_else(|| webp::size(encoded)) }
 }
 
 /// `picture` drawn whole in the middle of its box, as large as it fits (`ContentScale.Fit`).

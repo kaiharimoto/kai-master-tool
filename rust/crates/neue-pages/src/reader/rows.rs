@@ -315,7 +315,14 @@ impl<'b> List<'_, 'b> {
         // An item with no id of its own is named apart from every block's.
         let mut id = or(&item.id, || format!("{}/item-{}", how.prefix, how.k));
         if self.ids.contains(&id) {
-            id = format!("{id}/{}", how.k);
+            // A block of a third chapter by one name may stand as far down it as the second's did.
+            let again = format!("{id}/{}", how.k);
+            id.clone_from(&again);
+            let mut n = 2;
+            while self.ids.contains(&id) {
+                id = format!("{again}-{n}");
+                n += 1;
+            }
         }
         self.ids.insert(id.clone());
         let shown = if part == 0 { self.prints.with_card(item, self.knows) } else { item };
@@ -521,6 +528,23 @@ pub(super) mod tests {
                 assert!(row_of(&rows, &book, id, None).is_some(), "{id} at {width}");
             }
             assert!(row_of(&rows, &book, "nowhere", None).is_none());
+        }
+    }
+
+    /// Ai may call the first block of every chapter "b1". The reader goes by the names of its rows, so with two of one name it was thrown back
+    /// from the second to the first at every turn of the wheel (B1639).
+    #[test]
+    fn no_two_rows_have_a_name_though_many_chapters_name_their_blocks_alike() {
+        let mut book = made_up();
+        for i in 0..6 {
+            let mut next = book.chapters[0].clone();
+            next.id = format!("more-{i}");
+            book.chapters.push(next);
+        }
+        for width in [360.0, 1920.0] {
+            let rows = laid(&book, width, None, None);
+            let names: HashSet<&str> = ids(&rows).into_iter().collect();
+            assert_eq!(names.len(), rows.len(), "at {width}");
         }
     }
 

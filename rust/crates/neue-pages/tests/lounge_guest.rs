@@ -2224,3 +2224,27 @@ fn the_phones_walk_taps_what_it_means() {
         assert_eq!((up.len(), lying.len()), (11, 2), "each place of the table is asked for");
     }
 }
+
+fn key(b: &mut Browser, key: &str) {
+    b.hands.clock += 500;
+    b.hands.dispatch(Input::Key(key, false, false, false));
+    b.hands.lay_out();
+}
+
+/// Whoever writes to the room as the duel begins has the table's keys, and their words are there when they come back to them.
+#[test]
+fn a_duel_that_begins_takes_the_keys_from_the_rooms_line() {
+    let (mut t, _door, mut b, ash) = seated(DESK, 1);
+    b.click("lounge:ready:0");
+    b.click("lounge:line");
+    b.types("Good lu");
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table);
+    assert_eq!(b.hands.shell.field(&b.hands.app), None);
+    roll(&mut t, &mut b, &ash);
+    key(&mut b, "d");
+    b.runs(&mut t);
+    assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), 6);
+    b.click("guest:screen:0");
+    assert_eq!(b.hands.shell.field(&b.hands.app), Some("Good lu"));
+}

@@ -186,6 +186,8 @@ const NAMED: &[(&str, &[&str])] = &[
     // The Mac's menu bar (`MacChrome.kt`): a key is told to the system by its code, `KeyA` for the table's `a`. No word
     // anybody reads is put in capitals.
     ("../neue-app/src/menu.rs", &["no capitals for emphasis"]),
+    // The desk's dialogs: a file's ending in capitals, for Linux, whose dialogs tell `.YDK` from `.ydk`. No word is drawn so.
+    ("../neue-app/src/system.rs", &["no capitals for emphasis"]),
     // The crash report (`CrashReport.kt`), shown when what broke may be the theme: black on white in the system's own
     // faces. `the_crash_report_is_theme_free` holds it to nothing of the kit, the pages and the tokens.
     (CRASH_REPORT, &["no fills but the grounds", "no colour but the tokens", "one family", "three sizes"]),
