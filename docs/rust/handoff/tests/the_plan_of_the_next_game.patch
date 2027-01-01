@@ -1,0 +1,54 @@
+diff --git a/rust/crates/neue-pages/tests/duel_own_match.rs b/rust/crates/neue-pages/tests/duel_own_match.rs
+index edadcb8cb7..e95672603d 100644
+--- a/rust/crates/neue-pages/tests/duel_own_match.rs
++++ b/rust/crates/neue-pages/tests/duel_own_match.rs
+@@ -435,3 +435,49 @@ fn at_one_shared_screen_each_sides_behind_the_cover() {
+     assert!(t.window.has("duel:cover") && t.state().turn == 1);
+     assert_ne!(main_of(&t, 1), sorted(decks[1].main.clone()));
+ }
++
++fn shared_by_two() -> Table {
++    let (mut t, ..) = seated(table());
++    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
++    t.still();
++    t
++}
++
++/// A deck that cannot be played is its own player's to mend: once they are done, nobody can come back to it.
++#[test]
++fn nobody_is_done_siding_with_a_deck_that_cannot_be_played() {
++    let mut t = shared_by_two();
++    loses(&mut t, 1);
++    t.click("duel:match:side");
++    t.click("duel:match:takes");
++    t.click("lounge:pile:0:0");
++    assert!(t.window.why_not("duel:match:done").is_some(), "{:?}", t.window.said());
++}
++
++/// Of two plans against one deck every page sides by the one made last (B23), and so does the next game.
++#[test]
++fn the_plan_laid_out_is_the_one_siding_counts() {
++    let (mut t, decks, _) = seated(table());
++    let app = &mut t.window.hands.app;
++    let plan = |at: usize| SidePlan {
++        out: vec![decks[0].main[at]],
++        into: vec![decks[0].side[at]],
++        ..SidePlan::default()
++    };
++    let made = |id: &str, at: usize| Matchup {
++        id: id.into(),
++        name: NAMES[1].into(),
++        deck_id: Some("d1".into()),
++        second: plan(at),
++        ..Matchup::default()
++    };
++    let siding = DeckSiding { matchups: vec![made("before", 0), made("last", 1)] };
++    assert_eq!(siding.against(Some("d1"), Some(NAMES[1])).map(|m| m.id.as_str()), Some("last"));
++    let library = app.library.as_deref().expect("a library");
++    neue_store::decks::save(library, "d0", NAMES[0], &decks[0], deck_siding::write(None, &siding).as_ref(), "", 2).expect("kept");
++    loses(&mut t, 1);
++    t.click("duel:match:side");
++    t.click("lounge:side:done");
++    t.still();
++    assert_eq!(main_of(&t, 0), sided(&decks[0], &plan(1)));
++}
