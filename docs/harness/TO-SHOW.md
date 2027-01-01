@@ -14,5 +14,10 @@ to already is not here (`DECISIONS.md` has those).
 | 6 | A lesson cut off by a close or a crash offers its review at the next start, in the words the review has today (B1663) | r64b | being built |
 | 7 | A goal that only kai can judge has two presses in the morning report, reached or not (B1683) | r67c | being built |
 | 8 | One sentence where a model's window is too small for Ai's tools alone, so that it cannot work with it (B1685) | hunt/ai | words written down, not built |
+| 9 | *Close* in the head of Ai's panel on a phone (IMPROVEMENTS 103) | improve-a, `2ecfdbab73` | built, critic A reads; picture: docs/improve/pictures/panel-close.png on improve/a |
+| 10 | The setup on a phone says tap and names no key (IMPROVEMENTS 106) | improve-a, `5c65339049` | built, critic A reads; picture: setup-record.png there |
+| 11 | Chessy's takeover waits until somebody is there to watch it (IMPROVEMENTS 56): yes or no; advice yes | improve-a | form: docs/improve/three-forms.md there; being built |
+| 12 | From an empty builder to a first game (IMPROVEMENTS 111): a sentence at a table for one that the cards are moved by hand; *Test hand* beside a deck of forty and more; words over an empty deck. Two questions: may the sentence stand at every such table; is a beginner ever offered a deck that we chose (advice no) | improve-a | form there; the first two being built |
+| 13 | A tablet held upright has the pool under the deck, as a phone has (IMPROVEMENTS 57): yes or no; advice yes | improve-a | form there, with a trial's picture, tablet-upright.png; not built before kai's word |
 
 Asked already and open: whether Enter on *Did you mean* only writes the guess (LATER 84); whether the sample decks may stay public.
