@@ -284,6 +284,10 @@ speaks and on no control, so a word to the host could not be written. VoiceOver 
 Of the round before (`7a5a5203c5`, *Checks* 53125478574) Linux, the arm Mac and Windows have ended. They fell by the same five laws of the tree, all mended in the new round. Linux also fell by the builder page's picture, taken while the gaps between groups were still opening: the example draws the page at rest now.
 Windows had two more: `killed` in neue-host (the next round's opponent was kept without its deck's id: r78a) and `the_panel_says_what_the_look_waits_for` in neue-runs (the panel said Done while an answer was still to be looked at: hunt/ai). Both may be the app's own on a slow machine.
 
+**The round after `7d3ab1a037` is locked (14:16 UTC, 1 January): `828d5566b2` on `rust-work/r710a-sync`, 76 commits.** What it holds, what was settled by hand and what waits for kai stand in docs/rust/handoff/second-tree.md on
+that branch. r710a-sync writes the answers that moved and runs neue-lanes and neue-pages whole; the lead runs every other crate and the three lints of it. Its four runs begin once those of `7d3ab1a037` have ended. What gets its yes from
+now on goes into the next.
+
 **The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
 **The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).
