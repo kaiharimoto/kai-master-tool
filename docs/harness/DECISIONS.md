@@ -2270,3 +2270,9 @@ Once a version with PAIRING 3 is out, the next such mend takes a number of its o
 **1 January 2027, 11:38 UTC: what the checks wait for.** r78a read one whole run's times (53087367023): a run is building (19 minutes on Linux, 42 on Windows, 57 on an Intel Mac) and testing (36, 93, 83), 542 programs one after another. On Windows
 some 25 of the 93 minutes are tests that wait for the disk at every small write. Decided: a test may ask, by name, for a data folder that does not wait; what the app is built of does not change and a law says so; the sync's long plays run once with
 the real waits on Linux; whatever holds the waiting itself (a power cut, a file let go of, a folder moved) keeps it everywhere; each test's own count is the same before and after. Real seconds in neue-runs and the duel stay. No bound moves by any of it.
+
+**1 January 2027, 11:58 UTC: what two devices change at the same time.** r67b-apps tried twenty kinds of thing (`docs/rust/handoff/r67b-two-devices.md` on its branch). Four leave no trace of the one that gives way (B1751), and what is one whole
+is put aside on one device, where no page shows it (B1752). Decided: (1) the note says a person's word and never a file's name: now. (2) Lists are joined by what either side added or took out (a list of cards, the house rulings), and a web field by
+field, its decks by their id: built now, on for a place where no Kotlin app syncs any more, since the older app takes the later whole and would send it on. (3) A device that meets the place for the first time puts aside what it replaces, as at any
+other sync: now. (4) One's own picture of a card kept beside the other's, and one note on both devices with a press that puts one's own back: a form first, for kai sees both. (5) One setting changed on two devices stays with the later, as on every
+system people know. All of it after the switch; hunt/platform's merge is asked before (2), since both touch what a file's last agreed state is.

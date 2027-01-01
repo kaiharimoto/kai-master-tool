@@ -27,6 +27,7 @@ to already is not here (`DECISIONS.md` has those).
 | 19 | `/` with words already in the search chooses them, so that typing begins a new search; an arrow keeps them (LATER 87) | r713 | being built; no picture wanted |
 | 20 | **A talk made of a deck for the first time has 55 slides**: the form's *One slide per card in each pile (42)* is on. It would begin off, which makes 13, for whoever has chosen nothing; whoever has chosen keeps it. And two names that nobody new understands, with no better one written yet: "travel copy", and "outline (.json or .zip)" | r72a-decks | Not built: words and a picture of the form first, by critic A |
 | 21 | One deck changed on two devices is said, once on each: "“Lantern Parade” was changed on two devices. Both are kept: yours is “Lantern Parade (from Desk)”. Undo puts yours back in its place.", with *Open it* (B1724) | r67b-apps | built at `1ccb63e1cb`; pictures b1724-desk.png and b1724-phone.png; critic A reads the words |
+| 22 | Where a cost of Ai's is shown, the day its prices are of: "at list prices, 1 January 2027" | hunt/ai | built at `72573935c3`; words alone, no picture needed |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
@@ -38,7 +39,7 @@ to already is not here (`DECISIONS.md` has those).
   nothing was copied. Copy a part of it."
 - "The microphone could not be used: a call or another app may have it. Try again once it is free." "Your phone's speech service needs a moment. Wait a little, then try again."
 
-**The page's words are written**: critic A, `docs/rust/handoff/critic-a-page-for-kai.md` on improve/a-critic: 25 numbers, the eleven questions first, each put so that yes is our advice; with a picture for each that needs one. Before it goes out the lead
+**The page's words are written**: critic A, `docs/rust/handoff/critic-a-page-for-kai.md` on improve/a-critic: 25 numbers, the eleven questions first (two more below), each put so that yes is our advice; with a picture for each that needs one. Before it goes out the lead
 puts row 5's sentences beside the page's own, takes off what is not built, and adds the two questions below if they are still open.
 
 Asked already and open: whether Enter on *Did you mean* only writes the guess (LATER 84); whether the sample decks may stay public.
