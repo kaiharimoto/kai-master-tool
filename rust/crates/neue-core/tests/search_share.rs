@@ -26,3 +26,19 @@ fn many_battles_leave_every_other_way_its_share() {
         assert!(d.moves <= 2 * strength.moves(), "{strength:?}: {} moves", d.moves);
     }
 }
+
+/// Duel 330 of the same evening: after a Summon from the Extra Deck the battle sets off an effect that then waits, and no turn
+/// goes on from there. Past the share such a battle counted for the table it left, and the Summon was chosen for it; the search
+/// with more effort never did.
+#[test]
+fn a_battle_that_leaves_an_effect_waiting_is_no_end_to_a_turn() {
+    let text = include_str!("moments/battle_unfinished.json");
+    let game = DuelGame::of(&DuelCodec::decode(text).expect("a duel")).expect("it opens");
+    let kit = bench::kit();
+    let seen = Seen::of(&game, 1, &kit, brief::SELF);
+    for strength in [Strength::Fast, Strength::Strong] {
+        let d = regret::decide(&seen, &Prior::Blank, &kit, &Ask::new(strength.worlds(), strength.moves()));
+        let chosen = d.choice.map(|way| way.root);
+        assert_eq!(chosen, Some(Root::End(Vec::new())), "{strength:?}");
+    }
+}
