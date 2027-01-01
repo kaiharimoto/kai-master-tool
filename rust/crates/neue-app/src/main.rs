@@ -9,9 +9,11 @@
 // Windows gives a program built for its console a black window of its own beside the app's.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod asks;
 mod beside;
 mod crashes;
 mod ends;
+mod folder;
 mod icon;
 mod keys;
 mod last_resort;
@@ -30,6 +32,7 @@ mod pool;
 mod remote;
 mod report;
 mod second;
+mod share;
 mod shown;
 #[cfg(test)]
 mod soak;
@@ -44,6 +47,7 @@ mod zone;
 use std::sync::Arc;
 use std::time::Instant;
 
+use neue_core::files::open_there::{NO_LOCK, no_file};
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_devices::sound::{SystemMicrophones, SystemSpeaker};
 use neue_devices::whisper::Whisper;
@@ -53,6 +57,8 @@ use neue_host::fullscreen::FullScreen;
 use neue_host::guard::Guard;
 use neue_host::health::Memory;
 use neue_host::last;
+use neue_host::share::EVERY;
+use neue_host::share_opens::No;
 use neue_host::{Host, Leaves};
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -67,6 +73,7 @@ use neue_pages::phone_preview::Viewport;
 use neue_pages::seminars::here::Here;
 use neue_pages::shell::{Note, PageId, Pointer};
 use neue_pages::{backups, effects, offline, start, updates};
+use neue_profile::lock::Hold;
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::DeskVoice;
 use neue_sound::models::{Models, Unfetched};
@@ -102,6 +109,9 @@ const VERSION: &str = match option_env!("NEUE_VERSION") {
     Some(version) if !version.is_empty() => version,
     _ => env!("CARGO_PKG_VERSION"),
 };
+
+/// The word after the program's name where no person begins it: what keeps Neue running, on a folder on a share, where a start may have to ask.
+const BY_ITSELF: &str = "--kept-running";
 
 /// How long a start waits for another that is closing before it says that Neue is open. Kotlin waits twenty seconds and then
 /// leaves without a word (BUGS B24); an update's script starts this only once the old app has ended.
@@ -893,6 +903,17 @@ fn the_system(app: &mut neue_pages::shell::App, own: bool, answers: EventLoopPro
     desk.updated_by(launch)
 }
 
+/// What is opened: the app's own folder, which is [`folder::own`]'s and no second one, or a scene.
+fn loaded(source: &builder::Source) -> Result<builder::Loaded, String> {
+    match source {
+        builder::Source::Own => {
+            let root = folder::own().map_err(|why| format!("the data folder cannot be used: {why}"));
+            Ok(builder::own(root.as_ref()))
+        }
+        builder::Source::Scene(_) => builder::load(source),
+    }
+}
+
 /// The app read and hosted, its window not opened yet; or why it could not be.
 fn hosted(
     source: builder::Source,
@@ -901,7 +922,7 @@ fn hosted(
     began: &Began,
 ) -> Result<App, String> {
     let fonts = Fonts::for_a_person().map_err(|why| format!("the fonts did not load: {why}"))?;
-    let loaded = builder::load(&source).map_err(|why| format!("the builder could not be read: {why}"))?;
+    let loaded = loaded(&source).map_err(|why| format!("the builder could not be read: {why}"))?;
     if let Some(said) = &loaded.said {
         eprintln!("{said}");
         crashes::event(said);
@@ -1170,6 +1191,9 @@ struct Preview {
     stopped: bool,
     /// Its ear for a second start, until it closes.
     second: Option<second::Listens>,
+    /// The folder's hold where it lies on a share, and what it says of this computer, until the app is there to look after both. Of the two the hold is let
+    /// go last.
+    share: Option<(share::Said, Hold)>,
 }
 
 impl Preview {
@@ -1178,6 +1202,16 @@ impl Preview {
         if let Some(source) = self.source.take() {
             match hosted(source, &self.proxy, self.crashed.take().as_deref(), &self.began) {
                 Ok(mut app) => {
+                    if let Some((said, hold)) = self.share.take()
+                        && let Some(mine) = said.handed()
+                        && let Err(why) = app.host.sits_on_a_share(hold, mine, EVERY)
+                    {
+                        eprintln!("{TITLE}: {why}");
+                        system::say(TITLE, &no_file(&why));
+                        self.failed = true;
+                        event_loop.exit();
+                        return;
+                    }
                     if self.cut_short {
                         app.host.app.notes.beside(Note::new(last::UNKEPT.to_string()).lasting(20_000));
                     }
@@ -1292,6 +1326,10 @@ impl ApplicationHandler<AppEvent> for Preview {
             last.at("the word for a second start");
             stopped.tidy();
         }
+        if let Some(app) = &self.app {
+            last.at("the network folder");
+            app.host.leaves_the_share();
+        }
         crashes::closed(&last);
     }
 }
@@ -1322,7 +1360,8 @@ fn over_no_library(
     early: &mut Option<EventLoop<AppEvent>>,
 ) -> Option<std::process::ExitCode> {
     let refused = refused(neue_core::edition::SWITCHED, root, |why| waiting::library(root, why, early));
-    let (why, runs) = (refused.err()?, second::is_open(root));
+    // One on a share is asked only once it is this app's.
+    let (why, runs) = (refused.err()?, !root.on_a_share() && second::is_open(root));
     Some(match why {
         Some(why) if runs => stopped(&why),
         Some(why) => stopped_over(Some(root), &why),
@@ -1358,6 +1397,86 @@ fn stopped_over(root: Option<&neue_profile::DataRoot>, why: &str) -> std::proces
     code
 }
 
+/// How a start has its folder.
+#[derive(Default)]
+struct Held {
+    /// Whether it is held for this app alone.
+    ours: bool,
+    /// What holds it on this computer's own disk, until the program ends.
+    hold: Option<Taken>,
+    /// On a share, what the folder says of this computer, and the hold: of the two the one that is let go last.
+    share: Option<(share::Said, Hold)>,
+}
+
+/// `root` on this computer's own disk, for this app.
+///
+/// # Errors
+///
+/// The start is over: another app has it, or its library does not open.
+fn holds(
+    root: &neue_profile::DataRoot,
+    handed: Option<&std::path::Path>,
+    early: &mut Option<EventLoop<AppEvent>>,
+) -> Result<Held, std::process::ExitCode> {
+    // Before the library is waited for: the app that is open may have it in one long write, and its window is what is wanted.
+    if second::open_already(root, VERSION, OTHER_WAIT) {
+        return Err(already_open(true, handed));
+    }
+    if let Some(ended) = over_no_library(root, early) {
+        return Err(ended);
+    }
+    // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
+    // starts, as Kotlin's does (`InstanceLock.take`).
+    match second::take(root, OTHER_WAIT, || second::ask(root, VERSION)) {
+        Ok(Taken::Open { shown }) => Err(already_open(shown, handed)),
+        Ok(held) => Ok(Held { ours: true, hold: Some(held), share: None }),
+        Err(_) => Ok(Held::default()),
+    }
+}
+
+/// The same of one on a share (B1601). A library that is opened may be written to, so it is not before the folder is held and a backup of it
+/// is on this computer. `by_itself` where no person began the start: then nobody is told.
+///
+/// # Errors
+///
+/// As [`holds`]'s; or the folder could not be held, or is not to be opened.
+fn holds_there(
+    root: &neue_profile::DataRoot,
+    handed: Option<&std::path::Path>,
+    by_itself: bool,
+    early: &mut Option<EventLoop<AppEvent>>,
+) -> Result<Held, std::process::ExitCode> {
+    let opened = match second::take(root, share::WAITS, || second::ask(root, VERSION)) {
+        Ok(Taken::Open { shown: true }) => return Err(already_open(true, handed)),
+        Ok(Taken::Open { shown: false }) => Err(No::Said(share::taken(root))),
+        Ok(Taken::Held(own)) => share::opens(root, by_itself, early).map(|said| (said, own)),
+        Err(_) => Err(No::Said(NO_LOCK.to_string())),
+    };
+    let share = opened.map_err(|no| not_opened_there(root, by_itself, no))?;
+    if let Some(ended) = over_no_library(root, early) {
+        return Err(ended);
+    }
+    Ok(Held { ours: true, hold: None, share: Some(share) })
+}
+
+/// A start on `root`, a folder on a share, that opens nothing, for `no`. It is a quit as any other, and not begun again by what keeps Neue
+/// running; where nobody began it nobody is told.
+fn not_opened_there(root: &neue_profile::DataRoot, by_itself: bool, no: No) -> std::process::ExitCode {
+    let why = match no {
+        No::Known => None,
+        No::Said(why) => Some(why),
+        No::Library(why) => Some(unkept_copy(Some(root), &why)),
+    };
+    match why {
+        Some(why) if !by_itself => stopped_over(Some(root), &why),
+        why => {
+            eprintln!("{TITLE}: {}", why.as_deref().unwrap_or("not opened"));
+            crashes::quit(root);
+            std::process::ExitCode::SUCCESS
+        }
+    }
+}
+
 /// Why the first start's copy could not be made, as the person is told it. A damaged library is named, with the way on: nothing sets it
 /// aside before this app has opened the folder once, so every start would end here.
 fn unkept_copy(root: Option<&neue_profile::DataRoot>, why: &Stops) -> String {
@@ -1385,25 +1504,34 @@ fn main() {
     ends::now(u8::from(ended != std::process::ExitCode::SUCCESS));
 }
 
+/// What is done for `args` without a window, and how that ended; none where the app is to be opened.
+fn checked(args: &[String]) -> Option<std::process::ExitCode> {
+    // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
+    // without building anything: no window, no fonts, the same words as `cargo xtask copy-check`.
+    if let [flag, folder] = args
+        && flag == "--copy-check"
+    {
+        return Some(said(neue_store::check::verdict(std::path::Path::new(folder))));
+    }
+    // The move and the way back, tried on such a copy (`docs/rust/R8.md`).
+    if let [flag, folder] = args
+        && flag == "--move-check"
+    {
+        return Some(said(neue_store::trial::verdict(std::path::Path::new(folder))));
+    }
+    None
+}
+
 /// The app from its start to its close, and how it ended.
 fn run() -> std::process::ExitCode {
     // A file's name may hold what is no letter at all, and `args` would end the program over it.
     let args: Vec<String> = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned()).collect();
-    // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
-    // without building anything: no window, no fonts, the same words as `cargo xtask copy-check`.
-    if let [flag, folder] = args.as_slice()
-        && flag == "--copy-check"
-    {
-        return said(neue_store::check::verdict(std::path::Path::new(folder)));
-    }
-    // The move and the way back, tried on such a copy (`docs/rust/R8.md`).
-    if let [flag, folder] = args.as_slice()
-        && flag == "--move-check"
-    {
-        return said(neue_store::trial::verdict(std::path::Path::new(folder)));
+    if let Some(said) = checked(&args) {
+        return said;
     }
     as_it_starts();
-    let Some((source, handed)) = asked(std::env::args_os().skip(1)) else {
+    let by_itself = args == [BY_ITSELF];
+    let Some((source, handed)) = asked(std::env::args_os().skip(1).filter(|_| !by_itself)) else {
         eprintln!(
             "usage: neue-preview [<a deck's file> | --scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
         );
@@ -1411,8 +1539,11 @@ fn run() -> std::process::ExitCode {
     };
     // What the last run left and this one's log, before anything that could crash. A scene writes nothing anywhere.
     let before = match &source {
-        builder::Source::Own => match neue_profile::DataRoot::open() {
-            Ok(root) => Some(root),
+        builder::Source::Own => match folder::own() {
+            Ok(root) => {
+                folder::is(&root);
+                Some(root)
+            }
             // An app with nothing in it, over data that could not be opened, would look like every deck lost. The preview opens and
             // says that it keeps nothing.
             Err(why) if neue_core::edition::SWITCHED => return stopped(&why.to_string()),
@@ -1423,24 +1554,18 @@ fn run() -> std::process::ExitCode {
     if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
         return stopped(&why.to_string());
     }
-    // Before the library is waited for: the app that is open may have it in one long write, and its window is what is wanted.
-    if before.as_ref().is_some_and(|root| second::open_already(root, VERSION, OTHER_WAIT)) {
-        return already_open(true, handed.as_deref());
-    }
     let mut early = None;
-    if let Some(ended) = before.as_ref().and_then(|root| over_no_library(root, &mut early)) {
-        return ended;
-    }
-    // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
-    // starts, as Kotlin's does (`InstanceLock.take`).
-    let held = before.as_ref().map(|root| second::take(root, OTHER_WAIT, || second::ask(root, VERSION)));
-    if let Some(Ok(Taken::Open { shown })) = held {
-        return already_open(shown, handed.as_deref());
-    }
+    let Held { ours, hold: _hold, share } = match before.as_ref().map(|root| {
+        let (handed, early) = (handed.as_deref(), &mut early);
+        if root.on_a_share() { holds_there(root, handed, by_itself, early) } else { holds(root, handed, early) }
+    }) {
+        Some(Err(ended)) => return ended,
+        held => held.and_then(Result::ok).unwrap_or_default(),
+    };
     // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
     // opened: the program ends, so an update that waits to hear from it puts the old one back.
     let began = match before.as_ref().map_or(Ok(Began::AsEver), |root| {
-        if root.taken() && !matches!(held, Some(Ok(Taken::Held(_)))) {
+        if root.taken() && !ours {
             return Err(Stops::Io("the folder could not be held for this app alone".to_string()));
         }
         waiting::begin(root, VERSION, &mut early)
@@ -1465,7 +1590,7 @@ fn run() -> std::process::ExitCode {
     #[cfg(unix)]
     stops_when_asked(event_loop.create_proxy());
     // Not where the folder could not be held: another app may have it too, and says there where it is.
-    let own = own.filter(|_| matches!(held, Some(Ok(Taken::Held(_)))));
+    let own = own.filter(|_| ours);
     let second = own.and_then(|root| hears_a_second(&root, event_loop.create_proxy()));
     let minutes = event_loop.create_proxy();
     crashes::watch(move |memory| {
@@ -1488,6 +1613,7 @@ fn run() -> std::process::ExitCode {
         failed: false,
         stopped: false,
         second,
+        share,
     };
     // Run as one that may have run before, for the window over a first start's copy: `run_app` would find that one's end and end too.
     match event_loop.run_app_on_demand(&mut preview) {
@@ -1778,18 +1904,37 @@ mod tests {
     /// Before the folder is held, the first start's copy, the log and the window.
     #[test]
     fn the_library_is_asked_before_anything_is_written() {
-        let main = own().split("\nfn run() ").nth(1).expect("it starts");
-        let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
-        let asked = at("over_no_library(root, &mut early)");
-        assert!(at("second::open_already(root, VERSION") < asked, "whose window is open is asked first");
-        for later in [
-            "second::take(root, OTHER_WAIT",
-            "waiting::begin(root, VERSION, &mut early)",
-            "crashes::begun(root",
-            "run_app_on_demand(",
-        ] {
-            assert!(asked < at(later), "{later}");
-        }
+        let of = |name: &str| {
+            let of = own().split(&format!("\nfn {name}(")).nth(1).and_then(|of| of.split("\n}\n").next());
+            of.unwrap_or_else(|| panic!("{name}"))
+        };
+        let in_order = |name: &str, lines: &[&str]| {
+            let at = |line: &str| of(name).find(line).unwrap_or_else(|| panic!("{name}: {line}"));
+            assert!(lines.windows(2).all(|two| at(two[0]) < at(two[1])), "{name}");
+        };
+        // Whose window is open is asked first.
+        in_order(
+            "holds",
+            &["second::open_already(root, VERSION", "over_no_library(root, early)", "second::take(root, OTHER_WAIT"],
+        );
+        // On a share, a library that is opened may be written to.
+        in_order(
+            "holds_there",
+            &[
+                "second::take(root, share::WAITS",
+                "share::opens(root, by_itself, early)",
+                "over_no_library(root, early)",
+            ],
+        );
+        in_order(
+            "run",
+            &[
+                "holds(root, handed, early)",
+                "waiting::begin(root, VERSION, &mut early)",
+                "crashes::begun(root",
+                "run_app_on_demand(",
+            ],
+        );
         let hosted = own().split("\nfn hosted(").nth(1).expect("it is hosted");
         assert!(hosted.find("unkept(neue_core::edition::SWITCHED, &loaded)") < hosted.find("Host::new("));
     }
@@ -1822,7 +1967,8 @@ mod tests {
         assert!(open == super::Stops::Open.to_string() && !open.contains("move"), "{open}");
         // Both ends of a start over a folder that is there go through it, and a folder that is away is left away.
         assert_eq!(own().matches("return stopped_over(before.as_ref(), ").count(), 1);
-        assert_eq!(own().matches("stopped_over(Some(root), &why)").count(), 1);
+        // One of them on a share, which a person began.
+        assert_eq!(own().matches("stopped_over(Some(root), &why)").count(), 2);
         assert_eq!(own().matches("system::say(TITLE, &why);\n        crashes::was_told();").count(), 1);
         assert!(own().contains("neue_store::start::is_there(root).is_ok()) {\n        crashes::quit(root);"));
     }

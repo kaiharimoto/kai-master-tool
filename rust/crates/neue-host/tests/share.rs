@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use neue_core::files::open_there::OpenThere;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_host::share::Every;
@@ -22,6 +23,11 @@ const VERSION: &str = "2.0.0";
 /// A beat that never comes by itself, where a test wants to see what comes without one.
 const NEVER: Duration = Duration::from_hours(1);
 const SOON: Duration = Duration::from_millis(20);
+
+/// As the opening writes it.
+fn mine() -> OpenThere {
+    OpenThere { id: "here1234".into(), name: "Here".into(), run: "r1".into(), opened: 1, renewed: 1, closed: false }
+}
 
 struct Desk {
     dir: tempfile::TempDir,
@@ -57,8 +63,9 @@ impl Desk {
         drop(library);
         start::begin(&root, VERSION).expect("the first start");
         root.write("backups/last-version.txt", VERSION.as_bytes()).expect("written");
+        neue_store::share::opens(&root, &mine(), &[]).expect("said there");
         let (mut host, said) = opened(&root);
-        host.sits_on_a_share(hold, every).expect("looked after");
+        host.sits_on_a_share(hold, mine(), every).expect("looked after");
         Desk { dir, root, host, said }
     }
 
@@ -218,7 +225,7 @@ fn another_that_changed_no_deck_was_there_too() {
     let mut desk = Desk::new(Every { beat: NEVER, back: SOON });
     desk.root.share_goes(true);
     desk.changes();
-    fs::create_dir(desk.data().join(line::OPEN)).expect("made");
+    fs::create_dir_all(desk.data().join(line::OPEN)).expect("made");
     fs::write(desk.data().join(line::OPEN).join("desk.json"), "closed").expect("written");
     desk.root.share_goes(false);
     desk.until("the way back", |desk| desk.host.leaves.is_some());
@@ -254,4 +261,34 @@ fn the_folder_is_let_go_with_the_window() {
         assert!(Instant::now() < end, "it is held still");
         std::thread::sleep(SOON);
     }
+}
+
+/// While it is open the folder says so at each beat, a way back begins a new opening, and a close is said.
+#[test]
+fn the_folder_says_that_it_is_open_here() {
+    let mut desk = Desk::new(Every { beat: SOON, back: SOON });
+    let says = |desk: &Desk| {
+        let file = desk.data().join(line::OPEN).join("here1234.json");
+        // It is renewed while this reads.
+        (0..100).find_map(|_| OpenThere::read(&fs::read_to_string(&file).ok()?)).expect("there")
+    };
+    let open = |one: &OpenThere| !one.closed && one.opened == 1;
+    desk.until("the first beat", |desk| says(desk).renewed > 1);
+    let before = says(&desk);
+    assert!(open(&before), "{before:?}");
+    desk.until("the next", |desk| says(desk).renewed > before.renewed);
+    desk.root.share_goes(true);
+    desk.until("the cut", |desk| desk.root.line_is_cut());
+    let cut = says(&desk);
+    std::thread::sleep(SOON * 3);
+    assert_eq!(says(&desk), cut, "nothing is written while it is cut");
+    desk.root.share_goes(false);
+    desk.until("the way back", |desk| desk.heard("back as it was"));
+    let back = says(&desk);
+    assert!(back.opened >= cut.renewed && back.run == "r1", "{back:?}");
+    desk.host.leaves_the_share();
+    let closed = says(&desk);
+    assert!(closed.closed && closed.opened == back.opened, "{closed:?}");
+    std::thread::sleep(SOON * 3);
+    assert_eq!(says(&desk), closed, "and it says nothing after that");
 }

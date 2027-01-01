@@ -1951,6 +1951,7 @@ dependencies = [
  "bytemuck",
  "chrono",
  "gethostname",
+ "getrandom 0.4.4",
  "log",
  "muda",
  "neue-ai",

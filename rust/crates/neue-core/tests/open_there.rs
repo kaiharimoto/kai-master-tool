@@ -45,6 +45,13 @@ fn what_is_said_names_the_computer_and_when() {
     let said = open_there::were_both_open(&desk, (AT, AT + 52 * MINUTE), HERE);
     assert!(said.contains("from 3 Jan, 15:10 to 3 Jan, 16:02"), "{said}");
     assert!(open_there::no_copy("no room").ends_with("It says: no room"));
+    let no_file = open_there::no_file("no answer");
+    assert!(no_file.contains("so it did not open") && no_file.ends_with("It says: no answer"), "{no_file}");
+    assert_eq!(open_there::is_still_open(&desk), "Is Neue still open on \u{201c}Desk\u{201d}?");
+    assert!(open_there::watches(&desk)[0].ends_with("still open on \u{201c}Desk\u{201d}"));
+    for window in [open_there::copies(), open_there::watches(&desk)] {
+        assert!(window[2].contains("Close this window to stop"), "{window:?}");
+    }
     assert!(open_there::NO_LOCK.contains("did not open"));
     assert_eq!((open_there::STAYS, open_there::OPENS), ("Do not open", "It is closed or asleep there"));
     // The name came out of a file: one line, and its own marks are none of the sentence's.

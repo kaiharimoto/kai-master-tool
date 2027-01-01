@@ -36,28 +36,48 @@ pub fn begin(root: &DataRoot, version: &str, event_loop: &mut Option<EventLoop<A
     if !root.taken() {
         return start::begin(root, version);
     }
-    let watch = Watch::default();
-    let (tell, ended) = channel();
-    let (own, named, told) = (root.clone(), version.to_string(), watch.clone());
-    let run = move || {
-        let _ = tell.send(start::begin_watched(&own, &named, &told));
-    };
-    if std::thread::Builder::new().name("the first start".into()).spawn(run).is_err() {
-        return start::begin(root, version);
-    }
-    match ended.recv_timeout(SHOWN_AFTER) {
-        Ok(began) => return began,
-        Err(RecvTimeoutError::Disconnected) => return Err(died()),
-        Err(RecvTimeoutError::Timeout) => {}
-    }
-    let mut page = Page::new(watch, ended, |far| waiting::words(far, true), SIZE);
-    page.stands(event_loop);
-    let began = page.ends();
+    let (own, named) = (root.clone(), version.to_string());
+    let began = stands(
+        "the first start",
+        move |watch| start::begin_watched(&own, &named, watch),
+        |far| waiting::words(far, true),
+        event_loop,
+    );
     if matches!(began, Err(Stops::Asked)) {
         // A quit as any other, or what keeps Neue running would begin the copy again.
         crashes::quit(root);
     }
     began
+}
+
+/// What `does` gives on a thread called `name`, and the window that says what it does where that takes longer than a moment.
+///
+/// # Errors
+///
+/// As `does`'s; [`Stops::Asked`] where the window was closed.
+pub fn stands<T: Send + 'static>(
+    name: &str,
+    does: impl FnOnce(&Watch) -> Result<T, Stops> + Clone + Send + 'static,
+    says: impl Fn(Far) -> [String; 3] + 'static,
+    event_loop: &mut Option<EventLoop<AppEvent>>,
+) -> Result<T, Stops> {
+    let watch = Watch::default();
+    let (tell, ended) = channel();
+    let (own, told) = (does.clone(), watch.clone());
+    let run = move || {
+        let _ = tell.send(own(&told));
+    };
+    if std::thread::Builder::new().name(name.into()).spawn(run).is_err() {
+        return does(&watch);
+    }
+    match ended.recv_timeout(SHOWN_AFTER) {
+        Ok(came) => return came,
+        Err(RecvTimeoutError::Disconnected) => return Err(died()),
+        Err(RecvTimeoutError::Timeout) => {}
+    }
+    let mut page = Page::new(watch, ended, says, SIZE);
+    page.stands(event_loop);
+    page.ends()
 }
 
 /// The library of `root`, which another program has as `why` says, waited for in a window until it lets go (LATER 35): on the day of
@@ -118,7 +138,7 @@ struct Page<T> {
     /// What came.
     came: Option<T>,
     /// Its words, by how far a copy is.
-    says: fn(Far) -> [String; 3],
+    says: Box<dyn Fn(Far) -> [String; 3]>,
     size: (f64, f64),
     fonts: Option<Fonts>,
     shown: Option<Shown>,
@@ -131,8 +151,9 @@ struct Page<T> {
 }
 
 impl<T> Page<T> {
-    fn new(watch: Watch, ended: Receiver<T>, says: fn(Far) -> [String; 3], size: (f64, f64)) -> Self {
+    fn new(watch: Watch, ended: Receiver<T>, says: impl Fn(Far) -> [String; 3] + 'static, size: (f64, f64)) -> Self {
         let (shown, drawn, reader, proxy) = (None, None, None, None);
+        let says = Box::new(says);
         Page { watch, ended, came: None, says, size, fonts: None, shown, drawn, reader, listened: false, proxy }
     }
 
@@ -186,10 +207,10 @@ impl<T> Page<T> {
     }
 }
 
-impl Page<Result<Began, Stops>> {
+impl<T> Page<Result<T, Stops>> {
     /// What came of the start, waited for where the window went before it. A window that was closed opens no app, whatever was done by
     /// then: a copy that was whole is found again by the next start.
-    fn ends(self) -> Result<Began, Stops> {
+    fn ends(self) -> Result<T, Stops> {
         let began = self.came.unwrap_or_else(|| self.ended.recv().unwrap_or_else(|_| Err(died())));
         if self.watch.stopping() && began.is_ok() { Err(Stops::Asked) } else { began }
     }

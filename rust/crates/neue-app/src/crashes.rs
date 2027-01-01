@@ -64,7 +64,9 @@ pub fn begun(root: &DataRoot, version: &str, system: &str) -> Before {
     // On a share the log goes on whoever was there: its last line says that this run was closed.
     let root = Arc::new(root.for_what_only_adds());
     // A person's quit is over once the app is opened again (`DeskLaunch.started`).
-    let _ = root.remove_file(&quit_file());
+    if let Ok(here) = root.of_this_computer() {
+        let _ = here.remove_file(&quit_file());
+    }
     let about = format!("{system} \u{b7} process {} \u{b7} memory {}", std::process::id(), memory::read().words(HERE));
     let log = Log::started(Arc::clone(&root), &about);
     let health = Health::new(log.clone(), version, memory::read);
@@ -141,7 +143,8 @@ pub fn was_told() {
 /// The same of a run that ended before it had a log, on the folder `root`.
 pub fn quit(root: &DataRoot) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis());
-    // As Kotlin's: a quit that cannot be written down is a quit all the same.
+    // On this computer's own side: another's is its own. And as Kotlin's: a quit that cannot be written down is a quit all the same.
+    let Ok(root) = root.of_this_computer() else { return };
     let _ = root.create_dir(operator_log::FOLDER).and_then(|()| root.write(&quit_file(), now.to_string().as_bytes()));
 }
 

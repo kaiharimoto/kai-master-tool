@@ -1782,6 +1782,16 @@ impl DataRoot {
         Self::taken_over(real, others, &[])
     }
 
+    /// Where what is this computer's alone is kept: in this folder itself, but for one on a share, whose other computers would read it too
+    /// ([`Self::on_this_computer`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::on_this_computer`]'s.
+    pub fn of_this_computer(&self) -> Result<Self, Refusal> {
+        if self.on_a_share() { self.on_this_computer() } else { Ok(self.clone()) }
+    }
+
     /// The folder was held anew, and whoever has it looked and found that no other app was here meanwhile: what began before goes on writing.
     /// Until this is said it is shut out, as it is for good where [`line::OPEN`] shows that another was here.
     pub fn nobody_was_here(&self) {

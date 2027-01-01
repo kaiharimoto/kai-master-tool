@@ -34,6 +34,8 @@ neue-prior = { workspace = true }
 neue-profile = { workspace = true }
 neue-runs = { workspace = true }
 neue-store = { workspace = true }
+# The made-up word for this computer in a data folder on a share.
+getrandom = { workspace = true }
 skia-safe = { workspace = true }
 # The window (docs/rust/R0.md): winit for the window and its input, softbuffer to put the kit's frames on it.
 # On Linux, X11 only: the Kotlin app's window is X11 too (AWT), and runs under XWayland on a Wayland desktop. Without
