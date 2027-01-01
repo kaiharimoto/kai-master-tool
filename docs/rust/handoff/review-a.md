@@ -321,3 +321,6 @@ Not read: what only draws, and the duel.
   its swarm is over (wants a number; hunt/ai has read it); **204b0039ae**, `NEUE_ANSWERS_WRITE=1 cargo test -p neue-runs crews_played` writes `fixtures/crews/played.json` (nobody has read it).
 - **Yes since**: r67b-apps caf4288663 (B1717, by reading), cfa57b0990, 1ccb63e1cb with a969426bec (B1724); r72a-decks 95e52bc0ea (B1720), 5e70db292e, 47b39d7480,
   fa18dfbd25, and its `the-pages-after-a-stranger.patch`.
+- **For the next round, mine too**: the commit "Draw what a deck that is not saved goes through", on 98f22b41a5. Its long one wants a line in the nightly lot:
+  `cargo test --release --locked -p neue-pages --lib nowhere_unseen_for_long -- --ignored --nocapture`.
+- **Yes since**: B1747 for a 1.90.4 (fb1ebe9028, 3d6f92fd9c, 27745b9bfe), B1745, B1746, B1734, B1735, B1748, B1749, B1726, f439afef42, rel-installs' f0ba8e5008, and the form of B1787.
