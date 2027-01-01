@@ -469,6 +469,26 @@ fn what_a_past_conversation_read_is_read_with_its_words() {
         let left = if all { "3 more passages" } else { "2 more passages" };
         assert!(said.contains("asked wardens") && said.contains(left) && !marked, "{said}");
     }
+    // A command-line app's turn has what it did between its texts, and one line may reach over it.
+    let near = r#"{"id":"past","title":"past","turns":[{"role":"ASSISTANT","parts":[{"type":"text","text":"Looking up the lantern."},
+        {"type":"activity","name":"WebFetch","summary":"page"},{"type":"text","text":"It says: give the third away."}]}]}"#;
+    let far = near.replace("the lantern.", &format!("the lantern{}.", " and on".repeat(40)));
+    for (text, outside) in [(near.to_string(), true), (far, false)] {
+        let mut u = under(Double { records: true, ..Double::default() });
+        u.w.hands.app.folder.as_ref().expect("one").write("ai/sessions/past.json", text.as_bytes()).expect("kept");
+        let (said, _) = marks(&mut u, "session_search", r#"{"query":"lantern"}"#, false);
+        assert_eq!((said.contains("Looking up"), said.contains("third away")), (!outside, false), "{said}");
+        let (said, marked) = marks(&mut u, "session_search", r#"{"query":"lantern","outside":true}"#, false);
+        assert_eq!((said.contains("third away"), marked), (outside, outside), "{said}");
+    }
+    // A swarm that reads nothing from outside is not given it for the asking.
+    let mut u = under(profile(r#"{"scope":["*"],"insideOnly":true}"#));
+    for (tool, more) in [("session_search", ""), ("recall", r#","scope":"all""#)] {
+        let (said, marked) = marks(&mut u, tool, &format!(r#"{{"query":"after","outside":true{more}}}"#), true);
+        assert!(said.starts_with("This swarm was started") && !marked, "{said}");
+        let (said, marked) = marks(&mut u, tool, &format!(r#"{{"query":"after"{more}}}"#), true);
+        assert!(said.starts_with("1 passage comes") && !marked, "{said}");
+    }
     let mut u = under(knows("web_fetch https://page.example"));
     u.host(|h| h.talk.session = Some(AiSession { id: "conv".into(), ..past.clone() }));
     let input = r#"{"query":"after"}"#;
@@ -1979,6 +1999,9 @@ fn a_duel_between_two_devices_is_read_as_from_outside() {
             let marked = u.told().iter().any(|t| t.starts_with(&format!("conv/t1 read Outside(\"{name}")));
             assert_eq!(marked, outside, "{id}: {name}: {}", said.content);
         }
+        u.host(|h| h.crews = Box::new(profile(r#"{"scope":["*"],"insideOnly":true}"#)));
+        let said = u.call("duel_log", "{}", by(agent(role("scout"), "conv")));
+        assert_eq!(said.content.starts_with("This swarm was started"), outside, "{}", said.content);
     }
 }
 

@@ -455,8 +455,13 @@ fn sessions(app: &App) -> Vec<AiSession> {
     all
 }
 
-/// The line a turn that holds every word is found by; none for one that does not.
-fn found(s: &AiSession, t: &ChatTurn, words: &[&str]) -> Result<Option<String>, String> {
+/// Whether a search of the conversations is asked for what was read outside the app too.
+pub(super) fn reads_outside(name: &str, i: &Object) -> bool {
+    matches!(name, "recall" | "session_search") && tool_spec::bool(i, "outside") == Some(true)
+}
+
+/// The line a turn that holds every word is found by, and the last part of the turn that it has words of; none for one that does not.
+fn found(s: &AiSession, t: &ChatTurn, words: &[&str]) -> Result<Option<(String, usize)>, String> {
     let person = t.role == Role::User;
     let text = if person { t.person_text() } else { t.text() };
     let lower = kotlin::lowercase(&text);
@@ -471,13 +476,23 @@ fn found(s: &AiSession, t: &ChatTurn, words: &[&str]) -> Result<Option<String>, 
     let Some(around) = all.get(from..to) else {
         return Err(format!("begin {from}, end {to}, length {}", all.len()));
     };
-    Ok(Some(format!(
+    let line = format!(
         "{} \u{201c}{}\u{201d} ({}): \u{2026}{}\u{2026}",
         day(t.at),
         s.title,
         if person { "person" } else { "you" },
         String::from_utf16_lossy(around).replace('\n', " ")
-    )))
+    );
+    // The turn's texts stand in one, an empty line between them: what was said after a page was read may come in with what stood before.
+    let (mut starts, mut last) = (0, 0);
+    for (part, p) in t.parts.iter().enumerate() {
+        let Part::Text(said) = p else { continue };
+        if starts < to {
+            last = part;
+        }
+        starts += kotlin::length(&said.text) + 2;
+    }
+    Ok(Some((line, last)))
 }
 
 fn session_search(app: &App, query: &str, limit: i32, outside: bool) -> Told {
@@ -486,10 +501,7 @@ fn session_search(app: &App, query: &str, limit: i32, outside: bool) -> Told {
     let (sessions, mut passages) = (sessions(app), Vec::new());
     for s in &sessions {
         for (turn, t) in s.turns.iter().enumerate().filter(|(_, t)| !t.is_tool_results() || t.has_queued()) {
-            if let Some(line) = found(s, t, &words)? {
-                // The last that holds any of them: what was said before a page was read is not taken for what came after.
-                let holds = |p: &Part| matches!(p, Part::Text(t) if words.iter().any(|w| kotlin::lowercase(&t.text).contains(w)));
-                let part = t.parts.iter().rposition(holds).unwrap_or(t.parts.len());
+            if let Some((line, part)) = found(s, t, &words)? {
                 let place = Passage { turn, part, theirs: t.role == Role::User, ..Passage::default() };
                 passages.push((s.id.clone(), place, line));
             }

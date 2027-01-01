@@ -49,7 +49,7 @@ use neue_store::secrets::Secrets;
 
 use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
 use super::opened::Opened;
-use super::{Answer, Caller, Host, Step, Within, Worked, banlist, learn, world};
+use super::{Answer, Caller, Host, Step, Within, Worked, banlist, duel, learn, memory, world};
 use crate::lint;
 use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
@@ -864,7 +864,13 @@ impl Host {
     /// What a crew's profile refuses whatever its tiers say.
     fn outside_profile(&self, app: &mut App, j: &Judged, spec: &ToolSpec, profile: &RunProfile) -> Option<String> {
         let name = spec.name.as_str();
-        if profile.bars_outside(name) || profile.inside_only && world::reads_outside(app, name, &j.input) {
+        // A tool that reads outside by its name; and one that does for what it is asked, or for what it would read now.
+        let reads = |app: &mut App| {
+            memory::reads_outside(name, &j.input)
+                || duel::reads_outside(app, name)
+                || world::reads_outside(app, name, &j.input)
+        };
+        if profile.bars_outside(name) || profile.inside_only && reads(app) {
             return Some(run_profile::INSIDE_ONLY_REFUSAL.to_string());
         }
         if claim_scope::DECK_CARDS.contains(&name) {

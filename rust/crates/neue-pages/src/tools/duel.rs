@@ -217,6 +217,12 @@ fn state(d: &Duels, app: &App, i: &Object) -> Said {
     Ok(read_of(g, Answer::ok(said, "Read the duel table")))
 }
 
+/// Whether the tool `name` would read a duel between two devices now.
+pub(super) fn reads_outside(app: &App, name: &str) -> bool {
+    let between = || app.held::<Duels>().and_then(|d| d.game.as_ref()).is_some_and(net_replay::networked);
+    matches!(name, "duel_log" | "duel_state") && between()
+}
+
 /// `answer`, which tells of `g`: what was typed at the other end of a table between two devices came from outside the app.
 fn read_of(g: &DuelGame, answer: Answer) -> Answer {
     Answer { outside: net_replay::networked(g), ..answer }

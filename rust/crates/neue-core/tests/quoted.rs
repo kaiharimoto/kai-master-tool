@@ -55,7 +55,7 @@ type Case = (&'static str, String, bool, &'static [&'static str], [bool; 4]);
 #[test]
 fn by_the_passage() {
     let page = "https://page.example";
-    let cases: [Case; 19] = [
+    let cases: [Case; 23] = [
         ("nothing read", used("get_deck", ""), true, &[], NONE),
         ("nothing read, on another device", used("get_deck", ""), false, &[], NONE),
         ("a page", used("web_fetch", page), true, &["web_fetch https://page.example"], AFTER),
@@ -86,6 +86,10 @@ fn by_the_passage() {
             AFTER,
         ),
         ("the same with no record", seen("mcp__neue__web_fetch", "Read"), false, &[], AFTER),
+        ("a past conversation's words, on another device", used("recall", ""), false, &[], AFTER),
+        ("what Ai knows, on another device", seen("mcp__neue__memory_read", "Read"), false, &[], AFTER),
+        ("a duel, on another device", used("duel_log", ""), false, &[], AFTER),
+        ("the same where its record has nothing", used("recall", ""), true, &[], NONE),
         ("one that reads nothing", seen("mcp__neue__get_deck", "Read"), false, &[], NONE),
     ];
     for (what, part, whole, sources, marked) in cases {

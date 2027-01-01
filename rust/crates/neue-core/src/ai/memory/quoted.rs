@@ -30,8 +30,10 @@ pub struct Record {
     pub sources: Vec<String>,
 }
 
-/// What prints whatever a program brought: the record alone knows which program it was.
-const PROGRAM: &str = "world_run";
+/// What may give words from outside and may not, beside a helper's report and what Ai knows: a past conversation's, a world's, what a program
+/// printed, and a duel's. Only the record knows which it was.
+const UNSURE: [&str; 8] =
+    ["session_search", "world_run", "world_read", "world_state", "world_app", "world_open", "duel_log", "duel_state"];
 
 /// Whether any of `passages` of `session` is to be read as read from outside the app.
 #[must_use]
@@ -48,7 +50,7 @@ pub fn is_outside(session: &AiSession, passages: &[Passage], record: &Record) ->
 const WHOLE: (usize, usize) = (0, 0);
 
 fn is_unsure(tool: &str) -> bool {
-    REPORTS.contains(&tool) || tool == PROGRAM
+    REPORTS.contains(&tool) || taint::KNOWLEDGE_READS.contains(&tool) || UNSURE.contains(&tool)
 }
 
 /// The turn and part from which on `session` holds something from outside; none where it holds nothing. All of it where nobody can say
