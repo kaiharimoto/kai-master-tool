@@ -39,15 +39,20 @@ talk, with B1647's word on who listens); `neue-store/src/adopt.rs`, `put_over`; 
 said stands under it); a name that is all of its words, said once to a reader (`neue-kit/src/reader.rs`); `shell/keys.rs` (Ctrl V brings a deck in, Ctrl Z and Y elsewhere say why not). Written here: two entries of the coverage law, one of
 the law of rest, a door shut to a guest, two tests handed a clock.
 
+Later ones of the same owners lie on top, each with its reader's yes: hunt/platform's `fd17e76834`, `c2bcde99c2` and `dd0aaee042`; r713's B1697; r62-book's last
+four; r712's up to `33a25d8f2d`; hunt/ai's B1687 to B1689; usability's up to `9567c03d93`.
+
+## Where it stands
+
+**`7a5a5203c5` is the second tree**, its kept answers and pictures alone in that commit. Every lane agrees with it. On top of it lie mends of tests and of the
+closing script alone: `655020c17b`; and `437e493922`, for three laws of `neue-lanes` that read something new wrongly (a test module inside another, a
+microphone tried again, a wrong port whose line had changed).
+
 ## Still to do
 
-1. To come, each with its reader's yes: B1687 and row 22 (hunt/ai), B1675 and B1676 (r67b-apps), `fd17e76834` (hunt/platform). For the next round: hunt/duel's
-   `d7643b2c52..0856558a50`, read, which moves fourteen lanes; r78a's `9a0ab1053f` with the two it stands on.
-2. The checks on the tip: `fmt`, clippy, parity, the laws, the workspace, the pages in batches, the three other systems' lints, `passed-try.py`, `tests-lost.py 8a6c809e28`.
-3. Once, last and alone: the kept answers and the pictures. Known to move: `ai-cli`, `ai-compaction`, `ai-catalogue`, `ai-skills`; `guide-export`, which
-   gets its three new questions first (the end of `git show 0ab84eaba5:fixtures/parity/guide-export.json`); r62-book's seven lanes, named at the top of its note;
-   `fixtures/crews/played.json`, `fixtures/lab/played.json` and `fixtures/tools/`; seven pictures of r78a's, the dice of r72a's, the reader's and usability's.
-   The guide's states on a phone press where Edit and Share are now, and the setup's two steps that are no more gave way to three that are (`fixtures/ui/setup/shots.json`).
-4. The hash to the lead, who starts its runs.
+1. What the lead's runs on `7a5a5203c5` and the pages' 250 files say.
+2. The closed tree: `tools/rewrite/true-words.sh --do-it` on a branch of its own, each picture looked at, then `after-the-switch.sh --do-it`, then what the head
+   of that script asks. Nothing of it is pushed: kai alone closes the way back.
+3. The next round, by the lead's list in `docs/harness/SECOND-TREE.md`, and its kept answers once, last and alone.
 
 **Left out on purpose**: the merge of a sync (hunt/platform) and what leans on it; the trial of a shared folder; what has no yes.

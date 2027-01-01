@@ -4,6 +4,9 @@
 //! A test's item is taken out by itself and what follows it is read on (B1584). Cut off at the first `#[cfg(test)]`, a file whose `mod tests;`
 //! or test's own function stands near its top was hardly read at all.
 
+use std::fs;
+use std::path::PathBuf;
+
 /// What is on a test's item.
 const ON: [&str; 2] = ["#[cfg(test)]", "#[cfg(all(test,"];
 
@@ -36,6 +39,32 @@ pub fn own(text: &str) -> String {
 pub fn modules_of_tests(text: &str) -> Vec<&str> {
     let named = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
     named.map(|(name, _)| name).filter(|name| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).collect()
+}
+
+/// `files` without those one of them brings in for its tests alone, and without what those bring in in turn. Such a module stands in a file of its
+/// own, in the folder of its name, or beside the file that is its folder's own; and what it brings in, in a folder of its name.
+#[must_use]
+#[allow(dead_code)] // As above.
+pub fn without_tests(files: Vec<PathBuf>) -> Vec<PathBuf> {
+    let of_tests: Vec<PathBuf> = files
+        .iter()
+        .flat_map(|path| {
+            let text = fs::read_to_string(path).expect("a source");
+            let own = ["mod.rs", "lib.rs", "main.rs"].iter().any(|name| path.ends_with(name));
+            let beside = path.parent().expect("a folder");
+            let folder = if own { beside.to_path_buf() } else { path.with_extension("") };
+            // Or by a path, from the folder this file is in.
+            let by_path =
+                text.split("#[cfg(test)]\n#[path = \"").skip(1).filter_map(|rest| rest.split_once("\"]\nmod "));
+            let by_path = by_path.map(|(at, _)| beside.join(at));
+            let named = modules_of_tests(&text).into_iter().map(|name| folder.join(format!("{name}.rs")));
+            named.chain(by_path).collect::<Vec<_>>()
+        })
+        .collect();
+    files
+        .into_iter()
+        .filter(|path| !of_tests.iter().any(|of| path == of || path.starts_with(of.with_extension(""))))
+        .collect()
 }
 
 /// How long the first piece of `s` is: a comment, a string or a character whole, for what stands in one is no code; else one letter.
