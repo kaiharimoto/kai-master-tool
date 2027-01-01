@@ -108,4 +108,9 @@ had it: that sentence on day 5 is no fault, and a second sync is the answer.
 week; an entry back at its old words; an added report; a pin; one version of a deck that was changed on two devices; and a game, which was only counted. No loss has
 been found in either app. The check is mended, each of the six is planted and has to be found, and the weeks are played again before day 1.
 
+**Played again, and read by r76b (13:17 UTC): still no whole answer, and no loss found in either app.** 140 weeks; 27,339 things taken out by hand were each found, 65 kinds. Nothing was lost for good but B1710's two
+chapters, which the page's day 5 tells of. But the check's own edit of a deck emptied its Extra and Side Deck, so no edited deck had one to lose; what goes missing in the very moment a person edits was taken for their
+doing; a game or a file changed on one device and deleted on the other, and gone, was counted as a rule; and a loss put right before the three met again is not told. rel-installs mends these four, 20 to 30 weeks are
+played again, and r76b reads at once. Day 1 waits for it.
+
 Not asked: a real Android device, Google Drive, and *Put back* in Backups, which the page says not to press (B1088).
