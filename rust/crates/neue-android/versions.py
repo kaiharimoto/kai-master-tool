@@ -33,12 +33,12 @@ NOTICES = "android.permission.POST_NOTIFICATIONS"
 PAGES = ("builder", "decks", "siding", "format", "prep", "present", "duel", "world", "shootout", "mapper", "settings")
 # Two halves of colour, 64 by 48, made up and written by nobody's camera: a kind, the Android that reads it for certain, and its file.
 KINDS = (
-    ("gif", 26, (
+    ("gif", 26, "64x48", (
         "R0lGODdhQAAwAIEAAMh4KBQ8oAAAAAAAACwAAAAAQAAwAEAItAABCBxIsKDBgwQDKFzIsKHDhwwRSpxYEKLFiw0papSIsaPFjSArehwZMaRJkigDmDyZcu"
         "TKkC1dvtwY0+NMmjUx3tSYU+fOiT0v/gQaFOJQjkUfHkWYVOlSg00dPoUateTUgVWtXgWQdeFWrF1VfuUadizZrmbDiv2qNm3ZsW3hvmU7d2tcumjl5sWb"
         "1e1eu3Wv3gX8V3DgqYMNF0Z8+GlixosdN176WHJkypOPVsZ8WXPYgAA7"
     )),
-    ("heic", 30, (
+    ("heic", 30, "64x48", (
         "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAX1tZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAA"
         "EAAQAAAAABoQABAAAAAAAAAEQAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA/WlwcnAAAADdaXBjbwAAAHZo"
         "dmNDAQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQAqQgEBA3AAAAMAkAAAAwAAAwAeoCCBBZbq5Ka5uA"
@@ -46,11 +46,22 @@ KINDS = (
         "AAAAAAAAAv////AAAAACAAAAEHBpeGkAAAAAAwgICAAAABhpcG1hAAAAAAAAAAEAAQWBAgMFhAAAAExtZGF0AAAAQCgBr1jm9Oq+Lz7v/9FvSHmdF9f/7k"
         "PVftntP+N3VpX2z36PBkaqFN4A5nyQUFv39uIB9ALv7pnPaBKkP2aSrYA="
     )),
-    ("avif", 34, (
+    ("avif", 34, "64x48", (
         "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAA"
         "AAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAANgAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNv"
         "AAAAFGlzcGUAAAAAAAAAQAAAADAAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAo"
         "MEAAAAPm1kYXQSAAoJGBV/vaICGg0IMicax4eF4cwwwwKAAADPyinHg9W8LoJRStOmQC9NQoqF0P3z00f0gKA="
+    )),
+    # The same picture by a phone held upright: its file says that it is to be turned.
+    ("heic-upright", 30, "48x64", (
+        "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAchtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAADRpbG9jAAAAAERAAAIAAQ"
+        "AAAAAB7AABAAAAAAAAAHoAAgAAAAACZgABAAAAAAAAACQAAAA4aWluZgAAAAAAAgAAABVpbmZlAgAAAAABAABodmMxAAAAABVpbmZlAgAAAQACAABFeGlmAAAA"
+        "AA5waXRtAAAAAAABAAABB2lwcnAAAADmaXBjbwAAAHZodmNDAQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQ"
+        "AqQgEBA3AAAAMAkAAAAwAAAwAeoCCBBZbq5Ka5uAhoMCAAAAMDIAAAAwAhYgABAAZEAcFzwIkAAAATY29scm5jbHgAAQANAAaAAAAAFGlzcGUAAAAAAAAAQAAA"
+        "AEAAAAAoY2xhcAAAAEAAAAABAAAAMAAAAAEAAAAAAAAAAv////AAAAACAAAAEHBpeGkAAAAAAwgICAAAAAlpcm90AwAAABlpcG1hAAAAAAAAAAEAAQaBAgMFhI"
+        "YAAAAaaXJlZgAAAAAAAAAOY2RzYwACAAEAAQAAAKZtZGF0AAAAdigBrxOA9SeBP//odUV/3Sur/ncZxKt+Qy9/+eACL9cSnviMbckeR+PCFa87vpub87Gt9ZhZ"
+        "lqF9xAAeM9JLzTJ5FF1ZC2fwgE4AQc6SAtHT9RVwyFkTDybO/OlPApxNqaGgLbBYR5IqrGP612e0y8rVp7GcoUAAAAAGRXhpZgAATU0AKgAAAAgAAQESAAMAAA"
+        "ABAAYAAAAAAAA="
     )),
 )
 
@@ -658,11 +669,6 @@ class Versions(day.Day):
         if tab not in boxes:
             phone.more(name)
             return
-        # A phone's index lying down scrolls, and its last page is under it at first: a name of no height is there and not in sight
-        # (run 53053445703).
-        l, t, r, b = boxes[tab]
-        if b - t < 60 and "scroll:strip" in boxes:
-            phone.drawn_to(tab, "scroll:strip")
         phone.tap(tab)
 
     def every_page(self, lying, letters):
@@ -1047,19 +1053,10 @@ class Versions(day.Day):
         """What a phone saves and Skia does not read, let go of over Ai's box as another app does: Android's decoder reads it (B1589)."""
         phone = self.phone
         phone.shell(f"run-as {phone.pkg} mkdir -p cache/shared")
-        for kind, surely, file in KINDS:
+        for kind, surely, size, file in KINDS:
             self.comes_home()
             phone.tap("ai:badge", 2)
-            here = os.path.join(self.out, f"walk-{kind}.png")
-            with open(here, "wb") as to:
-                to.write(base64.b64decode(file))
-            # Called a PNG, whatever it is: its bytes are asked and not its name.
-            phone.adb("push", here, f"/data/local/tmp/walk-{kind}.png")
-            phone.shell(f"run-as {phone.pkg} cp /data/local/tmp/walk-{kind}.png cache/shared/walk-{kind}.png")
-            since = phone.mark()
-            phone.shell(f"am start -f 0x18000000 -n {phone.activity} --es neue.dropped walk-{kind}.png")
-            came = phone.says("NeueAsk", "a dropped picture: ", since, 25)
-            read = phone.says("NeueAsk", r"a picture of another kind, \d+ bytes, read by Android: (jpg|png)", since, 1)
+            came, read, since = self.lets_go(kind, file)
             box = read and phone.comes(lambda: any(name.startswith("ai:out:") for name in phone.page()["boxes"]), 10)
             phone.picture(f"13-a-{kind}")
             words = f"a {kind.upper()} let go of over Ai is {'beside its box' if box else 'not read'}"
@@ -1067,8 +1064,65 @@ class Versions(day.Day):
                 self.note(f"- {words}: this Android need not read one")
             else:
                 self.held(came and box, words)
+                # Its size as it is to be looked at: one taken upright came in lying on its side.
+                right = phone.says("NeueAsk", rf"read by Android: (jpg|png) {size}, ", since, 1)
+                self.held(right, f"a {kind.upper()} is {size}{'' if right else ' and was read otherwise'}")
             if box:
                 phone.tap(next(name for name in phone.page()["boxes"] if name.startswith("ai:out:")))
+        self.comes_home()
+
+    def lets_go(self, kind, file):
+        """A picture of `KINDS` let go of over the page: whether it came, whether Android read it, and where the log stood before."""
+        phone, here = self.phone, os.path.join(self.out, f"walk-{kind}.png")
+        with open(here, "wb") as to:
+            to.write(base64.b64decode(file))
+        # Called a PNG, whatever it is: its bytes are asked and not its name.
+        phone.adb("push", here, f"/data/local/tmp/walk-{kind}.png")
+        phone.shell(f"run-as {phone.pkg} cp /data/local/tmp/walk-{kind}.png cache/shared/walk-{kind}.png")
+        since = phone.mark()
+        phone.shell(f"am start -f 0x18000000 -n {phone.activity} --es neue.dropped walk-{kind}.png")
+        came = phone.says("NeueAsk", "a dropped picture: ", since, 25)
+        return came, phone.says("NeueAsk", r"a picture of another kind, \d+ bytes, read by Android: (jpg|png)", since, 1), since
+
+    def kept_picture(self):
+        """A talk whose picture is a HEIC, as the Kotlin app keeps what is pasted into it: it is drawn (B1592)."""
+        phone = self.phone
+        _, surely, size, file = KINDS[-1]
+        media = "present/media"
+        self.comes_home()
+        self.goes("present")
+        if not phone.comes(lambda: "present:new" in phone.page()["boxes"], 20):
+            self.held(False, "Present is opened")
+            return
+        before = set(phone.files(media))
+        phone.tap("present:new", 2)
+        phone.tap("presentnew:blank", 3)
+        self.lets_go(*KINDS[0][::3])
+        phone.comes(lambda: set(phone.files(media)) - before, 15)
+        new = set(phone.files(media)) - before
+        if len(new) != 1:
+            self.held(False, f"a picture let go of over a talk is kept with it ({len(new)} came)")
+            return
+        # Its words are written a moment after its picture.
+        phone.wait(5)
+        phone.shell(f"am force-stop {phone.pkg}")
+        # What the Kotlin app would have left there: the bytes are what is asked, whatever the file is called.
+        phone.shell(f"run-as {phone.pkg} cp /data/local/tmp/walk-{KINDS[-1][0]}.png files/neue-rs-preview/{media}/{new.pop()}")
+        since = phone.mark()
+        phone.front()
+        phone.wait(4)
+        if "present:new" not in phone.page()["boxes"] and "present:bar:back" not in phone.page()["boxes"]:
+            self.goes("present")
+        read = phone.says("NeueAsk", rf"a picture that was kept, \d+ bytes, read by Android: (jpg|png) {size}, ", since, 25)
+        phone.wait(2)
+        phone.picture("13-b-kept")
+        words = f"a HEIC a talk kept is {'drawn upright' if read else 'not drawn'}"
+        if not read and phone.api < surely:
+            self.note(f"- {words}: this Android need not read one")
+        else:
+            self.held(read, words)
+        if "present:bar:back" in phone.page()["boxes"]:
+            phone.tap("present:bar:back", 2)
         self.comes_home()
 
     def reads_aloud(self):
@@ -1226,6 +1280,7 @@ class Versions(day.Day):
         self.step("a file handed over", self.handed)
         self.step("a phone's pictures", self.pictures)
         self.step("the data folder", self.lends)
+        self.step("a talk's old picture", self.kept_picture)
         self.step("read aloud", self.reads_aloud)
         phone.wait(2)
         self.step("crashes looked for", self.stood)
