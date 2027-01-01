@@ -348,6 +348,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
 /// The words of a wait by the clock, however they are brought in.
 const WAITS: &[&str] = &[
     "sleep(",
+    // Handed on, for what it is given to to call.
+    "thread::sleep)",
+    "thread::sleep,",
     "sleep_until(",
     "recv_timeout(",
     "recv_deadline(",
@@ -629,7 +632,8 @@ fn only_what_is_named_asks_the_window_for_anything() {
 #[test]
 fn a_wait_is_seen_however_it_is_brought_in() {
     assert_eq!(calls("use std::thread::sleep;\nloop { sleep(MOMENT); come.recv_deadline(at); }", WAITS), 2);
-    assert_eq!(calls("asleep(1); fn sleeps() {}", WAITS), 0);
+    assert_eq!(calls("let_go(once, std::thread::sleep); again(thread::sleep, once)", WAITS), 2);
+    assert_eq!(calls("use std::thread::sleep; asleep(1); fn sleeps() {}", WAITS), 0);
 }
 
 #[test]
