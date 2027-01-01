@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use neue_core::ai::goal::record::{self as goal, Goal};
 use neue_core::ai::report::night::report::{Aim, CHANGED, CREW, GOAL, SWARM, TRAY, UNDONE, WAITS};
 use neue_core::ai::report::night::taking::NAME;
-use neue_core::ai::report::night::telling::{self, Opens, Said};
+use neue_core::ai::report::night::telling::{self, Count, Opens, Page, Said};
 use neue_core::ai::web::one_line;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
@@ -132,8 +132,7 @@ fn thing(kit: &Kit, app: &App, line: &Line) -> Node {
         ways.push(does(kit, "See", format!("{SEE}{}", keyed(line))));
     }
     if is_goal(line) {
-        ways.push(does(kit, "Reached", format!("{REACHED}{}", keyed(line))));
-        ways.push(does(kit, "Not yet", format!("{NOT_YET}{}", keyed(line))));
+        ways.extend(calls(kit, line));
     }
     if line.undo.is_some() {
         ways.push(does(kit, "Undo", format!("{UNDO}{}", keyed(line))));
@@ -153,8 +152,25 @@ fn opens(line: &Line) -> bool {
     line.opens == Opens::Here && [CREW, SWARM, TRAY].contains(&line.row.line.from.kind.as_str())
 }
 
+/// What the person may call a goal.
+fn calls(kit: &Kit, line: &Line) -> [Node; 2] {
+    let way = |words, of| does(kit, words, format!("{of}{}", keyed(line)));
+    [way("Reached", REACHED), way("Not yet", NOT_YET)]
+}
+
+/// Whether the goal `line` is of has a sentence of its own at the head of `page`, and is not one of the many that the app set by itself.
+pub(super) fn stands_first(page: &Page, line: &Line) -> bool {
+    let many = page.aims.iter().filter(|(_, a)| a.by == goal::APP).count() > GOALS_TOLD;
+    page.aims.iter().any(|(deck, a)| is_of(line, deck, a) && !(many && a.by == goal::APP))
+}
+
+/// Whether `line` is of the goal `aim` of `deck`.
+fn is_of(line: &Line, deck: &str, aim: &Aim) -> bool {
+    line.row.deck == deck && line.row.item.as_ref().is_some_and(|i| i.id == aim.id)
+}
+
 /// Whether `line` is a goal of which the person says whether it is reached.
-fn is_goal(line: &Line) -> bool {
+pub(super) fn is_goal(line: &Line) -> bool {
     line.row.line.part == WAITS && line.row.line.what == GOAL && line.opens == Opens::Here && line.row.item.is_some()
 }
 
@@ -172,9 +188,7 @@ impl Called {
     fn words(&self) -> String {
         let of = telling::goal_called(&self.is.by, &one_line::flat(&self.is.words, NAME));
         if self.is.state == goal::OPEN {
-            format!(
-                "{of} You said not yet: it is open again, and the next swarm on this deck goes on with it and says anew what would prove it."
-            )
+            format!("{of} You said not yet. The goal is open again, and the next swarm on this deck goes on with it.")
         } else {
             format!("{of} You called it reached.")
         }
@@ -255,8 +269,15 @@ impl Report {
         let is =
             |i: usize, c: &&Called| shown.page.aims.get(i).is_some_and(|(deck, a)| *deck == c.deck && a.id == c.id);
         let called = |i: usize| self.called.as_ref().filter(|c| is(i, c)).map(|c| Self::says(kit, c));
-        let mut out: Vec<Node> =
-            own.iter().map(|i| called(*i).unwrap_or_else(|| kit.words(said[*i], true, false))).collect();
+        // What may be said of it stands right under it, where the way back stands afterwards.
+        let asks = |i: usize| {
+            let (deck, aim) = shown.page.aims.get(i)?;
+            let line = shown.calls.iter().find(|l| is_of(l, deck, aim))?;
+            let ways = Node::flow(0, Along::Start, 0, calls(kit, line).into()).outside(vec![kit.flush_start()]);
+            Some(column(kit, vec![kit.words(said[i], true, false), ways]))
+        };
+        let told = |i: &usize| called(*i).or_else(|| asks(*i)).unwrap_or_else(|| kit.words(said[*i], true, false));
+        let mut out: Vec<Node> = own.iter().map(told).collect();
         if !set.is_empty() {
             let aims: Vec<&Aim> = set.iter().filter_map(|i| shown.page.aims.get(*i)).map(|(_, a)| a).collect();
             let mut parts = vec![kit.words(&others(&aims), false, false)];
@@ -380,7 +401,9 @@ impl Report {
     /// The page: the goals, what waits for the person, and then each other sentence with what it counts.
     fn page(&self, kit: &Kit, app: &App, shown: &Shown) -> Vec<Node> {
         let mut out = self.goals(kit, shown);
-        let waits = shown.said.iter().filter(|s| s.part == WAITS);
+        // That nothing waits was not said beside a goal that did, and is not said as they answer that: the press stays where it was.
+        let none = self.called.is_some() && shown.page.count(WAITS) == Count::Exactly(0);
+        let waits = shown.said.iter().filter(|s| s.part == WAITS && !none);
         // What was taken back is told where it stood. The sentence of it stands for what has no such place, and would move all of the page.
         let back = shown.rows.iter().filter(|l| l.row.line.part == UNDONE);
         let in_place = back.clone().count() > 0 && back.clone().all(|l| stands_under(l, CHANGED));
@@ -412,7 +435,10 @@ impl Report {
             for (run, on) in &shown.page.runs {
                 let words = telling::ran(run, &format!("{}, {}", written_day(app, run.begun), app.clock(run.begun)));
                 parts.push(kit.words(&words, false, false));
-                parts.push(kit.words(&format!("On {}", one_line::quoted(on, 60)), false, true));
+                // Which device is worth a line where it was another.
+                if shown.page.others.contains(on) {
+                    parts.push(kit.words(&format!("On {}", one_line::quoted(on, 60)), false, true));
+                }
             }
             out.push(column(kit, parts));
         }
@@ -445,7 +471,8 @@ impl Report {
     /// The thing that what follows `of` in the name of a press is of, where the page still has it.
     fn named<'a>(&self, app: &'a App, name: &str, of: &str) -> Option<&'a Line> {
         let key = name.strip_prefix(of)?;
-        self.shown(app)?.rows.iter().find(|line| keyed(line) == key)
+        let shown = self.shown(app)?;
+        shown.calls.iter().chain(&shown.rows).find(|line| keyed(line) == key)
     }
 }
 

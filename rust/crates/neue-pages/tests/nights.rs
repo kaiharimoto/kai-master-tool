@@ -148,10 +148,10 @@ fn a_night_is_read_once_and_says_what_it_came_to() {
         "Lanterns",
         "The app made it from its own records",
         "A swarm from",
-        "On \u{201c}Desk\u{201d}",
     ] {
         assert!(w.mentions(words), "{words}: {:?}", w.said());
     }
+    assert!(!w.mentions("On \u{201c}Desk\u{201d}"), "it is this one");
     assert!(!w.mentions("What it came to is on one page."), "it is open");
     look(&w, "nights-desk");
     assert!(seen(&w).unseen(std::slice::from_ref(&path)).is_empty());
@@ -221,6 +221,7 @@ fn only_what_was_made_here_is_taken_back_from_here() {
         "{:?}",
         w.said()
     );
+    assert!(w.mentions("On \u{201c}Attic\u{201d}") && !w.mentions("On \u{201c}Desk\u{201d}"), "{:?}", w.said());
     let of = undoes(&w);
     assert_eq!(of.len(), 1, "{of:?}");
     acts.done();
@@ -320,7 +321,7 @@ fn met() -> (GoalBook, Read) {
 fn a_goal_is_called_reached_or_not_and_that_is_taken_back() {
     for (press, state, tells) in [
         ("nights:reached:", record::DONE, "You called it reached."),
-        ("nights:not-yet:", record::OPEN, "You said not yet: it is open again"),
+        ("nights:not-yet:", record::OPEN, "You said not yet. The goal is open again"),
     ] {
         let (mut w, acts) = desk();
         let (book, read) = met();
@@ -349,8 +350,12 @@ fn a_goal_is_called_reached_or_not_and_that_is_taken_back() {
         there(&mut w, &acts, read.clone());
         w.click("ai:nights");
         settles(&mut w);
-        assert!(w.mentions("Did it reach your goal?"), "{:?}", w.said());
+        assert!(w.mentions("Is it reached?"), "{:?}", w.said());
         look(&w, "nights-goal");
+        // Asked and answered in one place, and nothing else says that it waits, or that nothing does.
+        assert!(!w.mentions("aits for you") && !w.mentions("to call reached or not"), "{:?}", w.said());
+        assert_eq!(w.said().iter().filter(|s| s.contains("Learn the lanterns")).count(), 1, "{:?}", w.said());
+        let stood = w.hands.page.press_at(&named(&w).expect("a press")).expect("there");
         let name = named(&w).expect("a press");
         w.click(&name);
         w.hands.clock -= 900;
@@ -361,6 +366,9 @@ fn a_goal_is_called_reached_or_not_and_that_is_taken_back() {
         assert!(w.says("Take it back"), "{:?}", w.said());
         reads(&mut w);
         assert!(named(&w).is_none() && w.mentions(tells), "{:?}", w.said());
+        let back = w.hands.page.press_at("nights:unsay").expect("there");
+        // Two lines of words in place of one are half a line more above it, in a dialog that stands in the middle.
+        assert!((back[1] - stood[1]).abs() <= 12.0, "{back:?} where {stood:?} was");
         look(&w, if state == record::DONE { "nights-goal-reached" } else { "nights-goal-not-yet" });
         // A click that comes with the one before takes nothing back.
         w.hands.clock -= 900;

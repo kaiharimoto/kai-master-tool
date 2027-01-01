@@ -116,6 +116,8 @@ pub struct Page {
     pub others: Vec<String>,
     /// Which other device each of [`Self::aims`] is told by; none for this one's own.
     pub told: Vec<Option<String>>,
+    /// The writes among what changed that wait for the person's yes now, as this device knows: each by its device, its crew and its number.
+    pub asked: Vec<(String, String, i32)>,
     /// Lines of a newer version, which this one cannot say.
     pub newer: usize,
 }
@@ -199,6 +201,13 @@ pub fn together_on(reports: &[&Report], here: Option<&str>, now: &dyn Fn(&Asked<
                 CHANGED if taken_back(r, line) => {}
                 CHANGED if now(&Asked { deck: &r.deck, on: &r.on, line, id: "" }) == Now::Undone => {
                     page.lay(r, &Line { part: UNDONE.to_string(), ..line.clone() }, now);
+                }
+                CHANGED
+                    if line.from.kind == CREW
+                        && now(&Asked { deck: &r.deck, on: &r.on, line, id: "" }) == Now::Waits =>
+                {
+                    page.asked.push((r.on.clone(), line.from.of.clone(), line.from.n));
+                    page.lay(r, line, now);
                 }
                 _ => page.lay(r, line, now),
             }
@@ -560,7 +569,10 @@ pub fn said(page: &Page) -> Vec<Said> {
     let after = |part: &'static str, words: Option<String>| words.map(|words| Said { part, words });
     out.extend(
         [
-            part(CHANGED, "Changed", Some("Nothing was changed.")),
+            part(CHANGED, "Changed", Some("Nothing was changed.")).map(|mut said| {
+                said.words += &waiting_of(page);
+                said
+            }),
             part(UNDONE, "Taken back", None),
             after(UNSEEN, unseen),
             part(DROPPED, "Tried and dropped", None),
@@ -608,6 +620,22 @@ fn ends_with(words: &str) -> String {
     if stopped { said } else { format!("{said}.") }
 }
 
+/// How many of the things that changed wait for the person's yes as well, in words after what counts them: nothing of them is done yet.
+fn waiting_of(page: &Page) -> String {
+    let waits = |r: &&Row| {
+        let from = &r.line.from;
+        from.kind == CREW && page.asked.iter().any(|(on, of, n)| (on, of, *n) == (&r.on, &from.of, from.n))
+    };
+    let (all, asked) = (page.of(CHANGED).count(), page.of(CHANGED).filter(waits).count());
+    match (asked, all) {
+        (0, _) => String::new(),
+        (1, 1) => " It waits for your yes.".to_string(),
+        (n, all) if n == all => " They wait for your yes.".to_string(),
+        (1, _) => " 1 of them waits for your yes.".to_string(),
+        (n, _) => format!(" {n} of them wait for your yes."),
+    }
+}
+
 /// A goal in the words of whoever set it, `by`, and whose it is.
 #[must_use]
 pub fn goal_called(by: &str, words: &str) -> String {
@@ -632,8 +660,7 @@ fn far(a: &Aim) -> String {
         }
         goal::DROPPED => return format!("{words} Given up at {much}: {}", ends_with(&a.ended)),
         goal::MET => {
-            let asks = if a.by == goal::PERSON { "Did it reach your goal?" } else { "Is it reached?" };
-            return format!("{words} Ai has done all it said would prove it. {asks}");
+            return format!("{words} Ai has done everything it set out to do for it. Is it reached?");
         }
         // Nobody else can, of a goal of theirs.
         goal::DONE if a.by == goal::PERSON && a.ended == goal::BY_HAND => {
@@ -644,7 +671,7 @@ fn far(a: &Aim) -> String {
         _ => return format!("{words} How it stands is from a newer version of the app."),
     }
     if of == 0 {
-        return format!("{words} Nobody has said yet what would prove it, so how far it is can\u{2019}t be told.");
+        return format!("{words} Nobody has said yet how to tell that it is reached.");
     }
     let moved = match proven - a.before.clamp(0, of) {
         0 if a.tried > 0 => {

@@ -387,6 +387,25 @@ fn what_was_written_after_reading_outside_waits_and_is_not_named() {
     let kept = writes.into_iter().map(|w| CrewWrite { state: crew_review::KEPT.into(), ..w }).collect();
     let (last, _) = take(&of(vec![crew(Vec::new(), kept)]), Some(&reach), 250);
     assert_eq!(page(&[&report, &next, &last]).count(night::WAITS), Count::Exactly(0));
+    // Of several that changed it is said how many are not done yet, as the device they are of knows; of another's nothing is.
+    let lines = |n: i32, ids: [&str; 2]| wrote(n, 110, ids.map(|id| change(id, None, Some(&play(id, id)))).into());
+    let counted = |writes: &[CrewWrite], words: &str| {
+        let all = of(vec![crew(Vec::new(), writes.to_vec())]);
+        let (report, _) = take(&all, None, 150);
+        says(&at_the_desk(&all, &[&report]), words);
+        assert!(!at_another_desk(&all, &[&report]).iter().any(|w| w.contains("your yes")));
+        let kept: Vec<CrewWrite> =
+            writes.iter().map(|w| CrewWrite { state: crew_review::KEPT.into(), ..w.clone() }).collect();
+        let since = self::words(&at_the_desk(&of(vec![crew(Vec::new(), kept)]), &[&report]));
+        assert!(!since.iter().any(|w| w.contains("your yes")), "answered since: {since:?}");
+    };
+    let (own, read) = (lines(1, ["line-1", "line-2"]), tainted(lines(2, ["line-3", "line-4"])));
+    counted(&[own.clone(), read.clone()], "Changed: 4 lines of play. 2 of them wait for your yes.");
+    counted(&[own.clone(), lines(2, ["line-3", "line-4"])], "Changed: 4 lines of play.");
+    let one = CrewWrite { entries: read.entries[..1].to_vec(), ..read.clone() };
+    counted(&[own, one.clone()], "Changed: 3 lines of play. 1 of them waits for your yes.");
+    counted(&[one], "Changed: 1 line of play. It waits for your yes.");
+    counted(&[read], "Changed: 2 lines of play. They wait for your yes.");
     // What read nothing outside has its name.
     let front = EntryChange { id: "@title".into(), before: None, after: Some("\"A guide\"".into()) };
     let book = CrewWrite {
@@ -865,7 +884,7 @@ fn a_goal_is_as_far_as_it_is_proven() {
     let seen = page(&[&take(&with_goals(vec![("g1", bare)]), None, 150).0]);
     let whose = "Claude\u{2019}s goal for you: \u{201c}Going second into the mirror\u{201d}.";
     assert_eq!(whose, telling::goal_called(record::CLAUDE, MIRROR));
-    says(&seen, &format!("{whose} Nobody has said yet what would prove it, so how far it is can\u{2019}t be told."));
+    says(&seen, &format!("{whose} Nobody has said yet how to tell that it is reached."));
     // A book that does not read says so, and hides what waits.
     let hurt = Records { goals: vec![(DECK.into(), None)], ..of(Vec::new()) };
     let (report, _) = take(&hurt, None, 150);
@@ -904,7 +923,7 @@ fn a_goal_that_is_over_or_the_apps_own_is_told_when_it_was_worked_on() {
     )]);
     let (report, _) = take(&all, None, 150);
     says(&at_the_desk(&all, &[&report]), "Waits for you: 1 goal to call reached or not.");
-    assert!(words(&page(&[&report]))[0].ends_with("Did it reach your goal?"));
+    assert!(words(&page(&[&report]))[0].ends_with("Is it reached?"));
     let called = with_goals(vec![("g1", goal(record::PERSON, "The mirror", &[60]))]);
     assert_eq!(at_the_desk(&called, &[&report]).count(night::WAITS), Count::Exactly(0));
     // Once they have, the page says what they said; of a goal nobody asked them about, or that reads no more, nothing is another.
@@ -1121,6 +1140,11 @@ fn a_page_is_the_same_however_its_reports_come() {
 
 fn at_the_desk(all: &Records, reports: &[&Report]) -> Page {
     telling::together(reports, &|asked| taking::now(all, "device-1", asked))
+}
+
+/// The same, read on another device of theirs.
+fn at_another_desk(all: &Records, reports: &[&Report]) -> Vec<String> {
+    words(&telling::together(reports, &|asked| taking::now(all, "device-9", asked)))
 }
 
 /// A report speaks for its own device: what another one says is over, gone or undone moves nothing here, and is said with that one's name.

@@ -9,9 +9,9 @@ pub use dialog::open;
 
 use neue_core::ai::crew::proven_alone;
 use neue_core::ai::report::night::own::{self, Own, Seen};
-use neue_core::ai::report::night::report::{CHANGED, CREW, Report};
+use neue_core::ai::report::night::report::{CHANGED, CREW, Report, WAITS};
 use neue_core::ai::report::night::taking::{self, Read};
-use neue_core::ai::report::night::telling::{self, Opens, Page, Row, Said};
+use neue_core::ai::report::night::telling::{self, Count, Opens, Page, Row, Said};
 use neue_core::ai::web::one_line;
 
 use crate::ai::crews;
@@ -34,6 +34,8 @@ pub(crate) struct Shown {
     pub said: Vec<Said>,
     /// Each of its things, with what may be done with it here.
     pub rows: Vec<Line>,
+    /// The goals of which the person says whether they are reached: each stands in its own sentence, and among what waits no more.
+    pub calls: Vec<Line>,
 }
 
 /// A thing on a page.
@@ -122,8 +124,16 @@ fn shown(read: &Read, paths: Vec<String>) -> Shown {
             row,
         }
     };
-    let rows = page.rows.iter().map(line).collect();
-    Shown { said: telling::said(&page), page, rows, paths }
+    let asked = |l: &Line| dialog::is_goal(l) && dialog::stands_first(&page, l);
+    let (calls, rows): (Vec<Line>, Vec<Line>) = page.rows.iter().map(line).partition(asked);
+    let own = |r: &Row| calls.iter().any(|c| c.row == *r);
+    page.rows.retain(|r| !own(r));
+    let mut said = telling::said(&page);
+    // Beside a goal that waits it is not so that nothing does.
+    if !calls.is_empty() && page.count(WAITS) == Count::Exactly(0) {
+        said.retain(|s| s.part != WAITS);
+    }
+    Shown { paths, page, said, rows, calls }
 }
 
 /// The reports, as the window has them.
