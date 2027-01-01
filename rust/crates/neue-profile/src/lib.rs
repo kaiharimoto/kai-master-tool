@@ -166,6 +166,8 @@ pub struct Env {
     /// Linux, `/Users/<user>` on the Mac, `HOMEDRIVE` and `HOMEPATH` on Windows. Kotlin's folders are computed under
     /// each, as well as under the variable.
     pub other_homes: Vec<String>,
+    /// Whether a folder on a share may be one of these: for the app itself alone, and there only once its own is known to be (B1601).
+    pub shares: bool,
 }
 
 impl Env {
@@ -186,7 +188,13 @@ impl Env {
             chosen: Var::of(DIR_ENV),
             working,
             other_homes: other_homes(os),
+            shares: false,
         })
+    }
+
+    /// `text` read as a folder of this environment.
+    fn reads(&self, text: &str) -> Result<Lexical, Refusal> {
+        if self.shares { Lexical::read_there(self.os, text) } else { Lexical::read(self.os, text) }
     }
 
     fn home(&self) -> Result<Lexical, Refusal> {
@@ -195,8 +203,7 @@ impl Env {
             .home
             .text(name)?
             .ok_or_else(|| Refusal::Unknown { what: format!("{name} is not set, so the home folder is unknown") })?;
-        Lexical::read(self.os, text)
-            .map_err(|_| Refusal::Unknown { what: format!("{name} is not an absolute folder: {text:?}") })
+        self.reads(text).map_err(|_| Refusal::Unknown { what: format!("{name} is not an absolute folder: {text:?}") })
     }
 }
 
@@ -327,6 +334,9 @@ impl fmt::Display for Refusal {
             Self::Malformed { path, why } if *why == lexical::NETWORK => {
                 write!(f, "Neue cannot keep its data on a network drive yet. Nothing was changed. Its folder: {path}")
             }
+            Self::Malformed { path, why } if *why == lexical::NO_SHARE => {
+                write!(f, "Neue cannot keep its data in a network folder of this kind. Nothing was changed. Its folder: {path}")
+            }
             Self::Malformed { path, why } => write!(f, "{path:?} cannot be {WHOSE}'s data folder: {why}"),
             Self::ProductionName { path, part } => {
                 write!(
@@ -436,8 +446,10 @@ fn as_kotlin_joins(env: &Env, parent: &str, name: &str) -> Result<Lexical, Refus
             }
         }
     };
-    Lexical::read(env.os, &absolute)
-        .map_err(|_| unknown(format!("{name} is {parent:?}, which does not name a folder that can be compared")))
+    env.reads(&absolute).map_err(|why| match why {
+        Refusal::Malformed { why: lexical::NO_SHARE, .. } => why,
+        _ => unknown(format!("{name} is {parent:?}, which does not name a folder that can be compared")),
+    })
 }
 
 /// Every folder the Kotlin app, its installer and its tools write as their own, for this environment.
@@ -449,7 +461,7 @@ pub fn production_roots(env: &Env) -> Result<Vec<Lexical>, Refusal> {
     let mut roots = roots_for_home(env, &env.home()?)?;
     for other in &env.other_homes {
         // An other home that is not an absolute folder adds nothing: the variable's home is the one required.
-        let Ok(home) = Lexical::read(env.os, other) else { continue };
+        let Ok(home) = env.reads(other) else { continue };
         for root in roots_for_home(env, &home)? {
             if !roots.contains(&root) {
                 roots.push(root);
@@ -591,7 +603,7 @@ pub fn plan(env: &Env) -> Result<Lexical, Refusal> {
 /// not `HOME`.
 fn jvms_home(env: &Env) -> Result<Lexical, Refusal> {
     let entry = env.other_homes.iter().find(|home| env.os == Os::Linux && home.len() > 1);
-    entry.map_or_else(|| env.home(), |home| Lexical::read(env.os, home))
+    entry.map_or_else(|| env.home(), |home| env.reads(home))
 }
 
 /// Where a computer keeps what goes with a data folder on a share, below the folder for what does not travel.
@@ -634,7 +646,7 @@ fn make_for_somebody_new(env: &Env, folder: &Lexical) -> Result<(), Refusal> {
         return Ok(());
     }
     // Data under another home than this start's is somebody's, who would find an empty app.
-    let homes = env.other_homes.iter().filter_map(|home| Lexical::read(env.os, home).ok()).chain([env.home()?]);
+    let homes = env.other_homes.iter().filter_map(|home| env.reads(home).ok()).chain([env.home()?]);
     if let Some(other) = homes.map(|home| kotlins_below(env.os, &home)).find(|other| there(other)) {
         return Err(Refusal::Unknown {
             what: format!(
@@ -884,6 +896,15 @@ fn stood(mut once: impl FnMut() -> io::Result<PathBuf>, mut wait: impl FnMut()) 
 /// A link whose target is missing is there, and is not a name that does not exist yet: a file made through it is
 /// made at its target. So it is read as its target, and that is resolved in turn.
 fn resolved(os: Os, path: &Path) -> Result<Lexical, Refusal> {
+    resolved_by(path, |text| Lexical::read(os, text))
+}
+
+/// The same of a folder that may be on a share: a drive that leads to one, whose real path is `\\\\server\\share`.
+fn resolved_there(os: Os, path: &Path) -> Result<Lexical, Refusal> {
+    resolved_by(path, |text| Lexical::read_there(os, text))
+}
+
+fn resolved_by(path: &Path, reads: impl Fn(&str) -> Result<Lexical, Refusal>) -> Result<Lexical, Refusal> {
     let mut existing = path.to_path_buf();
     let mut rest = Vec::new();
     let mut links = 0;
@@ -914,7 +935,7 @@ fn resolved(os: Os, path: &Path) -> Result<Lexical, Refusal> {
         .into_os_string()
         .into_string()
         .map_err(|_| Refusal::Unknown { what: "the folder's real path is not text".to_string() })?;
-    let mut lexical = Lexical::read(os, &text)?;
+    let mut lexical = reads(&text)?;
     for name in rest.iter().rev() {
         let name = name
             .to_str()
@@ -979,8 +1000,12 @@ fn with_real(os: Os, roots: Vec<Lexical>) -> Result<Vec<Lexical>, Refusal> {
 
 /// The same for a folder taken over, whose own real path is known: another folder that cannot be looked at now, as one on a share
 /// that is away, stands by its written path alone, and keeps nobody from the data on this disk.
-fn with_real_where_there(os: Os, roots: Vec<Lexical>) -> Vec<Lexical> {
-    let real: Vec<Lexical> = roots.iter().filter_map(|root| resolved(os, Path::new(&root.text())).ok()).collect();
+fn with_real_where_there(env: &Env, roots: Vec<Lexical>) -> Vec<Lexical> {
+    let real = |root: &Lexical| {
+        let path = PathBuf::from(root.text());
+        if env.shares { resolved_there(env.os, &path) } else { resolved(env.os, &path) }.ok()
+    };
+    let real: Vec<Lexical> = roots.iter().filter_map(real).collect();
     roots.into_iter().chain(real).collect()
 }
 
@@ -1243,20 +1268,26 @@ impl DataRoot {
         if Os::host() != Some(env.os) {
             return Err(Refusal::Unsupported);
         }
-        let folder = kotlins_folder(env)?;
+        let there = Env { shares: true, ..env.clone() };
+        let folder = kotlins_folder(&there)?;
         let path = PathBuf::from(folder.text());
-        if (cfg!(test) || cfg!(feature = "testing")) && !Self::scratch_folder(env.os, &resolved(env.os, &path)?)? {
+        if (cfg!(test) || cfg!(feature = "testing")) && !Self::scratch_folder(env.os, &resolved_there(env.os, &path)?)?
+        {
             return Err(Refusal::Outside { path: folder.text() });
         }
-        make_for_somebody_new(env, &folder)?;
-        let real = resolved(env.os, &path)?;
-        let mut others = with_real_where_there(env.os, production_roots(env)?);
+        // What else is on a share is only looked at where the folder is on one: for any other no server is asked anything.
+        make_for_somebody_new(if folder.is_on_a_share() { &there } else { env }, &folder)?;
+        let real = resolved_there(env.os, &path)?;
+        let on_a_share = folder.is_on_a_share() || real.is_on_a_share();
+        let env = if on_a_share { &there } else { env };
+        let mut others = with_real_where_there(env, production_roots(env)?);
         let mine = identity(&path);
         others.retain(|root| {
             *root != folder && *root != real && (mine.is_none() || identity(Path::new(&root.text())) != mine)
         });
-        let homes = env.other_homes.iter().filter_map(|home| Lexical::read(env.os, home).ok()).chain([env.home()?]);
-        Self::taken_over(real, others, &with_real_where_there(env.os, homes.collect()))
+        let homes = env.other_homes.iter().filter_map(|home| env.reads(home).ok()).chain([env.home()?]);
+        let root = Self::taken_over(real, others, &with_real_where_there(env, homes.collect()))?;
+        Ok(Self { line: on_a_share.then(line::Line::new), ..root })
     }
 
     /// The folder `real`, taken over, beside the Kotlin app's `others`. All of it is the app's to copy and write, so it holds neither one of
@@ -1587,7 +1618,7 @@ impl DataRoot {
                 return Err(outside());
             }
             // One part at a time through the reader, so a name the system folds or reads as a drive is refused.
-            let one = Lexical::read(self.real.os(), &self.real.child(part).text()).map_err(|_| outside())?;
+            let one = self.real.again(&self.real.child(part).text()).map_err(|_| outside())?;
             if one.parts().len() != self.real.parts().len() + 1 {
                 return Err(outside());
             }
@@ -1597,7 +1628,7 @@ impl DataRoot {
         if !self.taken {
             named(&lexical)?;
         }
-        let real = resolved(self.real.os(), &path)?;
+        let real = resolved_by(&path, |text| self.real.again(text))?;
         if !real.is_within_exact(&self.real) || self.real.is_within_exact(&real) {
             return Err(outside());
         }
@@ -1617,7 +1648,7 @@ impl DataRoot {
         if name.is_empty() || name.contains(['/', '\\', '\0']) {
             return Err(outside());
         }
-        let one = Lexical::read(self.real.os(), &self.real.child(name).text()).map_err(|_| outside())?;
+        let one = self.real.again(&self.real.child(name).text()).map_err(|_| outside())?;
         if one.parts().len() != self.real.parts().len() + 1 {
             return Err(outside());
         }
@@ -1764,7 +1795,9 @@ impl DataRoot {
         let base = self.real.parent().ok_or(Refusal::Unsupported)?;
         #[cfg(not(feature = "testing"))]
         let base = match env.local_appdata.text("LOCALAPPDATA")? {
-            Some(local) => Lexical::read(env.os, local)?,
+            Some(local) => Lexical::read(env.os, local).map_err(|_| Refusal::Unknown {
+                what: "this computer's own place for an app's files is no folder on a disk of its own".to_string(),
+            })?,
             None => return Err(Refusal::Unknown { what: "LOCALAPPDATA is not set".to_string() }),
         };
         let all = base.child(KEPT_HERE);
@@ -1776,8 +1809,15 @@ impl DataRoot {
                 _ => {}
             }
         }
-        let real = resolved(env.os, &PathBuf::from(folder.text()))?;
-        let mut others = with_real_where_there(env.os, production_roots(&env)?);
+        let away = |why| match why {
+            Refusal::Malformed { why: lexical::NETWORK, .. } => {
+                Refusal::Unknown { what: "its place on this computer is on a network drive as well".to_string() }
+            }
+            why => why,
+        };
+        let real = resolved(env.os, &PathBuf::from(folder.text())).map_err(away)?;
+        let env = Env { shares: true, ..env };
+        let mut others = with_real_where_there(&env, production_roots(&env)?);
         others.push(self.real.clone());
         Self::taken_over(real, others, &[])
     }

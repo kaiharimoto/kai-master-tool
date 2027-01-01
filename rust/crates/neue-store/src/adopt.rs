@@ -87,6 +87,7 @@ const LEFT: &[&str] = &[
     "lounge/members.json.tmp",
     "lounge/rooms",
     "neue.open",
+    "open",
     "operator/alive.json",
     "operator/quit",
     "operator/update.log",

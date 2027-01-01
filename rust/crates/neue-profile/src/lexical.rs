@@ -5,17 +5,21 @@
 //! systems on each of them, so the reading is done here, in plain code.
 //!
 //! Reading refuses everything that is not an absolute, plain, local path. Windows has many ways to write one folder:
-//! each is either folded to one form here or refused outright, and a refusal costs nothing.
+//! each is either folded to one form here or refused outright, and a refusal costs nothing. The app itself may have its folder on a server's
+//! share as well ([`Lexical::read_there`], B1601), and nobody else.
 
 use crate::{Os, Refusal};
 
 /// What is wrong with a share, a mapped drive among them, whose real path is one: the person is told it in words of its own.
 pub(crate) const NETWORK: &str = "it is a network path";
 
-/// An absolute local path: a drive on Windows, then its parts. Nothing in it is `.` or `..`.
+/// What is wrong with what Windows writes as a share and is none that a program can lock a file on for itself, or is this computer's own disk.
+pub(crate) const NO_SHARE: &str = "it is no folder on a file server";
+
+/// An absolute path: a drive on Windows, or a server and its share, then its parts. Nothing in it is `.` or `..`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lexical {
-    /// `c:` on Windows, as written. Empty elsewhere.
+    /// `c:` on Windows, as written, or `\\server\share`. Empty elsewhere.
     drive: String,
     parts: Vec<String>,
     os: Os,
@@ -44,7 +48,7 @@ impl Lexical {
             return Err(malformed("it holds a NUL"));
         }
         match os {
-            Os::Windows => Self::read_windows(text, malformed),
+            Os::Windows => Self::read_windows(text, false, malformed),
             Os::Mac | Os::Linux => {
                 let rest = text.strip_prefix('/').ok_or_else(|| malformed("it is not absolute"))?;
                 let parts = Self::read_parts(rest.split('/'), os, malformed)?;
@@ -53,14 +57,51 @@ impl Lexical {
         }
     }
 
-    fn read_windows(text: &str, malformed: impl Fn(&'static str) -> Refusal) -> Result<Self, Refusal> {
+    /// The same, and on Windows a folder on a share too: `\\server\share\x`, or as the kernel says it.
+    pub fn read_there(os: Os, text: &str) -> Result<Self, Refusal> {
+        if os != Os::Windows || text.contains('\0') {
+            return Self::read(os, text);
+        }
+        Self::read_windows(text, true, |why| Refusal::Malformed { path: text.to_string(), why })
+    }
+
+    /// `text` read as this was: only what is below a folder on a share may be on one.
+    pub fn again(&self, text: &str) -> Result<Self, Refusal> {
+        if self.is_on_a_share() { Self::read_there(self.os, text) } else { Self::read(self.os, text) }
+    }
+
+    /// Whether it lies on a share.
+    pub fn is_on_a_share(&self) -> bool {
+        self.drive.starts_with("\\\\")
+    }
+
+    /// `server\share\x`, what stands before its parts read and held.
+    fn read_share(rest: &str, malformed: impl Fn(&'static str) -> Refusal) -> Result<Self, Refusal> {
+        let mut names = rest.splitn(3, '\\');
+        let (server, share) = (names.next().unwrap_or_default(), names.next().unwrap_or_default());
+        // `server@SSL` is a page's folder on the web, and the next two are another system on this computer and a far desktop's disk.
+        let plain = server.chars().any(char::is_alphanumeric)
+            && server.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'));
+        let none = ["wsl.localhost", "tsclient"].contains(&fold(server).as_str());
+        // `C$` is a whole disk, under a name its administrator has for it: this computer's own stands there as well.
+        let disk = share.len() == 2 && share.ends_with('$');
+        let systems = ["admin$", "ipc$", "print$", "davwwwroot"].contains(&fold(share).as_str());
+        if server.is_empty() || share.is_empty() || !plain || none || disk || systems {
+            return Err(malformed(NO_SHARE));
+        }
+        Self::read_parts([share].into_iter(), Os::Windows, &malformed)?;
+        let parts = Self::read_parts(names.next().unwrap_or_default().split('\\'), Os::Windows, &malformed)?;
+        Ok(Self { drive: format!("\\\\{server}\\{share}"), parts, os: Os::Windows })
+    }
+
+    fn read_windows(text: &str, shares: bool, malformed: impl Fn(&'static str) -> Refusal) -> Result<Self, Refusal> {
         let unified = text.replace('/', "\\");
         // `\\?\C:\x` is `C:\x` said to the kernel directly: one folder, folded to the plain form. Every other
         // double-backslash form is a share or a device, and the preview has no reason to live on either.
         let plain = match unified.strip_prefix("\\\\?\\") {
             // By characters, not bytes: `\\?\` then a wide character cut at byte 4 panicked (W6).
             Some(rest) if rest.get(..4).is_some_and(|start| start.eq_ignore_ascii_case("UNC\\")) => {
-                return Err(malformed(NETWORK));
+                return if shares { Self::read_share(&rest[4..], malformed) } else { Err(malformed(NETWORK)) };
             }
             Some(rest) => rest,
             None => &unified,
@@ -68,8 +109,8 @@ impl Lexical {
         if plain.starts_with("\\\\.\\") {
             return Err(malformed("it is a device path"));
         }
-        if plain.starts_with("\\\\") {
-            return Err(malformed(NETWORK));
+        if let Some(rest) = plain.strip_prefix("\\\\") {
+            return if shares { Self::read_share(rest, malformed) } else { Err(malformed(NETWORK)) };
         }
         let mut chars = plain.chars();
         let (letter, colon, separator) = (chars.next(), chars.next(), chars.next());
@@ -235,6 +276,64 @@ mod tests {
         ] {
             assert!(matches!(read(os, text), Err(Refusal::Malformed { .. })), "{os:?} {text:?} was read");
         }
+    }
+
+    /// B1601: a folder on a file server, for the app itself, however Windows writes it; and what is written so and is none.
+    #[test]
+    fn a_share_is_read_by_who_asks_for_it_and_by_nobody_else() {
+        for (text, parts, back) in [
+            ("\\\\server\\share\\x", vec!["x"], "\\\\server\\share\\x"),
+            ("//server/share//x/y/", vec!["x", "y"], "\\\\server\\share\\x\\y"),
+            ("\\\\?\\UNC\\Server.example\\people$\\x", vec!["x"], "\\\\Server.example\\people$\\x"),
+            ("\\\\?\\unc\\10.0.0.7\\share", vec![], "\\\\10.0.0.7\\share\\"),
+            ("C:\\Users\\x", vec!["Users", "x"], "C:\\Users\\x"),
+        ] {
+            let path = Lexical::read_there(Os::Windows, text).unwrap_or_else(|refusal| panic!("{text}: {refusal}"));
+            assert_eq!(path.parts(), parts.as_slice(), "{text}");
+            assert_eq!(path.text(), back, "{text}");
+            assert_eq!(path.is_on_a_share(), !text.starts_with('C'), "{text}");
+            assert_eq!(read(Os::Windows, text).is_err(), path.is_on_a_share(), "the preview has none: {text}");
+            assert_eq!(path.again(&path.text()).expect("read again"), path);
+        }
+        for text in [
+            "\\\\localhost\\C$\\Users\\x",
+            "\\\\?\\UNC\\server\\d$\\x",
+            "\\\\server\\ADMIN$\\x",
+            "\\\\server@SSL\\DavWWWRoot\\x",
+            "\\\\server\\DavWWWRoot\\x",
+            "\\\\wsl$\\made-up\\home",
+            "\\\\wsl.localhost\\made-up\\home",
+            "\\\\tsclient\\c\\x",
+            "\\\\server",
+            "\\\\server\\",
+            "\\\\\\share\\x",
+            "\\\\.\\pipe\\x",
+            "\\\\?\\UNC\\.\\pipe\\x",
+            "\\\\?\\UNC\\",
+            "\\\\server\\share\\..\\x",
+            "\\\\server\\..\\x",
+            "\\\\server\\share\\NUL",
+            "\\\\server\\con\\x",
+            "\\\\server\\share\\x.",
+            "\\\\server\\share\\a:b",
+            "\\\\server\\share\\a\0b",
+            "\\Users\\x",
+            "",
+        ] {
+            let read = Lexical::read_there(Os::Windows, text);
+            assert!(matches!(read, Err(Refusal::Malformed { .. })), "{text:?} was read: {read:?}");
+        }
+        for os in [Os::Linux, Os::Mac] {
+            let mounted = Lexical::read_there(os, "//server/share/x").expect("a plain path there");
+            assert!(!mounted.is_on_a_share() && mounted.text() == "/server/share/x");
+        }
+        let root = Lexical::read_there(Os::Windows, "\\\\server\\share\\data").expect("read");
+        let below = Lexical::read_there(Os::Windows, "\\\\SERVER\\Share\\Data\\x").expect("read");
+        let other = Lexical::read_there(Os::Windows, "\\\\server\\share2\\data").expect("read");
+        assert!(below.is_within(&root) && !other.is_within(&root));
+        assert_eq!(root.parent().and_then(|above| above.parent()), None, "the share itself is the top");
+        let local = read(Os::Windows, "C:\\x").expect("read");
+        assert!(local.again("\\\\server\\share\\x").is_err(), "nothing below a disk of its own is on a share");
     }
 
     #[test]

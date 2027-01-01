@@ -1188,6 +1188,8 @@ mod tests {
         from_root.write("ai/credentials.json", b"key").expect("a key");
         from_root.create_dir("operator").expect("a folder");
         from_root.write("operator/log.jsonl", b"{}").expect("a log");
+        from_root.create_dir("open").expect("a folder");
+        from_root.write("open/desk1234.json", b"{}").expect("a computer's");
         from_root.create_dir("deckversions/d1").expect("a folder");
         from_root.write("deckversions/d1/p1.json", b"{}").expect("a version");
         from_root.write("deckversions/d1/p1.txt", b"x").expect("not a version");
@@ -1201,6 +1203,7 @@ mod tests {
         assert_eq!(backup.entries().last().map(|(n, _)| n), Some("manifest.json"), "the manifest last");
         assert!(backup.get("ai/credentials.json").is_none(), "never a key");
         assert!(backup.get("operator/log.jsonl").is_none(), "nor what Claude did here");
+        assert!(backup.get("open/desk1234.json").is_none(), "nor which computers have the folder");
         assert!(backup.get("deckversions/d1/p1.txt").is_none());
 
         let (to, to_root) = store(&dir.path().join("b"));

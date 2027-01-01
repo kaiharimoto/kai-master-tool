@@ -191,6 +191,7 @@ mod tests {
         put(&root, "ai/traces/.2026-10-11.jsonl.tmp", "secret");
         put(&root, "ai/traces/deeper/2026-10-11.jsonl", "secret");
         put(&root, "neue.db", "secret");
+        put(&root, "open/desk1234.json", r#"{"name":"secret"}"#);
         let (names, all) = read(zip(&root, "Neue test", &scrub(&root), &[]).expect("a zip"));
         assert_eq!(
             names,
