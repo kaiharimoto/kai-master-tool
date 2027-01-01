@@ -182,3 +182,8 @@ offered. After it: the Android half read as one, b670a5dabc to the second tree, 
 
 **r67c, from 12:15 UTC on 1 January: what a swarm changes that is no guide.** The ten nights once more on the next round's tree, by keys alone and on a phone; then siding plans and a web's notes, which a swarm may write as it may a guide:
 each yes, no, Undo and late answer on them, a plan that kai changed meanwhile, a web that came by sync, a deck taken out of its web before the yes; then every small mistake in `neue-core/src/ai/questions` and `proposals` that no test notices.
+
+**r68a, from 12:15 UTC on 1 January: a Claude who has never seen Neue.** The operator's tools are written by those who know the app. Take the part of a Claude at the desk who has the list of tools and their words and nothing else: on a made-up
+home with the next round's program and a model that answers from a script, do ten things kai would ask for (look whether last night went well and say why it stopped; keep what is good of it; start tonight's swarm with a budget; put right a
+siding plan and take it back; find why a deck is not legal; a lesson's lines; a crash's cause; bring a deck in from a text; get the guide ready for the site; update the app). For each: how many calls, which was the first wrong one, what word
+of a description sent you there, and what the answer left unsaid. Mend the words and the answers, not the count of tools; each mend with the calls before and after. Critic A reads the words, rel-security whatever opens more than before.
