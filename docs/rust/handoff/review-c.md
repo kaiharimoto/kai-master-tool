@@ -780,3 +780,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     not in *Decks* and its own menu has neither *Versions…* nor *Player's guide* (LATER 113), a swarm may be done before its minutes are, and after a restore every deck is changed "just now" in the order turned round (LATER 112). Not walked: anything of Windows, the old app itself, a real Ai,
     days 5 to 7.
 136. **Yes**: hunt/duel `61a65e502` (B1895) and `e1537610c` (B1817), read and run; r76b `8fe5b7cd2`, `a534d76e0`, `68fe4d3ae` on r64b's road, read; hunt/ai `9a8425179` (the words of B1834), read.
+137. **Yes**, read and run: improve-a `1dbd0d61c` and `33f61fbea` (B1887, B1901), who mends besides that the last Swiss round ended the day of one who makes the cut; r76b's three of 136, run too (one_number 3, prep 93, event_day 2).
+138. r78a `fd4da81c2` (*Next match*): **not yet**. Three matches of one evening ([as they were played](tests/three_matches_of_one_evening.rs.txt)): a round written down late puts a match in play away where its clock is stopped or was never begun, and once the app was closed it is gone for good.
+    It should go by itself only where its time is up or a player is at nothing, and else be offered.
