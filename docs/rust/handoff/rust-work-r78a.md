@@ -106,3 +106,4 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
 3. **The walk** (c987eedd1d): run 53099309268 (Android 9 and 16, a phone) fell once on each at twice the letters lying down: the builder's name had scrolled out of the
    index above and the walk looked below alone. Mended, and tried on the stand-in at two heights where the index scrolls. Everything after that step went through, so
    every page lying down at 200 % is the one thing not seen. Two new things are asked: the size a picture was read at, one of them upright, and a talk's kept HEIC.
+4. **What is left of LATER 76**, for kai: [three questions with pictures](r78a/EVENT-DAY.md): where a phone opens on the event's day, the opponent kept, a bye. Not built.
