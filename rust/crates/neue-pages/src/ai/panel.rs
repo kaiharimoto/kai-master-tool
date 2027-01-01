@@ -23,7 +23,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::answer::Sheet;
 use super::face;
-use super::hearing::Hearing;
+use super::hearing::{self, Hearing};
 use super::pictures;
 use super::seminar::bar;
 use super::state::{AiState, Writing};
@@ -624,7 +624,7 @@ impl Panel<'_> {
         }));
         parts.extend(pictures::waiting(kit, self.app, ai));
         parts.push(self.field());
-        if self.goes_out() {
+        if self.goes_out() && !hearing::behind(self.app) {
             parts.push(kit.nu_text(ORDINARY, Role::Label, kit.colors.quiet, None, TextAlign::Left));
         }
         let picture = Press::new(PICTURE)

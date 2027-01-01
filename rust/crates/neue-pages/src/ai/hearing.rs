@@ -16,6 +16,7 @@ use super::hands::{set_open, set_up};
 use super::notice;
 use super::state::{AiState, Ends};
 use super::voice::Voice;
+use crate::chessy::stage;
 use crate::pages::duel::duels::Duels;
 use crate::shell::{App, Field, Held};
 use crate::sound::{Deaf, Downloading, Listening, ORDINARY, Ordinary, Reading, Sound};
@@ -198,15 +199,27 @@ pub fn microphone(app: &App) -> bool {
     app.held::<Hearing>().is_some_and(|h| h.mouth != Mouth::Shut)
 }
 
-/// What the window says where no box does: the system's ordinary recogniser listens, for Ai with its box out of sight or for the
-/// table with no box of its own open.
-pub(crate) fn unsaid(app: &App) -> Option<&'static str> {
+/// Whether something of the window's own stands over what the page shows: a dialog, a menu, the palette, the card opened large, zen, or
+/// Chessy. What a box says is then said by the window.
+pub(crate) fn behind(app: &App) -> bool {
+    app.overlaid() || app.desk.viewing.is_some() || app.zen.stands() || stage::covers(app)
+}
+
+/// Whether the table's box says that the system's ordinary recogniser listens.
+pub(crate) fn table_says(app: &App, duels: &Duels) -> bool {
+    duels.voice.goes_out() && !behind(app) && !app.under_ai()
+}
+
+/// What the window says where no box in sight does: the system's ordinary recogniser listens, for Ai or for the table. `bare`, the page has
+/// the whole window and no panel stands by it.
+pub(crate) fn unsaid(app: &App, bare: bool) -> Option<&'static str> {
     if crate::GUESTS_ALONE {
         return None;
     }
-    let ai = app.held::<Hearing>().is_some_and(Hearing::goes_out) && !super::panel::has_box(app);
-    let table = app.held::<Duels>().is_some_and(|duels| duels.voice.goes_out() && duels.spot.open.is_none());
-    (ai || table).then_some(ORDINARY)
+    let ai =
+        app.held::<Hearing>().is_some_and(Hearing::goes_out) && (bare || behind(app) || !super::panel::has_box(app));
+    let of = |duels: &Duels| duels.voice.goes_out() && (duels.spot.open.is_none() || !table_says(app, duels));
+    (ai || app.held::<Duels>().is_some_and(of)).then_some(ORDINARY)
 }
 
 /// See [`microphone`].

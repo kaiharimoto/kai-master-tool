@@ -12,9 +12,11 @@ use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::text::spotlight::Mode;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::settings::settings_catalog::SettingsTopic;
+use neue_kit::reader::What;
 use neue_pages::ai::hearing;
 use neue_pages::ai::run::{Problem, Told};
 use neue_pages::builder::Form;
+use neue_pages::chessy::stage;
 use neue_pages::desk::Input;
 use neue_pages::pages::duel::net::{Network, table_over};
 use neue_pages::shell::PageId;
@@ -131,6 +133,60 @@ fn that_what_is_said_may_leave_the_phone_is_said_while_it_may() {
     w.click(SPEAK);
     until(&mut w, "listened to", |_| listens(&mouth, 2));
     assert!(!w.says(ORDINARY));
+}
+
+type Does = Box<dyn Fn(&mut Window)>;
+
+/// Whatever comes over the box, the window says it there, once and over it; and the box again once that is gone.
+#[test]
+fn what_stands_over_the_box_does_not_hide_that_what_is_said_may_leave_the_phone() {
+    let (mut w, _) = open((Form::Phone { tall: true }, (720, 1280), 2.0));
+    let mouth = Mouth::given(&mut w.hands.app);
+    w.click(SPEAK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    mouth.hears(Heard::Ordinary);
+    until(&mut w, "said so", |w| w.says(ORDINARY));
+    // How often it is said, and whether over the page: the window's own stands on a ground.
+    let said = |w: &Window| {
+        let noted = w.hands.page.said().all().iter().filter(|s| s.what == What::Note && s.name == ORDINARY).count();
+        (w.said().iter().filter(|words| *words == ORDINARY).count(), noted)
+    };
+    assert_eq!(said(&w), (1, 0));
+    let card = w.hands.app.builder.deck.main[0];
+    let over: [(&str, Does); 4] = [
+        ("a dialog", Box::new(|w| neue_pages::ai::hands::open_context(&mut w.hands.app))),
+        ("the card large", Box::new(move |w| w.hands.app.desk.viewing = Some(card))),
+        ("the palette", Box::new(|w| does(w, DeskAction::Palette))),
+        ("a menu", Box::new(|w| w.click("ai:more"))),
+    ];
+    for (what, comes) in over {
+        comes(&mut w);
+        w.settled();
+        assert!(w.hands.app.covered(), "{what}");
+        assert_eq!(said(&w), (1, 1), "{what}");
+        w.key("escape");
+        w.settled();
+        assert_eq!(said(&w), (1, 0), "{what} gone");
+        assert!(hearing::microphone(&w.hands.app), "{what}");
+    }
+}
+
+/// Over Chessy as well, who has the window for herself.
+#[test]
+fn chessy_does_not_hide_that_what_is_said_may_leave_the_phone() {
+    let (mut w, _) = open((Form::Phone { tall: true }, (720, 1280), 2.0));
+    let mouth = Mouth::given(&mut w.hands.app);
+    w.click(SPEAK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    mouth.hears(Heard::Ordinary);
+    until(&mut w, "said so", |w| w.says(ORDINARY));
+    let clock = w.hands.clock;
+    stage::take_over(&mut w.hands.app, clock);
+    for _ in 0..20 {
+        w.hands.wait(500);
+        assert!(stage::covers(&w.hands.app) && hearing::microphone(&w.hands.app));
+        assert_eq!(w.said().iter().filter(|words| *words == ORDINARY).count(), 1, "once");
+    }
 }
 
 /// At every turn of talk mode it is there to be read, and a reader is told once.

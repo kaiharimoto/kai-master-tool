@@ -3,6 +3,7 @@
 
 use neue_pages_common as common;
 
+use common::ai::connected;
 use common::ear::Ear;
 use common::table::{Table, zone};
 use neue_core::board::board_card::{CardPosition, DuelPhase};
@@ -10,6 +11,7 @@ use neue_core::duel::action::{self, Answer, DuelAction};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::ZoneKind;
 use neue_core::duel::text::spotlight::Mode;
+use neue_kit::reader::What;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
@@ -467,6 +469,33 @@ fn with_no_box_the_window_says_that_a_command_may_leave_the_phone() {
     assert_eq!((mode(&t), times(&t)), (None, 1));
     ear.tells(&mut t, Heard::Over);
     assert_eq!(times(&t), 0);
+}
+
+/// A dialog, or Ai's panel over all of a phone, hides the box and not what it says of who listens.
+#[test]
+fn what_stands_over_the_box_does_not_hide_that_a_command_may_leave_the_phone() {
+    let times = |t: &Table| t.window.said().iter().filter(|words| *words == ORDINARY).count();
+    let noted = |t: &Table| {
+        t.window.hands.page.said().all().iter().filter(|s| s.what == What::Note && s.name == ORDINARY).count()
+    };
+    let mut t = Table::new(Form::Phone { tall: true }, (720, 1280), 2.0);
+    let _made = connected(&mut t.window.hands.app);
+    let ear = Ear::given(&mut t);
+    t.duels(Duels::voice_press);
+    ear.tells(&mut t, Heard::Ordinary);
+    assert_eq!((times(&t), noted(&t)), (1, 0));
+    neue_pages::ai::hands::open_context(&mut t.window.hands.app);
+    t.window.settled();
+    assert!(t.window.hands.app.dialog_open());
+    assert_eq!((times(&t), noted(&t)), (1, 1), "a dialog");
+    t.window.hands.app.close_dialog();
+    neue_pages::ai::hands::set_open(&mut t.window.hands.app, true);
+    t.window.settled();
+    assert!(t.duel().voice.goes_out());
+    assert_eq!((times(&t), noted(&t)), (1, 1), "Ai's panel");
+    neue_pages::ai::hands::set_open(&mut t.window.hands.app, false);
+    t.window.settled();
+    assert_eq!((times(&t), noted(&t)), (1, 0), "the box again");
 }
 
 #[test]
