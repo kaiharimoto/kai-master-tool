@@ -2287,3 +2287,7 @@ folder on a share, and says so.
 **1 January 2027, 14:06 UTC. The round `7d3ab1a037` is not the one that goes green, and gets no second run.** Three kept things stand in its way and none is the app's fault: the prints of fourteen old duels, whose logs
 have said whose zone it was since B1654 (`fixtures/old/duels/told.txt`, on all four systems); the stand-in of *Windows scripts*; and on Windows perhaps `killed`. All are in the round after. Its runs go on to their
 ends for everything else they say, and the round after is the one that has to be green whole. From now on neue-lanes is asked whole for every round, never by the names of its laws.
+
+**1 January 2027, 14:12 UTC. What a drawn duel does to a match is Konami's own word, read in their [policy 2.5](https://img.yugioh-card.com/en/downloads/penalty_guide/YGOTCG_Tournament_Policy_v_2_5.pdf).** A match may go past
+three duels where one is drawn; whoever first wins two has it; after a draw somebody is chosen by chance again. Every table, the Lounge, Prep's form and the simulated matches do that and no rule of their own (B1818 to
+B1820).
