@@ -273,7 +273,7 @@ If Claude gives you a newer 1.90 in the week, open its installer over the one yo
 
 1. Close Neue on the tablet and the phone, so that the fault does not travel.
 2. On the PC, in the Neue you have now: Settings › Data & offline › Device sync, and beside *By itself* press *Off*.
-3. **Only one deck is wrong, and you can still open it:** open it in Builder and press *History* (or *More…*, then *History…*). At the foot of that list stands "Saved versions": press the last good one. Look at the deck, and press Ctrl S to keep it. If no "Saved versions" stand there, go on at line 4. The other decks stay as they are. (Versions have no
+3. **Only one deck is wrong, and you can still open it:** open it in Builder and press *History* (or *More…*, then *History…*). At the foot of that list stands "Saved versions": press the last good one. (*Put back* stands beside it, and here it is safe: it changes this one deck.) Is it not the right one? Press *History* again, and take the one below. Press Ctrl S to keep the good one. If no "Saved versions" stand there, go on at line 4. The other decks stay as they are. (Versions have no
    notes, and one is kept only when the Main or the Extra Deck changed.) Then go on at line 7.
 4. **For anything else:** Settings › Data & offline › Backups & restore › *Restore*. A list opens, each line with its day, why it was made, and how many decks it holds.
 5. The newest line is on top. Go down from there to the first one that is **older than the fault**, and press *Restore…* beside it. "Before 1.90.n (from 1.3.n)" is everything as the old Neue left it; after day 2 there are two of them, and the lower one is day 1's. It begins at once.
