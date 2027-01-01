@@ -19,6 +19,7 @@ use neue_core::deck::legality;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::model::card::{CardId, Format};
+use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
 use neue_core::prep::dates;
 use neue_core::remote::player_pages::{self, PlayerCareer, TournamentPlayer, Unread};
@@ -433,13 +434,7 @@ fn read_deck(d: &TournamentDeck) -> Reply {
     Reply::Waits(Box::new(move |app| {
         let cards = &app.builder.cards;
         let section = |ids: &[CardId]| {
-            let mut counts: Vec<(CardId, usize)> = Vec::new();
-            for id in ids {
-                match counts.iter_mut().find(|(have, _)| have == id) {
-                    Some((_, n)) => *n += 1,
-                    None => counts.push((*id, 1)),
-                }
-            }
+            let counts = card_identity::listed(ids, |id| cards.by_id(id));
             let name = |id: CardId| cards.by_id(id).map_or_else(|| format!("card {}", id.0), |c| c.name.clone());
             counts.into_iter().map(|(id, n)| format!("{n} {}", name(id))).collect::<Vec<_>>().join("\n")
         };

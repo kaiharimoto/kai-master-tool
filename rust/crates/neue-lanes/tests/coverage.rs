@@ -3077,6 +3077,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("json.rs", "literal", "deck_groups_codec::write writes every number through it"),
     ("json.rs", "int_or_null", "deck_groups_codec::read reads every colour, order and hand through it"),
     ("model/card_identity.rs", "copies_of_card", "copies_of counts a card the pool knows through it"),
+    ("model/card_identity.rs", "listed", "prep_plan::lines makes the sheet of it, which the prep lanes ask"),
     ("deck/legality.rs", "word", "release and problem name the region through it"),
     ("web/web_codec.rs", "MAGIC", "is_web reads it and write writes it"),
     ("duel/coach/misplay_drills.rs", "pts", "misplay_drills::verdict says every number through it"),

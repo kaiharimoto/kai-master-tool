@@ -157,13 +157,7 @@ fn list_decks(app: &mut App, query: Option<&str>) -> Said {
 
 /// `counted`: each card once, with its copies, in the deck's order.
 fn counted(cards: &CardIndex, ids: &[CardId]) -> Element {
-    let mut counts: Vec<(CardId, usize)> = Vec::new();
-    for id in ids {
-        match counts.iter_mut().find(|(have, _)| have == id) {
-            Some((_, n)) => *n += 1,
-            None => counts.push((*id, 1)),
-        }
-    }
+    let counts = card_identity::listed(ids, |id| cards.by_id(id));
     let said = |(id, n): &(CardId, usize)| {
         let name = cards.by_id(*id).map_or("unknown card", |card| card.name.as_str());
         Element::string(format!("{n} {name} ({})", id.0))

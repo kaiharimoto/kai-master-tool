@@ -99,15 +99,8 @@ fn web(app: &mut App, id: &str) -> Option<neue_core::stored::generated::DeckWeb>
 }
 
 /// Each card once with its copies, in the order first found.
-fn counted(ids: &[CardId]) -> Vec<(CardId, usize)> {
-    let mut out: Vec<(CardId, usize)> = Vec::new();
-    for id in ids {
-        match out.iter_mut().find(|(have, _)| have == id) {
-            Some((_, n)) => *n += 1,
-            None => out.push((*id, 1)),
-        }
-    }
-    out
+fn counted(cards: &CardIndex, ids: &[CardId]) -> Vec<(CardId, usize)> {
+    card_identity::listed(ids, |id| cards.by_id(id))
 }
 
 /// "3 Lantern Warden, 1 912345678".
@@ -120,7 +113,7 @@ fn named(cards: &CardIndex, counts: &[(CardId, usize)]) -> String {
 
 /// `names(ids).ifEmpty { "nothing" }`.
 pub(crate) fn names(cards: &CardIndex, ids: &[CardId]) -> String {
-    if ids.is_empty() { "nothing".into() } else { named(cards, &counted(ids)) }
+    if ids.is_empty() { "nothing".into() } else { named(cards, &counted(cards, ids)) }
 }
 
 /// How long notes may be and still stand whole in an answer beside what else it says: longer, it is cut in its middle
@@ -190,7 +183,7 @@ fn get_web(app: &mut App, id: &str) -> Answer {
             if e.mine {
                 o.put("mine", Element::literal("true"));
             }
-            let mut top = counted(&deck.entry.deck.main);
+            let mut top = counted(cards, &deck.entry.deck.main);
             top.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
             top.truncate(10);
             o.put("headline", Element::string(named(cards, &top)));

@@ -10,6 +10,7 @@ use neue_core::duel::net::net_match;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
+use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
 use neue_core::prep::event_odds;
 use neue_core::prep::prep_model::{
@@ -546,8 +547,10 @@ fn next(app: &mut App, keys: &[&str]) -> String {
 /// `names(list)`: "2× Lantern Warden, 1× 912345678".
 fn names(cards: &CardIndex, ids: &[CardId]) -> String {
     let name = |id: CardId| cards.by_id(id).map_or_else(|| id.0.to_string(), |c| c.name.clone());
-    let all: Vec<String> =
-        deck_siding::counted(ids).into_iter().map(|(id, n)| format!("{n}\u{d7} {}", name(id))).collect();
+    let all: Vec<String> = card_identity::listed(ids, |id| cards.by_id(id))
+        .into_iter()
+        .map(|(id, n)| format!("{n}\u{d7} {}", name(id)))
+        .collect();
     if all.is_empty() { "nothing".into() } else { all.join(", ") }
 }
 

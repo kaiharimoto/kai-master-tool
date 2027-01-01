@@ -25,6 +25,13 @@ pub fn counts<'a>(ids: &[CardId], cards: impl Fn(CardId) -> Option<&'a Card>) ->
     out
 }
 
+/// The same, each card under the printing of it that stands first: what a list a person or Ai reads is made of, so that a card in two
+/// artworks is one line of it (B1789).
+pub fn listed<'a>(ids: &[CardId], cards: impl Fn(CardId) -> Option<&'a Card>) -> Vec<(CardId, usize)> {
+    let first = |card: CardId| ids.iter().copied().find(|id| canonical(*id, &cards) == card).unwrap_or(card);
+    counts(ids, &cards).into_iter().map(|(card, n)| (first(card), n)).collect()
+}
+
 /// `distinct`: the distinct cards, as canonical passcodes, in first-seen order.
 pub fn distinct<'a>(ids: &[CardId], cards: impl Fn(CardId) -> Option<&'a Card>) -> Vec<CardId> {
     counts(ids, cards).into_iter().map(|(id, _)| id).collect()

@@ -92,7 +92,8 @@ pub fn ydke_decode(code: &str) -> Option<Deck> {
 }
 
 /// `DeckText.write`: each section that holds a card, as `Main Deck (40)` and a line a card, `3 Name`, in the order
-/// each card first appears; a card `name` does not know is written by its passcode.
+/// each card first appears; a card `name` does not know is written by its passcode. Two printings of a card have one name, and are one
+/// line (B1789).
 #[must_use]
 pub fn deck_text(deck: &Deck, name: impl Fn(CardId) -> Option<String>) -> String {
     let mut lines: Vec<String> = Vec::new();
@@ -104,17 +105,15 @@ pub fn deck_text(deck: &Deck, name: impl Fn(CardId) -> Option<String>) -> String
             lines.push(String::new());
         }
         lines.push(format!("{title} ({})", ids.len()));
-        let mut counts: Vec<(CardId, usize)> = Vec::new();
+        let mut counts: Vec<(String, usize)> = Vec::new();
         for id in ids {
-            match counts.iter_mut().find(|(seen, _)| seen == id) {
+            let written = name(*id).unwrap_or_else(|| id.0.to_string());
+            match counts.iter_mut().find(|(seen, _)| *seen == written) {
                 Some((_, n)) => *n += 1,
-                None => counts.push((*id, 1)),
+                None => counts.push((written, 1)),
             }
         }
-        for (id, n) in counts {
-            let written = name(id).unwrap_or_else(|| id.0.to_string());
-            lines.push(format!("{n} {written}"));
-        }
+        lines.extend(counts.into_iter().map(|(written, n)| format!("{n} {written}")));
     }
     lines.join("\n")
 }
