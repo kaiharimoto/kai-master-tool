@@ -1287,6 +1287,7 @@ impl Page for World {
             changed |= app.scrolls.len() != places;
             changed |= self.settles_library(app, w);
             changed |= self.settles_study(app, w);
+            changed |= self.shows_answer(app, drawn);
             changed |= self.settles_thoughts(app, w);
             changed |= self.settles_browser(app, w);
             aloud::follow(app, w, &mut self.told);

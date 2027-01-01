@@ -88,6 +88,15 @@ pub(super) fn clicked(app: &mut App, w: &mut Worlds, path: &str, opens: bool) {
     }
 }
 
+/// What one click does to a file or an icon, `picked` already or not: a finger's tap opens it, and a mouse's opens it by two.
+pub(super) fn clicks(picked: bool, finger: bool) -> &'static str {
+    match (finger, picked) {
+        (true, _) => "Open",
+        (false, true) => "Double-click to open",
+        (false, false) => "Select",
+    }
+}
+
 impl View<'_> {
     /// `FilesTools`: New file, once a world is open.
     pub(super) fn files_tools(&self) -> Vec<Node> {
@@ -121,7 +130,7 @@ impl View<'_> {
                 said.push(kit.label("open", true));
             }
             said.extend(lang(&row.path).map(|lang| kit.label(lang, true)));
-            let press = Press::new(format!("{FILE}{}", row.path)).caption(if picked { "Open" } else { "Select" });
+            let press = Press::new(format!("{FILE}{}", row.path)).caption(clicks(picked, self.finger()));
             Node::row(self.px(6.0), Bias::CENTER, said).outside(vec![
                 Modifier::FillMaxWidth,
                 Modifier::Height(tall),

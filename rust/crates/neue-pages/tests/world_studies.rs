@@ -438,3 +438,34 @@ fn an_argument_is_worked_as_every_field_is_on_one_line_and_on_several() {
         w.works_as_a_field(field);
     }
 }
+
+/// In a window shorter than the form (B1725): what a study answers is seen as it comes, and the form is the hand's from there on.
+#[test]
+fn an_answer_below_the_window_s_edge_is_brought_into_sight_once() {
+    const FORM: &str = "scroll:world:study:form";
+    const ANSWER: &str = "world:study:answer";
+    let mut w = over(Form::Desk, (1280, 560), 1.0);
+    // Run is just in the window, and whatever it answers is past its edge.
+    let in_sight = |w: &Window| w.hands.page.press_at(RUN).is_some_and(|r| r[3] - r[1] > 20.0);
+    for by in 0_u16.. {
+        w.hands.app.scrolls.insert(FORM.into(), f32::from(by) * 8.0);
+        w.settled();
+        if in_sight(&w) {
+            break;
+        }
+    }
+    fills(&mut w, "trials", "0");
+    assert!(in_sight(&w));
+    w.click(RUN);
+    ended(&mut w);
+    let [_, top, _, foot] = w.hands.page.whole(FORM).expect("the form");
+    let seen = |w: &Window| {
+        let [_, from, _, to] = w.hands.page.whole(ANSWER).expect("the answer");
+        // All of it, or its beginning at the very top.
+        (from >= top - 1.0 && to <= foot + 1.0) || ((from - top).abs() <= 1.0 && to > foot)
+    };
+    assert!(seen(&w));
+    w.hands.app.scrolls.insert(FORM.into(), 0.0);
+    w.settled();
+    assert!(!seen(&w) && w.hands.app.scrolled(FORM) == 0, "it stands where the hand put it");
+}

@@ -3031,3 +3031,26 @@ fn a_window_opened_by_a_key_has_the_keys() {
     w.settled();
     assert_eq!(on(&w), "");
 }
+
+/// The words by the pointer are what one click does (B1725): one picks an icon or a file, and two open it; a finger's tap opens it.
+#[test]
+fn an_icon_and_a_file_say_what_one_click_does() {
+    let says = |w: &Window, name: &str| {
+        let found = w.hands.page.presses().into_iter().find(|(press, _)| press.name == name);
+        found.unwrap_or_else(|| panic!("no {name}")).0.caption.clone().unwrap_or_default()
+    };
+    let icon = "world:icon:library";
+    let mut w = desk();
+    assert_eq!(says(&w, icon), "Select");
+    w.click(icon);
+    w.settled();
+    assert_ne!(front(&mut w).as_deref(), Some("library"), "it is only picked");
+    assert_eq!(says(&w, icon), "Double-click to open");
+    w.click(icon);
+    w.settled();
+    assert_ne!(front(&mut w).as_deref(), Some("library"), "and one more click a while later picks it again");
+    double(&mut w, icon);
+    w.settled();
+    assert_eq!(front(&mut w).as_deref(), Some("library"));
+    assert_eq!(says(&over(Form::Tablet, (2560, 1600), 2.0), icon), "Open");
+}
