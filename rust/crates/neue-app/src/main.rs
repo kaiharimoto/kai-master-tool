@@ -131,6 +131,9 @@ enum AppEvent {
     /// An action chosen from the Mac's menu bar.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac has the bar.
     Chosen(neue_core::input::desk_shortcuts::DeskAction),
+    /// The Mac's own Quit, chosen there or by its keys.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Quit,
     /// A minute went by, and this is the memory now.
     Minute(Memory),
     /// The system asked the app to stop.
@@ -844,7 +847,7 @@ impl App {
     fn user_event(&mut self, event: AppEvent) {
         let event = match event {
             // Heard before the app is asked ([`Preview::user_event`]).
-            AppEvent::Woken | AppEvent::Stopped | AppEvent::Second(_) => return,
+            AppEvent::Woken | AppEvent::Stopped | AppEvent::Quit | AppEvent::Second(_) => return,
             AppEvent::Minute(memory) => {
                 if let Some(guard) = &mut self.guard {
                     self.again |= self.host.guard(guard, &memory);
@@ -1211,12 +1214,21 @@ impl Preview {
         }
         #[cfg(target_os = "macos")]
         if self.app.is_some() && self.bar.is_none() {
-            let proxy = std::sync::Mutex::new(self.proxy.clone());
+            let sends = || {
+                let proxy = std::sync::Mutex::new(self.proxy.clone());
+                move |event| {
+                    let proxy = proxy.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    let _ = proxy.send_event(event);
+                }
+            };
+            let (chosen, quit) = (sends(), sends());
             let shows = self.app.as_ref().map_or(menu::Shows { assistant: None }, App::bar_shows);
-            self.bar = menu::MenuBar::up(TITLE, shows, move |action| {
-                let proxy = proxy.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                let _ = proxy.send_event(AppEvent::Chosen(action));
-            });
+            self.bar = menu::MenuBar::up(
+                TITLE,
+                shows,
+                move |action| chosen(AppEvent::Chosen(action)),
+                move || quit(AppEvent::Quit),
+            );
         }
         if let Some(app) = &mut self.app {
             app.open(event_loop);
@@ -1270,6 +1282,13 @@ impl ApplicationHandler<AppEvent> for Preview {
         if matches!(event, AppEvent::Stopped) {
             self.stopped = true;
             event_loop.exit();
+            return;
+        }
+        if matches!(event, AppEvent::Quit) {
+            // As its window's close: a deck that is nowhere else is asked about first.
+            if self.app.as_mut().is_none_or(App::closes) {
+                event_loop.exit();
+            }
             return;
         }
         if let AppEvent::Second(asks) = &event {
