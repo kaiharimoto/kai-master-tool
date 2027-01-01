@@ -86,11 +86,12 @@ Its kept answers are not written yet. hunt/duel sends the list of its lanes that
 | r76b | `b2bc781c54` `ed4d3ad585` `db2bfd4da2` `0fb08fdb2d` |
 | r713, r712 | `d2b6e8509a` `d791fbe19d`; `3ec690c83b` `05ee011b96` (B1722) |
 | usability, hunt/platform, hunt/pages | `e1643bd0c7` `f439afef42`; `48d0dec4af`; `a27759dccd` `3f1d51b594` |
-| release-prep/security | `810035ef95` `a91e239dbf` `5eec7c989b` `0c77708ac0` `09a487c77e`, its two patches, and of `4e05c29588` the line in `doors.rs`: the other goes with `925d4dfba0`, which is being read |
+| release-prep/security | `810035ef95` `a91e239dbf` `5eec7c989b` `0c77708ac0` `09a487c77e`, its two patches, `925d4dfba0` `4e05c29588` |
 | r72a-decks | its patch for cards that come by themselves (B1748, B1749) |
 | The lead | `8490b943d4` `5608eebbbd` |
+| B1695, as one and never in parts | `16a4199217` `f936982d08` `58546b79a0` and release-prep/security's `noes-with-b1695.patch`; `3877286c83` before them |
 
-Out, though read, for what they stand on waits: `a0dad2cb53` and `b3ceb66dc3` (upon B1663); `c7305895a5`, `cb13de6340`, `bd7c01d6cb` (until `aa6da1e6c5` is read); `8cb840bf27`
+Out, though read, for what they stand on waits: `a0dad2cb53`, `00c585ae9c` and `b3ceb66dc3` (upon B1663); `c7305895a5`, `cb13de6340`, `bd7c01d6cb` (until `aa6da1e6c5` is read); `8cb840bf27`
 (B1723, to be one question with B1747's).
 
 ## Still to do
