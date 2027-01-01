@@ -7,7 +7,7 @@ to already is not here (`DECISIONS.md` has those).
 | | What is new to see | Who | Where |
 | --- | --- | --- | --- |
 | 1 | A guide's pages say what they mean, the worst first: "The guide is empty" in *Teaching notes* | critic A's list, usability's patch | `handoff/critic-a-guide-hour.md` on improve/a-critic |
-| 2 | With a guide up, the *Repository* field keeps its name and offers *Take it down* and *Leave it there* (B1651) | release-prep/security | being built |
+| 2 | Another repository typed while a guide is up: “…” *is still public at* …, *say what becomes of it*, with *Take it down*, *Leave it there* and *Cancel*; and one line where GitHub says that it is the same repository under a new name (B1651, B1658) | release-prep/security | `fdb4275fa2`; picture in `handoff/release-prep-security/site-another-repository.png`; critic A reads it |
 | 3 | At one screen with one seat's eyes: "… throws from the other seat.", "… chooses.", and the press *Sit at the other seat* (LATER 66) | r72a-decks | `c2e15ad5c4`, two pictures |
 | 4 | The form of an event's day (LATER 76's rest) | r78a | to be written |
 | 5 | The privacy page's new sentences: how often the card pool is asked about pictures (B1580), what B1474 changes, which recogniser listens on Android, that it is given the names of cards, and that the ordinary one may send the sound to its maker (B1647: kai's yes stands for that line) | the lead, from `docs/release/privacy.md` of hunt/platform, r67b-apps and r712 | with the page's next change |
