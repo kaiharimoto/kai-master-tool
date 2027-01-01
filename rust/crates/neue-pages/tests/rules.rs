@@ -770,3 +770,39 @@ fn a_kept_deck_is_judged_by_a_chosen_day_s_list_and_by_a_format_where_one_is_ask
     assert!(named.lines().next().is_some_and(|head| head.contains("in TCG:")), "{named}");
     assert!(!named.contains("Forbidden"), "{named}");
 }
+
+/// The list that filters a search is the list its lines tell of.
+#[test]
+fn a_search_says_where_a_card_stands_by_the_rules_it_was_made_under() {
+    let mut w = desk();
+    lists(&mut w);
+    let (first, third) = (card(&w, 0), card(&w, 6));
+    assert_eq!(third.tcg_ban_status, BanStatus::Limited, "today's own");
+    let line = |w: &mut Window, tool: &str, card: &Card| {
+        let key = if tool == "card_info" {
+            format!(r#"{{"cards":["{}"]}}"#, card.name)
+        } else {
+            format!(r#"{{"query":"{}"}}"#, card.name)
+        };
+        let said = asked(w, tool, &key);
+        let line = said.lines().find(|l| l.starts_with(&format!("{} (", card.name))).expect("its line").to_string();
+        (said.lines().next().expect("a line").to_string(), line)
+    };
+    let (head, said) = line(&mut w, "search_cards", &third);
+    assert!(said.contains("; TCG limited, OCG unlimited") && !head.contains("under"), "{head} {said}");
+    w.hands.app.update_settings(|s| s.legal_as_of = "2025-07-01".into());
+    w.hands.app.follow_rules();
+    let (head, said) = line(&mut w, "search_cards", &first);
+    assert!(head.ends_with("under TCG on 1 Jul 2025, by the June 2025 Lists (TCG):"), "{head}");
+    assert!(said.contains("; Forbidden \u{b7} June 2025 list"), "{said}");
+    let (_, said) = line(&mut w, "search_cards", &third);
+    assert!(!said.to_lowercase().contains("limited"), "free that day: {said}");
+    let (_, said) = line(&mut w, "card_info", &third);
+    assert!(said.contains("; today TCG limited, OCG unlimited"), "{said}");
+    w.hands.app.update_settings(|s| (s.legal_as_of, s.genesys) = (String::new(), true));
+    w.hands.app.follow_rules();
+    let (head, said) = line(&mut w, "search_cards", &first);
+    assert!(head.contains("under Genesys, 100 points") && said.contains("; Genesys \u{b7} 20 points"), "{head} {said}");
+    let (_, said) = line(&mut w, "search_cards", &third);
+    assert!(!said.contains("Genesys") && !said.contains("limited"), "it costs nothing: {said}");
+}

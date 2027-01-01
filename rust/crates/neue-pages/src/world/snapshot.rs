@@ -9,6 +9,7 @@ use neue_core::ai::library::library_catalog::{self, LibraryCatalog};
 use neue_core::ai::library::library_knowledge::LibraryKnowledge;
 use neue_core::cards::banlists::BanlistHistory;
 use neue_core::deck::deck_groups_codec;
+use neue_core::deck::deck_rules::DeckRules;
 use neue_core::duel::ai::combos::{self, Combo, ComboBook};
 use neue_core::duel::effects::fx_library::FOLDER;
 use neue_core::duel::effects::fx_trust::FxTrust;
@@ -63,6 +64,8 @@ pub(super) struct WorldSnapshot {
     shares: Vec<(String, i32)>,
     bans: [Option<BanlistHistory>; 2],
     region: Format,
+    /// What is in force where it is not the region's list of today.
+    rules: Option<DeckRules>,
     day: String,
     fork: Fork,
     root: Option<DataRoot>,
@@ -161,6 +164,7 @@ pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches, kept:
         counted: Counted { doc, saved: stored, webs, mine, web },
         bans,
         region: b.format,
+        rules: Some(b.rules()).filter(|rules| !rules.is_default()),
         day: b.today.clone(),
         fork: fork(app),
         root: app.folder.clone(),
@@ -281,6 +285,9 @@ impl WorldHost for WorldSnapshot {
     }
     fn format(&self) -> Format {
         self.region
+    }
+    fn rules(&self) -> Option<&DeckRules> {
+        self.rules.as_ref()
     }
     fn today(&self) -> Option<String> {
         Some(self.day.clone())

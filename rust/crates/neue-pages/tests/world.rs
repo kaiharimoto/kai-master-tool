@@ -10,11 +10,13 @@ use std::time::{Duration, Instant};
 
 use common::quick::quick;
 use common::window::Window;
+use neue_core::cards::banlist_store::BanlistDoc;
+use neue_core::cards::banlists::LimitationList;
 use neue_core::deck::deck_groups_codec;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::log::{DuelCodec, DuelHeader, SeatSetup};
 use neue_core::json::{self, Element, Object};
-use neue_core::model::card::Format;
+use neue_core::model::card::{BanStatus, Format};
 use neue_core::stored::generated::TestGame;
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::desk::app_ref::BuiltInApp;
@@ -23,6 +25,7 @@ use neue_core::world::desk::desk_model::DeskOp;
 use neue_core::world::desk::world_notices::NoticeKind;
 use neue_core::world::world::{AI, BoardKind, EventKind, World, YOU};
 use neue_core::world::world_codec;
+use neue_pages::banlists::Banlists;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::first_look;
@@ -649,6 +652,58 @@ fn a_script_reads_the_games_the_field_and_the_combos_the_person_keeps() {
     let groups = r#"{"Starters":["Made-up Kettle"],"Bricks":["Made-up Heron"]}"#;
     assert_eq!(lines[..3], [groups, "1 0", "d2 2"], "{}", said.err);
     assert!(lines[3].contains("no OCG banlists are kept yet"), "{}", lines[3]);
+}
+
+/// What the app plays by is what a script's `ygo.legal` and a study's sweep go by, unless a day or a region is asked.
+#[test]
+fn a_script_and_a_sweep_go_by_the_rules_in_force() {
+    let mut w = made("Rules");
+    w.hands.app.builder.today = "2030-01-02".to_string();
+    let name = w.hands.app.builder.cards.cards()[0].name.clone();
+    let listed = |title: &str, start: &str, all| LimitationList::new(Format::Tcg, title, start, None, all);
+    let doc = BanlistDoc {
+        lists: vec![
+            listed("June 2025 Lists (TCG)", "2025-06-01", vec![(name.clone(), BanStatus::Limited)]),
+            listed("June 2026 Lists (TCG)", "2026-06-01", Vec::new()),
+        ],
+        ..BanlistDoc::default()
+    };
+    w.hands.app.with(|lists: &mut Banlists, _| lists.hold(Format::Tcg, doc));
+    w.keep("d2", "Second Deck", &[0, 0, 1, 1, 1], None);
+    w.hands.app.follow_rules();
+    let legal = |w: &mut Window, asks: &str| {
+        let code = format!(
+            "var l = ygo.legal({asks}); print(l.list, l.date, JSON.stringify(l.issues).indexOf({name:?}) >= 0, 'source' in l);"
+        );
+        let run = js(w, &code).expect("it ran").record;
+        assert!(run.ok, "{}", run.err);
+        run.out.trim().to_string()
+    };
+    let swept = |w: &mut Window| {
+        let mut args = Object::default();
+        args.put("deck", Element::string("d2"));
+        args.put("card", Element::string(name.as_str()));
+        args.put("condition", Element::string(format!("{name}>=1")));
+        world(w, |x, app| x.tool(app, "ratios", &args, YOU)).expect("begun");
+        over(w).map(|o| o.record.out).expect("swept")
+    };
+    assert_eq!(legal(&mut w, "'d2'"), "June 2026 Lists (TCG) 2030-01-02 false true", "today's");
+    let free = swept(&mut w);
+    assert!(!free.contains("its limit"), "{free}");
+    w.hands.app.update_settings(|s| s.legal_as_of = "2025-07-01".into());
+    w.hands.app.follow_rules();
+    assert_eq!(legal(&mut w, "'d2'"), "June 2025 Lists (TCG) 2025-07-01 true true", "the day chosen");
+    assert_eq!(legal(&mut w, "'d2', '2026-07-01'"), "June 2026 Lists (TCG) 2026-07-01 false true", "the day asked");
+    assert_eq!(legal(&mut w, "'d2', null, 'tcg'"), "June 2026 Lists (TCG) 2030-01-02 false true", "the region asked");
+    let held = swept(&mut w);
+    let limit =
+        format!("{name} is limited in the TCG on 1 Jul 2025, by the June 2025 Lists (TCG): swept to 1, its limit");
+    assert!(held.contains(&limit), "{held}");
+    w.hands.app.update_settings(|s| (s.legal_as_of, s.genesys) = (String::new(), true));
+    w.hands.app.follow_rules();
+    assert!(legal(&mut w, "'d2'").starts_with("Genesys, 100 points 2030-01-02 "), "{}", legal(&mut w, "'d2'"));
+    assert!(legal(&mut w, "'d2'").ends_with(" false"), "no list, and so nobody's");
+    assert!(!swept(&mut w).contains("its limit"));
 }
 
 // ---- The desk ----

@@ -58,7 +58,7 @@ impl Group for Decks {
             "validate_deck" => validate(app, kept, string("deck_id"), string("format"), string("as_of")),
             "search_cards" => search_cards(&app.builder, i).into(),
             "similar_cards" => similar_cards(app, i),
-            "card_info" => card_info(&app.builder.cards, &tool_spec::strings(i, "cards")).into(),
+            "card_info" => card_info(&app.builder, &tool_spec::strings(i, "cards")).into(),
             "compare_versions" => compare_versions(app, i).into(),
             _ => return None,
         })
@@ -806,8 +806,19 @@ pub(super) fn within<'a>(
     CardFilter { ban_source: Some(source), rules: Some(rules), today: today.to_string(), ..filter }
 }
 
-/// `cardLine`.
-fn card_line(c: &Card, full: bool) -> String {
+/// Where a card stands under rules that are not the region's list of today, or nothing where there is nothing to say of it.
+fn stands(c: &Card, (rules, today): (&DeckRules, &str)) -> String {
+    let standing = rules.standing(c, today);
+    let free = if rules.genesys_cap.is_some() {
+        c.genesys_points == Some(0)
+    } else {
+        rules.status_of(c) == BanStatus::Unlimited
+    };
+    if free && !standing.blocked { String::new() } else { format!("; {}", standing.words) }
+}
+
+/// `cardLine`, by `rules` where they are not the region's list of today.
+fn card_line(c: &Card, full: bool, rules: (&DeckRules, &str)) -> String {
     let mut out = format!("{} ({}) \u{2014} {}", c.name, c.id.0, c.type_name);
     if c.category() == CardCategory::Monster {
         out += &format!("; {} {}", c.attribute.name(), c.race.as_deref().unwrap_or_default());
@@ -826,9 +837,14 @@ fn card_line(c: &Card, full: bool) -> String {
     if let Some(archetype) = &c.archetype {
         out += &format!("; archetype {archetype}");
     }
+    let plain = rules.0.is_default();
+    if !plain {
+        out += &stands(c, rules);
+    }
     let (tcg, ocg) = (c.ban_status(Format::Tcg), c.ban_status(Format::Ocg));
-    if tcg != BanStatus::Unlimited || ocg != BanStatus::Unlimited {
-        out += &format!("; TCG {}, OCG {}", kotlin::lowercase(tcg.name()), kotlin::lowercase(ocg.name()));
+    if (plain || full) && (tcg != BanStatus::Unlimited || ocg != BanStatus::Unlimited) {
+        let today = if plain { "" } else { "today " };
+        out += &format!("; {today}TCG {}, OCG {}", kotlin::lowercase(tcg.name()), kotlin::lowercase(ocg.name()));
     }
     if full {
         let kinds: Vec<&str> = effect_kinds::of(c).into_iter().map(EffectKind::label).collect();
@@ -897,24 +913,26 @@ fn search_cards(state: &BuilderState, i: &Object) -> Answer {
     }
     let count = found.match_count;
     let head = format!(
-        "{count} match{}{}:",
+        "{count} match{}{}{}:",
         if count == 1 { "" } else { "es" },
-        if found.truncated() { format!(", first {limit} shown") } else { String::new() }
+        if found.truncated() { format!(", first {limit} shown") } else { String::new() },
+        if rules.is_default() { String::new() } else { format!(", under {}", rules.words()) }
     );
-    let lines: Vec<String> = found.cards.iter().map(|card| card_line(card, false)).collect();
+    let lines: Vec<String> = found.cards.iter().map(|card| card_line(card, false, (&rules, &state.today))).collect();
     let of = if kotlin::is_blank(query) { String::new() } else { format!(" for \u{201c}{query}\u{201d}") };
     Answer::ok(format!("{head}\n{}", lines.join("\n")), format!("Found {count} cards{of}"))
 }
 
-fn card_info(cards: &CardIndex, words: &[String]) -> Answer {
+fn card_info(state: &BuilderState, words: &[String]) -> Answer {
     if words.is_empty() {
         return Answer::fail("Name at least one card.");
     }
+    let (cards, rules) = (&state.cards, state.rules());
     let said = |word: &String| match card_words::resolve(word, cards) {
         Resolved::Found { card, guessed, .. } => {
             let guess =
                 if guessed { format!("\n(read \u{201c}{word}\u{201d} as {})", card.name) } else { String::new() };
-            card_line(card, true) + &guess
+            card_line(card, true, (&rules, &state.today)) + &guess
         }
         Resolved::Unknown { text, suggestions } => {
             let close =

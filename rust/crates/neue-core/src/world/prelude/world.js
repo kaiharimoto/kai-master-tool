@@ -83,7 +83,8 @@
       if (l) l.status = function (name) { return call('banStatus', { title: l.title, region: l.region, name: String(name) }); };
       return l;
     },
-    // A deck (ygo.deck()'s, or an id; null the open one) checked against that day's list and the cards released by then.
+    // A deck (ygo.deck()'s, or an id; null the open one) checked against that day's list and the cards released by then;
+    // with neither a day nor a region, by the rules in force in the app: a day chosen there, or Genesys.
     legal: function (deck, date, region) {
       var id = deck !== null && typeof deck === 'object' ? deck.id : deck;
       return call('legal', { id: id === undefined || id === null ? null : String(id), date: date === undefined || date === null ? null : String(date), region: region || null });

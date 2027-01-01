@@ -16,7 +16,8 @@ use crate::ai::{double_to_int, double_to_long, take};
 use crate::cards::banlist_store::page_url;
 use crate::cards::banlists::{BanlistHistory, BanlistMatch, LimitationList};
 use crate::deck::ban_source::BanSource;
-use crate::deck::deck_validator::{IssueSeverity, validate};
+use crate::deck::deck_rules::DeckRules;
+use crate::deck::deck_validator::{DeckValidation, IssueSeverity, validate};
 use crate::deck::legality;
 use crate::duel::Thrown;
 use crate::duel::ai::combos::{self, Combo, Playing};
@@ -176,6 +177,10 @@ pub trait WorldHost {
     /// `format()`.
     fn format(&self) -> Format {
         Format::Tcg
+    }
+    /// The rules in force in the app, a chosen day or Genesys included; none where they are the format's list of today.
+    fn rules(&self) -> Option<&DeckRules> {
+        None
     }
     /// `today()`.
     fn today(&self) -> Option<String> {
@@ -484,6 +489,10 @@ impl<'h> WorldApi<'h> {
                 |id| format!("no deck \u{201c}{id}\u{201d}: ygo.decks() lists them"),
             )
         })?;
+        let asked = |key| str_of(a, key).is_some_and(|said| !kotlin::is_blank(said));
+        if let Some(rules) = self.host.rules().filter(|_| !asked("date") && !asked("region")) {
+            return Ok(self.legal_now(&d, rules));
+        }
         let h = self.history(region)?;
         let list = self.list_on(a, h)?.ok_or_else(|| {
             let (title, start) = h.lists().first().map_or(("", ""), |l| (&l.title, &l.start));
@@ -493,13 +502,6 @@ impl<'h> WorldApi<'h> {
         let host = self.host;
         let limits = self.matched(list);
         let v = validate(&d.deck, |id| host.card_by_id(id.0), region, day.as_deref(), Some(limits));
-        let issue = |i: &crate::deck::deck_validator::DeckIssue| {
-            let severity = match i.severity {
-                IssueSeverity::Error => "error",
-                IssueSeverity::Warning => "warning",
-            };
-            entries([("severity", Element::string(severity)), ("message", Element::string(i.message.as_str()))])
-        };
         let mut out = Object::default();
         out.put("deck", Element::string(d.name));
         out.put("legal", flag(v.is_legal()));
@@ -507,9 +509,28 @@ impl<'h> WorldApi<'h> {
         if let Some(day) = day {
             out.put("date", Element::string(day));
         }
-        out.put("issues", Element::Array(v.issues.iter().map(issue).collect()));
+        out.put("issues", issues(&v));
         out.put("source", Element::string(ATTRIBUTION));
         Ok(Element::Object(out))
+    }
+
+    /// A deck by the rules in force, which are a chosen day's or Genesys.
+    fn legal_now(&self, d: &DeckEntry, rules: &DeckRules) -> Element {
+        let today = self.host.today().unwrap_or_default();
+        let v = rules.validate(&d.deck, |id| self.host.card_by_id(id.0), &today);
+        let mut out = Object::default();
+        out.put("deck", Element::string(d.name.as_str()));
+        out.put("legal", flag(v.is_legal()));
+        out.put("list", Element::string(rules.list_name.clone().unwrap_or_else(|| rules.words())));
+        let day = rules.as_of.as_deref().unwrap_or(&today);
+        if !day.is_empty() {
+            out.put("date", Element::string(day));
+        }
+        out.put("issues", issues(&v));
+        if rules.limits.is_some() {
+            out.put("source", Element::string(ATTRIBUTION));
+        }
+        Element::Object(out)
     }
 
     fn show(&mut self, a: &Object) -> Answered {
@@ -773,6 +794,18 @@ fn num(x: f64) -> Element {
 
 fn whole(n: impl ToString + Copy) -> Element {
     Element::literal(n.to_string())
+}
+
+/// What is wrong with a deck, each with how much it matters.
+fn issues(v: &DeckValidation) -> Element {
+    let issue = |i: &crate::deck::deck_validator::DeckIssue| {
+        let severity = match i.severity {
+            IssueSeverity::Error => "error",
+            IssueSeverity::Warning => "warning",
+        };
+        entries([("severity", Element::string(severity)), ("message", Element::string(i.message.as_str()))])
+    };
+    Element::Array(v.issues.iter().map(issue).collect())
 }
 
 fn flag(on: bool) -> Element {
