@@ -1018,5 +1018,8 @@ day after each writing). release-prep/security `fdb4275fa2` (B1651, B1658): one 
 **1 January, 10:10 UTC.** usability whole to `9567c03d93`: yes. improve/a to `5c209e9705`: yes (41, 103, 106, the tools, the open entries; of 56 I would wait one minute and not ten). hunt/ai: yes to B1686, B1687, B1688 and B1689; B1649 (`9f26fe8332`) one must: of
 two calls in one answer the second still goes into the deck that was opened meanwhile. r68a, B1601 steps 3 to 5 at `8610c3af1e`: two musts (the copy just made may be let go of; the update's script is not told).
 
+**1 January, 11:00 UTC.** hunt/ai: yes to B1649 (`9f26fe8332` with `e8e949efc7`). improve/a to `214860eca8`: yes to 56, 106 and the sentence at the table; not yet `4d47ce9245` (Test hand ends one's own best of three). The second tree used for an hour:
+[written](critic-a-second-tree-hour.md).
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
