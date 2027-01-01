@@ -59,7 +59,9 @@ const ALL: &[(&str, usize, Is)] = &[
     (
         "neue-ai/src/anthropic.rs",
         1,
-        Is::Given("the wire, which whoever holds it traces; a batch of it is sleep/deep.rs's"),
+        Is::Given(
+            "the wire, which whoever holds it traces; a batch of it is sleep/deep.rs's as its answers are read: one nobody reads again, its deck deleted or its key gone, was paid for and is in no trace",
+        ),
     ),
     ("neue-ai/src/open_ai.rs", 1, Is::Given("the wire, which whoever holds it traces")),
     (
