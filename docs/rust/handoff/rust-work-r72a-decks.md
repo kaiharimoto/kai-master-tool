@@ -15,7 +15,7 @@
 6. The test for every folder of pictures is there: `neue-pages --test every_picture`.
 7. **The pages after a stranger**: [the patch](the-pages-after-a-stranger.patch), for `git apply` on `781d720f37` (the second tree, with the first patch and `new-feature.md` in it), from Reviewer A's sixteen finds.
    First of all: ask the kept answers before changing anything; and the lists a tool that changes something joins. Of the sixteen, 11 (the words of `parity --words` itself) and 16 (a test that fell once) are no
-   page's. It wants `959c6e9d08` laid, whose test the page names. `fixtures/crews/` gets its line changed once Reviewer A's writer for it is there.
+   page's. It wants `959c6e9d08` laid, whose test the page names. It names the writer of `fixtures/crews/` as well: `204b0039ae`, Reviewer A's, goes with it.
 8. **Present**: B1720 (`95e52bc0ea`), a press beside the slide, a title that says deck once. `fixtures/ui/present/new-lying` is to be written once more: the title's grey words.
 9. **The decks' rules, codes and ban lists**: `a76cbf5618`, `neue-core/tests/deck_codes.rs` and `banlist_edges.rs`, as item 9 below for the rest of `neue-core`'s decks.
 

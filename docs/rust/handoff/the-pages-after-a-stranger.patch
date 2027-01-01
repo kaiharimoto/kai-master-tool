@@ -1,5 +1,5 @@
 diff --git a/CLAUDE.md b/CLAUDE.md
-index f36aad8b24..375b807e00 100644
+index f36aad8b24..50e87a0a3e 100644
 --- a/CLAUDE.md
 +++ b/CLAUDE.md
 @@ -62,16 +62,19 @@ NEUE_RS_DATA_DIR=/some/empty/folder cargo run -p neue-app
@@ -55,17 +55,25 @@ index f36aad8b24..375b807e00 100644
    difference and `--write` both say what changed in words.
  - **To ask something new**, add a line to the lane's file with `"expect":null`, then `--write --lane` that one first: until then the file does
    not fit the manifest, and the whole of parity refuses it.
-@@ -128,6 +136,9 @@ a line in its `shots.json`, most often with a flag of its own that `neue-pages/t
+@@ -114,6 +122,7 @@ way, and the test that holds them writes them.
+ NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test settings_shots   # only the pictures that differ, with the words on them
+ NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test tools            # only the calls that are answered otherwise
+ NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test shootout_asked   # only the steps that say or leave something else
++NEUE_ANSWERS_WRITE=1 cargo test -p neue-runs crews_played             # only the scenes of a crew that went otherwise
+ ```
+ 
+ Which test holds a page's pictures: `grep -l '"shootout"' rust/crates/neue-pages/tests/*.rs`, by the page's folder in `fixtures/ui/`; a part of
+@@ -128,6 +137,9 @@ a line in its `shots.json`, most often with a flag of its own that `neue-pages/t
  answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
  `tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
  
-+**Whole crews** are kept too: `fixtures/crews/`, asked by `cargo test -p neue-runs crews_played` in some eight minutes and written by nobody, since Kotlin wrote them. A tool that
-+a crew is offered and Kotlin never had is a line in `TOOLS` of `neue-ai/tests/common/only_here.rs`, and is then left out of what is compared.
++**Whole crews** are kept too: `fixtures/crews/played.json`, asked and written by `crews_played` in a minute or two. Ask it after a new tool, and after any word a crew is told:
++what an agent is offered stands in it.
 +
  **A new public function of `neue-core` or `neue-store` is asked by a lane**, or `neue-lanes/tests/coverage.rs` is red. Most often one line more in the
  lane's runner does it, and `--write`. What an asked function reaches may stand in `THROUGH` there instead, with the reason, but only if `neue-core` or a
  file listed under `users` calls it. A file that has no Kotlin before it stands in `OWN`, with the test that asks all it offers.
-@@ -138,7 +149,7 @@ file listed under `users` calls it. A file that has no Kotlin before it stands i
+@@ -138,7 +150,7 @@ file listed under `users` calls it. A file that has no Kotlin before it stands i
  
  [In which order, where each part goes and how long each check takes](docs/areas/new-feature.md), for whoever begins a new feature.
  
@@ -75,7 +83,7 @@ index f36aad8b24..375b807e00 100644
     `cargo test -p neue-lanes --test coverage --test stale --test rest_law`.
  3. Look at a picture of it on a desk and on a phone, in Light and Dark.
 diff --git a/docs/areas/ai.md b/docs/areas/ai.md
-index 0c5423e392..7568792796 100644
+index 0c5423e392..803cfdd003 100644
 --- a/docs/areas/ai.md
 +++ b/docs/areas/ai.md
 @@ -25,24 +25,40 @@ left on screen.
@@ -111,8 +119,8 @@ index 0c5423e392..7568792796 100644
 -   [kept answers](../../CLAUDE.md#the-kept-answers): `ai-catalogue`, `ai-tiers` and `crew-claims` move. A case of your tool's own in
 -   `ai-tiers` says what it is allowed as.
 +   [kept answers](../../CLAUDE.md#the-kept-answers): `ai-catalogue` moves, and for a tool that changes something `crew-claims` and
-+   `crew-review`. Add a case of your tool's own to `ai-tiers`: it says what it is allowed as, and that lane moves by nothing else. A tool that a crew is offered is a
-+   line in `only_here.rs` as well ([whole crews](../../CLAUDE.md#the-kept-answers)).
++   `crew-review`. Add a case of your tool's own to `ai-tiers`: it says what it is allowed as, and that lane moves by nothing else.
++   `cargo test -p neue-runs crews_played` moves where a crew is offered the tool.
     `cargo test -p neue-pages --test tools` moves too, by words that count or list the tools: `agent_roles` names each one a look-only agent
     has, and `context_status` says how much of the conversation the tools take. `NEUE_ANSWERS_WRITE=1` writes them.
 -6. **Its test**: in `neue-pages/tests/tools_learn.rs` and its neighbours a tool is called as the panel calls it, on made-up decks.
