@@ -646,16 +646,27 @@ class Versions(day.Day):
         self.comes_home()
         self.duels(1)
 
+    def goes(self, name):
+        """The page `name` by the index where it stands there, else by More."""
+        phone, tab = self.phone, f"shell:go:{name}"
+        boxes = phone.page()["boxes"]
+        if tab not in boxes:
+            phone.more(name)
+            return
+        # A phone's index lying down scrolls, and its last page is under it at first: a name of no height is there and not in sight
+        # (run 53053445703).
+        l, t, r, b = boxes[tab]
+        if b - t < 60 and "scroll:strip" in boxes:
+            phone.drawn_to(tab, "scroll:strip")
+        phone.tap(tab)
+
     def every_page(self, lying, letters):
         """Every page with nothing done on it, at its top and drawn up: a picture of each, and what stands past the page's sides."""
         phone = self.phone
         way = "lying" if lying else "upright"
         for name in PAGES:
             self.comes_home()
-            if f"shell:go:{name}" in phone.page()["boxes"]:
-                phone.tap(f"shell:go:{name}")
-            else:
-                phone.more(name)
+            self.goes(name)
             phone.wait(1.5)
             page = phone.page()
             wide, tall = page["size"]
