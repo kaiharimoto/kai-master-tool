@@ -312,7 +312,8 @@ Not read: what only draws, and the duel.
   [`review-a-b1710.patch`](review-a-b1710.patch) adds the test that falls (every cut of a sync, with what is here left as it was).
 - **The second tree**, 655020c17b, 437e493922, fbf5a3aeca: yes. `log_law` was red on the first and is mended in the second.
 - **The stranger's trial**: [`review-a-stranger.md`](review-a-stranger.md).
-- **Next**: B1710's next hash, with two and three ends in a row.
+- **B1710**: [`review-a-b1710.patch`](review-a-b1710.patch) on 4dcdda82f1 mends the two ends in a row by one line, and holds two tests. 06c8e57015 is **B1765**; the lead has read 204b0039ae.
+- **Next**: hunt/pages B1745 to B1747, r78a B1734 and B1735, r72a-decks B1748 and B1749, r713 B1750; then the roads of unsaved work, as one difference.
 - Yes by reading only: r62-book 61a19d9b81 and 0c4365d2c1, r67b-apps 3d596d813f, df4825a6d7 and d976adfe8f (B1701), r72a-decks' patch for
   B1677, 959c6e9d08 and 54beadb37c, and the places settled by hand on the second tree at 7a5a5203c5.
 - Never run by me: the whole parity, Windows, a Mac, an Android device, a phone.
