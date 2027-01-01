@@ -827,6 +827,48 @@ fn a_field_leaves_out_both_versions_and_is_refused_where_few_effects_are_written
     assert_eq!(series::refusal(&thin), Some(why));
 }
 
+/// A deck of the web that is a name without cards lost every game to both versions at its whole share, so a real difference was
+/// watered down (B1773).
+#[test]
+fn a_deck_that_is_a_name_without_cards_is_not_played_and_its_share_is_not_counted() {
+    let mut w = in_a_web(false);
+    let (web, mirror) = {
+        let webs = w.hands.app.held::<Webs>().expect("held");
+        let web = webs.library().web_of(w.hands.app.builder.deck_id.as_deref()).expect("a web").clone();
+        let mirror = web.entries.iter().find(|e| Some(&e.deck_id) != w.hands.app.builder.deck_id.as_ref());
+        (web.id.clone(), mirror.expect("the mirror").deck_id.clone())
+    };
+    let named = |w: &mut Window, name: &str| {
+        w.keep(name, name, &[], None);
+        app(w).with(|webs: &mut Webs, app| {
+            let id = webs.add_from_library(app, &web, name).expect("added");
+            webs.share(app, &web, &id, Some(60));
+        });
+        w.settled();
+    };
+    named(&mut w, "Example Herons");
+    neue_pages::pages::show_compare(app(&mut w), None);
+    w.settled();
+    w.click("compare:by:1");
+    w.click(&format!("compare:out:{SCOUT}"));
+    says(&w, "Example Herons is a name without cards, so it is not played.");
+    says(&w, "16 matches, 8 each version");
+    says(&w, "100% of the field");
+    assert!(!w.mentions("60% of the field") && !w.mentions("mostly blanks"), "{:?}", w.said());
+    w.click("compare:play");
+    says(&w, "Example Herons is a name without cards, so it was not played.");
+    says(&w, "0 of 16 matches, search ");
+    w.click("compare:stop-matches");
+    until(&mut w, "the end", |w| w.hands.app.held::<Series>().is_some_and(|s| s.playing().is_none()));
+    // With nothing but names there is nothing to play, and why is said.
+    named(&mut w, "Example Moths");
+    let _ = app(&mut w).with(|webs: &mut Webs, app| webs.remove(app, &web, &mirror));
+    w.settled();
+    w.click("compare:another");
+    says(&w, "Example Herons and Example Moths are names without cards, so they are not played. Put the deck in a web");
+    assert!(w.why_not("compare:play").is_some());
+}
+
 #[test]
 fn a_series_is_begun_against_the_field_stopped_and_shown_as_it_stands() {
     quick(Duration::from_secs(1), stopped_series);

@@ -21,6 +21,7 @@ use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::duel::matches::series::match_series::{self, Rig, SeriesDeck, Stopped};
 use neue_core::duel::matches::series::playbook_series_record::{self as record, PlaybookSeriesRecord};
 use neue_core::duel::matches::series::player_series::{self, Opponent, Plan, SEEDS, Seats, Verdict};
+use neue_core::duel::matches::series::series_compare;
 use neue_core::duel::search::playbook_order::LineHint;
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version::SearchVersion;
@@ -113,6 +114,8 @@ pub(super) struct Input {
     pub(super) deck: String,
     pub(super) mine: SeriesDeck,
     pub(super) field: Vec<Opponent>,
+    /// The web's decks that are a name without cards, which none plays.
+    pub(super) names: Vec<String>,
     pub(super) book: Option<Playbook>,
     pub(super) cards: Arc<CardIndex>,
     pub(super) root: Option<DataRoot>,
@@ -127,8 +130,13 @@ impl Input {
             let stored = webs.deck(deck)?;
             let name = stored.entry.name.clone();
             let entries = webs.library().web_of(Some(deck)).map(|web| web.entries.clone()).unwrap_or_default();
+            let mut names = Vec::new();
             let field = entries.iter().filter(|e| !e.mine && e.deck_id != deck).filter_map(|e| {
                 let theirs = webs.deck(&e.deck_id)?;
+                if webs::deck_of(app, theirs).main.is_empty() {
+                    names.push(theirs.entry.name.clone());
+                    return None;
+                }
                 let siding = webs::siding_of(app, theirs);
                 let against = siding.against(Some(deck), Some(&name));
                 let plan = |turn| against.map(|m| m.plan(turn).clone()).unwrap_or_default();
@@ -145,13 +153,15 @@ impl Input {
             let own = webs::deck_of(app, stored).clone();
             let mine =
                 SeriesDeck { id: deck.to_string(), name: name.clone(), deck: own, first: none.clone(), second: none };
-            Some((mine, field.collect()))
+            let field = field.collect();
+            Some((mine, field, names))
         });
-        let (mine, field) = taken.ok_or("Open a saved deck in a web.")?;
+        let (mine, field, names) = taken.ok_or("Open a saved deck in a web.")?;
         Ok(Input {
             deck: deck.to_string(),
             mine,
             field,
+            names,
             book: learn::view(app, deck),
             cards: Arc::clone(&app.builder.cards),
             root: app.folder.clone(),
@@ -171,7 +181,8 @@ impl Input {
     /// `prepare(deck)`: what a run would play, or why there is none.
     fn planned(self) -> Result<Plan, String> {
         if self.field.is_empty() {
-            return Err("The deck is in no web with other decks: the series plays against the web's field.".to_string());
+            let why = "The deck is in no web with other decks: the series plays against the web's field.";
+            return Err(self.left_out().unwrap_or_else(|| why.to_string()));
         }
         let was = kept(self.root.as_ref(), &self.deck)?;
         let (kit, pool) = (effects::kit(self.root.as_ref(), &self.cards), Arc::clone(&self.cards));
@@ -184,7 +195,15 @@ impl Input {
         // The attempt this would be on the deck as it stands: the test's share is split among every run tried on it.
         let attempt = record::next(was.as_ref(), Some(&self.print(&pool)));
         let candidate = format!("the same search reading the deck's {lines} checked lines");
-        player_series::plan(&self.field, SEEDS, attempt, &candidate).map_err(str::to_string)
+        let mut plan = player_series::plan(&self.field, SEEDS, attempt, &candidate).map_err(str::to_string)?;
+        if let Some(left) = self.left_out() {
+            plan.words = format!("{} {left}", plan.words);
+        }
+        Ok(plan)
+    }
+
+    fn left_out(&self) -> Option<String> {
+        series_compare::left_out(&self.names.iter().map(String::as_str).collect::<Vec<_>>(), false)
     }
 
     /// Every deal played by both, and the verdict kept, with the version of the deck it is of; none for a run that was stopped.
@@ -667,6 +686,7 @@ mod tests {
             deck: "d".into(),
             mine: deck("d", 1),
             field: vec![Opponent { deck: deck("o", 3), share: 1.0 }],
+            names: Vec::new(),
             book: playbook::read(Some(&book), "d"),
             cards: Arc::new(CardIndex::build((1..=20).map(card).collect())),
             root: Some(root.clone()),

@@ -2586,6 +2586,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/matches/series/series_compare.rs", "with", "every match a comparison keeps"),
     ("duel/matches/series/series_compare.rs", "pct", "the numbers of `words`"),
     ("duel/matches/series/series_compare.rs", "points", "the numbers of `headline` and `words`"),
+    ("duel/matches/series/series_compare.rs", "covered", "the decks `words` says the engine played"),
+    (
+        "duel/matches/series/series_compare.rs",
+        "left_out",
+        "`words` says by it which decks were a name without cards; before a run the page and the playbook's series do",
+    ),
     ("duel/opening.rs", "waits_on", "whom the referee cues at the roll"),
     ("duel/record/duel_results.rs", "ROLL", "how first was chosen, which duel-records asks"),
     ("duel/record/duel_results.rs", "CONCEDE", "how a duel ended, which duel-records asks"),

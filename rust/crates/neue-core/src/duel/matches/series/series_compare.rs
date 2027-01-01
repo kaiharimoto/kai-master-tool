@@ -76,6 +76,19 @@ impl SeriesCoverage {
     }
 }
 
+/// The decks of a field that are a name without cards, by their `names`, and that they are left out: "is not played" before a run,
+/// "was not played" after one. Such a deck loses every game to either version, and the more of them, the less a difference shows.
+#[must_use]
+pub fn left_out(names: &[&str], played: bool) -> Option<String> {
+    let (last, others) = names.split_last()?;
+    Some(match (others, played) {
+        ([], false) => format!("{last} is a name without cards, so it is not played."),
+        ([], true) => format!("{last} is a name without cards, so it was not played."),
+        (_, false) => format!("{} and {last} are names without cards, so they are not played.", others.join(", ")),
+        (_, true) => format!("{} and {last} are names without cards, so they were not played.", others.join(", ")),
+    })
+}
+
 kotlinx_class! {
     /// `OpponentRun`: each version's matches against one deck.
     #[derive(Debug, Clone, PartialEq)]
@@ -143,6 +156,23 @@ impl SeriesRun {
     pub fn total(&self) -> i32 {
         let decks = i32::try_from(self.opponents.len()).expect("a field");
         decks.wrapping_mul(self.pairs).wrapping_mul(2).wrapping_mul(2)
+    }
+
+    /// The decks of its field that were a name without cards, which it did not play.
+    fn names_alone(&self) -> impl Iterator<Item = &SeriesCoverage> {
+        let played = |c: &SeriesCoverage| self.opponents.iter().any(|o| o.id == c.deck);
+        self.coverage.iter().skip(2).filter(move |c| c.copies == 0 && !played(c))
+    }
+
+    /// What the engine plays of each deck it did play.
+    pub fn covered(&self) -> impl Iterator<Item = &SeriesCoverage> {
+        self.coverage.iter().filter(|c| !self.names_alone().any(|alone| alone.deck == c.deck))
+    }
+
+    /// What it says of them.
+    #[must_use]
+    pub fn left_out(&self) -> Option<String> {
+        left_out(&self.names_alone().map(|c| c.name.as_str()).collect::<Vec<_>>(), true)
     }
 }
 
@@ -411,12 +441,13 @@ pub fn words(run: &SeriesRun, r: &SeriesReading, playing: bool) -> String {
         run.version,
         run.strength
     ));
+    out.extend(run.left_out());
     let covered = |c: &SeriesCoverage| {
         format!("{} {}{}", c.name, pct(c.share()), if c.share() < FLOOR { " (mostly blanks)" } else { "" })
     };
     out.push(format!(
         "What the engine plays of each deck: {}. Unwritten cards are blanks, battle effects inert: the app's measurement under those limits, never a promise.",
-        run.coverage.iter().map(covered).collect::<Vec<_>>().join("; ")
+        run.covered().map(covered).collect::<Vec<_>>().join("; ")
     ));
     out.join("\n")
 }
@@ -490,4 +521,27 @@ pub fn refusal(run: &SeriesRun, before_print: &str, after_print: &str) -> Option
 #[must_use]
 pub fn for_proposal(run: &SeriesRun, before_print: &str, after_print: &str) -> Option<Expect> {
     if refusal(run, before_print, after_print).is_some() { None } else { expect(run) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OpponentRun, SeriesCoverage, decode, left_out, read, words};
+
+    /// A deck without cards is in no match and no share, and the run says so where it says what it played (B1773).
+    #[test]
+    fn a_run_says_which_decks_were_a_name_alone() {
+        let covered =
+            |deck: &str, copies| SeriesCoverage { deck: deck.into(), name: deck.into(), written: copies, copies };
+        let fought = OpponentRun { id: "moths".into(), name: "moths".into(), share: 1.0, a: Vec::new(), b: Vec::new() };
+        let mut run = decode(r#"{"id":"r"}"#).expect("a run");
+        run.opponents = vec![fought];
+        run.coverage = ["a", "b", "moths"].map(|deck| covered(deck, 40)).to_vec();
+        assert_eq!(run.left_out(), None);
+        run.coverage.extend([covered("herons", 0), covered("larks", 0)]);
+        let said = words(&run, &read(&run), false);
+        assert!(said.contains("\nherons and larks are names without cards, so they were not played.\n"), "{said}");
+        assert!(said.contains("a 100%; b 100%; moths 100%.") && !said.contains("herons 0%"), "{said}");
+        let three = left_out(&["a", "b", "c"], false);
+        assert_eq!(three.as_deref(), Some("a, b and c are names without cards, so they are not played."));
+    }
 }

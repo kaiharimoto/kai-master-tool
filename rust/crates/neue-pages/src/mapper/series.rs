@@ -47,8 +47,18 @@ pub struct Field {
     pub web: Option<String>,
     /// Its other decks, with their shares and both sides' plans.
     pub opponents: Vec<SeriesOpponent>,
-    /// How much of each deck the engine plays: the two versions, then the opponents.
+    /// How much of each deck the engine plays: the two versions, then the opponents, then the decks of the web that are a name
+    /// without cards, which none plays.
     pub coverage: Vec<SeriesCoverage>,
+}
+
+impl Field {
+    /// What is said of its decks that are a name without cards.
+    pub(crate) fn left_out(&self) -> Option<String> {
+        let names: Vec<&str> =
+            self.coverage.iter().skip(2).filter(|c| c.copies == 0).map(|c| c.name.as_str()).collect();
+        series_compare::left_out(&names, false)
+    }
 }
 
 /// A comparison to be opened filled in: with a change of the deck, or against another saved one, by its id.
@@ -115,9 +125,14 @@ pub fn field(
     let mine = siding(&me.id);
     let theirs = other.filter(|id| *id != me.id).and_then(siding);
     let entries = web.iter().flat_map(|web| &web.entries);
+    let mut names = Vec::new();
     for e in entries.filter(|e| !e.mine && e.deck_id != me.id && Some(&*e.deck_id) != other) {
         let Some(stored) = held.deck(&e.deck_id) else { continue };
         let name = &stored.entry.name;
+        if webs::deck_of(app, stored).main.is_empty() {
+            names.push(SeriesCoverage { deck: e.deck_id.clone(), name: name.clone(), written: 0, copies: 0 });
+            continue;
+        }
         let (first, second) = both(Some(&webs::siding_of(app, stored)), &me.id, &me.name);
         let deck = webs::deck_of(app, stored).clone();
         let planned = plans.iter().find(|(id, _)| *id == e.deck_id).map(|(_, plans)| plans.clone());
@@ -131,6 +146,7 @@ pub fn field(
         });
     }
     out.coverage.extend(out.opponents.iter().map(|o| coverage(&o.deck)));
+    out.coverage.extend(names);
     out.web = web.map(|web| web.name.clone());
     out
 }
@@ -139,7 +155,7 @@ pub fn field(
 pub fn refusal(field: &Field) -> Option<String> {
     if field.opponents.is_empty() {
         let why = "Put the deck in a web with the decks you expect to face (Format), and it plays them.";
-        return Some(why.to_string());
+        return Some(field.left_out().map_or_else(|| why.to_string(), |left| format!("{left} {why}")));
     }
     let thin = field.coverage.iter().take(2).find(|c| c.share() < FLOOR)?;
     Some(format!("The engine plays less than half of {}: write its cards' effects first.", thin.name))

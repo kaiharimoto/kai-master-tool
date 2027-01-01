@@ -125,6 +125,32 @@ fn what_there_is_nothing_to_play_says_why() {
     }
 }
 
+/// The web's decks that are a name without cards are in no deal (B1773).
+#[test]
+fn a_name_without_cards_is_in_no_deal() {
+    for (cards, said) in [
+        (40, "against Harbour Bells \u{d7}24"),
+        (0, "Example Herons and Harbour Bells are names without cards, so they are not played."),
+    ] {
+        let mut w = desk(true, true);
+        w.keep("deck-theirs", "Harbour Bells", &(0..cards).map(|i| 2 + i / 3).collect::<Vec<usize>>(), None);
+        w.keep("deck-name", "Example Herons", &[], None);
+        let text = r#"{"webs":[{"id":"w1","name":"Lake","entries":[{"deckId":"deck-mine","mine":true},{"deckId":"deck-name","share":60},{"deckId":"deck-theirs","share":4}]}]}"#;
+        let library = kotlinx::constant::<WebLibrary>(text);
+        neue_store::prefs::save_webs(w.hands.app.library.as_deref().expect("a library"), &library).expect("saved");
+        w.hands.app.with(|webs: &mut Webs, app| *webs = Webs::make(app));
+        open(&mut w);
+        press(&mut w, "ai:series:prepare");
+        until(&mut w, "answered", |w| w.mentions(said));
+        if cards > 0 {
+            assert!(w.mentions("Example Herons is a name without cards, so it is not played."), "{:?}", w.said());
+            assert!(w.has("ai:series:start"));
+        } else {
+            assert!(!w.has("ai:series:start"));
+        }
+    }
+}
+
 #[test]
 fn its_plan_and_its_time_are_said_before_anything_is_played_and_stop_makes_no_verdict() {
     let mut w = desk(true, true);

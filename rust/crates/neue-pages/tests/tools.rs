@@ -630,8 +630,9 @@ impl Trainer for NoPython {
     fn close(&self) {}
 }
 
-/// The one departure from Kotlin's answers here (improvement 91): asked to move a card within a section it is not in, Kotlin changes nothing
-/// and does not say why. Ours does, and is given back as Kotlin's where it says that and nothing else.
+/// The two departures from Kotlin's answers here, each given back as Kotlin's where it says that and nothing else. Asked to move a card within a
+/// section it is not in, Kotlin changes nothing and does not say why (improvement 91). And of a deck that is a name without cards a comparison says
+/// that it was not played, where Kotlin plays it, or calls it mostly blanks (B1773).
 fn as_kotlin_says(call: &Value, ours: &mut Value) {
     let op = &call["input"]["ops"][0];
     let why = format!("Nothing changed.\nCould not move {0}: {0} is not there.", text(op, "card"));
@@ -639,7 +640,16 @@ fn as_kotlin_says(call: &Value, ours: &mut Value) {
         ours["content"] = "Nothing changed.".into();
         ours.as_object_mut().expect("an answer").remove("error");
     }
+    if call["tool"] == "match_results"
+        && let Some((before, after)) = text(ours, "content").split_once(EMBERS)
+    {
+        let blanks = after.replacen(". Unwritten", "; Embers of the field 0% (mostly blanks). Unwritten", 1);
+        ours["content"] = format!("{before}{blanks}").into();
+    }
 }
+
+/// What is said of the field's deck that is a name alone in the comparisons kept there.
+const EMBERS: &str = "\nEmbers of the field is a name without cards, so it was not played.";
 
 fn held(name: &str) {
     let file = repository().join(format!("fixtures/tools/{name}.json"));

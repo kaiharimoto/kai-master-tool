@@ -694,6 +694,8 @@ impl Sheet<'_> {
             let row = vec![self.lines(&o.deck.name, false, 1).weighted(1.0, true), self.lines(&share, false, 1), plays];
             parts.push(self.line(10.0, row));
         }
+        // Where nothing is left to play, why it cannot says it.
+        parts.extend(f.left_out().filter(|_| !f.opponents.is_empty()).map(|left| self.words(&left)));
         parts.extend(f.coverage.iter().take(2).map(|c| {
             let share = series_compare::pct(c.share());
             self.words(&format!("{}: the engine plays {share} of its Main Deck.", c.name))
@@ -734,7 +736,8 @@ impl Sheet<'_> {
             parts.push(self.line(10.0, row));
         }
         let covered: Vec<String> =
-            run.coverage.iter().map(|c| format!("{} {}", c.name, series_compare::pct(c.share()))).collect();
+            run.covered().map(|c| format!("{} {}", c.name, series_compare::pct(c.share()))).collect();
+        parts.extend(run.left_out().map(|left| self.words(&left)));
         parts.push(self.quiet(&format!(
             "{} of {} matches, search {} at {}. What the engine plays: {}. Unwritten cards are blanks and battle \
              effects inert: the app's measurement under those limits.",

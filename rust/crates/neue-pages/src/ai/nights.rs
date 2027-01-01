@@ -608,6 +608,7 @@ mod tests {
             deck: "d".into(),
             mine: deck("d", 1),
             field: vec![Opponent { deck: deck("o", 3), share: 1.0 }],
+            names: Vec::new(),
             book: playbook::read(Some(&book), "d"),
             cards: Arc::new(CardIndex::build((1..=20).map(card).collect())),
             root: Some(root.clone()),
