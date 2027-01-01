@@ -729,7 +729,13 @@ fn own_words(w: &Wizard, p: &Provider, none: &NoList, on_device: bool, again: &s
     if p.kind != ConnectKind::Local {
         return None;
     }
-    let of = OwnServer { provider: p, url: w.address.text(), message: on_device, again };
+    let of = OwnServer {
+        provider: p,
+        url: w.address.text(),
+        message: on_device && w.changes.is_none(),
+        known: w.changes.is_some(),
+        again,
+    };
     Some(own_server::words(&own_server::of_no_list(none)?, &of, w.model.text()))
 }
 

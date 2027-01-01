@@ -556,14 +556,8 @@ impl Shared {
                     // So is why a model of the person's own did not answer; its trace has what came back.
                     let own = || {
                         let c = heard.connection.as_ref()?;
-                        own_server::said(
-                            message,
-                            &c.provider,
-                            c.base_url.as_deref(),
-                            &c.model,
-                            cfg!(target_os = "android"),
-                        )
-                        .or_else(|| google_limit::said(message, &c.provider))
+                        own_server::said(message, &c.provider, c.base_url.as_deref(), &c.model)
+                            .or_else(|| google_limit::said(message, &c.provider))
                     };
                     let message =
                         if shown { sight::REFUSED.to_string() } else { own().unwrap_or_else(|| message.clone()) };

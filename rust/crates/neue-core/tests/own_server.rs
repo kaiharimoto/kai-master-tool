@@ -38,7 +38,7 @@ fn each_failure_is_told_from_the_others() {
 
 #[test]
 fn each_says_what_to_do_and_none_says_a_code() {
-    let ollama = OwnServer { provider: of("ollama"), url: HOME, message: true, again: "press Find it" };
+    let ollama = OwnServer { provider: of("ollama"), url: HOME, message: true, known: false, again: "press Find it" };
     let words = |trouble: Trouble| own_server::words(&trouble, &ollama, "maker/qwen3-8b");
     assert!(words(Trouble::Refused).starts_with("That computer is there, but Ollama is not open to other devices yet"));
     assert!(words(Trouble::Refused).contains("the message's steps once more"));
@@ -61,19 +61,22 @@ fn each_says_what_to_do_and_none_says_a_code() {
 
 #[test]
 fn the_chat_says_it_of_a_model_of_ones_own_alone() {
-    let said = |provider, message| own_server::said(message, provider, Some(HOME), "qwen3:8b", true);
+    let said = |provider, message| own_server::said(message, provider, Some(HOME), "qwen3:8b");
     let gone = said("ollama", "HTTP 404: model \"qwen3:8b\" not found, try pulling it first");
     let words = "Ollama does not have qwen3:8b any more. Get it again on that computer, then Ask again.";
     assert_eq!(gone.as_deref(), Some(words));
     assert_eq!(said("openrouter", "HTTP 404: model not found"), None);
+    // Nobody sets it up any more: there is no message, and nobody it was sent to.
+    let refused = said("ollama", "(Connection refused)").expect("said");
+    assert!(refused.contains("is not running, or not open to other devices any more. Open it there, then Ask again."));
     assert_eq!(said("ollama", "The model stopped in the middle."), None);
     // Only where nobody was reached is the address asked for anew.
     for (message, moved) in
         [("(No route to host)", true), ("(Connection refused)", true), ("HTTP 500: it broke", false)]
     {
         let shown = said("ollama", message).expect("said");
-        assert_eq!(own_server::unreached(&shown, of("ollama"), HOME, true), moved, "{shown}");
+        assert_eq!(own_server::unreached(&shown, of("ollama"), HOME), moved, "{shown}");
     }
-    assert!(!own_server::unreached("The key is wrong.", of("openrouter"), HOME, true));
+    assert!(!own_server::unreached("The key is wrong.", of("openrouter"), HOME));
     assert_eq!(said("custom", "HTTP 429: Too many lanterns at once."), None, "it speaks for itself");
 }

@@ -244,6 +244,7 @@ impl Sheet<'_> {
             (SetupStep::Provider, _) => "Whose model?".to_string(),
             (SetupStep::Key, Some(p)) if Way::of(p) == Way::Google => "Get a free key from Google".to_string(),
             (SetupStep::Key, Some(p)) if p.id != COMPATIBLE.id => format!("Get a key from {}", way::company(p)),
+            (SetupStep::Server, _) if self.w.changes.is_some() => "Its new address".to_string(),
             (SetupStep::Server, _) if self.asks().is_some() => "Ask for its address".to_string(),
             (SetupStep::Done, _) => format!("{} is ready", self.app.assistant()),
             (step, _) => step.title().to_string(),
@@ -314,7 +315,10 @@ impl Sheet<'_> {
 
     /// What to have ready for the way chosen (`SetupGuide.needs`).
     fn needs(&self) -> Option<Node> {
-        let way = self.w.way.filter(|_| self.w.at() != SetupStep::Done && self.asks().is_none())?;
+        let way = self
+            .w
+            .way
+            .filter(|_| self.w.at() != SetupStep::Done && self.asks().is_none() && self.w.changes.is_none())?;
         let lines = setup_guide::needs(Some(way.kind()), self.w.provider, on_device(self.app));
         let marked = lines.iter().map(|line| self.marked("\u{2013}", line, 8.0));
         Some(self.column(6.0, std::iter::once(self.kit.section("You will need")).chain(marked).collect()))
@@ -620,19 +624,26 @@ impl Sheet<'_> {
             p.base_url.filter(|base| !kotlin::is_blank(base)).unwrap_or("http://localhost:8000/v1").to_string()
         };
         let mut lines = Vec::new();
-        if let Some(message) = asks {
-            lines.push(self.words(&format!(
-                "{} runs on a computer, not on this device. Send whoever looks after that computer this message: it says what \
-                 to do there, and asks for the address. If that is you, read it on the computer.",
-                p.label
-            )));
+        let message = |lines: &mut Vec<Node>, message: &str| {
             let read = if w.reads { "Hide the message" } else { "Read the message" };
             lines.push(
                 self.actions(vec![self.action("Copy the message", MESSAGE, PLAIN), self.action(read, READS, PLAIN)]),
             );
             lines.extend(w.reads.then(|| self.quiet(message)));
-        } else {
-            lines.push(self.quiet(server_words(p, away)));
+        };
+        // Whoever asks for it anew knows the computer, and looks for a number: its line comes first, and how it is found after.
+        let anew = w.changes.is_some();
+        match asks {
+            _ if anew => {}
+            Some(asks) => {
+                lines.push(self.words(&format!(
+                    "{} runs on a computer, not on this device. Send whoever looks after that computer this message: it says \
+                     what to do there, and asks for the address. If that is you, read it on the computer.",
+                    p.label
+                )));
+                message(&mut lines, asks);
+            }
+            None => lines.push(self.quiet(server_words(p, away))),
         }
         lines.push(self.field(Line::Address, None, &place));
         let blank = kotlin::is_blank(typed);
@@ -664,6 +675,16 @@ impl Sheet<'_> {
             ON,
             off,
         )));
+        if anew {
+            lines.push(self.quiet(if asks.is_some() {
+                "Read it on that computer, or send its owner the message."
+            } else {
+                "Read it on that computer, in its network settings."
+            }));
+            if let Some(asks) = asks {
+                message(&mut lines, asks);
+            }
+        }
         lines
     }
 

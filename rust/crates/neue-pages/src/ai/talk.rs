@@ -443,7 +443,7 @@ impl Talk<'_> {
                     let moved = |c: &AiConnection| {
                         let p = providers::by_id(Some(&c.provider)).filter(|p| providers::typed_address(p))?;
                         let url = c.base_url.as_deref().or(p.base_url)?;
-                        Some(own_server::unreached(&problem.message, p, url, self.app.android))
+                        Some(own_server::unreached(&problem.message, p, url))
                     };
                     if c.and_then(moved) == Some(true) {
                         let opens = ActionStyle { opens: true, ..ActionStyle::default() };

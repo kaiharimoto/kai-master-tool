@@ -1578,7 +1578,7 @@ fn a_computer_that_moved_is_asked_for_its_address_and_stays_one_connection() {
     assert!(!s.w.has("ai:address"), "only where nobody was reached");
     put(&mut s, failed);
     s.press("Change the address");
-    assert!(s.w.says("Ask for its address") && s.w.says(base) && !s.w.mentions("Step "), "{:?}", s.w.said());
+    assert!(s.w.says("Its new address") && s.w.says(base) && !s.w.mentions("Step "), "{:?}", s.w.said());
     s.press("Find it");
     s.until("Nothing answers at 192.168.1.20.");
     s.w.click("ai:setup:field:4");
