@@ -2276,5 +2276,5 @@ is put aside on one device, where no page shows it (B1752). Decided: (1) the not
 field, its decks by their id: built now, on for a place where no Kotlin app syncs any more, since the older app takes the later whole and would send it on. (3) A device that meets the place for the first time puts aside what it replaces, as at any
 other sync: now. (4) One's own picture of a card kept beside the other's, and one note on both devices with a press that puts one's own back: a form first, for kai sees both. (5) One setting changed on two devices stays with the later, as on every
 system people know. All of it after the switch; hunt/platform was asked about (2) and the answer
-moves it: the only way to tell that every other device understands a joined file comes with their merge, which 1.90.3 does not know either, so (2) stands on that merge and joins after it, last of all. Until then a web is at least named, and its other
-version is in `sync/kept`.
+moves it: the only way to tell that every other device understands a joined file comes with their merge, which 1.90.3 does not know either, so (2) stands on that merge and joins after it, last of all. Until then nothing is silent: where a
+merge finds that both devices changed one list or one field, the value that gives way is written beside what is put aside, and named in the note.
