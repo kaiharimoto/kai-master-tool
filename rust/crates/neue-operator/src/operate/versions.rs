@@ -69,6 +69,14 @@ impl Center {
         }
     }
 
+    /// Nothing closes the app over a deck of the person's that is nowhere but in its window (B1747): nobody may be there to be asked.
+    fn loses_no_deck(&self) -> Result<(), String> {
+        let kept = self.window().does(neue_host::Host::keeps_the_deck).map_err(late)?;
+        let why = "The deck on the builder has changes that could be written nowhere, as on a full disk: closing now would lose them. Tell \
+                   the person; nothing was closed.";
+        if kept { Ok(()) } else { Err(why.to_string()) }
+    }
+
     /// The app closed a moment from now, once this answer is out, through its own close, so that nothing owed is lost.
     fn leaves(&self, how: Leaves) {
         let Some(center) = self.shared() else { return };
@@ -104,7 +112,8 @@ impl Center {
         }
         let settled = self
             .settle(input)
-            .and_then(|busy| if busy.is_empty() { Ok(()) } else { Err(unattended::busy_words(&busy)) });
+            .and_then(|busy| if busy.is_empty() { Ok(()) } else { Err(unattended::busy_words(&busy)) })
+            .and_then(|()| self.loses_no_deck());
         if let Err(why) = settled {
             self.operating.under_way.store(false, Ordering::SeqCst);
             return Err(format!("Not restarted. {why}"));
@@ -255,6 +264,8 @@ impl Center {
         if !busy.is_empty() {
             return Err(format!("work began while it downloaded. {}", unattended::busy_words(&busy)));
         }
+        // Before the script is begun: from then on the app goes, whatever it still owes.
+        self.loses_no_deck()?;
         self.says(&format!("Claude at your desk installs {version} over {from}"));
         // The operator served before the update, so the new build must open it too, or it is put back.
         let alive = self.read_file(ALIVE).and_then(|text| OperatorAlive::decode(&text));

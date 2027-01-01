@@ -336,9 +336,6 @@ impl Host {
     /// kept first, and the next start says where.
     pub fn leaving(&mut self) -> Option<Leaves> {
         let leaves = self.leaves.take()?;
-        if !self.goes(Way::Leaves(leaves)) {
-            return None;
-        }
         if !self.app.builder.prefs.auto_save {
             self.copy_unsaved();
         }
