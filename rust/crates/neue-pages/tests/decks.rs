@@ -342,6 +342,36 @@ fn a_press_elsewhere_lets_go_of_the_field_and_what_was_found_stays() {
     assert_eq!(shelf.names().len(), 3);
 }
 
+/// What was found scrolls clear of the soft keyboard, or its last could not be read.
+#[test]
+fn the_last_deck_found_is_seen_over_the_keyboard() {
+    for (tall, size, keyboard) in [(true, (720, 1560), 600), (false, (1560, 720), 300)] {
+        let mut shelf = Shelf::with(Form::Phone { tall }, size, 2.0, |hands| {
+            let main = ids(hands, &[0]);
+            let deck = |i: i64| {
+                stored(&format!("d{i}"), "Marsh Choir", Deck { main: main.clone(), ..Deck::default() }, NOW - i)
+            };
+            (0..40).map(deck).collect()
+        });
+        let last = |shelf: &mut Shelf| {
+            shelf.hands.app.scrolls.insert("scroll:decks".into(), 100_000.0);
+            shelf.hands.lay_out();
+            shelf.hands.page.press_at("decks:row:d39").expect("the last")
+        };
+        let whole = last(&mut shelf);
+        shelf.hands.app.ime = keyboard;
+        let now = last(&mut shelf);
+        assert_eq!(now.map(f32::to_bits), whole.map(f32::to_bits), "a keyboard that is not this page's moves nothing");
+        shelf.hands.app.ime = 0;
+        shelf.hands.app.scrolls.insert("scroll:decks".into(), 0.0);
+        shelf.hands.lay_out();
+        shelf.hands.tap(shelf.at("decks:find"));
+        shelf.hands.app.ime = keyboard;
+        let [_, top, _, foot] = last(&mut shelf);
+        assert!(foot <= (size.1 - keyboard) as f32 && top > 0.0 && foot > top, "{top} to {foot}, {tall}");
+    }
+}
+
 /// A library whose second and third decks lean on Spells, as the pool has them.
 fn tagged() -> Shelf {
     Shelf::with(Form::Desk, (1920, 1080), 1.0, |hands| {
