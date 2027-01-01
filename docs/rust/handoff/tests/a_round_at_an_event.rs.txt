@@ -1,0 +1,95 @@
+//! A round at an event on a phone, printed as it goes: put this at the end of `neue-host/tests/companion.rs` and run `zz_` with `--nocapture`.
+
+impl Window {
+    fn zz(&mut self, tag: &str) {
+        let laid = self.host.lay_out().expect("a page");
+        let seen = |r: &neue_kit::layout::Reading| r.exact[0] < r.exact[2] && r.exact[1] < r.exact[3];
+        let said: Vec<String> = laid.placed.readings().into_iter().filter(seen).map(|r| r.value).collect();
+        println!("ZZ {tag}\n   SAID {said:?}");
+        let can: Vec<String> = laid.placed.presses().into_iter().filter(|(p, r)| r[2] > r[0] && r[3] > r[1] && !p.name.is_empty() && !p.name.starts_with("shell:go")).map(|(p, _)| format!("{}{}", p.name, if p.off { " OFF" } else { "" })).collect();
+        println!("   CAN {can:?}");
+        let c: Vec<String> = laid.placed.targets("c:").into_iter().map(|(n, _)| n).collect();
+        println!("   COMPANION {c:?}");
+    }
+
+    fn goes(&mut self, minutes: i64) {
+        self.now.set(self.now.get() + minutes * 60_000);
+        let _ = self.host.tick();
+    }
+
+    fn come(&mut self, name: &str) {
+        for _ in 0..30 {
+            let foot = SIZE.1 as f32 - 130.0;
+            let laid = self.host.lay_out().expect("a page");
+            let r = laid.placed.press_at(name).or_else(|| laid.placed.targets(name).iter().find(|(n, _)| n == name).map(|(_, r)| *r));
+            if r.is_some_and(|r| r[3] - r[1] > 20.0 && r[3] < foot) { return self.tap(name); }
+            self.time += 1_000;
+            for step in 0..=10_i64 {
+                let phase = match step { 0 => FingerPhase::Down, 10 => FingerPhase::Up, _ => FingerPhase::Moved };
+                self.host.dispatch(Input::Finger(Finger { id: 0, phase, x: 400.0, y: 1_200.0 - 30.0 * step as f32, time: self.time + step * 40 }));
+            }
+        }
+        println!("ZZ !! cannot come to {name}");
+    }
+}
+
+#[test]
+fn zz_a_round_at_an_event() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    w.host.app.with(|prep: &mut Prep, app| {
+        prep.new_event(app);
+        let event = prep.active().expect("an event").clone();
+        prep.put_event(app, PrepEvent { date: prep.today(), attendance: 64, name: "Regional".into(), ..event }, true, false);
+    });
+    w.tap("shell:go:prep");
+    let _ = w.host.tick();
+    w.zz("Prep as it opens on the day");
+    w.tap("prep:tab:4"); let _ = w.host.tick();
+    w.zz("the day");
+    w.come("prep:round-clock");
+    let _ = w.host.tick();
+    if w.host.companion.is_none() { println!("ZZ the companion is asked of the system: {:?}", w.host.take_asked()); w.host.open_companion(); }
+    w.zz("the companion");
+    w.tap("c:start");
+    w.goes(3);
+    w.tap("c:me:-1000");
+    w.tap("c:other:half");
+    w.goes(20);
+    w.zz("23 minutes on");
+    w.tap("c:next-game");
+    w.zz("next game?");
+    w.tap("c:begin-game");
+    w.zz("game 2");
+    // Into a pocket, and the app's process gone.
+    w.host.set_focused(false);
+    let now = w.now.get();
+    drop(w);
+    let mut w = Window::open(&root);
+    w.now.set(now + 10 * 60_000);
+    w.host.open_companion();
+    let _ = w.host.tick();
+    w.zz("ten minutes later, the app begun again");
+    w.tap("c:other:-1000");
+    w.goes(20);
+    w.zz("time is over");
+    w.tap("c:time");
+    w.zz("the time's own window");
+    for _ in 0..3 { if w.host.companion.is_some() { let _ = w.host.companion_back(); } }
+    w.tap("shell:go:prep");
+    let _ = w.host.tick();
+    w.tap("prep:tab:4"); let _ = w.host.tick();
+    w.zz("the day again");
+    for r in ["prep:round:0", "prep:round:1", "prep:round:2", "prep:round:3", "prep:round:4", "prep:round:5"] { println!("ZZ {r} {}", w.host.lay_out().unwrap().placed.press_at(r).is_some()); }
+    w.come("prep:round:4");
+    let _ = w.host.tick();
+    w.zz("the round logged");
+    w.host.open_companion();
+    w.zz("the companion before round 2");
+    w.tap("c:more");
+    w.zz("More");
+    w.tap("c:new-match");
+    w.zz("New match?");
+    w.tap("c:begin-match");
+    w.zz("round 2's");
+}
