@@ -14,6 +14,8 @@ git -C "$repository" worktree add -q --detach "$tree/at" "$commit"
 sed -i '0,/version.workspace = true/s//version = "0.0.1-old"/' "$tree/at/rust/crates/neue-core/Cargo.toml"
 mkdir -p "$tree/mixed/src"
 cp "$here/mixed.rs" "$tree/mixed/src/main.rs"
+# An engine from before B1236 does not ask for the copy of a deck: it goes out at the next sync.
+grep -q "fn copied" "$tree/at/rust/crates/neue-core/src/sync/sync.rs" || sed -i '/mixed.sh takes this line out/d' "$tree/mixed/src/main.rs"
 cp "$repository/rust/rust-toolchain.toml" "$repository/rust/Cargo.lock" "$tree/mixed/"
 cat > "$tree/mixed/Cargo.toml" <<TOML
 [package]

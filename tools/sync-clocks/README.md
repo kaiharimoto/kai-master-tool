@@ -35,6 +35,10 @@ its test (`SyncClocksServe.kt`) starts the play and answers it, a sync at a time
 each step of it, and `WHY=1` of each setting that is lost whether its last word was set unseen of the one that stands (of a switch, which has two words alone, that says nothing). Two kinds are added: `shared`, a setting every device may set, and
 `marks`, a guide's notes.
 
+A kept copy of a deck goes out in the sync that makes it, as it does from the app's library (B1236). One device is put back in three ways: "items", its files and not
+what it had agreed; "state", both; and "afresh", its files with nothing agreed, which is what the app makes of a library put back alone: the library carries a mark
+(`neue-pages/src/sync/memory.rs`). So "items" stands for files beside the library, and for nothing that is in it.
+
 **A device put back** from a newer Rust app to Kotlin's (6) leaves its list as it stands until it has something new to say, where the Rust app writes
 it at once; so these plays go other ways than those of 3, and only what is lost can be compared.
 

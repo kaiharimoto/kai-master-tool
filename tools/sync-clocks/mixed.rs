@@ -27,6 +27,8 @@ struct Device {
     /// The files written in this sync.
     put: RefCell<Vec<String>>,
     aside: RefCell<BTreeSet<String>>,
+    /// The copy just made of a deck, which goes out in the same sync as it does from the app's library.
+    copy: RefCell<Option<(String, Vec<u8>)>>,
     state: RefCell<new::sync::sync::SyncState>,
     was: RefCell<old::sync::sync::SyncState>,
     /// It runs the engine of before.
@@ -121,8 +123,14 @@ impl SyncLocal for Device {
         Ok(())
     }
     fn keep_copy(&self, path: &str, bytes: &[u8], _: &str) -> Result<bool, SyncError> {
-        self.apply(&format!("{path}.{}", &sha256::hex(bytes)[..8]), Some(bytes))?;
+        let copy = format!("{path}.{}", &sha256::hex(bytes)[..8]);
+        let there = self.items.borrow().contains_key(&copy);
+        self.apply(&copy, Some(bytes))?;
+        self.copy.replace((!there).then(|| (copy, bytes.to_vec())));
         Ok(true)
+    }
+    fn copied(&self) -> Option<(String, Vec<u8>)> {
+        self.copy.take()
     }
     fn keep_aside(&self, _: &str, bytes: &[u8], _: &str) -> Result<bool, SyncError> {
         self.aside.borrow_mut().insert(String::from_utf8_lossy(bytes).into());
@@ -205,9 +213,13 @@ impl SyncLocal for Device {
         Ok(())
     }
     fn keep_copy(&self, path: &str, bytes: &[u8], _: &str) -> Result<bool, SyncError> {
-        self.apply(&format!("{path}.{}", &sha256::hex(bytes)[..8]), Some(bytes))?;
+        let copy = format!("{path}.{}", &sha256::hex(bytes)[..8]);
+        let there = self.items.borrow().contains_key(&copy);
+        self.apply(&copy, Some(bytes))?;
+        self.copy.replace((!there).then(|| (copy, bytes.to_vec())));
         Ok(true)
     }
+    fn copied(&self) -> Option<(String, Vec<u8>)> { self.copy.take() } // mixed.sh takes this line out for an engine that does not ask
     fn keep_aside(&self, _: &str, bytes: &[u8], _: &str) -> Result<bool, SyncError> {
         self.aside.borrow_mut().insert(String::from_utf8_lossy(bytes).into());
         Ok(true)
@@ -234,6 +246,7 @@ impl Device {
             wrote: RefCell::default(),
             put: RefCell::default(),
             aside: RefCell::default(),
+            copy: RefCell::default(),
             state: RefCell::new(new::sync::sync::SyncState::new(&name.to_lowercase())),
             time: Cell::new(1_000_000_000_000),
             skew: Cell::new(0),
@@ -268,8 +281,9 @@ fn plans() -> Vec<Plan> {
         all.push(plan(&format!("{name} jumps ahead"), [0; 3], by, ""));
     }
     all.push(plan("all differ", [8760 * HOUR, -24 * HOUR, HOUR], 0, ""));
-    // Put back to an older copy of itself: what it holds alone, or with what it had agreed then.
-    for back in ["items", "state"] {
+    // Put back to an older copy of itself: what it holds alone, or with what it had agreed then; or, as the app does where its library
+    // is put back alone, with nothing agreed (`neue-pages/src/sync/memory.rs`).
+    for back in ["items", "state", "afresh"] {
         for (name, by) in [("", 0), (" year ahead", 8760 * HOUR), (" year behind", -8760 * HOUR)] {
             all.push(plan(&format!("put back {back}{name}"), [by, 0, 0], 0, back));
         }
@@ -500,6 +514,12 @@ impl Play {
         if plan.back == "state" {
             self.all[0].state.replace(kept.1);
             self.all[0].was.replace(kept.2);
+        } else if plan.back == "afresh" {
+            let device = self.all[0].name.to_lowercase();
+            self.all[0].state.replace(new::sync::sync::SyncState::new(&device));
+            self.all[0].was.replace(old::sync::sync::SyncState::new(&device));
+        }
+        if plan.back != "items" {
             // What the last sync had said lay beside it, and went with it.
             self.all[0].taken_new.take();
             self.all[0].taken_old.take();
