@@ -72,6 +72,12 @@ pub fn told(name: &str, was: &Tray, next: &Tray) -> Vec<Told> {
                     "The owner's yes to {claim}, on {on}, no longer counts: more was found since, and it is asked again."
                 )
             }
+            (Some(State::No), State::Open) if next.refused(q) => {
+                let keep = if q.does.as_ref().is_some_and(|deed| deed.kind == WROTE) { NO_KEEP } else { HOLD_TO_IT };
+                format!(
+                    "The owner's no to {claim}, on {on}, could not be carried out, so it is asked again. It is a no until they say another word.{keep}"
+                )
+            }
             (Some(_), State::Open) => format!("The owner took back the answer to {claim}, on {on}: it waits again."),
             (_, State::Dropped) => format!("The question {claim}, on {on}, needs no answer any more."),
             (_, answer) => {
