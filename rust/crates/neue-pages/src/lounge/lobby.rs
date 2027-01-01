@@ -7,7 +7,7 @@ use neue_core::duel::lounge::lounge_match;
 use neue_core::duel::lounge::lounge_wire::{
     AiSeat, Close, Create, DeckInfo, Enter, Kick, LoungeWire, Ready, RoomSet, Say, Siding, Sit, Swap,
 };
-use neue_core::duel::lounge::rooms::{self, EMPTY, Lounge, Member, Room, SEEN, Seat};
+use neue_core::duel::lounge::rooms::{self, EMPTY, Lounge, Member, NAMELESS, Room, SEEN, Seat};
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
@@ -556,7 +556,8 @@ fn people(kit: &Kit, lounge: &Lounge, me: Option<&Member>) -> Node {
             Some(room) => format!("watching {}", room.name),
             None => "in the lobby".to_string(),
         };
-        let name = format!("{}{}", m.nick, if m.host { " (host)" } else { "" });
+        // Who gave no name is called what they are already.
+        let name = format!("{}{}", m.nick, if m.host && m.nick != NAMELESS { " (host)" } else { "" });
         let mut line = vec![kit.words(&name, false, !m.online), quiet(kit, &at).weighted(1.0, true)];
         if me.is_some_and(|me| me.host) && !m.host {
             let away = "Send away";
