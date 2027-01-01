@@ -329,4 +329,9 @@
   clean. The page was held against the app: its words, its presses, its pictures and what Overnight may do are so. Two things beside it:
   "Where you changed the same words since, it says so" is true of *Undo the 2 proved*, and not of a No: the tray says "You said no. It is not asked
   again." and not that the changed words stay. And the ten nights write only lines that are added; one that changes a line would have met 7.
+- **hunt/ai's mends**, `1183ec20ce..749d597eb8`: yes to B1687 (`2890dccbcc`, `2dbd97e748`), and to B1688 and B1689 (`749d597eb8`); my three tests pass
+  there. Not yet to B1649 (`9f26fe8332`): where a model makes two calls in one round, `edit_deck` and `memory`, the first is refused and the second goes
+  to the deck the person opened, for the refusal marks Ai as told before it has read a word of it. Not yet to B1686 (`bc0db68fce`):
+  `a_providers_bad_days` falls with four notices that Kotlin does not give, where a provider refuses within a call. neue-runs whole there: 295 passed,
+  that one fell.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
