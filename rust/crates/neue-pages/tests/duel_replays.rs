@@ -1111,10 +1111,11 @@ fn a_duel_that_cannot_be_kept_keeps_its_place_until_it_is_let_go() {
     assert_eq!((on(&t), t.state().seats[0].lp), (was.clone(), 7_700));
     assert!(t.note().starts_with("The duel on the table could not be kept: "), "{}", t.note());
     assert!(t.window.says("Let it go"), "{:?}", t.window.said());
-    // There is room again: it is kept, and the next is dealt.
+    // There is room again: it is kept, and the next is dealt. The note goes with what it said.
     std::fs::remove_file(&replays).expect("gone");
     begins(&mut t, "another");
     assert_eq!((on(&t).as_str(), files(&t).len()), ("another", 1));
+    assert!(!t.window.says("Let it go"), "{:?}", t.window.said());
     // Refused once more, and let go: what waited is dealt.
     t.duels(|d, app| d.act(app, &[life(-400)], Some(0)));
     std::fs::remove_dir_all(&replays).expect("gone");
@@ -1123,6 +1124,33 @@ fn a_duel_that_cannot_be_kept_keeps_its_place_until_it_is_let_go() {
     assert_eq!(on(&t), "another");
     t.click("shell:note");
     assert_eq!(on(&t), "a third");
+}
+
+/// A what if that waited for the table is the one that was asked for, whichever replay is open once the duel there is let go.
+#[test]
+fn a_what_if_that_waited_is_the_one_asked_for() {
+    let life = |by: i32| DuelAction::Lp(action::Lp { seat: 0, delta: by, set: None });
+    let mut t = Table::desk();
+    for by in [-100, -2_000] {
+        t.duels(|d, app| d.act(app, &[life(by)], Some(0)));
+        assert!(t.duels(|d, app| d.save_replay(app, "One of two")));
+        t.pass(1_000);
+    }
+    t.duels(|d, app| d.act(app, &[life(-300)], Some(0)));
+    let (kept, replays) = (files(&t), folder(&t).join("replays"));
+    let [early, late] = &kept[..] else { panic!("two replays: {kept:?}") };
+    t.duels(|d, _| assert!(d.open_replay(early.trim_end_matches(".json"), None)));
+    t.duels(|d, _| d.seek(usize::MAX));
+    std::fs::rename(&replays, folder(&t).join("aside")).expect("moved");
+    std::fs::write(&replays, "a file in its place").expect("written");
+    t.duels(|d, app| d.branch(app));
+    assert!(t.window.says("Let it go"), "{:?}", t.window.said());
+    std::fs::remove_file(&replays).expect("gone");
+    std::fs::rename(folder(&t).join("aside"), &replays).expect("back");
+    t.duels(|d, _| assert!(d.open_replay(late.trim_end_matches(".json"), None)));
+    t.click("shell:note");
+    assert!(t.duel().replay.is_none() && t.duel().game.as_ref().is_some_and(|g| g.header.created > 0));
+    assert_eq!(t.state().seats[0].lp, 7_900, "as the first of the two stood");
 }
 
 /// Another duel over the one on the table keeps the one that was there as a replay (B172).

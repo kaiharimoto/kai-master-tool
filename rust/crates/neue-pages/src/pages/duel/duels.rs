@@ -310,6 +310,8 @@ pub struct Duels {
     /// What waits for the duel on the table to be kept, and whether that is still to be said.
     pub(super) held_up: Option<HeldUp>,
     pub(super) says_held_up: bool,
+    /// The note of it, until that is so no more.
+    pub(super) held_note: Option<String>,
     /// The duel the person let go unkept, as it stood then.
     pub(super) lets_go: Option<(String, usize)>,
     pub(super) store: Store,
@@ -539,6 +541,7 @@ impl Duels {
             unwritten: Vec::new(),
             held_up: None,
             says_held_up: false,
+            held_note: None,
             lets_go: None,
             store,
             saves: Saves::default(),
