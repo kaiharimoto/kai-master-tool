@@ -686,5 +686,9 @@ it now (0fceac1b97).
 ## Small mistakes in `ai/report/book`
 
 16,758 in 57 files, each tried against sixteen lanes: 12,114 caught, 2,015 got through, 998 never reached, 1,631 do not compile. Of the 3,013, `neue-core`'s own tests
-catch 492 more; 182 were not tried there. `guide_refused.rs` is the first of what came of it, and B1805 with it: an outline that names one chapter twice put it
-into the guide twice.
+catch 492 more; 182 were not tried there. What came of it: `guide_refused.rs`, and B1805 with it (an outline that names one chapter twice put it
+into the guide twice); `guide_told.rs` for what the app says of an older guide, a version's age, a review's sheet and its sign-off; and `guide_aloud.txt`, the whole
+made-up guide as it is heard. The code of a person's own words came after that count and was asked by itself, with seven files of the book: of 1,125 mistakes
+`neue-core`'s tests noticed 730 and never reached 57. What was worth holding of the rest (words moved to another kind of place, a passage back between its
+neighbours, a section begun again) is in `own_words.rs`; it was not counted again. What is left is mostly a default, a look from the other end of a list, a
+word of a list or a layout. `neue-pages`' tests were not asked of any of it.
