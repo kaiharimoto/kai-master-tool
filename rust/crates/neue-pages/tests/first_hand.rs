@@ -10,7 +10,7 @@ use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_pages::builder::Form;
 use neue_pages::shell::PageId;
 
-const SAID: &str = "You move the cards yourself. Neue keeps the zones and the count, not the effects.";
+const SAID: &str = "You move the cards and do what they say. Neue keeps the zones and the count.";
 const HAND: &str = "action:test-hand";
 const UPRIGHT: Form = Form::Phone { tall: true };
 const LYING: Form = Form::Phone { tall: false };

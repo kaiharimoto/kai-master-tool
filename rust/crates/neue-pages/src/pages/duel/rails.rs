@@ -31,7 +31,7 @@ const LEAST_ART: f32 = 150.0;
 pub(super) const BAND_TOP: f32 = 4.0;
 
 /// What somebody new to it does not know of the table: nothing happens by itself.
-pub(super) const YOU_MOVE: &str = "You move the cards yourself. Neue keeps the zones and the count, not the effects.";
+pub(super) const YOU_MOVE: &str = "You move the cards and do what they say. Neue keeps the zones and the count.";
 
 /// What is pressed beside the table.
 /// `NeueTable.afterDuel`.
