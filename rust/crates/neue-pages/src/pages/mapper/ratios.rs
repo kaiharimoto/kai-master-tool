@@ -258,7 +258,8 @@ impl Sheet<'_> {
     /// `Toggle`: On and Off, the one not in force to be pressed.
     fn toggle(&self, on: bool, prefix: &str, name: &str) -> Node {
         let words = [(true, "On", "Turn on"), (false, "Off", "Turn off")].map(|(state, word, does)| {
-            let press = Press::labelled(format!("{prefix}{}", if state { "on" } else { "off" }), name.to_string());
+            let press = Press::labelled(format!("{prefix}{}", if state { "on" } else { "off" }), name.to_string())
+                .told(format!("{word}, {name}"));
             let press = if state == on { press } else { press.caption(does) };
             self.kit.chosen_word(word, state == on, state == on).pressing(press)
         });

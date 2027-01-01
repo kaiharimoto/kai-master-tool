@@ -20,6 +20,9 @@ use crate::present::holder::Presentations;
 use crate::present::{actions, module_data};
 use crate::shell::App;
 
+/// What the colours are called that a background goes through, to whoever hears them.
+const STOPS: [&str; 3] = ["Colour it begins with", "Colour it goes to", "Colour after that"];
+
 impl Of<'_> {
     pub(super) fn slide(&self, form: &mut Form) {
         let slide = self.slide;
@@ -32,6 +35,7 @@ impl Of<'_> {
                 words: format!("Made by {made}"),
                 medium: false,
                 act: None,
+                place: None,
                 after: vec![refresh],
                 tail: None,
             };
@@ -72,7 +76,15 @@ impl Of<'_> {
         if let Some(ms) = slide.duration_ms {
             let clear = form.word("Clear", |app| on_slide(app, "Timing", None, |s| Slide { duration_ms: None, ..s }));
             let words = format!("Rehearsed: {}:{:02}", ms / 60_000, ms / 1_000 % 60);
-            let line = Hold::Line { before: None, words, medium: false, act: None, after: vec![clear], tail: None };
+            let line = Hold::Line {
+                before: None,
+                words,
+                medium: false,
+                act: None,
+                place: None,
+                after: vec![clear],
+                tail: None,
+            };
             form.alone(vec![line]);
         }
     }
@@ -133,11 +145,14 @@ impl Of<'_> {
         let stops = stops(fill, own);
         for (i, stop) in stops.iter().enumerate() {
             let (put, fill, stops) = (Rc::clone(&put), fill.clone(), stops.clone());
-            holds.push(form.colour(Some(stop), false, move |app, value| {
-                let mut stops = stops.clone();
-                stops[i] = value.unwrap_or(own[0]).to_string();
-                put(app, None, Fill { stops, ..fill.clone() });
-            }));
+            holds.push(
+                form.colour(Some(stop), false, move |app, value| {
+                    let mut stops = stops.clone();
+                    stops[i] = value.unwrap_or(own[0]).to_string();
+                    put(app, None, Fill { stops, ..fill.clone() });
+                })
+                .told(STOPS[i.min(STOPS.len() - 1)]),
+            );
         }
         if fill.kind == Fill::LINEAR {
             let said = format!("{}\u{b0}", super::super::form::shown(fill.angle));

@@ -100,7 +100,8 @@ impl Of<'_> {
         };
         form.alone(vec![quiet(&format!("Select something to change it: {how}. Or pick it here."))]);
         let mut lines = Vec::new();
-        for e in self.slide.elements.iter().rev() {
+        let many = self.slide.elements.len();
+        for (at, e) in self.slide.elements.iter().rev().enumerate() {
             let own = e.plain_text();
             let shown = if kotlin::is_blank(&own) {
                 let card = || e.cards.iter().find_map(|id| self.card(*id)).map(|card| card.name.clone());
@@ -117,7 +118,8 @@ impl Of<'_> {
                     present.camera_picked = false;
                 });
             });
-            if let Hold::Line { tail, .. } = &mut line {
+            if let Hold::Line { place, tail, .. } = &mut line {
+                *place = Some((at, many));
                 *tail = placeholders::untouched(e).then_some("Fill in");
             }
             lines.push(line);
@@ -390,12 +392,18 @@ impl Of<'_> {
         marks.push(form.word("Capitals", move |app| runs(app, ("Text", None), |r| r.caps = !caps)).bar(caps));
         holds.push(Hold::Flow(marks));
         let colour = first.color.as_deref().unwrap_or(look.color);
-        holds.push(form.colour(Some(colour), false, |app, v| {
-            runs(app, ("Text", None), |r| r.color = v.map(str::to_string));
-        }));
-        holds.push(form.colour(first.highlight.as_deref(), true, |app, v| {
-            runs(app, ("Text", None), |r| r.highlight = v.map(str::to_string));
-        }));
+        holds.push(
+            form.colour(Some(colour), false, |app, v| {
+                runs(app, ("Text", None), |r| r.color = v.map(str::to_string));
+            })
+            .told("Colour of the words"),
+        );
+        holds.push(
+            form.colour(first.highlight.as_deref(), true, |app, v| {
+                runs(app, ("Text", None), |r| r.highlight = v.map(str::to_string));
+            })
+            .told("Colour behind the words"),
+        );
         form.part("Words", None, holds);
         Self::lines(form, e);
     }

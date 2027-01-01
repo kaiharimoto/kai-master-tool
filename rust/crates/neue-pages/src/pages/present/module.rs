@@ -233,6 +233,7 @@ impl Module {
     fn shoutouts(&self, kept: &Kept<Self>, form: &mut Form) {
         let gone = self.gone;
         let ask = |i: usize, what: Ask| move |app: &mut App| brought::ask(app, For::Thanked(i, gone), what.clone());
+        let many = self.input.shoutouts.len() > 1;
         for (i, thanked) in self.input.shoutouts.iter().enumerate() {
             let mut field = |label: &str, said: &str, none: &'static str, set: fn(&mut Shoutout, &str)| {
                 form.field(
@@ -264,7 +265,9 @@ impl Module {
                 (handle, Wide::Rest),
                 (Hold::Flow(vec![gone]), Wide::Own),
             ];
-            form.apart([Hold::Along(row), line]);
+            let whose =
+                if kotlin::is_blank(&thanked.name) { format!("thanked {}", i + 1) } else { thanked.name.clone() };
+            form.apart([Hold::Along(row), line].map(|hold| if many { hold.of(&whose) } else { hold }));
         }
         let full = (self.input.shoutouts.len() >= THANKED).then_some("Six fit on a slide");
         let add = form.word("Add someone to thank", kept.does(|m: &mut Self| m.input.shoutouts.push(Shoutout::new())));

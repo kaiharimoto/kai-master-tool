@@ -144,12 +144,12 @@ fn parts(kit: &Kit, state: &BuilderState, stands: Stands) -> Vec<Node> {
     children
 }
 
-/// A field of the panel's called `name`, saying `kept` or what is being typed in it.
-fn field(kit: &Kit, state: &BuilderState, name: &str, kept: &str) -> Node {
+/// A field of the panel's, pressed by `press`, saying `kept` or what is being typed in it.
+fn field(kit: &Kit, state: &BuilderState, press: Press, kept: &str) -> Node {
     let written = state.typing.borrow();
-    let own = written.as_ref().filter(|(field, ..)| field == name);
+    let own = written.as_ref().filter(|(field, ..)| *field == press.name);
     let (said, caret) = own.map_or((kept, None), |(_, words, caret)| (words.as_str(), Some(*caret)));
-    kit.dense_typed(said, "Name it", caret).pressing(Press::field(name))
+    kit.dense_typed(said, "Name it", caret).pressing(press)
 }
 
 /// The six colours of the palette in use, each `size` dp and `gap` apart: `name` and its index when pressed.
@@ -210,12 +210,13 @@ impl Line<'_> {
             .pressing(press.told(self.aloud(state.held_by(id), markers::said(hue))))
             .outside(vec![Modifier::Named(named(COLOURS))]);
         let role = if alone { Role::TextMedium } else { Role::Text };
+        let name = Press::field(named(drafting::NAME)).told(format!("Name it, {}", group.name));
         let line = Node::row(
             kit.px(unit * 2.0),
             Bias::CENTER,
             vec![
                 square,
-                field(kit, state, &named(drafting::NAME), &group.name).weighted(1.0, true),
+                field(kit, state, name, &group.name).weighted(1.0, true),
                 kit.words_line(&state.held_by(id).to_string(), true, TextAlign::Left),
                 figure(kit, &self.odds[0], role, false),
                 figure(kit, &self.odds[1], role, false),
@@ -235,10 +236,13 @@ impl Line<'_> {
         }
         if self.actions {
             // Its actions under its name, as words, from the name's edge: `Edit cards  ↑ ↓  Delete`.
-            let word =
-                |words: &str, what: &str| kit.action(words, ActionStyle::default()).pressing(Press::new(named(what)));
+            let whose = |press: Press, words: &str| press.told(format!("{words}, {}", group.name));
+            let word = |words: &str, what: &str| {
+                kit.action(words, ActionStyle::default()).pressing(whose(Press::new(named(what)), words))
+            };
             let arrow = |glyph: &str, what: &str, label: &str, (off, why): (bool, &str)| {
-                kit.glyph(glyph, off, false).pressing(Press::labelled(named(what), label).unless(off, Some(why)))
+                let press = Press::labelled(named(what), label).unless(off, Some(why));
+                kit.glyph(glyph, off, false).pressing(whose(press, label))
             };
             let mut actions = if out && !touch {
                 vec![hues()]
@@ -294,7 +298,7 @@ fn drawn_up(kit: &Kit, state: &BuilderState, draft: &GroupDraft) -> Vec<Node> {
     last.push(word("Save group", drafting::DRAFT_SAVE, true));
     vec![
         kit.label(if draft.is_new() { "New group" } else { "Edit group" }, false),
-        field(kit, state, drafting::DRAFT_NAME, &draft.name).with(Modifier::FillMaxWidth),
+        field(kit, state, Press::field(drafting::DRAFT_NAME), &draft.name).with(Modifier::FillMaxWidth),
         Node::row(kit.px(4.0), Bias::START, hues),
         kit.words(&drafting::counted(draft.selection.len()), false, false),
         kit.words(&chosen_by(kit), false, true),

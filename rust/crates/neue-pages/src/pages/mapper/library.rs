@@ -19,6 +19,7 @@ use neue_core::kotlin;
 use neue_kit::kit::Role;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
 use super::charts::{Mark, board_points};
@@ -518,18 +519,21 @@ impl Sheet<'_> {
         };
         let (left, gap) = (self.px(if self.phone { 12.0 } else { 24.0 }), self.px(if overview { 8.0 } else { 12.0 }));
         let cells = parts::columns(room.0 - 2 * left, self.px(least), gap);
+        let many = boards_of(list);
         let node = |item: &Item| match item {
             Item::Heading(title, n) => self.heading(title, *n),
-            Item::Board(r, _) if overview => self.overview_tile(r),
-            Item::Board(r, at) => self.board_tile(r, *at),
+            Item::Board(r, at) if overview => self.overview_tile(r, (*at, many)),
+            Item::Board(r, at) => self.board_tile(r, (*at, many)),
         };
         let lines = self.lines_for(kept, list, show, (room.0 - 2 * left, cells, gap), &node);
         self.in_sight(list, &lines, (room, (left, self.px(4.0), self.px(24.0)), gap), &node)
     }
 
     /// A board read by a press, its shortest line played by a second (`boardTaps`).
-    fn board_press(node: Node, e: &BoardEntry, padding: Modifier) -> Node {
-        node.outside(vec![Modifier::Press(Press::new(format!("{BOARD}{}", e.key)).caption("Read")), padding])
+    /// Which of how many it is is heard with it: many a board is another only by where its cards stand.
+    fn board_press(node: Node, e: &BoardEntry, padding: Modifier, (at, of): (usize, usize)) -> Node {
+        let press = Press::new(format!("{BOARD}{}", e.key)).caption("Read");
+        node.outside(vec![Modifier::Press(press), padding]).is(Is::a(What::Button).place(at, of))
     }
 
     fn pad(&self, dp: f32) -> Modifier {
@@ -538,7 +542,7 @@ impl Sheet<'_> {
     }
 
     /// `BoardTile`: a board top to bottom in the order a player asks.
-    fn board_tile(&self, r: &Ranked, at: usize) -> Node {
+    fn board_tile(&self, r: &Ranked, (at, of): (usize, usize)) -> Node {
         let e = &r.entry;
         let leads = mapper_view::leads(&e.traits, &self.m.query().weights.0, LEADS);
         let head = vec![self.leads(&leads, true).weighted(1.0, true), self.place(at, self.is_chosen(e))];
@@ -546,13 +550,13 @@ impl Sheet<'_> {
             Node::row(0, Bias::START, head).with(Modifier::FillMaxWidth),
             self.field_strip(&e.cards, 46.0, 6, true),
         ];
-        tile.extend(self.share_bar(e));
+        tile.extend(self.share_bar(e, at));
         let rest = mapper_view::rest(&e.traits, &leads, None);
         if !rest.is_empty() {
             tile.push(self.lines(&format!("Also {rest}"), false, 2));
         }
         tile.push(self.footer(r));
-        Self::board_press(self.column(10.0, tile).with(Modifier::FillMaxWidth), e, self.pad(14.0))
+        Self::board_press(self.column(10.0, tile).with(Modifier::FillMaxWidth), e, self.pad(14.0), (at, of))
     }
 
     fn is_chosen(&self, e: &BoardEntry) -> bool {
@@ -566,7 +570,7 @@ impl Sheet<'_> {
     }
 
     /// `OverviewTile`: the field, the numbers its section does not say, and its share.
-    fn overview_tile(&self, r: &Ranked) -> Node {
+    fn overview_tile(&self, r: &Ranked, place: (usize, usize)) -> Node {
         let e = &r.entry;
         let mut leads = mapper_view::leads(&e.traits, &self.m.query().weights.0, LEADS);
         if self.m.order == Order::Asked && !leads.is_empty() {
@@ -591,14 +595,16 @@ impl Sheet<'_> {
         if r.front && self.phone {
             tile.push(self.unbeaten());
         }
-        Self::board_press(self.column(6.0, tile).with(Modifier::FillMaxWidth), e, self.pad(8.0))
+        Self::board_press(self.column(6.0, tile).with(Modifier::FillMaxWidth), e, self.pad(8.0), place)
     }
 
     /// `ShareBar`: the share of hands; a press asks for the boards with at least this much.
-    fn share_bar(&self, e: &BoardEntry) -> Option<Node> {
+    fn share_bar(&self, e: &BoardEntry, at: usize) -> Option<Node> {
         let share = self.m.share_of(e)?;
+        let hands = format!("{} of hands", mapper_view::pct(share));
         let press = Press::new(format!("{AT_LEAST}{}", e.key)).caption("Boards with at least this much");
-        let words = self.lines(&format!("{} of hands", mapper_view::pct(share)), false, 1);
+        let press = press.told(format!("{hands}, board {}", at + 1));
+        let words = self.lines(&hands, false, 1);
         Some(self.row(10.0, vec![words]).outside(vec![Modifier::FillMaxWidth, Modifier::Press(press)]))
     }
 
@@ -639,6 +645,7 @@ impl Sheet<'_> {
         let head = self
             .row(0.0, head)
             .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(margin, self.px(8.0), margin, self.px(12.0))]);
+        let many = boards_of(list);
         let node = |item: &Item| match item {
             Item::Heading(title, n) => self.heading(title, *n).outside(vec![Modifier::Padding(margin, 0, margin, 0)]),
             Item::Board(r, at) => {
@@ -674,6 +681,7 @@ impl Sheet<'_> {
                     self.row(0.0, row).with(Modifier::FillMaxWidth),
                     e,
                     Modifier::Padding(margin, down, margin, down),
+                    (*at, many),
                 )
             }
         };
@@ -714,9 +722,11 @@ impl Sheet<'_> {
         // A press anywhere is the nearest point's: a cell for each whole number, each of them pressed for itself.
         let line = |y: i32| {
             let cell = |x: i32| {
+                let here = points.iter().find(|p| p.at == (x, y)).map_or(0, |p| p.boards.len());
+                let told = format!("Read, {} {x}, {} {y}, {here} here", head(&m.plot.0), head(&m.plot.1));
                 Node::space()
                     .with(Modifier::FillMaxHeight)
-                    .pressing(Press::new(format!("{PLOT}{x}:{y}")).caption("Read"))
+                    .pressing(Press::new(format!("{PLOT}{x}:{y}")).caption("Read").told(told))
                     .weighted(1.0, true)
             };
             Node::row(0, Bias::START, (0..=max_x).map(cell).collect()).with(Modifier::FillMaxWidth).weighted(1.0, true)
@@ -750,10 +760,11 @@ impl Sheet<'_> {
                 .boards
                 .iter()
                 .take(4)
-                .map(|r| {
+                .enumerate()
+                .map(|(i, r)| {
                     let mark = cursor::focus_mark(self.kit, self.is_chosen(&r.entry));
                     let strip = self.field_strip(&r.entry.cards, 30.0, 6, true);
-                    Self::board_press(self.row(4.0, vec![mark, strip]), &r.entry, self.pad(8.0))
+                    Self::board_press(self.row(4.0, vec![mark, strip]), &r.entry, self.pad(8.0), (i, here.boards.len()))
                 })
                 .collect();
             if here.boards.len() > 4 {
@@ -767,6 +778,11 @@ impl Sheet<'_> {
 
 /// How many numbers a board leads with (`MapperView.leads`' own number).
 const LEADS: usize = 3;
+
+/// How many boards stand in `list`, its headings left out.
+fn boards_of(list: &[Item]) -> usize {
+    list.iter().filter(|item| matches!(item, Item::Board(..))).count()
+}
 
 /// The boards at one point of the map.
 pub(super) struct Point<'a> {

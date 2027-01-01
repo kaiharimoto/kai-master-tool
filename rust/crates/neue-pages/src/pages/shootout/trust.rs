@@ -182,7 +182,7 @@ impl Sheet<'_> {
         let words = [(true, "On", "Turn on"), (false, "Off", "Turn off")].map(|(state, word, does)| {
             let press = Press {
                 label: Some(name.to_string()),
-                ..Press::new(format!("{SOLO}{}", if state { "on" } else { "off" }))
+                ..Press::new(format!("{SOLO}{}", if state { "on" } else { "off" })).told(format!("{word}, {name}"))
             };
             let press = if state == on { press } else { press.caption(does) };
             self.kit.chosen_word(word, state == on, state == on).pressing(press)

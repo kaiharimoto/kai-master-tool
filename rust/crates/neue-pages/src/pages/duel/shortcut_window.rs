@@ -22,6 +22,7 @@ use neue_core::layout::slot::Slot;
 use neue_kit::kit::{ActionStyle, Kit, LINE, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::chrome::{action, chip, glyph, key_of, over};
@@ -721,7 +722,10 @@ fn pick_body(v: &View<'_>, c: &Choosing, q: &Cards, phone: bool) -> Vec<Node> {
         if g.indices.is_empty() {
             inside.push(line_of(kit, g.none.as_deref().unwrap_or("none"), false, true, 2));
         } else {
-            let cells = cells(v, q, g).iter().map(|copies| cell(v, c, q, copies, phone)).collect();
+            let cells = cells(v, q, g);
+            // Which of how many it is: of cards the choosing seat may not see it is all there is to say.
+            let place = |at: usize| Is::a(What::Button).place(at, cells.len());
+            let cells = cells.iter().enumerate().map(|(at, of)| cell(v, c, q, of, phone).is(place(at))).collect();
             inside.push(Node::row(gap, Bias::START, cells));
         }
         // Each place a group of its own, apart by space.

@@ -46,6 +46,7 @@ const OURS: &[&str] = &[
     "% going second",
     "Choose the group",
     "Hide the card's details",
+    "Name it,",
     "of 6",
     "on the card picked",
     "The rules in force \u{b7}",

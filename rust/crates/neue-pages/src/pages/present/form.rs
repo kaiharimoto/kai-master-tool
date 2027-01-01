@@ -12,6 +12,7 @@ use neue_core::present::themes::{self, Theme};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -86,6 +87,8 @@ pub(super) struct Word {
     glyph: bool,
     caption: Option<String>,
     off: Option<&'static str>,
+    /// What it is called to whoever hears it, where others say the same.
+    called: Option<String>,
     act: usize,
 }
 
@@ -148,7 +151,7 @@ pub(super) enum Hold {
     Field {
         label: Option<String>,
         /// What whoever hears it is told it is, where the label stands over the part it is in.
-        called: Option<&'static str>,
+        called: Option<String>,
         text: String,
         placeholder: String,
         lines: bool,
@@ -161,6 +164,8 @@ pub(super) enum Hold {
     },
     Colour {
         value: Option<String>,
+        /// What it is called to whoever hears it, where two stand in one part.
+        called: Option<String>,
         act: usize,
     },
     Themes(Vec<(&'static Theme, bool, usize)>),
@@ -177,16 +182,32 @@ pub(super) enum Hold {
         words: String,
         medium: bool,
         act: Option<usize>,
+        /// Which of how many it is, in a list whose lines may say the same.
+        place: Option<(usize, usize)>,
         after: Vec<Word>,
         tail: Option<&'static str>,
     },
 }
 
 impl Hold {
-    /// A field, called `name` to whoever hears it.
-    pub(super) fn told(mut self, name: &'static str) -> Self {
-        if let Hold::Field { called, .. } = &mut self {
-            *called = Some(name);
+    /// A field or a colour, called `name` to whoever hears it.
+    pub(super) fn told(mut self, name: &str) -> Self {
+        if let Hold::Field { called, .. } | Hold::Colour { called, .. } = &mut self {
+            *called = Some(name.to_string());
+        }
+        self
+    }
+
+    /// The same, with `whose` it is after every word of it that is pressed or written in, to whoever hears them: one row of several alike.
+    pub(super) fn of(mut self, whose: &str) -> Self {
+        let by = |own: &str| Some(format!("{own}, {whose}"));
+        match &mut self {
+            Hold::Field { label, called, .. } => *called = by(label.as_deref().unwrap_or_default()),
+            Hold::Flow(words) => words.iter_mut().for_each(|word| word.called = by(&word.label)),
+            Hold::Along(holds) => {
+                *holds = std::mem::take(holds).into_iter().map(|(hold, wide)| (hold.of(whose), wide)).collect();
+            }
+            _ => {}
         }
         self
     }
@@ -209,7 +230,7 @@ pub(super) struct Form {
 }
 
 fn action(label: &str, style: ActionStyle, act: usize) -> Word {
-    Word { label: label.to_string(), style, bar: false, glyph: false, caption: None, off: None, act }
+    Word { label: label.to_string(), style, bar: false, glyph: false, caption: None, off: None, called: None, act }
 }
 
 impl Word {
@@ -437,7 +458,7 @@ impl Form {
     ) -> Hold {
         let value = value.map(str::to_string);
         let act = self.act(Act::Dye { value: value.clone(), none, dye: Rc::new(dye) });
-        Hold::Colour { value, act }
+        Hold::Colour { value, called: None, act }
     }
 
     pub(super) fn themes(&mut self, chosen: &str, put: impl Fn(&mut App, &str) + 'static) -> Hold {
@@ -495,7 +516,7 @@ impl Form {
         deed: impl Fn(&mut App) + 'static,
     ) -> Hold {
         let act = Some(self.does(deed));
-        Hold::Line { before, words, medium, act, after: Vec::new(), tail: None }
+        Hold::Line { before, words, medium, act, place: None, after: Vec::new(), tail: None }
     }
 
     // ---- what is pressed
@@ -580,6 +601,24 @@ pub(super) struct Sheet<'a> {
     pub asked: Option<usize>,
 }
 
+/// What the sign before a number is said as.
+fn spoken(label: &str) -> &str {
+    match label {
+        "X" => "X, from the left",
+        "Y" => "Y, from the top",
+        "W" => "Width",
+        "H" => "Height",
+        "\u{b0}" => "Turned, in degrees",
+        other => other,
+    }
+}
+
+/// What `card` is called after `before`, of which another artwork of it is one: two pictures of one card are told apart by nothing else.
+fn artwork<'a>(before: impl Iterator<Item = &'a Card>, card: &Card) -> Option<String> {
+    let had = before.filter(|other| other.name == card.name).count();
+    (had > 0).then(|| format!("{}, artwork {}", card.name, had + 1))
+}
+
 impl Sheet<'_> {
     fn unit(&self, units: i32) -> i32 {
         self.kit.px((tokens().grid.unit * units) as f32)
@@ -632,6 +671,7 @@ impl Sheet<'_> {
         if let Some(caption) = &word.caption {
             press = press.caption(caption);
         }
+        press.called.clone_from(&word.called);
         node.pressing(press)
     }
 
@@ -702,7 +742,7 @@ impl Sheet<'_> {
                 .with(Modifier::Width(width))
                 .with(Modifier::HeightIn(kit.px(tokens().grid.line as f32), INFINITY))
             }
-            Hold::Colour { value, act } => self.colour(value.as_deref(), *act, width),
+            Hold::Colour { value, called, act } => self.colour((value.as_deref(), called.as_deref()), *act, width),
             Hold::Field { .. } | Hold::Number { .. } => self.typed(hold, width),
             Hold::Themes(_) | Hold::Styles(_) | Hold::Cards(_) | Hold::Gallery(_) => self.pictures(hold, width),
             Hold::Line { .. } => self.line(hold, width),
@@ -757,14 +797,14 @@ impl Sheet<'_> {
                     }
                     None => kit.dense_typed(said.0, placeholder, said.1),
                 };
-                let press = Press { called: called.map(str::to_string), ..Press::field(name.clone()) };
+                let press = Press { called: called.clone(), ..Press::field(name.clone()) };
                 field.outside(vec![Modifier::Width(width), Modifier::Press(press)]).named(name)
             }
             Hold::Number { label, text, act } => {
                 let name = self.name_of(*act);
                 let (said, caret) = parts::written(self.writing, &name, text);
                 let field = kit.dense_typed(said, "", caret);
-                let press = Modifier::Press(Press::field(name.clone()));
+                let press = Modifier::Press(Press::field(name.clone()).told(spoken(label)));
                 let field = field.outside(vec![Modifier::FillMaxWidth, press]).named(name);
                 Node::row(self.unit(1), Bias::CENTER, vec![kit.label(label, true), field.weighted(1.0, true)])
                     .with(Modifier::Width(width))
@@ -803,19 +843,20 @@ impl Sheet<'_> {
             Hold::Cards(all) => {
                 let wide = kit.px(40.0);
                 let high = neue_kit::layout::kotlin_round(wide as f32 / CARD_RATIO);
-                let each = all.iter().map(|(card, on, act)| {
+                let each = all.iter().enumerate().map(|(at, (card, on, act))| {
                     let slot = Slot::Slide(stand::Place::Dialog as u8, card.id.0);
                     let shown = Shown { corner: self.app.builder.listed(card), ..Shown::default() };
                     let face = faces::face(kit, &self.app.faces, slot, card, wide, high, shown);
                     let face = if *on { face } else { face.outside(vec![Modifier::Alpha(0.45)]) };
-                    face.pressing(Press::labelled(self.name_of(*act), card.name.clone()))
+                    let told = artwork(all[..at].iter().map(|(card, ..)| card), card);
+                    face.pressing(Press { called: told, ..Press::labelled(self.name_of(*act), card.name.clone()) })
                 });
                 Node::flow(self.unit(1), Along::Start, self.unit(1), each.collect())
             }
             Hold::Gallery(all) => {
                 let (wide, gap) = (kit.px(72.0), kit.px(3.0));
                 let high = neue_kit::layout::kotlin_round(wide as f32 / CARD_RATIO);
-                let each = all.iter().map(|(card, mark, act)| {
+                let each = all.iter().enumerate().map(|(at, (card, mark, act))| {
                     let slot = Slot::Slide(stand::Place::Dialog as u8, card.id.0);
                     let shown = Shown { corner: self.app.builder.listed(card), ..Shown::default() };
                     let face = faces::face(kit, &self.app.faces, slot, card, wide, high, shown);
@@ -823,10 +864,10 @@ impl Sheet<'_> {
                     let name = &card.name;
                     let said = mark.as_ref().map_or(name.clone(), |mark| format!("{mark} \u{b7} {name}"));
                     let words = self.cut(&said, mark.is_some(), mark.is_none(), 2);
-                    Node::column(gap, Bias::START, vec![face, words]).outside(vec![
-                        Modifier::Width(wide),
-                        Modifier::Press(Press::labelled(self.name_of(*act), name.clone())),
-                    ])
+                    let told = artwork(all[..at].iter().map(|(card, ..)| card), card);
+                    let press = Press { called: told, ..Press::labelled(self.name_of(*act), name.clone()) };
+                    Node::column(gap, Bias::START, vec![face, words])
+                        .outside(vec![Modifier::Width(wide), Modifier::Press(press)])
                 });
                 let each: Vec<Node> = each.collect();
                 let free = Constraints::up_to(wide, INFINITY);
@@ -849,7 +890,7 @@ impl Sheet<'_> {
     fn line(&self, hold: &Hold, width: i32) -> Node {
         let kit = self.kit;
         match hold {
-            Hold::Line { before, words, medium, act, after, tail } => {
+            Hold::Line { before, words, medium, act, place, after, tail } => {
                 let mut row = Vec::new();
                 row.extend(
                     before
@@ -861,7 +902,14 @@ impl Sheet<'_> {
                 let least = Modifier::HeightIn(kit.line(), INFINITY);
                 let said = Node::row(self.unit(2), Bias::CENTER, row).with(least);
                 let said = match act {
-                    Some(act) => said.pressing(Press::new(self.name_of(*act)).caption("Select it")),
+                    Some(act) => {
+                        let press = Press::new(self.name_of(*act)).caption("Select it");
+                        let said = said.pressing(press);
+                        match *place {
+                            Some((at, of)) => said.is(Is::a(What::Button).place(at, of)),
+                            None => said,
+                        }
+                    }
                     None => said,
                 };
                 let row = std::iter::once(said.weighted(1.0, true)).chain(after.iter().map(|word| self.word(word)));
@@ -872,7 +920,7 @@ impl Sheet<'_> {
     }
 
     /// `ColorField`: a colour and what it is called; a press opens the ways to another.
-    fn colour(&self, value: Option<&str>, act: usize, width: i32) -> Node {
+    fn colour(&self, (value, called): (Option<&str>, Option<&str>), act: usize, width: i32) -> Node {
         let kit = self.kit;
         let colour = value.and_then(|value| shapes::read(value, self.theme));
         let side = kit.px(18.0);
@@ -883,14 +931,13 @@ impl Sheet<'_> {
         ]);
         let said = kit.words_line(&described(value), false, TextAlign::Left);
         let round = kit.px(8.0);
+        let press = Press::labelled(self.name_of(act), "Colour");
+        let press = Press { called: called.map(str::to_string), ..press };
         Node::row(round, Bias::CENTER, vec![square, said])
             .with(Modifier::Width(width))
             .with(Modifier::Height(kit.px(32.0)))
             .with(Modifier::Padding(round, 0, round, 0))
-            .outside(vec![
-                Modifier::Draw(looks::field(kit, false)),
-                Modifier::Press(Press::labelled(self.name_of(act), "Colour")),
-            ])
+            .outside(vec![Modifier::Draw(looks::field(kit, false)), Modifier::Press(press)])
     }
 }
 

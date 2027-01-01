@@ -32,8 +32,21 @@ const MAY: &[&str] = &[
     // A guide is pictures, whose words stand there for whoever listens alone: `reader.rs` asks the same of it while somebody does.
     "reader:",
     "suggest:",
-    // Two connections the person called the same: no row of the menu says more to the eye.
+    // Two connections, two events, two presentations, and two decks of a web or of the library, that the person called the same: nothing there says more to the eye either.
     "menu:ai-connection:",
+    "menu:weblibrary:",
+    "prep:event:",
+    "present:more:",
+    "present:obs:",
+    "present:open:",
+    "present:show:",
+    "present:tile:",
+    "format:tile:",
+    "format:mine:",
+    "format:costs:",
+    "format:side:",
+    "siding:to:",
+    "compare:other:",
     // Each place in a guide that names a card, by its own words.
     "opened:passage:",
     // What was not received yet is not told of.

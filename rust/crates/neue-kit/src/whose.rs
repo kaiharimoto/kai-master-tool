@@ -221,8 +221,8 @@ pub(crate) fn tells(page: &mut Said, placed: &Placed) {
     named(page, &told);
 }
 
-/// The controls that are still called the same though what they stand by differs, or that stand by nothing: each name, and the presses. Where
-/// two rows say the very same, as two decks of one name do, nothing could tell them apart for the eye either.
+/// The controls that are still called the same though what they stand by differs, or that stand by nothing: each name, and the presses. One that
+/// says which of how many it is is told apart by that. Where two rows say the very same, as two decks of one name do, nothing could tell them apart for the eye either.
 pub(crate) fn unsaid(page: &Said, placed: &Placed) -> Vec<(String, Vec<String>)> {
     let alike = alike(page);
     if alike.is_empty() {
@@ -230,10 +230,15 @@ pub(crate) fn unsaid(page: &Said, placed: &Placed) -> Vec<(String, Vec<String>)>
     }
     let mut walk = Walk::default();
     walk.goes(placed, &mut Vec::new());
+    let place = |name: &str| page.all().into_iter().find(|s| matches!(&s.does, Does::Press(p) if p == name))?.place;
+    let placed = |names: &[&str]| {
+        let at: BTreeSet<_> = names.iter().filter_map(|name| place(name)).collect();
+        at.len() == names.len()
+    };
     let nothing = |(_, names): &(&str, Vec<&str>)| {
         let by: BTreeSet<Vec<&str>> = names.iter().map(|own| walk.by(own, names)).collect();
         by.len() > 1 || by.iter().any(Vec::is_empty)
     };
-    let left = alike.into_iter().filter(nothing);
+    let left = alike.into_iter().filter(|(_, names)| !placed(names)).filter(nothing);
     left.map(|(called, names)| (called.to_string(), names.into_iter().map(str::to_string).collect())).collect()
 }
