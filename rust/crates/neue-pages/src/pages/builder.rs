@@ -71,6 +71,29 @@ const PHONE_UNDO: f32 = 316.0;
 /// The least of a phone's bar that the deck's name keeps, in dp at the letters' own size: three of them and the dots.
 const NAME_LEAST: f32 = 34.0;
 
+/// `another` said, and what was said of the step before put away where this one is the person's own.
+fn says_whose(app: &mut App, action: DeskAction, another: Option<String>) {
+    let of_another = |said: &str| ANOTHERS.iter().any(|words| said.starts_with(words));
+    if let Some(words) = another {
+        app.builder.say(words);
+    } else if matches!(action, DeskAction::Undo | DeskAction::Redo) && app.builder.said().is_some_and(of_another) {
+        app.builder.toast = None;
+    }
+}
+
+const ANOTHERS: [&str; 2] = ["Took back what", "Put back what"];
+
+/// What is said as the person's own Undo or Redo takes a step that was not theirs: whose it was, and what.
+fn anothers_step(app: &App, action: DeskAction) -> Option<String> {
+    let (does, (words, hands)) = match action {
+        DeskAction::Undo => (ANOTHERS[0], (app.builder.told().0, app.builder.hands().0)),
+        DeskAction::Redo => (ANOTHERS[1], (app.builder.told().1, app.builder.hands().1)),
+        _ => return None,
+    };
+    let who = menus::whose(app, *hands.first()?).filter(|_| !app.at_desk)?;
+    Some(format!("{does} {who} did: {}.", words.first()?))
+}
+
 impl Page for Builder {
     fn id(&self) -> PageId {
         PageId::Builder
@@ -505,7 +528,9 @@ impl Page for Builder {
         let Some(frame) = app.builder.frame() else { return Outcome::default() };
         let view = View { page: drawn.placed, frame: &frame };
         let mut outcome = Outcome::done();
+        let another = anothers_step(app, action);
         app.desk.run(&mut app.builder, &view, action, &mut outcome);
+        says_whose(app, action, another);
         if action == DeskAction::GroupArrangement {
             let words = match app.builder.prefs.arrangement {
                 Arrangement::AsIs => "as is",

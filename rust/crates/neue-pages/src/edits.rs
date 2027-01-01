@@ -635,6 +635,12 @@ impl BuilderState {
         (done.collect(), undone.collect())
     }
 
+    /// Whose each of those steps was, in the same order.
+    pub fn hands(&self) -> (Vec<Hand>, Vec<Hand>) {
+        let of = |stack: &[Entry]| stack.iter().rev().map(|entry| entry.by).collect();
+        (of(&self.history.undo), of(&self.history.redo))
+    }
+
     /// `travel`: that many steps taken back at once, or undone ones put back when it is below nothing.
     pub fn travel(&mut self, steps: i32) {
         for _ in 0..steps.unsigned_abs() {

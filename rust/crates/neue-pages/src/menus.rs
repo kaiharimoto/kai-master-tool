@@ -13,6 +13,7 @@ use neue_core::deck::play_choice::PlayChoice;
 use neue_core::input::desk_shortcuts::DeskAction;
 
 use crate::deck_files::{self, Which};
+use crate::edits::Hand;
 use crate::library;
 use crate::rules;
 use crate::shell::{App, Menu, PageId, Row};
@@ -235,12 +236,30 @@ pub(crate) fn history(app: &App, at: (f32, f32)) -> Row {
 const STEPS_SHOWN: usize = 14;
 const VERSIONS_SHOWN: usize = 6;
 
+/// Who made a step that is not the person's own, as they know them.
+pub(crate) fn whose(app: &App, by: Hand) -> Option<String> {
+    match by {
+        Hand::Person => None,
+        Hand::Ai => Some(app.assistant().to_string()),
+        Hand::Claude => Some("Claude".to_string()),
+    }
+}
+
+/// The steps in words, those that are not the person's own under the name of who made them: undo takes back whichever is last.
+fn history_told(app: &App) -> (Vec<String>, Vec<String>) {
+    let ((done, undone), (did, undid)) = (app.builder.told(), app.builder.hands());
+    let named =
+        |(words, by): (String, Hand)| whose(app, by).map_or_else(|| words.clone(), |who| format!("{who}: {words}"));
+    let all = |words: Vec<String>, hands: Vec<Hand>| words.into_iter().zip(hands).map(named).collect();
+    (all(done, did), all(undone, undid))
+}
+
 /// The history (`historyMenu`): the steps redo would put back, then those undo would take back, the newest first, each in
 /// words, and a press on one goes to the deck as it was just after it; then the deck's saved versions, each put back as one
 /// step of undo.
 pub fn history_menu(app: &App, at: (f32, f32)) -> Menu {
     let state = &app.builder;
-    let (done, undone) = state.told();
+    let (done, undone) = history_told(app);
     let to =
         |key: String, words: &str, steps: i32| Row::new(key, words, move |app: &mut App| app.builder.travel(steps));
     let still = |key: &str, words: String| Row::new(key, words, |_: &mut App| {}).unless(true, "");

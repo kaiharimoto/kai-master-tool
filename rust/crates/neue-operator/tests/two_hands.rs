@@ -27,6 +27,7 @@ use neue_operator::window::{About, Window};
 use neue_pages::desk::Input;
 use neue_pages::edits::Hand;
 use neue_pages::library;
+use neue_pages::menus;
 use neue_pages::webs::{self, Webs};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
@@ -176,6 +177,12 @@ struct Before {
 }
 
 impl Two {
+    /// A key of the person's.
+    fn presses(&mut self, action: DeskAction) {
+        self.host.app.run(action);
+        self.host.dispatch(Input::Tick);
+    }
+
     /// Something the person does, or what befalls the app.
     fn person(&mut self, what: usize, dice: &mut Dice) -> &'static str {
         let card = self.card(dice.next(40));
@@ -192,16 +199,15 @@ impl Two {
                 "person takes out"
             }
             4 => {
-                state.undo();
+                self.presses(DeskAction::Undo);
                 "person undoes"
             }
             5 => {
-                state.redo();
+                self.presses(DeskAction::Redo);
                 "person redoes"
             }
             6 => {
-                self.host.app.run(DeskAction::Save);
-                self.host.dispatch(Input::Tick);
+                self.presses(DeskAction::Save);
                 "person saves"
             }
             7 => {
@@ -263,6 +269,15 @@ impl Two {
             found.unless(shown.contains("Claude: +1"), "Claude adds: the person is told that another did", &|| {
                 format!("{}; shown: {shown}", how())
             });
+        }
+        // Their own Undo says whose step it took back where it was not theirs, and nothing of one that was.
+        if does == "person undoes" {
+            let told = shown.contains("Took back what Claude did: ");
+            found.unless(
+                told == (was.last == Some(Hand::Claude)),
+                "person undoes: not told whose step it was",
+                &|| format!("{}; shown: {shown}", how()),
+            );
         }
         found.unless(!(claudes && done.refused), &format!("{does}: done though refused"), how);
     }
@@ -474,4 +489,23 @@ fn two_hands_on_one_plan() {
         }
     }
     assert!(took > 3 && asked > 3, "both were met: {took}, {asked}");
+}
+
+/// History names who made a step that is not the person's own.
+#[test]
+fn history_says_whose_a_step_was() {
+    let mut t = Two::new();
+    let card = t.card(20);
+    t.host.app.builder.add_card(&card, DeckSection::Main);
+    let other = t.card(22).id.0;
+    let add = format!(r#"{{"tool":"edit_deck","input":{{"ops":[{{"op":"add","card":"{other}"}}]}}}}"#);
+    assert!(!t.claude(names::AI_TOOL, &add).0);
+    let rows = |t: &Two| -> Vec<String> {
+        menus::history_menu(&t.host.app, (0.0, 0.0)).rows.iter().map(|row| row.entry.label.clone()).collect()
+    };
+    let told = rows(&t);
+    let (claudes, own) = (format!("Claude: + {}", t.card(22).name), format!("+ {}", card.name));
+    assert!(told.contains(&claudes) && told.contains(&own), "{told:?}");
+    t.presses(DeskAction::Undo);
+    assert!(rows(&t).contains(&claudes), "undone, it is Claude's still");
 }
