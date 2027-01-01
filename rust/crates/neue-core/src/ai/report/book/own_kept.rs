@@ -5,6 +5,7 @@
 //! the other's stead: a yes does it, and taking the yes back undoes it.
 
 use super::guide_book::{self, Block, Chapter, GuideBook, Section};
+use super::guide_quoted::Quoted;
 use super::own_words::{OwnWords, Replaced, Spot, texts};
 use crate::ai::questions::tray::Deed;
 use crate::ai::take;
@@ -53,6 +54,10 @@ kotlinx_class! {
         "text" => pub text: String = String::new(),
         /// The person's own words in it.
         "own" => pub own: Vec<String> = Vec::new(),
+        /// What the person is shown of it, as the reader says it: their words as it stands, and the new ones as Ai would have it.
+        "shown" => pub shown: String = String::new(),
+        /// The other words that would go with theirs, so too.
+        "goes" => pub goes: String = String::new(),
     }
 }
 
@@ -151,6 +156,13 @@ pub fn keep(own: &OwnWords, (was, next): (&GuideBook, &GuideBook)) -> Result<(Gu
         let stood = Stand { text: place.kept(&was, &next, &gone)?, own: gone.was.texts, ..place.stand(&was) };
         book = put(&book, &stood)?.unwrap_or(book);
         held.push(Held { was: stood, now });
+    }
+    if !held.is_empty() {
+        let (theirs, ais) = (Quoted::by(&book, &was.chapters), Quoted::by(&next, &was.chapters));
+        for one in &mut held {
+            (one.was.shown, one.was.goes) = (theirs.said(&one.was.own.join(" ")), theirs.said(&one.gone_words()));
+            one.now.shown = ais.said(&one.new_words());
+        }
     }
     Ok((book, held))
 }
@@ -305,6 +317,8 @@ impl Place {
             after: Vec::new(),
             text: none(),
             own: Vec::new(),
+            shown: none(),
+            goes: none(),
         };
         let before = |ids: Vec<String>, id: &str| -> Vec<String> {
             let at = ids.iter().position(|i| i == id).unwrap_or(0);

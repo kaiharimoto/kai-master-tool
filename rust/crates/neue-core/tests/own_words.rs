@@ -2,6 +2,8 @@
 
 use neue_core::ai::deck_learning;
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
+use neue_core::ai::report::book::guide_quoted::Quoted;
+use neue_core::ai::report::book::own_kept;
 use neue_core::ai::report::book::own_words::{self, OwnWords, Spot};
 use neue_core::sync::sync::{self, ConflictRule};
 use neue_core::sync::{sync_engine, sync_merges};
@@ -207,6 +209,48 @@ fn ai_is_told_which_words_are_the_persons() {
     }
     assert_eq!((told(Some("c1")).lines().count(), told(Some(" high water "))), (5, told(Some("c1"))));
     assert!(told(Some("c2")).is_empty() && own_words::told(&OwnWords::default(), &guide(|g| g), None).is_empty());
+}
+
+/// Quoted outside the guide a passage reads as in it: a reference by the name it has there, by the one it had where its place is gone, and no marks.
+#[test]
+fn a_passage_is_quoted_as_it_reads() {
+    let figure = |chart: &str| {
+        guide(|g| {
+            let figure = format!(
+                r#"{{"type":"text","id":"b4","text":"Later."}},{{"type":"caption","id":"cap","text":"The odds.","ref":"{chart}"}}"#
+            );
+            g.replace(r#"{"type":"text","id":"b4","text":"Later."}"#, &figure)
+        })
+    };
+    let (now, was) = (figure("other"), figure("chart"));
+    let reads = Quoted::by(&now, &was.chapters);
+    for (text, said) in [
+        (
+            "**Hold** [[Made-up Heron]]. See [[#chart]].",
+            "Hold Made-up Heron. See \u{201c}The ebb\u{201d}, which is gone.",
+        ),
+        ("[[#other]], [[#c2]] and [[#s1]]", "Figure 2.1, Chapter 2 and The tide"),
+        ("See [[#nowhere]].", "See a part that is gone."),
+        ("Cut [[short", "Cut [[short"),
+        ("", ""),
+    ] {
+        assert_eq!(reads.said(text), said);
+    }
+    let mut less = now.clone();
+    let out = less.chapters.remove(1);
+    for (name, said) in [("#c2", "Low water"), ("#s2", "The ebb"), ("#b4", "The ebb"), ("#other", "The ebb")] {
+        let said = format!("\u{201c}{said}\u{201d}, which is gone");
+        assert_eq!(Quoted::by(&less, [&out]).said(&format!("[[{name}]]")), said);
+    }
+    // So a question shows it, and keeps the words themselves as they are.
+    let pointing = guide(|g| g.replace("I wait.", "**I wait**, as [[#s2]] says."));
+    let mine = OwnWords::default().claimed(&pointing, &Spot::Block("b1".into()), 5);
+    let (_, held) =
+        own_kept::keep(&mine, (&pointing, &guide(|g| g.replace("I wait.", "I go: [[#c2]].")))).expect("kept");
+    assert_eq!(
+        (held[0].was.shown.as_str(), held[0].now.shown.as_str()),
+        ("I wait, as The ebb says.", "I go: Chapter 2.")
+    );
 }
 
 /// It goes where the guide goes, and no further: with the deck, its copy and its other devices.

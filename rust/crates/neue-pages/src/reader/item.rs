@@ -364,7 +364,10 @@ impl Page<'_, '_> {
             }
             // Over the heading, and not between it and the label of what comes first under it, whose word it would be taken for.
             let over = Node::flow_plain(self.px(16.0), 0, words);
-            let over = self.inset(over, 0.0).outside(vec![Modifier::HeightIn(self.px(book_grid::LINE), INFINITY)]);
+            let over = self.inset(over, 0.0).outside(vec![
+                Modifier::Padding(0, 0, 0, self.px(book_grid::LINE / 3.0)),
+                Modifier::HeightIn(self.px(book_grid::LINE), INFINITY),
+            ]);
             let all = Node::column(0, Bias::START, vec![over, drawn]).with(Modifier::FillMaxWidth);
             return all.outside(vec![Modifier::Named(format!("{MARKS}{}", laid.id))]);
         };

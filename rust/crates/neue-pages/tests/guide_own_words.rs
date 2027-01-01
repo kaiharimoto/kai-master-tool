@@ -323,7 +323,8 @@ fn a_person_puts_a_chapter_back_without_ai() {
     };
     page::open(&mut g.w.hands.app, None);
     g.w.settled();
-    press(&mut g, page::TOOLS);
+    // From Update as well, where somebody looks who has just seen a chapter change.
+    press(&mut g, page::UPDATE);
     press(&mut g, "reader:earlier");
     assert!(g.w.mentions("before it was written again"), "{:?}", g.w.said());
     press(&mut g, "earlier:read:");

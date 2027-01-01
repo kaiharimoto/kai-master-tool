@@ -13,6 +13,7 @@ use neue_core::ai::memory::memory_review::{self, MemoryChange};
 use neue_core::ai::memory::persona;
 use neue_core::ai::playbook::{playbook, playbook_review};
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
+use neue_core::ai::report::book::guide_quoted::Quoted;
 use neue_core::ai::report::book::{book_review, chapter_past, own_words};
 use neue_core::ai::report::session_report::{self, SessionReport};
 use neue_core::ai::skills::skills;
@@ -356,7 +357,6 @@ fn puts(
 /// chapter it was in.
 fn replaced(app: &App, before: &Stood) -> Vec<String> {
     let Some(root) = app.folder.as_ref() else { return Vec::new() };
-    let quoted = |texts: &[String]| format!("\u{201c}{}\u{201d}", one_line::flat(&texts.join(" "), 160));
     let mut out = Vec::new();
     for (path, was) in &before.said {
         let Some(deck) = path.strip_prefix("guides/").and_then(|name| name.strip_suffix(".book.json")) else {
@@ -366,6 +366,9 @@ fn replaced(app: &App, before: &Stood) -> Vec<String> {
         let Some(own) = own_words::read(text(&own_words::path(deck)).as_deref()) else { continue };
         let Some(was) = guide_book::read(was.as_deref()) else { continue };
         let now = guide_book::read(text(path).as_deref()).unwrap_or_else(|| GuideBook::new(""));
+        let reads = Quoted::by(&now, &was.chapters);
+        let quoted =
+            |texts: &[String]| format!("\u{201c}{}\u{201d}", one_line::flat(&reads.said(&texts.join(" ")), 160));
         for gone in own.replaced(&was.with_ids(), &now.with_ids()) {
             let place = if gone.was.chapter.is_empty() { "The cover".to_string() } else { quoted(&[gone.was.chapter]) };
             let now =

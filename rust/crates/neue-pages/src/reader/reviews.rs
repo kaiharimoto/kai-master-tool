@@ -19,6 +19,7 @@ use neue_kit::text::Caret;
 use skia_safe::textlayout::TextAlign;
 
 use super::cut;
+use super::earlier;
 use super::editing::{self, Place};
 use super::editors::{TextEditor, act, along, first, lines, of_lines, one, plain, spaced};
 use super::item::ALL;
@@ -78,6 +79,8 @@ pub struct Update {
     numbers: bool,
     /// How many passages are the person's, and whether any was ever noted; none where that is not known.
     own: Option<(usize, bool)>,
+    /// Whether earlier versions of its chapters are kept.
+    earlier: bool,
     on_builder: bool,
     ai: String,
     configured: bool,
@@ -98,6 +101,7 @@ impl Update {
             dismissed: reader.dismissed,
             key: reader.reminder(),
             numbers: reader.flag_numbers,
+            earlier: earlier::any(app, &reader.deck),
             own: reader.own.as_ref().map(|own| {
                 (
                     own.iter().filter(|key| !key.starts_with(ALL)).count(),
@@ -205,6 +209,10 @@ impl Dialog for Update {
         let can = self.on_builder && self.configured;
         let write = act(kit, &format!("Update with {}", self.ai), WRITE, opens(!can), Some(&why));
         column.extend(self.whose(kit));
+        let mut writing = vec![first(kit, act(kit, "Writing pass", PASS, opens(false), None)), write];
+        if self.earlier {
+            writing.push(act(kit, "Earlier versions", earlier::OPEN, opens(false), None));
+        }
         column.push(Node::column(
             kit.px(8.0),
             Bias::START,
@@ -225,7 +233,7 @@ impl Dialog for Update {
                     false,
                     false,
                 ),
-                along(vec![first(kit, act(kit, "Writing pass", PASS, opens(false), None)), write]),
+                along(writing),
             ],
         ));
         if self.status.stale() {
@@ -268,7 +276,7 @@ impl Dialog for Update {
                     app.note("Could not save the reminder setting.");
                 }
             }
-            NUMBERS | PASS | OWN_SHOWN => {
+            NUMBERS | PASS | OWN_SHOWN | earlier::OPEN => {
                 app.with(|books: &mut Books, _| books.asked = Some(name.to_string()));
                 return After::Closes;
             }

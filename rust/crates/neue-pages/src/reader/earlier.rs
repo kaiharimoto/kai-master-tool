@@ -4,11 +4,11 @@
 use neue_core::ai::report::book::chapter_past::{self, ChapterPast, Was};
 use neue_core::ai::report::book::guide_book::{self, Chapter, GuideBook};
 use neue_core::ai::report::book::guide_over;
+use neue_core::ai::report::book::guide_quoted::Quoted;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 
-use super::contents::readable;
 use super::editing::free;
 use super::editors::{act, first, plain, spaced};
 use super::exports::date;
@@ -33,19 +33,6 @@ pub struct Earlier {
     /// The one opened to be read.
     read: Option<String>,
     said: Option<String>,
-}
-
-/// `text` with an ellipsis for each figure, table or chapter it points at: what its number was then is not known here.
-fn pointed(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find("[[#").or_else(|| rest.find("[[^")) {
-        let Some(end) = rest[at..].find("]]") else { break };
-        out.push_str(&rest[..at]);
-        out.push('\u{2026}');
-        rest = &rest[at + end + 2..];
-    }
-    out + rest
 }
 
 /// What the chapters of `deck`'s guide were; none where nothing is kept, or it does not read.
@@ -111,8 +98,11 @@ impl Earlier {
         let mut column = vec![kit.words(&words, false, false)];
         if open {
             let (back, gone) = chapter_past::differs(&was.text, self.now(&was.chapter));
-            column.extend(Self::side(kit, "Comes back", &back));
-            column.extend(Self::side(kit, "Goes, and is kept here", &gone));
+            // What comes back is called as it would be then, and what goes as it is now.
+            let all = || self.past.kept.values().map(|w| &w.text);
+            let then = chapter_past::put_back(&self.book, was, was.at);
+            column.extend(Self::side(kit, "Comes back", (&Quoted::by(&then, all()), &back)));
+            column.extend(Self::side(kit, "Goes, and is kept here", (&Quoted::by(&self.book, all()), &gone)));
         }
         let style = ActionStyle { toggled: Some(open), ..ActionStyle::default() };
         let read = act(kit, "What is different", format!("{READ}{key}"), style, None);
@@ -122,9 +112,9 @@ impl Earlier {
     }
 
     /// The passages of one side, as they read and without the addresses behind their links.
-    fn side(kit: &Kit, title: &str, texts: &[String]) -> Option<Node> {
+    fn side(kit: &Kit, title: &str, (reads, texts): (&Quoted, &[String])) -> Option<Node> {
         let mut read: Vec<String> =
-            texts.iter().filter(|t| !t.starts_with("https://")).map(|t| readable(&pointed(t))).collect();
+            texts.iter().filter(|t| !t.starts_with("https://")).map(|t| reads.said(t)).collect();
         read.retain(|text| !kotlin::is_blank(text));
         if read.is_empty() {
             return None;
@@ -145,19 +135,19 @@ impl Earlier {
             let (at, path) = (chapter_past::path(&self.deck), guide_book::path(&self.deck));
             let past =
                 past(app, &self.deck).ok_or("The earlier versions cannot be read just now. Nothing was changed.")?;
-            let was = past.kept.get(key).ok_or("That version is kept no longer.")?;
+            let was = past.kept.get(key).ok_or("That version is no longer kept.")?;
             let text = shelf::read(app, &path).ok_or("The guide could not be read. Nothing was changed.")?;
             let book = guide_book::read(Some(&text)).ok_or("The guide cannot be read by this version of Neue.")?;
             let book = book.with_ids();
             let at_now = shelf::now().max(book.updated_at.saturating_add(1));
             let next = chapter_past::put_back(&book, was, at_now);
             if next.chapters == book.chapters {
-                return Err("It stands as it was then already.".to_string());
+                return Err("This chapter already stands as it was then.".to_string());
             }
             let kept = chapter_past::remember(&past, (&book, &next), "restore_chapter", at_now);
             shelf::write(app, &at, &chapter_past::write(&kept).map_err(|why| why.what)?)?;
             shelf::write(app, &path, &guide_over::write_over(Some(&text), &next).map_err(|why| why.what)?)?;
-            Ok(was.text.title.clone())
+            Ok(Quoted::by(&next, []).said(&was.text.title))
         })?;
         shelf::changed(app);
         Ok(title)
@@ -171,7 +161,8 @@ impl Dialog for Earlier {
 
     fn describes(&self, app: &App) -> Option<String> {
         Some(format!(
-            "What a chapter was before {} changed it, the last few of each, on this device. What you put one over is kept here too.",
+            "Each chapter as it was before {} changed it: the last few, on this device. When you put one back, what stood there is kept \
+             here too.",
             app.assistant()
         ))
     }
@@ -213,18 +204,5 @@ impl Dialog for Earlier {
             return After::Closes;
         }
         After::Stays
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_a_passage_points_at_leaves_its_mark() {
-        let read = |text: &str| readable(&pointed(text));
-        assert_eq!(read("**Hold** it. See [[#lines/chart]]."), "Hold it. See \u{2026}.");
-        assert_eq!(read("[[Made-up Heron]] [[#a]] and [[^b]]"), "Made-up Heron \u{2026} and \u{2026}");
-        assert_eq!(read("Nothing [[#cut"), "Nothing #cut");
     }
 }

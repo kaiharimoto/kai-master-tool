@@ -43,6 +43,7 @@ pub mod guide_home;
 pub mod guide_methodology_html;
 pub mod guide_over;
 pub mod guide_pages;
+pub mod guide_quoted;
 pub mod guide_reading_html;
 pub mod guide_review;
 pub mod ink;

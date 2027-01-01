@@ -105,9 +105,14 @@ fn says(_: &App, q: &Question) -> Reading {
     q.does.as_ref().and_then(Held::of).map_or_else(|| Reading::says(UNREAD), |held| both(&held))
 }
 
+/// What was kept to be shown, or the words as they stand in the file.
+fn shown(kept: &str, raw: impl FnOnce() -> String) -> String {
+    if kept.is_empty() { raw() } else { kept.to_string() }
+}
+
 /// Both texts, theirs first.
 pub(super) fn both(held: &Held) -> Reading {
-    let yours = Reading::says("Yours: ").quotes(&held.was.own.join(" "));
+    let yours = Reading::says("Yours: ").quotes(&shown(&held.was.shown, || held.was.own.join(" ")));
     if held.now.text.is_empty() {
         let gone = if held.was.what == WHOLE {
             Reading::says("The chapter goes out of the guide.")
@@ -116,7 +121,8 @@ pub(super) fn both(held: &Held) -> Reading {
         };
         return yours.line(&gone);
     }
-    let (new, gone) = (held.new_words(), held.gone_words());
+    let new = shown(&held.now.shown, || held.new_words());
+    let gone = shown(&held.was.goes, || held.gone_words());
     let mut all = if new.is_empty() {
         yours.line(&Reading::says("It goes out, and nothing comes in its place."))
     } else {

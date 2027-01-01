@@ -4176,6 +4176,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/report/book/own_words.rs", "own_words", "../neue-core/tests/own_words.rs"),
     ("ai/report/book/own_words.rs", "OwnWords", "../neue-core/tests/own_words.rs"),
     ("ai/report/book/own_words.rs", "Spot", "../neue-core/tests/own_words.rs"),
+    ("ai/report/book/guide_quoted.rs", "Quoted", "../neue-core/tests/own_words.rs"),
     ("ai/report/book/own_kept.rs", "own_kept", "../neue-core/tests/own_words.rs"),
     ("ai/report/book/own_kept.rs", "Held", "../neue-core/tests/own_words.rs"),
     // A room of the Lounge kept through a crash: Kotlin has it in memory alone.
