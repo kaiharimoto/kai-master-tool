@@ -701,6 +701,9 @@ Claude at the desk takes back one line of a night's work, with a reason. The mor
 - **Left**: what the app kept by itself and Claude took back names nobody, since an older build goes by exactly those words to keep no more by itself (r68a). The review of a crew in the panel still
   shows no more of an undone line.
 
+**The whole of parity on `73906dbb86`**: three lanes of 407 move, all meant and none written here. `ai-catalogue` (1, the words of `log_game`), `prep-odds` (6, a match counted once) and `swarm-journal` (38): each of those 38 journals
+has a decision by the operator, and no journal without one moved. All 309 tests of `neue-runs` passed. In `tools` three files move: `prep_state`, `compare_versions` and `duel_records`.
+
 # The small mistakes of the seminars' files, 1 January
 
 1,097 planted that compile; 885 are noticed now (769 before `tests/seminars/small.rs`), 191 get through and 21 are reached by no test. All were read by their line, and this is why each was left. **Read, not proved.**
