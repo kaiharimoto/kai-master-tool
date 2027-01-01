@@ -641,3 +641,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     "Removed …" brings the opponent and its plans back and not Ai's question, which would have to be asked again.
 88. `rust-work/r712` `633bb4fb5`, `7c8aacd98` (83's three gaps), `729c4b254`, `f0c6a6d7c`: yes, by reading; the runs are the builder's word. A picture's 503 is no bound of the door's, looked up here: every bound of it is a 429, and a 503 on `/art/`
     comes of a picture that is not there yet alone.
+89. `rust-work/r76b` `c0003f6b8` (a glide takes no more steps than the screen shows): yes. `neue-host` and `neue-app`: 424 pass. What else `wakes` is used for: a note's first time, a clock, a die, a page that has not been told the time; each a frame
+    late at most. What a thread wakes the window for is not held back. One thing is *work* and no motion: the duel's table reads the written effects four milliseconds a step. 2,000 of them, read here in 31 steps and 137 ms, take half a second now.
+    To think of, neither tried on a screen: each step is counted from when the last one was taken and not from when it was due, so its time is a frame and the lateness of the waking, and now and then the screen shows one picture twice; and the
+    rate is asked for once, as the window opens, so one moved to a faster screen goes on at the slower one's.
