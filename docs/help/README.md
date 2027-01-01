@@ -18,6 +18,7 @@ Short guides, each for one thing. The cards in the pictures are made up.
 | Use the app with a screen reader | [Use Neue by ear](by-ear.md) |
 | Have an assistant that knows your deck | [Use Ai](using-ai.md) |
 | Have a small book about your deck | [Write a guide](writing-a-guide.md) |
+| Have your guide on the web, at an address to send round | [Your guide on the web](your-site.md) |
 | Have your decks on two devices | [The same decks on two devices](sync.md) |
 | Keep your decks safe, or get one back | [Backups](backup.md) |
 
