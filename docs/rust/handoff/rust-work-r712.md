@@ -970,4 +970,20 @@ Firefox and WebKit have never walked it: their first run may find a fault of the
 
    Nobody was sent a card, a hand or a word that is not theirs, and after each duel everybody in the room had the same table. Ten mistakes planted in the host are each noticed. The friends are no browsers; those
    play the evening of `tools/lounge/evening.py`, an hour of which went well again at the same time. Pages of 1.3.9 and of the week's own commit play at the new door, lose the line and come back.
-8. **Under way**: every small mistake in `neue-pages/src/lounge`, 5,034 of them, against the tests of its own.
+8. **The passcode over a line that died** (the rest of B1669, dcca0a64d8 and 3ec690c83b): found by the second tree's Checks 53125478574. Walked on the second tree at 781d720f37 with the first of them on it, in
+   Chromium: whole.
+9. **B1722** (05ee011b96): what leads to Settings leads to the place itself. Five did not: the Lounge's window, the World's two, what Claude did, and what the bar says is at work (which stands under *Offline*).
+   `settings_places` holds that only the rail's own row opens Settings as such. 1.3.9 and 1.90.3 do as it was.
+10. **B1721** (68916d63ab and the one after it): no `localhost` is given for an address. *Turn on Local network* is beside what is so, and the door that is open answers on the network from then on, with whoever is in it
+    undisturbed (`Holds::answers_at`: this computer's own address, beside the one it had). Turned on in Settings while the Lounge is open it is still so from the next opening, as Settings says. 1.3.9 and 1.90.3 say
+    what was said here.
+11. **B1723** (8cb840bf27): "Ash is in your Lounge: if Neue closes now, the Lounge closes." with *Close Neue* and *Stay*, and with a duel on "…, and the duel there ends with it."; between two devices "Ash is at your
+    table: if Neue closes now, the duel ends for both of you." Closed again while it is asked, it closes. Never as the system shuts down: that comes by other ways (a signal, the session's end, the Mac's
+    `terminate`), which are not touched. The Mac's own menu item for Quit was `terminate` too, so it is ours now, with its key; the Dock's Quit still asks nothing. **Not tried on a Mac or on Windows**: the Mac's
+    part is compiled there alone. 1.3.9 and 1.90.3 close at once. An update and the operator's ask already, by their lists of what is under way.
+
+    ![The question](r712-closing.png)
+12. **The critic's smaller ones, of the Lounge** (24ab388932): the host with no deck is told of *Bring a deck*; a duel that is over has *The lobby* to press; "The game is over. If that was a slip…" is gone once the game
+    is taken back or another dealt. Left: on a friend's smaller table the chain shows no "Q resolves", and the card's menu has no Resolve.
+13. **Under way**: every small mistake in `neue-pages/src/lounge`. Of 5,034 some 3,500 were tried, each against ten tests; what got past those is asked of all the tests next. Two holes are filled so far: what a card is called
+    on its way to a friend's page, and what a friend hears as somebody sits down.
