@@ -538,3 +538,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 56. `r713` `fc3331eb8` is 55's patch, line for line: yes.
 57. `hunt/duel` `621c7ce1f` and `c1ad2a038` (at a calm moment neither end waits, and a take-back's question stands only while somebody asks): yes. A test, a note, and
     `Duels::asking` made public. Run here: `duel_bad_line`'s own two; not the thousand.
+58. **The second tree, the layings read by `range-diff` alone.** `hunt/duel` `d79911e4c` (21 commits, `cb2e79b70`): yes; two differ, in the handoff page only. `release-prep/security`
+    `cc5141572` (19 commits, `07fa8e816`): yes; two differ in the pages, one in `tests/hurt.rs`, where B1588's own pictures and the drawn ones are both damaged now. Its `d95c29ffe`
+    (kept answers) is left out, as it should be.
