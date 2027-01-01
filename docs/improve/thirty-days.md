@@ -21,7 +21,7 @@ lead: that would have made kai's "thirty days after a crew ends" thirty weeks fo
   seen by the log's length and the file's time being others, not later ones: a clock that is behind writes earlier times. `wrote.json` is the conversation's and not the crew's, so a conversation in
   which something is decided every few days keeps its older crews too. So it is today.
 - **How early it can still be:** a week, by a clock put a week or more on; where that is put right again, not even that, for nothing counts until the highest time is passed. A clock put on and back
-  wins nothing. Only one put on by one to two weeks several times over, and never back in between, wins a week each time.
+  wins nothing. Only one that is out by more than a week to both sides, or put on a week again and again, could win more (reviewer A); then the log's own times would still have to be thirty days old. No clock does that.
 - **How much longer it may stay:** the first look after its end begins the count, and the first look past the thirtieth day clears. Opened daily that is the 31st day, once a week it is the 42nd. Away for
   more than two weeks, the time away does not count.
 - **What kai was told stays true:** thirty days after a crew ends. What a wrong clock can still do is the line above.

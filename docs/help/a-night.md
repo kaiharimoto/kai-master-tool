@@ -34,7 +34,7 @@ Press it.
 | It says | What that is |
 | --- | --- |
 | **Your goal** | What you asked for, and how far it came. Ai says beforehand what would show that it is done, and the app counts that, not Ai |
-| **The app then set … goals more** | What it went on with once yours was over. **Given up** means that it looked and proved nothing new |
+| **The app then set … more goals** | What it went on with once yours was over. **Given up** means that it looked and proved nothing new |
 | **Waits for you** | What it did not decide without you |
 | **Changed** | What is different now, a kind at a time. **See** shows one of them |
 | **Spent** | How often it asked the service, and what that cost where the app knows the price |
