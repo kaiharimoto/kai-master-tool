@@ -23,6 +23,10 @@ fn one_not_looked_at_for_a_while_says_which_and_when() {
     assert_eq!(said(JUNE, "2026-10-16"), "by the list of June, last looked at on 1 October");
     assert_eq!(said(JUNE, "2027-01-01"), "by the list of June, last looked at on 1 October");
     assert_eq!(said(JUNE, "2028-01-01"), "by the list of June 2026, last looked at on 1 October 2026");
+    let old = rules(Some("June 2025 Lists (TCG)"), "2026-10-01", "2026-12-01").legal();
+    assert_eq!(old, "by the list of June 2025, last looked at on 1 October");
+    let list = Looked::of(JUNE, "2026-10-01", "2027-01-01").expect("old");
+    assert_eq!(list.words(), "the list of June, last looked at on 1 October");
     assert_eq!(said(None, "2027-01-01"), "by the list last looked at on 1 October");
     assert_eq!(rules(JUNE, "2026-10-01", "2027-01-01").legal_short(None, false), said(JUNE, "2027-01-01"));
     assert_eq!(rules(JUNE, "2026-10-01", "2027-01-01").legal_short(None, true), "as of 1 October");

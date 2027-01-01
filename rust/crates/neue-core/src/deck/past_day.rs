@@ -4,7 +4,7 @@
 use super::legality::is_date;
 use crate::kotlin;
 
-const MONTHS: [&str; 12] = [
+pub(super) const MONTHS: [&str; 12] = [
     "January",
     "February",
     "March",

@@ -189,6 +189,8 @@ impl Legality {
             format!("The {name}, from Yugipedia (CC BY-SA), and the cards released by then.")
         } else if rules.as_of.is_some() {
             "The cards released by then.".to_string()
+        } else if let Some(old) = &rules.looked {
+            format!("{}, and the cards released by then.", capital(&old.words()))
         } else {
             "The current Forbidden & Limited List, and the cards released so far.".to_string()
         };

@@ -27,20 +27,32 @@ impl Looked {
     pub fn of(title: Option<&str>, on: &str, today: &str) -> Option<Self> {
         let ago = days_between(Some(on), Some(today)).filter(|ago| *ago > FRESH_DAYS)?;
         let list = title.and_then(|title| title.split_once(" Lists")).map(|(month, _)| kotlin::trim(month));
-        // "June 2026" is this June to whoever reads it within the year.
+        // "June 2026" is this June to whoever reads it within the year, however lately it was looked at.
         let short = |month: &str| match month.rsplit_once(' ') {
-            Some((name, _)) if ago < YEAR_DAYS => name.to_string(),
+            Some((name, year)) if began(name, year).is_some_and(|day| lately(&day, today)) => name.to_string(),
             _ => month.to_string(),
         };
         Some(Self { list: list.map(short), on: past_day::said(on, ago >= YEAR_DAYS) })
     }
 
-    fn words(&self) -> String {
+    /// The list itself: "the list of June, last looked at on 1 October".
+    #[must_use]
+    pub fn words(&self) -> String {
         match &self.list {
-            Some(list) => format!("by the list of {list}, last looked at on {}", self.on),
-            None => format!("by the list last looked at on {}", self.on),
+            Some(list) => format!("the list of {list}, last looked at on {}", self.on),
+            None => format!("the list last looked at on {}", self.on),
         }
     }
+}
+
+/// The first day of the month `name` of `year`.
+fn began(name: &str, year: &str) -> Option<String> {
+    let month = past_day::MONTHS.iter().position(|month| *month == name)?;
+    Some(format!("{year}-{:02}-01", month + 1))
+}
+
+fn lately(day: &str, today: &str) -> bool {
+    days_between(Some(day), Some(today)).is_some_and(|ago| ago < YEAR_DAYS)
 }
 
 impl DeckRules {
@@ -59,6 +71,6 @@ impl DeckRules {
 
     /// A chosen day's list is that day's, and Genesys goes by none.
     fn by_looks(&self) -> Option<String> {
-        self.looked.as_ref().filter(|_| self.is_default()).map(Looked::words)
+        self.looked.as_ref().filter(|_| self.is_default()).map(|old| format!("by {}", old.words()))
     }
 }

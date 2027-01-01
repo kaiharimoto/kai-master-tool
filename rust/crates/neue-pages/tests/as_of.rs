@@ -123,6 +123,11 @@ fn a_list_not_looked_at_for_a_while_says_so_wherever_a_deck_is_legal() {
     goes_on(&mut w, "2026-10-16");
     let rules = w.hands.app.builder.rules();
     assert_eq!((rules.legal(), rules.legal_short(None, false)), (OLD.into(), OLD.into()));
+    w.hands.app.run(DeskAction::Issues);
+    w.hands.dispatch(Input::Tick);
+    w.settled();
+    assert!(w.says("The list last looked at on 1 October, and the cards released by then."), "{:?}", w.said());
+    w.key("escape");
     // Looked at again, it is the list.
     let found = neue_store::pool::PoolCheck::Current { version: None, cards: 1, checked_at: 1_792_152_000_000 };
     neue_pages::offline::checked(&mut w.hands.app, found);
