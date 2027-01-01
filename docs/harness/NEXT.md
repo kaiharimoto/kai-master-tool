@@ -33,6 +33,18 @@ started by the lead alone. **Push after every step**: the usage may end in the m
 | release-prep/installs | What the soak of the first start says (53099254766); then **the way from 1.90.3 to 2.0.0, to a build of the second tree, and back to 1.3.9**, with a home as full as a year leaves it | An installer on the computers strangers have: no rights to install, a full disk, a virus scanner that holds a file, a name with other letters, an older Neue of each kind still there | Reviewer C |
 | Reviewers A, B, C, critic A | The layings as they come in, by their differences. Until the first is there, and between them: **use one area of the joined tree for an hour as its person would**, and write down what is wrong: A storage, sync and backups; B Ai's harness; C the duel and the Lounge; critic A the words, the guide and Your site | The same area of the second tree once it stands | One of the others |
 
+**Fourth jobs** (1 January, 09:20 UTC), for who is through with three:
+
+| Session | Fourth | Reader |
+| --- | --- | --- |
+| improve-a | What its page on the open entries finds small and still wanted, each with a picture for kai: 103 (*Close* in the head of Ai's panel on a phone), 104 (a deck with no guide says first what a guide is), 106's two sentences of the setup on a phone. Then the forms of 111, 57 and 56, not built | Critic A |
+| r67c | B1683: the two presses for a goal that only kai can judge, with a picture | Reviewer B, critic A for the words |
+| r62-book | Every small mistake in `ai/report/book`, and B1682's word on the Kotlin app | Reviewer A |
+| r78a | B1674: words half written outlive the app's end on a phone | hunt/pages |
+| r67b-apps | B1675, B1676, B1678, and every other place where a backup or a restore treats a row otherwise than the save does | Reviewer A |
+| release-prep/installs | kai's three devices over one sync folder as the week goes: 1.90.3 on one, 1.3.9 and 1.5.15 on the others, in each order the page lets them move | Reviewer A |
+| Reviewers A and B | The second tree against 1.90.3 as one difference: what two series do together. A the stores and the pages, B Ai's harness, the World and sound | The owner of what falls |
+
 Who meets a fault that is not in their own area writes to its owner, with the steps; a number is asked of the lead first. A fault that 1.90.3 has as well and
 that loses something or shows a person's own work wrong is told to the lead **at once**: kai's week runs on it from Monday.
 
