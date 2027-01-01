@@ -61,6 +61,10 @@ pub fn id_of(action: DeskAction) -> &'static str {
     action.name()
 }
 
+/// The Quit item's name, which is no action's.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac has the bar.
+pub const QUIT: &str = "quit";
+
 /// What the item called `id` does.
 pub fn action_of(id: &str) -> Option<DeskAction> {
     DeskAction::ENTRIES.iter().copied().find(|action| action.name() == id)
@@ -120,17 +124,20 @@ mod mac {
     }
 
     impl MenuBar {
-        /// The bar put up, each press handed to `chosen` on the system's own thread. None where the system would not have it:
-        /// every action in it has its key and its place in the palette all the same.
+        /// The bar put up, each press handed to `chosen` on the system's own thread, and its Quit to `quits`. None where the system would
+        /// not have it: every action in it has its key and its place in the palette all the same.
         pub fn up(
             name: &'static str,
             shows: Shows,
             chosen: impl Fn(DeskAction) + Send + Sync + 'static,
+            quits: impl Fn() + Send + Sync + 'static,
         ) -> Option<Self> {
             let menu = Self::put_up(name, &shows)?;
             // Heard once and for every bar after this one, since the library takes no second handler: so an item is its action's name.
             MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
-                if let Some(action) = super::action_of(&event.id().0) {
+                if event.id().0 == super::QUIT {
+                    quits();
+                } else if let Some(action) = super::action_of(&event.id().0) {
                     chosen(action);
                 }
             }));
@@ -176,7 +183,9 @@ mod mac {
             app.append(&PredefinedMenuItem::hide_others(None))?;
             app.append(&PredefinedMenuItem::show_all(None))?;
             app.append(&PredefinedMenuItem::separator())?;
-            app.append(&PredefinedMenuItem::quit(None))?;
+            // The app's own and not the system's ready one, which ends the app with nobody asked (B1747).
+            let quit = "Cmd+KeyQ".parse::<Accelerator>().ok();
+            app.append(&MenuItem::with_id(super::QUIT, format!("Quit {name}"), true, quit))?;
             menu.append(&app)?;
             for (title, items) in super::menus(shows) {
                 let under = Submenu::new(title, true);
