@@ -1,3 +1,19 @@
+# 1 January 2027: the night's three jobs
+
+- **The laying: done.** `ff41c249d3` stands on the joined tree (`8a6c809e28`) with 22 commits of mine that were read laid on it. Reviewer A's yes
+  to it and to `b627efc2ea`; r710a-sync has all of it. Every check named in CLAUDE.md passes on Linux.
+- **Backups of every age: done but for 1.3.9's half.** `neue-store/tests/every_age.rs`: a backup of each shape an older build stored put back whole,
+  cut short and over a library that stands, and what this tree writes given on.
+  - 1.90.3 (`b670a5dabc`) takes this tree's backup and gives it back with nothing lost; the campaigns wait beside it, and `lounge.nick` is the
+    device's own. By `docs/rust/handoff/tests/taking.rs`, before `78ea9dfd5a` gave it a file of every place on the list.
+  - **Not run: 1.3.9** (`docs/rust/handoff/tests/TakingTest.kt`). Maven Central answers this machine with 429. A workflow would run it, and those
+    the lead starts.
+- **Licences and NOTICES: done.** Nothing new came to the tree since `3903b9609f`: no package, no font, no Java library.
+- **Every small mistake in `neue-pages/src/backups.rs`**: 761 tried against nine files of tests, 298 not seen at first. 22 tests in
+  `backups/small.rs` see 163 of those. The 135 left change nothing a person would meet (a default said twice, a place asked for a moment
+  later), are a word on a button, or need a full disk or a thread the system refuses. **No fault in the code.** `compat` has no lines of its
+  own in Rust.
+
 # The second tree: LATER 54, 73 and 75, then the notices
 
 On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 15:25 UTC). By `docs/harness/NEXT.md`. Reviewer B reads.
@@ -83,8 +99,8 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
 - **`settings_shots`' shot `licences`** (`c33249cc5f`, by the lead's word): that one card is set aside in `Shot::aside`, and its every word held in
   `settings.rs`. It goes once the studio's pictures are Rust's own. All of neue-pages passes, on Linux. After a change of a word or a row on a
   page, all of neue-pages is run before it is called done.
-- Reviewer C's yes to B1344, B887 and `a274e87793`, and to B1556 with their own mend of the wheel over the pool's edge (`aaef570c33`). They read the shot
-  of *Licences* yet.
+- Reviewer C's yes to B1344, B887 and `a274e87793`, and to B1556 with their own mend of the wheel over the pool's edge (`aaef570c33`). The shot
+  of *Licences* has it too.
 - **Next.** Nothing is in hand. hunt/platform's B1604 (`69cd3053e3`) is read, with a yes; it has not run on Windows. Reviewer C's yes to B1587 and reviewer B's to B1103, the backup tests and
   `013ea0a861` are in, and r78a's B1589 is read, with a yes. Waiting: kai's word on B1560, B1580 and 75's sentence; B1587's test on Windows.
 
