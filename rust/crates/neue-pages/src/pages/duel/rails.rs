@@ -38,6 +38,8 @@ pub(super) const SHORTCUT: &str = "duel:use:";
 pub(super) const FORGET: &str = "duel:ruling:";
 pub(super) const LIFT: &str = "duel:lock:";
 pub(super) const GO_ON: &str = "duel:ask:yes";
+/// The Lounge's lobby opened from a room's duel that is over.
+pub(super) const LOBBY: &str = "duel:over:lobby";
 pub(super) const NOT_YET: &str = "duel:ask:no";
 /// The box the card's words scroll in.
 pub(super) const READ: &str = "scroll:duel:card";
@@ -332,11 +334,16 @@ pub(super) fn over_bar(
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let mut words = vec![kit.words(&over_words(s, end), true, false)];
     let after = match &duels.net.room {
+        // At the desk the lobby is a window, and a press away.
+        Some(room) if !app.guest => room.after().map(|_| "End it in the lobby to play again."),
         Some(room) => room.after(),
         // A room says its own; neither is offered to who watches a match of Ai's.
         None => (!duels.networked() && !duels.spectating()).then_some(AFTER),
     };
     words.extend(after.map(|after| kit.words(after, false, true)));
+    if after.is_some() && duels.net.room.is_some() && !app.guest {
+        words.push(action(kit, LOBBY, "The lobby", ActionStyle { opens: true, ..ActionStyle::default() }, None));
+    }
     let first = Node::flow(kit.px(12.0), Along::Start, 0, words);
     let mut offers = net_games::offers(kit, duels, app);
     offers.extend(own_match::offers(kit, duels));

@@ -1025,6 +1025,10 @@ impl Page for Duel {
         if self.waits.is_some() {
             return Outcome::default();
         }
+        if name == rails::LOBBY {
+            crate::lounge::desk::open(app);
+            return Outcome::done();
+        }
         let known = self.on_table(app, |page, app, duels| {
             if name == chrome::PHASE_NOW {
                 if let Some(s) = duels.state() {
