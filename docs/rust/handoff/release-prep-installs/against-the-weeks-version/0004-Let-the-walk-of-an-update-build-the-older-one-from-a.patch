@@ -1,17 +1,17 @@
-From 9cac5dabbbbd3f1ac595cdeda3471eb21d050512 Mon Sep 17 00:00:00 2001
+From 0ff7c676550c37dedea55464c64c1a79bff6930c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Fri, 1 Jan 2027 17:59:12 +0000
+Date: Fri, 1 Jan 2027 18:10:23 +0000
 Subject: [PATCH 4/4] Let the walk of an update build the older one from a
  commit that is named, as the last release's [skip ci]
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
 ---
- .github/workflows/rust-update-walk.yml | 33 ++++++++++++++++++++++----
- 1 file changed, 29 insertions(+), 4 deletions(-)
+ .github/workflows/rust-update-walk.yml | 46 +++++++++++++++++++++++---
+ 1 file changed, 41 insertions(+), 5 deletions(-)
 
 diff --git a/.github/workflows/rust-update-walk.yml b/.github/workflows/rust-update-walk.yml
-index 4c698d8819..bd5a42c16b 100644
+index 4c698d8819..ed80d937bf 100644
 --- a/.github/workflows/rust-update-walk.yml
 +++ b/.github/workflows/rust-update-walk.yml
 @@ -24,6 +24,10 @@ on:
@@ -25,7 +25,16 @@ index 4c698d8819..bd5a42c16b 100644
  
  permissions:
    contents: read
-@@ -55,12 +59,18 @@ jobs:
+@@ -40,6 +44,8 @@ env:
+   # The app itself on Android, of the switch's trial: never published either.
+   OWN_OLD: '1.90.0'
+   OWN_NEW: '1.90.1'
++  # With `from`: a name this tree's program holds and the older one's does not, so that neither was built out of the other's.
++  ONLY_NEWER: 'brain/this.device/'
+ 
+ jobs:
+   desk:
+@@ -55,12 +61,18 @@ jobs:
            - { name: macos-x64, os: macos-15-intel, system: macos, ends: -x64.dmg, ffmpeg: macosx-x86_64 }
      runs-on: ${{ matrix.os }}
      # The Intel Mac builds the app for an hour and more.
@@ -45,27 +54,35 @@ index 4c698d8819..bd5a42c16b 100644
  
        - name: Install the pinned toolchain
          run: |
-@@ -82,13 +92,18 @@ jobs:
+@@ -82,16 +94,25 @@ jobs:
        # As they are released. The second links anew and compiles little else.
        - name: Build the preview by two versions, and a program that ends at once
          working-directory: rust
 +        env:
 +          FROM: ${{ inputs.from && '../older/rust' || '.' }}
-+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/target
          run: |
            set -euo pipefail
            mkdir -p "$RUNNER_TEMP/programs"
            exe=target/release/neue-preview
            if [ "${{ matrix.name }}" = windows ]; then exe="$exe.exe"; fi
++          # Each tree in a build folder of its own: cargo takes two trees in one folder for each other.
            for version in "$OLD" "$NEW"; do
 -            NEUE_VERSION="$version" cargo build --locked --release --package neue-app
+-            cp "$exe" "$RUNNER_TEMP/programs/$version"
 +            tree=.
 +            if [ "$version" = "$OLD" ]; then tree=$FROM; fi
 +            (cd "$tree" && NEUE_VERSION="$version" cargo build --locked --release --package neue-app)
-             cp "$exe" "$RUNNER_TEMP/programs/$version"
++            cp "$tree/$exe" "$RUNNER_TEMP/programs/$version"
            done
            if cmp -s "$RUNNER_TEMP/programs/$OLD" "$RUNNER_TEMP/programs/$NEW"; then echo "the two are one program"; exit 1; fi
-@@ -205,9 +220,15 @@ jobs:
++          if [ "$FROM" != . ]; then
++            grep -aqF "$ONLY_NEWER" "$RUNNER_TEMP/programs/$NEW" || { echo "the newer one is not this tree's"; exit 1; }
++            if grep -aqF "$ONLY_NEWER" "$RUNNER_TEMP/programs/$OLD"; then echo "the older one is not its own tree's"; exit 1; fi
++          fi
+           echo 'fn main() { std::process::exit(3) }' > ends.rs
+           rustc -o ends-at-once ends.rs
+           cp ends-at-once "$RUNNER_TEMP/programs/$ENDS"
+@@ -205,9 +226,15 @@ jobs:
      if: ${{ !inputs.button }}
      name: The app itself by two versions, and one of another key
      runs-on: ubuntu-latest
@@ -82,7 +99,7 @@ index 4c698d8819..bd5a42c16b 100644
        - uses: actions/setup-java@v4
          with:
            distribution: temurin
-@@ -227,7 +248,8 @@ jobs:
+@@ -227,7 +254,8 @@ jobs:
            cd rust && cargo install cargo-ndk --version 4.1.2 --locked
        - name: Two APKs under the app's own id and key that differ in their version alone
          shell: bash
@@ -92,7 +109,7 @@ index 4c698d8819..bd5a42c16b 100644
          run: |
            set -euo pipefail
            mkdir -p "$RUNNER_TEMP/own"
-@@ -236,6 +258,9 @@ jobs:
+@@ -236,6 +264,9 @@ jobs:
            expected=$(sed -nE "s/.*SHA-256 digest: ([0-9a-f]{64}).*/\1/p" "$GITHUB_WORKSPACE/.github/workflows/rust-release.yml")
            test -n "$expected"
            for version in "$OWN_OLD" "$OWN_NEW"; do
@@ -102,6 +119,18 @@ index 4c698d8819..bd5a42c16b 100644
              "$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" build.log -p apk readyToSign -PneueTakesOver="$version"
              rm -rf apk/build/outputs/apk/takesOver
              gradle -p apk assembleTakesOver -PneueTakesOver="$version" --console=plain 2>&1 | tee build.log
+@@ -245,6 +276,11 @@ jobs:
+             grep "^package: name='com.kaiharimoto.mastertool' .*versionName='$version'" badging.txt
+             "$tools/apksigner" verify --print-certs "$RUNNER_TEMP/own/$version.apk" | grep "$expected" > /dev/null
+           done
++          if [ -n "$FROM" ]; then
++            holds() { [ "$(unzip -p "$RUNNER_TEMP/own/$1.apk" 'lib/x86_64/*.so' | grep -acF "$ONLY_NEWER")" -gt 0 ]; }
++            holds "$OWN_NEW" || { echo "the newer one is not this tree's"; exit 1; }
++            if holds "$OWN_OLD"; then echo "the older one is not its own tree's"; exit 1; fi
++          fi
+       - name: The newer one signed with a key made here, that nobody keeps
+         shell: bash
+         run: |
 -- 
 2.43.0
 
