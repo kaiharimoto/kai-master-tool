@@ -705,7 +705,10 @@ impl Sheet<'_> {
                 "Change a deck when you ask: every change has an Undo. It asks you before it deletes anything.",
             ),
             self.quiet(&press),
-            self.quiet("Its model, its name and what it may do are in Settings \u{203a} Assistant."),
+            self.quiet(
+                "What it may do is in Settings \u{203a} Assistant \u{203a} Permissions, with its model and its name beside \
+                 it.",
+            ),
             self.flush(self.action("Start chatting", START, ON)),
             self.actions(vec![
                 self.action("What can you do?", SHOW_ME, PLAIN),
