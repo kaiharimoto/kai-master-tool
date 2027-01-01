@@ -1,0 +1,270 @@
+From 9049a131af7f0c933b83f605b36156f473e978af Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 13:40:00 +0000
+Subject: [PATCH] Print a guide's whole deck whichever deck is open, and date a
+ page of its own design (B1781, B1783)
+
+The PDF and the slides left out the Extra and the Side Deck where another deck stood on the builder, as the Kotlin app does.
+A page of the guide's own design says when the guide was last changed, as its other three forms do, and nothing where they say nothing.
+A test that kept the first of these on purpose asks the opposite now.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mR8rsYnL4DtPZLxGcX
+---
+ .../src/ai/report/book/guide_reading_html.rs  | 16 ++++++++--
+ rust/crates/neue-pages/src/guide_page.rs      |  3 +-
+ rust/crates/neue-pages/src/reader/exports.rs  | 18 +++++------
+ rust/crates/neue-pages/tests/guide_edits.rs   | 21 +++++++++++++
+ rust/crates/neue-pages/tests/guide_forms.rs   | 31 +++++++++++++++++++
+ rust/crates/neue-pages/tests/reader.rs        |  6 ++--
+ 6 files changed, 78 insertions(+), 17 deletions(-)
+
+diff --git a/rust/crates/neue-core/src/ai/report/book/guide_reading_html.rs b/rust/crates/neue-core/src/ai/report/book/guide_reading_html.rs
+index 83166fd846..1a0e2cbb5c 100644
+--- a/rust/crates/neue-core/src/ai/report/book/guide_reading_html.rs
++++ b/rust/crates/neue-core/src/ai/report/book/guide_reading_html.rs
+@@ -62,6 +62,8 @@ pub struct Reading<'a> {
+     pub image: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+     /// The deck as the builder shows it.
+     pub fit: Option<&'a GuideDeckFit>,
++    /// The day it was last changed, in words; nothing for none.
++    pub updated: &'a str,
+ }
+ 
+ impl<'a> Reading<'a> {
+@@ -78,6 +80,7 @@ impl<'a> Reading<'a> {
+             links: None,
+             image: &|_| None,
+             fit: None,
++            updated: "",
+         }
+     }
+ }
+@@ -221,18 +224,27 @@ impl Reader<'_> {
+             }
+             out.push_str("</article>");
+         }
+-        if self.refs.has_glossary() || !book.sources.is_empty() || !kotlin::is_blank(&book.methodology) {
++        let (sources, dated) = (!book.sources.is_empty(), !kotlin::is_blank(self.with.updated));
++        if self.refs.has_glossary() || sources || dated || !kotlin::is_blank(&book.methodology) {
+             out.push_str(r#"<footer class="cg-back">"#);
+             if self.refs.has_glossary() {
+                 out.push_str(&self.glossary());
+             }
+-            if !book.sources.is_empty() {
++            if sources {
+                 out.push_str(r#"<section class="cg-section"><h3>Sources</h3><div class="cg-block"><ul>"#);
+                 for source in &book.sources {
+                     let _ = write!(out, "<li>{}</li>", self.inline(source, false));
+                 }
+                 out.push_str("</ul></div></section>");
+             }
++            // Under the sources, as on the ordinary page and in print (B1783).
++            if dated {
++                let day = esc(self.with.updated);
++                let _ = write!(
++                    out,
++                    r#"<section class="cg-section"><div class="cg-block"><p>Updated {day}</p></div></section>"#
++                );
++            }
+             let _ = write!(out, "{}</footer>", guide_methodology_html::section(book, ""));
+         }
+         out + &self.art.library() + "</div>"
+diff --git a/rust/crates/neue-pages/src/guide_page.rs b/rust/crates/neue-pages/src/guide_page.rs
+index 1e54d820de..316a1fed53 100644
+--- a/rust/crates/neue-pages/src/guide_page.rs
++++ b/rust/crates/neue-pages/src/guide_page.rs
+@@ -270,6 +270,7 @@ pub fn html<'a>(
+     let large = hero.as_deref().filter(|_| !book.home.enabled || book.home.artwork == "cover");
+     let large = large.and_then(|name| shelf.picture(name, HERO).map(|picture| (name.to_string(), picture)));
+ 
++    let updated = date(if book.updated_at > 0 { book.updated_at } else { now }, known.zone);
+     let printed = |name: &str| shelf.named(name).map(|card| card.name.clone());
+     let cover = |name: &str| known.covers.get(&kotlin::trim(name).to_lowercase()).cloned();
+     let frame = |name: &str| shelf.named(name).map(|card| card.frame_type.clone());
+@@ -320,6 +321,7 @@ pub fn html<'a>(
+             links: Some(&links),
+             image: &image,
+             fit: fit.as_ref(),
++            updated: &updated,
+         };
+         let cover = hero.as_deref().filter(|_| book.home.artwork == "cover").and_then(cover_art);
+         return home_page::render(book, &Home { reading, pack: &pack, cover, preview: false });
+@@ -327,7 +329,6 @@ pub fn html<'a>(
+     let faces = reader::type_of_books();
+     let [regular, medium] = FILES.map(|(_, bytes)| bytes);
+     let [spare, spare_medium] = FOR_BOOKS;
+-    let updated = date(if book.updated_at > 0 { book.updated_at } else { now }, known.zone);
+     let page = Page {
+         fonts: &[(Weight::Regular, regular), (Weight::Medium, medium)],
+         fallback: &[(Weight::Regular, spare), (Weight::Medium, spare_medium)],
+diff --git a/rust/crates/neue-pages/src/reader/exports.rs b/rust/crates/neue-pages/src/reader/exports.rs
+index 747179e6d9..0f362c388c 100644
+--- a/rust/crates/neue-pages/src/reader/exports.rs
++++ b/rust/crates/neue-pages/src/reader/exports.rs
+@@ -118,8 +118,6 @@ type Prints = HashMap<(String, i32), Option<Rc<PdfImage>>>;
+ struct Goods {
+     book: GuideBook,
+     notes: BookNotes,
+-    /// Whether its deck is the one on the builder.
+-    live: bool,
+     /// The day the guide was last changed.
+     updated: String,
+     decks: Decks,
+@@ -172,7 +170,6 @@ impl Goods {
+         let covers = reader.source.as_ref().map(|source| source.covers.clone()).unwrap_or_default();
+         Some(Goods {
+             notes: shelf::marks(app, deck),
+-            live: reader.on_builder(app),
+             decks: reader.decks(),
+             fitted: reader.fitted.clone(),
+             ..Self::bare(app, book, covers)
+@@ -186,7 +183,6 @@ impl Goods {
+         let worn = |card: &Card| Some((card.id, app.faces.worn(card.id.0))).filter(|(id, worn)| id.0 != *worn);
+         Goods {
+             notes: BookNotes::default(),
+-            live: false,
+             updated: date(app, if book.updated_at > 0 { book.updated_at } else { shelf::now() }),
+             decks: Decks::default(),
+             covers,
+@@ -251,11 +247,10 @@ impl Making {
+         self.cards.by_name(name).cloned()
+     }
+ 
+-    /// The deck's names; its Extra and Side Decks only where they are known, as Kotlin's print has them.
+-    fn lists(&self, all: bool) -> Lists {
+-        let (decks, known) = (&self.decks, all || self.live);
+-        let of = |names: &Option<Vec<String>>| names.clone().filter(|_| known);
+-        Lists { main: decks.main.clone(), extra: of(&decks.extra), side: of(&decks.side) }
++    /// The deck's names, whichever deck is on the builder: Kotlin's print had the Extra and the Side Deck of that one alone (B1781).
++    fn lists(&self) -> Lists {
++        let Decks { main, extra, side, .. } = self.decks.clone();
++        Lists { main, extra, side }
+     }
+ 
+     fn face(&self, name: &str) -> Option<Image> {
+@@ -303,7 +298,7 @@ impl Making {
+     fn paper(&self, slides: bool) -> Option<Vec<u8>> {
+         let back = card_back::picture().and_then(|image| jpeg(&image, image.width(), 85));
+         let back = back.map(|(w, h, bytes)| Rc::new(PdfImage::jpeg(w, h, bytes)));
+-        let (lists, family) = (self.lists(false), books_type());
++        let (lists, family) = (self.lists(), books_type());
+         let art = |name: &str| self.print(name, 240);
+         let hero = |name: &str| self.print(name, 600).or_else(|| self.print(name, 240));
+         let kind = |name: &str| self.card(name).as_ref().and_then(letter);
+@@ -334,7 +329,7 @@ impl Making {
+     /// The guide as one page for a browser, everything it shows inside it.
+     fn page(&self, book: &GuideBook, preview: bool) -> Result<String, String> {
+         let failed = |_| "The guide could not be made".to_string();
+-        let lists = self.lists(true);
++        let lists = self.lists();
+         let hero = book_pdf::hero(book);
+         let art = |name: &str| self.address(name, 480);
+         let large = |name: &str| self.address(name, 600).or_else(|| self.address(name, 480));
+@@ -360,6 +355,7 @@ impl Making {
+                     links: Some(&links),
+                     image: &image,
+                     fit: fit.as_ref(),
++                    updated: &self.updated,
+                     ..Reading::plain(&self.notes)
+                 };
+                 let cover = hero.as_deref().filter(|_| book.home.artwork == "cover").and_then(large);
+diff --git a/rust/crates/neue-pages/tests/guide_edits.rs b/rust/crates/neue-pages/tests/guide_edits.rs
+index 026f4e39de..b5a28590d6 100644
+--- a/rust/crates/neue-pages/tests/guide_edits.rs
++++ b/rust/crates/neue-pages/tests/guide_edits.rs
+@@ -405,6 +405,27 @@ fn small(home: GuideHome) -> GuideBook {
+     book
+ }
+ 
++/// B1783: a page of its own design has the day the guide was last changed under its sources, as the ordinary page and the prints have, in a
++/// guide with neither sources nor a glossary as well. None is said where there is none.
++#[test]
++fn a_page_of_its_own_design_says_when_it_was_updated() {
++    let notes = BookNotes::default();
++    let of = |sources: &[&str], updated: &str| {
++        let mut book = small(component(""));
++        book.sources = sources.iter().map(ToString::to_string).collect();
++        let reading = Reading { updated, ..Reading::plain(&notes) };
++        home_page::render(&book, &home_page::Home { reading, pack: &Files::new(), cover: None, preview: false })
++            .expect("a page")
++    };
++    let day = "Updated 1 January 2027";
++    for sources in [&[][..], &["A made-up source"]] {
++        let page = of(sources, "1 January 2027");
++        assert_eq!(page.matches(day).count(), 1, "{sources:?}");
++        assert!(sources.iter().all(|source| page.find(source) < page.find(day)));
++        assert!(!of(sources, "").contains("<p>Updated") && !of(sources, " ").contains("<p>Updated"));
++    }
++}
++
+ #[test]
+ fn a_custom_design_uses_this_book_and_its_live_deck() {
+     let styled = component(r#","css":".caption { font-weight: 500 }""#);
+diff --git a/rust/crates/neue-pages/tests/guide_forms.rs b/rust/crates/neue-pages/tests/guide_forms.rs
+index 64f0ccc634..051d2c5404 100644
+--- a/rust/crates/neue-pages/tests/guide_forms.rs
++++ b/rust/crates/neue-pages/tests/guide_forms.rs
+@@ -119,3 +119,34 @@ fn its_files_are_made_from_the_same_guide() {
+         }
+     }
+ }
++
++/// The page has the Extra and Side Decks whichever deck is on the builder, and so have the prints.
++#[test]
++fn a_print_is_the_same_whichever_deck_is_open() {
++    let mut desk = Reading::new(Form::Desk, (1920, 1080), 1.0);
++    let id = desk.deck.clone();
++    let pages = |desk: &mut Reading| {
++        [Kind::Pdf, Kind::Slides].map(|kind| desk.made(kind).windows(12).filter(|at| *at == b"/Type /Page ").count())
++    };
++    let open = pages(&mut desk);
++    let other = library::duplicate(&mut desk.hands.app, &id).expect("a copy");
++    assert!(library::load(&mut desk.hands.app, &other));
++    assert_eq!(pages(&mut desk), open, "a print made with another deck open leaves pages out");
++}
++
++/// B1783: made by the app, a page of the guide's own design has the day the ordinary one has, and no form of it another.
++#[test]
++fn a_page_of_its_own_design_has_the_ordinary_ones_day() {
++    let mut desk = Reading::new(Form::Desk, (1920, 1080), 1.0);
++    let html = |desk: &mut Reading| String::from_utf8(desk.made(Kind::Html)).expect("words");
++    let plain = html(&mut desk);
++    let at = plain.find("Updated ").expect("the ordinary page's");
++    let day: String = plain[at..].chars().take_while(|c| *c != '<').collect();
++    let mut book: serde_json::Value = serde_json::from_str(BOOK).expect("a book");
++    book["home"] = serde_json::json!({ "enabled": true, "artwork": "cover" });
++    shelf::write(&desk.hands.app, &guide_book::path(&desk.deck), &book.to_string()).expect("written");
++    let own = html(&mut desk);
++    let designed = |page: &str| page.contains(r#"<div class="cg-reader"#);
++    assert_eq!((designed(&own), designed(&plain)), (true, false), "its own design");
++    assert!(own.contains(&format!("<p>{day}</p>")), "{day}");
++}
+diff --git a/rust/crates/neue-pages/tests/reader.rs b/rust/crates/neue-pages/tests/reader.rs
+index 216363b90b..0b91a58153 100644
+--- a/rust/crates/neue-pages/tests/reader.rs
++++ b/rust/crates/neue-pages/tests/reader.rs
+@@ -1701,9 +1701,9 @@ fn open_guide_shows_the_persons_marks() {
+     assert!(html.contains("Zanzibar"));
+ }
+ 
+-/// Kotlin's print is told of the Extra and Side Decks of the deck on the builder alone.
++/// Kotlin's print was told of the Extra and Side Decks of the deck on the builder alone (B1781).
+ #[test]
+-fn a_print_of_a_deck_off_the_builder_leaves_out_its_other_zones() {
++fn a_print_of_a_deck_off_the_builder_has_its_other_zones() {
+     let mut reading = Reading::desk();
+     reading.click(page::TOOLS);
+     let live = reading.kept("PDF").1;
+@@ -1713,7 +1713,7 @@ fn a_print_of_a_deck_off_the_builder_leaves_out_its_other_zones() {
+     page::open(&mut reading.hands.app, Some(&deck));
+     reading.settle();
+     reading.click(page::TOOLS);
+-    assert_ne!(reading.kept("PDF").1.len(), live.len());
++    assert_eq!(reading.kept("PDF").1.len(), live.len());
+ }
+ 
+ #[test]
+-- 
+2.43.0
+

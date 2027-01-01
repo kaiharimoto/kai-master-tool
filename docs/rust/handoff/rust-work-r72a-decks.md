@@ -21,6 +21,10 @@
 10. **B1748 and B1749**: [the patch](cards-come-by-themselves.patch), for `git am` on the second tree at `2168707aa0`, since a list is pasted there alone; [what is new](no-cards-yet.png), on a desk, on a phone, and
     on a phone while it is at it. A try that reaches nobody asks the server nothing; one that is answered and brings no cards waits 1, 2, 4 minutes and on, up to an hour: some 28 in a day.
     While Neue is out of sight on a phone nothing is asked. The list pasted is kept in memory alone, for it is the person's words: closed before the cards come, it is pasted again.
+11. **B1781 and B1783**: [the patch](a-guide-prints-its-whole-deck.patch), for `git am` on the second tree at `2168707aa0`, with or without item 10. Reviewer C's test is in it. Nothing else of a print leans on the deck
+    that is open: its name, groups, covers and pictures are the guide's own deck's; the most copies a card may have are asked of the rules in force, as the page's are. No kept answer moves (the 13 lanes of the guide, 943 answers).
+    There is no switch by which an author turns the date off; a form that is handed none says none, and so does this one.
+12. **Present's own logic**: `be3bbf09bd`, `neue-core/tests/present_edges.rs`.
 
 # 31 December, on the joined tree (`3903b9609f`)
 
