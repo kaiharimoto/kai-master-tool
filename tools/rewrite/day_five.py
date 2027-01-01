@@ -2,14 +2,20 @@
 """Day 5 of the week (docs/release/kais-week.md): the PC on the Rust app meets a tablet and a phone on the old one, over one synced folder.
 
     day_five.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program> --cut <librename-cut.so>
-                [--days 1-10] [--rounds 8] [--cuts] [--carried]
+                [--days 1-10] [--rounds 8] [--cuts] [--carried] [--weeks 1-20]
 
 What each of these is, and how it is made, is fortnight.sh's; to have the old app as a release is, its classpath and its folder are made in
 a checkout of that release. Everything in it is made up.
 
 First the days before and day 5 are lived as the page has them, line by line, and then an afternoon with the phone off. After every sync
 it is said which of the day's things came to whom, so that what comes late is seen. Then come days from a seed, in which all three edit, sync at the
-very same moment, go away and come back. After each, what the three hold is held against each other as in the fortnight (fortnight.py)."""
+very same moment, go away and come back. After each, what the three hold is held against each other as in the fortnight (fortnight.py).
+
+With --weeks the whole week is played from a seed instead, in every order the page lets the devices move: the PC on the new app, back on the old
+one and on the new one again; day 5; the tablet; the phone; and at each point between, or after the last, the PC back on the old app and
+forward again, as its "way back today" has it. The tablet and the phone never go back. All three are used between two steps, sync in turn or at the
+same moment, and one may be off. After every step all of them have to hold the same, each has to read every document that the others wrote, and
+nothing that anybody put into a list, a note, a deck, a file or the settings is gone that nobody took out."""
 import argparse
 import collections
 import concurrent.futures
@@ -56,6 +62,7 @@ class Three(f.Play):
             json.dump({"device": phone.ident, "items": {}, "lastSync": 0}, state)
         self.devices.append(phone)
         self.waits = 0
+        self.entered = {}
         if args.carried:
             for d in self.devices:
                 d.place = f"{self.base}/place-{d.name}"
@@ -98,7 +105,11 @@ class Three(f.Play):
                 os.replace(f"{to}.tmp", to)
 
     def sync(self, d, cut=None):
+        wrong = len(self.wrong)
         said = super().sync(d, cut)
+        if self.args.carried and len(self.wrong) > wrong and NOT_YET in self.wrong[-1]:
+            self.wrong.pop()
+            self.waits += 1
         self.carry(1)
         return said
 
@@ -424,6 +435,80 @@ class Three(f.Play):
         return self
 
 
+    # ---- the whole week, in every order
+
+    def edit(self, d, about=None):
+        before, lines = len(d.wrote), len(self.log)
+        super().edit(d, about)
+        for path, held in d.wrote[before:]:
+            if path in f.BY_PATH and held is not None:
+                self.entered.setdefault(path, set()).update(e for e in f.BY_PATH[path].entries(held) if "tok-" in str(e))
+        # One that found nothing to change says nothing.
+        said = self.log[-1] if len(self.log) > lines else ""
+        if said.endswith((" settings covers", " settings arts")):
+            key = said.rsplit(" ", 1)[1]
+            self.entered.setdefault(key, set()).add(f"tok-{self.tokens}" if key == "covers" else str(f.CARD + self.tokens))
+
+    def all_there(self, step, all_):
+        """Every entry that anybody put into a list is in it on every device, unless somebody took it out; and each device reads all it has."""
+        for d, held in zip(self.devices, all_):
+            settings = json.loads(held["prefs/neue.json"])
+            for path, entered in self.entered.items():
+                there = settings.get(path, {}) if path in ("covers", "arts") else f.BY_PATH[path].entries(held.get(path))
+                lost = {e for e in entered if e not in there and e not in self.taken}
+                self.checks += len(entered)
+                if lost:
+                    self.fault(f"after {step}: gone from {path} on {d.name} ({d.engine}): {sorted(lost)[:4]}")
+                    entered -= lost
+            unread = d.do(self.now, "reads")
+            if unread:
+                self.fault(f"after {step}: {d.name} ({d.engine}) does not read {sorted(unread)[:4]}")
+
+    def steps(self):
+        """One order of the week: (what is done, to which device, the app it is then on, whether the PC syncs)."""
+        pc, tablet, phone = self.devices
+        r = self.r
+        out = [("day 1", pc, "rust", False), ("day 2, back", pc, "kotlin", False), ("day 2, forward", pc, "rust", False), ("day 5", None, None, True)]
+        ahead = [("day 6, the tablet", tablet, "rust", True), ("day 6, the phone", phone, "rust", True)]
+        for at in sorted((r.randrange(3) for _ in range(r.choice([0, 1, 1, 2]))), reverse=True):
+            # While it is on the old app its sync may stay off, as the page has it, or be used.
+            ahead[at:at] = [("the PC's way back", pc, "kotlin", r.random() < 0.7), ("the PC forward again", pc, "rust", True)]
+        return out + ahead
+
+    def week(self):
+        self.begin()
+        self.meet(False)
+        self.story = []
+        for what, device, engine, syncs in self.steps():
+            self.say(what)
+            self.story.append(what)
+            if device is not None:
+                self.again(device, engine)
+            on = list(self.devices) if syncs else self.devices[1:]
+            for _ in range(self.r.randint(1, 3)):
+                off = self.r.choice(on) if self.r.random() < 0.3 else None
+                self.about = self.any()
+                for d in self.devices:
+                    self.now += self.r.randint(1, 90) * MINUTE
+                    for _ in range(self.r.randint(0, 3)):
+                        self.edit(d)
+                now = [d for d in on if d is not off]
+                if self.args.cuts and self.r.random() < 0.3:
+                    self.sync(self.r.choice(now), self.r.randint(1, 5))
+                if self.r.random() < 0.5:
+                    self.together(now)
+                else:
+                    for d in self.r.sample(now, len(now)):
+                        self.now += self.r.randint(1, 30) * MINUTE
+                        self.sync(d)
+            self.now += self.r.randint(60, 1400) * MINUTE
+            if syncs:
+                _, all_ = self.meet(self.r.random() < 0.5)
+                self.all_there(what, all_)
+        self.end()
+        return self
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("folder")
@@ -433,28 +518,30 @@ def main():
     p.add_argument("--rounds", type=int, default=8)
     p.add_argument("--cuts", action="store_true")
     p.add_argument("--carried", action="store_true", help="each device has a copy of the folder of its own, which a program carries late and in no order")
+    p.add_argument("--weeks", help="seeds: the whole week in every order, instead of the page and the days")
     args = p.parse_args()
     args.folder, args.conflicted, args.mended = os.path.realpath(args.folder), False, ""
-    first, _, last = args.days.partition("-")
+    first, _, last = (args.weeks or args.days).partition("-")
     wrong = 0
-    for seed in [0, -1] + ([] if first == "0" else list(range(int(first), int(last or first) + 1))):
-        play = Three(args, seed, {0: "page", -1: "copies"}.get(seed, "three"))
+    seeds = [] if first == "0" else list(range(int(first), int(last or first) + 1))
+    for seed in seeds if args.weeks else [0, -1] + seeds:
+        play = Three(args, seed, "week" if args.weeks else {0: "page", -1: "copies"}.get(seed, "three"))
         try:
-            {0: play.live, -1: play.copies}.get(seed, play.play)()
+            (play.week if args.weeks else {0: play.live, -1: play.copies}.get(seed, play.play))()
         except f.Fault as why:
             play.fault(str(why))
         finally:
             for d in play.devices:
                 if d.proc and d.proc.poll() is None:
                     d.proc.kill()
-        if seed == 0:
+        if seed == 0 and not args.weeks:
             line = None
             for at, what, who in play.story:
                 if at != line:
                     print(at)
                     line = at
                 print(f"    {what}: {', '.join(who) or 'nowhere'}")
-        called = {0: "the page", -1: "two at once"}.get(seed, f"days {seed}")
+        called = f"week {seed} ({'; '.join(s for s in play.story[4:])})" if args.weeks else {0: "the page", -1: "two at once"}.get(seed, f"days {seed}")
         print(f"{called}: {play.syncs} syncs at once, {play.checks} things written, {len(play.wrong)} wrong"
               + (f", games lost {play.dropped} of {play.dropped + len(play.games)}" if play.dropped else "")
               + (f", {play.waits} waited for what was not there yet" if play.waits else "")

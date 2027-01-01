@@ -187,6 +187,20 @@ It ends when that device has the Rust app (B1088).
 The Kotlin, Rust play counted one file as changed by nobody. It was a card's effect, which the app makes again when its script
 is changed; the play had changed the script. So did the Rust, Kotlin play above, once.
 
+### kai's week on three devices
+
+`tools/rewrite/day_five.py --weeks`, on 1 January 2027, with the two apps of the week itself: 1.90.3 (`b670a5dabc`) and 1.3.9, whose sync 1.5.15 has too. First the page line by line: it holds. Then
+140 weeks from a seed in every order the page allows: the PC on the new app, back and forward again; day 5; the tablet; the phone; and the PC's way back at any point after day 5 (89 times), synced on the old app or not. All three
+are used between two steps, sync in turn or at the same moment, and one may be off. In 60 of the weeks syncs are cut off in the middle, in 60 the cloud's own program brings its files late and in no order.
+
+**Nothing was lost, each device read all that the others had written, and after every step all three held the same.** 69 times a sync said "A file another device sent is missing from the store": only
+where the cloud was late, and the next one had it. A loss planted in each of two weeks was found.
+
+What this does not show: both old devices are the desktop's Kotlin by other names, so no Android ran and no Google Drive; *Put back* in Backups is not in it, which the page tells kai not to use; and a setting that is
+*cleared* may come back from an old app while one still syncs (B1088, above).
+
+To run it: `WALK=day_five.py KOTLIN=<a checkout of neue-v1.3.9> tools/rewrite/fortnight.sh <empty folder> --weeks 1-20 [--cuts] [--carried]`, from a checkout of the new app's commit.
+
 ### What was only opened over
 
 The others were found as they were, which shows that opening the app harms none of them. It does not show that the Rust app
