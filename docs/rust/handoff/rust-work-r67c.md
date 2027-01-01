@@ -19,7 +19,23 @@
     **For kai before it joins**: where the keys go on, and the row "60 older, of 340". Waits for reviewer B.
     On a phone's own screen, upright, small and lying down, with letters twice as large: two taps a question, and nothing to press out of sight; held, nothing to mend.
     **LATER 43 and 63 are done already**: 47d23e8b7c; e3185d3d87 with 817a1eb0c0.
-13. Next: what kai says yes to among the questions about the night and the tray; what reviewer B finds.
+13. **A card of Ask me first names what it asks for**: de37fc98f2 and ee2572b869, its kept answers alone in d95c29ffe9; what reviewer B found, add28074b6. Reviewer B's yes, then release-prep/security. For kai: the fuller card.
+14. **The list of what a swarm wrote**, usability's five notes: 85a6a14ea3. Waits for reviewer B. For kai: the list's new look.
+15. **kai's pick 7**: over the question stands how much the app proved, which is in, with an Undo (`tray:out:`), and why more than twenty a run wait. It stands too where nothing
+    waits, the five newest runs. Undo takes out those entries alone, and names what somebody changed since, which stays. On a phone the head says that Undo is on the desk. Proved is
+    `proven_alone::guide`, unchanged but for a count. Reviewer B's yes, 1a85168123. For kai: the head in its three states.
+16. **The card of Ask me first**, two more of the lead's: *Show all*, a number to each list, and a yes to a file of a World is to what it held: 5e9b393c6a and what stands after it.
+    `world_app` is not held so yet. An Undo makes no room for others: 6d22e733bb.
+17. **For kai, eight pictures**: `for-kai-r67c/`, the head of a swarm's question (1 to 4, and 8 on a phone), the card of Ask me first (5, 6), the tray by keys (7).
+    What waits is in already, and the words say so: where it is, what Yes does, what No does. Reviewer B's yes to all before those words.
+18. 48de9d7a5f and the commit "A chapter that is put in is no change of the book's order" are one mend: the first alone fails a test of neue-runs. Whole: core 1,091, ai 607, runs 268 at 421d66229e;
+    the pages' tests, in batches as this went on, none failed at the end. `neue-runs`, core and ai were not run whole since.
+19. Whole at c79d1b39da: core 1,095, ai 607, runs 269 with one down, `a_week_goes_by_on_each_plan`. **It was the test's**: it asked for the time after it had opened the app, and the schedule may have
+    begun by then. Mended in 63f152a6de, a test alone. The app lost no report by it.
+20. **B1640**, found by reading beside it: a scheduled run's report whose conversation does not read was dropped without a word. It is tried five times more, a second apart; then the log and a quiet
+    note say where it stands. For after the switch. Runs 271 and ai 607 whole with it, none down.
+21. The card of Ask me first: a script's name is read as the run reads it (e99a828dec), and a yes to an app of a World is to its code as it was (488ec35e02). Wait for reviewer B.
+22. Next: what kai says of the pictures.
 
 # R6.7c, every tool Ai has, answered
 

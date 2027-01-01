@@ -199,6 +199,7 @@ fn set_setting(desk: &mut Desk<'_>, key: &str, value: &Element) -> Reply {
                 "{name} and everything about it will be hidden until you turn it on again in Settings \u{203a} Assistant \u{203a} Connections."
             ),
             action: "set_setting".into(),
+            whole: String::new(),
         };
         let (key, value) = (key.to_string(), value.clone());
         return Reply::Asks(

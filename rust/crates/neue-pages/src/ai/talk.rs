@@ -38,6 +38,8 @@ pub(super) const THOUGHT: &str = "ai:thought:";
 pub(super) const OPENS: &str = "ai:opens:";
 pub(super) const YES: &str = "ai:yes";
 pub(super) const NO: &str = "ai:no";
+/// All that a card was given on show, or what fits again.
+pub(super) const WHOLE: &str = "ai:ask-whole";
 /// Why a question takes no answer yet.
 const JUST_CAME: &str = "This question has just come up: read it first";
 /// What an answer to choose begins with, then its place.
@@ -629,18 +631,22 @@ impl Talk<'_> {
         // One that took another's place by itself is read before it is answered (B1387).
         let settles = ask.settles.is_some();
         match &ask.what {
-            Asked::Confirm { title, detail, .. } => {
+            Asked::Confirm { title, detail, whole, .. } => {
                 let action = |words: &str, name: &str, primary: bool| {
                     let style = ActionStyle { primary, disabled: settles, ..ActionStyle::default() };
                     kit.action(words, style).pressing(Press::new(name).unless(settles, Some(JUST_CAME)))
                 };
                 let actions =
                     vec![action("Don't", NO, false).outside(vec![kit.flush_start()]), action("Do it", YES, true)];
-                let parts = vec![
-                    kit.words(title, true, false),
-                    kit.words(detail, false, false),
-                    Node::row(0, Bias::CENTER, actions),
-                ];
+                let said = if ask.whole && !whole.is_empty() { whole } else { detail };
+                let mut parts = vec![kit.words(title, true, false), kit.words(said, false, false)];
+                if !whole.is_empty() {
+                    let words = if ask.whole { "Show less" } else { "Show all" };
+                    let all = kit.action(words, ActionStyle::default()).pressing(Press::new(WHOLE));
+                    let row = Node::row(0, Bias::CENTER, vec![all]);
+                    parts.push(row.outside(vec![kit.flush_start()]));
+                }
+                parts.push(Node::row(0, Bias::CENTER, actions));
                 self.apart(self.unit(2), parts)
             }
             Asked::Question { question, options, multiple, cards, heard } => {

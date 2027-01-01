@@ -30,6 +30,7 @@ use neue_core::ai::memory::memory_scope::{self, MemoryScope};
 use neue_core::ai::memory::reflection;
 use neue_core::ai::question_tools;
 use neue_core::ai::questions::cards;
+use neue_core::ai::questions::reading;
 use neue_core::ai::report::book::reader_guide_tool;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
@@ -39,6 +40,7 @@ use neue_core::ai::{ai_settings, asked_first};
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
+use neue_core::sync::sha256;
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_store::decks;
 use neue_store::secrets::Secrets;
@@ -52,6 +54,9 @@ use crate::present::holder::Presentations;
 use crate::shell::{App, PageId};
 use crate::webs::Webs;
 use crate::world::Worlds;
+use neue_core::world::apps::app_codec;
+use neue_core::world::desk::app_ref::is_slug;
+use neue_core::world::world_codec::{LANG_PY, safe};
 
 /// `Swarms.PREFIX` and `Swarms.DRAFTED`: a Heavy Swarm unit's conversation, and what it writes, as drafts alone.
 pub(crate) const SWARM: &str = "swarm-";
@@ -93,6 +98,8 @@ struct About {
     deck: Option<String>,
     name: String,
     place: [Option<String>; 3],
+    /// The files that it would run or can bring in, each with its print.
+    runs: Vec<(String, String)>,
 }
 
 /// A call, with what the policy found of it.
@@ -223,6 +230,9 @@ impl Host {
                 }
                 if !self.still_about(app, j) {
                     return no(MOVED_ON);
+                }
+                if let Some(why) = changed_since(app, j) {
+                    return no(why);
                 }
                 self.lists(app, j, spec)
             }
@@ -560,10 +570,13 @@ impl Host {
             return Next::Step(Step::Judge(At::Open));
         }
         let input = &j.input;
-        let (title, detail) = if tool_tiers::deletes(spec, Some(input)) {
+        let (title, detail, whole) = if tool_tiers::deletes(spec, Some(input)) {
             match consequence(app, spec, input) {
-                Ok(words) if NAMED.contains(&name) => words,
-                Ok((title, detail)) => (title, self.said_of(app, j).join("\n") + "\n" + &detail),
+                Ok((title, detail)) if NAMED.contains(&name) => (title, detail, None),
+                Ok((title, detail)) => {
+                    let said = self.said_of(app, j);
+                    (title, card(None, &said.lines, &detail), said.whole.map(|all| card(None, &all, &detail)))
+                }
                 Err(why) => return Next::Step(Step::Replied(super::Reply::Threw(why))),
             }
         } else {
@@ -571,14 +584,24 @@ impl Host {
             self.question(app, spec, j, &tiers)
         };
         j.about = Some(self.about(app, j));
-        self.put(j, (title, detail), At::Yes, None)
+        self.put(j, (title, detail, whole), At::Yes, None)
     }
 
     /// The person asked, or whoever answers for an agent, which never takes the panel's card.
-    fn put(&mut self, j: &Judged, (title, detail): (String, String), yes: At, no: Option<At>) -> Next {
+    fn put(
+        &mut self,
+        j: &Judged,
+        (title, detail, whole): (String, String, Option<String>),
+        yes: At,
+        no: Option<At>,
+    ) -> Next {
         let name = j.call.name.as_str();
         let Some(agent) = &j.caller.agent else {
-            return Next::Ask(Asked::Confirm { title, detail, action: name.to_string() }, yes, no);
+            return Next::Ask(
+                Asked::Confirm { title, detail, action: name.to_string(), whole: whole.unwrap_or_default() },
+                yes,
+                no,
+            );
         };
         let mut asks = self.crews.ask(agent, name, &title, &detail);
         Next::Wait(Box::new(move |app| {
@@ -722,7 +745,8 @@ impl Host {
             duel.filter(|_| on(scope_targets::DUEL)),
             shown.filter(|_| on(scope_targets::PRESENT)),
         ];
-        About { targets, deck: app.builder.deck_id.clone(), name: app.builder.named(), place }
+        let runs = prints(app, j);
+        About { targets, deck: app.builder.deck_id.clone(), name: app.builder.named(), place, runs }
     }
 
     /// Whether that is still what it was when the person was asked. A deck with no id yet that was saved meanwhile is the same.
@@ -743,20 +767,28 @@ impl Host {
     }
 
     /// `asking`: what the person is asked before a change or a reach outside the app.
-    fn question(&self, app: &mut App, spec: &ToolSpec, j: &Judged, tiers: &[ToolTier]) -> (String, String) {
+    fn question(
+        &self,
+        app: &mut App,
+        spec: &ToolSpec,
+        j: &Judged,
+        tiers: &[ToolTier],
+    ) -> (String, String, Option<String>) {
         let deck =
             self.deck_asked(app, j).map(|name| format!(" The deck is \u{201c}{name}\u{201d}.")).unwrap_or_default();
         let (title, detail) = asking(app, spec, &j.input, tiers, &deck);
         // Nobody sees it at work, so its card says what it comes of, and what it would keep.
         let of = j.caller.read_back.as_ref().map(|back| read_back_of(&back.session));
         let said = self.said_of(app, j);
-        (title, of.into_iter().chain(said).chain([detail]).collect::<Vec<_>>().join("\n"))
+        let whole = said.whole.map(|all| card(of.as_deref(), &all, &detail));
+        (title, card(of.as_deref(), &said.lines, &detail), whole)
     }
 
     /// What the card says that the call would do: made of the very input that runs once the person has said yes.
-    fn said_of(&self, app: &mut App, j: &Judged) -> Vec<String> {
+    fn said_of(&self, app: &mut App, j: &Judged) -> asked_first::Said {
         if self.keeps_to_itself(app) {
-            return vec!["What it is about stays its own: it may name a card of its hand.".to_string()];
+            let only = "What it is about stays its own: it may name a card of its hand.".to_string();
+            return asked_first::Said { lines: vec![only], whole: None };
         }
         let app = &*app;
         let held = app.held::<AiState>().and_then(|ai| ai.secrets.as_ref()).map(Secrets::values).unwrap_or_default();
@@ -776,7 +808,27 @@ impl Host {
             Resolved::Found { card, count, explicit, .. } => Some((card.name.clone(), explicit.then_some(count))),
             Resolved::Unknown { .. } => None,
         };
-        asked_first::lines(&j.call.name, &j.input, &held, &asked_first::Here { now: &now, card: &card })
+        let mut said = asked_first::said(&j.call.name, &j.input, &held, &asked_first::Here { now: &now, card: &card });
+        if let Some(path) = file_of(j) {
+            let text = app.held::<Worlds>().and_then(|w| w.peek(&path));
+            let long = text.as_ref().map(|text| format!("The file now: {} characters", kotlin::length(text)));
+            said.lines.push(long.unwrap_or_else(|| "The file now: not there, or not one that can be read".to_string()));
+            // The yes is to what it holds, so that is there to be read.
+            if let Some(text) = text {
+                said.whole.get_or_insert_with(|| said.lines.clone()).push(asked_first::file(&text, &held));
+            }
+        }
+        // Of an app of Ai's the same, where there is one by now.
+        if let Some(text) = app_of(j).and_then(|path| app.held::<Worlds>()?.peek(&path)) {
+            said.lines.push(format!("The app now: {} characters", kotlin::length(&text)));
+            said.whole.get_or_insert_with(|| said.lines.clone()).push(asked_first::file(&text, &held));
+        }
+        let beside = brings_in(app, j);
+        if !beside.is_empty() {
+            let line = format!("It can bring in: {}", reading::quote(&beside.join(", "), 300));
+            said.whole.iter_mut().chain([&mut said.lines]).for_each(|lines| lines.push(line.clone()));
+        }
+        said
     }
 
     /// `deckAsked`: the deck a change is about, by name: the call names none and it is the open one, or it names it.
@@ -1036,6 +1088,61 @@ impl Judges {
     fn off_words(&self, spec: &ToolSpec, input: &Object) -> String {
         tool_tiers::off_words(spec, Some(&self.prefs), self.on.as_ref(), Some(input))
     }
+}
+
+/// The file of the open world that `j` would run by its name, as the run itself opens it: a name may be written in more ways than one.
+fn file_of(j: &Judged) -> Option<String> {
+    let path =
+        tool_spec::string(&j.input, "path").filter(|path| j.call.name == "world_run" && !kotlin::is_blank(path))?;
+    Some(safe(path).unwrap_or_else(|| kotlin::trim(path).to_string()))
+}
+
+/// The code of the app of Ai's that `j` is about, as the tool itself finds it.
+fn app_of(j: &Judged) -> Option<String> {
+    let slug = tool_spec::string(&j.input, "slug").filter(|_| j.call.name == "world_app")?;
+    Some(kotlin::lowercase(kotlin::trim(slug))).filter(|slug| is_slug(slug)).map(|slug| app_codec::code_path(&slug))
+}
+
+/// Whether what `j` would run is a script of Python, as the run itself tells.
+fn is_python(j: &Judged) -> bool {
+    match file_of(j) {
+        Some(path) => is_py(&path),
+        None => j.call.name == "world_run" && tool_spec::string(&j.input, "lang") == Some(LANG_PY),
+    }
+}
+
+fn is_py(path: &str) -> bool {
+    tool_tiers::runs_in(path) == Some(LANG_PY)
+}
+
+/// The files of the open world that what `j` would run can bring in: Python's own, for a script of Python.
+fn brings_in(app: &App, j: &Judged) -> Vec<String> {
+    let Some(w) = app.held::<Worlds>().filter(|_| is_python(j)) else { return Vec::new() };
+    let own = file_of(j);
+    w.files.iter().filter(|other| is_py(other) && Some(*other) != own.as_ref()).cloned().collect()
+}
+
+/// The files that `j` would run and those it can bring in, each with the print of what it holds. The last are read by Python itself, a moment after this
+/// was looked at.
+fn prints(app: &App, j: &Judged) -> Vec<(String, String)> {
+    let one = |path: String| {
+        let print = app.held::<Worlds>().and_then(|w| w.peek(&path)).map(|text| sha256::hex_text(&text));
+        (path, print.unwrap_or_default())
+    };
+    file_of(j).or_else(|| app_of(j)).into_iter().chain(brings_in(app, j)).map(one).collect()
+}
+
+/// Why a yes to running something no longer counts: a file of it is not what it was when the person was asked.
+fn changed_since(app: &App, j: &Judged) -> Option<String> {
+    let (was, now) = (&j.about.as_ref()?.runs, prints(app, j));
+    let other = |a: &[(String, String)], b: &[(String, String)]| a.iter().find(|file| !b.contains(file)).cloned();
+    let (path, _) = other(&now, was).or_else(|| other(was, &now))?;
+    Some(format!("{} changed since this was asked. Ask again.", reading::quote(&path, 160)))
+}
+
+/// A card's words: what it comes of, what it would do a line each, and what the person allowed.
+fn card(of: Option<&str>, lines: &[String], detail: &str) -> String {
+    of.into_iter().chain(lines.iter().map(String::as_str)).chain([detail]).collect::<Vec<_>>().join("\n")
 }
 
 /// What Ai is told when another deck or web came into view while the person was asked: their yes was to the one before.

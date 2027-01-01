@@ -214,7 +214,12 @@ fn question(multiple: bool) -> Asked {
 fn asking_first_is_answered_by_its_own_presses_alone() {
     let (mut w, made) = open(DESK);
     send(&mut w, "Clear out the old decks");
-    let confirm = Asked::Confirm { title: "Delete 3 decks?".into(), detail: "Gone.".into(), action: "Delete".into() };
+    let confirm = Asked::Confirm {
+        title: "Delete 3 decks?".into(),
+        detail: "Gone.".into(),
+        action: "Delete".into(),
+        whole: String::new(),
+    };
     tell(&mut w, &made, [asks(confirm.clone())]);
     assert!(w.says("Delete 3 decks?"));
     // Enter in the box, a press on the page and the panel put away and back are no answer.

@@ -114,6 +114,8 @@ pub(super) struct Ask {
     pub own: Field,
     /// Until when, on the window's clock, it is only read, where it took another's place with nobody's press ([`SETTLES`]).
     pub settles: Option<i64>,
+    /// Whether all that it was given is on show, and not what fits a card.
+    pub whole: bool,
 }
 
 /// How long what comes in another's place by itself takes no answer: a hand may be on its way to the one that stood there (B1387).
@@ -542,6 +544,7 @@ impl AiState {
             picked: Vec::new(),
             own: Field::default(),
             settles: None,
+            whole: false,
         });
         self.problem = problem;
         self.notice = notice;
@@ -1415,8 +1418,15 @@ impl AiState {
                 }
             }
             Told::Asks { id, what } => {
-                self.asks =
-                    Some(Ask { id, what, of_tool: false, picked: Vec::new(), own: Field::default(), settles: None });
+                self.asks = Some(Ask {
+                    id,
+                    what,
+                    of_tool: false,
+                    picked: Vec::new(),
+                    own: Field::default(),
+                    settles: None,
+                    whole: false,
+                });
             }
             Told::Over { problem, .. } => {
                 let ran = self.answering.take();
