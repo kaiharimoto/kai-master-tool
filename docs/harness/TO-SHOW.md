@@ -25,14 +25,15 @@ to already is not here (`DECISIONS.md` has those).
 | 17 | One's own paragraphs in a guide: a quiet mark on them, Ai never changes one unseen (B1707), and *Update* says "What you wrote yourself stays." | r62-book, form and words in docs/rust/handoff/r62-own-words.md next | being built |
 | 18 | The sentences a person gets where Android refuses something: notifications off, Ai stopped out of sight, no room for a picture, no camera, too much to copy, the microphone taken (B1711 to B1716) | hunt/platform | built at `8d9a0f7bc7`, its tests still going; the sentences are under this table |
 
-**Row 18, what is said where Android refuses** (hunt/platform, 11:15 UTC; critic A reads the words):
+**Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
-- Settings › Runs & usage, a row that is there only while they are off: "Notifications: Android shows no notifications of Neue, so nothing tells you that Ai has finished, or that your desk asks something, while another app is in
-  front. Ai works on all the same.", with *Turn on in Android*. And a note, once: "Ai finished while you were away. Android could not tell you: Neue's notifications are off.", with *Turn on*; never to somebody who said no
-  when Android first asked.
-- Under a question whose answer was cut off: "Android stopped Neue while it was out of sight. The answer broke off here.", or "No answer came to this, and none will.", with today's *Go on* or *Ask again*. From Android 11 on.
-- "That picture could not be saved: the disk is full." "No camera app could be opened on this device. Choose a picture instead." "That is too long for Android's clipboard, so nothing was copied. Copy a part of it."
-- "The microphone could not be used: a call or another app may have it. Try again once it is free." "The recogniser was asked too often. Wait a moment, then try again."
+- Settings › Runs & usage, a row that is there only while they are off: "Neue's notifications are off in Android. So while you are in another app, nothing tells you that Ai has finished, or that your computer asks you something.",
+  with *Turn on in Android*. And a note, once each time they are off: "Ai finished while you were away. Android could not tell you: Neue's notifications are off.", with *Turn on*; never to somebody who said no when Android
+  first asked.
+- Under a question whose answer was cut off: "Android stopped Neue while it was out of sight. The answer broke off here.", or "Android stopped Neue before an answer came.", with today's *Go on* or *Ask again*. From Android 11 on.
+- "There is no room left on this device, so the picture was not saved. Free some, and add it again." "No camera app could be opened on this device. Choose a picture instead." "That is too long for Android's clipboard, so
+  nothing was copied. Copy a part of it."
+- "The microphone could not be used: a call or another app may have it. Try again once it is free." "Your phone's speech service needs a moment. Wait a little, then try again."
 
 **The page's words are written**: critic A, `docs/rust/handoff/critic-a-page-for-kai.md` on improve/a-critic: 22 numbers, the eight questions first, each put so that yes is our advice; with a picture for each that needs one. Before it goes out the lead
 puts row 5's sentences beside the page's own, takes off what is not built, and adds the two questions below if they are still open.
