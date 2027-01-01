@@ -191,3 +191,33 @@ of a description sent you there, and what the answer left unsaid. Mend the words
 - Critic A walked the seven ways of a stranger again on `7d3ab1a037` (docs/rust/handoff/critic-a-seven-ways.md on improve/a-critic, `586db3e029`): every one is shorter or the same, nothing closed or was lost. B1813 to improve-a, B1814 to r712, the small words to their owners.
 - Reviewer B, 14:07 UTC: reads the second tree as one difference from the week's version, Ai's half.
 - Reviewer A, 14:11 UTC: reads the second tree as one difference from the week's version, the half that keeps things.
+
+## 1 January 2027, 15:17 UTC: who has what, and what comes behind it
+
+All twenty-three are at work. What was given since the last look:
+
+| Session | At it | Behind it |
+| --- | --- | --- |
+| r710a-sync | the locked round's answers, its laws and pages whole, improve-a's pointer test; then one hash | the round after: B1747 first, then what has its yes in SECOND-TREE |
+| improve-a | the pointer's test of `faces_rest` | B1787, B1813, docs/help on the newest round |
+| hunt/pages | B1855, then B1851 and B1853 | the evening with a bad network |
+| hunt/duel | LATER 97, the hand of six | B1817 in its search, LATER 98 |
+| hunt/ai | B1830, B1831 | number 24, B1788, B1793, B1817's words, B1834's money |
+| hunt/platform | B1835 and B1849 | B1760 to B1763 named, picture 29, the night |
+| r68a | B1845 to B1848, B1859, B1860, B1844 | siding plans, a chapter and a crew by two hands |
+| r67b-apps | B1828, B1856 | `prefs.rs` and `documents.rs` |
+| r67c | B1832, B1683's presses | B1778, LATER 93, ten nights |
+| r712 | B1829 and B1857 with their law, the one closing question | critic A's small words, B1814, B1820 |
+| r713 | B1816, B1700 | B1750, a run by ear |
+| r78a | B1759, `6053bba669` tried on the week's commit | an update on a phone in the middle of things |
+| r76b | B1799's checks, the soak | numbers that two pages say of one deck |
+| r72a-decks | B1789, B1793's name, LATER 95, B1840 | B1850, B1854 |
+| r62-book | the three small things of *Earlier versions* | `ai/report/book`'s small mistakes |
+| r64b | B1842 | study's wait |
+| usability | B1834, B1836 to B1839 | the small words of the bad days, B1822, B1823 |
+| rel-installs | B1826, B1827, B1852 | there and back with the year's folder |
+| rel-security | two readings of its own | the table of what the tree sends, the tray, the nights, the swarm's engine |
+| Reviewer A | r67b-apps' five, B1787 | B1810 by every road, B1815, the sync's tests without waits |
+| Reviewer B | r67c's last, B1707's last piece | B1800, B1805, `ebe6819586`, r68a's |
+| Reviewer C | hunt/duel's seven | r712's, r64b's, r76b's |
+| Critic A | the bad days on a phone's form | the words of B1851, B1852, B1856 |
