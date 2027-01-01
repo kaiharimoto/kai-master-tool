@@ -2745,7 +2745,7 @@ fn an_edit_that_cannot_be_saved_may_be_let_go_of() {
         w.settled();
         assert!(w.says("Not saved") && editor(&mut w).1 == text);
         if by_note {
-            w.click("shell:note");
+            w.mends();
         } else {
             w.click("world:editor:let-go");
         }

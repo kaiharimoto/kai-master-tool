@@ -135,6 +135,13 @@ impl Window {
         self.click_at(self.at(name), Button::Primary);
     }
 
+    /// The own word of what went wrong pressed: *Let go*, *Copy*.
+    pub fn mends(&mut self) {
+        let all = self.hands.page.presses().into_iter().map(|(press, _)| press.name.clone());
+        let name = all.into_iter().find(|name| name.starts_with("shell:failure-does:")).expect("a failure's own word");
+        self.click(&name);
+    }
+
     pub fn right_click(&mut self, name: &str) {
         self.click_at(self.at(name), Button::Secondary);
     }

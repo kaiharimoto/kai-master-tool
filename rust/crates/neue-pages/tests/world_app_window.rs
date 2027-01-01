@@ -828,6 +828,7 @@ fn a_press_on_a_widget_that_has_gone_does_nothing_to_the_one_in_its_place() {
     let _ = of(&w, "press", "other");
     let all = heard(&mut w);
     assert_eq!(all.len(), 1, "only the turn: {all:?}");
+    w.hands.clock += 1_000;
     click(&mut w, "press", "other");
     assert_eq!(heard(&mut w).len(), 1, "and it is pressed as it stands");
 }

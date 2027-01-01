@@ -27,6 +27,10 @@ const MAY: &[&str] = &[
     "world:icon:",
     "world:title:",
     "world:cell:",
+    "world:walked:",
+    // A card where an app of the person's shows it, and where one is chosen for it.
+    "world:card:",
+    "world:made:",
     // Two tabs of one page.
     "world:browser:tab:",
     // Ai's face in the bar and in its panel.
