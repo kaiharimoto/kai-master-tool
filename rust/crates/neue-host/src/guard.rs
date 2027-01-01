@@ -48,6 +48,7 @@ use crate::crash;
 use crate::crash_copy::{Standing, Whole};
 use crate::health::Memory;
 use crate::log::{self, Log};
+use crate::unkept::Way;
 use crate::{Host, Leaves, owes_deck};
 
 /// What it says to the run after one it ended (`MARKER`).
@@ -261,10 +262,8 @@ impl Host {
                 self.invalidate();
                 false
             }
-            Act::Restart => {
-                self.before_starting_again(guard, &said);
-                true
-            }
+            // Not with a deck that is nowhere else: nobody is there to be asked.
+            Act::Restart => self.before_starting_again(guard, &said, false),
         }
     }
 
@@ -275,17 +274,24 @@ impl Host {
             return false;
         }
         let said = format!("{} GB", fixed(read().process().map_or(0, mb) as f64 / 1_024.0, 1));
-        self.before_starting_again(guard, &said);
-        true
+        let anyway = self.lets_go();
+        let goes = self.before_starting_again(guard, &said, anyway);
+        if !goes {
+            self.asks_first(Way::Again);
+        }
+        goes
     }
 
     /// Everything kept, a copy of a deck with unsaved changes with it, and what happened written down for the next run and the
-    /// journal.
-    fn before_starting_again(&mut self, guard: &mut Guard, grown: &str) {
+    /// journal. Whether it may: nothing is done where no copy of the deck could be written, unless it goes `anyway`.
+    fn before_starting_again(&mut self, guard: &mut Guard, grown: &str, anyway: bool) -> bool {
         let root = guard.log.root();
         let now = log::now();
         let (stamp, minute) = stamps(now, (self.app.zone)(now));
         let copy = owes_deck(&self.app).then(|| self.recovered(&root, &stamp)).flatten().map(|(name, _)| name);
+        if copy.is_none() && !anyway && owes_deck(&self.app) && !library::is_kept(&self.app) {
+            return false;
+        }
         self.keep_settings();
         let kept = |name: &String| format!(" {}", kept_as(name));
         let words = format!(
@@ -299,12 +305,16 @@ impl Host {
         let running = blockers(&self.app);
         guard.journal(RESTARTED, &format!("Restarted at {grown}{kept}"), self.shell.page().title(), running);
         guard.ended = true;
+        true
     }
 
     /// How the app is to close by itself now, where it was told to ([`Host::leaves`]): a copy of a deck with unsaved changes is
     /// kept first, and the next start says where.
     pub fn leaving(&mut self) -> Option<Leaves> {
         let leaves = self.leaves.take()?;
+        if !self.goes(Way::Leaves(leaves)) {
+            return None;
+        }
         if !self.app.builder.prefs.auto_save {
             self.copy_unsaved();
         }
@@ -332,15 +342,25 @@ impl Host {
 
     /// The deck copied while the library is still waited for, so that nothing it waits for can lose it. Where the library takes it after
     /// all the copy goes again ([`Host::copy_unsaved`]).
-    pub(crate) fn copy_early(&mut self) {
-        let Some(root) = self.app.folder.clone().filter(|_| owes_deck(&self.app)) else { return };
+    /// Whether it lies there now, and the next start will say so.
+    pub(crate) fn copy_early(&mut self) -> bool {
+        let Some(root) = self.app.folder.clone().filter(|_| owes_deck(&self.app)) else { return true };
         let now = log::now();
         let (stamp, _) = stamps(now, (self.app.zone)(now));
-        if let Some((name, true)) = self.recovered(&root, &stamp) {
-            let before = root.read(MARKER).ok();
-            leave_word(&root, &kept_as(&name));
-            self.early = Some(Early { name, before });
-            self.last.copied(true);
+        match self.recovered(&root, &stamp) {
+            Some((name, true)) => {
+                let before = root.read(MARKER).ok();
+                let said = leave_word(&root, &kept_as(&name));
+                self.early = Some(Early { name, before });
+                self.last.copied(true);
+                // One nobody is told of is one nobody finds.
+                if !said {
+                    self.uncopy();
+                }
+                said
+            }
+            Some(_) => true,
+            None => false,
         }
     }
 
@@ -499,9 +519,9 @@ pub(crate) fn write_copy(root: &DataRoot, called: &str, text: &str, stamp: &str)
         .find(|name| root.write(&format!("{RECOVERED}/{name}"), text.as_bytes()).is_ok())
 }
 
-/// `words` left for the next start.
-pub(crate) fn leave_word(root: &DataRoot, words: &str) {
-    let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes()));
+/// `words` left for the next start. Whether they lie there.
+pub(crate) fn leave_word(root: &DataRoot, words: &str) -> bool {
+    root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes())).is_ok()
 }
 
 pub(crate) fn kept_as(file: &str) -> String {
