@@ -542,6 +542,9 @@ fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// The mode of a run that is a video being watched (B1744).
+pub const VIDEO: &str = "video";
+
 /// `TraceWords.run(t)`: one run in a line.
 #[must_use]
 pub fn run_words(t: &RunTrace) -> String {
@@ -566,6 +569,14 @@ pub fn run_words(t: &RunTrace) -> String {
     }
     if let Some(cost) = t.cost_usd {
         parts.push(format!("\u{2248} {}", prices::dollars(cost)));
+    }
+    if t.mode == VIDEO {
+        // No talk of its own, and watched by another model than the conversation's: said, and where its price is not known that too.
+        parts[0] = format!("A video watched by {}", t.model);
+        parts.remove(1);
+        if t.cost_usd.is_none() && t.usage.read() > 0 {
+            parts.push("no price known, counted as nothing".to_string());
+        }
     }
     if t.end != DONE {
         parts.push(t.end.clone());

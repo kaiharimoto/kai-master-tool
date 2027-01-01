@@ -58,6 +58,10 @@ fn lines(traces: &[RunTrace], now: i64, connections: &[AiConnection]) -> Vec<Str
             out.push(format!("Today: {}", spend::words(&spent.day, "in the last 24 hours")));
         }
     }
+    for (name, spent) in spend::others(traces, now, connections) {
+        out.push(format!("{name}: {}", spend::words(&spent.week, "this week")));
+        out.push(format!("Today: {}", spend::words(&spent.day, "in the last 24 hours")));
+    }
     out.push("Spend is never refunded: Undo takes back writes, not what a run used.".to_string());
     out
 }

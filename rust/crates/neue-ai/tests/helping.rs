@@ -22,6 +22,8 @@ use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::helping::{Asker, Ending, Models, Plain, Question, Takes, Watched};
 use neue_core::ai::providers::providers;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
+use neue_core::ai::trace::run_trace;
+use neue_core::ai::usage::spend;
 use neue_core::json::{Element, Object, parse};
 use neue_core::kotlinx;
 use neue_net::live::{Place, Stop};
@@ -187,6 +189,34 @@ fn a_video_is_watched_with_the_key_for_videos_else_a_gemini_connection_s() {
     assert!(asked[1].starts_with("GET /models?pageSize=200 ") && asked[1].contains(KEY), "{asked:#?}");
     assert!(asked[2].starts_with(&format!("POST /models/{model}:generateContent ")) && asked[2].contains("the lines"));
     assert!(!asked[2].contains("made-up-connection-key"), "the person's own for videos goes first");
+}
+
+/// It is paid for with the person's key whoever asked for it, in a talk of no swarm too: a run of that talk's own, with what it cost (B1744).
+#[test]
+fn a_video_watched_is_in_the_traces_with_what_it_cost() {
+    let watched = r#"{"candidates":[{"content":{"parts":[{"text":"A deck."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":100000,"candidatesTokenCount":1000,"thoughtsTokenCount":1000}}"#;
+    for (model, cost) in [("gemini-2.5-pro", Some(0.15 + 0.015)), ("gemini-99-pro", None)] {
+        let models =
+            format!(r#"{{"models":[{{"name":"models/{model}","supportedGenerationMethods":["generateContent"]}}]}}"#);
+        let (at, _heard) = server(vec![answer("200 OK", "{}"), answer("200 OK", &models), answer("200 OK", watched)]);
+        let room = Room::new();
+        let reaching = room.reaching(Vec::new(), &at, &[(VIDEO_KEY, KEY)]);
+        assert!(matches!(reaching.watch(&asker(None), "abc", None, &Ending::default()), Some(Watched::Seen { .. })));
+        let [run] = &room.traces.recent()[..] else { panic!("{:?}", room.traces.recent()) };
+        assert_eq!((run.session.as_str(), run.mode.as_str(), run.model.as_str()), ("made-up-talk", "video", model));
+        assert_eq!((run.usage.input, run.usage.output), (100_000, 2_000));
+        assert_eq!(run.cost_usd.map(|c| (c * 1e6).round()), cost.map(|c: f64| (c * 1e6).round()));
+        let says = run_trace::run_words(run);
+        assert!(says.starts_with(&format!("A video watched by {model}")), "{says}");
+        assert!(says.contains(if cost.is_some() { "\u{2248} $0.17" } else { "no price known, counted as nothing" }));
+        // A connection of its own or none: what the week came to says it once.
+        let on = asker(None).prefs.connections;
+        let [(name, spent)] = &spend::others(&room.traces.recent(), run.ended, &on)[..] else { panic!("one line") };
+        assert_eq!((name.as_str(), spent.week.runs), (format!("Videos watched by {model}").as_str(), 1));
+        let mut same = on.clone();
+        same[0].model = model.to_string();
+        assert!(spend::others(&room.traces.recent(), run.ended, &same).is_empty());
+    }
 }
 
 #[test]
