@@ -37,6 +37,8 @@ const SKY: Color = Color::from_rgb(0xED, 0xE4, 0xFF);
 pub(super) struct Faces {
     front: Option<Printed>,
     back: Option<Printed>,
+    /// How many pixels wide the card's picture was that it was made from: 0 where none was here, or for what is no card.
+    pub wide: i32,
 }
 
 impl Faces {
@@ -49,8 +51,9 @@ impl Faces {
     }
 }
 
-/// What a gift's pictures depend on: which it is, in which ink and paper and how large, and whether its art and she are here.
-type Key = (String, [u32; 2], u32, bool, bool);
+/// What a gift's pictures depend on beside its card's own picture: which it is, in which ink and paper and how large, and whether she is
+/// here.
+type Key = (String, [u32; 2], u32, bool);
 
 /// The pictures made so far, the newest look's alone.
 #[derive(Default)]
@@ -67,18 +70,15 @@ const MOST: usize = 160;
 impl Prints {
     /// `item`'s pictures, made now if they were not.
     pub fn of(&self, kit: &Kit, app: &App, item: &GiftItem, all: Option<&Rc<Assets>>) -> Faces {
-        let art = item.kind != GiftKind::Card || app.faces.has(item.passcode) || app.faces.has_whole(item.passcode);
-        let key: Key = (
-            item.id.clone(),
-            [argb(kit.colors.ink), argb(kit.colors.paper)],
-            kit.density.to_bits(),
-            art,
-            all.is_some(),
-        );
-        if let Some(kept) = self.0.borrow().get(&key) {
+        // The small picture or the original, whichever is here: where the original is, nobody asks for the small one. Made again once a wider
+        // one is, and kept though it is let go of meanwhile.
+        let wide = if item.kind == GiftKind::Card { app.faces.width(item.passcode) } else { 0 };
+        let key: Key =
+            (item.id.clone(), [argb(kit.colors.ink), argb(kit.colors.paper)], kit.density.to_bits(), all.is_some());
+        if let Some(kept) = self.0.borrow().get(&key).filter(|kept| kept.wide >= wide) {
             return kept.clone();
         }
-        let made = print(kit, app, item, all);
+        let made = Faces { wide, ..print(kit, app, item, all) };
         let mut kept = self.0.borrow_mut();
         kept.retain(|other, _| other.0 != key.0 && other.1 == key.1);
         if kept.len() >= MOST {
@@ -117,17 +117,18 @@ fn print(kit: &Kit, app: &App, item: &GiftItem, all: Option<&Rc<Assets>>) -> Fac
             let back = recorded(kit, (236.0, 344.0), |canvas, size| {
                 card_back::back(1.0).draw(canvas, Rect { x: 0, y: 0, width: size.0 as i32, height: size.1 as i32 });
             });
-            Faces { front, back }
+            Faces { front, back, wide: 0 }
         }
         GiftKind::Photo => {
             let front = recorded(kit, PHOTOGRAPH, |canvas, size| photograph(canvas, kit, size, all.map(Rc::as_ref)));
             let again =
                 all.map(|all| Rc::new(Photograph { kit: kit.clone(), all: all.clone(), made: RefCell::default() }));
-            Faces { front: front.map(|front| Printed { photograph: again, ..front }), back: None }
+            Faces { front: front.map(|front| Printed { photograph: again, ..front }), ..Faces::default() }
         }
         GiftKind::Note => Faces {
             front: recorded(kit, (212.0, 300.0), |canvas, size| cover(canvas, kit, size)),
             back: recorded(kit, (212.0, 300.0), |canvas, size| inside(canvas, kit, size, &item.words)),
+            wide: 0,
         },
         GiftKind::Heart | GiftKind::Cupcake => Faces::default(),
     }
@@ -312,6 +313,62 @@ mod tests {
             [c.r(), c.g(), c.b()].map(f64::from)
         };
         (w, h, (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| at(x, y)).collect())
+    }
+
+    /// Where a card's original is on the disk nobody asks for its small picture: what a gift shows is whichever is here, the wider once it
+    /// comes, and it stays when the picture is let go of (B1762).
+    #[test]
+    fn a_gifts_card_wears_whichever_picture_is_here() {
+        let pool = neue_core::duel::effects::fx_ref::cards();
+        let card = pool[0].id.0;
+        let builder = crate::builder::BuilderState::new(
+            pool,
+            neue_core::model::deck::Deck::default(),
+            "",
+            neue_core::deck::deck_groups_codec::StoredGroups::default(),
+            "2026-12-15",
+        );
+        let (faces, _dir) = crate::faces::tests::from_a_library();
+        let mut app = App::new(builder, faces);
+        let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), 1.0);
+        let gift = GiftItem {
+            id: "card".into(),
+            kind: GiftKind::Card,
+            name: "Made-up".into(),
+            description: String::new(),
+            give: String::new(),
+            weight: 1.0,
+            passcode: card,
+            words: String::new(),
+            tier: 0,
+        };
+        let prints = Prints::default();
+        let shows = |app: &App| {
+            let front = prints.of(&kit, app, &gift, None).of(GiftTex::CardFront).expect("a front");
+            let mut surface = surfaces::raster_n32_premul((236, 344)).expect("a surface");
+            surface.canvas().clear(Color::WHITE).draw_picture(&front.picture, None, None);
+            let c = surface.peek_pixels().expect("its pixels").get_color((118, 172));
+            // The foil lies over it, so by what there is most of.
+            if c.r() > c.g() && c.r() > c.b() {
+                "red"
+            } else if c.b() > c.g() && c.b() > c.r() {
+                "blue"
+            } else {
+                "none"
+            }
+        };
+        let plain = |colour: Color, width: i32| {
+            let mut surface = surfaces::raster_n32_premul((width, width * 1185 / 813)).expect("a surface");
+            surface.canvas().clear(colour);
+            surface.image_snapshot()
+        };
+        assert_eq!(shows(&app), "none");
+        app.faces.put_sharp(card, 192, Some(plain(Color::RED, 192)));
+        assert_eq!(shows(&app), "red", "the original alone");
+        app.faces.put_sharp(card, 512, Some(plain(Color::BLUE, 512)));
+        assert_eq!(shows(&app), "blue", "a wider one");
+        app.faces.renewed(card);
+        assert_eq!((app.faces.width(card), shows(&app)), (0, "blue"), "kept as it was");
     }
 
     #[test]
