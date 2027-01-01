@@ -27,6 +27,7 @@ use neue_core::ai::report::reader_guide;
 use neue_core::ai::web::one_line;
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
+use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::site::site_publish::{self, SiteState};
@@ -140,6 +141,8 @@ pub(crate) enum Stands {
     Same,
     /// It was changed since.
     Behind,
+    /// The deck was, whose list the page draws.
+    OtherList,
     /// Its deck is no longer on this device.
     Orphan,
 }
@@ -257,10 +260,16 @@ impl Site {
     fn refresh(&mut self, app: &App) {
         let deck = &self.state.deck;
         let changed = || site_publish::behind(&self.state, book(app, deck).map_or(0, |book| book.updated_at));
+        let canonical = |id| card_identity::canonical(id, |id| app.builder.cards.by_id(id));
+        let other_list = || {
+            stored(app, deck)
+                .is_some_and(|stored| site_publish::deck_changed(&self.state, &stored.entry.deck, &canonical))
+        };
         self.stands = match () {
             () if kotlin::is_blank(deck) => Stands::Same,
             () if matches!(found(app, deck), Ok(None)) => Stands::Orphan,
             () if changed() => Stands::Behind,
+            () if other_list() => Stands::OtherList,
             () => Stands::Same,
         };
     }
@@ -340,6 +349,7 @@ impl Site {
         let lists = Lists::of(app, deck, &stored.entry.deck, stored.extended.as_ref());
         let made = Making {
             deck: deck.to_string(),
+            list: site_publish::listed(&stored.entry.deck),
             name: stored.entry.name,
             book: book.with_ids(),
             lists,
@@ -488,6 +498,8 @@ impl Drop for Ends {
 /// What a guide's page is made from.
 struct Making {
     deck: String,
+    /// The deck's list, as what is kept of the site has it.
+    list: String,
     name: String,
     book: GuideBook,
     lists: Lists,
@@ -639,11 +651,14 @@ impl Errand {
         let read = made.book.updated_at;
         if hash == self.state.page_hash && self.state.deck == made.deck {
             self.put_mark()?;
-            self.keep(|state| state.book_at = read);
+            self.keep(|state| (state.book_at, state.list) = (read, made.list.clone()));
             return Ok(format!("Already up to date at {}.", site_publish::shown_at(&self.state)));
         }
         self.upload(page.as_bytes(), &site_publish::message(title), site_publish::PAGE, Some((&made.deck, title)))?;
-        self.keep(|state| (state.published_at, state.book_at, state.page_hash) = (made.now, read, hash));
+        self.keep(|state| {
+            (state.published_at, state.book_at, state.page_hash) = (made.now, read, hash);
+            state.list.clone_from(&made.list);
+        });
         let icon = self.put_mark();
         let at = site_publish::shown_at(&self.state);
         if let Err(why) = icon {
@@ -661,6 +676,7 @@ impl Errand {
         self.keep(|state| {
             (state.deck, state.title, state.allowed) = (String::new(), String::new(), String::new());
             (state.published_at, state.book_at, state.page_hash) = (now, 0, hash);
+            state.list = String::new();
         });
         let icon = self.put_mark();
         let at = site_publish::shown_at(&self.state);

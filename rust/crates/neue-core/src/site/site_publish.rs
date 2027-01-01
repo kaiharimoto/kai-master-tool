@@ -12,6 +12,8 @@ use crate::kotlin;
 use crate::kotlin::regex::Regex;
 use crate::kotlinx::{self, Config, Failure, Map};
 use crate::kotlinx_class;
+use crate::model::card::CardId;
+use crate::model::deck::Deck;
 use crate::ydk::deck_exports::{base64, unbase64};
 
 kotlinx_class! {
@@ -41,6 +43,9 @@ kotlinx_class! {
         /// The deck whose list came whole from `YGOPRODeck` and which the person said may go up all the same, and that list. Rust's own:
         /// Kotlin asks nothing here, and leaves it out as it writes.
         "allowed" => pub allowed: String = String::new(),
+        /// The deck's list as it went up ([`listed`]), which the page draws and works its odds out from; empty for one that went up before this was
+        /// kept. Rust's own, as `allowed` is.
+        "list" => pub list: String = String::new(),
     }
 }
 
@@ -262,6 +267,33 @@ pub fn replacing(foreign: &[&str]) -> String {
 #[must_use]
 pub fn behind(state: &SiteState, book_updated_at: i64) -> bool {
     !kotlin::is_blank(&state.deck) && book_updated_at > state.book_at
+}
+
+/// A deck's list as [`SiteState::list`] keeps it: the cards of each section by their ids, in no order of the person's.
+#[must_use]
+pub fn listed(deck: &Deck) -> String {
+    let section = |ids: &[CardId]| {
+        let mut ids: Vec<i32> = ids.iter().map(|id| id.0).collect();
+        ids.sort_unstable();
+        ids.iter().map(i32::to_string).collect::<Vec<_>>().join(",")
+    };
+    [&deck.main, &deck.extra, &deck.side].map(|ids| section(ids)).join("|")
+}
+
+/// Whether the deck has other cards, or others of them in a section, than the page that is up was made from. A card under another of its arts is the
+/// same (`canonical`); nothing is said of a page that went up before its list was kept.
+#[must_use]
+pub fn deck_changed(state: &SiteState, deck: &Deck, canonical: &dyn Fn(CardId) -> CardId) -> bool {
+    let by_card = |list: &str| -> Vec<Vec<i32>> {
+        let section = |ids: &str| {
+            let mut ids: Vec<i32> =
+                ids.split(',').filter_map(|id| Some(canonical(CardId(id.parse().ok()?)).0)).collect();
+            ids.sort_unstable();
+            ids
+        };
+        list.split('|').map(section).collect()
+    };
+    !kotlin::is_blank(&state.deck) && !state.list.is_empty() && by_card(&state.list) != by_card(&listed(deck))
 }
 
 /// `SitePublish.read(text)`.
