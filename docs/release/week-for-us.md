@@ -95,3 +95,11 @@ Both good: the lead tells kai so, with the three numbers. That is the yes for da
 | Reviewer C | Reads each mend before the runs are started, so that four hours are not spent twice |
 
 **The hours in the log.** From the first start of the new app on, `logs/neue.log` and the names in `crashes/` are in UTC and not by kai's clock; the lines the old app wrote before are in kai's own time (B1573, mended after the switch). Whoever reads the log in the week turns the hours first.
+
+## What has been asked of the three devices together (1 January, 09:49 UTC)
+
+release-prep/installs walked kai's page line by line over one sync folder with 1.90.3 (`b670a5dabc`) beside 1.3.9, then 140 weeks from a seed, 89 ways back of
+the PC while the others had moved on, 60 weeks with syncs cut off and 60 with a slow cloud. Nothing was lost, every document was read by each, and all three were the
+same after every step; a planted loss is found. With the slow cloud alone a sync said 69 times "A file another device sent is missing from the store", and the next one
+had it: that sentence on day 5 is no fault, and a second sync is the answer. Not asked: a real Android device, Google Drive, and *Put back* in Backups, which the page
+says not to press (B1088).
