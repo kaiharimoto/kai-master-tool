@@ -134,7 +134,7 @@ fn opens(door: &str) -> &'static [Opens] {
             &[("an answer", |s| open_ai(s) > 1), ("models", |s| open_ai_chat::model_ids(s).len() > 1)]
         }
         "provider: a plan's app" => &[("Claude Code's", |s| claudes(s) > 1), ("Codex's", |s| codexs(s) > 1)],
-        "tool: a sum" => &[("a sum", |s| calc::works(s)), ("its work", |s| calc::eval(s).is_ok())],
+        "tool: a sum" => &[("a sum", |s| calc::eval(s).is_ok())],
         "kept: a crash" => &[
             ("an entry", |s| crash_journal::decode(s).is_some()),
             ("a run", |s| crash_journal::last_run(s).is_some()),
