@@ -631,7 +631,7 @@ impl Duels {
         }
         let prefs = app.settings().duel.clone();
         let looked =
-            (self.turn(), prefs.ai_seat, prefs.ai_plays, prefs.ai_strength.clone(), prefs.ai_knowledge.clone());
+            (self.turn(), prefs.ai_seat, prefs.ai_plays, prefs.ai_strength.clone(), self.ai_knows(app).to_string());
         if !force && self.search.looked.as_ref() == Some(&looked) {
             return;
         }
@@ -642,7 +642,7 @@ impl Duels {
         if !force && self.search.still.as_ref() == Some(&at) {
             return;
         }
-        let all = prefs.ai_knowledge == brief::FULL;
+        let all = self.ai_knows(app) == brief::FULL;
         let version = version_in_use(&self.store);
         let engine = version.name();
         let deck = usize::try_from(seat).ok().and_then(|i| g.header.seats.get(i)?.deck_id.clone());
