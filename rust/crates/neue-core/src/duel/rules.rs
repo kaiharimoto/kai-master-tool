@@ -646,7 +646,12 @@ fn counter(s: &DuelState, a: &action::Counter) -> Applied {
     let held = card.counters.0.iter().find(|(k, _)| *k == a.kind).map_or(0, |(_, v)| *v);
     let n = held.wrapping_add(a.delta);
     if n < 0 {
-        return refused("It has no counters to remove");
+        let noun = if kotlin::is_blank(&a.kind) { "counter".to_string() } else { format!("{} Counter", a.kind) };
+        return refused(match held {
+            0 => "It has no counters to remove".to_string(),
+            1 => format!("It has only 1 {noun}"),
+            _ => format!("It has only {held} {noun}s"),
+        });
     }
     let mut next = s.clone();
     with_card(&mut next, a.uid, |it| {
