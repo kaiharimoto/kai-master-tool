@@ -240,6 +240,10 @@ fn whether_a_goal_is_reached_is_the_persons_word_and_can_be_taken_back() {
         let both = merge::books(&of(said), &of(&back)).goals["g"].clone();
         assert_eq!((&both.state, &both.proves), (&met.state, &met.proves), "the taking back is the later word");
     }
+    // The next run on the deck goes on with one that is not reached yet, and with no other.
+    let asked = BTreeMap::from([("g".to_string(), met.words.clone())]);
+    assert_eq!(judge::next(&of(&not_yet), &[], &asked), Next::Work("g".into()));
+    assert_ne!(judge::next(&of(&reached), &[], &asked), Next::Work("g".into()));
     assert!(record::not_yet(&met, CLAUDE, 30).is_err() && record::unsaid(&reached, &met, CLAUDE, 50).is_err());
 }
 

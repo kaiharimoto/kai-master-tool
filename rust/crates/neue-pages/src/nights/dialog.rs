@@ -172,7 +172,7 @@ impl Called {
         let of = one_line::quoted(&self.is.words, 60);
         if self.is.state == goal::OPEN {
             format!(
-                "You said not yet to {of}. It is open again, and the next swarm you start with these words says anew what would \
+                "You said not yet to {of}. It is open again: the next swarm on this deck goes on with it, and says anew what would \
                  prove it."
             )
         } else {
