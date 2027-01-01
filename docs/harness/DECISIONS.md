@@ -2317,3 +2317,6 @@ is one press away, and there is nothing to read out of anybody's words. Ai's lis
 
 **1 January 2027, 15:16 UTC. Claude may take back its own last write of a siding plan** while nobody has touched the plan since (by its print), which puts back what stood before. kai's rule, that a plan which already exists is not changed unasked and both are shown side by side, stands as it is: writing anew
 where none stands is free, where one of kai's stands it asks. This takes the place of "the rule as it is, its words say so", which was too narrow (critic A: twenty calls to get rid of its own mistake, in vain).
+
+**1 January 2027, 15:22 UTC. What two bad evenings say** (hunt/pages, on its merged tree, stand-ins alone): a disk that refuses, 24 evenings and some 10,000 steps, nothing lost; three devices on one WebDAV with up to four answers in ten lost, doubled, cut or nonsense, 210 evenings and some 57,000 steps,
+nothing lost or doubled and all three the same at the end. *Your site* and the lists had three faults in it (B1865 to B1867), mended there. Not tried: Google Drive, a real server, a phone.
