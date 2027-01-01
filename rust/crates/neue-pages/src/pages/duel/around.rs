@@ -199,16 +199,12 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
         Modifier::Height(height),
     ]);
     let sheet = sheet.is(Is::a(What::Dialog).called(title));
-    // A card is read on plain paper: over the table its words stood among other words, and pictures among pictures.
-    let ground = match drawer {
-        Drawer::Card => Ground::Paper(kit.colors.paper),
-        Drawer::Log => Ground::Veil(kit.colors.veil),
-    };
+    // What is read is read on plain paper: over the table its words stood among other words, and pictures among pictures.
     let veil = Node::space().outside(vec![
         Modifier::Press(Press::new(VEIL)),
         Modifier::Width(width),
         Modifier::Height(height),
-        Modifier::Ground(ground),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
     ]);
     Node::place(vec![(0, 0), (width - wide, 0)], vec![veil, sheet])
         .outside(vec![Modifier::Width(width), Modifier::Height(height)])

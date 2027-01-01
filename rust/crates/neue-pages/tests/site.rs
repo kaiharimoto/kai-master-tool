@@ -641,12 +641,19 @@ fn a_deck_deleted_on_another_device_leaves_its_guide_up_and_says_so() {
 fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     let mut desk = Desk::new();
     desk.asks("d1");
-    assert_eq!(desk.window.why_not("site:publish").as_deref(), Some("Type the repository as owner/name."));
-    desk.window.click("site:cancel");
-    desk.settings();
-    assert!(desk.window.says("Not set up."));
+    // What sends a person to Settings takes them to the place itself.
+    assert!(
+        !desk.window.has("site:publish")
+            && desk
+                .window
+                .mentions("Set it up once, in Settings \u{203a} Sharing & integrations \u{203a} Published guide")
+    );
+    desk.window.click("site:set-up");
+    desk.rest();
+    assert_eq!(desk.window.hands.shell.page(), PageId::Settings);
+    assert!(desk.window.says("Not set up.") && desk.window.has("settings:site:repo"));
     assert!(!desk.window.has("settings:site:remove"));
-    assert!(desk.window.says("Open a deck's guide in the reader and press Publish to put it up."));
+    assert!(desk.window.mentions("First say which repository, and save a token, above."));
     assert_eq!(desk.window.why_not("settings:site:save").as_deref(), Some("Type a token first"));
     desk.window.click("settings:site:make");
     assert_eq!(std::mem::take(&mut desk.app().asked), [Ask::Browse(site_publish::TOKEN_PAGE.into())]);
@@ -663,9 +670,7 @@ fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     desk.window.key("backspace");
     desk.window.key("backspace");
     desk.window.key("tab");
-    assert!(desk.window.says(
-        "Save a token for the repository first (Settings \u{203a} Sharing & integrations \u{203a} Published guide)."
-    ));
+    assert!(desk.window.says("Save a token above first.") && !desk.window.mentions("Save a token for the repository"));
     desk.window.typed(TOKEN);
     let dots = "\u{2022}".repeat(TOKEN.len());
     assert!(desk.window.says(&dots) && desk.window.hands.page.readings().iter().all(|r| !r.value.contains(TOKEN)));

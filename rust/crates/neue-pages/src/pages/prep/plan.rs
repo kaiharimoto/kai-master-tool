@@ -11,7 +11,8 @@ use neue_core::prep::event_odds::{self, Reading};
 use neue_core::prep::practice_plan::Kind;
 use neue_core::prep::prep_model::{DECKLIST_NEURON, DECKLIST_ONLINE, DECKLIST_PAPER};
 use neue_core::prep::prep_plan::Item;
-use neue_core::prep::{pct, policy, prep_plan, weak_spot};
+use neue_core::prep::written_day::{self, Written};
+use neue_core::prep::{dates, pct, policy, prep_plan, weak_spot};
 use neue_core::siding::deck_siding::{Matchup, SidePlan};
 use neue_core::stored::generated::PrepEvent;
 use neue_core::ydk::ydk_codec::YdkDocument;
@@ -46,6 +47,8 @@ const DECK: &str = "prep:deck";
 const REMOVE: &str = "prep:remove";
 /// Down to the odds and the rounds on a phone, which has them under the form, and where they stand.
 const DOWN: &str = "prep:down";
+/// What nobody has said of the room is everyone else's.
+const EVERYONE: &str = "prep:everyone";
 const ODDS: &str = "prep:odds";
 /// A deck of the field: the one being named, its Add, and by its id its share and its way out.
 pub(super) const FOE: &str = "prep:in:foe";
@@ -57,7 +60,17 @@ const TIERS: [&str; 4] = ["1 \u{b7} Locals", "2 \u{b7} Regional", "3 \u{b7} YCS"
 const METHODS: [(&str, &str); 3] =
     [(DECKLIST_PAPER, "Paper"), (DECKLIST_NEURON, "NEURON"), (DECKLIST_ONLINE, "Online")];
 /// Beside a date that is none.
-const NO_DATE: &str = "not a date: write it as 2027-01-31";
+const NO_DATE: &str = "not a date yet: as in 23 January 2027";
+/// The same of two numbers either of which may be the month.
+const EITHER: &str = "day or month first? Write the month's name";
+
+/// A day as it is kept, once it is one, however it was written; what was typed until then, its spaces too.
+fn day_of(said: &str) -> String {
+    match written_day::written(said) {
+        Written::Day(day) => day,
+        _ => dates::parse_day(said).map_or_else(|| said.to_string(), |_| kotlin::trim(said).to_string()),
+    }
+}
 /// Practising is worth naming from half a point of the range on.
 const WORTH: f64 = 0.5;
 
@@ -199,7 +212,7 @@ pub(super) fn wrote(app: &mut App, name: &str, said: &str) {
     let percent = |or: i32| number(said, 3).map_or(or, |n| n.clamp(0, 100));
     put(app, |e| match name {
         NAME => PrepEvent { name: said.to_string(), ..e },
-        DATE => PrepEvent { date: kotlin::trim(said).to_string(), ..e },
+        DATE => PrepEvent { date: day_of(said), ..e },
         PLAYERS => PrepEvent { attendance: number(said, 5).unwrap_or(0), ..e },
         REST => PrepEvent { other_share: percent(0), ..e },
         REST_WIN => PrepEvent { other_win: percent(50), ..e },
@@ -225,6 +238,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
             WEB => app.menu = web_menu(app, drawn.under_choice(WEB)),
             DECK => app.menu = deck_menu(app, drawn.under_choice(DECK)),
             DOWN => down(app, drawn),
+            EVERYONE => everyone(app),
             REMOVE => app.with(|prep: &mut Kept, app| {
                 let Some(id) = prep.active().map(|e| e.id.clone()) else { return };
                 prep.remove_event(app, &id);
@@ -415,6 +429,11 @@ fn form(sheet: &Sheet<'_>, beside: bool, odds: Option<Node>) -> Node {
     let days = prep_plan::days_between(Some(&sheet.today), Some(&e.date)).map(prep_plan::days_words);
     // What follows a date is not read, and so was never said: "2027-01-062027-01-23" counted down to the sixth.
     let dated = kotlin::is_blank(&e.date) || (days.is_some() && kotlin::trim(&e.date).len() <= 10);
+    let date = match written_day::written(&e.date) {
+        _ if dated => days.as_deref().unwrap_or("the day it is on"),
+        Written::Either => EITHER,
+        _ => NO_DATE,
+    };
     let menu = |value: &str, name: &str, what: &str| {
         let press = Press::new(name).caption(format!("Choose the {what}"));
         let says = Modifier::Describes(what.to_string());
@@ -437,8 +456,8 @@ fn form(sheet: &Sheet<'_>, beside: bool, odds: Option<Node>) -> Node {
     let mut lines = vec![
         sheet.head("Event", None),
         sheet.field(NAME, "Event", "Regional, YCS, locals\u{2026}"),
-        sheet.head("Date", Some(if dated { days.as_deref().unwrap_or("yyyy-mm-dd") } else { NO_DATE })),
-        sheet.field(DATE, "Date", "2026-10-17"),
+        sheet.head("Date", Some(date)),
+        sheet.field(DATE, "Date", "Such as 23 January 2027"),
         sheet.head("Tier", Some("Konami's")),
         sheet.sideways("scroll:across:prep:tier", sheet.choice(tier, &TIERS, TIER)),
         sheet.head("Players", Some("expected")),
@@ -518,6 +537,8 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     if let Some(said) = accounted(sheet).filter(|said| *said < 100) {
         // With half the room named, these were read as the whole's.
         lines.push(sheet.quiet(&format!("{}% of the room is not said yet, and is not counted.", 100 - said)));
+        let all = sheet.act("Count it as everyone else", PLAIN, EVERYONE);
+        lines.push(all.outside(vec![kit.flush_start()]));
     }
     if sheet.event.count_time {
         lines.push(sheet.quiet("A match too long for the round counts as the loss it is."));
@@ -525,6 +546,14 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     let words = "Rounds are read as independent at one rate, which pairing by record is not quite: a planning number.";
     lines.push(sheet.quiet(words));
     sheet.column(6.0, lines)
+}
+
+/// What is not said yet of the room put with everyone else's share.
+fn everyone(app: &mut App) {
+    let (Some(prep), Some(webs)) = (app.held::<Kept>(), app.held::<Webs>()) else { return };
+    let Some((_, web, mine)) = super::stands(prep, webs) else { return };
+    let named: i32 = super::foes(webs, web, mine.map(|d| d.entry.id.as_str())).iter().filter_map(|f| f.share).sum();
+    choose(app, |e| PrepEvent { other_share: (100 - named).clamp(0, 100), ..e });
 }
 
 /// How much of the room is said to play something, in a hundred; none where nobody said any of it.
@@ -608,7 +637,7 @@ fn countdown(sheet: &Sheet<'_>) -> Node {
     let mut lines = vec![kit.section("Countdown")];
     let milestones = prep_plan::milestones(sheet.event, &sheet.today);
     if milestones.is_empty() {
-        lines.push(sheet.quiet("Give the event a date (yyyy-mm-dd) to count down to."));
+        lines.push(sheet.quiet("Give the event a date to count down to."));
     }
     for m in milestones {
         let past = m.days.unwrap_or(0) < 0;

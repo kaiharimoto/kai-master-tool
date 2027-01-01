@@ -85,7 +85,10 @@ fn a_guide_is_refactored_only_where_there_is_one() {
     w.hands.app.builder.deck_id = Some("d".into());
     hands::teach(&mut w.hands.app, Some(MODE_REFACTOR));
     w.settled();
-    assert_eq!(w.why_not("ai:tune:start").as_deref(), Some("The guide is empty: teach or study the deck first"));
+    assert_eq!(
+        w.why_not("ai:tune:start").as_deref(),
+        Some("There are no notes yet: teach it the deck, or let it study it, first")
+    );
     w.click("ai:tune:cancel");
     write(&w, "ai/guides/d.md", "# Guide\n\n- Open on one lantern.\n");
     hands::teach(&mut w.hands.app, Some(MODE_REFACTOR));

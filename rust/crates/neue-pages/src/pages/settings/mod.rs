@@ -459,9 +459,14 @@ impl Page for Settings {
         self.forms = Forms::default();
     }
 
-    fn open(&mut self, app: &mut App, _about: Option<&str>) {
-        // Every visit begins at the first topic: nothing of the last is kept (`NeueApp.kt`'s page is made again).
+    fn open(&mut self, app: &mut App, about: Option<&str>) {
+        // Every visit begins at the first topic: nothing of the last is kept (`NeueApp.kt`'s page is made again). Or at the one
+        // somebody was sent to, by its name.
         *self = Settings::default();
+        let sent = about.and_then(|about| SettingsTopic::ENTRIES.into_iter().find(|topic| topic.name() == about));
+        if let Some(topic) = sent {
+            (self.topic, self.family) = (topic, topic.family());
+        }
         for list in [INDEX, DETAIL, RESULTS] {
             app.scrolls.remove(list);
         }

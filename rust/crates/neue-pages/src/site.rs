@@ -28,6 +28,7 @@ use neue_core::ai::web::one_line;
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
 use neue_core::model::deck::Deck;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::site::site_publish::{self, SiteState};
 use neue_core::site::{git_blob, site_head};
 use neue_core::sync::http::{Answer, Http, Request};
@@ -40,7 +41,7 @@ use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use crate::guide_page::{self, Known, Lists};
-use crate::shell::{After, App, Dialog, Held, LASTS_MS, Waker};
+use crate::shell::{After, App, Dialog, Held, LASTS_MS, PageId, Waker};
 
 /// The mark's files as the app carries them (`siteFile`), in [`site_head::ASSETS`]' order.
 const FILES: [&[u8]; 5] = [
@@ -51,7 +52,7 @@ const FILES: [&[u8]; 5] = [
     include_bytes!("../../../../app/neue/src/commonMain/composeResources/files/site/mark-512.png"),
 ];
 
-const NO_TOKEN: &str =
+pub(crate) const NO_TOKEN: &str =
     "Save a token for the repository first (Settings \u{203a} Sharing & integrations \u{203a} Published guide).";
 /// How GitHub answers a write to a name that a repository had before.
 const MOVED: [i32; 4] = [301, 302, 307, 308];
@@ -967,6 +968,8 @@ pub(crate) fn take_down(app: &mut App) {
 
 const CANCEL: &str = "site:cancel";
 const YES: &str = "site:publish";
+/// To where the repository and the token are said.
+const SET_UP: &str = "site:set-up";
 
 /// `SitePublishDialog`: where, in place of what, what goes and what stays.
 struct Publish;
@@ -997,7 +1000,14 @@ impl Dialog for Publish {
         let state = &site.state;
         let title = asking.title.as_deref().filter(|title| !kotlin::is_blank(title)).unwrap_or("this guide");
         let mut said = Vec::new();
-        if let Some(problem) = site.problem() {
+        if kotlin::is_blank(&state.repo) {
+            said.push(kit.words(
+                "A guide goes up at a place of your own at GitHub. Set it up once, in Settings \u{203a} Sharing & integrations \
+                 \u{203a} Published guide, and then press Publish again.",
+                true,
+                false,
+            ));
+        } else if let Some(problem) = site.problem() {
             said.push(kit.words(problem, true, false));
         } else {
             let place = match () {
@@ -1031,6 +1041,10 @@ impl Dialog for Publish {
             return vec![cancel];
         };
         let off = Self::off(site, asking);
+        if site.problem().is_some() && !site.unread {
+            let goes = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
+            return vec![cancel, kit.action("Set it up", goes).pressing(Press::new(SET_UP))];
+        }
         let words = if site.state.deck == asking.deck { "Update the guide" } else { "Publish the guide" };
         let style = ActionStyle { primary: true, disabled: off.is_some(), ..ActionStyle::default() };
         vec![cancel, kit.action(words, style).pressing(Press::new(YES).unless(off.is_some(), off))]
@@ -1043,6 +1057,9 @@ impl Dialog for Publish {
                 site.publish(app, &asking.deck);
             }
         });
+        if name == SET_UP {
+            app.go(PageId::Settings, Some(SettingsTopic::Site.name().into()));
+        }
         After::Closes
     }
 
