@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read as _, Write as _};
 
 use neue_core::ai::course::course;
+use neue_core::ai::crew::schedules;
 use neue_core::ai::swarm::{campaign_log, swarm_paths};
 use neue_core::ai::tool_tiers::stricter;
 use neue_core::backup::{self, BackupDeck, BackupManifest, paths};
@@ -19,6 +20,7 @@ use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{AiPrefs, NeuePreferences, PrepDoc, TierPrefs, UiPreferences, WebLibrary};
+use neue_core::sync::sync::{self, ConflictRule};
 use neue_profile::names::Names;
 use neue_profile::together::{self, Together};
 use neue_profile::{DataRoot, Refusal};
@@ -543,7 +545,8 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
         left = rest;
         let written =
             some.iter().filter(|(name, _, out)| !out && in_the_way(root, name, system.windows, system.names).is_none());
-        let written: Vec<_> = written.map(|(name, data, _)| (*name, as_restored(name, data).into_owned())).collect();
+        let written: Vec<_> =
+            written.map(|(name, data, _)| (*name, as_restored(root, name, data).into_owned())).collect();
         together.ahead(written);
         for (name, data, out) in some {
             if done.full {
@@ -555,7 +558,7 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
             } else if *out {
                 done.refused(name, false);
             } else {
-                match (system.puts)(&mut together, name, &as_restored(name, data)) {
+                match (system.puts)(&mut together, name, &as_restored(root, name, data)) {
                     Ok(()) => {
                         system.names.made(name);
                         done.files += 1;
@@ -570,9 +573,32 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
     done
 }
 
-/// The bytes the entry `name` of a backup is put back with: a campaign's as they are.
-fn as_restored<'a>(name: &str, data: &'a [u8]) -> Cow<'a, [u8]> {
-    if paths::route(name) == paths::Route::AiCampaign { Cow::Borrowed(data) } else { as_put_back(name, data) }
+/// The bytes the entry `name` of a backup is put back with: a campaign's as they are, and Ai's schedules with what the person said of
+/// them since (B1701).
+fn as_restored<'a>(root: &DataRoot, name: &str, data: &'a [u8]) -> Cow<'a, [u8]> {
+    if paths::route(name) == paths::Route::AiCampaign {
+        return Cow::Borrowed(data);
+    }
+    let now = if sync::rule(name) == ConflictRule::Schedules { root.read(name).ok() } else { None };
+    let both = now.as_deref().and_then(|now| schedules_restored(text(now)?, text(data)?));
+    both.map_or_else(|| as_put_back(name, data), |both| Cow::Owned(both.into_bytes()))
+}
+
+/// Ai's standing schedules as the backup `was` has them, and after them those made since. One that is paused `now` stays paused, and one that
+/// ran since is not due again for it: each run is paid for.
+fn schedules_restored(now: &str, was: &str) -> Option<String> {
+    let (mut now, mut all) = (schedules::read_or_none(Some(now))?, schedules::read_or_none(Some(was))?);
+    for schedule in &mut all {
+        if let Some(here) = now.iter().find(|here| here.id == schedule.id) {
+            schedule.paused |= here.paused;
+            if here.last_run > schedule.last_run {
+                (schedule.last_run, schedule.last_conversation) = (here.last_run, here.last_conversation.clone());
+            }
+        }
+    }
+    now.retain(|here| all.iter().all(|schedule| schedule.id != here.id));
+    all.append(&mut now);
+    schedules::write(&all).ok()
 }
 
 /// The decks of a backup put back in one step of the library, which a slow disk is waited for once. One that does not read is left out by
@@ -1046,6 +1072,39 @@ mod tests {
         assert_eq!((settings.scale, settings.foil.as_str()), (1.25, "made-up"));
         assert_eq!(to_root.read("duel/replays/r1.json").expect("the replay"), b"{\"r\":1}");
         assert_eq!(to_root.read("ai/MEMORY.md").expect("the notes"), b"- kept\n");
+    }
+
+    /// A schedule the person paused since the backup stays paused, one that ran since is not due again for it, and one made since is there
+    /// still: each run is paid for.
+    #[test]
+    fn a_restore_begins_no_schedule_that_was_paused_and_drops_none() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let place = format!("ai/{}", schedules::PATH);
+        let one = |id: &str, paused: bool, last_run: i64| {
+            let text = format!(
+                r#"[{{"id":"{id}","brief":"Count the lanterns","everyMinutes":60,"desk":"d","paused":{paused},
+                "lastRun":{last_run},"lastConversation":"c{last_run}","profile":{{"name":"p"}}}}]"#
+            );
+            schedules::read(Some(&text)).pop().expect("a schedule")
+        };
+        let keeps = |all: &[schedules::Schedule]| {
+            root.create_dir("ai").expect("made");
+            root.write(&place, schedules::write(all).expect("words").as_bytes()).expect("kept");
+        };
+        keeps(&[one("off", false, 5), one("ran", false, 5), one("gone", false, 5), one("was off", true, 9)]);
+        let backup = read(&write(&connection, &root, &made("By hand")).expect("written")).expect("a backup");
+        keeps(&[one("off", true, 5), one("ran", false, 70), one("was off", false, 5), one("new", false, 0)]);
+        restore(&connection, &root, &backup, 100).expect("restored");
+        let now = schedules::read(Some(&String::from_utf8(root.read(&place).expect("there")).expect("words")));
+        let now: Vec<_> =
+            now.iter().map(|s| (s.id.as_str(), s.paused, s.last_run, s.last_conversation.as_str())).collect();
+        let (off, ran) = (("off", true, 5, "c5"), ("ran", false, 70, "c70"));
+        assert_eq!(now, [off, ran, ("gone", false, 5, "c5"), ("was off", true, 9, "c9"), ("new", false, 0, "c0")]);
+        // Where what is here does not read, the backup's stands.
+        root.write(&place, b"cut o").expect("kept");
+        restore(&connection, &root, &backup, 100).expect("restored");
+        assert_eq!(root.read(&place).expect("there"), backup.get(&place).expect("in it"));
     }
 
     #[test]
