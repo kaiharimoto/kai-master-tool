@@ -25,6 +25,12 @@ git push origin "$(git commit-tree 'HEAD^{tree}' -p origin/<your branch> -p HEAD
    From then on your branch stands on the joined tree, and your next work goes on top of it. r710a-sync takes `8a6c809e28..<that commit>^2`, which is your series in one line.
 6. **Read by its differences alone**: your reader asks `git range-diff` for what the laying changed, and says yes to that. What was read is not read again.
 
+## Where it stands
+
+**`7a5a5203c597bfbd3390f43324dd34b9936958b2`** on rust-work/r710a-sync, 1 January, 10:25 UTC: the second tree, its kept answers and pictures alone in the last commit. Its runs, started at 10:26 UTC: *Checks* 53125478574, Android 53125480558,
+the switch's trial with 2.1.0 53125482455, a night of five hours on Windows with a large library 53125505525. **The next round is laid on it**, and holds what is below with a reader's yes and is not in it: rows 22, 29, 31, 32, 34, B1695, B1675, B1676, B1678, improve-a's, and what
+is found from now on. Three commits of usability's wait for a reader: `3f11a7d698`, `d4d5eef460`, `040b69e97d`.
+
 ## Who, in the order they are joined
 
 | | Owner | What is to be laid | The laying is read by |
