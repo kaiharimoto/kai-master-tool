@@ -29,6 +29,7 @@ use neue_core::ai::crew::crew_review::CrewWrite;
 
 use super::*;
 
+mod as_it_comes_tests;
 mod morning;
 mod restarts_tests;
 mod week_tests;
@@ -37,6 +38,8 @@ mod week_tests;
 const NIGHT: &str = "NEUE_NIGHT";
 /// How long the swarm may take, for the same.
 const MINUTES: &str = "NEUE_NIGHT_MINUTES";
+/// Nothing of Ai's settings is turned off, and Claude at the desk does this to the swarm, for the same.
+const AS_IT_COMES: &str = "NEUE_NIGHT_AS_IT_COMES";
 /// What the person asked for, which the night's own conversation begins with.
 const ASKED: &str = "Learn the lanterns";
 /// The clock is turned so many seconds at a time: a crew that is not looked at for thirty has slept.
@@ -155,6 +158,9 @@ fn opens(root: &DataRoot, at: &str) -> App {
         }
     });
     app.host.app.builder.renew_pool(CardIndex::build(fx_ref::cards()));
+    if std::env::var_os(AS_IT_COMES).is_some() {
+        as_it_comes_tests::turns_on(&mut app);
+    }
     app
 }
 
@@ -201,8 +207,9 @@ fn the_night_itself() {
         let mut logs = app.crew_logs("");
         // One whose very first line was cut off is no swarm to anybody: the person's Start had not come back yet.
         logs.retain(|c| c.profile.is_some());
-        (!logs.is_empty() && logs.iter().all(|c| c.over && c.active().count() == 0) && !app.ai(AiState::running))
-            .then_some(())
+        let still = app.ai(|ai| !ai.running() && !ai.is_checked_now());
+        as_it_comes_tests::at_the_desk(app, &clock);
+        (!logs.is_empty() && logs.iter().all(|c| c.over && c.active().count() == 0) && still).then_some(())
     });
     app.runs.crews().settle();
     println!("{ENDED}");
@@ -210,6 +217,7 @@ fn the_night_itself() {
     while !told_of(&mut app) {
         assert!(Instant::now() < over, "an end has no report");
     }
+    as_it_comes_tests::is_left_open(&mut app, &clock);
     app.closes();
     println!("over");
 }
@@ -272,11 +280,17 @@ struct Script {
     cut: bool,
     /// How many minutes it takes to say that nothing is left to do.
     rests: i64,
+    /// What it says then, where that is not [`LAST`].
+    last: Option<String>,
 }
 
 /// `pace`: how many seconds a minute of an act's takes.
 fn mind(script: Arc<Mutex<Script>>, clock: Clock, (models, pace): (Arc<OnceLock<Models>>, i64)) -> Mind {
     Arc::new(move |body, tools| {
+        if let Some(says) = as_it_comes_tests::looks(body, tools) {
+            clock.passes(pace);
+            return says;
+        }
         if !body.contains(ASKED) {
             clock.passes(3 * 60);
             return helps(body, tools);
@@ -295,10 +309,10 @@ fn mind(script: Arc<Mutex<Script>>, clock: Clock, (models, pace): (Arc<OnceLock<
                 s.now = s.left.pop_front();
             }
             let Some(act) = &s.now else {
-                let minutes = s.rests;
+                let (minutes, last) = (s.rests, s.last.clone());
                 drop(s);
                 clock.passes(minutes * 60);
-                return words(LAST);
+                return words(last.as_deref().unwrap_or(LAST));
             };
             let says = act.rounds.get(tools).map_or_else(|| words("That is done."), |round| round(body));
             let last = tools + 1 >= act.rounds.len() && says.iter().all(|one| one.get("text").is_some());
@@ -475,6 +489,8 @@ struct Night {
     pub cut: AtomicBool,
     /// How long it may take, where that is not Overnight's own.
     minutes: Option<i32>,
+    /// The app is as it is installed, and what Claude at the desk does to this night's swarm, which may take so many minutes.
+    as_it_comes: Mutex<Option<(&'static str, i32)>>,
     /// At which file the app is ended by force, before or after it is put in its place, each time it is opened: the next first.
     ends: Mutex<VecDeque<String>>,
     _tools: tempfile::TempDir,
@@ -538,6 +554,7 @@ impl Night {
             filled,
             cut: AtomicBool::new(false),
             minutes: None,
+            as_it_comes: Mutex::default(),
             ends: Mutex::default(),
             _tools: tools,
         };
@@ -610,6 +627,9 @@ impl Night {
                 .env("WALK_UNDER", &self.home.at);
             if let Some(minutes) = self.minutes {
                 app.env(MINUTES, minutes.to_string());
+            }
+            if let Some((does, minutes)) = *self.as_it_comes.lock().expect("held") {
+                app.env(AS_IT_COMES, does).env(MINUTES, minutes.to_string());
             }
             if let Some(at) = self.ends.lock().expect("held").pop_front() {
                 app.env("WALK_ENDS", at);
