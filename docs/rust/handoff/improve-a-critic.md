@@ -1006,5 +1006,8 @@ phone's speech service while it listens.
 
 **1 January, 04:50 UTC.** YES: hunt/platform `c6558d64e3`, and with it `dd98ea6bd6` and `a6fb90862b` (B1647); the three join together.
 
+**1 January, 07:40 UTC.** usability's laying `8a6c809e28..ae75ebd2ee`: right as laid, two musts (a test of `study.rs` that asks Kotlin for a word it does not have; a day in Prep's `NO_DATE` that the kept answers read as relative, so that they are red a
+day after each writing). release-prep/security `fdb4275fa2` (B1651, B1658): one must (a slip that was put right is taken later all the same). B1601's form: [read](critic-a-share.md). The hour with the guide: [written](critic-a-guide-hour.md).
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
