@@ -553,10 +553,8 @@ impl Host {
             folder.create_dir(FOLDER).map_err(|why| why.to_string())?;
             folder.write(&format!("{FOLDER}/{name}"), bytes).map_err(|why| why.to_string())
         });
-        self.app.failed(match kept {
-            Ok(()) => format!("Saved {name} in the exports folder"),
-            Err(why) => format!("{name} could not be saved: {why}"),
-        });
+        let kept = kept.map(|()| format!("Saved {name} in the exports folder"));
+        self.app.note_ended(kept.map_err(|why| format!("{name} could not be saved: {why}")));
         self.invalidate();
     }
 }

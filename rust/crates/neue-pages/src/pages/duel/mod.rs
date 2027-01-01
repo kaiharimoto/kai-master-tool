@@ -319,6 +319,7 @@ impl Duel {
         }
         duels.mind_the_voice();
         duels.hear_the_saves();
+        duels.was_kept(app);
         // One note, since a note takes the place of the one before it: what the files had to say waits for the last of them.
         let mut words: Vec<String> = Vec::new();
         if !duels.effects.reading() {

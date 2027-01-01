@@ -567,6 +567,9 @@ fn duplicate_copies_the_cards_the_payload_the_notes_and_the_covers() {
     library::set_covers(&mut shelf.hands.app, "a", Some(vec![cover]));
     shelf.act("copy", "a");
     assert!(shelf.noted("Duplicated \u{201c}Lantern Parade\u{201d}"), "{:?}", shelf.said());
+    // What went well goes by itself: only a failure stands.
+    shelf.hands.wait(20_000);
+    assert!(shelf.hands.app.notes.said().is_none());
     assert_eq!(shelf.names()[0], "Lantern Parade copy", "changed now, so first");
     let copy = shelf.kept().into_iter().find(|d| d.entry.name == "Lantern Parade copy").expect("the copy");
     let whole = shelf.deck("a");

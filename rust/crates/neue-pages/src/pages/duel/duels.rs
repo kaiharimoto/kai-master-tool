@@ -55,7 +55,7 @@ use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
 use super::room;
-use super::saves::{A_MOMENT, LONGEST, Saves};
+use super::saves::{A_MOMENT, LONGEST, NOT_KEPT, Saves};
 use super::search_seat::SearchSeat;
 use super::shortcuts::Part;
 use super::solve::Solver;
@@ -1363,10 +1363,17 @@ impl Duels {
         self.hear_the_saves();
     }
 
+    /// That it could not be kept is so no more, once it was.
+    pub(super) fn was_kept(&self, app: &mut App) {
+        if !self.saves.owed() {
+            app.notes.no_more(NOT_KEPT);
+        }
+    }
+
     /// Why the duel in play could not be kept, said once.
     pub(super) fn hear_the_saves(&mut self) {
         if let Some(why) = self.saves.refused() {
-            self.unsaid.push(format!("The duel could not be kept: {why}"));
+            self.unsaid.push(format!("{NOT_KEPT}{why}"));
         }
     }
 
