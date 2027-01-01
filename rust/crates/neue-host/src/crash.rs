@@ -617,7 +617,12 @@ mod tests {
         let last =
             crash_journal::last_run("2026-12-04 01:00:00  started \u{b7} x\n2026-12-04 02:00:00  closed \u{b7} y\n");
         for _ in 0..2 {
-            at_launch(&root, last.as_ref(), "1.2.16", "sys", &[&Folder(place.to_path_buf())]);
+            at_launch(
+                &root,
+                last.as_ref(),
+                Here { version: "1.2.16", system: "sys", zone: |_| 0 },
+                &[&Folder(place.to_path_buf())],
+            );
             let all = entries(&root);
             let [e] = all.as_slice() else { panic!("one entry: {all:?}") };
             assert_eq!((e.version.as_str(), e.system.as_str()), ("1.2.16", "sys"));

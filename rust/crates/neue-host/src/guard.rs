@@ -619,7 +619,8 @@ mod tests {
     fn a_restart_names_the_copy_that_is_there_already() {
         let (_dir, root, mut host) = unsaved();
         assert!(host.copy_unsaved());
-        let mut guard = Guard::new(Log::started(Arc::clone(&root), "Neue (Rust preview) 1.2.3"), "1.2.3", "here");
+        let mut guard =
+            Guard::new(Log::started(Arc::clone(&root), "Neue (Rust preview) 1.2.3", |_| 0), "1.2.3", "here");
         host.app.start_again = true;
         let none = || Memory { own: None, resident: None, free: None, total: None, commit: None };
         assert!(host.start_again(&mut guard, none));
