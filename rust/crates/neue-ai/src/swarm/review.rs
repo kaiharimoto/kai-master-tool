@@ -6,6 +6,7 @@ use neue_core::ai::remote::remote_messages::STEER_MARKS;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, kinds};
 use neue_core::ai::swarm::keep::chapter;
 use neue_core::ai::swarm::keep::draft::{Draft, HELD, KEPT, REFUSED, UNDONE};
+use neue_core::ai::swarm::keep::held_over;
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_gates;
 use neue_core::ai::swarm::keep::keep_journal::{self, DESK, JournalEntry, JournalOutcome, OPERATOR, Reversal};
@@ -23,6 +24,8 @@ use crate::crews::take;
 
 /// `STALE`: said when a phone's signed screen no longer matches the desk.
 pub const STALE: &str = "That decision is not as your phone showed it: open the journal again. If this keeps happening, update Neue on your phone.";
+/// Said of an answer to what was decided before it came.
+const MEANWHILE: &str = "It was decided meanwhile, so nothing was changed.";
 /// `CLASS_KIND`: a class paused or resumed by the person, in the campaign's log.
 pub const CLASS_KIND: &str = "class";
 
@@ -102,6 +105,33 @@ impl Swarms {
         Ok(self
             .reverse_now(campaign, n, to, by)
             .unwrap_or_else(|why| format!("Not all of it could be written down: {why}")))
+    }
+
+    /// The person's yes or no to the draft that entry `n` held over for them, as the tray asked it ([`held_over`]): a Keep through the same gates as
+    /// [`Self::reverse`]'s, or an Undo. What came of it in words; nothing is done where it is asked no more. What could not be carried out, and is
+    /// asked still, is an error.
+    ///
+    /// # Errors
+    ///
+    /// It was stopped while it waited its turn.
+    pub fn answer(
+        &self,
+        (campaign, n): (&str, i32),
+        keep: bool,
+        by: Said<'_>,
+        stop: &Stop,
+    ) -> Result<Result<String, String>, Stopped> {
+        let held = |draft: &str| {
+            let d = self.draft(campaign, draft)?;
+            held_over::of(&self.journal(campaign), &d).map(|e| e.n)
+        };
+        let Some(draft) = self.journal(campaign).into_iter().find(|e| e.n == n).map(|e| e.draft) else {
+            return Ok(Err(MEANWHILE.to_string()));
+        };
+        let to = if keep { JournalOutcome::Kept } else { JournalOutcome::Undone };
+        let not = || (held(&draft) != Some(n)).then(|| MEANWHILE.to_string());
+        let said = self.reverse_if((campaign, n), to, by, &not, stop)?;
+        Ok(if said == MEANWHILE || held(&draft).is_some() { Err(said) } else { Ok(said) })
     }
 
     fn reverse_now(&self, campaign: &str, n: i32, to: JournalOutcome, by: Said<'_>) -> Result<String, String> {

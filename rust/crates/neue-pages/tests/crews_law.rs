@@ -16,13 +16,15 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 }
 
 const TRAY: &str = "tray/writes.rs";
+/// What Heavy Swarm wrote and the tray asks about.
+const DRAFTS: &str = "tray/drafts.rs";
 const BLOCK: &str = "ai/crews/block.rs";
 const RUNS: &str = "pages/settings/running.rs";
 const SLEEP: &str = "ai/memory/sleep.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
-const LAW: [(&str, &[&str]); 29] = [
+const LAW: [(&str, &[&str]); 31] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     // The review's own controls, and the person's yes and no in the tray (`tray.rs` holds who gives those).
     ("engine.keep(", &[BLOCK, TRAY]),
@@ -50,6 +52,9 @@ const LAW: [(&str, &[&str]); 29] = [
     ("swarm.stops_at(", &["ai/swarm/amount.rs"]),
     ("swarm.reverse(", &["ai/swarm/journal.rs"]),
     ("swarm.agree(", &["ai/swarm/journal.rs"]),
+    // The tray's yes or no to a draft that was held over, which its own dialog alone asks for.
+    ("swarm.answer(", &[DRAFTS]),
+    ("drafts::answer(", &["tray/dialog.rs"]),
     ("swarm.study_line(", &[SWARM]),
     ("swarm.pause(", &[SWARM]),
     ("swarm.go_on(", &[SWARM]),
@@ -62,7 +67,7 @@ const LAW: [(&str, &[&str]); 29] = [
 ];
 
 /// Who may have what runs them at all: another name for it would be another way round the list.
-const HOLDS: [&str; 15] = [
+const HOLDS: [&str; 16] = [
     "ai/crew/listed.rs",
     "ai/crew/schedules.rs",
     "ai/crew/start.rs",
@@ -75,6 +80,7 @@ const HOLDS: [&str; 15] = [
     "ai/swarm/mod.rs",
     "ai/swarm/start.rs",
     BLOCK,
+    DRAFTS,
     RUNS,
     SLEEP,
     SWARM,

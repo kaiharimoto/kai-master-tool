@@ -434,6 +434,11 @@ impl Campaigns for Standing {
         said.unwrap_or_else(|_| "Stopped.".to_string())
     }
 
+    fn answer(&self, campaign: &str, n: i32, keep: bool, why: &str) -> Result<String, String> {
+        let by = Said { device: DESK, why, sampled: false };
+        self.swarms().answer((campaign, n), keep, by, &Stop::new()).unwrap_or_else(|_| Err("Stopped.".to_string()))
+    }
+
     fn agree(&self, campaign: &str, n: i32) -> Result<(), String> {
         self.swarms().agree(campaign, n, "", false)
     }

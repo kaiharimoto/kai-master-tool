@@ -1,16 +1,19 @@
 //! The campaigns kept on this desk, as Settings says them (`SwarmRows`): each read and folded from its log away from the
-//! window, since a long log is never folded while a page draws. A campaign stopped is not among them.
+//! window, since a long log is never folded while a page draws. A campaign stopped is not among them. With them come the drafts
+//! that are held over for the person, of every campaign, which the tray asks about.
 
 use neue_core::ai::swarm::campaign::{self, PAUSED, STOPPED};
 use neue_core::ai::swarm::day_stop::{self, DayStop};
 use neue_core::ai::swarm::failover::{for_review, warn_read, warn_words};
 use neue_core::ai::swarm::keep::draft::{self, Draft};
+use neue_core::ai::swarm::keep::{held_over, keep_journal};
 use neue_core::ai::swarm::rests;
 use neue_core::ai::swarm::{campaign_log, swarm_paths};
 use neue_core::prep::prep_plan;
 use neue_profile::DataRoot;
 
 use crate::shell::{App, Held};
+use crate::tray::drafts::HeldDraft;
 use crate::work::{Came, Work};
 
 /// One campaign that goes on or waits.
@@ -36,9 +39,13 @@ pub struct Standing {
 pub struct Campaigns {
     /// Those that go on or wait.
     pub standing: Vec<Standing>,
+    /// The drafts that are held over for the person, the oldest first.
+    pub(crate) held: Vec<HeldDraft>,
     /// As of which of the engine's changes.
     at: u64,
-    reading: Option<Work<Vec<Standing>>>,
+    /// Whether they were ever read.
+    begun: bool,
+    reading: Option<Work<(Vec<Standing>, Vec<HeldDraft>)>>,
 }
 
 impl Held for Campaigns {
@@ -57,6 +64,22 @@ fn drafts(root: &DataRoot, id: &str) -> Vec<Draft> {
     let names = root.list(&format!("ai/{folder}")).unwrap_or_default();
     let names = names.iter().filter(|name| name.strip_suffix(".json").is_some());
     names.filter_map(|name| draft::read(words(root, &format!("{folder}/{name}")).as_deref())).collect()
+}
+
+/// The drafts of every campaign that are asked of the person, the oldest first.
+fn asks(root: &DataRoot) -> Vec<HeldDraft> {
+    let ids = root.list(&format!("ai/{}", swarm_paths::ROOT)).unwrap_or_default();
+    let of = |id: &String| {
+        let drafts = drafts(root, id);
+        if drafts.iter().all(|d| d.state != draft::HELD) {
+            return Vec::new();
+        }
+        let journal = keep_journal::read(words(root, &swarm_paths::journal(id)).as_deref());
+        drafts.iter().filter_map(|d| Some(HeldDraft::of(id, d, held_over::of(&journal, d)?))).collect::<Vec<_>>()
+    };
+    let mut all: Vec<HeldDraft> = ids.iter().flat_map(of).collect();
+    all.sort_by(|a, b| (a.at, &a.key).cmp(&(b.at, &b.key)));
+    all
 }
 
 /// Every campaign not stopped, by its folder's name, with what was spent `today`.
@@ -101,8 +124,10 @@ pub fn reread(app: &mut App) {
     let Some(root) = app.folder.clone() else { return };
     app.with(|campaigns: &mut Campaigns, app| {
         let (zone, now) = (app.zone, crate::library::now());
-        campaigns.at = crate::ai::crews::told(app);
-        let read = move |_: &crate::work::Asked, tell: &crate::work::Tell<_>| tell.say(standing(&root, zone, now));
+        (campaigns.at, campaigns.begun) = (crate::ai::crews::told(app), true);
+        let read = move |_: &crate::work::Asked, tell: &crate::work::Tell<_>| {
+            tell.say((standing(&root, zone, now), asks(&root)));
+        };
         campaigns.reading = Work::begin("ai-campaigns", app.waker.clone(), read).ok();
     });
 }
@@ -115,14 +140,18 @@ pub fn settle(app: &mut App) {
     }
 }
 
-/// What was read since the last tick. Whether there is any.
+/// What was read since the last tick. Whether there is any. With the switch turned on they are read a first time, for the tray.
 pub fn hear(app: &mut App) -> bool {
+    let on = app.settings().ai.enabled && app.settings().ai.heavy_swarm;
+    if on && !app.held::<Campaigns>().is_some_and(|campaigns| campaigns.begun) {
+        reread(app);
+    }
     if app.held::<Campaigns>().is_none_or(|campaigns| campaigns.reading.is_none()) {
         return false;
     }
     app.with(|campaigns: &mut Campaigns, _| match campaigns.reading.as_ref().and_then(Work::next) {
-        Some(Came::Found(standing)) => {
-            campaigns.standing = standing;
+        Some(Came::Found((standing, held))) => {
+            (campaigns.standing, campaigns.held) = (standing, held);
             true
         }
         Some(_) => {

@@ -395,6 +395,13 @@ pub trait Campaigns: Send + Sync {
     /// `reverse(campaign, n, to, DESK, "")`: a Keep undone, or what was undone or held kept, by the person: the gates run
     /// again first. What came of it, in words.
     fn reverse(&self, campaign: &str, n: i32, keep: bool) -> String;
+    /// The person's yes or no to the draft that entry `n` of `campaign`'s journal held over for them, with their reason where they gave one: the same
+    /// gates as [`Self::reverse`]. What came of it, in words.
+    ///
+    /// # Errors
+    ///
+    /// It could not be carried out, or was decided meanwhile.
+    fn answer(&self, campaign: &str, n: i32, keep: bool, why: &str) -> Result<String, String>;
     /// `agree(campaign, n)`: the person opened a decision and agreed with it: a line of its own in the journal.
     ///
     /// # Errors

@@ -18,6 +18,7 @@ use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
+use super::drafts::{self, HeldDraft};
 use super::{Hand, Left, Of, Trays, deeds};
 use crate::ai::{AiState, apart, hands};
 use crate::desk::Input;
@@ -36,6 +37,8 @@ pub(crate) const REASON: &str = "Your reason, if you want to give one";
 /// Said of a question on show that somebody or something else has settled.
 pub(crate) const GONE: &str = "This one needs no answer from you any more.";
 const CLOSE: &str = "tray:close";
+/// What the advisor kept, undid and held, where an answer to a draft is looked at again.
+const JOURNAL: &str = "tray:journal";
 const WHY: &str = "tray:why";
 const YES: &str = "tray:yes:";
 const NO: &str = "tray:no:";
@@ -105,6 +108,8 @@ struct Ask {
     gave: Option<Given>,
     /// What they put off since this was opened, which does not come again by itself.
     later: Vec<String>,
+    /// The draft of Heavy Swarm's on show in the place of a question, by its key.
+    draft: RefCell<Option<String>>,
 }
 
 /// An answer just given, as it stands over the next question.
@@ -119,12 +124,19 @@ struct Given {
     back: bool,
     /// Where a rule against the like of it can be made, by how the press for that names it.
     never: Option<String>,
+    /// Whether it is to a draft of Heavy Swarm's: the journal turns it round.
+    journal: bool,
 }
 
 /// How long the question that came in the place of one rests, in milliseconds: the second click of two answers nothing.
 const TWICE: i64 = 700;
 /// The answer over the question taken back.
 const UNSAYS: &str = "tray:back:given";
+
+/// How many questions are left, beside the name of the deck; nothing for the last one.
+fn left_of(all: usize) -> String {
+    if all == 1 { String::new() } else { format!(" \u{b7} {all} left") }
+}
 
 /// What the tray said in a note as it closed.
 #[derive(Default)]
@@ -137,7 +149,7 @@ impl shell::Held for Noted {
 }
 
 /// Says `note`, and knows it for the tray's.
-fn notes(app: &mut App, note: Note) {
+pub(super) fn notes(app: &mut App, note: Note) {
     app.with(|noted: &mut Noted, _| noted.0 = note.words().to_string());
     app.notes.say(note);
 }
@@ -171,7 +183,7 @@ pub(crate) fn open_on(app: &mut App, deck: &str, id: &str) {
 
 /// How many questions wait: those of the trays, and what a swarm beside the panel asks in its own conversation.
 pub(crate) fn count(app: &App) -> usize {
-    super::waiting(app) + apart::asks(app).len()
+    super::waiting(app) + drafts::asked(app).len() + apart::asks(app).len()
 }
 
 /// The words of the line that opens it; none where nothing waits.
@@ -222,7 +234,7 @@ fn does(kit: &Kit, words: &str, press: String) -> Node {
 }
 
 /// A part of the question: its label over what it holds.
-fn part(kit: &Kit, label: &str, inside: Vec<Node>) -> Node {
+pub(super) fn part(kit: &Kit, label: &str, inside: Vec<Node>) -> Node {
     let mut parts = vec![kit.label(label, true)];
     parts.extend(inside);
     Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth)
@@ -311,7 +323,7 @@ pub(crate) fn question(kit: &Kit, name: &str, shown: &Shown) -> Vec<Node> {
 const FROM: usize = 3;
 
 /// What was read outside the app before it, to stand under the title, and all of it for the end where that is more than fits there.
-fn read_from(kit: &Kit, did: &str, mut from: Vec<&str>) -> (Option<Node>, Option<Node>) {
+pub(super) fn read_from(kit: &Kit, did: &str, mut from: Vec<&str>) -> (Option<Node>, Option<Node>) {
     from.sort_unstable();
     from.dedup();
     if from.is_empty() {
@@ -500,6 +512,9 @@ impl Ask {
     /// nothing that came since: that is asked after them.
     fn on_show<'a>(&self, app: &'a App) -> Option<(&'a Of, Vec<&'a Question>, bool)> {
         let on = self.on.borrow().clone();
+        if self.draft.borrow().is_some() {
+            return None;
+        }
         let (of, mut all) = match &on {
             Some((deck, ids)) => {
                 let of = trays(app).iter().find(|of| of.deck == *deck)?;
@@ -523,16 +538,20 @@ impl Ask {
 
     fn waits(&self, kit: &Kit, app: &App) -> Vec<Node> {
         let all = waiting(app, self.singly);
+        let drafts = drafts::asked(app).len();
         let Some((of, those, waits)) = self.on_show(app) else {
-            let gone = self.on.borrow().is_some();
+            if let Some(draft) = self.draft_on(app) {
+                return self.drafted(kit, app, draft, all.len() + drafts);
+            }
+            let gone = self.on.borrow().is_some() || self.draft.borrow().is_some();
             if !gone && !apart::asks(app).is_empty() {
                 return Vec::new();
             }
             let mut parts = vec![kit.words(if gone { GONE } else { "Nothing waits for you." }, false, false)];
-            parts.extend((gone && !all.is_empty()).then(|| does(kit, "Next", NEXT.into())));
+            parts.extend((gone && all.len() + drafts > 0).then(|| does(kit, "Next", NEXT.into())));
             return parts;
         };
-        let place = if all.len() == 1 { String::new() } else { format!(" \u{b7} {} left", all.len()) };
+        let place = left_of(all.len() + drafts);
         if waits {
             *self.drawn.borrow_mut() = Some((format!("{}{place}", of.name), super::shown(app, of, &those)));
         }
@@ -555,12 +574,9 @@ impl Ask {
         if let ([q], true) = (&those[..], waits) {
             parts.extend(left(kit, app, of, q));
         }
-        let (said, caret) = parts::written(self.writing.as_ref(), WHY, &self.why);
-        let field = kit.field_typed(said, Some(REASON), "In your own words", caret, None);
-        let field = field.outside(vec![Modifier::FillMaxWidth]);
-        let field = if waits { field.outside(vec![Modifier::Press(Press::field(WHY))]).named(WHY) } else { field };
+        let field = self.reason(kit, waits);
         let why = self.said.as_deref().filter(|_| !waits);
-        let last = all.len() == usize::from(waits);
+        let last = all.len() + drafts == usize::from(waits);
         let over = match (&those[..], &self.did) {
             ([q], None) => over(kit, app, of, q, (waits, why, last)),
             (_, did) => over_all(kit, app, did.as_ref(), (self.put_off, last), waits),
@@ -569,9 +585,74 @@ impl Ask {
         parts
     }
 
+    /// The draft on show where no question is: what was, else the first that waits.
+    fn draft_on<'a>(&self, app: &'a App) -> Option<&'a HeldDraft> {
+        if self.answered || self.on.borrow().is_some() {
+            return None;
+        }
+        let all = drafts::asked(app);
+        let mut on = self.draft.borrow_mut();
+        let key = on.get_or_insert_with(|| all.first().map(|d| d.key.clone()).unwrap_or_default());
+        if key.is_empty() {
+            *on = None;
+            return None;
+        }
+        all.into_iter().find(|d| d.key == *key)
+    }
+
+    /// A draft as it is asked, with `left` questions in all.
+    fn drafted(&self, kit: &Kit, app: &App, draft: &HeldDraft, left: usize) -> Vec<Node> {
+        let name = super::name_of(app, &draft.deck).unwrap_or_else(|| "A deck that is not in your library".into());
+        let place = Node::weighted(kit.words(&format!("{name}{}", left_of(left)), false, true), 1.0, true);
+        let answers = does(kit, "Your answers", ANSWERED.into());
+        let mut parts = vec![Node::row(kit.px(8.0), Bias::CENTER, vec![place, answers]).with(Modifier::FillMaxWidth)];
+        parts.extend(draft.shown(kit, drafts::failed(app, &draft.key)));
+        parts.push(self.reason(kit, true));
+        parts
+    }
+
+    /// The field of their own words.
+    fn reason(&self, kit: &Kit, waits: bool) -> Node {
+        let (said, caret) = parts::written(self.writing.as_ref(), WHY, &self.why);
+        let field = kit.field_typed(said, Some(REASON), "In your own words", caret, None);
+        let field = field.outside(vec![Modifier::FillMaxWidth]);
+        if waits { field.outside(vec![Modifier::Press(Press::field(WHY))]).named(WHY) } else { field }
+    }
+
+    /// Their answer to the draft `key`.
+    fn drafts(&mut self, app: &mut App, did: &str, key: &str) {
+        let Some(title) = self.draft_on(app).filter(|d| d.key == key).map(|d| d.called().to_string()) else { return };
+        let said = match did {
+            YES => "yes. The app checks it once more first.",
+            NO => "no.",
+            LATER => "later.",
+            _ => return,
+        };
+        if did == LATER {
+            self.put_off = true;
+        } else if let Err(why) = drafts::answer(app, key, did == YES, &self.why) {
+            self.said = Some(why);
+            return;
+        }
+        (self.why, self.said) = (String::new(), None);
+        self.gave = Some(Given {
+            deck: String::new(),
+            ids: vec![key.to_string()],
+            line: format!("{title}: {said}"),
+            did: None,
+            back: false,
+            never: None,
+            journal: did != LATER,
+        });
+    }
+
     fn does(&mut self, app: &mut App, name: &str) -> Option<()> {
         let hand = Hand::here(app);
         let (did, key) = [YES, NO, LATER, BACK, DO].iter().find_map(|did| Some((*did, name.strip_prefix(did)?)))?;
+        if key.starts_with(drafts::DRAFT) {
+            self.drafts(app, did, key);
+            return Some(());
+        }
         let (deck, id, print) = named(key)?;
         if id == telling::SEVERAL {
             return self.does_all(app, did, (&deck, &print), &hand);
@@ -618,6 +699,14 @@ impl Ask {
             app.scroll_dialog(false);
             return After::Stays;
         }
+        // The questions come first, and then what Heavy Swarm wrote.
+        let draft = drafts::asked(app).into_iter().map(|d| d.key.clone()).find(|key| !later.contains(key));
+        if let Some(draft) = draft.filter(|_| !alone) {
+            let (draft, rests) = (RefCell::new(Some(draft)), Some(app.time));
+            *self = Ask { draft, given: Some(given), rests, later, singly, out, ..Ask::default() };
+            app.scroll_dialog(false);
+            return After::Stays;
+        }
         if given.never.is_some() || !alone && !apart::asks(app).is_empty() {
             // There is more to be said here: it stands under the question, as it was read.
             (self.out, self.later) = (out, later);
@@ -627,7 +716,11 @@ impl Ask {
         }
         let note = Note::new(given.line.clone());
         let back = given.back;
-        let note = if back { note.with("Take it back", move |app| given.back(app)) } else { note };
+        let note = match given.journal {
+            true => note.with("Advisor\u{2019}s journal", crate::ai::swarm::journal::open),
+            false if back => note.with("Take it back", move |app| given.back(app)),
+            false => note,
+        };
         notes(app, note);
         After::Closes
     }
@@ -651,6 +744,7 @@ impl Ask {
                         back: came.yes && !came.ids.is_empty(),
                         did: Some(came),
                         never: None,
+                        journal: false,
                     });
                 }
                 Err(why) => self.said = Some(why),
@@ -662,7 +756,15 @@ impl Ask {
                 if self.put_off {
                     let ids: Vec<String> = all.iter().map(|(id, _)| id.clone()).collect();
                     let line = format!("{} questions: later.", ids.len());
-                    self.gave = Some(Given { deck: deck.to_string(), ids, line, did: None, back: false, never: None });
+                    self.gave = Some(Given {
+                        deck: deck.to_string(),
+                        ids,
+                        line,
+                        did: None,
+                        back: false,
+                        never: None,
+                        journal: false,
+                    });
                 }
             }
             _ => return None,
@@ -737,6 +839,7 @@ impl Given {
             did: None,
             back: did != LATER && !deeds::lasts(q),
             never: sided.then(|| at(of, q)),
+            journal: false,
         })
     }
 
@@ -744,6 +847,7 @@ impl Given {
     fn draw(&self, kit: &Kit) -> Node {
         let mut row = Vec::new();
         row.extend(self.back.then(|| does(kit, "Take it back", UNSAYS.into())));
+        row.extend(self.journal.then(|| does(kit, "Advisor\u{2019}s journal", JOURNAL.into())));
         row.extend(self.never.as_ref().map(|at| does(kit, "Never again", format!("{NEVER}{at}"))));
         let mut parts = vec![kit.words(&self.line, false, true)];
         if !row.is_empty() {
@@ -951,9 +1055,11 @@ impl Dialog for Ask {
         if self.answered || self.writing.is_some() {
             return None;
         }
-        let (of, all, waits) = self.on_show(app)?;
+        let Some((of, all, waits)) = self.on_show(app) else {
+            return self.draft_on(app).map(|d| format!("{LATER}{}", d.key));
+        };
         if !waits {
-            let last = waiting(app, self.singly).is_empty();
+            let last = waiting(app, self.singly).is_empty() && drafts::asked(app).is_empty();
             return Some(if last { CLOSE } else { NEXT }.to_string());
         }
         let shown = (all.len() > 1).then(|| super::shown(app, of, &all));
@@ -969,7 +1075,13 @@ impl Dialog for Ask {
             return row;
         }
         if self.on_show(app).is_none() {
-            row.push(does(kit, "Your answers", ANSWERED.into()));
+            let Some(draft) = self.draft_on(app) else {
+                row.push(does(kit, "Your answers", ANSWERED.into()));
+                return row;
+            };
+            let press = |(words, of): (&str, &str)| does(kit, words, format!("{of}{}", draft.key));
+            row.extend([("Later", LATER), ("No", NO), ("Yes", YES)].map(press));
+            return row;
         }
         // Neither is the one to press: the app leans neither way. They stand where they stood once it is answered, and answer nothing then.
         if let Some((of, all, waits)) = self.on_show(app) {
@@ -997,6 +1109,7 @@ impl Dialog for Ask {
         match name {
             CLOSE => return After::Closes,
             UNSAYS => self.unsays(app),
+            JOURNAL => crate::ai::swarm::journal::open(app),
             WHY => self.writing = Some(Writing::new(WHY, &self.why, false)),
             ANSWERED | WAITING | NEXT => {
                 *self = Ask { answered: name == ANSWERED, singly: self.singly, ..Ask::default() };

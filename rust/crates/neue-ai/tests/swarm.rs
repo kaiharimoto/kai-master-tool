@@ -1685,6 +1685,46 @@ fn the_person_withdraws_their_keep_only_before_it_lands() {
     assert_eq!((after.state.as_str(), after.decided), (UNDONE, None));
 }
 
+/// The tray's yes or no to a draft that was held over: done once, by the journal's own ways; what could not be done is asked still and says why, and one
+/// that was decided meanwhile is left alone, whichever way.
+#[test]
+fn what_was_held_over_is_answered_once() {
+    let held_over = |deck: &str| {
+        let bed = bed();
+        let c = bed.campaign(deck);
+        bed.brains.book(&c.deck, Vec::new());
+        let d = Draft { state: HELD.into(), ..adding(&c, &principle("principle-1")) };
+        bed.put(&d);
+        bed.line(&entry(&c, 1, JournalOutcome::Held));
+        (bed, c, d)
+    };
+    let answer = |bed: &Bed, c: &Campaign, n: i32, keep: bool| {
+        let by = Said { device: DESK, why: "my word", sampled: false };
+        bed.swarms.answer((&c.id, n), keep, by, &Stop::new()).expect("answered")
+    };
+    for (keep, words, state, entries) in [(true, "Kept.", KEPT, 1), (false, "Undone.", UNDONE, 0)] {
+        let (bed, c, d) = held_over("deck-asked");
+        assert_eq!(answer(&bed, &c, 1, keep), Ok(words.to_string()));
+        assert_eq!((bed.state(&d).as_str(), read(bed.files(), &c.deck).entries.len()), (state, entries));
+        let last = bed.swarms.journal(&c.id).last().cloned().expect("a line");
+        assert_eq!((last.reverses, last.why.as_str(), last.by.person.as_str()), (Some(1), "my word", DESK));
+        // A second press, either way, turns nothing round.
+        let lines = bed.swarms.journal(&c.id).len();
+        for again in [true, false] {
+            assert!(answer(&bed, &c, 1, again).is_err_and(|why| why.contains("decided meanwhile")));
+        }
+        assert_eq!((bed.state(&d).as_str(), bed.swarms.journal(&c.id).len()), (state, lines));
+        assert!(answer(&bed, &c, 9, keep).is_err(), "there is no such entry");
+    }
+    // Not now: it is asked still, and nothing was written.
+    let (bed, c, d) = held_over("deck-sits");
+    *held(&bed.desk.sitting) = Some(c.deck.clone());
+    assert!(answer(&bed, &c, 1, true).is_err_and(|why| why.contains("exam is sitting")));
+    assert_eq!((bed.state(&d).as_str(), bed.swarms.journal(&c.id).len()), (HELD, 1));
+    *held(&bed.desk.sitting) = None;
+    assert_eq!(answer(&bed, &c, 1, true), Ok("Kept.".to_string()));
+}
+
 /// `aPhonesAgreementIsCheckedAgainstTheRowItShowed`, and a phone's reversals the same way.
 #[test]
 fn a_phones_word_is_checked_against_the_row_it_showed() {

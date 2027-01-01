@@ -679,3 +679,9 @@ question). *Taint means Keep* stands as it is until this is joined.
     what a swarm wrote was called "It was decided in the swarm's review already." once it was. The remote's page on a phone keeps its *Next*: what comes of an answer there is known by the desk alone.
     **A double click on the last answer falls on what is beneath**, as on any dialog that closes (B1816, r713's: told them). For kai: `for-kai-r67c/10-the-next-comes-by-itself.png`.
     Beside it: `neue-operator --test records` fell once in some hundreds for the made-up name of its own folder; it looks for three letters now.
+13. **What Heavy Swarm's advisor held over is a question of the tray** (LATER 93, second half). Which drafts are asked is `swarm::keep::held_over`; they are read from this device's own journals and
+    drafts as the campaigns are, and never from a tray's file, so nothing that a sync brings asks or answers one. A yes is the journal's *Keep* and a no its *Undo*, through `Swarms::answer`: the same
+    `reverse_if`, gates and all, held to the entry that was shown, so that what was decided meanwhile is left alone. It runs beside the window; the next question comes at once, a note says what came of
+    it, and what was not carried out is asked again with its reason. No *Take it back*: a hold cannot be given back, and the journal, one press away, turns either round. They come after the questions of
+    the decks, with Heavy Swarm on and at the desk alone; the paired phone has them in its own journal, as before. The morning report counts them with the rest and leads to the tray.
+    For kai: `for-kai-r67c/11-a-draft-held-over.png`. Critic A's point 7 (the keys Y, N and L) is not built.

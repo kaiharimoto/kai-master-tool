@@ -200,10 +200,13 @@ impl Called {
 /// What is answered by one press: where, what kind of thing, and of which record.
 type Kind = (String, String, String);
 
-/// Whether the write `line` is of is one of those the tray asks about (`asked`): it is answered there.
-fn in_tray(asked: &HashSet<(String, i32)>, line: &Line) -> bool {
+/// Whether the write `line` is of is one of those the tray asks about (`asked`), or the draft is: it is answered there.
+fn in_tray(app: &App, asked: &HashSet<(String, i32)>, line: &Line) -> bool {
     let (of, from) = (&line.row.line, &line.row.line.from);
     let n = || line.row.item.as_ref()?.id.parse().ok();
+    if of.part == WAITS && from.kind == SWARM && of.what == "draft" {
+        return opens(line) && line.row.item.as_ref().is_some_and(|i| tray::drafts::asks(app, &from.of, &i.id));
+    }
     of.part == WAITS
         && from.kind == CREW
         && of.what == "write"
@@ -365,7 +368,7 @@ impl Report {
         let asked = tray::writes::asked(app);
         let key = |line: &Line| {
             let from = &line.row.line.from;
-            if from.kind == TRAY || in_tray(&asked, line) {
+            if from.kind == TRAY || in_tray(app, &asked, line) {
                 return (TRAY.to_string(), String::new(), String::new());
             }
             (from.kind.clone(), line.row.line.what.clone(), from.of.clone())
@@ -589,7 +592,7 @@ impl Dialog for Report {
         }
         if let Some(line) = self.named(app, name, SEE) {
             let from = line.row.line.from.clone();
-            if in_tray(&tray::writes::asked(app), line) {
+            if in_tray(app, &tray::writes::asked(app), line) {
                 self.left = true;
                 tray::dialog::open(app);
                 return After::Stays;

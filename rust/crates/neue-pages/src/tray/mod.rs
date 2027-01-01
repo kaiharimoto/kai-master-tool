@@ -9,6 +9,7 @@
 
 pub(crate) mod deeds;
 pub(crate) mod dialog;
+pub(crate) mod drafts;
 pub(crate) mod ruling;
 pub(crate) mod siding;
 pub(crate) mod taught;

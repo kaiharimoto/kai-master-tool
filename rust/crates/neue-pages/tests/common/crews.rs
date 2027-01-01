@@ -36,6 +36,8 @@ pub struct Kept {
     pub reviewed: u64,
     pub did: Vec<String>,
     pub refuses: Option<String>,
+    /// Why no answer to a held draft is carried out, where none is.
+    pub answers: Option<String>,
     /// Whether this computer is kept awake, as the person chose it.
     pub awake: bool,
     pub wishes: Option<Wishes>,
@@ -358,6 +360,11 @@ impl Campaigns for Acts {
     fn reverse(&self, id: &str, n: i32, keep: bool) -> String {
         self.did(format!("reverse {id} {n} {keep}"));
         "The gates said so.".to_string()
+    }
+
+    fn answer(&self, id: &str, n: i32, keep: bool, why: &str) -> Result<String, String> {
+        self.did(format!("answer {id} {n} {keep} {why}"));
+        self.at(|kept| kept.answers.clone()).map_or_else(|| Ok(if keep { "Kept." } else { "Undone." }.to_string()), Err)
     }
 
     fn agree(&self, id: &str, n: i32) -> Result<(), String> {

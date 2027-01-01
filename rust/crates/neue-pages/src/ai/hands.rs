@@ -593,7 +593,7 @@ pub fn hear(app: &mut App) -> bool {
     if crate::GUESTS_ALONE {
         return false;
     }
-    let campaigns = super::swarm::campaigns::hear(app);
+    let campaigns = super::swarm::campaigns::hear(app) | crate::tray::drafts::hear(app);
     let lab = super::lab::hear(app);
     let run = app.held::<AiState>().is_some() && (AiState::hear(app) | lessons::wrapped(app));
     // After the run, whose answer talk mode reads.

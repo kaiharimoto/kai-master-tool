@@ -8,12 +8,14 @@ use common::crews::{Acts, choose, over};
 use common::window::Window;
 use neue_core::ai::crew::crew_review::EntryChange;
 use neue_core::ai::feedback;
-use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
+use neue_core::ai::playbook::playbook::{Kind, Play};
+use neue_core::ai::swarm::keep::draft::{self, Draft, Who};
+use neue_core::ai::swarm::keep::keep_journal::{self, DecidedBy, JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::kotlinx;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::{AiConnection, AiPrefs, PrepDoc, TestGame};
-use neue_pages::ai::swarm::{journal, start};
+use neue_pages::ai::swarm::{campaigns, journal, start};
 use neue_pages::builder::Form;
 use neue_pages::library;
 use neue_pages::shell::PageId;
@@ -750,4 +752,136 @@ fn the_amount_a_day_is_changed_in_settings() {
             && w.mentions("could not be read, so nothing is asked for it. Set it again. Off")
     );
     w.click("ai:campaign:day-cancel");
+}
+
+/// Its pixels put where they are asked for (`NEUE_SHOTS_OUT`), to be looked at.
+fn look(w: &Window, name: &str) {
+    if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
+        let (width, height) = w.hands.size;
+        std::fs::write(format!("{out}/{name}.{width}x{height}.rgba"), w.picture()).expect("written");
+    }
+}
+
+/// So many drafts of campaign `one` held over for the person, as its folder keeps them, and the switch turned on.
+fn held_over(w: &mut Window, many: i32) {
+    let deck = w.hands.app.builder.deck_id.clone().expect("saved");
+    campaign(w, "one", &deck, "Lantern", &[]);
+    let mut lines = Vec::new();
+    for n in 1..=many {
+        let play =
+            Play { body: format!("Hold number {n}."), ..Play::new(&format!("principle-{n}"), Kind::Principle, "A") };
+        let d = Draft {
+            campaign: "one".into(),
+            deck: deck.clone(),
+            state: draft::HELD.into(),
+            ops: vec![draft::add(&play).expect("an op")],
+            outside: if n == 2 { vec!["web_fetch https://lamps.example.com".into()] } else { Vec::new() },
+            ..Draft::new(&format!("d{n}"), &format!("playbook:{deck}"))
+        };
+        write(w, &format!("ai/{}", swarm_paths::draft("one", &d.id)), &draft::write(&d).expect("written"));
+        let by = DecidedBy { keepers: vec![Who::new("c1", "ollama", "paper")], ..DecidedBy::default() };
+        let e = JournalEntry {
+            by: if n == 3 { DecidedBy::default() } else { by },
+            reasons: vec!["the advisor held it".into()],
+            ..decided(n, i64::from(n), JournalOutcome::Held)
+        };
+        lines.push(keep_journal::line(&e).expect("a line"));
+    }
+    write(w, &format!("ai/{}", swarm_paths::journal("one")), &format!("{}\n", lines.join("\n")));
+    set(w, |ai| (ai.heavy_swarm, ai.panel_open) = (true, true));
+    until(w, |w| w.has("ai:tray"));
+}
+
+/// What the advisor held over is a question of the tray, with what it would write and why it was held; a yes and a no are asked of whatever runs Heavy
+/// Swarm, once, and the next comes meanwhile.
+#[test]
+fn what_the_advisor_held_over_is_asked_in_the_tray() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    held_over(&mut w, 3);
+    assert!(w.mentions("3 questions for you"), "{:?}", w.said());
+    acts.done();
+    w.click("ai:tray");
+    for words in [
+        "Held by the advisor (paper).",
+        "\u{201c}Draft 1\u{201d}",
+        "the advisor held it",
+        "Hold number 1.",
+        "Yes puts it into the playbook",
+        "3 left",
+    ] {
+        assert!(w.mentions(words), "{words}: {:?}", w.said());
+    }
+    w.click("tray:why");
+    w.typed("It won");
+    w.click("tray:yes:#1:one");
+    // The second click of two is of none.
+    w.hands.clock -= 900;
+    w.click("tray:yes:#2:one");
+    assert!(w.mentions("\u{201c}Draft 1\u{201d}: yes.") && w.mentions("Hold number 2."), "{:?}", w.said());
+    assert!(w.mentions("lamps.example.com") && !w.mentions("It won") && w.mentions("2 left"), "{:?}", w.said());
+    look(&w, "tray-draft-desk");
+    assert_eq!(asked(&mut w, &acts), ["answer one 1 true It won"]);
+    until(&mut w, |w| w.mentions("\u{201c}Draft 1\u{201d} is in the playbook now."));
+    w.click("tray:later:#2:one");
+    assert!(w.mentions("the advisor held it") && !w.mentions("Held by"), "nobody is named: {:?}", w.said());
+    w.click("tray:no:#3:one");
+    assert!(!w.has("tray:close"), "what was put off does not come by itself: {:?}", w.said());
+    assert!(w.mentions("\u{201c}Draft 3\u{201d}: no."), "{:?}", w.said());
+    assert_eq!(asked(&mut w, &acts), ["answer one 3 false "]);
+    until(&mut w, |w| w.mentions("1 question for you"));
+    assert!(!w.mentions("Undone."), "a no that was carried out is said once: {:?}", w.said());
+    w.hands.app.update_settings(|s| s.ai.heavy_swarm = false);
+    w.settled();
+    assert!(!w.has("ai:tray"), "with Heavy Swarm off nothing of it is asked");
+}
+
+/// What the gates refuse is asked again and says why, and its answer can be given anew; one that was decided in the journal meanwhile is gone.
+#[test]
+fn a_yes_that_was_not_carried_out_is_asked_again() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    acts.changes(|kept| kept.answers = Some("Not kept: G3 still refuses it.".into()));
+    held_over(&mut w, 1);
+    w.click("ai:tray");
+    w.click("tray:yes:#1:one");
+    assert!(!w.has("tray:close"));
+    until(&mut w, |w| w.mentions("\u{201c}Draft 1\u{201d} is asked again. Not kept: G3 still refuses it."));
+    w.click("ai:tray");
+    assert!(w.mentions("Your last answer was not carried out. Not kept: G3 still refuses it."), "{:?}", w.said());
+    acts.changes(|kept| kept.answers = None);
+    w.click("tray:no:#1:one");
+    until(&mut w, |w| !w.has("ai:tray"));
+}
+
+/// Decided in the journal or on the phone while it is on show: it says so, its presses are gone, and the next is one press away.
+#[test]
+fn a_draft_that_was_decided_meanwhile_says_so() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    held_over(&mut w, 2);
+    w.click("ai:tray");
+    let path = format!("ai/{}", swarm_paths::draft("one", "d1"));
+    let text = kept(&w, &path).replace("\"held\"", "\"undone\"");
+    write(&w, &path, &text);
+    acts.done();
+    campaigns::reread(&mut w.hands.app);
+    until(&mut w, |w| w.mentions("This one needs no answer from you any more."));
+    assert!(called(&w, "tray:yes:").is_empty() && acts.done().is_empty(), "{:?}", w.said());
+    w.click("tray:next");
+    assert!(w.mentions("Hold number 2."), "{:?}", w.said());
+}
+
+/// A tray's file, which a sync may bring, cannot ask about a draft nor answer one: that is this device's journal alone.
+#[test]
+fn no_tray_s_file_asks_about_a_draft() {
+    let (mut w, _) = window();
+    over(&mut w);
+    held_over(&mut w, 1);
+    let deck = w.hands.app.builder.deck_id.clone().expect("saved");
+    let file = format!("ai/questions/{deck}.json");
+    let q = r##"{"id":"#1:one","at":1,"claim":"Keep it","why":"w","changes":"c","by":{"who":"ai"},"events":[{"kind":"yes","at":2,"on":"Another","via":"desk"}]}"##;
+    write(&w, &file, &format!(r##"{{"deckId":"{deck}","questions":{{"#1:one":{q}}}}}"##));
+    w.settled();
+    assert!(w.mentions("1 question for you"), "it waits still: {:?}", w.said());
 }

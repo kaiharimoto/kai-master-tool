@@ -15,9 +15,11 @@ use neue_core::ai::playbook::playbook::{Kind, Play};
 use neue_core::ai::questions::{asking, tray};
 use neue_core::ai::report::night::own::{self, Own, Seen};
 use neue_core::ai::report::night::report as night;
-use neue_core::ai::report::night::taking::{self, Crew, Here, Read, Records};
+use neue_core::ai::report::night::taking::{self, Campaign, Crew, Here, Read, Records};
 use neue_core::ai::report::night::telling;
 use neue_core::ai::swarm::keep::draft;
+use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
+use neue_core::ai::swarm::swarm_paths;
 use neue_core::operator::held_questions::Told;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
@@ -726,6 +728,53 @@ fn what_the_tray_asks_about_is_answered_there() {
     w.click("tray:close");
     settles(&mut w);
     assert!(w.has("nights:close"), "the page stands where it stood");
+}
+
+/// Drafts that Heavy Swarm's advisor held over are answered in the tray too, by the one press that answers the rest; with Heavy Swarm off nothing asks
+/// about them there, and the journal is where they are seen.
+#[test]
+fn drafts_held_over_are_answered_in_the_tray_too() {
+    let (mut w, acts) = desk();
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let put = |path: &str, text: &str| {
+        let path = format!("ai/{path}");
+        root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+        root.write(&path, text.as_bytes()).expect("written");
+    };
+    let held = |n: i32| JournalEntry {
+        deck: DECK.into(),
+        title: format!("Line: number {n}"),
+        ..JournalEntry::new(n, 100 + i64::from(n), "k1", &format!("d{n}"), JournalOutcome::Held)
+    };
+    let journal = vec![held(1), held(2)];
+    for e in &journal {
+        let d = draft::Draft {
+            state: draft::HELD.into(),
+            deck: DECK.into(),
+            ..draft::Draft::new(&e.draft, "playbook:deck-1")
+        };
+        put(&swarm_paths::draft("k1", &e.draft), &draft::write(&d).expect("written"));
+    }
+    let lines: Vec<String> = journal.iter().map(|e| keep_journal::line(e).expect("a line")).collect();
+    put(&swarm_paths::journal("k1"), &format!("{}\n", lines.join("\n")));
+    let one = Campaign { id: "k1".into(), deck: DECK.into(), log: Some(Vec::new()), journal: Some(journal) };
+    let records = Records { campaigns: vec![one], traces: Some(Vec::new()), ..Records::default() };
+    let (report, reach) = taking::take(&records, DECK, None, &Here { on: HERE, name: "Desk", now: 1_060, begun: 50 });
+    let text = night::encode(&report).expect("written");
+    let own = Own::default().wrote(&report, &text, reach).paid();
+    let reports = vec![(report.path(), text, report)];
+    let read = Read { reports, unread: 0, own: Some(own), seen: Some(Seen::default()), records, here: HERE.into() };
+    there(&mut w, &acts, read);
+    w.click("ai:nights");
+    settles(&mut w);
+    assert!(w.mentions("Waits for you: 2 drafts.") && w.mentions("See 2 drafts"), "{:?}", w.said());
+    w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
+    settles(&mut w);
+    assert!(w.mentions("Answer 2 drafts"), "{:?}", w.said());
+    let presses = w.hands.page.presses();
+    let see = presses.iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with("nights:see:")).expect("Answer");
+    w.click(&see);
+    assert!(w.mentions("\u{201c}Line: number 1\u{201d}") && w.has("tray:yes:#1:k1"), "{:?}", w.said());
 }
 
 /// What one swarm wrote is one question of the tray's, so the page counts it as one with what else is asked there.

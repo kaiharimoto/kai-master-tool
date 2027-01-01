@@ -700,6 +700,9 @@ impl crews::Campaigns for Busy {
     fn reverse(&self, _: &str, _: i32, _: bool) -> String {
         NEVER.into()
     }
+    fn answer(&self, _: &str, _: i32, _: bool, _: &str) -> Result<String, String> {
+        Err(NEVER.into())
+    }
     fn agree(&self, _: &str, _: i32) -> Result<(), String> {
         Err(NEVER.into())
     }
