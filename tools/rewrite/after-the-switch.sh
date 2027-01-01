@@ -130,7 +130,7 @@ edit(wiring,
 # Kotlin's walk of its APK goes with it, and the test that every walk refuses a person's phone asks the others.
 edit(f"{crates}/neue-android/tests/walks.rs",
      ('    let (walk, kotlins) = (at("rust/crates/neue-android/walk.sh"), at("tools/android/walk.sh"));\n', '    let walk = at("rust/crates/neue-android/walk.sh");\n'),
-     ('        ("kotlins", vec!["bash", &kotlins]),\n', ""), ("[(&str, Vec<&str>); 18]", "[(&str, Vec<&str>); 16]"),
+     ('        ("kotlins", vec!["bash", &kotlins]),\n', ""), ("[(&str, Vec<&str>); 19]", "[(&str, Vec<&str>); 17]"),
      # Day 6 of the week is over, and is walked no more. Its tools stay beside switch-folder.py, which presses and reads by them.
      ('    let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));\n', ""),
      ('        ("six", vec!["python3", "-B", &six, "out", "--kotlin", "a.apk", "--rust", "b.apk", "--home", &made_up]),\n', ""),
@@ -140,6 +140,13 @@ cut(f"{crates}/neue-app/src/study.rs", "        let kotlin = concat!(", "       
 edit(f"{crates}/neue-app/src/study.rs", ("    fn its_numbers_are_kotlins() {", "    fn its_numbers_are_what_they_were() {"))
 # It presses and reads by day_six.py, which stands beside it then.
 edit("tools/release/update-on-android.py", ('sys.path.insert(0, f"{ROOT}/tools/rewrite")\n', ""))
+# The folder that goes there and back is the one the Kotlin app last wrote, and what it is made and walked with has moved.
+edit("tools/release/there-and-back.py",
+     ("    tools/rewrite/stores.sh --home <made>                                        a folder with one of every store, as Kotlin writes it\n",
+      "    tar -xzf fixtures/whole/home.tar.gz -C <made>                                a folder with one of every store, as Kotlin last wrote it\n"),
+     ('REWRITE = Path(__file__).resolve().parents[1] / "rewrite"\nsys.path.insert(0, str(REWRITE))\n',
+      'TOOLS = Path(__file__).resolve().parents[1]\nsys.path.insert(0, str(TOOLS / "walk"))\n'),
+     ('str(REWRITE / "year.py")', 'str(TOOLS / "soak/year.py")'))
 # What is said of a deck that could not be read was Kotlin's sentence: it stays one.
 edit(wiring,
      ('    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt");\n    let words =\n', "    let words =\n"),
