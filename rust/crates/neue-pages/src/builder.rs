@@ -456,6 +456,8 @@ pub struct BuilderState {
     /// How tall the pool's header was last laid out on an upright phone, in dp: what the dock's Split keeps room for
     /// (`TallBuilder`'s `header`).
     pub pool_header: Cell<f32>,
+    /// How high each section's words on how it is filled are on a phone, at their own size and at the letters', in dp.
+    pub hints: Cell<[Hint; 3]>,
     /// How much of the page's foot the soft keyboard covers while something of the page is typed, in pixels.
     pub(crate) covered: Cell<i32>,
     /// The part of a phone's pool on show (`PhonePool`'s `tab`).
@@ -520,6 +522,7 @@ pub(crate) struct Own {
     lean: Rc<Lean>,
     scrolled: Cell<Scrolled>,
     pool_header: Cell<f32>,
+    hints: Cell<[Hint; 3]>,
     out: (bool, bool),
     dock_pane: DockPane,
     swatches: Swatches,
@@ -570,6 +573,7 @@ impl BuilderState {
         swap(&mut self.lean, &mut other.lean);
         self.scrolled.swap(&other.scrolled);
         self.pool_header.swap(&other.pool_header);
+        self.hints.swap(&other.hints);
         swap(&mut self.pool_out, &mut other.out.0);
         swap(&mut self.column_out, &mut other.out.1);
         swap(&mut self.dock_pane, &mut other.dock_pane);
@@ -662,6 +666,7 @@ impl BuilderState {
             composing: None,
             scrolled: Cell::default(),
             pool_header: Cell::new(0.0),
+            hints: Cell::default(),
             dock_pane: DockPane::Cards,
             draft: None,
             alone: None,
@@ -1022,6 +1027,36 @@ fn pad_top(section: DeckSection, phone: bool) -> f32 {
     if section == DeckSection::Main { 0.0 } else { air(phone) }
 }
 
+/// How high a section's words on how it is filled are, in dp.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Hint {
+    /// At their own size.
+    pub least: f32,
+    /// At the size the letters are set.
+    pub own: f32,
+}
+
+/// What an empty `section` says: how a card gets there.
+fn hint_of(state: &BuilderState, section: DeckSection) -> &'static str {
+    desk_words::empty_section(state.form.touch(), (section == DeckSection::Side) == state.prefs.pool_to_side)
+}
+
+/// How high `words` are in `width` pixels with the letters at `scale`.
+fn hint_height(kit: &Kit, words: &str, width: i32, scale: f32) -> i32 {
+    let said = kit.clone().with_text(scale).words(words, false, true);
+    measure(&said, Constraints::up_to(width, INFINITY)).bounds.height
+}
+
+/// What each empty section of a phone's deck asks for its words, `width` pixels across.
+fn hints(kit: &Kit, state: &BuilderState, width: i32) -> [Hint; 3] {
+    let mut hints = [Hint::default(); 3];
+    for section in sections(state).into_iter().filter(|s| state.deck.section(*s).is_empty()) {
+        let high = |scale: f32| hint_height(kit, hint_of(state, section), width, scale) as f32 / kit.density;
+        hints[section as usize] = Hint { least: high(kit.text_scale.min(1.0)), own: high(kit.text_scale) };
+    }
+    hints
+}
+
 /// `chromeOf`: what a section spends on other than its cards.
 fn chrome_of(section: DeckSection, phone: bool) -> f32 {
     pad_top(section, phone) + air(phone)
@@ -1190,12 +1225,16 @@ impl Pieces {
         let labelled = vec![false; requests.len()];
         if self.enlarged.is_some() {
             let room = (width * zoom, deck_height);
-            return deck_labels::stack(room, CARD_RATIO, LABEL_ROW * density, &requests, &labelled);
+            let stacked = |r: &[_]| deck_labels::stack(room, CARD_RATIO, LABEL_ROW * density, r, &labelled).fit;
+            // It scrolls, so there is room for every line.
+            let fit = self.hinted(state, requests, density, f32::INFINITY, stacked);
+            return deck_labels::LabeledFit { place: deck_labels::LabelPlace::Rows, fit };
         }
         if phone {
             // Every section fitted over the dock, less a pixel each.
             let tall = deck_height - requests.len() as f32;
-            let fit = deck_fit::plan(&requests, width, tall, CARD_RATIO, 0.0);
+            let planned = |r: &[_]| deck_fit::plan(r, width, tall, CARD_RATIO, 0.0);
+            let fit = self.hinted(state, requests, density, tall, planned);
             return deck_labels::LabeledFit { place: deck_labels::LabelPlace::Rows, fit };
         }
         deck_labels::place(
@@ -1206,6 +1245,48 @@ impl Pieces {
             &requests,
             &labelled,
         )
+    }
+
+    /// A phone's deck fitted, an empty section as high as its words on how it is filled: a row of cards fifteen across is lower
+    /// than one line of them (B1739). It grows into the room the deck leaves; where there is none the cards give it the lines at
+    /// the words' own size, and never less.
+    fn hinted(
+        &self,
+        state: &BuilderState,
+        mut requests: Vec<SectionFitRequest>,
+        density: f32,
+        room: f32,
+        fitted: impl Fn(&[SectionFitRequest]) -> deck_fit::DeckFit,
+    ) -> deck_fit::DeckFit {
+        let fit = fitted(&requests);
+        let empty = |i: &usize| state.deck.section(self.sections[*i].section).is_empty();
+        let asked = |i: usize| (state.hints.get()[self.sections[i].section as usize], fit.sections[i].grid_height);
+        // Every one of them has its lines at their own size before any has larger ones.
+        let least = |i: usize| (asked(i).0.least * density - asked(i).1).max(0.0);
+        let all: Vec<usize> = (0..self.sections.len()).filter(empty).collect();
+        let mut spare = (room - fit.total_height - all.iter().map(|i| least(*i)).sum::<f32>()).max(0.0);
+        let more = |i: usize| {
+            let more = (asked(i).0.own * density - asked(i).1 - least(i)).clamp(0.0, spare);
+            spare -= more;
+            least(i) + more
+        };
+        let grown: Vec<f32> = all.iter().copied().map(more).collect();
+        if grown.iter().all(|more| *more <= 0.0) {
+            return fit;
+        }
+        // The others keep their rows as they stand, which the cards drawn smaller for one would take under their words.
+        let held: Vec<(usize, f32)> = all.iter().zip(&grown).map(|(i, more)| (*i, asked(*i).1 + more)).collect();
+        for (i, high) in &held {
+            // Its height stands beside its paper's, and no row of cards has a part in it.
+            requests[*i].baseline_count = 0;
+            requests[*i].extra_height = 0.0;
+            requests[*i].chrome_height += high;
+        }
+        let mut fit = fitted(&requests);
+        for (i, high) in held {
+            (fit.sections[i].rows, fit.sections[i].grid_height) = (1, high);
+        }
+        fit
     }
 
     /// The deck fitted at the wheel's size and at the size that fills its column, the gaps of the Extra and Side Decks
@@ -1427,7 +1508,15 @@ pub(crate) fn body(
         state.pool_header.set(tall as f32 / kit.density);
     }
     state.text_scale.set(kit.text_scale);
-    let frame = Rc::new(Frame::of(state, width, height, kit.density));
+    let mut frame = Frame::of(state, width, height, kit.density);
+    if state.form.phone() {
+        // An empty section is as high as its words, which are as wide as the deck's column.
+        let hints = hints(kit, state, frame.deck_width);
+        if state.hints.replace(hints) != hints {
+            frame = Frame::of(state, width, height, kit.density);
+        }
+    }
+    let frame = Rc::new(frame);
     *state.frame.borrow_mut() = Some(Rc::clone(&frame));
     let page = match state.form {
         Form::Desk | Form::Tablet => panes(kit, state, faces, &frame, docked),
@@ -2863,19 +2952,18 @@ fn section_pane(
         cells.push(bar);
         stays += 1;
     }
+    let phone = state.form.phone();
     let empty = ids.is_empty().then(|| {
-        let quick = (section.section == DeckSection::Side) == state.prefs.pool_to_side;
-        let words = desk_words::empty_section(state.form.touch(), quick);
-        // A phone's section may be no higher than a line: large letters give way there, down to their own size.
-        let said = |scale: f32| kit.clone().with_text(scale).words(words, false, true);
-        let whole = |scale: &f32| measure(&said(*scale), Constraints::up_to(width, INFINITY)).bounds.height <= height;
+        let words = hint_of(state, section.section);
+        // A phone's deck may leave no more than the words' own size: large letters give way there, down to it.
+        let whole = |scale: &f32| hint_height(kit, words, frame.deck_width, *scale) <= height;
         let own = kit.text_scale;
-        let scale = if state.form.phone() && own > 1.0 {
+        let scale = if phone && own > 1.0 {
             (0..=8).map(|step| own - (own - 1.0) * step as f32 / 8.0).find(whole).unwrap_or(1.0)
         } else {
             own
         };
-        said(scale).outside(vec![zen.quiet()])
+        kit.clone().with_text(scale).words(words, false, true).outside(vec![zen.quiet()])
     });
     // The card the bump is over is drawn above its neighbours, so its lift is never tucked under the next one along.
     let over = Over(lean::under_the_bump(&state.lean), stays);
@@ -2889,15 +2977,14 @@ fn section_pane(
     let mut grid =
         Node::stack((Bias::START, Bias::START), under).with(Modifier::Width(width)).with(Modifier::Height(height));
     if let Some(words) = empty {
-        grid = Node::stack((Bias::CENTER, Bias::CENTER), vec![grid, words])
-            .with(Modifier::Width(width))
-            .with(Modifier::Height(height));
+        // On a phone they are as wide as its column, and not as a deck that had to be drawn smaller.
+        let across = if phone { Modifier::FillMaxWidth } else { Modifier::Width(width) };
+        grid = Node::stack((Bias::CENTER, Bias::CENTER), vec![grid, words]).with(across).with(Modifier::Height(height));
     }
     let aimed = section.section == DeckSection::Side && state.form.touch() && state.prefs.pool_to_side;
     if landed.is_some() || aimed {
         grid = grid.outside(vec![Modifier::Draw(markers::landing_ring(kit, landed.is_some()))]);
     }
-    let phone = state.form.phone();
     let (over, under) = (kit.px(pad_top(section.section, phone)), kit.px(air(phone)));
     Node::stack((Bias::CENTER, Bias::START), vec![grid])
         .with(Modifier::FillMaxWidth)

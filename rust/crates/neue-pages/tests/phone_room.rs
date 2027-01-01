@@ -8,8 +8,12 @@ use neue_pages_common as common;
 use common::decks::{settle, shots_of};
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::desk_words;
+use neue_core::layout::phone_deck::PhoneCardSize;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
 use neue_kit::kit::{Kit, Role};
-use neue_kit::layout::{Property, Reading};
+use neue_kit::layout::{Constraints, INFINITY, Property, Reading, measure};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
@@ -208,21 +212,57 @@ fn the_pool_s_cards_rise_over_its_lines_on_a_phone_lying_down() {
     }
 }
 
-/// How the empty deck is filled was cut through a line, in all three of its sections.
+/// What an empty section says on a phone whose pool adds to the Main and Extra Decks.
+fn hint_in(section: &str) -> &'static str {
+    desk_words::empty_section(true, section != "side")
+}
+
+/// How an empty section is filled was cut through a line: a row of cards fifteen across is lower than one line of it, and the Side
+/// Deck's takes two (B1739).
 #[test]
-fn an_empty_deck_s_hints_are_whole_lines_with_large_letters() {
-    for size in UPRIGHT {
-        for letters in [2.0, 2.6] {
-            let mut w = phone(size, letters, PageId::Builder);
-            w.hands.app.builder.deck = neue_core::model::deck::Deck::default();
-            still(&mut w);
-            let hint = "Double-tap a card in the pool, or drag it here";
-            let all: Vec<_> = w.hands.page.readings().into_iter().filter(|r| r.value == hint).collect();
-            assert_eq!(all.len(), 2, "{size:?} x{letters}: {:?}", w.said());
-            for one in all {
-                let (wide, tall) = (one.exact[2] - one.exact[0], one.exact[3] - one.exact[1]);
-                let own = w.hands.kit.width_of(hint, Role::Text) as f32;
-                assert!(tall >= 38.0 && wide * (tall / 40.0) >= own * 0.95, "{size:?} x{letters}: {one:?}");
+fn an_empty_section_s_hint_is_read_to_its_last_line() {
+    let made_up = |count: usize| (0..count).map(|i| CardId(900_000_001 + (i as i32 % 20))).collect::<Vec<_>>();
+    for size in UPRIGHT.into_iter().chain([(411, 914)]).chain(LYING) {
+        for letters in [1.0, 1.3, 2.0, 2.6] {
+            for (main, extra) in [(0, 0), (9, 0), (60, 0), (40, 15)] {
+                for cards in [PhoneCardSize::Overview, PhoneCardSize::Large] {
+                    if cards == PhoneCardSize::Large && main != 9 {
+                        continue;
+                    }
+                    let mut w = phone(size, letters, PageId::Builder);
+                    w.hands.app.builder.prefs.cards = cards;
+                    w.hands.app.builder.deck = Deck { main: made_up(main), extra: made_up(extra), ..Deck::default() };
+                    still(&mut w);
+                    let at = format!("{size:?} x{letters}, {main} and {extra}, {cards:?}");
+                    let empty = usize::from(main == 0) + usize::from(extra == 0) + 1;
+                    let said: Vec<_> =
+                        w.hands.page.readings().into_iter().filter(|r| r.value.contains("or drag it here")).collect();
+                    assert_eq!(said.len(), empty, "{at}: {:?}", w.said());
+                    let pane = w.hands.page.whole("pane:side").expect("the Side Deck");
+                    let across = (pane[2] - pane[0]) as i32;
+                    if cards == PhoneCardSize::Large {
+                        // It scrolls, so what is out of sight has no box to read: the section has the room for every line.
+                        for (section, hint) in [("main", main == 0), ("extra", extra == 0), ("side", true)] {
+                            let Some(hint) = hint.then(|| hint_in(section)) else { continue };
+                            let words = w.hands.kit.clone().with_text(letters).words(hint, false, true);
+                            let asks = measure(&words, Constraints::up_to(across, INFINITY)).bounds.height as f32;
+                            let grid = w.hands.page.whole(&format!("grid:{section}")).expect("the section");
+                            assert!(grid[3] - grid[1] + 1.0 >= asks, "{at}: {section} {grid:?} for {asks}");
+                        }
+                        continue;
+                    }
+                    for one in said {
+                        let box_of = (one.exact[2] - one.exact[0], one.exact[3] - one.exact[1]);
+                        // The size they were set at is the one whose lines are as wide as the box.
+                        let own = letters;
+                        let whole = (0..=8).map(|step| own - (own - 1.0) * step as f32 / 8.0).any(|scale| {
+                            let words = w.hands.kit.clone().with_text(scale).words(&one.value, false, true);
+                            let asks = measure(&words, Constraints::up_to(across, INFINITY)).bounds;
+                            (asks.width as f32 - box_of.0).abs() < 1.5 && (asks.height as f32 - box_of.1).abs() < 1.5
+                        });
+                        assert!(whole, "{at}: {one:?}");
+                    }
+                }
             }
         }
     }
