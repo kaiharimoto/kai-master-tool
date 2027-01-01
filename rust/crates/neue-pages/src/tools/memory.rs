@@ -300,10 +300,16 @@ fn whose_rules(desk: &Desk<'_>, on: &Target, in_web: bool) -> Option<String> {
         MemoryKind::Guide | MemoryKind::Deck => on.1.clone(),
         MemoryKind::Web if in_web => match &desk.caller.read_back {
             Some(back) => back.about.as_ref().and_then(|stood| stood.deck.clone()),
-            None => desk.app.builder.deck_id.clone(),
+            None => deck_meant(desk).0,
         },
         _ => None,
     }
+}
+
+/// The deck a note of "the deck" is of where the call names none: its swarm's own, whatever is open (B1830), else the builder's.
+fn deck_meant(desk: &Desk<'_>) -> (Option<String>, String) {
+    let own = desk.caller.about.clone().map(|(id, name)| (Some(id), name));
+    own.unwrap_or_else(|| (desk.app.builder.deck_id.clone(), desk.app.builder.named()))
 }
 
 fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
@@ -339,7 +345,7 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     let in_web = scope == "deck" && kind == MemoryKind::Web;
     let entry = text.map(|t| {
         let stood = desk.caller.read_back.as_ref().and_then(|back| back.about.as_ref());
-        let name = stood.map_or_else(|| desk.app.builder.named(), |stood| stood.deck_name.clone());
+        let name = stood.map_or_else(|| deck_meant(desk).1, |stood| stood.deck_name.clone());
         if in_web && !t.starts_with('[') { format!("[{name}] {t}") } else { t.to_string() }
     });
     let write = match (action, &entry, old) {
@@ -799,6 +805,8 @@ fn memory_report(desk: &mut Desk<'_>) -> Vec<String> {
     let builder = &desk.app.builder;
     let of = session.and_then(|s| s.deck_id.clone()).or_else(|| builder.deck_id.clone());
     let name = session.and_then(|s| s.deck_name.as_deref().map(one_line::joined)).unwrap_or_else(|| builder.named());
+    // A swarm beside the panel: its own, and not the one of the conversation the person is in.
+    let (of, name) = desk.caller.about.clone().map_or((of, name), |(id, name)| (Some(id), name));
     if let Some(of) = of {
         lines.push(reach(desk, &format!("The guide to {name} (guide)"), MemoryKind::Guide, Some(&of), "guide"));
     }

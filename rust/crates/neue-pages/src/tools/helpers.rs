@@ -252,7 +252,7 @@ fn asker(desk: &mut Desk<'_>) -> Result<Asker, String> {
         session: desk.talk.session.as_ref().map(|s| s.id.clone()).unwrap_or_default(),
         connection: desk.talk.run_connection.clone().or_else(|| prefs.connection().cloned()),
         tools: super::offered(desk.app, desk.talk).into_iter().cloned().collect(),
-        deck: desk.app.builder.deck_id.clone(),
+        deck: desk.caller.about.as_ref().map(|(id, _)| id.clone()).or_else(|| desk.app.builder.deck_id.clone()),
         crew: crew_of(desk),
         prefs,
         name,
