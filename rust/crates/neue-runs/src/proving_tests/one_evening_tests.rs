@@ -263,7 +263,6 @@ fn a_no_in_the_tray_is_a_no_on_the_card() {
                 assert!(trays(&room).all().all(|q| q.state() == State::Dropped), "{first} {answer}: no no was said");
                 continue;
             }
-            press(&mut room, "tray:close");
             for reopened in [false, true] {
                 if reopened {
                     hands::new_chat(&mut room.host.app);

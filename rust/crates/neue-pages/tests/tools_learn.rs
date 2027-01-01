@@ -1419,8 +1419,9 @@ fn an_account_of_the_person_is_theirs_once_they_say_so() {
     }
     press(&mut w, "tray:yes:");
     assert_eq!(known(&w, "Hold one Lantern"), ("the person, 2026-12-31".into(), "stated"));
-    press(&mut w, "tray:back:");
+    w.click("shell:note");
     assert_eq!((known(&w, "Hold one Lantern"), questions(&w)), (account.clone(), vec![State::Open]));
+    w.click("ai:tray");
     press(&mut w, "tray:no:");
     assert_eq!((known(&w, "Hold one Lantern"), questions(&w)), (account, vec![State::No]));
     // What was answered of the same words is not asked again.

@@ -689,7 +689,6 @@ fn a_plan_of_ais_is_marked_wrong_on_siding() {
     r.press("siding:asked:1");
     let yes = r.w.hands.page.presses().iter().map(|(p, _)| p.name.clone()).find(|n| n.starts_with("tray:yes:"));
     r.press(&yes.expect("a yes"));
-    r.press("tray:close");
     assert!(r.w.has("siding:again:1") && !r.w.has("siding:again:0"), "{:?}", r.w.said());
     r.press("siding:again:1");
     let one = format!("Never side out {}", r.out);
@@ -917,7 +916,6 @@ fn a_rule_ai_drafted_asks_for_its_yes() {
         format!("Never side out {} against {FOE}, going second. Shall this refuse what Ai writes from now on?", r.out);
     assert!(r.w.mentions(&sentence) && r.w.mentions(wrong), "{:?}", r.w.said());
     r.press(&yes[0]);
-    r.press("tray:close");
     assert!(r.one_rule().yes > 0 && r.asked("set_siding_plan", &plan).is_error, "it refuses now");
     // Settled in the list, another is asked no more.
     let mut r = Room::new();
@@ -926,7 +924,6 @@ fn a_rule_ai_drafted_asks_for_its_yes() {
     r.asked("rule_draft", &draft(&r.out.clone()));
     let no = waits(&mut r)[0].replace("tray:yes:", "tray:no:");
     r.press(&no);
-    r.press("tray:close");
     assert_eq!(r.one_rule().hand, rule::OFF);
     let mut r = Room::new();
     r.talks("chat", &[wrong]);

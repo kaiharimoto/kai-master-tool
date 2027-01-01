@@ -195,8 +195,7 @@ fn a_plan_that_stands_is_changed_by_the_persons_yes_alone() {
     r.press("tray:yes:");
     r.is(1, "They have an answer.");
     assert_eq!(r.state(&q.id), State::Yes);
-    assert!(r.w.does("tray:never:").is_empty(), "it is what they wanted");
-    r.press("tray:close");
+    assert!(!r.w.has("tray:close"), "answered, they are on the page they came from: {:?}", r.w.said());
     assert!(r.w.has("siding:again:1"), "the new one is Ai's: {:?}", r.w.said());
     // What is asked over the new one goes with it.
     r.plan(2, "Better still.");
@@ -253,7 +252,6 @@ fn a_yes_that_was_done_is_no_yes_to_the_next() {
         r.sides();
         r.press("siding:asked:1");
         r.press("tray:yes:");
-        r.press("tray:close");
         r.is(1, "Two.");
         r.by_hand(1, 2);
         r.is(2, "Two.");
@@ -400,7 +398,6 @@ fn a_plan_that_moved_meanwhile_stands() {
     r.sides();
     r.press("siding:asked:1");
     r.press("tray:yes:");
-    r.press("tray:close");
     r.by_hand(1, 2);
     // Among the answers: something else waits, by which the tray is opened.
     r.first();
@@ -504,7 +501,6 @@ fn a_yes_the_app_closed_on_is_known_for_made() {
     r.sides();
     r.press("siding:asked:1");
     r.press("tray:yes:");
-    r.press("tray:close");
     r.is(1, "Two.");
     r.put(&tray::path(&r.deck), &before);
     r.put("run/questions.json", "{}");
@@ -513,7 +509,7 @@ fn a_yes_the_app_closed_on_is_known_for_made() {
     r.press("siding:asked:1");
     r.press("tray:yes:");
     assert!(r.tray().get(&q.id).expect("it").became().is_some_and(|e| e.kind == tray::DONE), "{:?}", r.tray());
-    r.press("tray:back:");
+    r.press("shell:note");
     r.is(0, "One.");
 }
 
@@ -584,7 +580,6 @@ fn what_failed_or_is_out_of_date_is_asked_anew() {
         r.sides();
         r.press("siding:asked:1");
         r.press("tray:yes:");
-        r.press("tray:close");
     };
     let again = |r: &mut Room| {
         let said = r.plan(1, "Two.");

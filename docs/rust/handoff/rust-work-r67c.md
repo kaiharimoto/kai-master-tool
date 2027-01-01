@@ -672,3 +672,10 @@ question). *Taint means Keep* stands as it is until this is joined.
 11. **An agent's question that is cut** (B1832): *Show all* under it in the swarm's block and, for a swarm beside the panel, in the tray. A paired phone is told how long all of it is and offers no Yes
     to what it was not shown; the desk refuses one, also from a phone that does not know of it, whose print is another. A question that waits for somebody with only their phone is so answered no or
     runs out: nobody's night was found to hang on it, for Overnight never waits for a yes.
+12. **Answered, the next question comes by itself** (LATER 93, first half). Over it stands the answer just given in one line, with *Take it back*; Later, No and Yes rest for 700 ms and begin again
+    with each press in that time, so that neither a double click nor a key held down answers two. What was put off does not come again by itself. After the last the tray closes and a note says the
+    answer with its way back; opened from the Siding page it closes after its one. It stays open where something is left to say: what could not be done, and *Never again* after a No to a siding plan.
+    Opening the tray puts its note away, which would stand on its presses. By the keys a question is three presses at most, on a phone one tap. A question is called in that line as it was asked:
+    what a swarm wrote was called "It was decided in the swarm's review already." once it was. The remote's page on a phone keeps its *Next*: what comes of an answer there is known by the desk alone.
+    **A double click on the last answer falls on what is beneath**, as on any dialog that closes (B1816, r713's: told them). For kai: `for-kai-r67c/10-the-next-comes-by-itself.png`.
+    Beside it: `neue-operator --test records` fell once in some hundreds for the made-up name of its own folder; it looks for three letters now.

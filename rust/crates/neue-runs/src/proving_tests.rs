@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use neue_ai::crews::reviews::{BookWrite, Writer};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, PENDING, UNDONE};
@@ -55,6 +57,8 @@ fn opens(room: &mut Room, harbours: usize) {
 fn room() -> Room {
     let (mut room, _) = Room::new(|_| Says::Words("done"));
     opens(&mut room, 3);
+    // Its show has been seen: it would break in by the clock.
+    room.host.app.update_settings(|s| s.ai.takeover = "seen".into());
     let outside = room.runs.crews().reviews().outside();
     outside.mark_here("s");
     outside.taint("s", "t1", &["web_fetch a page".to_string()]).expect("kept");
@@ -129,6 +133,10 @@ fn asked(room: &mut Room) -> Question {
 
 /// What is called so now pressed, whatever question it is of.
 fn press(room: &mut Room, what: &str) {
+    if ["tray:yes:", "tray:no:", "tray:later:"].iter().any(|of| what.starts_with(of)) {
+        // A question that came in another's place rests until the second click of two is past.
+        thread::sleep(Duration::from_millis(720));
+    }
     let at = room.until(what, |room| {
         let drawn = room.host.lay_out()?;
         let all = drawn.placed.presses();
@@ -272,7 +280,7 @@ fn an_answer_that_was_carried_out_is_not_taken_back() {
     room.ticks(5);
     let drawn = room.host.lay_out().expect("drawn");
     let names: Vec<String> = drawn.placed.presses().iter().map(|(p, _)| p.name.clone()).collect();
-    assert!(!names.iter().any(|n| n.starts_with("tray:back:")), "{names:?}");
+    assert!(!names.iter().any(|n| n.starts_with("tray:back:") || n == "shell:note"), "{names:?}");
     assert!(trays(&room).open().is_empty());
 }
 
@@ -409,6 +417,12 @@ fn adds_chapter(room: &Room, title: &str, words: &str) {
 }
 
 /// All that is said in the window now.
+/// Waited until a question that the press at `last` brought can be answered.
+fn rests(last: &mut Instant) {
+    thread::sleep(Duration::from_millis(720).saturating_sub(last.elapsed()));
+    *last = Instant::now();
+}
+
 fn on_show(room: &mut Room) -> Vec<String> {
     room.ticks(3);
     // Made a little higher, so that it is laid out anew.
@@ -490,7 +504,7 @@ fn what_one_swarm_wrote_is_asked_at_once() {
     assert!(trays(&room).all().all(|q| q.state() == State::Yes));
     let all = on_show(&mut room).join("\n");
     assert!(all.contains("You said yes to all 3."), "{all}");
-    press(&mut room, "tray:back-all");
+    press(&mut room, "shell:note");
     assert_eq!(states(&room), [UNDONE, UNDONE, UNDONE]);
     assert!(!read(&room, GUIDE).contains(WORDS) && !read(&room, BOOK).contains("The Moth"), "{}", read(&room, BOOK));
     room.ticks(5);
@@ -508,7 +522,7 @@ fn a_no_to_all_takes_all_of_it_out() {
     assert_eq!(states(&room), [UNDONE, UNDONE, UNDONE]);
     assert!(!read(&room, GUIDE).contains(WORDS) && !read(&room, BOOK).contains("The "), "{}", read(&room, BOOK));
     assert!(trays(&room).all().all(|q| q.state() == State::No));
-    assert!(!names(&mut room).iter().any(|n| n == "tray:back-all"), "what a no took out stays out");
+    assert!(!names(&mut room).iter().any(|n| n == "shell:note"), "what a no took out stays out");
 }
 
 /// The yes is to the list as it was drawn. What was decided since is none of it, and what was written since is asked after it.
@@ -536,7 +550,6 @@ fn a_yes_to_all_is_to_what_was_listed_and_to_nothing_else() {
     );
     press(&mut room, "tray:yes:@");
     assert_eq!(states(&room), [UNDONE, KEPT, KEPT, PENDING]);
-    press(&mut room, "tray:next");
     let all = on_show(&mut room).join("\n");
     assert!(all.contains("Nobody was shown this."), "by itself now: {all}");
 }
@@ -552,7 +565,6 @@ fn one_by_one_opens_them_singly() {
     assert!(all.contains("3 left") && all.contains("is right: \u{201c}Always side"), "{all}");
     press(&mut room, "tray:no:q");
     assert_eq!(states(&room), [UNDONE, PENDING, PENDING]);
-    press(&mut room, "tray:next");
     press(&mut room, "tray:yes:q");
     assert_eq!(states(&room), [UNDONE, KEPT, PENDING]);
 }
@@ -624,10 +636,11 @@ fn only_what_a_yes_let_in_is_taken_out() {
     let other = there.replace("Wrote what the page says", "Wrote another thing");
     assert_ne!(there, other);
     put(&room, &path, &other);
-    press(&mut room, "tray:back:");
+    press(&mut room, "shell:note");
     assert_eq!(states(&room), [KEPT]);
     assert!(on_show(&mut room).join("\n").contains("not as you were shown it any more"));
     put(&room, &path, &there);
+    press(&mut room, "shell:note");
     press(&mut room, "tray:do:");
     assert_eq!(states(&room), [UNDONE]);
     assert!(!read(&room, GUIDE).contains(WORDS));
@@ -662,7 +675,7 @@ fn a_nights_writes_are_one_question_beside_ais_own() {
     press(&mut room, "ai:tray");
     press(&mut room, "tray:yes:@");
     assert!(states(&room).iter().all(|s| s == KEPT));
-    press(&mut room, "tray:back-all");
+    press(&mut room, "shell:note");
     assert!(states(&room).iter().all(|s| s == UNDONE));
 }
 

@@ -710,7 +710,7 @@ fn read(app: &App, q: &Question) -> Read {
             };
             (reads(&w), called, does)
         }
-        Err(why) => (Reading::says(why), why.to_string(), Did::Changed),
+        Err(why) => (Reading::says(why), reading::quote(&q.claim, 160), Did::Changed),
     };
     let (Some(engine), Some(held)) = (crews::engine(app), app.held::<Writes>()) else { return read() };
     let now = engine.reviewed();

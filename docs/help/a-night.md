@@ -45,16 +45,18 @@ Where the report asks whether your goal is reached, only you know. **Reached** e
 
 ## What waits for you
 
-Press **Answer 2 questions**. They come one at a time.
+Press **Answer 2 questions**. They come one at a time, and the next comes by itself once you have answered.
 
 ![A question of Ai's own](pictures/night-ask.png)
 
-**Yes** and Ai goes by it from now on. **No** and it does not ask that again. **Later** puts it behind the others. The question above changes no card: what a yes does is always written over the buttons.
+**Yes** and Ai goes by it from now on. **No** and it does not ask that again. **Later** leaves it for another time. The question above changes no card: what a yes does is always written over the buttons.
 
 ![What a swarm wrote after it read the web](pictures/night-wrote.png)
 
 This one is about what the night wrote into your guide **after reading a web page**. A page may be wrong, so you are asked. It is in the guide already: **Yes** keeps it, **No** takes it out. **Read it** shows one of them
 whole, and **One by one** lets you answer each by itself.
+
+Over it stands what you said to the one before, with **Take it back** under it. After the last one the page closes, and the same stands at the foot of the window for a few seconds.
 
 Some of it you are not asked about, because the app could check it: the words on a card, or how often you open it. That is what **2 were proved** means.
 
@@ -62,14 +64,12 @@ Some of it you are not asked about, because the app could check it: the words on
 
 | What | How |
 | --- | --- |
-| An answer you just gave | **Take it back**, right under it |
+| An answer you just gave | **Take it back**, over the next question or at the foot of the window |
 | **Reached** or **Not yet** | **Take it back**, in the report, as long as it is open |
 | An answer of another day | **More…**, **Your yes or no**, then **Your answers** |
 | What the app let in by itself | **Undo the 2 proved**, in the same place. Nothing more of that night goes in without you then |
 | One thing the night changed | In the morning report, show its kind and press **Undo** beside it. What was written together with it goes too |
 | Something the report does not show | In the conversation of that night, **Undo** under **What the agents wrote** |
-
-![An answer, and the way back beside it](pictures/night-answered.png)
 
 What was taken out stays in the report and says **Taken back**, so you can see what it was.
 

@@ -22,7 +22,7 @@ use super::{Hand, Left, Of, Trays, deeds};
 use crate::ai::{AiState, apart, hands};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Field};
+use crate::shell::{self, After, App, Dialog, Field, Note};
 use neue_core::ai::questions::siding::KIND;
 
 /// What opens it.
@@ -68,6 +68,7 @@ type Key = (String, Vec<String>);
 
 /// The dialog.
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // Each is a thing of its own that they did.
 struct Ask {
     /// What is on show, once it was drawn. It stays until the person asks for the next: nothing that comes meanwhile takes its
     /// place under their hand, and a second press in the same place answers none they have not read.
@@ -94,6 +95,60 @@ struct Ask {
     out: Vec<((String, String), String)>,
     /// Whether the answers are on show and not the question.
     answered: bool,
+    /// It was opened for one question: with that answered they go back to where they came from.
+    alone: bool,
+    /// The answer before this question, in one line over it.
+    given: Option<Given>,
+    /// When that was given: for a moment no press answers the question that came in its place.
+    rests: Option<i64>,
+    /// The answer this press gave, where there is nothing more to say of it here.
+    gave: Option<Given>,
+    /// What they put off since this was opened, which does not come again by itself.
+    later: Vec<String>,
+}
+
+/// An answer just given, as it stands over the next question.
+struct Given {
+    deck: String,
+    ids: Vec<String>,
+    /// What was asked, and what they said.
+    line: String,
+    /// What came of it, where it was one answer to several.
+    did: Option<super::Did>,
+    /// Whether it can be taken back.
+    back: bool,
+    /// Where a rule against the like of it can be made, by how the press for that names it.
+    never: Option<String>,
+}
+
+/// How long the question that came in the place of one rests, in milliseconds: the second click of two answers nothing.
+const TWICE: i64 = 700;
+/// The answer over the question taken back.
+const UNSAYS: &str = "tray:back:given";
+
+/// What the tray said in a note as it closed.
+#[derive(Default)]
+struct Noted(String);
+
+impl shell::Held for Noted {
+    fn make(_: &App) -> Self {
+        Self::default()
+    }
+}
+
+/// Says `note`, and knows it for the tray's.
+fn notes(app: &mut App, note: Note) {
+    app.with(|noted: &mut Noted, _| noted.0 = note.words().to_string());
+    app.notes.say(note);
+}
+
+/// The dialog open, and nothing of what it said before over it: that would stand on its presses, and open a second one over this.
+fn opens(app: &mut App, ask: Ask) {
+    let said = app.with(|noted: &mut Noted, _| std::mem::take(&mut noted.0));
+    if !said.is_empty() {
+        app.notes.over(&said);
+    }
+    app.open_dialog(ask);
 }
 
 /// Opened: on what waits, or on what was answered where nothing does.
@@ -101,7 +156,7 @@ pub(crate) fn open(app: &mut App) {
     super::ready(app);
     super::read_again(app);
     let answered = count(app) == 0;
-    app.open_dialog(Ask { answered, ..Ask::default() });
+    opens(app, Ask { answered, ..Ask::default() });
 }
 
 /// Opened on the question `id` of `deck` where it still waits, and on those that are asked at once with it.
@@ -111,7 +166,7 @@ pub(crate) fn open_on(app: &mut App, deck: &str, id: &str) {
     // With those it is asked together with.
     let with = waiting(app, false).into_iter().find(|(of, all)| of.deck == deck && all.iter().any(|q| q.id == id));
     let Some(ids) = with.map(|(_, all)| all.iter().map(|q| q.id.clone()).collect()) else { return open(app) };
-    app.open_dialog(Ask { on: RefCell::new(Some((deck.to_string(), ids))), ..Ask::default() });
+    opens(app, Ask { on: RefCell::new(Some((deck.to_string(), ids))), alone: true, ..Ask::default() });
 }
 
 /// How many questions wait: those of the trays, and what a swarm beside the panel asks in its own conversation.
@@ -350,11 +405,7 @@ pub(crate) fn beneath(waits: bool, field: Node, over: Node) -> Node {
 
 /// Said once the person has said yes to `q`: that the app did nothing by it, where that is so.
 pub(crate) fn yes(name: &str, q: &Question) -> String {
-    if deeds::does_nothing(q) {
-        format!("You said yes. The app has changed nothing: {name} goes by it from now on.")
-    } else {
-        "You said yes.".to_string()
-    }
+    if deeds::does_nothing(q) { format!("Yes. {name} goes by it from now on.") } else { "You said yes.".to_string() }
 }
 
 /// What was said to the question on show, the way back, and the next: to press only once it was said.
@@ -525,6 +576,8 @@ impl Ask {
         if id == telling::SEVERAL {
             return self.does_all(app, did, (&deck, &print), &hand);
         }
+        // As it was asked: what it is called may be another thing once it is decided.
+        let asked = trays(app).iter().find(|of| of.deck == deck).and_then(|of| of.tray.get(&id)).map(|q| asked(app, q));
         let done = match did {
             YES | NO => super::answer(app, (&deck, &id, &print), did == YES, &self.why, &hand),
             LATER => super::later(app, &deck, &id, &hand),
@@ -539,11 +592,44 @@ impl Ask {
             self.why = String::new();
         }
         self.said = done.err();
-        // What was said to it, the way back and the next stand under it all.
-        if taken || self.put_off {
+        if (taken || self.put_off) && self.said.is_none() {
+            self.gave = Given::new(app, (&deck, &id), did, &asked.unwrap_or_default());
+        } else if taken {
+            // What was said to it, what could not be done, the way back and the next stand under it all.
             app.scroll_dialog(true);
         }
         Some(())
+    }
+
+    /// After an answer: the next question that they have not put off, with the answer over it; with none left the tray closes, and the answer is said in
+    /// a note with its way back.
+    fn goes_on(&mut self, app: &mut App) -> After {
+        let Some(given) = self.gave.take() else { return After::Stays };
+        let mut later = std::mem::take(&mut self.later);
+        if self.put_off {
+            later.extend(given.ids.iter().cloned());
+        }
+        let next = waiting(app, self.singly).into_iter().find(|(_, all)| !all.iter().all(|q| later.contains(&q.id)));
+        let next = next.map(|(of, all)| (of.deck.clone(), all.iter().map(|q| q.id.clone()).collect()));
+        let (singly, alone, out) = (self.singly, self.alone, std::mem::take(&mut self.out));
+        if let Some(next) = next.filter(|_| !alone) {
+            let (on, rests) = (RefCell::new(Some(next)), Some(app.time));
+            *self = Ask { on, given: Some(given), rests, later, singly, out, ..Ask::default() };
+            app.scroll_dialog(false);
+            return After::Stays;
+        }
+        if given.never.is_some() || !alone && !apart::asks(app).is_empty() {
+            // There is more to be said here: it stands under the question, as it was read.
+            (self.out, self.later) = (out, later);
+            self.did.clone_from(&given.did);
+            app.scroll_dialog(true);
+            return After::Stays;
+        }
+        let note = Note::new(given.line.clone());
+        let back = given.back;
+        let note = if back { note.with("Take it back", move |app| given.back(app)) } else { note };
+        notes(app, note);
+        After::Closes
     }
 
     /// A press on several: it is to the list as it was drawn, and to nothing that is another by now.
@@ -555,18 +641,54 @@ impl Ask {
         let all = telling::listed(&list)?;
         match did {
             YES | NO => match super::answer_all(app, deck, &all, did == YES, &self.why, hand) {
-                Ok(came) => (self.did, self.why, self.said) = (Some(came), String::new(), None),
+                Ok(came) => {
+                    let whole = came.failed.is_empty() && came.others == 0;
+                    (self.did, self.why, self.said) = (Some(came.clone()), String::new(), None);
+                    self.gave = whole.then(|| Given {
+                        deck: deck.to_string(),
+                        ids: came.ids.clone(),
+                        line: came.words(),
+                        back: came.yes && !came.ids.is_empty(),
+                        did: Some(came),
+                        never: None,
+                    });
+                }
                 Err(why) => self.said = Some(why),
             },
             LATER => {
                 let put: Vec<_> = all.iter().map(|(id, _)| super::later(app, deck, id, hand)).collect();
                 self.put_off = put.iter().any(Result::is_ok);
                 self.said = put.into_iter().find_map(Result::err).filter(|_| !self.put_off);
+                if self.put_off {
+                    let ids: Vec<String> = all.iter().map(|(id, _)| id.clone()).collect();
+                    let line = format!("{} questions: later.", ids.len());
+                    self.gave = Some(Given { deck: deck.to_string(), ids, line, did: None, back: false, never: None });
+                }
             }
             _ => return None,
         }
-        app.scroll_dialog(self.did.is_some() || self.put_off);
+        if self.gave.is_none() {
+            app.scroll_dialog(self.did.is_some());
+        }
         Some(())
+    }
+
+    /// The answer over the question on show taken back: one question is asked again in its place; of several it is said what came of it.
+    fn unsays(&mut self, app: &mut App) {
+        let Some(given) = self.given.take() else { return };
+        let hand = Hand::here(app);
+        if given.did.is_some() {
+            let failed = super::take_all_back(app, &given.deck, &given.ids, &hand);
+            let did = super::Did { back: true, failed, ..super::Did::default() };
+            self.given = Some(Given { line: did.words(), back: false, ..given });
+            return;
+        }
+        let [id] = &given.ids[..] else { return };
+        let said = super::take_back(app, &given.deck, id, &hand).err();
+        let on = RefCell::new(Some((given.deck.clone(), given.ids.clone())));
+        let (singly, later, out) = (self.singly, std::mem::take(&mut self.later), std::mem::take(&mut self.out));
+        *self = Ask { on, said, rests: Some(app.time), later, singly, out, ..Ask::default() };
+        app.scroll_dialog(false);
     }
 
     /// The one yes to several taken back.
@@ -587,6 +709,71 @@ impl Ask {
             Wrote::Changed => self.why = writing.field.text().to_string(),
         }
         true
+    }
+}
+
+/// What `q` asks, in one line.
+fn asked(app: &App, q: &Question) -> String {
+    super::writes::called(app, q).unwrap_or_else(|| reading::quote(q.claim.trim_end_matches('.'), 160))
+}
+
+impl Given {
+    /// The answer `did` to the question `id`, for the line over the next one.
+    fn new(app: &App, (deck, id): (&str, &str), did: &str, asked: &str) -> Option<Self> {
+        let of = trays(app).iter().find(|of| of.deck == deck)?;
+        let q = of.tray.get(id)?;
+        let said = match did {
+            YES if deeds::does_nothing(q) => format!("yes. {} goes by it from now on.", app.assistant()),
+            YES => "yes.".to_string(),
+            NO if super::writes::waits(app, q) => format!("no. {}", super::writes::WAITS),
+            NO => "no.".to_string(),
+            _ => "later.".to_string(),
+        };
+        let sided = did == NO && q.does.as_ref().is_some_and(|d| d.kind == KIND);
+        Some(Self {
+            deck: deck.to_string(),
+            ids: vec![id.to_string()],
+            line: format!("{asked}: {said}"),
+            did: None,
+            back: did != LATER && !deeds::lasts(q),
+            never: sided.then(|| at(of, q)),
+        })
+    }
+
+    /// Over the next question: the line, and what can be done with it.
+    fn draw(&self, kit: &Kit) -> Node {
+        let mut row = Vec::new();
+        row.extend(self.back.then(|| does(kit, "Take it back", UNSAYS.into())));
+        row.extend(self.never.as_ref().map(|at| does(kit, "Never again", format!("{NEVER}{at}"))));
+        let mut parts = vec![kit.words(&self.line, false, true)];
+        if !row.is_empty() {
+            parts.push(Node::flow(0, Along::Start, 0, row).outside(vec![kit.flush_start()]));
+        }
+        Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth)
+    }
+
+    /// Taken back from the note that the tray left as it closed.
+    fn back(&self, app: &mut App) {
+        let hand = Hand::here(app);
+        let why = match (&self.did, &self.ids[..]) {
+            (None, [id]) => super::take_back(app, &self.deck, id, &hand).err(),
+            _ => Some(super::take_all_back(app, &self.deck, &self.ids, &hand))
+                .filter(|f| !f.is_empty())
+                .map(|f| f.join("\n")),
+        };
+        let note = match (why, &self.did) {
+            // Where it says what is left and can be tried again.
+            (Some(why), _) => {
+                let (on, alone) = ((self.deck.clone(), self.ids.clone()), self.did.is_none());
+                Note::new(why.clone()).with("Show it", move |app| {
+                    let on = RefCell::new(alone.then(|| on.clone()));
+                    opens(app, Ask { on, said: Some(why.clone()), alone, answered: !alone, ..Ask::default() });
+                })
+            }
+            (None, Some(did)) => Note::new(super::Did { back: true, ..did.clone() }.words()),
+            (None, None) => Note::new("Taken back: it is a question again."),
+        };
+        notes(app, note);
     }
 }
 
@@ -748,6 +935,7 @@ impl Dialog for Ask {
             parts.extend(self.went_in(kit, app));
             parts.extend(answers(kit, app, self.older));
         } else {
+            parts.extend(self.given.as_ref().map(|given| given.draw(kit)));
             parts.extend(self.waits(kit, app));
             parts.extend(self.went_in(kit, app));
         }
@@ -800,8 +988,15 @@ impl Dialog for Ask {
         if name != WHY {
             self.writing = None;
         }
+        if [YES, NO, LATER].iter().any(|of| name.starts_with(of)) && self.rests.is_some_and(|at| app.time - at < TWICE)
+        {
+            // From this one again, so that a key held down answers nothing however long it is held.
+            self.rests = Some(app.time);
+            return After::Stays;
+        }
         match name {
             CLOSE => return After::Closes,
+            UNSAYS => self.unsays(app),
             WHY => self.writing = Some(Writing::new(WHY, &self.why, false)),
             ANSWERED | WAITING | NEXT => {
                 *self = Ask { answered: name == ANSWERED, singly: self.singly, ..Ask::default() };
@@ -845,6 +1040,9 @@ impl Dialog for Ask {
             }
             _ => {
                 let _ = self.does(app, name);
+                if self.gave.is_some() {
+                    return self.goes_on(app);
+                }
             }
         }
         After::Stays

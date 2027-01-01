@@ -948,7 +948,7 @@ fn a_question_on_the_phone_stays_until_the_next_is_asked_for() {
     sent(&mut window, &pocket, &press);
     held(&pocket.live).note = Some("Not unlocked.".into());
     settled(&mut window);
-    assert!(says(&window, "Not unlocked.") && says(&window, "You said yes."));
+    assert!(says(&window, "Not unlocked.") && says(&window, "goes by it from now on."));
     window.click("desk:close");
     held(&pocket.live).connected = false;
     opened(&mut window, &pocket);

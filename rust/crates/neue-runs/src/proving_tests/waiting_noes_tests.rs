@@ -79,7 +79,6 @@ fn a_no_that_had_to_wait_is_carried_out_once_it_can_be() {
     let all = on_show(&mut room).join("\n");
     assert!(all.contains("which waits too.") && !all.contains("It is not asked again."), "{all}");
     assert_eq!(states(&room), [PENDING, PENDING]);
-    press(&mut room, "tray:next");
     press(&mut room, "tray:no:");
     room.ticks(20);
     assert_eq!(states(&room), [UNDONE, UNDONE]);
@@ -192,13 +191,16 @@ fn a_no_after_a_yes_waits_too() {
         press(&mut room, "tray:yes:");
         makes(&room, "n2", "- The second.\n");
         questions(&mut room, 1);
+        press(&mut room, "ai:tray");
+        press(&mut room, "tray:answered");
         press(&mut room, &format!("tray:back:{id}"));
+        press(&mut room, "tray:waiting");
         if no {
             press(&mut room, &format!("tray:no:{id}"));
         }
         assert_eq!(trays(&room).get(&id).map(Question::state) == Some(State::No), no);
         let all = on_show(&mut room).join("\n");
-        assert!(all.contains(if no { "You said no." } else { "until the later change" }), "{all}");
+        assert!(all.contains(if no { "which waits too." } else { "until the later change" }), "{all}");
         assert!(!all.contains("decide it first"), "{all}");
         assert!(!names(&mut room).iter().any(|n| n.starts_with("tray:do:")));
         assert_eq!(state(&room, "s", 1), KEPT);
@@ -303,7 +305,6 @@ fn a_no_that_was_not_said_here_takes_out_nothing_that_a_yes_let_in() {
     questions(&mut room, 1);
     press(&mut room, "ai:tray");
     press(&mut room, "tray:yes:");
-    press(&mut room, "tray:close");
     let tray = trays(&room);
     let q = tray.all().next().expect("there").clone();
     let here = asking::Here { now: hour(), on: "desk-9", via: "desk" };

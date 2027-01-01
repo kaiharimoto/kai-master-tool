@@ -11,8 +11,9 @@ use neue_pages::desk::Input;
 use super::*;
 
 /// What the person presses of it: in the tray, and under what waits in the directory.
-const PRESSES: [&str; 3] = ["tray:", "ai:crew:keep:", "ai:crew:undo:"];
-const ANSWERS: [&str; 6] = ["tray:yes:", "tray:no:", "tray:back:", "tray:out:", "ai:crew:keep:", "ai:crew:undo:"];
+const PRESSES: [&str; 4] = ["tray:", "shell:note", "ai:crew:keep:", "ai:crew:undo:"];
+const ANSWERS: [&str; 7] =
+    ["tray:yes:", "tray:no:", "tray:back:", "shell:note", "tray:out:", "ai:crew:keep:", "ai:crew:undo:"];
 const NIGHTS: [&str; 10] = ["n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9"];
 
 /// What Ai asks itself each night, none like another.
@@ -66,6 +67,8 @@ struct Evening {
     dice: Dice,
     /// Where something stood that they meant to press a while ago.
     late: Option<(String, [f32; 4])>,
+    /// When something was pressed last.
+    last: Instant,
     /// A letter that a phone signed and that has not come yet.
     letter: Option<Decide>,
     told: Vec<String>,
@@ -117,6 +120,7 @@ impl Evening {
             place,
             dice: Dice(seed),
             late: None,
+            last: Instant::now(),
             letter: None,
             told: Vec::new(),
             mine: Vec::new(),
@@ -274,6 +278,7 @@ impl Evening {
 
     fn clicks(&mut self, name: &str, at: [f32; 4], twice: bool) {
         self.notes(format!("{}{name}", if twice { "twice " } else { "" }));
+        rests(&mut self.last);
         self.room.click(at);
         if twice {
             self.room.click(at);
@@ -322,7 +327,11 @@ impl Evening {
     fn here(&mut self) {
         let all = self.presses();
         if !all.iter().any(|(name, _)| name == "tray:close") {
-            self.opens_the_tray();
+            // The last answer closed it, and its way back is in the note for a while.
+            match all.iter().find(|(name, _)| name == "shell:note").cloned() {
+                Some((name, at)) if self.dice.roll(2) == 0 => self.clicks(&name, at, false),
+                _ => self.opens_the_tray(),
+            }
             return;
         }
         // What answers is pressed more often than what only turns the page.

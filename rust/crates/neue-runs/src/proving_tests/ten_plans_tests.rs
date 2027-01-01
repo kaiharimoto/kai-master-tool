@@ -20,6 +20,8 @@ struct Evening {
     there: Tray,
     dice: Dice,
     late: Option<[f32; 4]>,
+    /// When something was pressed last.
+    last: Instant,
     /// The cards the person said no to in place of a plan, by the plan that was wanted.
     noes: Vec<SidePlan>,
     told: Vec<String>,
@@ -64,9 +66,11 @@ fn plans(body: &str) -> Says {
 impl Evening {
     fn new(seed: u64) -> Self {
         let (mut room, _) = Room::new(plans);
+        // Its show has been seen: it would break in by the clock.
+        room.host.app.update_settings(|s| s.ai.takeover = "seen".into());
         deck(&mut room, &new());
         let (there, dice) = (Tray::of(DECK), Dice(seed));
-        Self { room, there, dice, late: None, noes: Vec::new(), told: Vec::new() }
+        Self { room, there, dice, late: None, last: Instant::now(), noes: Vec::new(), told: Vec::new() }
     }
 
     fn notes(&mut self, what: impl Into<String>) {
@@ -129,7 +133,6 @@ impl Evening {
             on_show(&mut self.room);
             press(&mut self.room, &format!("siding:out:1:{}:0", next.out[0].0));
             press(&mut self.room, &format!("siding:card:main:{n}"));
-            on_show(&mut self.room);
         } else {
             next.out = vec![id(OUT[n])];
             self.room.host.app.with(|webs: &mut Webs, app| {
@@ -146,6 +149,11 @@ impl Evening {
     fn closes(&mut self) {
         if names(&mut self.room).iter().any(|n| n == "tray:close") {
             press(&mut self.room, "tray:close");
+            on_show(&mut self.room);
+        }
+        // What it left said stands over the plan for a while.
+        if names(&mut self.room).iter().any(|n| n == "shell:note-away") {
+            press(&mut self.room, "shell:note-away");
             on_show(&mut self.room);
         }
     }
@@ -190,12 +198,18 @@ impl Evening {
                 drawn.placed.presses().into_iter().map(|(p, at)| (p.name.clone(), at)).collect();
             // *Never again* makes a rule, which is another test's.
             let other = |n: &str| n == "tray:why" || n.starts_with("tray:never:");
-            all.into_iter().filter(|(n, _)| n.starts_with("tray:") && !other(n)).collect::<Vec<_>>()
+            all.into_iter()
+                .filter(|(n, _)| (n == "shell:note" || n.starts_with("tray:")) && !other(n))
+                .collect::<Vec<_>>()
         };
         let mut all = in_it(&mut self.room);
         if !all.iter().any(|(n, _)| n == "tray:close") {
             if trays(&self.room).all().next().is_none() {
                 return;
+            }
+            let back = all.iter().find(|(n, _)| n == "shell:note").cloned();
+            if let Some((name, at)) = back.filter(|_| self.dice.roll(2) == 0) {
+                return self.pressed(&name, at);
             }
             if names(&mut self.room).iter().any(|n| n == "ai:tray") {
                 press(&mut self.room, "ai:tray");
@@ -224,6 +238,7 @@ impl Evening {
         let name =
             all.iter().rfind(|(_, r)| r.map(f32::to_bits) == at.map(f32::to_bits)).map_or(name, |(n, _)| n.clone());
         // The second click of two on Close falls on the page under it (r67c's handoff page).
+        rests(&mut self.last);
         for _ in 0..=usize::from(how == 2 && name != "tray:close") {
             self.pressed(&name, at);
         }

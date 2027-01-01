@@ -80,6 +80,14 @@ fn put(w: &Window, path: &str, text: &str) {
     root.write(path, text.as_bytes()).expect("written");
 }
 
+/// Its pixels put where they are asked for (`NEUE_SHOTS_OUT`), to be looked at.
+fn look(w: &Window, name: &str) {
+    if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
+        let (width, height) = w.hands.size;
+        fs::write(format!("{out}/{name}.{width}x{height}.rgba"), w.picture()).expect("written");
+    }
+}
+
 /// Presses what is called so now, whatever question it is of.
 fn press(w: &mut Window, what: &str) {
     let name = w.hands.page.presses().iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with(what));
@@ -116,11 +124,15 @@ fn ai_asks_and_goes_on_and_the_person_answers_when_they_are_there() {
     press(&mut w, "tray:no:");
     let answer = kept(&w).all().find_map(|q| q.answer().cloned()).expect("answered");
     assert_eq!((answer.kind.as_str(), answer.words.as_str(), answer.via.as_str()), ("no", "Only going second", "desk"));
-    assert!(!w.mentions("Two Moths") && w.mentions("You said no"), "{:?}", w.said());
-    w.click("tray:next");
+    // The next comes by itself, with what was said just now over it; the words go with the answer they were for.
     assert!(w.mentions("Two Moths") && !w.mentions("Only going second"), "{:?}", w.said());
-    // Its words go with the answer they were for.
+    assert!(
+        w.mentions("The Harbour goes before the Lantern\u{201d}: no.") && w.has("tray:back:given"),
+        "{:?}",
+        w.said()
+    );
     press(&mut w, "tray:yes:");
+    assert!(!w.has("tray:close"), "the last is answered, so it closed: {:?}", w.said());
     let words: Vec<String> = kept(&w).all().filter_map(|q| Some(q.answer()?.words.clone())).collect();
     assert_eq!(words, ["Only going second", ""]);
     assert_eq!(states(&w), [State::No, State::Yes]);
@@ -134,7 +146,6 @@ fn ai_asks_and_goes_on_and_the_person_answers_when_they_are_there() {
         read.content
     );
     assert_eq!(read.summary, "Read the questions: 0 questions waiting");
-    w.click("tray:close");
     assert!(!w.has("ai:tray"));
 }
 
@@ -145,25 +156,38 @@ fn an_answer_is_taken_back_where_it_was_given_and_among_the_others() {
     asks(&mut w, &other("Two Moths are enough for the deck"));
     w.click("ai:tray");
     press(&mut w, "tray:yes:");
-    press(&mut w, "tray:back:");
+    assert!(w.mentions("Two Moths") && !w.mentions(" left"), "{:?}", w.said());
+    look(&w, "tray-next-desk");
+    w.click("tray:back:given");
     assert_eq!(states(&w), [State::Open, State::Open]);
+    assert!(w.mentions("The Harbour goes") && !w.has("tray:back:given"), "the one it was of: {:?}", w.said());
     press(&mut w, "tray:later:");
-    assert!(w.mentions("It comes after all the others now."), "{:?}", w.said());
-    w.click("tray:next");
+    assert!(w.mentions(": later.") && !w.has("tray:back:given"), "{:?}", w.said());
     assert!(w.mentions("Two Moths"), "put off, it comes last: {:?}", w.said());
     press(&mut w, "tray:no:");
-    w.click("tray:next");
+    look(&w, "tray-closed-desk");
+    assert!(!w.has("tray:close"), "what they put off does not come again by itself: {:?}", w.said());
+    w.click("shell:note");
+    assert_eq!(states(&w), [State::Open, State::Open], "taken back from the note it left");
+    w.click("ai:tray");
+    press(&mut w, "tray:no:");
     press(&mut w, "tray:yes:");
-    assert!(w.mentions("Nothing else waits for you.") && !w.has("tray:next"));
+    assert!(!w.has("tray:close") && !w.has("ai:tray"), "{:?}", w.said());
+    w.click("shell:note");
+    w.click("ai:tray");
+    press(&mut w, "tray:yes:");
+    asks(&mut w, &other("The Loom beats the Gate"));
+    assert!(w.has("shell:note"));
+    w.click("ai:tray");
+    assert!(w.has("tray:close") && !w.has("shell:note"), "what it said does not stand over it: {:?}", w.said());
     w.click("tray:answered");
     assert!(w.mentions("The Harbour goes before the Lantern.") && w.mentions("Two Moths"), "{:?}", w.said());
     press(&mut w, "tray:back:");
-    assert_eq!(states(&w).iter().filter(|s| **s == State::Open).count(), 1);
-    w.click("tray:waiting");
-    assert!(w.mentions("The Harbour goes"), "the last one answered is the first there");
+    assert_eq!(states(&w).iter().filter(|s| **s == State::Open).count(), 2);
 }
 
-/// A second press in the same place answers nothing: the next question comes when it is asked for, on every screen there is.
+/// Two fast presses answer one question and not two, on every screen there is: the one that came in its place rests for a moment. Pressed once it was there
+/// to read, it is answered.
 #[test]
 fn a_double_click_answers_one_question() {
     let screens = [
@@ -172,32 +196,28 @@ fn a_double_click_answers_one_question() {
         (Form::Phone { tall: true }, (1080, 2400), 2.625),
     ];
     for (form, size, density) in screens {
-        let mut w = window(form, size, density);
-        for claim in ["The Harbour goes", "Two Moths are enough", "Nobody plays the Well", "The Loom beats the Gate"] {
-            asks(&mut w, &other(claim));
-        }
-        w.click("ai:tray");
-        let mut answered = 0;
         for what in ["tray:no:", "tray:yes:", "tray:later:"] {
-            let stands = |w: &Window| {
-                let all = w.hands.page.presses();
-                all.iter().find(|(p, _)| p.name.starts_with(what)).map(|(_, at)| *at).expect("there")
-            };
-            let before = stands(&w);
-            let at = (f32::midpoint(before[0], before[2]), f32::midpoint(before[1], before[3]));
-            for click in 0..3 {
-                w.click_at(at, neue_pages::desk::Button::Primary);
-                let moved = stands(&w).iter().zip(&before).any(|(now, was)| (now - was).abs() > 0.5);
-                assert!(!moved, "{size:?} {what} moved at click {click}");
-                assert!(!w.mentions("already"), "{size:?} {what} pressed something at click {click}");
+            let mut w = window(form, size, density);
+            for claim in ["The Harbour goes", "Two Moths are enough", "Nobody plays the Well"] {
+                asks(&mut w, &other(claim));
             }
-            // What was answered can still be read.
-            assert!(w.mentions("It lost every game the other way round."), "{size:?} {what}");
-            answered += usize::from(what != "tray:later:");
-            assert_eq!(states(&w).iter().filter(|s| **s != State::Open).count(), answered, "{size:?} {what}");
-            let put_off = kept(&w).all().filter(|q| q.put_off().is_some()).count();
-            assert_eq!(put_off, usize::from(what == "tray:later:"), "{size:?} {what}");
-            w.click("tray:next");
+            w.click("ai:tray");
+            let touched = |w: &Window| {
+                let all = kept(w);
+                all.all().filter(|q| q.state() != State::Open || q.put_off().is_some()).count()
+            };
+            for n in 1..=2 {
+                // A window's click moves the clock on by a second: the next ones are 100 milliseconds after each other.
+                press(&mut w, what);
+                assert_eq!(touched(&w), n, "{size:?} {what}");
+                // Ten of them, as a key held down gives them: longer than the moment itself.
+                for click in 0..10 {
+                    w.hands.clock -= 900;
+                    press(&mut w, what);
+                    assert_eq!(touched(&w), n, "{size:?} {what} pressed again, {click}");
+                }
+            }
+            assert!(w.mentions("Nobody plays the Well"), "{size:?} {what}: {:?}", w.said());
         }
     }
 }
@@ -225,7 +245,6 @@ fn no_question_takes_anothers_place_under_the_persons_hand() {
     let said: Vec<(String, String)> =
         kept(&w).all().filter_map(|q| Some((q.claim.clone(), q.answer()?.words.clone()))).collect();
     assert_eq!(said, [("The Harbour goes before the Lantern.".to_string(), "Only the Harbour".to_string())]);
-    w.click("tray:next");
     assert!(w.mentions("Well") && !w.mentions("Only the Harbour"), "{:?}", w.said());
 }
 
@@ -379,7 +398,6 @@ fn what_was_said_before_stands_beside_the_question() {
     w.click("tray:why");
     w.typed("Never going second");
     press(&mut w, "tray:no:");
-    w.click("tray:close");
     let like = other("The Harbour goes after the Lantern.").replacen('{', "{\"unlike\":\"The other way round\",", 1);
     let said = asks(&mut w, &like);
     assert!(!said.is_error, "{}", said.content);
@@ -396,7 +414,6 @@ fn what_was_said_before_stands_beside_the_question() {
     let more = format!("{}{more}{}", &before[..at], &before[at + "\"against\":[".len()..]);
     let joined = tray::join(&yes, &tray::read(&more).expect("read"));
     put(&w, &file(), &tray::encode(&joined).expect("written"));
-    w.click("tray:close");
     // The files are read again as anything of them is written.
     assert!(!asks(&mut w, &other("Two Moths are enough for the deck")).is_error);
     w.click("ai:tray");
@@ -413,8 +430,7 @@ fn a_yes_that_carries_nothing_out_says_so() {
     assert!(w.mentions("would do then") && !w.mentions("A yes changes") && w.mentions("2 left"), "{:?}", w.said());
     assert!(!w.mentions("goes on meanwhile"), "nothing is at work: {:?}", w.said());
     press(&mut w, "tray:yes:");
-    assert!(w.mentions("You said yes. The app has changed nothing:"), "{:?}", w.said());
-    w.click("tray:next");
+    assert!(w.mentions(": yes. Ai goes by it from now on."), "{:?}", w.said());
     assert!(!w.mentions(" left"), "the last: {:?}", w.said());
 }
 
@@ -433,6 +449,7 @@ fn no_and_yes_stand_side_by_side_on_a_narrow_phone() {
     assert!(tops.iter().all(|at| (at - tops[0]).abs() < 1.0), "{tops:?}");
     press(&mut w, "tray:no:");
     assert_eq!(states(&w), [State::No, State::Open]);
+    look(&w, "tray-next-phone");
     w.click("tray:answered");
     assert!(w.mentions("The Harbour goes before the Lantern."), "{:?}", w.said());
 }
@@ -445,7 +462,6 @@ fn it_is_on_a_phone_too_and_goes_with_ai() {
     w.click("ai:tray");
     press(&mut w, "tray:yes:");
     assert_eq!(states(&w), [State::Yes]);
-    w.click("tray:close");
     asks(&mut w, &other("Two Moths are enough for the deck"));
     assert!(w.has("ai:tray"));
     w.hands.app.update_settings(|s| s.ai.enabled = false);
@@ -566,7 +582,6 @@ fn a_no_to_a_change_of_the_deck_holds_for_it_in_any_words_and_on_a_card() {
     w.click("ai:tray");
     assert!(w.mentions(&format!("Out of the main deck: 1 {one}")) && w.mentions("Apply is yours"), "{:?}", w.said());
     press(&mut w, "tray:no:");
-    w.click("tray:close");
     let again = asks(&mut w, &about("Two do the work of three here", &cuts(&one, 1)));
     assert!(again.content.starts_with("The person has answered that."), "{}", again.content);
     let card = proposes(&mut w, &cuts(&one, 1), "Another reason");
@@ -596,7 +611,6 @@ fn a_no_in_words_stands_beside_a_question_and_a_card_about_the_same_card() {
     w.click("tray:why");
     w.typed("I like three");
     press(&mut w, "tray:no:");
-    w.click("tray:close");
     let said = asks(&mut w, &other(&format!("Do we need all of the {one}s?")));
     assert!(!said.is_error && said.content.contains("They see beside it"), "{}", said.content);
     w.click("ai:tray");
@@ -656,7 +670,6 @@ fn what_the_person_asks_for_themselves_is_proposed_over_their_earlier_no() {
     assert!(!asks(&mut w, &about(&format!("{one} should be at two"), &cuts(&one, 1))).is_error);
     w.click("ai:tray");
     press(&mut w, "tray:no:");
-    w.click("tray:close");
     let turn = |by: &str, words: &str| serde_json::json!({ "role": "USER", "at": 1, "by": by, "parts": [{ "type": "text", "text": words }] });
     let mine = turn("", "Cut one after all");
     let refused = |w: &mut Window, who: &str| {

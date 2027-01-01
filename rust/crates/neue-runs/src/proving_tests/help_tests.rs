@@ -136,8 +136,6 @@ fn draws_the_help_page_of_a_night() {
     press(&mut room, "nights:see:waits:");
     draws(&mut room, "night-ask", DIALOG);
     press(&mut room, "tray:yes:");
-    draws(&mut room, "night-answered", DIALOG);
-    press(&mut room, "tray:next");
     draws(&mut room, "night-wrote", DIALOG);
     press(&mut room, "tray:close");
     press(&mut room, "nights:show:changed:");

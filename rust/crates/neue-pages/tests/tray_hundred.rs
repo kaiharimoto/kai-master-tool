@@ -95,7 +95,7 @@ fn trays(w: &Window) -> Vec<Tray> {
     (0..DECKS).filter_map(read).collect()
 }
 
-/// From opening it to the last answer nothing is touched but the keys, four a question at most, and each question on show is answered once.
+/// From opening it to the last answer nothing is touched but the keys, three a question at most, and each question on show is answered once.
 #[test]
 fn a_hundred_are_answered_by_the_keys_alone() {
     let full = |deck: usize| {
@@ -120,10 +120,8 @@ fn a_hundred_are_answered_by_the_keys_alone() {
             key(&mut w, "tab");
         }
         key(&mut w, "enter");
-        assert_eq!(on(&w), if n + 1 == all { "close" } else { "next" }, "{n}");
-        if n + 1 < all {
-            key(&mut w, "enter");
-        }
+        // The next has come, and rests for the moment it takes to see that it is another.
+        w.hands.clock += 500;
     }
     let states: Vec<State> = trays(&w).iter().flat_map(|t| t.all().map(|q| t.state(q)).collect::<Vec<_>>()).collect();
     let no = states.iter().filter(|s| **s == State::No).count();
@@ -131,7 +129,6 @@ fn a_hundred_are_answered_by_the_keys_alone() {
         (states.len(), no, states.iter().filter(|s| **s == State::Yes).count()),
         (all, all.div_ceil(3), all - all.div_ceil(3))
     );
-    key(&mut w, "enter");
     assert!(!w.has("tray:close"), "closed by the last of them");
 }
 
@@ -197,10 +194,10 @@ fn an_answer_of_long_ago_is_taken_back() {
     assert!(!w.has("tray:older"));
 }
 
-/// On a phone, upright, small or lying down, and with letters twice as large, a question is two taps: what to press after an answer is in sight whole, and
-/// the next question begins at its top.
+/// On a phone, upright, small or lying down, and with letters twice as large, a question is one tap: its answers are in sight whole, and the next question
+/// begins at its top.
 #[test]
-fn on_a_phone_a_question_is_two_taps() {
+fn on_a_phone_a_question_is_one_tap() {
     for (size, density) in [((1080, 2400), 3.0), ((2400, 1080), 3.0), ((720, 1280), 2.0)] {
         for letters in [1.0, 2.0] {
             let long = "It lost every game the other way round, and the playbook says nothing of it. ".repeat(6);
@@ -224,15 +221,7 @@ fn on_a_phone_a_question_is_two_taps() {
                 }
                 w.tap(&called(&w, if n % 2 == 0 { "tray:yes:" } else { "tray:no:" }).expect("there"));
                 w.settled();
-                if n < 5 {
-                    assert!(
-                        w.has("tray:next") && whole(&w, "tray:next"),
-                        "{on}: {:?}",
-                        w.hands.page.press_at("tray:next")
-                    );
-                    w.tap("tray:next");
-                    w.settled();
-                }
+                assert_eq!(w.has("tray:close"), n < 5, "{on}: closed by the last of them");
             }
             let left = trays(&w)[0].open().len();
             assert_eq!(left, 0, "{size:?} at {letters}");
