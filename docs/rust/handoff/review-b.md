@@ -353,4 +353,10 @@
 - **release-prep/security**: yes to `73fd1e856f`, `5eec7c989b`, `0c77708ac0`, `c1116210b7`, `09a487c77e`, `a91e239dbf`, `810035ef95`, `925d4dfba0` and
   `4e05c29588`. bare 6, doors, course_named and tools_learn 37 ran here.
 - **r713**: yes to `d791fbe19d` (LATER 85). by_keys 27.
+- **hunt/ai, what things cost**: yes to `bd7c01d6cb`, `200e59c444` and `aa6da1e6c5` to `a3c3deb0aa`, and by reading to `c486d96633`. `006a4d250d`, a line
+  over the box for a model that cannot read all it is told, waits for kai's eye. traced_law, talk 43, sleep 24, helping 15, ai_wire_edges 15 ran.
+- **r64b, to `87bc9da82d`**: yes. neue-pages' lib 664, seminars 47, ai_lessons 20.
+- **r62-book's B1707**, a person's own words in a guide: yes to `f2d84e2cec` by itself. Not yet to `82b70d9a10` and `e7d14245d3`: what Ai names in `theirs`
+  is taken as asked for in any answer to the person. After "Update the guide for the new list." it replaced three passages of theirs, the window said
+  nothing, and its own words were noted as the person's.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
