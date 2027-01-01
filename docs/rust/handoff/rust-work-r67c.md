@@ -669,3 +669,6 @@ question). *Taint means Keep* stands as it is until this is joined.
 9. **Met, not mended**: the second click of two on a dialog's *Close* falls on the page under it. Over Siding it takes a card out of the plan.
 10. **How much of what changed is not done yet** (B1778): "Changed: 7 lines of play. 3 of them wait for your yes.", by the swarm's own review as it is now. Of another device's nothing is said. "On …" stands
     under a run only where that was on another device.
+11. **An agent's question that is cut** (B1832): *Show all* under it in the swarm's block and, for a swarm beside the panel, in the tray. A paired phone is told how long all of it is and offers no Yes
+    to what it was not shown; the desk refuses one, also from a phone that does not know of it, whose print is another. A question that waits for somebody with only their phone is so answered no or
+    runs out: nobody's night was found to hang on it, for Overnight never waits for a yes.
