@@ -376,10 +376,10 @@ Packages:
   xattr 1.7.0 (MIT OR Apache-2.0)
   xkbcommon-dl 0.4.2 (MIT)
   xkeysym 0.2.1 (MIT OR Apache-2.0 OR Zlib)
-  zbus 5.19.2 (MIT)
+  zbus 5.19.3 (MIT)
   zbus-lockstep 0.5.2 (MIT)
   zbus-lockstep-macros 0.5.2 (MIT)
-  zbus_macros 5.19.2 (MIT)
+  zbus_macros 5.19.3 (MIT)
   zbus_names 4.3.5 (MIT)
   zbus_xml 5.2.1 (MIT)
   zcheapstr 1.4.0 (MIT)
@@ -16173,7 +16173,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ====================================================================================================
-zbus 5.19.2, zbus_macros 5.19.2, zbus_names 4.3.5, zbus_xml 5.2.1, zvariant 5.15.2, zvariant_derive 5.15.1
+zbus 5.19.3, zbus_macros 5.19.3, zbus_names 4.3.5, zbus_xml 5.2.1, zvariant 5.15.2, zvariant_derive 5.15.1
 
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 
