@@ -174,7 +174,7 @@ are. *May we rename them?*
 | 6 | `docs/improve/pictures/bring-decks-desk.png` |
 | 8 | `docs/improve/pictures/one-word-for-a-job.png` on `improve/a`, `25c07527f1`: read, yes |
 | 12 | `first-talk/slides.png` on `rust-work/r72a-decks`. Its two strips are 55 and 13 slides; on the page it needs the words "today" and "ours" beside them |
-| 14 | `docs/usability/laid-tree/did-you-mean.png` on `usability/practice`, cut to the box of the command line on either side; over them "Today: Enter plays the first guess" and "Ours: the first Enter only writes it" |
+| 14 | `docs/usability/laid-tree/did-you-mean.png` on `usability/practice`, `56f07e31b4`: read, yes, with its two headings |
 | 16 | `laid-tree/prep.png`, cut to the date (it is small and dark as it stands) |
 | 17 | The phone's `phone-dice-across` |
 | 18 | `docs/improve/pictures/test-hand.png` on `improve/a`, `25c07527f1`: read, yes. Its top and its phone alone |
@@ -183,7 +183,7 @@ are. *May we rename them?*
 | 21 | `laid-tree/publish.png` |
 | 22 | `lesson-at-a-start-phone.png` |
 | 23 | `9-a-goal-reached-or-not.png`, drawn anew with the presses under the question, its two left windows |
-| 25 | `docs/usability/laid-tree/message-read.png` on `usability/practice`, drawn anew once its box begins empty and the Mac's line is in; its top half alone |
+| 25 | `docs/usability/laid-tree/message-read.png` on `usability/practice`, `56f07e31b4`: read, yes. Its top half alone |
 | 26 | `docs/usability/laid-tree/undo.png` there, both halves |
 | 27 | `panel-close.png`, its second phone alone |
 | 29 | `docs/rust/handoff/to-show/29-ai-finished-while-away.png` on `hunt/platform`, `582ef85367`: read, yes. Its two ends, the answer and the note, without the empty middle |
