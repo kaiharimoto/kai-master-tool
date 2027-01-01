@@ -558,6 +558,9 @@ impl Host {
     /// `dispatch`: what the person allowed of it, by tier, under the profile of the crew it runs in.
     fn permit(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) -> Next {
         let name = spec.name.as_str();
+        if let Some(why) = of_the_open_deck(app, j, name) {
+            return no(why);
+        }
         let judges = self.judges(app, j, spec);
         let Judges { policy, profile, prefs, on, .. } = &judges;
         if let Some(why) = profile.as_ref().and_then(|p| self.outside_profile(app, j, spec, p)) {
@@ -1066,7 +1069,8 @@ fn given_deck(spec: &ToolSpec, input: &mut Object, deck: &str) {
     }
 }
 
-/// The tools whose deck, where none is named, is another than the open one: the event's, a seat's at the table, a new show's.
+/// The tools whose deck, where none is named, is another than the open one: the event's, a seat's at the table, a new show's, the one
+/// another is measured against.
 const DECK_OF_ITS_OWN: &[&str] = &[
     "set_event",
     "log_game",
@@ -1076,7 +1080,38 @@ const DECK_OF_ITS_OWN: &[&str] = &[
     "duel_setup",
     "duel_combo",
     "duel_opponent",
+    "match_request",
 ];
+
+/// The tools that work on the deck open in the builder and can be given no other.
+const OPEN_ALONE: &[&str] = &[
+    "edit_deck",
+    "set_groups",
+    "rename_deck",
+    "save_deck",
+    "undo",
+    "export_deck",
+    "deck_compare",
+    "mapper_ablate",
+    "mapper_stress",
+    "deck_ratios",
+    "mapper_preset",
+    "match_request",
+];
+
+/// Why a swarm's call would be about the deck the person has open, and not about its own: it is judged as its own, and would change or
+/// measure theirs.
+fn of_the_open_deck(app: &App, j: &Judged, name: &str) -> Option<String> {
+    let (own, called) = j.caller.about.as_ref()?;
+    // Cards like those of one of the deck's groups: of the open one's.
+    let grouped = name == "similar_cards" && given(&j.input, "group").is_some();
+    let other = app.builder.deck_id.as_ref() != Some(own);
+    (other && (grouped || OPEN_ALONE.contains(&name))).then(|| {
+        format!(
+            "{name} works on the deck that is open in the builder, and that is another than this swarm's, \u{201c}{called}\u{201d}: the person opened it. Work with the tools that take a deck_id, and say in your report what is left to do."
+        )
+    })
+}
 
 /// What a call is judged by.
 struct Judges {
