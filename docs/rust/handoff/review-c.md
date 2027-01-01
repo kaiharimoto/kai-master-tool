@@ -526,3 +526,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     The duel goes the same way by reading alone; no test holds it there.
 53. `rust-work/r67b-apps` `aaef570c3` (51's patch, line for line) and `c33249cc5` (the shot `licences`: one card set aside by the lead's word, its words held in
     `settings.rs`): yes both. Run at `9de54138d`: `gutter`, `settings`, `settings_shots` and `builder_words`, all pass. No picture holds how that one card looks.
+54. `r713` `2da14ba43` (a slide's words are a field to a reader): yes. Tried besides its test, while words are written: Tab lets go of them and the reader is on the
+    control; the palette's own field is the one told, and the words again never under it; a field that hides its words tells nothing, for the page is asked only where no
+    field has the keys (by reading). Run here: `present_page`, `present_panel`, `present_shots`, `screen_reader`, `tabbing`, `by_keys`, `every_press`, `keyboard`, `editing`, `ai_panel`.
+    Not heard in any reader by me.
