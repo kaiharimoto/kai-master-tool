@@ -397,4 +397,19 @@
      `ygo.deck()` in a script are the open deck's too.
   4. A refusal leaves no swarm standing: whatever takes a `deck_id` still works. "open_deck it first" sends it in a circle beside the panel, where
      open_deck is refused. The duel's tools mean the seat at the table, which is right.
+- **In the evening of the same day**, told to each builder:
+  - **hunt/ai's B1890**: `4b897d85cc` holds a yes to the deck its card named, and `87075ad213` gives a swarm's studies, scripts, new worlds and new
+    presentations its own deck. Of what was listed above there is left: a campaign's unit, which the rule does not ask of its own deck (`similar_cards`
+    with a group, the Shootout's numbers), and `lib/deck/` in `world_read` and the worlds' apps. `2feb7ef7f7` and `c6abb6271f`, what things cost: yes by
+    reading, and no price was held against its maker's page by me.
+  - **r68a**: yes to `50081d354e` (B1845 to B1848, B1860) and `0b3bc48f69` (B1859), and by reading to `106a365d8f`. two_hands with 300 steps a seed,
+    operate 72, law 20, siding 64, tools_law 12. The list of tools that can only work on the open deck stands there and at hunt/ai's: one is enough.
+  - **r67c's B1832**, `c1be3a6fa1`: yes. remote 30, remote_attacked 10, remote_desk 16, crew_tools 21, crews 43, ai_crews 18, settings_remote 30,
+    tools_crews 60, tray 15.
+  - **r64b's B1888**, `73906dbb86`: yes. prep 91, siding 64.
+  - **release-prep/security**: yes to `f8de41e645` (B1858); what else was read there is told by message.
+  - **r62-book**: yes to `19ddcff4cd`, `f812a7087e` and the merge `41c7f23855`, where what a person adds by hand is theirs too. drafts 13, reader 106.
+  - **Read and right, their tests still running as this was written**: hunt/ai's `e1e990ed97`, `750c64a8b0` and `59e2aa32f9` (LATER 99); r67c's `d713716d5b`
+    (LATER 93); r64b's `67258add31` and B1900; the patch for B1827; r68a's `83304a441f` and `b1800-alone.patch`, which lacks nothing that B1800 needs.
+  - **Not yet**: r68a's `5b4dece915`. Told by message.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
