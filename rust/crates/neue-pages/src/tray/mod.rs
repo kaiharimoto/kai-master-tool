@@ -409,7 +409,11 @@ pub(crate) fn answer(
         let _ = keep_doings(app, &before);
         return Err(why);
     }
-    carry(app, deck, id)?;
+    match carry(app, deck, id) {
+        // What an earlier yes let in is taken out with this no, once a later write is decided.
+        Err(_) if !yes && of(app, deck)?.get(id).is_some_and(|q| writes::waits(app, q)) => return Ok(()),
+        did => did?,
+    }
     if yes { Ok(()) } else { refuse(app, deck, id) }
 }
 
@@ -588,7 +592,10 @@ pub(crate) fn take_back(app: &mut App, deck: &str, id: &str, hand: &Hand) -> Res
     }
     // Each is tried, whatever becomes of another.
     let undone: Vec<Result<(), String>> = all.iter().map(|id| carry(app, deck, id)).collect();
-    undone.into_iter().collect()
+    let tray = of(app, deck)?;
+    let waits = |id: &String| tray.get(id).is_some_and(|q| writes::waits(app, q));
+    // One under a later write is taken out once that is decided.
+    undone.into_iter().zip(&all).filter(|(_, id)| !waits(id)).try_for_each(|(did, _)| did)
 }
 
 /// **The person applied the change `deed` themselves**: their no to it is taken back, and a question of it needs no answer any more. Their newer

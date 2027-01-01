@@ -107,7 +107,7 @@ fn whatever_becomes_of_the_later_one_the_no_is_carried_out() {
         match later {
             "yes" | "restart" => drop(says(&mut room, "s", 2, true).expect("taken")),
             "no" => drop(says(&mut room, "s", 2, false).expect("taken")),
-            _ => Engine::undo(&*room.runs, "s", 2).expect("undone"),
+            _ => undoes_in_the_chat(&room, 2),
         }
         room.until("it is out", |room| {
             on_show(room);
@@ -162,6 +162,38 @@ fn a_yes_taken_back_waits_for_the_later_one_too() {
     assert!(!read(&room, GUIDE).contains("The "), "{}", read(&room, GUIDE));
     room.ticks(20);
     assert!(trays(&room).open().is_empty());
+}
+
+/// Yes, taken back, and then no or not, all under a later write: the page says what waits and offers nothing to press for it, the no stands, and it is
+/// carried out as the others are.
+#[test]
+fn a_no_after_a_yes_waits_too() {
+    for no in [false, true] {
+        let mut room = room();
+        makes(&room, "s", "- The first.\n");
+        questions(&mut room, 1);
+        let id = trays(&room).open()[0].id.clone();
+        press(&mut room, "ai:tray");
+        press(&mut room, "tray:yes:");
+        makes(&room, "n2", "- The second.\n");
+        questions(&mut room, 1);
+        press(&mut room, &format!("tray:back:{id}"));
+        if no {
+            press(&mut room, &format!("tray:no:{id}"));
+        }
+        assert_eq!(trays(&room).get(&id).map(Question::state) == Some(State::No), no);
+        let all = on_show(&mut room).join("\n");
+        assert!(all.contains(if no { "You said no." } else { "until the later change" }), "{all}");
+        assert!(!all.contains("decide it first"), "{all}");
+        assert!(!names(&mut room).iter().any(|n| n.starts_with("tray:do:")));
+        assert_eq!(state(&room, "s", 1), KEPT);
+        says(&mut room, "n2", 1, false).expect("taken");
+        room.until("it is out", |room| {
+            on_show(room);
+            (state(room, "s", 1) == UNDONE).then_some(())
+        });
+        assert!(!read(&room, GUIDE).contains("The "), "{}", read(&room, GUIDE));
+    }
 }
 
 /// A line of play written again by a later write that is kept: what stands is the later one's, so the no cannot be carried out. It is asked again and
@@ -239,4 +271,11 @@ fn a_no_that_was_not_said_here_takes_nothing_out() {
     room.ticks(50);
     assert_eq!(state(&room, "s", 1), PENDING);
     assert!(read(&room, GUIDE).contains("The first."));
+    // Nor does the page say that it waits for its turn, where a later write stands on it.
+    makes(&room, "n3", "- The second.\n");
+    questions(&mut room, 2);
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:answered");
+    let all = on_show(&mut room).join("\n");
+    assert!(all.contains("The first.") && !all.contains("which waits too."), "{all}");
 }
