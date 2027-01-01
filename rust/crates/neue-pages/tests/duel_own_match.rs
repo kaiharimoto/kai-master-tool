@@ -720,6 +720,32 @@ fn nobody_is_done_siding_with_a_deck_that_cannot_be_played() {
     assert!(t.window.why_not("duel:match:done").is_some(), "{:?}", t.window.said());
 }
 
+/// Of two plans against one deck every page sides by the one made last (B23), and so does the next game.
+#[test]
+fn the_plan_laid_out_is_the_one_siding_counts() {
+    let (mut t, decks, _) = seated(table());
+    let app = &mut t.window.hands.app;
+    let plan =
+        |at: usize| SidePlan { out: vec![decks[0].main[at]], into: vec![decks[0].side[at]], ..SidePlan::default() };
+    let made = |id: &str, at: usize| Matchup {
+        id: id.into(),
+        name: NAMES[1].into(),
+        deck_id: Some("d1".into()),
+        second: plan(at),
+        ..Matchup::default()
+    };
+    let siding = DeckSiding { matchups: vec![made("before", 0), made("last", 1)] };
+    assert_eq!(siding.against(Some("d1"), Some(NAMES[1])).map(|m| m.id.as_str()), Some("last"));
+    let library = app.library.as_deref().expect("a library");
+    neue_store::decks::save(library, "d0", NAMES[0], &decks[0], deck_siding::write(None, &siding).as_ref(), "", 2)
+        .expect("kept");
+    loses(&mut t, 1);
+    t.click("duel:match:side");
+    t.click("lounge:side:done");
+    t.still();
+    assert_eq!(main_of(&t, 0), sided(&decks[0], &plan(1)));
+}
+
 /// Found again as the app opens, the game of two who share a screen is covered for whoever's turn it is.
 #[test]
 fn a_game_at_one_shared_screen_is_covered_as_it_comes_back() {

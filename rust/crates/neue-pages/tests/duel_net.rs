@@ -2090,7 +2090,10 @@ fn a_phone_sides_by_its_own_plan() {
     let library = app.library.as_deref().expect("a library");
     let second = SidePlan { out: out.clone(), into: into.clone(), ..SidePlan::default() };
     let river = Matchup { id: "m".into(), name: "River Clock".into(), second, ..Matchup::default() };
-    let siding = deck_siding::write(None, &DeckSiding { matchups: vec![river] });
+    // One from before against the same deck, which no page sides by any more, is not offered under the same name.
+    let plan = SidePlan { out: vec![deck.main[2]], into: vec![deck.side[2]], ..SidePlan::default() };
+    let before = Matchup { id: "before".into(), second: plan, ..river.clone() };
+    let siding = deck_siding::write(None, &DeckSiding { matchups: vec![before, river] });
     neue_store::decks::save(library, "deck-Lantern Parade", "Lantern Parade", &deck, siding.as_ref(), "", 1)
         .expect("kept");
     phone.window.hands.app.builder.deck_id = Some("another".into());
@@ -2102,6 +2105,7 @@ fn a_phone_sides_by_its_own_plan() {
     phone.click("duel:games:side");
     assert!(phone.window.mentions("your deck and your Side Deck are there"));
     assert!(phone.window.says("River Clock, going second") && !phone.window.says("River Clock, going first"));
+    assert!(!phone.window.has("duel:siding:plan:1"));
     phone.click("duel:siding:plan:0");
     assert!(phone.window.says("2 out \u{b7} 2 in"), "{:?}", phone.window.said());
     phone.click("lounge:side:undo");
