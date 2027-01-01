@@ -1,3 +1,31 @@
+# The pages' hunter: where it stands, 1 January 2027, 06:45 UTC
+
+**Laid on the joined tree (8a6c809e28)**: 56eb3b06cf, 861fe6b8f0, db3dbaf3ed, c60a36fd5a and cef5e76700, with reviewer A's 5ee2b3a50c and reviewer C's 57c2734717, none with a clash. 31315bbb7c and
+84dce3afd2 are in that tree already. b6614f1dcc and d98fa93b48 are r72a-decks' to lay (ad531cca40, 77860390f5). The tests over it are still running as this is written. What stands below was written on older trees.
+
+1. **Before kai's week**: Kotlin's app held against Rust's for parts that Rust answers with nothing. Found and on the line: B1550 (Ai World's rows in Settings), B1551 and B1552 (the Mac's menu bar and title bar, r76b's, read by me), B1568 and B1569 (what turning Ai off stops is said; *Open folder* opens Ai's own), B1570 (a field of Settings let go of by Esc, by Tab and with the page). For after the switch: B1558 and B1559, the Mac's Dock picture and its faces at rest.
+2. **Settings, row by row**: every switch, choice and menu row pressed at the desk and on a phone; each stores Kotlin's field and value. Only read, not pressed: the operator's rows, the agents' models, schedules, a phone paired.
+3. **Fields on the other pages**: 89 typed in and left two ways; each keeps or drops the same by both.
+4. **Android's services, notifications and hand-overs**: read against Kotlin's; nothing new beyond B1555 and B1490.
+5. **After the switch, B1495**: 9eb564a894, for the joined tree. On the line it meets the shots' own file, and its test in `world_browser` falls. On the joined tree every test of neue-pages and neue-host has run over it: one falls, `world_library`'s `a_card_named_in_a_document_opens_by_a_press_and_nothing_else_in_it_does`, which counts one press of a named card where there are two now, its picture and its name, both of the same card. The test is to say two.
+6. **After the switch, the operator's port**: Kotlin lets any port be typed, Rust offers five in a menu and keeps another that is stored. A port of one's own wants a field.
+7. **Read this evening for others**: B1562 (r713) yes; r76b's 6fab101763 and 1f6e9e881e yes; r78a's row for the joined tree (82f4376480 to cad96e0f57, and B1581) yes; B1580 (r67b-apps) yes, with its two mends (50fdf75279, 1064725c9d). B1581 is proven too: 9,120 random scrolls of a page with a field, 1,430 of them stuck or drawn back without it and none with it. B1554 (*Show* on a saved picture, r62-book) wants a look at its note on a phone when it is pushed.
+   **After the switch, B1585**, mended here: a field scrolled out of sight comes back as it is written in, and not by a scroll alone. Its test is seen to fall without the mend; every test of neue-pages but `weak_machine` has run over it, and none falls.
+   **For after the switch too, B1629**: a note being written whose line's height loses a pixel in the rounding (letters at 145 or 160 % on some screens) had the page laid out again up to three times at each change. Mended here, its test seen to fall.
+   **Random runs with settling, this evening**: 1,824 over the line's tip 01e3ec9af3, all groups of pages, which found that one alone (five more fell as my disk was full, and pass since); 285 over r78a's 876cb1f9a0 on phones, none.
+   **On the joined tree, this branch now**: it begins again from r710a-sync's 81c546ad8f, with B1495 (its test in `world_library` says two), B1585, B1629, the pad and the two of the next lines on it, in that order.
+   **Random runs with settling there (789b4229e4)**: 2,952 over every group of pages, the tray, the start card, the night's report, siding, a match at one table and the Lounge's page: nothing stops the app or fails to rest.
+   **Small, with no number**: a press let go over a pad that lies on the table (the desk's and the Lounge's) read out the card under the pad until the mouse moved. Mended, its test seen to fall.
+   **Every test of neue-pages (but `weak_machine` and `page_turned`) and of neue-kit over 81c546ad8f with the first four**: ten files fall, and the same ten in the same way without them.
+   - Mended here: `keeping` (what a start says once, as that the file with the decks is not there, gave its place to the note of a crash) and `crews_law` (the week's own tests were not named).
+   - Pictures: `ai_shots` 509, `duel_shots` 1, `frame` 71 and 43, `reader_shots` 102, `settings_shots` 26, `world_shots` 12. Not looked at one by one.
+   - Answers: `tools`, eight calls (`similar_cards`, `analyze_deck`), and `lab`, `a_trial_is_run_as_kotlin_ran_it`, line 7: all B1469, right to be written. `lab`'s 16 characters are ", Special Summon" in what `card_info` says of Lantern Keeper; with B1469's part in neue-core taken back, all of `lab` passes.
+   - B1644, mended here: a first start's "This is the new Neue" stands beside the note of a crash, and beside what could not be read, which says where all of it is kept only where the first words are gone.
+   **Read since**: r76b's 6787684375, 8565a986b7, 250d782dc5 yes; kai's pick 12 (r72a-decks: 7d64fd8bf6, 08591ba1b4, 1418325f4e) yes, with 260 random decks that rest where one that never moved stands. What a frame of that glide costs on a weak machine is not measured.
+8. **For kai to see before it joins**: on a phone "Odds 54% and rounds", "Show the list alone…", "Round 4 · 32:10", Prep opening on the day of the event (r78a); *Mute* in a take's bar (r72a).
+9. **Not tried by me anywhere**: Windows, a Mac, a real phone, a real screen reader.
+10. **Beware**: two worktrees must not share a `target` folder. My tests of the evening (the random walker, the sweep of Settings, the fields) are kept nowhere.
+
 # hunt/pages: bugs in the pages
 
 - **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1126.
@@ -278,3 +306,15 @@ Each is a commit with a test that fell without it. What a person sees now, and t
   the rest of the nine need a design. "kai" as the host's name is a stored setting's default and row 65's own.
 
 Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.
+
+## Every picture under `fixtures/ui/` is held (31 December, the lead's)
+
+- `neue-pages/tests/every_picture.rs`: a state with no picture or no words, a picture or words of no state, a folder no test is named for, a test that leaves some of its folder's
+  shots out, a judged part that is none of its window: each falls, by reading alone and in a moment. Seen to fall with the World's test as it was, and with pictures and words taken out and put in.
+- **Undrawn until now**: the World's `status-thinking` and `status-waiting`, by a filter from before Ai was here. Both are drawn, and are Kotlin's to the point (the ring 0.7 s into its breath).
+- **Set aside with a reason that had gone**, judged now, and right: the Library beside `status-reading`, the World's Thoughts, two rows of Settings, a line of the duel's records, what stands behind the
+  setup on a phone, and the boards of cards, a field and a line.
+- **One gap that such a reason hid**: in the World, Kotlin draws a small picture of the card before each card's name in words (`LocalCardChips`, `InlineWords`); this app draws the name alone. `board-14`'s two
+  lines are set aside by name for it. The number is the lead's to give.
+- Reviewer A's: what passes a shot by with no word of which (`.skip(`, `.take(`, a `continue`) falls too, but where it is known and why.
+- **Left out**: the picture a script saved with words in Java's own font (`board-13`, `hands.png`), and `board-16`, whose words are Kotlin's reader's own exception.
