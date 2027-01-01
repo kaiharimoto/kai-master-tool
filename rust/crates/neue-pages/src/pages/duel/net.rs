@@ -836,6 +836,12 @@ impl Duels {
         self.net.attack = None;
     }
 
+    /// Whether the duel on this table is the one its guest sat down to, at a table that is not left.
+    pub(super) fn a_guest_sits_in_it(&self) -> bool {
+        let duel = self.game.as_ref().map(|g| &g.header.id);
+        self.networked() && !self.left() && duel.is_some() && duel == self.net.guest_duel.as_ref()
+    }
+
     /// Whether a duel is the one the guest sits in: no other of the host's is the guest's to see or to move in.
     fn is_theirs(&self, g: &DuelGame) -> bool {
         self.net.greeted && self.net.guest_duel.as_ref() == Some(&g.header.id)

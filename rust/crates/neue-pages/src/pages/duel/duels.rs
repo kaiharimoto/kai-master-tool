@@ -327,6 +327,8 @@ pub struct Duels {
     pub(super) held_note: Option<String>,
     /// The duel the person let go unkept, as it stood then.
     pub(super) lets_go: Option<(String, usize)>,
+    /// A duel of two devices the person has broken off, by its id.
+    pub(super) broken_off: Option<String>,
     pub(super) store: Store,
     /// The duel in play on its way to its file.
     saves: Saves,
@@ -557,6 +559,7 @@ impl Duels {
             says_held_up: false,
             held_note: None,
             lets_go: None,
+            broken_off: None,
             store,
             saves: Saves::default(),
             unread: Vec::new(),

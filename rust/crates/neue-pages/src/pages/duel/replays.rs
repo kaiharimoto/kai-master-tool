@@ -82,8 +82,40 @@ pub(super) enum InItsPlace {
 pub(super) struct HeldUp {
     /// The duel, by its id.
     of: String,
-    why: String,
+    why: Why,
     next: InItsPlace,
+}
+
+enum Why {
+    /// The disk would not take it, and what it said.
+    Refused(String),
+    /// Two people are in the middle of it: whom it is with.
+    Going(String),
+}
+
+impl Why {
+    fn words(&self) -> String {
+        match self {
+            Self::Refused(why) => format!(
+                "The duel on the table could not be kept: {why}. Nothing takes its place until it is, or until you let it go."
+            ),
+            Self::Going(with) => format!(
+                "Your duel with {with} has not ended. Nothing takes its place until you let it go; it is among the replays then."
+            ),
+        }
+    }
+
+    /// The same for Ai, who asked for what was to take its place.
+    fn told(&self) -> String {
+        match self {
+            Self::Refused(why) => {
+                format!("the duel on the table could not be kept ({why}), and only the person may let it go")
+            }
+            Self::Going(with) => {
+                format!("the person's duel with {with} has not ended, and only the person may let it go")
+            }
+        }
+    }
 }
 
 /// How long it is said, in milliseconds: there is something to do about it.
@@ -97,7 +129,10 @@ fn lets_it_go(app: &mut App) {
         let Some(held) = duels.held_up.take_if(|held| on.as_ref().is_some_and(|(id, _)| *id == held.of)) else {
             return;
         };
-        duels.lets_go = on;
+        match held.why {
+            Why::Refused(_) => duels.lets_go = on,
+            Why::Going(_) => duels.broken_off = Some(held.of),
+        }
         match held.next {
             InItsPlace::Deal(header, by_ai) => duels.deals(app, &header, by_ai),
             InItsPlace::WhatIf(id, record, at) => duels.what_if(app, id, record, at),
@@ -383,14 +418,16 @@ impl Duels {
     /// Whether the duel in play may go for `next`. One somebody played and that could not be kept stays on the table: the next
     /// would be written over it too, and it was lost (B1810). Said with its reason, and the person may let it go.
     pub(super) fn makes_way(&mut self, app: &App, next: InItsPlace) -> bool {
-        let let_go = self
-            .game
-            .as_ref()
-            .is_some_and(|g| self.lets_go.as_ref().is_some_and(|(id, at)| (id, at) == (&g.header.id, &g.cursor)));
-        match self.keep_left(app) {
-            Err(why) if !let_go => {
-                let of = self.game.as_ref().map(|g| g.header.id.clone()).unwrap_or_default();
-                self.held_up = Some(HeldUp { of, why, next });
+        let on = self.game.as_ref().map(|g| (g.header.id.clone(), g.cursor));
+        let broken_off =
+            self.broken_off.is_some() && self.broken_off == self.game.as_ref().map(|g| g.header.id.clone());
+        let why = match self.unfinished_with() {
+            Some(with) if self.a_guest_sits_in_it() && !broken_off => Some(Why::Going(with)),
+            _ => self.puts_away(app).err().map(Why::Refused),
+        };
+        match why.zip(on) {
+            Some((why, on)) if matches!(why, Why::Going(_)) || self.lets_go.as_ref() != Some(&on) => {
+                self.held_up = Some(HeldUp { of: on.0, why, next });
                 self.says_held_up = true;
                 false
             }
@@ -401,16 +438,28 @@ impl Duels {
         }
     }
 
+    /// The duel on the table among the replays, where somebody played it. One of two devices that has not ended is over by now, by the
+    /// person's own word or because they left that table, and its cards are no secret of a duel in play.
+    fn puts_away(&mut self, app: &App) -> Result<(), String> {
+        match self.game.clone().filter(|_| self.unfinished_with().is_some()) {
+            Some(g) => self.keep_it(app, &g, 0),
+            None => self.keep_left(app),
+        }
+    }
+
+    /// Whom the duel on the table is with, where it is one of two devices that was played and has not ended (B1884).
+    fn unfinished_with(&self) -> Option<String> {
+        let g = self.game.as_ref().filter(|g| g.begun(0) && net_replay::networked(g))?;
+        net_replay::keep_refusal(true, Some(&g.state))?;
+        let other = g.header.seats.get(1).map(|s| s.name.clone()).filter(|name| !kotlin::is_blank(name));
+        Some(other.unwrap_or_else(|| "another player".into()))
+    }
+
     /// Why `header` was not dealt, for Ai who asked for it: the duel on the table could not be kept. It is the person's to let go.
     pub(crate) fn why_not_dealt(&self, header: &DuelHeader) -> Option<String> {
         let held = self.held_up.as_ref()?;
         let waits = matches!(&held.next, InItsPlace::Deal(waits, _) if waits.id == header.id);
-        waits.then(|| {
-            format!(
-                "Nothing was dealt: the duel on the table could not be kept ({}), and only the person may let it go.",
-                held.why
-            )
-        })
+        waits.then(|| format!("Nothing was dealt: {}.", held.why.told()))
     }
 
     /// The note of it, once: with the way to go on.
@@ -425,10 +474,7 @@ impl Duels {
         if !std::mem::take(&mut self.says_held_up) {
             return;
         }
-        let words = format!(
-            "The duel on the table could not be kept: {}. Nothing takes its place until it is, or until you let it go.",
-            held.why
-        );
+        let words = held.why.words();
         self.held_note = Some(words.clone());
         app.notes.beside(Note::new(words).with("Let it go", lets_it_go).lasting(HELD_UP_MS));
     }
@@ -454,9 +500,11 @@ impl Duels {
     ///
     /// Why it could not be kept.
     pub(super) fn keep_one_left(&mut self, app: &App, g: &DuelGame, from: usize) -> Result<(), String> {
-        if !net_replay::keeps_left(g, from) {
-            return Ok(());
-        }
+        if net_replay::keeps_left(g, from) { self.keep_it(app, g, from) } else { Ok(()) }
+    }
+
+    /// The same of one that is to be kept whoever played it.
+    fn keep_it(&mut self, app: &App, g: &DuelGame, from: usize) -> Result<(), String> {
         let origin = self.origin.as_ref().filter(|_| from > 0);
         let now = self.now();
         let name = format!("Duel of {}", stamp(app, now));
