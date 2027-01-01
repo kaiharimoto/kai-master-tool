@@ -15,11 +15,12 @@ use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
+use super::helper;
 use super::way::Way;
 use super::{
-    ADD, ANEW, BACK, CHECK, CLOSE, COPY, EFFORT, FROM_ENV, GUIDE, KEY_PAGE, KIND, Line, MINE, MODEL, MODELS, NEXT,
-    NOT_NOW, PICKS, PRESET, PROVIDER, SCROLL, SHOW, SHOW_ME, START, STEP, TERMINAL, TRY_TOOLS, USE, Wizard, commands,
-    effort_said, in_environment, on_device, os, way,
+    ADD, ANEW, BACK, CHECK, CLOSE, COPY, EFFORT, FROM_ENV, GUIDE, KEY_PAGE, KIND, Line, MESSAGE, MINE, MODEL, MODELS,
+    NEXT, NOT_NOW, PICKS, PRESET, PROVIDER, READS, SCROLL, SHOW, SHOW_ME, START, STEP, TERMINAL, TRY_TOOLS, USE,
+    Wizard, commands, effort_said, in_environment, on_device, os, way,
 };
 use crate::ai::state::{AiState, Writing};
 use crate::shell::{App, keys};
@@ -220,6 +221,12 @@ impl Sheet<'_> {
         self.w.provider.is_some() && matches!(self.w.at(), SetupStep::Install | SetupStep::Key | SetupStep::Server)
     }
 
+    /// What to send to whoever looks after the computer the model runs on, where that is not this device.
+    fn asks(&self) -> Option<&'static str> {
+        let server = self.w.at() == SetupStep::Server && on_device(self.app);
+        self.w.provider.filter(|_| server).and_then(helper::message)
+    }
+
     /// The step's own title.
     fn heading(&self) -> String {
         match (self.w.at(), self.w.provider) {
@@ -229,6 +236,7 @@ impl Sheet<'_> {
             (SetupStep::Provider, _) => "Whose model?".to_string(),
             (SetupStep::Key, Some(p)) if Way::of(p) == Way::Google => "Get a free key from Google".to_string(),
             (SetupStep::Key, Some(p)) if p.id != COMPATIBLE.id => format!("Get a key from {}", way::company(p)),
+            (SetupStep::Server, _) if self.asks().is_some() => "Ask for its address".to_string(),
             (SetupStep::Done, _) => format!("{} is ready", self.app.assistant()),
             (step, _) => step.title().to_string(),
         }
@@ -298,7 +306,7 @@ impl Sheet<'_> {
 
     /// What to have ready for the way chosen (`SetupGuide.needs`).
     fn needs(&self) -> Option<Node> {
-        let way = self.w.way.filter(|_| self.w.at() != SetupStep::Done)?;
+        let way = self.w.way.filter(|_| self.w.at() != SetupStep::Done && self.asks().is_none())?;
         let lines = setup_guide::needs(Some(way.kind()), self.w.provider, on_device(self.app));
         let marked = lines.iter().map(|line| self.marked("\u{2013}", line, 8.0));
         Some(self.column(6.0, std::iter::once(self.kit.section("You will need")).chain(marked).collect()))
@@ -310,6 +318,13 @@ impl Sheet<'_> {
         // What a key's check came back with is said under the key, in words of its own.
         if all.is_empty() || self.w.at() == SetupStep::Key {
             return None;
+        }
+        if self.asks().is_some() {
+            let fix = "Is the computer on, with the server running? Are both of you on the same Wi-Fi? A guest network often \
+                       keeps devices apart.";
+            let lines = vec![self.kit.section("If it is not found"), self.quiet(fix)];
+            let over = self.kit.px(tokens().grid.line as f32);
+            return Some(self.column(8.0, lines).outside(vec![Modifier::Padding(0, over, 0, 0)]));
         }
         let one = |t: &setup_guide::Trouble| self.column(2.0, vec![self.words(&t.problem), self.quiet(&t.fix)]);
         let lines = std::iter::once(self.kit.section("If something goes wrong")).chain(all.iter().map(one)).collect();
@@ -576,18 +591,38 @@ impl Sheet<'_> {
     fn serving(&self) -> Vec<Node> {
         let (w, Some(p)) = (self.w, self.w.provider) else { return Vec::new() };
         let away = on_device(self.app);
-        let typed = w.address.text();
-        let place = if away {
+        let asks = self.asks();
+        let read = if away { helper::address(w.address.text(), p) } else { w.address.text().to_string() };
+        let typed = read.as_str();
+        let place = if asks.is_some() {
+            "Paste their answer here".to_string()
+        } else if away {
             providers::example_phone_address(p)
         } else {
             p.base_url.filter(|base| !kotlin::is_blank(base)).unwrap_or("http://localhost:8000/v1").to_string()
         };
-        let mut lines = vec![self.quiet(server_words(p, away)), self.field(Line::Address, None, &place)];
+        let mut lines = Vec::new();
+        if let Some(message) = asks {
+            lines.push(self.words(&format!(
+                "{} runs on a computer, not on this device. Send whoever looks after that computer this message: it says what \
+                 to do there, and asks for the address. If that is you, read it on the computer.",
+                p.label
+            )));
+            let read = if w.reads { "Hide the message" } else { "Read the message" };
+            lines.push(
+                self.actions(vec![self.action("Copy the message", MESSAGE, PLAIN), self.action(read, READS, PLAIN)]),
+            );
+            lines.extend(w.reads.then(|| self.quiet(message)));
+        } else {
+            lines.push(self.quiet(server_words(p, away)));
+        }
+        lines.push(self.field(Line::Address, None, &place));
         let blank = kotlin::is_blank(typed);
         if away && !blank && providers::is_this_device(typed) {
             let what = if self.app.builder.form.phone() { "phone" } else { "tablet" };
             lines.push(self.medium(&format!(
-                "localhost here is this {what}, not your computer. Use the computer's address, like {place}."
+                "localhost here is this {what}, not your computer. Use the computer's address, like {}.",
+                providers::example_phone_address(p)
             )));
         }
         if p.id == providers::CUSTOM.id {
@@ -762,14 +797,6 @@ fn steps_to_a_key(p: &Provider) -> &'static [&'static str] {
 /// What a server needs, on the computer it runs on or from a device across the Wi-Fi.
 fn server_words(p: &Provider, away: bool) -> &'static str {
     match (p.id, away) {
-        ("ollama", true) => {
-            "Ollama runs on your computer, not on this device. On the computer, set OLLAMA_HOST=0.0.0.0 and restart Ollama, \
-             then type the computer's address on your Wi-Fi."
-        }
-        ("lmstudio", true) => {
-            "LM Studio runs on your computer. Start its server with Serve on Local Network on (Developer tab), then type the \
-             computer's address on your Wi-Fi."
-        }
         (_, true) => {
             "The address of the computer running the server, on your Wi-Fi, up to /v1, and a key if it asks for one."
         }

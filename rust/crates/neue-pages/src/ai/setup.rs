@@ -28,6 +28,7 @@ use crate::shell::{App, Drawn, Field, Menu, Row, UNKEPT, UNREACHED, Waker};
 use crate::work::{Came, Work};
 
 mod draw;
+mod helper;
 mod way;
 
 pub(super) use draw::panel;
@@ -43,6 +44,8 @@ const NOT_NOW: &str = "ai:setup:not-now";
 const CLOSE: &str = "ai:setup:close";
 const ADD: &str = "ai:setup:add";
 const CHECK: &str = "ai:setup:check";
+const MESSAGE: &str = "ai:setup:message";
+const READS: &str = "ai:setup:reads";
 const TERMINAL: &str = "ai:setup:terminal";
 const GUIDE: &str = "ai:setup:guide";
 const KEY_PAGE: &str = "ai:setup:key-page";
@@ -197,6 +200,8 @@ pub(super) struct Wizard {
     prefer: Option<String>,
     /// The command last copied.
     copied: Option<usize>,
+    /// The message for whoever looks after the computer is open to read.
+    reads: bool,
     work: Option<Work<Found>>,
     /// The deck whose guide is to be written once there is somebody to write it.
     then_writes: Option<String>,
@@ -745,9 +750,25 @@ fn press(app: &mut App, name: &str) {
         CHECK => app.with(|ai: &mut AiState, app| match ai.wizard.at() {
             SetupStep::Install => look_for_program(ai, app),
             SetupStep::SignIn => ask_signed_in(ai, app),
-            SetupStep::Key | SetupStep::Server => list_models(ai, app),
+            SetupStep::Key | SetupStep::Server => {
+                if let Some(p) = ai.wizard.provider.filter(|_| ai.wizard.at() == SetupStep::Server && on_device(app)) {
+                    // What they sent is read, and stands in the field as it is asked.
+                    let whole = helper::address(ai.wizard.address.text(), p);
+                    if whole != ai.wizard.address.text() {
+                        ai.wizard.address = Field::new(&whole);
+                        written(ai, app, Line::Address);
+                    }
+                }
+                list_models(ai, app);
+            }
             _ => {}
         }),
+        MESSAGE => {
+            let message = app.held::<AiState>().and_then(|ai| ai.wizard.provider).and_then(helper::message);
+            let asks = message.map(|text| Ask::Copy { text: text.to_string(), said: "Copied".to_string() });
+            app.asked.extend(asks);
+        }
+        READS => app.with(|ai: &mut AiState, _| ai.wizard.reads = !ai.wizard.reads),
         TRY_TOOLS => app.with(|ai: &mut AiState, app| try_tools(ai, app)),
         TERMINAL => terminal(app),
         GUIDE => {

@@ -575,10 +575,40 @@ fn on_a_phone_a_plan_waits_for_a_computer_and_localhost_is_not_one() {
     s.write(4, "http://localhost:11434/v1");
     assert!(s.w.mentions("localhost here is this phone, not your computer."));
     assert!(s.w.mentions("Use the computer's address, like http://1"), "one of the network's: {:?}", s.w.said());
+    // What is to be done on the computer is a message to send, and not for who stands here with a phone.
+    assert!(s.w.mentions("Ask for its address") && !s.w.mentions("OLLAMA_HOST"), "{:?}", s.w.said());
+    s.press("Read the message");
+    assert!(s.w.mentions("To close it again") && s.w.mentions("Hide the message"));
+    s.press("Copy the message");
+    let asked = s.w.asked();
+    let [Ask::Copy { text, .. }] = &asked[..] else { panic!("{asked:?}") };
+    assert!(text.contains("OLLAMA_HOST") && text.contains("On a Mac"));
     // Everything of a step can be come to: it scrolls, and nothing is wider than the phone.
     for (press, at) in s.w.hands.page.presses() {
         assert!(at[0] >= -1.0 && at[2] <= 1081.0, "{} is off the side: {at:?}", press.name);
     }
+}
+
+/// Their answer is pasted as it came.
+#[test]
+fn on_a_phone_the_answer_to_the_message_finds_the_computer() {
+    let mut s = Setup::over(PHONE, None);
+    s.fake.has(|m| (m.device, m.models) = (true, Some(Ok(vec!["paper-lamp".into()]))));
+    s.w.hands.app.android = true;
+    s.w.settled();
+    s.press(LOCAL);
+    s.press("Ollama");
+    s.write(4, "I will do it tonight");
+    assert_eq!(s.w.why_not("ai:setup:check").as_deref(), Some("An address first"));
+    for _ in 0..30 {
+        s.w.key("backspace");
+    }
+    s.w.hands.dispatch(Input::Typed("Done! It is 192.168.1.44:11434, see you"));
+    s.w.settled();
+    s.press("Find it");
+    s.until_on("Choose a model");
+    s.press("Back");
+    assert!(s.w.says("http://192.168.1.44:11434/v1"), "{:?}", s.w.said());
 }
 
 #[test]
