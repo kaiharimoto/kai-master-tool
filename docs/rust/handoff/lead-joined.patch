@@ -1,0 +1,208 @@
+From ec24ddd9865f9a5228377333e83e98c30468e36d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 07:16:29 +0000
+Subject: [PATCH 1/3] A release's trial says what the public lists know of its
+ libraries, and two pages say today's rules of the loop
+
+Where no package was built, the jobs that start one do not begin. A week without a tap is said and holds nothing back, and a thread
+between Claude and Ai ends after three exchanges that moved nothing, as the code has had it since 92f587fec0 and 4b59d3b110.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mSf6aes9jMAkfMz1bN
+---
+ .github/workflows/rust-release.yml | 13 +++++++++++--
+ docs/AUTONOMY.md                   |  2 +-
+ docs/phases/K.md                   |  9 +++++----
+ docs/release/checklist-security.md |  2 +-
+ 4 files changed, 18 insertions(+), 8 deletions(-)
+
+diff --git a/.github/workflows/rust-release.yml b/.github/workflows/rust-release.yml
+index bc47360e5f..d931a30e89 100644
+--- a/.github/workflows/rust-release.yml
++++ b/.github/workflows/rust-release.yml
+@@ -54,6 +54,15 @@ jobs:
+           COMMIT: ${{ inputs.commit }}
+           GH_TOKEN: ${{ github.token }}
+         run: tools/release/may-publish.sh "$COMMIT"
++      # Sent are the names and versions of public libraries alone. A fault the world has heard of since says nothing of this commit's own
++      # tests, and the list may be out of reach: so it is a warning, which whoever publishes reads first (docs/release/updates-plan.md).
++      - name: What the public lists know of the libraries
++        run: |
++          told=0
++          python3 -I tools/release/known-faults.py > known.txt 2>&1 || told=$?
++          cat known.txt
++          { echo '### What the public lists know of the libraries'; echo '```'; cat known.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
++          [ "$told" = 0 ] || echo "::warning::known-faults.py ended with $told: $(tail -1 known.txt)"
+       - name: It fits all four systems, and rises on both tracks
+         run: |
+           set -euo pipefail
+@@ -323,8 +332,8 @@ jobs:
+     name: Start (${{ matrix.name }})
+     needs: desk
+     # A trial that fails on one system still shows the others' packages starting. Nothing is published past a failure: the job after
+-    # needs every one of these, and every package too.
+-    if: ${{ !cancelled() }}
++    # needs every one of these, and every package too. Where no package was begun at all, there is nothing to start.
++    if: ${{ !cancelled() && needs.desk.result != 'skipped' }}
+     strategy:
+       fail-fast: false
+       matrix:
+diff --git a/docs/AUTONOMY.md b/docs/AUTONOMY.md
+index 84882177dd..b18ae33bea 100644
+--- a/docs/AUTONOMY.md
++++ b/docs/AUTONOMY.md
+@@ -35,7 +35,7 @@ Every arrow is a place the loop can go wrong. The rules below are what keeps eac
+ | A11 | **Two loops at once.** They fight over the same files. | One loop instance per machine (the `swarm/desk.lock` pattern). Claims are all-or-nothing (`ClaimBoard`). |
+ | A12 | **Outside text giving orders.** A web page tells the loop what to do. | Outside text is data, never instructions (`Untrusted.wrap`, the operator's instructions). |
+ | A13 | **Going stale.** The banlist or the format changes under it. | Every claim that depends on the format carries its date and list. A new banlist marks the stale ones for re-check. |
+-| A14 | **Starved of feedback.** kai is too busy to tell it anything, and it drifts. | Feedback costs kai one tap (§3). Without kai's word for N days, the loop narrows to fixes and measurement, never new directions. |
++| A14 | **Starved of feedback.** kai is too busy to tell it anything, and it drifts. | Feedback costs kai one tap (§3). The morning report says what was done, and what it needs of kai waits as one list of questions. Seven days without a tap are said in the digest and hold nothing back (kai, 2026-12-28): what kai makes of the work is read from their answers, their Keeps and Undos, and the games they play. |
+ 
+ ## 3. Working as equals
+ 
+diff --git a/docs/phases/K.md b/docs/phases/K.md
+index 97642cbb48..54289af95e 100644
+--- a/docs/phases/K.md
++++ b/docs/phases/K.md
+@@ -309,7 +309,8 @@ kai: "Claude should be able to also let Ai message Claude back autonomously …
+     reads, the reports it read, the provider's own web it ran), `thread` (from the person's latest words), `hop`, `deck`,
+     `print`, the model, and what had changed. Claude reads the words inside `Untrusted.wrap`.
+   - `ChannelGovernor` judges each one against what the inbox keeps: 40 a day from all of Ai, 6 an hour from one
+-    conversation, 6 hops a thread (Claude's turns counted), a stop after 3 messages with nothing written, started or ended,
++    conversation, a stop after 3 exchanges of a thread that moved nothing (no more kept than before them; how many turns a
++    thread has had is no limit, kai, 2026-12-28),
+     and a pause while the last day's use is over twice the six days' average. A refusal is a notice once an hour of its kind,
+     never Ai's words.
+ - **The target lock (S5).** From its posting until Claude reads it (kai, 2026-12-08; it was 30 minutes after the read before), an Ai message holds what it is
+@@ -360,7 +361,7 @@ kai: "Claude should be able to also let Ai message Claude back autonomously …
+     a new one. It never takes the person's draft or attached pictures (`sendTurn`).
+   - Ai answers under the person's own tiers and asks. Its answer reaches the inbox as `ai_reply` with `replyTo` (the turn's
+     time) and its first 480 characters; the rest is read from the conversation's file.
+-  - Refused while Ai answers (`[busy]`), and when the answer could not be delivered (`ChannelGovernor.mayTurn`: hops,
++  - Refused while Ai answers (`[busy]`), and when the answer could not be delivered (`ChannelGovernor.mayTurn`:
+     rates, no change).
+   - The person speaking there closes Claude's thread, said in the inbox.
+   - The panel shows Claude's turns under "Claude, for you".
+@@ -433,8 +434,8 @@ kai: "Claude should be able to also let Ai message Claude back autonomously …
+   `ai/feedback.jsonl`, a line a tap, synced and merged by id (`ConflictRule.FEEDBACK`); the newest tap on a target is kai's
+   word. It is kai's alone: the desk's controls and the phone's signed tap (`RemoteMessage.Feedback`, signed over the
+   change as the phone showed it) write it through `FeedbackStore`, and no Ai tool, action or operator path does
+-  (`FeedbackLawTest`). Claude reads it (`desk_feedback`, contract 10); a tap is a word, never a Keep. With no tap for seven
+-  days (or none yet) the digest says the loop is held to fixes and measurement (A14), a sentence Claude reads.
++  (`FeedbackLawTest`). Claude reads it (`desk_feedback`, contract 10); a tap is a word, never a Keep. After seven
++  days without a tap the digest says how long it has been (A14), and holds the loop to nothing (kai, 2026-12-28).
+   The controls, plain kit ones in places that already were (for neue-ui's restyle): the chat's crew review rows
+   (`AiChat.kt` `CrewReviewRows`: Good, Not good beside Keep and Undo), the advisor's journal rows (`SwarmJournalDialog.kt`
+   `EntryRow`: Good, Not good beside Undo, Keep and Agree), and the phone's waiting changes (`RemotePanel.kt` `Reviews`:
+diff --git a/docs/release/checklist-security.md b/docs/release/checklist-security.md
+index 91aa07635a..dad92fc85e 100644
+--- a/docs/release/checklist-security.md
++++ b/docs/release/checklist-security.md
+@@ -88,7 +88,7 @@ registered name; several keys for one name are.
+ | ☐ | Pages Ai reads | Read | Kept to public addresses and marked as other people's words. A public name that points at a private address still gets through: the Rust port should check the address it connects to |
+ | ☑ | A World's scripts | Read | JavaScript has no files or network. Python has the person's rights, and is off |
+ | ☐ | Updates | Read | Trust rests on GitHub and HTTPS alone: whoever gets kai's GitHub account reaches everyone. Two-step sign-in there, and for R8 a signature by a key kept off GitHub: **K6** |
+-| ☑ | Libraries in Rust, and the Java inside the Rust app's APK | Run on 31 December: every lock file against OSV, and what is built in from C by hand | [Nothing that a stranger could use](known-faults.md). `zbus` raised for Linux. `tools/release/known-faults.py` asks again; add it to CI. Skia is to be raised in the first months after 2.0.0 |
++| ☑ | Libraries in Rust, and the Java inside the Rust app's APK | Run on 31 December: every lock file against OSV, and what is built in from C by hand | [Nothing that a stranger could use](known-faults.md). `zbus` raised for Linux. `tools/release/known-faults.py` asks again, by hand and in every trial of a release (rust-release.yml, a warning in its first job). Skia is to be raised in the first months after 2.0.0 |
+ | ☑ | Libraries in Kotlin | Run: against OSV, 28 December, 189 packages on the desktop and 218 on Android; the desktop's again on 31 December | On 28 December Jackson alone was named, which comes with Anthropic's own library. It was raised on the 29th to 2.21.10, which mends all of it, and on the 31st nothing is named on the desktop |
+ 
+ ## 5. What is not code
+-- 
+2.43.0
+
+
+From 368cf728327f15c97d454baeca1b49b902d90802 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 07:23:06 +0000
+Subject: [PATCH 2/3] The release check tells a file's path kept for later from
+ a sentence that names one
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mSf6aes9jMAkfMz1bN
+---
+ tools/release/passed-try.py | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/tools/release/passed-try.py b/tools/release/passed-try.py
+index 72653cb4ea..08a1d74dd6 100755
+--- a/tools/release/passed-try.py
++++ b/tools/release/passed-try.py
+@@ -544,10 +544,12 @@ def fits(yaml):
+             raise OSError(done.stderr)
+         return done.stdout.splitlines()
+     named = re.compile(r'docs/[\w./-]+\.md')
+-    opens = re.compile(r'include_str|include_bytes|read(_|\(|Text|Bytes|Lines)|open\(|File\(|Path|join|const |test -|cat |cp |fs\.')
++    opens = re.compile(r'include_str|include_bytes|read(_|\(|Text|Bytes|Lines)|open\(|File\(|Path|join|test -|cat |cp |fs\.')
++    # A name kept for later is a file's where nothing but a folder stands before it; in a sentence it is a word.
++    kept = re.compile(r'const .*["\'/`]docs/')
+     for line in git('grep', '-nIE', r'docs/[A-Za-z0-9_./-]+\.md', '--', ':/rust', ':/app', ':/tools/lounge', ':/tools/android', *(f':/.github/workflows/{file}' for file in RULES)):
+         where, number, words = line.split(':', 2)
+-        if where.endswith('.md') or re.match(r'\s*(//|#|\*|/\*|<!--)', words) or not opens.search(words):
++        if where.endswith('.md') or re.match(r'\s*(//|#|\*|/\*|<!--)', words) or not (opens.search(words) or kept.search(words)):
+             continue
+         for name in named.findall(words):
+             if name not in LIST['but_read'] and any(re.fullmatch('[^/]*'.join(map(re.escape, one.split('*'))), name) for one in LIST['documents']):
+-- 
+2.43.0
+
+
+From aa7a120944a83ea54e37c290f872985aa94b52cf Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 07:34:46 +0000
+Subject: [PATCH 3/3] The question about the libraries ends after two minutes,
+ and two lines no longer speak of hops
+
+What reviewer C asked for on reading the two before it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mSf6aes9jMAkfMz1bN
+---
+ .github/workflows/rust-release.yml                   | 2 +-
+ docs/operator/HANDOFF.md                             | 4 ++--
+ rust/crates/neue-core/src/operator/claude_channel.rs | 2 +-
+ 3 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/.github/workflows/rust-release.yml b/.github/workflows/rust-release.yml
+index d931a30e89..117412788c 100644
+--- a/.github/workflows/rust-release.yml
++++ b/.github/workflows/rust-release.yml
+@@ -59,7 +59,7 @@ jobs:
+       - name: What the public lists know of the libraries
+         run: |
+           told=0
+-          python3 -I tools/release/known-faults.py > known.txt 2>&1 || told=$?
++          timeout 120 python3 -I tools/release/known-faults.py > known.txt 2>&1 || told=$?
+           cat known.txt
+           { echo '### What the public lists know of the libraries'; echo '```'; cat known.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+           [ "$told" = 0 ] || echo "::warning::known-faults.py ended with $told: $(tail -1 known.txt)"
+diff --git a/docs/operator/HANDOFF.md b/docs/operator/HANDOFF.md
+index 3308a93384..eb995616c1 100644
+--- a/docs/operator/HANDOFF.md
++++ b/docs/operator/HANDOFF.md
+@@ -103,8 +103,8 @@ version, keep one list, and do not fork it. `Crews.working` (used by `desk_crew
+   Ai's kinds are `OperatorInbox.AI_KINDS` and go only through `postAi`. The app's `post` refuses them. `words(m)` puts an
+   Ai message's words in `Untrusted.wrap`, tainted or not.
+ - **The governor** (`ChannelGovernor.judge`, pure, judged under the inbox's lock against what it keeps): 40/day, 6/hour a
+-  conversation, 6 hops a thread (`ChannelThread.of`: from the person's latest words, Claude's turns counted), no-change stop
+-  after 3, spend spike (tokens, the last day over 2× the six days' average, at least 100,000). A refusal posts a notice once
++  conversation, 6 hops a thread (taken out on 28 December: how many turns a thread has is no limit; `ChannelThread.of`: from the person's
++  latest words), no-change stop after 3, spend spike (tokens, the last day over 2× the six days' average, at least 100,000). A refusal posts a notice once
+   an hour of its kind (and an app note for a pause), never Ai's words.
+ - **The lock** (`OperatorLock`, pure): Ai messages only. Unread holds; read holds 30 min from the *first* read
+   (`OperatorDeliveries`, `operator/delivered.json`). ALWAYS: crew start, PERSON_ONLY, update confirm, restart. TARGETED:
+diff --git a/rust/crates/neue-core/src/operator/claude_channel.rs b/rust/crates/neue-core/src/operator/claude_channel.rs
+index 9845daa890..fa2038702d 100644
+--- a/rust/crates/neue-core/src/operator/claude_channel.rs
++++ b/rust/crates/neue-core/src/operator/claude_channel.rs
+@@ -189,7 +189,7 @@ fn spoken(t: &ChatTurn) -> bool {
+ }
+ 
+ /// `ChannelThread.of(conversation, turns)`: the thread a message belongs to, and Claude's turns in it. It begins at the
+-/// person's latest words, else at Claude's opening brief: no other turn resets the hops.
++/// person's latest words, else at Claude's opening brief: no other turn begins a thread.
+ #[must_use]
+ pub fn thread(conversation: &str, turns: &[ChatTurn]) -> (String, usize) {
+     let person = turns.iter().rposition(|t| !t.person_words().is_empty());
+-- 
+2.43.0
+

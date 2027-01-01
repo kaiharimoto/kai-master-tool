@@ -66,20 +66,20 @@ Keep these three files until you are told that you may delete them. GitHub throw
 **10.** The copy:
 
 ```powershell
-robocopy "$env:APPDATA\NeueMasterTool" "$HOME\neue-copy" /E /XD card-art card-art-hd voice browser secrets cli-run /XF neue.open /R:1 /W:1
+Get-Item "$HOME\neue-copy", "$HOME\neue-check.txt", "$HOME\neue-move.txt" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction Stop; robocopy "$env:APPDATA\NeueMasterTool" "$HOME\neue-copy" /E /XD card-art card-art-hd voice browser secrets cli-run /XF neue.open /R:1 /W:1
 ```
 
-You see a table at the end, with *Dirs*, *Files* and *Bytes*. **Under FAILED each must be 0.** If one is not, or a line says that a file is being used by another process, Neue may still be open: close it and paste the line again.
+You see a table at the end, with *Dirs*, *Files* and *Bytes*. **Under FAILED each must be 0.** Is it so? Then go on with 11; you can open Neue again now.
 
-You can open Neue again now.
+*Only if not:* where a number under FAILED is not 0, or a line says that a file is being used by another process, Neue may still be open: close it and paste the box again. Where no table came, paste it again too; if none comes twice, tell Claude. The box begins by deleting its own earlier copy and the two files made from it, and nothing else. So after box 10 a second time, do 13 and 14 again as well.
 
 **11.** The new Neue's program, taken out of its installer without installing it. A small window comes and goes:
 
 ```powershell
-$msi = (Get-ChildItem "$HOME\Neue week" -Filter "neue-master-tool-1.90.*.msi" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName; if ($msi) { Start-Process msiexec -Wait -ArgumentList '/a', "`"$msi`"", '/qb', "TARGETDIR=`"$HOME\neue-try`"" } else { "The file is not in Neue week" }
+Get-Item "$HOME\neue-try" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction Stop; $msi = (Get-ChildItem "$HOME\Neue week" -Filter "neue-master-tool-1.90.*.msi" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName; if ($msi) { Start-Process msiexec -Wait -ArgumentList '/a', "`"$msi`"", '/qb', "TARGETDIR=`"$HOME\neue-try`"" } else { "The file is not in Neue week" }
 ```
 
-If it says "The file is not in Neue week", or that the package could not be opened, do line 8 again, and then this one.
+If it says "The file is not in Neue week", or that the package could not be opened, do line 8 again, and then this one. If red words come, paste it again, and if they come twice, tell Claude.
 
 If Windows asks for a password, or whether this may change your computer, say **No** and tell Claude. Nothing of yours is touched.
 
@@ -107,7 +107,7 @@ You see one line with "nothing lost" in it. **Whether it is good, Claude's answe
 
 The last line should say "each of them is as it was".
 
-**15.** Give Claude the files `neue-check.txt` and `neue-move.txt`, which are in your own folder (the one with your name). They hold numbers and names of settings, no deck and no card. **Wait for the answer.** If it is not good, day 1 waits, and nothing has happened to your data.
+**15.** Give Claude the files `neue-check.txt` and `neue-move.txt`, which are in your own folder (the one with your name). They hold numbers and names of settings, no deck and no card. Send a picture of box 10's table with them: scroll up in the window, and it is still there. If you closed that window, say so instead. **Wait for the answer.** If it is not good, day 1 waits, and nothing has happened to your data.
 
 **16.** After a good answer, take the copies away:
 
