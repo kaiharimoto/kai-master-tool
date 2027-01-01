@@ -2384,3 +2384,8 @@ let the desk's Claude press what the person presses (4 December), so the press s
 beside the log; what teaches Ai and what measures how far it is trusted leaves those hands out, and the results say how many
 there were. Whether the ratings leave them out too is asked of kai later. The small disk of a desk's full-disk test is a file
 of 1 GB at the most, never the runner's own; its workflow part goes into rust-power-cut.yml as an input.
+
+**1 January, 17:56 UTC: the help is reached from the app before strangers come.** Twenty questions written down before the help
+was opened: twelve are answered there, and no road leads to it. A row *How to use Neue* (r713), a page "Something is wrong"
+first in the list (usability). A page that describes what the app has not got stands on no list. The README's line goes in with
+the switch; the site's waits for kai, as everything on the site does.
