@@ -1042,5 +1042,8 @@ pictures show Undo grey under a note that offers it.
 r72a-decks' three mends of the other hour: `95e52bc0ea` (B1720), `5e70db292e`, and `47b39d7480` with `fa18dfbd25`, read and their two suites run. Their two
 questions for kai are 10 and 11 on the page.
 
+The draft of 2.1.0's page is `docs/releases/drafts/2.1.0.md`, with what could not be said plainly at its end. The twenty sentences when something fails are in
+`critic-a-when-something-fails.md`: three need a mend (the first start without a network, a list pasted then, closing with a deck that could not be saved).
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
