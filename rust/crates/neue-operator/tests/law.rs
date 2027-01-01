@@ -34,7 +34,10 @@ fn shipped() -> Vec<(String, String)> {
             let path = entry.path();
             if path.is_dir() {
                 walk(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") && !path.to_string_lossy().ends_with("_tests.rs") {
+            } else if path.extension().is_some_and(|e| e == "rs")
+                && path.file_name().is_some_and(|n| n != "tests.rs")
+                && !path.to_string_lossy().ends_with("_tests.rs")
+            {
                 out.push(path);
             }
         }
