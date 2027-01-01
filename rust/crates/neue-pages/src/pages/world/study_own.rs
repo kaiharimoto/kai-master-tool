@@ -9,6 +9,7 @@ use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::prep::test_stats;
+use neue_core::world::goals;
 
 use crate::prep::Prep;
 use crate::shell::App;
@@ -20,6 +21,8 @@ use crate::world::snapshot;
 pub(super) struct One {
     pub name: String,
     pub beside: String,
+    /// A group that no hand can hold a card of: it is left out from the start.
+    pub empty: bool,
     sent: Element,
 }
 
@@ -66,7 +69,7 @@ pub(super) struct Owned {
     groups: Vec<One>,
     combos: Vec<One>,
     field: Vec<One>,
-    /// Whose combos were read from the disk: once for each time a deck is chosen.
+    /// Whose combos were read from the disk: as a deck is chosen, and before anything is made of them.
     read: Option<String>,
 }
 
@@ -77,6 +80,11 @@ impl Owned {
             Own::Combos => &self.combos,
             Own::Field => &self.field,
         }
+    }
+
+    /// The combos are read from the disk again by the next [`Owned::follow`]: a tool of Ai's or a sync may have kept one since.
+    pub fn reread(&mut self) {
+        self.read = None;
     }
 
     /// Read again for the deck called `deck`, the one on the builder where that is empty. Whether anything is another.
@@ -103,6 +111,7 @@ impl Owned {
         let field = test_stats::field(&entries).into_iter().map(|(name, share)| One {
             name,
             beside: share.to_string(),
+            empty: false,
             sent: Element::literal(share.to_string()),
         });
         let field = field.collect();
@@ -113,6 +122,7 @@ impl Owned {
             let book = text.map(|text| ComboBook::decode(&kotlin::decode_to_string(&text)).combos).unwrap_or_default();
             let one = |c: combos::Combo| One {
                 beside: c.needs.join(", "),
+                empty: false,
                 sent: list(c.needs.iter().map(String::as_str)),
                 name: c.name,
             };
@@ -121,6 +131,12 @@ impl Owned {
             changed = true;
         }
         changed
+    }
+
+    /// Whether the group or the combo `one` is left out before anybody pressed it. Where no group has a card in the Main Deck all of them are asked
+    /// for, and the answer says so.
+    pub fn begins_out(&self, own: Own, one: &One) -> bool {
+        one.empty && self.all(own).iter().any(|other| !other.empty)
     }
 
     /// What is sent in place of nothing where those of `out` are left out: as it would be written.
@@ -165,5 +181,43 @@ fn group(app: &App, deck: &Deck, name: &str, cards: &[i32]) -> One {
         .iter()
         .filter(|id| cards.contains(&id.0) || called(id.0).is_some_and(|name| names.contains(&name)))
         .count();
-    One { name: name.to_string(), beside: many.to_string(), sent: list(names) }
+    One { name: name.to_string(), beside: many.to_string(), empty: many == 0, sent: list(names) }
+}
+
+/// The names of the groups that the text of a JSON field has, where it is an object.
+pub(super) fn names_in(written: &str) -> Option<Vec<String>> {
+    match json::parse(written) {
+        Ok(Element::Object(all)) => Some(all.keys().map(str::to_string).collect()),
+        _ => None,
+    }
+}
+
+/// Whether a condition names the group `name`, by itself or in an `any(…)` or a `reach(…)`. One that does not read names nothing: its run says why.
+pub(super) fn in_condition(condition: &str, name: &str) -> bool {
+    goals::parse(condition).is_ok_and(|goal| goal.words().into_iter().any(|word| in_word(word, name)))
+}
+
+fn in_word(word: &str, name: &str) -> bool {
+    let word = kotlin::trim(word);
+    let is = |one: &str| kotlin::equals_ignore_case(one, name);
+    if is(word) {
+        return true;
+    }
+    let inner = word
+        .strip_suffix(')')
+        .and_then(|word| word.split_once('('))
+        .filter(|(before, _)| ["any", "reach"].contains(&kotlin::lowercase(kotlin::trim(before)).as_str()));
+    inner.is_some_and(|(_, inner)| goals::listed(inner, &is).iter().any(|one| in_word(one, name)))
+}
+
+/// Whether a list of combos, as it is written or sent, needs the group `name`.
+pub(super) fn needed(combos: &str, name: &str) -> bool {
+    let Ok(Element::Array(all)) = json::parse(combos) else { return false };
+    let needs = all.iter().filter_map(|one| one.as_object()?.get("needs")).filter_map(|needs| match needs {
+        Element::Array(needs) => Some(needs),
+        _ => None,
+    });
+    needs
+        .flatten()
+        .any(|need| matches!(need, Element::Primitive { content, .. } if kotlin::equals_ignore_case(content, name)))
 }
