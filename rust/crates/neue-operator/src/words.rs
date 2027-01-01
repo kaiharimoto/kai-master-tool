@@ -1,6 +1,32 @@
 //! Words cut as Kotlin cuts them, by UTF-16 units, and a file's name fitted to a pattern.
 
+use neue_core::ai::questions::reading;
+use neue_core::ai::web::one_line;
 use neue_core::kotlin;
+
+/// The most of one sentence of a run's: why it ended, what it asks, what it waits for.
+pub const WHY: usize = 200;
+
+/// The most of what the app said in a note, or of a row's words.
+pub const NOTE: usize = 600;
+
+/// A model's, a provider's, a page's or a person's words in a line of the app's own: between its quotation marks, on that line, `max` units of
+/// them at most. What is longer, or has lines of its own, goes into an envelope.
+#[must_use]
+pub fn quote(text: &str, max: usize) -> String {
+    reading::quote(text, max)
+}
+
+/// A name out of a file: as it is where it is one plain word, and else quoted.
+#[must_use]
+pub fn named(name: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_:/.~#@".contains(c);
+    if !name.is_empty() && name.len() <= one_line::MAX && name.chars().all(plain) {
+        name.to_string()
+    } else {
+        quote(name, one_line::MAX)
+    }
+}
 
 /// What `text` says between two of its units.
 #[must_use]

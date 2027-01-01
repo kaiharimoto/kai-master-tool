@@ -201,7 +201,7 @@ fn every_tool_answers() {
     assert!(ask(names::LOG, r#"{"grep":"stalled"}"#).contains("stalled"));
     let runs = ask(names::RUNS, r#"{"id":"c1"}"#);
     assert!(runs.contains("t2 \u{b7} writer \u{b7} failed \u{b7} lane cli:conn-2"), "{runs}");
-    assert!(runs.contains("END: Stalled: no progress in 20 minutes"), "{runs}");
+    assert!(runs.contains("END: \u{201c}Stalled: no progress in 20 minutes"), "{runs}");
     assert!(runs.contains("ai/crews/c1/t2/session.json"), "{runs}");
     assert!(ask(names::RUNS, "{}").contains("Overnight"));
     assert!(ask(names::RUNS, r#"{"id":"camp1"}"#).contains("refused its key"));

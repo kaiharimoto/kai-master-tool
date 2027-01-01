@@ -32,7 +32,7 @@ use crate::center::{Center, held};
 use crate::desk::Desk;
 use crate::keys::Keys;
 use crate::window::Late;
-use crate::words::take;
+use crate::words::{NOTE, quote, take};
 
 mod campaign;
 mod crew;
@@ -400,6 +400,11 @@ fn late(late: Late) -> String {
     .to_string()
 }
 
+/// What the app says in the window, which may name a deck or a page.
+fn says(note: &str) -> String {
+    format!("{SAYS}{}", quote(note, NOTE))
+}
+
 /// The palette's groups none of whose commands asks a model.
 const ASKS_NOBODY: [&str; 4] = ["App", "Cards", "Deck", "Seminar"];
 
@@ -409,16 +414,16 @@ fn run_command(host: &mut Host, words: &str) -> Operated {
         return Err(DISMISS_FIRST.to_string());
     }
     let label = host.command(words, |app, row| match row.action {
-        _ if row.kais.is_some() => row.kais.map(|why| format!("\u{201c}{}\u{201d} is not run here. {why}", row.label)),
+        _ if row.kais.is_some() => row.kais.map(|why| format!("{} is not run here. {why}", quote(&row.label, NOTE))),
         // Run by its name, an action meets the lock and the law that hold it.
         Some(action) => {
-            Some(format!("\u{201c}{}\u{201d} is the action {}: run it by that name.", row.label, action.name()))
+            Some(format!("{} is the action {}: run it by that name.", quote(&row.label, NOTE), action.name()))
         }
         None if ASKS_NOBODY.contains(&row.group.as_str()) => None,
         None => shell_refusal(&app.settings().ai, &row.label, &[]),
     })?;
-    let says = host.app.notes.said().map(|note| format!(" The app says: {}", note.words())).unwrap_or_default();
-    Ok(format!("Ran \u{201c}{label}\u{201d}.{says}"))
+    let says = host.app.notes.said().map(|note| says(note.words())).unwrap_or_default();
+    Ok(format!("Ran {}.{says}", quote(&label, NOTE)))
 }
 
 /// `runAction(target, name)`: in the window it is asked of, and whatever it changes of the settings held to the 30-day law. Every action
@@ -482,7 +487,7 @@ fn acted(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     } else {
         host.act(action).ok_or("No window is open, so nothing was done.")?;
     }
-    let says = host.app.notes.said().map(|note| format!("{SAYS}{}", note.words())).unwrap_or_default();
+    let says = host.app.notes.said().map(|note| says(note.words())).unwrap_or_default();
     Ok(format!("Ran {}.{says}", action.name()))
 }
 

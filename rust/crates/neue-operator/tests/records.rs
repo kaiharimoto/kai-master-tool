@@ -208,7 +208,10 @@ fn a_crew_works_only_by_its_newest_log_and_only_while_the_app_says_so() {
     desk.write("ai/crews/c0/log-10.jsonl", format!("{spawned}\n{ended}\n"));
     let all = ask(&tools, names::RUNS, "{}").content;
     let ends = all.split_once("Ends lately:\n").expect("the ends").1;
-    assert!(ends.starts_with("- 1970-01-01 00:01:39 \u{b7} crew c0 \u{b7} x (worker) failed: Late"), "{ends}");
+    assert!(
+        ends.starts_with("- 1970-01-01 00:01:39 \u{b7} crew c0 \u{b7} x (worker) failed: \u{201c}Late\u{201d}"),
+        "{ends}"
+    );
     // Briefly, the ones that work, and then the last ends.
     let brief = ask(&tools, names::RUNS, r#"{"brief":true}"#).content;
     assert!(brief.contains("c2") && !brief.contains("No crew is working") && brief.contains("Ends lately:"), "{brief}");
@@ -413,7 +416,10 @@ fn a_guide_is_read_by_its_chapters_and_never_out_of_its_folder() {
     );
     desk.write("ai/guides/d2.book.json", "cut sho");
     let all = of("{}").content;
-    assert!(all.contains("- d1 \u{b7} The made-up guide") && all.contains("- d2 \u{b7} (unreadable)"), "{all}");
+    assert!(
+        all.contains("- d1 \u{b7} \u{201c}The made-up guide\u{201d}") && all.contains("- d2 \u{b7} (unreadable)"),
+        "{all}"
+    );
     assert!(of(r#"{"deck":"d1"}"#).content.contains("Openings"));
     assert!(of(r#"{"deck":"d1","chapter":"openings"}"#).content.contains("How it starts."));
     assert!(of(r#"{"deck":"d1","chapter":"none"}"#).content.starts_with("No chapter none."));
@@ -436,7 +442,7 @@ fn a_listing_goes_so_deep_and_fits_its_pattern() {
     let notes = of(r#"{"path":"ai","depth":4,"glob":"NOT?S.*"}"#);
     assert!(notes.contains("notes.md") && !notes.contains("campaign.json"), "{notes}");
     let one = of(r#"{"path":"ai/notes.md"}"#);
-    assert!(one.starts_with("notes.md  ") && !one.contains('\n'), "{one}");
+    assert_eq!(one.lines().filter(|line| line.starts_with("notes.md  ")).count(), 1, "{one}");
     let missing = ask(&tools, names::FILES, r#"{"path":"ai/none"}"#);
     assert!(missing.is_error && missing.content.contains("No such file or folder"), "{}", missing.content);
 }

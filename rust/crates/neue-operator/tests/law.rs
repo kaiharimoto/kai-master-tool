@@ -465,7 +465,7 @@ fn a_part_of_a_kept_value_is_withheld_too() {
             let lines: Vec<String> = entries.iter().map(|e| crew_log::line(e).expect("a line") + "\n").collect();
             desk.write("ai/crews/c1/log-1000.jsonl", lines.concat());
             let crew = asked(names::RUNS, r#"{"id":"c1"}"#);
-            assert!(crew.contains("brief: xxx"), "{crew}");
+            assert!(crew.contains("brief: \u{201c}xxx"), "{crew}");
             clean(&crew);
             for (tool, input) in [
                 (names::RUNS, "{}"),
