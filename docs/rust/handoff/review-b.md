@@ -287,4 +287,11 @@
     the crew's shown total before the thread that writes it was done; with one line that waits, 240 of 240. The app was right.
   - improve/a, `25ed331a97`, with four new commits of tests: yes. neue-core whole and the laws. Two of the pages' `tools` fall for kept answers that
     want writing after the join (`fixtures/tools`): Ai's tools are described in more words, so 476% reads 479%.
+  - r64b, `c15d0b8f46`, with `1782ec46de` on top (a course of sixty chapters, the app ended at forty moments): yes. neue-net and neue-takes whole, study,
+    ai_course, lab, the laws, and the sixty chapters by hand: no file different. An app killed is what it tries, not a computer without power.
+  - r67c's is not there yet.
+- **r64b's seminar**, `32a478347a`, `24521430a1`, `5331c59315`: yes to the code and to the last. Not yet to the test
+  `a_reading_goes_on_wherever_the_app_was_ended`, which falls by a race of its own, and behind it a small real one: an app ended between the last line
+  kept and the next tick leaves the recording of a person who keeps none, and no later start takes it away. With r64b.
+- By reading, for the hour above: with *Ask me first*, a yes given after another deck was opened is refused (`still_about`).
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
