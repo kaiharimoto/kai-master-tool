@@ -2008,10 +2008,7 @@ impl Reader {
             BEGIN | CHAPTER => self.adds(app, name),
             name if name.starts_with(PARAGRAPH) => self.adds(app, name),
             tools::SYNC_NOW => sync::sync_now(app),
-            earlier::OPEN => {
-                let here = self.id_in_sight(app);
-                app.open_dialog(Earlier::new(app, &self.deck, here));
-            }
+            earlier::OPEN => app.open_dialog(Earlier::new(app, &self.deck, self.id_in_sight(app))),
             tools::COPIES => app.open_dialog(Recovered::new(&self.deck)),
             _ => {
                 let Some((row, at)) = name.strip_prefix(WORDS).and_then(|rest| rest.rsplit_once('/')) else { return };
