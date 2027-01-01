@@ -258,19 +258,17 @@ pub fn classic_ui(connection: &Connection) -> rusqlite::Result<Read<UiPreference
     Ok(documents::classic_ui(get(connection, documents::CLASSIC_UI)?.as_deref()))
 }
 
-/// The two choices Neue keeps in the classic settings, written into them key by key, over settings read whole only;
-/// a new row is the defaults with the two set.
+/// The two choices Neue keeps in the classic settings, written into them key by key, over settings that read only: what this build does
+/// not know stays there by itself, such as the `cardBack` that the tablet app of v1.2.12 to v1.2.42 kept. A new row is the defaults with
+/// the two set.
 ///
 /// # Errors
 ///
-/// SQLite fails, or the stored settings were not read whole.
+/// SQLite fails, or the stored settings do not read.
 pub fn save_classic_choices(connection: &Connection, format: Format, search_effects: bool) -> Result<(), SaveError> {
     let text = if let Some(stored) = get(connection, documents::CLASSIC_UI)? {
         if !documents::classic_ui(Some(&stored)).readable {
             return Err(SaveError::Unreadable);
-        }
-        if !whole::<UiPreferences>(&stored, &PREFERENCES) {
-            return Err(SaveError::Unknown);
         }
         let Ok(Element::Object(mut object)) = json::parse_strict(&stored) else {
             return Err(SaveError::Unreadable);
@@ -286,22 +284,34 @@ pub fn save_classic_choices(connection: &Connection, format: Format, search_effe
     Ok(())
 }
 
-/// The classic settings replaced whole by `text`, as a restore replaces them (Kotlin's `layout.update`), over settings
-/// read whole only.
+/// The classic settings replaced by `text`, as a restore replaces them (Kotlin's `layout.update`), over settings that read
+/// only. A key of theirs that this build does not know and `text` does not say goes over into it.
 ///
 /// # Errors
 ///
-/// SQLite fails, or the stored settings were not read whole.
+/// SQLite fails, or the stored settings do not read.
 pub fn replace_classic_ui(connection: &Connection, text: &str) -> Result<(), SaveError> {
+    let mut text = text.to_string();
     if let Some(stored) = get(connection, documents::CLASSIC_UI)? {
-        if !documents::classic_ui(Some(&stored)).readable {
+        let read = documents::classic_ui(Some(&stored));
+        if !read.readable {
             return Err(SaveError::Unreadable);
         }
-        if !whole::<UiPreferences>(&stored, &PREFERENCES) {
-            return Err(SaveError::Unknown);
+        let known = kotlinx::encode(&read.value, &PREFERENCES).map_err(SaveError::Encoding)?;
+        let parsed = (json::parse_strict(&stored), json::parse_strict(&known), json::parse_strict(&text));
+        if let (Ok(Element::Object(stored)), Ok(Element::Object(known)), Ok(Element::Object(mut next))) = parsed {
+            let unknown: Vec<_> =
+                stored.entries().filter(|(key, _)| known.get(key).is_none() && next.get(key).is_none()).collect();
+            if !unknown.is_empty() {
+                for (key, value) in unknown {
+                    next.put(key, value.clone());
+                }
+                text = json::write(&Element::Object(next))
+                    .map_err(|e| SaveError::Encoding(Failure::new(e.to_string())))?;
+            }
         }
     }
-    upsert(connection, documents::CLASSIC_UI, text)?;
+    upsert(connection, documents::CLASSIC_UI, &text)?;
     Ok(())
 }
 
@@ -414,20 +424,26 @@ mod tests {
     }
 
     #[test]
-    fn the_classic_settings_are_replaced_only_over_what_reads_whole() {
+    fn the_classic_settings_are_replaced_only_over_what_reads() {
         let connection = database();
         let backed = r#"{"format":"OCG"}"#;
-        for (here, left) in [(r#"{"format":"MD"}"#, "Unreadable"), (r#"{"format":"TCG","fromLater":1}"#, "Unknown")] {
+        let here = r#"{"format":"MD"}"#;
+        upsert(&connection, documents::CLASSIC_UI, here).expect("a row");
+        let why = replace_classic_ui(&connection, backed).expect_err("it stays");
+        assert_eq!(
+            (format!("{why:?}"), get(&connection, documents::CLASSIC_UI)),
+            ("Unreadable".into(), Ok(Some(here.into())))
+        );
+        // A key of a later version's is no reason to refuse, and is not lost.
+        let later = [
+            (r#"{"format":"TCG"}"#, backed),
+            (r#"{"format":"TCG","fromLater":1}"#, r#"{"format":"OCG","fromLater":1}"#),
+        ];
+        for (here, after) in later {
             upsert(&connection, documents::CLASSIC_UI, here).expect("a row");
-            let why = replace_classic_ui(&connection, backed).expect_err("it stays");
-            assert_eq!(
-                (format!("{why:?}"), get(&connection, documents::CLASSIC_UI)),
-                (left.into(), Ok(Some(here.into())))
-            );
+            replace_classic_ui(&connection, backed).expect("replaced");
+            assert_eq!(get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(), Some(after));
         }
-        upsert(&connection, documents::CLASSIC_UI, r#"{"format":"TCG"}"#).expect("a row");
-        replace_classic_ui(&connection, backed).expect("replaced");
-        assert_eq!(get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(), Some(backed));
     }
 
     #[test]
@@ -451,10 +467,38 @@ mod tests {
             Some(r#"{"searchColumns":7,"format":"TCG","searchEffects":true}"#),
             "the rest left as it was"
         );
-        upsert(&connection, documents::CLASSIC_UI, r#"{"format":"OCG","fromLater":1}"#).expect("a row");
-        assert!(matches!(save_classic_choices(&connection, Format::Tcg, true), Err(SaveError::Unknown)));
+        upsert(&connection, documents::CLASSIC_UI, OF_AUGUST).expect("a row");
+        save_classic_choices(&connection, Format::Tcg, true).expect("written beside it");
+        assert_eq!(
+            get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(),
+            Some(r#"{"themeMode":"SYSTEM","cardBack":"OVAL","format":"TCG","searchEffects":true}"#)
+        );
         upsert(&connection, documents::CLASSIC_UI, r#"{"format":"MD"}"#).expect("a row");
         assert!(matches!(save_classic_choices(&connection, Format::Tcg, true), Err(SaveError::Unreadable)));
+        assert_eq!(get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(), Some(r#"{"format":"MD"}"#));
+    }
+
+    /// As the tablet app of August kept it, with a key that no later version has.
+    const OF_AUGUST: &str = r#"{"themeMode":"SYSTEM","cardBack":"OVAL","format":"OCG"}"#;
+
+    #[test]
+    fn the_classic_settings_are_replaced_and_keep_a_key_no_later_version_has() {
+        let connection = database();
+        let replaced = |stored: &str, text: &str| {
+            upsert(&connection, documents::CLASSIC_UI, stored).expect("a row");
+            let said = replace_classic_ui(&connection, text).map_err(|why| format!("{why:?}"));
+            (said, get(&connection, documents::CLASSIC_UI).expect("asked").expect("a row"))
+        };
+        let restored = r#"{"format":"TCG","searchColumns":7}"#;
+        // The key goes over, and `themeMode`, which this version knows, is as the backup has it.
+        let beside = r#"{"format":"TCG","searchColumns":7,"cardBack":"OVAL"}"#;
+        assert_eq!(replaced(OF_AUGUST, restored), (Ok(()), beside.to_string()));
+        // A backup that says the key itself is what comes back, and one over a row with none is written as it is.
+        let says = r#"{"format":"TCG","cardBack":"PLAIN"}"#;
+        assert_eq!(replaced(OF_AUGUST, says), (Ok(()), says.to_string()));
+        assert_eq!(replaced(r#"{"format":"OCG"}"#, restored), (Ok(()), restored.to_string()));
+        let unread = r#"{"format":"MD","cardBack":"OVAL"}"#;
+        assert_eq!(replaced(unread, restored), (Err("Unreadable".to_string()), unread.to_string()));
     }
 
     #[test]

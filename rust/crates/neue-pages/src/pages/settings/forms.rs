@@ -119,7 +119,8 @@ impl Forms {
             let to = at.and_then(|at| if back { at.checked_sub(1) } else { Some(at + 1) });
             match to.and_then(|to| next.get(to)) {
                 Some(to) => self.write(app, to),
-                None => return Outcome::taken(),
+                // Past the last of them it goes on to the page's other controls.
+                None => return Outcome::default(),
             }
             return Outcome::done();
         }

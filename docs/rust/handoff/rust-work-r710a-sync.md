@@ -1,6 +1,7 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
-**Fifth version, 31 December, 14:50 UTC. The tree is closed.** Every piece that had its reader's yes and was named by the lead by 12:29 lies on this branch, in EARLY's order, and the lead's line is in it
+**Seventh version, 1 January, 00:00 UTC.** The lead's line at `9212221541` is in, the last of 1.90.3. The tests named under *Which tests have run* are through, and the kept answers are the last commit but
+notes. Every piece that had its reader's yes and was named by the lead by 12:29 lies on this branch, in EARLY's order, and the lead's line is in it
 (`fc173d07f9`, the newest base). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
 from the top.
 
@@ -54,28 +55,31 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 42 | hunt/ai's scripted night as it is now (`b46cc7f579`), and reviewer A's two small ones | 857cd71432, 7492a29702 |
 | 43 | r62-book's three tests of midnight (`6f2169cad4` `98c569873b` `612670db45`), and mends of tests found by the whole pass | b466f2b82d, 4a7d1e7f6f |
 | 44 | **The kept answers, alone** | 0d213d2ea3 |
+| 45 | The pictures, usability/practice's one commit, and Android's lint: the last without the switch | cf7e04f559 |
+| 46 | The lead's line at `a9c695bc54`, r72a's pages, Kotlin's last whole games, **the switch** and what goes with it | 7a9864973a |
+| 47 | The first start's quicker copy (release-prep/installs), with the four tests a pick had lost | cbe68c121d |
+| 48 | The list of stores held by tests, `tests-lost.py`, reviewer A's two of the sync, the scripts' tool (B1574), and `STORES.md` written from the app | 48798fbea6 |
+| 49 | **B477**, whole, and its kept answers | e6434f7d33, 817265707a |
+| 50 | Of what had its yes by 18:48: the remote at its edges, one count for the tray and the report, B1547, B1534, B1537, logs cut off, swarms the app closed on, a night's own words, the phone's count, the keys alone, large letters, what a swarm wrote | 63d5b222bf to 63e7b701e1 |
+| 51 | r67c's week of nights by a turned clock, and a night that makes way (`4fd70dcfbc`) | 8b126a0540 to 0208f3a466 |
+| 52 | **usability's words, which kai sees first**, each a commit by itself so that it can come out again | a49d88b551 0dc1c6028a f78c40ce4d 84fa3ef6c5 7ae516598b |
+| 53 | B1469, LATER 78, B1236's first half, B1576, a device's name of forty letters at most | e3d93d7080 to 77cc21395b |
+| 54 | The lead's line at `c0780e5e75`, the base of 1.90.3 | 7673395822 |
+| 55 | B1550's tests, a rule read again, the kept games and the random inputs whatever fell before, reviewer A's four of B477, the phone's walk, what the laws found | the commits after it |
+| 56 | The lead's line at `9212221541`, the last of 1.90.3 | 33aee1aeeb |
+| 57 | B1609 and three tests that a slow Windows and a slow Mac showed, one of them hunt/ai's (`9220c3ee9b`) | 64e34918d3 |
+| 58 | Reviewer C's door relay, r72a's `9b849f73ae`, a start's words that stay (hunt/pages' `31315bbb7c`), and what the pages' tests found | the commits before 59 |
+| 59 | **The kept answers of rows 50 to 58, alone** | the last commit |
 
-**Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and
-notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), until kai says yes. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
-`carries_a_report` in `ai/directory.rs`, its call in `ai/state.rs` and its test in `crews_tests.rs`. Without it outside words would get past a Keep (reviewer A).
+**Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and notes alone.
 
-**Waits for kai**: B477 (above). **Waits for the end of the last Kotlin app that syncs**: hunt/platform's merge of a sync, `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`.
-**Waits for its reader**: hunt/ai's `ad285024f6`. **Has its yes and joins after this tree**: r713's B1505 to B1515, made on this tip; hunt/platform's `2ef789125e`, `3d55a9a312` and `3cce4867be`.
+**Waits for the end of the last Kotlin app that syncs**: hunt/platform's merge of a sync, `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`.
+**Waits for its reader**: hunt/ai's `ad285024f6`; r62-book's two files moved (`2af02d9f1b`, `e7fe18c241`, `ecd8124a75`), with reviewer C; r64b's `3011bc4a74`, built on its `c8aae4f9b0`; usability's
+redesigns, a round of their own by reviewer A. **Has its yes and joins after this tree**: r713's B1505 to B1515, made on this tip; hunt/platform's `2ef789125e`, `3d55a9a312` and `3cce4867be`.
 Of the referee's steps, 5 (Kotlin's players go, in `.github/` too; the lead's) and 6 (the ladder's book) wait until kai's week has ended well.
 
-**kai is asked first** before these are joined, though they lie here. Taking one out by `git revert` is not enough: later pieces wrote beside four of them. So each has
-a patch, made and built on the side, that takes out this one thing and nothing else: `git apply --3way docs/rust/handoff/r710a-sync/out-<name>.patch`, then clippy.
-
-| Name | What goes | Its commits |
-| --- | --- | --- |
-| `bar` | The word beside Ai's face in the bar that a report or a question waits | `106f6c8ef4` |
-| `prep` | The line at the top of an event's plan on a phone that leads to its odds. LATER 52, in the same commit, stays | `62413159ef` |
-| `amount` | 122, the amount a day at which a campaign stops, and what Claude is told of it | `12b6a9e9db` to `ac494e35dc` |
-| `crash` | The note that a crash keeps coming back (IMPROVEMENTS 24). What Claude reads of it stays, for others use it | of `8e3a480d43`, `626fbf5332` |
-| `judge` | The round's time on The day, and *Show the list alone* | `1ead73c422` and `cf4d9e1838` |
-| `day` | All of r78a's day on a phone, its order and Undo too, with what `judge` takes | those and the pick of `38db567d80` |
-
-Kept answers and pictures move with each: after the patch they are written again. `judge` and `day` are not both applied.
+**kai said yes to all 27 questions** (31 December, 15:58 UTC; `docs/harness/NEXT.md`), so nothing comes out of this tree and the patches that would have taken six pieces out are
+gone.
 
 ## How the clashes were settled
 
@@ -112,10 +116,12 @@ Kept answers and pictures move with each: after the patch they are written again
 ## Which tests have run
 
 - **At `0d213d2ea3`**: clippy of the whole workspace is clean. Every lane answers as kept, and every planted change is noticed. The referee's evening and hands, twice each, as kept.
-- **The rest at that commit runs in 25 parts**; what is whole stands at the end of this page's *Still to do*.
-- **Falls and is meant** until usability/practice's one commit of pictures: every `*_shots` and `frame`.
+- **The whole pass, 25 parts, is green**, the pictures among them: the first parts at the draft of the kept answers (the same code), the rest at `0d213d2ea3` and `3903b9609f`.
+- **After row 49**: clippy for every target, every lane (0 of 71,720 differ), the laws, core, ai, runs, store, net, xtask, the pages' lib and ten of its tests. Android's lint after row 48's code.
+- **After row 58** (at `9212221541`): lint for Linux, Windows, a Mac (each by docs/harness/LEAD.md's way) and Android; every law and lane; core, ai, host, runs, net, profile, store, takes, devices, operator;
+  neue-pages whole, its 244 files in eleven batches. A phone on a slow computer walks through within its budgets. Damaged replays: seed 180 and 20,000 cases.
 - **Never run here**: Windows, the Mac, Android.
-- rel-security's yes is at `2d7d7731d6`; it covers neither `4a7d1e7f6f` nor the kept answers. Reviewer A read every clash up to `e4f7477cfc`.
+- rel-security's yes is at `2d7d7731d6`, and covers nothing after it. Reviewer A read every clash up to `e4f7477cfc`; B477's (row 49) has not been read as it lies here.
 
 **The lanes that move, and why**: 52 of 407, 2,626 cases of 71,714. Each kind of change was read.
 
@@ -133,6 +139,10 @@ Kept answers and pictures move with each: after the patch they are written again
 - **The referee**: duel-evening, duel-hands, duel-stores, ladder-book, match-door, match-run, match-table, search-ladder, search-versions, search-worlds, by the very counts its author
   wrote down; in match-series and search-ratings the pairing of the games asked with alone.
 
+**Rows 50 to 58 move**: 21 cases of command-help, desk-menu-bar, desk-mouse, desk-shortcuts, desk-touch, desk-words, duel-vocabulary and page-gestures by usability's words; `scores` by B1534; `lab`, `tools/decks` and
+`tools/meta` by B1469 (a card that only waits for a Special Summon makes none); eight pictures, each looked at beside the old one: words (frame), no mouse's pointer on a phone (settings), Ai's face with its eyes
+(world). **The old names of places in Settings stay on in the tests** (`as_the_studio(true)` in `tests/common/decks.rs`) until `true-words.sh` runs.
+
 **The scripts of the pages that move, and why.** What the Rust app answers now is written by it and says so in its first line; it is never the reference's.
 
 - `builder_asked`, 8 scripts of 26: r713's `effd92fe94` alone. With nothing picked out Right and Left did nothing in Kotlin; here they go to the deck's first card, so
@@ -144,14 +154,31 @@ Kept answers and pictures move with each: after the patch they are written again
 
 ## Still to do, in this order
 
-1. The pictures, in one commit, by usability/practice, and the picture tests after it.
-2. The lead starts `rust.yml` on this branch. hunt/pages' random runs and usability's walk play on it.
-3. Where a piece kai is asked about goes: its patch, then the kept answers and the pictures it moves, by *how they are written* below.
+1. The line once more, at the hash the lead sends, with r67b-apps' `57dcf9a7c8` for B1587; then the laws whole, `tests-lost.py`, Android's lint, and the kept answers alone.
+2. `tools/rewrite/true-words.sh`, tried.
+3. usability's commits, once critic A and kai have seen the words.
+4. Of usability's look at the pictures: on a phone lying down the setup's first step has the lines about the network first, so Light and Dark stand under the fold.
 
 **How the kept answers are written**, in the root, with nothing else changed: `touch fixtures/SWITCHED`; `cargo xtask parity`, then `--lane` with each lane it names and `--write`; then
 `NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages` with `--lib builder_asked` and with the tests `lab tools siding_asked shootout_asked world_asked decks_asked format_asked prep_asked present_asked
 present_page_asked`; take `SWITCHED` away, and play all of it again without the word. `fixtures/world/desk.json` is written by nothing: its two lines of Settings were changed by hand. The evening is
 `cargo run --release -p xtask -- duel-gate --write`, 22 minutes on four threads, and only a change to how a player plays asks for it. All else took an hour.
+
+## The switch, tried on this tree (31 December)
+
+`tools/rewrite/switched.sh` runs on the joined tree as it is, and stops at nothing. After it: format, clippy for every target, Android's lint, notices, deps, the laws and every lane
+hold. What was found:
+
+1. **Kotlin's `EveryStoreTest` falls once a joined piece's store stands in `xtask/src/stores.txt`**, for Kotlin cannot write it. On the day the switch comes first, so the list is
+   right as `switched.sh` leaves it: **at the join after it, no row goes there**, only to `neue-store/tests/stores.txt`.
+2. **`rust.yml`'s step that holds the ladder's players to Kotlin's goes with the referee's mends**, in the commit after them and not before. Nothing in the checks plays them at Strong then.
+3. **What a piece changed under `docs/rust/start/` has to be laid at `docs/areas/` and in `CLAUDE.md`**, where the switch moves those pages.
+4. `whole-games.sh` takes 25 minutes on a machine with nothing else to do, and ten more for its folder of stores. Where Maven Central answers 429, `tools/rewrite/maven.sh` first.
+
+**Tests gone since the pieces were made** (`tools/rewrite/tests-lost.py fc173d07f9`): four of the first start's copy had been lost as `26fc2baa45` was laid, and are back (`cbe68c121d`). Three more are
+gone and rightly: `a_scheduled_report_carried_from_a_synced_conversation_has_its_writes_wait` is B477's and comes with it, and two of improvement 133 asked what is said where 126, 127 and 132 are not there
+yet (`f0055e5a1d`). A fourth was renamed: `more_than_the_tray_holds_are_laid_out_quickly`. After the line at `9212221541` one
+more is renamed: `the_classic_settings_are_replaced_only_over_what_reads`, as a later version's key goes over a restore now (B1566).
 
 ## What order would have been better
 

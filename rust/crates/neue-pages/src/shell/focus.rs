@@ -28,6 +28,8 @@ pub(super) struct Focus {
     caret: Option<String>,
     /// Whether they are on a field that took them by itself: nobody walked to it or pressed it.
     came: bool,
+    /// Where they go once the window is laid out again: a dialog that they pressed says where they go on.
+    next: Option<String>,
 }
 
 /// The most that is remembered under what is open: more than ever stands one over another.
@@ -60,7 +62,7 @@ impl Focus {
         under.extend(on);
         under.retain(|under| !there(&under.name));
         under.drain(..under.len().saturating_sub(DEEP));
-        *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name(), came: false };
+        *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name(), came: false, next: None };
     }
 
     /// A screen reader pressed `name`: it is there, and Enter, which it did not ask for, presses nothing.
@@ -95,7 +97,7 @@ impl Focus {
             let mut under = std::mem::take(&mut self.under);
             under.truncate(at + 1);
             if let Some(Under { name, led, caret }) = under.pop() {
-                *self = Focus { on: Some(name), led, under, caret, came: false };
+                *self = Focus { on: Some(name), led, under, caret, came: false, next: None };
             }
             return;
         }
@@ -125,6 +127,21 @@ impl Focus {
             let on = self.on.as_ref().filter(|name| stops(placed).iter().any(|press| press.name == **name));
             on.or_else(|| self.newest(placed).map(|at| &self.under[at].name)).cloned()
         })
+    }
+
+    /// They go on to `name` once it is there to be stood on.
+    pub(super) fn goes_on(&mut self, name: Option<String>) {
+        self.next = name;
+    }
+
+    /// The window is laid out: they stand where they were to go on, if that is there. Whether they do.
+    pub(super) fn goes(&mut self, placed: &Placed) -> bool {
+        let Some(name) = self.next.take() else { return false };
+        let there = stops(placed).iter().any(|press| press.name == name);
+        if there {
+            self.put(placed, &name, true);
+        }
+        there
     }
 
     /// The keys on nothing.
@@ -239,6 +256,11 @@ impl Shell {
         if again {
             return Some(Outcome::taken());
         }
-        Some(self.choose(app, drawn, &name))
+        let open = app.dialogs().count();
+        let outcome = self.choose(app, drawn, &name);
+        // One that closed gives them back to where they were.
+        let still = app.top_dialog().filter(|_| app.dialogs().count() == open);
+        self.focus.goes_on(still.and_then(|dialog| dialog.leads(app)));
+        Some(outcome)
     }
 }

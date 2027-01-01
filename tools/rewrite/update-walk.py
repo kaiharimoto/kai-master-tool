@@ -26,6 +26,7 @@ preview for this user, so it runs only on a machine made to be thrown away: NEUE
 """
 
 import argparse
+import faulthandler
 import hashlib
 import http.client
 import json
@@ -35,13 +36,14 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
 from pathlib import Path
 
 import walk_pretends as pretends
 from walk_app import App, comes_back, fail, said
-from walk_press import Hand
+from walk_press import Hand, released
 from walk_systems import THIS, run
 
 # Longer than an update's script waits for a new version to be alive (`SERVER_SECONDS`), with two installers after it.
@@ -156,6 +158,7 @@ $said = @{ held = $held; listed = $listed; opens = $opens } | ConvertTo-Json -Co
         return Path(os.environ["LOCALAPPDATA"]) / "NeueRsPreview"
 
     def installs(self, file, fails=False):
+        THIS.let_go(self.program)
         ended = run("msiexec", "/i", str(file), "/passive", "/norestart", fails=fails).returncode
         return ended == 0
 
@@ -172,6 +175,7 @@ $said = @{ held = $held; listed = $listed; opens = $opens } | ConvertTo-Json -Co
     def removes(self):
         code = r"(New-Object -ComObject WindowsInstaller.Installer).RelatedProducts('{8E048CB1-6437-4F7F-86E2-2FEEE39438D1}')"
         for product in run("powershell", "-NoProfile", "-Command", code).stdout.split():
+            THIS.let_go(self.program)
             run("msiexec", "/x", product, "/quiet", "/norestart")
 
     def holds(self, path):
@@ -337,10 +341,12 @@ def by_itself(app, github, of):
     by_its_button(app, github, old, new, decks)
 
 
-def updates(app, to, seconds=300):
-    """The app told to put `to` over itself, until its script has said how that ended and an app is open again."""
+def updates(app, to, seconds=300, but=()):
+    """The app told to put `to` over itself, until its script has said how that ended and an app is open again. `but`: programs of this walk's
+    that hold its files."""
     before, began, gone = app.reads("operator/alive.json"), app.ran(), app.pid
     written = app.reads("operator/update.log")
+    THIS.let_go(HERE.program, but)
     app.asks("desk_update", {"confirm": True})
     app.waits("closed for its update", lambda: not THIS.alive(gone), seconds)
     app.ends(began)
@@ -373,7 +379,7 @@ def by_its_button(app, github, old, new, decks):
     app.closes()
     app.comes_up()
     was = sum_of(HERE.program)
-    pressed(app, hand, later, broken=True)
+    pressed(app, hand, later)
     if sum_of(HERE.program) != was:
         fail("half an installer changed the program")
     stands(app, old.version, decks, "A broken installer, by its own button: the older again")
@@ -385,10 +391,11 @@ def by_its_button(app, github, old, new, decks):
     stands(app, new.version, decks, "The newer over the older, by its own button")
 
 
-def pressed(app, hand, version, broken=False):
+def pressed(app, hand, version):
     """*Update* and *Install* pressed for `version`, until an app is open again."""
     hand.presses(app, rf"Update( to)?( {re.escape(version)})?", lambda: hand.stands(app, "Install"))
     before, began, gone, closed = app.reads("operator/alive.json"), app.ran(), app.pid, app.log().count("closed")
+    written = app.reads("operator/update.log")
 
     def begun():
         # It says "Downloading", or the app is gone already.
@@ -397,20 +404,19 @@ def pressed(app, hand, version, broken=False):
         except (OSError, http.client.HTTPException):
             return True
 
+    THIS.let_go(HERE.program)
     hand.presses(app, "Install", begun)
     app.waits("closed for its update", lambda: not THIS.alive(gone), 300)
     app.ends(began)
     if app.log().count("closed") <= closed:
         fail("the app did not say that it closed")
-    # Windows Installer may say in a box of its own that it cannot read a package, and the script waits for it to be put away.
+    # A package that cannot be read is turned away at once, with no box; a whole one takes its time.
     until = time.monotonic() + 60
     while app.reads("operator/alive.json") == before and time.monotonic() < until:
         time.sleep(1)
-    if sys.platform == "win32" and app.reads("operator/alive.json") == before:
-        print("  Windows Installer stands after a minute, with a box or its work", flush=True)
-        if broken:
-            run("taskkill", "/F", "/IM", "msiexec.exe", fails=True)
     comes_back(app, before)
+    # Where Windows had to be asked again for the app, its script says so (B1646).
+    print("\n".join(f"  update.log: {line}" for line in app.reads("operator/update.log")[len(written):].splitlines() if line.strip()), flush=True)
     if app.reads("operator/quit"):
         fail("the update's hold was not let go")
 
@@ -422,7 +428,7 @@ def held_open(app, old, new, decks):
     of = next((one for one in sorted(HERE.program.parent.rglob("*")) if one.is_file() and one != HERE.program), HERE.program)
     holder = HERE.holds(of)
     try:
-        updates(app, new)
+        updates(app, new, but=(holder.pid,))
         print(f"  held open: {of.name}; its holder {'lives' if holder.poll() is None else 'was ended'}", flush=True)
         stayed = f"so {old.version} stays" in app.ended()
         if not stayed and f"alive {new.version}" not in app.ended():
@@ -465,6 +471,69 @@ class Package:
         self.version = re.search(r"\d+\.\d+\.\d+", file.name)[0]
 
 
+# A whole walk takes five minutes. The app holds some 200 MB in it.
+LONGEST, MOST = 20 * 60, 3000
+
+
+def watched(app, to):
+    """Ends the walk where it stands still, or where the app takes the machine's memory, and says what was so: what the machine's own limit
+    ends leaves no word, and twice the machine itself was lost (runs 52918955371 and 53036534924)."""
+    began, most = time.monotonic(), 0
+
+    def goes(after):
+        # Whatever else hangs, a print to a program that no longer reads included.
+        last = threading.Timer(after, os._exit, (1,))
+        last.daemon = True
+        last.start()
+
+    def held():
+        """The most that one of the app's processes holds, in MB; none where nobody can tell just now."""
+        try:
+            return max((round(THIS.holds(pid)[0]) for pid in THIS.own(app)), default=0)
+        except (SystemExit, Exception):
+            # It ended between two questions.
+            return 0
+
+    def looks():
+        nonlocal most
+        while True:
+            time.sleep(10)
+            now = held()
+            if now > most + 100:
+                most = now
+                print(f"  the app holds {now} MB", flush=True)
+            if now > MOST:
+                ends(f"the app holds {now} MB")
+            if time.monotonic() - began > LONGEST:
+                ends(f"the walk stood still: it is not over after {LONGEST // 60} minutes")
+
+    def ends(why):
+        goes(120)
+        # In a file first, for a print may be what hangs.
+        if to:
+            to.mkdir(parents=True, exist_ok=True)
+            with open(to / "stood-still.txt", "w", encoding="utf-8") as file:
+                file.write(f"{why}\n")
+                file.flush()
+                faulthandler.dump_traceback(file=file, all_threads=True)
+        print(f"FAILED: {why}\nWhere it stands:", flush=True)
+        faulthandler.dump_traceback(file=sys.stdout, all_threads=True)
+        try:
+            print(f"update.log: {app.reads('operator/update.log')[-2000:]}\n{app.log()[-3000:]}", flush=True)
+            if sys.platform == "win32":
+                print(run("tasklist", "/V", "/FO", "CSV", "/NH", fails=True).stdout, flush=True)
+            if to:
+                released().HERE.shot(to / "stood-still.png")
+            for pid in THIS.own(app):
+                THIS.kills(pid)
+        except (SystemExit, Exception) as also:
+            print(f"(and no more to show: {also})", flush=True)
+        os._exit(1)
+
+    goes(LONGEST + 180)
+    threading.Thread(target=looks, daemon=True).start()
+
+
 def main():
     ask = argparse.ArgumentParser()
     for name in ("old", "new", "ends"):
@@ -490,6 +559,7 @@ def main():
 
     app = Installed("Rust", of["old"].version, "neue-rs-store.db", folder / "home", place)
     app.out = github
+    watched(app, given.data)
     try:
         app.process = app.start()
         app.pid = app.process.pid

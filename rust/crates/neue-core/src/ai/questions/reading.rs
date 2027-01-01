@@ -12,6 +12,7 @@
 //!
 //! Held by `tests/questions.rs`: no Kotlin came before it.
 
+use crate::ai::crew::taint;
 use crate::ai::web::one_line;
 use crate::ai::{text_of, units};
 use crate::model::card::CardId;
@@ -33,6 +34,32 @@ pub fn quote(text: &str, max: usize) -> String {
     }
     let cut = text_of(&all[..max]);
     format!("\u{201c}{}\u{201d}\u{2026}", cut.trim_end_matches(' '))
+}
+
+/// Where a task read outside the app, as the person is told it: a page by its address and a search by its words, quoted, and never by the name a tool has.
+/// `sources` are what [`taint::source`] kept.
+#[must_use]
+pub fn sources(sources: &[&str]) -> String {
+    let one = |source: &&str| {
+        let whole = || quote(source, usize::MAX);
+        if [taint::PROVIDER_WEB, taint::UNREADABLE].contains(source) {
+            return (*source).to_string();
+        }
+        let (tool, what) = source.split_once(' ').unwrap_or((source, ""));
+        if !taint::reads_outside(tool) {
+            return whole();
+        }
+        let asked = quote(what, usize::MAX);
+        match (tool, what) {
+            ("web_fetch", "") => "a page of the web".to_string(),
+            ("web_fetch", _) => asked,
+            ("web_search", "") => "a search of the web".to_string(),
+            ("web_search", _) => format!("a search of the web for {asked}"),
+            (_, "") => tool.replace('_', " "),
+            _ => format!("{} {asked}", tool.replace('_', " ")),
+        }
+    };
+    sources.iter().map(one).collect::<Vec<_>>().join("; ")
 }
 
 /// A change in words, made by code. It is put together a piece at a time, and nothing takes it apart or adds to it otherwise.

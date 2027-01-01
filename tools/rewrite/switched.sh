@@ -107,7 +107,7 @@ edit(RUST,
      ("    name: Rust (${{ matrix.name }})\n    needs: kotlin\n", "    name: Rust (${{ matrix.name }})\n"),
      ("      # RUST-PLAN.md's proof for the search:", """      # Broken files, pages and messages, on what every lane keeps. The seed is the run's number, and is said with whatever is found.
       - name: Random inputs
-        if: matrix.name == 'linux'
+        if: ${{ !cancelled() && matrix.name == 'linux' }}
         env:
           NEUE_HURT_SEED: ${{ github.run_number }}
           NEUE_HURT_CASES: 10000
@@ -115,6 +115,7 @@ edit(RUST,
 
       # The only whole games there are, as Kotlin last played them.
       - name: The whole games that are kept
+        if: ${{ !cancelled() }}
         run: |
           for file in trace/trace.jsonl trace/kotlin.txt ladder/games.jsonl ladder/cues.jsonl ladder/kotlin.txt; do
             mkdir -p "$RUNNER_TEMP/whole/${file%/*}"

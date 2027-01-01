@@ -114,6 +114,11 @@ pub trait Dialog: Any {
         None
     }
 
+    /// Where the keys go on after a press of its own that they made, by the name of what is pressed there; none for one that leaves them where they are.
+    fn leads(&self, _app: &App) -> Option<String> {
+        None
+    }
+
     /// Whether it asks how high its room is ([`Dialog::body_in`]), for one that scrolls parts of itself.
     fn fitted(&self) -> bool {
         false

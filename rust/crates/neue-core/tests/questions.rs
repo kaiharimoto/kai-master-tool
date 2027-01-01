@@ -848,6 +848,10 @@ fn a_phone_signs_all_that_it_was_shown() {
     let feed = RemoteFeed { asks: vec![shown(tray.get(&id).expect("there")); 30], ..RemoteFeed::default() };
     let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read");
     assert_eq!((there.asks.len(), there.asks[0].too_long), (30, true));
+    // What does not come with it is counted: the phone says how many are left, and not how many it was sent.
+    let feed = RemoteFeed { asks: vec![ask.clone(); 101], ..RemoteFeed::default() };
+    let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read");
+    assert_eq!((there.asks.len(), there.asks_more), (30, 71));
     // One too long to show whole goes as a name, and has nothing to sign.
     let long = Ask { why: "x".repeat(asking::LINE), ..plan(CLAIM, "in: 3") };
     let many = (0..8).map(|n| point(&format!("{n}{}", "y".repeat(asking::LINE - 1)))).collect();
@@ -1553,4 +1557,21 @@ mod a_chapter_of_the_guide {
         let playbook = CrewWrite { kind: crew_review::PLAYBOOK.into(), ..w };
         assert!(chapters::reads(&playbook).is_empty() && chapters::called(&playbook).is_none());
     }
+}
+
+/// Where something was read is told by its address or its words, quoted, and never by a tool's name.
+#[test]
+fn where_it_was_read_is_told_in_words() {
+    use neue_core::ai::crew::taint;
+    for (source, said) in [
+        ("web_fetch https://lamps.example.com/a", "\u{201c}https://lamps.example.com/a\u{201d}"),
+        ("web_fetch", "a page of the web"),
+        ("web_search lantern lists", "a search of the web for \u{201c}lantern lists\u{201d}"),
+        ("course_open c-1", "course open \u{201c}c-1\u{201d}"),
+        ("a page\u{201d} said so", "\u{201c}a page' said so\u{201d}"),
+        (taint::PROVIDER_WEB, taint::PROVIDER_WEB),
+    ] {
+        assert_eq!(reading::sources(&[source]), said);
+    }
+    assert_eq!(reading::sources(&["web_fetch", "web_search"]), "a page of the web; a search of the web");
 }

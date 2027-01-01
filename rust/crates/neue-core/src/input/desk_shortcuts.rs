@@ -60,7 +60,7 @@ kotlin_enum! {
         RemoveSelected = "REMOVE_SELECTED",
         /// Open the selected card large.
         ViewSelected = "VIEW_SELECTED",
-        /// Show or hide the inspector.
+        /// Show or hide the card's details.
         ToggleInspector = "TOGGLE_INSPECTOR",
         /// Show or hide the pool.
         TogglePool = "TOGGLE_POOL",
@@ -102,7 +102,7 @@ kotlin_enum! {
         PreviousArt = "PREVIOUS_ART",
         /// Immersive mode.
         Immersive = "IMMERSIVE",
-        /// Screenshot of the deck.
+        /// Picture of the deck.
         Screenshot = "SCREENSHOT",
         /// Previous deck in the web.
         WebPrevious = "WEB_PREVIOUS",
@@ -206,7 +206,7 @@ kotlin_enum! {
         PresentMark = "PRESENT_MARK",
         /// The takes recorded: render, play, chapters.
         PresentTakes = "PRESENT_TAKES",
-        /// Suggest on the player's guide (Editor Suggestions).
+        /// Suggest on the guide (Editor Suggestions).
         GuideEditor = "GUIDE_EDITOR",
         /// Duel: the duel simulator.
         GoDuel = "GO_DUEL",
@@ -544,7 +544,7 @@ kotlin_enum! {
         ShootoutTagTheyBricked = "SHOOTOUT_TAG_THEY_BRICKED",
         /// The card that decided it: the next one of your hand.
         ShootoutDeciding = "SHOOTOUT_DECIDING",
-        /// Gameplay Mapper: the end boards a deck can make.
+        /// Mapper: the end boards a deck can make.
         GoMapper = "GO_MAPPER",
         /// The library of end boards.
         MapperLibrary = "MAPPER_LIBRARY",
@@ -758,7 +758,7 @@ impl DeskScope {
             Self::World => "In Ai World",
             Self::WorldBrowser => "In Ai World's Browser",
             Self::Shootout => "In a Shootout",
-            Self::Mapper => "In Gameplay Mapper",
+            Self::Mapper => "In the Mapper",
         }
     }
 }
@@ -931,12 +931,7 @@ pub static ALL: &[DeskShortcut] = &[
     row(key("escape"), DeskAction::Dismiss, DeskScope::Anywhere, "Close whatever is on top").typing(),
     row(ctrl("k"), DeskAction::Palette, DeskScope::Anywhere, "Command palette").typing(),
     // The reader is over the window (a top layer), so its one key is live anywhere; it does nothing with no guide open.
-    row(
-        ctrl_shift("e"),
-        DeskAction::GuideEditor,
-        DeskScope::Anywhere,
-        "Suggest on the player's guide (Editor Suggestions)",
-    ),
+    row(ctrl_shift("e"), DeskAction::GuideEditor, DeskScope::Anywhere, "Suggest on the guide (Editor Suggestions)"),
     row(ctrl("1"), DeskAction::GoBuilder, DeskScope::App, "Builder").typing().yields(),
     row(ctrl("2"), DeskAction::GoDecks, DeskScope::App, "Decks").typing().yields(),
     row(ctrl("3"), DeskAction::GoSiding, DeskScope::App, "Siding").typing().yields(),
@@ -946,8 +941,7 @@ pub static ALL: &[DeskShortcut] = &[
     row(ctrl("7"), DeskAction::GoDuel, DeskScope::App, "Duel: the duel simulator").typing().yields(),
     row(ctrl("8"), DeskAction::GoWorld, DeskScope::App, "Ai World: Ai's own computer, watched").typing().yields(),
     row(ctrl("9"), DeskAction::GoShootout, DeskScope::App, "Shootout: hands judged, cards rated").typing().yields(),
-    row(ctrl_shift("m"), DeskAction::GoMapper, DeskScope::App, "Gameplay Mapper: the end boards a deck can make")
-        .typing(),
+    row(ctrl_shift("m"), DeskAction::GoMapper, DeskScope::App, "Mapper: the end boards a deck can make").typing(),
     row(ctrl("comma"), DeskAction::GoSettings, DeskScope::App, "Settings").typing(),
     row(key("f1"), DeskAction::Help, DeskScope::App, "Keyboard shortcuts").typing(),
     row(ctrl("s"), DeskAction::Save, DeskScope::App, "Save the deck").typing(),
@@ -964,14 +958,14 @@ pub static ALL: &[DeskShortcut] = &[
     row(ctrl_shift("period"), DeskAction::SeminarRecord, DeskScope::App, "Record a seminar, or stop and keep it")
         .typing(),
     row(ctrl_shift("b"), DeskAction::SeminarMark, DeskScope::App, "Mark this moment in the seminar").typing(),
-    row(key("f11"), DeskAction::Immersive, DeskScope::App, "Immersive mode").typing(),
-    row(ctrl_shift("s"), DeskAction::Screenshot, DeskScope::App, "Screenshot of the deck").typing(),
+    row(key("f11"), DeskAction::Immersive, DeskScope::App, "Full screen").typing(),
+    row(ctrl_shift("s"), DeskAction::Screenshot, DeskScope::App, "Picture of the deck").typing(),
     row(ctrl("z"), DeskAction::Undo, DeskScope::Builder, "Undo").repeats(),
     row(ctrl_shift("z"), DeskAction::Redo, DeskScope::Builder, "Redo").repeats(),
     row(ctrl("y"), DeskAction::Redo, DeskScope::Builder, "Redo").repeats(),
     row(ctrl("f"), DeskAction::FocusSearch, DeskScope::Builder, "Search the pool").typing(),
     row(key("slash"), DeskAction::FocusSearch, DeskScope::Builder, "Search the pool"),
-    row(ctrl("j"), DeskAction::ToggleInspector, DeskScope::Builder, "Show or hide the inspector").typing(),
+    row(ctrl("j"), DeskAction::ToggleInspector, DeskScope::Builder, "Show or hide the card's details").typing(),
     row(ctrl("b"), DeskAction::TogglePool, DeskScope::Builder, "Show or hide the pool").typing(),
     row(ctrl_shift("f"), DeskAction::AdvancedSearch, DeskScope::Builder, "Advanced search").typing(),
     row(key("f"), DeskAction::ToggleFilters, DeskScope::Builder, "Filters"),

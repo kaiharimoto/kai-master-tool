@@ -156,7 +156,8 @@ impl TextEditor {
             return Some("This text changed elsewhere. Compare both versions before saving.".into());
         }
         let missing = self.base.parts.iter().find(|p| p.required && kotlin::is_blank(self.drafted(&p.key)));
-        missing.map(|p| format!("{} cannot be empty.", p.label))
+        // A part with no title is not scolded for it before anything is written.
+        missing.filter(|_| self.dirty()).map(|p| format!("{} cannot be empty.", p.label))
     }
 
     /// The passage as the file has it now: what the person has left alone follows it.
