@@ -525,7 +525,7 @@ impl Guest {
             }
             Answer::File(name, text) => {
                 let name = name.rsplit_once('.').map_or(name.as_str(), |(name, _)| name).to_string();
-                app.with(|client: &mut Client, _| self.decks.brought(client, name, text));
+                app.with(|client: &mut Client, _| self.decks.brought(client, "file", name, text));
             }
             // Tabs of one browser are one friend, and the host keeps the last that came. One that still tried when the line was back
             // took the Lounge from the one that is looked at.

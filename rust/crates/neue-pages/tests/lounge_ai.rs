@@ -166,7 +166,7 @@ impl Room {
     fn brings(&mut self, who: u64, of: i32, library: Option<&str>) -> String {
         self.took(who);
         let (name, library) = (format!("Deck {of}"), library.map(str::to_string));
-        self.say(who, &LoungeWire::DeckSave(DeckSave { id: None, name, text: deck(of), library }));
+        self.say(who, &LoungeWire::DeckSave(DeckSave { id: None, name, text: deck(of), library, from: None }));
         let id = |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None };
         self.took(who).into_iter().find_map(id).expect("kept")
     }

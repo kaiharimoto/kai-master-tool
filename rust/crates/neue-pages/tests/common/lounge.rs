@@ -165,7 +165,7 @@ impl Friend {
 
     pub fn deck(&self, main: &[i32]) -> String {
         let text = format!("#main\n{}\n", main.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"));
-        self.says(&LoungeWire::DeckSave(DeckSave { id: None, name: "Theirs".into(), text, library: None }));
+        self.says(&LoungeWire::DeckSave(DeckSave { id: None, name: "Theirs".into(), text, library: None, from: None }));
         String::new()
     }
 }

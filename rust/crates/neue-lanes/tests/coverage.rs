@@ -4201,6 +4201,9 @@ const OWN: &[(&str, &str, &str)] = &[
     // A guide written over one that a newer app wrote in: Kotlin's Ai leaves out what it does not know.
     ("ai/report/book/guide_over.rs", "guide_over", "../neue-core/tests/guide_over.rs"),
     // A room of the Lounge kept through a crash: Kotlin has it in memory alone.
+    ("duel/lounge/lounge_brought.rs", "lounge_brought", "../neue-core/tests/lounge_brought.rs"),
+    ("duel/lounge/lounge_brought.rs", "AllBrought", "../neue-core/tests/lounge_brought.rs"),
+    ("duel/lounge/lounge_brought.rs", "Here", "../neue-core/tests/lounge_brought.rs"),
     ("duel/lounge/room_kept.rs", "room_kept", "../neue-core/tests/room_kept.rs"),
     ("duel/lounge/room_kept.rs", "Player", "../neue-core/tests/room_kept.rs"),
     ("duel/lounge/room_kept.rs", "Cards", "../neue-core/tests/room_kept.rs"),

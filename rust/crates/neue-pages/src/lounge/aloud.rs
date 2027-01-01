@@ -17,6 +17,7 @@ pub(super) struct Told {
     /// How many lines another has said, and the last of all.
     said: (u32, Option<(String, String)>),
     problem: Option<String>,
+    notice: Option<String>,
     /// Their decks by number and name, once the host has told of them.
     decks: Option<Vec<(String, String)>>,
 }
@@ -39,7 +40,14 @@ struct Seat {
 
 impl Told {
     pub fn of(stage: String, (inside, at_table): (bool, bool), came: Came, client: &Client) -> Self {
-        let mut now = Told { stage, inside, at_table, problem: client.problem.clone(), ..Told::default() };
+        let mut now = Told {
+            stage,
+            inside,
+            at_table,
+            problem: client.problem.clone(),
+            notice: client.notice.clone(),
+            ..Told::default()
+        };
         if !inside {
             return now;
         }
@@ -67,6 +75,7 @@ impl Told {
             news.push(self.stage.clone());
         }
         news.extend(self.problem.clone().filter(|_| self.problem != was.problem));
+        news.extend(self.notice.clone().filter(|_| self.notice != was.notice));
         // As they come in everything is new, and nothing of it is news.
         if self.inside && was.inside {
             if self.room == was.room {

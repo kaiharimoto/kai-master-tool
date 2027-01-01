@@ -17,6 +17,7 @@ use neue_kit::reader::{Is, What};
 use super::client::Client;
 use super::sides::{self, AS_IT_CAME, SIDED, Sides};
 use crate::desk::Input;
+use crate::library;
 use crate::pages::duel::online;
 use crate::parts::{self, Writing, Wrote, written};
 use crate::shell::{App, Field};
@@ -403,6 +404,21 @@ fn seat_row(
     row(kit, 6.0, parts)
 }
 
+/// Which of two decks of one name it is, where one was changed here and the other is as it was brought.
+pub(super) fn which(app: &App, d: &DeckInfo) -> Option<String> {
+    if d.changed {
+        return Some("changed here".into());
+    }
+    let at = d.brought?;
+    let day = (library::day_of(at, app.zone) != app.builder.today).then(|| library::written_day(app, at));
+    Some(format!("as you brought it, {}{}", day.map(|day| format!("{day}, ")).unwrap_or_default(), app.clock(at)))
+}
+
+/// A deck as its presses are called, apart from any other of its name.
+pub(super) fn called(app: &App, d: &DeckInfo) -> String {
+    which(app, d).map_or_else(|| d.name.clone(), |which| format!("{}, {which}", d.name))
+}
+
 /// Said where the member has no deck here, with where one is brought: on a page of its own for a friend, and above the lobby at the desk.
 fn no_decks(kit: &Kit, app: &App, then: &str) -> Node {
     let place = if app.guest { "in Your decks" } else { "under Bring a deck" };
@@ -417,8 +433,10 @@ fn ai_decks(kit: &Kit, app: &App, client: &Client) -> Node {
     }
     for (i, d) in client.decks.iter().enumerate() {
         let none = (d.main == 0).then_some("An empty Main Deck");
+        let mut said = vec![kit.words(&d.name, false, false)];
+        said.extend(which(app, d).map(|words| quiet(kit, &words)));
         let one = vec![
-            kit.words(&d.name, false, false).weighted(1.0, true),
+            Node::column(0, Bias::START, said).weighted(1.0, true),
             kit.label(&format!("{} \u{b7} {} \u{b7} {}", d.main, d.extra, d.side), true),
             does(kit, format!("{AI_PLAYS}{i}"), "Ai plays this", plain(), none),
         ];
@@ -489,6 +507,7 @@ fn ready_rows(kit: &Kit, app: &App, client: &Client, seat: &Seat, legal_only: bo
     for (i, d) in client.decks.iter().enumerate() {
         let chosen = seat.ready && seat.deck.as_ref() == Some(&d.id);
         let mut said = vec![kit.words(&d.name, chosen, false)];
+        said.extend(which(app, d).map(|words| quiet(kit, &words)));
         said.extend(d.issues.first().map(|issue| quiet(kit, issue)));
         let mut one = vec![Node::column(0, Bias::START, said).weighted(1.0, true)];
         one.extend(legal_mark(kit, d, &client.rules));
@@ -500,7 +519,7 @@ fn ready_rows(kit: &Kit, app: &App, client: &Client, seat: &Seat, legal_only: bo
         };
         let words = if chosen { "Ready" } else { "Use" };
         let use_it = does(kit, format!("{READY}{i}"), words, ActionStyle { primary: chosen, ..plain() }, off);
-        one.push(of(use_it, words, &d.name));
+        one.push(of(use_it, words, &called(app, d)));
         parts.push(row(kit, 4.0, one));
     }
     section(parts)

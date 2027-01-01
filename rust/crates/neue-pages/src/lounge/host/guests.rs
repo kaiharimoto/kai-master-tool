@@ -62,7 +62,11 @@ pub fn let_go(root: Option<DataRoot>, id: &str) -> Result<(), String> {
 }
 
 fn forget(files: &Store, id: &str) -> Result<(), String> {
-    if plain(id) { files.remove_all(&format!("decks/{id}")) } else { Ok(()) }
+    if !plain(id) {
+        return Ok(());
+    }
+    super::brought::forget(files, id)?;
+    files.remove_all(&format!("decks/{id}"))
 }
 
 impl LoungeHost {

@@ -3,6 +3,7 @@
 //!
 //! Kotlin's editor has the builder's filters beside its search; they are not here, since the builder's own are not yet (R7.13).
 
+use neue_core::duel::lounge::lounge_brought::CODE;
 use neue_core::duel::lounge::lounge_decks;
 use neue_core::duel::lounge::lounge_wire::{Check, DeckDelete, DeckGet, DeckSave, LoungeWire};
 use neue_core::kotlin;
@@ -17,7 +18,7 @@ use neue_kit::press::Press;
 
 use super::client::{AWAY, Client};
 use super::guest::Asks;
-use super::lobby::{legal_mark, of};
+use super::lobby::{called, legal_mark, of, which};
 use crate::desk::Input;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::{self, Writing, Wrote, written};
@@ -152,12 +153,13 @@ fn primary() -> ActionStyle {
 
 impl Decks {
     /// A deck's text brought in, to be kept.
-    pub(super) fn brought(&self, client: &mut Client, name: String, text: String) {
+    pub(super) fn brought(&self, client: &mut Client, from: &str, name: String, text: String) {
+        (client.problem, client.notice) = (None, None);
         if self.away {
             client.problem = Some(format!("{AWAY}: bring {name} again when it is back"));
             return;
         }
-        client.ask(LoungeWire::DeckSave(DeckSave { id: None, name, text, library: None }));
+        client.ask(LoungeWire::DeckSave(DeckSave { id: None, name, text, library: None, from: Some(from.into()) }));
     }
 
     /// A deck that was asked for has come: opened to be changed, or saved as a file. One just saved opens nothing.
@@ -224,6 +226,7 @@ impl Decks {
         ];
         let mut rows = vec![kit.title("Your decks", false), kit.words(&words, false, true)];
         rows.extend(client.problem.as_deref().map(|why| kit.words(why, true, false)));
+        rows.extend(client.notice.as_deref().map(|what| kit.words(what, true, false)));
         rows.extend([
             Node::row(gap, Bias::CENTER, presses).outside(vec![kit.flush_start()]),
             Node::row(gap, Bias::CENTER, paste).with(Modifier::FillMaxWidth),
@@ -233,15 +236,16 @@ impl Decks {
         }
         for (i, d) in client.decks.iter().enumerate() {
             let mut said = vec![kit.words(&d.name, true, false)];
+            said.extend(which(app, d).map(|words| kit.words(&words, false, true)));
             said.extend(d.issues.first().map(|issue| kit.words(issue, false, true)));
             let mut end: Vec<Node> = legal_mark(kit, d, &client.rules).into_iter().collect();
             end.push(kit.label(&format!("{} \u{b7} {} \u{b7} {}", d.main, d.extra, d.side), true));
             for (press, words) in [(EDIT, "Edit"), (FILE, "Save as file")] {
-                end.push(of(act(kit, format!("{press}{i}"), words, plain(), None), words, &d.name));
+                end.push(of(act(kit, format!("{press}{i}"), words, plain(), None), words, &called(app, d)));
             }
             let sure = self.deleting.as_ref() == Some(&d.id);
             let (words, style) = if sure { ("Delete it?", primary()) } else { ("Delete", plain()) };
-            end.push(of(act(kit, format!("{DELETE}{i}"), words, style, None), words, &d.name));
+            end.push(of(act(kit, format!("{DELETE}{i}"), words, style, None), words, &called(app, d)));
             let said = Node::column(0, Bias::START, said);
             if app.builder.form.phone() {
                 // What a deck can have done to it goes under its name, over as many lines as it needs.
@@ -371,7 +375,7 @@ impl Decks {
         if !name.starts_with("decks:") {
             return false;
         }
-        self.writing = None;
+        (self.writing, client.notice) = (None, None);
         let at = |prefix: &str| name.strip_prefix(prefix).and_then(|i| i.parse::<usize>().ok());
         let deck = |i: Option<usize>| i.and_then(|i| client.decks.get(i)).map(|d| d.id.clone());
         match name {
@@ -446,7 +450,7 @@ impl Decks {
         }
         let code = std::mem::take(&mut self.code);
         client.problem = None;
-        self.brought(client, "Pasted deck".into(), kotlin::trim(&code).to_string());
+        self.brought(client, CODE, "Pasted deck".into(), kotlin::trim(&code).to_string());
     }
 
     fn saves(&mut self, client: &mut Client) {
@@ -459,7 +463,13 @@ impl Decks {
             // It stays open until the host has kept it: a refusal, or a connection that goes, loses nothing of it.
             (e.sent, e.awaits) = (Some((e.name.clone(), text.clone())), true);
             client.problem = None;
-            client.ask(LoungeWire::DeckSave(DeckSave { id: e.id.clone(), name: e.name.clone(), text, library: None }));
+            client.ask(LoungeWire::DeckSave(DeckSave {
+                id: e.id.clone(),
+                name: e.name.clone(),
+                text,
+                library: None,
+                from: None,
+            }));
         }
     }
 

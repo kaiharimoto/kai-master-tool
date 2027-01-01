@@ -381,7 +381,7 @@
       const day = new Date(), two = n => String(n).padStart(2, '0');
       tell({
         ...size(), kept: Object.fromEntries(NAMES.map(name => [name, kept.get(name)])),
-        today: `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`, dark: matchMedia('(prefers-color-scheme: dark)').matches,
+        today: `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`, zone: -day.getTimezoneOffset(), dark: matchMedia('(prefers-color-scheme: dark)').matches,
       });
       listens();
       canvas.focus({ preventScroll: true });
