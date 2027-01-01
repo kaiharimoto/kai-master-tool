@@ -60,7 +60,7 @@ pub struct Before {
 
 /// The run begun: its log, what the last one left, and every crash kept from here on. Called on the window's own thread
 /// before anything of the app is read. `system` is the app and the machine in a line.
-pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
+pub fn begun(root: &DataRoot, version: &str, system: &str) -> Before {
     // On a share the log goes on whoever was there: its last line says that this run was closed.
     let root = Arc::new(root.for_what_only_adds());
     // A person's quit is over once the app is opened again (`DeskLaunch.started`).

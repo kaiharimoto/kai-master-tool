@@ -1468,7 +1468,8 @@ fn run() -> std::process::ExitCode {
         Err(why) => return stopped_over(before.as_ref(), &unkept_copy(before.as_ref(), &why)),
     };
     let own = before.clone();
-    let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
+    let before =
+        before.as_ref().map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     if own.as_ref().is_some_and(|root| versions::puts_back(root, VERSION, &launch::Launches::new(root.clone()))) {
         // A script waits for this program to go, and starts the version before it.
         crashes::closed(&last_resort::last());
