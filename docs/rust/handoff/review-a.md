@@ -239,7 +239,8 @@ the deck changed while a lesson is kept.
    r62-book's 2bd7c78c5b, c54b3cc865, ac8d22aa03 and 2d63ac228e: **yes**. One gap in the last, no worse than before it: an Undo puts a chapter or a block back without what a newer app wrote in
    it, though the version before has it ([a test that falls](review-a-undo-whole.patch), on 5c23f4f70c).
    r67b-apps' 78ea9dfd5a, 46bf2b3a20 and 4c827c7cd8 (tests alone) and hunt/pages' 0c0936cb26: **yes**.
-   **Next**: whatever joins the second tree after 732f1b1b2f, and the mends of B1675, B1676 and B1678 by r67b-apps.
+   The mends of B1675, B1676, B1678 (21e0f72bb1, 46df49b1e0) and B1697 (bc0601b18a): **yes**.
+   **Next**: a stranger's trial of the pages after the switch, a tool of Ai's that changes something, by a helper that knows the repository alone: `/home/user/neue`, begun 09:57 UTC on 1 January, its diary beside it.
 
 **The second tree (44ff01bbbd) against 1.90.3 as one difference, the stores' half.** What two series do together, each missed by reading one alone:
 
