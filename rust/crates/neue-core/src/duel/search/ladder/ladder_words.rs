@@ -25,10 +25,20 @@ pub fn of(r: &LadderReading, roster: &LadderRoster, puzzles: Option<(i32, i32)>,
         crate::ai::double_to_int(r.coverage * 100.0)
     );
     if r.older > 0 {
-        let _ = write!(out, " {} more games are kept and not counted (an older bench, or past the deals).", r.older);
+        let _ = write!(
+            out,
+            " {} more games are kept and not counted (earlier rules, an older bench, or past the \
+             deals).",
+            r.older
+        );
     }
     out.push('\n');
-    if r.ratings.is_empty() {
+    if r.ratings.is_empty() && r.older > 0 {
+        out.push_str(
+            "Nothing has been played yet by the rules and on the bench as they are now: the person plays the ladder again from \
+             Test scores.\n",
+        );
+    } else if r.ratings.is_empty() {
         out.push_str("Nothing has been played yet: the person plays the ladder from Test scores.\n");
     } else {
         ratings(&mut out, r, roster);
