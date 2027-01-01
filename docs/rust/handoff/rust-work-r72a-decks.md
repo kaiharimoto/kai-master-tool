@@ -25,6 +25,10 @@
     that is open: its name, groups, covers and pictures are the guide's own deck's; the most copies a card may have are asked of the rules in force, as the page's are. No kept answer moves (the 13 lanes of the guide, 943 answers).
     There is no switch by which an author turns the date off; a form that is handed none says none, and so does this one.
 12. **Present's own logic**: `be3bbf09bd`, `neue-core/tests/present_edges.rs`.
+13. **B1789**: [the patch](a-card-in-two-artworks-is-one-line.patch), for `git am` on the second tree at `2168707aa0`, with or without items 10 and 11. The text, the event sheet and its PDF, the
+    siding guide, and what Ai reads of a deck, of a web and of Prep count by card. `one_line_a_card` was seen to fall on the old code; no lane of parity moves (ten asked). In `fixtures/tools/` some nine
+    answers of `get_deck` and `app_state` move, in `looking`, `genesys` and the crew's agents: two lines of one are one of two. They are **not** written here, for that file is red on the tree already.
+    Left: Present's slides count by the picture shown, as a snapshot of a deck there holds no identity of a card.
 
 # 31 December, on the joined tree (`3903b9609f`)
 

@@ -1,0 +1,354 @@
+From e90fc867d223431642784a6231fa655165890282 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 14:07:54 +0000
+Subject: [PATCH] A card held in two artworks is one line of every list
+
+The text decklist, the sheet for an event, the siding guide and what Ai reads of a deck counted by passcode. They count by card now, where the first stands, under the card's own name. The files keep each copy's passcode.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mR8rsYnL4DtPZLxGcX
+---
+ .../neue-core/src/model/card_identity.rs      |  7 ++
+ rust/crates/neue-core/src/prep/prep_plan.rs   |  7 +-
+ rust/crates/neue-core/src/ydk/deck_exports.rs | 15 ++--
+ rust/crates/neue-lanes/src/mutants.rs         |  4 +-
+ rust/crates/neue-lanes/tests/coverage.rs      |  1 +
+ rust/crates/neue-pages/src/siding_guide.rs    |  5 +-
+ rust/crates/neue-pages/src/tools/decks.rs     |  8 +-
+ rust/crates/neue-pages/src/tools/meta.rs      |  9 +--
+ rust/crates/neue-pages/src/tools/prep.rs      |  7 +-
+ rust/crates/neue-pages/src/tools/webs.rs      | 15 +---
+ .../neue-pages/tests/one_line_a_card.rs       | 78 +++++++++++++++++++
+ 11 files changed, 114 insertions(+), 42 deletions(-)
+ create mode 100644 rust/crates/neue-pages/tests/one_line_a_card.rs
+
+diff --git a/rust/crates/neue-core/src/model/card_identity.rs b/rust/crates/neue-core/src/model/card_identity.rs
+index 6a24bfca65..d3895ca04a 100644
+--- a/rust/crates/neue-core/src/model/card_identity.rs
++++ b/rust/crates/neue-core/src/model/card_identity.rs
+@@ -25,6 +25,13 @@ pub fn counts<'a>(ids: &[CardId], cards: impl Fn(CardId) -> Option<&'a Card>) ->
+     out
+ }
+ 
++/// The same, each card under the printing of it that stands first: what a list a person or Ai reads is made of, so that a card in two
++/// artworks is one line of it (B1789).
++pub fn listed<'a>(ids: &[CardId], cards: impl Fn(CardId) -> Option<&'a Card>) -> Vec<(CardId, usize)> {
++    let first = |card: CardId| ids.iter().copied().find(|id| canonical(*id, &cards) == card).unwrap_or(card);
++    counts(ids, &cards).into_iter().map(|(card, n)| (first(card), n)).collect()
++}
++
+ /// `distinct`: the distinct cards, as canonical passcodes, in first-seen order.
+ pub fn distinct<'a>(ids: &[CardId], cards: impl Fn(CardId) -> Option<&'a Card>) -> Vec<CardId> {
+     counts(ids, cards).into_iter().map(|(id, _)| id).collect()
+diff --git a/rust/crates/neue-core/src/prep/prep_plan.rs b/rust/crates/neue-core/src/prep/prep_plan.rs
+index d41fa6a755..c0ec4cf922 100644
+--- a/rust/crates/neue-core/src/prep/prep_plan.rs
++++ b/rust/crates/neue-core/src/prep/prep_plan.rs
+@@ -8,8 +8,9 @@ use crate::ai::memory::ai_memory::take_units;
+ use crate::deck::deck_validator::{DeckValidation, IssueSeverity};
+ use crate::kotlin;
+ use crate::model::card::{Card, CardCategory, CardId};
++use crate::model::card_identity;
+ use crate::model::deck::Deck;
+-use crate::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn, balance_words, counted, legal_after, stale};
++use crate::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn, balance_words, legal_after, stale};
+ use crate::siding::side_coverage::SideCoverage;
+ use crate::stored::generated::{PrepEvent, PrepProfile};
+ 
+@@ -244,9 +245,9 @@ pub fn coverage(c: &SideCoverage, name: impl Fn(CardId) -> String) -> Option<Ite
+     (!lines.is_empty()).then(|| Item::warned("Side Deck coverage", lines.join("\n")))
+ }
+ 
+-/// `Decklists.lines(ids, card)`: each card once with its count, in the order it first appears.
++/// `Decklists.lines(ids, card)`: each card once with its count, in the order it first appears, two printings of it as one (B1789).
+ pub fn lines<'a>(ids: &[CardId], card: impl Fn(CardId) -> Option<&'a Card>) -> Vec<Line> {
+-    counted(ids)
++    card_identity::listed(ids, &card)
+         .into_iter()
+         .map(|(id, count)| Line { count, name: card(id).map_or_else(|| format!("#{}", id.0), |c| c.name.clone()) })
+         .collect()
+diff --git a/rust/crates/neue-core/src/ydk/deck_exports.rs b/rust/crates/neue-core/src/ydk/deck_exports.rs
+index b00217cc53..ba4e771980 100644
+--- a/rust/crates/neue-core/src/ydk/deck_exports.rs
++++ b/rust/crates/neue-core/src/ydk/deck_exports.rs
+@@ -92,7 +92,8 @@ pub fn ydke_decode(code: &str) -> Option<Deck> {
+ }
+ 
+ /// `DeckText.write`: each section that holds a card, as `Main Deck (40)` and a line a card, `3 Name`, in the order
+-/// each card first appears; a card `name` does not know is written by its passcode.
++/// each card first appears; a card `name` does not know is written by its passcode. Two printings of a card have one name, and are one
++/// line (B1789).
+ #[must_use]
+ pub fn deck_text(deck: &Deck, name: impl Fn(CardId) -> Option<String>) -> String {
+     let mut lines: Vec<String> = Vec::new();
+@@ -104,17 +105,15 @@ pub fn deck_text(deck: &Deck, name: impl Fn(CardId) -> Option<String>) -> String
+             lines.push(String::new());
+         }
+         lines.push(format!("{title} ({})", ids.len()));
+-        let mut counts: Vec<(CardId, usize)> = Vec::new();
++        let mut counts: Vec<(String, usize)> = Vec::new();
+         for id in ids {
+-            match counts.iter_mut().find(|(seen, _)| seen == id) {
++            let written = name(*id).unwrap_or_else(|| id.0.to_string());
++            match counts.iter_mut().find(|(seen, _)| *seen == written) {
+                 Some((_, n)) => *n += 1,
+-                None => counts.push((*id, 1)),
++                None => counts.push((written, 1)),
+             }
+         }
+-        for (id, n) in counts {
+-            let written = name(id).unwrap_or_else(|| id.0.to_string());
+-            lines.push(format!("{n} {written}"));
+-        }
++        lines.extend(counts.into_iter().map(|(written, n)| format!("{n} {written}")));
+     }
+     lines.join("\n")
+ }
+diff --git a/rust/crates/neue-lanes/src/mutants.rs b/rust/crates/neue-lanes/src/mutants.rs
+index 8388a65130..e463739923 100644
+--- a/rust/crates/neue-lanes/src/mutants.rs
++++ b/rust/crates/neue-lanes/src/mutants.rs
+@@ -882,8 +882,8 @@ pub const MUTANTS: &[Mutant] = &[
+     Mutant {
+         lane: "deck-text",
+         file: EXPORTS,
+-        from: "                None => counts.push((*id, 1)),",
+-        to: "                None => counts.insert(0, (*id, 1)),",
++        from: "                None => counts.push((written, 1)),",
++        to: "                None => counts.insert(0, (written, 1)),",
+         what: "cards listed last seen first",
+     },
+     // R1: Kotlin's number rules and kotlinx's JSON tree.
+diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
+index 8cb1b1e5bc..6d2550971d 100644
+--- a/rust/crates/neue-lanes/tests/coverage.rs
++++ b/rust/crates/neue-lanes/tests/coverage.rs
+@@ -3040,6 +3040,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
+     ("json.rs", "literal", "deck_groups_codec::write writes every number through it"),
+     ("json.rs", "int_or_null", "deck_groups_codec::read reads every colour, order and hand through it"),
+     ("model/card_identity.rs", "copies_of_card", "copies_of counts a card the pool knows through it"),
++    ("model/card_identity.rs", "listed", "prep_plan::lines makes the sheet of it, which the prep lanes ask"),
+     ("deck/legality.rs", "word", "release and problem name the region through it"),
+     ("web/web_codec.rs", "MAGIC", "is_web reads it and write writes it"),
+     ("duel/coach/misplay_drills.rs", "pts", "misplay_drills::verdict says every number through it"),
+diff --git a/rust/crates/neue-pages/src/siding_guide.rs b/rust/crates/neue-pages/src/siding_guide.rs
+index 75ca5fcd26..b940be6da7 100644
+--- a/rust/crates/neue-pages/src/siding_guide.rs
++++ b/rust/crates/neue-pages/src/siding_guide.rs
+@@ -6,7 +6,8 @@ use std::collections::HashMap;
+ use std::rc::Rc;
+ 
+ use neue_core::model::card::CardId;
+-use neue_core::siding::deck_siding::{Matchup, SidePlan, Turn, counted};
++use neue_core::model::card_identity;
++use neue_core::siding::deck_siding::{Matchup, SidePlan, Turn};
+ use neue_core::siding::siding_guide::{self, GuideCard, GuideContent, GuideMatchup, GuidePlan, GuideStyle, GuideTurn};
+ use neue_core::ydk::deck_qr::Miniz;
+ use neue_kit::kit::{ActionStyle, Kit};
+@@ -96,7 +97,7 @@ pub fn content(app: &App, me: &str, linked: bool) -> Option<GuideContent> {
+     let name = |id: CardId| app.builder.cards.by_id(id).map_or_else(|| format!("#{}", id.0), |card| card.name.clone());
+     let cards = |ids: &[CardId]| {
+         let card = |(id, n)| GuideCard { id, name: name(id), count: i32::try_from(n).unwrap_or(i32::MAX) };
+-        counted(ids).into_iter().map(card).collect()
++        card_identity::listed(ids, |id| app.builder.cards.by_id(id)).into_iter().map(card).collect()
+     };
+     let printed = |p: &SidePlan| GuidePlan { out: cards(&p.out), into: cards(&p.into), note: p.note.clone() };
+     let turns = |ours: Option<&Matchup>, theirs: Option<&Matchup>| {
+diff --git a/rust/crates/neue-pages/src/tools/decks.rs b/rust/crates/neue-pages/src/tools/decks.rs
+index a32fa20738..fa75e1a3d4 100644
+--- a/rust/crates/neue-pages/src/tools/decks.rs
++++ b/rust/crates/neue-pages/src/tools/decks.rs
+@@ -156,13 +156,7 @@ fn list_decks(app: &mut App, query: Option<&str>) -> Said {
+ 
+ /// `counted`: each card once, with its copies, in the deck's order.
+ fn counted(cards: &CardIndex, ids: &[CardId]) -> Element {
+-    let mut counts: Vec<(CardId, usize)> = Vec::new();
+-    for id in ids {
+-        match counts.iter_mut().find(|(have, _)| have == id) {
+-            Some((_, n)) => *n += 1,
+-            None => counts.push((*id, 1)),
+-        }
+-    }
++    let counts = card_identity::listed(ids, |id| cards.by_id(id));
+     let said = |(id, n): &(CardId, usize)| {
+         let name = cards.by_id(*id).map_or("unknown card", |card| card.name.as_str());
+         Element::string(format!("{n} {name} ({})", id.0))
+diff --git a/rust/crates/neue-pages/src/tools/meta.rs b/rust/crates/neue-pages/src/tools/meta.rs
+index 1190353185..665dff7d9d 100644
+--- a/rust/crates/neue-pages/src/tools/meta.rs
++++ b/rust/crates/neue-pages/src/tools/meta.rs
+@@ -19,6 +19,7 @@ use neue_core::deck::{deck_groups_codec, legality};
+ use neue_core::json::Object;
+ use neue_core::kotlin;
+ use neue_core::model::card::{CardId, Format};
++use neue_core::model::card_identity;
+ use neue_core::model::deck::Deck;
+ use neue_core::prep::dates;
+ use neue_core::remote::player_pages::{self, PlayerCareer, TournamentPlayer, Unread};
+@@ -431,13 +432,7 @@ fn read_deck(d: &TournamentDeck) -> Reply {
+     Reply::Waits(Box::new(move |app| {
+         let cards = &app.builder.cards;
+         let section = |ids: &[CardId]| {
+-            let mut counts: Vec<(CardId, usize)> = Vec::new();
+-            for id in ids {
+-                match counts.iter_mut().find(|(have, _)| have == id) {
+-                    Some((_, n)) => *n += 1,
+-                    None => counts.push((*id, 1)),
+-                }
+-            }
++            let counts = card_identity::listed(ids, |id| cards.by_id(id));
+             let name = |id: CardId| cards.by_id(id).map_or_else(|| format!("card {}", id.0), |c| c.name.clone());
+             counts.into_iter().map(|(id, n)| format!("{n} {}", name(id))).collect::<Vec<_>>().join("\n")
+         };
+diff --git a/rust/crates/neue-pages/src/tools/prep.rs b/rust/crates/neue-pages/src/tools/prep.rs
+index 8100b2cdbb..784bd22d82 100644
+--- a/rust/crates/neue-pages/src/tools/prep.rs
++++ b/rust/crates/neue-pages/src/tools/prep.rs
+@@ -10,6 +10,7 @@ use neue_core::duel::net::net_match;
+ use neue_core::json::Object;
+ use neue_core::kotlin;
+ use neue_core::model::card::{Card, CardId};
++use neue_core::model::card_identity;
+ use neue_core::model::deck::Deck;
+ use neue_core::prep::event_odds;
+ use neue_core::prep::prep_model::{
+@@ -527,8 +528,10 @@ fn next(app: &mut App, keys: &[&str]) -> String {
+ /// `names(list)`: "2× Lantern Warden, 1× 912345678".
+ fn names(cards: &CardIndex, ids: &[CardId]) -> String {
+     let name = |id: CardId| cards.by_id(id).map_or_else(|| id.0.to_string(), |c| c.name.clone());
+-    let all: Vec<String> =
+-        deck_siding::counted(ids).into_iter().map(|(id, n)| format!("{n}\u{d7} {}", name(id))).collect();
++    let all: Vec<String> = card_identity::listed(ids, |id| cards.by_id(id))
++        .into_iter()
++        .map(|(id, n)| format!("{n}\u{d7} {}", name(id)))
++        .collect();
+     if all.is_empty() { "nothing".into() } else { all.join(", ") }
+ }
+ 
+diff --git a/rust/crates/neue-pages/src/tools/webs.rs b/rust/crates/neue-pages/src/tools/webs.rs
+index 4c49f23e0d..f506236886 100644
+--- a/rust/crates/neue-pages/src/tools/webs.rs
++++ b/rust/crates/neue-pages/src/tools/webs.rs
+@@ -99,15 +99,8 @@ fn web(app: &mut App, id: &str) -> Option<neue_core::stored::generated::DeckWeb>
+ }
+ 
+ /// Each card once with its copies, in the order first found.
+-fn counted(ids: &[CardId]) -> Vec<(CardId, usize)> {
+-    let mut out: Vec<(CardId, usize)> = Vec::new();
+-    for id in ids {
+-        match out.iter_mut().find(|(have, _)| have == id) {
+-            Some((_, n)) => *n += 1,
+-            None => out.push((*id, 1)),
+-        }
+-    }
+-    out
++fn counted(cards: &CardIndex, ids: &[CardId]) -> Vec<(CardId, usize)> {
++    card_identity::listed(ids, |id| cards.by_id(id))
+ }
+ 
+ /// "3 Lantern Warden, 1 912345678".
+@@ -120,7 +113,7 @@ fn named(cards: &CardIndex, counts: &[(CardId, usize)]) -> String {
+ 
+ /// `names(ids).ifEmpty { "nothing" }`.
+ pub(crate) fn names(cards: &CardIndex, ids: &[CardId]) -> String {
+-    if ids.is_empty() { "nothing".into() } else { named(cards, &counted(ids)) }
++    if ids.is_empty() { "nothing".into() } else { named(cards, &counted(cards, ids)) }
+ }
+ 
+ /// How long notes may be and still stand whole in an answer beside what else it says: longer, it is cut in its middle
+@@ -190,7 +183,7 @@ fn get_web(app: &mut App, id: &str) -> Answer {
+             if e.mine {
+                 o.put("mine", Element::literal("true"));
+             }
+-            let mut top = counted(&deck.entry.deck.main);
++            let mut top = counted(cards, &deck.entry.deck.main);
+             top.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+             top.truncate(10);
+             o.put("headline", Element::string(named(cards, &top)));
+diff --git a/rust/crates/neue-pages/tests/one_line_a_card.rs b/rust/crates/neue-pages/tests/one_line_a_card.rs
+new file mode 100644
+index 0000000000..cd5c731383
+--- /dev/null
++++ b/rust/crates/neue-pages/tests/one_line_a_card.rs
+@@ -0,0 +1,78 @@
++//! A card that a deck holds in two artworks is one line wherever a list of it is read, by a person or by Ai (B1789). The files keep which
++//! picture each copy wears. Every card is made up.
++
++use neue_pages_common as common;
++
++use common::window::Window;
++use neue_core::ai::chat::{AiSession, ToolUse};
++use neue_core::json::{Element, parse};
++use neue_core::model::card::{Card, CardId};
++use neue_core::model::deck::Deck;
++use neue_core::prep::prep_plan;
++use neue_core::search::card_index::CardIndex;
++use neue_core::ydk::{deck_exports, ydk_codec};
++use neue_pages::deck_files::{self, Format, Which};
++use neue_pages::menus::Ask;
++use neue_pages::shell::PageId;
++use neue_pages::tools::{Caller, Host};
++
++/// The second picture of the pool's first card.
++const OTHER: CardId = CardId(900_500_001);
++
++/// A builder with the first card in both its pictures, the second of them first, and another card between. Their names.
++fn held() -> (Window, String, String) {
++    let mut w = Window::desk(PageId::Builder);
++    let mut cards: Vec<Card> = w.hands.app.builder.cards.cards().to_vec();
++    cards[0].alternate_ids = vec![cards[0].id, OTHER];
++    let (one, two) = (cards[0].clone(), cards[1].clone());
++    w.hands.app.builder.renew_pool(CardIndex::build(cards));
++    w.hands.app.builder.deck = Deck { main: vec![OTHER, two.id, one.id, OTHER], ..Deck::default() };
++    w.settled();
++    (w, one.name, two.name)
++}
++
++/// Ai's own `tool`, as the panel runs it.
++fn asked(w: &mut Window, tool: &str) -> String {
++    let calls = w.hands.app.with(|host: &mut Host, _| {
++        host.talk.session = Some(AiSession::new("talk"));
++        host.calls()
++    });
++    let Ok(Element::Object(input)) = parse("{}") else { panic!("no object") };
++    let call = ToolUse { id: "call".into(), name: tool.into(), input, extra: None, extra_from: String::new() };
++    let waiting = calls.ask(call, Caller::default);
++    loop {
++        w.settled();
++        if let Some(result) = waiting.now() {
++            return result.content;
++        }
++        std::thread::sleep(std::time::Duration::from_millis(1));
++    }
++}
++
++#[test]
++fn a_card_in_two_artworks_is_one_line_of_every_list() {
++    let (mut w, one, two) = held();
++    deck_files::export(&mut w.hands.app, &Which::Builder, Format::Text);
++    let copied = w.asked().into_iter().find_map(|ask| match ask {
++        Ask::Copy { text, .. } => Some(text),
++        _ => None,
++    });
++    assert_eq!(copied, Some(format!("Main Deck (4)\n3 {one}\n1 {two}")));
++    let app = &w.hands.app;
++    let sheet = prep_plan::lines(&app.builder.deck.main, |id| app.builder.cards.by_id(id));
++    let sheet: Vec<(usize, &str)> = sheet.iter().map(|line| (line.count, line.name.as_str())).collect();
++    assert_eq!(sheet, [(3, one.as_str()), (1, two.as_str())]);
++    // What Ai reads, by the number of the printing that stands first.
++    let said = asked(&mut w, "get_deck");
++    assert!(said.contains(&format!("3 {one} ({})", OTHER.0)) && !said.contains(&format!("1 {one}")), "{said}");
++}
++
++/// A deck's file says which picture each copy wears, and so do its codes.
++#[test]
++fn a_file_keeps_each_copys_picture() {
++    let (w, ..) = held();
++    let deck = w.hands.app.builder.deck.clone();
++    let file = ydk_codec::write(&deck, None, None).expect("written");
++    assert_eq!(ydk_codec::parse(&file).document.deck, deck);
++    assert_eq!(deck_exports::ydke_decode(&deck_exports::ydke_encode(&deck)).as_ref(), Some(&deck));
++}
+-- 
+2.43.0
+
