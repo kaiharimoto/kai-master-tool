@@ -1053,5 +1053,8 @@ The form *Bring decks in*: yes, with one must before it is built: a file of the 
 **B1601 at `39d6b2cb42` with `b33f61c7ec`: yes**, and yes to starting the two-computer trial (`d752b7cddf`; `--pretend` run here: both faults found, all six hold; nothing of it has run on Windows). **B1647's dialog `48d0dec4af`: yes** (32 cases). **B1683's picture: not yet**: the two presses
 go straight under the question, and three sentences are shorter. The page for kai has 27 numbers now, thirteen of them to decide. The names for Ai's work alone: `critic-a-names-for-ai-alone.md`.
 
+**B1747 at `fb1ebe9028`: yes** (41 cases). **The Android sentences at `9f7d4d1b9c`: yes**, four still say "The recogniser". **usability/practice at `8a867aac2d`: yes but for one sentence** (a Mac forgets `launchctl setenv` at a restart; 133 cases, `effects` and `lounge_desk` not run here).
+**B1748/B1749's patch: not yet** (this device's own fault is told as the download's; 55 cases green). The morning is in `critic-a-breakfast.md` (B1778, LATER 93); the page for kai has 29 numbers, 15 to decide.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
