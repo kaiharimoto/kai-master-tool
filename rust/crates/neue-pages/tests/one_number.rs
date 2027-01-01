@@ -287,7 +287,7 @@ fn a_round_is_no_game_where_a_matchup_is_measured() {
     let row = said.lines().find(|line| line.starts_with("| Kiln")).expect("Kiln's");
     games.says("matchup_matrix", between(row.split('|').nth(6).expect("a cell"), "/", ")"));
     let said = asked(&mut w, "brain_check", r#"{"deck_id":"d41","ids":["p:matchup-1"]}"#);
-    games.says("brain_check", between(&between(&said, "won ", "("), " of ", " "));
+    games.says("brain_check", between(&said, "said \u{2014} ", " games played"));
     games.is("7");
 }
 
