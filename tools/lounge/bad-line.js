@@ -60,8 +60,12 @@ class Friend {
     return one;
   }
   async opens() {
+    this.known = false;
+    this.page.on('response', r => { this.known = this.known || r.url().endsWith('/api/me'); });
     await this.page.goto(this.url);
     await this.page.waitForFunction(() => { const loading = document.getElementById('loading'); return !loading || loading.hidden || getComputedStyle(loading).display === 'none'; }, null, { timeout: 180000 });
+    // The field for the passcode, or what comes in its place, stands once the door has said who this is.
+    if (!this.known) await this.page.waitForResponse(r => r.url().endsWith('/api/me'), { timeout: 60000 });
     await wait(800 + 4 * this.line.late);
   }
   async types(words) { await this.page.keyboard.type(words); await this.page.keyboard.press('Enter'); }
@@ -214,6 +218,18 @@ const walks = {
   },
   /** The line dies in each of the steps on the way in, and is another one half a minute later. */
   async dies(browser) {
+    // As it asks who they are, before anything can be typed. On the connections that died with the line nothing is answered any more.
+    const ned = await Friend.comes(browser, 'Ned');
+    await ned.page.route('**/api/me', async r => { if (!ned.line.dead && !ned.died) { ned.died = true; ned.line.dies(); } await r.continue(); });
+    await ned.page.goto(ned.url);
+    await wait(5000);
+    const lives = Date.now(), says = ned.page.waitForResponse(r => r.url().endsWith('/api/me'), { timeout: 90000 }).then(() => Date.now() - lives, () => null);
+    ned.line.lives();
+    const known = await says;
+    await wait(800);
+    await ned.shot('dies-as-who-they-are-is-asked');
+    holds(known !== null && known <= 22000, `dies as who they are is asked: they are asked for the passcode ${known} ms after the line is back`);
+    await ned.leaves();
     for (const [step, nick] of [['before the passcode is given', 'Kim'], ['as the cards are asked for', 'Lou'], ['as they join', 'Max']]) {
       const kim = await Friend.comes(browser, nick);
       await kim.opens();
