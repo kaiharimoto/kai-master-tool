@@ -318,6 +318,8 @@ pub struct Duels {
     pub(super) hands: (Vec<DuelGame>, Vec<DuelGame>),
     /// What the duels left since the app opened were kept as.
     pub(super) left: Vec<Left>,
+    /// The kept replays whose last edit the disk refused, as they are now.
+    pub(super) unwritten: Vec<(String, DuelRecord)>,
     /// What waits for the duel on the table to be kept, and whether that is still to be said.
     pub(super) held_up: Option<HeldUp>,
     pub(super) says_held_up: bool,
@@ -550,6 +552,7 @@ impl Duels {
             origin: None,
             hands: (Vec::new(), Vec::new()),
             left: Vec::new(),
+            unwritten: Vec::new(),
             held_up: None,
             says_held_up: false,
             held_note: None,
@@ -1583,6 +1586,7 @@ impl Duels {
     /// The app is closing, or its files are about to be written by something else: the duel's last move is in its file before
     /// this returns, one that was refused tried once more, or five seconds have gone. Whether it is there.
     pub fn close(&mut self) -> bool {
+        let edits = self.writes_the_rest();
         if !self.saves.settle(LONGEST) {
             return false;
         }
@@ -1590,7 +1594,7 @@ impl Duels {
             self.save();
             self.saves.settle(LONGEST);
         }
-        !self.saves.owed()
+        edits && !self.saves.owed()
     }
 
     /// Whether the duel's last move is in its file, waited for a moment.
@@ -1603,9 +1607,9 @@ impl Duels {
         self.saves.owed()
     }
 
-    /// Whether a move of the duel's is not in its file yet.
+    /// Whether a move of the duel's, or an edit of a kept replay, is not in its file yet.
     pub fn unsaved(&self) -> bool {
-        self.saves.owed() || !self.saves.settle(std::time::Duration::ZERO)
+        !self.unwritten.is_empty() || self.saves.owed() || !self.saves.settle(std::time::Duration::ZERO)
     }
 
     /// `keepRuling(code, card, text)`: a ruling agreed at the table.

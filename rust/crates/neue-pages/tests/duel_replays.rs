@@ -1058,6 +1058,38 @@ fn a_duel_of_two_people_says_why_it_is_not_kept() {
     assert!(!t.note().is_empty() && files(&t).is_empty(), "{}", t.note());
 }
 
+/// B1811: a note put into a kept replay while the disk refused was tried once and never again, and the close said that all was kept.
+#[test]
+fn an_edit_of_a_replay_that_was_refused_is_written_once_it_can_be() {
+    for closes in [false, true] {
+        let mut t = Table::desk();
+        t.duels(|d, app| assert!(d.save_replay(app, "Kept")));
+        let name = files(&t).remove(0);
+        let id = name.trim_end_matches(".json").to_string();
+        t.duels(|d, _| assert!(d.open_replay(&id, None)));
+        let replays = t.window.dir.path().join("data").join("duel").join("replays");
+        let away = replays.with_extension("away");
+        std::fs::rename(&replays, &away).expect("away");
+        std::fs::write(&replays, "a file in its place").expect("written");
+        t.duels(|d, _| d.annotate("remember this"));
+        assert!(t.duel().unsaved() && !t.duels(|d, _| d.close()), "it is kept nowhere");
+        // Put away and opened again, it still has the note.
+        t.duels(|d, _| d.close_replay());
+        t.duels(|d, _| assert!(d.open_replay(&id, None)));
+        let noted = |record: &DuelRecord| DuelCodec::encode(record).expect("it writes").contains("remember this");
+        assert!(noted(&replay(&t).record));
+        std::fs::remove_file(&replays).expect("gone");
+        std::fs::rename(&away, &replays).expect("back");
+        assert!(!noted(&on_disk(&t, &name)));
+        if closes {
+            assert!(t.duels(|d, _| d.close()));
+        } else {
+            t.duels(|d, _| d.close_replay());
+        }
+        assert!(noted(&on_disk(&t, &name)) && !t.duel().unsaved());
+    }
+}
+
 /// B1810: the folder refused the replay and the next duel was dealt all the same: the one that was played was in no file any more.
 /// It stays until it can be kept, or until the person lets it go.
 #[test]

@@ -120,8 +120,6 @@ pub struct Replay {
     pub speed: f32,
     /// It is in the library.
     pub kept: bool,
-    /// The disk refused its last edit: the table alone holds that.
-    owed: bool,
     /// The print of its steps, by which a review knows them.
     pub print: String,
     /// Its turns, phases and notes.
@@ -166,7 +164,6 @@ impl Replay {
             refused: replays::refused(&record)?,
             table: table(&record, &folds, at)?,
             due: None,
-            owed: false,
             folds,
             record: Rc::new(record),
         })
@@ -506,7 +503,10 @@ impl Duels {
     /// `openReplay(id, at)`: a kept replay on the table, where its own moves begin or at a step. Whether it could be read.
     pub fn open_replay(&mut self, id: &str, at: Option<usize>) -> bool {
         self.attacking = None;
-        let read = self.store.read(&format!("{FOLDER}/{id}{ENDS}"), DuelCodec::decode);
+        self.writes_the_rest();
+        // Its last edit may be in no file yet.
+        let held = self.unwritten.iter().find(|(of, _)| of == id).map(|(_, record)| Kept::Read(record.clone()));
+        let read = held.unwrap_or_else(|| self.store.read(&format!("{FOLDER}/{id}{ENDS}"), DuelCodec::decode));
         let opened = match read {
             Kept::Read(record) => Replay::of(id.to_string(), record, at, true).ok(),
             Kept::None | Kept::Unread => None,
@@ -568,14 +568,18 @@ impl Duels {
     pub fn delete_replay(&mut self, id: &str) {
         if let Err(why) = self.store.remove(&format!("{FOLDER}/{id}{ENDS}")) {
             self.unsaid.push(format!("That replay could not be deleted: {why}"));
-        } else if self.replay.as_ref().is_some_and(|r| r.id == id) {
-            self.close_replay();
+        } else {
+            self.unwritten.retain(|(of, _)| of != id);
+            if self.replay.as_ref().is_some_and(|r| r.id == id) {
+                self.close_replay();
+            }
         }
         self.load_replays();
     }
 
     /// `closeReplay()`: the duel in play comes back.
     pub fn close_replay(&mut self) {
+        self.writes_the_rest();
         if self.replay.take().is_some() {
             // What lay open was the replay's, never the table's behind it.
             self.strip = None;
@@ -661,8 +665,12 @@ impl Duels {
     /// it is open there, so that the next step or note goes into it. False while the table holds an edit the disk refused, and where
     /// what came does not play here.
     pub(crate) fn replay_came(&mut self, id: &str, text: &str) -> bool {
+        // One whose last edit is in no file yet: what came waits beside it.
+        if self.unwritten.iter().any(|(of, _)| of == id) {
+            return false;
+        }
         let Some(r) = self.replay.as_mut().filter(|r| r.kept && r.id == id) else { return true };
-        let Some(fresh) = DuelCodec::decode(text).filter(|_| !r.owed) else { return false };
+        let Some(fresh) = DuelCodec::decode(text) else { return false };
         let at = r.at;
         if r.become_of(fresh, at).is_err() {
             return false;
@@ -779,12 +787,24 @@ impl Duels {
         }
     }
 
-    /// The replay on the table written, and whether the disk refused it.
+    /// The replay on the table written. One the disk refused is held until it can be (B1811).
     fn write_open(&mut self, id: &str, record: &DuelRecord) {
-        let written = self.write_replay(id, record);
-        if let Some(r) = &mut self.replay {
-            r.owed = !written;
+        self.unwritten.retain(|(of, _)| of != id);
+        if !self.write_replay(id, record) {
+            self.unwritten.push((id.to_string(), record.clone()));
         }
+        self.writes_the_rest();
+    }
+
+    /// Every edit of a kept replay that was refused, tried again, and nobody told where it still is. Whether all are written.
+    pub(super) fn writes_the_rest(&mut self) -> bool {
+        let owed = std::mem::take(&mut self.unwritten);
+        let refused = |(id, record): &(String, DuelRecord)| {
+            DuelCodec::encode(record).is_ok_and(|text| self.writes_the_replay(id, &text).is_err())
+        };
+        let left: Vec<_> = owed.into_iter().filter(refused).collect();
+        self.unwritten = left;
+        self.unwritten.is_empty()
     }
 
     pub(super) fn write_replay(&mut self, id: &str, record: &DuelRecord) -> bool {
