@@ -10,8 +10,10 @@
 //!
 //! Parity lane: `guide-suggestions`.
 
+use std::collections::HashSet;
+
 use super::book_notes::as_list;
-use super::guide_book::GuideBook;
+use super::guide_book::{Block, GuideBook};
 use crate::ai::memory::ai_memory;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
@@ -391,14 +393,14 @@ impl BookSuggestions {
     /// `orphans(book)`: the suggestions whose part a rewrite took out. They wait, never dropped.
     #[must_use]
     pub fn orphans(&self, book: &GuideBook) -> Vec<&Suggestion> {
-        let there = |id: &str| {
-            book.chapters
-                .iter()
-                .any(|c| c.id == id || c.sections.iter().any(|s| s.id == id || s.blocks.0.iter().any(|b| b.id() == id)))
-        };
+        // Once for all of them: the reader asks this as often as it is drawn, and a year's are many.
+        let parts: HashSet<String> = (book.chapters.iter())
+            .flat_map(|c| c.sections.iter().map(|s| s.id.clone()).chain(std::iter::once(c.id.clone())))
+            .chain(book.blocks().map(Block::id))
+            .collect();
         self.items
             .iter()
-            .filter(|s| !s.target.id().is_empty() && !there(s.target.id()) && s.state != WITHDRAWN)
+            .filter(|s| !s.target.id().is_empty() && !parts.contains(s.target.id()) && s.state != WITHDRAWN)
             .collect()
     }
 

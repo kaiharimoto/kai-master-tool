@@ -546,3 +546,120 @@ impl PhoneRemote {
         self.change(|s| (s.seen.desk, s.seen.feed) = (None, None));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicUsize;
+
+    use neue_core::ai::remote::remote_feed::Crew;
+
+    use super::*;
+
+    struct NoKeys;
+
+    impl Keys for NoKeys {
+        fn plan(&self) -> (ApprovalKeyPlan, Option<&'static str>) {
+            (ApprovalKeyPlan::Refuse, None)
+        }
+
+        fn make(&self) -> Result<(), String> {
+            Err("none".into())
+        }
+
+        fn approval_public(&self) -> Option<Vec<u8>> {
+            None
+        }
+
+        fn tls(&self) -> Option<Arc<dyn Signs>> {
+            None
+        }
+
+        fn sign(&self, _: &str, _: &[u8]) -> Result<Vec<u8>, String> {
+            Err("none".into())
+        }
+
+        fn forget(&self) {}
+    }
+
+    /// Every write counted, and nothing read.
+    #[derive(Clone, Default)]
+    struct Counts(Arc<AtomicUsize>);
+
+    impl Files for Counts {
+        fn read(&self, _: &str) -> Option<String> {
+            None
+        }
+
+        fn write(&self, path: &str, _: Option<&str>) -> Result<(), String> {
+            assert_eq!(path, PATH);
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn size(&self, _: &str) -> Option<u64> {
+            None
+        }
+
+        fn list(&self, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Notices(Arc<AtomicUsize>);
+
+    impl Phone for Notices {
+        fn notice(&self, _: &Notice) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+
+        fn keep_awake(&self, _: Option<(&str, &str)>) {}
+
+        fn changed(&self) {}
+    }
+
+    fn feed(over: bool, door: &str) -> RemoteFeed {
+        let crew =
+            Crew { conversation: "c1".into(), title: "Made up".into(), tasks: Vec::new(), over, limit: String::new() };
+        RemoteFeed { crews: vec![crew], door: door.into(), ..RemoteFeed::default() }
+    }
+
+    /// A line that was let go of may say one thing more, and end after another stands: neither is this one's.
+    #[test]
+    fn a_line_let_go_of_says_nothing_of_the_one_that_stands() {
+        let (files, notices) = (Counts::default(), Notices::default());
+        let phone = PhoneRemote::new(
+            Box::new(NoKeys),
+            Box::new(files.clone()),
+            Box::new(notices.clone()),
+            Box::new(|| "Ai".to_string()),
+        );
+        let desk =
+            Desk { address: "10.0.0.2".into(), port: 1, fingerprint: "ab".into(), paired_at: 0, door: String::new() };
+        let going = feed(false, "");
+        phone.change(|s| {
+            (s.turn, s.following) = (2, true);
+            s.seen = Seen { desk: Some(desk), feed: Some(going.clone()), connected: true, ..Seen::default() };
+        });
+        phone.heard(1, feed(true, "wss://made-up.example/remote"));
+        let seen = phone.seen();
+        assert_eq!((seen.feed.as_ref(), seen.connected), (Some(&going), true));
+        assert_eq!((files.0.load(Ordering::SeqCst), notices.0.load(Ordering::SeqCst)), (0, 0));
+        assert_eq!(phone.let_go(Some(1)), 2);
+        assert!(phone.seen().connected && phone.seen().note.is_none());
+
+        // The one that stands is heard. Its door is written as it is another, and not at every feed.
+        for _ in 0..3 {
+            phone.heard(2, feed(false, "wss://made-up.example/remote"));
+        }
+        assert_eq!(files.0.load(Ordering::SeqCst), 1);
+        assert_eq!(phone.seen().desk.map(|d| d.door).as_deref(), Some("wss://made-up.example/remote"));
+        phone.heard(2, feed(true, "wss://made-up.example/remote"));
+        assert_eq!(notices.0.load(Ordering::SeqCst), 1, "its run is over");
+        // And its own end is said.
+        phone.change(|s| s.seen.connected = true);
+        let turn = phone.state().turn;
+        assert_eq!(phone.let_go(Some(turn)), turn + 1);
+        assert_eq!((phone.seen().connected, phone.seen().note.as_deref()), (false, Some(ENDED)));
+    }
+}

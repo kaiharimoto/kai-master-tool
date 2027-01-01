@@ -161,6 +161,22 @@ pub fn settle(
     Ok(std::iter::once(DuelAction::Move(faced)).chain(actions).collect())
 }
 
+/// Why the moves [`act`] made of another seat's message are not kept, or none: each is held to what that seat may do at the table as
+/// the move before it left it, where [`resolve`] reads all of them against the table the message came to. They are read as they
+/// stand in the log of `after`, every number in them.
+///
+/// # Errors
+///
+/// A seat or a card the table does not hold.
+pub fn one_after_the_other(before: &DuelGame, after: &DuelGame, seat: i32) -> Result<Option<&'static str>, Thrown> {
+    let made = after.entries.get(before.cursor..after.cursor).unwrap_or_default();
+    if made.len() < 2 {
+        return Ok(None);
+    }
+    let made: Vec<DuelAction> = made.iter().map(|e| e.action.clone()).collect();
+    DuelReach::check(&before.state, seat, &made)
+}
+
 /// `DuelHost.lines(game, from, seat, catalog)`: the log from entry `from`, in words, as `seat` saw it.
 ///
 /// # Errors

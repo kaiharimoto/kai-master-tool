@@ -1,6 +1,6 @@
 # What goes at the switch, and what stays
 
-> **A proposal.** Nothing here is done, and nothing may be deleted on its word. Read from the tree at `275df182c` on 24 December 2026, and its counts
+> **A plan.** What stands under *Switched* is done on the joined tree, by `switched.sh`; what stands under *Closed* is not, and nothing is deleted on this page's word. Read from the tree at `275df182c` on 24 December 2026, and its counts
 > of the lanes again at `233f49192`.
 > "The switch" is [R8](../R8.md): the Rust app out as 2.0.0. "Closed" is the day the way back to the Kotlin app closes, which R8 puts 30 days
 > later and only kai decides.
@@ -78,7 +78,7 @@ What each guarded, and what does afterwards: [workflows](workflows.md).
 | `rust-day-six.yml` | Goes, with `tools/rewrite/day_six.py`: day 6 is over by then | |
 | `release-neue.yml`, `release.yml`, `build-app.yml`, `android-smoke.yml` | Stay, for the way back alone | Go |
 | `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | Stay | Go: they build Kotlin's APK |
-| `release-rust-preview.yml`, `rust-android-trial.yml` | Go: there is no preview beside the app. (Keep `release-rust-preview.yml` if kai wants a way to try before a release) | |
+| `release-rust-preview.yml`, `rust-android-trial.yml` | Gone: there is no preview beside the app | |
 | `class-archive.yml`, `memory-soak.yml`, `shots.yml` | Stay | Go. The README's pictures are then drawn by the page tests |
 | `windows-letters.yml` | Stays | Stays: Kotlin's last installer comes from GitHub, and the scripts from the core |
 | `pages.yml` | Stays | Stays |
@@ -106,7 +106,7 @@ thing it does, so a tree without the line is half done. After a machine that wen
 - **Two patches are made anew on the last tree before the switch**, since neither goes on by itself any more (tried on `c93e80b3c`):
   `docs/rust/handoff/cover-between-turns.patch` (no. 112 of `docs/IMPROVEMENTS.md`, whole; three files of the duel's page have moved) and
   `docs/rust/handoff/review-history.patch` (the stored half of no. 80; one place in `coverage.rs`). Both were written on `rust-work/r67c` on 25
-  December, as trials of these pages by somebody new to them, and the first lines of each say what it leaves out. Neither is needed for the switch. A third, `shootout-looks-best.patch` (no. 118, its first half), is for after `switched.sh` and goes on as it is.
+  December, as trials of these pages by somebody new to them, and the first lines of each say what it leaves out. Neither is needed for the switch. The third, `shootout-looks-best.patch` (no. 118), is not needed any more: the whole of it is built.
 - What is owed in [workflows](workflows.md).
 - `cargo xtask traced`, `tables` and `exchange` still build and have nothing to compare with.
 - `tools/chessy/ears.py` and `tools/avatar/gen.py` write Kotlin files: they have to write the Rust ones.

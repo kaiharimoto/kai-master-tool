@@ -16,6 +16,7 @@ use neue_core::stored::generated::{NeueTheme, PresentPrefs};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
 use super::ask::Busy;
@@ -232,6 +233,7 @@ impl New {
                 ];
                 Node::column(kit.px(tokens().grid.unit as f32), Bias::START, said)
                     .outside(vec![Modifier::Width(wide), Modifier::Press(press)])
+                    .is(Is::a(What::Choice).called(style_name(told)).on(chosen))
             });
             parts.push(Node::row(gutter, Bias::START, each.collect()));
             return labelled(kit, "Structure", parts);
@@ -458,6 +460,7 @@ pub(super) fn swatch(
     said.extend(says.map(|says| kit.words_line(says, true, left)));
     Node::column(kit.px(4.0), Bias::START, said)
         .outside(vec![Modifier::Width(wide), Modifier::Press(Press::labelled(name, theme.name.clone()))])
+        .is(Is::a(What::Choice).called(theme.name.clone()).on(chosen))
 }
 
 impl Dialog for New {

@@ -182,40 +182,44 @@
 {"bounds":[446.0,2269.0,515.0,2322.0],"props":{"Text":"[Talk]"}}
 {"bounds":[624.0,2274.0,875.0,2316.0],"props":{"Text":"[Tap Send to send]"}}
 {"bounds":[928.0,2269.0,1017.0,2322.0],"props":{"Text":"[Send]"}}
-{"bounds":[42.0,42.0,313.0,116.0],"props":{"Text":"[Ai's context]"}}
-{"bounds":[42.0,137.0,1038.0,349.0],"props":{"Text":"[What Ai reads each time it answers: its instructions, the rules, what it remembers, its tools and this conversation. The model reads only so much at once; past most of it, the start of the conversation is summarised.]"}}
-{"bounds":[42.0,412.0,163.0,486.0],"props":{"Text":"[128k]"}}
-{"bounds":[184.0,433.0,546.0,486.0],"props":{"Text":"[of 128k tokens · 100%]"}}
-{"bounds":[42.0,486.0,793.0,539.0],"props":{"Text":"[As the provider counted it on the last answer.]"}}
-{"bounds":[42.0,602.0,207.0,644.0],"props":{"Text":"[What fills it]"}}
-{"bounds":[42.0,644.0,734.0,697.0],"props":{"Text":"[Tools]"}}
-{"bounds":[760.0,650.0,907.0,692.0],"props":{"Text":"[128k]"}}
-{"bounds":[933.0,650.0,1038.0,692.0],"props":{"Text":"[99%]"}}
-{"bounds":[42.0,697.0,734.0,750.0],"props":{"Text":"[What the app showed]"}}
-{"bounds":[760.0,703.0,907.0,745.0],"props":{"Text":"[98]"}}
-{"bounds":[933.0,703.0,1038.0,745.0],"props":{"Text":"[0%]"}}
-{"bounds":[42.0,750.0,734.0,803.0],"props":{"Text":"[The conversation]"}}
-{"bounds":[760.0,756.0,907.0,798.0],"props":{"Text":"[143]"}}
-{"bounds":[933.0,756.0,1038.0,798.0],"props":{"Text":"[0%]"}}
-{"bounds":[42.0,866.0,237.0,908.0],"props":{"Text":"[Already done]"}}
-{"bounds":[42.0,908.0,1038.0,1014.0],"props":{"Text":"[The first 10 messages are summarised. Ai can still recall their words.]"}}
-{"bounds":[42.0,1077.0,567.0,1119.0],"props":{"Text":"[What it remembers, read every time]"}}
-{"bounds":[42.0,1156.0,729.0,1209.0],"props":{"Text":"[About you]"}}
-{"bounds":[755.0,1161.0,851.0,1203.0],"props":{"Text":"[empty]"}}
-{"bounds":[898.0,1156.0,992.0,1209.0],"props":{"Text":"[Open]"}}
-{"bounds":[42.0,1282.0,729.0,1335.0],"props":{"Text":"[Its own notes]"}}
-{"bounds":[755.0,1287.0,851.0,1329.0],"props":{"Text":"[empty]"}}
-{"bounds":[898.0,1282.0,992.0,1335.0],"props":{"Text":"[Open]"}}
-{"bounds":[42.0,1408.0,729.0,1461.0],"props":{"Text":"[This deck's guide]"}}
-{"bounds":[755.0,1413.0,851.0,1455.0],"props":{"Text":"[empty]"}}
-{"bounds":[898.0,1408.0,992.0,1461.0],"props":{"Text":"[Open]"}}
-{"bounds":[42.0,1560.0,207.0,1602.0],"props":{"Text":"[Make room]"}}
-{"bounds":[42.0,1639.0,687.0,1692.0],"props":{"Text":"[What a summary must keep (optional)]"}}
-{"bounds":[42.0,1602.0,1038.0,1728.0],"props":{"EditableText":""}}
-{"bounds":[42.0,1765.0,279.0,1818.0],"props":{"Text":"[Compact now]"}}
-{"bounds":[342.0,1765.0,685.0,1818.0],"props":{"Text":"[Clear old tool results]"}}
-{"bounds":[42.0,1891.0,494.0,1944.0],"props":{"Text":"[Start fresh with a summary]"}}
-{"bounds":[42.0,1980.0,1038.0,2139.0],"props":{"Text":"[Compact summarises all but the last few exchanges. Clearing cuts old tool results short, which costs nothing. A fresh start keeps only a summary.]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Spent in this conversation]"}}
+{"bounds":[42.0,42.0,438.0,116.0],"props":{"Text":"[What Ai has cost]"}}
+{"bounds":[42.0,137.0,888.0,190.0],"props":{"Text":"[Neue takes nothing for Ai, and cannot see your bill.]"}}
+{"bounds":[42.0,253.0,301.0,295.0],"props":{"Text":"[This conversation]"}}
+{"bounds":[42.0,295.0,1038.0,401.0],"props":{"Text":"[Neue has no price for this model. Paper Lamp's own page says what it has cost.]"}}
+{"bounds":[42.0,464.0,312.0,506.0],"props":{"Text":"[How much it reads]"}}
+{"bounds":[42.0,506.0,163.0,580.0],"props":{"Text":"[128k]"}}
+{"bounds":[184.0,527.0,546.0,580.0],"props":{"Text":"[of 128k tokens · 100%]"}}
+{"bounds":[42.0,580.0,793.0,633.0],"props":{"Text":"[As the provider counted it on the last answer.]"}}
+{"bounds":[42.0,633.0,1038.0,845.0],"props":{"Text":"[Each time it answers it reads its instructions, the rules, what it remembers, its tools and this conversation. The model reads only so much at once; past most of it, the start of the conversation is summarised.]"}}
+{"bounds":[42.0,908.0,207.0,950.0],"props":{"Text":"[What fills it]"}}
+{"bounds":[42.0,950.0,734.0,1003.0],"props":{"Text":"[Tools]"}}
+{"bounds":[760.0,956.0,907.0,998.0],"props":{"Text":"[128k]"}}
+{"bounds":[933.0,956.0,1038.0,998.0],"props":{"Text":"[99%]"}}
+{"bounds":[42.0,1003.0,734.0,1056.0],"props":{"Text":"[What the app showed]"}}
+{"bounds":[760.0,1009.0,907.0,1051.0],"props":{"Text":"[98]"}}
+{"bounds":[933.0,1009.0,1038.0,1051.0],"props":{"Text":"[0%]"}}
+{"bounds":[42.0,1056.0,734.0,1109.0],"props":{"Text":"[The conversation]"}}
+{"bounds":[760.0,1062.0,907.0,1104.0],"props":{"Text":"[142]"}}
+{"bounds":[933.0,1062.0,1038.0,1104.0],"props":{"Text":"[0%]"}}
+{"bounds":[42.0,1172.0,237.0,1214.0],"props":{"Text":"[Already done]"}}
+{"bounds":[42.0,1214.0,1038.0,1320.0],"props":{"Text":"[The first 10 messages are summarised. Ai can still recall their words.]"}}
+{"bounds":[42.0,1383.0,567.0,1425.0],"props":{"Text":"[What it remembers, read every time]"}}
+{"bounds":[42.0,1462.0,729.0,1515.0],"props":{"Text":"[About you]"}}
+{"bounds":[755.0,1467.0,851.0,1509.0],"props":{"Text":"[empty]"}}
+{"bounds":[898.0,1462.0,992.0,1515.0],"props":{"Text":"[Open]"}}
+{"bounds":[42.0,1588.0,729.0,1641.0],"props":{"Text":"[Its own notes]"}}
+{"bounds":[755.0,1593.0,851.0,1635.0],"props":{"Text":"[empty]"}}
+{"bounds":[898.0,1588.0,992.0,1641.0],"props":{"Text":"[Open]"}}
+{"bounds":[42.0,1714.0,729.0,1767.0],"props":{"Text":"[Its notes on this deck]"}}
+{"bounds":[755.0,1719.0,851.0,1761.0],"props":{"Text":"[empty]"}}
+{"bounds":[898.0,1714.0,992.0,1767.0],"props":{"Text":"[Open]"}}
+{"bounds":[42.0,1866.0,207.0,1908.0],"props":{"Text":"[Make room]"}}
+{"bounds":[42.0,1945.0,687.0,1998.0],"props":{"Text":"[What a summary must keep (optional)]"}}
+{"bounds":[42.0,1908.0,1038.0,2034.0],"props":{"EditableText":""}}
+{"bounds":[42.0,2071.0,279.0,2124.0],"props":{"Text":"[Compact now]"}}
+{"bounds":[342.0,2071.0,685.0,2124.0],"props":{"Text":"[Clear old tool results]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Start fresh with a summary]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Compact summarises all but the last few exchanges. Clearing cuts old tool results short, which costs nothing. A fresh start keeps only a summary.]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Read and written in this conversation, in tokens]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[880k read · 9.4k written · 610k from cache]"}}
 {"bounds":[924.0,2269.0,1017.0,2322.0],"props":{"Text":"[Done]"}}

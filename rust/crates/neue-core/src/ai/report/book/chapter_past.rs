@@ -1,7 +1,8 @@
 //! What a chapter of the guide was before Ai wrote over it or took it out (`docs/IMPROVEMENTS.md` 17): the way back from a bad rewrite, which
-//! ended with the review of the run that made it. A few versions of each chapter, `chapters/<deck>.json`, beside the book and never in
-//! it: the older app reads the book whole. Not Kotlin's. They stay on the device where the chapter was written over: no sync takes them, and by the
-//! same rule no backup.
+//! ended with the review of the run that made it. A few versions of each chapter, `brain/<deck>/chapters.json`, never in
+//! the book: the older app reads that whole. Not Kotlin's. They stay on the device where the chapter was written over: no sync takes them, and by the
+//! same rule no backup. They stand in the deck's brain because every app since 1.3 keeps what it does not know there at home, and an older one put back
+//! on this computer would send a folder of their own to every device.
 //!
 //! What the person writes by hand is not kept here: the reader has their own undo. What they wrote before Ai wrote over it is. And
 //! what a review took back is kept no longer ([`taken_back`], [`undone`]): it would come back unasked, by a run that knows nothing of it.
@@ -10,14 +11,12 @@ use std::collections::BTreeMap;
 
 use super::guide_book::{self, Chapter, GuideBook};
 use super::guide_pages;
-use crate::ai::memory::ai_memory;
+use crate::ai::brain::sleep::sleep;
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 
 /// The shape's version. One written by a later app is read by nobody here, and never written over.
 const VERSION: i32 = 1;
-/// The folder under `<data>/ai/`.
-pub(crate) const FOLDER: &str = "chapters";
 /// So many versions of a chapter are kept.
 pub(crate) const MOST: usize = 5;
 /// Small mends within so long of the last version kept are one with it: ten of them would push out what is worth keeping.
@@ -59,10 +58,10 @@ impl Default for ChapterPast {
     }
 }
 
-/// `ai/chapters/<deck>.json`, under `<data>/ai/`.
+/// `ai/brain/<deck>/chapters.json`, under `<data>/ai/`.
 #[must_use]
 pub fn path(deck_id: &str) -> String {
-    format!("{FOLDER}/{}.json", ai_memory::safe_id(deck_id))
+    format!("{}/chapters.json", sleep::dir(deck_id))
 }
 
 /// What is kept; none where it does not read or a later app wrote it, and then nothing is written over it.

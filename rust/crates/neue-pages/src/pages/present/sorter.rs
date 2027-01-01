@@ -12,7 +12,7 @@ use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use std::sync::Arc;
 
-use super::menus;
+use super::{aloud, menus};
 use crate::parts::{self, Writing};
 use crate::present::actions;
 use crate::present::holder::Presentations;
@@ -85,6 +85,11 @@ pub(super) fn draw(
             Node::space().outside(vec![Modifier::Width(wide), Modifier::Height(row_high)])
         };
         let press = Press::labelled(format!("{ROW}{}", slide.id), format!("Slide {}", i + 1)).with_menu();
+        // Which is in view is said beside its name: a name that changes under the keys is read out again, after the slide turned to.
+        let mut press = press.told(aloud::slide(p, i));
+        if app.listened && slide.id == current {
+            press = press.caption("In view");
+        }
         item.push(row.pressing(press));
         rows.push(Node::column(0, Bias::START, item));
     }

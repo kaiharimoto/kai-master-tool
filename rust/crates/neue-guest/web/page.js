@@ -8,6 +8,8 @@
   // A phone's finest screens are drawn at twice the size and no more: the page is drawn by the processor.
   const density = () => Math.min(devicePixelRatio || 1, 2.625);
   const say = new TextEncoder(), read = new TextDecoder();
+  // The page a second time, for a screen reader (heard.js).
+  let heard = null;
   let guest = null, socket = null, held = false, ended = false, due = 0, timer = 0, field = false;
   // What the page waits for before it tries the door again, and whether a finger is being lifted.
   let waiting = 0, lifting = false, raises = null;
@@ -182,6 +184,7 @@
       // An iPhone asks first whether to download it, and reads it only then.
       setTimeout(() => URL.revokeObjectURL(url), 600000);
     }),
+    page: a => heard.told(a),
     field: a => {
       field = a.says !== null;
       if (!touch) return;
@@ -202,11 +205,13 @@
   };
   // Tried at once when the page is looked at again or the line is back: a timer in a tab put away hardly runs.
   const soon = () => { if (waiting) { clearTimeout(waiting); waiting = 0; tell({ is: 'time' }); } };
-  const answers = () => {
+  const asked = () => {
     const at = guest._asks(), long = guest._long();
     for (const ask of JSON.parse(read.decode(guest.HEAPU8.slice(at, at + long)))) does[ask.do](ask);
-    draws();
   };
+  const answers = () => { asked(); draws(); };
+
+  heard = window.hears(tell, canvas, typed, touch, kept);
 
   // ---- the frame ----
   const draws = () => { if (!due) due = requestAnimationFrame(paints); };
@@ -215,6 +220,8 @@
     safely(() => {
       const at = guest._frame(now()), { width, height } = canvas;
       if (at) ink.putImageData(new ImageData(new Uint8ClampedArray(guest.HEAPU8.buffer, at, width * height * 4), width, height), 0, 0);
+      // What changed by itself is said too.
+      if (heard.is()) asked();
       clearTimeout(timer);
       const wakes = guest._wakes(now());
       if (wakes >= 0) {
@@ -262,7 +269,7 @@
       lifts.length = 0;
       try { canvas.setPointerCapture(e.pointerId); } catch { /* It has gone already. */ }
       e.preventDefault();
-      if (!touch) canvas.focus({ preventScroll: true });
+      if (!touch && !heard.is()) canvas.focus({ preventScroll: true });
       pointer('down', 'down')(e);
     });
     canvas.addEventListener('pointerup', e => {
@@ -282,7 +289,16 @@
     addEventListener('keydown', e => {
       // The key that ends a word written by its sound is the keyboard's own; Safari says so by its number alone.
       if (e.isComposing || e.keyCode === 229) return;
+      // The one button that is the browser's own.
+      if (heard.tabs(e)) return;
+      if (['hears', 'unhears'].includes(e.target.id)) {
+        if (['Enter', ' '].includes(e.key)) return;
+        // From it the keys are the page's again, and this one with them.
+        (heard.is() ? document.getElementById('heard') : canvas).focus({ preventScroll: true });
+        if (e.key === 'Tab') { e.preventDefault(); return; }
+      }
       const soft = e.target === typed;
+      if (e.key === 'F2' && !e.repeat) { e.preventDefault(); heard.turns(); return; }
       // The browser's own keys stay its own, but for those the duel is played by, and the ones a field needs.
       const ours = !(e.ctrlKey || e.metaKey) || (held && 'lkzyLKZY'.includes(e.key)) || (field && 'aA'.includes(e.key));
       if (!ours || /^F([2-9]|1[0-2])$/.test(e.key) || (e.key === 'F1' && !held)) return;
@@ -369,8 +385,14 @@
       });
       listens();
       canvas.focus({ preventScroll: true });
+      heard.begins();
     },
   };
+  // While it loads, what has the page read is there already: the first Tab comes to it, and F2 is it.
+  addEventListener('keydown', e => {
+    if (guest || heard.tabs(e) || e.key !== 'F2' || e.repeat) return;
+    e.preventDefault(); heard.turns();
+  });
   const script = document.createElement('script');
   script.src = 'guest.js';
   script.onerror = fails;

@@ -316,8 +316,8 @@ impl Trust {
             parts.push(under(kit, kit.words(&about, false, true)));
         }
         if set.regression {
-            let about = "A regression set: the app's own tools answer it, so it should hold near every answer. A fall is the \
-                         harness, not the model.";
+            let about = "The app's own tools answer these, so nearly every answer should be right. If this falls, the app \
+                         is at fault and not the model.";
             parts.push(under(kit, kit.words(about, false, true)));
         }
         let fell = last.and_then(|run| trust_words::regressed(set, before, run));
@@ -436,6 +436,7 @@ impl Trust {
             faces: &app.faces,
             corner: &|card| app.builder.listed(card),
             phone: app.builder.form.phone(),
+            pictured: false,
         };
         let line = |outcome: &&eval::ItemOutcome| {
             let item = set.items.iter().find(|item| item.id == outcome.id);
@@ -459,7 +460,7 @@ impl Trust {
         let quiet = |words: &str| kit.words(words, false, true);
         let mut parts = vec![quiet(&format!(
             "The {items} questions of hand odds, rulings and card truth, asked twice on your connection: once by a lead that may \
-             send up to {} scouts out at once, once by one loop alone \u{2014} each question held to the same {}k tokens, graded \
+             send up to {} scouts out at once, once by one Ai alone \u{2014} each question held to the same {}k tokens, graded \
              by code and read as pairs. It spends on your connection, about two Test scores runs.",
             trials::SCOUTS,
             trials::BUDGET / 1000

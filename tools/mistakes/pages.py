@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Every small mistake the pages' lines could hold, in one build, tried against the pages' own tests. See README.md beside this.
 
-  pages.py build <path>… [--from <commit>] [--asking <test>,<test>]
-                                             the files under neue-pages/src/<path>…, or only their lines changed since <commit>;
-                                             asked by these files of tests and the crate's own alone, for all are 50 GB
+  pages.py build <path>… [--from <commit>]   the files under neue-pages/src/<path>…, or only their lines changed since <commit>
   pages.py try [--of N] [--seed N] [id…]     N of them, chosen by the seed, or those named
   pages.py show                              each one that got through
 
@@ -89,7 +87,9 @@ def also(crate):
     reach(programs(r.stdout), 'a')
 
 
-def build(paths, since, asking):
+def build(paths, since, only=''):
+    # The whole crate's programs take 20 GB or more: a small disk has room for some of them.
+    asked = ['--lib', *(a for name in only.split(',') for a in ('--test', name))] if only else ['--tests']
     files = wanted(paths, since)
     if not files:
         sys.exit('no such lines')
@@ -113,7 +113,6 @@ def build(paths, since, asking):
     root = open(src + 'lib.rs').read()
     env = building()
     run.COPY, checking = COPY, True
-    tests = ['--lib', *(word for name in asking.split(',') for word in ('--test', name))] if asking else ['--tests']
     for turn in range(80):
         n = int(subprocess.run([OUT + '/instrument/release/instrument', OUT + '/plain', OUT + '/list', OUT + '/skip', OUT + '/table'], stdout=subprocess.PIPE, text=True, check=True).stdout)
         # Written anew at each turn where its own lines are among those asked for.
@@ -121,7 +120,7 @@ def build(paths, since, asking):
         open(src + 'lib.rs', 'w').write(root + SWITCH.replace('SIZE', str(n + 1)))
         if turn == 0:
             print(f'{n} mistakes in {len(files)} files', flush=True)
-        r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', *tests]), '-p', CRATE, '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
+        r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', *asked]), '-p', CRATE, '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
         if r.returncode == 0 and not checking:
             open(OUT + '/tests', 'w').write('\n'.join(programs(r.stdout)))
             print(f"built: {len(open(OUT + '/skip').read().split())} of them do not compile and are left out")
@@ -219,7 +218,7 @@ sub = p.add_subparsers(dest='what', required=True)
 b = sub.add_parser('build')
 b.add_argument('paths', nargs='+')
 b.add_argument('--from', dest='since')
-b.add_argument('--asking', help='files of tests, by commas')
+b.add_argument('--tests', default='', help='only these files of tests, a comma between, and the unit tests: where the disk is small')
 t = sub.add_parser('try')
 t.add_argument('--of', type=int, default=200)
 t.add_argument('--seed', type=int, default=1)
@@ -229,7 +228,7 @@ sub.add_parser('show')
 sub.add_parser('also', help="another crate's tests asked too, of the same build").add_argument('crate')
 a = p.parse_args()
 if a.what == 'build':
-    build(a.paths, a.since, a.asking)
+    build(a.paths, a.since, a.tests)
 elif a.what == 'also':
     also(a.crate)
 elif a.what == 'try':

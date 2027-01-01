@@ -322,7 +322,7 @@ pub(super) fn tools(app: &App, ai: &AiState) -> Vec<Tool> {
         out.push(tool(nights::dialog::TITLE, "Read", new, "night overnight changed undo last night"));
     }
     if tray::any(app) {
-        let waits = tray::dialog::line(app).unwrap_or_else(|| "What you answered".to_string());
+        let waits = tray::dialog::line(app).unwrap_or_else(|| tray::to_read(app).to_string());
         out.push(tool(tray::dialog::TITLE, "Read", &waits, "questions answers unsure waiting tray"));
     }
     let guide = "guide reader book handbook player's reader's reader\u{2019}s";

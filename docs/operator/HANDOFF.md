@@ -103,8 +103,8 @@ version, keep one list, and do not fork it. `Crews.working` (used by `desk_crew 
   Ai's kinds are `OperatorInbox.AI_KINDS` and go only through `postAi`. The app's `post` refuses them. `words(m)` puts an
   Ai message's words in `Untrusted.wrap`, tainted or not.
 - **The governor** (`ChannelGovernor.judge`, pure, judged under the inbox's lock against what it keeps): 40/day, 6/hour a
-  conversation, 6 hops a thread (`ChannelThread.of`: from the person's latest words, Claude's turns counted), no-change stop
-  after 3, spend spike (tokens, the last day over 2× the six days' average, at least 100,000). A refusal posts a notice once
+  conversation, 6 hops a thread (taken out on 28 December: how many turns a thread has is no limit; `ChannelThread.of`: from the person's
+  latest words), no-change stop after 3, spend spike (tokens, the last day over 2× the six days' average, at least 100,000). A refusal posts a notice once
   an hour of its kind (and an app note for a pause), never Ai's words.
 - **The lock** (`OperatorLock`, pure): Ai messages only. Unread holds; read holds 30 min from the *first* read
   (`OperatorDeliveries`, `operator/delivered.json`). ALWAYS: crew start, PERSON_ONLY, update confirm, restart. TARGETED:

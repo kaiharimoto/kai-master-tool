@@ -20,6 +20,7 @@ use crate::lounge::host::guests::Guest;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote, is_figure, written};
 use crate::shell::{App, Field, Held};
+use crate::updates;
 
 const ALL: &str = "settings:lounge:";
 const OPEN: &str = "settings:lounge:open:";
@@ -38,6 +39,7 @@ const LAN: &str = "settings:lounge:lan:";
 const AI: &str = "settings:lounge:ai:";
 const PORT: &str = "settings:lounge:port";
 const NICK: &str = "settings:lounge:nick";
+const STEPS: &str = "settings:lounge:steps";
 /// A guest let go of, by their place in the list: asked, said yes to, and not after all; and the rest of the list shown.
 const LETS: &str = "settings:lounge:guest:";
 const LETS_YES: &str = "settings:lounge:guests:yes";
@@ -273,6 +275,7 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
             REMOVE => app.with(|fields: &mut Fields, app| {
                 fields.token_said = app.with(|center: &mut Center, _| center.forget_token()).err();
             }),
+            STEPS => updates::lounge_steps(app),
             COPY => app.asked.push(Ask::Copy { text: prefs.address, said: "The address is copied".into() }),
             INSTALL => {
                 if let Some(line) = install_line(app) {
@@ -464,11 +467,16 @@ impl Sheet<'_> {
         let set = !kotlin::is_blank(&prefs.address);
         let mut parts = vec![self.dense(ADDRESS, &fields.address, "https://duel.example.com", (200.0, 320.0), false)];
         parts.extend(set.then(|| self.does(COPY, "Copy", None)));
+        parts.push(
+            self.kit
+                .action("The steps", ActionStyle { goes: true, ..ActionStyle::default() })
+                .pressing(Press::new(STEPS)),
+        );
         let parts = self.in_lines(parts);
         self.row(
             "Address",
             "What friends open, such as https://duel.example.com: a name on your domain that Cloudflare's tunnel carries to \
-             this computer. docs/LOUNGE.md walks through setting it up.",
+             this computer. The steps say how to set it up.",
             None,
             parts,
         );
@@ -600,11 +608,11 @@ impl Sheet<'_> {
             let mut line = vec![kit.words(&guest.nick, true, false), kit.words(&about, false, true)];
             if fields.letting.as_ref() == Some(&guest.id) {
                 let theirs = if guest.decks == 0 { String::new() } else { format!(" and {} here", decks(guest.decks)) };
-                let asks = format!("Let go of {}{theirs}? It cannot be undone.", guest.nick);
-                line.extend([kit.words(&asks, true, false), self.does(LETS_YES, "Let go", None)]);
+                let asks = format!("Remove {}{theirs}? It cannot be undone.", guest.nick);
+                line.extend([kit.words(&asks, true, false), self.does(LETS_YES, "Remove", None)]);
                 line.push(self.does(LETS_NO, "Keep", None));
             } else {
-                line.push(self.does(&format!("{LETS}{at}"), "Let go\u{2026}", None));
+                line.push(self.does(&format!("{LETS}{at}"), "Remove\u{2026}", None));
             }
             lines.push(self.in_lines(line));
         }
@@ -613,8 +621,8 @@ impl Sheet<'_> {
         }
         self.row(
             "Guests",
-            "Whoever has been at your tables is known again by their browser, with the decks they brought. Let go of, they come \
-             in as somebody new, and their decks at this Lounge are gone.",
+            "Whoever has been at your tables is known again by their browser, with the decks they brought. If you remove \
+             one, their decks here are deleted and they come in as somebody new.",
             None,
             Node::column(kit.px(4.0), Bias::START, lines),
         );

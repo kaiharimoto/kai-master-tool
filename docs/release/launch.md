@@ -38,7 +38,9 @@
 | ☑ | Everything that reads what comes from outside was handed damaged words, 284 million of them over three hours, and its doors on the network 420,000 damaged requests. Nothing fell, and nothing was let in |
 | ☑ | Notices of 386 packages, in the installers for Windows, the Mac and Linux |
 | ☑ | A release refuses itself where a test fell, and what others wrote for it is held to one version |
-| ☐ | The notices in the APK too, and opened from *Licences* in Settings, with Yugipedia (CC BY-SA 4.0) named there. The session for the notices has it |
+| ☑ | The notices are in the APK too |
+| ☐ | The notices opened from *Licences* in Settings, with Yugipedia (CC BY-SA 4.0) named there. The session for the notices has it |
+| ☑ | A check that no key and nobody's e-mail address stands in the project's files |
 | ☐ | Once 4 is done: the words below at the head of `docs/SECURITY.md`, which GitHub shows to whoever asks how to report |
 | ☐ | 3 as kai answered it (usability), and 8, 9 and 10 once they are answered |
 | ☐ | Skia raised, in the first months after 2.0.0 |

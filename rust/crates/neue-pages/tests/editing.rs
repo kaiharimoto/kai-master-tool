@@ -194,7 +194,7 @@ fn a_note_s_lines_are_gone_up_and_down_and_what_is_pasted_keeps_them() {
 
 #[test]
 fn a_line_longer_than_its_field_shows_where_its_caret_is() {
-    let mut window = Window::over(Form::Desk, (1280, 800), 1.0, PageId::Builder);
+    let mut window = Window::over(Form::Desk, (1280, 1400), 1.0, PageId::Builder);
     window.go(PageId::Prep);
     window.click("prep:new");
     window.click("prep:in:players");
@@ -419,7 +419,9 @@ fn every_page_s_fields_are_worked_as_every_field_is() {
                 continue;
             }
             // A number and a day are kept as such.
-            let words = if [":low", ":high", ":players", ":rest"].iter().any(|end| name.ends_with(end)) {
+            let words = if [":low", ":high", ":players", ":rest"].iter().any(|end| name.ends_with(end))
+                || name.starts_with("prep:in:share:")
+            {
                 "25"
             } else if name.ends_with(":date") || name.ends_with(":due") {
                 "2026-12-24"

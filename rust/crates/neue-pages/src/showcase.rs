@@ -66,37 +66,95 @@ fn tilt(lights: &Lights, (w, h): (f32, f32)) -> (f32, f32) {
     lights.tilt().or(hand).unwrap_or_default()
 }
 
+/// A card's art alone, covering a window: its frame, the window, and how much larger it is drawn at the tilt's edge.
+#[derive(Clone, Copy)]
+struct Alone {
+    frame: ArtFrame,
+    window: (f32, f32),
+    grows: f32,
+}
+
+impl Alone {
+    /// Growing as much as it takes for the art to cover the window however it is tilted (B887): [`showcase::art`] leaves room for it to
+    /// slide, and it turns as well, which takes one edge of it away from the eye. Level it is as large as that makes it.
+    fn covering(frame: ArtFrame, window: (f32, f32)) -> Self {
+        let sized = |n: u8| Self { frame, window, grows: f32::from(n) * 0.005 };
+        (0..=u8::MAX).map(sized).find(Self::covers).unwrap_or_else(|| sized(0))
+    }
+
+    fn place(&self, tilt: (f32, f32)) -> Placement {
+        showcase::art(&self.frame, self.window, CARD_RATIO, tilt)
+    }
+
+    /// What it is drawn through at tilt `x`, `y`, from `level`, where it stands level: it turns, slides as it does, and grows about the
+    /// window's middle.
+    fn through(&self, (x, y): (f32, f32), level: Rect) -> M44 {
+        let now = self.place((x, y));
+        let slid = M44::translate((now.left as i32 - level.x) as f32, (now.top as i32 - level.y) as f32, 0.0);
+        let turned =
+            leaning(&art_pose((x, y)), level).map_or_else(|| slid.clone(), |turned| M44::concat(&slid, &turned));
+        let grown = 1.0 + self.grows * x.abs().max(y.abs());
+        let middle = (self.window.0 / 2.0, self.window.1 / 2.0);
+        let larger = M44::scale(grown, grown, 1.0);
+        let about = M44::concat(&M44::translate(middle.0, middle.1, 0.0), &larger);
+        M44::concat(&M44::concat(&about, &M44::translate(-middle.0, -middle.1, 0.0)), &turned)
+    }
+
+    /// Whether the window's every corner is on the art, however it is tilted.
+    fn covers(&self) -> bool {
+        let level = stands(&self.place((0.0, 0.0)));
+        let (wide, high) = (level.width as f32, level.height as f32);
+        // Less than half a pixel short is seen by nobody.
+        let art = [
+            level.x as f32 + self.frame.left * wide - 0.5,
+            level.y as f32 + self.frame.top * high - 0.5,
+            level.x as f32 + self.frame.right * wide + 0.5,
+            level.y as f32 + self.frame.bottom * high + 0.5,
+        ];
+        let some = || (-4..=4_i8).map(|n| f32::from(n) / 4.0);
+        some().flat_map(|x| some().map(move |y| (x, y))).all(|tilt| {
+            let Some(back) = self.through(tilt, level).to_m33().invert() else { return false };
+            let (w, h) = self.window;
+            [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)].into_iter().all(|corner| {
+                let on = back.map_point(corner);
+                on.x >= art[0] && on.y >= art[1] && on.x <= art[2] && on.y <= art[3]
+            })
+        })
+    }
+}
+
+/// Where a card is laid out, in whole pixels.
+fn stands(place: &Placement) -> Rect {
+    let (width, height) = (kotlin_round(place.width), kotlin_round(place.height));
+    Rect { x: place.left as i32, y: place.top as i32, width, height }
+}
+
+/// How a card's art alone turns at a tilt.
+fn art_pose((x, y): (f32, f32)) -> LeanPose {
+    LeanPose { rotation_x: -y * ART_TURN, rotation_y: x * ART_TURN, ..LeanPose::REST }
+}
+
 impl Showcase {
     fn face(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
         let window = (width as f32, height as f32);
-        let frame = ArtFrame::of(&self.card.frame_type).filter(|_| self.art);
-        let place = match &frame {
-            Some(frame) => showcase::art(frame, window, CARD_RATIO, (0.0, 0.0)),
-            None => showcase::card(window.0, window.1, CARD_RATIO),
-        };
         // Its art alone, the card is several times the window (B880).
-        let size = (kotlin_round(place.width), kotlin_round(place.height));
-        let corner = |p: &Placement| (p.left as i32, p.top as i32);
-        let (left, top) = corner(&place);
+        let alone = ArtFrame::of(&self.card.frame_type).filter(|_| self.art);
+        let alone = alone.map(|frame| Alone::covering(frame, window));
+        let level = stands(&match alone {
+            Some(alone) => alone.place((0.0, 0.0)),
+            None => showcase::card(window.0, window.1, CARD_RATIO),
+        });
         let lights = app.faces.shared_lights();
         let layer = Layer(Rc::new(move |bounds: Rect| {
             let (x, y) = tilt(&lights, window);
-            let pose = match frame {
-                Some(_) => LeanPose { rotation_x: -y * ART_TURN, rotation_y: x * ART_TURN, ..LeanPose::REST },
+            let pose = match alone {
+                Some(_) => art_pose((x, y)),
                 // Turned against the hand: the card seems to stay put as the phone turns round it.
                 None => LeanPose { rotation_x: y * TURN, rotation_y: -x * TURN, ..LeanPose::REST },
             };
             lights.covered();
             lights.leans(Slot::Shown, Some(pose.light(MAX_DEGREES)));
-            let turned = leaning(&pose, bounds);
-            // The art slides as it turns.
-            let Some(frame) = &frame else { return turned };
-            let now = corner(&showcase::art(frame, window, CARD_RATIO, (x, y)));
-            let slid = M44::translate((now.0 - left) as f32, (now.1 - top) as f32, 0.0);
-            Some(match turned {
-                Some(turned) => M44::concat(&slid, &turned),
-                None => slid,
-            })
+            alone.map_or_else(|| leaning(&pose, bounds), |alone| Some(alone.through((x, y), bounds)))
         }));
         let state = &app.builder;
         let corner_mark = state.corner(&state.marks(), &self.card, None);
@@ -107,10 +165,10 @@ impl Showcase {
         };
         app.faces.shine(shine);
         let shown = Shown { corner: corner_mark, shines: true, ..Shown::default() };
-        let face = faces::face(kit, &app.faces, Slot::Shown, &self.card, size.0, size.1, shown);
+        let face = faces::face(kit, &app.faces, Slot::Shown, &self.card, level.width, level.height, shown);
         app.faces.shine(app.shine());
         Node::place(
-            vec![(left, top)],
+            vec![(level.x, level.y)],
             vec![face.outside(vec![
                 // It covers the window and turns with the hand: there is no part of it to be painted by itself.
                 Modifier::Draw(Painter::unknown(Rc::new(|_, _| ()))),
@@ -202,5 +260,29 @@ impl Dialog for Showcase {
         // All the way in, it covers the cards.
         app.faces.lights().hold(!self.shown.moving());
         moved
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// B887: with the pointer in a far corner, or the phone tipped all the way, a strip of the card's frame was there.
+    #[test]
+    fn a_cards_art_covers_the_window_however_it_is_tilted_and_is_little_larger_for_it() {
+        for kind in ["effect", "xyz", "link", "spell", "effect_pendulum"] {
+            let frame = ArtFrame::of(kind).expect("it has art");
+            for window in [(1920.0, 1080.0), (1366.0, 768.0), (1080.0, 2400.0), (2400.0, 1080.0), (1600.0, 2560.0)] {
+                // Upright, Kotlin's size does not; where one way has room to spare it may.
+                let was = Alone { frame, window, grows: 0.0 }.covers();
+                assert!(!was || window != (1080.0, 2400.0), "{kind}");
+                let alone = Alone::covering(frame, window);
+                assert!(
+                    alone.covers() && alone.grows < 0.06 && was == (alone.grows <= 0.0),
+                    "{kind} {window:?}: {}",
+                    alone.grows
+                );
+            }
+        }
     }
 }

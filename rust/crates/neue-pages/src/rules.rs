@@ -12,7 +12,8 @@ use neue_core::cards::banlists::{BanlistHistory, BanlistMatch, Reached};
 use neue_core::deck::ban_source::BanSource;
 use neue_core::deck::card_marks::{CardFailures, CardMarks};
 use neue_core::deck::deck_rules::DeckRules;
-use neue_core::deck::legality;
+use neue_core::deck::genesys_rules;
+use neue_core::deck::legality::{self, Release};
 use neue_core::deck::play_choice::{self, PlayChoice};
 use neue_core::kotlin;
 use neue_core::model::card::{BanStatus, Card, Format};
@@ -148,6 +149,43 @@ impl BuilderState {
     pub(crate) fn corner(&self, marks: &CardMarks, card: &Card, section: Option<DeckSection>) -> Option<Corner> {
         Corner::of(marks.of(card, section, self.checks.limit_marks))
     }
+
+    /// What `card` wears among the cards one may add: as [`Self::corner`], and the deck's own cross on one that is not legal
+    /// at all where it would go, so that nobody finds it out from the deck. A Forbidden card has its `0`.
+    pub(crate) fn offered(&self, marks: &CardMarks, card: &Card) -> Option<Corner> {
+        let corner = self.corner(marks, card, None);
+        if corner == Some(Corner::Limit(0)) || barred(&marks.rules, card, &self.today).is_none() {
+            return corner;
+        }
+        Some(Corner::Fails)
+    }
+
+    /// Said as the first copy of a card that is not legal goes into the deck; the next ones are the person's own choice.
+    pub(crate) fn tell_barred(&mut self, card: &Card) {
+        if self.copies_in_deck(card) == 1
+            && let Some(why) = barred(&self.rules(), card, &self.today)
+        {
+            self.say(format!("Added. {why}"));
+        }
+    }
+}
+
+/// Why no copy of `card` is legal by `rules`, whatever its list says: it is not out there, or Genesys has none of its kind. None
+/// where it is, or where its release is not known.
+pub(crate) fn barred(rules: &DeckRules, card: &Card, today: &str) -> Option<String> {
+    let genesys = rules.genesys_cap.is_some();
+    let region = if genesys { Format::Tcg } else { rules.format };
+    let place = legality::word(region);
+    match legality::release(card, region, Some(rules.as_of.as_deref().unwrap_or(today))) {
+        Release::NotReleased(_) => return Some(format!("Not released in the {place}: it is not legal there.")),
+        Release::NotYet(_, date) => {
+            let day = legality::readable(&date);
+            return Some(format!("Not out in the {place} until {day}: it is not legal before then."));
+        }
+        _ => {}
+    }
+    let kind = genesys_rules::barred_kind(card).filter(|_| genesys)?;
+    Some(format!("A {kind} monster: Genesys has none of them."))
 }
 
 /// The pool's own list of a format as a card wears it, with nothing else in force.

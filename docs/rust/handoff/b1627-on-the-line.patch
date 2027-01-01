@@ -1,0 +1,583 @@
+From 60318b0ce5e76766398b1d62c253f82ca463c60e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 21:37:29 +0000
+Subject: [PATCH] Each report of a swarm's agents is handed over once, and none
+ is lost for want of room
+
+agent_wait with no ids handed every report over again at each call, the oldest first, and an answer longer than sixteen thousand letters
+lost its middle: from the eighth report or so the new ones were never read by whoever had asked for them (B1627). And "the first that ends"
+came back at once when any had ever ended.
+
+Each is handed over once now, whole ones in their order for as long as there is room, and the rest is named and comes with the next call. A
+report longer than one answer comes in parts, and so do messages in agent_inbox. By its id a report is handed over again.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mRxU5fRjrGU6aaTYAA
+---
+ rust/crates/neue-ai/src/crews/handing.rs | 198 +++++++++++++++++++++++
+ rust/crates/neue-ai/src/crews/hosted.rs  |  13 +-
+ rust/crates/neue-ai/src/crews/mod.rs     |   1 +
+ rust/crates/neue-ai/src/crews/tools.rs   |  76 ++++-----
+ rust/crates/neue-ai/tests/crew_tools.rs  | 150 +++++++++++++++++
+ 5 files changed, 396 insertions(+), 42 deletions(-)
+ create mode 100644 rust/crates/neue-ai/src/crews/handing.rs
+
+diff --git a/rust/crates/neue-ai/src/crews/handing.rs b/rust/crates/neue-ai/src/crews/handing.rs
+new file mode 100644
+index 0000000000..99a67f1489
+--- /dev/null
++++ b/rust/crates/neue-ai/src/crews/handing.rs
+@@ -0,0 +1,198 @@
++//! What was handed over to one that started agents: each report once, whole, and nothing left out without a word (B1627).
++//!
++//! An answer of a tool holds so many letters, and what is longer loses its middle. So the reports of a wait are handed over whole, in their
++//! order, for as long as there is room, and the rest is named and comes with the next. One that is longer than an answer comes in parts.
++//!
++//! Kept for as long as the app runs, as which messages were read is: opened again, each is handed over once more.
++
++use std::collections::{BTreeMap, VecDeque};
++
++use neue_core::ai::crew::crew_fold::TaskView;
++use neue_core::ai::crew::crew_log::{self, CrewEntry};
++use neue_core::ai::web::untrusted;
++use neue_core::ai::{compaction, operator_words};
++use neue_core::kotlin;
++
++/// The letters of one answer: less than one may hold, for what is said beside the reports, by whoever calls too.
++pub const ROOM: usize = compaction::RESULT_CAP - 1_500;
++
++/// No part of a report is shorter, but its last.
++const PART: usize = 2_000;
++
++/// How much of an agent's report was handed over.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++struct Given {
++    /// Of the end it came to then: one that is taken up again comes to another.
++    ended_at: Option<i64>,
++    /// Up to here, in bytes of it; none for the whole of it.
++    part: Option<usize>,
++}
++
++/// What one of a crew was handed.
++#[derive(Debug, Default)]
++pub struct Handing {
++    given: BTreeMap<String, Given>,
++    /// Messages taken from its inbox for which there was no room yet.
++    left: VecDeque<CrewEntry>,
++}
++
++/// One agent's end as its starter reads it: its words in an envelope, a report and never a checked fact.
++fn report(t: &TaskView, words: &str) -> String {
++    let mut out = format!("{} ({}): {}", t.id, t.role, t.state.word());
++    if !kotlin::is_blank(&t.why) {
++        out += &format!(" \u{2014} {}", t.why);
++    }
++    if !kotlin::is_blank(words) {
++        out += &format!("\n{}", untrusted::wrap(&format!("agent:{}", t.id), words));
++    }
++    if !t.state.ended() && !kotlin::is_blank(&t.progress) {
++        out += &format!("\nLatest: {}", t.progress);
++    }
++    out
++}
++
++/// One message as it is read, its sender's words in an envelope.
++fn message(e: &CrewEntry) -> String {
++    if e.from == operator_words::BY {
++        return untrusted::wrap("Claude, at the person's desk", kotlin::trim(&e.text));
++    }
++    let words = format!("{} from {}: {}", e.kind, e.from, e.text);
++    untrusted::wrap(&format!("agent:{}", e.from), kotlin::trim(&words))
++}
++
++/// Where `text` is to be cut for `shown` to make it no longer than `room`, in bytes; its end where all of it goes. No less than about half of
++/// [`PART`] goes, and it is cut after a line, or a word, where there is one in the second half of what goes.
++fn cut(text: &str, room: usize, shown: &dyn Fn(&str) -> String) -> usize {
++    let over = |at: usize| kotlin::length(&shown(&text[..at])).saturating_sub(room);
++    let mut most = kotlin::length(text);
++    loop {
++        let mut units = 0;
++        let end = |(at, c): (usize, char)| {
++            units += c.len_utf16();
++            (units > most).then_some(at)
++        };
++        let at = text.char_indices().find_map(end).unwrap_or(text.len());
++        // Its envelope may write a few of its letters longer: asked again with as many less as it was too long by.
++        match over(at) {
++            over if over > 0 && most > PART => most = most.saturating_sub(over).max(PART),
++            _ if at == text.len() => return at,
++            _ => {
++                let after = |c: char| text[..at].rfind(c).map(|end| end + 1).filter(|end| *end > at / 2);
++                return after('\n').or_else(|| after(' ')).unwrap_or(at);
++            }
++        }
++    }
++}
++
++/// How long `said` is with what parts it from the next.
++fn long(said: &str) -> usize {
++    kotlin::length(said) + 2
++}
++
++impl Handing {
++    /// Whether the whole of its report, of the end it came to, was handed over.
++    #[must_use]
++    pub fn has(&self, t: &TaskView) -> bool {
++        self.given.get(&t.id).is_some_and(|given| given.ended_at == t.ended_at && given.part.is_none())
++    }
++
++    /// How many messages wait for room.
++    #[must_use]
++    pub fn left(&self) -> usize {
++        self.left.len()
++    }
++
++    /// The answer to a wait for `views`, `inbox` the messages that came meanwhile.
++    pub fn waited(&mut self, views: &[TaskView], inbox: Vec<CrewEntry>) -> String {
++        self.left.extend(inbox);
++        // Those at work are a line or two each, and none is left out.
++        let working: Vec<String> = views.iter().filter(|t| !t.state.ended()).map(|t| report(t, "")).collect();
++        let mut room = ROOM.saturating_sub(working.iter().map(|one| long(one)).sum());
++        // A note is in no report, so it is handed over beside them (B442), in half of the room at the most.
++        let (notes, _) = self.messages(room / 2, |e| e.kind == crew_log::NOTE);
++        room = room.saturating_sub(notes.iter().map(|one| long(one)).sum());
++        let (mut said, mut waits): (Vec<String>, Vec<&str>) = (Vec::new(), Vec::new());
++        for t in views.iter().filter(|t| t.state.ended()) {
++            let from = self.given.get(&t.id).filter(|g| g.ended_at == t.ended_at).and_then(|g| g.part).unwrap_or(0);
++            let words = t.report.get(from..).unwrap_or(&t.report);
++            // Whole ones in their order. The first goes in parts, where it is longer than the room there is.
++            let whole = report(t, words);
++            if !waits.is_empty() || !said.is_empty() && long(&whole) > room {
++                waits.push(&t.id);
++                continue;
++            }
++            let at = cut(words, room, &|part| report(t, part));
++            let one = if at == words.len() { whole } else { report(t, &words[..at]) };
++            room = room.saturating_sub(long(&one));
++            said.push(one);
++            let left = kotlin::length(&words[at..]);
++            if left > 0 {
++                // Outside its envelope: this is the app's word.
++                said.push(format!(
++                    "[{left} more letters of {}'s report: agent_wait with its id hands over the next of it]",
++                    t.id
++                ));
++                room = 0;
++            }
++            let part = (left > 0).then_some(from + at);
++            self.given.insert(t.id.clone(), Given { ended_at: t.ended_at, part });
++        }
++        // What an inbox says of an end is read with its report.
++        let whole: Vec<String> = views.iter().filter(|t| self.has(t)).map(|t| t.id.clone()).collect();
++        self.left.retain(|e| e.kind == crew_log::NOTE || !whole.contains(&e.from));
++        said.extend(working);
++        said.extend(notes);
++        if !waits.is_empty() {
++            let waits = waits.join(", ");
++            said.push(format!(
++                "[No room here for {waits}, ended too: the next agent_wait hands over what there is room for]"
++            ));
++        }
++        let more = self.left.iter().filter(|e| e.kind == crew_log::NOTE).count();
++        if more > 0 {
++            said.push(format!("[{more} more notes: agent_inbox]"));
++        }
++        said.join("\n\n")
++    }
++
++    /// The new messages, `inbox` the latest of them, and how many; none when there are none. An end that is read here with its report is
++    /// not handed over again by a wait for all of `views`.
++    pub fn read(&mut self, views: &[TaskView], inbox: Vec<CrewEntry>) -> Option<(String, usize)> {
++        self.left.extend(inbox);
++        let (mut said, ends) = self.messages(ROOM, |_| true);
++        for t in views.iter().filter(|t| ends.contains(&t.id)) {
++            self.given.insert(t.id.clone(), Given { ended_at: t.ended_at, part: None });
++        }
++        let many = said.len();
++        if !self.left.is_empty() {
++            said.push(format!("[{} more: agent_inbox again]", self.left.len()));
++        }
++        (many > 0).then(|| (said.join("\n\n"), many))
++    }
++
++    /// The messages that `these` are, in their order, for as long as there is `room`, and whose ends are among them. The first goes in parts,
++    /// where it is longer than that.
++    fn messages(&mut self, mut room: usize, these: impl Fn(&CrewEntry) -> bool) -> (Vec<String>, Vec<String>) {
++        let (mut said, mut ends, mut kept) = (Vec::new(), Vec::new(), VecDeque::new());
++        for mut e in std::mem::take(&mut self.left) {
++            let one = message(&e);
++            if !these(&e) || !kept.iter().all(|e| !these(e)) || !said.is_empty() && long(&one) > room {
++                kept.push_back(e);
++                continue;
++            }
++            let part = |part: &str| message(&CrewEntry { text: part.to_string(), ..e.clone() });
++            let at = cut(&e.text, room, &part);
++            let one = part(&e.text[..at]);
++            room = room.saturating_sub(long(&one));
++            said.push(one);
++            if at < e.text.len() {
++                e.text = e.text.split_off(at);
++                kept.push_back(e);
++            } else if e.kind == crew_log::ENDED {
++                ends.push(e.from);
++            }
++        }
++        self.left = kept;
++        (said, ends)
++    }
++}
+diff --git a/rust/crates/neue-ai/src/crews/hosted.rs b/rust/crates/neue-ai/src/crews/hosted.rs
+index d623c494ce..234bd16941 100644
+--- a/rust/crates/neue-ai/src/crews/hosted.rs
++++ b/rust/crates/neue-ai/src/crews/hosted.rs
+@@ -27,6 +27,8 @@ use neue_net::live::Stop;
+ use crate::awake::BEAT;
+ use crate::traces::Clock;
+ 
++use super::handing::Handing;
++
+ /// What a crew asks of whoever hosts it.
+ pub trait Works: Send + Sync {
+     /// A task's work, on a thread of its own, to its end.
+@@ -78,6 +80,8 @@ struct Held {
+     looked: (i64, Instant),
+     /// The board's changes the others were told of.
+     rung: u64,
++    /// What each of the crew was handed of the reports and messages for it.
++    handing: BTreeMap<String, Handing>,
+ }
+ 
+ impl std::fmt::Debug for Crew {
+@@ -114,6 +118,7 @@ impl Crew {
+             timed: false,
+             looked: (now, Instant::now()),
+             rung: 0,
++            handing: BTreeMap::new(),
+         };
+         let crew = Self(Arc::new(Inner { clock, works, board, ring, held: Mutex::new(held), bell: Condvar::new() }));
+         crew.with(|_, _| ());
+@@ -452,6 +457,11 @@ impl Crew {
+         self.with(|engine, _| engine.inbox(task))
+     }
+ 
++    /// What `task` was handed of the reports and messages for it, looked at or added to.
++    pub(super) fn handing<R>(&self, task: &str, what: impl FnOnce(&mut Handing) -> R) -> R {
++        what(self.held().handing.entry(task.to_string()).or_default())
++    }
++
+     /// `waiting(task, question)`: it waits on the person in the Questions tray.
+     pub fn waiting(&self, task: &str, question: &str) {
+         self.with(|engine, now| engine.waiting(task, question, now));
+@@ -614,7 +624,8 @@ impl Task {
+     /// `unread()`: how many of its messages it has not read.
+     #[must_use]
+     pub fn unread(&self) -> usize {
+-        self.crew.held().engine.unread(self.id())
++        let held = self.crew.held();
++        held.engine.unread(self.id()) + held.handing.get(self.id()).map_or(0, Handing::left)
+     }
+ 
+     /// `inbox()`: them, marked read.
+diff --git a/rust/crates/neue-ai/src/crews/mod.rs b/rust/crates/neue-ai/src/crews/mod.rs
+index a416eebe5f..4b5d53b735 100644
+--- a/rust/crates/neue-ai/src/crews/mod.rs
++++ b/rust/crates/neue-ai/src/crews/mod.rs
+@@ -8,6 +8,7 @@ pub mod agent;
+ pub mod asked;
+ pub mod carry_on;
+ pub mod clearing;
++mod handing;
+ pub mod hosted;
+ pub mod keeper;
+ pub mod outside;
+diff --git a/rust/crates/neue-ai/src/crews/tools.rs b/rust/crates/neue-ai/src/crews/tools.rs
+index 967616dbbf..834275f110 100644
+--- a/rust/crates/neue-ai/src/crews/tools.rs
++++ b/rust/crates/neue-ai/src/crews/tools.rs
+@@ -3,10 +3,9 @@
+ 
+ use neue_core::ai::crew::agent_role::{self, AgentRole};
+ use neue_core::ai::crew::claim_board::Claim;
+-use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskView};
+-use neue_core::ai::crew::crew_log::{self, CrewEntry};
++use neue_core::ai::crew::crew_fold::CrewSnapshot;
++use neue_core::ai::crew::crew_log;
+ use neue_core::ai::crew::run_profile;
+-use neue_core::ai::web::untrusted;
+ use neue_core::ai::{crew_tools, tool_spec};
+ use neue_core::json::Object;
+ use neue_core::kotlin;
+@@ -71,27 +70,6 @@ pub(super) fn fail(why: impl Into<String>) -> Answer {
+     Answer { content: why.clone(), summary: why, is_error: true }
+ }
+ 
+-/// One agent's end as its starter reads it: its words in an envelope, a report and never a checked fact.
+-fn report(t: &TaskView) -> String {
+-    let mut out = format!("{} ({}): {}", t.id, t.role, t.state.word());
+-    if !kotlin::is_blank(&t.why) {
+-        out += &format!(" \u{2014} {}", t.why);
+-    }
+-    if !kotlin::is_blank(&t.report) {
+-        out += &format!("\n{}", untrusted::wrap(&format!("agent:{}", t.id), &t.report));
+-    }
+-    if !t.state.ended() && !kotlin::is_blank(&t.progress) {
+-        out += &format!("\nLatest: {}", t.progress);
+-    }
+-    out
+-}
+-
+-/// One message as it is read, its sender's words in an envelope.
+-fn message(e: &CrewEntry) -> String {
+-    let words = format!("{} from {}: {}", e.kind, e.from, e.text);
+-    untrusted::wrap(&format!("agent:{}", e.from), kotlin::trim(&words))
+-}
+-
+ fn roles() -> String {
+     let said = |r: &AgentRole| {
+         let mut tools = r.tools.clone();
+@@ -160,12 +138,11 @@ impl Crews {
+             "agent_wait" => self.wait_tool(conversation, me, input, call.stop),
+             "agent_send" => self.send_tool(conversation, me, input),
+             "agent_inbox" => {
+-                let got = self.of(conversation).inbox(me);
+-                if got.is_empty() {
+-                    ok("No new messages.", "No new messages")
+-                } else {
+-                    let said: Vec<String> = got.iter().map(message).collect();
+-                    ok(said.join("\n\n"), format!("{} new messages", got.len()))
++                let crew = self.of(conversation);
++                let (new, now) = (crew.inbox(me), crew.snapshot());
++                match crew.handing(me, |handing| handing.read(&now.tasks, new)) {
++                    None => ok("No new messages.", "No new messages"),
++                    Some((said, many)) => ok(said, format!("{many} new messages")),
+                 }
+             }
+             "agent_status" => status(&self.of(conversation).snapshot(), &tool_spec::strings(input, "ids")),
+@@ -224,28 +201,45 @@ impl Crews {
+         }
+     }
+ 
++    /// The reports of agents that `me` started, each handed over once and none left out without a word. Named ones are handed over again.
+     fn wait_tool(&self, conversation: &str, me: &str, input: &Object, stop: &Stop) -> Answer {
+         let crew = self.of(conversation);
+-        let mine = started_by(&crew.snapshot(), me);
+-        let mut ids = tool_spec::strings(input, "ids");
+-        if ids.is_empty() {
+-            ids.clone_from(&mine);
+-        }
++        let now = crew.snapshot();
++        let mine = started_by(&now, me);
++        let named = tool_spec::strings(input, "ids");
++        let every = named.is_empty();
++        let mut ids = if every { mine.clone() } else { named };
+         ids.retain(|id| mine.contains(id));
+         if ids.is_empty() {
+             return fail("You have no agents to wait for.");
+         }
+         let all = tool_spec::string(input, "until") != Some("any");
++        let new = |now: &CrewSnapshot| -> Vec<String> {
++            let has = |id: &String| now.task(id).is_some_and(|t| crew.handing(me, |handing| handing.has(t)));
++            ids.iter().filter(|id| !has(id)).cloned().collect()
++        };
++        // Of all of them, those whose report is still owed; and the first to end is the first since this was last asked.
++        let owed = new(&now);
++        let waits = if every || !all && !owed.is_empty() { owed } else { ids.clone() };
++        if waits.is_empty() {
++            let had = format!(
++                "You have the reports of all {} agents you started. agent_wait with ids hands one over again.",
++                ids.len()
++            );
++            let notes = crew.inbox(me);
++            let notes = crew.handing(me, |handing| handing.waited(&[], notes));
++            let said = if notes.is_empty() { had } else { format!("{had}\n\n{notes}") };
++            return ok(said, "No new reports");
++        }
+         let seconds = tool_spec::int(input, "seconds").unwrap_or(600).clamp(5, 1800);
+-        let Ok(got) = crew.wait(&ids, all, i64::from(seconds) * 1000, Some(me), stop) else {
++        let Ok(got) = crew.wait(&waits, all, i64::from(seconds) * 1000, Some(me), stop) else {
+             return fail("The wait was stopped.");
+         };
+-        // What the reports say is in this answer: read. A note is in no report, so it is handed over beside them (B442).
+-        let inbox = crew.inbox(me);
+-        let notes = inbox.iter().filter(|e| e.kind == crew_log::NOTE).map(message);
+         let ended = got.iter().filter(|t| t.state.ended()).count();
+-        let said: Vec<String> = got.iter().map(report).chain(notes).collect();
+-        ok(said.join("\n\n"), format!("{ended} of {} agents ended", got.len()))
++        // What the reports say is in this answer: read.
++        let inbox = crew.inbox(me);
++        let said = crew.handing(me, |handing| handing.waited(&got, inbox));
++        ok(said, format!("{ended} of {} agents ended", got.len()))
+     }
+ 
+     fn send_tool(&self, conversation: &str, me: &str, input: &Object) -> Answer {
+diff --git a/rust/crates/neue-ai/tests/crew_tools.rs b/rust/crates/neue-ai/tests/crew_tools.rs
+index ee7052c1a0..2c7303d28a 100644
+--- a/rust/crates/neue-ai/tests/crew_tools.rs
++++ b/rust/crates/neue-ai/tests/crew_tools.rs
+@@ -14,6 +14,7 @@ use neue_ai::crews::asked::Ask;
+ use neue_ai::crews::tools::{Answer, Call};
+ use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
+ use neue_core::ai::chat::{self, Part, ToolResult};
++use neue_core::ai::compaction;
+ use neue_core::ai::crew::agent_role::{self, AgentRole};
+ use neue_core::ai::crew::claim_board::Claim;
+ use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
+@@ -99,6 +100,155 @@ fn an_agent_reaches_its_own_and_no_other() {
+     assert_eq!(proposed[0].preset, run_profile::LOOK_ONLY);
+ }
+ 
++/// A report of `of`, `long` letters of it, each line its own.
++fn long_report(of: &str, long: usize) -> String {
++    let lines = (0..).map(|n| format!("{of} line {n:05}\n"));
++    let mut all = String::new();
++    for line in lines {
++        if all.len() + line.len() > long {
++            return all;
++        }
++        all += &line;
++    }
++    unreachable!()
++}
++
++/// How often each line of each report stands in what was handed over: once.
++fn once(handed: &[Answer], reports: impl IntoIterator<Item = String>) {
++    let all = handed.iter().map(|one| one.content.as_str()).collect::<Vec<_>>().join("\n");
++    for line in reports.into_iter().flat_map(|r| r.lines().map(String::from).collect::<Vec<_>>()) {
++        assert_eq!(all.matches(&line).count(), 1, "{line}");
++    }
++    for one in handed {
++        assert!(!one.is_error && neue_core::kotlin::length(&one.content) < compaction::RESULT_CAP - 1_000);
++    }
++}
++
++/// A root that waits as it goes reads each report once and whole: what it had is not handed over again, and nothing is cut from the middle of
++/// an answer without a word (B1627).
++#[test]
++fn every_report_is_handed_over_once_and_none_is_lost() {
++    let room = Room::new();
++    room.mind(|_, request, _| {
++        let of = brief(request);
++        let of = of.lines().find(|line| line.starts_with("part ")).expect("a part").to_string();
++        let long = of.rsplit(' ').next().and_then(|n| n.parse().ok()).expect("how long");
++        vec![answers(&long_report(&of, long))]
++    });
++    let sends = |crew: &str, n: usize, long: usize| {
++        spawned(&room, crew, &format!(r#"{{"role":"scout","brief":"part {n:02} of {long}"}}"#));
++    };
++    let reads = |n: usize, long: usize| long_report(&format!("part {n:02} of {long}"), long);
++    // Two at a time, and all of its own waited for after each.
++    let mut handed = Vec::new();
++    for n in 0..6 {
++        (0..2).for_each(|of| sends("twos", 2 * n + of, 2_000));
++        let waited = room.tool("twos", "agent_wait", r#"{"seconds":60}"#);
++        assert_eq!(waited.summary, "2 of 2 agents ended");
++        handed.push(waited);
++    }
++    once(&handed, (0..12).map(|n| reads(n, 2_000)));
++    let more = room.tool("twos", "agent_wait", r#"{"seconds":60}"#);
++    assert_eq!((more.is_error, more.summary.as_str()), (false, "No new reports"));
++    assert!(more.content.starts_with("You have the reports of all 12 agents"), "{}", more.content);
++    // By its id one is read again.
++    let again = room.tool("twos", "agent_wait", r#"{"ids":["t3"]}"#);
++    once(&[again], [reads(2, 2_000)]);
++
++    // More at once than one answer holds, one of them longer than that: whole ones in their order, what waits named, and the long one in parts.
++    let long = [6_000, 5_000, 4_000, 40_000, 3_000, 9_000];
++    long.iter().enumerate().for_each(|(n, long)| sends("many", n, *long));
++    ended(&room, "many");
++    let mut handed = vec![room.tool("many", "agent_wait", "{}")];
++    assert!(
++        handed[0].content.contains("[No room here for t3, t4, t5, t6, ended too: the next agent_wait"),
++        "{}",
++        handed[0].content
++    );
++    while handed.len() < 12 {
++        let next = room.tool("many", "agent_wait", "{}");
++        if next.summary == "No new reports" {
++            break;
++        }
++        handed.push(next);
++    }
++    assert!(handed.len() < 8, "{}", handed.len());
++    let next = &handed[2].content;
++    assert!(next.contains(" more letters of t4's report: agent_wait with its id"), "{next}");
++    once(&handed, long.iter().enumerate().map(|(n, long)| reads(n, *long)));
++}
++
++/// "The first that ends" is the first since it was last asked, and an end read in the inbox is not handed over again; one that is taken up
++/// again and ends anew is.
++#[test]
++fn the_first_to_end_is_the_first_since_it_was_last_asked() {
++    let room = Room::new();
++    let hold = Stop::new();
++    let h = hold.clone();
++    room.mind(move |_, request, stop| {
++        let slow = brief(request).contains("slow");
++        while slow && !h.stopped() && !stop.wait(Duration::from_millis(3)) {}
++        vec![answers(if slow { "Slow report" } else { "Quick report" })]
++    });
++    spawned(&room, "s", r#"{"role":"scout","brief":"quick"}"#);
++    spawned(&room, "s", r#"{"role":"scout","brief":"slow"}"#);
++    let first = room.tool("s", "agent_wait", r#"{"until":"any"}"#);
++    assert!(
++        first.content.contains("Quick report") && first.content.contains("t2 (scout): working"),
++        "{}",
++        first.content
++    );
++    for asks in [r#"{"until":"any","seconds":5}"#, r#"{"ids":["t1","t2"],"until":"any","seconds":5}"#] {
++        let began = std::time::Instant::now();
++        let none = room.tool("s", "agent_wait", asks);
++        assert!(
++            began.elapsed() >= Duration::from_secs(5) && !none.content.contains("Quick report"),
++            "{}",
++            none.content
++        );
++    }
++    hold.stop();
++    let second = room.tool("s", "agent_wait", r#"{"ids":["t1","t2"],"until":"any"}"#);
++    assert!(second.content.contains("Slow report") && !second.content.contains("Quick report"), "{}", second.content);
++    // Read as a message.
++    spawned(&room, "s", r#"{"role":"scout","brief":"quick again"}"#);
++    ended(&room, "s");
++    let inbox = room.tool("s", "agent_inbox", "{}");
++    assert!(inbox.content.contains("report from t3: Quick report"), "{}", inbox.content);
++    assert_eq!(room.tool("s", "agent_wait", "{}").summary, "No new reports");
++}
++
++/// Messages too long for one answer come in their order, the rest with the next.
++#[test]
++fn messages_past_one_answer_come_with_the_next() {
++    let room = Room::new();
++    room.mind(|_, _, stop| {
++        while !stop.wait(Duration::from_millis(3)) {}
++        vec![answers("Report")]
++    });
++    spawned(&room, "s", r#"{"role":"worker","brief":"one"}"#);
++    let me = worker("s", "t1", "chat");
++    let notes: Vec<String> =
++        (0..5).map(|n| long_report(&format!("note {n}"), if n == 1 { 20_000 } else { 6_000 })).collect();
++    for note in &notes {
++        let to = json::to_text(&Element::string(note.as_str()));
++        assert!(!as_agent(&room, &me, "agent_send", &format!(r#"{{"to":"root","text":{to}}}"#)).is_error);
++    }
++    // Beside a wait they have half of its room.
++    let mut handed = vec![room.tool("s", "agent_wait", r#"{"seconds":5}"#)];
++    assert!(handed[0].content.ends_with("[4 more notes: agent_inbox]"), "{}", handed[0].content);
++    loop {
++        let next = room.tool("s", "agent_inbox", "{}");
++        if next.content == "No new messages." {
++            break;
++        }
++        handed.push(next);
++    }
++    assert!(handed.len() < 7);
++    once(&handed, notes);
++    room.crews.stop("s");
++}
++
+ /// What an agent may claim is its role's, and the crew's profile's, to say.
+ #[test]
+ fn a_claim_past_its_role_or_its_profile_starts_nothing() {
+-- 
+2.43.0
+

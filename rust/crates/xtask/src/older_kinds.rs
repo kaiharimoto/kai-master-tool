@@ -81,6 +81,7 @@ use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config, Map, Typed};
 use neue_core::operator::operator_inbox::{self, InboxMessage, OperatorReader};
 use neue_core::operator::operator_log::{self, OperatorAlive, OperatorCall};
+use neue_core::prep::next_round::NextRound;
 use neue_core::present::present_model::Presentation;
 use neue_core::present::record::take::Take;
 use neue_core::shootout::store::shootout_log::ShootoutLog;
@@ -135,7 +136,7 @@ pub const FILES: &[(&str, Make)] = &[
         )
     }),
     ("ai/guides/*.suggestions.json", |m| parts(m, &[("passes", of::<Vec<Pass>>), ("items", of::<Vec<Suggestion>>)])),
-    ("ai/chapters/*.json", of::<ChapterPast>),
+    ("ai/brain/*/chapters.json", of::<ChapterPast>),
     ("ai/reports/*.json", of::<Vec<SessionReport>>),
     ("ai/evidence/*.json", of::<Vec<Proven>>),
     ("ai/playbooks/*.json", of::<Playbook>),
@@ -220,6 +221,7 @@ pub const FILES: &[(&str, Make)] = &[
     }),
     ("world/*/log.jsonl", of::<WorldEvent>),
     ("world/*/apps/*/app.json", of::<AppManifest>),
+    ("prep/next-round.json", of::<NextRound>),
     ("companion/match.json", of::<CompanionSession>),
     ("site/site.json", of::<SiteState>),
     ("crashes/*.json", of::<CrashEntry>),
@@ -229,7 +231,7 @@ pub const FILES: &[(&str, Make)] = &[
 /// the kind, the keys down to it (`*` for any of a map's, a list's items each), and what is put there, one document's after
 /// another's.
 pub const HELD: &[(&str, &[&str], &[&str])] = &[
-    ("ai/chapters/*.json", &["version"], &["0"]),
+    ("ai/brain/*/chapters.json", &["version"], &["0"]),
     ("ai/goals/*.json", &["version"], &["0"]),
     ("NeuePreferences", &["ai", "connections", "id"], &[r#""c""#]),
     ("NeuePreferences", &["ai", "active"], &[r#""c""#]),

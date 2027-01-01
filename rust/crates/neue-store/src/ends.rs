@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use neue_core::model::deck::Deck;
@@ -38,8 +39,19 @@ pub(crate) fn moment() {
     }
 }
 
+/// Each long file as its copying began, and how many short ones lay whole two folders above it then.
+static LONG_ONES: Mutex<Vec<(PathBuf, usize)>> = Mutex::new(Vec::new());
+
 /// Ended with half of `from` in `to`.
 pub(super) fn cut(from: &Path, to: &Path) {
+    let long = |path: &Path| fs::metadata(path).map_or(0, |meta| meta.len());
+    if long(from) >= super::LONG
+        && let Some(root) = to.ancestors().nth(2)
+    {
+        let whole =
+            super::files_in(root).expect("the copies").iter().filter(|name| long(&root.join(name)) == SHORT).count();
+        LONG_ONES.lock().unwrap_or_else(PoisonError::into_inner).push((to.to_path_buf(), whole));
+    }
     if now() {
         let bytes = fs::read(from).expect("what is copied");
         fs::write(to, &bytes[..bytes.len() / 2]).expect("half of it");
@@ -734,6 +746,9 @@ fn two_files_are_the_same_to_their_last_byte_or_not_at_all() {
     assert!(super::same(&one, &other).is_err(), "one that is not there");
 }
 
+/// How long a short file of the next test is.
+const SHORT: u64 = 5_000;
+
 /// Two hundred short files and three long ones: a long one is never copied beside another file.
 #[test]
 fn a_long_file_is_copied_alone() {
@@ -741,16 +756,19 @@ fn a_long_file_is_copied_alone() {
     let (from, to) = (dir.path().join("data"), dir.path().join("copy"));
     let named = |n: usize| format!("world/w{}/{n:03}", n % 3);
     for n in 0..203 {
-        let long = if n % 70 == 0 { usize::try_from(super::LONG).expect("small") } else { 5_000 };
+        let long = if n % 70 == 0 {
+            usize::try_from(super::LONG).expect("small")
+        } else {
+            usize::try_from(SHORT).expect("small")
+        };
         put(&from, &named(n), &vec![7; long]);
     }
     let sources: Vec<_> = (0..203).map(|n| (from.join(named(n)), to.join(named(n)))).collect();
     super::all(&from, &sources, &Watch::default()).expect("every one copied");
     assert_eq!(everything(&to), everything(&from));
-    let written = |n: usize| fs::metadata(to.join(named(n))).and_then(|meta| meta.created());
-    let Ok(first_long) = written(0) else { return };
-    let last_short = (0..203).filter(|n| n % 70 != 0).map(|n| written(n).expect("a time")).max().expect("many");
-    assert!(last_short <= first_long, "the long ones come after all of the short ones");
+    let seen = LONG_ONES.lock().unwrap_or_else(PoisonError::into_inner);
+    let beside: Vec<usize> = seen.iter().filter(|(at, _)| at.starts_with(&to)).map(|(_, whole)| *whole).collect();
+    assert_eq!(beside, [200; 3], "each long one begins with every short one copied");
 }
 
 /// The rest of a copy waited for while the app is open: its line is taken out and no other's.

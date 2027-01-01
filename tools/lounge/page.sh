@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Lounge's page in Rust (docs/rust/LOUNGE-PAGE.md) into rust/target/lounge-page: index.html, page.js, guest.js and
+# Builds the Lounge's page in Rust (docs/rust/LOUNGE-PAGE.md) into rust/target/lounge-page: index.html, page.js, heard.js, guest.js and
 # guest.wasm. The app takes them inside itself when it is built with NEUE_LOUNGE_PAGE naming that folder.
 # Needs emsdk 4.0.23's environment (emcc, EMSDK) and the target wasm32-unknown-emscripten.
 set -euo pipefail
@@ -16,7 +16,7 @@ export CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_RUSTFLAGS="-Cpanic=abort \
 built="$target/wasm32-unknown-emscripten/page"
 page="$target/lounge-page"
 rm -rf "$page" && mkdir -p "$page"
-cp "$rust/crates/neue-guest/web/index.html" "$rust/crates/neue-guest/web/page.js" "$page/"
+cp "$rust/crates/neue-guest/web/index.html" "$rust/crates/neue-guest/web/page.js" "$rust/crates/neue-guest/web/heard.js" "$page/"
 cp "$built/neue-guest.js" "$page/guest.js"
 # The script names the module it loads.
 sed -i.bak 's/neue[-_]guest\.wasm/guest.wasm/g' "$page/guest.js" && rm "$page/guest.js.bak"

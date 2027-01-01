@@ -1,7 +1,9 @@
 //! What the tray says: to Ai as it asks and as it goes on, and to a report of what a time brought.
 
+use crate::ai::crew::proven_alone;
 use crate::ai::questions::asking::Held;
 use crate::ai::questions::cards;
+use crate::ai::questions::reading;
 use crate::ai::questions::siding;
 use crate::ai::questions::tray::{self, Event, Question, State, Tray};
 use crate::ai::remote::remote_feed::Ask;
@@ -190,6 +192,58 @@ pub const SEVERAL: &str = "@";
 #[must_use]
 pub fn several(n: usize) -> String {
     format!("What a swarm wrote after reading outside the app is right: {n} things")
+}
+
+/// Over the question of what a swarm wrote: how much of it the app proved, so that it stays, how many `wait` for the person, which are in as well until they
+/// say, and how much of those was proved too and found no room (`over`). `adds`: all that waits was put in, and nothing taken out or changed. None where
+/// nothing was kept by itself.
+#[must_use]
+pub fn went_in(inside: usize, over: usize, (wait, adds): (usize, bool)) -> Option<String> {
+    let is = if adds { "in" } else { "done" };
+    let mut said = match (inside, wait) {
+        (0, _) => return None,
+        (1, 0) => "1 was proved and is in.".to_string(),
+        (n, 0) => format!("{n} were proved and are in."),
+        (1, _) => "1 was proved and stays in.".to_string(),
+        (n, _) => format!("{n} were proved and stay in."),
+    };
+    match wait {
+        0 => {}
+        // One question may hold several entries, so it is not counted as one of them.
+        1 => said += &format!(" The rest is {is} too, until you say."),
+        n => said += &format!(" The other {n} are {is} too, until you say."),
+    }
+    if over > 0 && wait > 0 {
+        let were = if over == 1 { "was" } else { "were" };
+        said +=
+            &format!(" Of that, {over} {were} proved as well: a run keeps {} at most by itself.", proven_alone::MOST);
+    }
+    Some(said)
+}
+
+/// What its Undo is called: how many it is of, for those that wait are in as well.
+#[must_use]
+pub fn undoes(inside: usize) -> String {
+    if inside == 1 { "Undo the proved one".to_string() } else { format!("Undo the {inside} proved") }
+}
+
+/// What came of taking out again what went in by itself: how many are `out`, those that are `another` by now, and what could not be done.
+#[must_use]
+pub fn went_out(out: usize, another: &[String], failed: &[String]) -> String {
+    let mut said = if out == 0 { "None was taken out.".to_string() } else { format!("{out} taken out again.") };
+    if !another.is_empty() {
+        let all: Vec<String> = another.iter().map(|words| reading::quote(words, 160)).collect();
+        let (is, stay) = if all.len() == 1 { ("is", "it stays") } else { ("are", "they stay") };
+        let (n, all) = (all.len(), all.join("; "));
+        said += &format!(
+            " {n} {is} not as written any more, so {stay} as {stay_as}: {all}.",
+            stay_as = if n == 1 { "it is" } else { "they are" }
+        );
+    }
+    for why in failed {
+        said += &format!("\nNot done: {why}");
+    }
+    said
 }
 
 /// Each of the several `a` lists, as an answer to them names it: its id and the print of what was shown of it. None where one was not shown whole,

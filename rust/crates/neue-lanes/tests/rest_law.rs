@@ -10,6 +10,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[path = "../../../shipped.rs"]
+mod sources_own;
+
 /// The files that say when a tick is next wanted, and what ends it.
 const WAKES: &[(&str, &str)] = &[
     ("neue-ai/src/talks.rs", "never: it is handed the window's waker, for a conversation that could not be saved"),
@@ -108,11 +111,20 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-ai/src/crews/tray.rs", 1, "for the person's answer, no longer than its time, or until it is stopped"),
     (
+        "neue-ai/src/last_words.rs",
+        1,
+        "for a stopped app's last lines before the next run of its conversation, two seconds at most",
+    ),
+    (
         "neue-ai/src/nights.rs",
         2,
         "ten minutes between two looks at whether a morning came, or until a run ends, and then a few seconds for what it wrote last",
     ),
-    ("neue-ai/src/programs/mod.rs", 3, "for what a command-line app says, until it ends or its time is up"),
+    (
+        "neue-ai/src/programs/mod.rs",
+        4,
+        "for what a command-line app says, until it ends or its time is up; stopped, two seconds at most",
+    ),
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
     ("neue-ai/src/swarm/campaigns.rs", 1, "for a deleted deck's campaign to end, a few seconds at most"),
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
@@ -145,7 +157,13 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         1,
         "for the engine's workers' next answer, looking between whether the run was stopped, until all of it is mapped",
     ),
-    ("neue-devices/src/sound.rs", 4, "for a device, while it is listened to or played on by whoever opened it"),
+    (
+        "neue-devices/src/sound.rs",
+        7,
+        "for a device, while it is listened to or played on by whoever opened it; and for another in its place once it has gone, \
+         or for a microphone to open again at the rate another app gave it, until there is one, the five seconds for it are up or the \
+         sound is stopped",
+    ),
     ("neue-devices/src/whisper.rs", 1, "for the clip before this one to be written out, while this one is wanted"),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
@@ -218,6 +236,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "between two requests, no faster than the site allows; for a network that is away; and between two tellings of what \
          came, while anything comes and somebody is there",
     ),
+    (
+        "neue-pages/src/art_library/looks.rs",
+        1,
+        "for the next picture to be asked for again, no faster than the site allows, while any is due; else for a day, or a press",
+    ),
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
@@ -289,12 +312,17 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-prior/src/process.rs", 4, "for the trainer the person started, until it ends, is stopped or its time is up"),
     (
         "neue-profile/src/lib.rs",
-        4,
-        "for whoever holds a file to let it go as it is replaced: three times at most, and for what cost hours or money thirty, a \
-         second apart; and for Windows to name the file that is there now, ten times at most, two thousandths of a second apart",
+        5,
+        "for whoever holds a file to let it go as it is replaced: three times at most, for what cost hours or money thirty, a \
+         second apart, and for the long work of a start or an update ten seconds in all; and for Windows to name the file that is there now, ten times at most, two thousandths of a second apart",
     ),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-runs/src/awake.rs", 1, "five seconds, while a swarm works on a computer the person had kept awake for it"),
+    (
+        "neue-runs/src/crews.rs",
+        1,
+        "a second, where a conversation does not read, to put a scheduled run's report in once more: five times at most",
+    ),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
     ("neue-script/src/run.rs", 1, "for a script, until it ends, is stopped or its time is up"),
     ("neue-sound/src/aloud.rs", 2, "for what is read aloud to end, or to be hushed"),
@@ -334,6 +362,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
 /// The words of a wait by the clock, however they are brought in.
 const WAITS: &[&str] = &[
     "sleep(",
+    // Handed on, for what it is given to to call.
+    "thread::sleep)",
+    "thread::sleep,",
     "sleep_until(",
     "recv_timeout(",
     "recv_deadline(",
@@ -434,6 +465,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         2,
         "pictures came, a few times a second at most and only where somebody is there",
     ),
+    (
+        "wake(",
+        "neue-pages/src/art_library/looks.rs",
+        3,
+        "a picture asked for again is another now, a large one was let go of for it, or a press was answered",
+    ),
     ("wake(", "neue-pages/src/backups.rs", 1, "a backup ended"),
     ("wake(", "neue-pages/src/banlists.rs", 2, "a list came"),
     ("wake(", "neue-pages/src/field.rs", 3, "the field came, or was read off the disk"),
@@ -488,7 +525,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         2,
         "a question of Test scores was graded, or the last; a crew's trial is over",
     ),
-    ("wake(", "neue-runs/src/talk.rs", 2, "the run said something, or an answer was looked at"),
+    ("wake(", "neue-runs/src/talk.rs", 3, "the run said something, or an answer is looked at from now on, or was"),
     ("wake(", "neue-takes/src/phone.rs", 1, "Java is asked for a camera, a microphone or a video"),
 ];
 
@@ -538,32 +575,12 @@ fn shipped() -> Vec<(String, String)> {
     for name in APP {
         sources(&crates.join(name).join("src"), &mut files);
     }
-    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name, or beside it where the
-    // file is its folder's own; and what that one brings in, in a folder of its name in turn.
-    let of_tests: Vec<PathBuf> = files
-        .iter()
-        .flat_map(|path| {
-            let text = fs::read_to_string(path).expect("a source");
-            let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
-            let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
-            let own = ["mod.rs", "lib.rs", "main.rs"].iter().any(|name| path.ends_with(name));
-            let folder = if own { path.parent().expect("a folder").to_path_buf() } else { path.with_extension("") };
-            // Or by a path, from the folder this file is in.
-            let by_path =
-                text.split("#[cfg(test)]\n#[path = \"").skip(1).filter_map(|rest| rest.split_once("\"]\nmod "));
-            let by_path = by_path.map(|(at, _)| path.parent().expect("a folder").join(at));
-            names.map(|(name, _)| folder.join(format!("{name}.rs"))).chain(by_path).collect::<Vec<_>>()
-        })
-        .collect();
-    files
+    sources_own::without_tests(files)
         .into_iter()
-        .filter(|path| !of_tests.iter().any(|of| path == of || path.starts_with(of.with_extension(""))))
         .map(|path| {
             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("a source");
-            let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default();
-            // Tests that some systems alone can run.
-            let text = text.split("\n#[cfg(all(test, ").next().unwrap_or_default();
+            let text = sources_own::own(&text);
             let code = text.lines().filter(|line| !line.trim_start_matches(' ').starts_with("//"));
             (name, code.collect::<Vec<_>>().join("\n"))
         })
@@ -609,7 +626,8 @@ fn only_what_is_named_asks_the_window_for_anything() {
 #[test]
 fn a_wait_is_seen_however_it_is_brought_in() {
     assert_eq!(calls("use std::thread::sleep;\nloop { sleep(MOMENT); come.recv_deadline(at); }", WAITS), 2);
-    assert_eq!(calls("asleep(1); fn sleeps() {}", WAITS), 0);
+    assert_eq!(calls("let_go(once, std::thread::sleep); again(thread::sleep, once)", WAITS), 2);
+    assert_eq!(calls("use std::thread::sleep; asleep(1); fn sleeps() {}", WAITS), 0);
 }
 
 #[test]

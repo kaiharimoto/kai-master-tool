@@ -26,14 +26,46 @@ fn an_error_says_how_long_to_wait() {
                 let _ = to.read(&mut asked).expect("a request");
                 write!(to, "HTTP/1.1 {head}\r\nContent-Length: 4\r\nConnection: close\r\n\r\npage").expect("answered");
             });
-            let (mut came, mut waits) = (0, None);
+            let (mut came, mut said) = (0, Said::default());
             let took = &mut |_: u64, piece: &[u8]| {
                 came += piece.len();
                 Ok(())
             };
-            let why = asked_by(&agent, MOST, &url, None, &mut waits, took).expect_err("an error");
+            let why = asked_by(&agent, MOST, &url, (None, None), &mut said, took).expect_err("an error");
             assert!(matches!(why, NetError::Status(code) if code == status), "{head}: {why}");
-            assert_eq!((waits, came), (wait.map(Duration::from_secs), 0), "{head}");
+            assert_eq!((said.wait, came), (wait.map(Duration::from_secs), 0), "{head}");
         });
     }
+}
+
+/// A picture asked for again (B1580): the server is told when what is here last changed, and says when what it sends did.
+#[test]
+fn only_what_changed_since_is_sent() {
+    const THEN: &str = "Thu, 01 Jan 2026 00:00:00 GMT";
+    const LATER: &str = "Fri, 02 Jan 2026 00:00:00 GMT";
+    let server = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let url = format!("http://{}/", server.local_addr().expect("its address"));
+    let agent: Agent = Agent::config_builder().proxy(None).max_redirects(0).build().into();
+    let answers = |head: &'static str, since: Option<&str>| {
+        thread::scope(|scope| {
+            let asked = scope.spawn(|| {
+                let (mut to, _) = server.accept().expect("asked");
+                let mut asked = vec![0; 4096];
+                let length = to.read(&mut asked).expect("a request");
+                write!(to, "HTTP/1.1 {head}\r\nConnection: close\r\n\r\n").expect("answered");
+                String::from_utf8_lossy(&asked[..length]).to_lowercase()
+            });
+            let mut said = Said::default();
+            let took = asked_by(&agent, MOST, &url, (None, since), &mut said, &mut |_, _| Ok(()));
+            (took, said.modified, asked.join().expect("its request"))
+        })
+    };
+    let (took, _, asked) = answers("304 Not Modified", Some(THEN));
+    assert!(matches!(took, Err(NetError::Status(304))), "{took:?}");
+    assert!(asked.contains(&format!("if-modified-since: {}", THEN.to_lowercase())), "{asked}");
+    let (took, modified, asked) =
+        answers("200 OK\r\nLast-Modified: Fri, 02 Jan 2026 00:00:00 GMT\r\nContent-Length: 0", None);
+    assert!(matches!(took, Ok(200)) && !asked.contains("if-modified-since"), "{took:?}: {asked}");
+    assert_eq!(modified.as_deref(), Some(LATER));
+    assert!(matches!(newer("https://elsewhere.example/1.jpg", None), Err(NetError::Refused(_))));
 }

@@ -91,11 +91,16 @@ pub fn paired(name: &str) -> String {
     format!("A phone was paired just now: {name}. If it is not yours, unpair it.")
 }
 
-/// `RemoteDevices.logLine(device, accepted, why)`: never a key, nor the name its owner gave the phone.
+/// The most of a reason that is written down: a phone's own words may stand in it.
+const WHY: usize = 300;
+
+/// `RemoteDevices.logLine(device, accepted, why)`: never a key, nor the name its owner gave the phone. One line, whatever a phone's message had
+/// in it, where Kotlin writes the reason as it is.
 #[must_use]
 pub fn log_line(device: Option<&RemoteDevice>, accepted: bool, why: &str) -> String {
     let name = if device.is_some() { "a paired phone" } else { "an unknown phone" };
     let came = if accepted { "accepted" } else { "refused" };
-    let why = if kotlin::is_blank(why) { String::new() } else { format!(" ({why})") };
+    let why: String = one_line::joined(why).chars().take(WHY).collect();
+    let why = if kotlin::is_blank(&why) { String::new() } else { format!(" ({why})") };
     format!("Remote: {name}: {came}{why}")
 }

@@ -40,11 +40,11 @@ pub fn eval(expr: &str) -> Result<f64, String> {
     read(expr).map(|(value, _)| value)
 }
 
-/// Whether `expr` works something out: two numbers put together, or a function that counts or changes one. A number by itself, with a sign,
-/// in brackets, as a percentage, rounded or picked out of others is no sum.
+/// Whether `expr` puts nothing together: a number by itself, with a sign, in brackets, as a percentage, rounded or picked out of others. What
+/// does not read is not known to be bare: a sum kept with a key withheld from it is one.
 #[must_use]
-pub fn works(expr: &str) -> bool {
-    read(expr).is_ok_and(|(_, worked)| worked)
+pub fn bare(expr: &str) -> bool {
+    read(expr).is_ok_and(|(_, worked)| !worked)
 }
 
 /// The value, and whether anything was worked out on the way to it.

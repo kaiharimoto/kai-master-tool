@@ -76,6 +76,6 @@ must go back to it (`wire/`). Its host goes on the list of `neue-net`.
 - **A person's name in what the app says of whoever owns it.** It is *the owner*, and the host of a Lounge *the host*, unless they said a name
   (`neue-lanes --test owner_words`).
 - **A changed prompt in a running conversation.** Its first instructions are written once; a change is told in the next message.
-- **A model's name written from memory.** They come from `providers/model_names.rs`, and never stand in a commit.
+- **A model's name written from memory.** They come from `providers/model_names.rs`, and stand in no commit's own words.
 
 Its tests: the `ai_*` and `tools_*` files in `neue-pages/tests/`, `neue-ai/tests/`, `neue-runs`' own.
