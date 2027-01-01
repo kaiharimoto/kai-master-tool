@@ -442,3 +442,18 @@ fn a_table_is_kept_and_gone_on_with() {
     }
     assert!(net_match::read_table("{").is_none() && net_match::read_table("{}").is_none());
 }
+
+/// B1896: both devices begin with the same name, and the end of a duel named one player twice.
+#[test]
+fn no_two_at_a_table_are_called_the_same() {
+    for (host, guest, called) in [
+        ("Player 1", "Player 1", "Player 2"),
+        ("Player 1", "  ", "Player 2"),
+        ("Mira", "player 1", "Player 2"),
+        ("Player 2", "Player 1", "Player 1"),
+        ("Mira", "Robin", "Robin"),
+        ("Mira", "mira ", "mira (2)"),
+    ] {
+        assert_eq!(net_match::guest_name(host, guest), called, "{host:?} and {guest:?}");
+    }
+}

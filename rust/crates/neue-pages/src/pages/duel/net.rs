@@ -727,8 +727,11 @@ impl Duels {
         if by_token {
             self.net.unheard = None;
         }
+        // Back at a seat it had, it is called as it was: the host's name there is the duel's.
+        let dealt = self.game.as_ref().filter(|_| back).and_then(|g| g.header.seats.first());
+        let host = dealt.or(self.net.host_seat.as_ref()).map(|seat| seat.name.clone()).unwrap_or_default();
         let guest = duel_host::guest_seat(&Hello {
-            name: net_match::plain(&hello.name),
+            name: net_match::guest_name(&host, &net_match::plain(&hello.name)),
             deck_name: net_match::plain(&hello.deck_name),
             ..hello.clone()
         });

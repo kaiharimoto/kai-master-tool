@@ -145,9 +145,13 @@ fn a_table_is_opened_joined_by_its_code_and_dealt() {
     guest.key("escape");
     joins(&mut guest, &code);
     until(&mut [&mut host, &mut guest], "the duel", |two| two[1].duel().shown().is_some());
-    for t in [&host, &guest] {
+    for (t, other) in [(&host, "Player 2"), (&guest, "Player 1")] {
         assert!(!t.window.hands.app.dialog_open(), "New duel has done its work");
-        assert!(t.window.says("Online \u{b7} Player 1") && t.window.says("Ask to take back"), "{:?}", t.window.said());
+        assert!(
+            t.window.says(&format!("Online \u{b7} {other}")) && t.window.says("Ask to take back"),
+            "{:?}",
+            t.window.said()
+        );
         assert!(!t.window.has("duel:bar:redo") && !t.window.has("duel:bar:seat"));
     }
     assert_eq!((host.duel().net.role, guest.duel().net.role), (Some(Role::Host), Some(Role::Guest)));
@@ -379,12 +383,12 @@ fn a_window_holds_the_table_until_it_is_answered() {
         let aim = Aim::default();
         assert!(host.duels(|d, app| d.verb(app, trap, DuelVerb::Activate, aim)));
     });
-    assert!(host.window.says("Waiting for Player 1 to respond"), "{:?}", host.window.said());
+    assert!(host.window.says("Waiting for Player 2 to respond"), "{:?}", host.window.said());
     assert!(guest.window.says("Player 1 waits: respond, or pass"), "{:?}", guest.window.said());
     // The host's next move waits.
     let was = host.entries();
     host.click("duel:phase:end");
-    assert_eq!((host.entries(), host.note().as_str()), (was, "Waiting for Player 1 to respond or pass"));
+    assert_eq!((host.entries(), host.note().as_str()), (was, "Waiting for Player 2 to respond or pass"));
     both(&mut host, &mut guest, "the answer", |_, guest| guest.click("duel:net:pass"));
     assert!(!host.window.has("duel:net:anyway") && !guest.window.has("duel:net:pass"));
     // Or goes on anyway, once.
@@ -675,7 +679,7 @@ fn a_move_is_taken_back_only_when_the_other_player_gives_it_back() {
     both(&mut host, &mut guest, "a monster", |host, _| host.put(uid, zone(0, ZoneKind::Monster, 2)));
     let asks = |two: &[&mut Table]| two[1].window.has("duel:net:allow");
     host.click("duel:bar:undo");
-    assert_eq!(host.note(), "Asked Player 1 to let you take it back");
+    assert_eq!(host.note(), "Asked Player 2 to let you take it back");
     until(&mut [&mut host, &mut guest], "the asking", asks);
     assert!(guest.window.says("Player 1 asks to take back their last move"));
     guest.click("duel:net:refuse");
@@ -713,7 +717,7 @@ fn a_move_is_taken_back_only_when_the_other_player_gives_it_back() {
 fn the_player_whose_turn_it_is_not_asks_to_move_on() {
     let (mut host, mut guest, _) = seated();
     both(&mut host, &mut guest, "the asking", |_, guest| guest.click("duel:phase:3"));
-    assert!(host.window.says("Player 1 asks to go to the Battle Phase"), "{:?}", host.window.said());
+    assert!(host.window.says("Player 2 asks to go to the Battle Phase"), "{:?}", host.window.said());
     assert!(guest.window.says("Waiting for Player 1 to answer: go to the Battle Phase"), "{:?}", guest.window.said());
     assert!(!guest.window.has("duel:proposal:yes") && host.state().phase != DuelPhase::Battle);
     host.duels(|d, app| d.answer_proposal(app, true));
@@ -765,7 +769,7 @@ fn a_guest_whose_app_closed_comes_back_to_its_seat_by_its_token() {
     assert_eq!(std::fs::read_dir(&seats).expect("its seat, kept").count(), 1);
     let mut left = starts_again(guest);
     until(&mut [&mut host], "the loss", |two| two[0].duel().net.status.as_deref().is_some_and(|s| s.contains("left")));
-    assert_eq!(host.duel().net.status.as_deref(), Some("Player 1 left. They can join again with the same code."));
+    assert_eq!(host.duel().net.status.as_deref(), Some("Player 2 left. They can join again with the same code."));
     // The host plays on meanwhile.
     host.played("lp -500");
     // Somebody else with the code, and no token, is not let into the seat.
@@ -914,7 +918,7 @@ fn either_side_may_leave_and_the_other_is_told() {
     guest.choose("Leave the table");
     assert!(guest.duel().shown().is_none() && guest.bottom() == 0, "nothing of theirs stays");
     until(&mut [&mut host], "the leaving", |two| {
-        two[0].duel().net.status.as_deref() == Some("Player 1 left the table.")
+        two[0].duel().net.status.as_deref() == Some("Player 2 left the table.")
     });
     host.duels(|d, _| d.leave_table());
     assert!(host.duel().shown().is_some(), "the duel stays the host's");
@@ -1027,7 +1031,7 @@ fn a_duel_of_two_still_going_is_not_dealt_over_without_a_word() {
     let going = host.duel().game.as_ref().expect("a duel").header.id.clone();
     host.duels(|d, app| d.start(app, &header));
     assert!(host.duel().networked() && host.duel().game.as_ref().is_some_and(|g| g.header.id == going));
-    assert!(host.note().starts_with("Your duel with Player 1 has not ended. "), "{}", host.note());
+    assert!(host.note().starts_with("Your duel with Player 2 has not ended. "), "{}", host.note());
     assert!(!guest.duel().net.gone);
     assert_eq!(kept(&mut host), 0);
     host.click("shell:note");
@@ -1118,7 +1122,7 @@ fn how_long_the_table_waits_is_chosen_where_it_is_opened() {
     both(&mut host, &mut guest, "a draw", |_, guest| {
         assert!(guest.duels(|d, app| d.act(app, &[DuelAction::Draw(draw)], Some(1))));
     });
-    assert!(host.window.says("Player 1 waits: respond, or pass"), "{:?}", host.window.said());
+    assert!(host.window.says("Player 2 waits: respond, or pass"), "{:?}", host.window.said());
     assert!(guest.window.has("duel:net:anyway"));
     host.click("duel:net:respond");
     assert_eq!(host.duel().waiting_for(), None);
@@ -1783,7 +1787,7 @@ fn a_host_that_slept() {
     CUT.store(true, Ordering::SeqCst);
     until(&mut [&mut host, &mut guest], "the end of the line", |two| two.iter().all(|t| t.duel().net.gone));
     assert!(guest.note().ends_with("Your last move may not have reached it."), "{}", guest.note());
-    let left = "Player 1 left. They can join again with the same code.";
+    let left = "Player 2 left. They can join again with the same code.";
     assert_eq!(host.duel().net.status.as_deref(), Some(left));
     assert!(host.duel().holds_the_screen(), "it waits for them");
     assert!(!guest.duel().holds_the_screen(), "there is nothing to hold");
@@ -1873,7 +1877,7 @@ fn practised(t: &mut Table) -> Vec<(String, String, i32, String)> {
 fn a_match_is_played_between_two_devices() {
     let (mut host, mut guest, _) = matched();
     loses(&mut host, &mut guest, 0);
-    assert!(host.window.mentions("1\u{2013}0 to Player 1, game 2 of 3"), "{:?}", host.window.said());
+    assert!(host.window.mentions("1\u{2013}0 to Player 2, game 2 of 3"), "{:?}", host.window.said());
     assert!(guest.window.mentions("1\u{2013}0 to you, game 2 of 3"), "{:?}", guest.window.said());
     assert!(
         host.window.has("duel:games:first:0") && !guest.window.has("duel:games:first:0"),
@@ -1908,7 +1912,7 @@ fn a_match_is_played_between_two_devices() {
     let deals = &host.duel().game.as_ref().expect("a game").header.seats[1].main;
     assert!(deals.contains(&into.0), "the card sided in is in the deck dealt");
     assert_eq!((host.state().turn, guest.hand(1).len(), guest.duel().net.lines.first().map(|l| l.i)), (1, 5, Some(0)));
-    assert!(host.window.mentions("1\u{2013}0 to Player 1, game 2 of 3"));
+    assert!(host.window.mentions("1\u{2013}0 to Player 2, game 2 of 3"));
 
     loses(&mut host, &mut guest, 1);
     assert!(guest.window.mentions("1\u{2013}1, game 3 of 3"), "{:?}", guest.window.said());
@@ -1928,15 +1932,18 @@ fn a_match_is_played_between_two_devices() {
     assert!(host.duel().keep_refusal().is_none(), "but they are the host's to keep by hand");
     assert!(guest.window.mentions("may look at this match's games now"), "{:?}", guest.window.said());
 
-    let of = |result: &str, turn: &str, game: i32| (result.to_string(), turn.to_string(), game, "Player 1".to_string());
-    assert_eq!(practised(&mut host), [of("L", "FIRST", 1), of("W", "SECOND", 2), of("W", "SECOND", 3)]);
-    assert_eq!(practised(&mut guest), [of("W", "SECOND", 1), of("L", "FIRST", 2), of("L", "FIRST", 3)]);
+    let of = |result: &str, turn: &str, game: i32| (result.to_string(), turn.to_string(), game);
+    let all = |t: &mut Table, other: &str| -> Vec<(String, String, i32)> {
+        practised(t).into_iter().inspect(|g| assert_eq!(g.3, other)).map(|g| (g.0, g.1, g.2)).collect()
+    };
+    assert_eq!(all(&mut host, "Player 2"), [of("L", "FIRST", 1), of("W", "SECOND", 2), of("W", "SECOND", 3)]);
+    assert_eq!(all(&mut guest, "Player 1"), [of("W", "SECOND", 1), of("L", "FIRST", 2), of("L", "FIRST", 3)]);
 
     // What they played is theirs to say.
     assert!(!host.window.hands.app.notes.said().is_some_and(|n| n.words().contains("Lantern")));
     guest.click("duel:games:say");
     until(&mut [&mut host, &mut guest], "its name", |two| two[0].note().contains("says they played Lantern Parade"));
-    assert!(practised(&mut host).iter().all(|g| g.3 == "Player 1"), "and taken only when it is pressed");
+    assert!(practised(&mut host).iter().all(|g| g.3 == "Player 2"), "and taken only when it is pressed");
     host.click("shell:note");
     assert!(practised(&mut host).iter().all(|g| g.3 == "Lantern Parade"));
     // To Ai it is the other's word, in quotation marks.
@@ -2349,7 +2356,7 @@ fn a_host_whose_app_ended_opens_the_table_again() {
     assert!(table::dial("127.0.0.1", port).is_err(), "nothing is opened by itself");
     host.click("duel:net:again");
     assert_eq!(host.duel().net.code.as_deref(), Some(code.as_str()), "the same port and the same secret");
-    assert!(host.window.says(&code) && host.window.mentions("Player 1 can come back with this code"));
+    assert!(host.window.says(&code) && host.window.mentions("Player 2 can come back with this code"));
     // Somebody with the code and no token is not let into the seat.
     let mut other = app();
     joins(&mut other, &code);
@@ -2361,7 +2368,7 @@ fn a_host_whose_app_ended_opens_the_table_again() {
     assert_eq!((guest.hand(1).len(), guest.zone(0, ZoneKind::Monster, 2).is_some()), (hand, true));
     assert!(
         !host.window.mentions("can come back with this code")
-            && host.window.mentions("1\u{2013}0 to Player 1, game 2 of 3")
+            && host.window.mentions("1\u{2013}0 to Player 2, game 2 of 3")
     );
     // The game is the one the guest knows, so what it does is taken; and the match goes on to its third.
     both(&mut host, &mut guest, "the guest's draw", |_, guest| guest.played("draw"));

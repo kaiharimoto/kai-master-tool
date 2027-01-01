@@ -13,6 +13,7 @@
 use crate::ai::web::one_line;
 use crate::duel::lounge::lounge_match::{self, MatchScore};
 use crate::duel::rules::DuelRandom;
+use crate::kotlin;
 use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
 use crate::model::card::CardId;
@@ -337,6 +338,22 @@ pub fn as_told(mut games: Vec<TestGame>) -> Vec<TestGame> {
 #[must_use]
 pub fn plain(name: &str) -> String {
     one_line::flat(name, duel_host::MAX_NAME)
+}
+
+/// What the one who joins is called at the table, by both (B1896): every device begins with the name "Player 1", so who gave none is
+/// "Player 2", and one called as the host is, is told apart from them.
+#[must_use]
+pub fn guest_name(host: &str, guest: &str) -> String {
+    let alike = |a: &str, b: &str| kotlin::equals_ignore_case(kotlin::trim(a), kotlin::trim(b));
+    let none = kotlin::is_blank(guest) || alike(guest, "Player 1");
+    let guest = if none { "Player 2" } else { kotlin::trim(guest) };
+    if !alike(host, guest) {
+        guest.to_string()
+    } else if none {
+        "Player 1".to_string()
+    } else {
+        format!("{guest} (2)")
+    }
 }
 
 /// The deck the other player says they played, as one plain line; none for a name with nothing in it.
