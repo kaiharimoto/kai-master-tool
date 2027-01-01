@@ -281,7 +281,7 @@ impl Dialog for Trials {
 
     fn describes(&self, app: &App) -> Option<String> {
         if self.only.is_some() {
-            return Some("An answer before it is changed under Results, behind a card's number.".to_string());
+            return Some("For an earlier one: Results, then a card's number.".to_string());
         }
         let trials = app.held::<Shootouts>()?.behind.as_ref()?.trials.as_ref()?;
         Some(format!(

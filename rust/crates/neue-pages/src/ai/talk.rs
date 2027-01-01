@@ -40,7 +40,7 @@ pub(super) const OPENS: &str = "ai:opens:";
 /// What the Undo beside a change to the deck begins with, then its row.
 pub(super) const UNDO: &str = "ai:undo:";
 /// Why a change cannot be taken back once its deck was closed, or fifty steps later; or one that left the deck as it was.
-const LET_GO: &str = "The deck's History has nothing of it";
+const LET_GO: &str = "This is no longer in the deck's History";
 pub(super) const YES: &str = "ai:yes";
 pub(super) const NO: &str = "ai:no";
 /// All that a card was given on show, or what fits again.

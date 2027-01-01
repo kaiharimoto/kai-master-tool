@@ -3808,7 +3808,11 @@ fn ctrl_z_opens_the_last_answer_to_be_changed() {
     let mut window =
         judged(Window::over(Form::Desk, (1920, 1200), 1.0, PageId::Builder), None, &Ask::of(12, View::Setup));
     back(&mut window);
-    assert!(window.mentions("No answer of this sitting to change. An older one: Results"), "{:?}", window.said());
+    assert!(
+        window.mentions("You have not answered yet in this sitting. For an earlier answer: Results"),
+        "{:?}",
+        window.said()
+    );
     window.key("enter");
     wait(&mut window);
     let was = log(&window).trials.len();

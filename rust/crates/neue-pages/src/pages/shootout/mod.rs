@@ -317,7 +317,7 @@ impl Page for Shootout {
 /// Ctrl Z: the last answer opened to be changed, or the way to an older one said (B1726).
 fn changes_the_last(app: &mut App) -> Outcome {
     if !trials::last(app) {
-        app.note("No answer of this sitting to change. An older one: Results, a card's number, Change answer.");
+        app.note("You have not answered yet in this sitting. For an earlier answer: Results, a card's number, Change answer.");
     }
     Outcome::done()
 }

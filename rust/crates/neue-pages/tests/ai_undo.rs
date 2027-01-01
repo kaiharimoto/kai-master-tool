@@ -116,7 +116,7 @@ fn where_it_can_no_longer_be_taken_back_it_says_why() {
     assert_eq!(w.why_not(&undo).as_deref(), Some("Another deck was put in its place since"));
     w.hands.app.builder.history = neue_pages::edits::History::default();
     w.settled();
-    assert_eq!(w.why_not(&undo).as_deref(), Some("The deck's History has nothing of it"));
+    assert_eq!(w.why_not(&undo).as_deref(), Some("This is no longer in the deck's History"));
 }
 
 /// Each line's own, where two say the same; and nothing to take back of what left the deck as it was.
@@ -130,7 +130,7 @@ fn two_changes_alike_are_told_apart() {
     changes(&mut w, r#"{"op":"set","card":"Made-up Hinge","count":2}"#);
     let both = undoes(&w);
     assert_eq!((both.len(), count(&w, hinge)), (3, 2), "{:?}", w.said());
-    assert_eq!(w.why_not(&both[2]).as_deref(), Some("The deck's History has nothing of it"));
+    assert_eq!(w.why_not(&both[2]).as_deref(), Some("This is no longer in the deck's History"));
     w.click(&both[0]);
     assert_eq!(count(&w, hinge), 1);
     assert_eq!(both.iter().map(|undo| w.why_not(undo).is_some()).collect::<Vec<_>>(), [true, false, true]);
