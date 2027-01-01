@@ -359,6 +359,8 @@ struct Pair {
     since: u64,
     /// For how many beats nothing has been on its way.
     calm: u64,
+    /// Somebody asks for a move back, and the other may not have answered yet.
+    asks: bool,
     /// How often the two were held to each other.
     held: u64,
     again: u64,
@@ -527,9 +529,14 @@ impl Pair {
             return Ok(());
         }
         let (asker, other) = if seat == 0 { (0, 1) } else { (1, 0) };
+        self.asks = true;
         while self.host().cursor == at {
             self.beats(1)?;
             self.weather(cuts)?;
+            // Taken back in this very beat, it is not asked again: that would be about the move before.
+            if self.host().cursor != at {
+                break;
+            }
             if self.guest_has() < at {
                 continue;
             }
@@ -545,6 +552,7 @@ impl Pair {
                 }
             }
         }
+        self.asks = false;
         if self.host().cursor != back.cursor {
             return Err(format!("one move taken back left {} of {at}", self.host().cursor));
         }
@@ -572,8 +580,10 @@ impl Pair {
             return Err(format!("the guest has no table: {}", self.stands()));
         }
         self.held += 1;
-        // Nothing is on its way, so neither waits for anything of the other's that was said.
-        if self.two[1].duel().asking() || self.two.iter().any(|t| t.duel().net.asked.is_some()) {
+        // Nothing is on its way, so neither waits for anything of the other's that was said, and no question stands that
+        // nobody asks any more.
+        let stands = !self.asks && self.two.iter().any(|t| t.duel().net.asked.is_some());
+        if self.two[1].duel().asking() || stands {
             return Err(format!("something is waited for that is not on its way: {}", self.stands()));
         }
         let g = self.host().clone();
@@ -671,8 +681,19 @@ fn played(record: &DuelRecord, n: u64) -> Result<String, String> {
     }
     let code = two[0].duel().net.code.clone().expect("a code");
     let plain = DuelGame::start(&record.header, 0).expect("a duel dealt");
-    let mut pair =
-        Pair { two, plain, code, begun: Instant::now(), since: 0, calm: 0, held: 0, again: 0, tried: 0, backs: 0 };
+    let mut pair = Pair {
+        two,
+        plain,
+        code,
+        begun: Instant::now(),
+        since: 0,
+        calm: 0,
+        asks: false,
+        held: 0,
+        again: 0,
+        tried: 0,
+        backs: 0,
+    };
     pair.joins();
     while pair.two[1].duel().shown().is_none() {
         pair.beats(1)?;
