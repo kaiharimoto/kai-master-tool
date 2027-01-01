@@ -154,6 +154,12 @@ impl Store {
         Store { root, folder }
     }
 
+    /// The files of `folder`, another of the same app's.
+    #[must_use]
+    pub fn beside(&self, folder: &'static str) -> Self {
+        Store::under(self.root.clone(), folder)
+    }
+
     fn path(&self, name: &str) -> String {
         format!("{}/{name}", self.folder)
     }

@@ -22,6 +22,8 @@ pub const DEVICE_FOLDERS: &[&str] = &[
     "updates",
     "lab",
     "guide-art",
+    // Rust alone: what is chosen at this device's table (`pages/duel/cover.rs`).
+    "duel-here",
 ];
 
 /// The longest path taken, in UTF-16 units.
@@ -183,7 +185,7 @@ pub fn restorable(path: &str) -> Option<&str> {
 /// anything in a folder by the name of one, which would stand in its place; nor what a table between two devices keeps.
 #[must_use]
 pub fn duel_syncs(rel: &str) -> bool {
-    !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt" | "cover.json"))
+    !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt"))
         && of_a_table(&format!("duel/{rel}")) != Some(OfTable::Seats)
 }
 
@@ -416,7 +418,7 @@ mod tests {
         for folder in spellings("secrets") {
             refused(&format!("{folder}/x.json"));
         }
-        for name in ["current.json", "cover.json"].into_iter().flat_map(spellings) {
+        for name in spellings("current.json") {
             assert!(!duel_syncs(&name) && !duel_syncs(&format!("{name}/x")), "{name}");
         }
         for name in spellings("net") {

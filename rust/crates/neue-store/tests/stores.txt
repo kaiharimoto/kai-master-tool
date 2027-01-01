@@ -76,6 +76,7 @@ duel/ladder.json | The app's own players, rated | opened | neue-pages/src/ai/lad
 duel/puzzles/*.json | Positions saved as puzzles | opened | neue-pages/src/mapper/puzzles.rs :: map_puzzle::decode
 duel/net/current.json | A table open to another device, for an app that ends in the middle of its duel; this device's own, and Rust alone | opened | neue-pages/src/pages/duel/net_again.rs :: FILE
 duel/net/seat-*.txt | The seat held at somebody's table | opened | neue-pages/src/pages/duel/net.rs :: token_path
+duel-here/cover.json | Whether the table is covered as it turns between two people at one screen; this device's own, and Rust alone | opened | neue-pages/src/pages/duel/cover.rs :: duel-here
 
 effects/*.js, *.json, asked.json, played.json | Card effects written, asked for and marked | opened | neue-pages/src/effects/mod.rs :: root.read
 effects/goldfish/*.json | A deck's opening hands tried, and what came of them | opened | neue-pages/src/effects/goldfish.rs :: GoldfishDoc::read
