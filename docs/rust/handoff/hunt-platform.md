@@ -56,7 +56,7 @@
   `approves.py` **passed on Android 15 and 16** (run 53058791549, of `6d2b6ae13c`; the job `approves` in `rust-android-day.yml`): yes by the finger and by the PIN is signed and
   taken, and a finger beside it, Back, five wrong fingers and a lock sign nothing. **B1645** (a Yes signed as a letter with sync off) is mended since, for after the switch,
   and the walk looks at it after a lock: that part has not run on an emulator yet. Nor has the data folder's step in `versions.py`. The emulator's own recogniser has no English,
-  so the step of `talks.py` with no voice asks the duel's table instead of Ai; **B1647** (that recogniser is never followed by the ordinary one, in both apps) is for after
+  so the step of `talks.py` with no voice asks the duel's table instead of Ai; **B1647** (that recogniser was never followed by the ordinary one; Kotlin's is not yet) is mended in Rust for after
   the switch. Still nobody's: a split deck before the camera, what the camera's picture shows, half a folder.
 - **29 December**: the wait of B1413 was tried by a plant on Linux, never committed: a path a file was put at in the last 20 ms refused up to twice.
   Without the wait 447 tests fell in the part that was run (`neue-ai`, `neue-app`, `neue-host`, `neue-operator`, half of `neue-pages`); with it none in
