@@ -323,6 +323,12 @@ impl AnthropicStream {
         }
     }
 
+    /// Whether the answer said that it is over: nothing comes after that, and how its line ends then is nothing to it.
+    #[must_use]
+    pub fn done(&self) -> bool {
+        self.message.whole
+    }
+
     fn event(&mut self, data: &str) -> Result<Vec<BackendEvent>, Wrong> {
         let value = jackson::read(data).map_err(unread)?.map(|(value, _)| value);
         // Kotlin's library hands on no event at all, and what is thrown then says nothing but its name.
