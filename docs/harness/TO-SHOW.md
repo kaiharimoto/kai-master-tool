@@ -24,6 +24,7 @@ to already is not here (`DECISIONS.md` has those).
 | 16 | *Undo* beside the line that says what Ai changed; the cost of an effect as code said only where Ai is set up | usability | being built on its branch |
 | 17 | One's own paragraphs in a guide: a quiet mark on them, Ai never changes one unseen (B1707), and *Update* says "What you wrote yourself stays." | r62-book, form and words in docs/rust/handoff/r62-own-words.md next | being built |
 | 18 | The sentences a person gets where Android refuses something: notifications off, Ai stopped out of sight, no room for a picture, no camera, too much to copy, the microphone taken (B1711 to B1716) | hunt/platform | built at `8d9a0f7bc7`, its tests still going; the sentences are under this table |
+| 19 | `/` with words already in the search chooses them, so that typing begins a new search; an arrow keeps them (LATER 87) | r713 | being built; no picture wanted |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
