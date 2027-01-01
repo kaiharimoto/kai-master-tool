@@ -134,5 +134,5 @@ fn a_talk_that_cannot_be_kept_keeps_the_guide_open() {
     w.click("tools:profile");
     w.settled();
     assert_eq!(w.hands.app.page(), PageId::Decks);
-    assert!(w.has("reader:tools") && w.mentions("Presentation could not be saved."), "{:?}", w.said());
+    assert!(w.has("reader:tools") && w.mentions("Presentation could not be saved: "), "{:?}", w.said());
 }

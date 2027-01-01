@@ -175,16 +175,21 @@ fn free_name(app: &App) -> String {
     name
 }
 
+/// A deck as it was read out of words, its name, and the lines that name no card.
+type InWords = (YdkParseResult, Option<String>, Vec<String>);
+
 /// A deck in words copied elsewhere: a code or a deck file's lines as [`code`] reads them, else a list of card names ([`deck_list`]). With
-/// it its name, where it has one, and the lines that name no card for certain; none where they are no deck.
-pub(crate) fn in_words(text: &str, cards: &CardIndex) -> Option<(YdkParseResult, Option<String>, Vec<String>)> {
+/// it its name, where it has one, and the lines that name no card for certain; none where they are no deck, and why not where they are far
+/// more cards than one has.
+pub(crate) fn in_words(text: &str, cards: &CardIndex) -> Option<Result<InWords, String>> {
     let read = deck_exports::read_codes(text, &Miniz).map(|found| (found.parsed, found.name, Vec::new()));
-    read.or_else(|| {
+    let read = read.or_else(|| {
         let listed = deck_list::read(text, cards)?;
         let mut parsed = YdkParseResult::default();
         parsed.document.deck = listed.deck;
         Some((parsed, None, listed.unknown))
-    })
+    })?;
+    Some(read.0.document.deck.too_many().map_or(Ok(read), Err))
 }
 
 /// Said of those lines, the first three of them as they were written; none where there are none.
@@ -197,11 +202,13 @@ pub(crate) fn not_found(unknown: &[String]) -> Option<String> {
 /// Words copied elsewhere made the builder's deck ([`in_words`]), what stood there kept first. What was said, for the log; none where they
 /// are no deck, and nothing was said or changed.
 pub fn pasted(app: &mut App, text: &str) -> Option<String> {
-    let (parsed, name, unknown) = in_words(text, &app.builder.cards)?;
-    if let Some(why) = parsed.document.deck.too_many() {
-        app.builder.say(why.clone());
-        return Some(why);
-    }
+    let (parsed, name, unknown) = match in_words(text, &app.builder.cards)? {
+        Ok(read) => read,
+        Err(why) => {
+            app.builder.say(why.clone());
+            return Some(why);
+        }
+    };
     // One's own code pasted back, to see that it works, is no second deck.
     if parsed.document.deck == app.builder.deck {
         let said = format!("That is the deck you have open: {} cards.", app.builder.deck.total_cards());

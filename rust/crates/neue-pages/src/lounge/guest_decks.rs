@@ -144,18 +144,15 @@ fn may_be_a_deck(said: &str) -> bool {
 
 /// A deck in the words of a message, read here by the cards this page has, as the app itself reads what is pasted: the host is sent the deck
 /// alone (B1814). Its name, its text, and what is said of the lines no card was found for.
-fn in_words(app: &App, words: &str) -> Result<(String, String, Option<String>), &'static str> {
+fn in_words(app: &App, words: &str) -> Result<(String, String, Option<String>), String> {
     if words.len() > lounge_decks::MAX_TEXT {
-        return Err(TOO_LONG);
+        return Err(TOO_LONG.into());
     }
-    let (parsed, name, unknown) = imports::in_words(words, &app.builder.cards).ok_or(NO_DECK)?;
+    let (parsed, name, unknown) = imports::in_words(words, &app.builder.cards).ok_or(NO_DECK)??;
     let code = kotlin::trim(words);
     let alone = code.starts_with("ydke://") && !code.contains(kotlin::is_whitespace_char);
-    let text = if alone {
-        code.to_string()
-    } else {
-        ydk_codec::write(&parsed.document.deck, None, None).map_err(|_| NO_DECK)?
-    };
+    let written = || ydk_codec::write(&parsed.document.deck, None, None).map_err(|_| NO_DECK.to_string());
+    let text = if alone { code.to_string() } else { written()? };
     Ok((name.unwrap_or_else(|| PASTED.into()), text, imports::not_found(&unknown)))
 }
 
@@ -480,14 +477,14 @@ impl Decks {
         if kotlin::is_blank(&self.code) || self.adding {
             return;
         }
-        let read = if self.away { Err(AWAY) } else { in_words(app, &self.code) };
+        let read = if self.away { Err(AWAY.to_string()) } else { in_words(app, &self.code) };
         match read {
             Ok((name, text, unfound)) => {
                 (self.adding, self.unfound, self.writing) = (true, unfound, None);
                 self.brought(client, CODE, name, text);
             }
             Err(why) => {
-                (client.problem, client.notice) = (Some(why.into()), None);
+                (client.problem, client.notice) = (Some(why), None);
                 self.writing = Some(Writing::new(PASTE, &self.code.replace('\n', " "), false));
             }
         }

@@ -187,7 +187,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-net/src/door.rs", 1, "a moment, after a connection the system would not hand over"),
     ("neue-net/src/live.rs", 1, "between a request that failed and its next try, until it is stopped"),
-    ("neue-net/src/lounge_door.rs", 1, "a moment, after a connection the system would not hand over"),
+    (
+        "neue-net/src/lounge_door.rs",
+        2,
+        "a moment, after a connection the system would not hand over, at each of its two addresses",
+    ),
     ("neue-net/src/phone_link.rs", 1, "for the desk's answer, no longer than its time"),
     ("neue-net/src/remote_server.rs", 1, "a moment, after a connection the system would not hand over"),
     ("neue-net/src/second_start.rs", 1, "a moment, after a connection the system would not hand over"),
