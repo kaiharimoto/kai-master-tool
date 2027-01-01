@@ -94,6 +94,8 @@ class Phone:
             return False
 
     def tap(self, name, then=1.2):
+        if name.startswith("shell:go:"):
+            self.in_the_index(name)
         l, t, r, b = self.named(name)
         self.press((l + r) // 2, (t + b) // 2)
         self.wait(then)
@@ -121,6 +123,22 @@ class Phone:
             self.swipe(x, t + (b - t) * 3 // 4, x, t + (b - t) // 3)
             self.wait(0.8)
         raise Gone(f"{name} is not reached in {scroller}")
+
+    def in_the_index(self, name):
+        """The page `name` of a phone's index lying down, which scrolls. One out of sight has no height and no place, so which way it
+        lies is not said (runs 53053445703 and 53099309268): looked for down to the end, and then back up."""
+        for turn in range(12):
+            boxes = self.page()["boxes"]
+            at, strip = boxes.get(name), boxes.get("scroll:strip")
+            if not at or not strip or at[3] - at[1] >= 60:
+                if turn:
+                    self.still(name)
+                return
+            l, t, r, b = strip
+            x, low, high = (l + r) // 2, t + (b - t) * 3 // 4, t + (b - t) // 3
+            self.swipe(x, low if turn < 4 else high, x, high if turn < 4 else low)
+            self.wait(0.8)
+        raise Gone(f"{name} is not reached in the index")
 
     def more(self, name):
         """The bar's More, and its row `name`, which may stand below the screen."""
