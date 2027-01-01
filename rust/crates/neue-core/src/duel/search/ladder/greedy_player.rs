@@ -14,8 +14,7 @@ use crate::duel::effects::fx_state::FxTable;
 use crate::duel::state::DuelState;
 use crate::duel::text::notation;
 
-use super::super::seat_door::{self, CueKind, DoorPlayer, FirstChoice, SeatDoor};
-use super::super::worlds::{self, Prior};
+use super::super::seat_door::{self, CueKind, DoorPlayer, FirstChoice, SeatDoor, table};
 
 /// `GreedyPlayer.VERSION`: its name on its moves and its games.
 pub const VERSION: &str = "greedy";
@@ -123,7 +122,10 @@ fn play(door: &mut dyn SeatDoor) {
 fn end(door: &mut dyn SeatDoor) {
     let Some(s) = state(door) else { return };
     if s.active == door.seat() && s.chain.is_empty() {
-        door.ops(&["end"]);
+        // What it never plays goes first, and then its weakest.
+        let catalog = door.kit().catalog.clone();
+        let atk = |t: &FxTable, uid: i32| t.state.card(uid).and_then(|c| DuelBattle::atk(c, &catalog));
+        seat_door::ends(door, &mut |t, uid| f64::from(atk(t, uid).unwrap_or(-1)));
     }
 }
 
@@ -178,22 +180,6 @@ fn monsters(s: &DuelState, seat: i32) -> Vec<i32> {
 
 fn atk(s: &DuelState, uid: i32, door: &dyn SeatDoor) -> i32 {
     s.card(uid).and_then(|c| DuelBattle::atk(c, &door.kit().catalog)).unwrap_or(0)
-}
-
-/// The table as its seat sees it: one world dealt with nothing guessed.
-fn table(door: &mut dyn SeatDoor) -> Option<FxTable> {
-    let seen = door.seen();
-    let w = worlds::deal(&seen, &Prior::Blank, 1, door.kit(), worlds::HOLD_BACK).into_iter().next()?;
-    Some(
-        FxTable {
-            state: w.game.state.clone(),
-            fx: Rc::new(seen.fx.clone()),
-            book: door.kit().book.clone(),
-            facts: door.kit().facts.clone(),
-            seed: seen.seed,
-        }
-        .current(),
-    )
 }
 
 fn state(door: &mut dyn SeatDoor) -> Option<Rc<DuelState>> {

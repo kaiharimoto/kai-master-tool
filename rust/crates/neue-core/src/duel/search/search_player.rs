@@ -15,7 +15,7 @@ use crate::duel::effects::fx_engine::{Decision as Choice, FxMove};
 use crate::duel::effects::fx_state::FxTable;
 use crate::duel::mapper::map_search;
 use crate::duel::rules::{self, Outcome};
-use crate::duel::state::{DuelState, ZoneKind};
+use crate::duel::state::{DuelState, PileKind, ZoneKind};
 use crate::duel::text::notation;
 use crate::duel::word::Word;
 
@@ -176,7 +176,7 @@ impl SearchPlayer {
         (self.decided)(&d, &seen);
         let Some(c) = d.choice.clone() else {
             if first {
-                fallback(door, &seen);
+                fallback(door, &seen, self.value);
             }
             return false;
         };
@@ -204,9 +204,9 @@ impl SearchPlayer {
             .current()
         });
         let line = k.and_then(|k| d.lines.iter().find(|(x, _)| *x == k).map(|(_, o)| o.clone()));
-        let made = make(door, &c.root, table.as_ref(), line.as_ref(), seen.seat);
+        let made = make(door, &c.root, table.as_ref(), line.as_ref(), self.value);
         if !made && first {
-            fallback(door, &seen);
+            fallback(door, &seen, self.value);
         }
         made
     }
@@ -271,9 +271,17 @@ impl Choose for Carried {
 }
 
 /// `root` made on the table through the door; false when the table refused it.
-fn make(door: &mut dyn SeatDoor, root: &Root, world: Option<&FxTable>, line: Option<&TurnOption>, seat: i32) -> bool {
+fn make(
+    door: &mut dyn SeatDoor,
+    root: &Root,
+    world: Option<&FxTable>,
+    line: Option<&TurnOption>,
+    value: TurnValue,
+) -> bool {
+    let seat = door.seat();
     match root {
         Root::Move(m) => match m {
+            FxMove::Phase(DuelPhase::End) => ends(door, value),
             FxMove::Phase(to) => !door.ops(&[phase_op(*to)]).1,
             // On its own link, passed on by the other seat: the engine's pass resolves it. On theirs, the table's pass.
             FxMove::Pass => {
@@ -305,7 +313,7 @@ fn make(door: &mut dyn SeatDoor, root: &Root, world: Option<&FxTable>, line: Opt
                     s = s.map(|s| set(&s, *u, seat));
                 }
             }
-            !door.ops(&["end"]).1 && ok
+            ends(door, value) && ok
         }
         Root::Battle => !door.ops(&["bp"]).1,
         Root::Attack { attacker, target } => {
@@ -328,11 +336,23 @@ fn make(door: &mut dyn SeatDoor, root: &Root, world: Option<&FxTable>, line: Opt
     }
 }
 
+/// The turn ended, what goes of a hand over six being what its table is worth the least less without.
+fn ends(door: &mut dyn SeatDoor, value: TurnValue) -> bool {
+    let seat = door.seat();
+    seat_door::ends(door, &mut |t, uid| {
+        let (to, how) = (Place::pile(seat, PileKind::Gy, None), Some(Word::Known("send")));
+        let gone = DuelAction::Move(action::Move { uid, to, pos: None, how, over: false });
+        let Ok(Outcome::Ok(state)) = rules::apply(&t.state, &gone, Some(seat)) else { return f64::INFINITY };
+        let without = FxTable { state, fx: t.fx.clone(), book: t.book.clone(), facts: t.facts.clone(), seed: t.seed };
+        value.of_table(t, seat, &[]) - value.of_table(&without.current(), seat, &[])
+    })
+}
+
 /// Nothing could be valued, or the table refused the choice: its own link resolved, a pass where one is asked, else the turn's end.
-fn fallback(door: &mut dyn SeatDoor, seen: &Seen) {
+fn fallback(door: &mut dyn SeatDoor, seen: &Seen, value: TurnValue) {
     let turn = seen.view().active == seen.seat;
     if door.kind() == CueKind::Play && turn {
-        door.ops(&["end"]);
+        ends(door, value);
     } else if door.kind() == CueKind::Resolve {
         // Its own link, which a typed pass would leave where it is: resolved with the first of every choice.
         seat_door::resolve_own(door, &mut FirstChoice);
@@ -363,7 +383,6 @@ fn phase_op(to: DuelPhase) -> &'static str {
     match to {
         DuelPhase::Battle => "bp",
         DuelPhase::Main2 => "m2",
-        DuelPhase::End => "end",
         _ => "next",
     }
 }

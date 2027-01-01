@@ -78,6 +78,9 @@ pub struct TurnValue {
     pub weights: ValueWeights,
 }
 
+/// The most cards a hand holds as its player's turn ends; the rest are discarded in its End Phase.
+pub(crate) const HAND: i32 = 6;
+
 /// `TurnValue.WIN`: a won game, above any table.
 pub const WIN: f64 = 1_000_000.0;
 /// `TurnValue.LOSS`.
@@ -112,10 +115,12 @@ impl TurnValue {
         }
     }
 
-    /// `of(t, seat, fodder)`.
+    /// `of(t, seat, fodder)`, the cards of a hand over six counted as nothing: they are discarded as the turn ends (B1817).
     #[must_use]
     pub fn of_table(&self, t: &FxTable, seat: i32, fodder: &[i32]) -> f64 {
-        self.of(&self.parts(t, seat, fodder))
+        let mut parts = self.parts(t, seat, fodder);
+        parts.mine.hand = parts.mine.hand.min(HAND);
+        self.of(&parts)
     }
 
     /// `of(p)`.

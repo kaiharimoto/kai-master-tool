@@ -798,3 +798,41 @@ fn a_battle_answered_by_an_unwritten_card_is_left_to_the_players() {
         }
     }
 }
+
+/// B1817: a player of the app's ended its turn with seven cards and more in its hand, and kept them all.
+#[test]
+fn a_player_of_the_apps_ends_its_turn_with_six_cards_in_hand() {
+    for windows in [duel_wire::OFF, duel_wire::FULL] {
+        let players: [&mut dyn DoorPlayer; 3] = [&mut GreedyPlayer, &mut search(false), &mut search(true)];
+        for player in players {
+            let mut sat = Sat::with([[COLOSSUS; 5], [COLOSSUS, COLOSSUS, COLOSSUS, KNIGHT_2100, DENIAL]]);
+            sat.does(&[DuelAction::Draw(action::Draw { seat: 1, n: 5 })]);
+            let rules = MatchRules { windows: windows.into(), ..MatchRules::default() };
+            let mut t = sat.ruled(CueKind::Play, rules);
+            for _ in 0..30 {
+                if t.state().active != 1 {
+                    break;
+                }
+                let asked = t.state().window.is_some();
+                let (who, kind) = if asked { (0, CueKind::Respond) } else { (1, CueKind::Play) };
+                t.begin_cue(who, Some(kind));
+                let mut door = MatchDoor::new(&mut t, who, kind, bench::kit());
+                if asked {
+                    door.ops(&["pass"]);
+                } else {
+                    player.cue(&mut door);
+                }
+            }
+            let s = t.state();
+            assert_eq!((s.active, s.seats[1].hand.len()), (0, 6), "{} {windows}", player.engine());
+            assert!(!s.seats[1].gy.is_empty());
+            // The search keeps its one Counter Trap, Set or held; the other, which plays none, its strongest monsters.
+            assert!(
+                player.engine() == "greedy"
+                    || !s.seats[1].gy.iter().any(|u| s.card(*u).is_some_and(|c| c.code == DENIAL)),
+                "{}",
+                player.engine()
+            );
+        }
+    }
+}

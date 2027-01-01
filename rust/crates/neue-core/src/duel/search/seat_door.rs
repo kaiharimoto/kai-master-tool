@@ -7,10 +7,18 @@
 //!
 //! Parity lane: `search-ladder`.
 
-use crate::duel::effects::fx_engine::{Decision, FxMove};
-use crate::duel::effects::goldfish::kit::GoldfishKit;
+use std::rc::Rc;
 
+use crate::board::board_card::DuelPhase;
+use crate::duel::effects::fx_engine::{Decision, FxMove};
+use crate::duel::effects::fx_state::FxTable;
+use crate::duel::effects::goldfish::kit::GoldfishKit;
+use crate::duel::text::notation;
+
+use super::regret::jcompare;
 use super::seen::Seen;
+use super::turn_value::HAND;
+use super::worlds::{self, Prior};
 
 /// `CueKind`: what a cue asks of a seat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,4 +112,65 @@ impl Choose for FirstChoice {
 pub fn resolve_own(door: &mut dyn SeatDoor, choose: &mut dyn Choose) -> Option<String> {
     let m = if door.seen().fx.resolving { FxMove::Resolve } else { FxMove::Pass };
     door.engine(&m, choose)
+}
+
+/// The turn ended, its hand down to six first (B1817): the End Phase, if it is not there yet, then the cards it can best spare, one
+/// at a time, and the end once none is over; left for the next cue where the other seat is asked or an effect was set off. `lost` is what the hand loses with a card; of
+/// two it loses as much by, the one it holds another of goes, and else the one drawn last. Whether the table let it.
+pub(crate) fn ends(door: &mut dyn SeatDoor, lost: &mut dyn FnMut(&FxTable, i32) -> f64) -> bool {
+    let seat = door.seat();
+    for _ in 0..MOST_DISCARDED {
+        let Some(t) = table(door).filter(|t| t.state.active == seat) else { break };
+        let hand = t.state.seat(seat).map_or_else(|_| Vec::new(), |s| s.hand.to_vec());
+        if i32::try_from(hand.len()).is_ok_and(|n| n <= HAND) {
+            break;
+        }
+        if t.state.phase != DuelPhase::End {
+            if door.ops(&["ep"]).1 {
+                break;
+            }
+            if door.waits_on_other() {
+                return true;
+            }
+            continue;
+        }
+        let code = |uid: i32| t.state.card(uid).map(|c| c.code);
+        let mut least: Option<(f64, bool, i32)> = None;
+        for uid in hand.iter().rev().copied() {
+            let only = !hand.iter().any(|u| *u != uid && code(*u) == code(uid));
+            let loses = lost(&t, uid);
+            if least.is_none_or(|(x, o, _)| jcompare(loses, x).then(only.cmp(&o)).is_lt()) {
+                least = Some((loses, only, uid));
+            }
+        }
+        let at = least.and_then(|(_, _, uid)| notation::coord_of(&t.state, uid, seat, 0));
+        // Refused, the turn ends as it stands: a duel never waits on it.
+        if at.is_none_or(|at| door.ops(&[&format!("g {at}")]).1) {
+            break;
+        }
+        // What its going sets off is asked about before the turn is over.
+        if door.waits_on_other() || door.seen().fx.pending.iter().any(|p| p.seat == seat) {
+            return true;
+        }
+    }
+    !door.ops(&["end"]).1
+}
+
+/// More than any turn leaves over six: a hand is never emptied by a table that does not take a card from it.
+const MOST_DISCARDED: usize = 60;
+
+/// The table as its seat sees it: one world dealt with nothing guessed.
+pub(super) fn table(door: &mut dyn SeatDoor) -> Option<FxTable> {
+    let seen = door.seen();
+    let w = worlds::deal(&seen, &Prior::Blank, 1, door.kit(), worlds::HOLD_BACK).into_iter().next()?;
+    Some(
+        FxTable {
+            state: w.game.state.clone(),
+            fx: Rc::new(seen.fx.clone()),
+            book: door.kit().book.clone(),
+            facts: door.kit().facts.clone(),
+            seed: seen.seed,
+        }
+        .current(),
+    )
 }

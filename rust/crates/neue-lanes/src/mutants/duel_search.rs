@@ -580,8 +580,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "search-ladder",
         file: SEARCH_PLAYER,
-        from: "    if door.kind() == CueKind::Play && turn {\n        door.ops(&[\"end\"]);",
-        to: "    if door.kind() == CueKind::Play || turn {\n        door.ops(&[\"end\"]);",
+        from: "    if door.kind() == CueKind::Play && turn {\n        ends(door, value);",
+        to: "    if door.kind() == CueKind::Play || turn {\n        ends(door, value);",
         what: "the turn ended where a pass was asked",
     },
     Mutant {
