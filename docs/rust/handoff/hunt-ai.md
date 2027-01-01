@@ -639,6 +639,6 @@ Not asked: what DeepSeek and Gemini add to a call of their own is read from the 
 
 `tools/mistakes` put 3,548 into `ai/wire`, `ai/cli` and `agent_loop.rs`, of which 3,528 compile. Nine lanes caught 3,097. The other 431 were then asked of the tests of `neue-core` and `neue-ai`, which caught 107 more. What was left was read, and
 `neue-core/tests/ai_wire_edges.rs` and one test of the loop ask what a person could meet of it: whose conversation is cut short, which refusal is said to be midway, how long a busy provider is left alone, whose own keys go back to it, and where "how hard to
-think" is sent. 263 got past those too. They were read and not each proved: most leave something out that is the same by default, take a letter off a word that is looked for, or are about errors of Anthropic's library that the app words the same.
+think" is sent. 261 got past those too. They were read and not each proved: most leave something out that is the same by default, take a letter off a word that is looked for, or are about errors of Anthropic's library that the app words the same.
 
 - **One fault found by reading it**: where a server says a tool's name again with every piece of its arguments, the name became the name twice over and no such tool was there. It is taken once. No server was seen to do it here; 1.90.3 and Kotlin have it.
