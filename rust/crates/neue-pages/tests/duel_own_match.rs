@@ -648,3 +648,56 @@ fn a_fourth_game_is_logged_only_after_a_drawn_one() {
     assert!(!logs(&mut t, 4, "win").0);
     assert!(logs(&mut t, 5, "win").0, "won two: the match is over");
 }
+
+/// A game dealt at one shared screen begins covered, with whoever goes first at the bottom.
+#[test]
+fn the_next_game_at_one_shared_screen_begins_covered() {
+    let (mut t, ..) = seated(table());
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+    t.still();
+    t.click("duel:bar:seat");
+    t.click("duel:cover");
+    t.duels(|d, app| assert!(d.act(app, &[DuelAction::Concede(action::Concede { seat: 1 })], Some(1))));
+    t.click("duel:match:next");
+    assert!(t.window.has("duel:cover"), "{:?}", t.window.said());
+    assert_eq!((t.state().active, t.duel().bottom), (1, 1), "the loser chose to go first");
+    let held = |t: &Table, seat: usize| -> Vec<String> {
+        let name = |uid: &i32| {
+            let code = CardId(t.state().card(*uid).expect("a card").code);
+            t.window.hands.app.builder.cards.by_id(code).expect("in the pool").name.clone()
+        };
+        t.state().seats[seat].hand.iter().map(name).collect()
+    };
+    for name in [held(&t, 0), held(&t, 1)].concat() {
+        assert!(!t.window.mentions(&name), "{name} under the cover");
+    }
+    t.click("duel:cover");
+    let (mine, theirs) = (held(&t, 1), held(&t, 0));
+    for name in theirs.iter().filter(|name| !mine.contains(name)) {
+        assert!(!t.window.mentions(name), "{name} is the other player's");
+    }
+}
+
+/// There each player sides behind the cover too, one after the other, and how many went is all that is said of it.
+#[test]
+fn at_one_shared_screen_each_sides_behind_the_cover() {
+    let (mut t, decks, _) = seated(table());
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+    t.still();
+    loses(&mut t, 1);
+    t.click("duel:match:side");
+    assert!(t.window.says("Player 1, take the screen to side."), "{:?}", t.window.said());
+    assert!(
+        !t.window.has("lounge:pile:0:0") && !t.window.has("duel:match:seat:1") && !t.window.has("lounge:side:done")
+    );
+    t.click("duel:match:takes");
+    assert!(t.window.has("lounge:pile:0:0") && !t.window.has("duel:match:seat:1"), "{:?}", t.window.said());
+    t.click("duel:match:done");
+    assert!(t.window.says("Player 2, take the screen to side.") && !t.window.has("lounge:pile:0:0"));
+    t.click("duel:match:takes");
+    t.click("lounge:pile:0:0");
+    t.click("lounge:pile:2:0");
+    t.click("lounge:side:done");
+    assert!(t.window.has("duel:cover") && t.state().turn == 1);
+    assert_ne!(main_of(&t, 1), sorted(decks[1].main.clone()));
+}

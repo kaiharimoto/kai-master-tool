@@ -701,6 +701,20 @@ impl Duels {
         self.save();
         // Turn 1 opens by itself too.
         self.begin_turn(app);
+        self.begins_covered(app);
+    }
+
+    /// A game dealt at one shared screen begins covered, with whoever goes first at the bottom: the one who dealt it may be the other.
+    fn begins_covered(&mut self, app: &App) {
+        if self.takes_turns(app) {
+            self.bottom = self.state().filter(|s| !s.before_turn_one()).map_or(0, |s| s.active);
+            self.cover(app);
+        }
+    }
+
+    /// Whether two people share this screen behind a cover.
+    pub(super) fn shares_the_screen(&self, app: &App) -> bool {
+        self.covers() && self.takes_turns(app)
     }
 
     /// Nothing of the last table's in hand, chosen or laid open: another stands there.
@@ -1376,7 +1390,7 @@ impl Duels {
 
     /// The table just turned covered until its next player takes the cover off, and what the last one had open put away.
     fn cover(&mut self, app: &App) {
-        if !self.covers() || !self.takes_turns(app) {
+        if !self.shares_the_screen(app) {
             return;
         }
         self.covered = true;

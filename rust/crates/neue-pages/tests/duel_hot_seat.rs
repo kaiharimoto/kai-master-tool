@@ -74,8 +74,10 @@ fn dealt_to((form, size, density): Screen, hidden: usize, kind: &str, n: usize) 
     let mut art = surfaces::raster_n32_premul((60, 88)).expect("a surface");
     art.canvas().clear(colour);
     t.window.hands.app.faces.put(theirs, art.image_snapshot());
-    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
     t.duels(|d, app| d.start(app, &header));
+    // Shown by seats from here on: a table dealt so begins covered, and here its first player has looked already.
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+    t.still();
     t
 }
 
