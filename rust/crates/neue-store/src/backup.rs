@@ -11,13 +11,15 @@ use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read as _, Write as _};
 
 use neue_core::ai::course::course;
+use neue_core::ai::crew::schedules;
+use neue_core::ai::lint::rule;
 use neue_core::ai::swarm::{campaign_log, swarm_paths};
 use neue_core::ai::tool_tiers::stricter;
 use neue_core::backup::paths::OfTable;
 use neue_core::backup::{self, BackupDeck, BackupManifest, paths};
 use neue_core::duel::net::net_replay;
 use neue_core::kotlinx::{self, Failure};
-use neue_core::model::card::CardId;
+use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{AiPrefs, NeuePreferences, PrepDoc, TierPrefs, UiPreferences, WebLibrary};
@@ -702,18 +704,42 @@ fn as_restored<'a>(root: &DataRoot, name: &str, data: &'a [u8]) -> Cow<'a, [u8]>
     with_now(root, name, data).map_or_else(|| as_put_back(name, data), Cow::Owned)
 }
 
-/// A deck's questions or its goals with what is there now: what the person has said no to or put aside since the backup stays so, and what was
-/// tried and found since is not forgotten. None for every other file, and where one of the two does not read.
+/// A file that holds the person's own word on what Ai may do, with what is there now: what they have said no to, put aside, turned off
+/// (B1676) or paused since the backup stays so, and what was tried and found since is not forgotten. None for every other file, and where
+/// one of the two does not read.
+///
+/// What Ai remembered by itself is none: its marks go back with the words they are of, which are Ai's own again there.
 fn with_now(root: &DataRoot, name: &str, data: &[u8]) -> Option<Vec<u8>> {
     let rule = sync::rule(name);
-    if !matches!(rule, ConflictRule::Questions | ConflictRule::Goals) {
+    if !matches!(rule, ConflictRule::Questions | ConflictRule::Goals | ConflictRule::Rules | ConflictRule::Schedules) {
         return None;
     }
     let now = root.read(name).ok()?;
     let (now, was) = (text(&now)?, text(data)?);
-    let both =
-        if rule == ConflictRule::Goals { sync_merges::goals(now, was).ok()? } else { sync_merges::questions(now, was) };
+    let both = match rule {
+        ConflictRule::Goals => sync_merges::goals(now, was).ok()?,
+        ConflictRule::Rules => rule::merge(None, now, was),
+        ConflictRule::Schedules => schedules_restored(now, was),
+        _ => sync_merges::questions(now, was),
+    };
     both.map(String::into_bytes)
+}
+
+/// Ai's standing schedules as the backup `was` has them, and after them those made since. One that is paused `now` stays paused, and one that
+/// ran since is not due again for it: each run is paid for.
+fn schedules_restored(now: &str, was: &str) -> Option<String> {
+    let (mut now, mut all) = (schedules::read_or_none(Some(now))?, schedules::read_or_none(Some(was))?);
+    for schedule in &mut all {
+        if let Some(here) = now.iter().find(|here| here.id == schedule.id) {
+            schedule.paused |= here.paused;
+            if here.last_run > schedule.last_run {
+                (schedule.last_run, schedule.last_conversation) = (here.last_run, here.last_conversation.clone());
+            }
+        }
+    }
+    now.retain(|here| all.iter().all(|schedule| schedule.id != here.id));
+    all.append(&mut now);
+    schedules::write(&all).ok()
 }
 
 /// The decks of a backup put back in one step of the library, which a slow disk is waited for once. One that does not read is left out by
@@ -980,6 +1006,48 @@ pub struct Newer {
     pub webs: Option<WebLibrary>,
     /// Prep's events, games and drills.
     pub prep: Option<PrepDoc>,
+    /// The settings.
+    pub settings: Option<NeuePreferences>,
+    /// The format, and whether the search reads effects.
+    pub choices: Option<(Format, bool)>,
+}
+
+/// The text a backup has of the row `key`: what the window has `newer` laid `over` the row as a save lays it, so that what a newer
+/// version keeps there stays beside it (B1675). Where there is none, or the row does not read, it is as it is stored if this version cannot
+/// read all of it, or else `written` anew.
+fn document<T>(
+    connection: &Connection,
+    key: &str,
+    newer: Option<&T>,
+    over: impl Fn(&str, &T) -> Result<String, prefs::SaveError>,
+    written: impl FnOnce(Option<&T>) -> Result<String, WriteError>,
+) -> Result<String, WriteError> {
+    let Some(stored) = prefs::get(connection, key)? else { return written(newer) };
+    let whole = prefs::kept_as_it_is(key, &stored).is_none();
+    match newer {
+        None if !whole => Ok(stored),
+        Some(newer) if !whole => match over(&stored, newer) {
+            Ok(text) => Ok(text),
+            Err(prefs::SaveError::Unreadable) => Ok(stored),
+            Err(prefs::SaveError::Encoding(why)) => Err(why.into()),
+            Err(prefs::SaveError::Sqlite(why)) => Err(why.into()),
+        },
+        newer => written(newer),
+    }
+}
+
+/// The classic settings of a backup, with the two choices Neue keeps there as the window has them where it has them `newer`.
+fn classic_document(connection: &Connection, newer: Option<(Format, bool)>) -> Result<String, WriteError> {
+    let stored = prefs::get(connection, documents::CLASSIC_UI)?;
+    if let Some((format, search_effects)) = newer
+        && let Ok(text) = prefs::classic_over(stored.as_deref(), format, search_effects)
+    {
+        return Ok(text);
+    }
+    match stored.filter(|text| !prefs::classic_is_whole(text)) {
+        Some(text) => Ok(text),
+        None => Ok(kotlinx::encode(&prefs::classic_ui(connection)?.value, &backup::CONFIG)?),
+    }
 }
 
 /// `BackupCenter.write`'s zip: every deck, the four settings documents, the folders that travel, and the manifest
@@ -992,7 +1060,7 @@ pub fn write(connection: &Connection, root: &DataRoot, made: &Made<'_>) -> Resul
     write_with(connection, root, made, &Newer::default())
 }
 
-/// [`write`], with the webs and Prep as the window has them where it has them `newer` (B1256).
+/// [`write`], with each settings document as the window has it where it has it `newer` (B1256).
 ///
 /// # Errors
 ///
@@ -1030,34 +1098,27 @@ pub fn write_with(
     }
     // A document this build cannot read whole goes in as it is stored: as this build reads it, it would be the defaults, or
     // short of what a newer build keeps, and a restore would put that over good settings elsewhere without a word.
-    let as_stored = |key: &str| -> Result<Option<String>, WriteError> {
-        Ok(prefs::get(connection, key)?.filter(|text| prefs::kept_as_it_is(key, text).is_some()))
-    };
-    let neue = match as_stored(documents::NEUE_UI)? {
-        Some(text) => text,
-        None => kotlinx::encode(&prefs::neue_ui(connection)?.value, &backup::CONFIG)?,
-    };
+    let neue = document(connection, documents::NEUE_UI, newer.settings.as_ref(), prefs::neue_ui_over, |newer| {
+        Ok(match newer {
+            Some(settings) => kotlinx::encode(settings, &backup::CONFIG)?,
+            None => kotlinx::encode(&prefs::neue_ui(connection)?.value, &backup::CONFIG)?,
+        })
+    })?;
     add(&mut zip, backup::NEUE_UI, neue.as_bytes())?;
-    let classic = match prefs::get(connection, documents::CLASSIC_UI)?.filter(|text| !prefs::classic_is_whole(text)) {
-        Some(text) => text,
-        None => kotlinx::encode(&prefs::classic_ui(connection)?.value, &backup::CONFIG)?,
-    };
-    add(&mut zip, backup::CLASSIC_UI, classic.as_bytes())?;
-    let webs = match as_stored(documents::WEBS)? {
-        Some(text) => text,
-        None => match &newer.webs {
+    add(&mut zip, backup::CLASSIC_UI, classic_document(connection, newer.choices)?.as_bytes())?;
+    let webs = document(connection, documents::WEBS, newer.webs.as_ref(), prefs::webs_over, |newer| {
+        Ok(match newer {
             Some(webs) => kotlinx::encode(webs, &backup::CONFIG)?,
             None => kotlinx::encode(&prefs::webs(connection)?.value, &backup::CONFIG)?,
-        },
-    };
+        })
+    })?;
     add(&mut zip, backup::WEBS, webs.as_bytes())?;
-    let prep = match as_stored(documents::PREP)? {
-        Some(text) => text,
-        None => match &newer.prep {
+    let prep = document(connection, documents::PREP, newer.prep.as_ref(), prefs::prep_over, |newer| {
+        Ok(match newer {
             Some(prep) => documents::prep_text(prep)?,
             None => documents::prep_text(&prefs::prep(connection)?.value)?,
-        },
-    };
+        })
+    })?;
     add(&mut zip, backup::PREP, prep.as_bytes())?;
     let mut file_count: usize = 0;
     for folder in FOLDERS {
@@ -1270,6 +1331,7 @@ mod tests {
         let newer = Newer {
             webs: kotlinx::decode(r#"{"webs":[{"id":"w1","name":"New","entries":[]}]}"#, &backup::CONFIG).ok(),
             prep: Some(documents::prep(Some(r#"{"active":"new"}"#)).value),
+            ..Newer::default()
         };
         let held = |newer: &Newer| {
             let backup = read(&write_with(&connection, &root, &made(""), newer).expect("written")).expect("read");
@@ -1279,6 +1341,119 @@ mod tests {
         assert!(webs.contains("\"New\"") && !webs.contains("\"Old\"") && prep.contains("\"new\""), "{webs} {prep}");
         let [webs, prep] = held(&Newer::default());
         assert!(webs.contains("\"Old\"") && prep.contains("\"old\""), "{webs} {prep}");
+    }
+
+    /// What the window holds and the disk refused goes into the backup, over a row that a newer app wrote a word more into too, and that
+    /// word with it: only a row that does not read stands as it is stored.
+    #[test]
+    fn what_the_window_has_newer_is_backed_up_over_a_row_with_a_newer_apps_words() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let webs = r#"{"webs":[{"id":"w1","name":"Old","entries":[]}],"fromLater":1}"#;
+        prefs::upsert(&connection, documents::WEBS, webs).expect("stored");
+        prefs::upsert(&connection, documents::PREP, r#"{"active":"old","fromLater":1}"#).expect("stored");
+        let mut newer = Newer {
+            webs: Some(prefs::webs(&connection).expect("read").value),
+            prep: Some(prefs::prep(&connection).expect("read").value),
+            ..Newer::default()
+        };
+        newer.webs.as_mut().expect("webs").webs[0].name = "New".into();
+        newer.prep.as_mut().expect("Prep").active = Some("new".into());
+        let backup = read(&write_with(&connection, &root, &made("By hand"), &newer).expect("written")).expect("read");
+        for (entry, new) in [(backup::WEBS, r#""name":"New""#), (backup::PREP, r#""active":"new""#)] {
+            let text = String::from_utf8_lossy(backup.get(entry).expect("there")).into_owned();
+            assert!(text.contains(new), "{entry} holds what the window had: {text}");
+            assert!(text.contains(r#""fromLater":1"#), "{entry} keeps the newer app's: {text}");
+        }
+    }
+
+    /// The settings the disk refused go into the backup as the window has them, over a row that a newer app wrote into too, and where there
+    /// is none; a row that does not read goes in as it is stored.
+    #[test]
+    fn the_settings_the_window_has_newer_are_backed_up() {
+        let (settings, classic) = (documents::NEUE_UI, documents::CLASSIC_UI);
+        for (stored, reads, later) in [
+            (None, true, false),
+            (Some((r#"{"scale":1.5}"#, r#"{"format":"OCG"}"#)), true, false),
+            (Some((r#"{"scale":1.5,"fromLater":1}"#, r#"{"format":"OCG","fromLater":1}"#)), true, true),
+            (Some((r#"{"scale":"big"}"#, r#"{"format":7}"#)), false, false),
+        ] {
+            let dir = tempfile::tempdir().expect("a temporary folder");
+            let (connection, root) = store(dir.path());
+            if let Some((ui, classic_ui)) = stored {
+                prefs::upsert(&connection, settings, ui).expect("stored");
+                prefs::upsert(&connection, classic, classic_ui).expect("stored");
+            }
+            let mut window = documents::neue_ui(None).value;
+            window.scale = 1.25;
+            let newer = Newer { settings: Some(window), choices: Some((Format::Tcg, true)), ..Newer::default() };
+            let bytes = write_with(&connection, &root, &made("By hand"), &newer).expect("written");
+            let backup = read(&bytes).expect("read");
+            let words = |entry: &str| String::from_utf8_lossy(backup.get(entry).expect("there")).into_owned();
+            let (ui, classic_ui) = (words(backup::NEUE_UI), words(backup::CLASSIC_UI));
+            if reads {
+                assert!((documents::neue_ui(Some(&ui)).value.scale - 1.25).abs() < f32::EPSILON, "{ui}");
+                let read = documents::classic_ui(Some(&classic_ui)).value;
+                assert_eq!((read.format, read.search_effects), (Format::Tcg, true), "{classic_ui}");
+            } else {
+                assert_eq!((ui.as_str(), classic_ui.as_str()), stored.expect("there"));
+            }
+            assert_eq!((ui.contains("fromLater"), classic_ui.contains("fromLater")), (later, later));
+        }
+    }
+
+    /// A schedule the person paused since the backup stays paused, one that ran since is not due again for it, and one made since is there
+    /// still: each run is paid for.
+    #[test]
+    fn a_restore_begins_no_schedule_that_was_paused_and_drops_none() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let place = format!("ai/{}", schedules::PATH);
+        let one = |id: &str, paused: bool, last_run: i64| {
+            let text = format!(
+                r#"[{{"id":"{id}","brief":"Count the lanterns","everyMinutes":60,"desk":"d","paused":{paused},
+                "lastRun":{last_run},"lastConversation":"c{last_run}","profile":{{"name":"p"}}}}]"#
+            );
+            schedules::read(Some(&text)).pop().expect("a schedule")
+        };
+        let keeps = |all: &[schedules::Schedule]| {
+            root.create_dir("ai").expect("made");
+            root.write(&place, schedules::write(all).expect("words").as_bytes()).expect("kept");
+        };
+        keeps(&[one("off", false, 5), one("ran", false, 5), one("gone", false, 5), one("was off", true, 9)]);
+        let backup = read(&write(&connection, &root, &made("By hand")).expect("written")).expect("a backup");
+        keeps(&[one("off", true, 5), one("ran", false, 70), one("was off", false, 5), one("new", false, 0)]);
+        restore(&connection, &root, &backup, 100).expect("restored");
+        let now = schedules::read(Some(&String::from_utf8(root.read(&place).expect("there")).expect("words")));
+        let now: Vec<_> =
+            now.iter().map(|s| (s.id.as_str(), s.paused, s.last_run, s.last_conversation.as_str())).collect();
+        let (off, ran) = (("off", true, 5, "c5"), ("ran", false, 70, "c70"));
+        assert_eq!(now, [off, ran, ("gone", false, 5, "c5"), ("was off", true, 9, "c9"), ("new", false, 0, "c0")]);
+        // Where what is here does not read, the backup's stands.
+        root.write(&place, b"cut o").expect("kept");
+        restore(&connection, &root, &backup, 100).expect("restored");
+        assert_eq!(root.read(&place).expect("there"), backup.get(&place).expect("in it"));
+    }
+
+    /// A rule of Ai's that the person turned off since the backup stays off, as their no to a question does.
+    #[test]
+    fn a_rule_turned_off_since_the_backup_stays_off() {
+        use neue_core::ai::lint::rule::{self, OFF, Rule, Rules};
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let place = format!("ai/{}", rule::path("d1"));
+        root.create_dir("ai/rules").expect("made");
+        let on = Rule { made: 1, yes: 1, ..Rule::default() };
+        let mut rules = Rules::default();
+        rules.rules.push(("r1".into(), on));
+        root.write(&place, rule::write(&rules).expect("words").as_bytes()).expect("kept");
+        let backup = read(&write(&connection, &root, &made("By hand")).expect("written")).expect("a backup");
+        (rules.rules[0].1.hand, rules.rules[0].1.hand_at) = (OFF.into(), 9);
+        root.write(&place, rule::write(&rules).expect("words").as_bytes()).expect("kept");
+        restore(&connection, &root, &backup, 20).expect("restored");
+        let text = String::from_utf8(root.read(&place).expect("there")).expect("words");
+        let now = rule::read(Some(&text)).expect("read");
+        assert_eq!((now.rules[0].1.hand.as_str(), now.rules[0].1.hand_at), (OFF, 9));
     }
 
     #[test]
