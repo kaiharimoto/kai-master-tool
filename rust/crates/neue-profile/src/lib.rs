@@ -1582,6 +1582,25 @@ impl DataRoot {
         Ok(Self { line: Some(line::Line::new()), ..Self::open_taken_at(dir)? })
     }
 
+    /// The folder of a trial by two computers (`tools/rewrite/two-on-a-share.py`), on a real share or on this computer's own disk, as one that has
+    /// a line. **Only in a test** (the `testing` feature), only on a machine that says it was made to be thrown away, and only in a folder or a
+    /// share the trial made itself, which its name says: no real data folder is reached through this.
+    ///
+    /// # Errors
+    ///
+    /// It is no such folder, or this is no such machine; or a rule of the wall refuses it.
+    #[cfg(feature = "testing")]
+    pub fn open_trials_at(dir: &Path) -> Result<Self, Refusal> {
+        let env = Env { shares: true, ..Env::of_process()? };
+        let real = resolved_there(env.os, dir)?;
+        let of_a_trial = real.text().split(['\\', '/']).any(|part| part.starts_with("neue-trial-"));
+        if !of_a_trial || std::env::var("NEUE_THROWAWAY").as_deref() != Ok("1") {
+            return Err(Refusal::Outside { path: real.text() });
+        }
+        let others = with_real_where_there(&env, production_roots(&env)?);
+        Ok(Self { line: Some(line::Line::new()), ..Self::taken_over(real, others, &[])? })
+    }
+
     /// The made-up share goes away, or is back. **Only in a test** (the `testing` feature), as the two after it.
     #[cfg(feature = "testing")]
     pub fn share_goes(&self, away: bool) {
@@ -1787,6 +1806,10 @@ impl DataRoot {
         if self.line.as_ref().is_some_and(line::Line::has_another) {
             return Ok(None);
         }
+        #[cfg(feature = "testing")]
+        if self.line.as_ref().is_some_and(line::Line::is_away) {
+            return Err(io(&path, &io::ErrorKind::HostUnreachable.into()));
+        }
         let hold = lock::take(&path, wait).map_err(|error| io(&path, &error))?;
         if let (Some(line), Some(hold)) = (&self.line, &hold) {
             line.held(self, hold.file()).map_err(|error| io(&path, &error))?;
@@ -1843,8 +1866,12 @@ impl DataRoot {
             return Err(Refusal::Unsupported);
         }
         let env = Env::of_process()?;
+        // Beside the folder; a trial's computers share that, and each has a place of its own.
         #[cfg(feature = "testing")]
-        let base = self.real.parent().ok_or(Refusal::Unsupported)?;
+        let base = match std::env::var("NEUE_TRIAL_HERE") {
+            Ok(here) => Lexical::read(env.os, &here)?,
+            Err(_) => self.real.parent().ok_or(Refusal::Unsupported)?,
+        };
         #[cfg(not(feature = "testing"))]
         let base = match env.local_appdata.text("LOCALAPPDATA")? {
             Some(local) => Lexical::read(env.os, local).map_err(|_| Refusal::Unknown {

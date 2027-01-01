@@ -244,6 +244,11 @@ impl Line {
         self.state().seam.away = away;
     }
 
+    /// Whether a test says that it is gone.
+    pub(crate) fn is_away(&self) -> bool {
+        self.state().seam.away
+    }
+
     /// Another computer has the lock, or has let it go.
     pub(crate) fn is_anothers(&self, anothers: bool) {
         self.state().seam.anothers = anothers;
