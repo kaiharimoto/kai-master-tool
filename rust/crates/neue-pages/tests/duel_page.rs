@@ -158,6 +158,51 @@ fn a_new_hand_is_one_press_and_the_ones_before_it_are_kept_as_they_were_left() {
     assert!(!t.window.says("Previous hand") && !t.window.says("Next hand"));
 }
 
+/// However often a hand is gone back to, it is one replay, as it was left last; and each that was played is one (B1705).
+#[test]
+fn a_test_hand_is_one_replay_however_often_it_is_gone_back_to() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let steps = |t: &mut Table| {
+        t.duels(|d, _| d.load_replays());
+        let mut all: Vec<usize> = t.duel().library.replays.iter().map(|r| r.entries).collect();
+        all.sort_unstable();
+        all
+    };
+    t.click("duel:test");
+    t.played("lp -100");
+    t.pass(50);
+    t.click("duel:bar:hand");
+    assert_eq!(steps(&mut t), [1]);
+    for played in 2..5 {
+        t.pass(50);
+        t.click("duel:bar:hand:before");
+        t.played("lp -100");
+        t.pass(50);
+        t.click("duel:bar:hand:after");
+        assert_eq!(steps(&mut t), [played], "the hand as it was left last, and the one not played is none");
+    }
+    // The second hand, played and turned away from, is kept though another duel lets go of it.
+    t.played("lp -100");
+    t.played("lp -100");
+    t.pass(50);
+    t.click("duel:bar:hand:before");
+    assert_eq!(steps(&mut t), [2, 4]);
+    // What the person has made theirs is not written over: the hand is another replay beside it.
+    let first = t.duel().library.replays.iter().find(|r| r.entries == 4).expect("the first hand").id.clone();
+    t.duels(|d, _| {
+        assert!(d.open_replay(&first, None));
+        d.annotate("Here it was lost");
+        d.close_replay();
+    });
+    t.played("lp -100");
+    t.pass(50);
+    t.click("duel:bar:hand:after");
+    assert_eq!(steps(&mut t), [2, 5, 5]);
+    t.duels(|d, _| assert!(d.open_replay(&first, None)));
+    let kept = format!("{:?}", t.duel().replay.as_ref().expect("a replay").record.entries);
+    assert!(kept.contains("Here it was lost"), "{kept}");
+}
+
 #[test]
 fn a_new_hand_is_dealt_from_the_deck_as_the_builder_has_it_now() {
     let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
