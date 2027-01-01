@@ -791,26 +791,28 @@ impl Kit {
     }
 
     /// A note known as `name`, whose action is the press beside its word. Its words are said whole: where they would take more than three lines beside the action,
-    /// as with large letters on a phone, the action stands under them. *Dismiss* stands before it where `dismiss` is there.
+    /// as with large letters on a phone, the action stands under them. A `second` stands
+    /// before it, quieter.
     pub fn notice_pressed(
         &self,
         name: &str,
         message: &str,
         action: Option<(&str, Press)>,
-        dismiss: Option<Press>,
+        second: Option<(&str, Press)>,
     ) -> Node {
         const BESIDE: f32 = 3.5;
         const LINES: usize = 10;
         let (gutter, unit2) = (self.px(16.0), self.px(8.0));
         let (kit, message) = (self.clone(), message.to_string());
-        let action = action.map(|(words, press)| (words.to_string(), press));
+        let own = |it: Option<(&str, Press)>| it.map(|(words, press)| (words.to_string(), press));
+        let (action, second) = (own(action), own(second));
         let laid = move |room: Constraints| {
             let words = kit.nu_text(&message, Role::Text, kit.colors.ink, Some(LINES), TextAlign::Left);
             let Some((action, press)) = &action else { return words };
             let action = kit.action(action, ActionStyle { primary: true, ..ActionStyle::default() });
             let mut action = action.outside(vec![Modifier::Press(press.clone())]);
-            if let Some(press) = &dismiss {
-                let away = kit.action("Dismiss", ActionStyle::default()).pressing(press.clone());
+            if let Some((words, press)) = &second {
+                let away = kit.action(words, ActionStyle::default()).pressing(press.clone());
                 action = Node::row(gutter, Bias::START, vec![away, action]);
             }
             let whole = Constraints::up_to(room.max_width, INFINITY);

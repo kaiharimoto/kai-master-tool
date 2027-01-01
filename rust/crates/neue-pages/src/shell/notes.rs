@@ -25,8 +25,8 @@ const ON_A_PHONE: usize = 2;
 
 /// The note's action pressed, and the builder's.
 pub(super) const NOTE: &str = "shell:note";
-/// The note put away.
-pub(super) const AWAY: &str = "shell:note-away";
+/// Its second action: put away, most often.
+pub(super) const SECOND: &str = "shell:note-away";
 /// What a note says of something that went wrong, whoever worded it: many an error comes whole from where it arose.
 const NOT_DONE: &str = " could not be ";
 
@@ -41,7 +41,7 @@ pub(super) const UNDO: &str = "shell:toast";
 pub struct Note {
     words: String,
     action: Option<(String, Deed)>,
-    dismiss: Option<Deed>,
+    second: Option<Second>,
     lasts: i64,
     stays: bool,
     fails: bool,
@@ -55,11 +55,20 @@ fn to_read(words: &str, floor: i64) -> i64 {
     if more == 0 { floor } else { floor.max(TOAST_MS.saturating_add(more)) }
 }
 
+/// What stands before a note's action.
+#[derive(Clone)]
+struct Second {
+    words: String,
+    does: Deed,
+    /// The note goes with it.
+    ends: bool,
+}
+
 impl Note {
     /// A note that says `words` for six seconds, or for as long as they take to read. A system's own are said as a person would ([`plain`]).
     pub fn new(words: impl Into<String>) -> Self {
         let words = plain(&words.into());
-        let note = Note { words, action: None, dismiss: None, lasts: LASTS_MS, stays: false, fails: false, of: None };
+        let note = Note { words, action: None, second: None, lasts: LASTS_MS, stays: false, fails: false, of: None };
         if note.words.contains(NOT_DONE) { note.failing() } else { note }
     }
 
@@ -89,7 +98,14 @@ impl Note {
     /// With *Dismiss* before its action, which puts the note away and does `does` (`onDismiss`).
     #[must_use]
     pub fn dismissed(mut self, does: impl Fn(&mut App) + 'static) -> Self {
-        self.dismiss = Some(std::rc::Rc::new(does));
+        self.second = Some(Second { words: "Dismiss".into(), does: std::rc::Rc::new(does), ends: true });
+        self
+    }
+
+    /// With a second action before its own, which does `does` and leaves the note where it is, for the first is still to be answered.
+    #[must_use]
+    pub fn also(mut self, action: &str, does: impl Fn(&mut App) + 'static) -> Self {
+        self.second = Some(Second { words: action.to_string(), does: std::rc::Rc::new(does), ends: false });
         self
     }
 
@@ -109,7 +125,7 @@ impl Note {
 
     /// Whether it is a failure's and stands with them: one with a time or an end of its own is not.
     fn stands(&self) -> bool {
-        self.fails && !self.stays && self.dismiss.is_none()
+        self.fails && !self.stays && self.second.is_none()
     }
 
     /// Its words.
@@ -187,8 +203,8 @@ impl Notes {
             Some(own) if own.stays && note.stays => {
                 own.words = format!("{} {}", own.words, note.words);
                 own.lasts = own.lasts.max(note.lasts);
-                if !own.acts() && own.dismiss.is_none() {
-                    (own.action, own.dismiss) = (note.action, note.dismiss);
+                if !own.acts() && own.second.is_none() {
+                    (own.action, own.second) = (note.action, note.second);
                 }
                 self.own_until = None;
                 self.shows();
@@ -273,9 +289,13 @@ impl Notes {
         self.put_away()?.action.map(|(_, does)| does)
     }
 
-    /// Takes the window's own note away for the person, handing back what is to be done then.
-    pub(super) fn dismiss(&mut self) -> Option<Deed> {
-        self.put_away()?.dismiss
+    /// The note's second action pressed: what is to be done then, the note put away where it goes with it.
+    pub(super) fn second(&mut self) -> Option<Deed> {
+        let second = self.own.as_ref()?.second.clone()?;
+        if second.ends {
+            self.put_away();
+        }
+        Some(second.does)
     }
 
     /// Whether a note stands.
@@ -394,7 +414,7 @@ pub(super) fn draw(kit: &Kit, app: &App, under: f32, listens: Option<&str>) -> O
         let mends = Press::new(format!("{MENDS}{}", one.number));
         let read = Press::new(format!("{READ}{}", one.number)).told(format!("Dismiss, {}", note.words));
         let (action, away) = match &note.action {
-            Some((words, _)) => ((words.as_str(), mends), Some(read)),
+            Some((words, _)) => ((words.as_str(), mends), Some(("Dismiss", read))),
             None => (("Dismiss", read), None),
         };
         let said = kit.notice_pressed(&format!("shell:failed:{}", one.number), &note.words, Some(action), away);
@@ -409,8 +429,8 @@ pub(super) fn draw(kit: &Kit, app: &App, under: f32, listens: Option<&str>) -> O
         // which is about to be pressed, stands lowest.
         let at = if note.acts() { column.len() } else { 0 };
         let action = note.action.as_ref().map(|(words, _)| (words.as_str(), Press::new(NOTE)));
-        let away = note.dismiss.as_ref().map(|_| Press::new(AWAY));
-        column.insert(at, kit.notice_pressed("shell:own", &note.words, action, away));
+        let second = note.second.as_ref().map(|second| (second.words.as_str(), Press::new(SECOND)));
+        column.insert(at, kit.notice_pressed("shell:own", &note.words, action, second));
     }
     column.extend(listens.map(|words| listening(kit, words)));
     let (end, bottom) = room(app, under);

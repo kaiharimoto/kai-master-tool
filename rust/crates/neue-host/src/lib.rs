@@ -284,6 +284,8 @@ pub struct Host {
     early: Option<guard::Early>,
     /// What the last run left to be said ([`Host::restarted`]).
     left: Option<guard::Left>,
+    /// The trace of the crash the last run ended in.
+    crashed: Option<String>,
     /// The deck nobody saved, for a crash's hook, and which one was left there last ([`crash_copy`]).
     standing: crash_copy::Standing,
     stood: Option<(Option<String>, u64, String)>,
@@ -423,6 +425,7 @@ impl Host {
             copied: None,
             early: None,
             left: None,
+            crashed: None,
             standing: crash_copy::Standing::default(),
             stood: None,
             owed: (false, false),
