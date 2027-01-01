@@ -233,7 +233,21 @@ the deck changed while a lesson is kept.
    - My play changed no web by hand on such a device: its window had read its webs before. `what_a_newer_app_left_here_stops_no_sync_and_stays` asks that.
    **kai's week, the two check files** (boxes 10 to 15): the lead's e02d8ff016 and a4407f2086 (box 10 takes its earlier copy and both files away first, box 11 its program): yes, by reading; Windows runs the boxes. rel-installs' reader of the
    two files, 4d45162f47: **not yet**. It says yes to a copy that broke off halfway, as both checks of 1.90.3 do: it is to tell how many files were counted, and its rows are to say boxes 10, 13 and 14.
-   **Next**: rel-installs' mended reader (`tools/release/read-week.py`), which comes before all else; r67c's joins on the second tree, and what comes after 8bdc5d1d3a.
+   rel-installs' mended reader, 46ea8f0535: **yes** (its own test, my probes, and 32 made-up files each in a place of its own). Its boxes on a Windows PC were not run by me.
+   **Next**: what was not read of the one difference below; r67c's joins on the second tree, and what comes after 8bdc5d1d3a.
+
+**The second tree (44ff01bbbd) against 1.90.3 as one difference, the stores' half.** What two series do together, each missed by reading one alone:
+
+1. `neue-store/src/backup.rs`, `write_with`: where the disk refused the window's newer webs or Prep and the row holds a newer app's words, the backup holds the **old** ones. B1531 made
+   such a row one that is saved over; the backup still takes it as one that is not. Mend: the window's, with the newer app's words kept as a save keeps them; as it is stored only where it does not read.
+2. The same file, `with_now`: a restore keeps the person's no to a question and a goal, and puts Ai's rules back whole: one the person turned off since refuses again. Mend: `rule::merge(None, now, was)` there too.
+   Both have a test in [the patch](review-a-two-stores.patch) (`git am` will not take it, `git apply` does, on 732f1b1b2f): they fall, and with a trial mend all 108 of neue-store's pass. The mend is not in it.
+3. `duel/cover.json` is not in `neue-store/tests/stores.txt`, so not in `STORES.md` either. It stays home here; an app before this one, put back, would send it. One switch, harmless.
+4. `deck_learning::carried`: a copied deck takes its guide and rules and not `ai/remembered/guides/<deck>.json`, so what Ai wrote by itself in the copy is not marked as its own.
+5. Back on 1.90.3 a chapter of a swarm that waits is refused by its gates, which is final: on the newer app again it is written anew. Read, not run.
+
+Held up: what is private of Ai's and which backup holds it; a campaign's amount a day, in a backup; a run beside the panel under a sync; the nights as a deck is deleted, Ai is turned off or all is forgotten; a log of both times;
+a way back stopped in the middle; the site's place changed while a guide is up. Not read: what draws, `world/reading.rs`, the Lounge's rooms, and the updates' clearing away.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC

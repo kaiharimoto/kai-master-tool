@@ -1,0 +1,55 @@
+diff --git a/rust/crates/neue-store/src/backup.rs b/rust/crates/neue-store/src/backup.rs
+index 06fdf96bb4..22bd66adbd 100644
+--- a/rust/crates/neue-store/src/backup.rs
++++ b/rust/crates/neue-store/src/backup.rs
+@@ -1281,6 +1281,50 @@ mod tests {
+         assert!(webs.contains("\"Old\"") && prep.contains("\"old\""), "{webs} {prep}");
+     }
+ 
++    /// What the window holds and the disk refused goes into the backup, over a row that a newer app wrote a word more into too, and that
++    /// word with it: only a row that does not read stands as it is stored.
++    #[test]
++    fn what_the_window_has_newer_is_backed_up_over_a_row_with_a_newer_apps_words() {
++        let dir = tempfile::tempdir().expect("a temporary folder");
++        let (connection, root) = store(dir.path());
++        let webs = r#"{"webs":[{"id":"w1","name":"Old","entries":[]}],"fromLater":1}"#;
++        prefs::upsert(&connection, documents::WEBS, webs).expect("stored");
++        prefs::upsert(&connection, documents::PREP, r#"{"active":"old","fromLater":1}"#).expect("stored");
++        let mut newer = Newer {
++            webs: Some(prefs::webs(&connection).expect("read").value),
++            prep: Some(prefs::prep(&connection).expect("read").value),
++        };
++        newer.webs.as_mut().expect("webs").webs[0].name = "New".into();
++        newer.prep.as_mut().expect("Prep").active = Some("new".into());
++        let backup = read(&write_with(&connection, &root, &made("By hand"), &newer).expect("written")).expect("read");
++        for (entry, new) in [(backup::WEBS, r#""name":"New""#), (backup::PREP, r#""active":"new""#)] {
++            let text = String::from_utf8_lossy(backup.get(entry).expect("there")).into_owned();
++            assert!(text.contains(new), "{entry} holds what the window had: {text}");
++            assert!(text.contains(r#""fromLater":1"#), "{entry} keeps the newer app's: {text}");
++        }
++    }
++
++    /// A rule of Ai's that the person turned off since the backup stays off, as their no to a question does.
++    #[test]
++    fn a_rule_turned_off_since_the_backup_stays_off() {
++        use neue_core::ai::lint::rule::{self, OFF, Rule, Rules};
++        let dir = tempfile::tempdir().expect("a temporary folder");
++        let (connection, root) = store(dir.path());
++        let place = format!("ai/{}", rule::path("d1"));
++        root.create_dir("ai/rules").expect("made");
++        let on = Rule { made: 1, yes: 1, ..Rule::default() };
++        let mut rules = Rules::default();
++        rules.rules.push(("r1".into(), on));
++        root.write(&place, rule::write(&rules).expect("words").as_bytes()).expect("kept");
++        let backup = read(&write(&connection, &root, &made("By hand")).expect("written")).expect("a backup");
++        (rules.rules[0].1.hand, rules.rules[0].1.hand_at) = (OFF.into(), 9);
++        root.write(&place, rule::write(&rules).expect("words").as_bytes()).expect("kept");
++        restore(&connection, &root, &backup, 20).expect("restored");
++        let text = String::from_utf8(root.read(&place).expect("there")).expect("words");
++        let now = rule::read(Some(&text)).expect("read");
++        assert_eq!((now.rules[0].1.hand.as_str(), now.rules[0].1.hand_at), (OFF, 9));
++    }
++
+     #[test]
+     fn a_document_this_build_cannot_read_whole_is_backed_up_as_it_is_stored() {
+         let dir = tempfile::tempdir().expect("a temporary folder");
