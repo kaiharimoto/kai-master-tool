@@ -57,7 +57,7 @@
   taken, and a finger beside it, Back, five wrong fingers and a lock sign nothing. **B1645** (a Yes signed as a letter with sync off) is mended, for after the switch, and the
   walk holds it after a lock on both (run 53066363390, of `a6fb90862b`, green). **B1637** holds on Android 15 and 16
   (run 53089866986, of `c6558d64e3`, green): no voice, and both answers ask for one. The data folder's step in `versions.py` asked as the shell and was refused, as any program
-  but the system's is (run 53089868621); it asks as the image's root since, and **has not run since**. In the same run the launcher's recent apps moved for no finger.
+  but the system's is (run 53089868621); it asks as the image's root since, and is **green** (run 53095724086). There the launcher's recent apps moved for no finger, as the time before; the walk asks Android itself then, and that **has not run since**.
   **B1647** (a recogniser on the device that lacks the language was never followed by the ordinary one; Kotlin's is not yet) is mended in `a6fb90862b`, and kai has said yes to it
   **with the line that says so** ("Your phone's speech service is listening. It may send what you say to its maker."), which stands wherever the ordinary one listens: the three
   commits (`a6fb90862b`, `dd98ea6bd6`, `c6558d64e3`) join together or not at all. Run on no device; no walk looks at the line, for an emulator's ordinary recogniser ends at once for want of a language too. Still nobody's: a split deck before the camera, what the camera's picture shows, half a folder.

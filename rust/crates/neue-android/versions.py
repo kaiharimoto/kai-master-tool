@@ -296,6 +296,11 @@ class Versions(day.Day):
         if not self.here:
             gl = next((words for tag, words in list(phone.said) if tag == "NeueSurface" and "GL made" in words), "")
             self.held(bool(gl), f"the surface: {gl or 'no GL was made'}")
+            # An app of the image's own that did not answer as it started has Android's question over ours (run 53095724086).
+            for other in re.findall(r"Application Not Responding: ([\w.]+)", phone.shell("dumpsys window windows")):
+                if other != phone.pkg:
+                    phone.shell(f"am force-stop {other}")
+                    phone.wait(2)
             self.held(phone.paper() == "#ffffff", f"Android shows its paper as {phone.paper()}")
             colours = phone.colours("card:main:0")
             self.held(colours >= 500, f"Android shows a card where the app says it is: {colours} colours")
@@ -748,12 +753,19 @@ class Versions(day.Day):
                 break
             phone.picture(f"12c-after-finger-{n + 1}")
         else:
-            phone.home()
-            # Its answer goes on for minutes and holds the process, which the steps after this one have Android end.
-            phone.shell(f"am force-stop {phone.pkg}")
-            phone.front()
-            phone.wait(4)
-            raise Gone("the finger did not take the app out of the recent apps (12c-recent-apps.png, 12c-after-finger-1.png and on)")
+            # The launcher of Android 15 answered no finger twice, its page whole before it (runs 53089868621 and 53095724086). What it asks of
+            # Android when a card is swiped away is asked without it, and that is said.
+            task = re.search(r"Task(?:Record)?\{\S+ #(\d+) [^\n]*A=(?:\d+:)?%s(?![\w.])" % re.escape(phone.pkg), phone.shell("dumpsys activity recents"))
+            if task:
+                phone.shell(f"am stack remove {task[1]}")
+                self.note("- the launcher let no finger take the card away: Android is asked to take the app out of the recent apps, as the launcher asks")
+            if not task or not phone.says("NeueLife", "android_main ends", since, 10):
+                phone.shell("input keyevent KEYCODE_HOME")
+                # Its answer goes on for minutes and holds the process, which the steps after this one have Android end.
+                phone.shell(f"am force-stop {phone.pkg}")
+                phone.front()
+                phone.wait(4)
+                raise Gone("neither the finger nor Android itself took the app out of the recent apps (12c-recent-apps.png, 12c-after-finger-1.png and on)")
         self.note(f"- its process, {was}, " + ("goes on without a window" if phone.pid() == was else "ended with it"))
         phone.wait(2)
         talk = next((talk for talk in self.sessions() if words in talk), "")
