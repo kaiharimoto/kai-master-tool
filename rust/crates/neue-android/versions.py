@@ -140,7 +140,7 @@ class Device(day.Emulator):
         return [words for words, _ in self.told()]
 
     def told(self):
-        """The same, each with its middle."""
+        """The same, each with its middle. What a list has out of sight is told too, and with a place of no size: it cannot be pressed there."""
         self.shell("rm -f /sdcard/versions.xml; uiautomator dump /sdcard/versions.xml > /dev/null 2>&1")
         said = self.shell("cat /sdcard/versions.xml 2> /dev/null")
         told = []
@@ -149,7 +149,7 @@ class Device(day.Emulator):
             at = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
             if f'package="{self.pkg}"' in node and words and at:
                 l, t, r, b = map(int, at.groups())
-                told.append((html.unescape(words[0]), ((l + r) // 2, (t + b) // 2)))
+                told.append((html.unescape(words[0]), ((l + r) // 2, (t + b) // 2) if r - l >= 30 and b - t >= 30 else None))
         return told
 
     def unwritten(self, path):
@@ -1065,7 +1065,7 @@ class Versions(day.Day):
         phone, found = self.phone, []
 
         def there():
-            found[:] = [at for said, at in phone.told() if said.startswith(words)]
+            found[:] = [at for said, at in phone.told() if at and said.startswith(words)]
             return bool(found)
 
         for _ in range(8 if down else 1):

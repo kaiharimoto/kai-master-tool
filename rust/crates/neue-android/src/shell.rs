@@ -1181,7 +1181,8 @@ impl Shell {
         if let Some(name) = self.host.shell.take_chosen() {
             say_walk(TOUCH, || format!("pressed {name}"));
             let over = matches!(self.typing, Some(Keys::Palette | Keys::Dialog | Keys::Secret));
-            if self.keyboard == 0 && (over || self.typing.is_some() && self.host.pressed_its_field(&name)) {
+            // Not up, or never said to be: the first one of all is put away by Back before it has come, and nothing is said of it.
+            if self.keyboard != 1 && (over || self.typing.is_some() && self.host.pressed_its_field(&name)) {
                 self.typing = None;
             }
         }
