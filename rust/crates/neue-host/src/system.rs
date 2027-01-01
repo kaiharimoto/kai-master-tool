@@ -17,6 +17,7 @@ use neue_pages::{backups, brought, imports, installers, offline, study, sync, up
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
+use crate::unkept::Way;
 use crate::{Host, Leaves, guard, notices};
 
 /// What a file is opened for.
@@ -319,7 +320,7 @@ impl Host {
     fn installs(&mut self, system: &mut (dyn System + 'static), name: &str) {
         let mut busy = guard::blockers(&self.app);
         busy.retain(|one| one != guard::SYNC);
-        if updates::waits(&mut self.app, &busy) {
+        if updates::waits(&mut self.app, &busy) || !self.goes(Way::Installs(name.to_string())) {
             return;
         }
         let file = self.app.folder.as_ref().map(|folder| folder.file_path(&installers::file(name)));

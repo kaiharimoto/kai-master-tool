@@ -8,10 +8,10 @@ use std::time::{Duration, Instant};
 
 use neue_core::model::card::CardId;
 use neue_core::stored::documents;
-use neue_host::{Host, builder, seed};
+use neue_host::{Host, Leaves, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::face::hold_still;
-use neue_pages::desk::Outcome;
+use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::prep::Prep;
 use neue_pages::shell::Held;
 use neue_pages::webs::Webs;
@@ -514,4 +514,85 @@ fn a_restore_during_a_duel_across_the_network_leaves_the_duel_and_its_line() {
         (d.library.unread, d.records.unread())
     });
     assert_eq!(read, (1, 1), "the replays and the results are read again");
+}
+
+/// A disk with no room left: the library takes no deck, and nothing is written in the folder of copies or for the next start.
+fn no_room(host: &Host, root: &DataRoot) {
+    let library = host.app.library.as_deref().expect("a library");
+    library
+        .execute_batch(
+            "CREATE TEMP TRIGGER no_room BEFORE UPDATE ON main.deckEntity BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;
+             CREATE TEMP TRIGGER no_room_new BEFORE INSERT ON main.deckEntity BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;",
+        )
+        .expect("refuses");
+    root.write("recovered", b"in its way").expect("written");
+}
+
+fn room_again(host: &Host, root: &DataRoot) {
+    let library = host.app.library.as_deref().expect("a library");
+    library.execute_batch("DROP TRIGGER temp.no_room; DROP TRIGGER temp.no_room_new").expect("takes again");
+    root.remove_file("recovered").expect("out of its way");
+}
+
+fn press(host: &mut Host, name: &str) {
+    let at = host.lay_out().expect("a page").placed.press_at(name).unwrap_or_else(|| panic!("no {name}"));
+    let (x, y) = (f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3]));
+    for input in
+        [Input::Moved(x, y), Input::Pressed(x, y, Button::Primary, false), Input::Released(x, y, Button::Primary)]
+    {
+        host.dispatch(input);
+    }
+}
+
+const ASKED: &str = "Close without saving?";
+
+/// B1747: the deck was nowhere but in memory, and the window closed on it without a word.
+#[test]
+fn a_deck_that_could_be_kept_nowhere_holds_the_window_open_until_the_person_says() {
+    for auto_save in [true, false] {
+        let (_dir, root) = root();
+        let (mut host, _) = open(&root);
+        host.app.update_settings(|s| s.auto_save_on = auto_save);
+        host.app.builder.name = "Lantern Parade".into();
+        assert!(host.closes(), "with nothing owed it closes");
+        let before = host.app.builder.deck.main.len();
+        change(&mut host);
+        no_room(&host, &root);
+        assert!(!host.closes() && !host.closes(), "asked once, however often its X is pressed");
+        assert!(says(&mut host, ASKED) && says(&mut host, "\u{201c}Lantern Parade\u{201d}"), "auto save {auto_save}");
+        assert_eq!(says(&mut host, "the disk is full"), auto_save);
+        press(&mut host, "unkept:keep");
+        assert!(!host.closes_anyway() && !says(&mut host, ASKED) && !host.app.dialog_open());
+
+        // Asked again, and let go.
+        assert!(!host.closes() && says(&mut host, ASKED));
+        press(&mut host, "unkept:close");
+        assert!(host.closes_anyway() && !host.closes_anyway());
+
+        // With room again nothing is asked: it is in the library, or a copy lies beside it that the next start tells of.
+        room_again(&host, &root);
+        assert!(host.closes() && !says(&mut host, ASKED));
+        host.closing();
+        assert_eq!(host.app.builder.dirty, !auto_save);
+        let (mut next, _) = open(&root);
+        next.restarted(&root);
+        assert_eq!(next.app.builder.deck.main.len(), before + usize::from(auto_save));
+        assert_eq!(says(&mut next, "Your unsaved deck was kept as"), !auto_save);
+    }
+}
+
+/// A restart or an update the person asked for asks as the window does, and goes on by itself once they let it.
+#[test]
+fn whatever_closes_the_app_for_the_person_asks_first_and_then_goes_its_own_way() {
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    change(&mut host);
+    no_room(&host, &root);
+    host.leaves = Some(Leaves::HandedOver);
+    assert!(host.leaving().is_none() && says(&mut host, ASKED));
+    assert!(host.leaving().is_none(), "told once");
+    press(&mut host, "unkept:close");
+    assert!(!host.closes_anyway(), "it is not the window that closes");
+    assert_eq!(host.leaving(), Some(Leaves::HandedOver));
+    assert!(!host.closes(), "that yes was for that once");
 }
