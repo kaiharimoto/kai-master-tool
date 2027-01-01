@@ -290,6 +290,35 @@
 - **To know**: what an installer registers has a name that is kept for good. An uninstall takes it away again.
 - **Size**: M. **Release**: the Rust app, before many people have it.
 
+## 1 January, for the lead: what joins next, and the small things
+
+**What Android refuses** (B1711 to B1716, `8d9a0f7bc7` to `9f7d4d1b9c`): read by hunt/pages and critic A, and waits for kai (TO-SHOW, row 18). On the second tree `NeueActivity` has
+`POINTER = 43`, so a linked folder is 44 and the notices' page 45, in Java, in `asks.rs` and in the test that holds them together; the page is asked for by `Ask::NoticeLeave`, since
+`Ask::Notices` is the licences'.
+
+**The walks** (`0844ce8639`, `ee64996829`, `7519abd794`, `343ccd3220`): the day's walk writes at the end of an event's name and asks for the whole of it in its order. On the stand-in 14
+rounds are green; with the End taken out it falls in rounds 9 to 14 and at the day's end.
+
+**The small things nobody had**, each with a test that falls without it:
+
+| | What a person met | Where |
+| --- | --- | --- |
+| B1760 | In a sync's folders a link, or a file with a second name elsewhere, stopped it for ever with "Another program may be holding it", or with "would leave the preview's data folder". It says now which file or folder stands there, and what to put in its place; nothing is changed, as before | `DataRoot::astray`, `sync/stores.rs::strayed`; `sync/tests/links.rs` |
+| B1761 | On Windows a line for a log or a journal, a cut and a removal were refused where another program held the file for a moment. The opening is tried again as a read is, and never the writing, which would go in twice | `DataRoot::opened`; `a_file_that_is_anothers_just_now_is_written_to_once_it_is_let_go`, and one with a real held file for Windows, which has not been run here |
+| B1762 | Where the cards' originals are on the disk, a card Chessy gave could stay blank in her drawer, and a card turned in the companion's gallery had no foil: both asked for the small picture, which nobody fetches then | `Faces::width`, `chessy/prints.rs`, `foil.rs` |
+| B1763 | Where the update's window was put away as Android asked for its leave, a note said to press *Download again*, a button that was not on the screen | `updates::asks_leave` |
+
+And without a number: one of our threads that asks Java something has its own name there, in a crash's report and in what Android says the app is at, and no more "Thread-6"
+(`platform::attached`).
+
+**Right as it is**: `lent.rs`'s true path, which is resolved on both sides and is walked on eight versions of Android; the ten seconds an export waits, which
+`an_export_gives_up_on_a_picture_that_does_not_come` holds between eight and eleven; `set_aside`'s hundred, which has its test now and no change.
+
+**The Android half, `b670a5dabc` to the second tree**, read as one difference, every Java file and `neue-android/src`: what runs on the wrong thread, what is held once the window is gone, what
+a fold or a second density does. Nothing to mend. What was looked at closest: a listening begun anew on the phone's ordinary service after the window went (its number is 0 by then), a voice
+that tells of its failure inside its own constructor, the fetching of a dropped address on a thread of its own, the pointer made anew for another density, and the service that ended by
+its day's hours and begins again in sight.
+
 ## The merge of a sync: its design
 
 For Reviewer A, before it is finished. B901, B1005, B1006, B1007, B1009, B904, B906 and [LATER](../LATER.md) 22 and 26.
