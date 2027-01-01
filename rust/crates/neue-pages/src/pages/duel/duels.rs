@@ -52,7 +52,7 @@ use super::matches::{Matches, ON_THE_TABLE};
 use super::net::{Net, OTHERS, Role};
 use super::own_match::OwnMatch;
 use super::records::Records;
-use super::replays::{Library, Replay};
+use super::replays::{Left, Library, Replay};
 use super::reviews::Reviews;
 use super::room;
 use super::saves::{A_MOMENT, LONGEST, Saves};
@@ -303,6 +303,8 @@ pub struct Duels {
     pub(super) origin: Option<(String, i32)>,
     /// The test hands before the one on the table, the latest last, and those after it, the next last. Not Kotlin's.
     pub(super) hands: (Vec<DuelGame>, Vec<DuelGame>),
+    /// What the duels left since the app opened were kept as.
+    pub(super) left: Vec<Left>,
     pub(super) store: Store,
     /// The duel in play on its way to its file.
     saves: Saves,
@@ -525,6 +527,7 @@ impl Duels {
             known: RefCell::default(),
             origin: None,
             hands: (Vec::new(), Vec::new()),
+            left: Vec::new(),
             store,
             saves: Saves::default(),
             unread: Vec::new(),
@@ -732,7 +735,9 @@ impl Duels {
     }
 
     /// The hand before the one on the table, or the one after it, as it was left.
-    pub(super) fn turn_to_hand(&mut self, back: bool) {
+    pub(super) fn turn_to_hand(&mut self, app: &App, back: bool) {
+        // It may be the last that is seen of this one: another duel lets go of them all.
+        self.keep_left(app);
         let mut hands = std::mem::take(&mut self.hands);
         let (from, to) = if back { (&mut hands.0, &mut hands.1) } else { (&mut hands.1, &mut hands.0) };
         if let Some(game) = from.pop() {
