@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use neue_core::files::open_there::{Here, OpenThere, stamp};
@@ -89,8 +90,12 @@ fn mine() -> OpenThere {
 
 /// Another computer's file, which the wall here knows nothing of.
 fn puts(share: &Share, one: &OpenThere) {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
     fs::create_dir_all(share.data().join("open")).expect("made");
-    fs::write(share.data().join("open").join(one.file()), one.text()).expect("written");
+    // In one step, as the app writes every file.
+    let half = share.data().join(format!("open/x.writing-9-{}.tmp", NEXT.fetch_add(1, Ordering::Relaxed)));
+    fs::write(&half, one.text()).expect("written");
+    fs::rename(&half, share.data().join("open").join(one.file())).expect("in its place");
 }
 
 #[test]

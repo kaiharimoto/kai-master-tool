@@ -80,6 +80,7 @@ fn while_the_line_stands_all_is_written() {
     share.hold = None;
     share.hold = share.root.hold(Duration::ZERO).expect("it can be locked");
     assert!(share.hold.is_some());
+    share.root.nobody_was_here();
     library.execute("DELETE FROM preferenceEntity WHERE prefKey LIKE 'made-up.%'", []).expect("the same connection");
 }
 
