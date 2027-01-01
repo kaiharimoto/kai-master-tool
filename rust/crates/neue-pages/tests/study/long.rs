@@ -1,8 +1,9 @@
 //! A made-up course of sixty chapters, studied from its address to its exam, and the app ended at any moment of it: nothing is lost, nothing
 //! stands twice, and no more is paid for again than the one step that was under way.
 //!
-//! The app is ended as a computer that loses its power ends it: what is on the disk at that moment is all that the next one has. A
-//! moment is any at which the study asks a page, asks its model, or looks at the clock, which it does before each save.
+//! The app is ended as the system kills one: the files as they are at that moment are all that the next one has. (What a computer that
+//! loses its power had not yet put on its disk is not tried.) A moment is any at which the study asks
+//! a page, asks its model, or looks at the clock, which it does before each save.
 
 use std::path::{Path, PathBuf};
 
