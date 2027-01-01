@@ -315,6 +315,11 @@ mod tests {
         assert_eq!(cards::status(&connection).expect("status"), (1_200, Some(10 * DAY)), "the pool kept");
         let (result, _) = run(&mut connection, &MadeUp::new("147.21", 1_190), 10 * DAY, true);
         assert!(matches!(result, SyncResult::Updated { cards: 1_190, .. }), "a few may go");
+        let (result, _) = run(&mut connection, &MadeUp::new("147.22", 700), 10 * DAY, true);
+        assert!(
+            matches!(result, SyncResult::Updated { cards: 700, .. }),
+            "and many: another region's pool, or cards taken out"
+        );
     }
 
     #[test]
