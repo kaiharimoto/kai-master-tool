@@ -29,6 +29,7 @@ const HOST: &str = "https://api.github.com/repos/rowan/reeds/contents/";
 
 /// The repository, and what it does wrong.
 #[derive(Default)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a fault of its own that a test turns on")]
 struct Kept {
     /// As `base64` holds each.
     files: BTreeMap<String, (String, String)>,
@@ -44,6 +45,8 @@ struct Kept {
     renamed: Option<&'static str>,
     /// Whether what is written is sent on to somebody else's place.
     strays: bool,
+    /// Whether the line brings every write twice, and the answer to the second.
+    twice: bool,
 }
 
 #[derive(Clone, Default)]
@@ -133,7 +136,7 @@ impl Http for GitHub {
         let text = site_publish::text_in(&format!(r#"{{"content":"{content}"}}"#));
         let sha = text.map_or_else(|| "a picture's".to_string(), |text| git_blob::sha(text.as_bytes()));
         kept.files.insert(path.to_string(), (sha, content));
-        say(201, "{}".into())
+        if kept.twice { say(409, "{}".into()) } else { say(201, "{}".into()) }
     }
 }
 
@@ -1144,4 +1147,19 @@ fn a_page_whose_deck_changed_since_is_said_to_be_behind() {
     site::reached_by(later.app(), Arc::new(desk.github.clone()), Secrets::new(root, None));
     later.settings();
     assert!(later.holds("is up at") && !later.holds("has changed since"), "{:?}", later.window.said());
+}
+
+/// A line that brought the page twice had the second refused, since the first was taken: the guide was public, the app said that the branch had
+/// moved, and nothing in it could take the guide down.
+#[test]
+fn a_page_that_the_line_brought_twice_is_known_to_be_up() {
+    let mut desk = Desk::ready();
+    desk.github.0.lock().expect("kept").twice = true;
+    desk.publish("d1");
+    assert!(desk.github.page().contains("The first turn") && desk.holds("Published"), "{:?}", desk.window.said());
+    assert_eq!(desk.state().deck, "d1");
+    desk.settings();
+    desk.window.click("settings:site:down");
+    desk.rest();
+    assert!(!desk.github.page().contains("The first turn") && desk.state().deck.is_empty(), "{:?}", desk.window.said());
 }

@@ -57,6 +57,8 @@ pub(crate) const NO_TOKEN: &str =
     "Save a token for the repository first (Settings \u{203a} Sharing & integrations \u{203a} Published guide).";
 /// How GitHub answers a write to a name that a repository had before.
 const MOVED: [i32; 4] = [301, 302, 307, 308];
+/// How it answers a write over a file that is another by then.
+const CLASHES: [i32; 2] = [409, 422];
 const UNREACHED: &str = "The site could not be reached: GitHub did not answer.";
 
 /// How the window reaches what a guide goes up with. A scene and a test that gives none reach nothing.
@@ -608,13 +610,21 @@ impl Errand {
             self.keep(|state| (state.deck, state.title, state.page_hash) = (deck.into(), title.into(), String::new()));
         }
         let answer = self.ask("PUT", path, Some(says))?;
-        if !(200..=201).contains(&answer.status) {
-            if guide.is_some() && answer.status < 500 {
-                self.keep(|state| (state.deck, state.title, state.page_hash) = was);
-            }
-            return Err(self.failure(&answer));
-        }
         let sha = git_blob::sha(holds);
+        if !(200..=201).contains(&answer.status) {
+            let why = self.failure(&answer);
+            // A write that a line brought twice clashes with itself: the second is refused since the first was taken. What lies there says which
+            // it was; where that cannot be read, the guide may be up.
+            let lies = CLASHES.contains(&answer.status).then(|| self.there(path));
+            let taken = matches!(&lies, Some(Ok(Some(there))) if *there == sha);
+            if !taken {
+                let unknown = answer.status >= 500 || matches!(lies, Some(Err(_)));
+                if guide.is_some() && !unknown {
+                    self.keep(|state| (state.deck, state.title, state.page_hash) = was);
+                }
+                return Err(why);
+            }
+        }
         self.keep(|state| {
             let written = &mut state.written.0;
             match written.iter_mut().find(|(name, _)| name == path) {
