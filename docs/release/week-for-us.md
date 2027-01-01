@@ -113,4 +113,9 @@ chapters; kai has been told how not to meet that on day 5. But the check's own e
 doing; a game or a file changed on one device and deleted on the other, and gone, was counted as a rule; and a loss put right before the three met again is not told. rel-installs mends these four, 20 to 30 weeks are
 played again, and r76b reads at once. Day 1 waits for it.
 
+**Mended and played once more (14:16 UTC, rel-installs, `4cd7939cd6`; r76b reads it now).** All seven of r76b's points are in, each with its case as a test, and every file and every row of the library is held before and after each
+change of app, also what never travels. 42 new weeks: nothing lost for good, nothing gone on the way to the new app and back, no edit lost to a deletion. One thing is added to B1710: where the other device is **ended by force between two
+changes of one deck**, the older list stands under the deck's name and the newer beside it as "(from …)". Three in 182 weeks, and the newer one was there each time. So on day 5 a deck with "(from …)" beside it is opened and the two are
+compared before either is deleted. Day 1 waits for r76b's yes.
+
 Not asked: a real Android device, Google Drive, and *Put back* in Backups, which the page says not to press (B1088).
