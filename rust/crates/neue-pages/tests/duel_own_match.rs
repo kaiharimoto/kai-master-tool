@@ -435,3 +435,43 @@ fn at_one_shared_screen_each_sides_behind_the_cover() {
     assert!(t.window.has("duel:cover") && t.state().turn == 1);
     assert_ne!(main_of(&t, 1), sorted(decks[1].main.clone()));
 }
+
+fn shared_by_two() -> Table {
+    let (mut t, ..) = seated(table());
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+    t.still();
+    t
+}
+
+/// A deck that cannot be played is its own player's to mend: once they are done, nobody can come back to it.
+#[test]
+fn nobody_is_done_siding_with_a_deck_that_cannot_be_played() {
+    let mut t = shared_by_two();
+    loses(&mut t, 1);
+    t.click("duel:match:side");
+    t.click("duel:match:takes");
+    t.click("lounge:pile:0:0");
+    assert!(t.window.why_not("duel:match:done").is_some(), "{:?}", t.window.said());
+}
+
+/// Found again as the app opens, the game of two who share a screen is covered for whoever's turn it is.
+#[test]
+fn a_game_at_one_shared_screen_is_covered_as_it_comes_back() {
+    for turns in [0, 1] {
+        let mut t = shared_by_two();
+        for _ in 0..turns {
+            t.duels(|d, app| assert!(d.act(app, &[DuelAction::EndTurn], None)));
+        }
+        let (id, whose) = (t.duel().game.as_ref().expect("a duel").header.id.clone(), t.state().active);
+        t.opened_again();
+        assert_eq!(t.duel().game.as_ref().expect("the same duel").header.id, id);
+        assert!(t.window.has("duel:cover"), "{:?}", t.window.said());
+        assert_eq!((t.bottom(), t.state().active), (whose, whose));
+        t.click("duel:cover");
+        assert!(!t.window.has("duel:cover"));
+    }
+    // Where both hands are open to whoever sits there, nothing is covered.
+    let (mut t, ..) = seated(table());
+    t.opened_again();
+    assert!(!t.window.has("duel:cover"));
+}

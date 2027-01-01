@@ -233,6 +233,8 @@ impl Shot {
             let kept = self.flag("duel-combos").then(|| KEPT.to_string());
             header.seats[0].deck_id.clone_from(&kept);
             d.start(app, &header);
+            // Looked at once its first player has taken the cover off.
+            d.covered = false;
             if kept.is_some() {
                 keep_combos(app, d);
             }

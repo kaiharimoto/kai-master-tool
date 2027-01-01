@@ -392,6 +392,15 @@ fn open(app: &mut App, duels: &mut Duels) {
     app.open_dialog(Board { seat: usize::from(duels.bottom == 1), shared });
 }
 
+/// The board's way on, off while a deck cannot be played, and why beside it.
+fn may(kit: &Kit, words: &str, name: &'static str, why: Option<&str>) -> Vec<Node> {
+    let style = ActionStyle { primary: true, disabled: why.is_some(), ..ActionStyle::default() };
+    let press = Press::new(name).unless(why.is_some(), why);
+    let mut parts: Vec<Node> = why.iter().map(|why| kit.words(why, true, false).weighted(1.0, false)).collect();
+    parts.push(kit.action(words, style).pressing(press));
+    parts
+}
+
 fn sides_of(app: &App, seat: usize) -> Option<Sides> {
     app.held::<Duels>()?.own_sides(seat)
 }
@@ -438,17 +447,17 @@ impl Dialog for Board {
         let first = ActionStyle { primary: true, ..ActionStyle::default() };
         match self.shared {
             Some(Behind::Cover(_)) => return vec![kit.action("Side my deck", first).pressing(Press::new(TAKES))],
-            Some(Behind::Open(false)) => return vec![kit.action("Done", first).pressing(Press::new(DONE))],
+            // Nobody comes back to this deck once the other player has the screen.
+            Some(Behind::Open(false)) => {
+                let why = sides_of(app, self.seat).and_then(|sides| sides.problem(app));
+                return may(kit, "Done", DONE, why.as_deref());
+            }
             Some(Behind::Open(true)) | None => {}
         }
         let both = [0, 1].map(|i| Some((i, sides_of(app, i)?.problem(app)?)));
         let why = both.into_iter().flatten().next();
         let why = why.map(|(i, why)| format!("{}: {why}", duels.name_at(i32::from(i == 1))));
-        let style = ActionStyle { primary: true, disabled: why.is_some(), ..ActionStyle::default() };
-        let deals = Press::new(SIDED).unless(why.is_some(), why.as_deref());
-        let mut parts: Vec<Node> = why.iter().map(|why| kit.words(why, true, false).weighted(1.0, false)).collect();
-        parts.push(kit.action("Deal the next game", style).pressing(deals));
-        parts
+        may(kit, "Deal the next game", SIDED, why.as_deref())
     }
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
@@ -458,12 +467,12 @@ impl Dialog for Board {
                     self.shared = Some(Behind::Open(second));
                     return After::Stays;
                 }
-                (Behind::Open(false), DONE) => {
+                (Behind::Open(false), DONE) if sides_of(app, self.seat).is_none_or(|s| s.problem(app).is_none()) => {
                     (self.seat, self.shared) = (1 - self.seat, Some(Behind::Cover(true)));
                     return After::Stays;
                 }
                 // What is behind the cover is pressed by nobody.
-                (Behind::Cover(_), _) | (Behind::Open(false), SIDED) => return After::Stays,
+                (Behind::Cover(_), _) | (Behind::Open(false), SIDED | DONE) => return After::Stays,
                 _ => {}
             }
         }
