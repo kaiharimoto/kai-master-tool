@@ -650,6 +650,26 @@ fn its_turn_is_said_and_is_its_own_to_end() {
     t.window.hands.app.with(|d: &mut Duels, app| assert!(d.go_phase(app, None, true)));
 }
 
+/// Its link waits for the person's answer, and nothing it is at is thought of then: the keys that move a turn on end neither its
+/// turn nor its phase with the chain open. Put back by Undo, the table is the person's to go on from.
+#[test]
+fn a_link_of_its_own_is_answered_before_its_turn_moves_on() {
+    let mut t = seated(5);
+    end(&mut t);
+    until(&mut t, "a link of its own", |t| idle(t) && !t.state().chain.is_empty());
+    let stood = |t: &Table| (t.state().turn, t.state().phase, t.entries());
+    let was = stood(&t);
+    for key in ["n", "shift n"] {
+        t.key(key);
+        assert_eq!(stood(&t), was, "{key}");
+        assert_eq!(t.note(), "Sam waits for your answer first: No response, or Respond.", "{key}");
+    }
+    t.duels(|d, app| assert!(d.pass(app)));
+    played_out(&mut t, 3);
+    t.key("n");
+    assert_ne!(t.state().phase, DuelPhase::Draw, "the person's own turn is theirs");
+}
+
 /// A duel that is over waits on nobody.
 #[test]
 fn it_makes_nothing_of_a_duel_that_has_ended() {
