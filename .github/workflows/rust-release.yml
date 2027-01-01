@@ -59,7 +59,7 @@ jobs:
       - name: What the public lists know of the libraries
         run: |
           told=0
-          python3 -I tools/release/known-faults.py > known.txt 2>&1 || told=$?
+          timeout 120 python3 -I tools/release/known-faults.py > known.txt 2>&1 || told=$?
           cat known.txt
           { echo '### What the public lists know of the libraries'; echo '```'; cat known.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           [ "$told" = 0 ] || echo "::warning::known-faults.py ended with $told: $(tail -1 known.txt)"
