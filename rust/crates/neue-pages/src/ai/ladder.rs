@@ -144,7 +144,7 @@ impl Ladders {
             match came {
                 // A run reads it after each game, and knows more.
                 Came::Found(Told::Reads(look)) if self.running.is_none() || self.look.is_none() => {
-                    self.look = Some(*look)
+                    self.look = Some(*look);
                 }
                 Came::Found(Told::Stopped(why)) => self.problem = Some(why),
                 Came::Found(Told::Reads(_) | Told::Next(..)) => {}
