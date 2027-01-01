@@ -13,6 +13,8 @@ use neue_kit::fonts::Fonts;
 use neue_pages::ai::face::hold_still;
 use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::menus::Ask;
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::net::Role;
 use neue_pages::prep::Prep;
 use neue_pages::shell::Held;
 use neue_pages::webs::Webs;
@@ -549,7 +551,7 @@ fn press(host: &mut Host, name: &str) {
     }
 }
 
-const ASKED: &str = "Close without saving?";
+const ASKED: &str = "Close Neue?";
 
 /// B1747: the deck was nowhere but in memory, and the window closed on it without a word.
 #[test]
@@ -584,6 +586,54 @@ fn a_deck_that_could_be_kept_nowhere_holds_the_window_open_until_the_person_says
         assert_eq!(next.app.builder.deck.main.len(), before + usize::from(auto_save));
         assert_eq!(says(&mut next, "Your unsaved deck was kept as"), !auto_save);
     }
+}
+
+/// Somebody at a table of two devices with this one, or nobody.
+fn sits(host: &mut Host, who: Option<&str>) {
+    host.app.with(|duels: &mut Duels, _| {
+        (duels.net.role, duels.net.peer) = (who.map(|_| Role::Guest), who.map(str::to_string));
+    });
+}
+
+/// B1723 and B1747: there is one question. Somebody at the table is asked about alone, or under what could not be saved.
+#[test]
+fn somebody_at_the_table_is_asked_about_in_the_same_question() {
+    const THERE: &str = "You are in a duel with Mira. If you close Neue, your seat is kept";
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    sits(&mut host, Some("Mira"));
+    assert!(!host.closes() && !host.closes(), "asked once, however often its X is pressed");
+    assert!(says(&mut host, ASKED) && says(&mut host, THERE) && !says(&mut host, "Copy the deck"));
+    press(&mut host, "unkept:keep");
+    assert!(!host.closes_anyway() && !says(&mut host, ASKED));
+    for _ in 0..3 {
+        host.dispatch(Input::Tick);
+        host.tick();
+    }
+    assert!(!says(&mut host, "saved now"), "nothing was said not to be");
+
+    // They go while it is asked.
+    assert!(!host.closes());
+    sits(&mut host, None);
+    host.invalidate();
+    assert!(says(&mut host, "Nobody is at your table any more."));
+    press(&mut host, "unkept:close");
+    assert!(host.closes_anyway() && host.closes(), "and with nobody there nothing is asked");
+
+    // With a deck that could be kept nowhere there are both, the deck first.
+    sits(&mut host, Some("Mira"));
+    change(&mut host);
+    no_room(&host, &root);
+    assert!(!host.closes());
+    let said: Vec<String> = host.lay_out().expect("a page").placed.readings().into_iter().map(|r| r.value).collect();
+    let at =
+        |words: &str| said.iter().position(|one| one.contains(words)).unwrap_or_else(|| panic!("{words}: {said:?}"));
+    assert!(at("the disk is full") < at(THERE) && at(THERE) < at("Copy the deck"), "{said:?}");
+    press(&mut host, "unkept:keep");
+
+    // With room again there is one thing to ask about.
+    room_again(&host, &root);
+    assert!(!host.closes() && says(&mut host, THERE) && !says(&mut host, "could not be saved"));
 }
 
 /// Told to leave, the app leaves: a script waits for it by then and ends it by force, so nothing holds it up. Who tells it to asks before.

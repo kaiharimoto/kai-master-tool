@@ -166,14 +166,12 @@ fn a_table_is_opened_joined_by_its_code_and_dealt() {
     }
 }
 
-/// Whoever hands on a picture or the words of the window covers a table's code: as words, as a picture, in the table's row and
-/// where it is typed.
 /// Closing the app at a table of two devices ends it for both, so it is asked about (B1723); not while nobody has come.
 #[test]
 fn closing_the_app_at_a_table_of_two_is_asked_about() {
     let mut alone = app();
     hosted(&mut alone);
-    assert!(!neue_pages::leaving::asks(&mut alone.window.hands.app), "nobody has come yet");
+    assert_eq!(neue_pages::leaving::ends(&alone.window.hands.app), None, "nobody has come yet");
     let (mut host, mut guest, _) = seated();
     for (t, what) in [
         (&mut host, "it stops until you open this table again"),
@@ -183,10 +181,11 @@ fn closing_the_app_at_a_table_of_two_is_asked_about() {
         let duels = t.window.hands.app.held::<neue_pages::pages::duel::duels::Duels>();
         let other = duels.and_then(|duels| duels.net.peer.clone()).expect("a name");
         assert_eq!(ends, format!("You are in a duel with {other}. If you close Neue, {what}."));
-        assert!(neue_pages::leaving::asks(&mut t.window.hands.app));
     }
 }
 
+/// Whoever hands on a picture or the words of the window covers a table's code: as words, as a picture, in the table's row and
+/// where it is typed.
 #[test]
 fn a_tables_code_says_that_it_is_a_key_wherever_it_stands() {
     let keys = |t: &Table| -> Vec<String> {

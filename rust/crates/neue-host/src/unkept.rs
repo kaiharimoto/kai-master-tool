@@ -1,5 +1,6 @@
 //! The app told to close while the deck on the builder, or anything else of the person's, is nowhere but in memory (B1747): its library
 //! refused it and a copy beside that could not be written either, as on a disk with no room left, not even in what was kept aside ([`spare`]). Then the person is asked before anything ends, and the app stays until they say.
+//! So they are where the window closes on somebody else, in their Lounge or at their table ([`leaving`]): one question for both (B1723).
 //!
 //! Every way out that a person is there for goes by [`Host::goes`]: the window's close, a restart they asked for, and an update. The system's
 //! own word (a shutdown, a logout) does not: it waits for nobody, and is never held up by a question. Nor is an app that was told to leave
@@ -17,7 +18,7 @@ use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{After, App, Dialog};
-use neue_pages::{backups, library, prep, updates, webs, world};
+use neue_pages::{backups, leaving, library, prep, updates, webs, world};
 use neue_profile::DataRoot;
 use neue_store::shelf::Shelf;
 
@@ -58,7 +59,8 @@ impl Host {
             return false;
         }
         let way = self.goes.take();
-        self.told_so = true;
+        // Of somebody at the table alone, nothing was said of what is not saved.
+        self.told_so |= self.owing.at.is_some();
         self.anyway = !matches!(way, None | Some(Way::Window));
         match way {
             None => {}
@@ -75,7 +77,8 @@ impl Host {
             return true;
         }
         let (deck, rest) = (self.keeps_the_deck(), self.rest_unkept());
-        if deck && rest.is_empty() {
+        let friends = way == Way::Window && leaving::ends(&self.app).is_some();
+        if deck && rest.is_empty() && !friends {
             return true;
         }
         self.asks(way, !deck, &rest);
@@ -93,13 +96,16 @@ impl Host {
     }
 
     fn asks(&mut self, way: Way, deck: bool, rest: &[String]) {
+        let (unkept, window) = (deck || !rest.is_empty(), way == Way::Window);
         self.goes = Some(way);
-        self.owing.at = Some(Instant::now() + TRY_AGAIN);
+        if unkept {
+            self.owing.at = Some(Instant::now() + TRY_AGAIN);
+        }
         if !self.app.dialog_is::<Unkept>() {
             let refused = self.refused.as_deref().filter(|_| deck);
-            let why = self.app.folder.as_ref().map_or(Why::Said(None), |root| Why::of(root, refused));
+            let why = || self.app.folder.as_ref().map_or(Why::Said(None), |root| Why::of(root, refused));
             let code = deck.then(|| ydke_encode(&self.app.builder.deck));
-            let asks = Unkept { words: words(&self.app, deck, rest, &why), code };
+            let asks = Unkept { words: unkept.then(|| words(&self.app, deck, rest, &why())), code, window };
             self.app.open_dialog(asks);
         }
         self.invalidate();
@@ -320,9 +326,19 @@ fn words(app: &App, deck: bool, rest: &[String], why: &Why) -> String {
 
 /// The question.
 struct Unkept {
-    words: String,
+    /// What could be kept nowhere; none where somebody at the table is all there is to ask about.
+    words: Option<String>,
     /// The deck's code, where the deck is what could not be kept: it needs no disk.
     code: Option<String>,
+    /// The app closes by its window: whoever is at the table is asked about. An update that has begun or a restart is held up by nobody.
+    window: bool,
+}
+
+impl Unkept {
+    /// What closing ends for somebody else, as it is now: they may go while it is asked.
+    fn ends(&self, app: &App) -> Option<String> {
+        leaving::ends(app).filter(|_| self.window)
+    }
 }
 
 const COPY: &str = "unkept:copy";
@@ -337,11 +353,17 @@ const CLOSE: &str = "unkept:close";
 
 impl Dialog for Unkept {
     fn title(&self, _: &App) -> String {
-        "Close without saving?".to_string()
+        "Close Neue?".to_string()
     }
 
-    fn describes(&self, _: &App) -> Option<String> {
-        Some(self.words.clone())
+    fn describes(&self, app: &App) -> Option<String> {
+        let alone = || self.ends(app).unwrap_or_else(|| "Nobody is at your table any more.".to_string());
+        Some(self.words.clone().unwrap_or_else(alone))
+    }
+
+    fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
+        self.words.as_ref()?;
+        Some(kit.words(&self.ends(app)?, false, false))
     }
 
     fn width(&self) -> f32 {
@@ -352,7 +374,7 @@ impl Dialog for Unkept {
         let first = ActionStyle { primary: true, ..ActionStyle::default() };
         let plain = ActionStyle::default();
         let copy = self.code.as_ref().map(|_| ("Copy the deck", COPY, plain));
-        let all = [Some(("Keep Neue open", KEEP, first)), copy, Some(("Close without it", CLOSE, plain))];
+        let all = [copy, Some(("Close Neue", CLOSE, plain)), Some(("Stay", KEEP, first))];
         all.into_iter()
             .flatten()
             .map(|(words, name, style)| kit.action(words, style).outside(vec![Modifier::Press(Press::new(name))]))

@@ -17,6 +17,8 @@ use neue_pages::art_library::{Library, Ways};
 use neue_pages::brought::{self, For};
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::{Ask, From};
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::net::Role;
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::PageId;
 use neue_pages::study;
@@ -948,8 +950,12 @@ fn an_update_asks_about_a_deck_that_is_nowhere_before_anything_is_begun() {
     asked.borrow_mut().by_itself = true;
     host.app.builder.name = "Lantern Parade".into();
     host.app.builder.dirty = true;
+    // Somebody at the table has nothing to do with it: an update says in a way of its own what it waits for (B1723).
+    host.app.with(|duels: &mut Duels, _| {
+        (duels.net.role, duels.net.peer) = (Some(Role::Guest), Some("Mira".into()));
+    });
     ask(&mut host, Ask::OpenInstaller("made-up-9.9.9.msi".into()));
-    assert!(says(&mut host, "Close without saving?") && asked.borrow().said.is_empty());
+    assert!(says(&mut host, "Close Neue?") && !says(&mut host, "Mira") && asked.borrow().said.is_empty());
     assert_eq!(host.leaving(), None);
     let at = host.lay_out().expect("a page").placed.press_at("unkept:close").expect("its press");
     let (x, y) = (f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3]));
