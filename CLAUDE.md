@@ -249,6 +249,7 @@ truly the exception, and then write why beside it.
 | --- | --- |
 | No `unsafe`, no warnings, no `as` in `neue-core` | clippy |
 | Every thread has a name and says how it ended: `neue_pages::work::Work`, never `thread::spawn` | `neue-kit --test law` |
+| A deck's games are counted from the one ledger, never from Prep's document alone | `neue-lanes --test games_law` |
 | Each reader of a journal is told of each kind of its entries | `neue-lanes --test journal_law` |
 | A call to a model that was cut off is counted | `neue-ai --test traced_law` |
 | Every dependency's licence is allowed, and the notices name it | `cargo xtask deps`, `cargo xtask notices --check` |

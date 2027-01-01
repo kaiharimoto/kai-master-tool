@@ -8,7 +8,7 @@
 
 use neue_core::ai::web::one_line;
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
-use neue_core::duel::lounge::lounge_match::MatchScore;
+use neue_core::duel::lounge::lounge_match::{self, MatchScore};
 use neue_core::duel::lounge::lounge_wire::Siding;
 use neue_core::duel::net::duel_wire::{Next, Played, Refused, Wire};
 use neue_core::duel::net::net_match::{self, Brought, Ended, NetMatch};
@@ -591,7 +591,7 @@ pub(super) fn stands(score: &MatchScore, game: i32, name: &dyn Fn(i32) -> (Strin
         return Some(format!("{} won the match {high}\u{2013}{low}", name(winner).0));
     }
     let to = if one == two { String::new() } else { format!(" to {}", name(i32::from(two > one)).1) };
-    Some(format!("{high}\u{2013}{low}{to}, game {game} of {}", score.best_of))
+    Some(format!("{high}\u{2013}{low}{to}, game {}", lounge_match::numbered(game, score.best_of)))
 }
 
 /// What stands under who won: how the match is, who is ready, and what this player can do next.

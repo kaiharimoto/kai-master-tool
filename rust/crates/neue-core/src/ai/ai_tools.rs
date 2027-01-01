@@ -1069,13 +1069,19 @@ fn log_game() -> ToolSpec {
         "log_game",
         &[
             "Logs one test game on the Prep page: who against (a web deck id or a deck's name), the person's turn, ",
-            "game 1 (before siding) or 2–3 (after), the result, and optionally why and how long it took.",
+            "game 1 (before siding) or 2–3 (after; 4 and on where one was drawn), the result, and optionally why and how long it took.",
         ]
         .concat(),
         schema(|b| {
             b.string("against", "The opponent: a web deck id, or its name", true);
             b.enumeration("turn", "The person's turn", &["first", "second"], true);
-            b.integer("game", "1 before siding, 2 or 3 after; default 1", false, Some(1), Some(3));
+            b.integer(
+                "game",
+                "1 before siding, 2 or 3 after, past 3 only where a game of the match was drawn; default 1",
+                false,
+                Some(1),
+                None,
+            );
             b.enumeration("result", "For the person", &["win", "loss", "draw"], true);
             b.enumeration(
                 "reason",

@@ -183,6 +183,7 @@ impl Log {
         let id = app.with(|prep: &mut Kept, app| {
             let webs = app.held::<Webs>();
             let mine = webs.and_then(|webs| stands(prep, webs)?.2);
+            let most = prep.doc().most_games(mine.map(|d| d.entry.id.as_str()), &foe.key);
             let game = TestGame {
                 id: prep.new_id("g"),
                 at: (prep.clock)(),
@@ -190,7 +191,7 @@ impl Log {
                 opponent: foe.key.clone(),
                 opponent_name: foe.name.clone(),
                 turn: turn.to_string(),
-                game: self.game,
+                game: self.game.min(most),
                 result: result.to_string(),
                 reason: self.reason.map(String::from),
                 key_cards: self.keys.clone(),
@@ -285,12 +286,17 @@ fn form(sheet: &Sheet<'_>) -> Vec<Node> {
     let who = if foes.is_empty() { "Who against: a deck's name" } else { "Or another deck, by name" };
     let mut lines =
         vec![kit.section("Log a game"), sheet.flow((0.0, 0.0), picks.collect()), sheet.named_deck(TYPED, who)];
-    let game = usize::try_from(log.game - 1).ok();
+    // Past the third only where a drawn one came before.
+    let mine = sheet.mine.map(|d| d.entry.id.as_str());
+    let most = log.against().map_or(3, |foe| sheet.prep.doc().most_games(mine, &foe.key));
+    let games: Vec<String> = (1..=most).map(|n| format!("Game {n}")).collect();
+    let games: Vec<&str> = games.iter().map(String::as_str).collect();
+    let game = usize::try_from(log.game.min(most) - 1).ok();
     lines.push(sheet.flow(
         (12.0, 8.0),
         vec![
             sheet.choice(Some(usize::from(log.second)), &["Going first", "Going second"], TURN),
-            sheet.choice(game, &["Game 1", "Game 2", "Game 3"], GAME),
+            sheet.choice(game, &games, GAME),
             sheet.dense(MINUTES, "Minutes", "Minutes"),
         ],
     ));

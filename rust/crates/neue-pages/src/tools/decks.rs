@@ -652,8 +652,8 @@ impl Versions<'_> {
         let kept = |print: Option<&str>| print.is_some_and(|p| self.all.iter().any(|v| v.print == p));
         for b in self.by.iter().filter(|b| !kept(b.print.as_deref())) {
             let rates = self.rates(b.print.as_deref());
-            let unknown = deck_versions::UNKNOWN;
-            out += &format!("- {unknown} (games from before versions were kept): {rates}\n");
+            let what = if b.print.is_some() { crate::versions::NOT_KEPT } else { crate::versions::BEFORE };
+            out += &format!("- {} (games {what}): {rates}\n", deck_versions::UNKNOWN);
         }
         out + parent + "Name two (from, to) to compare them."
     }

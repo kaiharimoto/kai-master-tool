@@ -153,8 +153,8 @@ pub trait WorldHost {
     fn groups(&self, _deck: &str) -> Vec<(String, Vec<i32>)> {
         Vec::new()
     }
-    /// `games()`: the practice games logged in Prep.
-    fn games(&self) -> Vec<TestGame> {
+    /// `games()`: the practice games of a deck as Prep counts them, or of every one.
+    fn games(&self, _deck: Option<&str>) -> Vec<TestGame> {
         Vec::new()
     }
     /// `combos(deckId)`: the deck's saved combos.

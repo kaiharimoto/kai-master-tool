@@ -131,6 +131,12 @@ struct Decks {
     sided: [Option<Deck>; 2],
 }
 
+/// A duel's record as the Lounge keeps it: with which game of its match it was, and the decks brought to that (B1801, B1802).
+fn of_the_lounge(result: DuelResult, score: Option<&MatchScore>, brought: &[Deck], around: &Around<'_>) -> DuelResult {
+    let game = score.map_or(0, |s| s.games).saturating_add(1);
+    DuelResult { kind: Some(duel_results::LOUNGE.into()), ..result.of_match(game, brought, around.cards) }
+}
+
 /// `LoungeHost`.
 pub struct LoungeHost {
     files: Store,
@@ -998,7 +1004,9 @@ impl LoungeHost {
         self.room_changed(room_id);
         let winner = result.winner;
         if self.keeps(&id, around.now) {
-            self.results.push(DuelResult { kind: Some(duel_results::LOUNGE.into()), ..result });
+            let score = self.lounge.room(Some(room_id)).and_then(|r| r.score.as_ref());
+            let brought = self.decks.get(room_id).map(|d| d.registered.as_slice()).unwrap_or_default();
+            self.results.push(of_the_lounge(result, score, brought, around));
         }
         if move_on {
             self.game_over(room_id, winner, around);
