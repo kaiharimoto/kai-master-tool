@@ -172,8 +172,37 @@ fn chessy_on_a_phone() {
     draws_nothing_at_rest("chessy", WINDOWS[1]);
 }
 
+/// Of 200 moves of the pointer made while the window wanted nothing yet, those after which it wanted a frame before the time it had named.
+/// Nothing is painted here, so a slow machine counts as a quick one does.
+fn asked_by_moves(left: &mut Left) -> usize {
+    let until = Instant::now() + Duration::from_mins(2);
+    let (mut asked, mut counted) = (0, 0);
+    while counted < 200 {
+        assert!(Instant::now() < until, "{}: {counted} moves while nothing was wanted", left.what);
+        std::thread::sleep(Duration::from_millis(1));
+        left.host.app.ambient.input(left.host.now());
+        let next = left.host.tick();
+        if left.host.take_redraw() {
+            left.host.lay_out().expect("a page");
+            continue;
+        }
+        left.host.dispatch(Input::Moved(600.0 + f32::from(counted), 870.0));
+        left.host.tick();
+        let wanted = left.host.take_redraw();
+        // What the face wanted meanwhile is its own.
+        if next.is_some_and(|at| Instant::now() < at) {
+            counted += 1_u8;
+            asked += usize::from(wanted);
+        }
+        if wanted {
+            left.host.lay_out().expect("a page");
+        }
+    }
+    asked
+}
+
 /// IMPROVEMENTS 41: a pointer that moves asks for no frame of the face, whose steps follow their own clock. The rate is held to the same face's
-/// with the pointer still, a moment before and after, and never to a number.
+/// with the pointer still, a moment before and after, and never to a number. A slow machine sweeps for longer, until it has its moves.
 #[test]
 fn a_pointer_on_its_way_asks_nothing_of_a_face() {
     for persona in ["ai", "chessy"] {
@@ -182,24 +211,40 @@ fn a_pointer_on_its_way_asks_nothing_of_a_face() {
             left.pictured();
         }
         let second = Duration::from_secs(1);
-        let (mut still, mut swept, mut moves) = (0, 0, 0);
+        let (mut still, mut swept, mut moves) = (0, 0, 0_u32);
+        let (mut stood, mut went) = (Duration::ZERO, Duration::ZERO);
         left.host.dispatch(Input::Moved(700.0, 870.0));
         left.frames(Duration::from_secs(3));
-        for _ in 0..3 {
+        for share in [67, 134, 201] {
             left.host.app.ambient.input(left.host.now());
+            let from = Instant::now();
             still += left.frames(second).0;
+            stood += from.elapsed();
             // To and fro where nothing answers the pointer, every two milliseconds as a quick mouse says it.
-            let until = Instant::now() + second;
-            while Instant::now() < until {
+            let from = Instant::now();
+            while from.elapsed() < second || moves < share {
                 moves += 1;
-                left.host.dispatch(Input::Moved(600.0 + f32::from(moves % 200_u16), 870.0));
+                left.host.dispatch(Input::Moved(600.0 + (moves % 200) as f32, 870.0));
                 swept += usize::from(left.look().0);
                 std::thread::sleep(Duration::from_millis(2));
             }
+            went += from.elapsed();
         }
-        println!("{persona}: {still} frames with the pointer still, {swept} in {moves} moves of it");
+        println!(
+            "{persona}: {still} frames in {stood:?} with the pointer still, {swept} in {went:?} and {moves} moves of it"
+        );
         assert!(still > 0 && moves > 200, "{persona}: {still} frames, {moves} moves");
-        assert!(swept <= still * 3 / 2 + 10, "{persona}: {still} frames still, {swept} as the pointer moved");
+        // As many as the face would have drawn in the time the sweeps took, half as many again, and ten.
+        let most = still as f64 * went.as_secs_f64() / stood.as_secs_f64() * 1.5 + 10.0;
+        assert!(
+            swept as f64 <= most,
+            "{persona}: {still} frames still in {stood:?}, {swept} in {went:?} as the pointer moved"
+        );
+        // Where every move is painted the face falls behind too, and the rate alone would not say so: then all 200 ask, and some twenty at most otherwise, where a
+        // step of the face fell a little before its time.
+        let asked = asked_by_moves(&mut left);
+        println!("{persona}: {asked} of 200 moves asked for a frame");
+        assert!(asked <= 50, "{persona}: {asked} of 200 moves asked for a frame of their own");
     }
 }
 
