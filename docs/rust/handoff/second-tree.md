@@ -117,12 +117,18 @@ Its kept answers are not written yet.
 | release-prep/security | `ebe6819586` `b828b14f88` `50dfe7542b` `7c389b9cdd` |
 | hunt/ai | `1b43f4957a` `0fc37d58b3` `061e5a51e2` `f79af7a280` `a6da975f76` |
 | hunt/platform | `85254e2b63` |
+| hunt/duel again | `10e11a6ea7` with `eebf4601bc` (B1810), `ec70eb9336` `428ca758bc` `c3c3bbb49e` `c15df0778c` |
+| r713, improve-a, hunt/pages, r67b-apps | `80edaacaea` `a05dd11b37` `1ac252199e`; `67f6deb9dd`; `a5f5f85f8d`; `32a3a4e4ba` |
+| r78a | `84e0ce035e` `79fc44ba2d` `a60efa3c40` `783f94974f` |
+| r72a-decks | its three patches at `e2712c6969` |
+
+Where B1747 and B1750 met, a failure has B1747's words and stands as B1750 lets it. The test in `pool.rs` of `a5f5f85f8d` is `2db2c481aa`'s, which is not in.
 
 Settled by hand: `unkept.rs` (no word of drafts, which is B1794's); `studies.rs` reads the groups over every printing where the form stands now, since `study_own.rs`
 (LATER 94) waits; `prep.rs`'s imports; the wrong turn limit of `match-series`, as the line reads now.
 
-Out, though read: `ec70eb9336` (B1811, written over B1810); B1707 and `fe98df209d` (kai first); `1132c34a1d` `75f6c676fd` (B1800, over r68a's B1767 to B1771);
-`b289082bbf` `2ac375a303` (over B1724); `4e5ded01c9` (over the platform's earlier words); `67f6deb9dd` and `234882c1c3` (the lead's word). One number of PAIRING, 3, stands for
+Out, though read: B1707 and `fe98df209d` (kai first); `1132c34a1d` `75f6c676fd` (B1800, over r68a's B1767 to B1771);
+`b289082bbf` `2ac375a303` (over B1724); `4e5ded01c9` (over the platform's earlier words); `234882c1c3` (LATER 89, kai first). One number of PAIRING, 3, stands for
 all of B1808, B1809, B1819 and B1824: one that comes later needs 4.
 
 ## Still to do
