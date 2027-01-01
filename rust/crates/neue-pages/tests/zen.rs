@@ -640,6 +640,9 @@ fn the_cards_leave_their_places_and_do_not_jump() {
     key(&mut hands, "f11");
     painted(&mut hands);
     let every = |hands: &Hands| -> Vec<(f32, f32)> { (0..40).map(|n| card(hands, n)).collect() };
+    // The groups' gaps have opened first, on their own time.
+    hands.wait(1_000);
+    painted(&mut hands);
     let rest = every(&hands);
     key(&mut hands, "z");
     // Until it has begun, and one frame on.

@@ -62,19 +62,19 @@ fn a_file_another_app_opened_is_never_taken_unseen() {
     assert!(kotlin.contains(&format!("const val UNREAD = \"{words}\"")), "{words}");
 }
 
-/// What Rust asks of the activity has one number on both sides.
+/// What Rust asks of the activity has one number on both sides, and no two asks have the same.
 #[test]
 fn an_ask_has_the_number_java_knows_it_by() {
     let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
     let asks = include_str!("../src/asks.rs");
     let what = asks.split("pub mod outcome").next().expect("the asks come first");
-    let mut held = 0;
+    let mut held = std::collections::BTreeMap::new();
     for line in what.lines().filter_map(|line| neue_core::kotlin::trim(line).strip_prefix("pub const ")) {
         let (name, number) = line.trim_end_matches(';').split_once(": i32 = ").expect("a number");
         assert!(java.contains(&format!("static final int {name} = {number};")), "{name} is {number}");
-        held += 1;
+        assert_eq!(held.insert(number.to_string(), name), None, "{name} is {number} too");
     }
-    assert!(held > 25, "{held}");
+    assert!(held.len() > 25, "{held:?}");
 }
 
 /// Kotlin's `DataFolderProvider`, whose folder is lent read only and only to the system: the manifest and the Java say no more than
@@ -680,4 +680,52 @@ fn what_the_device_has_no_memory_for_is_said() {
     let photo = java.split("private void photographed(").nth(1).and_then(|rest| rest.split("\n    }\n").next());
     let last = photo.and_then(|photo| photo.split("} finally {").nth(1)).expect("it ends one way");
     assert!(last.contains("file.exists() && !file.delete()"));
+}
+
+/// The four words the screen is asked by are read in the order they are said, and "stays on" is two of them (B1490 added the pace).
+#[test]
+fn the_screens_words_are_read_in_the_order_they_are_said() {
+    let one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let said = one_line(include_str!("../src/handed.rs"));
+    assert!(said.contains(r#"format!("{} {bars} {pace} {on}", self.way.key())"#));
+    assert!(said.contains(r#"let pace = if self.calm { "calm" } else { "quick" };"#));
+    let shell = shell();
+    let screen =
+        shell.split("let screen = Screen {").nth(1).and_then(|rest| rest.split("};").next()).expect("it is asked");
+    assert!(screen.contains("calm: self.host.is_calm(),"), "{screen}");
+    let java = one_line(include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java"));
+    for line in [
+        r#"String[] words = asked.split(" ", 4);"#,
+        "turn(words[0]);",
+        r#"boolean paper = "paper".equals(words[1]);"#,
+        r#"window.preferredRefreshRate = "calm".equals(words[2]) ? 60f : 0f;"#,
+        r#"staysOn = "stays on".equals(words[3]);"#,
+    ] {
+        assert_eq!(java.matches(line).count(), 1, "{line}");
+    }
+}
+
+/// The app's triangle is a mouse's pointer on a tablet as on the desk (B1489): asked for once a mouse has been there, its picture handed
+/// over as the bytes `neue_pages::cursor` makes, red first, and put together by Java alpha first.
+#[test]
+fn a_mouse_on_a_tablet_wears_the_apps_triangle() {
+    let shell = shell();
+    let mouse = shell.split("fn mouse(&mut self,").nth(1).expect("it hears a mouse");
+    let mouse = mouse.split(" fn ").next().expect("its end");
+    assert!(mouse.contains("if self.pointer.is_none() { self.follow_pointer(); }"));
+    assert!(
+        shell.contains("if self.pointer.is_some() { self.follow_pointer(); }"),
+        "and as the page or its look changes"
+    );
+    assert!(shell.contains(r#"platform::give(&self.app, what::POINTER, (&format!("{side} {tip}"), ""), &pixels)"#));
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let java = java.split_whitespace().collect::<Vec<_>>().join(" ");
+    for line in [
+        "if (what == POINTER) { runOnUiThread(() -> points(name, bytes)); return; }",
+        "int side = Integer.parseInt(words[0]); int tip = Integer.parseInt(words[1]);",
+        "argb[i] = (rgba[4 * i + 3] & 0xff) << 24 | (rgba[4 * i] & 0xff) << 16 | (rgba[4 * i + 1] & 0xff) << 8 | (rgba[4 * i + 2] & 0xff);",
+        "getWindow().getDecorView().setPointerIcon(icon);",
+    ] {
+        assert_eq!(java.matches(line).count(), 1, "{line}");
+    }
 }

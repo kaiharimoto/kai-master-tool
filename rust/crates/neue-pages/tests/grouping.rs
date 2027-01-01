@@ -15,6 +15,7 @@ use neue_pages::drafting::{self, CARDS, DELETE, DOWN, HUE, NAME, ROW, SQUARE, UP
 use neue_pages::fingers::FingerPhase;
 use neue_pages::markers;
 use neue_pages::panel::{PALETTE, PALETTES};
+use neue_pages::shell::PageId;
 
 fn window(form: Form, size: (i32, i32), density: f32) -> Window {
     let mut w = Window::bare(form, size, density);
@@ -97,6 +98,28 @@ fn a_group_is_named_where_it_stands_and_kept_as_its_field_is_left() {
     assert_eq!((groups(&w)[0].name.as_str(), steps(&mut w)), ("Kept", before + 3));
     w.hands.app.builder.undo();
     assert_eq!(groups(&w)[0].name, "Openers");
+}
+
+/// The search asked for by its keys takes the letters from a group's name, and another page takes the field with it: what was
+/// typed is kept either way.
+#[test]
+fn a_name_left_by_the_keys_or_for_another_page_is_kept() {
+    let mut w = desk();
+    let group = groups(&w)[0].clone();
+    let field = named(NAME, &group);
+    w.click(&field);
+    w.hands.dispatch(Input::Query("Kept"));
+    w.hands.dispatch(Input::Key("f", true, false, false));
+    w.settled();
+    assert_eq!(groups(&w)[0].name, "Kept");
+    w.typed("zz");
+    assert_eq!((w.hands.app.builder.query.as_str(), groups(&w)[0].name.as_str()), ("zz", "Kept"));
+    w.click(&field);
+    w.hands.dispatch(Input::Query("Kept too"));
+    w.go(PageId::Decks);
+    assert_eq!(groups(&w)[0].name, "Kept too");
+    w.go(PageId::Builder);
+    assert_eq!(w.hands.shell.field(&w.hands.app), None, "and the field is not typed in again");
 }
 
 #[test]
@@ -354,6 +377,18 @@ fn more_like_these_goes_by_the_cards_of_that_group_alone() {
     };
     let (one, other) = (like(&all[0]), like(&all[1]));
     assert_ne!(one, other);
+}
+
+#[test]
+fn esc_folds_the_palettes_and_the_groups_stay_out() {
+    let mut w = window(Form::Phone { tall: true }, (1080, 4800), 2.625);
+    let press = neue_kit::reader::Does::Press(PALETTES.to_string());
+    assert!(w.hands.dispatch(Input::Asked(&press, neue_pages::desk::Ask::Press)).handled);
+    w.settled();
+    let one = format!("{PALETTE}{}", markers::PALETTES[1].id);
+    assert!(w.has(&one));
+    w.key("escape");
+    assert!(!w.has(&one) && w.hands.app.builder.groups_on, "one thing an Esc");
 }
 
 #[test]

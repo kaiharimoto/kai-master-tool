@@ -263,6 +263,73 @@ fn who_won_is_said_once_both_have_landed() {
     assert!(t.window.has("duel:opening:first"));
 }
 
+/// The seat Ai takes the turns of is no seat to sit at, and Ai throws for itself: nothing sends the person there.
+#[test]
+fn nobody_is_sent_to_the_seat_ai_plays() {
+    let mut t = desk();
+    t.window.hands.app.update_settings(|s| {
+        s.duel.knowledge = "seat".into();
+        s.duel.ai_plays = true;
+        s.duel.ai_seat = 1;
+    });
+    t.window.hands.app.with(|d: &mut Duels, app| d.throw_dice(app, 0, None));
+    t.still();
+    t.still();
+    assert!(!numbers(&t, 0).is_empty() && numbers(&t, 1).is_empty());
+    assert!(t.window.says("Opening roll") && !t.window.has("duel:opening:across"), "{:?}", t.window.said());
+}
+
+/// At one screen with one seat's eyes the other player's dice answer only from their own seat: it is said, and one press sits there.
+#[test]
+fn what_waits_for_the_other_seat_says_so_and_leads_there() {
+    const ACROSS: &str = "duel:opening:across";
+    for (form, size, density) in [
+        (Form::Desk, (1920, 1080), 1.0),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625),
+        (Form::Phone { tall: false }, (2400, 1080), 2.625),
+    ] {
+        let mut t = rolled_for(form, size, density);
+        t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+        t.window.hands.lay_out();
+        let throw = |t: &mut Table, seat: i32| {
+            t.window.hands.app.with(|d: &mut Duels, app| d.throw_dice(app, seat, None));
+            t.still();
+            t.still();
+        };
+        assert!(!t.window.has(ACROSS), "{form:?}: the near seat's own dice are thrown first");
+        t.window.hands.app.with(|d: &mut Duels, app| d.throw_dice(app, 0, None));
+        t.window.hands.lay_out();
+        assert!(!t.window.has(ACROSS), "{form:?}: they are still rolling");
+        t.still();
+        t.still();
+        assert!(t.window.says(&format!("{} throws from the other seat.", NAMES[1])), "{form:?}: {:?}", t.window.said());
+        t.window.click(ACROSS);
+        assert_eq!(t.duel().bottom, 1, "{form:?}");
+        // Until there is a winner, and it is the one across.
+        for _ in 0..20 {
+            let o = t.state().opening.clone().expect("a roll");
+            match (o.winner, t.duel().bottom) {
+                (Some(winner), bottom) if winner != bottom => break,
+                (Some(_), _) => t.duels(|d, app| d.swap(app)),
+                (None, _) => {
+                    let next = (0..2).find(|seat| o.waits_on(*seat)).expect("somebody throws");
+                    throw(&mut t, next);
+                }
+            }
+        }
+        let winner = t.state().opening.as_ref().and_then(|o| o.winner).expect("a winner");
+        t.still();
+        assert!(t.window.says(&format!("{} chooses.", NAMES[winner as usize])), "{form:?}: {:?}", t.window.said());
+        assert!(!t.window.has("duel:opening:first"));
+        t.window.click(ACROSS);
+        assert!(t.window.has("duel:opening:first") && !t.window.has(ACROSS), "{form:?}");
+        // With both seats' eyes both are thrown and chosen from here, and nothing sends elsewhere.
+        t.window.hands.app.update_settings(|s| s.duel.knowledge = "all".into());
+        t.duels(|d, app| d.swap(app));
+        assert!(t.window.has("duel:opening:first") && !t.window.has(ACROSS), "{form:?}");
+    }
+}
+
 #[test]
 fn a_throw_cut_off_or_left_with_the_page_is_no_throw() {
     let mut t = rolled_for(Form::Tablet, (2560, 1600), 2.0);

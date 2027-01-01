@@ -803,14 +803,15 @@ fn whole_again(app: &App) {
     let _ = app.folder.as_ref().map(|root| root.remove_file(HALF));
 }
 
-/// The settings, the webs and Prep where they hold something this version does not know: it never saves over them ([`prefs::kept_as_it_is`]),
-/// so the person is told as the app opens, before anything is changed. Nothing where all is known.
+/// The settings, the webs and Prep where they do not read here: nothing is ever saved over them ([`prefs::does_not_read`]), so the
+/// person is told as the app opens, before anything is changed. Nothing where all three read: what a newer version alone knows in them
+/// stays there, beside what is changed.
 fn not_kept_words(app: &App) -> String {
     let documents =
         [(documents::NEUE_UI, "settings"), (documents::WEBS, "webs"), (documents::PREP, "events and games")];
     let held = |key| {
         let text = app.library.as_ref().and_then(|library| prefs::get(library, key).ok().flatten());
-        text.is_some_and(|text| prefs::kept_as_it_is(key, &text).is_some())
+        text.is_some_and(|text| prefs::does_not_read(key, &text))
     };
     let names: Vec<&str> = documents.into_iter().filter(|(key, _)| held(key)).map(|(_, name)| name).collect();
     let Some((last, before)) = names.split_last() else { return String::new() };

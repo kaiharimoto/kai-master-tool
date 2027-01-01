@@ -4,6 +4,8 @@
 //!
 //! What the page shows is [`Library`]'s, read as it is turned to and whenever what it was read from has changed.
 
+use std::borrow::Cow;
+
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::Card;
@@ -70,10 +72,9 @@ impl Page for Decks {
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let Some(library) = app.held::<Library>() else { return Node::space().with(Modifier::FillMaxSize) };
-        let page = Sheet { kit, app, library, phone: app.builder.form.phone(), touch: app.builder.form.touch() };
-        // The decks found end where the soft keyboard begins, or the last of them could not be read (`imePadding`).
-        let covered = if library.finding { app.ime.clamp(0, (room.height - kit.px(96.0)).max(0)) } else { 0 };
-        page.draw(Room { height: room.height - covered, ..room })
+        let (phone, touch) = (app.builder.form.phone(), app.builder.form.touch());
+        let covered = if library.finding { app.ime.clamp(0, room.height) } else { 0 };
+        Sheet { kit, app, library, phone, touch, covered }.draw(room)
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
@@ -105,6 +106,10 @@ impl Page for Decks {
 
     fn raised_for(&self, app: &App) -> Option<&str> {
         app.held::<Library>().filter(|library| library.finding).map(|_| FIND)
+    }
+
+    fn typing_over<'a>(&'a self, app: &'a App) -> Option<Cow<'a, str>> {
+        self.raised_for(app).map(Cow::from)
     }
 
     fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
@@ -383,6 +388,8 @@ struct Sheet<'a> {
     library: &'a Library,
     phone: bool,
     touch: bool,
+    /// How much of its foot the soft keyboard is over while a deck is looked for, in pixels.
+    covered: i32,
 }
 
 impl Sheet<'_> {
@@ -488,7 +495,8 @@ impl Sheet<'_> {
         let wide = self.columns(room.0);
         let rows: Vec<(usize, &[String], i32)> =
             found.iter().map(|f| (f.at, f.cards.as_slice(), self.tall(f.at, &decks[f.at], &f.cards, wide))).collect();
-        let whole = top + rows.iter().map(|(_, _, tall)| tall).sum::<i32>();
+        // The decks scroll clear of the soft keyboard, or the last of them could not be read (`imePadding`).
+        let whole = top + rows.iter().map(|(_, _, tall)| tall).sum::<i32>() + self.covered;
         let from = scrolled.min(whole - room.1).max(0);
         let mut lines: Vec<Node> = heads.into_iter().collect();
         for (at, cards, tall) in rows {
@@ -499,6 +507,9 @@ impl Sheet<'_> {
             } else {
                 Node::space().with(Modifier::Height(tall)).with(Modifier::FillMaxWidth)
             });
+        }
+        if self.covered > 0 {
+            lines.push(Node::space().with(Modifier::Height(self.covered)).with(Modifier::FillMaxWidth));
         }
         Node::column(0, Bias::START, lines)
             .with(Modifier::FillMaxWidth)
