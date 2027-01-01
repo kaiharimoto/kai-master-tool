@@ -341,4 +341,16 @@
   took out a line that a sync had put in the guide during the lesson; the last mends both. **A lesson still open in the same app counts a sync's line as
   its own**, by reading (`changed(before, now)`, and Kotlin's `tuneBefore`): older than this, and without a number.
 - **r67c**, `ea40bb36b8..eced9943e1`: yes. *Reached* and *Not yet* in the morning report. Small, for after: Claude at the desk does not hear of either.
+- **r67c, on from there**: yes to `1bf9495c03`, `c21053d4ed`, `086a9d4374` (the person's word on a goal stands in its own line, and Claude at the desk
+  hears of it), `96db3e7722`, `6e1cbda948` and `274414c13c`. nights 21 and 43, goal 57, goal_seat 16. `16a4199217` (B1695) has my yes only together with
+  release-prep/security `64e8542d18`, `f936982d08`, `58546b79a0` and its `noes-with-b1695.patch`; laid together, proving_tests 45, crew_reviews 13,
+  operate 64, questions 58: none fell.
+- **r64b, on from there**: yes to `5603c44f40` with `3ffa663c8b`, `a0dad2cb53` (a lesson is known by what it wrote itself) and `00c585ae9c` (a sync tells an
+  open lesson what it brings), the last by reading.
+- **r68a**: yes to B1690 to B1693, to `b4829a0d6c`.
+- **hunt/ai, on from there**: yes to `fa786e7ba3`, `a515a57be3`, `6c0403a491` and the prices, `72573935c3` to `cb13de6340`: the arithmetic and the code.
+  No price was held against its maker's page by me.
+- **release-prep/security**: yes to `73fd1e856f`, `5eec7c989b`, `0c77708ac0`, `c1116210b7`, `09a487c77e`, `a91e239dbf`, `810035ef95`, `925d4dfba0` and
+  `4e05c29588`. bare 6, doors, course_named and tools_learn 37 ran here.
+- **r713**: yes to `d791fbe19d` (LATER 85). by_keys 27.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
