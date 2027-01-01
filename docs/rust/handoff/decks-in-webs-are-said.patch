@@ -1,0 +1,439 @@
+From b105786eb9cab2f7e59f6d9ba6be79f4cd9b3924 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 17:34:29 +0000
+Subject: [PATCH] Decks that stand in a web are said to be there, and opened
+ from the Decks page
+
+"0 decks. Nothing yet." was all that page said while every deck of a person's stood in a web, and a search for one by its name found none (B1871).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mR8rsYnL4DtPZLxGcX
+---
+ rust/crates/neue-pages/src/library.rs         |  42 ++++++
+ rust/crates/neue-pages/src/pages/decks.rs     | 114 ++++++++++++++-
+ rust/crates/neue-pages/tests/decks_in_webs.rs | 131 ++++++++++++++++++
+ 3 files changed, 285 insertions(+), 2 deletions(-)
+ create mode 100644 rust/crates/neue-pages/tests/decks_in_webs.rs
+
+diff --git a/rust/crates/neue-pages/src/library.rs b/rust/crates/neue-pages/src/library.rs
+index b66bcbbad7..e4f66e492f 100644
+--- a/rust/crates/neue-pages/src/library.rs
++++ b/rust/crates/neue-pages/src/library.rs
+@@ -23,6 +23,7 @@ use neue_core::library::deck_tags;
+ use neue_core::model::card::CardId;
+ use neue_core::model::deck::{Deck, DeckEntry};
+ use neue_core::search::card_index::CardIndex;
++use neue_core::stored::generated::{DeckWeb, WebEntry};
+ use neue_core::sync::sha256;
+ use neue_core::ydk::{file_names, ydk_codec};
+ use neue_profile::{DataRoot, halves};
+@@ -52,10 +53,23 @@ pub struct Found {
+     pub cards: Vec<String>,
+ }
+ 
++/// The decks of one web, which the Decks page leaves to it and says where they are (B1871).
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Webbed {
++    /// The web's id.
++    pub id: String,
++    /// What it is called.
++    pub name: String,
++    /// Each of its decks that is kept: its id, and what it is called.
++    pub decks: Vec<(String, String)>,
++}
++
+ /// The saved decks as the Decks page shows them.
+ pub struct Library {
+     /// Every deck, the last changed first; none until they are read.
+     decks: Option<Vec<StoredDeck>>,
++    /// Those that stand in a web and not here, web by web; a web with no deck is none.
++    webbed: Vec<Webbed>,
+     /// Each deck's tags, in the same order.
+     tags: Vec<Vec<String>>,
+     /// The pool those were read off the cards of.
+@@ -174,6 +188,7 @@ impl Held for Library {
+     fn make(_: &App) -> Self {
+         Library {
+             decks: None,
++            webbed: Vec::new(),
+             tags: Vec::new(),
+             tagged: None,
+             all_tags: Vec::new(),
+@@ -204,6 +219,24 @@ impl Library {
+         self.decks.as_ref()?.iter().find(|d| d.entry.id == id)
+     }
+ 
++    /// The decks that stand in a web, and so not among these.
++    pub fn webbed(&self) -> &[Webbed] {
++        &self.webbed
++    }
++
++    /// Those of them whose name answers the search, each after its web's place in [`Library::webbed`]; none while a tag is kept to,
++    /// or nothing is searched for.
++    pub fn found_in_webs(&self) -> Vec<(usize, &(String, String))> {
++        let words = self.filter.text();
++        if kotlin::is_blank(words) || self.tag.is_some() {
++            return Vec::new();
++        }
++        let nothing = Deck::default();
++        let answers = |name: &str| deck_tags::search(name, &nothing, &[], words, |_| None).is_some();
++        let all = self.webbed.iter().enumerate().flat_map(|(at, web)| web.decks.iter().map(move |deck| (at, deck)));
++        all.filter(|(_, (_, name))| answers(name)).collect()
++    }
++
+     /// The decks that answer the search and the tag, in order.
+     pub fn found(&self) -> &[Found] {
+         &self.found
+@@ -235,7 +268,16 @@ impl Library {
+         let Some(mut all) = every(app, known) else { return };
+         // A web's decks are left to their web.
+         let webs = app.held::<Webs>().map(Webs::library);
++        let of_web = |web: &DeckWeb| {
++            let kept = |e: &WebEntry| all.iter().find(|d| d.entry.id == e.deck_id);
++            let called = |d: &StoredDeck| (d.entry.id.clone(), named(&d.entry.name).to_string());
++            let decks: Vec<_> = web.entries.iter().filter_map(kept).map(called).collect();
++            let name = if kotlin::is_blank(&web.name) { "Untitled web".to_string() } else { web.name.clone() };
++            (!decks.is_empty()).then(|| Webbed { id: web.id.clone(), name, decks })
++        };
++        let webbed = webs.map_or_else(Vec::new, |webs| webs.webs.iter().filter_map(of_web).collect());
+         all.retain(|d| !webs.is_some_and(|webs| webs.holds(&d.entry.id)));
++        self.webbed = webbed;
+         let cards = &app.builder.cards;
+         // A deck of the same cards, in the same pool, has the tags it had.
+         let same = self.tagged.as_ref().is_some_and(|was| Arc::ptr_eq(was, cards));
+diff --git a/rust/crates/neue-pages/src/pages/decks.rs b/rust/crates/neue-pages/src/pages/decks.rs
+index 004bc965e7..2b6cf88514 100644
+--- a/rust/crates/neue-pages/src/pages/decks.rs
++++ b/rust/crates/neue-pages/src/pages/decks.rs
+@@ -7,6 +7,7 @@
+ use std::borrow::Cow;
+ 
+ use neue_core::input::back_chain::{BackFlags, Unwind};
++use neue_core::kotlin;
+ use neue_core::library::deck_library::deck_covers;
+ use neue_core::model::card::Card;
+ use neue_kit::grounds::Ground;
+@@ -29,6 +30,7 @@ use crate::reader;
+ use crate::shell::{App, Bar, Claim, Confirm, Drawn, Field, Menu, Page, PageId, Room, Row};
+ use crate::unsaved;
+ use crate::versions::Versions;
++use crate::webs::Webs;
+ 
+ /// The library's page.
+ pub(super) struct Decks;
+@@ -57,6 +59,9 @@ const VERSIONS: &str = "decks:versions:";
+ const GUIDE: &str = "decks:guide:";
+ const DELETE: &str = "decks:delete:";
+ const MORE: &str = "decks:more:";
++/// A web that has decks of the person's, and a deck found in one: each opens its web.
++const WEB: &str = "decks:web:";
++const IN_WEB: &str = "decks:in-web:";
+ 
+ /// One cover in a row, the counts' column and the date's, in dp.
+ const COVER: (f32, f32) = (44.0, 64.0);
+@@ -64,6 +69,8 @@ const COUNTS: f32 = 128.0;
+ const CHANGED: f32 = 96.0;
+ /// How many of the cards a deck was found by are named.
+ const NAMED: usize = 3;
++/// How many webs, or decks in them, the line under the list names.
++const WEBS: usize = 4;
+ 
+ impl Page for Decks {
+     fn id(&self) -> PageId {
+@@ -199,6 +206,14 @@ fn row_chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+             let deck = library.decks()?.iter().position(|d| d.entry.id == id)?;
+             library.tags(deck).get(at).cloned()
+         });
++    } else if let Some(id) = of(WEB) {
++        open_web(app, id);
++    } else if let Some(id) = of(IN_WEB) {
++        let webbed = app.held::<Library>().map(Library::webbed).unwrap_or_default();
++        let web = webbed.iter().find(|web| web.decks.iter().any(|(deck, _)| deck == id));
++        if let Some(web) = web.map(|web| web.id.clone()) {
++            open_web(app, &web);
++        }
+     } else if let Some(id) = of(ROW).or_else(|| of(OPEN)) {
+         open_deck(app, id);
+     } else if let Some(id) = of(COVERS) {
+@@ -322,6 +337,12 @@ fn ask_delete(app: &mut App, id: &str) {
+     });
+ }
+ 
++/// The web called `id` on the Format page, which its decks stand on.
++fn open_web(app: &mut App, id: &str) {
++    app.with(|webs: &mut Webs, _| webs.select(id));
++    app.go(PageId::Format, None);
++}
++
+ /// Which deck is written out: the live one when it is on the builder.
+ fn which(app: &App, id: &str) -> Which {
+     if app.builder.deck_id.as_deref() == Some(id) { Which::Builder } else { Which::Stored(id.into()) }
+@@ -367,8 +388,10 @@ fn row_menu(app: &App, id: &str, at: (f32, f32)) -> Option<Menu> {
+ 
+ /// How many decks there are.
+ fn subject(app: &App) -> String {
+-    match app.held::<Library>().and_then(Library::decks).map(<[_]>::len) {
++    let library = app.held::<Library>();
++    match library.and_then(Library::decks).map(<[_]>::len) {
+         None => "Loading".into(),
++        Some(0) if library.is_some_and(|library| !library.webbed().is_empty()) => "0 decks here".into(),
+         Some(1) => "1 deck".into(),
+         Some(n) => format!("{n} decks"),
+     }
+@@ -475,6 +498,13 @@ impl Sheet<'_> {
+     /// The decks, or why there are none, in `room` pixels, under `above` where that scrolls with them.
+     fn list(&self, room: (i32, i32), above: Option<Node>) -> Node {
+         let Some(decks) = self.library.decks() else { return Node::space() };
++        // A deck looked for that stands in a web is no deck that is not there (B1871).
++        if self.library.found().is_empty()
++            && let Some(said) = self.only_in_webs()
++        {
++            let scrolls = Modifier::VerticalScrolled(self.px(30), self.app.scrolled(LIST));
++            return said.outside(vec![Modifier::FillMaxSize, scrolls]).named(LIST);
++        }
+         if decks.is_empty() {
+             let line = "Build a deck and save it, or import a .ydk file, and it is kept here.";
+             let style = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
+@@ -499,7 +529,9 @@ impl Sheet<'_> {
+         let rows: Vec<(usize, &[String], i32)> =
+             found.iter().map(|f| (f.at, f.cards.as_slice(), self.tall(f.at, &decks[f.at], &f.cards, wide))).collect();
+         // The decks scroll clear of the soft keyboard, or the last of them could not be read (`imePadding`).
+-        let whole = top + rows.iter().map(|(_, _, tall)| tall).sum::<i32>() + self.covered;
++        let foot = self.foot();
++        let foots = foot.as_ref().map_or(0, |foot| measure(foot, Constraints::up_to(room.0, INFINITY)).bounds.height);
++        let whole = top + rows.iter().map(|(_, _, tall)| tall).sum::<i32>() + foots + self.covered;
+         let from = scrolled.min(whole - room.1).max(0);
+         let mut lines: Vec<Node> = heads.into_iter().collect();
+         for (at, cards, tall) in rows {
+@@ -511,6 +543,7 @@ impl Sheet<'_> {
+                 Node::space().with(Modifier::Height(tall)).with(Modifier::FillMaxWidth)
+             });
+         }
++        lines.extend(foot);
+         if self.covered > 0 {
+             lines.push(Node::space().with(Modifier::Height(self.covered)).with(Modifier::FillMaxWidth));
+         }
+@@ -520,6 +553,83 @@ impl Sheet<'_> {
+             .named(LIST)
+     }
+ 
++    /// What to press for a web, or for a deck of one.
++    fn to_web(&self, words: &str, name: String, primary: bool) -> Node {
++        let style = ActionStyle { primary, goes: true, ..ActionStyle::default() };
++        self.kit.action(words, style).pressing(Press::new(name))
++    }
++
++    /// A deck that was found in a web, to press.
++    fn found_there(&self, (at, (id, name)): (usize, &(String, String))) -> Node {
++        let words = format!("{name} \u{b7} {}", self.library.webbed()[at].name);
++        self.to_web(&words, format!("{IN_WEB}{id}"), false)
++    }
++
++    /// The page when every deck there is stands in a web, or every one that is found: where they are, and the way there.
++    fn only_in_webs(&self) -> Option<Node> {
++        let (kit, webs) = (self.kit, self.library.webbed());
++        let stays = "A deck in a web stays with its web.";
++        let column = |all: Vec<Node>| Node::column(0, Bias::START, all).outside(vec![kit.flush_start()]);
++        let found = self.library.found_in_webs();
++        let (title, line, ways) = match found.as_slice() {
++            [(at, (id, name))] => {
++                let open = self.to_web("Open the web", format!("{IN_WEB}{id}"), true);
++                (format!("\u{201c}{name}\u{201d} is in a web: {}.", webs[*at].name), stays.to_string(), open)
++            }
++            [_, ..] => {
++                let all = found.iter().map(|one| self.found_there(*one)).collect();
++                (format!("{} decks of that name are in webs.", found.len()), stays.to_string(), column(all))
++            }
++            [] => {
++                let words = !kotlin::is_blank(self.library.filter.text()) || self.library.tag.is_some();
++                let held: usize = webs.iter().map(|web| web.decks.len()).sum();
++                if words || held == 0 {
++                    return None;
++                }
++                let yours = if held == 1 { "Your deck is".to_string() } else { format!("Your {held} decks are") };
++                let line = format!("{stays} Build one and save it, or import a .ydk file, and it is kept here.");
++                if let [web] = webs {
++                    let open = self.to_web("Open it", format!("{WEB}{}", web.id), true);
++                    (format!("{yours} in a web: {}.", web.name), line, open)
++                } else {
++                    let all = webs.iter().map(|web| self.to_web(&web.name, format!("{WEB}{}", web.id), false));
++                    (format!("{yours} in {} webs.", webs.len()), line, column(all.collect()))
++                }
++            }
++        };
++        Some(parts::empty(kit, &title, &line, Some(ways)))
++    }
++
++    /// The line under the decks: how many more there are in webs, or which of those answer the search.
++    fn foot(&self) -> Option<Node> {
++        let (kit, webs) = (self.kit, self.library.webbed());
++        let found = self.library.found_in_webs();
++        let (words, mut ways, many) = if !found.is_empty() {
++            let ways: Vec<Node> = found.iter().take(WEBS).map(|one| self.found_there(*one)).collect();
++            ("In a web:".to_string(), ways, found.len())
++        } else if webs.is_empty() || self.library.tag.is_some() || !kotlin::is_blank(self.library.filter.text()) {
++            return None;
++        } else {
++            let held: usize = webs.iter().map(|web| web.decks.len()).sum();
++            let more = if held == 1 { "1 more is".to_string() } else { format!("{held} more are") };
++            let there = if webs.len() == 1 { "a web".to_string() } else { format!("{} webs", webs.len()) };
++            let ways = webs.iter().take(WEBS).map(|web| self.to_web(&web.name, format!("{WEB}{}", web.id), false));
++            (format!("{more} in {there}:"), ways.collect(), webs.len())
++        };
++        if many > ways.len() {
++            ways.push(kit.words(&format!("and {} more", many - ways.len()), false, true));
++        }
++        let (margin, unit) = (self.margin(), self.px(tokens().grid.unit));
++        let (words, ways) = (kit.words(&words, false, true), Node::flow(0, Along::Start, 0, ways));
++        let said = if self.phone {
++            Node::column(0, Bias::START, vec![words, ways.outside(vec![kit.flush_start()])])
++        } else {
++            Node::row(unit, Bias::CENTER, vec![words, ways.weighted(1.0, true)])
++        };
++        let said = said.with(Modifier::FillMaxWidth);
++        Some(said.with(Modifier::Padding(margin, 2 * unit, margin, 2 * unit)))
++    }
++
+     /// The heads over a desk's rows, each over its column.
+     fn heads(&self) -> Node {
+         let grid = tokens().grid;
+diff --git a/rust/crates/neue-pages/tests/decks_in_webs.rs b/rust/crates/neue-pages/tests/decks_in_webs.rs
+new file mode 100644
+index 0000000000..24dd04aee6
+--- /dev/null
++++ b/rust/crates/neue-pages/tests/decks_in_webs.rs
+@@ -0,0 +1,131 @@
++//! Decks that stand in a web are no decks that are gone: the Decks page, which leaves them to their web, says where they are and opens it
++//! (B1871).
++
++use neue_pages_common as common;
++
++use common::window::Window;
++use neue_pages::shell::PageId;
++use neue_pages::webs::Webs;
++
++fn says(window: &Window, words: &str) {
++    assert!(window.says(words), "{words:?} is not in {:?}", window.said());
++}
++
++/// Searches for `words`, in place of what was searched for.
++fn finds(window: &mut Window, words: &str) {
++    // Come to again, it shows every deck.
++    window.go(PageId::Format);
++    window.go(PageId::Decks);
++    window.click("decks:find");
++    window.typed(words);
++    window.settled();
++}
++
++/// A second web, called `name`, with one deck in it.
++fn second(window: &mut Window, name: &str) {
++    window.keep("lone", "Paper Comet", &[0, 1], None);
++    window.hands.app.with(|webs: &mut Webs, app| {
++        let web = webs.create(app, name);
++        let held = webs.add_from_library(app, &web, "lone").expect("copied");
++        assert!(!held.is_empty());
++    });
++    let library = window.hands.app.library.as_deref().expect("a library");
++    neue_store::decks::delete(library, "lone").expect("gone");
++    neue_pages::webs::reread(&mut window.hands.app);
++    window.settled();
++}
++
++/// The way to the web called `name`, pressed.
++fn opens(window: &mut Window, name: &str) {
++    let webs = window.hands.app.held::<Webs>().expect("webs").library();
++    let id = webs.webs.iter().find(|web| web.name == name).expect("the web").id.clone();
++    press(window, &format!("decks:web:{id}"));
++}
++
++/// The way to the web of the deck called `name`, pressed.
++fn opens_of(window: &mut Window, name: &str) {
++    let id = window.kept().into_iter().find(|deck| deck.entry.name == name).expect("the deck").entry.id;
++    press(window, &format!("decks:in-web:{id}"));
++}
++
++fn press(window: &mut Window, name: &str) {
++    if window.hands.app.builder.form.touch() {
++        window.tap(name);
++    } else {
++        window.click(name);
++    }
++    window.settled();
++}
++
++fn shown(window: &mut Window) -> (Option<String>, PageId) {
++    let web = window.hands.app.with(|webs: &mut Webs, _| webs.selected().map(|web| web.name.clone()));
++    (web, window.hands.app.page())
++}
++
++#[test]
++fn a_page_with_no_deck_of_its_own_says_which_web_they_are_in_and_opens_it() {
++    for open in [Window::desk, Window::phone] {
++        let mut window = open(PageId::Decks);
++        says(&window, "Your 5 decks are in a web: Winter Regional.");
++        says(&window, "0 decks here");
++        assert!(!window.says("Nothing yet."), "{:?}", window.said());
++        says(&window, "Open it");
++        opens(&mut window, "Winter Regional");
++        assert_eq!(shown(&mut window), (Some("Winter Regional".into()), PageId::Format));
++    }
++}
++
++#[test]
++fn with_several_webs_each_is_named_and_opens_its_own() {
++    let mut window = Window::desk(PageId::Decks);
++    second(&mut window, "Autumn Cup");
++    window.go(PageId::Decks);
++    says(&window, "Your 6 decks are in 2 webs.");
++    opens(&mut window, "Autumn Cup");
++    assert_eq!(shown(&mut window), (Some("Autumn Cup".into()), PageId::Format));
++    window.go(PageId::Decks);
++    opens(&mut window, "Winter Regional");
++    assert_eq!(shown(&mut window), (Some("Winter Regional".into()), PageId::Format));
++}
++
++#[test]
++fn with_some_here_the_line_under_them_says_how_many_more_there_are() {
++    let mut window = Window::desk(PageId::Decks);
++    window.keep("mine", "River Clock", &[0, 0, 1], None);
++    says(&window, "1 deck");
++    says(&window, "5 more are in a web:");
++    opens(&mut window, "Winter Regional");
++    assert_eq!(shown(&mut window).1, PageId::Format);
++    // It is not in the way of a search, nor of a tag.
++    finds(&mut window, "River");
++    assert!(window.says("River Clock") && !window.says("5 more are in a web:"), "{:?}", window.said());
++}
++
++#[test]
++fn a_deck_looked_for_by_its_name_is_found_in_its_web() {
++    let mut window = Window::desk(PageId::Decks);
++    finds(&mut window, "marsh");
++    says(&window, "\u{201c}Marsh Choir\u{201d} is in a web: Winter Regional.");
++    opens_of(&mut window, "Marsh Choir");
++    assert_eq!(shown(&mut window), (Some("Winter Regional".into()), PageId::Format));
++    finds(&mut window, "n");
++    assert!(window.mentions("decks of that name are in webs."), "{:?}", window.said());
++    finds(&mut window, "nothing of that name");
++    assert!(!window.mentions("in a web") && !window.mentions("in webs"), "{:?}", window.said());
++    // Beside one that stands here, it is under it.
++    window.keep("mine", "Marsh Light", &[0, 0, 1], None);
++    finds(&mut window, "marsh");
++    says(&window, "Marsh Light");
++    says(&window, "In a web:");
++    says(&window, "Marsh Choir \u{b7} Winter Regional");
++    opens_of(&mut window, "Marsh Choir");
++    assert_eq!(shown(&mut window).1, PageId::Format);
++}
++
++#[test]
++fn with_no_web_there_is_nothing_to_say_of_one() {
++    let mut window = Window::bare(neue_pages::builder::Form::Desk, (1920, 1080), 1.0);
++    window.go(PageId::Decks);
++    says(&window, "Nothing yet.");
++    says(&window, "0 decks");
++}
+-- 
+2.43.0
+

@@ -45,6 +45,11 @@
     "the last of its 3 decks may have lost cards", "the last of its 3 decks has lost its groups and its plans", "none of its 3 decks is here", and "That web breaks off before its first deck."
 18. **B1854**: [the patch](a-fourth-copy-is-said.patch), by item 14. "One Made-up Lantern was left out: three of a card is the most.", "2 Made-up Lantern were …", "3 cards, of Made-up Lantern and 7 Paper Boats, were …", with *Undo* beside it. A card
     is counted over the whole list: "2" and "2" on two lines made four, and two in the Side Deck beside three made five. A `.ydk`, a code and a code to scan drop nothing and never did: the deck says what is wrong with it.
+19. **B1871**: [the patch](decks-in-webs-are-said.patch), after items 13 to 18 in that order, all seven tried; pictures [on a desk](r72a-b1871-desk.png) and [on a phone](r72a-b1871-phone.png). "Your 5 decks are in a web: Winter Regional." *Open it*; "Your 6 decks are in 2
+    webs." and each by name; under a list "5 more are in a web:" and its name; a search by name that only a web answers, "“Marsh Choir” is in a web: Winter Regional." *Open the web*, and beside what stands here "In a web:". The head says "0 decks here" in place of
+    "0 decks". The line names four webs at most, and the tags have no part in it. Five tests, four seen to fall on the old code. No kept picture moves; 241 lines of `fixtures/pages/decks.json` differ from HEAD with items 13 to 19 together, nearly all by the new line.
+
+`format_asked` and `siding_asked` stop in the middle when they are asked to write on `c7d14e9802`, with and without item 19 (a press by a place that is no more): the scripts want a hand of whoever writes that round's steps.
 
 `lying_room`'s three tests of the keyboard are red on `c7d14e9802` without anything of mine: the lab's four fields in Settings stay under it.
 
