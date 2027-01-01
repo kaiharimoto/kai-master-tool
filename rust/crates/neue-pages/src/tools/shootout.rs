@@ -8,13 +8,14 @@ use neue_core::ai::chat::MODE_RUBRIC;
 use neue_core::ai::evidence::evidence::{self, Verdict};
 use neue_core::ai::memory::ai_memory::MemoryWrite;
 use neue_core::ai::tool_spec;
+use neue_core::ai::web::one_line;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::shootout::teach::rubric;
 
 use super::{Answer, Desk, Group, Reply, files, units};
 use crate::library::now;
-use crate::shell::App;
+use crate::shell::{App, Held};
 use crate::shootout::{Shootouts, Told};
 
 /// The tools of the Shootout page.
@@ -40,10 +41,42 @@ impl Group for ShootoutTools {
                 desk.name()
             ))
             .into(),
-            "shootout_rubric" => write(desk, i).into(),
+            "shootout_rubric" => rubric_of(desk, i).into(),
             _ => return None,
         })
     }
+}
+
+/// The matchup whose rubric Claude at the desk was last told of: its file, and how it is called.
+#[derive(Default)]
+struct Shown(Option<(String, String)>);
+
+impl Held for Shown {
+    fn make(_: &App) -> Self {
+        Self::default()
+    }
+}
+
+/// The rubric read or written. To Claude at the desk, who works beside the person, it is said whose it is; and where they turned the page to another
+/// matchup since Claude last heard of one, it is not written before Claude has heard of that.
+fn rubric_of(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
+    let on = desk.app.with(|s: &mut Shootouts, _| s.rubric_target(None));
+    let Some(on) = on.filter(|_| desk.caller.operator.is_some()) else { return write(desk, i) };
+    let opponent =
+        on.opponent_name.as_deref().map(|name| format!(" against {}", one_line::quoted(name, one_line::MAX)));
+    let called = format!("{}{}", one_line::quoted(&on.deck_name, one_line::MAX), opponent.unwrap_or_default());
+    let now = (on.path(), called.clone());
+    let was = desk.app.with(|shown: &mut Shown, _| shown.0.replace(now.clone()));
+    if let Some((_, was)) = was.filter(|was| was.0 != now.0 && tool_spec::string(i, "action") != Some("read")) {
+        return Ok(Answer::fail(format!(
+            "Not done: Shootout is on {called} now, and you last saw the rubric of {was}. Make the call again if it is meant for the one there now."
+        )));
+    }
+    let mut answer = write(desk, i)?;
+    if !answer.is_error {
+        answer.content.push_str(&format!("\nThe rubric: {called}."));
+    }
+    Ok(answer)
 }
 
 /// What the page says once it has been worked out.

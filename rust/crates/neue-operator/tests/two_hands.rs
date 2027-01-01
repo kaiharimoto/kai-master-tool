@@ -36,6 +36,7 @@ use neue_pages::library;
 use neue_pages::menus;
 use neue_pages::reader::editing::{self, Place};
 use neue_pages::reader::shelf;
+use neue_pages::shootout::Shootouts;
 use neue_pages::tools::{self, Caller};
 use neue_pages::webs::{self, Webs};
 use neue_profile::DataRoot;
@@ -702,4 +703,30 @@ fn a_block_the_person_changed_is_not_written_over_unseen() {
     // Shown to it, it may be meant all the same.
     let (refused, said) = guide(&mut t, &with("Hold both back until one of them has been answered, as you wrote."));
     assert!(!refused, "{said}");
+}
+
+/// The rubric is the one of whatever matchup Shootout's page is on: Claude hears whose, and writes none that it was not told of.
+#[test]
+fn a_rubric_is_written_for_the_matchup_that_claude_heard_of() {
+    let mut t = Two::new();
+    let on = |t: &mut Two, deck: &str| {
+        t.host.app.with(|s: &mut Shootouts, app| {
+            s.prepare(app, Some(deck.to_string()), None);
+            s.settle(app);
+            assert_eq!(s.problem, None);
+        });
+    };
+    let rubric =
+        |t: &mut Two, rest: &str| t.claude(names::AI_TOOL, &format!(r#"{{"tool":"shootout_rubric","input":{rest}}}"#));
+    let add = r#"{"action":"add","text":"A hand with no starter is a loss."}"#;
+    on(&mut t, DECK);
+    let (refused, said) = rubric(&mut t, r#"{"action":"read"}"#);
+    assert!(!refused && said.contains("The rubric: \u{201c}"), "{said}");
+    on(&mut t, OTHER);
+    let (refused, said) = rubric(&mut t, add);
+    assert!(refused && said.contains("Shootout is on \u{201c}The other\u{201d} now"), "{said}");
+    let (refused, said) = rubric(&mut t, r#"{"action":"read"}"#);
+    assert!(!refused && !said.contains("no starter"), "nothing was written: {said}");
+    let (refused, said) = rubric(&mut t, add);
+    assert!(!refused && said.contains("The rubric: \u{201c}The other\u{201d}."), "{said}");
 }
