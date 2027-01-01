@@ -652,8 +652,13 @@ question). *Taint means Keep* stands as it is until this is joined.
    ten nights were run, nothing to mend. Four planted faults each made it fall. Three rounds run with the tests; `NEUE_NIGHTS=<first> NEUE_NIGHTS_MANY=<how many>` asks more, `NEUE_NIGHTS_TOLD=1` prints them.
    *Not in it*: two devices that each ran a swarm, two apps on one folder, and an app ended in the middle of a press.
 3. **The help page of a night**: `docs/help/a-night.md`, its seven pictures drawn by `cargo test -p neue-runs --lib draws_the_help_page -- --ignored`, press by press as the page tells it.
-4. **A goal called reached or not**: the report said "1 goal to call reached or not", and nothing in the app let the person call it. *Reached* and *Not yet* stand under it now, and *Take it back*
-   on the page until that is closed. *Not yet* opens the goal with no proof set: what was said did not prove it. Two clicks are one; a word that comes after another device's does nothing and says so; it is
+4. **A goal called reached or not** (B1683): the report said "1 goal to call reached or not", and nothing in the app let the person call it. *Reached* and *Not yet* stand under it now, and *Take it back*
+   on the page until that is closed. *Not yet* opens the goal with no proof set, and the next swarm here goes on with it: what was said did not prove it. Two clicks are one; a word that comes after another device's does nothing and says so; it is
    said in the words of the goal's own file, for a report may come from elsewhere. **For kai before it joins**: `for-kai-r67c/9-a-goal-reached-or-not.png`, before the word and after *Not yet*. The help
    page's text and two of its pictures go with it.
 5. **Met, not mended**: notes written after reading outside all have one name in the report, so that four stand there alike until *See* is pressed.
+6. **A No on which a later write stands** (B1695): it is kept as said, the question says that it waits for the later one, and the window's tick carries it out once that is decided, or the app is opened
+   again; one that cannot be carried out then is asked again with the reason. Two neighbours are mended with it: a line that a later write, of the same swarm or another night's, had replaced came back
+   with a No to both; and a Yes taken back under a later write was never taken out. One fact stands in one place: `crew_review::is_under` and `rewritten`. The ten nights change lines too now; 150 rounds
+   ran through. **Left**: where both of two Yeses are taken back, the older one's first, and the newer had replaced the older's line, that line stands in the guide again. To mend it a review has to know
+   when something was taken out.

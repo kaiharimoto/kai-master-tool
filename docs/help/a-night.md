@@ -41,8 +41,8 @@ Press it.
 
 The app makes this page from its own records. Where it does not know something, it says so.
 
-A goal **to call reached or not** is for you to judge: the proof Ai named is there, and whether that is what you wanted only you know. **Reached** ends it. **Not yet** opens it again, and the next swarm you
-start with the same words says anew what would show that it is done.
+A goal **to call reached or not** is for you to judge: the proof Ai named is there, and whether that is what you wanted only you know. **Reached** ends it. **Not yet** opens it again: the next
+swarm on this deck goes on with it, and says anew what would show that it is done.
 
 ## What waits for you
 
@@ -76,7 +76,7 @@ What was taken out stays in the report and says **Taken back**, so you can see w
 
 ![A chapter taken back](pictures/night-undo.png)
 
-**What you wrote yourself stays.** An Undo takes out what the night put in, and nothing of yours. Where you changed the same words since, it says so and leaves them to you.
+**What you wrote yourself stays.** An Undo takes out what the night put in, and nothing of yours. Words that you changed since stay as you have them.
 
 ## Good to know
 
