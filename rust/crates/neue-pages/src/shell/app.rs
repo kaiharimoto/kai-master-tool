@@ -15,6 +15,7 @@ use neue_core::edition;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::model::unknown_card;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::ydk::deck_file;
@@ -541,6 +542,16 @@ impl App {
     /// Turn to `page` once what is being done is done, `about` what it should open (`neue.go`).
     pub fn go(&mut self, page: PageId, about: Option<String>) {
         self.going = Some((page, about));
+    }
+
+    /// Turn to Settings at `topic`: whoever is sent there is sent to the place itself (B1722).
+    pub fn go_to_settings(&mut self, topic: SettingsTopic) {
+        self.go(PageId::Settings, Some(topic.name().into()));
+    }
+
+    /// The same, and `row` of it brought into view.
+    pub fn go_to_setting(&mut self, topic: SettingsTopic, row: &str) {
+        self.go(PageId::Settings, Some(format!("{}\n{row}", topic.name())));
     }
 
     /// The page it is about to turn to.

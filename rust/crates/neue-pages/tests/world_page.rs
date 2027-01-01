@@ -1327,8 +1327,12 @@ fn the_launcher_shows_five_worlds_then_all_and_opens_what_is_pressed() {
     assert!(!w.has("world:field:search"));
     assert_eq!(front(&mut w).as_deref(), Some("files"));
     w.click("world:apps");
+    // Its settings are there while Ai is on, and the press leads to them (B1722).
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
     w.click("world:settings");
     assert_eq!(w.hands.shell.page(), PageId::Settings);
+    w.settled();
+    assert!(w.says("Typing"), "{:?}", w.said());
     w.go(PageId::World);
     assert!(!w.has("world:field:search"));
 }
@@ -1611,8 +1615,11 @@ fn the_desktop_s_menus_say_what_can_be_done_with_each_thing_on_it() {
     assert_eq!(mode(&mut w, "files"), WindowMode::Normal);
     assert!(world(&mut w, |x, _| x.desk.desk.window("files").expect("open").minimised));
     w.click_at((700.0, 640.0), Button::Secondary);
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
     w.click("menu:world:settings");
     assert_eq!(w.hands.shell.page(), PageId::Settings);
+    w.settled();
+    assert!(w.says("Typing"), "{:?}", w.said());
 }
 
 #[test]
