@@ -15,6 +15,8 @@ use neue_core::ai::report::book::chapter_past;
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::ai::report::book::guide_over;
 use neue_core::ai::report::book::lookups::CardStats;
+use neue_core::ai::report::book::own_kept::{self, Held};
+use neue_core::ai::report::book::own_words;
 use neue_core::ai::report::book::reader_guide_tool::{self, Proofs, WRITES};
 use neue_core::ai::report::book::said_again;
 use neue_core::ai::report::book::suggestions_tool;
@@ -28,9 +30,11 @@ use neue_core::model::card::{Card, CardId};
 
 use super::decks::{print, stored};
 use super::memory::{about, admitted_source};
-use super::{Answer, Desk, Group, Reply, crews, files};
+use super::{Answer, Caller, Desk, Group, Reply, crews, files, questions};
+use crate::ai::review;
 use crate::library::now;
 use crate::lint;
+use crate::tray::guide_words;
 use crate::{brain_work, remote};
 
 /// The reader's guide.
@@ -44,6 +48,8 @@ const CHAPTERS_OWN: [&str; 7] =
     ["outline", "read_chapter", "facts", "write_chapter", "replace_block", "add_section", "revise_prose"];
 
 type Told = Result<Answer, String>;
+
+const OWN_UNREAD: &str = "Which words of this guide are the person's own cannot be read by this version, so nothing is written over them. Update Neue on this device.";
 
 impl Group for Guide {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
@@ -181,12 +187,12 @@ fn write(desk: &mut Desk<'_>, i: &Object, unit: Option<&Arc<dyn crews::Unit>>) -
     let entries = ai_memory::parse(&notes).entries;
     let code = desk.prefs().code_proofs;
     let admitted = |s: &Source| code && admitted_source(app, &id, &s.content);
-    let mut held = evidence::for_book(&evidence::sources(desk.ran()), &entries, &admitted);
+    let mut proven = evidence::for_book(&evidence::sources(desk.ran()), &entries, &admitted);
     // The numbers of what a unit's chapter teaches are its own to say again.
     if let Some((_, teaches)) = unit.and_then(|unit| unit.chapter()) {
         let playbook = files::playbook(app, &id);
         let of = |entry: &String| playbook.as_ref()?.entry(entry).map(keep_gates::text);
-        held.sources.extend(teaches.iter().filter_map(of));
+        proven.sources.extend(teaches.iter().filter_map(of));
     }
     let earlier = chapter_past::path(&id);
     let earlier_text = files::read(app, &earlier);
@@ -195,15 +201,20 @@ fn write(desk: &mut Desk<'_>, i: &Object, unit: Option<&Arc<dyn crews::Unit>>) -
     } else {
         chapter_past::read(earlier_text.as_deref())
     };
+    // None where it is there and does not read, or a later app wrote it: whose the words are is not known then, and nothing is written over them.
+    let own_path = own_words::path(&id);
+    let own_text = files::read(app, &own_path);
+    let own =
+        if own_text.is_none() && files::there(app, &own_path) { None } else { own_words::read(own_text.as_deref()) };
     let proofs = Proofs {
-        sources: &held.sources,
-        calculated: &held.calculated,
-        heard: &held.heard,
+        sources: &proven.sources,
+        calculated: &proven.calculated,
+        heard: &proven.heard,
         field: &field,
         past: past.as_ref(),
         review_notes: review.as_ref(),
     };
-    let result = reader_guide_tool::run(&book, i, &ctx, &proofs).map_err(|why| why.what)?;
+    let mut result = reader_guide_tool::run(&book, i, &ctx, &proofs).map_err(|why| why.what)?;
     broken.keep(app, &format!("guide:{action}"), &lint::call(desk.caller, &id, "reader_guide", i))?;
     if !result.ok {
         return no(result.message);
@@ -212,6 +223,21 @@ fn write(desk: &mut Desk<'_>, i: &Object, unit: Option<&Arc<dyn crews::Unit>>) -
         unit.chaptered(&stored_book, &result.book, &evidence::sources(desk.ran()))?;
         let said = format!("{}\n(A draft for the advisor's Keep: it is not in the guide until kept.)", result.message);
         return Ok(Answer::ok(said, "Drafted a chapter of the guide"));
+    }
+    // What the person wrote themselves stands, whoever writes: the change waits for them.
+    let mut held: Vec<Held> = Vec::new();
+    if result.book != book {
+        let Some(own) = own.as_ref() else { return no(OWN_UNREAD) };
+        // Only the panel's own answer to a turn of theirs can have been asked for it.
+        let asked = if desk.caller.for_the_person { tool_spec::strings(i, "theirs") } else { Vec::new() };
+        let kept = own_kept::keep(own, (&book, &result.book), &asked).map_err(|why| why.what)?;
+        let next = own_kept::asked_for(own, (&book, &result.book), &asked, now());
+        if next != *own {
+            files::write(app, &own_path, &own_words::write(&next).map_err(|why| why.what)?)?;
+        }
+        if !kept.1.is_empty() {
+            (result.book, held) = kept;
+        }
     }
     if result.book != book {
         let saved = if only_dressed(&book, &result.book) {
@@ -264,9 +290,47 @@ fn write(desk: &mut Desk<'_>, i: &Object, unit: Option<&Arc<dyn crews::Unit>>) -
     } else {
         ""
     };
-    let parts = [result.message, marks, again, no_way_back.to_string()];
+    let theirs = match action {
+        "outline" if tool_spec::string(i, "for").is_none() => {
+            own.as_ref().map(|own| own_words::told(own, &result.book.with_ids(), None))
+        }
+        "read_chapter" => {
+            let of = tool_spec::string(i, "id").unwrap_or_default();
+            own.as_ref().map(|own| own_words::told(own, &result.book.with_ids(), Some(of)))
+        }
+        _ => None,
+    };
+    let said_held = held_words(desk, &id, &held);
+    let parts = [result.message, said_held, marks, theirs.unwrap_or_default(), again, no_way_back.to_string()];
     let said = parts.into_iter().filter(|part| !kotlin::is_blank(part)).collect::<Vec<_>>().join("\n\n");
     Ok(Answer::ok(said, summary(action, &book, &result.book)))
+}
+
+/// `held` asked of the person, and what Ai is told of it; empty for none.
+fn held_words(desk: &mut Desk<'_>, of: &str, held: &[Held]) -> String {
+    if held.is_empty() {
+        return String::new();
+    }
+    let (by, outside) = (questions::asker(desk), desk.caller.outside.clone());
+    let places: Vec<String> = held
+        .iter()
+        .map(|one| if one.was.id.is_empty() { own_kept::COVER.to_string() } else { one.was.id.clone() })
+        .collect();
+    let places = places.join(", ");
+    let (asked, not) = guide_words::asks(desk.app, of, held, (&by, &outside));
+    let asked: Vec<(String, String)> = asked.into_iter().map(|id| (of.to_string(), id)).collect();
+    // A crew's, a study's and Claude's wait in the tray, which says how many there are.
+    let Caller { agent, study, operator, .. } = desk.caller;
+    if !asked.is_empty() && agent.is_none() && study.is_none() && operator.is_none() {
+        review::held_back(desk.app, asked);
+    }
+    let waits = match not.as_slice() {
+        [] => {
+            "What you would have there waits for their yes or no, with both texts. Do not write it again.".to_string()
+        }
+        why => format!("Not all of it waits for them: {} Leave their words.", why.join(" ")),
+    };
+    format!("Not changed, for the person wrote it themselves: {places}. {waits}")
 }
 
 /// What a card is, for a table the book works out from the deck (`AiDocs.stats`).

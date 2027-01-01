@@ -6,11 +6,13 @@ use std::fs;
 
 use common::mapper::asked;
 use common::window::Window;
+use neue_core::ai::chat::{AiSession, ChatTurn};
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::ai::report::book::own_words;
 use neue_pages::reader::editing::{self, Place};
 use neue_pages::reader::page;
 use neue_pages::shell::PageId;
+use neue_pages::tools::Host;
 
 /// A paragraph the length Ai's own have to be.
 fn long(first: &str) -> String {
@@ -120,20 +122,108 @@ fn a_persons_words_are_never_left_out_unsaid() {
     assert!(!refused && g.mine() == [true; 3], "{said}");
 }
 
-/// Ai's own writing over them keeps what they were beside the guide, and they come back whole: words, what was added, and the heading.
+/// The chapter written again under the same ids, every word of it another.
+fn anew() -> String {
+    let blocks = ["First lamp", "Second lamp", "Third lamp"].map(long);
+    let blocks: Vec<String> = blocks.iter().enumerate().map(|(i, t)| text(&format!("b{}", i + 1), t)).collect();
+    chapter("How they burn", &blocks)
+}
+
+/// Whoever writes: the person's words stand, the rest goes in, Ai is told which, and each change waits with both texts for their yes.
 #[test]
-fn a_persons_words_written_over_can_be_had_again() {
-    let blocks = |words: [&str; 3]| -> Vec<String> {
-        words.iter().enumerate().map(|(i, t)| text(&format!("b{}", i + 1), &long(t))).collect()
-    };
-    let anew = chapter("How they burn", &blocks(["First lamp", "Second lamp", "Third lamp"]));
+fn ais_writing_leaves_a_persons_words_and_asks() {
     for action in ["write_chapter", "revise_prose"] {
         let mut g = Guide::changed_by_hand();
         let base = g.base();
-        let (_, said) = g.calls(&format!(r#"{{"action":"{action}","base":"{base}","chapter":{anew}}}"#));
-        let now = g.base();
-        let (refused, back) =
-            g.calls(&format!(r#"{{"action":"restore_chapter","id":"lamps","version":1,"base":"{now}"}}"#));
-        assert!(!refused && g.mine() == [true; 3], "{action}: {said}\n{back}");
+        // Named as asked for, where nobody spoke: it holds nothing.
+        let call = format!(r#"{{"action":"{action}","base":"{base}","chapter":{},"theirs":["b1","b2","s"]}}"#, anew());
+        let (refused, said) = g.calls(&call);
+        assert!(!refused && said.contains("the person wrote it themselves: s, b1, b2."), "{said}");
+        assert!(g.mine() == [true; 3] && g.file().contains("Third lamp"), "{}", g.file());
+        g.w.settled();
+        assert!(g.w.mentions("left 3 passages of yours as they were."), "{:?}", g.w.said());
+    }
+}
+
+/// Where the person spoke, what Ai names as asked for goes in, is theirs in its new words, and what it does not name stands.
+#[test]
+fn what_the_person_asked_for_goes_in_and_is_theirs() {
+    let mut g = Guide::changed_by_hand();
+    let session = AiSession {
+        turns: vec![ChatTurn::user("Say my first paragraph better.", None, 1, Vec::new())],
+        deck_id: Some(g.deck.clone()),
+        ..AiSession::new("conv-1")
+    };
+    g.w.hands.app.with(|host: &mut Host, _| host.talk.session = Some(session));
+    let base = g.base();
+    let call = format!(r#"{{"action":"write_chapter","base":"{base}","chapter":{},"theirs":["b1"]}}"#, anew());
+    let (refused, said) = g.calls(&call);
+    assert!(!refused && said.contains("the person wrote it themselves: s, b2."), "{said}");
+    assert!(g.mine() == [false, true, true] && g.file().contains("First lamp"), "{}", g.file());
+    let (_, read) = g.calls(r#"{"action":"read_chapter","id":"lamps"}"#);
+    assert!(read.contains("- [b1] \u{201c}First lamp"), "{read}");
+}
+
+#[test]
+fn a_block_or_a_chapter_with_their_words_is_not_changed_or_taken_out() {
+    let mut g = Guide::changed_by_hand();
+    let one =
+        format!(r#"{{"action":"replace_block","id":"lamps","block":"b1","with":{}}}"#, text("b1", &long("First lamp")));
+    for call in [&*one, r#"{"action":"remove_chapter","id":"lamps"}"#, r#"{"action":"remove_chapter","id":"lamps"}"#] {
+        let (refused, said) = g.calls(call);
+        assert!(!refused && said.contains("the person wrote it themselves") && g.mine() == [true; 3], "{said}");
+    }
+    // Ai is told as it reads, and not of a guide that has none of the person's.
+    let (_, read) = g.calls(r#"{"action":"read_chapter","id":"lamps"}"#);
+    assert!(
+        read.contains("The person wrote these words themselves") && read.contains("- [b1] \u{201c}My own way"),
+        "{read}"
+    );
+    assert!(g.calls(r#"{"action":"outline"}"#).1.contains("- [s] \u{201c}My heading\u{201d}"));
+    fs::remove_file(g.w.dir.path().join(format!("data/ai/{}", own_words::path(&g.deck)))).expect("gone");
+    assert!(!g.calls(r#"{"action":"read_chapter","id":"lamps"}"#).1.contains("The person wrote these"));
+}
+
+/// Their yes puts Ai's words there, and taking it back theirs; what another hand wrote there since stays.
+#[test]
+fn a_persons_yes_puts_ais_words_in_and_back() {
+    let mut g = Guide::changed_by_hand();
+    let one =
+        format!(r#"{{"action":"replace_block","id":"lamps","block":"b1","with":{}}}"#, text("b1", &long("First lamp")));
+    g.calls(&one);
+    g.w.settled();
+    let press = |g: &mut Guide, what: &str| {
+        let named = g.w.hands.page.presses().iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with(what));
+        g.w.click(&named.unwrap_or_else(|| panic!("no {what}: {:?}", g.w.said())));
+        g.w.settled();
+    };
+    g.w.hands.app.update_settings(|s| {
+        (s.ai.enabled, s.ai.panel_open) = (true, true);
+        s.ai.connections =
+            vec![neue_core::kotlinx::constant(r#"{"id":"c1","provider":"ollama","label":"Lamp","model":"paper"}"#)];
+    });
+    g.w.settled();
+    press(&mut g, "ai:tray");
+    assert!(g.w.mentions("Yours: \u{201c}My own way: no lamp at all.\u{201d}"), "{:?}", g.w.said());
+    assert!(g.w.mentions("In its place: \u{201c}First lamp"), "{:?}", g.w.said());
+    press(&mut g, "tray:yes:");
+    assert!(g.file().contains("First lamp") && g.mine() == [false, true, true], "{}", g.file());
+    press(&mut g, "tray:back:");
+    assert!(!g.file().contains("First lamp") && g.mine() == [true; 3], "{}", g.file());
+    // Changed there again by themselves: a yes to what they were shown changes nothing.
+    g.types("b1", "text", "My own way, said better.");
+    press(&mut g, "tray:yes:");
+    assert!(g.file().contains("My own way, said better."), "{}", g.file());
+}
+
+/// The file that says whose the words are does not read: nothing is written, and that is said.
+#[test]
+fn whose_words_they_are_not_known_nothing_is_written() {
+    for broken in ["{", r#"{"version":9,"texts":{}}"#] {
+        let mut g = Guide::changed_by_hand();
+        fs::write(g.w.dir.path().join(format!("data/ai/{}", own_words::path(&g.deck))), broken).expect("written");
+        let before = g.file();
+        let (refused, said) = g.calls(r#"{"action":"set_front","title":"Another"}"#);
+        assert!(refused && said.contains("cannot be read by this version") && g.file() == before, "{said}");
     }
 }

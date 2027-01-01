@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use super::guide_book::{self, Block, GuideBook};
 use crate::ai::memory::ai_memory;
 use crate::ai::take;
+use crate::ai::web::one_line;
 use crate::json::Element;
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure};
@@ -20,6 +21,8 @@ use crate::sync::sha256;
 
 /// The shape written here.
 const VERSION: i32 = 1;
+/// Before the places Ai is told of.
+const TOLD: &str = "The person wrote these words themselves. Write around them, and keep each under its id: a change to one, or its removal, is held for their yes or no, and theirs stand until then. Only where they asked for it in this conversation, name the id in theirs.";
 /// So many wordings of one place are kept, the newest: an undo may bring an earlier one back.
 const MOST: usize = 8;
 
@@ -212,6 +215,11 @@ impl OwnWords {
     }
 }
 
+/// What stands at `spot` in `book`.
+pub(super) fn at(book: &GuideBook, spot: &Spot) -> Vec<String> {
+    words(book).into_iter().find(|here| here.spot == *spot).map(|here| here.texts).unwrap_or_default()
+}
+
 /// Every place of `book` that has words.
 #[must_use]
 fn words(book: &GuideBook) -> Vec<Words> {
@@ -231,8 +239,13 @@ fn words(book: &GuideBook) -> Vec<Words> {
     said.filter(|here| !here.texts.is_empty()).collect()
 }
 
-/// The texts of a block, as they stand in the file.
 fn said(block: &Block) -> Vec<String> {
+    guide_book::tree(block).map(|tree| texts(&tree)).unwrap_or_default()
+}
+
+/// The texts of a part of a guide, as they stand in its file.
+#[must_use]
+pub(super) fn texts(tree: &Element) -> Vec<String> {
     fn all(e: &Element, out: &mut Vec<String>) {
         match e {
             Element::Object(o) => {
@@ -244,8 +257,34 @@ fn said(block: &Block) -> Vec<String> {
         }
     }
     let mut out = Vec::new();
-    if let Ok(tree) = guide_book::tree(block) {
-        all(&tree, &mut out);
-    }
+    all(tree, &mut out);
     out
+}
+
+/// What Ai is told of the person's own words in `book`, in one chapter of it or in all; empty where there are none.
+#[must_use]
+pub fn told(own: &OwnWords, book: &GuideBook, chapter: Option<&str>) -> String {
+    let of = |spot: &Spot| match spot {
+        Spot::Cover => (None, "cover".to_string()),
+        Spot::Chapter(id) | Spot::Section(id) | Spot::Block(id) => {
+            let has = |c: &&guide_book::Chapter| {
+                c.id == *id || c.sections.iter().any(|s| s.id == *id || s.blocks.0.iter().any(|b| b.id() == *id))
+            };
+            (book.chapters.iter().find(has), id.clone())
+        }
+    };
+    let mut lines: Vec<String> = Vec::new();
+    for here in own.standing(book) {
+        let (home, id) = of(&here.spot);
+        let wanted = chapter.is_none_or(|c| {
+            home.is_some_and(|h| h.id == c || kotlin::equals_ignore_case(kotlin::trim(&h.title), kotlin::trim(c)))
+        });
+        if wanted {
+            lines.push(format!("- [{id}] \u{201c}{}\u{201d}", one_line::flat(&here.texts.join(" "), 70)));
+        }
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!("{TOLD}\n{}", lines.join("\n"))
 }

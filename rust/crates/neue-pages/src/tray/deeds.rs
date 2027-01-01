@@ -5,7 +5,7 @@ use neue_core::ai::questions::cards;
 use neue_core::ai::questions::reading::Reading;
 use neue_core::ai::questions::tray::{self, Question, State};
 
-use super::{taught, writes};
+use super::{guide_words, taught, writes};
 use crate::shell::App;
 
 /// What a no does.
@@ -47,6 +47,7 @@ const KINDS: &[Kind] = &[
     super::siding::ROW,
     super::ruling::ROW,
     taught::ROW,
+    guide_words::ROW,
 ];
 
 /// Their names, for the test that holds every row.

@@ -9,6 +9,7 @@ use neue_core::ai::questions::reading::Reading;
 use neue_core::ai::questions::siding;
 use neue_core::ai::questions::tray::{Asker, Deed};
 use neue_core::ai::remote::remote_feed;
+use neue_core::ai::report::book::own_kept::{self, Stand};
 use neue_core::model::card::CardId;
 use neue_core::operator::held_questions::Told;
 use neue_core::search::card_index::CardIndex;
@@ -333,7 +334,20 @@ fn every() -> Vec<(&'static str, Reading, usize)> {
         (super::ruling::KIND, super::ruling::reads(FORGED), 1),
         (siding::KIND, super::siding::both(&CardIndex::default(), &plan(), &plan()), 2),
         (taught::KIND, writes::whole(&forged_play()), 1),
+        (own_kept::KIND, super::guide_words::both(&forged_words("{\"title\":\"FORGED Good.\"}")), 2),
+        (own_kept::KIND, super::guide_words::both(&forged_words("")), 2),
     ]
+}
+
+/// A change of the person's words in a guide, and what it says of them put there by anybody.
+fn forged_words(now: &str) -> own_kept::Held {
+    let was = r#"{"what":"section","id":"s","called":"FORGED","own":["FORGED"],"text":""}"#;
+    let read =
+        |text: &str| neue_core::kotlinx::decode::<Stand>(text, &neue_core::kotlinx::Config::DEFAULT).expect("reads");
+    own_kept::Held {
+        was: Stand { own: vec![FORGED.into()], ..read(was) },
+        now: Stand { text: now.into(), ..read(was) },
+    }
 }
 
 /// `text` without what stands between the app's quotation marks.

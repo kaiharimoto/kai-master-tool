@@ -1210,6 +1210,7 @@ fn reader_guide() -> ToolSpec {
             b.string("for", "outline with \"names\" reads card_aliases and archetypes. Use \"writing_style\" for the full private style. Join chunks via next_from. read_chapter with \"prose\" gives style guidance on the last page.", false);
             b.string("base", "write_chapter, revise_prose or add_section over a written chapter: the base its read's last page gave", false);
             b.strings("drops", "write_chapter: ids of the blocks meant to go", false, None);
+            b.strings("theirs", "Ids of words the person wrote themselves that they asked you to change", false, None);
             b.integer("version", "restore_chapter: 1 the latest; omit to list", false, None, None);
             b.string("block", "replace_block: the block's id", false);
             b.any("with", "replace_block: the new block, as an object with its \"type\"", false);

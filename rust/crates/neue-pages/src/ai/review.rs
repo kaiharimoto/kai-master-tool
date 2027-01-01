@@ -34,10 +34,13 @@ use crate::shootout::Shootouts;
 use crate::study;
 use crate::study::halt::held;
 use crate::tools::{self, Caller, Host};
+use crate::tray::guide_words;
 
 const KEEP: &str = "ai:review:keep";
 const UNDO_ALL: &str = "ai:review:undo-all";
 const SAVE: &str = "ai:review:report";
+/// What was left as the person wrote it, opened.
+const SEE: &str = "ai:review:see";
 const NOTES: &str = "ai:review:notes";
 /// Over the person's own words that were replaced.
 const REPLACED: &str = "Words of yours that it replaced";
@@ -73,6 +76,8 @@ pub(crate) struct Lesson {
     pub(crate) wrote: Vec<MemoryChange>,
     /// The siding plans it wrote, in words: they are the deck's own, so the review says them and Undo all leaves them.
     sided: Vec<String>,
+    /// The questions of what it would have changed of the person's own words in a guide, each by its deck and its id.
+    held: Vec<(String, String)>,
     /// What the person is told as it ends, once it used all of its room in the guide (`guideFilled`).
     pub(super) filled: Option<String>,
 }
@@ -92,6 +97,22 @@ pub(crate) fn taught(app: &mut App, by: &Caller, tells: impl FnOnce(&mut Lesson)
         return;
     }
     app.with(|ai: &mut AiState, _| ai.lesson.as_mut().map(tells));
+}
+
+/// What Ai would have changed of the person's own words waits for them: told at the lesson's end with the rest, and at once where none is under way.
+pub(crate) fn held_back(app: &mut App, asked: Vec<(String, String)>) {
+    let under_way = app.held::<AiState>().is_some_and(|ai| ai.lesson.is_some());
+    if !under_way {
+        return guide_words::note(app, asked);
+    }
+    app.with(|ai: &mut AiState, _| {
+        let Some(lesson) = ai.lesson.as_mut() else { return };
+        for one in asked {
+            if !lesson.held.contains(&one) {
+                lesson.held.push(one);
+            }
+        }
+    });
 }
 
 /// `sidedWords(sided)`: what a run did to siding, for its review: a plan is kept with its deck, not in Ai's memory.
@@ -153,6 +174,7 @@ pub(super) fn lesson(app: &mut App, begins: impl FnOnce(&mut AiState, &mut App) 
             before,
             wrote: Vec::new(),
             sided: Vec::new(),
+            held: Vec::new(),
             filled: None,
         });
     });
@@ -177,7 +199,7 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
     let filled = lessons::let_go(app);
     let lesson = app.with(|ai: &mut AiState, _| ai.lesson.take());
     let begun = lesson.is_some();
-    let Lesson { before, wrote, sided, filled: told, .. } = lesson.unwrap_or_default();
+    let Lesson { before, wrote, sided, held: kept_back, filled: told, .. } = lesson.unwrap_or_default();
     // The lesson was full, never the guide.
     if let Some(words) = filled.or(told) {
         app.note(words);
@@ -191,6 +213,9 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
         if !sided.is_empty() {
             app.note(sided_words(&sided));
         }
+        if !kept_back.is_empty() {
+            guide_words::note(app, kept_back);
+        }
         return false;
     }
     // One still before the person waits under this one: a study's is marked read by then, and its Undo is nowhere else (B732).
@@ -200,7 +225,7 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
     app.shut::<Review>();
     app.with(|ai: &mut AiState, _| ai.under.extend(under));
     let ended = report.map(|of| Filed::of(app, of));
-    let next = Under { before, changes, filed: ended, shown: HashMap::new(), sided };
+    let next = Under { before, changes, filed: ended, shown: HashMap::new(), sided, held: kept_back };
     puts(app, slot, next);
     true
 }
@@ -299,7 +324,11 @@ pub(crate) fn deck_gone(app: &mut App, id: &str) {
     }
 }
 
-fn puts(app: &mut App, slot: study::Reviews, Under { before, changes, filed, mut shown, sided }: Under) {
+fn puts(
+    app: &mut App,
+    slot: study::Reviews,
+    Under { before, changes, filed, mut shown, sided, held: kept_back }: Under,
+) {
     if let Some(root) = app.folder.clone() {
         for path in changes.iter().map(|change| &change.path).filter(|path| is_book(path)) {
             shown.entry(path.clone()).or_insert_with(|| on_disk(&root, path).ok().flatten());
@@ -310,7 +339,17 @@ fn puts(app: &mut App, slot: study::Reviews, Under { before, changes, filed, mut
     let known = crate::library::names(app);
     let names = changes.iter().map(|change| (change.path.clone(), memory::called(app, &known, &change.path))).collect();
     let replaced = replaced(app, &before);
-    app.open_dialog(Review { names, before, changes, filed, shown, sided, replaced, _waits: Waits(slot) });
+    app.open_dialog(Review {
+        names,
+        before,
+        changes,
+        filed,
+        shown,
+        sided,
+        replaced,
+        held: kept_back,
+        _waits: Waits(slot),
+    });
 }
 
 /// What the person had written themselves in the guides as they stood `before`, and somebody else's words stand for now: a line each, by the
@@ -345,6 +384,7 @@ pub(super) struct Under {
     filed: Option<Filed>,
     shown: Shown,
     sided: Vec<String>,
+    held: Vec<(String, String)>,
 }
 
 /// The books of a review as they stood when it was first put before the person: a chapter changed since is somebody's own.
@@ -353,7 +393,7 @@ type Shown = HashMap<String, Option<String>>;
 impl From<study::Review> for Under {
     fn from(study::Review { before, changes }: study::Review) -> Self {
         let before = Stood { said: before.into_iter().collect(), unread: HashSet::new() };
-        Self { before, changes, filed: None, shown: Shown::new(), sided: Vec::new() }
+        Self { before, changes, filed: None, shown: Shown::new(), sided: Vec::new(), held: Vec::new() }
     }
 }
 
@@ -444,6 +484,8 @@ struct Review {
     sided: Vec<String>,
     /// The person's own words in a guide that something else stands for now.
     replaced: Vec<String>,
+    /// The questions of what was left as the person wrote it.
+    held: Vec<(String, String)>,
     _waits: Waits,
 }
 
@@ -460,7 +502,8 @@ impl Review {
         let changes = std::mem::take(&mut self.changes);
         let shown = std::mem::take(&mut self.shown);
         let sided = std::mem::take(&mut self.sided);
-        Under { before: std::mem::take(&mut self.before), changes, filed: self.filed.take(), shown, sided }
+        let held = std::mem::take(&mut self.held);
+        Under { before: std::mem::take(&mut self.before), changes, filed: self.filed.take(), shown, sided, held }
     }
 
     fn called<'a>(&'a self, path: &'a str) -> &'a str {
@@ -681,6 +724,12 @@ impl Dialog for Review {
         if !parts.is_empty() && !self.changes.is_empty() {
             parts.push(Node::space());
         }
+        if !self.held.is_empty() {
+            let see = ActionStyle { opens: true, ..ActionStyle::default() };
+            let see = kit.action("See them", see).pressing(Press::new(SEE)).outside(vec![kit.flush_start()]);
+            let said = kit.words(&guide_words::left(app, &self.held), false, false);
+            parts.push(Node::column(0, Bias::START, vec![said, see]).with(Modifier::FillMaxWidth));
+        }
         // Before everything else: no other change here takes something the person made.
         if !self.replaced.is_empty() {
             let mut own = vec![kit.label(REPLACED, false)];
@@ -709,6 +758,11 @@ impl Dialog for Review {
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         match name {
             KEEP => return After::Closes,
+            SEE => {
+                let held = self.held.clone();
+                guide_words::see(app, &held);
+                return After::Stays;
+            }
             UNDO_ALL => self.undo_all(app),
             SAVE | NOTES => {
                 let Some(Filed { report, .. }) = &self.filed else { return After::Stays };
