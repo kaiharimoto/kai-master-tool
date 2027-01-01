@@ -1,7 +1,7 @@
 //! The wall round a synced place (`sync/own_place.rs`), on made-up places: one a Kotlin app has used is left as it was.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use neue_core::sync::own_place::{self, OwnPlace};
 use neue_core::sync::sync::{SyncError, SyncStore};
@@ -30,6 +30,13 @@ impl SyncStore for Place {
     fn list(&self, folder: &str) -> Result<Vec<String>, SyncError> {
         let within = format!("{folder}/");
         Ok(self.files.borrow().keys().filter_map(|n| n.strip_prefix(&within)).map(str::to_string).collect())
+    }
+    fn lengths(&self, folder: &str) -> Option<HashMap<String, i64>> {
+        let within = format!("{folder}/");
+        let long = |(n, b): (&String, &Vec<u8>)| {
+            Some((n.strip_prefix(&within)?.to_string(), i64::try_from(b.len()).expect("a length")))
+        };
+        Some(self.files.borrow().iter().filter_map(long).collect())
     }
     fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
         Ok(self.files.borrow().get(name).cloned())
@@ -122,4 +129,13 @@ fn only_what_a_sync_writes_is_written_and_nothing_is_deleted() {
     assert!(met.delete("devices/rs-1.json").is_err());
     assert_eq!(met.read("devices/rs-1.json").expect("read"), Some(b"{}".to_vec()));
     assert_eq!(met.stamps("devices").expect("read"), None);
+}
+
+/// How long a file is there is all that tells one cut off as it was sent from a whole one.
+#[test]
+fn how_long_its_files_are_is_handed_on() {
+    let place = Place::default();
+    let met = OwnPlace::met(&place).expect("empty");
+    met.write(&hash('d'), b"four").expect("a content");
+    assert_eq!(met.lengths("blobs"), Some(HashMap::from([("d".repeat(64), 4)])));
 }

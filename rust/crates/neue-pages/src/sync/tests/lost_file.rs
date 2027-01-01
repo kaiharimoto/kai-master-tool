@@ -1,7 +1,9 @@
 //! A file the place has lost, while the lists name it (B1162): whoever has it still sends it again, and nothing else is.
 
 use super::*;
+use neue_core::sync::own_place::OwnPlace;
 use neue_core::sync::sync_engine::ManifestCache;
+use neue_store::guide_art;
 
 /// Where the content of the deck `id`, as `device` has it, lies.
 fn blob(pair: &Pair, device: &Device, id: &str) -> std::path::PathBuf {
@@ -130,4 +132,83 @@ fn a_deck_deleted_elsewhere_is_not_sent_again() {
     pair.settle();
     assert!(!at.exists(), "nobody asks for it");
     assert_eq!((pair.desk.decks(), pair.phone.decks()), (vec!["Reed".to_string()], vec!["Reed".to_string()]));
+}
+
+/// A place that says how long its files are, as a server does.
+struct Long(FolderPlace, std::path::PathBuf);
+
+impl SyncStore for Long {
+    fn label(&self) -> String {
+        self.0.label()
+    }
+    fn list(&self, folder: &str) -> Result<Vec<String>, SyncError> {
+        self.0.list(folder)
+    }
+    fn lengths(&self, folder: &str) -> Option<HashMap<String, i64>> {
+        let all = std::fs::read_dir(self.1.join("NeueMasterTool").join(folder)).ok()?.flatten();
+        let long = |f: std::fs::DirEntry| {
+            let length = i64::try_from(f.metadata().expect("there").len()).expect("a length");
+            (f.file_name().into_string().expect("a name"), length)
+        };
+        Some(all.map(long).collect())
+    }
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        self.0.read(name)
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        self.0.write(name, bytes)
+    }
+    fn delete(&self, name: &str) -> Result<(), SyncError> {
+        self.0.delete(name)
+    }
+}
+
+/// Some servers keep the half of a file whose line went on its way up. Behind the wall every sync goes through, it was taken for the
+/// whole of it, and every other device stopped there for good.
+#[test]
+fn a_file_that_stands_there_short_is_sent_again_before_and_after_it_was_agreed() {
+    let pair = with_two_decks();
+    let long = Long(pair.place(), pair.folder.path().to_path_buf());
+    let sync = |device: &Device| device.sync(&OwnPlace::met(&long).expect("its own"));
+    // It went up in part as this device sent it, and nothing was agreed.
+    pair.desk.deck("c", "Fern", &[3]);
+    let fern = blob(&pair, &pair.desk, "c");
+    std::fs::write(&fern, b"{").expect("cut");
+    sync(&pair.desk).expect("synced");
+    assert_ne!(std::fs::read(&fern).expect("there"), b"{");
+    sync(&pair.phone).expect("nothing stops it");
+    // A version before this one agreed it as it stood.
+    let moss = blob(&pair, &pair.desk, "a");
+    let whole = std::fs::read(&moss).expect("there");
+    std::fs::write(&moss, &whole[..1]).expect("cut");
+    let tablet = Device::new("Tablet");
+    assert!(sync(&tablet).is_err_and(|why| why.to_string().contains("did not arrive whole")));
+    assert_eq!(sync(&pair.desk).expect("synced").sent, 1);
+    assert_eq!(std::fs::read(&moss).expect("there"), whole);
+    assert!(sync(&pair.desk).expect("synced").nothing(), "once");
+    sync(&tablet).expect("it goes on");
+    assert_eq!(tablet.decks(), ["Fern", "Moss", "Reed"]);
+}
+
+#[test]
+fn a_guides_artwork_that_stands_there_short_is_sent_again_by_who_has_it() {
+    let pair = Pair::new();
+    let root = &pair.desk.root;
+    let id = guide_art::install(root, b"<p>A made-up cover</p>", "cover.html").expect("taken");
+    root.create_dir("ai/guides").expect("made");
+    let home = format!(r#"{{"enabled":true,"artwork":"custom","assetId":"{id}"}}"#);
+    let text = format!(r#"{{"deckId":"d1","title":"A guide","home":{home}}}"#);
+    root.write("ai/guides/d1.book.json", text.as_bytes()).expect("written");
+    let long = Long(pair.place(), pair.folder.path().to_path_buf());
+    let sync = |device: &Device| device.sync(&OwnPlace::met(&long).expect("its own")).expect("synced");
+    sync(&pair.desk);
+    let at = pair.folder.path().join("NeueMasterTool/blobs").join(&id);
+    let whole = std::fs::read(&at).expect("sent");
+    std::fs::write(&at, &whole[..whole.len() / 2]).expect("cut");
+    sync(&pair.phone);
+    assert!(!guide_art::installed(&pair.phone.root, &id));
+    sync(&pair.desk);
+    assert_eq!(std::fs::read(&at).expect("there"), whole);
+    sync(&pair.phone);
+    assert!(guide_art::installed(&pair.phone.root, &id));
 }

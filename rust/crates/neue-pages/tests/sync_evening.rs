@@ -1,6 +1,6 @@
 //! An evening of three devices that sync over a bad line, by both wires: a server of one's own (`WebDAV`) and Google Drive. Decks, webs, events,
 //! games and Ai's memory are made on each at random while one answer in five is lost before or after what it asked for was done, comes twice, late,
-//! cut in its middle, or is somebody else's page, and a device is put down and ended in the middle of a sync. Once the line is good again every device has all of it, once, and the same.
+//! cut in its middle on the way up or down, or is somebody else's page, and a device is put down and ended in the middle of a sync. Once the line is good again every device has all of it, once, and the same.
 //!
 //! A longer one: `NEUE_EVENINGS=100 cargo test -p neue-pages --test sync_evening`.
 
@@ -97,8 +97,11 @@ impl Service {
             "PUT" => say(if self.files.insert(path, request.body.clone()).is_some() { 204 } else { 201 }, ""),
             "DELETE" => say(if self.files.remove(&path).is_some() { 204 } else { 404 }, ""),
             "PROPFIND" => {
-                let inside = self.files.keys().filter(|name| name.starts_with(&path));
-                let list: Vec<String> = inside.map(|name| format!("<d:href>{name}</d:href>")).collect();
+                let inside = self.files.iter().filter(|(name, _)| name.starts_with(&path));
+                let of = |(name, file): (&String, &Vec<u8>)| {
+                    format!("<d:href>{name}</d:href><d:getcontentlength>{}</d:getcontentlength>", file.len())
+                };
+                let list: Vec<String> = inside.map(of).collect();
                 say(207, format!("<d:multistatus>{}</d:multistatus>", list.concat()))
             }
             _ => self.files.get(&path).map_or_else(|| say(404, ""), |file| say(200, file.clone())),
@@ -174,7 +177,7 @@ impl Http for Line {
         let mut service = self.held();
         let bad = service.bad;
         let wrong = service.dice.up_to(100) < bad;
-        let (kind, cut) = (service.dice.up_to(9), service.dice.up_to(1 << 20));
+        let (kind, cut) = (service.dice.up_to(10), service.dice.up_to(1 << 20));
         if !wrong {
             return Ok(service.does(request));
         }
@@ -202,6 +205,13 @@ impl Http for Line {
                 let mut answer = service.does(request);
                 answer.body.truncate(cut % answer.body.len().max(1));
                 Ok(answer)
+            }
+            8 if request.method == "PUT" => {
+                // The line goes in the middle of a file on its way up, and some servers keep the half they have. Drive does not.
+                let mut half = request.clone();
+                half.body.truncate(cut % half.body.len().max(1));
+                service.does(&half);
+                Err(Unreached)
             }
             _ => Ok(say(429, "")),
         }
@@ -402,7 +412,10 @@ fn evening(seed: u64, drive: bool) -> Vec<String> {
     }
     assert!(line.held().went_wrong > 20, "a line that is bad");
     let all: Vec<Holds> = devices.iter_mut().map(Device::holds).collect();
-    let mut wrong = Vec::new();
+    // One that is stuck may hold all the others do, and would have nothing new from that evening on.
+    let stuck =
+        devices.iter_mut().map(|device| sync::status(device.app())).filter(|said| !said.starts_with("Synced at"));
+    let mut wrong: Vec<String> = stuck.map(|said| format!("a device says: {said}")).collect();
     for thing in &made {
         let count = all[0].iter().filter(|held| held.starts_with(thing.as_str())).count();
         // A deck changed on two devices at once is there beside its copy, which has a word more in its name.
@@ -422,8 +435,8 @@ fn evening(seed: u64, drive: bool) -> Vec<String> {
 
 #[test]
 fn nothing_is_lost_or_doubled_by_an_evening_over_a_bad_line() {
-    let many = std::env::var("NEUE_EVENINGS").ok().and_then(|many| many.parse().ok()).unwrap_or(1);
+    let many = std::env::var("NEUE_EVENINGS").ok().and_then(|many| many.parse().ok()).unwrap_or(3);
     let wrong: Vec<String> =
-        (0..many).flat_map(|seed| [false, true].map(|drive| evening(seed, drive))).flatten().collect();
+        (1..=many).flat_map(|seed| [false, true].map(|drive| evening(seed, drive))).flatten().collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

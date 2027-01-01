@@ -80,6 +80,10 @@ impl SyncStore for OwnPlace<'_> {
         self.place.stamps(folder)
     }
 
+    fn lengths(&self, folder: &str) -> Option<HashMap<String, i64>> {
+        self.place.lengths(folder)
+    }
+
     fn near(&self) -> bool {
         self.place.near()
     }

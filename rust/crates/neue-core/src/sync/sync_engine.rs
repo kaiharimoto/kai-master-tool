@@ -525,15 +525,17 @@ impl Pass<'_> {
         }
     }
 
-    fn put_blob(&mut self, hash: &str, bytes: &[u8]) -> Result<(), SyncError> {
+    /// Whether it had to be sent.
+    fn put_blob(&mut self, hash: &str, bytes: &[u8]) -> Result<bool, SyncError> {
         // One that stands there short was cut off as it was sent: it is sent again.
         let length = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
-        if !self.holds(hash)? || self.lengths.get(hash).is_some_and(|l| *l != length) {
+        let sends = !self.holds(hash)? || self.lengths.get(hash).is_some_and(|l| *l != length);
+        if sends {
             self.engine.store.write(&format!("{BLOBS}/{hash}"), bytes)?;
             self.lengths.insert(hash.to_string(), length);
             self.listed.get_or_insert_default().insert(hash.to_string());
         }
-        Ok(())
+        Ok(sends)
     }
 
     fn fetch(&self, v: &Version) -> Result<Vec<u8>, SyncError> {
@@ -1039,13 +1041,14 @@ impl Pass<'_> {
         let agreed = agreed.into_iter().filter(|(path, v)| stands(path, v));
         let agreed: Vec<(String, String)> = agreed.map(|(path, v)| (path.to_string(), v.hash.clone())).collect();
         for (path, hash) in agreed {
-            if self.holds(&hash)? {
+            // One that stands there short stops every other device as one that is lost does. Only its length tells it, which not
+            // every place says.
+            if self.holds(&hash)? && !self.lengths.contains_key(&hash) {
                 continue;
             }
             // Changed or gone since it was looked at, it is the next sync's.
             let Some(bytes) = (self.snapshot[&path].bytes)().ok().filter(|b| sha256::hex(b) == hash) else { continue };
-            self.put_blob(&hash, &bytes)?;
-            self.report.sent += 1;
+            self.report.sent += i32::from(self.put_blob(&hash, &bytes)?);
         }
         Ok(())
     }

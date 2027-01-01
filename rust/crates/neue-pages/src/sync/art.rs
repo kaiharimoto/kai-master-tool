@@ -62,10 +62,14 @@ pub fn carry(
         listed = names.into_iter().collect();
         &listed
     };
+    let lengths = place.lengths(BLOBS).unwrap_or_default();
     for id in &ids {
         let blob = format!("{BLOBS}/{id}");
-        let done = if there.contains(id) {
-            if guide_art::installed(root, id) {
+        let here = guide_art::export(root, id).ok().and_then(|bytes| i64::try_from(bytes.len()).ok());
+        // One that stands there short was cut off as it was sent: who has it whole sends it again.
+        let short = here.is_some_and(|here| lengths.get(id).is_some_and(|there| *there != here));
+        let done = if there.contains(id) && !short {
+            if here.is_some() {
                 continue;
             }
             let came = place.read(&blob).ok().flatten();
