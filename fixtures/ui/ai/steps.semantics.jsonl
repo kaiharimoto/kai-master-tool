@@ -163,20 +163,21 @@
 {"bounds":[1467.0,344.0,1479.0,360.0],"props":{"Text":"[Ai]"}}
 {"bounds":[1448.0,368.0,1699.0,388.0],"props":{"Text":"[One change: a second Made-up Heron.]"}}
 {"bounds":[1448.0,396.0,1551.0,416.0],"props":{"Text":"[Made-up Heron]"}}
-{"bounds":[1448.0,428.0,1553.0,444.0],"props":{"Text":"[+1 Made-up Heron]"}}
-{"bounds":[1448.0,456.0,1588.0,472.0],"props":{"Text":"[Could not: no such group]"}}
-{"bounds":[1448.0,485.0,1462.0,499.0],"props":{"ContentDescription":"[Ai]"}}
-{"bounds":[1467.0,484.0,1479.0,500.0],"props":{"Text":"[Ai]"}}
-{"bounds":[1448.0,508.0,1729.0,528.0],"props":{"Text":"[Done — one step of undo if you want it back.]"}}
-{"bounds":[1448.0,548.0,1541.0,564.0],"props":{"Text":"[Plan · 2 of 4 done]"}}
-{"bounds":[1448.0,568.0,1450.0,588.0],"props":{"Text":"[·]"}}
-{"bounds":[1458.0,568.0,1550.0,588.0],"props":{"Text":"[Read the deck]"}}
-{"bounds":[1448.0,592.0,1450.0,612.0],"props":{"Text":"[·]"}}
-{"bounds":[1458.0,592.0,1577.0,612.0],"props":{"Text":"[Work out the odds]"}}
-{"bounds":[1448.0,616.0,1460.0,636.0],"props":{"Text":"[→]"}}
-{"bounds":[1468.0,616.0,1630.0,636.0],"props":{"Text":"[Weigh it against the field]"}}
-{"bounds":[1448.0,640.0,1450.0,660.0],"props":{"Text":"[·]"}}
-{"bounds":[1458.0,640.0,1560.0,660.0],"props":{"Text":"[Suggest the cut]"}}
+{"bounds":[1448.0,432.0,1820.0,448.0],"props":{"Text":"[+1 Made-up Heron]"}}
+{"bounds":[1836.0,430.0,1872.0,450.0],"props":{"Text":"[Undo]"}}
+{"bounds":[1448.0,464.0,1588.0,480.0],"props":{"Text":"[Could not: no such group]"}}
+{"bounds":[1448.0,493.0,1462.0,507.0],"props":{"ContentDescription":"[Ai]"}}
+{"bounds":[1467.0,492.0,1479.0,508.0],"props":{"Text":"[Ai]"}}
+{"bounds":[1448.0,516.0,1729.0,536.0],"props":{"Text":"[Done — one step of undo if you want it back.]"}}
+{"bounds":[1448.0,556.0,1541.0,572.0],"props":{"Text":"[Plan · 2 of 4 done]"}}
+{"bounds":[1448.0,576.0,1450.0,596.0],"props":{"Text":"[·]"}}
+{"bounds":[1458.0,576.0,1550.0,596.0],"props":{"Text":"[Read the deck]"}}
+{"bounds":[1448.0,600.0,1450.0,620.0],"props":{"Text":"[·]"}}
+{"bounds":[1458.0,600.0,1577.0,620.0],"props":{"Text":"[Work out the odds]"}}
+{"bounds":[1448.0,624.0,1460.0,644.0],"props":{"Text":"[→]"}}
+{"bounds":[1468.0,624.0,1630.0,644.0],"props":{"Text":"[Weigh it against the field]"}}
+{"bounds":[1448.0,648.0,1450.0,668.0],"props":{"Text":"[·]"}}
+{"bounds":[1458.0,648.0,1560.0,668.0],"props":{"Text":"[Suggest the cut]"}}
 {"bounds":[1448.0,956.0,1492.0,1000.0],"props":{"ContentDescription":"[Ai, idle]"}}
 {"bounds":[1502.0,960.0,1514.0,976.0],"props":{"Text":"[Ai]"}}
 {"bounds":[1502.0,976.0,1548.0,996.0],"props":{"Text":"[(・_・)]"}}

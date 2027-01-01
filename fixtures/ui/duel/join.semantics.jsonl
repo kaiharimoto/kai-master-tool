@@ -11,7 +11,7 @@
 {"bounds":[108.0,210.0,191.0,230.0],"props":{"Text":"[Set up a duel]"}}
 {"bounds":[217.0,210.0,281.0,230.0],"props":{"Text":"[Test hand]"}}
 {"bounds":[668.0,248.0,752.0,276.0],"props":{"Text":"[New duel]"}}
-{"bounds":[668.0,284.0,1152.0,304.0],"props":{"Text":"[A duel on two devices. One of you opens a table and gives the other its code.]"}}
+{"bounds":[668.0,284.0,1143.0,304.0],"props":{"Text":"[You both need Neue. One of you opens a table and gives the other its code.]"}}
 {"bounds":[668.0,328.0,744.0,344.0],"props":{"Text":"[Who you play]"}}
 {"bounds":[668.0,346.0,732.0,366.0],"props":{"Text":"[Test hand]"}}
 {"bounds":[748.0,346.0,816.0,366.0],"props":{"Text":"[Both sides]"}}

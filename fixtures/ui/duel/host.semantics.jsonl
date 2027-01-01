@@ -81,7 +81,7 @@
 {"bounds":[1556.0,1038.0,1807.0,1058.0],"props":{"Text":"[Say something · / for a command · Enter]"}}
 {"bounds":[1556.0,1036.0,1900.0,1060.0],"props":{"EditableText":""}}
 {"bounds":[668.0,214.0,752.0,242.0],"props":{"Text":"[New duel]"}}
-{"bounds":[668.0,250.0,1152.0,270.0],"props":{"Text":"[A duel on two devices. One of you opens a table and gives the other its code.]"}}
+{"bounds":[668.0,250.0,1143.0,270.0],"props":{"Text":"[You both need Neue. One of you opens a table and gives the other its code.]"}}
 {"bounds":[668.0,294.0,744.0,310.0],"props":{"Text":"[Who you play]"}}
 {"bounds":[668.0,312.0,732.0,332.0],"props":{"Text":"[Test hand]"}}
 {"bounds":[748.0,312.0,816.0,332.0],"props":{"Text":"[Both sides]"}}
