@@ -48,6 +48,9 @@ pub struct Kept {
     /// How many windows it was handed, with the hints and the language of the last.
     pub read_out: usize,
     pub told: (String, String),
+    /// The model it was last asked for, and the one a seminar was last read with.
+    pub asked_for: Option<VoiceModel>,
+    pub read_with: Option<VoiceModel>,
     /// It waits before each window for this to be more than it has read.
     pub lets: Option<usize>,
 }
@@ -93,8 +96,10 @@ impl Voice for Mouth {
         true
     }
 
-    fn needs_model(&self, _: VoiceModel) -> bool {
-        self.kept().lacks
+    fn needs_model(&self, model: VoiceModel) -> bool {
+        let mut kept = self.kept();
+        kept.asked_for = Some(model);
+        kept.lacks
     }
 
     fn download(&self, model: VoiceModel, goes_on: &mut dyn FnMut(u64) -> bool) -> Result<(), String> {
@@ -152,7 +157,7 @@ impl Voice for Mouth {
         true
     }
 
-    fn segments(&self, _: VoiceModel, _: &[f32], hints: &str, language: &str) -> Result<Vec<Raw>, String> {
+    fn segments(&self, model: VoiceModel, _: &[f32], hints: &str, language: &str) -> Result<Vec<Raw>, String> {
         let waits = || {
             let kept = self.kept();
             kept.lets.is_some_and(|lets| lets <= kept.read_out)
@@ -162,6 +167,7 @@ impl Voice for Mouth {
         }
         let mut kept = self.kept();
         kept.read_out += 1;
+        kept.read_with = Some(model);
         kept.told = (hints.to_string(), language.to_string());
         let said = kept.windows.pop_front().transpose()?;
         Ok(said.into_iter().map(|text| Raw { t0: 0, t1: 900, text: text.to_string() }).collect())
