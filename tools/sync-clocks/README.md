@@ -31,6 +31,7 @@ tools/sync-clocks/mixed.sh <commit of before> build/kotlin.txt 040 150  # the ta
 
 Who runs what is a figure for the desk, the tablet and the phone: 0 this tree's, 1 the older one's, 2 the older one's until a step in the
 middle, 3 the other way about. 4, 5 and 6 are 1, 2 and 3 with the Kotlin app's own engine as the older one, of `KOTLIN_AT` or else of `neue-v1.3.9`:
+7 is this tree's that goes back to the older one's in the first half and comes forward again a third of the play later, and 8 the same with the Kotlin app's;
 its test (`SyncClocksServe.kt`) starts the play and answers it, a sync at a time, over a socket of this computer. `CUTS=1` has the store go away now and then in the middle of a sync, `SEED=20` plays that one alone, and `SHOW=1` says
 each step of it, and `WHY=1` of each setting that is lost whether its last word was set unseen of the one that stands (of a switch, which has two words alone, that says nothing). Two kinds are added: `shared`, a setting every device may set, and
 `marks`, a guide's notes.

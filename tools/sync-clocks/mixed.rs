@@ -231,8 +231,8 @@ impl Device {
     fn new(name: &'static str, before: u8) -> Self {
         Self {
             before: Cell::new([b'1', b'2', b'4', b'5'].contains(&before)),
-            kotlin: before >= b'4',
-            turns: Cell::new(usize::from([b'2', b'3', b'5', b'6'].contains(&before))),
+            kotlin: before >= b'4' && before != b'7',
+            turns: Cell::new(if before >= b'7' { 2 } else { usize::from([b'2', b'3', b'5', b'6'].contains(&before)) }),
             left: Cell::new(u32::MAX),
             sent: RefCell::default(),
             taken_new: RefCell::default(),
@@ -704,7 +704,10 @@ fn play(seed: u64, kind: &'static str, count: usize, plan: &Plan, before: [u8; 3
         let gap = p.dice.roll(1_200_000) as i64;
         p.all.iter().for_each(|d| d.time.set(d.time.get() + gap));
         for (i, d) in p.all.iter().enumerate().filter(|(_, d)| d.turns.get() > 0) {
-            if n == (seed as usize * 7 + i * 13) % ops + 1 {
+            let of = if d.turns.get() == 2 { ops / 2 } else { ops };
+            let first = (seed as usize * 7 + i * 13) % of + 1;
+            // Gone back to the older app, and come forward again a third of the play later.
+            if n == first || d.turns.get() == 2 && n == first + ops / 3 {
                 turn(d);
             }
         }

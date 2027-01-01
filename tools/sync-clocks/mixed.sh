@@ -30,7 +30,7 @@ TOML
 CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$repository/rust/target} cargo build -q --release --manifest-path "$tree/mixed/Cargo.toml"
 play="${CARGO_TARGET_DIR:-$repository/rust/target}/release/mixed"
 case $who in
-  *[4-6]*)
+  *[4-68]*)
     # The Kotlin app's own engine is one of them: its test starts the play and answers it.
     git -C "$repository" worktree add -q --detach "$tree/kotlin" "${KOTLIN_AT:-neue-v1.3.9}"
     cp "$here/SyncClocksServe.kt" "$tree/kotlin/app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/sync/"

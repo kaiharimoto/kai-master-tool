@@ -107,7 +107,7 @@ pub const MUTANTS: &[Mutant] = &[
         file: ENGINE,
         from: "m.format == FORMAT && !kotlin::is_blank(&m.device)",
         to: "!kotlin::is_blank(&m.device)",
-        what: "a manifest of a later format read as this one",
+        what: "a manifest of another format read as this one",
     },
     Mutant {
         lane: "sync-engine",
