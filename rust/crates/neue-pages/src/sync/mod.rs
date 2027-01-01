@@ -3,6 +3,7 @@
 //! each item is `neue-core`'s (`sync/sync_engine.rs`), and the places are `neue-store`'s and `neue-net`'s.
 
 mod art;
+mod called;
 mod centre;
 mod copies;
 mod items;

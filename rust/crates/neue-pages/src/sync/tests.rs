@@ -1239,16 +1239,50 @@ fn two_versions_neither_had_seen_are_both_kept() {
 
 #[test]
 fn what_was_put_aside_is_said_by_its_name() {
-    let said = super::centre::aside;
+    let desk = Device::new("Desk");
+    desk.deck("a.1", "Moss", &[1]);
+    let web = desk.app.borrow_mut().with(|webs: &mut Webs, app| webs.create(app, "Spring"));
+    let said = |path: &str, count: usize| super::centre::aside(&desk.app.borrow(), path, count);
     assert_eq!(
         said("ai/SOUL.md", 1),
-        "Ai's voice was changed on two devices. The newer is in use. The other is in sync/kept in the data folder."
+        "Ai's voice was changed on two devices. The newer is in use. The other is kept in the data folder, under sync/kept."
     );
     assert!(
-        said("ai/skills/made-up/SKILL.md", 2).starts_with("Ai's skill \u{201c}made-up\u{201d} and one other file were")
+        said("ai/skills/made-up/SKILL.md", 2)
+            .starts_with("Ai's skill \u{201c}made-up\u{201d} and one other thing were")
     );
-    assert!(said("present/p1.json", 4).starts_with("A presentation and 3 other files were changed on two devices."));
-    assert!(said("duel/ladder.json", 1).starts_with("\u{201c}duel/ladder.json\u{201d} was"));
+    assert!(said("present/p1.json", 4).starts_with("A presentation and 3 other things were changed on two devices."));
+    let id = neue_core::ai::memory::ai_memory::safe_id("a.1");
+    for (path, what) in [
+        (format!("webs/{web}.json"), "The web \u{201c}Spring\u{201d}"),
+        ("webs/gone.json".into(), "A web"),
+        (format!("duel/combos/{id}.json"), "The book of combos of \u{201c}Moss\u{201d}"),
+        (format!("effects/mapper/{id}/presets.json"), "What the Gameplay Mapper holds of \u{201c}Moss\u{201d}"),
+        (format!("ai/proposals/{id}.json"), "What Ai proposes for the cards of \u{201c}Moss\u{201d}"),
+        ("ai/proposals/gone.json".into(), "What Ai proposes for the cards of a deck"),
+        ("duel/rulings.json".into(), "The table's list of house rulings"),
+        ("duel/puzzles/p.json".into(), "A puzzle"),
+        ("effects/900000777.js".into(), "A card's effect"),
+        ("effects/played.json".into(), "Your marks on card effects"),
+        ("art/900000001/a.png".into(), "Your own picture of a card"),
+    ] {
+        assert!(said(&path, 1).starts_with(&format!("{what} was changed on two devices.")), "{}", said(&path, 1));
+    }
+}
+
+/// Nothing that travels is said by where it lies: a folder that is new among them has to have a word of its own.
+#[test]
+fn what_travels_is_never_said_by_its_path() {
+    let desk = Device::new("Desk");
+    let list = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../neue-store/tests/stores.txt");
+    let list = std::fs::read_to_string(list).expect("the list of stores");
+    let rows = list.lines().filter(|line| !line.starts_with([' ', '#', '-'])).filter_map(|line| line.split_once(" | "));
+    let places =
+        rows.flat_map(|(places, _)| places.split(", ")).filter(|place| place.contains('/') && !place.contains(' '));
+    for place in places.map(|place| place.replace('*', "xyz")) {
+        let said = super::called::called(&desk.app.borrow(), &place);
+        assert!(!said.contains('/') && !said.contains(".json"), "{place}: {said}");
+    }
 }
 
 #[test]

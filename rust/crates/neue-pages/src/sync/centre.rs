@@ -37,6 +37,7 @@ use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use super::art::Art;
+use super::called::called;
 use super::items::{Changed, Window};
 use super::queue::{Checks, FULL_MS, Queue, Request};
 use super::stores::{self, HELD};
@@ -672,7 +673,7 @@ impl SyncCenter {
                     }
                 }
                 if let Some(first) = report.aside.first() {
-                    app.note(aside(first, report.aside.len()));
+                    app.note(aside(app, first, report.aside.len()));
                 }
                 if !counted(&report).is_empty() {
                     self.did = Some(report.clone());
@@ -1263,43 +1264,32 @@ fn art(art: Art) -> String {
     }
 }
 
-/// What a file that travels is to the person, by its path.
-fn called(path: &str) -> String {
-    let within = |folder: &str| path.strip_prefix(folder);
-    if path == "ai/SOUL.md" {
-        "Ai's voice".to_string()
-    } else if let Some(skill) = within("ai/skills/") {
-        format!("Ai's skill \u{201c}{}\u{201d}", skill.split('/').next().unwrap_or(skill))
-    } else if within("ai/sessions/").is_some() {
-        "A conversation with Ai".to_string()
-    } else if within("present/").is_some() {
-        "A presentation".to_string()
-    } else if within("duel/replays/").is_some() {
-        "A replay".to_string()
-    } else if within("world/").is_some() {
-        "A file of Ai's World".to_string()
-    } else if within("effects/").is_some() {
-        "A card's effect".to_string()
-    } else {
-        format!("\u{201c}{path}\u{201d}")
+/// What is said of the files changed on two devices, whose older version was put aside.
+pub(super) fn aside(app: &App, first: &str, count: usize) -> String {
+    let (rest, many) = if count == 1 { ("The other is", false) } else { ("The others are", true) };
+    let what = and_others(&called(app, first), count);
+    format!("{what} changed on two devices. The newer is in use. {}", kept(rest, many, PHONE))
+}
+
+/// `first` of `count` things, and how many more there are, up to what is said of them.
+fn and_others(first: &str, count: usize) -> String {
+    match count {
+        1 => format!("{first} was"),
+        2 => format!("{first} and one other thing were"),
+        n => format!("{first} and {} other things were", n - 1),
     }
 }
 
-/// What is said of the files changed on two devices, whose older version was put aside.
-pub(super) fn aside(first: &str, count: usize) -> String {
-    let what = match count {
-        1 => format!("{} was", called(first)),
-        2 => format!("{} and one other file were", called(first)),
-        n => format!("{} and {} other files were", called(first), n - 1),
-    };
-    let rest = if count == 1 { "The other is" } else { "The others are" };
-    // A phone has no folder to open.
-    let place = if cfg!(target_os = "android") {
-        "kept on this device".to_string()
+const PHONE: bool = cfg!(target_os = "android");
+
+/// Where what was put aside is, and on a phone, which has no folder to open, what can be done instead.
+pub(super) fn kept(what: &str, many: bool, phone: bool) -> String {
+    if phone {
+        let one = if many { "one" } else { "it" };
+        format!("{what} kept on this device. To have {one} back, change it here again.")
     } else {
-        format!("in {} in the data folder", super::items::ASIDE)
-    };
-    format!("{what} changed on two devices. The newer is in use. {rest} {place}.")
+        format!("{what} kept in the data folder, under {}.", super::items::ASIDE)
+    }
 }
 
 /// The longest version another device's list is taken at its word for: what it says is shown as it came.
@@ -1333,7 +1323,7 @@ pub(super) fn describe(app: &App, r: &SyncReport, did: Option<&SyncReport>) -> S
         parts.push("guide originals kept in ai/guide-recovery".to_string());
     }
     if let Some(first) = r.unread.first() {
-        parts.push(format!("{} waiting, as they cannot be read ({first})", r.unread.len()));
+        parts.push(format!("{} waiting, as they cannot be read ({})", r.unread.len(), called(app, first)));
     }
     let with = if r.runs.is_empty() {
         " No other device has synced here yet.".to_string()
