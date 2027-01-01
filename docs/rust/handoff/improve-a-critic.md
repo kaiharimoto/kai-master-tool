@@ -1004,5 +1004,7 @@ the folder can be held anew after a cut and the server knows; `library_again` as
 **1 January, 04:10 UTC.** NOT YET: hunt/platform `dd98ea6bd6`, and `a6fb90862b` with it (B1647): a dialog over Ai's box hides the line on the
 phone's speech service while it listens.
 
-Expected: B1647's line, mended; what comes back on B1584's patch.
+**1 January, 04:50 UTC.** YES: hunt/platform `c6558d64e3`, and with it `dd98ea6bd6` and `a6fb90862b` (B1647); the three join together.
+
+Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
