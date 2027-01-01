@@ -613,6 +613,31 @@ fn a_window_passes_by_itself_when_that_was_asked_for() {
     assert_eq!(host.duel().waiting_for(), None);
 }
 
+/// A phone in a pocket passed for its player before they were back (B1501): the seconds begin once the window can be seen, and one that was
+/// seen goes on while they are away.
+#[test]
+fn a_window_that_comes_out_of_sight_waits_to_be_seen() {
+    let (mut host, mut guest, _) = seated();
+    guest.window.hands.app.update_settings(|s| s.duel.auto_pass = 5);
+    let trap = host.held(0, false, 0);
+    guest.window.hands.app.notes.seen(false);
+    both(&mut host, &mut guest, "the activation", |host, _| {
+        assert!(host.duels(|d, app| d.verb(app, trap, DuelVerb::Activate, Aim::default())));
+    });
+    let at_once = |t: &Table| t.duel().next_moment(&t.window.hands.app).is_some_and(|at| at <= t.duel().now());
+    guest.window.hands.dispatch(Input::Tick);
+    assert!(!at_once(&guest), "nothing is asked for while nobody sees it");
+    guest.pass(9_000);
+    assert_eq!(guest.duel().waiting_for(), Some(1), "it waits for whoever is away");
+    guest.window.hands.app.notes.seen(true);
+    assert!(at_once(&guest), "it begins as they are back");
+    guest.pass(4_000);
+    assert_eq!(guest.duel().waiting_for(), Some(1), "all of its time is theirs");
+    guest.window.hands.app.notes.seen(false);
+    both(&mut host, &mut guest, "the pass", |_, guest| guest.pass(1_500));
+    assert_eq!(host.duel().waiting_for(), None);
+}
+
 /// Both on "Every move waits", both passing by themselves: they went on alone and filled the log (B1258).
 #[test]
 fn windows_that_pass_by_themselves_end_with_one_pass() {
