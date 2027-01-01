@@ -173,6 +173,10 @@ pub fn put(talk: &Value, app: &mut App) {
     let standing = standing(talk, on);
     let mut session: Option<AiSession> =
         talk.get("session").map(|s| kotlinx::decode(&s.to_string(), &SESSION_JSON).expect("a conversation"));
+    // What Ai is told, where it has to be as long as it is: so many letters, and none of them in the file.
+    if let (Some(letters), Some(session)) = (talk["told"].as_u64(), session.as_mut()) {
+        session.system = "told ".repeat(usize::try_from(letters).expect("a length") / 5);
+    }
     // Held since the app was opened, which its panel counts from a moment after this, or one that ends on a tool's card would be said to
     // have broken off.
     if let Some(last) = session.as_mut().and_then(|s| s.turns.last_mut()) {

@@ -153,6 +153,34 @@ pub fn total(session: &AiSession, tools: &[ToolSpec]) -> i64 {
     }
 }
 
+/// What is said where a model whose window is `window` tokens, as the person gave it, is told `told` of them before a word of theirs: how
+/// much of that it can read, and what to do. None where it reads all of it, or where either is not known.
+#[must_use]
+pub fn too_small(name: &str, window: i32, told: i64) -> Option<String> {
+    if window <= 0 || told <= i64::from(window) {
+        return None;
+    }
+    let share = f64::from(window) / super::long_to_double(told);
+    let parts = [
+        (0.25, "about a quarter"),
+        (1.0 / 3.0, "about a third"),
+        (0.5, "about half"),
+        (2.0 / 3.0, "about two thirds"),
+        (0.75, "about three quarters"),
+    ];
+    let near = |part: f64| (part - share).abs();
+    let words = if share < 0.2 {
+        "a small part"
+    } else if share > 0.85 {
+        "most"
+    } else {
+        parts.iter().min_by(|a, b| near(a.0).total_cmp(&near(b.0))).map_or("most", |(_, words)| *words)
+    };
+    Some(format!(
+        "This model can read {words} of what {name} is told here, so it may miss things. Give it a larger window where you run it, or choose another."
+    ))
+}
+
 static NOT_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^\p{L}\p{N}]+", false));
 
 /// `Recall.words(query)`: the query lowercased, split on runs of what is no letter or number (code points, as Java's

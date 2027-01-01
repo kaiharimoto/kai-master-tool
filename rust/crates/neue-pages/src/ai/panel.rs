@@ -258,6 +258,16 @@ impl Panel<'_> {
             .filter_map(|(line, opens)| Some((line.filter(|_| shows)?, opens)))
             .map(|(line, opens)| self.action(&line, opens, ActionStyle { opens: true, ..ActionStyle::default() }))
             .collect();
+        // Where a conversation begins, and no longer: it is so at every answer, and is known by then.
+        let small = shows.then(|| self.too_small()).flatten().map(|words| {
+            self.kit
+                .words(&words, false, true)
+                .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), self.unit(1))])
+        });
+        let compose = match small {
+            Some(small) => Node::column(0, Bias::START, vec![small, compose]).with(Modifier::FillMaxWidth),
+            None => compose,
+        };
         let compose = match (!opens.is_empty()).then_some(opens) {
             Some(opens) => {
                 let line = Node::flow(0, Along::Start, 0, opens).outside(vec![self.kit.flush_start()]);
@@ -296,6 +306,19 @@ impl Panel<'_> {
         parts.push(talk.outside(vec![Modifier::FillMaxWidth, Modifier::Height(room), Modifier::Clip]));
         parts.push(compose);
         Node::column(0, Bias::START, parts)
+    }
+
+    /// That the model in use cannot read all that Ai is told, by the window the person gave it: up to its first answer and under it.
+    fn too_small(&self) -> Option<String> {
+        let window = self.app.settings().ai.connection()?.window?;
+        let session = self.ai.session().filter(|session| !session.turns.is_empty())?;
+        let answers = session
+            .turns
+            .iter()
+            .filter(|t| t.role == neue_core::ai::chat::Role::Assistant && !kotlin::is_blank(&t.text()))
+            .count();
+        (answers <= 1)
+            .then(|| context_windows::too_small(self.name(), window, self.ai.told_first(self.app, session)))?
     }
 
     /// The line beside the name: what the conversation is, and the model by its name, with the one that answered where the

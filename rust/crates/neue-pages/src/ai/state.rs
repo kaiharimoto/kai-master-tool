@@ -16,6 +16,7 @@ use neue_core::ai::chat::{
 };
 use neue_core::ai::check::fact_check::{self, Check};
 use neue_core::ai::chessy::chessy::SlashCommand;
+use neue_core::ai::compaction;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::schedules;
 use neue_core::ai::operator_words;
@@ -314,6 +315,8 @@ pub struct AiState {
     pub(super) beside: HashMap<String, (Vec<String>, No)>,
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
+    /// The tokens Ai is told before a word of the person's, counted once for a conversation, by its id.
+    first: RefCell<Option<(String, i64)>>,
     /// The answers nothing checked ([`AiState::not_checked`]), and what they were read from.
     unchecked: RefCell<Option<Unchecked>>,
     run: Option<Box<dyn Run>>,
@@ -432,6 +435,17 @@ impl AiState {
                 used
             }
         }
+    }
+
+    /// The tokens the model is told before a word of the person's: what Ai is, and its tools.
+    pub(super) fn told_first(&self, app: &App, session: &AiSession) -> i64 {
+        let mut first = self.first.borrow_mut();
+        if let Some((_, all)) = first.as_ref().filter(|(of, _)| *of == session.id) {
+            return *all;
+        }
+        let all = i64::from(compaction::estimate(&session.system, &[], &super::panel::tools(app)));
+        *first = Some((session.id.clone(), all));
+        all
     }
 
     /// Every tool result so far sent cut short from now on (`clearToolResults`); the conversation keeps them whole.

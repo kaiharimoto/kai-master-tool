@@ -1296,6 +1296,11 @@ pub fn ai_windows(input: &Value) -> Value {
             let tagged = memory_budget::tagged(text(input, "file"), text(input, "body"));
             json!({ "tagged": tagged, "chars": memory_budget::tagged_chars(&format!("before {tagged} after {tagged}")) })
         }
+        "tooSmall" => {
+            let told = whole(input, "told");
+            let window = i32::try_from(whole(input, "window")).expect("a window");
+            json!({ "words": context_windows::too_small(text(input, "name"), window, told) })
+        }
         "taggedChars" => json!({ "chars": memory_budget::tagged_chars(text(input, "text")) }),
         other => panic!("no op {other:?}"),
     }

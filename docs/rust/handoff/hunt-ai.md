@@ -632,8 +632,9 @@ Not asked: what DeepSeek and Gemini add to a call of their own is read from the 
   the person may ask for from any page, so any that is left out is something Ai then says it cannot do.
   For IMPROVEMENTS 134: the scripted conversations (`fixtures/tools`) call 166 of them, 3,376 times: most often `reader_guide` 164, `edit_deck` 135, `present_edit` 96, `duel_act` 86, `memory` 74, `search_cards` 68. That says what is
   tested, and not what people ask for: nothing here counts that.
-- **A sentence for kai**, not built: in Settings, Ai, under a connection whose window the person gave, and under the first answer on it: "This model reads about 32,000 tokens at once, and what Ai is told of the app is about 48,000. It may miss part of it. Give the model a larger window where you run
-  it, or choose another." Where no window is known nothing is said, since the app only took one.
+- **A line for kai** (number 24 of critic A's page; built, and waits for kai): over the box, where a conversation begins and under its first answer, on a connection whose window the person gave and that is smaller than what Ai is told: "This model can read about two thirds of
+  what Ai is told here, so it may miss things. Give it a larger window where you run it, or choose another." The share is reckoned (`context_windows::too_small`). Where no window is known nothing is said, since the app only took one. Picture: `hunt-ai-pictures/24-small-window.png`. In Settings it
+  is not said.
 
 ### Every small mistake in the wires, the command-line apps and the loop (1 January)
 
@@ -664,7 +665,7 @@ Reckoned by hand from each maker's own page as it stood on 1 January 2027 (the p
 | **Gemini over a key**: thinking | **too little**: not counted (B1728) | right |
 | 3.6 and 3.8 Flash from 1 January 2027, and the older ones Google sends on to them | **too little**: half or less (B1729) | right |
 | 3.1 Pro over 200,000 | **too little** (B1730) | right |
-| A video watched | in a swarm right, but sound on some models is dearer; in any other chat **counted nowhere** | the same: open |
+| A video watched | in a swarm right, but sound on some models is dearer; in any other chat **counted nowhere** (B1744) | in every chat, a run of its own; where it is stopped half way, not known and not said |
 | **Grok**: thinking | **too little**: not counted (B1728) | Grok's own word for the whole, or the table |
 | **DeepSeek** | at its dear hours always: at most twice too much. In *What Ai has cost*: no price, said so | the same in a budget; priced in *What Ai has cost* |
 | **OpenRouter, a server of one's own, any other** | cannot be known, said so; a budget in dollars stops | the same. OpenRouter is not asked what it cost |
@@ -673,7 +674,8 @@ Reckoned by hand from each maker's own page as it stood on 1 January 2027 (the p
 | An answer cut off in the middle | at the most it can have cost, and said so; a plan's at the least, and said so | the same |
 | One asked again after an error | nothing where nothing had begun, which is what the makers take; else counted as cut off | the same |
 | A fact-check, a helper, a crew's agent | each at its own model's price | the same |
-| A Deep sleep in a batch | at half, as the makers take it | the same, each answer priced by itself |
+| A Deep sleep in a batch | at half in its own record, and in no trace | in both, each answer priced by itself |
+| A model or a connection changed since | left out of *What Ai has cost* | a line of its own |
 | An estimate before it begins | at the price of a long request where a model has one | at the ordinary price |
 
 - **A budget is looked at between two requests**, so the last one may go over it by what it cost itself. That is as it was made.
@@ -682,4 +684,4 @@ Reckoned by hand from each maker's own page as it stood on 1 January 2027 (the p
 - **A price that changes** takes a row in `prices.rs`, the day in `AS_OF` and a release. Nothing asks a maker for its prices, and no page of theirs is read by the app.
 - **Not on their maker's page any more**, as they were in November: gpt-5, gpt-5-mini, gpt-5-nano, gpt-4.1-nano, o3, o4-mini.
 - **Gemini 4** keeps what it is sent for a quarter more from 12 January 2027; the table has that already. Its OpenAI address is not known to say how much it kept.
-
+- **Whatever asks a model stands in one table**, with how it is counted or why not (`ALL` in `neue-ai/tests/traced_law.rs`). In no trace: the one ping that asks a new connection whether its model calls tools, and a list of models.
