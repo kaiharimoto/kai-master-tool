@@ -147,7 +147,8 @@
 {"bounds":[42.0,435.0,79.0,472.0],"props":{"ContentDescription":"[Ai]"}}
 {"bounds":[92.0,432.0,123.0,474.0],"props":{"Text":"[Ai]"}}
 {"bounds":[42.0,495.0,1038.0,601.0],"props":{"Text":"[Fairly well. Three of its starters need nothing else in the hand, and the lanterns bring one another.]"}}
-{"bounds":[42.0,1810.0,1038.0,1969.0],"props":{"Text":"[This model can read about two thirds of what Ai is told here, so it may miss things. Give it a larger window where you run it, or choose another.]"}}
+{"bounds":[42.0,1695.0,1038.0,1854.0],"props":{"Text":"[This model can read about two thirds of what Ai is told here, so it may miss things. Choose another, or give it a larger window where you run it, and write that here too.]"}}
+{"bounds":[42.0,1891.0,358.0,1944.0],"props":{"Text":"[Model and window]"}}
 {"bounds":[42.0,2022.0,147.0,2127.0],"props":{"ContentDescription":"[Ai, idle]"}}
 {"bounds":[173.0,2027.0,204.0,2069.0],"props":{"Text":"[Ai]"}}
 {"bounds":[173.0,2069.0,292.0,2122.0],"props":{"Text":"[(・_・)]"}}

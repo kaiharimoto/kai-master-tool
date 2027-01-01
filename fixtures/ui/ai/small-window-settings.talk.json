@@ -1,0 +1,41 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "http://127.0.0.1:11434/v1",
+  "window": 32000
+ },
+ "told": 22000,
+ "open": "window",
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Does this deck open well going second?"
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Fairly well. Three of its starters need nothing else in the hand, and the lanterns bring one another."
+     }
+    ],
+    "at": 1797975000000
+   }
+  ]
+ }
+}

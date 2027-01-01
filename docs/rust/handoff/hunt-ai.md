@@ -633,7 +633,7 @@ Not asked: what DeepSeek and Gemini add to a call of their own is read from the 
   For IMPROVEMENTS 134: the scripted conversations (`fixtures/tools`) call 166 of them, 3,376 times: most often `reader_guide` 164, `edit_deck` 135, `present_edit` 96, `duel_act` 86, `memory` 74, `search_cards` 68. That says what is
   tested, and not what people ask for: nothing here counts that.
 - **A line for kai** (number 24 of critic A's page; built, and waits for kai): over the box, where a conversation begins and under its first answer, on a connection whose window the person gave and that is smaller than what Ai is told: "This model can read about two thirds of
-  what Ai is told here, so it may miss things. Give it a larger window where you run it, or choose another." The share is reckoned (`context_windows::too_small`). Where no window is known nothing is said, since the app only took one. Picture: `hunt-ai-pictures/24-small-window.png`. In Settings it
+  what Ai is told here, so it may miss things. Choose another, or give it a larger window where you run it, and write that here too." Under it one press, *Model and window…*, opens the panel's settings with *Context window* being written, and a larger number there ends the line. The share is reckoned (`context_windows::too_small`). Where no window is known nothing is said, since the app only took one. Picture: `hunt-ai-pictures/24-small-window.png`. In Settings it
   is not said.
 
 ### Every small mistake in the wires, the command-line apps and the loop (1 January)

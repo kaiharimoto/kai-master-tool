@@ -109,5 +109,7 @@
   {"name": "listening-dark", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/listening.talk.json", "--theme=ink"]},
   {"name": "small-window", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/small-window.talk.json"]},
   {"name": "small-window-dark", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/small-window.talk.json", "--theme=ink"]},
-  {"name": "small-window-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/small-window.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]}
+  {"name": "small-window-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/small-window.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
+  {"name": "small-window-settings-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/small-window-settings.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
+  {"name": "small-window-context-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/small-window-context.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]}
 ]
