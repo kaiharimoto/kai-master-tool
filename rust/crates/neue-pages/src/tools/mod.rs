@@ -112,17 +112,23 @@ pub struct Answer {
     pub pictures: Vec<Image>,
     /// Whether it may hold words from outside the app though its tool reads none as a rule: what a program printed.
     pub outside: bool,
-    /// The other conversations it gives words of.
-    pub quotes: Vec<Quoted>,
+    /// What it found in the conversations that are kept, of which the policy makes its words ([`Found`]).
+    pub found: Option<Box<Found>>,
 }
 
-/// A conversation that an answer gives words of in another one.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Quoted {
-    /// It.
-    pub session: AiSession,
-    /// What is given of it.
-    pub passages: Vec<Passage>,
+/// What a search of the conversations found, the best first. What of it was read outside the app is the crews' to know, and not a tool's.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Found {
+    /// The conversations it is of.
+    pub sessions: Vec<AiSession>,
+    /// Each passage: the conversation by its id, where it stands there, and its line in the answer.
+    pub passages: Vec<(String, Passage, String)>,
+    /// The conversation that asks, by its id: what it read itself it knows.
+    pub own: Option<String>,
+    /// How many are given.
+    pub limit: usize,
+    /// Those from outside the app are asked for too.
+    pub outside: bool,
 }
 
 impl Answer {

@@ -25,8 +25,10 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   [picture](release-prep-security/publish-names-older-chapters.png)), each a commit of its own. Reviewer C reads.
 - **The branch stands on the joined tree at `d0b7b58401`**: what is mine on it is `d0b7b58401..<the merge>^2`, in order, one clash settled by hand (two tests at one file's end). What was
   run on it stands in the message of the merge.
-- **What is recalled says where it was read**: `neue-core/src/ai/memory/quoted.rs`, with `tests/quoted.rs` and `tools_crews`. Reviewer B reads. Kept answers that move, for the end:
-  the lane `ai-memory` (`recallSearch`, who is said to speak) and two calls of `fixtures/tools/memory.json` (*past conversations*, 6 and 7).
+- **What is recalled says where it was read**: `neue-core/src/ai/memory/quoted.rs`, with `tests/quoted.rs` and `tools_crews`. An answer gives what is not from outside first, says how much
+  was left out, and gives that where `outside: true` asks for it. Reviewer B reads. Kept answers that move, for the end: the lanes `ai-memory` (`recallSearch`, who is said to speak)
+  and `ai-catalogue` with what else counts the tools' words (one field more in two tools); in `fixtures/tools`, `memory.json` (*past conversations* 6 and 7, and two `context_status`) and the
+  `context_status` of `what_the_others_let_by`.
 - **What waits for a Keep on one device waits on the other**: `neue-core/src/ai/crew/waits_elsewhere.rs`, asked by `Reviews::launder`, and one field more in what a question keeps
   (`prints` in `neue-pages/src/tray/writes.rs`, empty in one asked before). Its tests: `neue-core --test waits_elsewhere`, `neue-ai --test crew_reviews`
   (`a_question_of_another_device_only_adds`) and `neue-runs` (`two_homes_tests`, two windows that sync through one folder). Reviewer B reads.

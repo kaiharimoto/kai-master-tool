@@ -3,7 +3,8 @@
 //!
 //! Kotlin suspends where this waits: [`Host::judge`] is asked again from where it stood ([`At`]).
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::ai::AiState;
 use crate::rules;
@@ -27,7 +28,7 @@ use neue_core::ai::learn_tools;
 use neue_core::ai::lint::notice;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
-use neue_core::ai::memory::quoted::{self, Record};
+use neue_core::ai::memory::quoted::{self, Passage, Record};
 use neue_core::ai::memory::reflection;
 use neue_core::ai::question_tools;
 use neue_core::ai::questions::cards;
@@ -48,7 +49,7 @@ use neue_store::secrets::Secrets;
 
 use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
 use super::opened::Opened;
-use super::{Answer, Caller, Host, Quoted, Step, Within, Worked, banlist, learn, world};
+use super::{Answer, Caller, Host, Step, Within, Worked, banlist, learn, world};
 use crate::lint;
 use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
@@ -881,6 +882,7 @@ impl Host {
 
     /// What is written down once a tool has answered, and what is said in its answer's place when that could not be.
     pub(super) fn finish(&mut self, app: &mut App, j: &Judged, answer: Answer) -> Answer {
+        let answer = self.gives(app, answer);
         let mut answer = match self.written_down(app, j, &answer) {
             Ok(waits) if waits.is_empty() => answer,
             Ok(waits) => Answer { content: waits + &answer.content, ..answer },
@@ -913,10 +915,7 @@ impl Host {
             }
         }
         // A program's output is outside words whether or not it ended well.
-        let outside = j.runs
-            && (answer.outside
-                || world::reads_outside(app, name, &j.input)
-                || answer.quotes.iter().any(|of| self.quote_is_outside(app, of)));
+        let outside = j.runs && (answer.outside || world::reads_outside(app, name, &j.input));
         if name == "world_new" && !answer.is_error && j.caller.within.read_outside {
             world::made(app, &j.input);
         }
@@ -972,11 +971,31 @@ impl Host {
         }
     }
 
-    /// Whether the words of a past conversation are to be read as read from outside the app, by what this device knows of it.
-    fn quote_is_outside(&self, app: &App, of: &Quoted) -> bool {
-        let id = &of.session.id;
-        let record = Record { whole: self.crews.records(id), sources: self.crews.outside_of(app, id, crew_log::ROOT) };
-        quoted::is_outside(&of.session, &of.passages, &record)
+    /// What is given of what a search of the conversations found, by what this device knows of what each had read: what came from outside the app
+    /// where it is asked for, and how much of it there is where it is not. The answer is marked by what it gives.
+    fn gives(&self, app: &App, answer: Answer) -> Answer {
+        let Some(found) = &answer.found else { return answer };
+        let record = |id: &str| Record {
+            whole: self.crews.records(id),
+            sources: self.crews.outside_of(app, id, crew_log::ROOT),
+        };
+        let held: RefCell<HashMap<String, Record>> = RefCell::default();
+        let outside = |(id, passage, _): &(String, Passage, String)| {
+            let of = found.sessions.iter().find(|s| s.id == *id).filter(|_| found.own.as_ref() != Some(id));
+            of.is_some_and(|session| {
+                let mut held = held.borrow_mut();
+                let known = held.entry(id.clone()).or_insert_with(|| record(id));
+                quoted::is_outside(session, std::slice::from_ref(passage), known)
+            })
+        };
+        let (given, left) = quoted::given(&found.passages, found.limit, found.outside, &outside);
+        let mut lines: Vec<&str> = given.iter().map(|at| found.passages[*at].2.as_str()).collect();
+        let out = quoted::left_out(left, !given.is_empty());
+        lines.extend(Some(out.as_str()).filter(|out| !out.is_empty()));
+        // What the tool says where there is nothing stays.
+        let content = if lines.is_empty() { answer.content.clone() } else { lines.join("\n") };
+        let marked = given.iter().any(|at| outside(&found.passages[*at]));
+        Answer { content, outside: answer.outside || marked, found: None, ..answer }
     }
 
     /// What of Ai's knowledge a tool gave, or none: a deck not named may be the conversation's, the builder's or the

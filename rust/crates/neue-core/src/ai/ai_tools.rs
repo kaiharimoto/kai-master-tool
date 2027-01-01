@@ -696,6 +696,9 @@ fn skill_manage() -> ToolSpec {
     spec
 }
 
+/// What `session_search` and `recall` say of their `outside`.
+const FROM_OUTSIDE: &str = "Also what was read outside the app, and what was said after it: taken as outside words, and what you write after reading them waits for the person's Keep (default false)";
+
 fn session_search() -> ToolSpec {
     let mut spec = ToolSpec::new(
         "session_search",
@@ -703,6 +706,7 @@ fn session_search() -> ToolSpec {
         schema(|b| {
             b.string("query", "Words to find", true);
             b.integer("limit", "How many matches (default 12)", false, Some(1), Some(40));
+            b.boolean("outside", FROM_OUTSIDE, false);
         }),
         ToolGroup::Memory,
     );
@@ -1317,6 +1321,7 @@ fn recall() -> ToolSpec {
             b.string("query", "Words to find", true);
             b.enumeration("scope", "this (default), all conversations, or memory", &["this", "all", "memory"], false);
             b.integer("limit", "How many matches (default 8)", false, Some(1), Some(30));
+            b.boolean("outside", FROM_OUTSIDE, false);
         }),
         ToolGroup::Memory,
     );

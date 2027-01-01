@@ -99,3 +99,38 @@ fn names(named: &mut [bool], sources: &[String], is: impl Fn(&str) -> bool) -> b
     }
     any
 }
+
+/// The most of what was found that is looked through for an answer.
+const LOOKED: usize = 400;
+
+/// Which of `found`, the best first, an answer with room for `limit` gives, by where they stand; and how many are left out of it for they came
+/// from `outside`, which whoever `asks` for those too is given in their places.
+#[must_use]
+pub fn given<T>(found: &[T], limit: usize, asks: bool, outside: &dyn Fn(&T) -> bool) -> (Vec<usize>, usize) {
+    if asks {
+        return ((0..found.len().min(limit)).collect(), 0);
+    }
+    let (mut given, mut left) = (Vec::new(), 0);
+    for (at, one) in found.iter().enumerate().take(LOOKED) {
+        if given.len() == limit {
+            break;
+        }
+        if outside(one) { left += 1 } else { given.push(at) }
+    }
+    (given, left)
+}
+
+/// What is said of `left` of them: how many they are and never what they say. Empty for none.
+#[must_use]
+pub fn left_out(left: usize, more: bool) -> String {
+    let more = if more { "more " } else { "" };
+    match left {
+        0 => String::new(),
+        1 => format!(
+            "1 {more}passage comes from a page read outside the app. Ask again with `outside: true` to read it."
+        ),
+        n => format!(
+            "{n} {more}passages come from pages read outside the app. Ask again with `outside: true` to read them."
+        ),
+    }
+}

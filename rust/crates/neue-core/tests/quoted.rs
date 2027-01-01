@@ -121,3 +121,18 @@ fn what_it_goes_on_from() {
     run.turns[0].by = neue_core::ai::crew::schedules::BY.into();
     assert_eq!(marks(&run, true, &[]), ALL);
 }
+
+/// What came from outside is left out of an answer that did not ask for it, and the rest makes up the number.
+#[test]
+fn an_answer_gives_what_is_not_from_outside_first() {
+    let found = [true, false, true, false, false, true];
+    let given = |limit: usize, asks: bool| quoted::given(&found, limit, asks, &|outside| *outside);
+    assert_eq!(given(2, false), (vec![1, 3], 2));
+    assert_eq!(given(8, false), (vec![1, 3, 4], 3));
+    assert_eq!(given(2, true), (vec![0, 1], 0));
+    assert_eq!(quoted::given(&[true, true], 8, false, &|outside| *outside), (vec![], 2));
+    assert_eq!(quoted::left_out(0, true), "");
+    let more = "3 more passages come from pages read outside the app. Ask again with `outside: true` to read them.";
+    assert_eq!(quoted::left_out(3, true), more);
+    assert_eq!(quoted::left_out(3, false), more.replace("more ", ""));
+}

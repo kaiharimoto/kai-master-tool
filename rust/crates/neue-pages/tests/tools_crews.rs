@@ -447,21 +447,34 @@ fn what_a_past_conversation_read_is_read_with_its_words() {
         let mut u = under(knows(source));
         for (word, outside) in [("asked", false), ("before", all), ("brought", true), ("after", true)] {
             for scout in [false, true] {
-                let input = format!(r#"{{"query":"{word} wardens"}}"#);
-                let (said, marked) = marks(&mut u, "session_search", &input, scout);
-                // What a tool answered is not searched there.
-                assert_eq!((said.contains(word), marked), (true, outside && word != "brought"), "{source}: {said}");
-                let input = format!(r#"{{"query":"{word} wardens","scope":"all","limit":1}}"#);
-                let (said, marked) = marks(&mut u, "recall", &input, scout);
-                assert!(said.contains(word) && marked == outside, "{source}: {said}");
-                assert_eq!(said.contains("read from web_fetch"), word == "brought", "{said}");
+                for (tool, more) in [("session_search", ""), ("recall", r#","scope":"all""#)] {
+                    // What a tool answered is not searched there, and recall finds what holds half of the words.
+                    let input = |outside: &str| format!(r#"{{"query":"{word}"{more}{outside}}}"#);
+                    let there = tool == "recall" || word != "brought";
+                    let (said, marked) = marks(&mut u, tool, &input(""), scout);
+                    let gives = said.contains(&format!("{word} wardens"));
+                    assert_eq!((gives, marked), (there && !outside, false), "{source}: {said}");
+                    let left =
+                        "1 passage comes from a page read outside the app. Ask again with `outside: true` to read it.";
+                    assert_eq!(said == left, there && outside, "{source}: {said}");
+                    let (said, marked) = marks(&mut u, tool, &input(r#","outside":true"#), scout);
+                    let gives = said.contains(&format!("{word} wardens"));
+                    assert_eq!((gives, marked), (there, there && outside), "{source}: {said}");
+                    assert!(!said.contains("Ask again"), "{said}");
+                    assert_eq!(said.contains("read from web_fetch"), there && word == "brought", "{said}");
+                }
             }
         }
+        let (said, marked) = marks(&mut u, "recall", r#"{"query":"wardens","scope":"all"}"#, false);
+        let left = if all { "3 more passages" } else { "2 more passages" };
+        assert!(said.contains("asked wardens") && said.contains(left) && !marked, "{said}");
     }
     let mut u = under(knows("web_fetch https://page.example"));
     u.host(|h| h.talk.session = Some(AiSession { id: "conv".into(), ..past.clone() }));
-    let input = r#"{"query":"after wardens","limit":1}"#;
-    assert!(!marks(&mut u, "recall", input, false).1 && marks(&mut u, "recall", input, true).1);
+    let input = r#"{"query":"after"}"#;
+    assert_eq!(marks(&mut u, "recall", input, false), (marks(&mut u, "recall", input, false).0, false));
+    assert!(marks(&mut u, "recall", input, false).0.contains("after wardens"));
+    assert!(marks(&mut u, "recall", input, true).0.starts_with("1 passage comes"));
 }
 
 /// What the crews could not keep stops the call it was for: a write with no undo is not made, an answer whose taint is lost is not
