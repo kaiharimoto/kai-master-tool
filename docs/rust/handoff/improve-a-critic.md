@@ -1068,5 +1068,8 @@ seat is told when its deck is brought again. Asked of the lead: a number for the
 
 **1 January, 14:30 UTC.** Ai on another computer from a phone, on `7f820cd7dd`: `critic-a-ai-from-a-phone.md`. Nine presses to a first answer where December had 19; what is not good yet is every way it fails. Three musts, to the lead for numbers.
 
+**1 January, 14:50 UTC.** How a key, a plan's program and Device sync's first evening fail: `critic-a-when-setup-fails.md`, six musts to the lead for numbers. **Yes** to r62-book's `f4a980dd53` (28 tests) and to usability's `5d3a69b1b6`,
+`87c404f74d` and the form `a-friend-comes-in.md` (39 tests on `56f07e31b4`); r713's form of B1816 yes, with three tests asked.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
