@@ -255,15 +255,16 @@ impl Takeovers {
         self.is_on() && std::mem::take(&mut self.lets_go)
     }
 
-    /// When she breaks in, if somebody is there to see it: it happens once, so nobody is to come back to her question alone. Whoever comes
-    /// back is given a moment first, and their first press is their own.
+    /// When she breaks in, if somebody is there to see it: it happens once, so nobody is to come back to her question alone. Who asked and
+    /// went away is not there, however lately, so it is the minute her face moves for; who sat and read sees her after their next touch.
+    /// Whoever comes back is given a moment first, and their first press is their own.
     fn comes(&self, app: &App) -> Option<i64> {
         self.due.map(|due| due.max(app.ambient.back().saturating_add(AFTER_AN_ANSWER)))
     }
 
     /// A tick at `time` of a `window` so many pixels at `px` pixels a dp. Whether it is to be drawn again.
     pub(super) fn tick(&mut self, app: &mut App, (window, px): ((i32, i32), f32), time: i64) -> bool {
-        if self.comes(app).is_some_and(|comes| time >= comes) && app.ambient.watched(time) {
+        if self.comes(app).is_some_and(|comes| time >= comes) && app.ambient.awake(time) {
             self.due = None;
             if !self.is_on() && app.settings().ai.enabled {
                 self.start(app, 0.0, time);
@@ -323,7 +324,7 @@ impl Takeovers {
     pub(super) fn wakes(&self, app: &App, time: i64) -> Option<i64> {
         let Some(run) = self.run else {
             // With nobody there she waits, and it is their first input that the window hears next.
-            return self.comes(app).filter(|comes| app.ambient.watched(time.max(*comes)));
+            return self.comes(app).filter(|comes| app.ambient.awake(time.max(*comes)));
         };
         if run.frozen.is_none() && self.t < film::END {
             // Not ambient: somebody set it going, and it is watched through to its end.

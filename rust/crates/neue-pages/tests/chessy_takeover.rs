@@ -489,20 +489,21 @@ fn she_waits_until_somebody_is_there_to_see_her() {
     }
     let mut window = Window::desk(PageId::Builder);
     window.hands.app.ambient.input(window.hands.clock);
-    window.hands.clock += 599_000;
+    window.hands.clock += 59_000;
     answers(&mut window, 5);
     sleeps(&mut window);
     back_to_her(&mut window);
 }
 
 #[test]
-fn who_reads_a_long_answer_is_there_and_who_comes_back_to_ask_is_not_interrupted() {
+fn who_asked_and_went_away_misses_nothing_and_who_comes_back_to_ask_is_not_interrupted() {
+    // An answer of four minutes, its question the last that was touched.
     let mut window = Window::desk(PageId::Builder);
     window.hands.app.ambient.input(window.hands.clock);
-    window.hands.wait(300_000);
+    window.hands.wait(240_000);
     answers(&mut window, 5);
-    window.hands.wait(1_501);
-    assert!(on(&window), "five minutes without a touch");
+    sleeps(&mut window);
+    back_to_her(&mut window);
 
     let mut window = Window::desk(PageId::Builder);
     window.hands.app.ambient.gone();
