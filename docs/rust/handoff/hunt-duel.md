@@ -396,7 +396,7 @@ was brought always passes. `lounge_match::check` and its lane are as they were. 
 1. **Laid on the joined tree**: 22 commits, `8a6c809e28..01989b1243^2`, reviewer C's yes. The referee's and the search's mends were in that tree already.
    neue-pages and neue-lanes whole, and the laws, pass on it.
 2. **Old duels in the new tree**: `tools/rewrite/there-and-back.py`, forty duels. Kotlin 1.3.9's core, `b670a5dabc` (1.90.3) and this tree, each
-   going on with what the last one left, five times round and all three reading after each: some 27,000 steps read by each, **no difference**. In them every
+   going on with what the last one left, five times round and all three reading after each: some 29,000 steps read by each, **no difference**. In them every
    kind of move, one of a version still to come, results of every kind, forks, and tables between two devices that were left. Kotlin takes part by its
    core alone: its page was not run. A result's `byHand`, which this tree writes for a match of Ai's, is unknown to both older apps and dropped
    by them as they write; they read the rest.
