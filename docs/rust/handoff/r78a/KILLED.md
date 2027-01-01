@@ -2,7 +2,8 @@
 
 r78a, 1 January 2027, at 9a0ab1053f. Android says `Stop` to an app that leaves the screen, and may end it after that without a word. **Kept** is what is in a file by then
 (`Host::out_of_sight`, `neue-host/src/lib.rs`, and `save` before it in `neue-android/src/shell.rs`). **By reading**, where no test is named. Kotlin's app writes at the same moment what
-`NeueHolders.keepAll` names; no field of its pages is saved otherwise (no `rememberSaveable` and no saved state in `app/neue`), so what is lost here is lost there too.
+`NeueHolders.keepAll` names, and nothing of the lists of what is lost is in it; the one page that Android itself keeps anything of is Settings (its topic and its search, `SettingsNavigator.kt`), which
+this app opens afresh. So what is lost here is lost there too.
 
 ## Kept
 
