@@ -278,7 +278,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         1,
         "for the microphone's own listener to be done, or the seminar's to be stopped",
     ),
-    ("neue-pages/src/seminars/mod.rs", 1, "for a recording to be put down as the app closes, a moment at most"),
+    (
+        "neue-pages/src/seminars/mod.rs",
+        2,
+        "for a recording to be put down and a reading to say its last as the app closes, a second each at most",
+    ),
     (
         "neue-pages/src/seminars/record.rs",
         1,
