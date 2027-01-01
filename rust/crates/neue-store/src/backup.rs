@@ -222,7 +222,11 @@ fn broken_wholes(entries: &[(String, Vec<u8>)], damaged: &[String], cut: bool) -
 ///
 /// Contents out of proportion, nothing in it that reads, or nothing that shows it is a backup.
 pub fn read_rest(bytes: &[u8]) -> Result<Rest, ReadError> {
-    let mut room = Room::of(bytes.len());
+    rest_within(bytes, Room::of(bytes.len()))
+}
+
+/// [`read_rest`], with `room` for all that is in it together.
+fn rest_within(bytes: &[u8], mut room: Room) -> Result<Rest, ReadError> {
     let (mut entries, mut damaged, mut cut) = (Entries::default(), Vec::new(), false);
     if let Ok(mut archive) = zip::ZipArchive::new(Cursor::new(bytes)) {
         for i in 0..archive.len() {
@@ -1966,6 +1970,66 @@ mod tests {
         assert!(matches!(read_rest(b"not a zip"), Err(ReadError::Zip(_))));
     }
 
+    /// A damaged one is held to the room it has as a whole one is, by its list and walked; what an entry that does not read unpacked to counts.
+    #[test]
+    fn the_rest_of_a_damaged_backup_is_held_to_its_room() {
+        let deck = br#"{"id":"a","name":"Lanterns"}"#;
+        let note = b"a made-up line of notes ".repeat(40);
+        let whole = zipped(&[("decks/a.json", deck), ("ai/MEMORY.md", &note), ("manifest.json", br#"{"format":1}"#)]);
+        let place = |of: &[u8]| whole.windows(of.len()).position(|at| at == of).expect("it is there");
+        // Its sum is hurt and not its bytes, so that it unpacks to its end.
+        let mut hurt = whole.clone();
+        let listed =
+            whole.windows(4).enumerate().filter(|(_, four)| *four == [0x50, 0x4b, 1, 2]).nth(1).expect("listed").0;
+        hurt[listed + 16] ^= 0x10;
+        assert_eq!(read_rest(&hurt).expect("the rest").damaged, ["ai/MEMORY.md"]);
+        let cut = &whole[..place(b"manifest.json") - 30];
+        for (bytes, all) in [(hurt.as_slice(), deck.len() + note.len() + 12), (cut, deck.len() + note.len())] {
+            let room = |left: usize, entries: usize| Room { left: left as u64, entry: Room::ENTRY, entries };
+            assert_eq!(rest_within(bytes, room(all, 3)).expect("it fits to the byte").decks(), 1);
+            assert!(matches!(rest_within(bytes, room(all - 1, 3)), Err(ReadError::TooMuch)));
+            assert!(matches!(rest_within(bytes, room(all, 1)), Err(ReadError::TooMuch)));
+        }
+    }
+
+    /// A zip cut short shows that it is a backup by settings alone too; a deck that is none is not counted among those that come back; and a
+    /// campaign with no log at all, or a study that nothing is missing of, is known for what it is where another entry is damaged.
+    #[test]
+    fn what_a_damaged_backup_is_known_by() {
+        let cut = |entries: &[(&str, &[u8])]| {
+            let whole = zipped(entries);
+            let list = whole.windows(4).position(|four| four == [0x50, 0x4b, 1, 2]).expect("its list");
+            read_rest(&whole[..list])
+        };
+        assert!(cut(&[("prefs/neue.ui.json", br#"{"scale":1.25}"#)]).is_ok_and(|rest| rest.cut && rest.decks() == 0));
+        assert!(matches!(cut(&[("prefs/neue.ui.json", b"[7]")]), Err(ReadError::NotABackup)));
+        let decks: [(&str, &[u8]); 3] =
+            [("decks/a.json", br#"{"id":"a","name":"Lanterns"}"#), ("decks/b.json", b"[7]"), ("ai/a.json", b"{}")];
+        assert_eq!(cut(&decks).expect("a backup").decks(), 1);
+
+        let plain = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let names: [(&str, &[u8]); 5] = [
+            ("manifest.json", br#"{"format":1,"at":7}"#),
+            ("decks/a.json", br#"{"id":"a","name":"Lanterns"}"#),
+            ("ai/swarm/night/campaign.json", b"{}"),
+            ("ai/courses/one/course.json", b"{}"),
+            ("ai/courses/one/notes/1.md", b"its last note"),
+        ];
+        for (name, data) in names {
+            zip.start_file(name, plain).expect("an entry");
+            zip.write_all(data).expect("its bytes");
+        }
+        let mut hurt = zip.finish().expect("a zip").into_inner();
+        let at = hurt.windows(8).position(|at| at == b"Lanterns").expect("it is there");
+        hurt[at] ^= 0x10;
+        let rest = read_rest(&hurt).expect("the rest");
+        assert_eq!((rest.damaged.as_slice(), rest.cut), (["decks/a.json".to_string()].as_slice(), false));
+        assert_eq!((rest.campaigns, rest.courses), (1, 0));
+        let said: Vec<&str> = rest.backup.entries().map(|(name, _)| name).collect();
+        assert_eq!(said, [names[0].0, names[3].0, names[4].0]);
+    }
+
     /// A course study counts on notes that are files of their own: one of them lost, none of it comes back, and its neighbour does.
     #[test]
     fn a_course_that_lost_a_note_is_left_out_whole() {
@@ -2043,6 +2107,10 @@ mod tests {
                 assert_eq!(held, [("ai/MEMORY.md", &b"the later"[..]), ("ai/USER.md", b"another")], "{after:?}");
                 assert_eq!(manifest_in(Cursor::new(&bytes)).map(|is| is.decks), Some(2));
             }
+            // Under a password.
+            let mut bytes = walks(b"");
+            bytes[6] |= 1;
+            assert!(matches!(read(&bytes), Err(ReadError::Zip(_))), "{after:?}");
             // Packed in another way, or not packed and with its length said only after it: where it ends is anybody's guess.
             for (at, way) in [(8, 12), (8, 0)] {
                 let mut bytes = walks(b"");
