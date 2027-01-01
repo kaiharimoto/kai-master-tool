@@ -10,15 +10,15 @@ Where TalkBack stands is seen by its green frame, which Settings has to show too
 `input`'s goes past TalkBack to the app, and opened a card there (run 51886476354). What it says is kept where TalkBack writes it in the log.
 The Kotlin app is asked the same beside it, and held against nobody. An image without TalkBack is said, and ends red: Android 14's has none.
 
-Last, talk mode on a phone where no voice will start: the emulator's speaking engine is turned off, and on again after. Ai is written to twice
-with talk mode on. Each answer is told to have been read, though nothing reads it, and the phone listens again (B1637).
+Last, words read aloud on a phone where no voice will start: the emulator's speaking engine is turned off, and on again after. The duel's table
+is asked two things, and its answers are to be read: Android is asked for a voice both times, where the app once kept the dead one and waited
+for it from then on (B1637). Talk mode waits on the same, but an emulator has no language to hear in (run 53053447932), so it is not asked.
 """
 
 import argparse
 import os
 import re
 import sys
-import time
 
 import day
 from day import Gone
@@ -63,18 +63,6 @@ class Speaking(Device):
     """The emulator, with what the app says of its microphone and its voice."""
 
     tags = [*Device.tags, "NeueVoice"]
-
-    def follows(self, since, first, then, seconds):
-        """Whether the app said `first` of its voice since then, and `then` after that: how many of the two it has said when the time is over."""
-        end = time.time() + seconds
-        while True:
-            with self.lock:
-                told = [words for tag, words in self.said[since:] if tag == "NeueVoice"]
-            at = next((n for n, words in enumerate(told) if re.search(first, words)), None)
-            both = at is not None and any(re.search(then, words) for words in told[at + 1:])
-            if both or time.time() > end:
-                return 2 if both else 0 if at is None else 1
-            time.sleep(0.5)
 
 
 class Talks(day.Day):
@@ -121,45 +109,35 @@ class Talks(day.Day):
         try:
             self.is_read()
         finally:
-            self.step("talk mode with no voice", self.has_no_voice)
+            self.step("read aloud with no voice", self.has_no_voice)
 
     def has_no_voice(self):
-        phone, listens = self.phone, r"^listening \d+( on the device)?$"
+        phone = self.phone
         phone.shell(f"pm disable-user --user 0 {VOICE}")
         try:
             others = phone.shell("cmd package query-services --brief -a android.intent.action.TTS_SERVICE")
             if "/" in others:
-                self.note(f"- another voice stands in for the one turned off, so talk mode without one is not judged: {others.strip()[:200]}")
-                return
-            # Android's question for notifications would lie over the page as Ai begins.
-            phone.shell(f"am force-stop {phone.pkg}; pm grant {phone.pkg} android.permission.POST_NOTIFICATIONS")
+                raise Gone(f"another voice stands in for the one turned off, so nothing can be said of a phone without one: {others.strip()[:200]}")
+            phone.shell(f"am force-stop {phone.pkg}")
             phone.begins()
-            phone.tap("ai:badge", 2)
-            for n, words in enumerate(("How many lanterns", "And how many more"), 1):
-                phone.tap("ai:box")
+            # A duel in play, as the day's: and no reader of the screen listens, or the app would leave the words to it.
+            self.duels(1)
+            phone.more("duel")
+            phone.named("duel:table")
+            phone.tap("duel:bar:table", 2)
+            phone.tap("menu:dueltable:speak")
+            for n, words in enumerate(("deck?", "gy?"), 1):
+                phone.tap("duel:bar:command")
                 phone.types(words)
                 phone.wait(1)
-                # Begun just before it is sent: a recogniser that hears nobody for some seconds ends talk mode. Where it was on, the first
-                # finger ends it.
-                for _ in range(2):
-                    since = phone.mark()
-                    phone.tap("ai:talk", 0.5)
-                    on = phone.says("NeueVoice", listens, since, 4)
-                    if on:
-                        break
-                if not on:
-                    self.note(f"- this image has nobody to listen, so talk mode is not judged at answer {n}")
-                    return
                 since = phone.mark()
-                phone.tap("ai:send", 0.5)
-                told = phone.follows(since, r"^the phone's voice did not start", listens, 40)
+                phone.enter()
+                told = phone.says("NeueVoice", r"^the phone's voice did not start", since, 20)
                 phone.picture(f"5-no-voice-{n}")
-                ended = "Talk mode ended" in " ".join(phone.read_aloud()) if told < 2 else False
-                if ended:
-                    self.note(f"- the recogniser ended talk mode by itself, so answer {n} is not judged")
-                    return
-                self.held(told == 2, f"with no voice, answer {n} is said to be read and the phone listens again" if told == 2 else
-                          f"with no voice, answer {n}: {'the phone listens no more' if told else 'nobody asked for the voice'}")
+                self.held(told, f"with no voice, answer {n}: Android is asked for one, and the app hears that there is none" if told else
+                          f"with no voice, answer {n}: nobody asked for the voice")
+                if phone.stands("duel:spot:shut", 2):
+                    phone.tap("duel:spot:shut")
         finally:
             phone.shell(f"pm enable {VOICE}")
             phone.shell(f"am force-stop {phone.pkg}")
@@ -184,7 +162,7 @@ class Talks(day.Day):
                 "settings put secure touch_exploration_enabled 1"), 25)
             self.held("TalkBack" in phone.shell("dumpsys accessibility"), "TalkBack is turned on")
             # Its own first pages may stand over whatever comes: they are left.
-            phone.home()
+            phone.shell("input keyevent KEYCODE_HOME")
             phone.wait(5)
             settings, frame = self.speaks("1-settings", lambda: phone.shell("am start -a android.settings.SETTINGS"), 15)
             if not settings or not frame:
@@ -205,7 +183,7 @@ class Talks(day.Day):
 
     def beside(self):
         phone, app = self.phone, "com.kaiharimoto.mastertool"
-        phone.home()
+        phone.shell("input keyevent KEYCODE_HOME")
         put = phone.adb("install", "-r", "-g", self.kotlin, seconds=300)
         if "Success" not in put:
             self.note(f"- the Kotlin app did not install: {put.strip()[-200:]}")
