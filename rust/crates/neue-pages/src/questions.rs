@@ -8,7 +8,7 @@ use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::hand::goal_count::{self, Odds, Over};
 use neue_core::hand::hand_goal::{self, Ask, HandGoal};
 use neue_core::kotlin;
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::Card;
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::world::goals;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -22,6 +22,7 @@ use crate::desk::Input;
 use crate::groups::pct_bare;
 use crate::library;
 use crate::parts::{self, Writing, Wrote};
+use crate::saved_groups;
 use crate::shell::{After, App, Dialog, Field};
 
 /// What a question's line begins with, and a new one.
@@ -50,14 +51,7 @@ pub struct Counted {
 
 impl BuilderState {
     fn asking<T>(&self, ask: impl FnOnce(Over<'_>) -> T) -> T {
-        let name = |id: CardId| self.cards.by_id(id).map(|card| card.name.clone());
-        // A Main Deck card of the pool: one the deck has lost is counted as nought copies, and named (B601).
-        let known = |said: &str| {
-            let card = self.cards.by_name(said).filter(|card| kotlin::equals_ignore_case(&card.name, said));
-            card.is_some_and(|card| card.required_section() == DeckSection::Main)
-        };
-        let known: Option<&dyn Fn(&str) -> bool> = Some(&known);
-        ask(Over { main: &self.deck.main, groups: &self.groups.groups, name: &name, searchers: None, known })
+        saved_groups::asked(&self.cards, &self.deck.main, &self.groups.groups, None, ask)
     }
 
     /// What a question says of the cards it names that the deck has none of (`gone`); nothing where it has them all.

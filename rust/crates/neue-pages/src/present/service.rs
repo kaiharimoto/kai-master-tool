@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::deck::deck_groups::DeckGroups;
-use neue_core::deck::deck_groups_codec;
 use neue_core::kotlin::random::Random;
 use neue_core::kotlinx::Map;
 use neue_core::model::card::{Card, CardId};
@@ -27,6 +26,7 @@ use super::files::{Files, media_name};
 use super::holder::Presentations;
 use super::out::safe_name;
 use crate::library::now;
+use crate::saved_groups;
 use crate::shell::App;
 use crate::{faces, markers, own_art};
 
@@ -73,12 +73,12 @@ impl Source {
     }
 
     /// One saved.
-    pub fn stored(stored: &StoredDeck) -> Self {
+    pub fn stored(cards: &CardIndex, stored: &StoredDeck) -> Self {
         Source {
             id: Some(stored.entry.id.clone()),
             name: stored.entry.name.clone(),
             deck: stored.entry.deck.clone(),
-            groups: deck_groups_codec::read(stored.extended.as_ref()).groups,
+            groups: saved_groups::of(cards, &stored.entry.deck, stored.extended.as_ref()),
         }
     }
 
@@ -102,7 +102,7 @@ impl Source {
 /// The library's deck called `id`.
 pub fn saved(app: &App, id: &str) -> Option<Source> {
     let stored = neue_store::decks::by_id(app.library.as_deref()?, id).ok()??;
-    Some(Source::stored(&stored))
+    Some(Source::stored(&app.builder.cards, &stored))
 }
 
 /// `book(id)`: a deck's guide, every part of it with an id. A profile is for other people, so what a campaign wrote for its

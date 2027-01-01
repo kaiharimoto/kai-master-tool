@@ -18,6 +18,7 @@ use neue_core::model::deck::{Deck, DeckSection};
 use neue_store::decks::StoredDeck;
 
 use crate::builder::{BuilderState, Toast};
+use crate::saved_groups;
 
 /// `UNDO_DEPTH`: the most steps undo keeps.
 pub const UNDO_DEPTH: usize = 50;
@@ -130,9 +131,7 @@ impl BuilderState {
             return;
         }
         let deck = &self.deck;
-        let ids: Vec<CardId> = [&deck.main, &deck.extra, &deck.side].into_iter().flatten().copied().collect();
-        let find = |id| self.cards.by_id(id);
-        self.groups.groups = self.groups.groups.projected_onto(&ids, |id| card_identity::canonical(id, find));
+        self.groups.groups = saved_groups::spread(&self.cards, &self.groups.groups, deck);
     }
 
     fn identity(&self) -> Identity {

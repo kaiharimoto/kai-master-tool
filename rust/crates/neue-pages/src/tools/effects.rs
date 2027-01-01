@@ -11,7 +11,6 @@ use neue_core::ai::tool_spec;
 use neue_core::ai::tool_tiers::{ALLOW, ASK, DENIED};
 use neue_core::deck::deck_dependents::Combo;
 use neue_core::deck::deck_groups::DeckGroups;
-use neue_core::deck::deck_groups_codec;
 use neue_core::duel::ai::combos::{self, ComboBook};
 use neue_core::duel::effects::fx_asks::{FxOffer, WRITING_STARTS, cost_words};
 use neue_core::duel::effects::fx_check::FxReport;
@@ -33,6 +32,7 @@ use crate::effects::{Effects, canonical, told};
 use crate::free_id;
 use crate::library::now;
 use crate::pages::duel::store::{Kept, Store};
+use crate::saved_groups;
 use crate::shell::App;
 
 /// The effects' tools.
@@ -94,7 +94,8 @@ fn deck(app: &App, id: Option<&str>) -> Result<(String, Deck, DeckGroups), Strin
     }
     let id = id.unwrap_or_default();
     let kept = stored(app, id)?.ok_or_else(|| format!("No deck {id}: list_decks names them."))?;
-    Ok((kept.entry.named(), kept.entry.deck, deck_groups_codec::read(kept.extended.as_ref()).groups))
+    let groups = saved_groups::of(&b.cards, &kept.entry.deck, kept.extended.as_ref());
+    Ok((kept.entry.named(), kept.entry.deck, groups))
 }
 
 fn codes(deck: &Deck) -> Vec<i32> {

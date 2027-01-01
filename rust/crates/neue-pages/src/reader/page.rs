@@ -17,14 +17,12 @@ use neue_core::ai::report::book::guide_facts;
 use neue_core::ai::report::book::ink::Op;
 use neue_core::ai::report::book::pen::Faces;
 use neue_core::deck::deck_groups::DeckGroups;
-use neue_core::deck::deck_groups_codec;
 use neue_core::input::key_chord::KeyChord;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::layout::group_bands::BandLayout;
 use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::{Card, CardId};
-use neue_core::model::card_identity;
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, INFINITY, Node, measure};
@@ -59,6 +57,7 @@ use crate::library;
 use crate::menus::Ask;
 use crate::motion::ease;
 use crate::parts::{Writing, Wrote};
+use crate::saved_groups;
 use crate::shell::{After, App, Dialog, Drawn, Field, Grip, Stands};
 use crate::sync;
 use crate::work::Work;
@@ -311,9 +310,7 @@ pub struct Reader {
 
 /// The groups `deck` was saved with, of the cards still in it.
 fn saved_groups(app: &App, deck: &Deck, extended: Option<&Object>) -> DeckGroups {
-    let all: Vec<CardId> = deck.main.iter().chain(&deck.extra).chain(&deck.side).copied().collect();
-    let canonical = |id| card_identity::canonical(id, |id| app.builder.cards.by_id(id));
-    deck_groups_codec::read(extended).groups.projected_onto(&all, canonical)
+    saved_groups::of(&app.builder.cards, deck, extended)
 }
 
 /// `bandCache.fittedFor`: the bands the builder shows its Main Deck in, where they are `deck`'s with these `groups`.

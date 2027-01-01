@@ -23,7 +23,6 @@ use std::sync::{Arc, Weak};
 
 use neue_core::ai::memory::ai_memory::MemoryWrite;
 use neue_core::deck::deck_groups::DeckGroups;
-use neue_core::deck::deck_groups_codec;
 use neue_core::model::deck::Deck;
 use neue_core::model::deck::DeckSection;
 use neue_core::search::card_index::CardIndex;
@@ -51,6 +50,7 @@ use neue_store::decks::StoredDeck;
 use crate::ai::review;
 use crate::library::{self, now};
 use crate::pages::duel::store::is_file_of_nothing;
+use crate::saved_groups;
 use crate::shell::{App, Held, Note};
 use crate::tools::code::{Classes, Sorts};
 use crate::webs::{self, Webs};
@@ -579,7 +579,7 @@ fn dealt_from(app: &App, deck: &str, opponent: Option<&str>) -> Option<DealtFrom
     let groups = if state.deck_id.as_deref() == Some(deck) {
         state.groups.groups.clone()
     } else {
-        deck_groups_codec::read(me.extended.as_ref()).groups
+        saved_groups::of(&state.cards, &me.entry.deck, me.extended.as_ref())
     };
     let none = [None, None];
     let (mine, theirs) = them.map_or((none.clone(), none), |them| (plans(app, me, them), plans(app, them, me)));
