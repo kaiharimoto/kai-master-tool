@@ -1676,6 +1676,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/lounge/lounge_auth.rs", "ASKS", "the door and the page's script; lounge_pins holds both to Kotlin's word"),
     ("duel/lounge/lounge_auth.rs", "RELOAD", "the door says it; lounge_pins holds Kotlin's words"),
     ("duel/net/duel_host.rs", "MOVED_ON", "late refuses with it"),
+    (
+        "duel/net/duel_host.rs",
+        "one_after_the_other",
+        "RoomTable::intent asks it of every message, which lounge-table plays; tests/several_moves.rs asks what it refuses",
+    ),
     ("duel/net/asked.rs", "ON_ITS_WAY", "the page says it; duel_pins holds Kotlin's words"),
     ("duel/net/asked.rs", "MAY_BE_LOST", "the page says it; duel_pins holds Kotlin's words"),
     ("duel/net/asked.rs", "LOST", "hears keeps it for the page to say; duel_pins holds Kotlin's words"),
