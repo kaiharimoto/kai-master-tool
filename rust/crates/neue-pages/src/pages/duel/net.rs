@@ -178,6 +178,8 @@ pub struct Net {
     /// What the host was last told of this guest's own.
     told_windows: String,
     pub(super) guest_token: Option<String>,
+    /// How the guest came, until anything is heard from it: its welcome, with its token, may have gone with the line.
+    unheard: Option<Hello>,
     /// The duel the guest's token sits in: it is never a seat at another.
     pub(super) guest_duel: Option<String>,
     /// This guest's own, and the secret of the table it joined.
@@ -244,6 +246,7 @@ impl Default for Net {
             guest_windows: duel_wire::ACTIVATIONS.to_string(),
             told_windows: String::new(),
             guest_token: None,
+            unheard: None,
             guest_duel: None,
             token: None,
             joined: None,
@@ -628,7 +631,17 @@ impl Duels {
         seated && hello.token == self.net.guest_token
     }
 
+    /// Whether it is the guest of the duel in play here come back with no token, since the line went as its welcome was on the way: the
+    /// very same name and deck, and nothing heard from the seat yet. Only once the link it came on has ended.
+    fn never_had_its_token(&self, hello: &Hello) -> bool {
+        let same = |was: &Hello| *was == Hello { windows: was.windows.clone(), ..hello.clone() };
+        hello.token.is_none() && self.net.unheard.as_ref().is_some_and(same)
+    }
+
     fn host_hears(&mut self, app: &App, wire: &Wire) {
+        if self.net.greeted && !matches!(wire, Wire::Hello(_)) {
+            self.net.unheard = None;
+        }
         match wire {
             Wire::Hello(hello) => self.greet(app, hello),
             _ if !self.net.greeted => {
@@ -694,12 +707,16 @@ impl Duels {
         // Never a new deal over a duel a guest is in.
         let duel = self.game.as_ref().map(|g| g.header.id.clone());
         let seated = self.net.guest_token.is_some() && duel.is_some() && duel == self.net.guest_duel;
-        let back = self.is_the_guest(hello);
+        let by_token = self.is_the_guest(hello);
+        let back = by_token || seated && self.never_had_its_token(hello);
         if seated && !back {
             return self.net.hang_up(Some(&rejected(TAKEN)));
         }
         self.net.greeted = true;
         self.net.guest_windows.clone_from(&hello.windows);
+        if by_token {
+            self.net.unheard = None;
+        }
         let guest = duel_host::guest_seat(&Hello {
             name: net_match::plain(&hello.name),
             deck_name: net_match::plain(&hello.deck_name),
@@ -710,6 +727,7 @@ impl Duels {
             let Some(mine) = self.net.host_seat.clone() else { return };
             let at = self.now();
             self.net.guest_token = Some(crate::library::new_id());
+            self.net.unheard = Some(hello.clone());
             self.net.games.meets(&guest, hello.side.as_deref());
             let header = DuelHeader {
                 id: net_replay::id(at),
@@ -1226,6 +1244,7 @@ impl Duels {
         self.net.asked = None;
         // The guest's seat and its token are that table's only.
         self.net.guest_token = None;
+        self.net.unheard = None;
         self.net.guest_duel = None;
         self.net.host_asked = false;
         self.net.waits_since = None;
@@ -1348,7 +1367,8 @@ impl Duels {
     }
 
     /// `asking`: something a guest asked of the host has not been answered.
-    fn asking(&self) -> bool {
+    #[must_use]
+    pub fn asking(&self) -> bool {
         self.net.guest() && self.net.asks.waiting()
     }
 

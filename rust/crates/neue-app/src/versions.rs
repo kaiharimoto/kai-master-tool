@@ -7,7 +7,7 @@ use neue_core::update::download::Wanted;
 use neue_core::update::release_track::{CpuArch, DesktopOs, Release, ReleaseAsset, Track, installer_for};
 use neue_host::crash;
 use neue_net::releases;
-use neue_operator::desk::{Install, Launch, Newer, Releases, kept_name};
+use neue_operator::desk::{Install, Launch, Newer, Releases, kept_among};
 use neue_pages::installers;
 use neue_profile::DataRoot;
 
@@ -52,10 +52,10 @@ pub fn puts_back(root: &DataRoot, version: &str, launch: &Launches) -> bool {
     let begins = format!("{} {version} over ", unattended::INSTALLING);
     let from = said.lines().filter_map(|line| line.rsplit_once(&begins)).next_back();
     let from = from.map(|(_, rest)| neue_core::kotlin::trim(rest).split(' ').next().unwrap_or_default().to_string());
-    let kept = |of: &str| kept_name(of, launch.extension());
     let there = root.list(unattended::UPDATES).unwrap_or_default();
-    let back = from.filter(|from| there.contains(&kept(from)) && there.contains(&kept(version)));
-    let Some(from) = back.filter(|_| launch.can_install().is_ok()) else {
+    let kept = |of: &str| kept_among(&there, of, launch.extension());
+    let back = from.and_then(|from| Some((kept(&from)?, kept(version)?, from)));
+    let Some((before, this, from)) = back.filter(|_| launch.can_install().is_ok()) else {
         crashes::event(&format!(
             "{version} crashed {times} times within an hour of its update, but there is no kept build to put back"
         ));
@@ -63,7 +63,7 @@ pub fn puts_back(root: &DataRoot, version: &str, launch: &Launches) -> bool {
     };
     let why = format!("it crashed {times} times within an hour of its update");
     crashes::event(&format!("Putting {from} back: {version} {why}"));
-    let what = Install { installer: &kept(version), kept: &kept(&from), version, from: &from, server: false };
+    let what = Install { installer: &this, kept: &before, version, from: &from, server: false };
     match launch.put_back(&what, &why) {
         Ok(()) => true,
         Err(why) => {

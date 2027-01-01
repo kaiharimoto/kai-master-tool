@@ -43,8 +43,9 @@ use neue_pages::lounge::center::{self, Center, PASSCODE};
 use neue_pages::lounge::client::Client;
 use neue_pages::pages::duel::duels::Aim;
 use neue_pages::pages::duel::net::{Network, Role, table_over};
-use neue_pages::prep::Prep;
+use neue_pages::prep::{Prep, Tab};
 use neue_pages::shell::PageId;
+use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 use neue_parity::hurt::{self, Dice};
 use neue_specimen::picture::Picture;
@@ -741,6 +742,7 @@ fn a_guest_whose_app_closed_comes_back_to_its_seat_by_its_token() {
     host.played("lp -500");
     // Somebody else with the code, and no token, is not let into the seat.
     let mut other = app();
+    other.window.hands.app.builder.name = "Lantern Parade".into();
     joins(&mut other, &code);
     until(&mut [&mut host, &mut other], "the answer", |two| two[1].note().contains("in play"));
     assert_eq!((other.note().as_str(), other.duel().net.role), ("A duel is in play at this table.", None));
@@ -2169,7 +2171,11 @@ fn a_match_as_it_is_seen() {
     }
     let mut phone = Table::over(common::window::Window::bare(Form::Phone { tall: true }, PHONE, 2.625));
     wired(&mut phone);
-    let (mut host, mut phone, _) = matched_on(app(), phone);
+    let mut host = app();
+    for (t, name) in [(&mut host, "Ash"), (&mut phone, "Robin")] {
+        t.window.hands.app.update_settings(|s| s.duel.names = vec![name.into(), String::new()]);
+    }
+    let (mut host, mut phone, _) = matched_on(host, phone);
     loses(&mut host, &mut phone, 1);
     seen(&mut host, DESK, "between-desk");
     seen(&mut phone, PHONE, "between-phone");
@@ -2186,6 +2192,25 @@ fn a_match_as_it_is_seen() {
     loses(&mut host, &mut phone, 1);
     seen(&mut host, DESK, "over-desk");
     seen(&mut phone, PHONE, "over-phone");
+    // Where each finds its own games: at the desk they were won, on the phone lost.
+    phone.click("duel:games:say");
+    until(&mut [&mut host, &mut phone], "its name", |two| two[0].note().contains("they played Lantern Parade"));
+    host.click("shell:note");
+    for (t, size, name) in [(&mut host, DESK, "prep-desk"), (&mut phone, PHONE, "prep-phone")] {
+        t.window.go(PageId::Prep);
+        let app = &mut t.window.hands.app;
+        let (deck, id, called) = (app.builder.deck.clone(), app.builder.deck_id.clone(), app.builder.name.clone());
+        let library = app.library.as_deref().expect("a library");
+        neue_store::decks::save(library, &id.expect("a deck of its own"), &called, &deck, None, "", 1).expect("kept");
+        app.with(|webs: &mut Webs, app| webs.reread(app));
+        app.with(|prep: &mut Prep, app| {
+            prep.new_event(app);
+            prep.tab = Tab::Practice;
+        });
+        t.window.settled();
+        assert!(!t.window.says("Earlier"), "the games are of the deck as it is: {:?}", t.window.said());
+        seen(t, size, name);
+    }
 }
 
 /// A name another device sends is one line with nothing unseen in it, on the table and on Prep, at both ends.

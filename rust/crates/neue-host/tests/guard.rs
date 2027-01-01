@@ -48,7 +48,7 @@ fn desk() -> Desk {
 fn run(root: &Arc<DataRoot>) -> (Host, Guard) {
     let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
     host.set_window(1600, 900, 1.0);
-    let log = Log::started(Arc::clone(root), "Neue (Rust preview) 1.2.3");
+    let log = Log::started(Arc::clone(root), "Neue (Rust preview) 1.2.3", |_| 0);
     (host, Guard::new(log, "1.2.3", "Neue (Rust preview) 1.2.3 \u{b7} here"))
 }
 
@@ -366,7 +366,7 @@ fn only_its_own_restarts_of_the_last_hours_are_counted() {
     for (nth, entry) in [old, warned, crashed].into_iter().enumerate() {
         // Each at a second of its own, which is its file's name.
         let nth = i64::try_from(nth).expect("small");
-        crash::write(&desk.root, &CrashEntry { at: entry.at - 2_000 * (nth + 1), ..entry });
+        crash::write(&desk.root, &CrashEntry { at: entry.at - 2_000 * (nth + 1), ..entry }, |_| 0);
     }
     assert_eq!(desk.journal().len(), 4);
     let (host, guard) = run(&desk.root);
