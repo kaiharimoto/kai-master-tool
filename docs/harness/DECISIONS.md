@@ -2283,3 +2283,7 @@ merge finds that both devices changed one list or one field, the value that give
 **1 January 2027, 13:53 UTC. The trial of one data folder by two computers (B1601) waits for kai's word.** It is ready and has held against its stand-in, and it wants a job of its own in a workflow file. The session that
 wrote it was refused that change by its own permission check. So nobody lays it in its stead, the lead neither: kai is told in two sentences and may say yes. Nothing waits for it: until the trial has held, Neue opens no
 folder on a share, and says so.
+
+**1 January 2027, 14:06 UTC. The round `7d3ab1a037` is not the one that goes green, and gets no second run.** Three kept things stand in its way and none is the app's fault: the prints of fourteen old duels, whose logs
+have said whose zone it was since B1654 (`fixtures/old/duels/told.txt`, on all four systems); the stand-in of *Windows scripts*; and on Windows perhaps `killed`. All are in the round after. Its runs go on to their
+ends for everything else they say, and the round after is the one that has to be green whole. From now on neue-lanes is asked whole for every round, never by the names of its laws.
