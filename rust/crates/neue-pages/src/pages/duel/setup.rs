@@ -17,8 +17,8 @@ use neue_core::model::card::{BanStatus, Card, CardId};
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::DuelPrefs;
-use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::kit::{ActionStyle, Kit, Role as Letters};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
@@ -34,6 +34,7 @@ use crate::lounge;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Note, Row};
 use neue_store::decks;
+use skia_safe::textlayout::TextAlign;
 
 /// What no one across the table is kept as.
 const NOBODY: &str = "-";
@@ -309,8 +310,17 @@ impl Setup {
         self.wrote(wrote)
     }
 
-    /// The decks a seat may have, each a row.
-    fn menu(&self, theirs: bool, at: (f32, f32)) -> Menu {
+    /// The deck here that the app can play most of, by its name; none where it can play no card of any.
+    fn plays_best(&self, app: &App) -> Option<&str> {
+        let share =
+            |c: &DeckChoice| played(app, &c.deck).filter(|(some, _)| *some > 0).map(|(some, all)| some * 1_000 / all);
+        let each = self.choices.iter().filter_map(|c| Some((share(c)?, c)));
+        // The first of several that are as good.
+        each.rev().max_by_key(|(share, _)| *share).map(|(_, c)| c.name.as_str())
+    }
+
+    /// The decks a seat may have, each a row; for the app's, with how much of each it can play.
+    fn menu(&self, app: &App, theirs: bool, at: (f32, f32)) -> Menu {
         let seated = self.seated.borrow();
         let now = if theirs { seated.theirs } else { Some(seated.mine) };
         let row = |i: usize, words: &str| {
@@ -328,7 +338,15 @@ impl Setup {
         };
         let its = theirs && seated.app;
         let rows = self.choices.iter().enumerate().filter(|(i, _)| its || Some(*i) != self.plain);
-        let rows: Vec<Row> = rows.map(|(i, c)| row(i, &c.name)).collect();
+        let rows = rows.map(|(i, c)| {
+            let plays = its.then(|| played(app, &c.deck)).flatten();
+            let row = row(i, &c.name);
+            match plays {
+                Some((some, all)) => row.hint(format!("plays {some} of {all}")),
+                None => row,
+            }
+        });
+        let rows: Vec<Row> = rows.collect();
         Menu::new(if theirs { "dueltheirs" } else { "duelmine" }, at, rows)
     }
 
@@ -475,78 +493,16 @@ impl Dialog for Setup {
         TITLE.into()
     }
 
-    fn describes(&self, app: &App) -> Option<String> {
-        let words = match (self.who(), app.builder.form.touch() && !app.keyboard) {
-            (TEST_HAND, _) => "Your deck, shuffled, and five cards drawn. No one is across the table.",
-            (BOTH, false) => {
-                "You play both seats on this screen. Both decks are shuffled and five cards drawn each. Tab sits you at \
-                 the other seat."
-            }
-            (BOTH, true) => {
-                "You play both seats on this screen. Both decks are shuffled and five cards drawn each. Sit at the other \
-                 seat from Table."
-            }
-            (APP, _) => "The app sits across from you and plays its own turns. It needs no account and no network.",
-            _ => "A duel on two devices. One of you opens a table and gives the other its code.",
-        };
-        Some(words.into())
+    /// The choice of who plays stands right under the title, and what each says and asks for under that: a second press lands on a
+    /// choice too, and not on what came in its place (B1875).
+    fn grows(&self, kit: &Kit, app: &App, room: i32) -> i32 {
+        let high = |who| measure(&self.holds(kit, app, room, who), Constraints::up_to(room, INFINITY)).bounds.height;
+        let most = (0..WHO.len()).filter(|i| *i != APP || app.settings().ai.enabled).map(high).max();
+        most.unwrap_or(0) - high(self.who())
     }
 
     fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {
-        let row = |label: &str, words: &[(usize, &str)], name: &str, now: usize| {
-            let each = words.iter().map(|(i, words)| {
-                kit.chosen_word(words, *i == now, *i == now).pressing(Press::new(format!("{name}{i}")))
-            });
-            let each = Node::flow_across(0, Bias::CENTER, 0, each.collect()).outside(vec![kit.flush_start()]);
-            Node::column(0, Bias::START, vec![kit.label(label, false), each])
-        };
-        let who = self.who();
-        // With Ai turned off, nothing of the app's plays.
-        let whom = WHO.iter().enumerate().filter(|(i, _)| *i != APP || app.settings().ai.enabled);
-        let who_row = row("Who you play", &whom.map(|(i, words)| (i, *words)).collect::<Vec<_>>(), PLAYS, who);
-        let places = WHERE.iter().enumerate().skip(HOST).filter(|(i, _)| *i <= JOIN || lounge::center::available(app));
-        let places: Vec<(usize, &str)> = places.map(|(i, words)| (i, *words)).collect();
-        let seated = self.seated.borrow();
-        let mine = &self.choices[seated.mine].name;
-        let mut parts = vec![who_row];
-        match (who, seated.theirs) {
-            (TEST_HAND, _) => parts.push(Self::deck_choice(kit, "Your deck", MINE, mine)),
-            (BOTH, Some(theirs)) => {
-                parts.push(self.seat_line(kit, "Your deck", MINE, mine, 0));
-                parts.push(self.seat_line(kit, "Across the table", THEIRS, &self.choices[theirs].name, 1));
-                // The quiet way to a match of two of Ai's instead.
-                if app.settings().ai.enabled && app.held::<Duels>().is_none_or(|d| !d.matches.running()) {
-                    let goes = ActionStyle { goes: true, ..ActionStyle::default() };
-                    let watch = kit.action("Or watch Ai play Ai", goes).pressing(Press::new(WATCH));
-                    parts.push(watch.outside(vec![kit.flush_start()]));
-                }
-            }
-            (APP, Some(theirs)) => {
-                parts.push(Self::deck_choice(kit, "Your deck", MINE, mine));
-                let across = &self.choices[theirs];
-                let plays = played(app, &across.deck).map(|plays| match plays {
-                    (0, _) => {
-                        "The app can play no card of this deck, so it would draw and pass. Choose another.".into()
-                    }
-                    (some, all) if some == all => "The app can play every card of this deck.".to_string(),
-                    (some, all) => {
-                        format!("The app can play {some} of this deck's {all} cards. The others stay in its hand.")
-                    }
-                });
-                let held = Self::deck_choice(kit, "Its deck", THEIRS, &across.name);
-                let plays = plays.map(|words| kit.words(&words, false, true));
-                parts.push(Node::column(0, Bias::START, iter::once(held).chain(plays).collect()));
-            }
-            _ => {
-                parts.push(row("Where", &places, PLACE, self.place));
-                parts.push(self.seat_line(kit, "Your deck", MINE, mine, 0));
-                let hosting = self.place == HOST;
-                let with = online::Setup { hosting, code: &self.code, writing: self.writing.as_ref() };
-                parts.extend(online::setup(kit, app, &with));
-            }
-        }
-        let gap = kit.px(tokens().grid.line as f32);
-        Some(Node::column(gap, Bias::START, parts).with(Modifier::WidthIn(room, INFINITY)))
+        Some(self.holds(kit, app, room, self.who()))
     }
 
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
@@ -564,7 +520,7 @@ impl Dialog for Setup {
         match name {
             MINE | THEIRS => {
                 self.writing = None;
-                app.menu = Some(self.menu(name == THEIRS, drawn.under_choice(name)));
+                app.menu = Some(self.menu(app, name == THEIRS, drawn.under_choice(name)));
                 After::Stays
             }
             name => self.chose(app, name),
@@ -626,5 +582,86 @@ impl Dialog for Setup {
 
     fn field(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.field.text())
+    }
+}
+
+impl Setup {
+    /// What is said of a duel against `who`.
+    fn says(who: usize, app: &App) -> &'static str {
+        match (who, app.builder.form.touch() && !app.keyboard) {
+            (TEST_HAND, _) => "Your deck, shuffled, and five cards drawn. No one is across the table.",
+            (BOTH, false) => {
+                "You play both seats on this screen. Both decks are shuffled and five cards drawn each. Tab sits you at \
+                 the other seat."
+            }
+            (BOTH, true) => {
+                "You play both seats on this screen. Both decks are shuffled and five cards drawn each. Sit at the other \
+                 seat from Table."
+            }
+            (APP, _) => "The app sits across from you and plays its own turns. It needs no account and no network.",
+            _ => "A duel on two devices. One of you opens a table and gives the other its code.",
+        }
+    }
+
+    /// What it holds where `who` is chosen.
+    fn holds(&self, kit: &Kit, app: &App, room: i32, who: usize) -> Node {
+        let row = |label: &str, words: &[(usize, &str)], name: &str, now: usize| {
+            let each = words.iter().map(|(i, words)| {
+                kit.chosen_word(words, *i == now, *i == now).pressing(Press::new(format!("{name}{i}")))
+            });
+            let each = Node::flow_across(0, Bias::CENTER, 0, each.collect()).outside(vec![kit.flush_start()]);
+            Node::column(0, Bias::START, vec![kit.label(label, false), each])
+        };
+        // With Ai turned off, nothing of the app's plays.
+        let whom = WHO.iter().enumerate().filter(|(i, _)| *i != APP || app.settings().ai.enabled);
+        let who_row = row("Who you play", &whom.map(|(i, words)| (i, *words)).collect::<Vec<_>>(), PLAYS, who);
+        let places = WHERE.iter().enumerate().skip(HOST).filter(|(i, _)| *i <= JOIN || lounge::center::available(app));
+        let places: Vec<(usize, &str)> = places.map(|(i, words)| (i, *words)).collect();
+        let seated = self.seated.borrow();
+        let mine = &self.choices[seated.mine].name;
+        let says = kit.nu_text(Self::says(who, app), Letters::Text, kit.colors.ink, Some(6), TextAlign::Left);
+        let mut parts = vec![who_row, says];
+        let theirs = seated.theirs.unwrap_or(seated.last);
+        match who {
+            TEST_HAND => parts.push(Self::deck_choice(kit, "Your deck", MINE, mine)),
+            BOTH => {
+                parts.push(self.seat_line(kit, "Your deck", MINE, mine, 0));
+                parts.push(self.seat_line(kit, "Across the table", THEIRS, &self.choices[theirs].name, 1));
+                // The quiet way to a match of two of Ai's instead.
+                if app.settings().ai.enabled && app.held::<Duels>().is_none_or(|d| !d.matches.running()) {
+                    let goes = ActionStyle { goes: true, ..ActionStyle::default() };
+                    let watch = kit.action("Or watch Ai play Ai", goes).pressing(Press::new(WATCH));
+                    parts.push(watch.outside(vec![kit.flush_start()]));
+                }
+            }
+            APP => {
+                parts.push(Self::deck_choice(kit, "Your deck", MINE, mine));
+                let across = &self.choices[theirs];
+                let plays = played(app, &across.deck).map(|plays| match plays {
+                    (0, _) => match self.plays_best(app) {
+                        Some(name) => format!(
+                            "The app can play no card of this deck, so it would draw and pass. Of the decks here it plays \u{201c}{name}\u{201d} best."
+                        ),
+                        None => "The app can play no card of any deck here, so it would draw and pass.".to_string(),
+                    },
+                    (some, all) if some == all => "The app can play every card of this deck.".to_string(),
+                    (some, all) => {
+                        format!("The app can play {some} of this deck's {all} cards. The others stay in its hand.")
+                    }
+                });
+                let held = Self::deck_choice(kit, "Its deck", THEIRS, &across.name);
+                let plays = plays.map(|words| kit.words(&words, false, true));
+                parts.push(Node::column(0, Bias::START, iter::once(held).chain(plays).collect()));
+            }
+            _ => {
+                parts.push(row("Where", &places, PLACE, self.place.max(HOST)));
+                parts.push(self.seat_line(kit, "Your deck", MINE, mine, 0));
+                let hosting = self.place.max(HOST) == HOST;
+                let with = online::Setup { hosting, code: &self.code, writing: self.writing.as_ref() };
+                parts.extend(online::setup(kit, app, &with));
+            }
+        }
+        let gap = kit.px(tokens().grid.line as f32);
+        Node::column(gap, Bias::START, parts).with(Modifier::WidthIn(room, INFINITY))
     }
 }

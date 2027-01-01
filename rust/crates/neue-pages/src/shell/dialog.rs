@@ -109,6 +109,12 @@ pub trait Dialog: Any {
         true
     }
 
+    /// How many pixels more its body may come to have by a choice made on it, `room` pixels wide. It stands as high as if it had them, so
+    /// that what is above them keeps its place as the choice changes.
+    fn grows(&self, _kit: &Kit, _app: &App, _room: i32) -> i32 {
+        0
+    }
+
     /// What it holds, `room` pixels wide.
     fn body(&self, _kit: &Kit, _app: &App, _room: i32) -> Option<Node> {
         None
@@ -429,12 +435,18 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
         let scrolled = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(scroll));
         whole = whole.outside(vec![scrolled]).named(scroll);
     }
-    whole.outside(vec![
+    let whole = whole.outside(vec![
         Modifier::Width(outer),
         Modifier::HeightIn(0, kit.px(most)),
         Modifier::Press(Press::hold()),
         Modifier::Ground(Ground::Paper(kit.colors.paper)),
-    ])
+    ]);
+    let grows = dialog.grows(kit, app, room);
+    if grows <= 0 {
+        return whole;
+    }
+    let high = measure(&whole, Constraints::up_to(width, height)).bounds.height;
+    whole.outside(vec![Modifier::Padding(0, 0, 0, grows.min(kit.px(most) - high).max(0))])
 }
 
 /// The least of a drawer's words, in dp, that scroll under what it is.

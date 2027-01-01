@@ -68,3 +68,15 @@ for *More…* landed on *Update*. Now it comes between the deck's name and the f
 - **On every page**, for the bar finds what gives way by itself: a name, a duel's command line at rest, or the space between two groups.
 - **What still moves:** the word on the deck's legality, where a long name gives way; and everything as before where there is no room at all, which is with very large letters alone. `late_bar.rs` holds ten windows, all eleven pages
   and four lengths of name to it.
+
+**Three that critic A met in the duel.** Of the three 1.90.3 has the first alone, by reading: its New duel has neither this choice nor the app to play.
+
+- **B1874. A card's menu is as wide as its words.** "Special Summ…", "Banish face-do…" and "To bottom of D…" are whole, and the arrows come to the last row, at 1024 × 702 too.
+
+![A card's menu at a desk](pictures/card-menu-whole.png)
+
+- **B1875. *Who you play* keeps its place.** It stands right under the title, and what each choice says and asks for comes below it. The dialog stands as high for the shortest as for the longest. Held on five windows at the ordinary letters and at 200 %.
+
+![New duel, with each of the four chosen](pictures/who-you-play.png)
+
+- **B1876. Which deck the app can play.** In the list under *Its deck* each deck says "plays 31 of 40". For one it can play no card of, the line names the deck it plays best, and where there is none it says so.

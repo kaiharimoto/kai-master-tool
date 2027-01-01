@@ -8,8 +8,10 @@ use std::collections::BTreeMap;
 
 use common::table::{Table, lane_case};
 use neue_core::duel::action::{self, DuelAction, Place};
+use neue_core::duel::state::PileKind;
 use neue_core::duel::text::letters;
 use neue_core::input::desk_shortcuts::{ALL, DeskScope};
+use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 
@@ -159,6 +161,44 @@ fn pressed(form: Form, size: (i32, i32), density: f32, steps: usize, keys: bool)
     }
     assert!(tried * 3 > steps * 2, "{tried} of {steps} tried");
     silent
+}
+
+/// Every row of a card's menu is read to its end, and the last is come to by the arrows, in small windows too (B1874).
+#[test]
+fn a_card_s_menu_is_whole_and_walked_to_its_end() {
+    for size in [(1024, 702), (1280, 720), (1440, 900), (1920, 1080)] {
+        let mut t = table(Form::Desk, size, 1.0);
+        let hand = t.hand(0);
+        let pile = t.at_pile(0, PileKind::Deck);
+        for at in (0..hand.len()).map(Some).chain([None]) {
+            t.key("escape");
+            let at = at.map_or(pile, |n| t.card(hand[n]));
+            t.click_at(at, Button::Primary);
+            let all = rows(&t);
+            if all.is_empty() {
+                continue;
+            }
+            for name in &all {
+                let named = t.window.hands.page.presses().into_iter().find(|(p, _)| p.name == *name);
+                let words = named.and_then(|(p, _)| p.label.clone()).expect("its words");
+                let cut = !t.whole(&words, Role::Text) && !t.whole(&words, Role::TextMedium);
+                assert!(!cut, "{size:?}: {words} is cut");
+            }
+            let menu = menu_of(&t);
+            assert!(menu[0] >= 0.0 && menu[2] <= size.0 as f32 && menu[3] <= size.1 as f32, "{size:?}: {menu:?}");
+        }
+        // By the keys alone: down to the last, each in sight as it is come to.
+        t.key("escape");
+        t.walk_to(hand[0]);
+        t.key("enter");
+        let all = rows(&t);
+        assert!(all.len() > 3, "{all:?}");
+        for name in &all {
+            let (at, menu) = (t.window.hands.page.press_at(name).expect("in sight"), menu_of(&t));
+            assert!(at[3] - at[1] > 20.0 && at[3] <= menu[3] + 0.5, "{size:?}: {name} at {at:?} in {menu:?}");
+            t.key("down");
+        }
+    }
 }
 
 /// A menu longer than its room begins at its top, whatever the last card's was slid to (B239).

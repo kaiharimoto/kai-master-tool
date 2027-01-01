@@ -132,6 +132,13 @@ pub(super) fn chip(kit: &Kit, name: String, label: &str, key: Option<&str>, stro
     Node::row(pad, Bias::CENTER, said).outside(outside)
 }
 
+/// How wide a [`chip`] is that is not cut, whether the keys are on it or not.
+fn chip_asks(kit: &Kit, label: &str, key: Option<&str>) -> i32 {
+    let words = kit.width_of(label, Role::TextMedium).max(kit.width_of(label, Role::Text));
+    let key = key.filter(|_| !kit.touch).map_or(0, |key| kit.width_of(key, Role::Label) + kit.px(8.0));
+    words + key + 2 * kit.px(8.0) + 1
+}
+
 /// An action called `name`, its caption its words or `caption`.
 pub(super) fn action(kit: &Kit, name: &str, label: &str, style: ActionStyle, caption: Option<&str>) -> Node {
     let mut press = Press::new(name);
@@ -660,11 +667,14 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
         }
         rows.push(chip(kit, format!("{VERB}read"), "Read it", None, false, true));
     }
+    // As wide as its longest words and their key ask for, where the table has it: three rows were cut beside an empty table (B1874).
+    let mut asks = 0;
     if let Some(menu) = &menu {
         for (i, verb) in menu.verbs.iter().enumerate() {
             let strong = cursor.map_or(i == 0, |c| c == i);
-            let key = verb_key(*verb);
-            rows.push(chip(kit, format!("{VERB}{i}"), &verb_words(*verb, s, false), key.as_deref(), strong, true));
+            let (words, key) = (verb_words(*verb, s, false), verb_key(*verb));
+            asks = asks.max(chip_asks(kit, &words, key.as_deref()));
+            rows.push(chip(kit, format!("{VERB}{i}"), &words, key.as_deref(), strong, true));
         }
         let point = menu.verbs.len();
         rows.push(chip(kit, format!("{VERB}{point}"), "Point at it", Some("Alt click"), cursor == Some(point), true));
@@ -680,18 +690,19 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let px = kit.density;
     let down = kit.px(4.0);
     let name = v.duels.menu_scroll();
+    let wide = asks.clamp(kit.px(VERB_STRIP_W), kit.px(l.width.max(VERB_STRIP_W)));
     let inside = Node::column(0, Bias::START, rows).with(Modifier::Padding(0, down, 0, down));
-    let size = measure(&inside, Constraints::up_to(kit.px(VERB_STRIP_W), INFINITY)).bounds;
+    let size = measure(&inside, Constraints::up_to(wide, INFINITY)).bounds;
     let anchor = seen_box(f);
     let in_hand = matches!(s.place_of(uid), Some(Place::Pile(p)) if p.kind == PileKind::Hand);
     let [left, top, width, height] = [anchor.left, anchor.top, anchor.width, anchor.height].map(|v| v * px);
-    let menu = (kit.px(VERB_STRIP_W) as f32, size.height as f32);
+    let menu = (wide as f32, size.height as f32);
     let table = (l.width * px, l.height * px);
     let slot = shortcut_window::menu(table, &Slot { left, top, width, height }, menu, in_hand, px);
     let at = (slot.left as i32, slot.top as i32);
     let strip = inside.outside(vec![
         Modifier::HeightIn(0, slot.height as i32),
-        Modifier::Width(kit.px(VERB_STRIP_W)),
+        Modifier::Width(wide),
         over(kit),
         Modifier::Named(name.clone()),
         Modifier::VerticalScrolled(0, v.app.scrolled(&name)),

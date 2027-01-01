@@ -383,6 +383,17 @@ fn the_app_is_somebody_to_play() {
     t.click("duel:setup:theirs");
     t.choose("Tin Harbour");
     assert!(t.window.mentions("The app can play no card of this deck"), "{:?}", t.window.said());
+    assert!(
+        t.window.mentions("Of the decks here it plays \u{201c}Plain monsters\u{201d} best."),
+        "{:?}",
+        t.window.said()
+    );
+    // Each deck says in the list how much of it the app can play (B1876), and in no list of the person's own.
+    assert_eq!(
+        menu(&mut t, "duel:setup:theirs"),
+        ["Paper Comet (the builder) | plays 0 of 55", "Tin Harbour | plays 0 of 41", "Plain monsters | plays 40 of 40"]
+    );
+    assert_eq!(menu(&mut t, "duel:setup:mine"), ["Paper Comet (the builder)", "Tin Harbour"]);
     // Nothing is said of it while the effects are still being read, as the app starts.
     let read = |t: &mut Table, loaded| {
         t.window.hands.app.with(|effects: &mut Effects, _| effects.loaded = loaded);
@@ -427,6 +438,32 @@ fn the_app_says_when_it_can_play_nothing_and_is_not_there_with_ai_off() {
     t.window.hands.app.update_settings(|s| s.ai.enabled = false);
     t.click("duel:bar:new");
     assert!(!t.window.has("duel:setup:who:2") && t.window.has("duel:setup:who:3"));
+}
+
+/// Who plays is chosen in one place, whatever was chosen before: a second press lands on a choice, and not on what came there (B1875).
+#[test]
+fn who_plays_keeps_its_place_whatever_is_chosen() {
+    for (form, size, density) in [
+        (Form::Desk, (1440, 900), 1.0),
+        (Form::Desk, (1024, 702), 1.0),
+        (Form::Tablet, (2560, 1600), 2.0),
+        (Form::Phone { tall: true }, (720, 1600), 2.0),
+        (Form::Phone { tall: false }, (1600, 720), 2.0),
+    ] {
+        for letters in [1.0, 2.0] {
+            let mut t = Table::bare(form, size, density);
+            t.window.hands.app.font_scale = letters;
+            t.window.hands.app.update_settings(|s| s.ai.enabled = true);
+            t.click("duel:bar:new");
+            let who = |t: &Table| [0, 1, 2, 3].map(|i| t.window.hands.page.whole(&format!("duel:setup:who:{i}")));
+            let was = who(&t);
+            assert!(was.iter().all(Option::is_some));
+            for next in [1, 2, 3, 0, 3, 1, 0, 2] {
+                t.click(&format!("duel:setup:who:{next}"));
+                assert_eq!(who(&t), was, "{form:?} {size:?}, letters {letters}: {next}");
+            }
+        }
+    }
 }
 
 /// Dealt from New duel with `who` across the table.
