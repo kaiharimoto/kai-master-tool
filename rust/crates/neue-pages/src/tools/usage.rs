@@ -2,12 +2,13 @@
 //! use as the app counted it, said as an estimate. The conversation's swarm says its budget beside them.
 
 use neue_core::ai::trace::run_trace::{self, RunTrace};
-use neue_core::ai::usage::{plan_usage, spend};
+use neue_core::ai::usage::spend;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
 
 use super::{Answer, Desk, Group, Reply, files};
+use crate::ai::usage::of_a_plans_app;
 use crate::library::now;
 use crate::shell::App;
 
@@ -52,12 +53,8 @@ fn usage_lines(traces: &[RunTrace], now: i64, connections: &[AiConnection]) -> V
             c.label.clone()
         };
         if spend::is_plan(&c.provider) {
-            out.push(format!("{name} (a plan): {}", plan_usage::NONE_WORDS));
-            out.push(format!("  {}", spend::plan_words(&spend::plan(traces, now, &c.provider))));
-            if let Some(paid) = spend::by_key(traces, now, &c.provider) {
-                out.push(format!("{name}, paid by an API key: {}", spend::words(&paid.week, "this week")));
-                out.push(format!("  Today: {}", spend::words(&paid.day, "in the last 24 hours")));
-            }
+            let lines = of_a_plans_app(&name, traces, now, &c.provider).into_iter();
+            out.extend(lines.map(|(under, line)| if under { format!("  {line}") } else { line }));
         } else {
             let s = spend::api(traces, now, &c.provider, model);
             out.push(format!("{name}: {}", spend::words(&s.week, "this week")));

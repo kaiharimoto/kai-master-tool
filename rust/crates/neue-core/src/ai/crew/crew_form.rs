@@ -88,7 +88,7 @@ pub fn read(f: &Fields, priced: bool, plan: bool) -> Result<RunProfile, String> 
         },
         DOLLARS if plan => {
             return no(
-                "A plan is not billed by the call: its app's figure is at API prices, not your plan's bill. Choose minutes.",
+                "A plan is not billed by the call: its app's figure is at API prices, and not a bill. Choose minutes.",
             );
         }
         DOLLARS if !priced => {

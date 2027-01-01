@@ -254,8 +254,9 @@ fn spent(out: &mut String, runs: &[&RunTrace]) {
     }
     let sum = |of: fn(&RunTrace) -> i64| runs.iter().fold(0_i64, |n, r| n.wrapping_add(of(r)));
     let dollars = runs.iter().filter_map(|r| r.cost_usd).fold(0.0, |a, b| a + b);
-    let unpriced =
-        runs.iter().filter(|r| r.cost_usd.is_none() && r.usage.read().wrapping_add(r.usage.output) > 0).count();
+    let unpriced = runs.iter().filter(|r| r.cost_usd.is_none() && r.usage.read().wrapping_add(r.usage.output) > 0);
+    let (paid, unpriced): (Vec<&&RunTrace>, Vec<&&RunTrace>) = unpriced.partition(|r| r.by_key);
+    let (paid, unpriced) = (paid.len(), unpriced.len());
     let (read, written) = (tokens(sum(|r| r.usage.read())), tokens(sum(|r| r.usage.output)));
     let _ = write!(out, "Spent: {read} tokens read, {written} written");
     if dollars > 0.0 {
@@ -263,6 +264,9 @@ fn spent(out: &mut String, runs: &[&RunTrace]) {
     }
     if unpriced > 0 {
         let _ = write!(out, " ({unpriced} run{} with no price: a plan's, counted in tokens only)", s(unpriced));
+    }
+    if paid > 0 {
+        let _ = write!(out, " ({paid} run{} that an API key paid for, with no price known)", s(paid));
     }
     out.push_str(". [ai/traces/]\n");
 }

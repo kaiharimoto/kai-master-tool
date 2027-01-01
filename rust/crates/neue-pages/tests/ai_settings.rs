@@ -501,9 +501,16 @@ fn what_the_runs_used_is_read_by_connection_each_time_it_is_opened() {
     );
     // What a key paid for in a plan's app is money, beside what the plan had.
     let by_key = run("claude-code", "made-up", 2).replace(r#""costUsd":1.25"#, r#""costUsd":0.75,"byKey":true"#);
-    day("2026-01-03", &[run("claude-code", "made-up", 1), by_key]);
+    day("2026-01-03", &[run("claude-code", "made-up", 1), by_key.clone()]);
     used(&mut w, "paid by an API key: \u{2248} $0.75 this week");
     assert!(w.mentions("$0.75 in the last 24 hours") && w.mentions("2 this week (1 runs"), "{:?}", w.said());
+    let guess = "No API key was named for these, so they are taken for a plan's.";
+    assert!(w.mentions(guess), "{:?}", w.said());
+    // Where a key paid for all of them, no plan is spoken of.
+    day("2026-01-03", &[by_key]);
+    turn(&mut w, SettingsTopic::Connections);
+    turn(&mut w, SettingsTopic::Runs);
+    w.until("no plan", |w| w.mentions("paid by an API key") && !w.mentions("(a plan)") && !w.mentions(guess));
     set(&mut w, |ai| ai.connections.clear());
     used(&mut w, "No connection is set up.");
 }

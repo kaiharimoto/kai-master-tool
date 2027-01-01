@@ -36,6 +36,28 @@ impl Usage {
     }
 }
 
+/// Said of runs that are counted as a plan's because no key was named: a guess, which it is called.
+const TAKEN_FOR: &str = "No API key was named for these, so they are taken for a plan's. A sign-in that is billed by use would look the same here.";
+
+/// What ran in `provider`'s command-line app, in lines, and whether each stands under the one before: what a plan is taken to cover, and what an API
+/// key paid for. Where a key paid for all of the week's, nothing is said of a plan that nobody may have.
+pub(crate) fn of_a_plans_app(name: &str, traces: &[RunTrace], now: i64, provider: &str) -> Vec<(bool, String)> {
+    let (plan, paid) = (spend::plan(traces, now, provider), spend::by_key(traces, now, provider));
+    let mut out = Vec::new();
+    if plan.week.runs > 0 || paid.is_none() {
+        out.push((false, format!("{name} (a plan): {}", plan_usage::NONE_WORDS)));
+        out.push((true, spend::plan_words(&plan)));
+    }
+    if plan.week.runs > 0 {
+        out.push((true, TAKEN_FOR.to_string()));
+    }
+    if let Some(paid) = paid {
+        out.push((false, format!("{name}, paid by an API key: {}", spend::words(&paid.week, "this week"))));
+        out.push((true, format!("Today: {}", spend::words(&paid.day, "in the last 24 hours"))));
+    }
+    out
+}
+
 /// `usageLines`.
 fn lines(traces: &[RunTrace], now: i64, connections: &[AiConnection]) -> Vec<String> {
     if connections.is_empty() {
@@ -50,12 +72,7 @@ fn lines(traces: &[RunTrace], now: i64, connections: &[AiConnection]) -> Vec<Str
             c.label.clone()
         };
         if spend::is_plan(&c.provider) {
-            out.push(format!("{name} (a plan): {}", plan_usage::NONE_WORDS));
-            out.push(spend::plan_words(&spend::plan(traces, now, &c.provider)));
-            if let Some(paid) = spend::by_key(traces, now, &c.provider) {
-                out.push(format!("{name}, paid by an API key: {}", spend::words(&paid.week, "this week")));
-                out.push(format!("Today: {}", spend::words(&paid.day, "in the last 24 hours")));
-            }
+            out.extend(of_a_plans_app(&name, traces, now, &c.provider).into_iter().map(|(_, line)| line));
         } else {
             let spent = spend::api(traces, now, &c.provider, model);
             out.push(format!("{name}: {}", spend::words(&spent.week, "this week")));
