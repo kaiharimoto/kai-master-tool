@@ -842,7 +842,7 @@ fn an_address_with_nothing_behind_it_says_so() {
     t.click("duel:setup:where:3");
     t.click("loungedesk:open");
     assert!(t.window.says("https://duel.example.com") && t.window.has("loungedesk:network"));
-    assert!(part(&t, "nobody but this computer can come in"), "{:?}", t.window.said());
+    assert!(part(&t, "Nobody but this computer can come in yet"), "{:?}", t.window.said());
     // And the other press leads to the place itself, not to Settings' first (B1722).
     t.click("loungedesk:settings");
     assert_eq!(t.window.hands.shell.page(), PageId::Settings);

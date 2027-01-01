@@ -125,28 +125,29 @@ impl Desk {
             let at = kit.words(&at, false, false).outside(vec![Modifier::Padding(unit, 0, unit, 0)]);
             let row = vec![at, act(kit, COPY, "Copy", ActionStyle::default())];
             parts.push(kit.across(0, row).outside(vec![kit.flush_start()]));
-        } else {
-            let place = crate::places::to(SettingsTopic::Lounge, None, "Lounge hosting");
-            let words = format!(
-                "There is none yet that a friend could open. Friends on your network come in once Local network is on, and \
-                 from elsewhere by a tunnel, which is set up in {place}."
-            );
-            parts.push(kit.words(&words, false, true));
         }
+        let place = || crate::places::to(SettingsTopic::Lounge, None, "Lounge hosting");
+        let stands = match center.tunnel.as_deref() {
+            _ if none => Some(format!(
+                "There is none yet that a friend could open. Friends on your network come in once Local network is on, and \
+                 from elsewhere by a tunnel, which is set up in {}.",
+                place()
+            )),
+            _ if alone => Some(format!(
+                "Nobody but this computer can come in yet: Local network is off, and no tunnel is set up in {}.",
+                place()
+            )),
+            tunnel => tunnel.map(str::to_string),
+        };
+        parts.extend(stands.map(|words| kit.words(&words, false, true)));
         if none || alone {
             let off = center.lan().is_none().then_some("This computer is on no network");
-            let (on, goes) = (
-                ActionStyle { disabled: off.is_some(), ..ActionStyle::default() },
-                ActionStyle { goes: true, ..ActionStyle::default() },
-            );
+            let on = ActionStyle { disabled: off.is_some(), ..ActionStyle::default() };
+            let goes = ActionStyle { goes: true, ..ActionStyle::default() };
             let on = kit.action("Turn on Local network", on).pressing(Press::new(NETWORK).unless(off.is_some(), off));
-            parts.push(
-                kit.across(unit, vec![on, act(kit, SETTINGS, "Settings", goes)]).outside(vec![kit.flush_start()]),
-            );
+            let row = vec![on, act(kit, SETTINGS, "Settings", goes)];
+            parts.push(kit.across(unit, row).outside(vec![kit.flush_start()]));
         }
-        // That no tunnel leads here is said already where there is no address.
-        let tunnel = center.tunnel.as_deref().filter(|_| !(none && alone));
-        parts.extend(tunnel.map(|words| kit.words(words, false, true)));
         labelled(kit, "The address", parts)
     }
 
