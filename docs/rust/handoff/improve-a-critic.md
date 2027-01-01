@@ -1060,5 +1060,7 @@ go straight under the question, and three sentences are shorter. The page for ka
 
 **B1707 at `e7d14245d3`: not yet.** The form and its words are right; where two texts of one place are the person's, Ai may write over one of them and nothing is held or said (`OwnWords::replaced`, tried for a block, a chapter's head and the cover).
 
+**B1766 to B1771 (`59858d03aa`, `fed5cd36d6`), the words: yes** (208 cases of `neue-operator`). **Form 4 of `r67b-two-devices.md`: yes.** The page for kai as it goes out is `critic-a-page-for-kai-out.md`.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
