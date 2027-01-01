@@ -116,7 +116,8 @@ impl Crews {
         crew_reading::read(&all)
     }
 
-    /// Whether a swarm of the person's works now, or is about to: its root answers or is to be cued, or an agent of it is at work.
+    /// Whether a swarm of the person's works now, or is about to: its root answers or is to be cued, an agent of it is at work, or its last
+    /// answer is still looked at once its run is over (B1693).
     #[must_use]
     pub fn any_at_work(&self) -> bool {
         let ids: Vec<String> = held(&self.0.open).keys().cloned().collect();

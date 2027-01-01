@@ -155,9 +155,12 @@ fn a_run_whose_last_answer_is_looked_at_is_told_of_once_that_is_over() {
     desk.at(NOW + 1_000);
     let (looks, puts_right) = (desk.room.crews.looked_at("c1"), desk.room.crews.looked_at("c1"));
     assert_eq!(desk.look(), 0);
+    assert!(desk.room.crews.any_at_work(), "and the computer is kept awake for it (B1693)");
     drop(looks);
     assert_eq!(desk.look(), 0, "it is put right still");
+    assert!(desk.room.crews.any_at_work());
     drop(puts_right);
+    assert!(!desk.room.crews.any_at_work());
     assert_eq!((desk.look(), desk.look()), (1, 0));
     // Another conversation's is nothing to it.
     let _other = desk.room.crews.looked_at("c2");
