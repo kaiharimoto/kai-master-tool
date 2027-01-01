@@ -993,5 +993,8 @@ that what is sent goes through sync.
 **1 January, 01:10 UTC.** YES: hunt/platform `a6fb90862b` (B1647), read, on no device. Its ordinary recogniser may send speech to its maker, as
 the privacy page says already.
 
+**1 January, 01:20 UTC.** YES: r68a `8bdb631059`, the share's second trial, for a runner alone: it stops the machine's file server and starts
+it again. Three shoulds with r68a.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
