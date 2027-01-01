@@ -587,12 +587,118 @@ neue-lanes and neue-pages that read these files, clippy over the crates touched,
 - `pages.py build --tests study,ai_course` builds those tests alone: all of them together do not fit this machine's disk.
 - Known and left: an address like `/add2cart` (a digit between small letters) is not known as one that buys. The study opens only links of the course's own site.
 
-# Where this stands, 31 December, evening
+# The app ended in the middle of a course and of a seminar, 1 January
 
-1. B1518 is on the line to d3761c2b24, B1583 at 643a9fcb7f; both read.
-2. On this branch, laid on the joined tree at 7a9864973a: B1518 again, the badly behaved courses (reviewer B: yes to 3011bc4a74), and after that b589b29bec, b4b3dc998b, 034beeab8b,
-   279946781d and the study's tests. Reviewer B: yes to 034beeab8b, 279946781d and 64b08cef15; f9caf6c8d8, f9dce22bed and the last one wait.
-3. Before the join, kai sees the sentences on a video that was not heard (0a8bb8a4d8).
-4. LATER 51 and the seminar that hears nothing were in the joined tree already.
-5. Not run here: the whole of parity, the whole suite on this tree, Windows, a Mac, a real course.
+**How it is tried.** The files as they are at a moment are copied and another app is opened on them, as where the system kills an app. What a computer that loses its power had not yet
+put on its disk is not tried (reviewer B). The end is set beside a run that was not ended.
 
+- **A course of sixty chapters, from its address to its exam**, ended at 40 of its 2,500 moments; and one of ten chapters at each of its 449. The files were the same every time. At most
+  four requests, the one step under way, were asked again and two pages opened again. `tests/study/long.rs`; ten chapters at 24 moments are in the ordinary run, the rest is by hand
+  (`--ignored`). Its made-up model looks before it writes, so "nothing twice" is said of the app and of such a model; one that writes the same again is refused by the two tools
+  ("already remembered", "already is"), by reading.
+- **A seminar from *Record* to the guide**, ended at 78 moments of its recording and its end, at 7 of its writing-out and at each of the 5 requests of its lesson.
+  `tests/seminars/ended.rs`, and `whole_tests.rs` of `neue-runs`. What is lost is what had not been written yet: 20 seconds of what was done, a second of sound.
+  At most 8 windows of sound are read again. A lesson's made-up model goes by what it was answered; each line stood once.
+- **Mended**, each with a test seen to fall, and all three by reading in the Kotlin app too (1.90.3):
+
+| | What | Since when it is right |
+| --- | --- | --- |
+| B1660 | A seminar's duel was written beside it at Stop, or as another was dealt: a crash took its log. Its moves stood in the timeline, and the duel itself on the Duel page. Wrong at 30 of the 78 moments | it is written with the working copy, each 20 seconds |
+| B1661 | Ended just after Stop, before the sound was made small, the recording stayed as the microphone made it (three times as large at 48 kHz, six in stereo), and nothing looked at it until the seminar was written out. Kotlin's `recover` looks at working copies alone | the next start makes it small |
+| B1662 | The person keeps no sound, and the app closes or is ended as the last window is written out: the sound stayed for good. Kotlin writes that it is done, then deletes, in the same order | what closes hears the reading's last word; and a mark beside the sound (`<id>.goes`, on this device alone), written before the last line is, tells the next start. A sound kept before the setting was turned off is never touched |
+
+- **Deleted**: a deck or a seminar takes its sound, its working copy, its duels and its mark with it (a test of the tree's own); a file half written by an app that ended is cleared.
+- **Left as it is**: a seminar the app closed on is not written out by itself at the next start, as one that is stopped is. The person presses *Write out*. To do it unasked would be new to see.
+
+## A lesson that the app closed on (B1663): for kai to see before it joins
+
+A lesson (Fine Tuning, a seminar, a study of its own, a guide written) ends with *What Ai learned*, where each line is kept or undone. What it was compared with was in memory alone, so **closing
+the app in the middle of a lesson, not only a crash, left what Ai had written in the guide and never asked**. By reading Kotlin does the same. Now it is kept in `ai/run/lesson.json`, on this device
+alone, in no sync and no backup, and the next start shows the same dialog in the same words:
+
+- `r64b/lesson-at-a-start-desk.png`, `r64b/lesson-at-a-start-phone.png`: one of three lines was changed by the person since.
+- A line says first why it comes now: "From your seminar lesson of 31 Dec, 21:40, which Neue was closed in." Of the others: "your Fine Tuning of “deck” on …", "Ai's own study of “deck” on …",
+  "Ai's work on the guide of “deck” on …", "your Shootout interview of …", "your Learn About You of …". A course's study goes on by itself at the next start and has its
+  own review at its end, so it is not among them.
+- Only what the lesson itself wrote is there: what its files said just before each of its tools is set against what they said just after. A line that the person, another device or the app
+  wrote meanwhile is none of it, and one changed since stays as it is. Then it says so: "Keep them, or take them back. 1 more was changed since, and stays as it is." Otherwise the
+  sentence is today's.
+- **Esc, a tap beside the dialog and turning to a page decide nothing**: it is asked again at the next start, until Keep or Undo all is pressed or each line is undone. In the
+  same run it does not come twice. Several lessons are asked about one after another. With Ai off they wait until Ai is on.
+- **A review that stood open as the app closed**, of a lesson that was over, is asked again in the same way, without "which Neue was closed in". What was taken back line by line before stays
+  taken back. Put away by Esc as it first comes, it is kept, as ever.
+- One more new sentence, where the disk refuses: "This lesson could not be written down, and is not reviewed if the app closes in it: …".
+- **Not done**: a lesson opened again from the history and gone on with is an ordinary conversation, as today: what it writes from then on has no review.
+
+## What anybody else wrote meanwhile (B1719)
+
+A lesson is known by its own writes now, while it is open as at a later start: its files are looked at just before each of its tools and just after. What stood otherwise before is somebody else's.
+
+| A line, a chapter or an entry that came meanwhile | In the review of | Before | Now |
+| --- | --- | --- | --- |
+| by a sync, in the deck's guide, the notes or a web's | a lesson of any kind (Fine Tuning, a seminar, a study of its own, an interview) | counted as the lesson's: Undo all took it out | left |
+| a chapter of the reader's book, new or changed, by a sync | the same | the same | left; one that both changed is somebody's own |
+| a skill written anew by a sync | the same | Undo all put the old one back | left whole |
+| by the person's hand in *Teaching notes* or the rubric | the same | left | left |
+| by another conversation of Ai's that runs beside it, in the notes and in the playbook | the same | the lesson's | left |
+| by an agent of the lesson's own crew, in the notes | the same | listed twice, in the lesson's review and in the crew's | in the crew's alone, as its playbook writes were |
+| the app's own voice, written down in a first conversation | the same | listed, each line with an Undo | not listed |
+| by a sync or the person, in the guide | a course's study | left: it has a list of its own writes | the same, with a test |
+| the same | a crew's Undo | left: each write is taken just before and just after | the same, with a test |
+
+Kotlin has the first three rows as they were before, by reading. **While a tool of the lesson waits**, for a page of the web or a run of the engine, the sync tells the lesson what it puts
+there (`meanwhile.rs`; the one door is `Items::file` in `sync/items.rs`): what the file said before and after. Those same changes are laid over the lesson's picture of before. Nothing is left in doubt by
+it, so nothing is said of it: a sync never writes over a file that changed since it looked, and where the tool writes the same file after it, Undo brings back what the other device wrote. In memory alone,
+and only while a lesson is open. **Left**: what the person writes by hand, or another conversation of Ai's, in the seconds in which a tool waits counts as the lesson's.
+
+## A chapter and the deck's rules (B1696)
+
+A chapter that Heavy Swarm drafted was held to the deck's rules as it was written, and not as it was kept. It is asked last of its gates now (G14), of what it says anew alone, by the advisor's Keep and by the
+person's: theirs stops the rule, the operator's does not, and rules that do not read make it wait, as with an entry of the playbook. 
+
+**B1706**: a rule made while the advisor thinks, or while a Keep waits, is asked as the Keep is carried out, in one place for an entry and a chapter (`held_by_a_rule` in `neue-ai/src/swarm/land.rs`).
+What it refuses is held for the person, with the rule first in the journal and the advisor's own reasons after it. Their Keep then stops the rule and lands.
+Where it was the person's own Keep that waited, it is the rule that holds it and not they.
+
+# One match, counted the same everywhere (B1801 to B1804, B1818), 1 January
+
+Reviewer C wrote the same 2–1 down each way it can be and asked every page what it counts. What is so now:
+
+- **The record of a duel has two fields more, with defaults**: `game`, which of its match it was (0: not said), and each seat's `brought`, the print of the deck brought to the match; `deckPrint` stays
+  what was dealt. By reading, Kotlin's app reads past both, and writes a record again only where a duel on its own table ends otherwise than it did. So nothing stands beside the file. A game 4 is no
+  new thing to it: a table kept one before, and it asks only whether a game is the first.
+- **An older record of the Lounge is read by its order**: the dice are rolled for a match's first game alone, so one without a roll follows the last before it of the same two seats, within a day, while
+  nobody has won two. It is one of the deck that one was brought with. One with none before it stays a game 1.
+- **A sided game is one of the deck that was brought**, in the Lounge, at this screen's table and by hand. Lines kept on Prep before, with the sided print, stay as they are, and are said as what
+  they are: "Games with cards no kept version has", apart from "Games from before versions were kept". On Prep's page *Earlier* is now *Not kept*.
+- **The one ledger is read by** Present's matchups slide, Ai World, `prep_state` (with what is beside it), the rounds scored, *Choose for the field*, the proposals' score in *Test scores* and the count
+  `log_game` ends with. `neue-lanes --test games_law` names who else may look at Prep's document, and why.
+- **A deck met under its name alone** (the Lounge's of a friend, or one typed) is today's deck of that name in the field. It counted as "an older list" before, and left the row where those are off.
+- ***What is weak***: a duel against Ai that has a record is counted by it alone, and a round of an event, a whole match, is no game lost.
+- **After a drawn game** it is "game 4, best of three". The form offers *Game 4* and `log_game` takes it where a drawn one was written down before it and nobody has won two; otherwise it is refused
+  with the reason.
+- **Found on the way**: *Test scores* looked for the duels' records in `records/`, where there are none, and so never settled what Ai had called of a duel. It reads `duel/records/` now.
+
+# The small mistakes of the seminars' files, 1 January
+
+1,097 planted that compile; 885 are noticed now (769 before `tests/seminars/small.rs`), 191 get through and 21 are reached by no test. All were read by their line, and this is why each was left. **Read, not proved.**
+
+- **Said in the log alone**, or the last letter of a sentence: over thirty.
+- **Held twice**: what goes with a deleted deck or seminar is stopped by the list of what is gone, by the text having to be there, and by the sound's own end; taking away any one changes nothing.
+- **The same by another way**: a look at what did not change, a window read once more often, a file whose names are sorted again, a working copy written again.
+- **Waits and bounds** a step longer or shorter, or a thread that looks without resting: slower or warmer, never another answer.
+- **What cannot be had in a test**: a thread the system will not begin, a microphone of the system's own, the page in a browser.
+- **Whether the window is drawn again**: each goes with a note, which draws it.
+
+**Left for another day**: study's, 3,869 planted in the same build and not tried again; its page of 31 December stands.
+
+# Where this stands, 1 January
+
+1. Laid and read: everything to 1782ec46de, which is in rust-work/r710a-sync. This branch stands on that tree at c19ed09a89 since; what comes after is laid on it by being here.
+2. For r710a-sync, in this order, once reviewer B has read them: `5331c59315` `32a478347a` `24521430a1` `609b200732` `f38a1fc408`, and the law's line (the commit "The law of rest
+   knows…"). `5331c59315` asks `size` where none_law wants `is_none`; that is set right in `14ae82fd71`.
+3. B1696 (`7912065659`) once reviewer B has read it. Only after kai has seen it: B1663, `14ae82fd71`, `785462aebf` and the commit "A lesson the app was closed in says which it was…". In `private_folders.rs` the tree's list has one more since: both stay, fourteen.
+4. kai sees from 31 December the sentences on a video that was not heard (0a8bb8a4d8).
+5. Red on the tree at c19ed09a89, and not by this branch: `neue-host --test killed` does not build, `neue-lanes --test settings_places` names two sentences, and
+   `crews_played_tests` of `neue-runs` finds the card said in a question.
+6. Not run here: the whole of parity, the whole suite, Windows, a Mac, a real course, a real microphone.
