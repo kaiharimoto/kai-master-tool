@@ -284,9 +284,12 @@ impl Dialog for Trials {
             return Some("An answer before it is changed under Results, behind a card's number.".to_string());
         }
         let trials = app.held::<Shootouts>()?.behind.as_ref()?.trials.as_ref()?;
+        // A hand that Ai answered too is listed with each answer, and is one hand, as the number's own count has it.
+        let hands: std::collections::HashSet<&str> =
+            trials.iter().map(|(t, _)| t.of.as_deref().unwrap_or(t.id.as_str())).collect();
         Some(format!(
             "{} behind this number, newest first. Change an answer you gave, or erase a hand: the ratings are read again.",
-            words::hands(trials.len())
+            words::hands(hands.len())
         ))
     }
 

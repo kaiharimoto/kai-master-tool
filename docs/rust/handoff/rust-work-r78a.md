@@ -140,3 +140,18 @@ that fails is made as short as it still fails. 300 agree. `sync/tests/evening.rs
 - **B1806, B1807:** a typed name that is a deck of the library is that deck, the person's own is said to be theirs, and Siding goes by the field the event
   has now (`Asked::at_event` in place of the web's id).
 - **The next round's deck** is asked of the library where the page has not read it yet (`killed.rs`; Windows in run 53125478574).
+
+## What our own checks wait for (1 January 2027)
+
+By the log of run 53087367023. Windows spends 93 minutes in the tests, and 27 of them in `neue-pages`' own, nearly all of it waiting for the disk.
+
+- **The sync's tests wait for no disk but on Linux** (`neue_profile::not_waiting`, asked by name in `sync/tests.rs` and held to that by
+  `neue-profile/tests/settled.rs`). It is there only with the `testing` feature, which no build for anybody has. The move to this app and the way back wait
+  everywhere. `marks_that_do_not_read…` writes the same 4,317 names and takes away the same 720 files with 300 waits in place of 11,412. Whether Windows
+  gains what it should is for its next run to say; here the 160 tests took 57 s with the waits and 32 s without.
+- **`a_number_a_model_tells_is_not_believed`** took 49 s here and 241 on Windows, making texts and lists of a hundred thousand that it never asked. It asked
+  each number once, often of a call that was refused for something else, and a cap taken off `edit_deck` went by. It asks on until a call is accepted, twelve
+  times at most: 831 questions in place of 147, 113 of its 147 kinds accepted, 19 s. The same cap taken off holds the window 22 s and takes 3 GB, and falls.
+- **A phone's deck that the library refuses** is copied beside it as the app goes out of sight (B1815).
+- **B1759:** a hand that the person and Ai both judged is one hand in Shootout's results, in every count of them (`ShootoutLog::hands`), and "N answers, Ai's
+  among them" stands beside. What the ratings are worked out from is as it was: every answer.

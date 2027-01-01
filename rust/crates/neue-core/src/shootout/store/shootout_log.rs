@@ -285,6 +285,13 @@ impl Erasure {
 }
 
 impl ShootoutLog {
+    /// Every hand that was judged, once: an answer of Ai's to a hand of the person's is another answer and no other hand (B1759).
+    pub(crate) fn hands(&self) -> Vec<StoredTrial> {
+        let ids: HashSet<&str> = self.trials.iter().map(|t| t.id.as_str()).collect();
+        let again = |t: &StoredTrial| t.judge == AI && t.of.as_deref().is_some_and(|of| ids.contains(of));
+        self.trials.iter().filter(|t| !again(t)).cloned().collect()
+    }
+
     /// `ShootoutLog(deck = …)`.
     #[must_use]
     pub fn new(deck: impl Into<String>) -> Self {

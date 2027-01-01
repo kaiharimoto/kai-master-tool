@@ -88,6 +88,17 @@ impl<'b, 'c> ShootoutRun<'b, 'c> {
         self.trials_read
     }
 
+    /// The hands the model reads an answer to, whoever gave it, each once.
+    pub(crate) fn hands_read(&self) -> usize {
+        let reads = |t: &&StoredTrial| !self.bench.observations(t, self.with_ai).is_empty();
+        let hands = self.log.trials.iter().filter(reads).map(|t| {
+            // Ai's answer to a hand that is here is an answer to that hand.
+            let of = t.of.as_deref().filter(|of| self.log.trials.iter().any(|here| here.id == *of));
+            of.unwrap_or(&t.id)
+        });
+        hands.collect::<std::collections::HashSet<_>>().len()
+    }
+
     /// `fitted`: answers it reads.
     #[must_use]
     pub fn fitted(&self) -> usize {
