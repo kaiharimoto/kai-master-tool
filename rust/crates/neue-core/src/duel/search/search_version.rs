@@ -42,7 +42,7 @@ impl GateRecord {
     /// Whether its games were played as games are now.
     #[must_use]
     pub fn current(&self) -> bool {
-        self.pairing == match_table::PAIRING
+        match_table::played_as_now(self.pairing)
     }
 }
 
@@ -128,6 +128,17 @@ impl SearchVersion {
         self.verdict.as_ref().is_some_and(|v| v.pass && !v.current())
     }
 
+    /// Whether it passed its gate.
+    pub(crate) fn passed(&self) -> bool {
+        self.verdict.as_ref().is_some_and(|v| v.pass)
+    }
+
+    /// Whether it plays as `other` does, whatever either is called.
+    fn plays_as(&self, other: &Self) -> bool {
+        let weights = ValueWeights { version: other.weights.version, ..self.weights };
+        weights == other.weights && (self.hold, self.chance, &self.ties) == (other.hold, other.chance, &other.ties)
+    }
+
     /// `name`: "search-v1".
     #[must_use]
     pub fn name(&self) -> String {
@@ -183,11 +194,26 @@ pub fn all(files: &[SearchVersion]) -> Vec<SearchVersion> {
     out
 }
 
-/// `SearchVersions.inUse(all)`: the newest that passed its gate, else v0.
+/// Whether the pass of `v` holds good: it passed, and so did what it beat, and so on down to a version built in. One that is not
+/// among `all`, its file unread, has lost nothing anybody knows of.
+pub(crate) fn holds(v: &SearchVersion, all: &[SearchVersion]) -> bool {
+    let mut at = v;
+    while at.source != BUILT_IN {
+        if !at.passed() {
+            return false;
+        }
+        // Each is made of an older one: a file that says otherwise leads nowhere.
+        let Some(parent) = all.iter().find(|p| Some(p.n) == at.parent && p.n < at.n) else { return true };
+        at = parent;
+    }
+    true
+}
+
+/// `SearchVersions.inUse(all)`: the newest whose pass holds good, else v0.
 #[must_use]
 pub fn in_use(all: &[SearchVersion]) -> SearchVersion {
     let mut out: Option<&SearchVersion> = None;
-    for v in all.iter().filter(|v| v.verdict.as_ref().is_some_and(|r| r.pass)) {
+    for v in all.iter().filter(|v| v.passed() && holds(v, all)) {
         if out.is_none_or(|o| v.n > o.n) {
             out = Some(v);
         }
@@ -211,17 +237,53 @@ pub fn canonical_ties(from: &SearchVersion, n: i32, at: i64) -> SearchVersion {
     }
 }
 
+/// The newest that beat a version which has lost its own place since, asked anew against the one in use: as a version of its own,
+/// so that the verdict it has stays the answer to what it was asked. None where there is none, or it was asked so already.
+#[must_use]
+pub fn asked_anew(all: &[SearchVersion], at: i64) -> Option<SearchVersion> {
+    let used = in_use(all);
+    let fell = all.iter().filter(|v| v.passed() && !holds(v, all)).max_by_key(|v| v.n)?;
+    let asked = all.iter().any(|v| v.parent == Some(used.n) && v.plays_as(fell));
+    (!asked && !fell.plays_as(&used)).then(|| {
+        let n = next(all);
+        SearchVersion {
+            weights: ValueWeights { version: n, ..fell.weights },
+            hold: fell.hold,
+            chance: fell.chance,
+            parent: Some(used.n),
+            source: PROPOSED.to_string(),
+            note: format!("v{} asked anew: what it beat has lost its place", fell.n),
+            at,
+            ties: fell.ties.clone(),
+            ..SearchVersion::new(n)
+        }
+    })
+}
+
 /// `SearchVersions.next(all)`: the number the next version takes.
 #[must_use]
 pub fn next(all: &[SearchVersion]) -> i32 {
     all.iter().map(|v| v.n).max().unwrap_or(0) + 1
 }
 
+/// Whether `v` was made from version `n`, or from one that was.
+fn is_of(v: &SearchVersion, n: i32, all: &[SearchVersion]) -> bool {
+    let mut at = v;
+    while let Some(parent) = at.parent.and_then(|p| all.iter().find(|x| x.n == p && x.n < at.n)) {
+        if parent.n == n {
+            return true;
+        }
+        at = parent;
+    }
+    false
+}
+
 /// `SearchVersions.attempts(v, all)`: how many candidates `v`'s gate shares its 5 % with.
 #[must_use]
 pub fn attempts(v: &SearchVersion, all: &[SearchVersion]) -> i32 {
-    let last =
-        all.iter().filter(|x| x.n < v.n && x.verdict.as_ref().is_some_and(|r| r.pass)).map(|x| x.n).max().unwrap_or(0);
+    // A pass that fell ends the count for what was made from it alone.
+    let ends = |x: &SearchVersion| x.passed() && (holds(x, all) || is_of(v, x.n, all));
+    let last = all.iter().filter(|x| x.n < v.n && ends(x)).map(|x| x.n).max().unwrap_or(0);
     i32::try_from(all.iter().filter(|x| ((last + 1)..=v.n).contains(&x.n) && x.parent.is_some()).count())
         .expect("a few versions")
 }
