@@ -6,7 +6,7 @@ Critic A, 1 January 2027, on `7a5a5203c5`: made-up decks, a made-up GitHub, a de
 
 **A best of three of one's own ends without a word** when another duel is dealt: by *Test hand* and, read and not tried, by *New… › Shuffle and draw*, which deal by the same way. The score and *Next game* are gone, and *Undo* brings neither back; only the game itself stands
 under Replays. With improve-a's *Test hand* beside the deck it would be one press away from the builder, where somebody looks between two games: that one waits for its mend (told to improve-a). The other ways want the same question.
-Whether 1.90.3 does it was not looked at.
+1.90.3 has no match at one table (`own_match.rs` is not in it), so it cannot lose one.
 
 ## What fits together
 
