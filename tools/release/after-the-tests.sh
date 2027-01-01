@@ -11,6 +11,8 @@ set -uo pipefail
 case "${1:-}" in "" | --long) ;; *) sed -n '2,11p' "$0"; exit 2 ;; esac
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root/rust"
+# As `every-test.py` builds: without these it asks for 20 GB more.
+export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}" CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-0}" CARGO_PROFILE_TEST_DEBUG="${CARGO_PROFILE_TEST_DEBUG:-0}"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 failed=()

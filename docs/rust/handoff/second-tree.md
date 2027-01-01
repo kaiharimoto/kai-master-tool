@@ -74,6 +74,25 @@ Settled by hand: `neue-ai/src/talk.rs` (`is_busy` is this tree's `at_work`), one
 `tools/mistakes/pages.py` has the same by the name `--tests`. `day.py`: a page of the index is brought into sight, then pressed once it stands still. `carry_on.rs`:
 hunt/ai and r68a mended one thing (B1687, B1693); its line is the first, its tests are both.
 
+## The round after, laid on `7d3ab1a037`
+
+Its kept answers are not written yet. hunt/duel sends the list of its lanes that move.
+
+| Of | Commits |
+| --- | --- |
+| hunt/duel | `75ed67f2ea` `4ff6c89f2d` `ba1528a10a` `bb04335ffa` `99251282c1` `efded0f225` `363d702e6d` `ae1372af9a` `2bcb16db4f` `e87be4c9c8` `c47574bb0f` |
+| hunt/ai | `6c0403a491` `72573935c3` `c40b5e6e0c` `1a2f399c2c` |
+| r64b | `5603c44f40` `3ffa663c8b` (B1706) |
+| r76b | `b2bc781c54` `ed4d3ad585` `db2bfd4da2` `0fb08fdb2d` |
+| r713, r712 | `d2b6e8509a` `d791fbe19d`; `3ec690c83b` `05ee011b96` (B1722) |
+| usability, hunt/platform, hunt/pages | `e1643bd0c7` `f439afef42`; `48d0dec4af`; `a27759dccd` `3f1d51b594` |
+| release-prep/security | `810035ef95` `a91e239dbf` `5eec7c989b` `0c77708ac0` `09a487c77e`, its two patches, and of `4e05c29588` the line in `doors.rs`: the other goes with `925d4dfba0`, which is being read |
+| r72a-decks | its patch for cards that come by themselves (B1748, B1749) |
+| The lead | `8490b943d4` `5608eebbbd` |
+
+Out, though read, for what they stand on waits: `a0dad2cb53` and `b3ceb66dc3` (upon B1663); `c7305895a5`, `cb13de6340`, `bd7c01d6cb` (until `aa6da1e6c5` is read); `8cb840bf27`
+(B1723, to be one question with B1747's).
+
 ## Still to do
 
 1. What the lead's runs on `7a5a5203c5` and the pages' 250 files say.
