@@ -281,4 +281,10 @@
   connection, one forgotten and a new chat, each in the middle of an answer, and the change that answer then asked for was not made; a deck deleted
   under an answer is changed on the builder alone; charts, tables and lists that are broken, 200 deep or 228,000 letters long (28 ms a frame), and
   352,000 letters pasted in the box (50 ms a frame at most, test build). Not tried: pictures, voice, webs and siding, a command-line app, a phone.
+- **The layings on `8a6c809e28`**, read by their differences from what was read before; each yes is with r710a-sync too:
+  - r68a, `be3e354954`, with `b9b04255ea`: yes. neue-operator and neue-profile whole, settings, reader, duel_net, coverage, stale, the lane operator-tools.
+  - hunt/ai, `cb742b360b`: yes. neue-runs (279) and neue-ai whole. One test of it fell once for its owner; here 22 of 240 with twelve at once. It read
+    the crew's shown total before the thread that writes it was done; with one line that waits, 240 of 240. The app was right.
+  - improve/a, `25ed331a97`, with four new commits of tests: yes. neue-core whole and the laws. Two of the pages' `tools` fall for kept answers that
+    want writing after the join (`fixtures/tools`): Ai's tools are described in more words, so 476% reads 479%.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
