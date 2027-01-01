@@ -49,7 +49,10 @@ pub const QUIET: &[&str] = &[
 
 /// What the app itself writes as it goes, where it stands in the document: at a first meeting it is nothing a person had.
 pub const THE_APPS: &[&str] =
-    &["activeList", "active", "legalAsOf", "ai.chessyGifts", "present.open", "duel.deckId", "duel.opponentDeckId"];
+    &["activeList", "active", "ai.chessyGifts", "ai.persona", "present.open", "duel.deckId", "duel.opponentDeckId"];
+
+/// The names that the first new duel gives the two seats unasked, over the ones every device begins with. Any other is the person's.
+const SEATS: [&str; 2] = ["Player 1", "Player 2"];
 
 /// What a sync says of one thing that gave way and was kept.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -166,6 +169,11 @@ pub fn at_first(fresh: &Object, mine: &Object, made: &Object) -> Vec<String> {
 
 fn gone(at: &str, fresh: Option<&Element>, had: &Element, now: Option<&Element>) -> bool {
     if THE_APPS.contains(&at) || now == Some(had) || fresh == Some(had) {
+        return false;
+    }
+    if let ("duel.names", Element::Array(names)) = (at, had)
+        && names.iter().map(Element::content).eq(SEATS.map(Some))
+    {
         return false;
     }
     let within = |fresh: Option<&Object>, had: &Object, now: &Object| {

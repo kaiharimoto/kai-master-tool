@@ -97,6 +97,12 @@ fn what_was_set_before_the_first_meeting_is_found() {
     assert!(met(r#"{"activeList":"a"}"#, r#"{"activeList":"b"}"#).is_empty(), "the app's own");
     assert_eq!(met(r#"{"ai":{"name":"Nova","effort":""}}"#, r#"{"ai":{"name":"Ai","effort":"high"}}"#), ["ai"]);
     assert!(met(r#"{"ai":{"name":"Ai","effort":""}}"#, r#"{"ai":{"name":"Nova","effort":"high"}}"#).is_empty());
+    let names = |one: &str, other: &str| {
+        met(&format!(r#"{{"duel":{{"names":["{one}","{other}"]}}}}"#), r#"{"duel":{"names":["Rowan","You"]}}"#)
+    };
+    assert!(names("Player 1", "Player 2").is_empty(), "the first new duel's");
+    assert_eq!(names("Player 1", "Ash"), ["duel"]);
+    assert!(met(r#"{"ai":{"persona":"chessy"}}"#, r#"{"ai":{"persona":"ai"}}"#).is_empty());
     let list = |id: &str, ids: &str| format!(r#"{{"cardLists":[{{"id":"{id}","name":"Lanterns","ids":[{ids}]}}]}}"#);
     assert!(met(&list("a", "1"), &list("b", "2")).is_empty(), "both lists are there");
     assert_eq!(met(&list("a", "1"), &list("a", "2")), ["cardLists"]);

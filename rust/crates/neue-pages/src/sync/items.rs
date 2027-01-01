@@ -885,7 +885,7 @@ impl SyncLocal for Items<'_> {
 
     fn undone(&self, items: &Map<String, Version>, snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
         let mut stands = taken::stands(items, &self.undone.borrow(), snapshot);
-        // SaidOf as deleted, it would go on every device that takes the name.
+        // Told as deleted, it would go on every device that takes the name.
         stands.0.retain(|(path, version)| version.deleted || snapshot.contains_key(path) || !stays(path));
         stands
     }
@@ -946,9 +946,9 @@ impl SyncLocal for Items<'_> {
         let Some(base) = read(base) else { return Ok(()) };
         for one in gave_way::found(&base, &own, &theirs, &made) {
             let of = if one.mine { here } else { there };
+            // No day in it: a sync that ended early and comes here again writes the same file.
             let mut whole = Object::default();
             whole.put("from", Element::string(of));
-            whole.put("at", Element::literal((self.clock)().to_string()));
             whole.put(&one.field, one.value.clone());
             let plain: String =
                 one.name.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(40).collect();

@@ -1339,6 +1339,32 @@ fn what_gives_way_in_a_document_is_kept_and_said() {
     }
 }
 
+/// A sync that ends early after it kept what gave way keeps it once, when it is done again.
+#[test]
+fn what_gives_way_is_kept_once_wherever_a_sync_ends() {
+    let mut ended = 0;
+    for left in 0..12 {
+        let pair = Pair::new();
+        let list = |ids: &[i32]| {
+            vec![neue_core::stored::generated::CardList { id: "l".into(), name: "Moss".into(), ids: ids.to_vec() }]
+        };
+        pair.desk.app.borrow_mut().update_settings(|s| s.card_lists = list(&[1]));
+        pair.settle();
+        for (n, device) in [(2, &pair.desk), (3, &pair.phone)] {
+            NOW.set(NOW.get() + 1_000);
+            device.app.borrow_mut().update_settings(|s| s.card_lists = list(&[1, n]));
+            device.looks();
+        }
+        pair.sync(&pair.desk);
+        let place = pair.place();
+        ended += u32::from(pair.phone.sync(&Fails { place: &place, left: Cell::new(left), after: false }).is_err());
+        NOW.set(NOW.get() + 1_000);
+        pair.settle();
+        assert_eq!(pair.phone.root.files("sync/kept").expect("a folder").len(), 1, "cut at {left}");
+    }
+    assert!(ended > 3, "{ended}");
+}
+
 /// Each says what kind of thing it is before its name, and a phone, which has no folder to open, says what can be done.
 #[test]
 fn what_gave_way_is_said_by_its_kind() {
@@ -1433,7 +1459,7 @@ fn settings_and_prep_of_before_the_first_meeting_are_kept() {
     let pair = Pair::new();
     pair.desk.app.borrow_mut().update_settings(|s| s.foil = "made up".into());
     pair.sync(&pair.desk);
-    pair.phone.app.borrow_mut().update_settings(|s| s.legal_as_of = "2026-01-01".into());
+    pair.phone.app.borrow_mut().update_settings(|s| s.active_list = Some("gone".into()));
     let report = pair.sync(&pair.phone);
     assert_eq!((report.replaced, report.replaced_fields), (Vec::new(), Vec::new()), "a new device had nothing");
 
@@ -1480,6 +1506,9 @@ fn what_a_device_had_before_it_met_the_others_is_put_aside() {
         device.write("effects/900000777.js", "the same");
     }
     pair.phone.write("ai/skills/mine/SKILL.md", "the phone's alone");
+    // What a power cut left empty is nothing anybody had.
+    pair.desk.write("world/w/files/b.js", "the desk's");
+    pair.phone.write("world/w/files/b.js", "");
     pair.sync(&pair.desk);
     let report = pair.sync(&pair.phone);
     let mut replaced = report.replaced.clone();
@@ -1782,6 +1811,23 @@ fn what_is_not_what_its_name_says_is_not_taken() {
     }
     let on = said(&pair, "decks/c.json");
     assert!(on.len() == 3 && on.values().all(|held| *held == Some(sha256::hex(later.as_bytes()))), "{on:?}");
+}
+
+/// Nor is it where the thing was changed here meanwhile: neither in its place nor kept beside it.
+#[test]
+fn what_is_not_what_its_name_says_is_no_edit_of_it_either() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    NOW.set(NOW.get() + 1_000);
+    newer(&pair, &[("decks/a.json", r#"{"id":"w","name":"Spring","notes":"","entries":[]}"#)]);
+    for at in [NOW.get() - 500, NOW.get() + 500] {
+        NOW.set(at);
+        pair.desk.deck("a", "Moss", &[1, i32::try_from(at % 1_000).expect("small")]);
+        let report = pair.sync(&pair.desk);
+        assert_eq!((report.unread, report.copies), (strings(&["decks/a.json"]), 0));
+        assert_eq!(pair.desk.decks(), ["Moss"]);
+    }
 }
 
 /// What every device in the place last said of an item: its hash, or none for one it says is deleted.
