@@ -81,6 +81,11 @@ pub fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = Taken>) -> Un
             if known.as_ref().is_some_and(|(_, known)| !over && !version.newer_than(known)) {
                 continue;
             }
+            // What was to go had come as an earlier sync ended, which could not say so: it was agreed by then.
+            let came = taken.was.0.iter().find(|(of, _)| *of == path).and_then(|(_, was)| {
+                let of = |(of, said): &&(String, Version)| *of == path && said.content() == Some(was.hash.as_str());
+                coming.iter().rfind(of).map(|(_, said)| said.clone())
+            });
             coming.retain(|(of, _)| *of != path);
             let earlier = undone.iter().position(|one| one.path == path).map(|at| undone.remove(at));
             // A line that does not say what was to go is of what came, or of a deletion that was done.
@@ -88,6 +93,7 @@ pub fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = Taken>) -> Un
                 // Said twice of the very same, it was not done the first time either.
                 let before = match earlier {
                     Some(earlier) if earlier.was == *was => earlier.before,
+                    _ if came.is_some() => came,
                     _ => known.as_ref().map(|(_, known)| known.clone()),
                 };
                 undone.push(Undone { path: path.clone(), was: was.clone(), said: version.clone(), before });

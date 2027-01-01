@@ -179,3 +179,44 @@ fn what_did_not_come_over_what_stands_still_comes() {
         }
     }
 }
+
+/// A file came as a sync ended, and was deleted where it came from. The next sync ends by force between the word of that deletion here and
+/// the deed: the one after it deletes the file, and takes it for no edit of this device's.
+#[test]
+fn what_came_unsaid_and_is_to_be_deleted_is_no_edit_of_this_device() {
+    for at in FILES {
+        let pair = Pair::new();
+        pair.desk.write(at, "\"one\"");
+        pair.desk.write("ai/decks/other.md", "- Moss");
+        pair.settle();
+        later(60_000);
+        pair.desk.write(at, "\"two\"");
+        pair.sync(&pair.desk);
+        later(60_000);
+        let place = pair.place();
+        let happens: Box<dyn FnOnce()> = Box::new(|| pair.phone.write(at, "\"two\""));
+        let ends = Meanwhile { place: &place, happens: Cell::new(Some(happens)) };
+        assert!(pair.phone.sync(&ends).is_err(), "{at}");
+        drop(ends);
+        pair.phone.restart();
+        later(60_000);
+        std::fs::remove_file(pair.desk.dir.path().join("data").join(at)).expect("deleted");
+        pair.sync(&pair.desk);
+        later(60_000);
+        // Said as the sync that deletes says it, and not done.
+        let phone = &pair.phone;
+        let kept = super::memory::on_disk(&phone.root).expect("a state");
+        let over = (phone.read("sync/library.txt").expect("a mark"), kept.last_sync);
+        // By the name it has in the store.
+        let two = neue_core::sync::sha256::hex(b"\"two\"");
+        let (path, item) = phone.here().into_iter().find(|(_, item)| item.hash == two).expect("it came");
+        let was = neue_core::sync::taken::Was::of(&item);
+        let gone =
+            super::Version { at: super::now() - 90_000, device: "desk".into(), deleted: true, ..Default::default() };
+        super::memory::deletes(&phone.root, &over, (&path, &gone), Some(was)).expect("written");
+        pair.phone.restart();
+        later(60_000);
+        pair.settle();
+        assert_eq!(both(&pair, at), [None, None], "{at}");
+    }
+}
