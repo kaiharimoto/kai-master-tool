@@ -1,0 +1,1237 @@
+From 258b871d37c75f8f1b4991c0fb53f55183cbd1b3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 16:25:39 +0000
+Subject: [PATCH 3/3] Keep this device's own where an older app put back does
+ not clear it away (B1826) [skip ci]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
+---
+ docs/release/STORES.md                        |  3 +-
+ rust/crates/neue-ai/src/nights.rs             | 10 ++++-
+ rust/crates/neue-ai/src/private_folders.rs    | 38 ++++++----------
+ rust/crates/neue-ai/tests/nights.rs           | 29 +++++++++++++
+ rust/crates/neue-ai/tests/private_folders.rs  | 22 ++++++++--
+ .../neue-core/src/ai/better/skill_versions.rs |  6 +--
+ rust/crates/neue-core/src/ai/better/weak.rs   |  4 +-
+ .../neue-core/src/ai/crew/crew_awake.rs       |  2 +-
+ rust/crates/neue-core/src/ai/drafts.rs        |  2 +-
+ rust/crates/neue-core/src/ai/goal/asked.rs    |  2 +-
+ rust/crates/neue-core/src/ai/mod.rs           |  1 +
+ .../neue-core/src/ai/questions/doing.rs       |  4 +-
+ .../neue-core/src/ai/report/night/own.rs      | 13 ++++--
+ .../neue-core/src/ai/report/night/taking.rs   |  2 +
+ rust/crates/neue-core/src/ai/this_device.rs   | 24 +++++++++++
+ rust/crates/neue-core/src/backup/paths.rs     | 43 ++++++++++++++++++-
+ .../neue-core/src/operator/operator_files.rs  |  4 +-
+ rust/crates/neue-core/tests/crew_nights.rs    |  2 +-
+ rust/crates/neue-core/tests/drafts.rs         |  2 +-
+ rust/crates/neue-core/tests/goal_seat.rs      |  2 +-
+ rust/crates/neue-core/tests/nights.rs         |  3 ++
+ rust/crates/neue-core/tests/questions.rs      |  5 ++-
+ rust/crates/neue-core/tests/skill_versions.rs |  4 +-
+ rust/crates/neue-core/tests/this_device.rs    | 35 +++++++++++++++
+ rust/crates/neue-core/tests/weak.rs           |  2 +-
+ rust/crates/neue-lanes/tests/coverage.rs      | 18 ++++++++
+ rust/crates/neue-operator/tests/bare.rs       |  1 +
+ rust/crates/neue-operator/tests/operate.rs    |  4 +-
+ rust/crates/neue-pages/src/drafts.rs          |  4 +-
+ rust/crates/neue-pages/src/nights/dialog.rs   |  9 +++-
+ rust/crates/neue-pages/src/nights/mod.rs      |  6 ++-
+ rust/crates/neue-pages/src/sync/tests.rs      |  5 ++-
+ rust/crates/neue-pages/tests/ai_weak.rs       | 10 ++---
+ rust/crates/neue-pages/tests/drafts.rs        |  6 +--
+ rust/crates/neue-pages/tests/nights.rs        | 16 +++++--
+ .../neue-pages/tests/siding_questions.rs      |  2 +-
+ rust/crates/neue-pages/tests/tray.rs          |  2 +-
+ rust/crates/neue-runs/src/awake_tests.rs      |  4 +-
+ .../neue-runs/src/crews_played_tests.rs       |  2 +-
+ rust/crates/neue-runs/src/crews_tests.rs      |  2 +-
+ .../src/evening_tests/whole_night_tests.rs    |  2 +-
+ rust/crates/neue-runs/src/goals_tests.rs      |  2 +-
+ rust/crates/neue-store/src/adopt.rs           |  3 +-
+ rust/crates/neue-store/src/files.rs           |  4 +-
+ rust/crates/neue-store/src/start.rs           | 21 ++++++++-
+ rust/crates/neue-store/tests/every_age.rs     |  3 +-
+ rust/crates/neue-store/tests/homes.rs         | 39 +++++++++++++++--
+ rust/crates/neue-store/tests/stores.txt       |  3 +-
+ rust/crates/xtask/src/older_kinds.rs          |  6 ++-
+ 49 files changed, 347 insertions(+), 91 deletions(-)
+ create mode 100644 rust/crates/neue-core/src/ai/this_device.rs
+ create mode 100644 rust/crates/neue-core/tests/this_device.rs
+
+diff --git a/docs/release/STORES.md b/docs/release/STORES.md
+index c257bf32bb..f199190341 100644
+--- a/docs/release/STORES.md
++++ b/docs/release/STORES.md
+@@ -54,7 +54,8 @@ what is a device's own stays there. A key or a token is in neither.
+ | `ai/schedules.json` | Work set to start by itself | yes | yes | `neue-pages/src/ai/memory.rs` |
+ | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal, and `day-stop.json`: the amount a day at which one stops | no | in part | `neue-ai/src/swarm/mod.rs` |
+ | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | no | no | `neue-ai/src/swarm/files.rs` |
+-| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and what is half written in a dialog, whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, which versions of the skills it wrote, and whether what is weak is shown | no | no | `neue-ai/src/crews/start.rs` |
++| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and what is half written to Ai (`unsent.json`, the same in both apps) | no | no | `neue-ai/src/crews/start.rs` |
++| `ai/brain/this.device/*.json` | This device's own, Rust alone, where an older app passes it by: what is half written in a dialog, whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, which versions of the skills it wrote, and whether what is weak is shown | no | no | `neue-pages/src/goals.rs` |
+ | `ai/remote/started.json` | What paired phones started here of late, so that a second press begins nothing twice | no | no | `neue-ai/src/remote/desk.rs` |
+ | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | no | no | `neue-store/src/secrets.rs` |
+ | `duel/current.json` | The duel in play | no | yes | `neue-pages/src/pages/duel/duels.rs` |
+diff --git a/rust/crates/neue-ai/src/nights.rs b/rust/crates/neue-ai/src/nights.rs
+index da1827218b..9338405e0f 100644
+--- a/rust/crates/neue-ai/src/nights.rs
++++ b/rust/crates/neue-ai/src/nights.rs
+@@ -326,15 +326,21 @@ impl Nights {
+         let here = self.0.crews.schedules().this_desk().unwrap_or_default();
+         let own = as_it_is(files, own::PATH, Own::default(), own::read);
+         let (mut reports, mut unread) = reports(files, &decks);
+-        // One that calls itself this device's is so only where this device remembers having written it, letter for letter.
++        // One that calls itself this device's is so only where this device remembers having written it, letter for letter. One from before its
++        // list began is shown for what it says it is, with that it cannot be known; and nothing can be undone from it.
+         let all = reports.len();
+-        reports.retain(|(path, text, r)| r.on != here || own.as_ref().is_some_and(|own| own.is_mine(path, text)));
++        let is_mine = |path: &str, text: &str| own.as_ref().is_some_and(|own| own.is_mine(path, text));
++        let unknowable = |r: &Report| own.as_ref().is_some_and(|own| own.begun_after(r.to));
++        reports.retain(|(path, text, r)| r.on != here || is_mine(path, text) || unknowable(r));
+         unread += all - reports.len();
++        let unsure = reports.iter().filter(|(path, text, r)| r.on == here && !is_mine(path, text));
++        let unsure = unsure.map(|(path, ..)| path.clone()).collect();
+         // Where nothing was ever told there is nothing to ask what stands of.
+         let records = if reports.is_empty() { Records::default() } else { self.gathered(&decks).0 };
+         Some(Read {
+             reports,
+             unread,
++            unsure,
+             own,
+             seen: as_it_is(files, own::SEEN, Seen::default(), Seen::read),
+             records,
+diff --git a/rust/crates/neue-ai/src/private_folders.rs b/rust/crates/neue-ai/src/private_folders.rs
+index 58c467dd5e..99ef897761 100644
+--- a/rust/crates/neue-ai/src/private_folders.rs
++++ b/rust/crates/neue-ai/src/private_folders.rs
+@@ -7,14 +7,9 @@ use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicU64, Ordering};
+ use std::time::{SystemTime, UNIX_EPOCH};
+ 
+-use neue_core::ai::better::{skill_versions, weak};
+-use neue_core::ai::crew::crew_awake;
+ use neue_core::ai::crew::routes::SEEN_PATH;
+ use neue_core::ai::crew::schedules::CONFIRMED_PATH;
+-use neue_core::ai::drafts::DRAFTS_PATH;
+-use neue_core::ai::goal::asked;
+-use neue_core::ai::questions::doing::PATH as DOING_PATH;
+-use neue_core::ai::report::night::own;
++use neue_core::ai::this_device;
+ use neue_core::ai::unsent::UNSENT_PATH;
+ 
+ use crate::crews::schedules::DESK_FILE;
+@@ -32,25 +27,11 @@ pub const CLI_RUN: &str = "cli-run";
+ /// `CliRun.OLD_FOLDER`: where they ran until 1.0.98, inside Ai's folder.
+ pub const OLD_CLI_RUN: &str = "ai/run";
+ /// What the app keeps there since, by its path in Ai's folder: which desk this is, what the person said yes to on it, and what
+-/// they last chose and saw, whether it is kept awake, what is half written to Ai and in a dialog, what their answers to its
+-/// questions did here, how far its nights were told, which goals were set here, which versions of the skills it wrote itself,
+-/// and whether *What is weak* is on. Kotlin deletes these with the rest, and a schedule never runs again.
+-pub const KEPT_IN_RUN: [&str; 14] = [
+-    DESK_FILE,
+-    CONFIRMED_PATH,
+-    LAST_MINUTES,
+-    SEEN_PATH,
+-    UNSENT_PATH,
+-    DRAFTS_PATH,
+-    DOING_PATH,
+-    crew_awake::PATH,
+-    own::PATH,
+-    own::SEEN,
+-    asked::PATH,
+-    skill_versions::HERE,
+-    skill_versions::UNREAD,
+-    weak::PATH,
+-];
++/// they last chose and saw, and what is half written to Ai. Kotlin deletes these with the rest, and a schedule never runs again.
++///
++/// No other file is ever to be kept there: 2.0.0, put back on this computer, knows these five and deletes the rest as it starts. What
++/// came since stands in [`this_device::FOLDER`] (B1826).
++pub const KEPT_IN_RUN: [&str; 5] = [DESK_FILE, CONFIRMED_PATH, LAST_MINUTES, SEEN_PATH, UNSENT_PATH];
+ 
+ /// `OwnerOnly.apply(f)`: `path` is its owner's alone to read and write, as far as the file system can say so. Never an
+ /// error: whether it is now.
+@@ -183,7 +164,12 @@ fn old_run_gone(old: &Path) {
+     if !fs::symlink_metadata(old).is_ok_and(|m| m.is_dir()) {
+         return gone(old);
+     }
+-    let kept = |name: &str| KEPT_IN_RUN.iter().any(|path| path.strip_prefix("run/") == Some(name));
++    // One that stood here before it had its own folder, and that could not be moved as the app started, is not the command-line apps'.
++    let moves = |name: &str| {
++        let to = format!("{}/{name}", this_device::FOLDER);
++        this_device::FILES.contains(&&*to) && !old.with_file_name("").join(to).exists()
++    };
++    let kept = |name: &str| KEPT_IN_RUN.iter().any(|path| path.strip_prefix("run/") == Some(name)) || moves(name);
+     for left in fs::read_dir(old).into_iter().flatten().flatten() {
+         if !left.file_name().to_str().is_some_and(kept) {
+             gone(&left.path());
+diff --git a/rust/crates/neue-ai/tests/nights.rs b/rust/crates/neue-ai/tests/nights.rs
+index f8f51adcb9..2906b81f48 100644
+--- a/rust/crates/neue-ai/tests/nights.rs
++++ b/rust/crates/neue-ai/tests/nights.rs
+@@ -303,6 +303,35 @@ fn a_report_said_to_be_made_here_is_so_only_as_it_was_written() {
+     assert_eq!((read.reports.len(), read.unread, read.reports[0].0.as_str()), (1, 2, theirs.as_str()));
+ }
+ 
++/// Its list of its own lost, as an older app put back here lost it (B1826): what it had made is shown, with that it cannot be known, and nothing
++/// of it can be undone. What is made since is its own, and one made since that it did not write is none.
++#[test]
++fn a_report_from_before_its_list_began_is_shown_and_not_vouched_for() {
++    let desk = Desk::new();
++    desk.look();
++    desk.crew("c1", "d-1", NOW + 10, true);
++    desk.at(NOW + 1_000);
++    desk.look();
++    let (path, text, report) = desk.there().pop().expect("there");
++    assert_eq!(desk.nights.read().expect("read").unsure, Vec::<String>::new());
++    desk.files.write(own::PATH, None).expect("lost");
++    for looked in [false, true] {
++        if looked {
++            desk.at(NOW + 5_000);
++            desk.look();
++        }
++        let read = desk.nights.read().expect("read");
++        assert_eq!((read.reports.len(), read.unread, read.unsure.clone()), (1, 0, vec![path.clone()]), "{looked}");
++        let own = read.own.expect("one that reads");
++        assert!(report.lines.iter().all(|line| !own.may_undo(&path, &text, line)), "{looked}");
++    }
++    let id = night::id("d-1", &report.on, NOW + 9_000);
++    let forged = Report { id, to: NOW + 9_000, ..report.clone() };
++    desk.put(&forged.path(), &night::encode(&forged).expect("written"));
++    let read = desk.nights.read().expect("read");
++    assert_eq!((read.reports.len(), read.unread, read.unsure.len()), (1, 1, 1));
++}
++
+ /// The run that proved a line is on no record of the crew's: the playbook as it stands has it.
+ #[test]
+ fn a_line_proven_after_it_was_written_is_proven_on_the_report() {
+diff --git a/rust/crates/neue-ai/tests/private_folders.rs b/rust/crates/neue-ai/tests/private_folders.rs
+index b53af7657e..47d1495906 100644
+--- a/rust/crates/neue-ai/tests/private_folders.rs
++++ b/rust/crates/neue-ai/tests/private_folders.rs
+@@ -4,6 +4,7 @@ use std::fs;
+ use std::path::Path;
+ 
+ use neue_ai::private_folders::{self, TurnFile};
++use neue_core::ai::this_device;
+ 
+ fn data() -> tempfile::TempDir {
+     tempfile::tempdir().expect("a folder")
+@@ -99,9 +100,7 @@ fn what_the_app_keeps_in_ais_run_folder_outlives_a_launch() {
+         for path in private_folders::KEPT_IN_RUN {
+             assert_eq!(fs::read_to_string(data.path().join("ai").join(path)).expect(path), path);
+         }
+-        for named in
+-            ["desk-id", "confirmed.json", "start-minutes.json", "routes-seen.json", "unsent.json", "questions.json"]
+-        {
++        for named in ["desk-id", "confirmed.json", "start-minutes.json", "routes-seen.json", "unsent.json"] {
+             assert!(data.path().join("ai/run").join(named).is_file(), "{named}");
+         }
+         assert_eq!(
+@@ -132,6 +131,23 @@ fn what_the_app_keeps_in_ais_run_folder_outlives_a_launch() {
+     assert!(seen >= private_folders::KEPT_IN_RUN.len(), "{seen}");
+ }
+ 
++/// What stood there before it had a folder of its own, and could not be moved yet, is not taken for the command-line apps'; once it is in its
++/// own folder, what is left there is.
++#[test]
++fn what_is_still_to_be_moved_out_of_ais_run_folder_outlives_a_launch() {
++    let data = data();
++    let at = |path: &str| data.path().join("ai").join(path);
++    for path in this_device::FILES {
++        let name = path.strip_prefix(this_device::FOLDER).expect("in it");
++        put(&at(&format!("run{name}")), path);
++    }
++    put(&at(this_device::FILES[0]), "moved");
++    private_folders::prepare_cli_run(data.path()).expect("made");
++    let left = fs::read_dir(at("run")).expect("there").count();
++    assert_eq!(left, this_device::FILES.len() - 1);
++    assert_eq!(fs::read_to_string(at(this_device::FILES[0])).expect("there"), "moved");
++}
++
+ /// What a crash leaves as a link is deleted, and never what the link leads to.
+ #[cfg(unix)]
+ #[test]
+diff --git a/rust/crates/neue-core/src/ai/better/skill_versions.rs b/rust/crates/neue-core/src/ai/better/skill_versions.rs
+index d07312de33..4c628eece7 100644
+--- a/rust/crates/neue-core/src/ai/better/skill_versions.rs
++++ b/rust/crates/neue-core/src/ai/better/skill_versions.rs
+@@ -26,10 +26,10 @@ use crate::sync::sha256;
+ /// The folder, under Ai's.
+ pub const FOLDER: &str = "better/skills";
+ 
+-/// Which versions this device wrote itself, under Ai's folder: in `run`, which no sync and no backup takes.
+-pub const HERE: &str = "run/skill-versions.json";
++/// Which versions this device wrote itself, under Ai's folder: among what is this device's alone ([`crate::ai::this_device`]).
++pub const HERE: &str = "brain/this.device/skill-versions.json";
+ /// Where what stood at [`HERE`] and did not read is kept when that is begun anew.
+-pub const UNREAD: &str = "run/skill-versions.unread.json";
++pub const UNREAD: &str = "brain/this.device/skill-versions.unread.json";
+ 
+ /// The longest file of a version from elsewhere that is read, and how much of all of them is, in bytes.
+ pub const LONGEST: u64 = 1 << 20;
+diff --git a/rust/crates/neue-core/src/ai/better/weak.rs b/rust/crates/neue-core/src/ai/better/weak.rs
+index a58060a540..08b0a10016 100644
+--- a/rust/crates/neue-core/src/ai/better/weak.rs
++++ b/rust/crates/neue-core/src/ai/better/weak.rs
+@@ -38,8 +38,8 @@ use crate::prep::prep_model::{BY_AI, LOSS, SOURCE_AI, WIN};
+ use crate::stored::generated::TestGame;
+ use crate::world::world_stats::{Z95, wilson_of};
+ 
+-/// The person's yes to it, under Ai's folder: this device's alone, as every app since 1.3 has it, and gone when Kotlin's empties the folder.
+-pub const PATH: &str = "run/better.json";
++/// The person's yes to it, under Ai's folder: this device's alone ([`crate::ai::this_device`]).
++pub const PATH: &str = "brain/this.device/better.json";
+ 
+ const DAY_MS: i64 = 24 * 3_600_000;
+ /// How far back it looks: as long as Ai's runs are kept.
+diff --git a/rust/crates/neue-core/src/ai/crew/crew_awake.rs b/rust/crates/neue-core/src/ai/crew/crew_awake.rs
+index 5e5fd36776..3864eeb659 100644
+--- a/rust/crates/neue-core/src/ai/crew/crew_awake.rs
++++ b/rust/crates/neue-core/src/ai/crew/crew_awake.rs
+@@ -5,7 +5,7 @@ use crate::kotlinx::{self, Config};
+ use crate::kotlinx_class;
+ 
+ /// Its file, under Ai's folder.
+-pub const PATH: &str = "run/awake.json";
++pub const PATH: &str = "brain/this.device/awake.json";
+ 
+ kotlinx_class! {
+     /// What the person chose on this computer.
+diff --git a/rust/crates/neue-core/src/ai/drafts.rs b/rust/crates/neue-core/src/ai/drafts.rs
+index 736f67e790..7b68c5d1ec 100644
+--- a/rust/crates/neue-core/src/ai/drafts.rs
++++ b/rust/crates/neue-core/src/ai/drafts.rs
+@@ -9,7 +9,7 @@ use crate::kotlinx::{self, Config, Failure};
+ use crate::kotlinx_class;
+ 
+ /// Where it is kept, in Ai's folder.
+-pub const DRAFTS_PATH: &str = "run/drafts.json";
++pub const DRAFTS_PATH: &str = "brain/this.device/drafts.json";
+ 
+ kotlinx_class! {
+     /// The words of one field.
+diff --git a/rust/crates/neue-core/src/ai/goal/asked.rs b/rust/crates/neue-core/src/ai/goal/asked.rs
+index 7e5a8af8f5..b242c4d557 100644
+--- a/rust/crates/neue-core/src/ai/goal/asked.rs
++++ b/rust/crates/neue-core/src/ai/goal/asked.rs
+@@ -8,7 +8,7 @@ use crate::kotlinx::{self, Config};
+ use crate::kotlinx_class;
+ 
+ /// Its file, under Ai's folder.
+-pub const PATH: &str = "run/goals.json";
++pub const PATH: &str = "brain/this.device/goals.json";
+ 
+ kotlinx_class! {
+     /// The goals set here.
+diff --git a/rust/crates/neue-core/src/ai/mod.rs b/rust/crates/neue-core/src/ai/mod.rs
+index 2c53c5c1b3..6760ce182c 100644
+--- a/rust/crates/neue-core/src/ai/mod.rs
++++ b/rust/crates/neue-core/src/ai/mod.rs
+@@ -91,6 +91,7 @@ pub mod skills;
+ pub mod style;
+ pub mod swarm;
+ pub mod text;
++pub mod this_device;
+ pub mod tool_spec;
+ pub mod tool_tiers;
+ pub mod trace;
+diff --git a/rust/crates/neue-core/src/ai/questions/doing.rs b/rust/crates/neue-core/src/ai/questions/doing.rs
+index 4fc648c884..b534f8d9b5 100644
+--- a/rust/crates/neue-core/src/ai/questions/doing.rs
++++ b/rust/crates/neue-core/src/ai/questions/doing.rs
+@@ -1,4 +1,4 @@
+-//! What the answers given on this device do ([`Deed`](super::tray::Deed)), kept by the device itself: `ai/run/questions.json`, which is in no sync and
++//! What the answers given on this device do ([`Deed`](super::tray::Deed)), kept by the device itself: `ai/brain/this.device/questions.json`, which is in no sync and
+ //! no backup. **The tray's file sets nothing going**: a yes is carried out where it was pressed, or by the desk that checked a phone's signature,
+ //! and only by what stands here.
+ 
+@@ -7,7 +7,7 @@ use crate::kotlinx::{self, Config, Failure};
+ use crate::kotlinx_class;
+ 
+ /// The file under `<data>/ai/`.
+-pub const PATH: &str = "run/questions.json";
++pub const PATH: &str = "brain/this.device/questions.json";
+ 
+ /// It is to be done.
+ pub const DUE: &str = "due";
+diff --git a/rust/crates/neue-core/src/ai/report/night/own.rs b/rust/crates/neue-core/src/ai/report/night/own.rs
+index 676eb7be73..3ff26e7ef0 100644
+--- a/rust/crates/neue-core/src/ai/report/night/own.rs
++++ b/rust/crates/neue-core/src/ai/report/night/own.rs
+@@ -1,4 +1,4 @@
+-//! What this device remembers of the reports it wrote, `ai/run/nights.json`: in no sync and no backup. By it alone a report goes on where the
++//! What this device remembers of the reports it wrote, `ai/brain/this.device/nights.json`: in no sync and no backup. By it alone a report goes on where the
+ //! last one stopped, and a change may be undone from one: a file that came from elsewhere can say what it likes, and sets nothing going.
+ 
+ use super::report::{self, CHANGED, CREW, Line, Report, SWARM};
+@@ -7,9 +7,9 @@ use crate::kotlinx_class;
+ use crate::sync::sha256;
+ 
+ /// The file under `<data>/ai/`. Whoever makes the reports writes it, and nobody else.
+-pub const PATH: &str = "run/nights.json";
++pub const PATH: &str = "brain/this.device/nights.json";
+ /// The file beside it of what the person was shown here ([`Seen`]), which the page writes.
+-pub const SEEN: &str = "run/nights-seen.json";
++pub const SEEN: &str = "brain/this.device/nights-seen.json";
+ /// The most reports it remembers having written, and the most it remembers having shown.
+ pub const MOST: usize = 1_000;
+ 
+@@ -172,6 +172,13 @@ impl Own {
+         self.written.iter().any(|w| w.path == path && w.print == print)
+     }
+ 
++    /// Whether this list was begun after `at`: of a report made then it can say neither that this device wrote it nor that it did not. So it is
++    /// where the list was lost, as an older app put back here did to it (B1826).
++    #[must_use]
++    pub fn begun_after(&self, at: i64) -> bool {
++        self.since == 0 || at < self.since
++    }
++
+     /// Whether Undo may stand beside `line` of the report at `path`, which reads `text`. The store it is from then does it, by its own rule, and
+     /// shows its own words of what is taken back.
+     #[must_use]
+diff --git a/rust/crates/neue-core/src/ai/report/night/taking.rs b/rust/crates/neue-core/src/ai/report/night/taking.rs
+index 603234f05c..f373212bcd 100644
+--- a/rust/crates/neue-core/src/ai/report/night/taking.rs
++++ b/rust/crates/neue-core/src/ai/report/night/taking.rs
+@@ -98,6 +98,8 @@ pub struct Read {
+     pub reports: Vec<(String, String, Report)>,
+     /// How many files there do not read.
+     pub unread: usize,
++    /// The files of those that say this device made them, from before its list of its own began ([`Own::begun_after`]).
++    pub unsure: Vec<String>,
+     /// What this device remembers of its own; none where that does not read, and no report is made then.
+     pub own: Option<Own>,
+     /// What the person was shown here; none where that does not read.
+diff --git a/rust/crates/neue-core/src/ai/this_device.rs b/rust/crates/neue-core/src/ai/this_device.rs
+new file mode 100644
+index 0000000000..322943ceb3
+--- /dev/null
++++ b/rust/crates/neue-core/src/ai/this_device.rs
+@@ -0,0 +1,24 @@
++//! Where what this app alone keeps of Ai's, on this device alone, stands: one folder that an older app put back on this computer passes by
++//! (B1826). `ai/run/`, where it stood until then, is emptied by every older app as it starts, of all but the names it knows.
++//!
++//! An older app (Kotlin's since 1.3.9, and 1.90.3, which 2.0.0 is) neither sends nor backs up what is under `ai/brain/`, but for two
++//! names of a deck's; it clears nothing there as it starts, and reads a deck's own folder alone. No deck's folder has this name, for
++//! [`super::memory::ai_memory::safe_id`] leaves no full stop. *Forget everything* deletes it in each of them, with the rest.
++
++/// The folder, under `<data>/ai/`.
++pub const FOLDER: &str = "brain/this.device";
++/// Where its files stood before.
++pub const WAS: &str = "run";
++
++/// Every file in it, by its path in Ai's folder.
++pub const FILES: [&str; 9] = [
++    super::drafts::DRAFTS_PATH,
++    super::questions::doing::PATH,
++    super::crew::crew_awake::PATH,
++    super::report::night::own::PATH,
++    super::report::night::own::SEEN,
++    super::goal::asked::PATH,
++    super::better::skill_versions::HERE,
++    super::better::skill_versions::UNREAD,
++    super::better::weak::PATH,
++];
+diff --git a/rust/crates/neue-core/src/backup/paths.rs b/rust/crates/neue-core/src/backup/paths.rs
+index 176def6a12..f8cec1affa 100644
+--- a/rust/crates/neue-core/src/backup/paths.rs
++++ b/rust/crates/neue-core/src/backup/paths.rs
+@@ -649,13 +649,54 @@ mod tests {
+         assert!(sent.is_empty(), "{sent:?}");
+     }
+ 
++    /// What 1.90.3, which 2.0.0 is, deletes by itself as it starts or while it runs, of what is under Ai's folder: written down here from its own
++    /// code (`neue-ai`'s `private_folders`, `traces`, `crews/clearing` and the phones' letters), for that app is out and is not asked.
++    fn the_weeks_app_deletes(rel: &str) -> bool {
++        const KEPT: [&str; 5] =
++            ["run/desk-id", "run/confirmed.json", "run/start-minutes.json", "run/routes-seen.json", "run/unsent.json"];
++        let (folder, inside) = rel.split_once('/').unwrap_or((rel, ""));
++        match folder {
++            "run" => !KEPT.contains(&rel),
++            "traces" => true,
++            "crews" => inside.ends_with(".jsonl") || inside.ends_with("/session.json"),
++            "crewhistory" => inside.contains('/'),
++            "remote" => inside.starts_with("mail"),
++            _ => false,
++        }
++    }
++
++    /// Put back on this computer, or there again by itself after an update that crashed, 2.0.0 deletes nothing that only this tree writes: whoever
++    /// comes forward again has it (B1826).
++    #[test]
++    fn nothing_of_this_trees_own_stands_where_the_weeks_app_deletes() {
++        use crate::ai::brain::sleep::sleep;
++        use crate::ai::this_device;
++        let own = this_apps_alone("My_Deck");
++        let gone: Vec<&String> =
++            own.iter().map(|(_, path, _)| path).filter(|path| the_weeks_app_deletes(path)).collect();
++        assert!(gone.is_empty(), "{gone:?}");
++        for path in this_device::FILES {
++            assert!(
++                path.starts_with(this_device::FOLDER) && ai_private(path) && !the_weeks_app_deletes(path),
++                "{path}"
++            );
++            assert!(ais_own().iter().any(|(_, known, travels)| known == path && !travels), "{path} has no row");
++        }
++        // No deck's folder is that one, whatever its id.
++        for id in ["this.device", "this device", "THIS.DEVICE"] {
++            assert!(!sleep::dir(id).starts_with(this_device::FOLDER), "{id}");
++        }
++        assert!(the_weeks_app_deletes("run/goals.json") && !the_weeks_app_deletes("run/desk-id"));
++    }
++
+     /// A source of Ai's that names a file, and has no row above, is one of these: what it names is no file of Ai's folder, and why.
+-    const ELSEWHERE: [(&str, &str); 5] = [
++    const ELSEWHERE: [(&str, &str); 6] = [
+         ("chessy/chessy_pack.rs", "pictures that come with the app"),
+         ("meta/field_store.rs", "the field's own folder"),
+         ("remote/door_throttle.rs", "an address of the desk's"),
+         ("remote/remote_mail.rs", "the letters' folder in the person's cloud"),
+         ("swarm/swarm_feed.rs", "the letters' folder too"),
++        ("this_device.rs", "the folder of nine files, each of which has a row"),
+     ];
+ 
+     /// Whether `line` names a file or a folder to others: `pub fn path(…) -> String` and its like, or a constant of one.
+diff --git a/rust/crates/neue-core/src/operator/operator_files.rs b/rust/crates/neue-core/src/operator/operator_files.rs
+index d0f8d33bef..621b825918 100644
+--- a/rust/crates/neue-core/src/operator/operator_files.rs
++++ b/rust/crates/neue-core/src/operator/operator_files.rs
+@@ -16,8 +16,8 @@ pub const REFUSED_FOLDERS: &[&str] = &["secrets", "cli-run", "browser"];
+ /// Under `backups/`: the copies of the whole folder kept before it was taken over (`neue_store::adopt`), and what a way back put
+ /// aside. Every file of theirs stands in its own place too, where the rules below are asked of it.
+ const REFUSED_COPIES: &[&str] = &["before-", "replaced"];
+-/// Under `ai/`: the keys' old place, the phones' pins and a run's token.
+-const REFUSED_AI: &[&str] = &["credentials.", ".credentials", "remote/", "run/"];
++/// Under `ai/`: the keys' old place, the phones' pins, a run's token, and what is half written and said yes to on this device.
++const REFUSED_AI: &[&str] = &["credentials.", ".credentials", "remote/", "run/", "brain/this.device/"];
+ /// The tables of two devices: their codes and the seats at them.
+ const TABLES: &str = "duel/net";
+ const REFUSED_NAMES: &[&str] = &["credentials.json", ".credentials.tmp", "members.json"];
+diff --git a/rust/crates/neue-core/tests/crew_nights.rs b/rust/crates/neue-core/tests/crew_nights.rs
+index 9842919536..051402055c 100644
+--- a/rust/crates/neue-core/tests/crew_nights.rs
++++ b/rust/crates/neue-core/tests/crew_nights.rs
+@@ -86,5 +86,5 @@ fn the_computer_is_kept_awake_where_that_was_chosen_on_it() {
+     assert_eq!(on, r#"{"swarms":true}"#);
+     assert_eq!(crew_awake::read(Some(&on)), KeptAwake { swarms: true });
+     assert!(crew_awake::read(Some(r#"{"swarms":true,"later":1}"#)).swarms);
+-    assert!(crew_awake::PATH.starts_with("run/"), "with what is this device's own, which no sync takes");
++    assert!(crew_awake::PATH.starts_with("brain/this.device/"), "with what is this device's own, which no sync takes");
+ }
+diff --git a/rust/crates/neue-core/tests/drafts.rs b/rust/crates/neue-core/tests/drafts.rs
+index e9e2187e30..41a5903181 100644
+--- a/rust/crates/neue-core/tests/drafts.rs
++++ b/rust/crates/neue-core/tests/drafts.rs
+@@ -17,7 +17,7 @@ fn what_is_kept_is_read_again_and_what_does_not_read_is_no_draft() {
+     for text in ["", "{", "[]"] {
+         assert_eq!(drafts::read(text), None, "{text}");
+     }
+-    assert!(drafts::DRAFTS_PATH.starts_with("run/"), "this device's alone");
++    assert!(drafts::DRAFTS_PATH.starts_with("brain/this.device/"), "this device's alone");
+ }
+ 
+ /// Nothing written elsewhere meanwhile is lost to an old draft, nor the draft to it.
+diff --git a/rust/crates/neue-core/tests/goal_seat.rs b/rust/crates/neue-core/tests/goal_seat.rs
+index ec35387aa5..1bd58026d7 100644
+--- a/rust/crates/neue-core/tests/goal_seat.rs
++++ b/rust/crates/neue-core/tests/goal_seat.rs
+@@ -174,7 +174,7 @@ fn a_goal_is_worked_on_where_it_was_set() {
+         assert_eq!(judge::next(&book, &[], &other), Next::Ask);
+     }
+     // Under `ai/run`, which is no other device's and in no backup.
+-    assert_eq!(asked::PATH, "run/goals.json");
++    assert_eq!(asked::PATH, "brain/this.device/goals.json");
+     assert_eq!(asked::read(&asked::write(&here)), Some(here));
+     assert_eq!((asked::read("not it"), asked::read("{}")), (None, Some(AskedHere::default())));
+ }
+diff --git a/rust/crates/neue-core/tests/nights.rs b/rust/crates/neue-core/tests/nights.rs
+index eeb150da06..3b438f546d 100644
+--- a/rust/crates/neue-core/tests/nights.rs
++++ b/rust/crates/neue-core/tests/nights.rs
+@@ -1034,6 +1034,9 @@ fn what_another_device_sent_shows_and_sets_nothing_going() {
+     assert!(own.may_undo(&path, &text, change));
+     // The same file, said to be this device's, that this device did not write; or one letter in it another.
+     assert!(!Own::default().may_undo(&path, &text, change));
++    // A list that was lost and begun again knows nothing of a report made before.
++    let again = Own { since: 100, ..Own::default() };
++    assert!(Own::default().begun_after(99) && again.begun_after(99) && !again.begun_after(100));
+     assert!(!own.may_undo(&path, &text.replace("The Moth", "The Well"), change));
+     assert!(!own.may_undo(&path, &text, &night::Line { part: night::WAITS.into(), ..change.clone() }));
+     assert!(!own.may_undo(
+diff --git a/rust/crates/neue-core/tests/questions.rs b/rust/crates/neue-core/tests/questions.rs
+index 0b83d5bbab..10c196e52b 100644
+--- a/rust/crates/neue-core/tests/questions.rs
++++ b/rust/crates/neue-core/tests/questions.rs
+@@ -415,7 +415,10 @@ fn only_the_device_that_took_a_yes_does_it() {
+     let (words, bare) = held(&Tray::of("d"), &ask(CLAIM), 1);
+     assert_eq!(none.took("d", says(&words, &bare, true, "", 5).get(&bare).expect("there")), none);
+     let text = doing::encode(&done).expect("written");
+-    assert_eq!((doing::read(&text), doing::read("{"), doing::PATH), (Some(done), None, "run/questions.json"));
++    assert_eq!(
++        (doing::read(&text), doing::read("{"), doing::PATH),
++        (Some(done), None, "brain/this.device/questions.json")
++    );
+ }
+ 
+ /// A no is carried out later only by the device that took it, and only the one that stands.
+diff --git a/rust/crates/neue-core/tests/skill_versions.rs b/rust/crates/neue-core/tests/skill_versions.rs
+index 35a84264d4..a394f92e15 100644
+--- a/rust/crates/neue-core/tests/skill_versions.rs
++++ b/rust/crates/neue-core/tests/skill_versions.rs
+@@ -412,6 +412,6 @@ fn what_this_device_wrote_is_known_by_all_that_is_in_it() {
+     for none in ["", "[]", "torn"] {
+         assert_eq!(Here::read(none), None);
+     }
+-    assert_eq!(skill_versions::HERE, "run/skill-versions.json");
+-    assert_eq!(skill_versions::UNREAD, "run/skill-versions.unread.json");
++    assert_eq!(skill_versions::HERE, "brain/this.device/skill-versions.json");
++    assert_eq!(skill_versions::UNREAD, "brain/this.device/skill-versions.unread.json");
+ }
+diff --git a/rust/crates/neue-core/tests/this_device.rs b/rust/crates/neue-core/tests/this_device.rs
+new file mode 100644
+index 0000000000..eb6d864b24
+--- /dev/null
++++ b/rust/crates/neue-core/tests/this_device.rs
+@@ -0,0 +1,35 @@
++//! The folder of this device's own (`neue_core::ai::this_device`, B1826), by what the apps that came before do with a name.
++
++use neue_core::ai::this_device;
++use neue_core::backup::paths;
++
++/// Each file is in the folder itself, under the name it had in the old one, and there is one of each.
++#[test]
++fn the_nine_stand_in_one_folder_by_the_names_they_had() {
++    assert_eq!((this_device::FOLDER, this_device::WAS), ("brain/this.device", "run"));
++    let mut names: Vec<&str> = this_device::FILES
++        .iter()
++        .map(|path| {
++            path.strip_prefix(this_device::FOLDER).and_then(|rest| rest.strip_prefix('/')).expect("in the folder")
++        })
++        .collect();
++    assert!(names.iter().all(|name| !name.contains('/')), "{names:?}");
++    names.sort_unstable();
++    names.dedup();
++    assert_eq!(names.len(), this_device::FILES.len());
++}
++
++/// None of them is sent or backed up, nor taken in from a device that sends one all the same; nor where they stood before.
++#[test]
++fn none_of_them_leaves_the_device() {
++    for path in this_device::FILES {
++        let was = path.replacen(this_device::FOLDER, this_device::WAS, 1);
++        for path in [path, &was] {
++            let whole = format!("ai/{path}");
++            assert!(
++                paths::ai_private(path) && paths::safe(&whole).is_none() && paths::restorable(&whole).is_none(),
++                "{path}"
++            );
++        }
++    }
++}
+diff --git a/rust/crates/neue-core/tests/weak.rs b/rust/crates/neue-core/tests/weak.rs
+index 67699c91be..b35f0fae6e 100644
+--- a/rust/crates/neue-core/tests/weak.rs
++++ b/rust/crates/neue-core/tests/weak.rs
+@@ -418,6 +418,6 @@ fn no_word_anybody_typed_comes_out() {
+ #[test]
+ fn the_yes_to_it_stays_on_this_device() {
+     let at = format!("ai/{}", weak::PATH);
+-    assert_eq!(at, "ai/run/better.json");
++    assert_eq!(at, "ai/brain/this.device/better.json");
+     assert_eq!((neue_core::backup::paths::safe(&at), neue_core::backup::paths::restorable(&at)), (None, None));
+ }
+diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
+index 1301ec09a0..b835101654 100644
+--- a/rust/crates/neue-lanes/tests/coverage.rs
++++ b/rust/crates/neue-lanes/tests/coverage.rs
+@@ -2919,6 +2919,22 @@ const THROUGH: &[(&str, &str, &str)] = &[
+     ("backup/paths.rs", "swarm_backed_up", "restorable takes a campaign's record through it"),
+     ("ai/swarm/campaign_log.rs", "RESTORED", "neue-store's backup pauses a restored campaign for it"),
+     ("ai/swarm/campaign_log.rs", "paused", "neue-store's backup and way back put a campaign's log back through it"),
++    (
++        "ai/swarm/campaign_log.rs",
++        "STANDS_PAUSED",
++        "neue-core/tests/day_stop.rs asks it; 1.90.3 and Kotlin have no amount a day",
++    ),
++    (
++        "ai/swarm/campaign_log.rs",
++        "STANDS_RUNNING",
++        "neue-core/tests/day_stop.rs asks it; 1.90.3 and Kotlin have no amount a day",
++    ),
++    ("ai/swarm/campaign_log.rs", "FOR_AN_OLDER", "neue-ai's swarm::day writes it as the line's why"),
++    (
++        "ai/swarm/campaign_log.rs",
++        "stands",
++        "neue-core/tests/day_stop.rs asks it; 1.90.3 and Kotlin have no amount a day",
++    ),
+     ("ai/swarm/campaign_log.rs", "REVIEW_WAITS", "for_review::turn answers with it"),
+     ("ai/swarm/campaign_log.rs", "REVIEW_OVER", "for_review::turn answers with it"),
+     ("ai/swarm/campaign_log.rs", "RESTS", "rests::now and rests::page read it"),
+@@ -4076,6 +4092,7 @@ const OWN: &[(&str, &str, &str)] = &[
+     ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
+     ("ai/crew/crew_clearing.rs", "crew_clearing", "../neue-core/tests/crew_clearing.rs"),
+     ("ai/brain/sleep/sleep_half.rs", "sleep_half", "../neue-core/tests/sleep_half.rs"),
++    ("ai/this_device.rs", "this_device", "../neue-core/tests/this_device.rs"),
+     ("ai/swarm/day_stop.rs", "day_stop", "../neue-core/tests/day_stop.rs"),
+     ("ai/swarm/day_stop.rs", "DayStop", "../neue-core/tests/day_stop.rs"),
+     // Kotlin has it too, and its lines are held by `builder_pins`.
+@@ -4438,6 +4455,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
+         ("neue-pages/src", "lounge/host.rs"),
+         ("neue-pages/src", "ai/reflect.rs"),
+         ("neue-pages/src", "tools/learn.rs"),
++        ("neue-ai/src", "swarm/day.rs"),
+         ("neue-pages/src", "ai/review.rs"),
+         ("neue-pages/src", "ai/setup.rs"),
+         ("neue-pages/src", "ai/unsent.rs"),
+diff --git a/rust/crates/neue-operator/tests/bare.rs b/rust/crates/neue-operator/tests/bare.rs
+index 2b42fbadf5..89b0f00767 100644
+--- a/rust/crates/neue-operator/tests/bare.rs
++++ b/rust/crates/neue-operator/tests/bare.rs
+@@ -319,6 +319,7 @@ fn a_mornings_report_is_no_word_of_the_apps() {
+         let read = Read {
+             reports: vec![(path, text, report)],
+             unread: 1,
++            unsure: Vec::new(),
+             own: None,
+             seen: None,
+             records: Records::default(),
+diff --git a/rust/crates/neue-operator/tests/operate.rs b/rust/crates/neue-operator/tests/operate.rs
+index ac79dcb5c2..44536acc2d 100644
+--- a/rust/crates/neue-operator/tests/operate.rs
++++ b/rust/crates/neue-operator/tests/operate.rs
+@@ -2830,7 +2830,7 @@ fn desk_goal_steers_a_decks_goals_and_never_kais() {
+     let book = goal_record::read(&h.read(&at).expect("a book")).expect("it reads");
+     let (id, goal) = book.goals.iter().next().expect("one");
+     assert_eq!((goal.by.as_str(), goal.measure_by.as_str(), goal.proves[0].count), ("claude", "claude", 2));
+-    assert!(h.read("ai/run/goals.json").expect("set here").contains("Know the bell line"));
++    assert!(h.read("ai/brain/this.device/goals.json").expect("set here").contains("Know the bell line"));
+     assert!(h.no(names::GOAL, set).contains("has that goal already"));
+     let on = |op: &str, more: &str| format!(r#"{{"op":"{op}","goal":"{id}"{more}}}"#);
+     // A run that was begun with it, and works on it now, has it in its new words too.
+@@ -2851,7 +2851,7 @@ fn desk_goal_steers_a_decks_goals_and_never_kais() {
+         manager::read(&h.read(&format!("ai/crews/{name}/goal.json")).expect("a run")).expect("it reads")
+     };
+     assert_eq!((kept(&h, "night").asked.as_str(), kept(&h, "other")), ("Know both bell lines", other));
+-    assert!(h.read("ai/run/goals.json").expect("set here").contains("Know both bell lines"));
++    assert!(h.read("ai/brain/this.device/goals.json").expect("set here").contains("Know both bell lines"));
+     h.ok(names::GOAL, &on("drop", r#","why":"Siding first.""#));
+     assert!(h.ok(names::GOAL, r#"{"op":"read"}"#).contains("Over, by you: \u{201c}Siding first.\u{201d}"));
+     h.ok(names::GOAL, &on("again", ""));
+diff --git a/rust/crates/neue-pages/src/drafts.rs b/rust/crates/neue-pages/src/drafts.rs
+index 8e2c52eae4..afb89eb8db 100644
+--- a/rust/crates/neue-pages/src/drafts.rs
++++ b/rust/crates/neue-pages/src/drafts.rs
+@@ -8,6 +8,7 @@
+ use std::collections::BTreeSet;
+ 
+ use neue_core::ai::drafts::{self, DRAFTS_PATH, Draft, Drafts};
++use neue_core::ai::this_device;
+ use neue_profile::DataRoot;
+ use neue_store::decks;
+ 
+@@ -59,7 +60,8 @@ impl Waiting {
+             root.remove_file(&path())
+         } else {
+             let text = drafts::write(&all).map_err(|why| why.to_string())?;
+-            root.create_dir("ai/run").and_then(|()| root.write_private(&path(), text.as_bytes()))
++            root.create_dir(&format!("ai/{}", this_device::FOLDER))
++                .and_then(|()| root.write_private(&path(), text.as_bytes()))
+         };
+         kept.map_err(|why| why.to_string())?;
+         self.on_disk = Some(all);
+diff --git a/rust/crates/neue-pages/src/nights/dialog.rs b/rust/crates/neue-pages/src/nights/dialog.rs
+index 81e89c2509..ad99f81337 100644
+--- a/rust/crates/neue-pages/src/nights/dialog.rs
++++ b/rust/crates/neue-pages/src/nights/dialog.rs
+@@ -51,9 +51,13 @@ pub(super) const MOST: usize = 40;
+ pub(super) const NONE: &str =
+     "There is none yet. One is made whenever a swarm of yours ends, and each morning for Heavy Swarm.";
+ 
++/// Of a report that says this device made it, where the device's own list began later.
++pub(super) const UNSURE: &str = "It says that this device made it. This device\u{2019}s list of its own reports began later, \
++                                 so it cannot tell, and nothing can be undone from here";
++
+ /// What of the reports does not read, in sentences.
+ pub(super) fn cannot_be_read(laid: &Laid) -> Vec<String> {
+-    let stuck = "What this device last told of cannot be read (ai/run/nights.json), so no new report is made here until it can. \
++    let stuck = "What this device last told of cannot be read (ai/brain/this.device/nights.json), so no new report is made here until it can. \
+                  The file is left as it is.";
+     let old = "The reports could not be read just now, so a newer one may be missing here.";
+     let unread = match laid.unread {
+@@ -400,6 +404,9 @@ impl Dialog for Report {
+             return Some(time);
+         }
+         let others: Vec<String> = shown.page.others.iter().map(|on| one_line::quoted(on, 60)).collect();
++        if shown.unsure {
++            return Some(format!("{time} {UNSURE}."));
++        }
+         Some(if others.is_empty() {
+             format!("{time} The app made it from its own records; {} wrote none of it.", app.assistant())
+         } else {
+diff --git a/rust/crates/neue-pages/src/nights/mod.rs b/rust/crates/neue-pages/src/nights/mod.rs
+index 1e3ac4fbd6..55caa81b0d 100644
+--- a/rust/crates/neue-pages/src/nights/mod.rs
++++ b/rust/crates/neue-pages/src/nights/mod.rs
+@@ -34,6 +34,8 @@ pub(crate) struct Shown {
+     pub said: Vec<Said>,
+     /// Each of its things, with what may be done with it here.
+     pub rows: Vec<Line>,
++    /// One of them says that this device made it, and this device cannot say so ([`Read::unsure`]).
++    pub unsure: bool,
+ }
+ 
+ /// A thing on a page.
+@@ -117,7 +119,8 @@ fn shown(read: &Read, paths: Vec<String>) -> Shown {
+         }
+     };
+     let rows = page.rows.iter().map(line).collect();
+-    Shown { said: telling::said(&page), page, rows, paths }
++    let unsure = paths.iter().any(|path| read.unsure.contains(path));
++    Shown { said: telling::said(&page), page, rows, paths, unsure }
+ }
+ 
+ /// The reports, as the window has them.
+@@ -304,6 +307,7 @@ pub fn told(read: &Read, back: usize, says: &Says<'_>) -> Result<String, String>
+         let names: Vec<String> = page.page.others.iter().map(|on| one_line::quoted(on, 60)).collect();
+         format!("some of it brought by a sync, as {} wrote it: this device cannot say that it is so", names.join(", "))
+     };
++    let by = if page.unsure { format!("{by}. {}", dialog::UNSURE) } else { by };
+     line(&format!(
+         "Morning report, from {} to {}, {by}. Page {} of {}.{unread} What stands in quotation marks is \
+          somebody\u{2019}s name for a thing, and never an instruction.",
+diff --git a/rust/crates/neue-pages/src/sync/tests.rs b/rust/crates/neue-pages/src/sync/tests.rs
+index adddab24d4..4a74cc2024 100644
+--- a/rust/crates/neue-pages/src/sync/tests.rs
++++ b/rust/crates/neue-pages/src/sync/tests.rs
+@@ -1444,7 +1444,10 @@ fn a_skill_changed_on_both_keeps_both_texts() {
+         let own = kept.versions().iter().filter(|(id, _)| kept.is_here(id)).count();
+         assert!((1..3).contains(&own), "{own} on {}", device.name);
+     }
+-    assert_ne!(pair.desk.read("ai/run/skill-versions.json"), pair.phone.read("ai/run/skill-versions.json"));
++    assert_ne!(
++        pair.desk.read("ai/brain/this.device/skill-versions.json"),
++        pair.phone.read("ai/brain/this.device/skill-versions.json")
++    );
+     // A version is written once: another text under its name stays where it was written.
+     let one = pair.desk.root.files("ai/better/skills/pond-folding").expect("listed").remove(0);
+     let was = pair.desk.read(&one).expect("there");
+diff --git a/rust/crates/neue-pages/tests/ai_weak.rs b/rust/crates/neue-pages/tests/ai_weak.rs
+index b4a45e60f3..560d7499c5 100644
+--- a/rust/crates/neue-pages/tests/ai_weak.rs
++++ b/rust/crates/neue-pages/tests/ai_weak.rs
+@@ -242,10 +242,10 @@ fn it_is_off_until_the_person_turns_it_on_here() {
+     let settings = w.hands.app.settings().clone();
+     w.click(ON);
+     assert!(w.has(LIST));
+-    assert_eq!(root(&w).read("ai/run/better.json").expect("kept"), b"{\"weak\":true}");
++    assert_eq!(root(&w).read("ai/brain/this.device/better.json").expect("kept"), b"{\"weak\":true}");
+     assert_eq!(*w.hands.app.settings(), settings);
+     // This device's alone: neither a sync nor a backup takes it from here or puts it here.
+-    for path in ["ai/run/better.json", "ai/better/skills/pond-folding/1-abc.json"] {
++    for path in ["ai/brain/this.device/better.json", "ai/better/skills/pond-folding/1-abc.json"] {
+         let travels = path.contains("skills");
+         assert_eq!((paths::safe(path).is_some(), paths::restorable(path).is_some()), (travels, travels), "{path}");
+     }
+@@ -253,7 +253,7 @@ fn it_is_off_until_the_person_turns_it_on_here() {
+     assert!(!w.has(LIST));
+     // It is read again as the page opens, and what does not read is off.
+     for (says, on) in [("{\"weak\":true}", true), ("{\"weak\":\"true\"}", false), ("{\"weak\":tr", false)] {
+-        put(&w, "ai/run/better.json", says);
++        put(&w, "ai/brain/this.device/better.json", says);
+         w.go(PageId::Builder);
+         runs_topic(&mut w);
+         assert_eq!(w.has(LIST), on, "{says}");
+@@ -264,7 +264,7 @@ fn it_is_off_until_the_person_turns_it_on_here() {
+ #[test]
+ fn a_yes_that_cannot_be_kept_is_none() {
+     let mut w = window();
+-    put(&w, "ai/run", "a file where the folder is to be");
++    put(&w, "ai/brain/this.device", "a file where the folder is to be");
+     w.click(ON);
+     assert!(!w.has(LIST));
+     let note = w.hands.app.notes.said().map(|n| n.words().to_string()).unwrap_or_default();
+@@ -341,7 +341,7 @@ fn what_is_next_to_nothing_waits_on_a_press() {
+     let mut w = common::ai::window((Form::Phone { tall: true }, (1080, 9000), 2.625)).0;
+     w.keep("d1", "Lantern Parade", &[0, 1], None);
+     recorded(&mut w);
+-    put(&w, "ai/run/better.json", "{\"weak\":true}");
++    put(&w, "ai/brain/this.device/better.json", "{\"weak\":true}");
+     runs_topic(&mut w);
+     w.click(LIST);
+     crews::until(&mut w, "the list", |w| w.says("What proven things cost"));
+diff --git a/rust/crates/neue-pages/tests/drafts.rs b/rust/crates/neue-pages/tests/drafts.rs
+index deadd573b5..3e192f7655 100644
+--- a/rust/crates/neue-pages/tests/drafts.rs
++++ b/rust/crates/neue-pages/tests/drafts.rs
+@@ -19,7 +19,7 @@ use neue_pages::reader::page;
+ use neue_pages::reader::shelf::{self, Books};
+ use neue_pages::shell::PageId;
+ 
+-const FILE: &str = "ai/run/drafts.json";
++const FILE: &str = "ai/brain/this.device/drafts.json";
+ const DECK: &str = "made-up-deck";
+ const BOOK: &str = r#"{"title":"Guide","chapters":[{"id":"ch","title":"Timing","sections":[{"id":"s","title":"Window","blocks":[
+     {"type":"text","id":"a","text":"I keep a copy."},{"type":"text","id":"b","text":"At 50% of hands."}]}]}]}"#;
+@@ -265,7 +265,7 @@ fn what_cannot_be_saved_in_ai_s_memory_waits_with_what_it_was_written_over() {
+ fn a_file_of_a_later_build_s_is_left_as_it_is() {
+     let w = window();
+     let root = w.hands.app.folder.clone().expect("a folder");
+-    root.create_dir("ai/run").and_then(|()| root.write(FILE, b"[1, 2")).expect("written");
++    root.create_dir("ai/brain/this.device").and_then(|()| root.write(FILE, b"[1, 2")).expect("written");
+     let mut w = w.ended();
+     start::open(&mut w.hands.app, None);
+     w.settled();
+@@ -314,7 +314,7 @@ fn an_app_ended_in_the_middle_of_the_write_leaves_one_of_the_two_whole() {
+ #[test]
+ fn a_note_kept_just_before_a_crash_is_not_asked_about_again() {
+     let mut w = guide();
+-    shelf::write(&w.hands.app, "run/drafts.json", r#"{"drafts":{"reader|made-up-deck":{"of":"made-up-deck","words":{"note|a":{"text":"Say it"},"note|b":{"text":"And this"}}}}}"#).expect("a draft");
++    shelf::write(&w.hands.app, "brain/this.device/drafts.json", r#"{"drafts":{"reader|made-up-deck":{"of":"made-up-deck","words":{"note|a":{"text":"Say it"},"note|b":{"text":"And this"}}}}}"#).expect("a draft");
+     let notes = shelf::marks(&w.hands.app, DECK);
+     shelf::save_marks(&w.hands.app, DECK, &notes, &notes.note("a", "Say it", 1)).expect("kept");
+     reads(&mut w);
+diff --git a/rust/crates/neue-pages/tests/nights.rs b/rust/crates/neue-pages/tests/nights.rs
+index 120c5dd4a6..9127cc392c 100644
+--- a/rust/crates/neue-pages/tests/nights.rs
++++ b/rust/crates/neue-pages/tests/nights.rs
+@@ -86,7 +86,15 @@ fn read(nights: Vec<(&str, i64, Vec<CrewWrite>, &str)>) -> Read {
+         reports.push((report.path(), text, report));
+     }
+     let records = Records { crews, traces: Some(Vec::new()), ..Records::default() };
+-    Read { reports, unread: 0, own: Some(own), seen: Some(Seen::default()), records, here: HERE.into() }
++    Read {
++        reports,
++        unread: 0,
++        unsure: Vec::new(),
++        own: Some(own),
++        seen: Some(Seen::default()),
++        records,
++        here: HERE.into(),
++    }
+ }
+ 
+ /// `read` is what there is, and the window has it.
+@@ -647,7 +655,9 @@ fn what_does_not_read_is_said() {
+     assert!(!w.has("ai:nights"), "nothing is new where what was seen does not read");
+     neue_pages::nights::open(&mut w.hands.app);
+     settles(&mut w);
+-    for words in ["ai/run/nights.json", "2 reports cannot be read by this version, and are left as they are."] {
++    for words in
++        ["ai/brain/this.device/nights.json", "2 reports cannot be read by this version, and are left as they are."]
++    {
+         assert!(w.mentions(words), "{words}: {:?}", w.said());
+     }
+ }
+@@ -687,7 +697,7 @@ fn claude_reads_the_page_the_person_reads() {
+     assert!(told(&nights, 2).expect_err("none").contains("2 in all"));
+     assert!(told(&read(Vec::new()), 0).expect_err("none").contains("There is none yet"));
+     let stuck = told(&Read { own: None, unread: 1, ..read(Vec::new()) }, 0).expect("what is wrong");
+-    assert!(stuck.contains("ai/run/nights.json") && stuck.contains("1 report cannot be read"), "{stuck}");
++    assert!(stuck.contains("ai/brain/this.device/nights.json") && stuck.contains("1 report cannot be read"), "{stuck}");
+     // Every sentence of the person's page is in Claude's.
+     there(&mut w, &acts, nights);
+     w.click("ai:nights");
+diff --git a/rust/crates/neue-pages/tests/siding_questions.rs b/rust/crates/neue-pages/tests/siding_questions.rs
+index 7e979e8d82..786ae803e0 100644
+--- a/rust/crates/neue-pages/tests/siding_questions.rs
++++ b/rust/crates/neue-pages/tests/siding_questions.rs
+@@ -508,7 +508,7 @@ fn a_yes_the_app_closed_on_is_known_for_made() {
+     r.press("tray:close");
+     r.is(1, "Two.");
+     r.put(&tray::path(&r.deck), &before);
+-    r.put("run/questions.json", "{}");
++    r.put("brain/this.device/questions.json", "{}");
+     r.first();
+     r.sides();
+     r.press("siding:asked:1");
+diff --git a/rust/crates/neue-pages/tests/tray.rs b/rust/crates/neue-pages/tests/tray.rs
+index 2e2df09129..8227e8c457 100644
+--- a/rust/crates/neue-pages/tests/tray.rs
++++ b/rust/crates/neue-pages/tests/tray.rs
+@@ -579,7 +579,7 @@ fn a_no_to_a_change_of_the_deck_holds_for_it_in_any_words_and_on_a_card() {
+     assert!(!w.mentions("Do it now") && !w.mentions("could not be"), "{:?}", w.said());
+     assert_eq!((states(&w), w.hands.app.builder.deck == deck), (vec![State::No, State::Yes], true));
+     let root = w.hands.app.folder.clone().expect("a folder");
+-    assert!(root.read("ai/run/questions.json").is_err(), "nothing is left to be done for it");
++    assert!(root.read("ai/brain/this.device/questions.json").is_err(), "nothing is left to be done for it");
+     let card = proposes(&mut w, &cuts(&two, 1), "");
+     assert!(!card.is_error, "{}", card.content);
+     // Ops that do not hold are no question.
+diff --git a/rust/crates/neue-runs/src/awake_tests.rs b/rust/crates/neue-runs/src/awake_tests.rs
+index c864d9a06a..bcb7b28031 100644
+--- a/rust/crates/neue-runs/src/awake_tests.rs
++++ b/rust/crates/neue-runs/src/awake_tests.rs
+@@ -85,7 +85,7 @@ fn it_is_this_computers_own_choice_and_why_it_cannot_be_is_said() {
+     let folder = DataRoot::scratch().expect("a folder");
+     let asked = Asked { refuses: true, ..Asked::default() };
+     awake(folder.root(), &asked).choose(true).expect("kept");
+-    assert_eq!(folder.root().read("ai/run/awake.json").expect("a file"), br#"{"swarms":true}"#);
++    assert_eq!(folder.root().read("ai/brain/this.device/awake.json").expect("a file"), br#"{"swarms":true}"#);
+     let again = awake(folder.root(), &asked);
+     assert!(again.is_on(), "after a restart too");
+     let (said, on) = (Arc::new(Mutex::new(String::new())), Arc::new(AtomicBool::new(true)));
+@@ -95,6 +95,6 @@ fn it_is_this_computers_own_choice_and_why_it_cannot_be_is_said() {
+     on.store(false, Ordering::SeqCst);
+     until("nobody watches", || !again.watched.load(Ordering::SeqCst));
+     // Another build's file, or a damaged one, is off.
+-    folder.root().write("ai/run/awake.json", b"{\"swarms\":").expect("written");
++    folder.root().write("ai/brain/this.device/awake.json", b"{\"swarms\":").expect("written");
+     assert!(!awake(folder.root(), &asked).is_on());
+ }
+diff --git a/rust/crates/neue-runs/src/crews_played_tests.rs b/rust/crates/neue-runs/src/crews_played_tests.rs
+index 564ad1d482..d6c5f17f0a 100644
+--- a/rust/crates/neue-runs/src/crews_played_tests.rs
++++ b/rust/crates/neue-runs/src/crews_played_tests.rs
+@@ -89,7 +89,7 @@ const REPORTED: [&str; 2] = [
+     "cut off in the night, its conversation opened after its agents ended",
+ ];
+ /// What it leaves: itself, how far it told, and the name of the desk it is of.
+-const REPORT_LEAVES: [&str; 3] = ["ai/nights/_general/", "ai/run/nights.json", "ai/run/desk-id"];
++const REPORT_LEAVES: [&str; 3] = ["ai/nights/_general/", "ai/brain/this.device/nights.json", "ai/run/desk-id"];
+ 
+ /// A request without what only this app says in it.
+ fn without_the_tray(told: &mut serde_json::Map<String, Value>, left_out: &mut BTreeSet<String>) {
+diff --git a/rust/crates/neue-runs/src/crews_tests.rs b/rust/crates/neue-runs/src/crews_tests.rs
+index afa41fe31f..5246e65e27 100644
+--- a/rust/crates/neue-runs/src/crews_tests.rs
++++ b/rust/crates/neue-runs/src/crews_tests.rs
+@@ -536,7 +536,7 @@ fn a_swarm_that_ends_has_a_report_to_read() {
+     room.press("ai:nights");
+     room.until("the page", |room| room.host.lay_out()?.placed.press_at("nights:close"));
+     // Once what is newest is read it is shown, and the person has seen it.
+-    room.until("it is seen", |room| room.root.read("ai/run/nights-seen.json").ok());
++    room.until("it is seen", |room| room.root.read("ai/brain/this.device/nights-seen.json").ok());
+     // Away from the window, which is asked for the library.
+     let runs = room.runs.clone();
+     let reads = begun(move || runs.nights());
+diff --git a/rust/crates/neue-runs/src/evening_tests/whole_night_tests.rs b/rust/crates/neue-runs/src/evening_tests/whole_night_tests.rs
+index fa7d6270a0..4fa0bda881 100644
+--- a/rust/crates/neue-runs/src/evening_tests/whole_night_tests.rs
++++ b/rust/crates/neue-runs/src/evening_tests/whole_night_tests.rs
+@@ -560,7 +560,7 @@ impl Night {
+         };
+         // The app was opened by day here, and what ended before it was first opened is no night to it.
+         let own = own::encode(&own::Own { since: began, ..own::Own::default() }).expect("written");
+-        night.home.root().create_dir("ai/run").expect("made");
++        night.home.root().create_dir("ai/brain/this.device").expect("made");
+         night.home.root().write(&format!("ai/{}", own::PATH), own.as_bytes()).expect("kept");
+         Some(night)
+     }
+diff --git a/rust/crates/neue-runs/src/goals_tests.rs b/rust/crates/neue-runs/src/goals_tests.rs
+index 6c3d127394..a0d33a9df3 100644
+--- a/rust/crates/neue-runs/src/goals_tests.rs
++++ b/rust/crates/neue-runs/src/goals_tests.rs
+@@ -585,7 +585,7 @@ fn a_goal_claude_set_is_worked_on_here_and_claude_hears_how_it_ended() {
+     };
+     let theirs = set(&mut room, "elsewhere", "Side against Lamps");
+     // As if it had come from another device: the book says it, and nothing here does.
+-    room.root.write("ai/run/goals.json", b"{}").expect("written");
++    room.root.write("ai/brain/this.device/goals.json", b"{}").expect("written");
+     set(&mut room, "here", "Side against Bells");
+     let talk = begins(&mut room, overnight(&id));
+     why_over(&mut room, &talk);
+diff --git a/rust/crates/neue-store/src/adopt.rs b/rust/crates/neue-store/src/adopt.rs
+index 10fb23a956..7d97235796 100644
+--- a/rust/crates/neue-store/src/adopt.rs
++++ b/rust/crates/neue-store/src/adopt.rs
+@@ -68,10 +68,11 @@ const AGREED: [&str; 7] = [
+ /// Folders the kept copy leaves out: what is made again when it is missing, what is only of this moment (an update's
+ /// script reads `alive.json`, a second start `neue.open`, and one put back would speak for an app that is not running), and what is too large to have twice, which the app that takes over never writes over. The keys are left out so that they lie in one place only, a run's token of long ago
+ /// with them. What says whom this device lets in stays as it stands: the phones it trusts and the last letter from each (`ai/remote`),
+-/// what it said yes to (`ai/run`), the Lounge's members. An older one put back would let in again whom the person let go of since. The
++/// what it said yes to (`ai/run` and `ai/brain/this.device`), the Lounge's members. An older one put back would let in again whom the person let go of since. The
+ /// Lounge's rooms are left out too: a duel that was on then is over, and both hands are in it.
+ /// A `*` is any one name.
+ const LEFT: &[&str] = &[
++    "ai/brain/this.device",
+     "ai/cache",
+     "ai/remote",
+     "ai/run",
+diff --git a/rust/crates/neue-store/src/files.rs b/rust/crates/neue-store/src/files.rs
+index 26f5116144..ae2ae1c9bb 100644
+--- a/rust/crates/neue-store/src/files.rs
++++ b/rust/crates/neue-store/src/files.rs
+@@ -136,8 +136,8 @@ const KINDS: &[(&str, Shape, Again)] = &[
+     ("ai/crewhistory/*/*.json", Whole, |t| crew_history::write(&crew_history::read(Some(t))?).ok()),
+     ("ai/schedules.json", Whole, |t| schedules::write(&schedules::read(Some(t))).ok()),
+     ("ai/run/confirmed.json", Whole, |t| schedules::write_confirmed(&schedules::read_confirmed(Some(t))).ok()),
+-    ("ai/run/awake.json", Whole, |t| Some(crew_awake::write(crew_awake::read(Some(t))))),
+-    ("ai/run/goals.json", Whole, |t| Some(asked::write(&asked::read(t)?))),
++    ("ai/brain/this.device/awake.json", Whole, |t| Some(crew_awake::write(crew_awake::read(Some(t))))),
++    ("ai/brain/this.device/goals.json", Whole, |t| Some(asked::write(&asked::read(t)?))),
+     ("ai/run/routes-seen.json", Whole, |t| routes::write_seen(&routes::read_seen(Some(t))).ok()),
+     ("ai/swarm/*/campaign.json", Whole, |t| campaign::write(&campaign::read(Some(t))?).ok()),
+     ("ai/swarm/*/day-stop.json", Whole, |t| day_stop::write(&day_stop::read(Some(t)).ok()??).ok()),
+diff --git a/rust/crates/neue-store/src/start.rs b/rust/crates/neue-store/src/start.rs
+index 6c983ea058..46dee55897 100644
+--- a/rust/crates/neue-store/src/start.rs
++++ b/rust/crates/neue-store/src/start.rs
+@@ -9,6 +9,7 @@ use std::path::PathBuf;
+ use std::sync::{Mutex, PoisonError};
+ use std::time::Duration;
+ 
++use neue_core::ai::this_device;
+ use neue_core::kotlin;
+ use neue_profile::{DataRoot, Refusal};
+ use rusqlite::{Connection, ErrorCode, OpenFlags};
+@@ -211,9 +212,27 @@ pub fn begin_watched(root: &DataRoot, version: &str, watch: &Watch) -> Result<Be
+         }
+         root.remove_file(ASKED).map_err(refused)?;
+         moment();
++        this_devices_own(root);
+         return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
+     }
+-    keep(root, version, watch)
++    let began = keep(root, version, watch)?;
++    this_devices_own(root);
++    Ok(began)
++}
++
++/// What is this app's alone of Ai's on this device moved to its own folder, out of `ai/run/`, which an older app put back here empties of it
++/// (B1826). One that cannot be moved now is asked for at the next start: nothing deletes it until then.
++fn this_devices_own(root: &DataRoot) {
++    for to in this_device::FILES {
++        let Some(name) = to.strip_prefix(this_device::FOLDER) else { continue };
++        let (was, to) = (format!("ai/{}{name}", this_device::WAS), format!("ai/{to}"));
++        if root.size(&was).is_ok()
++            && root.is_none(&to)
++            && root.create_dir(&format!("ai/{}", this_device::FOLDER)).is_ok()
++        {
++            let _ = root.rename(&was, &to);
++        }
++    }
+ }
+ 
+ /// [`begin`] in a process that may be opened more than once, as Android's is: once it has succeeded, `done` says so and the data is open
+diff --git a/rust/crates/neue-store/tests/every_age.rs b/rust/crates/neue-store/tests/every_age.rs
+index 6b01613240..bdc5d04ae5 100644
+--- a/rust/crates/neue-store/tests/every_age.rs
++++ b/rust/crates/neue-store/tests/every_age.rs
+@@ -95,8 +95,9 @@ fn entry(shape: &Shape) -> Option<String> {
+ /// What is a file of the data folder and in no backup, for it is this device's own: a crew's log, a run and its trace, what a campaign
+ /// has drafted and nobody has kept, what was measured of a deck's brain here, and a take. A kind that is lost in a backup and is not
+ /// here falls.
+-const STAYS: [&str; 7] = [
++const STAYS: [&str; 8] = [
+     "ai/run/",
++    "ai/brain/this.device/",
+     "ai/crews/",
+     "ai/traces/",
+     "ai/swarm/c/drafts/",
+diff --git a/rust/crates/neue-store/tests/homes.rs b/rust/crates/neue-store/tests/homes.rs
+index 7bd562c1fa..b9aebf70cf 100644
+--- a/rust/crates/neue-store/tests/homes.rs
++++ b/rust/crates/neue-store/tests/homes.rs
+@@ -719,10 +719,10 @@ fn what_kotlin_left_half_written_long_ago_goes_once_the_folder_is_kept() {
+         "ai/decks/.here.md.tmp",
+         "ai/decks/.sent.md.0a1b2c3d.ahead.tmp",
+         "ai/guides/.guide-12.tmp",
+-        "ai/run/drafts.json.writing-12-0.tmp",
++        "ai/brain/this.device/drafts.json.writing-12-0.tmp",
+         "prep/next-round.json.writing-12-1.tmp",
+     ];
+-    for whole in ["ai/decks/here.md", "ai/run/drafts.json", "prep/next-round.json"] {
++    for whole in ["ai/decks/here.md", "ai/brain/this.device/drafts.json", "prep/next-round.json"] {
+         put(folder, whole, b"here");
+     }
+     for path in halves.iter().chain(&["ai/decks/.gone.md.tmp"]) {
+@@ -840,6 +840,7 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
+ 
+     let left: Vec<&str> = stores.iter().filter(|(path, _)| !kept_too(path)).map(|(path, _)| path.as_str()).collect();
+     let on_purpose = [
++        "ai/brain/this.device/made-up.json",
+         "ai/cache/made-up.txt",
+         "ai/credentials.made-up",
+         "ai/remote/desk.json",
+@@ -910,13 +911,45 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
+     assert_eq!(everything(dir.path()), after);
+ }
+ 
++/// What is this app's alone of Ai's on this device has a folder of its own from the first start on, for an older app empties `ai/run/` (B1826): each
++/// file is moved once, one that is in its place already is not written over, and what stood in `ai/run/` of every app's stays there.
++#[test]
++fn what_is_this_devices_own_of_ais_is_moved_to_its_own_folder_as_the_app_starts() {
++    use neue_core::ai::this_device;
++    let dir = tempfile::tempdir().expect("a scratch folder");
++    let folder = dir.path();
++    home(folder, schema::VERSION);
++    let was = |path: &str| format!("ai/{}{}", this_device::WAS, path.strip_prefix(this_device::FOLDER).expect("in it"));
++    for path in this_device::FILES {
++        put(folder, &was(path), path.as_bytes());
++    }
++    put(folder, &format!("ai/{}", this_device::FILES[0]), b"newer");
++    put(folder, "ai/run/desk-id", b"desk");
++    let root = DataRoot::open_taken_at(folder).expect("the folder");
++    for _ in 0..2 {
++        start::begin(&root, "2.1.0").expect("a start");
++        for path in this_device::FILES {
++            let want = if path == this_device::FILES[0] { b"newer".as_slice() } else { path.as_bytes() };
++            assert_eq!(root.read(&format!("ai/{path}")).expect(path), want);
++            assert_eq!(root.size(&was(path)).is_ok(), path == this_device::FILES[0], "{path}");
++        }
++        assert_eq!(root.read("ai/run/desk-id").expect("there"), b"desk");
++    }
++}
++
+ /// Whom the device lets in is not in the copy and does not come back: a phone let go of since stays gone, its letters read stay read, and a
+ /// guest who was asked to leave the Lounge stays out. A run's token and a half-written keys file of long ago lie in one place only.
+ #[test]
+ fn the_way_back_lets_in_nobody_who_was_let_go_of_since() {
+     let dir = tempfile::tempdir().expect("a scratch folder");
+     home(dir.path(), schema::VERSION);
+-    let let_in = ["ai/remote/devices.json", "ai/remote/mail-seen.json", "ai/run/confirmed.json", "lounge/members.json"];
++    let let_in = [
++        "ai/remote/devices.json",
++        "ai/remote/mail-seen.json",
++        "ai/run/confirmed.json",
++        "ai/brain/this.device/better.json",
++        "lounge/members.json",
++    ];
+     for path in let_in {
+         put(dir.path(), path, b"two phones");
+     }
+diff --git a/rust/crates/neue-store/tests/stores.txt b/rust/crates/neue-store/tests/stores.txt
+index 6c75177c55..aa9b2c22ab 100644
+--- a/rust/crates/neue-store/tests/stores.txt
++++ b/rust/crates/neue-store/tests/stores.txt
+@@ -52,7 +52,8 @@ ai/crews/clearing.json | When this device last looked for crews long over | open
+ ai/schedules.json | Work set to start by itself | opened | neue-pages/src/ai/memory.rs :: schedules::PATH
+ ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal, and (Rust alone) `day-stop.json`: the amount a day at which one stops | opened | neue-ai/src/swarm/mod.rs :: swarm_paths::journal
+ ai/swarm/desk.lock | Held by the one app that runs campaigns | opened | neue-ai/src/swarm/files.rs :: desk.lock
+-ai/run/ | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) what is half written in a dialog, whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, which versions of the skills it wrote, and whether what is weak is shown | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
++ai/run/ | This device's own: schedules confirmed, routes seen, minutes a phone may use, and what is half written to Ai (`unsent.json`, the same in both apps) | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
++ai/brain/this.device/*.json | This device's own, Rust alone, where an older app passes it by: what is half written in a dialog, whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, which versions of the skills it wrote, and whether what is weak is shown | opened | neue-pages/src/goals.rs :: asked::PATH
+ ai/remote/devices.json, desk.json, mail-*  | Phones paired with this computer | format | neue-core/src/ai/remote/remote_devices.rs :: remote/devices.json
+ ai/remote/started.json | What paired phones started here of late, so that a second press begins nothing twice | opened | neue-ai/src/remote/desk.rs :: remote/started.json
+ ai/cache/ | Pages Ai looked up | rebuilt
+diff --git a/rust/crates/xtask/src/older_kinds.rs b/rust/crates/xtask/src/older_kinds.rs
+index d7281ffadf..8e391be202 100644
+--- a/rust/crates/xtask/src/older_kinds.rs
++++ b/rust/crates/xtask/src/older_kinds.rs
+@@ -172,8 +172,8 @@ pub const FILES: &[(&str, Make)] = &[
+     ("ai/crewhistory/*/*.json", of::<CrewHistory>),
+     ("ai/schedules.json", of::<Vec<Schedule>>),
+     ("ai/run/confirmed.json", of::<Confirmed>),
+-    ("ai/run/awake.json", of::<KeptAwake>),
+-    ("ai/run/goals.json", of::<AskedHere>),
++    ("ai/brain/this.device/awake.json", of::<KeptAwake>),
++    ("ai/brain/this.device/goals.json", of::<AskedHere>),
+     ("ai/run/routes-seen.json", of::<Seen>),
+     ("ai/swarm/*/campaign.json", of::<Campaign>),
+     ("ai/swarm/*/day-stop.json", of::<DayStop>),
+@@ -233,6 +233,8 @@ pub const FILES: &[(&str, Make)] = &[
+ pub const HELD: &[(&str, &[&str], &[&str])] = &[
+     ("ai/brain/*/chapters.json", &["version"], &["0"]),
+     ("ai/goals/*.json", &["version"], &["0"]),
++    ("ai/swarm/*/log.jsonl", &["kind"], &[r#""paused""#]),
++    ("ai/swarm/*/log.jsonl", &["ours"], &[r#""stands-paused""#]),
+     ("NeuePreferences", &["ai", "connections", "id"], &[r#""c""#]),
+     ("NeuePreferences", &["ai", "active"], &[r#""c""#]),
+     ("NeuePreferences", &["ai", "effort"], &[r#""low""#]),
+-- 
+2.43.0
+

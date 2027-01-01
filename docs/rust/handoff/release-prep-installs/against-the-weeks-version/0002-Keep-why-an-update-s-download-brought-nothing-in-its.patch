@@ -1,0 +1,477 @@
+From ba5779a6acecc85e193a0d9a587823b66668c28a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 16:25:39 +0000
+Subject: [PATCH 2/3] Keep why an update's download brought nothing in its
+ window until the next try (B1852) [skip ci]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
+---
+ rust/crates/neue-app/src/versions.rs     |  2 +-
+ rust/crates/neue-net/src/releases.rs     | 14 ++++-
+ rust/crates/neue-pages/src/installers.rs | 78 ++++++++++++++++++------
+ rust/crates/neue-pages/src/updates.rs    | 42 ++++++++++---
+ rust/crates/neue-pages/tests/keeping.rs  | 65 +++++++++++++++++++-
+ tools/release/update-on-android.py       |  4 +-
+ 6 files changed, 171 insertions(+), 34 deletions(-)
+
+diff --git a/rust/crates/neue-app/src/versions.rs b/rust/crates/neue-app/src/versions.rs
+index 693d64767d..04a7b94780 100644
+--- a/rust/crates/neue-app/src/versions.rs
++++ b/rust/crates/neue-app/src/versions.rs
+@@ -120,6 +120,6 @@ impl Releases for Versions {
+         let wanted = Wanted { name: name.to_string(), ..wanted };
+         let fetch: &installers::Fetch =
+             &|url, from, on_piece| releases::installer(url, from, on_piece).map_err(|why| why.to_string());
+-        installers::take(&self.root, &wanted, keep.as_slice(), fetch, &mut |_| {})
++        installers::take(&self.root, &wanted, keep.as_slice(), fetch, &mut |_| {}).map_err(|why| why.to_string())
+     }
+ }
+diff --git a/rust/crates/neue-net/src/releases.rs b/rust/crates/neue-net/src/releases.rs
+index 714dde90be..6822404376 100644
+--- a/rust/crates/neue-net/src/releases.rs
++++ b/rust/crates/neue-net/src/releases.rs
+@@ -12,6 +12,7 @@ use neue_core::kotlin;
+ use neue_core::kotlinx::{self, Failure};
+ use neue_core::kotlinx_class;
+ use neue_core::update::AppVersion;
++use neue_core::update::download::Fault;
+ use neue_core::update::github_release_api::{ANSWERS, one};
+ use neue_core::update::release_track::{Release, Track};
+ 
+@@ -57,20 +58,27 @@ fn kept_at(url: &str) -> bool {
+ ///
+ /// # Errors
+ ///
+-/// The address is not a file of the preview's own, GitHub is not reached, or `on_piece` ended it.
++/// The address is not a file of the preview's own, GitHub is not reached, what comes is not the file ([`Fault::Other`], in its words), or
++/// `on_piece` ended it.
+ pub fn installer(url: &str, from: u64, on_piece: OnPiece<'_>) -> Result<(), NetError> {
+     if !a_file(url) {
+         return Err(NetError::Refused(url.to_string()));
+     }
++    // A page where GitHub would have said where the file is, or another part of it than was asked for.
++    let another = || NetError::Stopped(Fault::Other.to_string());
+     let sent_on = match crate::asked(url, (None, None), &mut crate::Said::default(), &mut |_, _| Ok(())) {
+         Err(NetError::Moved(to)) => to,
+         Err(why) => return Err(why),
+-        Ok(_) => return Err(NetError::Unreadable("GitHub did not say where the file is".to_string())),
++        Ok(_) => return Err(another()),
+     };
+     if !kept_at(&sent_on) {
+         return Err(NetError::Refused(sent_on));
+     }
+-    crate::asked(&sent_on, (Some(from), None), &mut crate::Said::default(), on_piece).map(|_| ())
++    match crate::asked(&sent_on, (Some(from), None), &mut crate::Said::default(), on_piece) {
++        Ok(_) => Ok(()),
++        Err(NetError::Unreadable(_)) => Err(another()),
++        Err(why) => Err(why),
++    }
+ }
+ 
+ /// Where GitHub tells the tags of this app's own.
+diff --git a/rust/crates/neue-pages/src/installers.rs b/rust/crates/neue-pages/src/installers.rs
+index 63cec72ec6..465779b27d 100644
+--- a/rust/crates/neue-pages/src/installers.rs
++++ b/rust/crates/neue-pages/src/installers.rs
+@@ -29,6 +29,24 @@ pub type OnPiece<'a> = &'a mut dyn FnMut(u64, &[u8]) -> Result<(), String>;
+ /// How an installer is asked for: its address, the byte to begin at, and what takes each piece.
+ pub type Fetch = dyn Fn(&str, u64, OnPiece<'_>) -> Result<(), String> + Send + Sync;
+ 
++/// Why an installer is not here.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Why {
++    /// What came is not it, or not the whole of it.
++    Fault(Fault),
++    /// It did not come, or the disk did not take it: in the words of who said so.
++    Said(String),
++}
++
++impl std::fmt::Display for Why {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        match self {
++            Why::Fault(fault) => fault.fmt(f),
++            Why::Said(why) => f.write_str(why),
++        }
++    }
++}
++
+ /// Why the disk refused, in words that say what to do.
+ fn said(why: &io::Error, wanted: &Wanted) -> String {
+     match why.kind() {
+@@ -92,11 +110,12 @@ pub fn take(
+     keep: &[&str],
+     fetch: &Fetch,
+     on_bytes: &mut dyn FnMut(u64),
+-) -> Result<(), String> {
+-    root.create_dir(FOLDER).map_err(|why| why.to_string())?;
+-    let whole = root.file_path(&file(&wanted.name)).map_err(|why| why.to_string())?;
+-    let part = root.file_path(&file(&format!("{}{PART}", wanted.name))).map_err(|why| why.to_string())?;
+-    let disk = |why: io::Error| said(&why, wanted);
++) -> Result<(), Why> {
++    let disk = |why: io::Error| Why::Said(said(&why, wanted));
++    let folder = |why: neue_profile::Refusal| Why::Said(why.to_string());
++    root.create_dir(FOLDER).map_err(folder)?;
++    let whole = root.file_path(&file(&wanted.name)).map_err(folder)?;
++    let part = root.file_path(&file(&format!("{}{PART}", wanted.name))).map_err(folder)?;
+     if let Some(there) = seen(&whole).map_err(disk)? {
+         if there.is(wanted).is_ok() {
+             on_bytes(wanted.size);
+@@ -119,33 +138,45 @@ pub fn take(
+         // Whether it was ended here, whose words those are, and whether anything came: a line lost after that is no server that did
+         // not answer.
+         let (mut ended, mut came) = (false, false);
++        let refused = |why: io::Error| said(&why, wanted);
+         let mut keep = |at: u64, piece: &[u8]| {
+             came = true;
+             if at == 0 && have.length() > 0 {
+                 // The server sends the whole of it again.
+-                file.set_len(0).map_err(disk)?;
+-                file.rewind().map_err(disk)?;
++                file.set_len(0).map_err(refused)?;
++                file.rewind().map_err(refused)?;
+                 have = Seen::default();
+             }
+             if have.length() + piece.len() as u64 > wanted.size {
+                 return Err(Fault::Other.to_string());
+             }
+-            file.write_all(piece).map_err(disk)?;
++            file.write_all(piece).map_err(refused)?;
+             have.take(piece);
+             on_bytes(have.length());
+             Ok(())
+         };
+         let fetched = fetch(&wanted.url, from, &mut |at, piece| keep(at, piece).inspect_err(|_| ended = true));
+         let synced = neue_profile::settled(&file).map_err(disk);
+-        fetched
+-            .map_err(|why| if came && !ended { Fault::Short(have.length(), wanted.size).to_string() } else { why })?;
++        fetched.map_err(|why| {
++            if why == Fault::Other.to_string() {
++                if ended {
++                    // Longer than it may be: gone on with, it would be wrong again. A page in its place says nothing of what is here.
++                    let _ = fs::remove_file(&part);
++                }
++                Why::Fault(Fault::Other)
++            } else if came && !ended {
++                Why::Fault(Fault::Short(have.length(), wanted.size))
++            } else {
++                Why::Said(why)
++            }
++        })?;
+         synced?;
+     }
+     if let Err(fault) = have.is(wanted) {
+         if fault == Fault::Other {
+             let _ = fs::remove_file(&part);
+         }
+-        return Err(fault.to_string());
++        return Err(Why::Fault(fault));
+     }
+     // A virus scanner looks at an installer as it is finished, and longer the larger it is.
+     neue_profile::once_let_go(|| fs::rename(&part, &whole)).map_err(disk)
+@@ -226,7 +257,7 @@ mod tests {
+             names.sort();
+             names
+         }
+-        fn take(&self, name: &str, fetch: &Fetch) -> Result<(), String> {
++        fn take(&self, name: &str, fetch: &Fetch) -> Result<(), Why> {
+             take(&self.root, &wanted(name), &["now.msi"], fetch, &mut |_| {})
+         }
+     }
+@@ -240,9 +271,10 @@ mod tests {
+                 let fetch = server(bytes(), most, resumes);
+                 take(&kept.root, &wanted("a.msi"), &[], &*fetch, &mut |n| told.borrow_mut().push(n))
+             };
+-            assert_eq!(run(90_000), Err(Fault::Short(90_000, LENGTH as u64).to_string()), "what became of it");
++            assert_eq!(run(90_000), Err(Why::Fault(Fault::Short(90_000, LENGTH as u64))), "what became of it");
+             assert_eq!(kept.names(), ["a.msi.part"], "never its name before it is whole");
+-            assert_eq!(run(90_000), Err(Fault::Short(90_000, LENGTH as u64).to_string()), "what became of it");
++            let here = if resumes { 180_000 } else { 90_000 };
++            assert_eq!(run(90_000), Err(Why::Fault(Fault::Short(here, LENGTH as u64))), "what became of it");
+             assert_eq!(run(if resumes { 90_000 } else { LENGTH }), Ok(()), "resumes: {resumes}");
+             assert_eq!(kept.names(), ["a.msi"]);
+             assert_eq!(kept.root.read("updates/a.msi").expect("read"), bytes());
+@@ -259,7 +291,7 @@ mod tests {
+     fn a_connection_that_ends_early_without_a_word_is_gone_on_with() {
+         let kept = kept();
+         let short: Box<Fetch> = Box::new(|_, _, on_piece| on_piece(0, &bytes()[..5]));
+-        assert_eq!(kept.take("a.msi", &*short), Err(Fault::Short(5, LENGTH as u64).to_string()));
++        assert_eq!(kept.take("a.msi", &*short), Err(Why::Fault(Fault::Short(5, LENGTH as u64))));
+         assert_eq!(kept.root.read("updates/a.msi.part").expect("kept").len(), 5);
+         assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Ok(()));
+     }
+@@ -269,15 +301,20 @@ mod tests {
+         let kept = kept();
+         let mut other = bytes();
+         other[LENGTH / 2] ^= 1;
+-        assert_eq!(kept.take("a.msi", &*server(other.clone(), LENGTH, true)), Err(Fault::Other.to_string()));
++        assert_eq!(kept.take("a.msi", &*server(other.clone(), LENGTH, true)), Err(Why::Fault(Fault::Other)));
+         assert_eq!(kept.names(), Vec::<String>::new(), "thrown away");
+         // Longer than it should be: stopped there, not filled to the end of the disk.
+         let endless: Box<Fetch> =
+             Box::new(|_, _, on_piece| (0..).try_for_each(|n: u64| on_piece(n * 4096, &[7; 4096])));
+-        assert_eq!(kept.take("a.msi", &*endless), Err(Fault::Other.to_string()));
++        assert_eq!(kept.take("a.msi", &*endless), Err(Why::Fault(Fault::Other)));
++        assert_eq!(kept.names(), Vec::<String>::new(), "nothing of it is gone on with");
++        // A page that came in its place says nothing of the half that is here.
++        kept.root.write("updates/a.msi.part", &bytes()[..9]).expect("written");
++        assert_eq!(kept.take("a.msi", &|_, _, _| Err(Fault::Other.to_string())), Err(Why::Fault(Fault::Other)));
++        assert_eq!(kept.names(), ["a.msi.part"]);
+         // The half that was here was of another file: the whole is wrong, and is fetched anew the next time.
+         kept.root.write("updates/a.msi.part", &other[..LENGTH / 2 + 10]).expect("written");
+-        assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Err(Fault::Other.to_string()));
++        assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Err(Why::Fault(Fault::Other)));
+         assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Ok(()));
+         // One changed on the disk since it was fetched is not opened: it is fetched again.
+         for changed in [b"changed".to_vec(), other.clone()] {
+@@ -338,7 +375,10 @@ mod tests {
+     #[test]
+     fn no_network_leaves_nothing_behind() {
+         let kept = kept();
+-        assert_eq!(kept.take("a.msi", &|_, _, _| Err("there is no network".into())), Err("there is no network".into()));
++        assert_eq!(
++            kept.take("a.msi", &|_, _, _| Err("there is no network".into())),
++            Err(Why::Said("there is no network".into()))
++        );
+         assert_eq!(kept.root.read("updates/a.msi.part").expect("empty").len(), 0);
+         assert!(kept.root.read("updates/a.msi").is_err());
+     }
+diff --git a/rust/crates/neue-pages/src/updates.rs b/rust/crates/neue-pages/src/updates.rs
+index 2c8a5775c4..0563c38b85 100644
+--- a/rust/crates/neue-pages/src/updates.rs
++++ b/rust/crates/neue-pages/src/updates.rs
+@@ -14,7 +14,7 @@ use neue_core::edition::{self, NAME};
+ use neue_core::kotlin;
+ use neue_core::operator::unattended;
+ use neue_core::update::app_version::AppVersion;
+-use neue_core::update::download::Wanted;
++use neue_core::update::download::{Fault, Wanted};
+ use neue_core::update::notes_text;
+ use neue_core::update::release_track::{CpuArch, DesktopOs, Release, Update};
+ use neue_kit::kit::{ActionStyle, Kit, Role};
+@@ -24,7 +24,7 @@ use neue_kit::text::{Look, Span};
+ use neue_profile::DataRoot;
+ use skia_safe::textlayout::TextAlign;
+ 
+-use crate::installers;
++use crate::installers::{self, Why};
+ use crate::menus::Ask;
+ use crate::shell::{After, App, Dialog, Held, Note, choosing};
+ 
+@@ -56,7 +56,7 @@ enum Came {
+     /// This much of a hundred is here.
+     Part(u64),
+     /// It is here under this name and checked, or why it is not.
+-    Ended(Result<String, String>),
++    Ended(Result<String, Why>),
+ }
+ 
+ /// `NeueUpdates`.
+@@ -72,6 +72,8 @@ pub struct Updates {
+     waits: Option<String>,
+     /// Whether Android would not take it from this app until the person allows that.
+     leave: bool,
++    /// Why the last download brought nothing, as it stands in its window until the next.
++    failed: Option<String>,
+     came: (Sender<Came>, Receiver<Came>),
+     checking: bool,
+     available: Option<Update>,
+@@ -90,6 +92,7 @@ impl Held for Updates {
+             in_place: false,
+             waits: None,
+             leave: false,
++            failed: None,
+             came: channel(),
+             checking: false,
+             available: None,
+@@ -197,7 +200,7 @@ fn install(app: &mut App) {
+     let kept = [&*app.version, newer].map(|version| installers::kept_names(version, extension));
+     app.with(|updates: &mut Updates, _| {
+         let Some(fetch) = updates.installs.clone().filter(|_| updates.coming.is_none()) else { return };
+-        updates.coming = Some(0);
++        (updates.coming, updates.failed) = (Some(0), None);
+         let tell = updates.came.0.clone();
+         let run = move || {
+             let mut last = 0;
+@@ -216,7 +219,7 @@ fn install(app: &mut App) {
+             waker.wake();
+         };
+         if let Err(why) = thread::Builder::new().name("the installer".into()).spawn(run) {
+-            let _ = updates.came.0.send(Came::Ended(Err(why.to_string())));
++            let _ = updates.came.0.send(Came::Ended(Err(Why::Said(why.to_string()))));
+         }
+     });
+ }
+@@ -311,13 +314,34 @@ pub fn follow(app: &mut App) -> bool {
+                 app.with(|updates: &mut Updates, _| updates.leave = false);
+                 app.asked.push(Ask::OpenInstaller(name));
+             }
+-            Some(Err(why)) => app.note(format!("Download failed: {why}")),
++            Some(Err(why)) => fell(app, &why),
+             None => {}
+         }
+     }
+     any
+ }
+ 
++/// Nothing came of a download: said in its window until the next try, and in the corner too where that is closed (B1852).
++fn fell(app: &mut App, why: &Why) {
++    let words = match why {
++        Why::Fault(Fault::Short(..)) => "The download broke off. Nothing was installed.".to_string(),
++        Why::Fault(Fault::Other) => {
++            "What came is not the file that was published, so nothing was installed.".to_string()
++        }
++        why => {
++            let why = why.to_string();
++            let mut letters = why.chars();
++            let first = letters.next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
++            let stop = if why.ends_with('.') { "" } else { "." };
++            format!("Nothing was installed. {first}{}{stop}", letters.as_str())
++        }
++    };
++    if !asking(app) {
++        app.notes.beside(Note::new(words.clone()).with("Try again", ask).lasting(READ_IN));
++    }
++    app.with(|updates: &mut Updates, _| updates.failed = Some(words));
++}
++
+ /// One answer.
+ fn answered(app: &mut App, asked: bool, answer: Result<Option<Update>, String>) {
+     let newer = matches!(answer, Ok(Some(_)));
+@@ -331,12 +355,13 @@ fn answered(app: &mut App, asked: bool, answer: Result<Option<Update>, String>)
+                 let same =
+                     updates.available.as_ref().is_some_and(|had| had.release.tag_name == update.release.tag_name);
+                 updates.leave &= same;
++                updates.failed = updates.failed.take().filter(|_| same);
+                 updates.available = Some(update);
+                 (status, None)
+             }
+             Ok(None) => {
+                 (updates.available, app.update) = (None, None);
+-                updates.leave = false;
++                (updates.leave, updates.failed) = (false, None);
+                 ("Up to date".to_string(), Some("Up to date".to_string()))
+             }
+             // What was known to be newer stays so.
+@@ -502,6 +527,9 @@ impl Dialog for Newer {
+ 
+     fn describes(&self, app: &App) -> Option<String> {
+         let has = available(app).is_some_and(|update| update.installer.is_some());
++        if let Some(failed) = app.held::<Updates>().and_then(|updates| updates.failed.as_ref()) {
++            return Some(format!("You have {}. {failed}", app.version));
++        }
+         if app.held::<Updates>().is_some_and(|updates| updates.leave) {
+             let then = format!("Allow installing updates for {NAME}, then press Download again.");
+             return Some(format!("You have {}. The new version is downloaded. {then}", app.version));
+diff --git a/rust/crates/neue-pages/tests/keeping.rs b/rust/crates/neue-pages/tests/keeping.rs
+index 254e247e47..3650790b3f 100644
+--- a/rust/crates/neue-pages/tests/keeping.rs
++++ b/rust/crates/neue-pages/tests/keeping.rs
+@@ -1176,12 +1176,21 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
+     window.click("update:install");
+     gate.send(()).expect("sent");
+     waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
+-    assert_eq!(note(&window), "Download failed: the download was cut off. It goes on from there next time");
+-    assert!(window.asked().is_empty());
++    window.hands.wait(60_000);
++    window.settled();
++    assert!(window.mentions("You have 0.4.0. The download broke off. Nothing was installed."));
++    assert!(window.says("Download") && note(&window).is_empty() && window.asked().is_empty());
++    // Still so for who closed it and comes back.
++    window.click("update:later");
++    updates::ask(&mut window.hands.app);
++    window.settled();
++    assert!(window.mentions("The download broke off."));
+ 
+     // Again: gone on with from where it was, and opened once it is whole.
+     cut.store(false, Ordering::SeqCst);
+     window.click("update:install");
++    window.settled();
++    assert!(!window.mentions("broke off"), "the next try has begun");
+     gate.send(()).expect("sent");
+     waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
+     assert_eq!(window.asked(), [Ask::OpenInstaller("neue-rs-preview-0.5.0.msi".into())]);
+@@ -1189,6 +1198,58 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
+     assert_eq!(root.read("updates/neue-rs-preview-0.5.0.msi").expect("there").len(), 100_000);
+ }
+ 
++/// What is not the published file is said as that, whoever saw it, and so is why nothing came at all; in the corner only where the window
++/// is closed by then, for as long as it takes to read, with the way back (B1852).
++#[test]
++fn why_nothing_was_installed_stays_said() {
++    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
++    window.hands.app.version = "0.4.0".into();
++    let (update, bytes) = with_installer(true);
++    let said = Arc::new(Mutex::new(None::<String>));
++    let (gate, waits) = std::sync::mpsc::channel::<()>();
++    let waits = Mutex::new(waits);
++    let says = Arc::clone(&said);
++    updates::installers_by(
++        &mut window.hands.app,
++        Arc::new(move |_, _, on_piece| {
++            waits.lock().expect("the gate").recv().expect("let go on");
++            match says.lock().expect("words").clone() {
++                Some(why) => Err(why),
++                None => on_piece(0, &vec![9; bytes.len()]),
++            }
++        }),
++    );
++    updates::offer(&mut window.hands.app, update);
++    window.settled();
++    let wrong = "You have 0.4.0. What came is not the file that was published, so nothing was installed.";
++    let page = neue_core::update::download::Fault::Other.to_string();
++    for (why, words) in [
++        (None, wrong),
++        (Some(page), wrong),
++        (Some("GitHub returned 404 Not Found".into()), "Nothing was installed. GitHub returned 404 Not Found."),
++        (Some("there is no network.".into()), "Nothing was installed. There is no network."),
++    ] {
++        *said.lock().expect("words") = why;
++        window.click("update:install");
++        gate.send(()).expect("sent");
++        waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
++        window.hands.wait(60_000);
++        window.settled();
++        assert!(window.mentions(words), "{words}");
++        assert!(note(&window).is_empty() && window.asked().is_empty());
++    }
++    window.click("update:install");
++    window.click("update:later");
++    gate.send(()).expect("sent");
++    waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
++    window.hands.wait(20_000);
++    assert_eq!(note(&window), "Nothing was installed. There is no network.");
++    // Another version's is another download.
++    updates::offer(&mut window.hands.app, newer("0.6.0", ""));
++    window.settled();
++    assert!(window.mentions("You have 0.4.0.") && !window.mentions("You have 0.4.0. Nothing was installed"));
++}
++
+ /// Claude at the desk may be installing the same version: the installer it goes back with, and the one it is about to run, are not the
+ /// person's download's to take away. What is older than both is.
+ #[test]
+diff --git a/tools/release/update-on-android.py b/tools/release/update-on-android.py
+index c42adf7d10..adb4d90744 100644
+--- a/tools/release/update-on-android.py
++++ b/tools/release/update-on-android.py
+@@ -761,7 +761,7 @@ class Walk:
+         github.offers(self.new_version, wrong, wrong if self.plant == 4 else self.new, len(wrong) * 6 // 10)
+         self.offered(4)
+         phone.press("Download", then=0.5)
+-        said = phone.sees("Download failed: .*", 60)
++        said = phone.sees(".*The download broke off. Nothing was installed.*", 60)
+         phone.picture("4-cut-off")
+         self.held(4, said, f"cut off, it says \"{said[0]}\"" if said else "cut off, it says nothing")
+         self.held(4, not phone.handed(5) and self.apks() == [], "nothing of it is handed over, and it has not its name yet")
+@@ -769,7 +769,7 @@ class Walk:
+             self.mistake()
+         github.stops = None
+         phone.press("Download", 20, then=0.5)
+-        said = phone.sees("Download failed: .*thrown away.*", 60)
++        said = phone.sees(".*not the file that was published, so nothing was installed.*", 60)
+         phone.picture("4-not-the-one")
+         self.held(4, github.sent[:1] == [0] and len(github.sent) == 2 and github.sent[1] > 0, f"it goes on from where it was: {github.sent}")
+         self.held(4, said, f"wrong, it says \"{said[0]}\"" if said else "wrong, it does not say so")
+-- 
+2.43.0
+

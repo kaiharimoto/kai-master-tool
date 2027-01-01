@@ -230,6 +230,18 @@ ports of `store-rows`. What came after is being checked whole.
     All of it is known now from the one line written ahead. What is left is B906: a file that a sync *joined* from two devices' edits before it stopped is not said, and a line taken out elsewhere can come back once.
 14. **What goes of old crews** (B814): `tools/rewrite/old_crews.py`, 90 plays (`DATA.md`). Nothing else ever goes and nothing comes back. A wrong clock can clear a crew early. Reader: reviewer A.
 
+15. **Three mends for the joined tree**, none of them in 1.90.3: [a series of three](release-prep-installs/against-the-weeks-version/), `git am` on `27e7deb92b` of `rust-work/r710a-sync` or later.
+    - **B1826**, what an older app empties out of `ai/run/`. The place 1.90.3 and 1.3.9 pass by is `ai/brain/this.device/`: of `ai/brain/` they send and back up two names of a deck's own folder and no more, and clear nothing. No deck's folder can have
+      that name, for an id is written without a full stop. Nine files stand there now (`this_device::FILES`), and what stood in `ai/run/` is taken over at the start, before anything reads it. Five stay, which 1.90.3 knows by name.
+      The old app's *Forget everything* deletes the folder, as it deletes `ai/run/`; that is what the person asked for.
+      A night's report made before the list of this device's own was begun, where the list was lost, is said to be *maybe* this device's: not "cannot be read", and with no Undo.
+      The law is `nothing_of_this_trees_own_stands_where_the_weeks_app_deletes` (`backup/paths.rs`), against the names that 1.90.3 deletes, written down there. Reader: reviewer A.
+    - **B1827**, an amount a day that an older app spends past. The campaign's log is what an older app reads its state from, so that is where it is said: a line `paused`, with a field `ours` by which this app knows that it is for the older one and reads on.
+      The older app shows it paused, with the reason, and only the person's own press takes it up. Where the amount is taken away a line `resumed` follows, marked the same. No step is taken before the line stands. Reader: reviewer B.
+    - **B1852**, why a download brought nothing. It stays said in the update's window until the next try, in critic A's words; a page in the place of the file is said as that too. With the window closed it is a note for half a minute, with *Try again*. Reader: reviewer A.
+16. **B1787's counted thirty days, played** (`improve/a`): 83 plays, 3,665 crews, none gone before the 27th day (`DATA.md`). By the old rule 76 of 1,764 had gone up to 28 days early.
+17. **The old apps' *Forget everything* leaves what they do not know**: on a computer put back to 1.3.9 or 1.90.3, `ai/questions`, `rules`, `goals`, `nights`, `better/skills` and `remembered` stay. It is the joined tree's to say, and no fault that loses anything.
+
 ## Day 1 on Windows beside what a machine walks (25 December)
 
 - **Walked**: the 1.90 installer over Kotlin's by the Install button's own script, the decks and the copy made first, and the way back.
