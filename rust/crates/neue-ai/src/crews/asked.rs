@@ -174,7 +174,8 @@ impl Crews {
         if open.profile.is_some() { open.crew.is_over() } else { self.has_kept_a_run(conversation) }
     }
 
-    /// Whether a crew of `conversation` ran under a profile, by the logs that are kept of it. One that cannot be read says so too.
+    /// Whether a crew of `conversation` ran under a profile, by the logs that are kept of it, and by the line that is kept of one whose log was
+    /// cleared (B1692). One that cannot be read says so too.
     fn has_kept_a_run(&self, conversation: &str) -> bool {
         let (of, files) = (folder(conversation), &*self.0.files);
         // The profile is a log's first entry.
@@ -183,6 +184,7 @@ impl Crews {
             crew_log::read(text.lines().next().unwrap_or_default()).first().is_none_or(|e| e.kind == crew_log::PROFILE)
         };
         files.list(&of).iter().filter(|name| is_log(name).is_some()).any(profiled)
+            || self.has_cleared_a_run(conversation)
     }
 
     /// `budgeted(conversation)`: its crew when the person started it under a profile, and its run is not over.
