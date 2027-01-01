@@ -716,3 +716,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     and 50 %) and the Lounge's are not (none, where Prep says 3). By reading, Siding's *Choose for the field* leaves the Lounge out too; run, so does the backtest (a round called from 0 games, 15 in the Lounge before it). **D**, run: a duel
     against Ai stands on Prep and among the records, and the list of what is weak counts both (6 of 6 lost, of 3). By reading: Companion writes no game down at all, only its clock is on Prep's day; a game of two devices is against the
     person's name until *Use it on Prep*; a round at an event, a whole match, is one game lost in the same list. A and C are in 1.90.3 by its lines; nothing kept is lost by any. Not run: the Lounge through its door, two devices, a phone.
+109. The sixth area's rows: A is B1801, B B1802, C B1803, D B1804, all r64b's, its form read and right with four things added (the ledger folded on the event's field for the backtest; a match by name alone is no "earlier list"; a deck on both
+    seats; an event's round no game in the list of what is weak).
+    **Yes**: r78a `dfd606fb4` (B1772, B1774, B1775): prep, siding, rounds, shootout, prep_asked, event_day and killed pass; `siding_asked` falls until its kept answers are written, seven scripts at a desk and one on a phone, each where a deck
+    outside the web was asked for. Two small things it leaves (`tests/a_deck_that_is_here_at_the_event.patch`, both fall): a round against a deck of the library that is not in the field, or against one's own deck, says "No deck here is
+    called …"; and an event given another field meanwhile is still sided in the old one until *Siding plan* is pressed again. **Yes**: r72a-decks' `a-guide-prints-its-whole-deck.patch` at `925ce48d6` (B1781, B1783), laid on `dfd606fb4`: guide_edits,
+    guide_forms and reader pass.
