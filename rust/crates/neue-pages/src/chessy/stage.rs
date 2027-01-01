@@ -117,7 +117,7 @@ pub fn open_petting(app: &mut App, drawn: &Drawn<'_>, time: i64) {
 
 /// And closed (`closeAmie`): what she says as she goes back to the chat box, for whoever draws her there.
 pub fn close_petting(app: &mut App) -> Option<AmieReaction> {
-    app.desk.caption = None;
+    app.hers = None;
     app.with(|petting: &mut Petting, _| petting.close())
 }
 
@@ -208,7 +208,7 @@ pub fn input(app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> O
         return None;
     }
     if app.held::<Petting>().is_some_and(Petting::drawer) {
-        app.desk.caption = None;
+        app.hers = None;
         return None;
     }
     let pressed = app.held::<Petting>().and_then(|p| p.out.as_deref()).is_some_and(Out::pressed);
@@ -225,7 +225,7 @@ pub fn input(app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> O
             Input::Pressed(x, y, Button::Primary, _) if hers((x, y)) => out.press(audio, (x, y), false, time),
             Input::Released(_, _, Button::Primary) if pressed => out.lets_go(app, audio, time),
             Input::Left => {
-                app.desk.caption = None;
+                app.hers = None;
                 out.leaves();
             }
             Input::Finger(finger) => return touches(app, out, audio, finger, hers((finger.x, finger.y)), time),
@@ -319,8 +319,8 @@ pub fn chose(app: &mut App, name: &str, time: i64) -> Option<Outcome> {
 fn points(app: &mut App, drawn: &Drawn<'_>, out: &Out, at: (f32, f32), word: bool) {
     let (hook, target) = room::target(out, at);
     let over = (!word && !out.pressed()).then_some(&target);
-    app.desk.caption = over
-        .and_then(|target| cursor::caption(app.desk.caption.as_ref(), (&hook, Some(target)), None, at, drawn.density));
+    app.hers =
+        over.and_then(|target| cursor::caption(app.hers.as_ref(), (&hook, Some(target)), None, at, drawn.density));
 }
 
 /// Whether the pointer at `at` is her paw, and whether it is pressed: anywhere in her room but over its words and its toy box.
@@ -355,7 +355,7 @@ pub fn tick(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
     }
     let hid = hides(app);
     if hid {
-        app.desk.caption = None;
+        app.hers = None;
         app.with(|petting: &mut Petting, app| {
             petting.sound(app);
             if let Some(out) = petting.out.as_mut() {

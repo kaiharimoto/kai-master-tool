@@ -91,7 +91,7 @@ fn called(at: usize, long: usize, (name, input): (&str, &str)) -> String {
 }
 
 /// A thread of the test's own.
-fn begun<T: Send + 'static>(does: impl FnOnce() -> T + Send + 'static) -> thread::JoinHandle<T> {
+pub fn begun<T: Send + 'static>(does: impl FnOnce() -> T + Send + 'static) -> thread::JoinHandle<T> {
     thread::Builder::new().name("a test's".into()).spawn(does).expect("a thread")
 }
 
@@ -1781,4 +1781,57 @@ fn what_the_engine_says_and_takes_back_reaches_the_window() {
     assert_eq!(version(&room), before);
     room.runs.window().undone(&write(BOOK));
     room.until("the guide read again", |room| (version(room) == before + 1).then_some(()));
+}
+
+/// A scheduled run's report whose conversation does not read is put in as soon as it does, and else it is said where it stands. One deleted wants none.
+#[test]
+fn a_report_waits_for_a_conversation_that_does_not_read() {
+    use neue_ai::crews::running::App;
+    use neue_core::ai::chat::ChatTurn;
+    use neue_core::ai::crew::schedules;
+    const RUN: &str = "sched-9a-7";
+    const FILE: &str = "ai/sessions/sched-9a-7.json";
+    let kept = |room: &Room| room.root.read(FILE).ok().map(|b| String::from_utf8(b).expect("text"));
+    let mut brief = ChatTurn::user("Count the lanterns", None, 0, Vec::new());
+    brief.by = schedules::BY.to_string();
+    let run = AiSession { turns: vec![brief], ..AiSession::new(RUN) };
+    let run = kotlinx::encode(&run, &neue_core::ai::chat::SESSION_JSON).expect("written");
+    let reports = |room: &Room| {
+        room.root.create_dir("ai/sessions").expect("a folder");
+        room.runs.window().report(RUN, "The scout counted three.", 9);
+    };
+    // Held for a moment: put in once it reads.
+    let (mut room, _) = Room::new(|_| Says::Words("done"));
+    room.root.create_dir("ai/sessions").expect("a folder");
+    room.root.write(FILE, b"{").expect("written");
+    reports(&room);
+    room.ticks(20);
+    assert_eq!(kept(&room).as_deref(), Some("{"), "nothing is written over");
+    room.root.write(FILE, run.as_bytes()).expect("written");
+    room.until("it is put in", |room| kept(room)?.contains("The scout counted three.").then_some(()));
+    assert!(room.host.app.notes.said().is_none());
+    // For good: said once, with its place, and the file is as it was.
+    let (mut room, _) = Room::new(|_| Says::Words("done"));
+    reports(&room);
+    room.ticks(20);
+    assert!(kept(&room).is_none() && room.host.app.notes.said().is_none(), "one that is gone wants none");
+    room.root.write(FILE, b"{").expect("written");
+    reports(&room);
+    let note = room.until("a note", |room| room.host.app.notes.said().map(|n| n.words().to_string()));
+    assert!(note.contains("The report is in ai/crews/sched-9a-7, in the app's folder."), "{note}");
+    assert_eq!(kept(&room).as_deref(), Some("{"));
+    // Turned off before the last try, nothing of Ai speaks.
+    let (mut room, _) = Room::new(|_| Says::Words("done"));
+    room.root.create_dir("ai/sessions").expect("a folder");
+    room.root.write(FILE, b"{").expect("written");
+    reports(&room);
+    room.ticks(20);
+    room.host.app.update_settings(|s| s.ai.enabled = false);
+    let over = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < over {
+        room.ticks(1);
+        thread::sleep(Duration::from_millis(5));
+    }
+    let said = room.host.app.notes.said().map(|n| n.words().to_string()).unwrap_or_default();
+    assert!(!said.contains("scheduled run"), "{said}");
 }

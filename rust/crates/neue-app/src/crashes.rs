@@ -11,7 +11,7 @@ use std::thread::{self, ThreadId};
 
 use neue_core::operator::{operator_log, unattended};
 use neue_host::background;
-use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
+use neue_host::crash::{self, Caught, CrashScene, Here, SCENE_THREAD};
 use neue_host::crash_copy::Standing;
 use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
@@ -69,14 +69,14 @@ pub fn begun(root: &DataRoot, version: &str, system: &str) -> Before {
         let _ = here.remove_file(&quit_file());
     }
     let about = format!("{system} \u{b7} process {} \u{b7} memory {}", std::process::id(), memory::read().words(HERE));
-    let log = Log::started(Arc::clone(&root), &about);
+    let log = Log::started(Arc::clone(&root), &about, zone::ahead);
     let health = Health::with_its_hours(log.clone(), own, version, memory::read);
     // One whose folder took no last line said elsewhere that it was closed: it did not crash.
     let unsaid = log.previous.as_ref().filter(|last| !last.closed);
     let stood = unsaid.is_some_and(|run| last::left_word(&std::env::temp_dir(), &run.session));
     let cut_short = stood || log.previous.as_ref().is_some_and(last::was_cut_short);
     // The loop is read before the journal gains this launch's own entry for a run that never closed.
-    let closes = crash::loop_trace(&root, log.previous.as_ref());
+    let closes = crash::loop_trace(&root, log.previous.as_ref(), zone::ahead);
     let trace = crash::previous(&root);
     {
         let (root, last, log) = (Arc::clone(&root), log.previous.clone(), log.clone());
@@ -85,14 +85,15 @@ pub fn begun(root: &DataRoot, version: &str, system: &str) -> Before {
         // A Rust program leaves no report of a native crash of its own to adopt.
         let journal = move || {
             // A computer turned off is no crash, though Windows never said so to the app.
-            let ended = last.as_ref().is_some_and(session_end::ended);
+            let ended = last.as_ref().is_some_and(|last| session_end::ended(last, zone::ahead));
             if ended {
                 log.event("the last run never closed, and a Windows session ended then: not counted as a crash");
             }
             if stood {
                 log.event("the last run was closed while its folder did not answer: not counted as a crash");
             }
-            crash::at_launch(&root, last.as_ref().filter(|_| !ended && !stood), &version, &system, &[]);
+            let here = Here { version: &version, system: &system, zone: zone::ahead };
+            crash::at_launch(&root, last.as_ref().filter(|_| !ended && !stood), here, &[]);
             if let Some(said) = last.as_ref().and_then(|last| crash::again(&root, last, zone::ahead)) {
                 log.event(&said);
                 background::HERE.says(said);
@@ -263,7 +264,8 @@ fn panicked(info: &PanicHookInfo<'_>) {
     };
     let caught = Caught { trace, headline, thread };
     let log = keeper.log.last_lines();
-    crash::caught(&keeper.root, &caught, &keeper.version, &keeper.system, &keeper.log.session, &log, &scene);
+    let here = Here { version: &keeper.version, system: &keeper.system, zone: zone::ahead };
+    crash::caught(&keeper.root, &caught, here, &keeper.log.session, &log, &scene);
     // Last, once the crash is written down: this may take two seconds.
     if let Some(standing) = STANDING.get() {
         standing.copy();

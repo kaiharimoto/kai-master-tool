@@ -505,7 +505,7 @@ impl Dialog for Delete {
     }
 
     fn describes(&self, _: &App) -> Option<String> {
-        Some(format!("{} goes from this world. Its runs and pages stay.", self.0))
+        Some(format!("{} is deleted. Its runs and pages stay.", self.0))
     }
 
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {

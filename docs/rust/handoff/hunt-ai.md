@@ -6,12 +6,20 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 
 1. **This branch lies on the joined tree since the evening of 31 December** (`rust-work/r710a-sync` at `3903b9609f`, by one merge that takes that tree whole). All that hunt/ai had made till then is in it, read, by its joiner's hand;
    the two patches of the scripted night named below are laid there too and are no files any more.
-2. **Done: a week of scripted nights by a turned clock, and a restart in every state** ([the chapter](#a-week-of-nights-and-a-restart-in-every-state-31-december)). Three faults, each mended with its test seen to fall:
-   half a line at a log's end took the next line with it (`ddce01383c`); a swarm the app closed on before a word was said stood as begun for ever (`e1b0a10f97`); a night whose account ran empty said only that its answer ended in an error (`a7ef43dfff`).
-3. **Not read yet**: those three and the nights themselves. Critic A reads.
-4. **New words for kai to see before they join**: three, in the chapter.
-5. **LATER 41, 46 and 61 are done already**, on the joined tree: `c1fe6ec561`, `016604e267` with `46b2a6e9d6`, and `0a6074acf3`. Nothing was made of them here.
-6. **Next**: the rest of the places a night can be ended at, played through; then rest.
+2. **B1533, for kai's week** (`5dacfb77eb`): a summary Ai asked for goes with the answer it was asked in, and never into another conversation. Reviewer B's yes is there.
+3. **Reviewer B's five**, on the joined tree alone: B1519 (`a summary cut off or refused is kept nowhere`), B1520, B1521 and B1522 in one commit, and the lines of a summary's transcript. Reviewer B's yes is there.
+4. **The week of scripted nights, and a restart in every state** ([the chapter](#a-week-of-nights-and-a-restart-in-every-state-31-december)): B1575 (`ddce01383c`), B1576 (`e1b0a10f97` and the commit that mends it) and B1577 (`a7ef43dfff`), and the nights themselves. Critic A's yes is
+   there for all of it. B1576 is in Kotlin too.
+5. **New words for kai to see before they join**: in the chapter, and under "Words" at its end.
+6. **LATER 41, 46 and 61 are done already**, on the joined tree: `c1fe6ec561`, `016604e267` with `46b2a6e9d6`, and `0a6074acf3`. Nothing was made of them here.
+7. **Read**: critic A and reviewer B have said yes to all of it but `9b7bf75724`, reviewer B's own small wish: a model that gave no summary is asked for one again only after six more turns.
+8. **What today's app has from its libraries unasked** (31 December, evening): B1593, B1594 and B1595 are mended for 1.90.3, four commits, in the line and in the joined tree. Release-prep/security reads B1593 and B1595,
+   reviewer B B1594. After the week: B1596 to B1598 (rows by the lead), and **B1617**, an agent begun after a Stop, which is mine.
+9. **The night of 31 December, on `789b4229e4`** ([the chapter](#the-plans-apps-and-a-swarms-reports-31-december-night)): B1617, B1621, B1622, B1624, B1627, B1628, B1631 and B1632 are made, and reviewer B's line for a Stop in the middle of connecting. Reviewer A has said yes to
+   B1617, B1621 and B1622, reviewer B to B1627, B1628, B1631, B1632 and the Stop while connecting, release-prep/security to B1624 with `8d72940cee`; the last five commits wait for their readers. Else nothing is in hand.
+10. **Laid on `8a6c809e28`, 1 January**: the row of `SECOND-TREE.md` in its order, with one commit more, the test of B1533 in another conversation (`e691eea2d2`, reviewer B's yes, never joined). Nothing clashed. **The six commits of
+   kept answers are left out** (`e4efc5f7e7`, `ac70b58d7d`, `becfaf32a4`, `4e9169c290`, `3a21b5ed81`, `871f51407d`): until they are written again the lanes `ai-compaction`, `ai-cli` and `ai-video` differ. `ac70b58d7d` and `becfaf32a4`
+   also ask new questions, which `--write` cannot invent: take the six in that order first, and then write.
 
 ## As the branch stands (29 December, for 1.3.9 and 1.5.15)
 
@@ -515,13 +523,14 @@ What is done twice, lost, or never told, on made-up cards and with a scripted mo
   the account runs empty as another maker says it; all goes well. Nothing was there twice and nothing was lost, the hours slept were not counted, and the page tells of every change once.
 - **A restart in every state** (`a_restart_in_any_state`): `tools/rewrite/walk_clock.c` counts each file the app puts in its place and each line it adds to a log, and ends the app at the one that is named. `NEUE_ENDS="17b 17a w9t 17b,3a"`: before the
   seventeenth file, right after it, in the middle of the ninth line, and a second time as it was opened again. A small night has some 145 files and 61 lines. `NEUE_NIGHT_TELLS=1` prints all there is. Three are played each time.
-- **The same under a campaign** (`a_campaign_ended_in_any_state_goes_on_to_a_keep`, `NEUE_CAMPAIGN_ENDS`): what the journal says is kept is in the playbook, once. All 440 places of its first minute were played, a file or a line each, and each went on to a Keep. With the app made to forget a Keep it was ended in the middle of, the places between the two lines of the journal fall and no other did.
+  **All were played on 31 December**: each file on both sides, each line of a log in its middle and some before it (375 in all), and 48 with a second end soon after the app was opened again. None is done twice, lost or left untold with the mends in.
+- **The same under a campaign** (`a_campaign_ended_in_any_state_goes_on_to_a_keep`, `NEUE_CAMPAIGN_ENDS`): what the journal says is kept is in the playbook, once. All 440 places of its first minute were played, a file or a line each, and each went on to a Keep. With the app made to forget a Keep it was ended in the middle of, four of the forty places tried again fell, each between the two lines of the journal.
 
 | Found | Was | Is |
 |---|---|---|
-| A log's last line cut in half, by a full disk or lost power | the next line stood on it, and both were lost: a Keep, a tap, a cost | the half line is ended first (`DataRoot::append_entry`); every log goes through it |
-| The app closed between Start and the first word of a swarm's conversation | the swarm stood as begun, was never cued and never ended, and nobody was told | it ends as the app opens, and a note says so |
-| The account empty, or the key refused | the page: "its answer ended in an error" | the page says which |
+| B1575. A log's last line cut in half, by a full disk or lost power | the next line stood on it, and both were lost: a Keep, a tap, a cost | the half line is ended first (`DataRoot::append_entry`); every log goes through it |
+| B1576. The app closed between Start and the first word of a swarm's conversation | the swarm stood as begun, was never cued and never ended, and nobody was told | it ends as the app opens, and a note says so |
+| B1577. The account empty, or the key refused | the page: "its answer ended in an error" | the page says which |
 
 **New words a person sees**, for kai: the note "The swarm you started was not begun: the app closed before it was asked for anything. Start it again."; and on the morning's page, after "ended:", "the account of its connection has no credit left" and "its connection refused its key".
 
@@ -530,3 +539,41 @@ What is done twice, lost, or never told, on made-up cards and with a scripted mo
 - A day's trace with a torn line in it is still "not read" where money is counted, so that day's cost is said as unknown. That is the strict side, and right.
 - A call the app was ended in the middle of, before anything was written, is not done again by the app: Ai is told that the call was cut off, and does it again or not. The scripted model does not.
 - Kotlin adds to its logs as Rust did, by reading. Nothing was done there.
+
+**Words** of reviewer B's five: "The start of the conversation could not be summarised whole, so it stays as it was."; under an answer, "The check could not be made: " and why; and in front of a helper's report, for Ai to read, "(The helper's answer was
+cut off; this is what it had.)", "(The helper's model refused to go on; this is what it had.)" and "(The helper ended without a report; this is the last it wrote.)".
+
+- A swarm begun as the app opens is told from one the app closed on by whether it is open: beginning one writes its log and opens it under one lock (critic A's MUST). Of a campaign's unit or a course's study, which the app begins again by itself, nobody
+  is told.
+- An agent that is taken up after a restart, whose last answer had been cut off, still hands it on as its report: its transcript does not say how an answer ended.
+
+## The plans' apps, and a swarm's reports (31 December, night)
+
+On the joined tree (`rust-work/r710a-sync` at `789b4229e4`, one merge). Every mend had mistakes planted in it, and each fell; nothing here was run on Windows, a Mac or Android.
+
+- **B1617**, `836c1521a3`: a helper or an advisor asked for by an answer that is stopped is not begun, and one at work ends with it. Two advisors asked for in one round are counted one after the other.
+- **B1621**, `22aa2041af`, which Kotlin has too (its `CliUnread` is the same rule, and nothing is read after a Stop). *What was found out*: Claude Code (2.1.358 was tried, with a made-up model and a made-up key on this machine, nothing paid) started with `--replay-user-messages` says each message back, with the `uuid` its line
+  was written under and `"isReplay":true`, as it takes it in: before the `message_start` of the message that has read it, words written while a tool runs and while it writes among them. Asked to end (SIGTERM) it prints its last lines, writes its session
+  down and is gone within a tenth of a second. Killed outright within about a tenth of a second of saying a message back it has **not** written it down: so a message counts as read when one of the model's begins after it, and not as it is said back.
+  *What is made*: the app names each message, believes what is said back over the clock, hears a stopped program out (two seconds at the most) and lets the next run of that conversation wait for it (`last_words.rs`). A program that says nothing back is judged as before.
+  Tests: `what_a_stopped_program_had_read_is_not_told_it_again` holds the lines back by hand; the evening's test takes 20 ms a step in place of 110, and 24 runs of it with other dice, three at once beside six busy loops, passed.
+  **What a person may notice**: a message sent right after a Stop begins once the stopped program is gone, which was a tenth of a second here and is two seconds at the worst.
+- **B1622**, `37534186ed`: a refused call is read from the program's own line, which says what the tool answered; Claude Code always does, Codex since 0.60 at the latest (tried). Where it does not, twelve refusals end it, as before for one that is silent.
+  A program that is slow to print its refusal may ask once more than before.
+- **B1627**, `13b56efaa6` with `6b4eeb8e66` (reviewer B's: the same ids named again hand over the rest). The two go together, never the first alone. The first was tried on the line and clashes there in three small places; there is no patch of them: `agent_wait` hands each report over once, whole ones in their order, names those there is no room for, and gives one that is longer than an answer in parts; `agent_inbox` the same with messages. "The first
+  that ends" is the first since it was last asked. By its id a report is handed over again. What was handed over is known for as long as the app runs, as which messages are read was already: after a restart each comes once more.
+- **The crash's note on a slow machine**, `9220c3ee9b`, a test alone: cut before the night's question, and under it. Cut under it, the night is told that nobody answered, goes on, and what it asks again is said beside the note.
+- **B1631**, `9ba4a02a9e`: of a swarm's run the last answer alone is looked at, once the run is over. Each call of the look, and of the answer that puts it right, is in the crew's log. Where the budget is spent nobody is asked, and the line under the answer says so.
+  What the person asks in that conversation afterwards is theirs, as ever. `crew_checks_tests.rs` runs a swarm under the settings the app comes with, and every request the made-up model got is in the log. Not held by a test: that nothing is put right where the look itself spent the rest of the budget (the made-up
+  model has no price). A night beside the panel is let go of after the look, so its last answer is looked at too, and while the root's agents still work the panel says "Waiting for its agents". A look under way as the person leaves that conversation, once its run is over, is let go of as in any other.
+- **B1632**, `1624fb6242`: a critic of Ai's code and a watched video are in the log of the crew that asks. A video on a model that the price list does not have counts as nothing in a budget of dollars, its tokens counted: the budget could not be read any more, and one video would end a night (the lead's decision). The log says so of each, and the crew's line once: "1 video was not priced." A video stopped while it is watched is not counted.
+- **B1628**, `7ae1b94f72`. *Taken*: agents in the conversation of a swarm that is over are **a new run, which the person starts** (profile_propose shows it filled in), and not held to what was left. Why: what was left is a sum the person gave for work that is done, the run's clock and cues are over with it, and after a restart of the app nothing was left to hold them by; asked
+  of the person, it is the same before and after. `delegate` and `consult` go on there as in any conversation, without a budget.
+- **B1624**, `8db3ccbcc1` with `8d72940cee`, never the first alone: Codex's own gate. Since a version between 0.115 and 0.120 `codex exec` refuses by itself every tool of an MCP server that is not marked as reading only, where it may ask nobody, so on Codex Ai looked and changed nothing. Kotlin's app is started the same way. One key opens it for the server `neue`, the name each run's server has.
+  Tried with the real program and a made-up model, nothing paid: with the key the calls reach the app's server on 0.140, 0.150 and 0.180; 0.120 refuses all the same, and the person is told "This version of Codex refuses the app's tools. Update Codex to 0.140 or later."; 0.60, 0.100, 0.110 and 0.115 need no key and start with it. 0.125 and 0.130 called no tool of
+  the made-up model's in either form and say nothing. Beside it a second server of the person's own is refused as before, and what the app's server refuses Codex takes as a failed call, with the app's words.
+- **A Stop in the middle of connecting**, `73d24d94a2`: goes on to the next address after a time-out and an address's own error alone. The library says of a connection made after the Stop that it is "not connected", an error like any other of the network's, so that one is told apart by its kind.
+
+**Words that are new**, for the model alone: "[No room here for t3, t4, ended too: agent_wait with ids t3, t4 hands them over]", "[N more letters of t4's report: agent_wait with its id hands over the next of it]", "[N more notes: agent_inbox]", "[N more: agent_inbox again]" and
+"You have the reports of all N agents you started. agent_wait with ids hands one over again." "[You have the reports of t1 already: agent_wait with those ids alone hands them over again]" and "This conversation's swarm is over, and the budget the person gave it with it. ...".
+**For a person**, to be shown to kai: under a swarm's last answer "The check could not be made", with "the swarm's budget is spent"; "Waiting for its agents", "1 video was not priced.", and Codex's version, as above.

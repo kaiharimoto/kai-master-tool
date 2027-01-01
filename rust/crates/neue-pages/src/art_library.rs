@@ -8,6 +8,7 @@
 //!   time, each begun 90 ms after the last ([`Manners`]).
 //! - **Cut off anywhere it goes on.** A picture is put in its place whole; what is there is what a folder's names say.
 //! - **Nothing idles.** The threads wait to be told; turned off, they stop at the picture in hand. What is here is still drawn.
+//! - **Asked for again.** A picture kept before its card was out in English ([`crate::art_again`]), once all that is waited for is here.
 //! - **It says how far it is** ([`Told`]): what is here, what there is no original of (settled, or it would stand at 99% for
 //!   ever), and how fast they come. Nobody there, nothing is told: the first look of whoever comes back says all of it.
 //! - **On a phone** it waits for a network that costs nothing ([`App::unmetered`]).
@@ -28,13 +29,41 @@ use neue_core::search::card_index::CardIndex;
 use neue_profile::{DataRoot, Refusal};
 use skia_safe::Image;
 
+use looks::Looks;
+
 use crate::faces;
 use crate::menus::Ask;
 use crate::shell::{App, Held, PageId, Waker, Work};
 use crate::start;
 
+mod looks;
+
+pub use looks::again;
+
 /// Where they are kept, in the app's folder (`card-art-hd`).
 pub const FOLDER: &str = "card-art-hd";
+
+/// Where the small pictures are kept in the app's folder: under the folder and file name of their address
+/// (`pictures/cards_small/<passcode>.jpg`).
+pub const PICTURES: &str = "pictures";
+
+/// Where the picture at `url` is kept in the preview's folder, and the folder it is in: [`PICTURES`], then its address's
+/// last folder and file (`pictures/cards_small/<passcode>.jpg`), each a plain name; none for an address that has no such
+/// names, which is fetched and not kept.
+pub fn kept_as(url: &str) -> Option<(String, String)> {
+    let path = url.split(['?', '#']).next()?;
+    let mut parts = path.rsplit('/');
+    let (file, folder) = (parts.next()?, parts.next()?);
+    let plain = |name: &str| {
+        !name.is_empty()
+            && !name.starts_with('.')
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    };
+    if !plain(file) || !plain(folder) {
+        return None;
+    }
+    Some((format!("{PICTURES}/{folder}"), format!("{PICTURES}/{folder}/{file}")))
+}
 
 /// How many are fetched at once (`WORKERS`).
 const WORKERS: usize = 4;
@@ -82,6 +111,27 @@ pub trait Ways: Send + Sync + 'static {
     ///
     /// It could not be reached, or would not say.
     fn picture(&self, url: &str) -> Result<Option<Vec<u8>>, String>;
+
+    /// The picture at `url` where the server has changed it after `since`, a word as it says it ([`crate::art_again::http_date`]);
+    /// whatever it has, with no such word. One that cannot ask has nothing newer.
+    ///
+    /// # Errors
+    ///
+    /// It could not be reached, or would not say.
+    fn newer(&self, _url: &str, _since: Option<&str>) -> Result<Newer, String> {
+        Ok(Newer::Same)
+    }
+}
+
+/// What a server has in the place of a picture that is here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Newer {
+    /// Nothing newer.
+    Same,
+    /// No picture at all.
+    Nowhere,
+    /// This one, and when it says it changed it.
+    Is(Vec<u8>, Option<String>),
 }
 
 /// How far it is, as the window was last told.
@@ -137,6 +187,8 @@ struct State {
     /// The originals to be decoded, each so many pixels wide, and those that were.
     to_decode: Vec<(i32, i32)>,
     decoded: Vec<Decoded>,
+    /// Those asked for again.
+    looks: Looks,
 }
 
 /// An original decoded for a face so many pixels wide; no picture where it does not read or cannot be had.
@@ -242,6 +294,8 @@ impl Library {
         begins("the art library's news", move || tells_of(&tells));
         let decodes = Arc::clone(&library);
         begins("the art library's decodes", move || decodes_of(&decodes));
+        let looks = Arc::clone(&library);
+        begins("the art library's second looks", move || looks::looks_of(&looks));
         library
     }
 
@@ -484,7 +538,11 @@ fn works(library: &Library, run: u64) {
             }
             state.next()
         };
-        let Some((id, url)) = next else { continue };
+        let Some((id, url)) = next else {
+            // The pool is gone through: whoever waits for that is told.
+            library.woken.notify_all();
+            continue;
+        };
         let came = library.fetches(id, url.as_deref());
         let mut state = library.held();
         if state.run == run {
@@ -601,6 +659,7 @@ pub fn opened_by(app: &mut App, ways: Arc<dyn Ways>, manners: Manners) -> Option
     app.faces.drawn_from(&library);
     let kept = Arc::clone(&library);
     app.with(|art: &mut Art, _| art.library = Some(kept));
+    app.builder.asks_again = Some(Vec::new());
     Some(library)
 }
 
@@ -711,7 +770,7 @@ pub(crate) fn hear(app: &mut App, time: i64) -> bool {
     if app.held::<Art>().is_none_or(|art| art.library.is_none()) {
         return false;
     }
-    let mut drawn = false;
+    let mut drawn = looks::hear(app);
     for (id, width, image) in library(app).map(|its| std::mem::take(&mut its.held().decoded)).unwrap_or_default() {
         drawn |= app.faces.put_sharp(id, width, image);
     }

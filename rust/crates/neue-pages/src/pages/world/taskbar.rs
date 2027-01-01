@@ -179,7 +179,7 @@ impl View<'_> {
             let tip = if prefs.follow {
                 "Ai's window comes forward as it arrives"
             } else {
-                "Nothing is raised for Ai; its cell carries it"
+                "Windows Ai opens stay behind yours. Its place on the taskbar shows where it is"
             };
             let follow = Press::new(FOLLOW).tip(tip, keys(DeskAction::WorldFollow).as_deref());
             let style = ActionStyle { toggled: Some(prefs.follow), ..ActionStyle::default() };

@@ -127,7 +127,7 @@ fn failed(why: &str) -> Heard {
 #[test]
 fn the_words_come_live_and_then_whole() {
     let told = [
-        Told::Listens,
+        Told::Listens { own: true },
         Told::Decibels(-2.0),
         Told::Decibels(4.0),
         Told::Decibels(99.0),
@@ -146,6 +146,18 @@ fn the_words_come_live_and_then_whole() {
     }
 }
 
+/// The system's ordinary recogniser may send what is said to its maker: that it listens is told as it begins, and as it takes over from
+/// the device's own.
+#[test]
+fn that_the_ordinary_recogniser_listens_is_told() {
+    let (own, ordinary) = (Told::Listens { own: true }, Told::Listens { own: false });
+    let (words, last) = (Told::Words("draw".into()), Heard::Final("draw".into()));
+    for (told, of_it) in [(vec![own.clone()], 0), (vec![ordinary.clone()], 1), (vec![own, ordinary], 1)] {
+        let heard = Phone::hears(true, &[told, vec![words.clone()]].concat());
+        assert_eq!(heard, [vec![Heard::Ordinary; of_it], vec![last.clone()]].concat());
+    }
+}
+
 #[test]
 fn why_there_are_no_words_is_said() {
     for (number, why) in [
@@ -156,16 +168,24 @@ fn why_there_are_no_words_is_said() {
         (2, "The recogniser needs the network, and could not reach it."),
         (8, "The recogniser is busy; try again."),
         (5, "The recogniser stopped (5)."),
+        (12, "Your phone cannot hear your language yet. Add it in the phone's settings for voice typing."),
+        (13, "Your phone cannot hear your language yet. Add it in the phone's settings for voice typing."),
     ] {
-        assert_eq!(Phone::hears(false, &[Told::Listens, Told::Error(number)]), [failed(why)]);
+        assert_eq!(Phone::hears(false, &[Told::Listens { own: true }, Told::Error(number)]), [failed(why)]);
     }
     let refused = "The microphone was not allowed. Allow it in the app's settings to speak ";
     assert_eq!(Phone::hears(false, &[Told::Refused]), [failed(&format!("{refused}to Ai."))]);
     assert_eq!(Phone::hears(true, &[Told::Refused]), [failed(&format!("{refused}commands."))]);
     for (command, words) in [(false, ""), (false, "(music)"), (true, "Bye."), (true, "...")] {
-        assert_eq!(Phone::hears(command, &[Told::Listens, Told::Words(words.into())]), [failed(NOTHING_SAID)]);
+        assert_eq!(
+            Phone::hears(command, &[Told::Listens { own: true }, Told::Words(words.into())]),
+            [failed(NOTHING_SAID)]
+        );
     }
-    assert_eq!(Phone::hears(false, &[Told::Listens, Told::Words("Bye.".into())]), [Heard::Final("Bye.".into())]);
+    assert_eq!(
+        Phone::hears(false, &[Told::Listens { own: true }, Told::Words("Bye.".into())]),
+        [Heard::Final("Bye.".into())]
+    );
 }
 
 #[test]
@@ -173,7 +193,7 @@ fn a_stop_is_told_to_the_recogniser_and_its_words_still_come() {
     let phone = phone();
     let many: Vec<String> = (0..120).map(|n| format!("Card {n}")).collect();
     let listener = phone.listen(Owner::Duel, &many.join(", "), true);
-    phone.voice.told(1, Told::Listens);
+    phone.voice.told(1, Told::Listens { own: true });
     phone.voice.told(1, Told::Partial("draw".into()));
     until(|| !listener.heard.lock().expect("a list").is_empty());
     listener.hold.stop();
@@ -205,12 +225,12 @@ fn let_go_before_it_was_allowed() -> Duration {
 fn what_is_let_go_of_hears_nothing_and_what_comes_late_is_nobody_s() {
     let phone = phone();
     let ai = phone.listen(Owner::Ai, "", false);
-    phone.voice.told(1, Told::Listens);
+    phone.voice.told(1, Told::Listens { own: true });
     let duel = phone.listen(Owner::Duel, "", true);
     assert_eq!(ai.hold.taken_by(), Some(Owner::Duel));
     // The first one's words come after all, and the second's.
     phone.voice.told(1, Told::Words("the first".into()));
-    phone.voice.told(2, Told::Listens);
+    phone.voice.told(2, Told::Listens { own: true });
     phone.voice.told(2, Told::Words("the second".into()));
     assert_eq!((ai.end(), duel.end()), (vec![], vec![Heard::Final("the second".into())]));
     // Shut before it was opened again: two never listen at once.
@@ -222,7 +242,7 @@ fn what_is_let_go_of_hears_nothing_and_what_comes_late_is_nobody_s() {
 fn a_recogniser_that_never_answers_is_given_up_on() {
     let phone = phone();
     let listener = phone.listen(Owner::Ai, "", false);
-    phone.voice.told(1, Told::Listens);
+    phone.voice.told(1, Told::Listens { own: true });
     let begun = Instant::now();
     until(|| listener.hold.active());
     thread::sleep(Duration::from_millis(50));
@@ -258,4 +278,30 @@ fn words_are_read_until_the_system_says_so_or_nobody_wants_them() {
     let expected = ["read 1: one at 1.25", "read 2: two at 1.25", "hush", "read 3: three at 1.25", "hush"];
     assert_eq!(phone.asked.all(), expected);
     assert!(!phone.voice.uses_models() && !phone.voice.needs_model(VoiceModel::Base) && phone.voice.can_speak());
+}
+
+/// Let go of while it waited for the one before: the microphone is not opened, nor the person asked for it.
+#[test]
+fn one_let_go_of_as_it_waits_asks_the_system_nothing() {
+    let phone = phone();
+    let (before, held) = phone.mic.take(Owner::Ai).expect("free");
+    let (wants, turn) = phone.mic.take(Owner::Duel).expect("taken");
+    let voice = Arc::clone(&phone.voice);
+    let ask = Ask { model: VoiceModel::BaseEn, hints: String::new(), command: true };
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let to = Arc::clone(&heard);
+    let listens = thread::spawn(move || voice.listen(&ask, turn, &mut |some| to.lock().expect("a list").push(some)));
+    drop(wants);
+    listens.join().expect("over");
+    assert!(phone.asked.all().is_empty() && heard.lock().expect("a list").is_empty());
+    drop((before, held));
+}
+
+#[test]
+fn what_nobody_wants_is_not_read_and_a_stop_is_told_to_the_system() {
+    let phone = phone();
+    phone.voice.speak("one", 1.0, &|| false);
+    assert!(phone.asked.all().is_empty());
+    phone.voice.stop_speaking();
+    assert_eq!(phone.asked.all(), ["hush"]);
 }

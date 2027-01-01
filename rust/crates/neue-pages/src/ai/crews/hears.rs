@@ -269,7 +269,7 @@ fn grants(app: &mut App) -> bool {
                 let _ = to.send(said);
             }
             Wish::Confirm { title, detail, action, to, gone } => {
-                let asked = Asked::Confirm { title, detail, action };
+                let asked = Asked::Confirm { title, detail, action, whole: String::new() };
                 app.with(|host: &mut Host, app| host.confirms(app, asked, to, gone));
             }
             Wish::Note(words) => app.note(words),

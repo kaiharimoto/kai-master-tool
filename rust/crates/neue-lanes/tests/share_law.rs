@@ -5,6 +5,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 /// What writes, moves or removes by a path, or hands one to a program that does.
 const WRITES: [&str; 19] = [
     "File::create",
@@ -32,6 +35,7 @@ const WRITES: [&str; 19] = [
 const NAMED: &[(&str, usize, &str)] = &[
     ("neue-ai/src/remote/ai_files.rs", 2, "whether a file's folder is the folder's own, and whether there is one"),
     ("neue-app/src/launch.rs", 3, "the scripts and the installers, which lie on this computer"),
+    ("neue-app/src/main.rs", 1, "a library that does not read is named to the person"),
     ("neue-app/src/study.rs", 1, "the browser's profile, on this computer"),
     ("neue-app/src/system.rs", 1, "a file of the person's is shown in the system's own window"),
     ("neue-pages/src/installers.rs", 3, "the installers, on this computer"),
@@ -63,14 +67,10 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// What ships of a file, without its comments.
-fn shipped(file: &Path) -> String {
+fn ships(file: &Path) -> String {
     let text = fs::read_to_string(file).expect("a source");
-    let own = ["#[cfg(test)]\nmod ", "#[cfg(all(test, "]
-        .iter()
-        .filter_map(|begins| text.find(begins))
-        .min()
-        .map_or(text.as_str(), |at| &text[..at]);
-    own.lines().filter(|line| !neue_core::kotlin::trim_start(line).starts_with("//")).collect::<Vec<_>>().join("\n")
+    let code = |line: &&str| !neue_core::kotlin::trim_start(line).starts_with("//");
+    shipped::own(&text).lines().filter(code).collect::<Vec<_>>().join("\n")
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn who_writes_by_a_path_asks_the_line() {
     let mut found = Vec::new();
     for file in files {
         let at = file.strip_prefix(&crates).expect("below").to_string_lossy().replace('\\', "/");
-        let text = shipped(&file);
+        let text = ships(&file);
         let asks = text.matches(".file_path(").count();
         if asks > 0 && !at.contains("test") && WRITES.iter().any(|writes| text.contains(writes)) {
             found.push((at, asks));

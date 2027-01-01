@@ -244,13 +244,34 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
         (SettingsTopic::Site, &["Your site", "Repository", "Token", "The guide that is up"]),
         (SettingsTopic::Updates, &["What Neue asks for by itself", "Version", "Setup", "Report an issue"]),
         (SettingsTopic::Diagnostics, &["Diagnostics", "Phone preview", "Data folder"]),
-        (SettingsTopic::Licences, &["Licences"]),
+        // Rust's own (B1560).
+        (SettingsTopic::Licences, &["Licences", "All licences"]),
     ];
     for (topic, settings) in expect {
         turn(&mut window, topic);
         assert_eq!(rows(&window), settings, "{}", topic.title());
         still(&window);
     }
+}
+
+/// Everybody's licences are one press away, and who the words of others come from is named (B1560).
+#[test]
+fn all_licences_are_opened_from_their_row() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Licences);
+    // Every word of it: the studio's picture has not these, and leaves them out of what it judges.
+    for words in [
+        "Instrument Sans, Inter and JetBrains Mono, SIL Open Font License 1.1. Card images and data from YGOPRODeck. Rulings from \
+         YGOrganization and Yugipedia. Banlists and guides to archetypes from Yugipedia, CC BY-SA 4.0. Neue Master Tool is not \
+         affiliated with Konami.",
+        "All licences",
+        "Who wrote everything Neue is built with, and each licence in full.",
+        "Open",
+    ] {
+        assert!(window.says(words), "{words}: {:?}", window.said());
+    }
+    window.click("settings:notices");
+    assert_eq!(window.hands.app.asked, [Ask::Notices]);
 }
 
 /// What can be pressed on the right, by its name.

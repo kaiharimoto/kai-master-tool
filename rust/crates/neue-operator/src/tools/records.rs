@@ -21,6 +21,9 @@ use neue_core::update::app_version::AppVersion;
 
 use super::runs::{CrewLog, CrewRun};
 use super::{Answer, DAY_MS, Tools, safe_id, said, trimmed};
+use neue_host::crash;
+use neue_host::log::{self, Stamps};
+
 use crate::center::{ALIVE, BEFORE, REFUSED, of_the_scripts};
 use crate::decisions;
 use crate::files::{Files, Found, size};
@@ -194,7 +197,11 @@ impl Tools {
             let mut out = String::new();
             if its.len() > 1 {
                 let often = pattern(&its).map(|said| format!(": {said}")).unwrap_or_default();
-                let rows = crash_again::side_by_side(&its, neue_host::log::began, |at| self.when(at));
+                let rows = crash_again::side_by_side(
+                    &its,
+                    |e, stamp| crash::began(e, stamp, self.desk.zone()),
+                    |at| self.when(at),
+                );
                 out =
                     format!("Kept {} times{often}. The newest first, and the newest whole below:\n{rows}\n", its.len());
             }
@@ -224,7 +231,9 @@ impl Tools {
                 out.push_str(&format!("{before}{words}{after}"));
             }
         };
-        say("The launch of ", &e.session, "\n");
+        // One time throughout, whichever the version that crashed wrote its log in.
+        let stamps = Stamps::of_entry(e, self.desk.zone());
+        say("The launch of ", &stamps.here(&e.session), "\n");
         say("Thread: ", &e.thread, "\n");
         say("", &format!("{}\n", e.headline), "");
         say("Page in view: ", &e.page, "\n");
@@ -232,7 +241,7 @@ impl Tools {
         say("What ran:\n", &ran.join("\n"), "\n");
         say("Native report: crashes/", &e.report, "\n");
         say("\nTrace:\n", &e.trace, "\n");
-        say(&format!("\nThe log's last {} lines:\n", e.log.len()), &e.log.join("\n"), "\n");
+        say(&format!("\nThe log's last {} lines:\n", e.log.len()), &log::entry_here(e, self.desk.zone()), "\n");
         out
     }
 

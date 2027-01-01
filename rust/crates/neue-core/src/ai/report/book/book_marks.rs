@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use super::book_glossary::{self, GlossaryTerm};
 use super::ink::{Area, Drawing, Face, Ink};
 use super::lookups::CardStats;
-use super::pen::CARD;
+use super::pen::{self, CARD};
 use super::{book_refs, glossary_symbols};
 use crate::kotlin::{self, regex::Regex};
 use crate::layout::{float, float_to_int};
@@ -432,14 +432,15 @@ pub fn words(text: &str, marks: &BookMarks) -> Vec<(String, Option<BookMark>)> {
     tokens(text, marks).into_iter().map(|t| (t.word, t.mark)).collect()
 }
 
-/// `MarkedWords.lines(text, marks, face, medium, size, width, tracking)`: `faces` the words' own and the Medium.
+/// `MarkedWords.lines(text, marks, face, medium, size, width, tracking)`: `faces` the words' own and the Medium. A word longer
+/// than the width is `cut`, or stands past it.
 #[must_use]
 pub fn lines(
     text: &str,
     marks: &BookMarks,
     faces: (&Face, &Face),
     size: f32,
-    width: f32,
+    (width, cut): (f32, bool),
     tracking: f32,
 ) -> Vec<MarkedLine> {
     let word = |t: &Token| if t.medium { faces.1 } else { faces.0 }.width(&t.word, size, tracking);
@@ -448,7 +449,21 @@ pub fn lines(
     let mut lines: Vec<Vec<Token>> = Vec::new();
     let mut line: Vec<Token> = Vec::new();
     let mut used = 0.0;
-    for t in tokens(text, marks) {
+    let whole = |t: Token| {
+        let mark = wide(&t) - word(&t);
+        if !cut || wide(&t) <= width || mark >= width {
+            return vec![t];
+        }
+        // A word longer than the line is cut, as one with no names about it is; its mark stands before the first piece.
+        let face = if t.medium { faces.1 } else { faces.0 };
+        let pieces = pen::cut(&t.word, &|w| face.width(w, size, tracking), width - mark);
+        let mut mark = t.mark;
+        pieces
+            .into_iter()
+            .map(|word| Token { word, medium: t.medium, mark: mark.take(), link: t.link.clone() })
+            .collect()
+    };
+    for t in tokens(text, marks).into_iter().flat_map(whole) {
         let w = wide(&t);
         let need = if line.is_empty() { w } else { used + space + w };
         if !line.is_empty() && need > width {

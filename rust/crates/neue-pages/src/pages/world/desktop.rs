@@ -8,7 +8,7 @@ use neue_core::world::desk::desk_model::{DeskOp, IconCell};
 use neue_core::world::desk::geometry::{DeskArea, DeskRect};
 use neue_core::world::desk::{desk_grid, world_home};
 use neue_kit::kit::{ActionStyle, Role};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
@@ -177,13 +177,14 @@ impl View<'_> {
                 }
             }
         }
-        let most = self.px(PLATE_W as f32);
-        let plate = Node::column(self.px(14.0), Bias::START, said).outside(vec![
-            // `offset` within the desktop: no wider than it, whatever the plate would like.
-            Modifier::WidthIn(0, most.min(self.px(area.full.w as f32))),
-            Modifier::HeightIn(0, INFINITY),
-        ]);
-        (self.px(x as f32), self.px(y as f32), plate)
+        let most = self.px(PLATE_W as f32).min(self.px(area.full.w as f32));
+        // `offset` within the desktop: no wider than it, whatever the plate would like.
+        let plate = Node::column(self.px(14.0), Bias::START, said)
+            .outside(vec![Modifier::WidthIn(0, most), Modifier::HeightIn(0, INFINITY)]);
+        // Large letters took its last suggestions down through the taskbar's words: it stands higher then, as high as it must.
+        let tall = measure(&plate, Constraints::up_to(most, INFINITY)).bounds.height;
+        let y = self.px(y as f32).min((self.px(area.full.h as f32) - tall).max(0));
+        (self.px(x as f32), y, plate)
     }
 }
 

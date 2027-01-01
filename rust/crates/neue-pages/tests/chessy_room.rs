@@ -656,3 +656,51 @@ fn her_room_is_drawn_for_whoever_asks() {
     window.hands.finger(0, FingerPhase::Moved, (at.0 + 100.0, at.1));
     save(&mut window, "room-phone");
 }
+
+/// The pointer says what a hand on her does, over the pages with words of their own by the pointer too, which wrote theirs over it as
+/// they came to rest under her (B1641), and still as the clock goes on.
+#[test]
+fn a_hand_on_her_is_told_what_it_does() {
+    for page in [PageId::Decks, PageId::Prep, PageId::Builder, PageId::Duel] {
+        let mut window = out(Window::desk(page));
+        let places = [(head(&window), "Pet"), (slot(&window, 0), "Throw"), (slot(&window, 2), "Wind up")];
+        for (at, words) in places {
+            window.point(at);
+            for _ in 0..2 {
+                let hands = &window.hands;
+                assert_eq!(hands.shell.caption(&hands.app).map(|c| c.words.as_str()), Some(words), "{page:?}");
+                window.hands.wait(300);
+                window.settled();
+            }
+        }
+    }
+}
+
+/// Her room closed, the page says what the pointer is over now, and not the card it was over before she came.
+#[test]
+fn the_page_under_her_is_told_where_the_pointer_went() {
+    fn said(window: &Window) -> Option<&str> {
+        window.hands.shell.caption(&window.hands.app).map(|caption| caption.words.as_str())
+    }
+    let mut window = Window::desk(PageId::Builder);
+    let card = window.hands.middle("card:main:0");
+    window.point(card);
+    window.settled();
+    assert_eq!(said(&window), Some("Select"));
+    let mut window = out(window);
+    let [x, _, w, _] = window.hands.page.whole("card:main:0").expect("the card");
+    let (edge, _) = window.hands.size;
+    let clear = ((edge - 3) as f32, card.1);
+    assert!(clear.0 > x.max(w));
+    window.point(clear);
+    window.key("escape");
+    window.settled();
+    assert!(window.hands.app.held::<Petting>().is_some_and(|petting| !petting.is_open()), "she went");
+    assert_ne!(said(&window), Some("Select"), "the pointer is on no card");
+    // And where it is on one, that one is said at once.
+    let mut window = out(window);
+    window.point(card);
+    window.key("escape");
+    window.settled();
+    assert_eq!(said(&window), Some("Select"));
+}

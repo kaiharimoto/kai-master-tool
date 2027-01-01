@@ -111,7 +111,7 @@ impl Question {
     #[must_use]
     pub fn told(&self, window: &str) -> Option<TreeUpdate> {
         let page = self.placed.as_ref()?.said();
-        let focus = reader::focused(&page, self.answers.get(self.on).copied());
+        let focus = page.focused(self.answers.get(self.on).copied());
         Some(reader::tree(&page, focus, window, None))
     }
 

@@ -116,8 +116,11 @@ struct Bench {
     by: Asker,
 }
 
+/// The connection a critic is asked on, and whose crew asks.
+type Asks = (Option<AiConnection>, Option<(String, String)>);
+
 impl Bench {
-    fn of(app: &mut App, within: Within, connection: Option<AiConnection>) -> Result<Self, String> {
+    fn of(app: &mut App, within: Within, (connection, crew): Asks) -> Result<Self, String> {
         let shelf = Shelf::new(app.folder.clone().ok_or(NO_FOLDER)?);
         // It asks for no lists where nothing may be reached.
         let host = on_worlds(app, |w, app| {
@@ -130,7 +133,7 @@ impl Bench {
         let prefs = app.settings().ai.clone();
         let (session, soul) = (String::new(), String::new());
         let (name, deck) = (prefs.name.clone(), app.builder.deck_id.clone());
-        let by = Asker { session, connection, prefs, name, soul, tools: Vec::new(), deck };
+        let by = Asker { session, connection, prefs, name, soul, tools: Vec::new(), deck, crew };
         Ok(Self { shelf, host, phone: app.builder.form.phone(), models: app.models.clone(), by })
     }
 
@@ -167,7 +170,7 @@ pub(crate) struct Sorts(Bench);
 
 impl Sorts {
     pub(crate) fn of(app: &mut App) -> Result<Self, String> {
-        Bench::of(app, Within::default(), None).map(Self)
+        Bench::of(app, Within::default(), (None, None)).map(Self)
     }
 
     /// `classify(deck, name, hands)`.
@@ -195,6 +198,7 @@ fn called(at: &mut Desk<'_>, name: &str, i: &Object) -> Result<Reply, String> {
     let own = at.caller.agent.as_ref().and_then(|agent| agent.connection.clone());
     let connection = own.or_else(|| at.talk.run_connection.clone()).or_else(|| at.prefs().connection().cloned());
     let within = at.caller.within;
+    let crew = super::helpers::crew_of(at);
     let app = &mut *at.app;
     let (package, args) = (string("name"), string("args"));
     if name == "code_propose" {
@@ -210,11 +214,11 @@ fn called(at: &mut Desk<'_>, name: &str, i: &Object) -> Result<Reply, String> {
         let author = connection.as_ref().map(|c| c.model.clone()).unwrap_or_default();
         let (kind, summary, example) = (string("kind"), string("summary"), string("example"));
         let of = Proposed { name: package, kind, summary, main, tests, example, author };
-        let bench = Bench::of(app, within, connection)?;
+        let bench = Bench::of(app, within, (connection, crew))?;
         let made = move |ending: &Ending| bench.with(ending, |library| library.propose(&deck, of));
         return Ok(apart(app, "a package judged", made, |_, said| said.into()));
     }
-    let bench = Bench::of(app, within, connection)?;
+    let bench = Bench::of(app, within, (connection, crew))?;
     Ok(match name {
         "code_run" => {
             let ran = move |ending: &Ending| bench.with(ending, |library| library.run(&deck, &package, &args));
@@ -350,10 +354,10 @@ pub fn agent_role(
     app: &mut App,
     deck: &str,
     role: &str,
-    connection: Option<AiConnection>,
+    by: Asks,
 ) -> Result<impl FnOnce(&Ending) -> Result<AgentRole, String> + Send + 'static, String> {
     let name = kotlin::trim(role.strip_prefix(agent_recipe::PREFIX).unwrap_or(role)).to_string();
-    let (deck, bench) = (deck.to_string(), Bench::of(app, Within::default(), connection)?);
+    let (deck, bench) = (deck.to_string(), Bench::of(app, Within::default(), by)?);
     Ok(move |ending: &Ending| {
         let r = bench.with(ending, |library| library.ran(&deck, &name, "{}", true))?;
         if r.p.kind != "agent" {

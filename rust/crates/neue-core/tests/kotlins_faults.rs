@@ -88,7 +88,7 @@ fn an_archetype_is_known_in_the_possessive_and_between_two_apostrophes() {
     for text in ["Add 1 \"Reed Loom\" card.", "Add 1 \"Reed Loom's Keeper\".", "Add 1 ''Reed Loom'' card."] {
         assert!(like(text), "{text}");
     }
-    for text in ["Add 1 \"Reed Looms\" card.", "A Reed Loom's word."] {
+    for text in ["Add 1 \"Reed Looms\" card.", "A Reed Loom's word.", "Add 1 \"Breed Loom's Keeper\"."] {
         assert!(!like(text), "{text}");
     }
 }

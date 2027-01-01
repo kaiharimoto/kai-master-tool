@@ -18,14 +18,13 @@
   if (v.mediaKeys) return 'protected';
   window.__nmtChunks = [];
   window.__nmtError = '';
-  try {
-    const stream = (v.captureStream || v.mozCaptureStream).call(v);
-    const audio = new MediaStream(stream.getAudioTracks());
-    if (!audio.getAudioTracks().length) {
-      await new Promise(r => setTimeout(r, 1500));
-      stream.getAudioTracks().forEach(t => audio.addTrack(t));
-    }
-    const rec = new MediaRecorder(audio.getAudioTracks().length ? audio : stream, {mimeType: 'audio/webm;codecs=opus'});
+  // The film is played whether or not its sound can be had: a silent one has pictures, and one whose site keeps its sound to itself has too.
+  let rec = null, why = '';
+  const records = async stream => {
+    if (!stream.getAudioTracks().length) await new Promise(r => setTimeout(r, 1500));
+    const tracks = stream.getAudioTracks();
+    if (!tracks.length) return;
+    rec = new MediaRecorder(new MediaStream(tracks), {mimeType: 'audio/webm;codecs=opus'});
     rec.ondataavailable = async e => {
       if (e.data && e.data.size) {
         const b = new Uint8Array(await e.data.arrayBuffer());
@@ -36,12 +35,15 @@
     };
     rec.onerror = e => { window.__nmtError = String(e.error || e); };
     window.__nmtRecorder = rec;
+  };
+  try { await records((v.captureStream || v.mozCaptureStream).call(v)); } catch (e) { rec = null; why = String(e); }
+  try {
     v.currentTime = 0;
     v.playbackRate = %rate%;
     await v.play();
-    rec.start(5000);
-    return 'ok';
   } catch (e) {
     return 'failed: ' + e;
   }
+  try { if (rec) rec.start(5000); } catch (e) { rec = null; why = String(e); }
+  return rec ? 'ok' : why ? 'unheard: ' + why : 'silent';
 })()

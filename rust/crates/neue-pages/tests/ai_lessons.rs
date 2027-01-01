@@ -352,7 +352,7 @@ fn undo_leaves_a_chapter_that_was_changed_since_the_review() {
         };
         let versions =
             [version("Plan", 5, "Hold none."), version("Fears", 5, "The wind."), version("Fears", 9, "The hail.")];
-        put(&w, "chapters/d.json", &format!(r#"{{"version":1,"kept":{{{}}}}}"#, versions.join(",")));
+        put(&w, "brain/d/chapters.json", &format!(r#"{{"version":1,"kept":{{{}}}}}"#, versions.join(",")));
         common::ai::show(&mut w, common::ai::long(1));
         w.settled();
         assert!(w.says("New: Ends"), "{:?}", w.said());
@@ -374,7 +374,7 @@ fn undo_leaves_a_chapter_that_was_changed_since_the_review() {
             "{now}"
         );
         assert!(w.mentions("changed since, and left as the guide has it now."), "{:?}", w.said());
-        let past = get(&w, "chapters/d.json").expect("the versions");
+        let past = get(&w, "brain/d/chapters.json").expect("the versions");
         assert!(past.contains("Hold none.") && past.contains("The wind.") && !past.contains("The hail."), "{past}");
     }
 }
@@ -499,8 +499,7 @@ fn the_reader_is_left_for_the_launcher_and_only_once_there_is_a_deck_to_write_of
     reader::page::open(&mut w.hands.app, Some("d"));
     w.settled();
     press(&mut w, "reader:write");
-    assert!(w.says("Start writing") && !w.has("reader:write"), "{:?}", w.said());
-    press(&mut w, "ai:tune:start");
+    assert!(!w.has("reader:write"), "{:?}", w.said());
     assert_eq!(told(&made).0.mode, MODE_WRITE);
 }
 

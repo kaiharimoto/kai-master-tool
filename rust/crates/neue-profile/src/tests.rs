@@ -1050,6 +1050,56 @@ fn a_file_that_is_anothers_just_now_is_read_again() {
     assert_eq!(read_again(|| Err::<(), _>(refused(2)), || panic!("it is given at once")), Err(refused(2)));
 }
 
+/// What a virus scanner holds just now is tried again for as long as one takes, soon at first, and no other fault is waited for.
+#[test]
+fn long_work_waits_until_a_file_is_let_go_of() {
+    let refused = io::Error::from_raw_os_error;
+    for taken in [5, 32, 33] {
+        let (mut tries, mut waits) = (0, Vec::new());
+        let mut once = || {
+            tries += 1;
+            if tries < 8 { Err(refused(taken)) } else { Ok("whole") }
+        };
+        assert_eq!(let_go(&mut once, |long| waits.push(long.as_millis())).expect("let go of"), "whole");
+        assert_eq!(waits, [5, 10, 20, 40, 80, 100, 100]);
+        let mut waited = Duration::ZERO;
+        let held = let_go(|| Err::<(), _>(refused(taken)), |long| waited += long).expect_err("held all the while");
+        assert_eq!(held.raw_os_error(), Some(taken));
+        assert!((10_000..10_100).contains(&waited.as_millis()), "{waited:?}");
+    }
+    // A full disk.
+    let full = let_go(|| Err::<(), _>(refused(28)), |_| panic!("it is given at once")).expect_err("full");
+    assert_eq!(full.raw_os_error(), Some(28));
+}
+
+/// A file that was held, and is gone when it is asked for again, was being removed already. One that was never there is said.
+#[test]
+fn a_file_that_went_while_it_was_waited_for_is_removed() {
+    let gone = || io::Error::from(io::ErrorKind::NotFound);
+    let mut tries = 0;
+    let held_first = || {
+        tries += 1;
+        Err(if tries < 3 { io::Error::from_raw_os_error(32) } else { gone() })
+    };
+    let_go(removes(held_first), |_| ()).expect("gone, as it was wanted");
+    let never = let_go(removes(|| Err(gone())), |_| panic!("it is given at once")).expect_err("never there");
+    assert_eq!(never.kind(), io::ErrorKind::NotFound);
+}
+
+/// Windows gives no folder another name while a file in it is open, however it is shared: the copy of a first start is such a folder.
+#[cfg(windows)]
+#[test]
+fn a_folder_on_windows_is_named_once_the_last_file_in_it_is_let_go_of() {
+    let (_keep, base) = scratch();
+    let (from, to) = (base.join("kept.making"), base.join("kept"));
+    fs::create_dir(&from).expect("made");
+    fs::write(from.join("a.json"), b"{}").expect("written");
+    let mut held = Some(fs::File::open(from.join("a.json")).expect("held"));
+    let_go(|| fs::rename(&from, &to), |_| drop(held.take())).expect("named");
+    assert!(held.is_none(), "the first try was refused");
+    assert_eq!((fs::read(to.join("a.json")).expect("read"), from.exists()), (b"{}".to_vec(), false));
+}
+
 /// Where a file stands is asked for again while Windows names the folder of files that were let go of, or refuses to say. One that
 /// stays there stands outside, as it did.
 #[test]

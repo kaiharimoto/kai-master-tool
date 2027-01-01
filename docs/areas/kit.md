@@ -55,6 +55,7 @@ which kind you make matters:
 | --- | --- |
 | `Painter::made(value, draws)` | It draws from `value` alone. The best one: a page laid out again with the same value is not painted there again |
 | `Painter::tells(says, draws)` | It looks something up as it draws (a clock, a light, a cache): `says` answers that, and `draws` is given the answer |
+| `Painter::made_telling(value, says, draws)` | Both: it draws from `value`, and looks up what `says` tells |
 | `Painter::still(draws)` | It draws only from what it closed over. The file is read for that and named in `STILL` in `tests/law.rs` |
 | `Painter::unknown(draws)` | You are not sure. Right, and the whole page is painted at every frame |
 

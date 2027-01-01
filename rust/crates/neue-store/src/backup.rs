@@ -1053,8 +1053,11 @@ pub fn write_with(
         None => kotlinx::encode(&prefs::neue_ui(connection)?.value, &backup::CONFIG)?,
     };
     add(&mut zip, backup::NEUE_UI, neue.as_bytes())?;
-    let classic = prefs::classic_ui(connection)?.value;
-    add(&mut zip, backup::CLASSIC_UI, kotlinx::encode(&classic, &backup::CONFIG)?.as_bytes())?;
+    let classic = match prefs::get(connection, documents::CLASSIC_UI)?.filter(|text| !prefs::classic_is_whole(text)) {
+        Some(text) => text,
+        None => kotlinx::encode(&prefs::classic_ui(connection)?.value, &backup::CONFIG)?,
+    };
+    add(&mut zip, backup::CLASSIC_UI, classic.as_bytes())?;
     let webs = match as_stored(documents::WEBS)? {
         Some(text) => text,
         None => match &newer.webs {
@@ -1102,6 +1105,8 @@ pub fn write_with(
 
 #[cfg(test)]
 mod tests {
+    use neue_core::model::card::Format;
+
     use super::*;
     use neue_core::ai::swarm::campaign;
     use neue_core::json::{self, Element};
@@ -1302,6 +1307,7 @@ mod tests {
             (documents::NEUE_UI, backup::NEUE_UI, r#"{"scale":1.25,"fromLater":[1]}"#),
             (documents::WEBS, backup::WEBS, r#"{"webs":"in another shape"}"#),
             (documents::PREP, backup::PREP, r#"{"events": cut off"#),
+            (documents::CLASSIC_UI, backup::CLASSIC_UI, r#"{"format":"OF_LATER","searchEffects":false}"#),
         ];
         for (key, _, text) in kept {
             prefs::upsert(&connection, key, text).expect("stored");
@@ -1314,8 +1320,15 @@ mod tests {
         let (to, to_root) = store(&dir.path().join("b"));
         let good = r#"{"events":[],"active":"e1"}"#;
         prefs::upsert(&to, documents::PREP, good).expect("stored");
+        prefs::upsert(&to, documents::CLASSIC_UI, r#"{"format":"OCG"}"#).expect("stored");
         restore(&to, &to_root, &backup, 5).expect("restored");
         assert_eq!(prefs::prep(&to).expect("read").value.active.as_deref(), Some("e1"));
+        assert_eq!(prefs::classic_ui(&to).expect("read").value.format, Format::Ocg);
+        // The classic settings of the tablet's app of August read, and go in with the key that no later version has.
+        let of_august = r#"{"format":"OCG","cardBack":"OVAL"}"#;
+        prefs::upsert(&connection, documents::CLASSIC_UI, of_august).expect("stored");
+        let backup = read(&write(&connection, &root, &made("By hand")).expect("written")).expect("a backup");
+        assert_eq!(backup.get(backup::CLASSIC_UI), Some(of_august.as_bytes()));
     }
 
     #[test]

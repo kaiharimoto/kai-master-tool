@@ -103,6 +103,7 @@ impl Speech for Ear {
         let mut told = std::mem::take(&mut self.untold);
         while let Some((turn, next)) = self.listening.as_ref().and_then(|(turn, l)| Some((*turn, l.next()?))) {
             told.push(match next {
+                Some(Sounds::Ordinary) => (turn, Heard::Ordinary),
                 Some(Sounds::Level(level)) => (turn, Heard::Level(level)),
                 Some(Sounds::Partial(words)) => (turn, Heard::Partial(words)),
                 Some(Sounds::Transcribing) => (turn, Heard::Writing),

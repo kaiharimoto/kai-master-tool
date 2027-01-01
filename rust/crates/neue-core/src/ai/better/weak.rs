@@ -38,6 +38,9 @@ use crate::prep::prep_model::{BY_AI, LOSS, SOURCE_AI, WIN};
 use crate::stored::generated::TestGame;
 use crate::world::world_stats::{Z95, wilson_of};
 
+/// The person's yes to it, under Ai's folder: this device's alone, as every app since 1.3 has it, and gone when Kotlin's empties the folder.
+pub const PATH: &str = "run/better.json";
+
 const DAY_MS: i64 = 24 * 3_600_000;
 /// How far back it looks: as long as Ai's runs are kept.
 pub const DAYS: i64 = 14;

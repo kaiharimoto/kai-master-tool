@@ -276,7 +276,10 @@ fn take_down(id: String, title: &str) -> Vec<Row> {
         });
     };
     vec![
-        Row::new("down", format!("Take down \u{201c}{title}\u{201d}"), down).hint("Its page goes; its tabs say so"),
+        Row::new("down", format!("Take down \u{201c}{title}\u{201d}"), down).hint(
+            "The page is removed. A tab that shows \
+                  it says so",
+        ),
         Row::new("stay", "Keep it", |_: &mut App| {}),
     ]
 }

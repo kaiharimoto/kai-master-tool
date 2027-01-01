@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The two apps at one table for two: one hosts, the other joins by its pair code, each in a program of its own.
 
-    tools/rewrite/pair-duel.py [--kotlin DIR] --rust DIR [--host kotlin|rust|both] [--duels N] [--seed N] [--out DIR]
+    tools/rewrite/pair-duel.py [--kotlin DIR | --before DIR] --rust DIR [--host other|rust|both] [--duels N] [--seed N] [--out DIR]
 
 `--kotlin` is a tree whose `app/` is Kotlin's side, today's or an older release's (`git worktree add <dir> neue-v1.3.6`);
-`PairActorTest.kt` is put into it, so not the tree you work in. `--rust` is the checkout whose `rust/` is the other side. Each side
+`PairActorTest.kt` is put into it, so not the tree you work in. `--before` is a checkout of an older commit of the Rust app, played by
+its own `duel_pair.rs`. `--rust` is the checkout whose `rust/` is the other side. Each side
 is a test that does as it is told over a socket (`PairActorTest`, `duel_pair.rs`). Between the two stands this script, as a wire:
 it hands the guest the host's own code with the wire's port in it, reads every message on its way, cuts the line, and puts in
-messages neither app knows. Without `--kotlin` both ends are the Rust app.
+messages neither app knows. With neither of the two both ends are the Rust app of `--rust`.
 
 After every game comes the next where both apps know of a match: a match of three first, then after most of the random duels. An app
 of before is dealt the next game by a host that knows of it, and offers none as the host.
@@ -152,10 +153,12 @@ class Wire:
 
 
 class Actor:
-    def __init__(self, conn):
-        self.conn = conn
+    """One of the two apps, told what to do; `old` where it is from before there were matches between two devices."""
+
+    def __init__(self, conn, app, old):
+        self.conn, self.app, self.old = conn, app, old
         self.lines = conn.makefile("r", encoding="utf-8")
-        self.app = json.loads(self.lines.readline())["app"]
+        self.lines.readline()
 
     def tell(self, do, **more):
         self.conn.sendall((json.dumps({"do": do, **more}) + "\n").encode())
@@ -169,38 +172,40 @@ class Actor:
 
 
 def start(args, out):
-    control = socket.create_server(("127.0.0.1", 0))
-    env = dict(os.environ, NEUE_PAIR=str(control.getsockname()[1]))
+    """Both programs, each at a door of its own, by which this script knows which is which."""
+    env = dict(os.environ)
     env.pop("ANDROID_HOME", None), env.pop("ANDROID_SDK_ROOT", None)
-    def rust(log):
-        return subprocess.Popen(["cargo", "test", "-q", "-p", "neue-pages", "--test", "duel_pair", "--", "--nocapture"],
-                                cwd=os.path.join(args.rust, "rust"), env=env, stdout=open(f"{out}/{log}.log", "w"),
-                                stderr=subprocess.STDOUT)
+    doors, running = {}, {}
 
+    def program(app, command, tree):
+        doors[app] = socket.create_server(("127.0.0.1", 0))
+        doors[app].settimeout(5)
+        running[app] = subprocess.Popen(command, cwd=tree, env=dict(env, NEUE_PAIR=str(doors[app].getsockname()[1])),
+                                        stdout=open(f"{out}/{app.replace(' ', '-')}.log", "w"), stderr=subprocess.STDOUT)
+
+    cargo = ["cargo", "test", "-q", "-p", "neue-pages", "--test", "duel_pair", "--", "--nocapture"]
+    program("rust", cargo, os.path.join(args.rust, "rust"))
     if args.kotlin:
         shutil.copyfile(os.path.join(HERE, "PairActorTest.kt"), os.path.join(args.kotlin, ACTOR))
-        other = subprocess.Popen([os.path.join(args.kotlin, "tools/rewrite/neue-tests.sh"), "*PairActorTest"],
-                                 cwd=args.kotlin, env=env, stdout=open(f"{out}/kotlin.log", "w"), stderr=subprocess.STDOUT)
+        program("kotlin", [os.path.join(args.kotlin, "tools/rewrite/neue-tests.sh"), "*PairActorTest"], args.kotlin)
+    elif args.before:
+        program(BEFORE, cargo, os.path.join(args.before, "rust"))
     else:
-        other = rust("rust-again")
-    running = [rust("rust"), other]
-    control.settimeout(5)
+        program(AGAIN, cargo, os.path.join(args.rust, "rust"))
     actors, until = {}, time.time() + args.wait
     while len(actors) < 2:
-        try:
-            conn, _ = control.accept()
-        except TimeoutError:
-            ended = [p.args[0] for p in running if p.poll() is not None]
-            if ended or time.time() > until:
-                for p in running:
-                    p.terminate()
-                sys.exit(f"{ended or 'one side'} did not come to the table; see {out}")
-            continue
-        conn.settimeout(120)
-        actor = Actor(conn)
-        actor.app = AGAIN if actor.app in actors else actor.app
-        actors[actor.app] = actor
-    return actors, running
+        for app in [app for app in doors if app not in actors]:
+            try:
+                conn, _ = doors[app].accept()
+            except TimeoutError:
+                if running[app].poll() is not None or time.time() > until:
+                    for p in running.values():
+                        p.terminate()
+                    sys.exit(f"{app} did not come to the table; see {out}")
+                continue
+            conn.settimeout(120)
+            actors[app] = Actor(conn, app, app in ("kotlin", BEFORE))
+    return actors, list(running.values())
 
 
 def codes(x):
@@ -266,7 +271,7 @@ class Pair:
         self.host, self.guest, self.code, self.names, self.rng = host, guest, code, names, rng
         self.did, self.missed, self.read, self.wire = [], [], 0, None
         self.visible, self.ever, self.refused, self.steps = set(), set(), [], 0
-        self.seed, self.old = None, "kotlin" in (host.app, guest.app)
+        self.seed, self.old = None, host.old or guest.old
 
     def open(self, roll=False, decks=(0, 1), windows=("activations", "activations")):
         for who, deck, w, name in ((self.host, decks[0], windows[0], "Aster"), (self.guest, decks[1], windows[1], "Birch")):
@@ -535,7 +540,7 @@ def scripted(p):
     must(said["ok"], "the guest that came back may not move")
     clear(p)
     # The host's app ends with no word to anybody. It opens the table again where it was, and the guest comes back to its seat.
-    if p.host.app != "kotlin":
+    if not p.host.old:
         was = p.host.tell("state")["table"]
         p.host.tell("ends")
         p.wire.cut()
@@ -563,13 +568,13 @@ def scripted(p):
 def stands(p, who):
     """What a side's page says of the match: its line, who is ready, and what it offers. An app of before says nothing."""
     side = p.host if who == "H" else p.guest
-    return side.tell("match") if side.app != "kotlin" else {}
+    return side.tell("match") if not side.old else {}
 
 
 def another(p, rng, sided=(0, 0)):
     """The next game, both ready with so many cards sided; an app of before has no word in it. Whether it was dealt."""
     if not stands(p, "H").get("offered"):
-        if p.guest.app != "kotlin" and stands(p, "G").get("offered"):
+        if not p.guest.old and stands(p, "G").get("offered"):
             raise Fault("the guest is offered a game that the host is not")
         return False
     was = p.host.tell("state")["seed"]
@@ -599,13 +604,13 @@ def match(p):
 
     p.open()
     clear(p)
-    brought = [] if p.host.app == "kotlin" else p.host.tell("decks")["main"]
+    brought = [] if p.host.old else p.host.tell("decks")["main"]
     # How many cards of each deck dealt now were not in it as it was brought.
     came = lambda: [sum(c not in was for c in now) for was, now in zip(brought, p.host.tell("decks")["main"])]
     p.do("H", "line", text="s h1 m2")
     clear(p)
     loses("G")
-    if p.host.app == "kotlin":
+    if p.host.old:
         must(not stands(p, "G").get("offered"), "a host of before is thought to have a next game")
         return p.close()
     must(stands(p, "H").get("offered"), "no next game is offered to the host")
@@ -838,6 +843,7 @@ def wander(p, rng, steps):
 DECKS = 2
 SIDE = 3
 AGAIN = "rust again"
+BEFORE = "rust before"
 KINDS = {}
 WRONG = []
 NEWER = set()
@@ -846,9 +852,10 @@ NEWER = set()
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     root = os.path.normpath(os.path.join(HERE, "../.."))
-    ask.add_argument("--kotlin", help="without it, both ends are the Rust app")
+    ask.add_argument("--kotlin", help="a tree of the Kotlin app, for the other end")
+    ask.add_argument("--before", help="an older checkout of the Rust app, for the other end")
     ask.add_argument("--rust", default=root)
-    ask.add_argument("--host", choices=("kotlin", "rust", "both"), default="both")
+    ask.add_argument("--host", choices=("other", "rust", "both"), default="both")
     ask.add_argument("--duels", type=int, default=20)
     ask.add_argument("--only", type=int, nargs="*", help="these duels alone; 0 is the scripted one, and -1 the match of three")
     ask.add_argument("--steps", type=int, default=120)
@@ -860,7 +867,9 @@ def main():
                      help="spoil the host's messages on their way: every duel must then be at fault")
     ask.add_argument("--keep-going", action="store_true")
     args = ask.parse_args()
-    args.kotlin, args.rust = args.kotlin and os.path.abspath(args.kotlin), os.path.abspath(args.rust)
+    if args.kotlin and args.before:
+        ask.error("one other end at a time")
+    args.kotlin, args.before, args.rust = (x and os.path.abspath(x) for x in (args.kotlin, args.before, args.rust))
     NEWER.update(args.newer)
     WRONG.extend([args.wrong] if args.wrong else [])
     os.makedirs(args.out, exist_ok=True)
@@ -869,7 +878,8 @@ def main():
     code = Code(alphabet(args.kotlin or args.rust))
     faults, played, steps, taken, refused = 0, 0, 0, 0, {}
     progress = open(f"{args.out}/progress.txt", "w")
-    hosts = ("rust",) if not args.kotlin else ("kotlin", "rust") if args.host == "both" else (args.host,)
+    another_app = next(app for app in actors if app != "rust")
+    hosts = ("rust",) if another_app == AGAIN else {"both": (another_app, "rust"), "other": (another_app,), "rust": ("rust",)}[args.host]
     for who in hosts:
         other = next(app for app in actors if app != who)
         for n in args.only or range(-1, args.duels + 1):
@@ -882,7 +892,7 @@ def main():
                 played += 1
             except Fault as f:
                 faults += 1
-                path = f"{args.out}/{who}-{args.seed}-{n}.txt"
+                path = f"{args.out}/{who.replace(' ', '-')}-{args.seed}-{n}.txt"
                 sent = "\n".join(f"{w}: {t}" for w, t in (p.wire.sent if p.wire else []))
                 open(path, "w").write(f"{title}\n{f}\n\n" + "\n".join(p.did) + "\n\n" + sent)
                 print(f"FAULT {title}, step {p.steps}: {f}\n  {path}", flush=True)

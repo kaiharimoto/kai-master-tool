@@ -252,8 +252,8 @@ impl<'a> Items<'a> {
             });
             if let Some(odd) = odd.or_else(|| there.is_ok_and(|t| !t.is_dir()).then(|| folder.to_string())) {
                 return Err(SyncError::Said(format!(
-                    "\u{201c}{odd}\u{201d} in the data folder is a link, or no folder, so nothing is synced: what it stands for \
-                     would be deleted on your other devices. Put the folder itself back there."
+                    "Put the folder \u{201c}{odd}\u{201d} back in the data folder. A link or a file stands in its place, \
+                     so sync has stopped: going on would delete what it holds on your other devices."
                 )));
             }
             for (at, meta) in files {
@@ -771,6 +771,23 @@ impl SyncLocal for Items<'_> {
 
     fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
         self.set(path, bytes)
+    }
+
+    fn takes(&self, path: &str, bytes: &[u8]) -> Result<bool, SyncError> {
+        if synced_deck::id_of(path).is_some() {
+            return Ok(window::deck_of(bytes).is_some());
+        }
+        if let Some(id) = path.strip_prefix(WEBS).and_then(|name| name.strip_suffix(".json")) {
+            // Its place is its own id's, whatever the web says of itself.
+            return Ok(window::web_of(bytes).is_some_and(|web| web.id == id));
+        }
+        match path {
+            SETTINGS => window::settings_read(bytes),
+            FORMAT => window::format_reads(bytes),
+            PREP => Ok(window::prep_of(bytes).is_some()),
+            // A kind of a newer app is kept for it as it came.
+            _ => Ok(true),
+        }
     }
 
     fn has_fields(&self, path: &str) -> bool {

@@ -104,7 +104,12 @@ fn its_plate_says_that_it_thinks_answers_and_waits_for_the_person() {
     assert_eq!(plate(&mut w), AiNow { running: true, ..AiNow::default() });
     tell(&mut w, &made, [Told::Event(AgentEvent::Text("One".into()))]);
     assert!(plate(&mut w).answering);
-    let what = Asked::Confirm { title: "Delete it?".into(), detail: String::new(), action: "Delete".into() };
+    let what = Asked::Confirm {
+        title: "Delete it?".into(),
+        detail: String::new(),
+        action: "Delete".into(),
+        whole: String::new(),
+    };
     tell(&mut w, &made, [Told::Asks { id: 4, what }]);
     assert!(plate(&mut w).asking);
     answered(&mut w, &made, "One in four.");
@@ -163,7 +168,12 @@ fn a_question_is_told_on_the_page_once_and_again_to_whoever_comes_back_to_it() {
     w.settled();
     assert_eq!(told(&mut w), 0);
     let sure = |id| {
-        let what = Asked::Confirm { title: "Delete it?".into(), detail: String::new(), action: "Delete".into() };
+        let what = Asked::Confirm {
+            title: "Delete it?".into(),
+            detail: String::new(),
+            action: "Delete".into(),
+            whole: String::new(),
+        };
         Told::Asks { id, what }
     };
     tell(&mut w, &made, [sure(4)]);

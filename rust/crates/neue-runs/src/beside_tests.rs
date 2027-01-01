@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use neue_core::ai::asked::Said;
 use neue_core::ai::chat::{AiSession, ChatTurn};
+use neue_core::ai::compaction::SUMMARY_ASK;
 use neue_core::ai::crew::assumptions;
 use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::run_profile::{self, OVERNIGHT, RunProfile};
@@ -174,6 +175,45 @@ fn it_is_there_again_when_the_person_comes_back_to_it() {
     room.until("the night is done", |room| is_over(room, &id).then_some(()));
     let night = kept(&room, &id);
     assert!(says(&night, "The lanterns are learned.") && says(&night, "How are they?"), "{:?}", night.turns);
+}
+
+/// What it asked to have summed up is made in its own conversation, whether the person left it meanwhile or came back, and never in theirs
+/// (B1533).
+#[test]
+fn what_it_asks_to_have_summed_up_is_its_own_conversation() {
+    for comes_back in [false, true] {
+        let (gate, asks) = (Gate::default(), Gate::default());
+        let (waits, asked) = (gate.clone(), asks.clone());
+        let mut room = night(move |body, last| {
+            if last.contains(&SUMMARY_ASK[..24]) {
+                return Says::Words("The lanterns hang.");
+            }
+            match (body.matches("Not done yet").count(), last.contains("\"role\":\"tool\"")) {
+                (2, false) => Says::Calls("compact", "{}"),
+                (2, true) => {
+                    asked.open();
+                    waits.waits();
+                    Says::Words("I asked for it.")
+                }
+                _ => Says::Words("I looked at them."),
+            }
+        });
+        let id = begins(&mut room, OVERNIGHT);
+        room.until("it asked", |_| asks.0.load(Ordering::SeqCst).then_some(()));
+        hands::new_chat(&mut room.host.app);
+        for (n, words) in ["One", "Two", "Three", "Four"].into_iter().enumerate() {
+            room.says(words);
+            room.until("an answer", |room| (room.answered().turns.len() == 2 * n + 2).then_some(()));
+        }
+        let own = on(&room).expect("the person's own");
+        if comes_back {
+            hands::open_kept(&mut room.host.app, &id);
+        }
+        gate.open();
+        room.until("it is summed up", |room| (kept(room, &id).summarized > 0).then_some(()));
+        assert!(kept(&room, &id).summary.contains("The lanterns hang."));
+        assert_eq!(kept(&room, &own).summarized, 0, "the person's own is as it was");
+    }
 }
 
 /// It may read and write by its profile, and the screen is the person's.

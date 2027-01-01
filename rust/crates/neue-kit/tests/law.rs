@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 use neue_kit::tokens::{Look, tokens};
 use skia_safe::Color;
 
+#[path = "../../../shipped.rs"]
+mod sources_own;
+
 /// What a law refuses, and the words that break it.
 struct Law {
     name: &'static str,
@@ -61,7 +64,7 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/faces.rs", &["no boxes or lines"]),
     // A card's foil and its lean (`Holo.kt`, `PrismaticFoil.kt`, content): the border and the art frame shaded, the classic
     // band's two hues, the ink round a stamped name: colour that is the card's own.
-    ("../neue-pages/src/foil.rs", &["no boxes or lines", "no gradient"]),
+    ("../neue-pages/src/foil.rs", &["no boxes or lines", "no gradient", "no colour but the tokens"]),
     // Ai's face (`AiAvatar.kt`, content on kai's word): the reference's own five colours, its net, its eyes and its marks.
     ("../neue-pages/src/ai_face.rs", &["no boxes or lines", "no colour but the tokens"]),
     // Chessy's pictures (`ChessyAssets`), read from the folder Kotlin keeps them in, and her marks (`ChessyInk.kt`): content
@@ -216,10 +219,10 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// A file's shipped code: everything before its tests, with comments taken out, so a law's word in a sentence about
+/// A file's shipped code: everything but its tests, with comments taken out, so a law's word in a sentence about
 /// it does not count; and with lists emptied taken out, which a canvas never is without a colour.
 fn shipped(text: &str) -> String {
-    let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+    let code = sources_own::own(text);
     let code = code.lines().map(|line| line.split("//").next().unwrap_or_default()).collect::<Vec<_>>().join("\n");
     code.replace(".clear()", "")
 }
@@ -359,6 +362,10 @@ fn a_law_is_noticed_where_it_is_broken() {
     assert!(shipped("canvas.clear(paper); list.clear();").contains(".clear("));
     assert!(!shipped("list.clear();").contains(".clear("));
     assert!(!shipped("fn f() {}\n#[cfg(test)]\nmod tests { fn t() { draw_rect(); } }").contains("draw_rect("));
+    assert!(
+        shipped("#[cfg(test)]\nmod tests;\nfn f() { draw_rect(); }").contains("draw_rect("),
+        "what stands after them"
+    );
 }
 
 #[test]

@@ -214,6 +214,8 @@ pub struct Lines {
     stop: Stop,
     _also: Also,
     over: Option<Next>,
+    /// A line that came in the moment it was stopped.
+    crossed: Option<String>,
 }
 
 /// Starts a program, each line it prints to be asked for with [`Lines::next`]. When it is `fed`, its input stays open after
@@ -226,7 +228,7 @@ pub fn lines(launch: &Launch, fed: bool, stop: &Stop) -> Lines {
         // One whose lines are full has something to read, and finds the stop behind it.
         let _ = waking.try_send(Next::Stopped);
     });
-    let mut made = Lines { come, feed: None, tree: None, stop: stop.clone(), _also: also, over: None };
+    let mut made = Lines { come, feed: None, tree: None, stop: stop.clone(), _also: also, over: None, crossed: None };
     // Stopped already, or while the login shell was asked.
     let Some(path) = find::login_path(stop).filter(|_| !stop.stopped()) else { return made };
     let never = |errors: String| Some(Next::Exit { code: -1, errors });
@@ -357,6 +359,9 @@ impl Lines {
         };
         // One stopped while a line was on its way says so, and not the line.
         if self.stop.stopped() || next == Next::Stopped {
+            if let Next::Line(line) = next {
+                self.crossed = Some(line);
+            }
             self.end();
             return Next::Stopped;
         }
@@ -374,6 +379,24 @@ impl Lines {
     /// Its input closed, once what was given is written.
     pub fn close(&mut self) {
         self.feed = None;
+    }
+
+    /// Its end asked for, and what it had printed or prints yet, a line at a time: none once it is gone, or at `until`.
+    pub fn last(&mut self, until: Instant) -> Option<String> {
+        self.end();
+        if let Some(line) = self.crossed.take() {
+            return Some(line);
+        }
+        // Looked at before each line: one that left its group and prints on without pause is read no longer either.
+        while self.over.is_none() && Instant::now() < until {
+            match self.come.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                Ok(Next::Line(line)) => return Some(line),
+                Ok(over @ Next::Exit { .. }) => self.over = Some(over),
+                Ok(Next::Stopped | Next::Quiet) => {}
+                Err(_) => return None,
+            }
+        }
+        None
     }
 
     fn end(&mut self) {

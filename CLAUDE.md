@@ -136,11 +136,14 @@ file listed under `users` calls it. A file that has no Kotlin before it stands i
 
 ## How a change is made
 
+[In which order, where each part goes and how long each check takes](docs/areas/new-feature.md), for whoever begins a new feature.
+
 1. Write the rule in `neue-core` with a test, then what draws it or calls it.
 2. Run fmt, clippy over the workspace, the tests your area's page names, the whole of `cargo xtask parity`, and
    `cargo test -p neue-lanes --test coverage --test stale --test rest_law`.
 3. Look at a picture of it on a desk and on a phone, in Light and Dark.
-4. Commit in British spelling: one plain sentence for a subject. No model's name anywhere in the repository.
+4. Commit in British spelling: one plain sentence for a subject. No model's name in the message's own words or in
+   the files, but where the app itself lists models; the attribution line at the end stays as it is given to you.
 5. Push to a `claude/**` branch. `rust.yml` runs it on Linux, Windows and both kinds of Mac, `rust-android.yml` on a tablet and a phone.
    `rust.yml` runs every test of the workspace in one step and names none, so a test you do not find by name there is run all the same.
    A path's separator and a key's name (`Ctrl` or `⌘`) differ there: a test that says one says both.

@@ -17,7 +17,10 @@ use neue_ai::cli_backend::{CliApp, CliBackend, Reaches};
 use neue_ai::private_folders;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
 use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Role, Text, ToolResult};
+use neue_core::ai::crew::taint;
 use neue_core::ai::queued::Queued;
+use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
+use neue_core::json::Object;
 use neue_net::live::Stop;
 use quick::quick;
 
@@ -160,6 +163,84 @@ fn words_written_mid_message_are_taken_only_by_the_next_one() {
     assert_eq!(told(&acted, 1), ["but 0", "written", "but 0"]);
     let whole = ["line first", INIT, ANSWERS, "line second", call, answer, ANSWERS, NOTED, DONE];
     assert_eq!(told(&whole, 1), ["but 0", "written", "but 0"]);
+}
+
+/// Its lines come late, and a Stop before them: what it had read by then is known to the run after it, which waits for them, and what it
+/// had not read is told again. Of one that names what it reads, of one that does not, and of Codex (B1621).
+#[test]
+fn what_a_stopped_program_had_read_is_not_told_it_again() {
+    let call = r#"out {"type":"assistant","message":{"model":"made-up-2","content":[{"type":"tool_use","id":"t","name":"mcp__neue__get_deck","input":{}}]}}"#;
+    let answer =
+        r#"out {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"x"}]}}"#;
+    // A conversation of its own: the other tests' programs are at work on theirs.
+    let init = INIT.replace("s1", "late");
+    let init = init.as_str();
+    let begins = ["line first", "back first", init, ANSWERS, call, "line second"];
+    let read = [&begins[..], &[answer, "back second", ANSWERS, "pid said", "rest"]].concat();
+    // Said back and no message begun on it: nothing came of it.
+    let taken_in = [&begins[..], &[answer, "back second", "pid said", "rest"]].concat();
+    // Both are heard in one breath: by the clock alone nobody could tell.
+    let unread = [&begins[..], &[answer, ANSWERS, call, "pid said", "rest"]].concat();
+    let nameless = ["line first", init, ANSWERS, "line second", "sleep 200", call, answer, ANSWERS, "pid said", "rest"];
+    for (plan, knew) in [(&read[..], true), (&taken_in, false), (&unread, false), (&nameless, true)] {
+        let mut one = One::claude(plan);
+        let mut there = vec![Queued { text: "Keep three".into() }];
+        let (stop, said) = (one.stop.clone(), one.app.at("said"));
+        let mut told = Vec::new();
+        let _ = one.backend.turn(&request("Read the field"), Some(&mut || std::mem::take(&mut there)), &mut |event| {
+            if stop.stopped() {
+                return ControlFlow::Break(());
+            }
+            // Whoever hears of its lines is kept busy until it has printed them all.
+            let queued = matches!(event, BackendEvent::Delivered(_));
+            told.push(event);
+            if queued {
+                eventually("all said", || said.exists());
+                stop.stop();
+            }
+            ControlFlow::Continue(())
+        });
+        let Some(BackendEvent::Delivered(queued)) = told.last() else { panic!("{plan:?}: {told:?}") };
+        assert!(told.contains(&BackendEvent::Taken(0)), "{told:?}");
+        let mut again = request("Read the field");
+        again.history[0].taken = true;
+        again.history.extend([queued.clone(), ChatTurn::new(Role::User, vec![text("Go on")], 0)]);
+        again.resume = Some("late".into());
+        fs::write(one.app.at("plan"), ["line next", "back next", init, ANSWERS, NOTED, DONE].join("\n"))
+            .expect("its plan");
+        one.backend.under(Stop::new());
+        let events = one.fed(&again, Some(&mut Vec::new));
+        let heard = one.app.read("next");
+        assert!(heard.contains("Go on"), "{heard}");
+        assert_eq!(heard.contains("Keep three"), !knew, "{plan:?}: {heard}");
+        assert_eq!(events[0] == BackendEvent::Taken(1), knew, "{plan:?}: {events:?}");
+        assert_eq!(finished(&events).0, "Noted.");
+        // Told once, it is not told of again.
+        assert!(neue_ai::last_words::of("late", &Stop::new()).is_empty());
+    }
+    // Codex has its one message, and had begun on it.
+    let mut one = One::codex(&[
+        r#"out {"type":"thread.started","thread_id":"t1"}"#,
+        "all first",
+        r#"out {"type":"item.started","item":{"id":"i","type":"mcp_tool_call","server":"neue","tool":"get_deck"}}"#,
+        "pid said",
+        "rest",
+    ]);
+    let (stop, said) = (one.stop.clone(), one.app.at("said"));
+    let _ = one.backend.turn(&request("Read the field"), Some(&mut Vec::new), &mut |event| {
+        assert_eq!(event, BackendEvent::Session("t1".into()));
+        eventually("all said", || said.exists());
+        stop.stop();
+        ControlFlow::Continue(())
+    });
+    let mut again = request("Read the field");
+    again.history.push(ChatTurn::new(Role::User, vec![text("Go on")], 0));
+    again.resume = Some("t1".into());
+    let plan = ["all next", r#"out {"type":"thread.started","thread_id":"t1"}"#];
+    fs::write(one.app.at("plan"), plan.join("\n")).expect("its plan");
+    one.backend.under(Stop::new());
+    assert_eq!(one.fed(&again, Some(&mut Vec::new))[0], BackendEvent::Taken(1));
+    assert_eq!(one.app.read("next"), "Go on");
 }
 
 /// `aProgramThatEndsWithNoResultEndsTheRunThoughStdinWasOpen`.
@@ -433,6 +514,71 @@ fn a_picture_goes_to_claude_code_in_its_words_and_to_codex_as_a_file_of_ais() {
     assert_eq!(given, [want.as_str()]);
 }
 
+/// Whatever Codex does by a tool of its own is told of, once, also what this app does not know and what is told of only once it is over; its
+/// words, its list and a call of the app's own tools are not.
+#[test]
+fn every_tool_of_codexs_own_is_told_of() {
+    let item = |line: &str, of: &str| format!(r#"out {{"type":"item.{line}","item":{{{of}}}}}"#);
+    let plan = [
+        r#"out {"type":"thread.started","thread_id":"t1"}"#.to_string(),
+        item("started", r#""id":"1","type":"todo_list","items":[]"#),
+        item("started", r#""id":"2","type":"made_up_call","tool":"look_around""#),
+        item("updated", r#""id":"2","type":"made_up_call","tool":"look_around""#),
+        item("completed", r#""id":"2","type":"made_up_call","tool":"look_around""#),
+        item("completed", r#""id":"3","type":"file_change""#),
+        item("completed", r#""id":"4","type":"command_execution","command":"ls""#),
+        item("started", r#""id":"5","type":"mcp_tool_call","server":"neue","tool":"get_deck""#),
+        item("completed", r#""id":"5","type":"mcp_tool_call","server":"neue","tool":"get_deck""#),
+        item("completed", r#""id":"6","type":"mcp_tool_call","server":"theirs","tool":"todo_write""#),
+        item("completed", r#""id":"7","type":"agent_message","text":"So.""#),
+        r#"out {"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":3}}"#.to_string(),
+    ];
+    let events = One::codex(&plan.iter().map(String::as_str).collect::<Vec<_>>()).turn(&request("x"));
+    let seen: Vec<&str> = events
+        .iter()
+        .filter_map(|e| if let BackendEvent::ToolSeen { name, .. } = e { Some(&**name) } else { None })
+        .collect();
+    assert_eq!(seen, ["look_around", "file_change", "command", "theirs/todo_write"]);
+    assert!(seen.iter().all(|name| taint::provider_reads(name)), "each is read as from outside");
+}
+
+/// Codex's own gate is open for the tools of the app's own server and for nothing else, in every kind of run: it is in its read-only sandbox,
+/// asks nobody, and no other server's tools are named (B1624). One too old for it says that it refused, and the person hears it once.
+#[test]
+fn codex_is_let_at_the_apps_own_tools_and_at_nothing_else() {
+    let web = || ToolSpec::new("web_search", "", Object::default(), ToolGroup::App);
+    let kinds: [&dyn Fn(&mut TurnRequest); 5] = [
+        &|_| {},
+        &|asks| asks.resume = Some("t1".into()),
+        &|asks| (asks.tools, asks.server_web) = (vec![web()], true),
+        &|asks| (asks.model, asks.effort) = ("made-up-3".into(), "high".into()),
+        &|asks| asks.max_turns = Some(3),
+    ];
+    let says = r#"out {"type":"thread.started","thread_id":"t1"}"#;
+    for kind in kinds {
+        let mut asks = request("x");
+        kind(&mut asks);
+        let mut one = One::codex(&["args args", says]);
+        let _ = one.turn(&asks);
+        let args = one.args();
+        let gates: Vec<&str> =
+            args.iter().map(String::as_str).filter(|a| a.contains("approv") || a.contains("bypass")).collect();
+        assert_eq!(gates, ["approval_policy=never", "mcp_servers.neue.default_tools_approval_mode=approve"]);
+        assert_eq!(after(&args, "-s").as_deref(), Some("read-only"));
+        let features: Vec<&str> = args.iter().map(String::as_str).filter(|a| a.starts_with("features.")).collect();
+        assert_eq!(features, ["features.multi_agent=false", "features.multi_agent_v2=false"]);
+        assert!(
+            args.iter().filter(|a| a.contains("mcp_servers.")).all(|a| a.starts_with("mcp_servers.neue.")),
+            "{args:?}"
+        );
+    }
+    let refused = r#"out {"type":"item.completed","item":{"type":"mcp_tool_call","server":"neue","tool":"edit_deck","result":null,"error":{"message":"user cancelled MCP tool call"},"status":"failed"}}"#;
+    let events = One::codex(&[says, refused, refused, "exit 1"]).turn(&request("x"));
+    let told =
+        events.iter().filter(|e| matches!(e, BackendEvent::Status(why) if why.contains("Update Codex to 0.140")));
+    assert_eq!(told.count(), 1, "{events:?}");
+}
+
 #[test]
 fn codex_is_handed_its_instructions_once_and_its_token_by_its_environment() {
     let plan = [
@@ -543,18 +689,30 @@ fn it_ends_where_whoever_listens_says() {
     eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
 }
 
-/// Under a budget that is spent, an app with a loop of its own has one round after the first in which a call was refused: each `Look` here is a
-/// call that is. Several of one round leave it that round; one in a later round ends it, and what it said stays. What it is told of the
-/// rounds is its messages, and from Codex what it says between its calls; one that says nothing at all is ended by the number of them.
+/// One that asks for tools again in the round after the one it was told in is ended, however many calls were refused in that one, and what it said
+/// stays. The app's server has refused them all before a line of the program's is here: they are told apart by its lines alone (B1622).
 #[test]
 fn a_budget_that_is_spent_ends_an_apps_own_loop_after_one_round_more() {
-    let claude = r#"out {"type":"assistant","message":{"model":"made-up-2","content":[{"type":"tool_use","name":"Look","input":{}}]}}"#;
+    // One call of a message, and its answer.
+    let claude = [
+        r#"out {"type":"assistant","message":{"model":"made-up-2","content":[{"type":"tool_use","id":"t","name":"mcp__neue__look","input":{}}]}}"#,
+        r#"out {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","is_error":true,"content":"It is spent. Write now."}]}}"#,
+    ];
+    let (claude, twice) = (claude.join("\n"), [claude[0], claude[0], claude[1], claude[1]].join("\n"));
+    let (claude, twice) = (claude.as_str(), twice.as_str());
     let says = |words: &str| {
         format!(
             r#"out {{"type":"stream_event","event":{{"type":"content_block_delta","delta":{{"type":"text_delta","text":"{words}"}}}}}}"#
         )
     };
-    let codex = r#"out {"type":"item.started","item":{"type":"web_search","query":"Look"}}"#;
+    let call = |of: &str| {
+        format!(
+            r#"out {{"type":"item.completed","item":{{"type":"mcp_tool_call","server":"neue","tool":"look",{of}"status":"failed"}}}}"#
+        )
+    };
+    let codex = call(r#""result":{"content":[{"type":"text","text":"It is spent. Write now."}]},"error":null,"#);
+    let (codex, older) = (codex.as_str(), call(""));
+    let other = call(r#""result":{"content":[{"type":"text","text":"Three."}]},"error":null,"#);
     let said =
         |words: &str| format!(r#"out {{"type":"item.completed","item":{{"type":"agent_message","text":"{words}"}}}}"#);
     let thought = r#"out {"type":"item.completed","item":{"type":"reasoning","text":"Hm."}}"#;
@@ -564,28 +722,26 @@ fn a_budget_that_is_spent_ends_an_apps_own_loop_after_one_round_more() {
     // What it would say were it not ended.
     let more = said("Went on.");
     let went = [&*more, over];
-    let silent = [vec![codex; 13], went.to_vec()].concat();
-    let ended: [(CliApp, &[&str], &str); 4] = [
+    let ended: [(CliApp, usize, &[&str], &str); 4] = [
         // Three calls of one round, then a round with one more.
-        (
-            CliApp::Claude,
-            &[INIT, ANSWERS, &one, claude, claude, claude, ANSWERS, &two, claude, NOTED, DONE],
-            "One.\n\nTwo.",
-        ),
-        (CliApp::Codex, &[&first, codex, codex, codex, &second, codex, went[0], over], "One.\n\nTwo."),
-        (CliApp::Codex, &[&first, codex, codex, thought, codex, went[0], over], "One."),
-        (CliApp::Codex, &silent, ""),
+        (CliApp::Claude, 4, &[INIT, ANSWERS, &one, twice, claude, ANSWERS, &two, claude, NOTED, DONE], "One.\n\nTwo."),
+        (CliApp::Codex, 4, &[&first, codex, codex, codex, &second, codex, went[0], over], "One.\n\nTwo."),
+        (CliApp::Codex, 3, &[&first, codex, codex, thought, codex, went[0], over], "One."),
+        // Its first round went through.
+        (CliApp::Codex, 2, &[&first, &other, &second, codex, thought, codex, went[0], over], "One.\n\nTwo."),
     ];
     // More of one message than would end an app that says nothing between its calls.
     let many = [&[INIT, ANSWERS][..], &[claude; 13], &[ANSWERS, NOTED, DONE]].concat();
-    let whole: [(CliApp, &[&str], &str); 4] = [
-        (CliApp::Claude, &many, "Noted."),
-        (CliApp::Claude, &[INIT, ANSWERS, claude, claude, claude, ANSWERS, NOTED, DONE], "Noted."),
-        (CliApp::Codex, &[&first, codex, codex, codex, &second, over], "One.\n\nTwo."),
-        (CliApp::Codex, &[codex, codex, codex, codex, codex, &second, over], "Two."),
+    let whole: [(CliApp, usize, &[&str], &str); 5] = [
+        (CliApp::Claude, 13, &many, "Noted."),
+        (CliApp::Claude, 3, &[INIT, ANSWERS, twice, claude, ANSWERS, NOTED, DONE], "Noted."),
+        (CliApp::Codex, 3, &[&first, codex, codex, codex, &second, over], "One.\n\nTwo."),
+        // Another tool's answer in the round after it, and an older one's calls: neither is known to be a refusal.
+        (CliApp::Codex, 1, &[&first, codex, &second, &other, over], "One.\n\nTwo."),
+        (CliApp::Codex, 3, &[&first, &older, &older, &second, &older, over], "One.\n\nTwo."),
     ];
     for (all, ends) in [(&ended[..], true), (&whole[..], false)] {
-        for (which, plan, words) in all {
+        for (which, refused, plan, words) in all {
             for held in [true, false] {
                 // One that is held to nothing would go on to its own end.
                 if ends && !held {
@@ -598,10 +754,8 @@ fn a_budget_that_is_spent_ends_an_apps_own_loop_after_one_round_more() {
                 if held {
                     one.backend.held_to(&spent);
                 }
+                (0..*refused).for_each(|_| spent.refuse("It is spent."));
                 let end = one.backend.turn(&request("x"), None, &mut |event| {
-                    if matches!(event, BackendEvent::ToolSeen { .. }) {
-                        spent.refuse();
-                    }
                     told.push(event);
                     ControlFlow::Continue(())
                 });
@@ -628,14 +782,11 @@ fn a_budget_that_is_spent_is_looked_at_between_an_apps_lines() {
     let over = Instant::now();
     let mut told = Vec::new();
     let _ = one.backend.turn(&request("x"), None, &mut |event| {
-        if event == BackendEvent::TextDelta("One.".into()) {
-            refused.refuse();
-        }
         if event == BackendEvent::TextDelta("Two.".into()) {
             let (refused, stop) = (refused.clone(), stop.clone());
             std::thread::spawn(move || {
                 std::thread::sleep(slowly);
-                refused.refuse();
+                (0..13).for_each(|_| refused.refuse("It is spent."));
                 // Were it not ended by itself, the test would be.
                 std::thread::sleep(Duration::from_secs(5));
                 stop.stop();

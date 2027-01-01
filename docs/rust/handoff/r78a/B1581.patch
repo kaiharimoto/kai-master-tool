@@ -1,0 +1,73 @@
+From f7820cb1e9a9a41386b12f4699b180c5a28f6ccc Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 18:28:51 +0000
+Subject: [PATCH] Let a page be read on past the caret of a field that has the
+ keys (B1581) [skip ci]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mTtQ4MgHdkcRg1rL2t
+---
+ rust/crates/neue-kit/src/layout.rs      |  4 +++-
+ rust/crates/neue-pages/tests/follows.rs | 27 +++++++++++++++++++++++++
+ 2 files changed, 30 insertions(+), 1 deletion(-)
+
+diff --git a/rust/crates/neue-kit/src/layout.rs b/rust/crates/neue-kit/src/layout.rs
+index 68a02643f2..ace7a7e662 100644
+--- a/rust/crates/neue-kit/src/layout.rs
++++ b/rust/crates/neue-kit/src/layout.rs
+@@ -1195,7 +1195,9 @@ impl Placed {
+     fn caret_within(&self, name: Option<&str>) -> Option<((i32, i32), Vec<CaretIn>)> {
+         let name = self.name.as_deref().filter(|n| n.starts_with("scroll:")).or(name);
+         let own = self.caret.zip(self.paragraph.as_ref()).map(|(([_, top, _, height], _), (_, _, from))| {
+-            let top = (from + top) as i32;
++            // Down to a whole pixel, over the window's top as under it: towards nought it was another line up there, and a page read on
++            // past its field sprang back to it.
++            let top = (from + top).floor() as i32;
+             ((top, top + height.ceil() as i32), Vec::new())
+         });
+         // A box's name is for the scroll it is round, not for one further in.
+diff --git a/rust/crates/neue-pages/tests/follows.rs b/rust/crates/neue-pages/tests/follows.rs
+index 73e5521337..bf23f66a06 100644
+--- a/rust/crates/neue-pages/tests/follows.rs
++++ b/rust/crates/neue-pages/tests/follows.rs
+@@ -5,6 +5,7 @@ use std::borrow::Cow;
+ use neue_pages_common as common;
+ 
+ use common::hands::Hands;
++use common::window::Window;
+ use neue_kit::kit::Kit;
+ use neue_kit::layout::{Bias, Modifier, Node};
+ use neue_kit::press::Press;
+@@ -87,3 +88,29 @@ fn a_page_is_read_away_from_the_field_typed_in_whatever_its_boxes_show() {
+     settle(&mut hands);
+     assert_eq!(hands.app.scrolled(OUTER), brought);
+ }
++
++/// A page is read on past a field that has the keys and no soft keyboard, as with a tablet's own keyboard and at a desk: its caret's
++/// place was cut to whole pixels towards nought, another one as it passed the window's top, and the page sprang back to it.
++#[test]
++fn a_page_is_read_on_past_the_caret_of_a_field() {
++    for (form, size, density) in [
++        (Form::Tablet, (2560, 1440), 2.0),
++        (Form::Desk, (1280, 640), 1.0),
++        (Form::Desk, (1920, 960), 1.5),
++        (Form::Phone { tall: true }, (1080, 2000), 2.625),
++    ] {
++        let mut w = Window::over(form, size, density, PageId::Prep);
++        w.click("prep:new");
++        w.settled();
++        w.click("prep:in:name");
++        w.typed("lantern");
++        w.settled();
++        for at in (0..900).step_by(13) {
++            w.hands.app.scrolls.insert("scroll:prep".into(), at as f32);
++            w.settled();
++            let now = w.hands.app.scrolled("scroll:prep");
++            let (_, most) = w.hands.page.scroll("scroll:prep").expect("it scrolls");
++            assert_eq!(now, at.min(most), "{form:?} x{density}: read on to {at}, and drawn back");
++        }
++    }
++}
+-- 
+2.43.0
+
