@@ -996,8 +996,8 @@ the privacy page says already.
 **1 January, 01:20 UTC.** YES: r68a `8bdb631059`, the share's second trial, for a runner alone: it stops the machine's file server and starts
 it again. Three shoulds with r68a.
 
-**1 January, 02:15 UTC.** YES: r68a `327421d9cc`, `f8577f1867`, `da9616e9d1`, for the share's third run. Asked beside it: whether the folder
-can be held anew after a cut, and the server knows.
+**1 January, 02:15 UTC.** YES: r68a `327421d9cc`, `f8577f1867`, `da9616e9d1`, for the share's third run. And `4d3ad99388`, which asks whether
+the folder can be held anew after a cut and the server knows; `library_again` asks it with no wait, the trial with 20 s.
 
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
