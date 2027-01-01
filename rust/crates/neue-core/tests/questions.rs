@@ -311,6 +311,8 @@ fn what_is_asked_again_over_a_no_is_still_refused() {
     assert_eq!(of(&again), (State::Open, true));
     assert!(again.open().iter().any(|q| q.id == id) && again.get(&id).expect("there").answer().is_none());
     assert_eq!(asking::reopen(&again, &id, 8), again, "once");
+    let kinds: Vec<&str> = again.get(&id).expect("there").events.iter().map(|e| e.kind.as_str()).collect();
+    assert_eq!(kinds, [tray::NO, tray::REOPENED], "the app's own event: the person took nothing back");
     // A letter from before is no answer to it, and a phone is shown it as it stands.
     assert!(asking::answer(&again, &id, &first, false, "", &DESK).is_err());
     let told = again.get(&id).expect("there").told();
