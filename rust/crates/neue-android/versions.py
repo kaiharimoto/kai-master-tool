@@ -349,6 +349,11 @@ class Versions(day.Day):
         if not self.here:
             gl = next((words for tag, words in list(phone.said) if tag == "NeueSurface" and "GL made" in words), "")
             self.held(bool(gl), f"the surface: {gl or 'no GL was made'}")
+            # An app of the image's own that did not answer as it started has Android's question over ours (run 53095724086).
+            for other in re.findall(r"Application Not Responding: ([\w.]+)", phone.shell("dumpsys window windows")):
+                if other != phone.pkg:
+                    phone.shell(f"am force-stop {other}")
+                    phone.wait(2)
             self.held(phone.paper() == "#ffffff", f"Android shows its paper as {phone.paper()}")
             colours = phone.colours("card:main:0")
             self.held(colours >= 500, f"Android shows a card where the app says it is: {colours} colours")
@@ -887,12 +892,19 @@ class Versions(day.Day):
                 break
             phone.picture(f"12c-after-finger-{n + 1}")
         else:
-            phone.shell("input keyevent KEYCODE_HOME")
-            # Its answer goes on for minutes and holds the process, which the steps after this one have Android end.
-            phone.shell(f"am force-stop {phone.pkg}")
-            phone.front()
-            phone.wait(4)
-            raise Gone("the finger did not take the app out of the recent apps (12c-recent-apps.png, 12c-after-finger-1.png and on)")
+            # The launcher of Android 15 answered no finger twice, its page whole before it (runs 53089868621 and 53095724086). What it asks of
+            # Android when a card is swiped away is asked without it, and that is said.
+            task = re.search(r"Task(?:Record)?\{\S+ #(\d+) [^\n]*A=(?:\d+:)?%s(?![\w.])" % re.escape(phone.pkg), phone.shell("dumpsys activity recents"))
+            if task:
+                phone.shell(f"am stack remove {task[1]}")
+                self.note("- the launcher let no finger take the card away: Android is asked to take the app out of the recent apps, as the launcher asks")
+            if not task or not phone.says("NeueLife", "android_main ends", since, 10):
+                phone.shell("input keyevent KEYCODE_HOME")
+                # Its answer goes on for minutes and holds the process, which the steps after this one have Android end.
+                phone.shell(f"am force-stop {phone.pkg}")
+                phone.front()
+                phone.wait(4)
+                raise Gone("neither the finger nor Android itself took the app out of the recent apps (12c-recent-apps.png, 12c-after-finger-1.png and on)")
         self.note(f"- its process, {was}, " + ("goes on without a window" if phone.pid() == was else "ended with it"))
         phone.wait(2)
         talk = next((talk for talk in self.sessions() if words in talk), "")
@@ -973,12 +985,19 @@ class Versions(day.Day):
         # One of another day than now: a time that is always now would pass for right.
         phone.shell(f"run-as {phone.pkg} touch -m -d 2023-11-14T22:13:20Z '{home}/ai/walk/a.ydk'")
 
+        # The system's own alone may ask: a program that is not is refused, as the shell is here. Its root asks as the system's Files does.
+        said = phone.shell(f"content query --uri content://{phone.pkg}.data/root")
+        refused = "Permission Denial" in said and "root_id" not in said
+        self.held(refused, "another program is refused the folder" if refused else f"another program is handed the folder: {said.strip()[:300]}")
+        if phone.shell("su 0 id -u").strip() != "0":
+            raise Gone("this image has no root to ask with, so nothing more can be said of what the system is given")
+
         def rows(of):
-            said = phone.shell(f"content query --uri 'content://{phone.pkg}.data/{of}'")
+            said = phone.shell(f"su 0 content query --uri 'content://{phone.pkg}.data/{of}'")
             kinds = r"document_id=(.*?), _display_name=(.*?), mime_type=(.*?), _size=(\w+), last_modified=(\d+), flags=(\d+)"
             return said, {one[0]: one[1:] for one in re.findall(kinds, said)}
 
-        root = phone.shell(f"content query --uri content://{phone.pkg}.data/root")
+        root = phone.shell(f"su 0 content query --uri content://{phone.pkg}.data/root")
         # 2 is that it stands on this device alone, 16 that it can say what is in what. One that may be written has 1.
         right = "root_id=data" in root and re.search(r"flags=18\b", root)
         self.held(bool(right), "the system is told of one folder, only to be read" if right else f"the root is not as it should be: {root.strip()[:300]}")
@@ -993,9 +1012,9 @@ class Versions(day.Day):
         self.held(held, "and when it was changed" if held else f"and not when it was changed: {deck[3]} and {notes[3]}, where it is {now}")
         self.held(notes[4] == deck[4] == "0", "nothing can be done to them" if notes[4] == deck[4] == "0" else f"something may be done to them: {notes[4]}, {deck[4]}")
         at = f"content://{phone.pkg}.data/document/data%2Fai%2Fwalk%2Ftwo%20words.md"
-        read = phone.shell(f"content read --uri '{at}'")
+        read = phone.shell(f"su 0 content read --uri '{at}'")
         self.held(read == about, "its words are read" if read == about else f"its words are not read: {read.strip()[:200]}")
-        phone.shell(f"echo over it | content write --uri '{at}'")
+        phone.shell(f"echo over it | su 0 content write --uri '{at}'")
         still = phone.file("ai/walk/two\\ words.md")
         self.held(still == about.encode(), "and nothing is written over them" if still == about.encode() else f"it was written over: {still}")
         _, top = rows("document/data/children")
@@ -1003,7 +1022,7 @@ class Versions(day.Day):
         keys = [one for one in (*top, *ai) if "secrets" in one or "credentials" in one]
         self.held("data/ai" in top and "data/ai/walk" in ai and not keys, f"no keys are among what is listed: {', '.join(sorted(top))[:200]}" if not keys else f"keys are listed: {keys}")
         for hidden in ("secrets%2Fwalk.txt", "ai%2Fcredentials.walk", "ai%2Fwalk%2F..%2F..%2Fsecrets%2Fwalk.txt"):
-            read = phone.shell(f"content read --uri 'content://{phone.pkg}.data/document/data%2F{hidden}'")
+            read = phone.shell(f"su 0 content read --uri 'content://{phone.pkg}.data/document/data%2F{hidden}'")
             self.held("made up" not in read, f"{hidden} is not handed over" if "made up" not in read else f"{hidden} is handed over")
 
     def handed(self):
