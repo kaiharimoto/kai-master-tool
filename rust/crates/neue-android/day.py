@@ -408,6 +408,16 @@ class Emulator(Phone):
         the press on Guide 0.7 s before that (run 53125599294, both of Android 16's)."""
         if anew and not self.says("NeueLife", "focus gained", since, 30):
             print("after 30 s Android has given the app's new window no presses", flush=True)
+        # A download's figure comes into the bar and goes in the first two seconds, and Update after some five, which moved what was pressed
+        # by then (run 53149386912: eight thousandths of a second). Until nothing of the bar is moved by either (B1738), it is waited for.
+        if anew:
+            self.wait(7)
+            bar = lambda: {name: at for name, at in self.page()["boxes"].items() if name.startswith(("action:", "ai:badge", "reader:"))}
+            for _ in range(10):
+                was = bar()
+                self.wait(0.6)
+                if was == bar():
+                    return
 
     def front(self):
         since, anew = self.mark(), not self.pid()
