@@ -34,6 +34,17 @@ pub(crate) enum Way {
     Installs(String),
 }
 
+/// What the person was told could not be saved, until all of it is.
+#[derive(Debug, Default)]
+pub(crate) struct Owing {
+    /// When it is looked at again; none where nothing was refused.
+    pub(crate) at: Option<Instant>,
+    /// Something other than the deck was among it.
+    rest: bool,
+    /// What was being written to Ai is: nothing else says so.
+    to_ai: bool,
+}
+
 impl Host {
     /// Whether the window may close now. Where it may not, the person is asked, and [`Host::closes_anyway`] has what they say.
     pub fn closes(&mut self) -> bool {
@@ -83,7 +94,7 @@ impl Host {
 
     fn asks(&mut self, way: Way, deck: bool, rest: &[String]) {
         self.goes = Some(way);
-        self.owing = Some(Instant::now() + TRY_AGAIN);
+        self.owing.at = Some(Instant::now() + TRY_AGAIN);
         if !self.app.dialog_is::<Unkept>() {
             let refused = self.refused.as_deref().filter(|_| deck);
             let why = self.app.folder.as_ref().map_or(Why::Said(None), |root| Why::of(root, refused));
@@ -110,10 +121,10 @@ impl Host {
     /// Once the person was told that something of theirs could not be saved, they are told when all of it is: nobody has to guess. What has
     /// no trying again of its own is tried as often as the deck is. When to look again.
     pub(crate) fn kept_after_all(&mut self) -> Option<Instant> {
-        if self.owing.is_none() && self.was_refused() {
-            self.owing = Some(Instant::now() + TRY_AGAIN);
+        if self.owing.at.is_none() && self.was_refused() {
+            self.owing.at = Some(Instant::now() + TRY_AGAIN);
         }
-        let at = self.owing?;
+        let at = self.owing.at?;
         // A drive that does not answer is waited for by the library's own thread, and by nobody here.
         if !self.app.library.as_ref().is_some_and(Shelf::idle) {
             return Some(Instant::now() + TRY_AGAIN);
@@ -121,7 +132,7 @@ impl Host {
         let duel = |app: &App| app.held::<Duels>().is_some_and(Duels::unsaved);
         let slides = |app: &App| app.held::<Presentations>().is_some_and(Presentations::unsaved);
         if Instant::now() >= at {
-            self.owing = Some(Instant::now() + TRY_AGAIN);
+            self.owing.at = Some(Instant::now() + TRY_AGAIN);
             if duel(&self.app) {
                 self.app.with(|duels: &mut Duels, _| duels.close());
             }
@@ -129,18 +140,30 @@ impl Host {
                 self.app.with(|slides: &mut Presentations, _| slides.flush_now());
             }
             world::tries_again(&mut self.app);
+            self.owing.to_ai = self.owing.to_ai && !hands::keep_unsent_quietly(&mut self.app);
         }
         let settings = self.owed != (false, false) || webs::owed(&self.app) || prep::owed(&self.app);
-        let deck = self.app.builder.prefs.auto_save && owes_deck(&self.app);
-        if !(deck || settings || duel(&self.app) || slides(&self.app) || world::owes(&self.app)) {
-            self.owing = None;
-            self.app.note("Everything is saved now.".to_string());
-            self.invalidate();
-            if let Some(root) = &self.app.folder {
-                spare::is_kept(root);
-            }
+        let rest = settings || duel(&self.app) || slides(&self.app) || world::owes(&self.app) || self.owing.to_ai;
+        self.owing.rest |= rest;
+        let deck = owes_deck(&self.app);
+        if rest || deck && self.app.builder.prefs.auto_save {
+            return self.owing.at;
         }
-        self.owing
+        // A deck that only the person saves is not waited for. Nothing is said of it but that it is not among what is saved.
+        let words = match (deck, self.owing.rest) {
+            (false, _) => Some("Everything is saved now."),
+            (true, true) => Some("Everything but the deck is saved now."),
+            (true, false) => None,
+        };
+        self.owing = Owing::default();
+        if let Some(words) = words {
+            self.app.note(words.to_string());
+            self.invalidate();
+        }
+        if let Some(root) = &self.app.folder {
+            spare::is_kept(root);
+        }
+        None
     }
 
     /// Whether the disk refused something that has a file of its own, or that is kept with the settings; which was said where it was.
@@ -170,7 +193,9 @@ impl Host {
         kept("the World", !world::owes(&self.app) || world::keep(&mut self.app));
         let to_ai = hands::owes_unsent(&self.app).then(|| format!("what you were writing to {}", self.app.assistant()));
         if let Some(words) = to_ai {
-            kept(&words, hands::keep_unsent(&mut self.app));
+            let taken = hands::keep_unsent(&mut self.app);
+            self.owing.to_ai = !taken;
+            kept(&words, taken);
         }
         if self.owed != (false, false) || webs::owed(&self.app) || prep::owed(&self.app) {
             self.keep_settings();
