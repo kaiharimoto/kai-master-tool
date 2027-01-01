@@ -17,7 +17,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::World;
-use super::study_own::{Own, Owned};
+use super::study_own::{self, One, Own, Owned};
 use super::view::View;
 use crate::parts::{self, Writing};
 use crate::shell::{App, Drawn, Field, Menu, Row};
@@ -51,6 +51,9 @@ const RAN: &str = "world:study:ran:";
 pub(super) const LIST: &str = "scroll:world:study:list";
 pub(super) const FORM: &str = "scroll:world:study:form";
 
+/// Why a group cannot be left out.
+const NAMED: &str = "This study names it. Take it out there first.";
+
 /// How many lines of its answer stand under a form.
 const LINES: usize = 40;
 
@@ -65,9 +68,9 @@ pub(super) struct Study {
     answer: Option<String>,
     /// Its run was asked for here, and what came of it is waited for.
     waits: bool,
-    /// What its fields are where nothing is written in them, and what of that is left out: the argument, and the name.
+    /// What its fields are where nothing is written in them, and what of that was pressed: the argument, the name, and whether it is left out.
     own: Owned,
-    left_out: Vec<(String, String)>,
+    pressed: Vec<(String, String, bool)>,
     /// The arguments whose lines are open to be written in.
     open: Vec<String>,
     /// Its answer has just come, and is to be seen where the form is longer than its window.
@@ -84,8 +87,8 @@ impl Study {
     /// The form as it opens, each argument at its default.
     fn of(chosen: &'static InstrumentForm) -> Self {
         let values = chosen.fields.iter().map(|f| (f.name.to_string(), f.default.to_string())).collect();
-        let (own, left_out, open) = (Owned::default(), Vec::new(), Vec::new());
-        Study { chosen, values, problem: None, answer: None, waits: false, own, left_out, open, shows: false }
+        let (own, pressed, open) = (Owned::default(), Vec::new(), Vec::new());
+        Study { chosen, values, problem: None, answer: None, waits: false, own, pressed, open, shows: false }
     }
 
     fn value(&self, name: &str) -> &str {
@@ -98,9 +101,48 @@ impl Study {
         }
     }
 
+    /// Whether `one` of the argument `name`'s own is left out: what was pressed last, or that it has no card to draw. What another argument
+    /// names is never left out, or the study would not know the word.
+    fn is_out(&self, name: &str, own: Own, one: &One) -> bool {
+        let pressed = self.pressed.iter().find(|(field, of, _)| field == name && *of == one.name).map(|(.., out)| *out);
+        pressed.unwrap_or_else(|| self.own.begins_out(own, one)) && !(own == Own::Groups && self.names(&one.name))
+    }
+
     /// The names of what is left out of the argument `name`'s own.
     fn out_of(&self, name: &str) -> Vec<String> {
-        self.left_out.iter().filter(|(field, _)| field == name).map(|(_, one)| one.clone()).collect()
+        let Some(own) = Own::of(name) else { return Vec::new() };
+        self.own.all(own).iter().filter(|one| self.is_out(name, own, one)).map(|one| one.name.clone()).collect()
+    }
+
+    /// Whether another argument names the group `group`: a condition, a card or group to look for, or a combo that needs it.
+    fn names(&self, group: &str) -> bool {
+        self.chosen.fields.iter().any(|f| {
+            let value = self.value(f.name);
+            match f.kind {
+                FieldKind::Conditions => {
+                    kotlin::lines(value).into_iter().any(|one| study_own::in_condition(one, group))
+                }
+                FieldKind::Condition => study_own::in_condition(value, group),
+                FieldKind::Card | FieldKind::Group => kotlin::equals_ignore_case(kotlin::trim(value), group),
+                FieldKind::Json if f.name == "combos" => match self.by_itself(f.name) {
+                    Some(own) => study_own::needed(&self.own.written(own, &self.out_of(f.name)), group),
+                    None => study_own::needed(value, group),
+                },
+                _ => false,
+            }
+        })
+    }
+
+    /// The groups that a condition of this study may name: those it will be sent with, whether by itself or as they are written.
+    fn groups(&self) -> Vec<String> {
+        // Optimize asks over the roles it is given, and knows no other word.
+        let of = if self.field("roles").is_some() { "roles" } else { "groups" };
+        let written = self.by_itself(of).is_none().then(|| study_own::names_in(self.value(of))).flatten();
+        written.unwrap_or_else(|| {
+            let out = if self.field("groups").is_some() { self.out_of("groups") } else { Vec::new() };
+            let all = self.own.all(Own::Groups).iter().map(|group| &group.name);
+            all.filter(|name| !out.contains(name)).cloned().collect()
+        })
     }
 
     /// What the argument `name` is taken from by itself: nothing is written in it, and its line is not open.
@@ -116,6 +158,16 @@ impl Study {
             (name.clone(), own.map_or_else(|| value.clone(), |own| self.own.written(own, &out)))
         };
         self.values.iter().map(one).collect()
+    }
+
+    /// One of the argument `name`'s own was pressed: it is left out, or put back. One that another argument names stays.
+    fn press_own(&mut self, name: &str, named: &str) {
+        let Some(own) = Own::of(name) else { return };
+        let stays = own == Own::Groups && self.names(named);
+        let Some(one) = self.own.all(own).iter().find(|one| one.name == named && !stays) else { return };
+        let (of, out) = (one.name.clone(), !self.is_out(name, own, one));
+        self.pressed.retain(|(field, had, _)| field != name || *had != of);
+        self.pressed.push((name.to_string(), of, out));
     }
 
     fn field(&self, name: &str) -> Option<&'static FormField> {
@@ -391,20 +443,32 @@ impl View<'_> {
     fn owned(&self, f: &FormField, own: Own) -> Vec<Node> {
         let (kit, study) = (self.kit, &self.page.study);
         let (all, out) = (study.own.all(own), study.out_of(f.name));
-        let mut said = vec![kit.words(own.words(all.is_empty()), false, true)];
-        let words = |one: &super::study_own::One| match own {
+        let presses = own.leaves_out() && !all.is_empty();
+        let what = own.words(all.is_empty());
+        let what = if presses { format!("{what}. Press one to leave it out.") } else { what.to_string() };
+        let mut said = vec![kit.words(&what, false, true)];
+        let words = |one: &One| match own {
             Own::Combos => one.name.clone(),
             _ => format!("{} {}", one.name, one.beside),
         };
-        if own.leaves_out() && !all.is_empty() {
-            let one = |(i, of): (usize, &super::study_own::One)| {
+        if presses {
+            let one = |(i, of): (usize, &One)| {
                 let on = !out.contains(&of.name);
                 let press =
                     Press::new(format!("{OWN}{}:{i}", f.name)).caption(if on { "Leave out" } else { "Put back" });
+                let named = own == Own::Groups && study.names(&of.name);
+                let press = press.unless(named, Some(NAMED));
                 let words = words(of);
                 kit.toggle(on, &words, true).pressing(Press { label: Some(words), ..press })
             };
-            said.push(kit.across(0, all.iter().enumerate().map(one).collect()).outside(vec![kit.flush_start()]));
+            let all = all.iter().enumerate().map(one).collect();
+            said.push(Node::flow(0, Along::Start, 0, all).outside(vec![kit.flush_start()]));
+            // One that has no card to draw says so by its number, until it is pressed.
+            let by_hand = |name: &&String| study.pressed.iter().any(|(field, one, _)| field == f.name && one == *name);
+            let left: Vec<&str> = out.iter().filter(by_hand).map(String::as_str).collect();
+            if !left.is_empty() {
+                said.push(kit.words(&format!("Left out: {}.", left.join(", ")), false, true));
+            }
         } else {
             said.extend(all.iter().map(|one| kit.words(&words(one), false, false)));
         }
@@ -416,11 +480,13 @@ impl View<'_> {
 
     /// `GroupChips`: the deck's groups, each a word that puts its clause in; nothing while it has none.
     fn group_words(&self, field: &str) -> Option<Node> {
-        let mut names: Vec<String> = self.page.study.own.all(Own::Groups).iter().map(|g| g.name.clone()).collect();
+        let mut names = self.page.study.groups();
         if names.is_empty() {
             return None;
         }
-        names.push("Ungrouped".to_string());
+        if self.page.study.field("roles").is_none() {
+            names.push("Ungrouped".to_string());
+        }
         let one = |(i, name): (usize, &String)| {
             let press = Press::new(format!("{GROUP}{field}:{i}")).caption(format!("Add {name}"));
             self.act(&format!("+ {name}"), ActionStyle::default(), press)
@@ -486,12 +552,12 @@ impl World {
             self.add_group(&field, i);
         } else if let Some((field, i)) = placed(OWN) {
             let named = Own::of(&field).and_then(|own| self.study.own.all(own).get(i)).map(|one| one.name.clone());
-            let Some(one) = named.map(|name| (field, name)) else { return };
-            match self.study.left_out.iter().position(|out| *out == one) {
-                Some(at) => _ = self.study.left_out.remove(at),
-                None => self.study.left_out.push(one),
+            if let Some(named) = named {
+                self.follow_own(app, true);
+                self.study.press_own(&field, &named);
             }
         } else if let Some(field) = of(WRITE).map(str::to_string) {
+            self.follow_own(app, true);
             self.write_out(&field);
         } else if let Some(field) = of(CHOICES).map(str::to_string) {
             self.held.read_decks(app);
@@ -533,18 +599,30 @@ impl World {
                 });
                 app.menu = Some(Menu::new("study", drawn.under_choice(WHICH), rows.collect()));
             }
-            RUN if blocked(w).is_none() => match self.study.chosen.args(&self.study.sent()) {
-                Err(why) => self.study.problem = Some(why),
-                Ok(args) => {
-                    (self.study.problem, self.study.answer) = (None, None);
-                    match w.tool(app, self.study.chosen.instrument, &args, YOU) {
-                        Ok(()) => self.study.waits = true,
-                        Err(why) => self.study.problem = Some(why),
+            RUN if blocked(w).is_none() => {
+                self.follow_own(app, true);
+                match self.study.chosen.args(&self.study.sent()) {
+                    Err(why) => self.study.problem = Some(why),
+                    Ok(args) => {
+                        (self.study.problem, self.study.answer) = (None, None);
+                        match w.tool(app, self.study.chosen.instrument, &args, YOU) {
+                            Ok(()) => self.study.waits = true,
+                            Err(why) => self.study.problem = Some(why),
+                        }
                     }
                 }
-            },
+            }
             _ => {}
         }
+    }
+
+    /// What the fields are by themselves, of the deck the form names; `again` where the disk is to be asked too. Whether anything is another.
+    fn follow_own(&mut self, app: &mut App, again: bool) -> bool {
+        if again {
+            self.study.own.reread();
+        }
+        let (deck, combos) = (self.study.value("deck").to_string(), self.study.field("combos").is_some());
+        self.study.own.follow(app, &deck, combos)
     }
 
     /// An argument's line opened with what would have been sent, or emptied and closed: it is what it is by itself again.
@@ -569,8 +647,8 @@ impl World {
     fn add_group(&mut self, field: &str, i: usize) {
         let Some(f) = self.study.field(field) else { return };
         let clause = {
-            let groups = self.study.own.all(Own::Groups);
-            groups.get(i).map_or("Ungrouped<=1".to_string(), |group| format!("\"{}\">=1", group.name))
+            let groups = self.study.groups();
+            groups.get(i).map_or("Ungrouped<=1".to_string(), |group| format!("\"{group}\">=1"))
         };
         let value = self.study.value(field);
         let had = kotlin::trim_end(value);
@@ -605,8 +683,7 @@ impl World {
     pub(super) fn settles_study(&mut self, app: &mut App, w: &mut Worlds) -> bool {
         let mut changed = false;
         if w.desk.desk.window(BuiltInApp::Instruments.id()).is_some() {
-            let (deck, combos) = (self.study.value("deck").to_string(), self.study.field("combos").is_some());
-            changed |= self.study.own.follow(app, &deck, combos);
+            changed |= self.follow_own(app, false);
         }
         if let Some(chosen) = w.chosen_in_menu.take() {
             match chosen.split_once('\n') {

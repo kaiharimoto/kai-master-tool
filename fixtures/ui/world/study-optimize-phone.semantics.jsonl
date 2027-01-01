@@ -17,7 +17,6 @@
 {"bounds":[53.0,1227.0,382.0,1280.0],"props":{"Text":"[+ Made-up answers]"}}
 {"bounds":[424.0,1227.0,742.0,1280.0],"props":{"Text":"[+ Made-up toolbox]"}}
 {"bounds":[53.0,1353.0,345.0,1406.0],"props":{"Text":"[+ Made-up siding]"}}
-{"bounds":[387.0,1353.0,607.0,1406.0],"props":{"Text":"[+ Ungrouped]"}}
 {"bounds":[53.0,1479.0,153.0,1521.0],"props":{"Text":"[Versus]"}}
 {"bounds":[53.0,1558.0,781.0,1611.0],"props":{"Text":"[a second goal: the frontier between the two]"}}
 {"bounds":[53.0,1521.0,1027.0,1647.0],"props":{"EditableText":""}}
@@ -26,7 +25,6 @@
 {"bounds":[53.0,1810.0,382.0,1863.0],"props":{"Text":"[+ Made-up answers]"}}
 {"bounds":[424.0,1810.0,742.0,1863.0],"props":{"Text":"[+ Made-up toolbox]"}}
 {"bounds":[53.0,1936.0,345.0,1989.0],"props":{"Text":"[+ Made-up siding]"}}
-{"bounds":[387.0,1936.0,607.0,1989.0],"props":{"Text":"[+ Ungrouped]"}}
 {"bounds":[53.0,2062.0,191.0,2104.0],"props":{"Text":"[Deck size]"}}
 {"bounds":[53.0,2104.0,578.0,2127.0],"props":{"EditableText":"40"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[40, or 40-42]"}}

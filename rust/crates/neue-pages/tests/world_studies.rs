@@ -240,7 +240,7 @@ fn a_group_s_word_adds_its_clause() {
     // Typed on where the word was put, not where the line was before it.
     w.click("world:study:field:conditions");
     w.key("end");
-    w.click(&format!("world:study:group:conditions:{}", names.len()));
+    w.click(&format!("world:study:group:conditions:{}", names.len() - 1)); // The last group has no card to draw.
     assert!(w.says(&format!("{two}\nUngrouped<=1")), "{:?}", w.said());
     pick(&mut w, "ratios");
     fills(&mut w, "condition", "Pond>=1  ");
@@ -295,14 +295,12 @@ fn every_part_says_what_it_does() {
             "group:goal:2 | Add Made-up answers",
             "group:goal:3 | Add Made-up toolbox",
             "group:goal:4 | Add Made-up siding",
-            "group:goal:5 | Add Ungrouped",
             "field:versus",
             "group:versus:0 | Add Made-up openers",
             "group:versus:1 | Add Made-up extenders",
             "group:versus:2 | Add Made-up answers",
             "group:versus:3 | Add Made-up toolbox",
             "group:versus:4 | Add Made-up siding",
-            "group:versus:5 | Add Ungrouped",
             "field:size",
             "choice:turn:0",
             "choice:turn:1",
@@ -333,8 +331,7 @@ fn every_part_says_what_it_does() {
             "group:condition:1 | Add Made-up extenders",
             "group:condition:2 | Add Made-up answers",
             "group:condition:3 | Add Made-up toolbox",
-            "group:condition:4 | Add Made-up siding",
-            "group:condition:5 | Add Ungrouped",
+            "group:condition:4 | Add Ungrouped",
             "field:card",
             "field:group",
             "field:grow",
@@ -346,14 +343,13 @@ fn every_part_says_what_it_does() {
             "group:also:1 | Add Made-up extenders",
             "group:also:2 | Add Made-up answers",
             "group:also:3 | Add Made-up toolbox",
-            "group:also:4 | Add Made-up siding",
-            "group:also:5 | Add Ungrouped",
+            "group:also:4 | Add Ungrouped",
             "choice:keep_size:0 | Turn off | called Keep the size",
             "own:groups:0 | Leave out | called Made-up openers 16",
             "own:groups:1 | Leave out | called Made-up extenders 10",
             "own:groups:2 | Leave out | called Made-up answers 4",
             "own:groups:3 | Leave out | called Made-up toolbox 2",
-            "own:groups:4 | Leave out | called Made-up siding 0",
+            "own:groups:4 | Put back | called Made-up siding 0",
             "write:groups",
             "run"
         ]
@@ -481,7 +477,11 @@ fn a_study_says_the_groups_it_takes_and_one_can_be_left_out() {
     const OWN: &str = "world:study:own:groups:";
     let mut w = desk();
     let names: Vec<String> = w.hands.app.builder.groups.groups.ordered().iter().map(|g| g.name.clone()).collect();
-    assert!(w.says("The deck's own groups") && !w.has("world:study:field:groups"), "{:?}", w.said());
+    assert!(
+        w.says("The deck's own groups. Press one to leave it out.") && !w.has("world:study:field:groups"),
+        "{:?}",
+        w.said()
+    );
     let out = |w: &mut Window| {
         w.click(RUN);
         ended(w);
@@ -507,6 +507,70 @@ fn a_study_says_the_groups_it_takes_and_one_can_be_left_out() {
     w.click(&format!("{OWN}0"));
     w.settled();
     assert_eq!(out(&mut w), all);
+}
+
+/// What a form says is left out, offers in a condition and sends are one thing: no press makes a study of a word it does not know.
+#[test]
+fn a_group_left_out_is_offered_nowhere_and_one_that_is_named_stays() {
+    const OWN: &str = "world:study:own:groups:";
+    let line = |w: &Window| w.said().into_iter().find(|said| said.starts_with("Left out"));
+    let adds = |w: &Window| w.does("world:study:group:conditions:");
+    let runs = |w: &mut Window| {
+        w.click(RUN);
+        ended(w);
+        assert!(!w.mentions("is neither a group") && w.says("The answer"), "{:?}", w.said());
+        on(w, |x, _| x.activity.iter().rev().find_map(|e| e.run.clone()).expect("a run").out)
+    };
+    let mut w = desk();
+    fills(&mut w, "trials", "0");
+    // None of the siding group is in the Main Deck: out from the start, and nothing is said of it until it is pressed.
+    assert!(line(&w).is_none() && !adds(&w).iter().any(|add| add.contains("Made-up siding")), "{:?}", adds(&w));
+    assert!(!runs(&mut w).contains("Made-up siding"));
+    w.click(&format!("{OWN}4"));
+    w.settled();
+    assert!(line(&w).is_none() && adds(&w)[4].contains("Made-up siding"), "{:?}", adds(&w));
+    w.click(&format!("{OWN}4"));
+    w.click(&format!("{OWN}3"));
+    w.settled();
+    assert_eq!(line(&w).as_deref(), Some("Left out: Made-up toolbox, Made-up siding."));
+    assert_eq!(adds(&w).last().map(String::as_str), Some("3 | Add Ungrouped"));
+
+    // Written in a condition, one that was left out is in it again, and cannot be left out while it stands there.
+    fills(&mut w, "conditions", "any(\"Made-up toolbox\", Made-up openers)>=1");
+    assert_eq!(line(&w).as_deref(), Some("Left out: Made-up siding."));
+    assert!(runs(&mut w).contains("Made-up toolbox"));
+    w.click(&format!("{OWN}3"));
+    w.settled();
+    assert_eq!(line(&w).as_deref(), Some("Left out: Made-up siding."));
+    fills(&mut w, "conditions", "");
+    assert_eq!(line(&w).as_deref(), Some("Left out: Made-up toolbox, Made-up siding."));
+
+    // Each word that is offered is one the study knows, also of groups that were written.
+    for at in 0..4 {
+        w.click(&format!("world:study:group:conditions:{at}"));
+        w.settled();
+    }
+    runs(&mut w);
+    fills(&mut w, "conditions", "");
+    w.click("world:study:write:groups");
+    w.settled();
+    assert_eq!(adds(&w).len(), 4, "{:?}", adds(&w));
+
+    // Optimize is asked over its roles.
+    pick(&mut w, "optimize");
+    fills(&mut w, "roles", r#"{"Bricks": [2, 3]}"#);
+    assert_eq!(w.does("world:study:group:goal:"), ["0 | Add Bricks"]);
+}
+
+/// On a phone they go on in another line, and each can be reached.
+#[test]
+fn a_phone_shows_every_group() {
+    let w = over(Form::Phone { tall: true }, (1080, 2400), 2.625);
+    for at in 0..5 {
+        let (x, _) = w.at(&format!("world:study:own:groups:{at}"));
+        assert!((0.0..1080.0).contains(&x), "{at} is at {x}");
+    }
+    assert!(w.at("world:study:own:groups:4").1 > w.at("world:study:own:groups:0").1);
 }
 
 /// The groups a form offers are of the deck that it names, and not of the one on the builder (B1779).
@@ -550,7 +614,11 @@ fn saved_combos_and_an_event_s_field_are_said_too() {
     let at = w.menu().iter().position(|row| row == "Kiln").expect("Kiln");
     w.click(&format!("menu:study:{at}"));
     w.settled();
-    assert!(w.says("The deck's saved combos") && w.says("First light") && w.says("Low tide"), "{:?}", w.said());
+    assert!(
+        w.says("The deck's saved combos. Press one to leave it out.") && w.says("First light") && w.says("Low tide"),
+        "{:?}",
+        w.said()
+    );
     w.click("world:study:own:combos:0");
     w.click("world:study:write:combos");
     w.settled();
@@ -558,4 +626,53 @@ fn saved_combos_and_an_event_s_field_are_said_too() {
     assert!(w.says(written), "{:?}", w.said());
     pick(&mut w, "matchups");
     assert!(w.says("No event has a field yet") || w.says("The event's field"), "{:?}", w.said());
+}
+
+/// Every group left out is a study of a deck with no groups, and not of its own after all.
+#[test]
+fn a_study_with_every_group_left_out_has_none() {
+    let mut w = desk();
+    let names: Vec<String> = w.hands.app.builder.groups.groups.ordered().iter().map(|g| g.name.clone()).collect();
+    fills(&mut w, "trials", "0");
+    // The last has no card in the Main Deck, and is out already.
+    for i in 0..names.len() - 1 {
+        w.click(&format!("world:study:own:groups:{i}"));
+        w.settled();
+    }
+    w.click(RUN);
+    ended(&mut w);
+    assert!(w.mentions("the deck has no groups to guess from"), "{:?}", w.said());
+    w.click("world:study:write:groups");
+    w.settled();
+    assert!(w.says("{}"), "{:?}", w.said());
+}
+
+/// A combo saved while the form stands open: a run takes it, so the form names it, and so does what is written out of it.
+#[test]
+fn a_combo_saved_since_the_form_was_opened_is_on_it() {
+    use neue_core::duel::ai::combos::{self, Combo, ComboBook};
+    let mut w = desk();
+    let keeps = |w: &Window, names: &[&str]| {
+        let combo = |name: &&str| {
+            let text = format!(r#"{{"id":"{name}","name":"{name}","needs":["Made-up Lantern"]}}"#);
+            neue_core::kotlinx::constant::<Combo>(Box::leak(text.into_boxed_str()))
+        };
+        let book = ComboBook { combos: names.iter().map(combo).collect(), ..ComboBook::default() };
+        let root = w.hands.app.folder.clone().expect("a folder");
+        root.create_dir("duel/combos").expect("a folder");
+        let open = w.hands.app.builder.deck_id.clone().unwrap_or_else(|| "open".into());
+        root.write(&format!("duel/{}", combos::path(&open)), book.encode().as_bytes()).expect("kept");
+    };
+    keeps(&w, &["First light"]);
+    pick(&mut w, "combos");
+    assert!(w.says("First light"), "{:?}", w.said());
+    // As a tool of Ai's or a sync keeps one, the World still on show.
+    keeps(&w, &["First light", "Low tide"]);
+    w.settled();
+    w.settled();
+    w.click(RUN);
+    ended(&mut w);
+    let out = on(&mut w, |x, _| x.activity.iter().rev().find_map(|e| e.run.clone()).expect("a run").out);
+    assert!(out.contains("Low tide"), "the run takes it: {out}");
+    assert!(w.says("Low tide"), "and the form does not name it");
 }
