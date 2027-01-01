@@ -11,7 +11,7 @@ You need Ollama on the computer, and we both need to be on the same Wi-Fi at hom
 
 On Windows:
 1. Quit Ollama: its icon is by the clock.
-2. Open Settings and search for \"environment variables\". Open \"Edit environment variables for your account\".
+2. Open Windows' Settings and search for \"environment variables\". Open \"Edit environment variables for your account\".
 3. Press New. The name is OLLAMA_HOST and the value is 0.0.0.0. Press OK, and OK again.
 4. Open Ollama from the Start menu. If Windows asks about the network, allow private networks only.
 5. Your address: Settings, Network & internet, then the properties of your Wi-Fi. It is beside \"IPv4 address\".
