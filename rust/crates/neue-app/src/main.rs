@@ -851,6 +851,10 @@ impl App {
                     accesskit_winit::WindowEvent::InitialTreeRequested => self.host.listens(true),
                     accesskit_winit::WindowEvent::AccessibilityDeactivated => self.host.listens(false),
                     accesskit_winit::WindowEvent::ActionRequested(asked) => {
+                        // What is written with it is nobody's to read.
+                        if self.trace {
+                            eprintln!("{TITLE}: a reader asks {:?}", asked.action);
+                        }
                         self.host.asked_by_reader(&asked);
                     }
                 }
@@ -1102,6 +1106,7 @@ fn reaching_out(
     }
     effects::start(app);
     start::offer(app, false);
+    updates::came_back(app);
     updates::check(app, false);
     runs
 }
@@ -1390,6 +1395,12 @@ fn main() {
     ends::now(u8::from(ended != std::process::ExitCode::SUCCESS));
 }
 
+/// What this program was started as: its file's own name, which its installer gave it.
+fn called(first: Option<&std::ffi::OsStr>) -> String {
+    let name = first.and_then(|path| std::path::Path::new(path).file_stem());
+    name.map_or_else(|| neue_core::edition::THIS.agent.to_string(), |name| name.to_string_lossy().into_owned())
+}
+
 /// The app from its start to its close, and how it ended.
 fn run() -> std::process::ExitCode {
     // A file's name may hold what is no letter at all, and `args` would end the program over it.
@@ -1410,7 +1421,8 @@ fn run() -> std::process::ExitCode {
     as_it_starts();
     let Some((source, handed)) = asked(std::env::args_os().skip(1)) else {
         eprintln!(
-            "usage: neue-preview [<a deck's file> | --scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
+            "usage: {} [<a deck's file> | --scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]",
+            called(std::env::args_os().next().as_deref())
         );
         return std::process::ExitCode::FAILURE;
     };
@@ -1869,5 +1881,13 @@ mod tests {
             exiting.contains("            app.closing();\n        }\n        if let Some(stopped) = stopped {"),
             "whichever way it ends"
         );
+    }
+
+    #[test]
+    fn the_usage_names_the_program_that_was_started() {
+        for (first, name) in [("/opt/neue/NeueMasterTool", "NeueMasterTool"), ("neue-preview.exe", "neue-preview")] {
+            assert_eq!(super::called(Some(first.as_ref())), name);
+        }
+        assert_eq!(super::called(None), neue_core::edition::THIS.agent);
     }
 }

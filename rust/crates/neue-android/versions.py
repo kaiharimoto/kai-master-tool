@@ -31,26 +31,35 @@ from day import Gone
 ANSWERS = 40  # seconds the made-up model takes: long enough to answer Android's question and put the app away
 NOTICES = "android.permission.POST_NOTIFICATIONS"
 PAGES = ("builder", "decks", "siding", "format", "prep", "present", "duel", "world", "shootout", "mapper", "settings")
-# Two halves of colour, 64 by 48, made up and written by nobody's camera: a kind, the Android that reads it for certain, and its file.
+# Two halves of colour, made up and written by nobody's camera: a kind, the Android that reads it for certain, and its file.
 KINDS = (
-    ("gif", 26, (
+    ("gif", 26, "64x48", (
         "R0lGODdhQAAwAIEAAMh4KBQ8oAAAAAAAACwAAAAAQAAwAEAItAABCBxIsKDBgwQDKFzIsKHDhwwRSpxYEKLFiw0papSIsaPFjSArehwZMaRJkigDmDyZcu"
         "TKkC1dvtwY0+NMmjUx3tSYU+fOiT0v/gQaFOJQjkUfHkWYVOlSg00dPoUateTUgVWtXgWQdeFWrF1VfuUadizZrmbDiv2qNm3ZsW3hvmU7d2tcumjl5sWb"
         "1e1eu3Wv3gX8V3DgqYMNF0Z8+GlixosdN176WHJkypOPVsZ8WXPYgAA7"
     )),
-    ("heic", 30, (
-        "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAX1tZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAA"
-        "EAAQAAAAABoQABAAAAAAAAAEQAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA/WlwcnAAAADdaXBjbwAAAHZo"
-        "dmNDAQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQAqQgEBA3AAAAMAkAAAAwAAAwAeoCCBBZbq5Ka5uA"
-        "hoMCAAAAMDIAAAAwAhYgABAAZEAcFzwIkAAAATY29scm5jbHgAAQANAAaAAAAAFGlzcGUAAAAAAAAAQAAAAEAAAAAoY2xhcAAAAEAAAAABAAAAMAAAAAEA"
-        "AAAAAAAAAv////AAAAACAAAAEHBpeGkAAAAAAwgICAAAABhpcG1hAAAAAAAAAAEAAQWBAgMFhAAAAExtZGF0AAAAQCgBr1jm9Oq+Lz7v/9FvSHmdF9f/7k"
-        "PVftntP+N3VpX2z36PBkaqFN4A5nyQUFv39uIB9ALv7pnPaBKkP2aSrYA="
+    # Of whole tiles: Android 9 reads one of 64 by 48 as the 64 by 64 it is padded to, and a square says nothing of how it was held.
+    ("heic", 30, "128x64", (
+        "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAVZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQ"
+        "AAAAABegABAAAAAAAAADAAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA1mlwcnAAAAC3aXBjbwAAAHhodmNDAQNw"
+        "AAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQArQgEBA3AAAAMAkAAAAwAAAwAeoBAgQWW6kkprm4CGgwIAAAMAMg"
+        "AAAwACEGIAAQAHRAHBcrAiQAAAABNjb2xybmNseAABAA0ABoAAAAAUaXNwZQAAAAAAAACAAAAAQAAAABBwaXhpAAAAAAMICAgAAAAXaXBtYQAAAAAAAAABAAEE"
+        "gQIDBAAAADhtZGF0AAAALCgBrxOA5TPAn//0OqK/7pXV/zuArVD0VzBVvyGXv/zwARfrgq9s3ET4SNSz"
     )),
-    ("avif", 34, (
+    ("avif", 34, "64x48", (
         "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAA"
         "AAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAANgAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNv"
         "AAAAFGlzcGUAAAAAAAAAQAAAADAAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAo"
         "MEAAAAPm1kYXQSAAoJGBV/vaICGg0IMicax4eF4cwwwwKAAADPyinHg9W8LoJRStOmQC9NQoqF0P3z00f0gKA="
+    )),
+    # The same picture by a phone held upright: its file says that it is to be turned.
+    ("heic-upright", 30, "64x128", (
+        "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAaFtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAADRpbG9jAAAAAERAAAIAAQ"
+        "AAAAABxQABAAAAAAAAADAAAgAAAAAB9QABAAAAAAAAACQAAAA4aWluZgAAAAAAAgAAABVpbmZlAgAAAAABAABodmMxAAAAABVpbmZlAgAAAQACAABFeGlmAAAA"
+        "AA5waXRtAAAAAAABAAAA4GlwcnAAAADAaXBjbwAAAHhodmNDAQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQ"
+        "ArQgEBA3AAAAMAkAAAAwAAAwAeoBAgQWW6kkprm4CGgwIAAAMAMgAAAwACEGIAAQAHRAHBcrAiQAAAABNjb2xybmNseAABAA0ABoAAAAAUaXNwZQAAAAAAAACA"
+        "AAAAQAAAABBwaXhpAAAAAAMICAgAAAAJaXJvdAMAAAAYaXBtYQAAAAAAAAABAAEFgQIDBIUAAAAaaXJlZgAAAAAAAAAOY2RzYwACAAEAAQAAAFxtZGF0AAAALC"
+        "gBrxOA5TPAn//0OqK/7pXV/zuArVD0VzBVvyGXv/zwARfrgq9s3ET4SNSzAAAABkV4aWYAAE1NACoAAAAIAAEBEgADAAAAAQAGAAAAAAAA"
     )),
 )
 
@@ -349,6 +358,11 @@ class Versions(day.Day):
         if not self.here:
             gl = next((words for tag, words in list(phone.said) if tag == "NeueSurface" and "GL made" in words), "")
             self.held(bool(gl), f"the surface: {gl or 'no GL was made'}")
+            # An app of the image's own that did not answer as it started has Android's question over ours (run 53095724086).
+            for other in re.findall(r"Application Not Responding: ([\w.]+)", phone.shell("dumpsys window windows")):
+                if other != phone.pkg:
+                    phone.shell(f"am force-stop {other}")
+                    phone.wait(2)
             self.held(phone.paper() == "#ffffff", f"Android shows its paper as {phone.paper()}")
             colours = phone.colours("card:main:0")
             self.held(colours >= 500, f"Android shows a card where the app says it is: {colours} colours")
@@ -653,11 +667,6 @@ class Versions(day.Day):
         if tab not in boxes:
             phone.more(name)
             return
-        # A phone's index lying down scrolls, and its last page is under it at first: a name of no height is there and not in sight
-        # (run 53053445703).
-        l, t, r, b = boxes[tab]
-        if b - t < 60 and "scroll:strip" in boxes:
-            phone.drawn_to(tab, "scroll:strip")
         phone.tap(tab)
 
     def every_page(self, lying, letters):
@@ -887,12 +896,19 @@ class Versions(day.Day):
                 break
             phone.picture(f"12c-after-finger-{n + 1}")
         else:
-            phone.shell("input keyevent KEYCODE_HOME")
-            # Its answer goes on for minutes and holds the process, which the steps after this one have Android end.
-            phone.shell(f"am force-stop {phone.pkg}")
-            phone.front()
-            phone.wait(4)
-            raise Gone("the finger did not take the app out of the recent apps (12c-recent-apps.png, 12c-after-finger-1.png and on)")
+            # The launcher of Android 15 answered no finger twice, its page whole before it (runs 53089868621 and 53095724086). What it asks of
+            # Android when a card is swiped away is asked without it, and that is said.
+            task = re.search(r"Task(?:Record)?\{\S+ #(\d+) [^\n]*A=(?:\d+:)?%s(?![\w.])" % re.escape(phone.pkg), phone.shell("dumpsys activity recents"))
+            if task:
+                phone.shell(f"am stack remove {task[1]}")
+                self.note("- the launcher let no finger take the card away: Android is asked to take the app out of the recent apps, as the launcher asks")
+            if not task or not phone.says("NeueLife", "android_main ends", since, 10):
+                phone.shell("input keyevent KEYCODE_HOME")
+                # Its answer goes on for minutes and holds the process, which the steps after this one have Android end.
+                phone.shell(f"am force-stop {phone.pkg}")
+                phone.front()
+                phone.wait(4)
+                raise Gone("neither the finger nor Android itself took the app out of the recent apps (12c-recent-apps.png, 12c-after-finger-1.png and on)")
         self.note(f"- its process, {was}, " + ("goes on without a window" if phone.pid() == was else "ended with it"))
         phone.wait(2)
         talk = next((talk for talk in self.sessions() if words in talk), "")
@@ -953,6 +969,66 @@ class Versions(day.Day):
         phone.wait(2)
         phone.picture("15-opened-again")
 
+    def lends(self):
+        """The data folder as the system's Files is given it: what is there, how long and how old, read and never written, and no keys."""
+        phone, home = self.phone, "files/neue-rs-preview"
+        try:
+            self.is_lent(home)
+        finally:
+            # However it went: none of it lies there for the steps after this one.
+            phone.shell(f"run-as {phone.pkg} rm -rf {home}/ai/walk {home}/secrets/walk.txt {home}/ai/credentials.walk")
+
+    def is_lent(self, home):
+        phone, about, seconds = self.phone, "a made-up note\n", 1_700_000_000
+        for path, words in (("ai/walk/two words.md", about), ("ai/walk/a.ydk", "#main\n"), ("secrets/walk.txt", "made up"), ("ai/credentials.walk", "made up")):
+            phone.shell(f"run-as {phone.pkg} sh -c 'mkdir -p \"$(dirname \"{home}/{path}\")\"; printf %s \"$1\" > \"{home}/{path}\"' - '{words}'")
+        # Keys that never came to be would be hidden well.
+        for key in ("secrets/walk.txt", "ai/credentials.walk"):
+            if phone.file(key) != b"made up":
+                raise Gone(f"the made-up key {key} could not be written, so nothing can be said of keys")
+        # One of another day than now: a time that is always now would pass for right.
+        phone.shell(f"run-as {phone.pkg} touch -m -d 2023-11-14T22:13:20Z '{home}/ai/walk/a.ydk'")
+
+        # The system's own alone may ask: a program that is not is refused, as the shell is here. Its root asks as the system's Files does.
+        said = phone.shell(f"content query --uri content://{phone.pkg}.data/root")
+        refused = "Permission Denial" in said and "root_id" not in said
+        self.held(refused, "another program is refused the folder" if refused else f"another program is handed the folder: {said.strip()[:300]}")
+        if phone.shell("su 0 id -u").strip() != "0":
+            raise Gone("this image has no root to ask with, so nothing more can be said of what the system is given")
+
+        def rows(of):
+            said = phone.shell(f"su 0 content query --uri 'content://{phone.pkg}.data/{of}'")
+            kinds = r"document_id=(.*?), _display_name=(.*?), mime_type=(.*?), _size=(\w+), last_modified=(\d+), flags=(\d+)"
+            return said, {one[0]: one[1:] for one in re.findall(kinds, said)}
+
+        root = phone.shell(f"su 0 content query --uri content://{phone.pkg}.data/root")
+        # 2 is that it stands on this device alone, 16 that it can say what is in what. One that may be written has 1.
+        right = "root_id=data" in root and re.search(r"flags=18\b", root)
+        self.held(bool(right), "the system is told of one folder, only to be read" if right else f"the root is not as it should be: {root.strip()[:300]}")
+        said, inside = rows("document/data%2Fai%2Fwalk/children")
+        notes, deck = inside.get("data/ai/walk/two words.md"), inside.get("data/ai/walk/a.ydk")
+        if len(inside) != 2 or not notes or not deck:
+            raise Gone(f"the folder is not listed as it is: {said.strip()[:400]}")
+        self.held(notes[0] == "two words.md" and notes[1] == "text/markdown" and deck[0] == "a.ydk", f"each by its name and its kind: {notes[:2]}, {deck[:2]}")
+        self.held((notes[2], deck[2]) == (str(len(about)), "6"), f"and its length: {notes[2]} and {deck[2]} bytes")
+        now = int(phone.shell("date +%s"))
+        held = deck[3] == str(seconds * 1000) and abs(int(notes[3]) - now * 1000) < 120_000
+        self.held(held, "and when it was changed" if held else f"and not when it was changed: {deck[3]} and {notes[3]}, where it is {now}")
+        self.held(notes[4] == deck[4] == "0", "nothing can be done to them" if notes[4] == deck[4] == "0" else f"something may be done to them: {notes[4]}, {deck[4]}")
+        at = f"content://{phone.pkg}.data/document/data%2Fai%2Fwalk%2Ftwo%20words.md"
+        read = phone.shell(f"su 0 content read --uri '{at}'")
+        self.held(read == about, "its words are read" if read == about else f"its words are not read: {read.strip()[:200]}")
+        phone.shell(f"echo over it | su 0 content write --uri '{at}'")
+        still = phone.file("ai/walk/two\\ words.md")
+        self.held(still == about.encode(), "and nothing is written over them" if still == about.encode() else f"it was written over: {still}")
+        _, top = rows("document/data/children")
+        _, ai = rows("document/data%2Fai/children")
+        keys = [one for one in (*top, *ai) if "secrets" in one or "credentials" in one]
+        self.held("data/ai" in top and "data/ai/walk" in ai and not keys, f"no keys are among what is listed: {', '.join(sorted(top))[:200]}" if not keys else f"keys are listed: {keys}")
+        for hidden in ("secrets%2Fwalk.txt", "ai%2Fcredentials.walk", "ai%2Fwalk%2F..%2F..%2Fsecrets%2Fwalk.txt"):
+            read = phone.shell(f"su 0 content read --uri 'content://{phone.pkg}.data/document/data%2F{hidden}'")
+            self.held("made up" not in read, f"{hidden} is not handed over" if "made up" not in read else f"{hidden} is handed over")
+
     def handed(self):
         """A deck opened with this app by Android's own ACTION_VIEW. The file is lent by the app itself: no other app's grant is tried."""
         phone = self.phone
@@ -975,19 +1051,10 @@ class Versions(day.Day):
         """What a phone saves and Skia does not read, let go of over Ai's box as another app does: Android's decoder reads it (B1589)."""
         phone = self.phone
         phone.shell(f"run-as {phone.pkg} mkdir -p cache/shared")
-        for kind, surely, file in KINDS:
+        for kind, surely, size, file in KINDS:
             self.comes_home()
             phone.tap("ai:badge", 2)
-            here = os.path.join(self.out, f"walk-{kind}.png")
-            with open(here, "wb") as to:
-                to.write(base64.b64decode(file))
-            # Called a PNG, whatever it is: its bytes are asked and not its name.
-            phone.adb("push", here, f"/data/local/tmp/walk-{kind}.png")
-            phone.shell(f"run-as {phone.pkg} cp /data/local/tmp/walk-{kind}.png cache/shared/walk-{kind}.png")
-            since = phone.mark()
-            phone.shell(f"am start -f 0x18000000 -n {phone.activity} --es neue.dropped walk-{kind}.png")
-            came = phone.says("NeueAsk", "a dropped picture: ", since, 25)
-            read = phone.says("NeueAsk", r"a picture of another kind, \d+ bytes, read by Android: (jpg|png)", since, 1)
+            came, read, since = self.lets_go(kind, file)
             box = read and phone.comes(lambda: any(name.startswith("ai:out:") for name in phone.page()["boxes"]), 10)
             phone.picture(f"13-a-{kind}")
             words = f"a {kind.upper()} let go of over Ai is {'beside its box' if box else 'not read'}"
@@ -995,8 +1062,65 @@ class Versions(day.Day):
                 self.note(f"- {words}: this Android need not read one")
             else:
                 self.held(came and box, words)
+                # Its size as it is to be looked at: one taken upright came in lying on its side.
+                right = phone.says("NeueAsk", rf"read by Android: (jpg|png) {size}, ", since, 1)
+                self.held(right, f"a {kind.upper()} is {size}{'' if right else ' and was read otherwise'}")
             if box:
                 phone.tap(next(name for name in phone.page()["boxes"] if name.startswith("ai:out:")))
+        self.comes_home()
+
+    def lets_go(self, kind, file):
+        """A picture of `KINDS` let go of over the page: whether it came, whether Android read it, and where the log stood before."""
+        phone, here = self.phone, os.path.join(self.out, f"walk-{kind}.png")
+        with open(here, "wb") as to:
+            to.write(base64.b64decode(file))
+        # Called a PNG, whatever it is: its bytes are asked and not its name.
+        phone.adb("push", here, f"/data/local/tmp/walk-{kind}.png")
+        phone.shell(f"run-as {phone.pkg} cp /data/local/tmp/walk-{kind}.png cache/shared/walk-{kind}.png")
+        since = phone.mark()
+        phone.shell(f"am start -f 0x18000000 -n {phone.activity} --es neue.dropped walk-{kind}.png")
+        came = phone.says("NeueAsk", "a dropped picture: ", since, 25)
+        return came, phone.says("NeueAsk", r"a picture of another kind, \d+ bytes, read by Android: (jpg|png)", since, 1), since
+
+    def kept_picture(self):
+        """A talk whose picture is a HEIC, as the Kotlin app keeps what is pasted into it: it is drawn (B1592)."""
+        phone = self.phone
+        _, surely, size, file = KINDS[-1]
+        media = "present/media"
+        self.comes_home()
+        self.goes("present")
+        if not phone.comes(lambda: "present:new" in phone.page()["boxes"], 20):
+            self.held(False, "Present is opened")
+            return
+        before = set(phone.files(media))
+        phone.tap("present:new", 2)
+        phone.tap("presentnew:blank", 3)
+        self.lets_go(*KINDS[0][::3])
+        phone.comes(lambda: set(phone.files(media)) - before, 15)
+        new = set(phone.files(media)) - before
+        if len(new) != 1:
+            self.held(False, f"a picture let go of over a talk is kept with it ({len(new)} came)")
+            return
+        # Its words are written a moment after its picture.
+        phone.wait(5)
+        phone.shell(f"am force-stop {phone.pkg}")
+        # What the Kotlin app would have left there: the bytes are what is asked, whatever the file is called.
+        phone.shell(f"run-as {phone.pkg} cp /data/local/tmp/walk-{KINDS[-1][0]}.png files/neue-rs-preview/{media}/{new.pop()}")
+        since = phone.mark()
+        phone.front()
+        phone.wait(4)
+        if "present:new" not in phone.page()["boxes"] and "present:bar:back" not in phone.page()["boxes"]:
+            self.goes("present")
+        read = phone.says("NeueAsk", rf"a picture that was kept, \d+ bytes, read by Android: (jpg|png) {size}, ", since, 25)
+        phone.wait(2)
+        phone.picture("13-b-kept")
+        words = f"a HEIC a talk kept is {'drawn upright' if read else 'not drawn'}"
+        if not read and phone.api < surely:
+            self.note(f"- {words}: this Android need not read one")
+        else:
+            self.held(read, words)
+        if "present:bar:back" in phone.page()["boxes"]:
+            phone.tap("present:bar:back", 2)
         self.comes_home()
 
     def reads_aloud(self):
@@ -1153,6 +1277,8 @@ class Versions(day.Day):
         self.step("ended and opened", self.ends_and_opens)
         self.step("a file handed over", self.handed)
         self.step("a phone's pictures", self.pictures)
+        self.step("the data folder", self.lends)
+        self.step("a talk's old picture", self.kept_picture)
         self.step("read aloud", self.reads_aloud)
         phone.wait(2)
         self.step("crashes looked for", self.stood)

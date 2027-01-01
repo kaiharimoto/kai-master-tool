@@ -16,6 +16,8 @@ use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::{self, CodePackage};
 use neue_core::ai::code::{code_reading, code_tools};
 use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence;
 use neue_core::ai::evidence::ledger::{self, Proven, Status};
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
@@ -25,7 +27,7 @@ use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::shell::App;
-use neue_pages::tools::crews::Agent;
+use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::helpers::{self, Helpers};
 use neue_pages::tools::{Answer, Caller, Desk, Group, Host, Reply};
 use neue_pages::world::Worlds;
@@ -260,6 +262,8 @@ fn a_helper_asks_in_the_name_of_whoever_asked_for_it() {
     let by = move || Caller { agent: Some(agent), ..Caller::default() };
     let said = room.by("delegate", r#"{"task":"get_deck"}"#, by);
     assert_eq!(said.content, format!("It says: {label}"));
+    // And what its model costs is its crew's (B1632).
+    assert_eq!(room.asked().0.crew, Some(("made-up".to_string(), "t2".to_string())));
 }
 
 #[test]
@@ -410,6 +414,7 @@ fn a_package_goes_in_past_the_gates_and_the_critic_and_runs_only_as_it_was_admit
     assert!(said.content.contains("Passed: tests catch mutants") && said.content.contains("Mutants caught: "));
     // The critic judges on the connection of whoever wrote it, and both models are on the record.
     assert_eq!(room.asked().0.connection.map(|c| c.id).as_deref(), Some("the-answer-s"));
+    assert_eq!(room.asked().0.crew, None, "nobody's, where there is no conversation");
     let file = room.kept(&code_package::version("made-up", "odds", 1));
     let records = code_tools::read_admitted(Some(&room.kept(&code_tools::admitted_path("made-up"))));
     let record = code_tools::admitted_here(&records, &file).expect("by its file's hash");
@@ -480,6 +485,82 @@ fn an_agent_proposes_only_for_a_deck_it_claimed() {
     let by = move || Caller { agent: Some(writes), ..Caller::default() };
     fails(&room.by("code_propose", ODDS, by), "which this agent did not claim");
     assert!(!room.at(&code_package::dir("made-up")).exists());
+}
+
+/// A package the conversation's own run wrote is judged for the crew it is the root of (B1632).
+#[test]
+fn a_critic_is_asked_for_the_crew_of_the_conversation() {
+    let mut room = Room::with_code();
+    room.package("odds", (MAIN, TESTS));
+    let talk = common::ai::long(1);
+    let id = talk.id.clone();
+    room.host(|h, _| h.talk.session = Some(talk));
+    let said = room.said("code_propose", ODDS);
+    assert!(!said.is_error, "{}", said.content);
+    assert_eq!(room.asked().0.crew, Some((id, "root".to_string())));
+}
+
+/// Crews whose agents claimed the brain they write.
+struct Claimed;
+
+impl Crews for Claimed {
+    fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
+        NoCrews.profile_of(conversation)
+    }
+    fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>> {
+        NoCrews.before_root_tool(conversation)
+    }
+    fn claims_of(&self, _: &Agent) -> Vec<Claim> {
+        vec![Claim { resource: "brain:made-up".into(), write: true }]
+    }
+    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
+        NoCrews.ask(agent, tool, title, detail)
+    }
+    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
+        NoCrews.snapshot(app, tool, needs)
+    }
+    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<String, String> {
+        Ok(String::new())
+    }
+    fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+    fn wrote_unsure(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+    fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// And one an agent wrote for the agent's own crew.
+#[test]
+fn a_critic_is_asked_for_the_crew_of_the_agent_that_wrote_the_package() {
+    let mut room = Room::with_code();
+    room.host(|h, _| h.crews = Box::new(Claimed));
+    room.package("odds", (MAIN, TESTS));
+    let writer = agent(agent_role::worker(), Some(connection("the-agent-s")));
+    let said = room.by("code_propose", ODDS, move || Caller { agent: Some(writer), ..Caller::default() });
+    assert!(!said.is_error, "{}", said.content);
+    let (by, ..) = room.asked();
+    assert_eq!(by.crew, Some(("made-up".to_string(), "t2".to_string())));
+    assert_eq!(by.connection.map(|c| c.id).as_deref(), Some("the-agent-s"));
 }
 
 #[test]

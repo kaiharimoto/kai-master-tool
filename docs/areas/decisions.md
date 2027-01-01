@@ -10,8 +10,9 @@ holds already is on [the first page](../../CLAUDE.md#the-laws) and not repeated 
   fitted again and every card jumps. A card is laid at the size that fits and never squashed.
 - The looks are Light, Dark and Material, each with High contrast.
 - No chip on a card says which of its artworks it wears.
-- Cards may move: they lean toward the pointer, and a carried one tilts. Ai's face on the World's desktop walks. Nothing else in the app moves by
-  itself.
+- Cards may move: they lean toward the pointer, and a carried one tilts. Ai's face on the World's desktop walks. The gaps between the
+  groups, and a card as it is chosen, glide to where they go; everything else changes at once. Nothing else in the app moves by itself.
+- No logo stands in the window's corner: the page's numeral and name are there, and open the index. The app's own icon is Ai's mark.
 - Shadows are zen's, and the flat ones under Chessy and her toys. Nothing else of the app's own has one.
 - The foil on a card's name is stamped in the letters. The card's back is kai's own picture, drawn as it is.
 - "Ai", never "AI". The guide's writing is Ai's one style ([the guide's part](../guide/STYLE.md)).
@@ -57,8 +58,10 @@ holds already is on [the first page](../../CLAUDE.md#the-laws) and not repeated 
 - A study of a course goes at a person's pace, in the person's own browser, and never types, buys, posts or leaves the course.
 - What a test is kept on this computer for is never given to a connection whose app can read the disk.
 - Heavy Swarm may keep a draft that came from outside only when two advisors of different makers both would. Everywhere else such a draft waits
-  for the
-  person.
+  for the person, but for what the app would have written letter for letter itself: that goes in, with Undo ([nights](nights.md)).
+- **A night's work goes on by itself.** A campaign rests for no number of waiting drafts, only where code counts that it goes round in circles. A
+  card nobody answers in ten minutes counts as a no, never as a yes, and the report says what was asked. Dollars a day are a warning; an
+  amount that stops a campaign is there for whoever sets one.
 - Heavy Swarm is off until the person turns it on, on that device. One computer runs a campaign; one that came by sync or from a backup waits for
   Go on.
 - A line, a rate or a rating says what it was measured on. What was not judged is not counted as good.

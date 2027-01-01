@@ -42,6 +42,9 @@ fn seated(mut t: Table) -> (Table, [Deck; 2], SidePlan) {
     }
     app.update_settings(|s| (s.duel.deck_id, s.duel.opponent_deck_id) = (Some("d0".into()), Some("d1".into())));
     t.click("duel:bar:new");
+    // New duel begins with the deck in the builder.
+    t.click("duel:setup:mine");
+    t.choose(NAMES[0]);
     t.click("duel:setup:deal");
     t.still();
     assert_eq!(t.duel().game.as_ref().expect("dealt").header.seats[1].deck_name, NAMES[1]);
@@ -186,6 +189,20 @@ fn an_end_undone_is_not_counted() {
         "{:?}",
         t.window.said()
     );
+}
+
+/// What the loser chose goes with an end that is undone: when the other player loses instead, they begin with a choice of their own.
+#[test]
+fn a_choice_goes_with_the_end_it_was_made_at() {
+    let (mut t, ..) = seated(table());
+    loses(&mut t, 1);
+    t.click("duel:match:first:1");
+    t.click("duel:bar:undo");
+    loses(&mut t, 0);
+    assert!(t.window.says("Player 1 chooses who goes first"));
+    t.click("duel:match:next");
+    t.still();
+    assert_eq!(t.state().active, 0, "whoever lost goes first until they say otherwise");
 }
 
 /// Where there is no match to go on with, none is offered: one player's table, a branch of a replay, a table that was somebody else's too.

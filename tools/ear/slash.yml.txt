@@ -1,0 +1,40 @@
+# For the lead: one more job of .github/workflows/rust-ear.yml, or a file of its own under the same head. It builds the line's app at the
+# commit that starts it, and walks it by the script of rust-work/r713.
+  slash:
+    # Whether `/` opens the search on a Mac, and whether a window that fills the screen still has the keys (tools/ear/walk.py, `slash`).
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: rust-work/r713
+          path: hearing
+          sparse-checkout: tools/ear
+      - name: Install the pinned toolchain
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+      - name: Build
+        working-directory: rust
+        run: |
+          cargo build --locked -p neue-host --example night
+          cargo build --locked -p neue-app --bin neue-preview
+      # First, before VoiceOver is there: whether the keys stay when the window fills the screen.
+      - name: Fill the screen with no reader
+        run: bash hearing/tools/ear/full-mac.sh rust/target/debug/neue-preview rust/target/debug/examples/night "$RUNNER_TEMP/ear/full"
+      - name: Listen
+        if: always()
+        run: bash hearing/tools/ear/ear-mac.sh rust/target/debug/neue-preview rust/target/debug/examples/night "$RUNNER_TEMP/ear" slash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: heard-on-a-mac
+          path: |
+            ${{ runner.temp }}/ear/*.png
+            ${{ runner.temp }}/ear/*/*.png
+            ${{ runner.temp }}/ear/*/*.txt
+            ${{ runner.temp }}/ear/*/pictures/*.png
+          if-no-files-found: ignore

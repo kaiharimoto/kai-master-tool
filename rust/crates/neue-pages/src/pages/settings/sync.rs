@@ -176,7 +176,7 @@ impl Sheet<'_> {
         let named = self.beside(named);
         self.row(
             "This device",
-            "What your other devices call it, on the copy kept when both changed one deck.",
+            "Your other devices show this name, for example on a second copy of a deck that was changed on both.",
             None,
             named,
         );

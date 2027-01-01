@@ -358,3 +358,25 @@ fn a_card_shown_large_is_headed_by_its_name() {
         assert!(veil.is_none(), "{}: {veil:?}", form.name());
     }
 }
+
+/// A reader (`VoiceOver`) has what it comes to brought into sight, the field the keys have just gone to as well: that takes the keys from no field, or the
+/// letters typed next are the page's own keys.
+#[test]
+fn what_is_only_looked_at_takes_the_keys_from_no_field() {
+    let mut at = Listener::desk();
+    at.hands.app.listened = true;
+    at.hands.dispatch(Input::Key("slash", false, false, false));
+    at.hands.lay_out();
+    let page = at.page();
+    let pressed = |said: &&Said| matches!(said.does, Does::Press(_)) && !said.off;
+    let all: Vec<Said> = page.all().into_iter().filter(pressed).cloned().collect();
+    assert!(all.iter().any(|said| said.what == What::Field) && all.len() > 10);
+    for said in all {
+        at.ask(&said, Ask::Show);
+        assert_eq!(at.hands.shell.field(&at.hands.app), Some(""), "{:?} {}", said.what, said.name);
+    }
+    at.hands.dispatch(Input::Key("a", false, false, false));
+    at.hands.dispatch(Input::Typed("a"));
+    at.hands.lay_out();
+    assert_eq!(at.hands.shell.field(&at.hands.app), Some("a"));
+}

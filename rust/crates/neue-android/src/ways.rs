@@ -11,7 +11,7 @@ use neue_net::live::Stop;
 use neue_net::places::Carrier;
 use neue_net::{NetError, sign_in};
 use neue_pages::ai::setup::{Ran, Ways as SetupWays};
-use neue_pages::art_library::Ways as ArtWays;
+use neue_pages::art_library::{Newer, Ways as ArtWays};
 use neue_pages::site::Reach;
 use neue_pages::sync::{Drive, Ways};
 use neue_profile::DataRoot;
@@ -132,6 +132,15 @@ impl ArtWays for Originals {
         match neue_net::get(url) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(NetError::Status(404)) => Ok(None),
+            Err(why) => Err(why.to_string()),
+        }
+    }
+
+    fn newer(&self, url: &str, since: Option<&str>) -> Result<Newer, String> {
+        match neue_net::newer(url, since) {
+            Ok(None) => Ok(Newer::Same),
+            Ok(Some(now)) => Ok(Newer::Is(now.bytes, now.when)),
+            Err(NetError::Status(404)) => Ok(Newer::Nowhere),
             Err(why) => Err(why.to_string()),
         }
     }

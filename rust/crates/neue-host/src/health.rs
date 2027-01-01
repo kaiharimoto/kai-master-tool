@@ -418,7 +418,7 @@ mod tests {
     fn health() -> (tempfile::TempDir, Arc<DataRoot>, Arc<Health>) {
         let dir = tempfile::tempdir().expect("a folder");
         let root = Arc::new(DataRoot::open_at(&dir.path().join("data")).expect("the preview's folder"));
-        let log = Log::started(Arc::clone(&root), "one");
+        let log = Log::started(Arc::clone(&root), "one", |_| 0);
         let memory = || Memory { resident: Some(201), own: Some(100), ..Memory::default() };
         (dir, root, Health::new(log, "1.2.3", memory))
     }
@@ -457,7 +457,7 @@ mod tests {
         assert_eq!(said[4], format!("{memory} \u{b7} {frames} \u{b7} page: {}", "\u{e9}".repeat(200)));
         assert_eq!(said[5], format!("closed \u{b7} {memory} \u{b7} {frames}"));
         assert_eq!(said.len(), 6);
-        assert!(Log::started(root, "two").previous.expect("a run").closed);
+        assert!(Log::started(root, "two", |_| 0).previous.expect("a run").closed);
     }
 
     /// The hours held for a while as the app opens are not begun again over: what was counted meanwhile is added once they read (B1423).
@@ -483,6 +483,27 @@ mod tests {
         let said = String::from_utf8(root.read(&at).expect("kept")).expect("words");
         let counted = whole.launched("1.2.3", NOON).ticked("1.2.3", NOON + 11 * MINUTE, 11);
         assert_eq!(said, counted.write());
+        // They were added once.
+        keeper.minute(NOON + 12 * MINUTE);
+        keeper.closing();
+        let said = String::from_utf8(root.read(&at).expect("kept")).expect("words");
+        assert_eq!(said, counted.ticked("1.2.3", NOON + 12 * MINUTE, 1).write());
+    }
+
+    #[test]
+    fn hours_the_disk_refused_are_written_at_the_next_minute() {
+        const NOON: i64 = 1_797_811_200_000;
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = Arc::new(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+        root.write(HoursKeeper::FOLDER, b"in the way").expect("written");
+        let mut keeper = HoursKeeper::launched(Arc::clone(&root), "1.2.3", NOON);
+        for n in 1..=i64::from(HoursKeeper::EVERY) {
+            keeper.minute(NOON + n);
+        }
+        root.remove_file(HoursKeeper::FOLDER).expect("out of the way");
+        keeper.minute(NOON + 11);
+        let said = String::from_utf8(root.read(&HoursKeeper::file()).expect("kept")).expect("words");
+        assert_eq!(said, RunHours::default().launched("1.2.3", NOON).ticked("1.2.3", NOON + 11, 11).write());
     }
 
     /// A clock set back, or a laptop closed for a night, changes neither what was counted nor what comes first.
@@ -530,7 +551,7 @@ mod tests {
         assert_eq!(span(&kept(), 0), ("1.2.3".to_string(), 1, 11));
         assert!(kept().versions[0].first > 0 && kept().versions[0].last >= kept().versions[0].first);
         // The next version counts beside it; a file that does not read is begun again, as Kotlin begins it.
-        let log = Log::started(Arc::clone(&root), "two");
+        let log = Log::started(Arc::clone(&root), "two", |_| 0);
         Health::new(log.clone(), "1.2.4", Memory::default);
         assert_eq!((span(&kept(), 0).2, span(&kept(), 1)), (11, ("1.2.4".to_string(), 1, 0)));
         root.write("operator/hours.json", b"{torn").expect("written");

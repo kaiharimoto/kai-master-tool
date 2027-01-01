@@ -140,6 +140,7 @@ fn talk<T>(kit: &Kit, app: &App, ai: &AiState, width: i32, draws: impl FnOnce(&T
         faces: &app.faces,
         corner: &|card| app.builder.listed(card),
         phone: app.builder.form.phone(),
+        pictured: false,
     };
     draws(&Talk { sheet, ai, app, width })
 }

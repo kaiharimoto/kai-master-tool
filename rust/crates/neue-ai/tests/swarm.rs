@@ -5140,14 +5140,18 @@ fn whoever_comes_to_the_amount_is_the_last_that_is_asked() {
         let (bed, c, _) = stops_at("deck-last", if torn { 9_000 } else { 500 });
         let asked: Arc<Mutex<Vec<&'static str>>> = Arc::default();
         let (files, path) = (bed.files().clone(), day_stop::path(&c.id));
-        let seen = asked.clone();
+        // Torn until it is lifted and never again after that: units cut before they answered are asked anew then.
+        let tears = Arc::new(Mutex::new(torn));
+        let (seen, tearing) = (asked.clone(), tears.clone());
         bed.room.mind(move |_, request, _| {
             let who = asker(request);
             held(&seen).push(who);
             // As the unit is asked, and not before: a look in between would end the day, and rightly, with nobody asked.
-            if torn && who == "unit" {
+            let tears = held(&tearing);
+            if *tears && who == "unit" {
                 files.write(&path, Some("{")).expect("torn");
             }
+            drop(tears);
             let mut events = holds(request);
             for event in &mut events {
                 if let BackendEvent::Finished { usage, .. } = event {
@@ -5168,6 +5172,7 @@ fn whoever_comes_to_the_amount_is_the_last_that_is_asked() {
         let said = held(&asked).clone();
         assert!(!said.contains(&"advisor"), "{dear} {torn}: {said:?}");
         assert_eq!(said.contains(&"unit"), dear == "unit", "{dear} {torn}: {said:?}");
+        *held(&tears) = false;
         bed.swarms.stops_at(&c.id, None).expect("written");
         comes("then the advisor is", || held(&asked).contains(&"advisor"));
     }

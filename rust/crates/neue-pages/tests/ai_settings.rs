@@ -22,6 +22,9 @@ use neue_pages::menus::Ask;
 use neue_pages::shell::PageId;
 use neue_store::secrets::{Seal, Secrets};
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
 const PHONE: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (945, 2100), 2.625);
 
@@ -428,16 +431,15 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
     let of_tests: Vec<String> = all
         .iter()
         .flat_map(|(file, text)| {
-            let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
-            let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+            let names = shipped::modules_of_tests(text).into_iter();
             let folder = file.strip_suffix(".rs").expect("a source");
-            names.map(move |(name, _)| format!("{folder}/{name}.rs"))
+            names.map(move |name| format!("{folder}/{name}.rs"))
         })
         .collect();
     all.retain(|(file, _)| !of_tests.contains(file));
     let written = [
         ("ai.enabled = ", &["ai/hands.rs"][..]),
-        ("always_allow = ", &["ai/quick.rs", "ai/setup.rs", "rows/assistant.rs"]),
+        ("always_allow = ", &["ai/quick.rs", "rows/assistant.rs"]),
         ("tiers.write = ", &["rows/assistant.rs"]),
         ("tiers.outward = ", &["rows/assistant.rs"]),
         ("tiers.destructive = ", &["rows/assistant.rs"]),
@@ -452,8 +454,7 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
             if file.ends_with("_tests.rs") {
                 continue;
             }
-            let shipped = text.split("#[cfg(test)]").next().unwrap_or(text);
-            assert!(mine || !shipped.contains(words), "{file} writes {words:?}");
+            assert!(mine || !shipped::own(text).contains(words), "{file} writes {words:?}");
         }
         for own in own {
             assert!(all.iter().any(|(file, text)| file.ends_with(own) && text.contains(words)), "{own} no longer does");
@@ -499,6 +500,14 @@ fn what_the_runs_used_is_read_by_connection_each_time_it_is_opened() {
         "another model's is not this one's: {:?}",
         w.said()
     );
+    // A sum beside a free key was read as a bill.
+    day("2026-01-03", &[run("gemini", "paper-lamp-2", 1)]);
+    set(&mut w, |ai| {
+        ai.connections.truncate(1);
+        ai.connections[0].provider = "gemini".into();
+    });
+    used(&mut w, "Paper Lamp: nothing on Google's free plan.");
+    assert!(w.mentions("With billing on: ") && !w.mentions("never refunded"), "{:?}", w.said());
     set(&mut w, |ai| ai.connections.clear());
     used(&mut w, "No connection is set up.");
 }
@@ -508,7 +517,7 @@ fn switched_off_ai_leaves_no_key_in_its_setup() {
     let (mut w, _) = on(SettingsTopic::Connections);
     hands::set_up(&mut w.hands.app, true);
     w.settled();
-    for step in ["ai:setup:kind:1", "ai:setup:provider:0", "ai:setup:field:2"] {
+    for step in ["ai:setup:kind:2", "ai:setup:provider:0", "ai:setup:field:2"] {
         press(&mut w, step);
     }
     w.typed("sk-made-up");

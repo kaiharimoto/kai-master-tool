@@ -191,6 +191,9 @@ impl Center {
     }
 
     fn once(&self, name: &str, input: &Object) -> Operated {
+        if name == names::CREW {
+            crew::names_one(input)?;
+        }
         let reach = operator_lock::reach_of(name, input);
         if operator_lock::acts(reach) {
             // The lock, with whatever holds it handed over: a client that has no desk_inbox is never held without end.
@@ -207,7 +210,12 @@ impl Center {
         if operator_lock::acts(reach) || name == names::NOTE {
             // Kotlin writes a call down once it has ended: one that brings the app down is in neither log.
             // What it was asked with is in the operator's own log: this one may be sent to somebody, and names no deck.
-            let what = ["op", "tool", "action"].into_iter().find_map(|key| trimmed(input, key));
+            let key = match name {
+                names::ACTION => "action",
+                names::AI_TOOL => "tool",
+                _ => "op",
+            };
+            let what = trimmed(input, key);
             // The app's own words for these are single words, so nothing else a call held there is written.
             let plain = |what: &&str| what.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && what.len() <= 40;
             let what = what.filter(plain).map(|what| format!(" ({what})")).unwrap_or_default();
@@ -463,6 +471,9 @@ fn acted(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     }
     // The builder's undo or redo, read against what the person decided of the deck; the other two pages' are their own.
     let steps = matches!(action, DeskAction::Undo | DeskAction::Redo);
+    if steps && let Some(why) = tools::steps_nothing(host.app.page()) {
+        return Err(format!("{} {why}", action.name()));
+    }
     if steps
         && !matches!(host.app.page(), PageId::Present | PageId::Duel)
         && let Some(why) = tools::steps_refused(&host.app, law, action == DeskAction::Redo, 1)

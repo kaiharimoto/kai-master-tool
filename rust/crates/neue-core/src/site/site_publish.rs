@@ -38,6 +38,9 @@ kotlinx_class! {
         "assetsHash" => pub assets_hash: String = String::new(),
         /// Git's hash of each file as this app wrote it.
         "written" => pub written: Map<String, String> = Map::default(),
+        /// The deck whose list came whole from `YGOPRODeck` and which the person said may go up all the same, and that list. Rust's own:
+        /// Kotlin asks nothing here, and leaves it out as it writes.
+        "allowed" => pub allowed: String = String::new(),
     }
 }
 

@@ -212,6 +212,11 @@ pub trait Run {
         Checked::Nothing
     }
 
+    /// Whether the check begun only waits yet: a swarm's last answer is looked at once its run is over, its agents' work included.
+    fn check_waits(&self) -> bool {
+        false
+    }
+
     /// The check under way let go of: nothing of it is heard any more.
     fn uncheck(&mut self) {}
 

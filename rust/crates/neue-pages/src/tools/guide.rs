@@ -13,6 +13,7 @@ use neue_core::ai::report::book::book_suggestions::{self, Signed};
 use neue_core::ai::report::book::book_writer::Context;
 use neue_core::ai::report::book::chapter_past;
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
+use neue_core::ai::report::book::guide_over;
 use neue_core::ai::report::book::lookups::CardStats;
 use neue_core::ai::report::book::reader_guide_tool::{self, Proofs, WRITES};
 use neue_core::ai::report::book::said_again;
@@ -218,7 +219,7 @@ fn write(desk: &mut Desk<'_>, i: &Object, unit: Option<&Arc<dyn crews::Unit>>) -
         } else {
             GuideBook { notes_hash: notes_hash.clone(), ..result.book.clone() }
         };
-        let after = guide_book::write(&saved).map_err(|why| why.what)?;
+        let after = guide_over::write_over(text.as_deref(), &saved).map_err(|why| why.what)?;
         // What it was is on the disk before it is written over. One a later app wrote is left as it is, and said.
         let kept = past.as_ref().map(|past| chapter_past::remember(past, (&book, &saved), action, now()));
         // One that is wound up while something else writes it is read again and the write refused.

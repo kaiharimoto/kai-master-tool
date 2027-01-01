@@ -385,3 +385,34 @@ fn what_opened_over_a_field_gives_the_keys_back_to_the_field_first() {
         assert_eq!(w.hands.shell.focus_mark(&w.hands.page), w.hands.page.press_at(builder::GROUPS), "{what}");
     }
 }
+
+/// A dialog longer than its room goes by the keys as by the wheel (B1506): the help, which has nothing to press and so nothing to
+/// come to by Tab. Kotlin's goes by the wheel alone.
+#[test]
+fn a_long_dialog_is_scrolled_by_the_keys() {
+    let mut w = desk();
+    w.hands.dispatch(Input::Chosen(DeskAction::Help));
+    w.settled();
+    let at = |w: &Window| w.hands.app.scrolled("scroll:dialog:help");
+    let most = w.hands.page.scroll("scroll:dialog:help").expect("it scrolls").1;
+    assert!(most > 1_000);
+    w.key("down");
+    let line = at(&w);
+    assert!(line > 0);
+    w.key("up");
+    assert_eq!(at(&w), 0);
+    w.key("pagedown");
+    let page = at(&w);
+    assert!(page > 5 * line && page < 520, "a line is kept in sight: {page}");
+    w.key("end");
+    assert_eq!(at(&w), most);
+    w.key("pageup");
+    assert_eq!(at(&w), most - page);
+    w.key("home");
+    assert_eq!(at(&w), 0);
+    // A field in a dialog has them for itself, and a page under none is as it was.
+    w.key("escape");
+    assert!(!w.hands.app.dialog_open());
+    w.key("end");
+    assert!(w.hands.app.scrolls.keys().all(|name| !name.starts_with("scroll:dialog")) || at(&w) == 0);
+}

@@ -242,10 +242,10 @@ fn it_is_off_until_the_person_turns_it_on_here() {
     let settings = w.hands.app.settings().clone();
     w.click(ON);
     assert!(w.has(LIST));
-    assert_eq!(root(&w).read("ai/better/device.json").expect("kept"), b"{\"weak\":true}");
+    assert_eq!(root(&w).read("ai/run/better.json").expect("kept"), b"{\"weak\":true}");
     assert_eq!(*w.hands.app.settings(), settings);
     // This device's alone: neither a sync nor a backup takes it from here or puts it here.
-    for path in ["ai/better/device.json", "ai/better/skills/pond-folding/1-abc.json"] {
+    for path in ["ai/run/better.json", "ai/better/skills/pond-folding/1-abc.json"] {
         let travels = path.contains("skills");
         assert_eq!((paths::safe(path).is_some(), paths::restorable(path).is_some()), (travels, travels), "{path}");
     }
@@ -253,7 +253,7 @@ fn it_is_off_until_the_person_turns_it_on_here() {
     assert!(!w.has(LIST));
     // It is read again as the page opens, and what does not read is off.
     for (says, on) in [("{\"weak\":true}", true), ("{\"weak\":\"true\"}", false), ("{\"weak\":tr", false)] {
-        put(&w, "ai/better/device.json", says);
+        put(&w, "ai/run/better.json", says);
         w.go(PageId::Builder);
         runs_topic(&mut w);
         assert_eq!(w.has(LIST), on, "{says}");
@@ -264,7 +264,7 @@ fn it_is_off_until_the_person_turns_it_on_here() {
 #[test]
 fn a_yes_that_cannot_be_kept_is_none() {
     let mut w = window();
-    put(&w, "ai/better", "a file where the folder is to be");
+    put(&w, "ai/run", "a file where the folder is to be");
     w.click(ON);
     assert!(!w.has(LIST));
     let note = w.hands.app.notes.said().map(|n| n.words().to_string()).unwrap_or_default();
@@ -291,7 +291,11 @@ fn each_record_has_its_line_and_each_line_its_files() {
         ("Answered No by you or Claude: web fetch", "1 of 1 in 14 days", "From ai/traces/one.jsonl"),
         ("Answered No by you or Claude: what you marked", "1 of 1 in 14 days", "From ai/feedback.jsonl"),
         ("Answered No by you or Claude: a question put to you", "2 of 3 in 14 days", "From ai/questions/d1.json"),
-        ("Undone by you or Claude: a crew's write to the guide", "1 of 1 in 14 days", "From ai/crews/c1/wrote.json"),
+        (
+            "Undone by you or Claude: what a swarm wrote to the guide",
+            "1 of 1 in 14 days",
+            "From ai/crews/c1/wrote.json",
+        ),
         ("Runs that failed or ran out of steps: course", "6 of 8 in 14 days", "From ai/traces/one.jsonl"),
         // The one that was at work when the app ended came to nothing too.
         ("Work that came to nothing: the scout", "3 of 4 in 14 days", "From ai/crews/c1/log-1.jsonl"),
@@ -316,7 +320,7 @@ fn each_record_has_its_line_and_each_line_its_files() {
         "What proven things cost",
     ];
     assert!(order.map(at).is_sorted(), "{said:?}");
-    assert!(at("Undone by you or Claude: a crew's write to the guide") < at("What it took"));
+    assert!(at("Undone by you or Claude: what a swarm wrote to the guide") < at("What it took"));
     assert!(!w.mentions(TYPED), "{said:?}");
     assert!(!w.mentions("Not read, or not whole") && !w.says("Not counted"), "{said:?}");
     // Every file of a line named, and the first again.
@@ -337,11 +341,11 @@ fn what_is_next_to_nothing_waits_on_a_press() {
     let mut w = common::ai::window((Form::Phone { tall: true }, (1080, 9000), 2.625)).0;
     w.keep("d1", "Lantern Parade", &[0, 1], None);
     recorded(&mut w);
-    put(&w, "ai/better/device.json", "{\"weak\":true}");
+    put(&w, "ai/run/better.json", "{\"weak\":true}");
     runs_topic(&mut w);
     w.click(LIST);
     crews::until(&mut w, "the list", |w| w.says("What proven things cost"));
-    let small = "Undone by you or Claude: a crew's write to the guide";
+    let small = "Undone by you or Claude: what a swarm wrote to the guide";
     assert!(w.says("Your games lost: Lantern Parade") && w.says("5 smaller ones") && w.says("1 smaller one"));
     assert!(!w.mentions(small) && !w.mentions("neue-rs-store.db"), "{:?}", w.said());
     w.click("ai:weak:small:0");

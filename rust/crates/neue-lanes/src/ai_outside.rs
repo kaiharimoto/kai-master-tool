@@ -220,6 +220,10 @@ pub fn ai_video(input: &Value) -> Value {
             steps(input, "of").iter().map(one).collect()
         }
         "pick" => words(input, "of").iter().map(|l| gemini_video::pick(l)).collect(),
+        "used" => words(input, "of")
+            .iter()
+            .map(|body| or_null(gemini_video::used(body).map(|u| format!("{} {} {}", u.input, u.output, u.cache_read))))
+            .collect(),
         op => panic!("no such question {op}"),
     }
 }

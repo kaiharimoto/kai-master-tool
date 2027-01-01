@@ -71,11 +71,14 @@ impl Transcript {
             if t.is_empty() || t == last {
                 continue;
             }
-            let fresh = if last.is_empty() {
-                t.clone()
-            } else {
-                kotlin::trim(t.strip_prefix(last.as_str()).unwrap_or(&t)).to_string()
-            };
+            // A caption that holds the one before it, and more: the more alone. Whole words of it, which Kotlin did not ask: "So" and then
+            // "Some lamps" is no caption that grew.
+            let more = t.strip_prefix(last.as_str()).filter(|more| {
+                let letter = |unit: Option<u16>| unit.is_some_and(kotlin::is_letter_or_digit);
+                let inside = letter(last.encode_utf16().last()) && letter(more.encode_utf16().next());
+                !last.is_empty() && (!inside || chapters::is_unspaced(&last))
+            });
+            let fresh = kotlin::trim(more.unwrap_or(&t)).to_string();
             last = t;
             if fresh.is_empty() {
                 continue;

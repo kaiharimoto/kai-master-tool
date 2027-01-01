@@ -19,7 +19,7 @@ any website does.
 | YGOPRODeck, `db.ygoprodeck.com` | The list of cards | At the first start, then at a start once it is a week old |
 | Yugipedia, `yugipedia.com` | Where cards were printed, and the Forbidden & Limited lists | The same |
 | GitHub, `api.github.com` | Whether there is a newer version | At each start |
-| YGOPRODeck, `images.ygoprodeck.com` | A small picture of each card on screen | As a card is first shown, then kept. YGOPRODeck can tell which cards were looked at |
+| YGOPRODeck, `images.ygoprodeck.com` | A small picture of each card on screen | As a card is first shown, then kept. In the Rust app after 2.0.0, one that was kept before its card's English release, or within 60 days after it, is asked about again once a week from four weeks before that day until 60 days after it, since the English picture takes the Japanese one's place there; and any of them when *Get picture again* is pressed. YGOPRODeck can tell which cards were looked at |
 
 **None of the four can be turned off in the app**, and neither the setup nor Settings says that they are asked. Without a network the app
 works all the same, with what it has.
@@ -36,7 +36,7 @@ app, with nobody's yes, asks for anything but these four or says anything of the
 
 | What | Who is asked | On whose word | What is sent | To stop it |
 | --- | --- | --- | --- | --- |
-| Every card's large picture, about 2 GB | `images.ygoprodeck.com` | The setup's step *Offline art* or Settings. Until it is answered nothing is fetched. On Android only on Wi-Fi. Somebody who updates goes on as they had it | Which picture | Settings |
+| Every card's large picture, about 2 GB | `images.ygoprodeck.com` | The setup's step *Offline art* or Settings. Asked about again as the small ones are. Until it is answered nothing is fetched. On Android only on Wi-Fi. Somebody who updates goes on as they had it | Which picture | Settings |
 | A newer version's installer | GitHub, and its file host `release-assets.githubusercontent.com` | *Download* in the update's window | Nothing more | Do not press it |
 | Tournament lists | `ygoprodeck.com` | *Read the field* on Format, or Ai asked about the field | Which event sizes, which page | |
 | The newest set's name | `db.ygoprodeck.com` | A picture made of a deck | Nothing more | |
@@ -59,6 +59,16 @@ A guide saved as HTML or PDF goes where the person puts it. Their own highlights
 **Include my highlights and notes**, which is off each time.
 
 The first table was watched. The second was read from the code: it needs accounts.
+
+**Which recogniser listens on Android.** From Android 12 on, where the phone has a recogniser that works on the device and knows the person's
+language, that one listens: it is made to work without sending the sound away, by its maker's word; we have not watched it. Everywhere else the
+phone's ordinary speech service listens, and it may send the sound to its maker. A spoken command asks that service to work offline where it can;
+it need not. From Android 13 on whichever listens is also given names of cards in the deck, so that it spells them right, and the ordinary one may
+send those with the sound.
+
+The Rust app says so for as long as the ordinary one listens: "Your phone's speech service is listening. It may send what you say to its maker."
+It takes over from the one on the device only where that one lacks the language (B1647, on kai's word of 1 January 2027, with that line). The
+Kotlin app says nothing of it, and where the one on the device lacks the language it hears nobody.
 
 ## What is kept, and who else can read it
 

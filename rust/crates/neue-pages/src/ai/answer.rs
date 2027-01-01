@@ -13,17 +13,21 @@ use neue_core::search::card_index::CardIndex;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
-use neue_kit::text::{Look, Span};
+use neue_kit::text::{HELD, Look, Span};
 use neue_kit::tokens::tokens;
 use skia_safe::Color;
 use skia_safe::textlayout::TextAlign;
 
 use super::cards::Names;
 use super::chart;
+use crate::builder::CARD_RATIO;
 use crate::faces::{Corner, Faces};
 
 /// What a press on a card of an answer begins with, then its passcode.
 pub const CARD: &str = "ai:card:";
+
+/// How many times the size of the words a card's picture among them is tall.
+const PICTURED: f32 = 1.4;
 
 /// What an answer is drawn with: the kit, the pool its cards are of, their faces, and whether the page is a phone's.
 #[derive(Clone, Copy)]
@@ -40,10 +44,21 @@ pub struct Sheet<'a> {
     pub corner: &'a dyn Fn(&Card) -> Option<Corner>,
     /// Whether this is a phone.
     pub phone: bool,
+    /// Whether a card named in the words has its picture before its name (`LocalCardChips`): Ai World's have, and the panel's are words.
+    pub pictured: bool,
 }
 
 /// Words of an answer: what they say, and the runs of them set another way or pressed.
 fn said(inlines: &[Inline], link: impl Fn(&str) -> Option<Press>) -> (String, Vec<Span>) {
+    held(inlines, None, link)
+}
+
+/// The same with `room` in the line before each card that `link` knows, for its picture.
+fn pictured(inlines: &[Inline], room: [f32; 2], link: impl Fn(&str) -> Option<Press>) -> (String, Vec<Span>) {
+    held(inlines, Some(room), link)
+}
+
+fn held(inlines: &[Inline], room: Option<[f32; 2]>, link: impl Fn(&str) -> Option<Press>) -> (String, Vec<Span>) {
     let (mut text, mut spans) = (String::new(), Vec::new());
     for inline in inlines {
         let (words, look) = match inline {
@@ -56,11 +71,16 @@ fn said(inlines: &[Inline], link: impl Fn(&str) -> Option<Press>) -> (String, Ve
             Inline::Code(words) => (words, Look { code: true, ..Look::default() }),
             Inline::Card(words) => (words, Look { medium: true, underline: true, ..Look::default() }),
         };
+        let press = matches!(inline, Inline::Card(_)).then(|| link(words)).flatten();
+        if room.is_some() && press.is_some() {
+            let from = text.len();
+            text.push_str(HELD);
+            spans.push(Span { of: from..text.len(), room, ..Span::default() });
+        }
         let from = text.len();
         text.push_str(words);
         if from < text.len() {
-            let press = matches!(inline, Inline::Card(_)).then(|| link(words)).flatten();
-            spans.push(Span { of: from..text.len(), look, press });
+            spans.push(Span { of: from..text.len(), look, press, room: None });
         }
     }
     (text, spans)
@@ -71,7 +91,11 @@ fn tailed(inlines: &[Inline], tail: &str, colour: Color, link: impl Fn(&str) -> 
     let (mut text, mut spans) = said(inlines, link);
     let from = text.len();
     text.push_str(tail);
-    spans.push(Span { of: from..text.len(), look: Look { colour: Some(colour), ..Look::default() }, press: None });
+    spans.push(Span {
+        of: from..text.len(),
+        look: Look { colour: Some(colour), ..Look::default() },
+        ..Span::default()
+    });
     (text, spans)
 }
 
@@ -95,6 +119,25 @@ pub(super) fn opens(card: &Card) -> Press {
 }
 
 impl Sheet<'_> {
+    /// `InlineWords`: words of an answer that no table holds, with a small picture before each card the pool knows, where the page has
+    /// them. It is as tall as a capital and a half, and opens the card as its name does.
+    fn worded(&self, inlines: &[Inline], role: Role) -> Node {
+        if !self.pictured {
+            return self.inline(inlines, role, false, TextAlign::Left);
+        }
+        let tall = self.kit.size_of(role) * PICTURED;
+        let wide = tall * CARD_RATIO;
+        let room = [wide + 4.0 * self.kit.sp(role), tall];
+        let (text, spans) = pictured(inlines, room, |name| self.names.of(self.pool, name).map(opens));
+        let mut words = self.kit.runs(&text, spans, role, false, TextAlign::Left);
+        let known = inlines.iter().filter_map(|inline| match inline {
+            Inline::Card(name) if self.names.of(self.pool, name).is_some() => Some(self.small(name, wide)),
+            _ => None,
+        });
+        words.children = known.collect();
+        words
+    }
+
     /// `styled`: words of an answer, a card's name in them a link where the pool knows it.
     fn inline(&self, inlines: &[Inline], role: Role, quiet: bool, align: TextAlign) -> Node {
         let (text, spans) = said(inlines, |name| self.names.of(self.pool, name).map(opens));
@@ -102,7 +145,7 @@ impl Sheet<'_> {
     }
 
     pub(super) fn text(&self, inlines: &[Inline]) -> Node {
-        self.inline(inlines, Role::Text, false, TextAlign::Left)
+        self.worded(inlines, Role::Text)
     }
 
     /// The same with `tail` after them, in quiet.
@@ -137,7 +180,7 @@ impl Sheet<'_> {
         let kit = self.kit;
         let grid = tokens().grid;
         match block {
-            Block::Heading(_, inlines) => self.inline(inlines, Role::TextMedium, false, TextAlign::Left),
+            Block::Heading(_, inlines) => self.worded(inlines, Role::TextMedium),
             Block::Paragraph(inlines) => self.text(inlines),
             Block::Bullets(items) => self.list(items.iter().map(|item| ("\u{2013}".to_string(), item))),
             Block::Numbered(items, start) => {
@@ -231,7 +274,7 @@ impl Sheet<'_> {
             let others = (1..columns).filter_map(|c| {
                 let cell = cells.get(c).filter(|cell| !cell.is_empty())?;
                 let head = self.inline(header.get(c).unwrap_or(&empty), Role::Label, true, TextAlign::Left);
-                let words = self.text(cell).weighted(1.0, true);
+                let words = self.inline(cell, Role::Text, false, TextAlign::Left).weighted(1.0, true);
                 Some(Node::row(kit.px(8.0), Bias::START, vec![head.outside(vec![Modifier::Width(beside)]), words]))
             });
             let lines = std::iter::once(title).chain(others).collect();

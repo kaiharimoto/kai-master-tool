@@ -189,7 +189,7 @@ fn spoken(t: &ChatTurn) -> bool {
 }
 
 /// `ChannelThread.of(conversation, turns)`: the thread a message belongs to, and Claude's turns in it. It begins at the
-/// person's latest words, else at Claude's opening brief: no other turn resets the hops.
+/// person's latest words, else at Claude's opening brief: no other turn begins a thread.
 #[must_use]
 pub fn thread(conversation: &str, turns: &[ChatTurn]) -> (String, usize) {
     let person = turns.iter().rposition(|t| !t.person_words().is_empty());

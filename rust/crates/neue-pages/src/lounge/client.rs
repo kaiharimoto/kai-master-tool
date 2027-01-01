@@ -18,6 +18,7 @@ const AFTER: &str = "End it in the room's page (Lobby) to play again.";
 
 /// `LoungeClient`.
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // Facts of the page's side, each read alone.
 pub struct Client {
     /// Who this member is, once let in.
     pub me: Option<String>,
@@ -49,6 +50,8 @@ pub struct Client {
     pub problem: Option<String>,
     /// Turned away for good, and why.
     pub rejected: Option<String>,
+    /// The connection is gone, and being tried again: nothing said now would come to anyone.
+    pub(super) away: bool,
     /// Whether the lobby has asked if the duel is left, and is not answered.
     pub leaving: bool,
     /// The duel at the room's table is over, and no game of a match is to follow: nothing is lost by leaving it.
@@ -56,7 +59,26 @@ pub struct Client {
     asks: Vec<LoungeWire>,
 }
 
+/// Said of what cannot be done while the page has no connection.
+pub(super) const AWAY: &str = "Not connected to the host's computer just now";
+/// Said once something of the lobby's or a room's was pressed meanwhile.
+const UNSENT: &str = ": nothing was sent. Press it again once it is back.";
+
 impl Client {
+    /// Whether nothing can be sent just now, which whoever pressed is told.
+    pub(super) fn waits(&mut self) -> bool {
+        if self.away {
+            self.problem = Some(format!("{AWAY}{UNSENT}"));
+        }
+        self.away
+    }
+
+    /// The connection is back, and what was said of its being gone is put away.
+    pub(super) fn is_back(&mut self) {
+        self.away = false;
+        self.problem.take_if(|why| why.starts_with(AWAY));
+    }
+
     /// This member, as the Lounge has them.
     pub fn member(&self) -> Option<&Member> {
         self.lounge.member(self.me.as_deref()?)

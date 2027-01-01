@@ -81,7 +81,7 @@ pub(super) fn note_alone(app: &App, s: &Shootouts) -> bool {
 }
 
 /// The answer kept in `t`, in words.
-fn you_said(t: &StoredTrial, alone: bool) -> String {
+pub(super) fn you_said(t: &StoredTrial, alone: bool) -> String {
     if t.kind != RATE {
         let which = if chose_left(t) { "first" } else { "second" };
         return format!("You chose the {which} hand.");

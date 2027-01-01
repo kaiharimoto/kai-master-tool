@@ -15,9 +15,9 @@ use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 
-use super::client::Client;
+use super::client::{AWAY, Client};
 use super::guest::Asks;
-use super::lobby::legal_mark;
+use super::lobby::{legal_mark, of};
 use crate::desk::Input;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::{self, Writing, Wrote, written};
@@ -126,7 +126,6 @@ pub(super) struct Decks {
 
 /// Said of anything else that is pasted.
 const NO_CODE: &str = "Paste a code that starts ydke://";
-const AWAY: &str = "Not connected to the host's computer just now";
 
 fn is_code(said: &str) -> bool {
     kotlin::trim(said).starts_with("ydke://")
@@ -235,11 +234,12 @@ impl Decks {
             said.extend(d.issues.first().map(|issue| kit.words(issue, false, true)));
             let mut end: Vec<Node> = legal_mark(kit, d, &client.rules).into_iter().collect();
             end.push(kit.label(&format!("{} \u{b7} {} \u{b7} {}", d.main, d.extra, d.side), true));
-            end.push(act(kit, format!("{EDIT}{i}"), "Edit", plain(), None));
-            end.push(act(kit, format!("{FILE}{i}"), "Save as file", plain(), None));
+            for (press, words) in [(EDIT, "Edit"), (FILE, "Save as file")] {
+                end.push(of(act(kit, format!("{press}{i}"), words, plain(), None), words, &d.name));
+            }
             let sure = self.deleting.as_ref() == Some(&d.id);
             let (words, style) = if sure { ("Delete it?", primary()) } else { ("Delete", plain()) };
-            end.push(act(kit, format!("{DELETE}{i}"), words, style, None));
+            end.push(of(act(kit, format!("{DELETE}{i}"), words, style, None), words, &d.name));
             let said = Node::column(0, Bias::START, said);
             if app.builder.form.phone() {
                 // What a deck can have done to it goes under its name, over as many lines as it needs.
@@ -290,7 +290,7 @@ impl Decks {
             deck.push(pile(kit, app, i, title, &e.piles[i]));
         }
         let wide = room.width as f32 / kit.density;
-        let mut title = vec![kit.label("Find cards", false)];
+        let mut title = vec![kit.section("Find cards")];
         if narrow {
             // The deck lies under all that is found: a card added is seen here.
             let [main, extra, side] = [0, 1, 2].map(|i| e.piles[i].len());
