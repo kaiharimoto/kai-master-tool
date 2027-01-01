@@ -1012,5 +1012,8 @@ day after each writing). release-prep/security `fdb4275fa2` (B1651, B1658): one 
 **1 January, 08:40 UTC.** release-prep/security: yes to `fdb4275fa2` with `4df808282a` (B1651, B1658) and to `no-keys.py` (`5eaff43b46` with `cb3db2dcec`). r68a: yes to the form `dc5c3631af`; B1601's steps 1 and 2 (`e478f28b67`, `7bf9b63112`,
 `804ea19719`): one must (the line stands in the way back before it is known whether another app was here; old work went through in 25 of 25).
 
+**1 January, 09:10 UTC.** r68a, B1601: yes to steps 1 and 2 (`e478f28b67`, `7bf9b63112`, `804ea19719` with `db2ef21a7b`, `d8a41f774b`, `6804054ea2`); step 3 so far (`48fa9d5b0c`, `91cb71e121`): two musts. hunt/ai `1a5c0aad49..915928237b`: yes, but for one line in
+`2890dccbcc`. usability to `d720f5901d`: yes, but for `f2ddd9f226`, whose test of neue-app falls.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
