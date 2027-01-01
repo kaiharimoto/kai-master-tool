@@ -3,6 +3,8 @@
 //!
 //! Run says what it would spend, and then the questions are asked ([`super::exams`]), whether the dialog stays or not.
 
+use std::collections::BTreeSet;
+
 use neue_core::ai::brain::{brain_measure, brain_series};
 use neue_core::ai::chat::Usage;
 use neue_core::ai::eval::puzzles::{self, Puzzle};
@@ -11,6 +13,7 @@ use neue_core::ai::eval::trust_words::{self, Verdict};
 use neue_core::ai::eval::{self, EvalRun, EvalSet, Graded, eval_sets, puzzle_table};
 use neue_core::ai::exam::author_exam;
 use neue_core::ai::predict::predictions::{self, Prediction};
+use neue_core::ai::proposals::proposals::Proposal;
 use neue_core::ai::proposals::{proposal_score, proposals};
 use neue_core::ai::providers::prices::{self, Price};
 use neue_core::ai::report::session_report;
@@ -18,8 +21,9 @@ use neue_core::ai::text::chat_markdown;
 use neue_core::duel::Thrown;
 use neue_core::duel::record::duel_results::{self, DuelResult};
 use neue_core::kotlin;
+use neue_core::search::card_index::CardIndex;
 use neue_core::settings::settings_catalog::SettingsTopic;
-use neue_core::stored::generated::{AiConnection, PrepEvent, TestGame};
+use neue_core::stored::generated::{AiConnection, PrepDoc, TestGame};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -36,7 +40,8 @@ use super::memory::on_disk;
 use super::{ablation, hands, ladder, nights, playbook_series, scores};
 use crate::library;
 use crate::pages::duel::duels::Duels;
-use crate::prep::Prep;
+use crate::prep::ledgers::Ledgers;
+use crate::prep::{self, Prep};
 use crate::shell::{After, App, Dialog, Drawn, Held, Menu, Row};
 use crate::work::{Came, Work};
 
@@ -143,8 +148,7 @@ fn called(connection: &AiConnection) -> String {
 /// What the measures with no connection are read from, taken from the app.
 struct From {
     root: DataRoot,
-    games: Vec<TestGame>,
-    events: Vec<PrepEvent>,
+    doc: PrepDoc,
     deck: Option<String>,
     now: i64,
 }
@@ -156,11 +160,17 @@ impl From {
 
     /// The duels ended here, those that read.
     fn duels(&self) -> Vec<DuelResult> {
-        let read = |name: &String| {
-            let bytes = self.root.read(&format!("{}/{name}", duel_results::FOLDER)).ok()?;
-            duel_results::decode(&String::from_utf8(bytes).ok()?)
-        };
-        self.root.list(duel_results::FOLDER).unwrap_or_default().iter().filter_map(read).collect()
+        let kept = prep::files_in(&self.root, &format!("duel/{}", duel_results::FOLDER));
+        kept.iter().filter_map(|(_, text)| duel_results::decode(text)).collect()
+    }
+
+    /// Every game of the decks these proposals are of, from the one ledger.
+    fn games(&self, of: &[Proposal]) -> Vec<TestGame> {
+        // With no field to find them in, no deck's cards are asked for.
+        let pool = CardIndex::default();
+        let ledgers = Ledgers::new(&self.doc, &[], &pool, Some(&self.root));
+        let decks: BTreeSet<&str> = of.iter().map(|p| p.deck_id.as_str()).collect();
+        decks.into_iter().flat_map(|deck| ledgers.read(Some(deck), None).all).collect()
     }
 
     fn measured(&self) -> Measured {
@@ -169,10 +179,10 @@ impl From {
         let books =
             books.iter().map(|name| proposals::decode(self.text(&format!("{}/{name}", proposals::FOLDER)).as_deref()));
         let all: Vec<_> = books.flat_map(|book| book.proposals).collect();
-        let score = proposal_score::score(&all, &self.games);
+        let score = proposal_score::score(&all, &self.games(&all));
         let kept = predictions::read(self.text(predictions::PATH).as_deref());
         // Settled as they are read, and written by whoever makes them.
-        let settled = predictions::settle(&kept, &duels, &self.games, &self.events, self.now);
+        let settled = predictions::settle(&kept, &duels, &self.doc.games, &self.doc.events, self.now);
         let mut models: Vec<(String, Vec<Prediction>)> = Vec::new();
         for one in &settled {
             let model = if kotlin::is_blank(&one.model) { "a model" } else { &one.model };
@@ -205,13 +215,7 @@ impl Trust {
         let connection = app.settings().ai.connection().map(|c| c.id.clone());
         let from = app.folder.clone().map(|root| {
             let doc = app.with(|prep: &mut Prep, _| prep.doc().clone());
-            From {
-                root,
-                games: doc.games.clone(),
-                events: doc.events.clone(),
-                deck: app.builder.deck_id.clone(),
-                now: library::now(),
-            }
+            From { root, doc, deck: app.builder.deck_id.clone(), now: library::now() }
         });
         // The puzzles played with no model are a moment's work, and the search over them seconds': none on the frame.
         let work = Work::begin("Test scores", app.waker.clone(), move |asked, tell| {

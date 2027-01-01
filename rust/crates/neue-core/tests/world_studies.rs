@@ -95,7 +95,7 @@ impl WorldHost for Desk {
         self.groups.clone()
     }
 
-    fn games(&self) -> Vec<TestGame> {
+    fn games(&self, _: Option<&str>) -> Vec<TestGame> {
         self.games.clone()
     }
 

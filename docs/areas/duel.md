@@ -86,6 +86,9 @@ Played from both ends by `tools/rewrite/pair-duel.py`; held by `neue-core --test
 - **An app's player told more than a player sees**: what lies face-down on the chain, which card was Set this turn, which of two unknown places is
   which. `neue-core --test match_mends` has a test for each time it was wrong.
 - **A game of the app's own counted as a person's.** The games of a night ([nights](nights.md)) and of a series are kept apart from the records.
+- **A deck's games counted from Prep's own document.** The Lounge's are in the duels' records alone, and one against Ai or with one person at both seats stands beside the
+  people's. `Prep::ledger` has them all, and `neue_pages::prep::ledgers` away from the window; `neue-lanes --test games_law` holds who may look at the document. A game is of the
+  deck that was **brought** to its match, sided or not, and keeps its number in it: a fourth is played after a drawn one.
 
 Its tests: the `duel_*` files in `neue-pages/tests/`, some seven minutes, of which `duel_shots` takes two or three; the lanes that start `duel-`, `fx-`, `search-`, `mapper-`, `match-`;
 `neue-core --test ai_vs_ai`.

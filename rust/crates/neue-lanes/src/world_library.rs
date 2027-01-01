@@ -609,7 +609,7 @@ impl WorldHost for Library {
         ]
     }
 
-    fn games(&self) -> Vec<TestGame> {
+    fn games(&self, _: Option<&str>) -> Vec<TestGame> {
         (0..64).map(game).chain((0..21).map(settled)).collect()
     }
 
