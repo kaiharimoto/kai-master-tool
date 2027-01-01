@@ -15,7 +15,7 @@ permissions:
   checks: write
 
 concurrency:
-  group: rust-ear-ends-${{ github.ref }}
+  group: rust-ear-fourth-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -33,8 +33,8 @@ jobs:
       fail-fast: false
       matrix:
         as: ['it is mended']
-        machine: [1, 2, 3, 4, 5, 6]
-    name: The walk with every program's end written down, machine ${{ matrix.machine }}
+        machine: [1, 2, 3, 4, 5, 6, 7]
+    name: The walk that may lose its machine, machine ${{ matrix.machine }}
     runs-on: windows-2022
     timeout-minutes: 90
     env:
@@ -59,7 +59,7 @@ jobs:
         timeout-minutes: 3
         env:
           TELLS: ${{ github.token }}
-          TELLS_NAME: Machine ${{ matrix.machine }} with its ends
+          TELLS_NAME: Machine ${{ matrix.machine }} once more
         run: |
           cat > "$RUNNER_TEMP/tells.py" <<'PY'
           """What a Windows machine of GitHub's does, second by second, sent out as it happens: a machine that is lost leaves no log."""
@@ -132,50 +132,19 @@ jobs:
                   return f"{words[0]}: {why}"
 
 
-          class Affected(ctypes.Structure):
-              _fields_ = [("pid", ctypes.c_ulong), ("began", ctypes.c_ulong * 2), ("name", ctypes.c_wchar * 256), ("service", ctypes.c_wchar * 64), ("kind", ctypes.c_int), ("status", ctypes.c_ulong), ("session", ctypes.c_ulong), ("restartable", ctypes.c_int)]
-
-
-          KINDS = {0: "unknown", 1: "main window", 2: "other window", 3: "service", 4: "explorer", 5: "CONSOLE", 1000: "critical"}
-          PLACE = Path(os.environ["LOCALAPPDATA"]) / "Programs/Neue Rust Preview"
-
-
-          def users():
-              """Who has a file of the installed app open, as Windows' own Restart Manager says it: what an installer asks before it closes them."""
-              files = [str(one) for one in PLACE.rglob("*") if one.is_file()] if PLACE.is_dir() else []
-              if not files:
-                  return []
-              manager = ctypes.windll.rstrtmgr
-              session, key = ctypes.c_ulong(), ctypes.create_unicode_buffer(64)
-              if manager.RmStartSession(ctypes.byref(session), 0, key):
-                  return []
-              try:
-                  manager.RmRegisterResources(session, len(files), (ctypes.c_wchar_p * len(files))(*files), 0, None, 0, None)
-                  needed, held, why = ctypes.c_uint(), ctypes.c_uint(24), ctypes.c_ulong()
-                  found = (Affected * 24)()
-                  if manager.RmGetList(session, ctypes.byref(needed), ctypes.byref(held), found, ctypes.byref(why)):
-                      return [f"needed {needed.value}"]
-                  return sorted(f"{one.name or '?'} pid {one.pid} {KINDS.get(one.kind, one.kind)}" for one in found[: held.value])
-              finally:
-                  manager.RmEndSession(session)
-
-
-          def asks_who():
-              last = []
+          def shuts():
               while True:
-                  try:
-                      now = users()
-                      if now != last:
-                          lines.append(f"{time.strftime('%H:%M:%S', time.gmtime())}.{int(time.time() * 1000) % 1000:03} OPEN BY {now}")
-                          last = now
-                  except Exception as why:
-                      lines.append(f"open by: {why}")
-                  time.sleep(0.1)
+                  if user.GetSystemMetrics(0x2000):
+                      lines.append(f"{time.strftime('%H:%M:%S', time.gmtime())} WINDOWS IS SHUTTING DOWN")
+                      globals()["urgent"], globals()["sent"] = True, 0.0
+                      lines.append("WHO ASKED:\n" + asked("wevtutil", "qe", "System", "/q:*[System[(EventID=1074)]]", "/c:3", "/rd:true", "/f:text")[:3000])
+                      return
+                  time.sleep(0.05)
 
 
           AGENTS = ("runner.", "compute-agent", "provjobd")
           lines, before, last_said, sent, urgent, after = [], None, "", 0.0, False, None
-          threading.Thread(target=asks_who, daemon=True).start()
+          threading.Thread(target=shuts, daemon=True).start()
           begun = sends("POST", HERE, {"name": os.environ["TELLS_NAME"], "head_sha": os.environ["GITHUB_SHA"], "status": "in_progress", "output": {"title": "begun", "summary": "begun"}})
           print("sent", begun["id"], flush=True)
           end = time.monotonic() + 70 * 60
@@ -209,11 +178,12 @@ jobs:
                           urgent = True
               except Exception:
                   lines.append(traceback.format_exc()[-600:])
-              if after and after != float("inf"):
+              if after and after != float("inf") and time.monotonic() - after > 1:
                   after = float("inf")
                   came = asked("wevtutil", "qe", "Security", "/q:*[System[(EventID=4689)]]", "/c:60", "/rd:true", "/f:xml")
                   ends = re.findall(r"SystemTime='([^']*)'.*?Name='Status'>([^<]*)<.*?Name='ProcessId'>([^<]*)<.*?Name='ProcessName'>([^<]*)<", came.replace('"', "'"), re.S)
                   lines.append("HOW THEY ENDED:\n" + "\n".join(f"{at[11:23]} {name.rsplit(chr(92), 1)[-1]} {int(pid, 16)} {status}" for at, status, pid, name in ends)[:9000] + ("" if ends else came[:1500]))
+                  lines.append("SYSTEM LOG:\n" + asked("wevtutil", "qe", "System", "/c:15", "/rd:true", "/f:text")[:9000])
                   urgent = True
               if time.monotonic() - sent > (3 if urgent else 12):
                   text = ""
@@ -231,6 +201,32 @@ jobs:
               time.sleep(1)
           PY
           python "$RUNNER_TEMP/tells.py" begin
+          cat > "$RUNNER_TEMP/after.py" <<'PY'
+          """Run as Windows starts: says that the machine came back, and what its own log says of why it went."""
+          import json, subprocess, time, urllib.request
+          TOKEN, WHERE, NAME, SHA = WORDS
+          def asked(*words):
+              try:
+                  return subprocess.run(words, capture_output=True, text=True, errors="replace", timeout=90).stdout
+              except Exception as why:
+                  return str(why)
+          logs = asked("wevtutil", "qe", "System", "/q:*[System[(EventID=1074 or EventID=1076 or EventID=6005 or EventID=6006 or EventID=6008 or EventID=41 or EventID=1001 or EventID=109 or EventID=12 or EventID=13)]]", "/c:16", "/rd:true", "/f:text")
+          body = {"name": NAME, "head_sha": SHA, "status": "completed", "conclusion": "neutral", "output": {"title": "it came back", "summary": "what its log says", "text": logs[:30000] + "\n" + asked("wevtutil", "qe", "Application", "/c:12", "/rd:true", "/f:text")[:20000]}}
+          for _ in range(60):
+              try:
+                  urllib.request.urlopen(urllib.request.Request(WHERE, json.dumps(body).encode(), {"Authorization": "Bearer " + TOKEN, "Accept": "application/vnd.github+json", "User-Agent": "neue-preview"}, method="POST"), timeout=20).read()
+                  break
+              except Exception:
+                  time.sleep(5)
+          PY
+          python - <<'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          at = Path(os.environ["RUNNER_TEMP"]) / "after.py"
+          words = (os.environ["TELLS"], f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/check-runs", os.environ["TELLS_NAME"] + ", back", os.environ["GITHUB_SHA"])
+          at.write_text(at.read_text().replace("= WORDS", "= " + repr(words)))
+          subprocess.run(["schtasks", "/Create", "/F", "/TN", "says it came back", "/SC", "ONSTART", "/RU", "SYSTEM", "/TR", f'"{sys.executable}" "{at}"'], check=True)
+          PY
       - name: What a round is
         env:
           ALONE: ${{ matrix.as == 'it leaves others alone' }}
@@ -279,54 +275,272 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 25
         run: bash "$RUNNER_TEMP/round.sh" 2 --button
-      - name: Round 3, button
+      - name: Round 3, whole
         if: ${{ !cancelled() }}
         timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 3 --button
+        run: bash "$RUNNER_TEMP/round.sh" 3
       - name: Round 4, button
         if: ${{ !cancelled() }}
         timeout-minutes: 25
         run: bash "$RUNNER_TEMP/round.sh" 4 --button
-      - name: Round 5, button
+      - name: Round 5, whole
         if: ${{ !cancelled() }}
         timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 5 --button
+        run: bash "$RUNNER_TEMP/round.sh" 5
       - name: Round 6, button
         if: ${{ !cancelled() }}
         timeout-minutes: 25
         run: bash "$RUNNER_TEMP/round.sh" 6 --button
-      - name: Round 7, button
+      - name: Round 7, whole
         if: ${{ !cancelled() }}
         timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 7 --button
+        run: bash "$RUNNER_TEMP/round.sh" 7
       - name: Round 8, button
         if: ${{ !cancelled() }}
         timeout-minutes: 25
         run: bash "$RUNNER_TEMP/round.sh" 8 --button
-      - name: Round 9, button
+      - name: Round 9, whole
         if: ${{ !cancelled() }}
         timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 9 --button
+        run: bash "$RUNNER_TEMP/round.sh" 9
       - name: Round 10, button
         if: ${{ !cancelled() }}
         timeout-minutes: 25
         run: bash "$RUNNER_TEMP/round.sh" 10 --button
-      - name: Round 11, button
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 11 --button
-      - name: Round 12, button
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 12 --button
-      - name: Round 13, button
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 13 --button
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ends-${{ matrix.machine }}
+          name: once-more-${{ matrix.machine }}
           path: walked
           if-no-files-found: ignore
           retention-days: 7
+
+  starts:
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [polled, left, again, opened]
+    name: Opened again after an installer was turned away, ${{ matrix.way }}
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installers-for-the-walk
+          path: out
+          run-id: 53048980933
+          github-token: ${{ github.token }}
+      - name: Three hundred times
+        timeout-minutes: 45
+        run: |
+          cat > "$RUNNER_TEMP/starts.py" <<'PY'
+          """Neue's own last line of an update, run over and over: closed, a script waits for it, an installer is turned away, and it is opened again.
+          What Windows says when it does not open is kept."""
+          import ctypes, os, re, subprocess, sys, threading, time
+          from pathlib import Path
+
+          LOCAL = Path(os.environ["LOCALAPPDATA"])
+          EXE = LOCAL / "Programs/Neue Rust Preview/neue-preview.exe"
+          AT = Path(os.environ["RUNNER_TEMP"]) / "starts"
+          AT.mkdir(exist_ok=True)
+          OUT, QUIT, SCRIPT = AT / "said.txt", AT / "quit", AT / "neue-update.cmd"
+          HALF = AT / "neue-rs-preview-0.90.51.msi"
+          whole = Path(sys.argv[1]).read_bytes()
+          HALF.write_bytes(whole[: len(whole) // 2])
+          WAY, MINUTES = sys.argv[2], float(sys.argv[3])
+          kernel, user = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.windll.user32
+          kernel.CreateFileW.restype = ctypes.c_void_p
+          kernel.OpenProcess.restype = ctypes.c_void_p
+          ENV = {k: v for k, v in os.environ.items() if not re.search("token|TELLS", k, re.I)} | {n: "http://127.0.0.1:9" for n in ("HTTPS_PROXY", "HTTP_PROXY")} | {"NO_PROXY": "127.0.0.1"}
+          SCRIPTED = """@echo off
+          cd /d "%SystemRoot%"
+          {page}
+          setlocal
+          set "NEW={new}"
+          set "OUT={out}"
+          set "QUIT={quit}"
+          if not exist "%QUIT%" (>"%QUIT%" echo update)
+          set /a WAITED=0
+          :wait
+          tasklist /FI "PID eq {pid}" /FI "IMAGENAME eq neue-preview.exe" /NH | findstr /R /C:" {pid} " >nul || goto gone
+          if %WAITED% GEQ 60 goto gone
+          ping -n 2 127.0.0.1 >nul
+          set /a WAITED+=1
+          goto wait
+          :gone
+          {msi}
+          set "EXE={exe}"
+          set /a N=0
+          :again
+          ver >nul
+          start "" "%EXE%" 2>>"%OUT%"
+          set "E=%ERRORLEVEL%"
+          >>"%OUT%" echo %TIME% try %N% level %E%
+          if "%E%"=="0" goto done
+          if %N% GEQ 40 goto done
+          set /a N+=1
+          for /l %%i in (1,1,3000) do rem
+          goto again
+          :done
+          findstr /X /C:"update" <"%QUIT%" >nul 2>&1 && del /q "%QUIT%"
+          endlocal
+          """
+
+
+          def path_of(pid):
+              handle = kernel.OpenProcess(0x1000, False, pid)
+              if not handle:
+                  return ""
+              try:
+                  code, name, long = ctypes.c_ulong(), ctypes.create_unicode_buffer(2048), ctypes.c_ulong(2048)
+                  kernel.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code))
+                  if code.value != 259 or not kernel.QueryFullProcessImageNameW(ctypes.c_void_p(handle), 0, name, ctypes.byref(long)):
+                      return ""
+                  return name.value
+              finally:
+                  kernel.CloseHandle(ctypes.c_void_p(handle))
+
+
+          def own():
+              pids, got = (ctypes.c_ulong * 8192)(), ctypes.c_ulong()
+              ctypes.windll.psapi.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(got))
+              return [pid for pid in pids[: got.value // 4] if path_of(pid).lower() == str(EXE).lower()]
+
+
+          def windows(pid):
+              found = []
+
+              @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+              def each(window, _):
+                  of = ctypes.c_ulong()
+                  user.GetWindowThreadProcessId(ctypes.c_void_p(window), ctypes.byref(of))
+                  if of.value == pid and user.IsWindowVisible(ctypes.c_void_p(window)):
+                      found.append(window)
+                  return True
+
+              user.EnumWindows(each, None)
+              return found
+
+
+          def until(what, seconds):
+              end = time.monotonic() + seconds
+              while time.monotonic() < end:
+                  if got := what():
+                      return got
+                  time.sleep(0.02)
+              return None
+
+
+          class Filetime(ctypes.Structure):
+              _fields_ = [("low", ctypes.c_ulong), ("high", ctypes.c_ulong)]
+
+
+          class Affected(ctypes.Structure):
+              _fields_ = [("pid", ctypes.c_ulong), ("since", Filetime), ("name", ctypes.c_wchar * 256), ("service", ctypes.c_wchar * 64),
+                          ("kind", ctypes.c_int), ("status", ctypes.c_ulong), ("session", ctypes.c_ulong), ("restartable", ctypes.c_int)]
+
+
+          def users():
+              manager, session, key = ctypes.WinDLL("rstrtmgr"), ctypes.c_ulong(), ctypes.create_unicode_buffer(64)
+              if manager.RmStartSession(ctypes.byref(session), 0, key):
+                  return []
+              try:
+                  manager.RmRegisterResources(session, 1, (ctypes.c_wchar_p * 1)(str(EXE)), 0, None, 0, None)
+                  needed, held, why = ctypes.c_uint(), ctypes.c_uint(24), ctypes.c_ulong()
+                  found = (Affected * 24)()
+                  manager.RmGetList(session, ctypes.byref(needed), ctypes.byref(held), found, ctypes.byref(why))
+                  return [f"{one.name or '?'} pid {one.pid} kind {one.kind}" for one in found[: held.value]]
+              finally:
+                  manager.RmEndSession(session)
+
+
+          tries, asked = [], [False]
+
+
+          def polls():
+              while True:
+                  users()
+                  time.sleep(0.1)
+
+
+          def opens():
+              """Opened as Windows' own loader opens it, again and again while a script is at its work."""
+              last = None
+              while True:
+                  if not asked[0]:
+                      time.sleep(0.005)
+                      continue
+                  handle = kernel.CreateFileW(str(EXE), 0x80000000 | 0x20000000, 0x1 | 0x4, None, 3, 0, None)
+                  code = 0
+                  if handle in (None, ctypes.c_void_p(-1).value):
+                      code = ctypes.get_last_error()
+                  else:
+                      kernel.CloseHandle(ctypes.c_void_p(handle))
+                  if code != last:
+                      tries.append(f"{time.strftime('%H:%M:%S')}.{int(time.time() * 1000) % 1000:03} opening it says {code}" + (f", in use by {users()}" if code else ""))
+                      last = code
+
+
+          if WAY == "polled":
+              threading.Thread(target=polls, daemon=True).start()
+          if WAY == "opened":
+              threading.Thread(target=opens, daemon=True).start()
+
+          WAYS = ("as it is", "no code page", "no installer")
+          count = {way: [0, 0, 0] for way in WAYS}
+          end, turn = time.monotonic() + MINUTES * 60, 0
+          subprocess.Popen([str(EXE)], env=ENV, cwd=AT)
+          while time.monotonic() < end:
+              way = WAYS[turn % 3]
+              turn += 1
+              pid = (until(own, 30) or [0])[0]
+              if not pid or not until(lambda: windows(pid), 30):
+                  print(f"{turn}: no window of {pid}", flush=True)
+                  for one in own():
+                      subprocess.run(["taskkill", "/F", "/PID", str(one)], capture_output=True)
+                  subprocess.Popen([str(EXE)], env=ENV, cwd=AT)
+                  continue
+              time.sleep(0.4)
+              OUT.write_text("")
+              tries.clear()
+              text = SCRIPTED.format(page="" if way == "no code page" else "chcp 65001 >nul", new=HALF, out=OUT, quit=QUIT, pid=pid, exe=EXE,
+                                     msi="" if way == "no installer" else 'start "" /wait msiexec /i "%NEW%" /passive /norestart')
+              SCRIPT.write_bytes(text.replace("\n", "\r\n").encode())
+              asked[0] = True
+              shell = subprocess.Popen(["cmd", "/d", "/c", ".\\neue-update.cmd"], cwd=AT, env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
+              for window in windows(pid):
+                  user.PostMessageW(ctypes.c_void_p(window), 0x0010, None, None)
+              try:
+                  shell.wait(90)
+              except subprocess.TimeoutExpired:
+                  print(f"{turn} {way}: the script stands", flush=True)
+                  subprocess.run(["taskkill", "/F", "/T", "/PID", str(shell.pid)], capture_output=True)
+              asked[0] = False
+              said = OUT.read_bytes().decode("utf-8", "replace").strip().splitlines()
+              opened = until(lambda: [one for one in own() if one != pid], 4)
+              count[way][0] += 1
+              first = bool(said) and len([line for line in said if " try " in line]) == 1 and said[-1].endswith("level 0")
+              if not first:
+                  count[way][1] += 1
+              if not opened:
+                  count[way][2] += 1
+              if not first or not opened:
+                  print(f"{turn} {way}: {'open in the end' if opened else 'NOT OPEN'}\n    " + "\n    ".join(said[:6] + (["..."] + said[-3:] if len(said) > 9 else said[6:])), flush=True)
+                  for line in tries[-12:]:
+                      print("    " + line, flush=True)
+              elif tries[1:]:
+                  print(f"{turn} {way}: open at once; " + "; ".join(tries[-6:]), flush=True)
+              if not opened:
+                  subprocess.Popen([str(EXE)], env=ENV, cwd=AT)
+              if turn % 30 == 0:
+                  print(f"{turn}: " + "; ".join(f"{way}: {n} times, {bad} not at once, {never} not at all" for way, (n, bad, never) in count.items()), flush=True)
+          print("IN ALL: " + "; ".join(f"{way}: {n} times, {bad} not at once, {never} not at all" for way, (n, bad, never) in count.items()))
+          for one in own():
+              subprocess.run(["taskkill", "/F", "/PID", str(one)], capture_output=True)
+          PY
+          python - <<'PY'
+          import subprocess
+          subprocess.run(["msiexec", "/i", r"out\neue-rs-preview-0.90.0.msi", "/passive", "/norestart"], check=True)
+          PY
+          python "$RUNNER_TEMP/starts.py" out/neue-rs-preview-0.90.1.msi "${{ matrix.way }}" 18
