@@ -817,6 +817,9 @@ impl Shootouts {
             (self.by_code, self.classes) = (None, Vec::new());
         }
         (self.deck_id, self.opponent_id) = (deck, opponent);
+        // Of the deck read before: where none is read now, the page is of none.
+        self.deck_name.clear();
+        self.opponents.clear();
         app.with(|webs: &mut Webs, app| webs.reread(app));
         self.decks = app
             .held::<Webs>()
