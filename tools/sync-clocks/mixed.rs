@@ -295,6 +295,8 @@ struct Play {
     set: Vec<usize>,
     written: Vec<String>,
     gone: BTreeSet<String>,
+    /// Each word of a setting, with the one it was set over.
+    over: Vec<((usize, usize), usize)>,
 }
 
 impl Play {
@@ -446,6 +448,7 @@ impl Play {
     fn set(&mut self, i: usize, k: usize, value: usize) {
         self.set[k] = value;
         let mut now = self.keys(i);
+        self.over.push(((k, value), now.get(&format!("k{k}")).copied().unwrap_or(0)));
         now.remove(&format!("k{k}"));
         if let Some(word) = self.word(k) {
             now.insert(format!("k{k}"), word);
@@ -510,6 +513,22 @@ impl Play {
         } else {
             self.edit(0, 1000);
         }
+    }
+
+    /// Whether the word of setting `k` that stands was there for whoever set the last: then sync went back behind a person's own word. Else
+    /// the two were set unseen of each other, and only a clock tells which was later.
+    fn known(&self, k: usize) -> bool {
+        let stands = self.keys(0).get(&format!("k{k}")).copied().unwrap_or(0);
+        let mut at = self.set[k];
+        for ((of, word), over) in self.over.iter().rev() {
+            if *of == k && *word == at {
+                at = *over;
+                if at == stands {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     fn lost(&self) -> Vec<String> {
@@ -641,6 +660,7 @@ fn play(seed: u64, kind: &'static str, count: usize, plan: &Plan, before: [u8; 3
         set: vec![0; count * 2],
         written: Vec::new(),
         gone: BTreeSet::new(),
+        over: Vec::new(),
     };
     for (d, skew) in p.all.iter().zip(plan.skews) {
         d.skew.set(skew);
@@ -704,7 +724,13 @@ fn play(seed: u64, kind: &'static str, count: usize, plan: &Plan, before: [u8; 3
     }
     let held: Vec<String> = p.all[0].texts().iter().map(|(k, v)| format!("{k}={}", v.replace('\n', "|"))).collect();
     let back: Vec<&String> = if ["memory", "games", "marks"].contains(&p.kind) { let there = p.things(0); p.gone.iter().filter(|g| there.contains(g)).collect() } else { Vec::new() };
-    format!("lost [{}] back {back:?} held {}", p.lost().join(", "), held.join(" "))
+    let why = if std::env::var("WHY").is_ok() && p.keyed() {
+        let of = |k: &String| if p.known(k[1..].parse().expect("a number")) { "went back" } else { "set unseen of each other" };
+        format!(" why [{}]", p.lost().iter().map(of).collect::<Vec<_>>().join(", "))
+    } else {
+        String::new()
+    };
+    format!("lost [{}]{why} back {back:?} held {}", p.lost().join(", "), held.join(" "))
 }
 
 /// plays <file> <plays> <who runs the engine of before, as 010> [kind] [plan]

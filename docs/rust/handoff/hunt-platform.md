@@ -36,6 +36,10 @@
       syncs are cut off they end otherwise than with 1.90.3 alone, by B1475 and not by the merge: the tree without the merge ends the same to the letter. 1.90.3 on two devices loses
       something in 7,632 of these plays, with the tree on one of them in 7,585, 10 of them plays that lost nothing of that before. With the merge everywhere: 5,247 for 8,665 (389 lose something they
       did not before, nearly all of a setting that every device may set), cut off 5,142 for 7,632.
+      **Cut off beside Kotlin** too: with Kotlin on the tablet, alone and with 1.90.3 on the phone (`CUTS=1`, `040` and `041`, 16,560 plays each), the tree with the merge ends each to the
+      letter as the tree without it. What the 5,247 are, kind by kind, is [below](#the-merge-of-a-sync-its-design), before *What is worse*.
+  14. **B1673 is mended** (`dd0aaee042`, hunt/pages' yes). **The walk over the versions is green on Android 15** (run 53115967922, of `c6177c90a1`), the data folder's step with it; its
+      finger took the app out of the recent apps there, so what the walk does where none can has not been seen to work.
 - **`neue-android`'s Java: a mistake in each file, and who would see it** (31 December). By reading, but for the three marked *run*: no emulator runs here. "Held" is a
   line in `tests/wiring.rs` or another test on Linux, "walk" is `walk.sh`, `walk-life.sh` is its second half.
 
@@ -332,6 +336,21 @@ or a line that was taken out is back. Put back by the app's own way back, with w
 In 22, 34 and 7 of those plays a setting is at its old value that would not have been. It cannot be nought: two devices never learn in the same moment that both know. It is
 once, on the day of the update, and only for what two of them changed unseen of each other then. A device that goes back to an older app shuts the gate again; of
 its settings and switches some 120 of 15,300 plays then end otherwise than they would have.
+
+**The 5,247 of 62,100 plays that still lose something, by kind** (1 January, on the joined tree; `WHY=1` has `mixed.rs` say it of each setting). The plays are made to tangle, and count what
+no merge could save as well; with 1.90.3 on all devices they are 8,665.
+
+| What is lost | Plays | Could it be saved? |
+| --- | --- | --- |
+| A setting that two devices changed unseen of each other, their clocks wrong | 3,042 | No: one of the two words has to go, and only a clock says which was later. In no play did a word go back behind one that its person had seen |
+| The same with a device put back | 1,038 | No, the same |
+| The same with clocks that agree | 77 | Only by keeping the time of each setting as it is set: of two changed on one device between two syncs, the time of the later alone is known |
+| A game, a line of Ai's memory or a guide's mark, where a device's files were put back by hand and not what it had agreed (292, 293, 291) | 876 | No: it looks as if the person had taken them out. Neue's own way back puts both back, and loses none |
+| A setting of one device alone, put back the same way | 48 | No, the same |
+| A switch, after both were put back | 138 | No: read in one play, it was set and set back to the very word of the older copy before it synced, which leaves no trace. It happens to settings of two words alone, never to a number |
+| An older version of a deck | 28 | Perhaps: read in one play, it was a copy that only the device put back still had. Its own last list in the store names it still, and nobody looks there |
+
+Devices whose clocks agree and of which none was put back meet the 77 alone.
 
 **What is worse.** A device's list grows by some 70 bytes for each version of a line, from the first day. A merge may ask the store for more than one older content, and only
 where two edits met unseen.
