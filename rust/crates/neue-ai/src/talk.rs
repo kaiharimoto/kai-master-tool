@@ -31,7 +31,7 @@ use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::ai::tune_intensity::TuneIntensity;
 use neue_core::ai::vision::sight;
-use neue_core::ai::wire::{own_server, provider_trouble};
+use neue_core::ai::wire::{google_limit, own_server, provider_trouble};
 use neue_core::ai::{advisor, ai_tools, claude_tools, compaction, context_windows, providers::prices, tool_tiers};
 use neue_core::duel::ai::strength;
 use neue_core::kotlin;
@@ -563,6 +563,7 @@ impl Shared {
                             &c.model,
                             cfg!(target_os = "android"),
                         )
+                        .or_else(|| google_limit::said(message, &c.provider))
                     };
                     let message =
                         if shown { sight::REFUSED.to_string() } else { own().unwrap_or_else(|| message.clone()) };

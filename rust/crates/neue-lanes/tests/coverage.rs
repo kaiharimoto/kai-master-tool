@@ -4042,6 +4042,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/cli/account.rs", "account", "../neue-core/tests/account.rs"),
     ("ai/cli/account.rs", "Account", "../neue-core/tests/account.rs"),
     ("ai/cli/account.rs", "Pays", "../neue-core/tests/account.rs"),
+    ("ai/wire/google_limit.rs", "google_limit", "../neue-core/tests/google_limit.rs"),
     ("ai/wire/own_server.rs", "own_server", "../neue-core/tests/own_server.rs"),
     ("ai/wire/own_server.rs", "OwnServer", "../neue-core/tests/own_server.rs"),
     ("ai/wire/own_server.rs", "Trouble", "../neue-core/tests/own_server.rs"),
