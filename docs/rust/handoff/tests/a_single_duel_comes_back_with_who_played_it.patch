@@ -1,0 +1,43 @@
+diff --git a/rust/crates/neue-pages/tests/duel_own_match.rs b/rust/crates/neue-pages/tests/duel_own_match.rs
+index a3e05e67b0..3db5dbcadc 100644
+--- a/rust/crates/neue-pages/tests/duel_own_match.rs
++++ b/rust/crates/neue-pages/tests/duel_own_match.rs
+@@ -684,3 +684,38 @@ fn another_hand_keeps_the_way_back() {
+     t.still();
+     assert!(goes_on(&t) && stands(&mut t) == was, "{:?}", t.window.said());
+ }
++
++/// One duel that ended, its score put away unasked: brought back, its next game is played by who played the first.
++#[test]
++fn zz_a_single_duel_comes_back_with_who_played_it() {
++    for (now, then) in [("model", 2), ("search", 1)] {
++        let mut t = led();
++        t.window.hands.app.update_settings(|s| {
++            s.ai.enabled = true;
++            (s.duel.ai_player, s.duel.ai_plays) = (now.into(), now == "search");
++        });
++        let was = t.window.hands.app.settings().duel.clone();
++        t.click("duel:bar:new");
++        t.click(&format!("duel:setup:who:{then}"));
++        t.click("duel:setup:deal");
++        t.window.settled();
++        t.still();
++        assert!(!t.window.says(STANDS));
++        t.click("duel:bar:undo");
++        t.still();
++        t.click("duel:match:next");
++        t.still();
++        assert!(goes_on(&t), "{now}: {:?}", t.window.said());
++        assert_eq!(t.window.hands.app.settings().duel, was, "{now}");
++        // The word given for one duel is not the word for the next.
++        takes(&mut t, "New duel, against the app");
++        assert!(t.window.says(STANDS), "{now}");
++        t.window.click("confirm:do");
++        t.still();
++        t.click("duel:bar:undo");
++        t.still();
++        assert_eq!(t.window.hands.app.settings().duel, was, "{now}");
++        takes(&mut t, "the palette's");
++        assert!(t.window.says(STANDS), "{now}: it asks again");
++    }
++}

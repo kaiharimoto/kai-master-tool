@@ -1,0 +1,44 @@
+diff --git a/rust/crates/neue-core/src/duel/record/hand_count.rs b/rust/crates/neue-core/src/duel/record/hand_count.rs
+index caf4219ee4..bd4414d8a2 100644
+--- a/rust/crates/neue-core/src/duel/record/hand_count.rs
++++ b/rust/crates/neue-core/src/duel/record/hand_count.rs
+@@ -135,7 +135,8 @@ fn counted(
+             if !matches!(m.to, Place::Zone(_)) {
+                 // One that comes back is a new card, and may attack.
+                 turn[i].attacked.remove(&m.uid);
+-                if how == Some("tribute") && monster_zone(from.as_ref()) {
++                // A seat that types says "tribute m1" or "send m1", and the table writes both as sent.
++                if matches!(how, Some("tribute" | "send")) && monster_zone(from.as_ref()) {
+                     turn[i].given = turn[i].given.saturating_add(1);
+                 }
+                 return;
+diff --git a/rust/crates/neue-core/tests/ai_vs_ai.rs b/rust/crates/neue-core/tests/ai_vs_ai.rs
+index 7039b0e3b8..6fb73a257e 100644
+--- a/rust/crates/neue-core/tests/ai_vs_ai.rs
++++ b/rust/crates/neue-core/tests/ai_vs_ai.rs
+@@ -259,6 +259,25 @@ fn tributes_and_attacks_are_counted_by_the_log_alone() {
+     assert_eq!(count(&Levels(6)), HandCount { normals: 0, tributes: 0, attacks: 1 });
+ }
+ 
++/// A Tribute Summon as a seat types it: what it gives is sent from the field, and nothing of it is past the rules.
++#[test]
++fn a_typed_tribute_summon_is_no_summon_with_too_few() {
++    let made = |gives: &[&str]| {
++        let seat = |name: &str, main: Vec<i32>| MatchSeat { name: name.to_string(), main, ..MatchSeat::default() };
++        let seats = [seat("Opal", five_each(1..=8)), seat("Garnet", five_each(101..=108))];
++        let game = DuelGame::start(&match_table::header("m7", 7, &seats, 0), 0).expect("a duel");
++        let table = MatchTable::new(game, Rc::new(Levels(7)), rules(), Reaches::default());
++        let ops = [&["special h1 m1", "special h1 m2"], gives, &["s h1 m3"]].concat();
++        let players = [trier(&ops), quiet()].map(|b| Player::Told(Box::new(b)));
++        let mut m = AiMatch::new(table, players.into(), engines(), Rc::new(RefCell::new(|_: &str| {})), None);
++        let end = m.run().expect("a table that holds").expect("nobody stopped it");
++        (end.result.expect("a record").seats[0].by_hand.clone(), end.words.contains("too few Tributes"))
++    };
++    assert_eq!(made(&["tribute m1", "tribute m2"]), (None, false));
++    assert_eq!(made(&["send m1", "send m2"]), (None, false));
++    assert_eq!(made(&["tribute m1"]), (Some(HandCount { tributes: 1, ..HandCount::default() }), true));
++}
++
+ /// Every card a monster of one Level.
+ struct Levels(i32);
+ 

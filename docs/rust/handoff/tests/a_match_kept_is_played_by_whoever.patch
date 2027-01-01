@@ -1,10 +1,10 @@
 diff --git a/rust/crates/neue-pages/tests/duel_own_match.rs b/rust/crates/neue-pages/tests/duel_own_match.rs
-index f4c30d45e8..f18e8a109d 100644
+index 13db7e5a73..090155d29c 100644
 --- a/rust/crates/neue-pages/tests/duel_own_match.rs
 +++ b/rust/crates/neue-pages/tests/duel_own_match.rs
-@@ -533,3 +533,33 @@ fn what_only_lies_over_it_asks_nothing() {
-     t.window.settled();
-     assert!(t.state().solo && t.note().contains("The duel before it is kept under Replays."), "{}", t.note());
+@@ -628,3 +628,33 @@ fn an_app_that_ends_comes_back_to_the_match() {
+     t.still();
+     assert!(t.state().solo && !t.window.mentions(", game "), "{:?}", t.window.said());
  }
 +
 +/// Who plays is chosen with the new duel: where it is not dealt, or Undo brings the match back, the match is played as it was.
@@ -12,7 +12,7 @@ index f4c30d45e8..f18e8a109d 100644
 +fn a_match_kept_is_played_by_whoever_played_it() {
 +    for (now, then) in [("model", 2), ("search", 1)] {
 +        for word in ["cancel", "do"] {
-+            let mut t = led();
++            let mut t = played();
 +            t.window.hands.app.update_settings(|s| {
 +                s.ai.enabled = true;
 +                (s.duel.ai_player, s.duel.ai_plays) = (now.into(), now == "search");
