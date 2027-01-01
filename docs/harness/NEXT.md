@@ -187,3 +187,4 @@ each yes, no, Undo and late answer on them, a plan that kai changed meanwhile, a
 home with the next round's program and a model that answers from a script, do ten things kai would ask for (look whether last night went well and say why it stopped; keep what is good of it; start tonight's swarm with a budget; put right a
 siding plan and take it back; find why a deck is not legal; a lesson's lines; a crash's cause; bring a deck in from a text; get the guide ready for the site; update the app). For each: how many calls, which was the first wrong one, what word
 of a description sent you there, and what the answer left unsaid. Mend the words and the answers, not the count of tools; each mend with the calls before and after. Critic A reads the words, rel-security whatever opens more than before.
+- hunt/duel, 13:58 UTC, 1 January: B1808 and B1809 (battles that set off an effect), then the other nine games against Strong.
