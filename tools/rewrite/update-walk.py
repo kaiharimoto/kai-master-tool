@@ -158,6 +158,7 @@ $said = @{ held = $held; listed = $listed; opens = $opens } | ConvertTo-Json -Co
         return Path(os.environ["LOCALAPPDATA"]) / "NeueRsPreview"
 
     def installs(self, file, fails=False):
+        THIS.let_go(self.program)
         ended = run("msiexec", "/i", str(file), "/passive", "/norestart", fails=fails).returncode
         return ended == 0
 
@@ -174,6 +175,7 @@ $said = @{ held = $held; listed = $listed; opens = $opens } | ConvertTo-Json -Co
     def removes(self):
         code = r"(New-Object -ComObject WindowsInstaller.Installer).RelatedProducts('{8E048CB1-6437-4F7F-86E2-2FEEE39438D1}')"
         for product in run("powershell", "-NoProfile", "-Command", code).stdout.split():
+            THIS.let_go(self.program)
             run("msiexec", "/x", product, "/quiet", "/norestart")
 
     def holds(self, path):
@@ -339,10 +341,12 @@ def by_itself(app, github, of):
     by_its_button(app, github, old, new, decks)
 
 
-def updates(app, to, seconds=300):
-    """The app told to put `to` over itself, until its script has said how that ended and an app is open again."""
+def updates(app, to, seconds=300, but=()):
+    """The app told to put `to` over itself, until its script has said how that ended and an app is open again. `but`: programs of this walk's
+    that hold its files."""
     before, began, gone = app.reads("operator/alive.json"), app.ran(), app.pid
     written = app.reads("operator/update.log")
+    THIS.let_go(HERE.program, but)
     app.asks("desk_update", {"confirm": True})
     app.waits("closed for its update", lambda: not THIS.alive(gone), seconds)
     app.ends(began)
@@ -399,6 +403,7 @@ def pressed(app, hand, version, broken=False):
         except (OSError, http.client.HTTPException):
             return True
 
+    THIS.let_go(HERE.program)
     hand.presses(app, "Install", begun)
     app.waits("closed for its update", lambda: not THIS.alive(gone), 300)
     app.ends(began)
@@ -424,7 +429,7 @@ def held_open(app, old, new, decks):
     of = next((one for one in sorted(HERE.program.parent.rglob("*")) if one.is_file() and one != HERE.program), HERE.program)
     holder = HERE.holds(of)
     try:
-        updates(app, new)
+        updates(app, new, but=(holder.pid,))
         print(f"  held open: {of.name}; its holder {'lives' if holder.poll() is None else 'was ended'}", flush=True)
         stayed = f"so {old.version} stays" in app.ended()
         if not stayed and f"alive {new.version}" not in app.ended():

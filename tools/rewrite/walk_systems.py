@@ -55,6 +55,9 @@ class Linux:
         except (OSError, IndexError):
             return False
 
+    def let_go(self, program, but=()):
+        """No installer here ends who reads a file it is to change."""
+
     def program(self, pid):
         """What runs under a number, which the system gives to another once it is free; nothing where it is not told."""
         try:
@@ -165,6 +168,42 @@ class Windows(Desk):
                 raise FileNotFoundError(path)
             time.sleep(0.05)
         raise PermissionError(path)
+
+    def users(self, folder):
+        """Who has a file of `folder` open, as Windows' Restart Manager has it: number and name, and whether it is a console program."""
+
+        class Since(ctypes.Structure):
+            _fields_ = [("low", ctypes.c_ulong), ("high", ctypes.c_ulong)]
+
+        class Affected(ctypes.Structure):
+            _fields_ = [("pid", ctypes.c_ulong), ("since", Since), ("name", ctypes.c_wchar * 256), ("service", ctypes.c_wchar * 64),
+                        ("kind", ctypes.c_int), ("status", ctypes.c_ulong), ("session", ctypes.c_ulong), ("restarts", ctypes.c_int)]
+
+        files = [str(one) for one in folder.rglob("*") if one.is_file()] if folder.is_dir() else []
+        manager, session, key = ctypes.WinDLL("rstrtmgr"), ctypes.c_ulong(), ctypes.create_unicode_buffer(64)
+        if not files or manager.RmStartSession(ctypes.byref(session), 0, key):
+            return []
+        try:
+            manager.RmRegisterResources(session, len(files), (ctypes.c_wchar_p * len(files))(*files), 0, None, 0, None)
+            needed, room, why, found = ctypes.c_uint(), ctypes.c_uint(32), ctypes.c_ulong(), (Affected * 32)()
+            if manager.RmGetList(session, ctypes.byref(needed), ctypes.byref(room), found, ctypes.byref(why)):
+                return []
+            return [(one.pid, one.name, one.kind == 5) for one in found[: room.value]]
+        finally:
+            manager.RmEndSession(session)
+
+    def let_go(self, program, but=()):
+        """Waits until no console program but those of `but` has a file of `program`'s folder open. GitHub's own agent reads a program it
+        sees for the first time, some seconds long, and an installer ends who holds the files it is to change: a console program by a Ctrl C
+        to everything in its console. Begun in those seconds it ended the agent, and the whole machine was lost without a word."""
+        began = time.monotonic()
+        while held := [f"{name} ({pid})" for pid, name, console in self.users(program.parent)
+                       if console and pid not in (os.getpid(), *but) and name.lower() != program.name.lower()]:
+            if time.monotonic() - began > 120:
+                raise SystemExit(f"FAILED: {', '.join(held)} has held a file of the app's for two minutes")
+            time.sleep(0.2)
+        if time.monotonic() - began > 0.5:
+            print(f"  an installer waited {time.monotonic() - began:.1f} s until no other program read the app's files", flush=True)
 
     def process(self, pid, asks):
         kernel = ctypes.windll.kernel32
