@@ -162,6 +162,7 @@ pub mod unsaved;
 pub mod updates;
 pub mod versions;
 pub mod viewer;
+mod webp;
 pub mod webs;
 mod work;
 pub use work::says_itself;

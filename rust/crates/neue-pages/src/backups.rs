@@ -753,7 +753,7 @@ pub fn began(app: &mut App, began: &Began) {
             let webs = app.library.as_ref().and_then(|library| prefs::webs(library).ok());
             let on_format = webs.map_or(0, |webs| held.iter().filter(|deck| webs.value.holds(&deck.entry.id)).count());
             let decks = decks_here(held.len(), on_format);
-            app.notes.say(Note::new(format!("This is the new Neue. {decks} {is_kept}")).lasting(READ_IN));
+            app.notes.beside(Note::new(format!("This is the new Neue. {decks} {is_kept}")).lasting(READ_IN));
             // One note takes the place of another, so this one says again where the copy is.
             begin(app, None, move |work| {
                 let unread = start::unread(&work.root);
@@ -776,7 +776,8 @@ pub fn began(app: &mut App, began: &Began) {
         ),
         Began::NotPutBack(why) => format!("Nothing was put back, and everything is as it was: {}", why_not(why)),
     };
-    app.notes.say(Note::new(kotlin::trim_start(&format!("{said}{newer}"))).lasting(READ_IN));
+    // Said this once: a note that passes, or what else the start says, does not take its place (B1525).
+    app.notes.beside(Note::new(kotlin::trim_start(&format!("{said}{newer}"))).lasting(READ_IN).staying());
 }
 
 /// Said as the app opens where it ended while a backup was being put back (LATER 53): some of it is here and the rest is not. It is said
@@ -801,14 +802,15 @@ fn whole_again(app: &App) {
     let _ = app.folder.as_ref().map(|root| root.remove_file(HALF));
 }
 
-/// The settings, the webs and Prep where they hold something this version does not know: it never saves over them ([`prefs::kept_as_it_is`]),
-/// so the person is told as the app opens, before anything is changed. Nothing where all is known.
+/// The settings, the webs and Prep where they do not read here: nothing is ever saved over them ([`prefs::does_not_read`]), so the
+/// person is told as the app opens, before anything is changed. Nothing where all three read: what a newer version alone knows in them
+/// stays there, beside what is changed.
 fn not_kept_words(app: &App) -> String {
     let documents =
         [(documents::NEUE_UI, "settings"), (documents::WEBS, "webs"), (documents::PREP, "events and games")];
     let held = |key| {
         let text = app.library.as_ref().and_then(|library| prefs::get(library, key).ok().flatten());
-        text.is_some_and(|text| prefs::kept_as_it_is(key, &text).is_some())
+        text.is_some_and(|text| prefs::does_not_read(key, &text))
     };
     let names: Vec<&str> = documents.into_iter().filter(|(key, _)| held(key)).map(|(_, name)| name).collect();
     let Some((last, before)) = names.split_last() else { return String::new() };

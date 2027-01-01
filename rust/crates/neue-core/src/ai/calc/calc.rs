@@ -37,20 +37,32 @@ const FUNCTIONS: &[&str] =
 ///
 /// The expression is too long, blank, does not parse, calls a function wrongly, or is not a finite real number.
 pub fn eval(expr: &str) -> Result<f64, String> {
+    read(expr).map(|(value, _)| value)
+}
+
+/// Whether `expr` works something out: two numbers put together, or a function that counts or changes one. A number by itself, with a sign,
+/// in brackets, as a percentage, rounded or picked out of others is no sum.
+#[must_use]
+pub fn works(expr: &str) -> bool {
+    read(expr).is_ok_and(|(_, worked)| worked)
+}
+
+/// The value, and whether anything was worked out on the way to it.
+fn read(expr: &str) -> Result<(f64, bool), String> {
     if kotlin::length(expr) > MAX_LENGTH {
         return Err(format!("Expression is too long ({MAX_LENGTH} characters at most)"));
     }
     if kotlin::is_blank(expr) {
         return Err("Empty expression".to_string());
     }
-    let mut parser = Parser { src: expr.encode_utf16().collect(), pos: 0, depth: 0 };
+    let mut parser = Parser { src: expr.encode_utf16().collect(), pos: 0, depth: 0, worked: false };
     let value = parser.parse()?;
     if value.is_nan() {
         Err("Not a real number".to_string())
     } else if value.is_infinite() {
         Err("Result is too large".to_string())
     } else {
-        Ok(value)
+        Ok((value, parser.worked))
     }
 }
 
@@ -240,6 +252,8 @@ struct Parser {
     src: Vec<u16>,
     pos: usize,
     depth: i32,
+    /// Whether two numbers were put together, or one changed by a function.
+    worked: bool,
 }
 
 impl Parser {
@@ -295,10 +309,12 @@ impl Parser {
                 Some(c) if c == unit(b'+') => {
                     self.pos += 1;
                     v += self.term()?;
+                    self.worked = true;
                 }
                 Some(c) if c == unit(b'-') => {
                     self.pos += 1;
                     v -= self.term()?;
+                    self.worked = true;
                 }
                 _ => return Ok(v),
             }
@@ -312,6 +328,7 @@ impl Parser {
                 Some(c) if c == unit(b'*') => {
                     self.pos += 1;
                     v *= self.unary()?;
+                    self.worked = true;
                 }
                 Some(c) if c == unit(b'/') => {
                     self.pos += 1;
@@ -320,6 +337,7 @@ impl Parser {
                         return Err("Division by zero".to_string());
                     }
                     v /= d;
+                    self.worked = true;
                 }
                 _ => return Ok(v),
             }
@@ -349,6 +367,7 @@ impl Parser {
             if base == 0.0 && exponent < 0.0 {
                 return Err("Division by zero".to_string());
             }
+            self.worked = true;
             return Ok(everywhere::pow(base, exponent));
         }
         Ok(base)
@@ -440,6 +459,7 @@ impl Parser {
             }
         }
         self.expect(b')')?;
+        self.worked |= !["min", "max", "round"].contains(&key.as_str());
         apply(&name, &key, &args)
     }
 }

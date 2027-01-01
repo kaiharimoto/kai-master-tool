@@ -836,3 +836,19 @@ fn someone_updating_to_the_pictures_hears_of_them_once_and_not_when_they_are_tur
     offered(&mut window, false);
     assert!(!start::open(&window.hands.app));
 }
+
+/// What a finger does to a card is said over the Builder, and not over the setup before it, where it hid the choices.
+#[test]
+fn the_gestures_wait_until_the_setup_is_over() {
+    let mut window = sized(PHONE, (1080, 2400), 2.625);
+    window.hands.app.update_settings(|s| s.touch_intro_seen = false);
+    window.hands.app.notes = neue_pages::shell::Notes::default();
+    offered(&mut window, true);
+    assert!(!window.hands.app.introduce() && window.hands.app.notes.said().is_none(), "said over the setup");
+    window.click("start:later");
+    assert!(!start::open(&window.hands.app));
+    window.hands.app.notes = neue_pages::shell::Notes::default();
+    assert!(window.hands.app.introduce(), "said over the cards");
+    let said = window.hands.app.notes.said().map(|note| note.words().to_string());
+    assert_eq!(said.as_deref(), Some(neue_core::input::desk_words::TOUCH_INTRO));
+}

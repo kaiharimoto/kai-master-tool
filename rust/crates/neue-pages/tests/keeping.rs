@@ -436,6 +436,30 @@ fn what_is_shown_is_what_was_restored() {
     assert_eq!((builder.format, builder.prefs.search_effects), (Format::Ocg, false));
 }
 
+/// A restore said that the backup's settings could not be read, where they could: it was the row here that had a key of August's in it.
+#[test]
+fn a_restore_brings_the_format_back_beside_a_key_no_later_version_has() {
+    use neue_core::stored::documents::CLASSIC_UI;
+    fn library(window: &Window) -> &neue_store::Database {
+        window.hands.app.library.as_deref().expect("a library")
+    }
+    let mut window = desk();
+    let row = r#"{"cardBack":"OVAL","format":"OCG"}"#;
+    neue_store::prefs::upsert(library(&window), CLASSIC_UI, row).expect("written");
+    window.hands.app.builder.format = Format::Ocg;
+    backups::back_up(&mut window.hands.app);
+    later(60_000);
+    window.hands.app.builder.format = Format::Tcg;
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:0");
+    assert_eq!(window.hands.app.builder.format, Format::Ocg);
+    let said = note(&window);
+    assert!(said.starts_with("Restored") && !said.contains("could not be read"), "{said}");
+    let kept = neue_store::prefs::get(library(&window), CLASSIC_UI).expect("read").expect("kept");
+    assert!(kept.contains(r#""cardBack":"OVAL""#) && kept.contains(r#""format":"OCG""#), "{kept}");
+}
+
 /// Three backups, each of another name for the one deck and another size of the window's words.
 fn three(window: &mut Window) {
     for (name, scale) in [("Lantern Parade", 1.0), ("Marsh Choir", 1.25), ("Glass Heron", 1.5)] {
@@ -1204,16 +1228,16 @@ fn on_a_taken_folder(folder: &std::path::Path, form: Form, size: (i32, i32), den
     window
 }
 
-/// A row that holds something this version does not know is never saved over: each start says so, before anything is changed.
+/// A row that does not read here is never saved over: each start says so, before anything is changed. One that holds something this
+/// version does not know is, with that in it still, so nothing is said of it (B1531).
 #[test]
 fn what_is_not_kept_is_said_as_the_app_opens() {
-    let newer = r#"{"aLaterBuildsKey":1}"#;
-    let opens = |rows: &[&str], used: bool| {
+    let holding = |text: &str, rows: &[&str], used: bool| {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let root = DataRoot::open_taken_at(dir.path()).expect("a made-up one");
         let library = neue_store::open(&root).expect("a database");
         for key in rows {
-            neue_store::prefs::upsert(&library, key, newer).expect("written");
+            neue_store::prefs::upsert(&library, key, text).expect("written");
         }
         drop((library, root));
         std::fs::create_dir_all(dir.path().join("backups")).expect("made");
@@ -1223,6 +1247,7 @@ fn what_is_not_kept_is_said_as_the_app_opens() {
         }
         note(&on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0))
     };
+    let opens = |rows: &[&str], used: bool| holding("[1]", rows, used);
     let rest = "hold something this version cannot read, as a newer Neue writes it. They are left as they are, and what you change in \
                 them is not kept once Neue closes.";
     assert_eq!(opens(&["neue.prep"], true), format!("Your events and games {rest}"));
@@ -1230,6 +1255,26 @@ fn what_is_not_kept_is_said_as_the_app_opens() {
     assert!(all.starts_with("This is the new Neue. "), "{all}");
     assert!(all.ends_with(&format!(" Your settings, webs and events and games {rest}")), "{all}");
     assert_eq!(opens(&[], true), "");
+    assert_eq!(holding(r#"{"aLaterBuildsKey":1}"#, &["neue.ui", "neue.webs", "neue.prep"], true), "");
+}
+
+/// A deck's groups that do not read are said this once, so the first start's own words stand beside them, and a crash's with its
+/// press (B1525).
+#[test]
+fn what_is_said_once_is_not_covered_by_what_else_a_start_says() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.keep("d1", "Lantern Parade", &[0], None);
+    let app = &mut window.hands.app;
+    let sql = "UPDATE deckEntity SET extendedJson = '{\"groups\":'";
+    app.library.as_ref().expect("a library").execute(sql, []).expect("written");
+    neue_pages::library::set_aside(app);
+    backups::began(app, &start::Began::Gone);
+    app.notes.beside(Note::new("It closed after an error.").with("Copy report", |_| ()).lasting(20_000).staying());
+    let said = app.notes.said().expect("said");
+    let words = said.words();
+    assert!(words.starts_with("The groups and siding of \u{201c}Lantern Parade\u{201d} could not be read."), "{words}");
+    assert!(words.contains(" The file with your decks is not in the data folder"), "{words}");
+    assert!(words.ends_with(" It closed after an error.") && said.acts() && said.lasts() == 30_000, "{words}");
 }
 
 /// The page Decks leaves a web's decks to Format: told of five decks and shown two, somebody took the other three for lost.

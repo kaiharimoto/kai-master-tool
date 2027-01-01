@@ -10,7 +10,7 @@
 //! [`super::shortcuts`] (their window), [`super::replays`] (duels kept and watched again), [`super::records`] (how the
 //! finished ones ended), [`super::solve`] (the best turn from here), [`super::reviews`] (what a replay's decisions gave up),
 //! [`super::net`] (two players over the network), [`super::search_seat`] (the app's own search in Ai's seat),
-//! [`super::matches`] (two of Ai's playing each other, watched). What is not here yet: Ai itself at the table (R7.3f).
+//! [`super::matches`] (two of Ai's playing each other, watched).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;

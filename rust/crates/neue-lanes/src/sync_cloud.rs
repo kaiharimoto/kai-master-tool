@@ -42,7 +42,7 @@ impl Http for Scripted {
 fn http(input: &Value, of: impl FnOnce(&Scripted) -> Result<Value, SyncError>) -> Value {
     let answer = |a: &Value| {
         let status = i32::try_from(a[0].as_i64()?).expect("a status");
-        Some(Answer { status, body: bytes(a[1].as_str().expect("a body")), retry_after: None })
+        Some(Answer { status, body: bytes(a[1].as_str().expect("a body")), retry_after: None, on: None })
     };
     let http = Scripted { answers: list(input, "answers").iter().map(answer).collect(), asked: RefCell::default() };
     let end = outcome(of(&http));

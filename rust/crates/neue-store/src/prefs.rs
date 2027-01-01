@@ -4,10 +4,11 @@
 //! tablet's, of which Neue reads and writes only the format played and whether search reads the cards' text. Those two
 //! are written into it key by key; the rest of it is never written, nor is a row the port does not know.
 //!
-//! The preview writes a typed document only over one it read whole (the pool's record, a note about a cache, apart). Kotlin answers a document that does not read with
-//! its defaults and saves those over it; and it reads a document a newer build wrote by leaving out the keys it does
-//! not know, then saves it without them. The preview does neither: a save over such a document is refused
-//! ([`SaveError::Unreadable`], [`SaveError::Unknown`]), so what kai's newer or broken settings hold is never lost to it.
+//! Kotlin answers a document that does not read with its defaults and saves those over it; and it reads a document a newer build
+//! wrote by leaving out the keys it does not know, then saves it without them. This app does neither: a save over one that does not
+//! read is refused ([`SaveError::Unreadable`]; the pool's record, a note about a cache, apart), and one over a newer build's leaves in
+//! it what this build does not know ([`with_unknown`], B1531). Refused too, no setting changed here was kept, and the first that
+//! another device changed ended every sync.
 
 use neue_core::json::{self, Element};
 use neue_core::kotlinx::{self, Config, Failure, Typed};
@@ -56,8 +57,6 @@ pub enum SaveError {
     Encoding(Failure),
     /// The row's document does not read, and saving would put the defaults over it.
     Unreadable,
-    /// The row's document holds keys this build does not know, and saving would drop them.
-    Unknown,
 }
 
 impl SaveError {
@@ -74,7 +73,6 @@ impl std::fmt::Display for SaveError {
             Self::Sqlite(why) => write!(f, "{why}"),
             Self::Encoding(_) => write!(f, "a number in it cannot be written"),
             Self::Unreadable => write!(f, "this version cannot read what is kept here, and leaves it as it is"),
-            Self::Unknown => write!(f, "a newer version wrote what is kept here, and it is left as it is"),
         }
     }
 }
@@ -90,29 +88,84 @@ fn whole<T: Typed>(text: &str, config: &Config) -> bool {
     kotlinx::decode::<T>(text, &Config { ignore_unknown_keys: false, ..*config }).is_ok()
 }
 
-/// Writes `text` over the row `key` only when what is there was read whole: nothing, or a document that reads with
-/// every key known.
+/// Writes `document` over the row `key`, only when what is there reads: with what of that this build does not know in it still.
+/// `written` is a document as this build writes it.
 fn save_over<T: Typed>(
     connection: &Connection,
     key: &str,
-    readable: impl Fn(&str) -> bool,
+    read: impl Fn(&str) -> Read<T>,
     config: &Config,
-    text: Result<String, Failure>,
+    written: impl Fn(&T) -> Result<String, Failure>,
+    document: &T,
 ) -> Result<(), SaveError> {
+    let mut text = written(document).map_err(SaveError::Encoding)?;
     if let Some(stored) = get(connection, key)? {
-        if !readable(&stored) {
+        let Read { value, readable } = read(&stored);
+        if !readable {
             return Err(SaveError::Unreadable);
         }
         if !whole::<T>(&stored, config) {
-            return Err(SaveError::Unknown);
+            text = with_unknown(&stored, &written(&value).map_err(SaveError::Encoding)?, &text)?;
         }
     }
-    upsert(connection, key, &text.map_err(SaveError::Encoding)?)?;
+    upsert(connection, key, &text)?;
     Ok(())
 }
 
-/// Why the preview keeps the row `key` holding `text` as it is and never saves a document of its own over it, or none
-/// when it saves the row as it reads it: the one rule every save here keeps.
+/// `next`, and in it what the `stored` document holds that this build does not know: what is not in `made`, which is all that this
+/// build makes of the stored one.
+fn with_unknown(stored: &str, made: &str, next: &str) -> Result<String, SaveError> {
+    let tree = |text: &str| json::parse(text).map_err(|_| SaveError::Unreadable);
+    // As it is written: each number of a newer build's by its own digits.
+    Ok(json::to_text(&keeping(&tree(stored)?, &tree(made)?, tree(next)?)))
+}
+
+/// [`with_unknown`] of one value: an object's by its keys, and a list's by what each thing in it is. What was not changed here stands
+/// as it did, whatever this build made of it.
+fn keeping(stored: &Element, made: &Element, next: Element) -> Element {
+    if next == *made {
+        return stored.clone();
+    }
+    match (stored, made, next) {
+        (Element::Object(stored), Element::Object(made), Element::Object(mut next)) => {
+            for (key, there) in stored.entries() {
+                let value = match (made.get(key), next.get(key)) {
+                    (Some(made), Some(now)) => keeping(there, made, now.clone()),
+                    // One that says nothing may be this build's own, which another of its writers leaves out.
+                    (None, None) if !matches!(there, Element::Null) => there.clone(),
+                    _ => continue,
+                };
+                next.put(key, value);
+            }
+            Element::Object(next)
+        }
+        // This build makes one thing of each in the list, in their order.
+        (Element::Array(stored), Element::Array(made), Element::Array(next)) if stored.len() == made.len() => {
+            let id = |of: &Element| of.as_object().and_then(|o| o.get("id").or_else(|| o.get("deckId"))).cloned();
+            let was = |one: &Element| match id(one) {
+                Some(id_now) => made.iter().position(|m| id(m).as_ref() == Some(&id_now)),
+                None => made.iter().position(|m| m == one),
+            };
+            let one = |one: Element| match was(&one) {
+                Some(at) => keeping(&stored[at], &made[at], one),
+                None => one,
+            };
+            Element::Array(next.into_iter().map(one).collect())
+        }
+        (_, _, next) => next,
+    }
+}
+
+/// Whether the row `key` is a document of this app's that does not read here, over which nothing is saved.
+#[must_use]
+pub fn does_not_read(key: &str, text: &str) -> bool {
+    kept_as_it_is(key, text) == Some(UNREAD)
+}
+
+const UNREAD: &str = "it does not read";
+
+/// Why a copy of the row `key` holding `text` is made of the text as it is stored and not of what this build reads of it, or none when
+/// that is all of it.
 #[must_use]
 pub fn kept_as_it_is(key: &str, text: &str) -> Option<&'static str> {
     let prep = Config {
@@ -126,12 +179,12 @@ pub fn kept_as_it_is(key: &str, text: &str) -> Option<&'static str> {
         documents::NEUE_UI => (documents::neue_ui(Some(text)).readable, whole::<NeuePreferences>(text, &PREFERENCES)),
         documents::WEBS => (documents::webs(Some(text)).readable, whole::<WebLibrary>(text, &PREFERENCES)),
         documents::PREP => (documents::prep(Some(text)).readable, whole::<PrepDoc>(text, &prep)),
-        documents::POOL => return documents::pool_record(Some(text)).is_none().then_some("it does not read"),
+        documents::POOL => return documents::pool_record(Some(text)).is_none().then_some(UNREAD),
         documents::CLASSIC_UI => return Some("the preview writes only the format and the effect search into it"),
         _ => return Some("this build does not know it"),
     };
     if !readable {
-        Some("it does not read")
+        Some(UNREAD)
     } else if !whole {
         Some("it holds keys this build does not know")
     } else {
@@ -158,18 +211,19 @@ pub fn neue_ui(connection: &Connection) -> rusqlite::Result<Read<NeuePreferences
     Ok(read)
 }
 
-/// `saveNeue`, over settings read whole only.
+/// `saveNeue`, over settings that read only, what a newer build put in them kept.
 ///
 /// # Errors
 ///
-/// SQLite fails, the stored settings were not read whole, or a float is not finite.
+/// SQLite fails, the stored settings do not read, or a float is not finite.
 pub fn save_neue_ui(connection: &Connection, preferences: &NeuePreferences) -> Result<(), SaveError> {
     save_over::<NeuePreferences>(
         connection,
         documents::NEUE_UI,
-        |text| documents::neue_ui(Some(text)).readable,
+        |text| documents::neue_ui(Some(text)),
         &PREFERENCES,
-        documents::neue_ui_text(preferences),
+        documents::neue_ui_text,
+        preferences,
     )
 }
 
@@ -182,18 +236,19 @@ pub fn webs(connection: &Connection) -> rusqlite::Result<Read<WebLibrary>> {
     Ok(documents::webs(get(connection, documents::WEBS)?.as_deref()))
 }
 
-/// `saveWebs`, over a library read whole only.
+/// `saveWebs`, as [`save_neue_ui`].
 ///
 /// # Errors
 ///
-/// SQLite fails, the stored library was not read whole, or a float is not finite.
+/// SQLite fails, the stored library does not read, or a float is not finite.
 pub fn save_webs(connection: &Connection, library: &WebLibrary) -> Result<(), SaveError> {
     save_over::<WebLibrary>(
         connection,
         documents::WEBS,
-        |text| documents::webs(Some(text)).readable,
+        |text| documents::webs(Some(text)),
         &PREFERENCES,
-        documents::webs_text(library),
+        documents::webs_text,
+        library,
     )
 }
 
@@ -206,25 +261,21 @@ pub fn prep(connection: &Connection) -> rusqlite::Result<Read<PrepDoc>> {
     Ok(documents::prep(get(connection, documents::PREP)?.as_deref()))
 }
 
-/// `savePrep`, over a document read whole only.
+/// `savePrep`, as [`save_neue_ui`].
 ///
 /// # Errors
 ///
-/// SQLite fails, the stored document was not read whole, or a float is not finite.
+/// SQLite fails, the stored document does not read, or a float is not finite.
 pub fn save_prep(connection: &Connection, doc: &PrepDoc) -> Result<(), SaveError> {
-    let config = Config {
-        ignore_unknown_keys: true,
-        is_lenient: true,
-        coerce_input_values: true,
-        encode_defaults: true,
-        ..Config::DEFAULT
-    };
+    // Not coerced: a value that is read as the default, since this build has none of its kind, is one it does not know.
+    let config = Config { ignore_unknown_keys: true, is_lenient: true, encode_defaults: true, ..Config::DEFAULT };
     save_over::<PrepDoc>(
         connection,
         documents::PREP,
-        |text| documents::prep(Some(text)).readable,
+        |text| documents::prep(Some(text)),
         &config,
-        documents::prep_text(doc),
+        documents::prep_text,
+        doc,
     )
 }
 
@@ -258,19 +309,17 @@ pub fn classic_ui(connection: &Connection) -> rusqlite::Result<Read<UiPreference
     Ok(documents::classic_ui(get(connection, documents::CLASSIC_UI)?.as_deref()))
 }
 
-/// The two choices Neue keeps in the classic settings, written into them key by key, over settings read whole only;
-/// a new row is the defaults with the two set.
+/// The two choices Neue keeps in the classic settings, written into them key by key, over settings that read only: what this build does
+/// not know stays there by itself, such as the `cardBack` that the tablet app of v1.2.12 to v1.2.42 kept. A new row is the defaults with
+/// the two set.
 ///
 /// # Errors
 ///
-/// SQLite fails, or the stored settings were not read whole.
+/// SQLite fails, or the stored settings do not read.
 pub fn save_classic_choices(connection: &Connection, format: Format, search_effects: bool) -> Result<(), SaveError> {
     let text = if let Some(stored) = get(connection, documents::CLASSIC_UI)? {
         if !documents::classic_ui(Some(&stored)).readable {
             return Err(SaveError::Unreadable);
-        }
-        if !whole::<UiPreferences>(&stored, &PREFERENCES) {
-            return Err(SaveError::Unknown);
         }
         let Ok(Element::Object(mut object)) = json::parse_strict(&stored) else {
             return Err(SaveError::Unreadable);
@@ -287,21 +336,24 @@ pub fn save_classic_choices(connection: &Connection, format: Format, search_effe
 }
 
 /// The classic settings replaced whole by `text`, as a restore replaces them (Kotlin's `layout.update`), over settings
-/// read whole only.
+/// that read only, what a newer build put in them kept.
 ///
 /// # Errors
 ///
-/// SQLite fails, or the stored settings were not read whole.
+/// SQLite fails, or the stored settings do not read.
 pub fn replace_classic_ui(connection: &Connection, text: &str) -> Result<(), SaveError> {
+    let mut text = text.to_string();
     if let Some(stored) = get(connection, documents::CLASSIC_UI)? {
-        if !documents::classic_ui(Some(&stored)).readable {
+        let Read { value, readable } = documents::classic_ui(Some(&stored));
+        if !readable {
             return Err(SaveError::Unreadable);
         }
         if !whole::<UiPreferences>(&stored, &PREFERENCES) {
-            return Err(SaveError::Unknown);
+            let made = kotlinx::encode(&value, &PREFERENCES).map_err(SaveError::Encoding)?;
+            text = with_unknown(&stored, &made, &text)?;
         }
     }
-    upsert(connection, documents::CLASSIC_UI, text)?;
+    upsert(connection, documents::CLASSIC_UI, &text)?;
     Ok(())
 }
 
@@ -354,15 +406,107 @@ mod tests {
     }
 
     #[test]
-    fn settings_a_newer_build_wrote_are_never_saved_without_its_keys() {
+    fn settings_a_newer_build_wrote_are_saved_with_its_keys_in_them() {
         let connection = database();
         let newer = r#"{"scale":1.5,"aSettingFromLater":true}"#;
         upsert(&connection, documents::NEUE_UI, newer).expect("a row");
         let read = neue_ui(&connection).expect("read");
         assert!(read.readable, "read, its unknown key left out, as Kotlin reads it");
         assert!((read.value.scale - 1.5).abs() < f32::EPSILON);
-        assert!(matches!(save_neue_ui(&connection, &read.value), Err(SaveError::Unknown)));
-        assert_eq!(get(&connection, documents::NEUE_UI).expect("asked").as_deref(), Some(newer));
+        let mut next = read.value;
+        next.scale = 1.25;
+        save_neue_ui(&connection, &next).expect("saved");
+        let text = get(&connection, documents::NEUE_UI).expect("asked").expect("there");
+        assert!(text.contains(r#""aSettingFromLater":true"#), "{text}");
+        assert_eq!(neue_ui(&connection).expect("read").value, next, "and what was changed is there");
+        // What this build knows and was cleared or taken out since is no newer build's, and is gone.
+        next.default_deck_id = Some("d1".into());
+        next.covers.0.push(("d1".into(), vec![1]));
+        save_neue_ui(&connection, &next).expect("saved");
+        next.default_deck_id = None;
+        next.covers.0.clear();
+        save_neue_ui(&connection, &next).expect("saved");
+        assert_eq!(neue_ui(&connection).expect("read").value, next);
+    }
+
+    /// What a newer build may have kept: a key of its own at the top, in a nested object and in one of a list, and a value of a kind this
+    /// build has none of. The first three come back equal, and the last is left; a key put back to its default is written so.
+    #[test]
+    fn what_a_newer_build_kept_comes_back_equal_wherever_it_stands() {
+        let connection = database();
+        let later = r#"{"a":[1,{"b":null}],"c":"\u00e9 1.50","d":1.50}"#;
+        let newer = format!(
+            r#"{{"scale":1.5,"later":{later},"cardLists":[{{"id":"l1","name":"Moss","cards":[1],"later":{later}}}],
+            "ai":{{"name":"Kiri","later":{later},"sleep":{{"minutes":7,"later":{later}}}}}}}"#
+        );
+        let kept = json::parse(later).expect("words");
+        let at = |tree: &Element, path: &[&str]| -> Option<Element> {
+            let step = |of: Option<Element>, key: &&str| match of? {
+                Element::Object(o) => o.get(key).cloned(),
+                Element::Array(all) => all.get(key.parse::<usize>().ok()?).cloned(),
+                _ => None,
+            };
+            path.iter().fold(Some(tree.clone()), step)
+        };
+        upsert(&connection, documents::NEUE_UI, &newer).expect("a row");
+        let mut next = neue_ui(&connection).expect("read").value;
+        let defaults = documents::neue_ui(None).value;
+        (next.scale, next.ai.sleep.minutes) = (defaults.scale, defaults.ai.sleep.minutes);
+        next.card_lists[0].name = "Reed".into();
+        next.zen_labels = !next.zen_labels;
+        // Twice: what is kept once is kept from then on.
+        for _ in 0..2 {
+            save_neue_ui(&connection, &next).expect("saved");
+            let text = get(&connection, documents::NEUE_UI).expect("asked").expect("there");
+            let tree = json::parse(&text).expect("words");
+            let all: [&[&str]; 4] =
+                [&["later"], &["cardLists", "0", "later"], &["ai", "later"], &["ai", "sleep", "later"]];
+            for path in all {
+                assert_eq!(at(&tree, path).as_ref(), Some(&kept), "{path:?}: {text}");
+            }
+            // An app that passes over what it does not know, as Kotlin's does, reads what this one was told, and no more.
+            let read = documents::neue_ui(Some(&text));
+            assert_eq!((read.readable, &read.value), (true, &next));
+            assert_eq!((next.scale, read.value.scale), (defaults.scale, defaults.scale), "and not as it was");
+        }
+        // Prep is read more freely: what reads as the default since it is of no kind known here.
+        let newer = r#"{"active":"e1","games":"in a form of its own","events":[{"id":"e1","name":"Lake","date":"2027-01-09"}]}"#;
+        let odd =
+            r#"{"active":"e1","games":null,"events":[{"id":"e1","name":"Lake","date":"2027-01-09","tier":null}]}"#;
+        upsert(&connection, documents::PREP, newer).expect("a row");
+        assert!(matches!(save_prep(&connection, &prep_of(&connection)), Err(SaveError::Unreadable)));
+        assert_eq!(get(&connection, documents::PREP).expect("asked").as_deref(), Some(newer));
+        upsert(&connection, documents::PREP, odd).expect("a row");
+        let mut next = prep_of(&connection);
+        next.events[0].name = "Pond".into();
+        save_prep(&connection, &next).expect("saved");
+        let text = get(&connection, documents::PREP).expect("asked").expect("there");
+        assert!(text.contains(r#""tier":null"#) && text.contains("Pond"), "{text}");
+        assert_eq!(prep_of(&connection), next);
+    }
+
+    /// B1531, at any depth: in the webs' own things, by what each is, and never one that was taken out.
+    #[test]
+    fn what_a_newer_build_says_of_a_web_stays_with_that_web() {
+        let connection = database();
+        let newer = r#"{"webs":[{"id":"w1","name":"Lake","entries":[{"deckId":"d1","later":{"a":1}}]},
+            {"id":"w2","name":"Moss","later":2,"entries":[]},{"id":"w3","name":"Reed","later":3,"entries":[]}]}"#;
+        upsert(&connection, documents::WEBS, newer).expect("a row");
+        let mut library = webs(&connection).expect("read").value;
+        library.webs.remove(1);
+        library.webs[0].name = "Pond".into();
+        library.webs.reverse();
+        save_webs(&connection, &library).expect("saved");
+        assert_eq!(webs(&connection).expect("read").value, library);
+        let text = get(&connection, documents::WEBS).expect("asked").expect("there");
+        let tree = json::parse(&text).expect("words");
+        let of = |at: usize| match tree.as_object().and_then(|o| o.get("webs")) {
+            Some(Element::Array(webs)) => webs[at].as_object().cloned().expect("a web"),
+            _ => panic!("{text}"),
+        };
+        assert_eq!(of(0).get("later").and_then(Element::content), Some("3"));
+        assert!(of(1).get("later").is_none() && text.contains(r#""later":{"a":1}"#), "{text}");
+        assert!(!text.contains("Moss"), "{text}");
     }
 
     #[test]
@@ -414,17 +558,17 @@ mod tests {
     }
 
     #[test]
-    fn the_classic_settings_are_replaced_only_over_what_reads_whole() {
+    fn the_classic_settings_are_replaced_only_over_what_reads() {
         let connection = database();
         let backed = r#"{"format":"OCG"}"#;
-        for (here, left) in [(r#"{"format":"MD"}"#, "Unreadable"), (r#"{"format":"TCG","fromLater":1}"#, "Unknown")] {
-            upsert(&connection, documents::CLASSIC_UI, here).expect("a row");
-            let why = replace_classic_ui(&connection, backed).expect_err("it stays");
-            assert_eq!(
-                (format!("{why:?}"), get(&connection, documents::CLASSIC_UI)),
-                (left.into(), Ok(Some(here.into())))
-            );
-        }
+        let here = r#"{"format":"MD"}"#;
+        upsert(&connection, documents::CLASSIC_UI, here).expect("a row");
+        assert!(matches!(replace_classic_ui(&connection, backed), Err(SaveError::Unreadable)));
+        assert_eq!(get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(), Some(here));
+        upsert(&connection, documents::CLASSIC_UI, r#"{"format":"TCG","fromLater":1}"#).expect("a row");
+        replace_classic_ui(&connection, backed).expect("replaced");
+        let kept = r#"{"format":"OCG","fromLater":1}"#;
+        assert_eq!(get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(), Some(kept));
         upsert(&connection, documents::CLASSIC_UI, r#"{"format":"TCG"}"#).expect("a row");
         replace_classic_ui(&connection, backed).expect("replaced");
         assert_eq!(get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(), Some(backed));
@@ -451,10 +595,38 @@ mod tests {
             Some(r#"{"searchColumns":7,"format":"TCG","searchEffects":true}"#),
             "the rest left as it was"
         );
-        upsert(&connection, documents::CLASSIC_UI, r#"{"format":"OCG","fromLater":1}"#).expect("a row");
-        assert!(matches!(save_classic_choices(&connection, Format::Tcg, true), Err(SaveError::Unknown)));
+        upsert(&connection, documents::CLASSIC_UI, OF_AUGUST).expect("a row");
+        save_classic_choices(&connection, Format::Tcg, true).expect("written beside it");
+        assert_eq!(
+            get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(),
+            Some(r#"{"themeMode":"SYSTEM","cardBack":"OVAL","format":"TCG","searchEffects":true}"#)
+        );
         upsert(&connection, documents::CLASSIC_UI, r#"{"format":"MD"}"#).expect("a row");
         assert!(matches!(save_classic_choices(&connection, Format::Tcg, true), Err(SaveError::Unreadable)));
+        assert_eq!(get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(), Some(r#"{"format":"MD"}"#));
+    }
+
+    /// As the tablet app of August kept it, with a key that no later version has.
+    const OF_AUGUST: &str = r#"{"themeMode":"SYSTEM","cardBack":"OVAL","format":"OCG"}"#;
+
+    #[test]
+    fn the_classic_settings_are_replaced_and_keep_a_key_no_later_version_has() {
+        let connection = database();
+        let replaced = |stored: &str, text: &str| {
+            upsert(&connection, documents::CLASSIC_UI, stored).expect("a row");
+            let said = replace_classic_ui(&connection, text).map_err(|why| format!("{why:?}"));
+            (said, get(&connection, documents::CLASSIC_UI).expect("asked").expect("a row"))
+        };
+        let restored = r#"{"format":"TCG","searchColumns":7}"#;
+        // The key goes over, and `themeMode`, which this version knows, is as the backup has it.
+        let beside = r#"{"format":"TCG","searchColumns":7,"cardBack":"OVAL"}"#;
+        assert_eq!(replaced(OF_AUGUST, restored), (Ok(()), beside.to_string()));
+        // A backup that says the key itself is what comes back, and one over a row with none is written as it is.
+        let says = r#"{"format":"TCG","cardBack":"PLAIN"}"#;
+        assert_eq!(replaced(OF_AUGUST, says), (Ok(()), says.to_string()));
+        assert_eq!(replaced(r#"{"format":"OCG"}"#, restored), (Ok(()), restored.to_string()));
+        let unread = r#"{"format":"MD","cardBack":"OVAL"}"#;
+        assert_eq!(replaced(unread, restored), (Err("Unreadable".to_string()), unread.to_string()));
     }
 
     #[test]

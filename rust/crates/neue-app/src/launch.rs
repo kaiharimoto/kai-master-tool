@@ -329,7 +329,7 @@ impl Launches {
             why,
             quit: &quit,
         });
-        self.hand_over("neue-rollback.cmd", &cmd(&script))
+        self.hand_over("neue-rollback.cmd", &cmd(&unattended::windows_opens(&script)))
     }
 
     /// Whether a newer version is put over this one by [`Self::update`], as far as can be told without trying.
@@ -358,7 +358,7 @@ impl Launches {
         }
         let log = self.path(unattended::LOG)?;
         let script = unattended::windows_manual(&new, Some(self.installed()?), pid, &log, &quit);
-        self.hand_over("neue-update.cmd", &cmd(&script))
+        self.hand_over("neue-update.cmd", &cmd(&unattended::windows_opens(&script)))
     }
 
     fn windows_keeps(&self, on: bool) -> Result<(), String> {
@@ -511,7 +511,7 @@ impl Launch for Launches {
             quit: &quit,
             server: what.server,
         });
-        self.hand_over("neue-update.cmd", &cmd(&script))
+        self.hand_over("neue-update.cmd", &cmd(&unattended::windows_opens(&script)))
     }
 
     fn end(&self) {

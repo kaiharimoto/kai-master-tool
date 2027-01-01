@@ -220,7 +220,7 @@ fn the_help_says_every_gesture_and_what_it_does_whole() {
                 left.push((does, Role::Text, 20.0));
                 left.push((gesture, Role::Label, 16.0));
             }
-            for heading in ["Present: making and showing slides", "Gameplay Mapper: the board library"] {
+            for heading in ["Present: making and showing slides", "Mapper: the boards"] {
                 left.push((heading, Role::Label, 16.0));
             }
             // On a phone upright the pool's drag is said another way.

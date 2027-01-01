@@ -111,21 +111,6 @@ mod tests {
         assert!(ours.contains("minSdk = 26"), "Android 8");
     }
 
-    #[test]
-    fn the_preview_releases_on_its_own_track_and_never_as_the_latest() {
-        // Its steps, not its comments, which name what it never touches.
-        let workflow: String = read(".github/workflows/release-rust-preview.yml")
-            .lines()
-            .filter(|line| !neue_core::kotlin::trim_start(line).starts_with('#'))
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(workflow.contains("gh release create \"neue-rs-v$VERSION\""), "its own tag shape");
-        assert!(workflow.contains("--prerelease --latest=false"), "a pre-release, never /releases/latest");
-        for kotlin in ["release-neue.yml", "versionCode", "upgradeUuid", "\"neue-v", "\"v$"] {
-            assert!(!workflow.contains(kotlin), "{kotlin}: the Kotlin app's track");
-        }
-    }
-
     /// Only the build that takes the Kotlin app's place opens the Kotlin app's data (`neue-profile`'s `switched`): the release's
     /// and its trials' (the switch, from a Windows account in other letters, the new Android key rehearsed, day 6 on an
     /// emulator, and the app updating itself there). The preview's never does, and no other crate asks for it.

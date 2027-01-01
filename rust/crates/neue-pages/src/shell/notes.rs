@@ -70,6 +70,11 @@ impl Note {
         &self.words
     }
 
+    /// How long it stands, in milliseconds.
+    pub fn lasts(&self) -> i64 {
+        self.lasts
+    }
+
     /// Whether it has an action beside it.
     pub fn acts(&self) -> bool {
         self.action.is_some()
@@ -109,12 +114,15 @@ impl Notes {
     }
 
     /// Says `note`, and with it one that is to stay ([`Note::staying`]), whose press and time are left as they are. What passes stands by it for its
-    /// own time, in place of what passed there before; one that is to stay too is a part of it from then on.
+    /// own time, in place of what passed there before; one that is to stay too is a part of it from then on, and gives it a press where it has none.
     pub fn beside(&mut self, note: Note) {
         match &mut self.own {
             Some(own) if own.stays && note.stays => {
                 own.words = format!("{} {}", own.words, note.words);
                 own.lasts = own.lasts.max(note.lasts);
+                if !own.acts() && own.dismiss.is_none() {
+                    (own.action, own.dismiss) = (note.action, note.dismiss);
+                }
                 self.own_until = None;
                 self.shows();
             }

@@ -285,10 +285,15 @@ fn records(app: &App, deck: &str, print: &str, again: &dyn Fn(&str, &Proof) -> b
 
 /// A playbook's entry with every field that says anything: nothing of it is left for the person to find out later.
 pub(super) fn whole(p: &Play) -> Reading {
+    told(p, true)
+}
+
+/// The same; without its sentence where that was `said` already.
+fn told(p: &Play, body: bool) -> Reading {
     let steps = p.steps.iter().map(|s| format!("{}: {} {}", s.card, s.action, s.result)).collect::<Vec<_>>().join("; ");
     let sources = p.sources.iter().map(|s| format!("{} {}", s.ref_, s.note)).collect::<Vec<_>>().join("; ");
     let fields = [
-        (". It says: ", p.body.clone()),
+        (". It says: ", if body { p.body.clone() } else { String::new() }),
         (". Needs: ", p.needs.join(", ")),
         (". Steps: ", steps),
         (". Ends on: ", p.end_board.clone()),
@@ -317,24 +322,34 @@ pub(super) fn whole(p: &Play) -> Reading {
 
 /// The write in words, whole, from the write itself.
 pub(super) fn reads(w: &CrewWrite) -> Reading {
-    let entry = |text: &str| {
-        kotlinx::decode::<Play>(text, &JSON).map_or_else(|_| Reading::says("").quotes(text), |play| whole(&play))
+    let entry = |text: &str, body: bool| {
+        kotlinx::decode::<Play>(text, &JSON).map_or_else(|_| Reading::says("").quotes(text), |play| told(&play, body))
+    };
+    // The sentence itself comes first, and what the app calls it after that.
+    let says = |text: &str, words: &'static str, rest: Reading| {
+        let body = kotlinx::decode::<Play>(text, &JSON).map(|play| play.body).unwrap_or_default();
+        if kotlin::is_blank(&body) { rest } else { Reading::says(words).quotes(&body).line(&rest) }
     };
     let mut lines: Vec<Reading> = Vec::new();
     lines.extend(w.added.iter().map(|e| Reading::says("Added: ").quotes(e)));
     lines.extend(w.removed.iter().map(|e| Reading::says("Taken out: ").quotes(e)));
     for e in &w.entries {
         lines.push(match (&e.before, &e.after) {
-            (None, Some(after)) => Reading::says("Added ").quotes(&e.id).and(", ").with(&entry(after)),
+            (None, Some(after)) => {
+                let added = Reading::says("Added as ").quotes(&e.id).and(", ").with(&entry(after, false));
+                says(after, "It says: ", added)
+            }
             (Some(before), Some(after)) => {
-                let (was, is) = (entry(before), entry(after));
+                let (was, is) = (entry(before, true), entry(after, true));
                 let changed = Reading::says("Changed ").quotes(&e.id).and(", which was ").with(&was);
-                let changed = changed.line(&Reading::says("It is now ").with(&is));
+                let changed = changed.line(&Reading::says("It is now ").with(&entry(after, false)));
+                let changed = says(after, "It says now: ", changed);
                 let hidden =
                     "Nothing that is read out here is another. Read it in the swarm's review before you say yes.";
                 if was == is { changed.line(&Reading::says(hidden)) } else { changed }
             }
-            (_, None) => Reading::says("Taken out: ").quotes(&e.id),
+            (Some(before), None) => Reading::says("Taken out: ").quotes(&e.id).and(", ").with(&entry(before, true)),
+            (None, None) => Reading::says("Taken out: ").quotes(&e.id),
         });
     }
     let book = chapters::reads(w);
@@ -347,13 +362,19 @@ pub(super) fn reads(w: &CrewWrite) -> Reading {
     lines.fold(first, |all, next| all.line(&next))
 }
 
+/// What a playbook's entry is called by: its title, or what it says where it has none. Its id is no name: it stands for one only where nothing else does.
+fn name(id: &str, text: Option<&String>) -> String {
+    let play = text.and_then(|text| kotlinx::decode::<Play>(text, &JSON).ok());
+    let words = play.map(|play| [play.title, play.body]).into_iter().flatten();
+    words.into_iter().find(|words| !kotlin::is_blank(words) && words != id).unwrap_or_else(|| id.to_string())
+}
+
 /// What the question is called by: the first of what was written, or its title.
-fn first(w: &CrewWrite) -> String {
+pub(super) fn first(w: &CrewWrite) -> String {
     if let Some(called) = chapters::called(w) {
         return called;
     }
-    let title = |text: &String| kotlinx::decode::<Play>(text, &JSON).ok().map(|play| play.title);
-    let entry = || w.entries.first().map(|e| e.after.as_ref().and_then(title).unwrap_or_else(|| e.id.clone()));
+    let entry = || w.entries.first().map(|e| name(&e.id, e.after.as_ref().or(e.before.as_ref())));
     let said = w.added.first().or(w.removed.first()).cloned().or_else(entry).unwrap_or_else(|| w.path.clone());
     reading::quote(&said, 160)
 }
@@ -476,14 +497,15 @@ fn judged(lines: &Lines, stood: &[Play], stop: &Stop) -> Vec<String> {
         stood,
         at: now(),
     };
-    // An id stands in the playbook's file, and that comes by a sync too.
-    let called = |id: &str| reading::quote(id, usize::MAX);
     let one = |(id, play): &(String, Option<Play>)| {
+        // Its words stand in the playbook's file, and that comes by a sync too.
+        let title = play.as_ref().map(|p| p.title.as_str()).filter(|title| !kotlin::is_blank(title));
+        let called = reading::quote(title.unwrap_or(id), 160);
         let play = play.as_ref().filter(|p| p.kind == PlayKind::Line)?;
         Some(match own_line::judge(play, &here, &cancelled) {
-            Judged::Asks(why) => format!("{}: {why}", called(id)),
-            Judged::Stands => format!("{}: The same line stands in the playbook already.", called(id)),
-            Judged::Proven(_) => format!("{}: The engine follows it to its board.", called(id)),
+            Judged::Asks(why) => format!("{called}: {why}"),
+            Judged::Stands => format!("{called}: The same line stands in the playbook already."),
+            Judged::Proven(_) => format!("{called}: The engine follows it to its board."),
         })
     };
     lines.plays.iter().filter_map(one).collect()

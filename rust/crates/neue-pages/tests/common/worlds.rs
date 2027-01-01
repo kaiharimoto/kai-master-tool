@@ -327,6 +327,17 @@ fn opened_for(framed: &mut Framed, status: Option<&str>) {
     }
 }
 
+/// Ai's face stepped, so that it has its look and its eyes: it is only while Ai is on, which the pictures' app has off.
+fn looks(framed: &mut Framed) {
+    for (on, at) in [(true, 100), (true, 200), (true, 300), (false, 300)] {
+        framed.app.update_settings(|s| s.ai.enabled = on);
+        settle(framed);
+        if on {
+            framed.dispatch_at(Input::Tick, 1_000 + at);
+        }
+    }
+}
+
 /// The ring round Ai's face as far into its breath as the studio had it, its first tick the beginning.
 fn breathed(framed: &mut Framed) {
     for at in (0..=700).step_by(100) {
@@ -776,6 +787,9 @@ impl Shot {
                 _ => {}
             }
         });
+        if status.is_some() {
+            looks(framed);
+        }
         if status == Some("waiting") {
             breathed(framed);
         }
@@ -860,7 +874,7 @@ impl Shot {
     }
 
     /// Where the studio has Ai's face, which comes with Ai (R7.8), with the room its frame may differ by.
-    pub(super) fn face(&self) -> Option<[i32; 4]> {
+    pub fn face(&self) -> Option<[i32; 4]> {
         self.studio(&self.name)?;
         let file = super::decks::folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name));
         let face =

@@ -67,6 +67,8 @@ struct Device {
     windows: bool,
     /// Whether its disk is taken for one that does not tell capitals apart.
     folds: bool,
+    /// How often its window was asked for all it holds.
+    looks: Cell<usize>,
     /// What happens here once the sync has looked at what is here.
     meanwhile: RefCell<Option<Doing>>,
     /// Its library cannot be marked, or the app is ended before it is.
@@ -87,6 +89,7 @@ impl Window for Device {
         Names::new(self.folds)
     }
     fn here(&self) -> Result<Here, SyncError> {
+        self.looks.set(self.looks.get() + 1);
         let here = window::here(&mut self.app.borrow_mut());
         if let Some(meanwhile) = self.meanwhile.borrow_mut().take() {
             meanwhile(self);
@@ -102,7 +105,7 @@ impl Window for Device {
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
         Ok(window::put_decks(&mut self.app.borrow_mut(), &decks, now()))
     }
-    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
+    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<Option<(String, String)>, SyncError> {
         window::copy(&self.app.borrow(), &deck, from, now())
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
@@ -151,6 +154,7 @@ impl Device {
             version: "1".into(),
             switched: false,
             folds: false,
+            looks: Cell::default(),
             meanwhile: RefCell::default(),
             unmarkable: std::cell::Cell::new(false),
             marked_alone: std::cell::Cell::new(false),
@@ -193,6 +197,15 @@ impl Device {
         let deck = Deck { main: cards.iter().copied().map(CardId).collect(), ..Deck::default() };
         let app = self.app.borrow();
         decks::save(app.library.as_deref().expect("a library"), id, name, &deck, None, "", now()).expect("saved");
+    }
+
+    /// Its library takes no write of the document `key` from now on.
+    fn takes_no(&self, key: &str) {
+        let refuses = format!(
+            "CREATE TRIGGER full BEFORE INSERT ON preferenceEntity WHEN NEW.prefKey = '{key}' \
+             BEGIN SELECT RAISE(ABORT, 'no room'); END"
+        );
+        self.app.borrow().library.as_ref().expect("a library").execute_batch(&refuses).expect("made so");
     }
 
     fn drop_deck(&self, id: &str) {
@@ -328,6 +341,90 @@ fn what_one_device_has_the_other_gets() {
     assert_eq!((phone.builder.format, phone.builder.prefs.search_effects), (Format::Ocg, effects));
     assert!(!phone.follow_rules(), "the rules are the new format's already");
     assert_eq!(phone.with(|webs: &mut Webs, _| webs.library().webs[0].name.clone()), "A field");
+}
+
+/// The row the tablet app of August left, with a key that no later version has: a sync that brings another format keeps it here for good,
+/// and the key beside it.
+#[test]
+fn a_format_that_comes_is_kept_beside_a_key_no_later_version_has() {
+    use neue_core::stored::documents::CLASSIC_UI;
+    let mut pair = Pair::new();
+    let row = r#"{"themeMode":"SYSTEM","cardBack":"OVAL","format":"TCG"}"#;
+    prefs::upsert(pair.phone.app.borrow().library.as_deref().expect("a library"), CLASSIC_UI, row).expect("written");
+    // The app itself, as after the switch: both choices go between devices.
+    (pair.desk.switched, pair.phone.switched) = (true, true);
+    pair.phone.restart();
+    pair.settle();
+    pair.desk.app.borrow_mut().builder.format = Format::Ocg;
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    pair.phone.restart();
+    assert_eq!(pair.phone.decks(), ["Moss"], "the rest came too");
+    let phone = pair.phone.app.borrow();
+    let library = phone.library.as_deref().expect("a library");
+    assert_eq!(prefs::classic_ui(library).expect("read").value.format, Format::Ocg);
+    let kept = prefs::get(library, CLASSIC_UI).expect("read").expect("kept");
+    assert!(kept.contains(r#""cardBack":"OVAL""#), "{kept}");
+}
+
+/// The window reads the whole library each time, so a first sync of two hundred decks and their versions took ten times as long as
+/// it had to, and the window stood for each.
+#[test]
+fn the_window_is_not_asked_for_all_it_holds_for_each_deck_and_file_that_comes() {
+    let looks = |many: i32| {
+        let pair = Pair::new();
+        for n in 0..many {
+            pair.desk.deck(&format!("d{n}"), &format!("Moss {n}"), &[n + 1]);
+            pair.desk.write(&format!("deckversions/d{n}/v.json"), &format!("[{n}]"));
+        }
+        pair.sync(&pair.desk);
+        let sends = pair.desk.looks.get();
+        pair.sync(&pair.phone);
+        assert_eq!(pair.phone.decks().len(), pair.desk.decks().len());
+        (sends, pair.phone.looks.get())
+    };
+    assert_eq!(looks(20), looks(1));
+}
+
+/// B1531: an app put back to the version before it finds what the newer one kept. What another device changes comes all the same, and
+/// what this version does not know of its own documents is in them still.
+#[test]
+fn what_a_newer_app_left_here_stops_no_sync_and_stays() {
+    use neue_core::stored::documents;
+    let mut pair = Pair::new();
+    // As the app itself after the switch.
+    (pair.desk.switched, pair.phone.switched) = (true, true);
+    let web = pair.desk.app.borrow_mut().with(|webs: &mut Webs, app| webs.create(app, "A field"));
+    pair.desk.app.borrow_mut().update_settings(|settings| settings.zen_labels = !settings.zen_labels);
+    pair.settle();
+    let kept = [documents::NEUE_UI, documents::WEBS, documents::CLASSIC_UI];
+    {
+        let app = pair.phone.app.borrow();
+        let library = app.library.as_deref().expect("a library");
+        for key in kept {
+            let text = prefs::get(library, key).expect("read").unwrap_or_else(|| r#"{"format":"TCG"}"#.into());
+            prefs::upsert(library, key, &text.replacen('{', r#"{"fromLater":1,"#, 1)).expect("written");
+        }
+    }
+    pair.phone.restart();
+    let auto_save = {
+        let app = &mut *pair.desk.app.borrow_mut();
+        app.update_settings(|settings| settings.auto_save_on = !settings.auto_save_on);
+        app.with(|webs: &mut Webs, app| webs.set_notes(app, &web, "bog"));
+        app.builder.format = Format::Ocg;
+        app.settings().auto_save_on
+    };
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    pair.phone.restart();
+    let phone = &mut *pair.phone.app.borrow_mut();
+    let format = prefs::classic_ui(phone.library.as_deref().expect("a library")).expect("read").value.format;
+    assert_eq!((phone.settings().auto_save_on, format), (auto_save, Format::Ocg));
+    assert_eq!(phone.with(|webs: &mut Webs, _| webs.library().webs[0].notes.clone()), "bog");
+    for key in kept {
+        let text = prefs::get(phone.library.as_deref().expect("a library"), key).expect("read").expect("kept");
+        assert!(text.contains(r#""fromLater":1"#), "{key}: {text}");
+    }
 }
 
 #[test]
@@ -1083,6 +1180,34 @@ fn unseen(pair: &Pair, one: impl FnOnce(&Device), other: impl FnOnce(&Device)) {
     carried(copy.path(), pair.folder.path(), &desks);
 }
 
+/// The copy a sync keeps of a clash is sent with it: deleted before the other device settles the same clash, it does not come back from there,
+/// and changed it is one deck (B1236).
+#[test]
+fn a_copy_deleted_or_changed_at_once_stays_so() {
+    for change in [false, true] {
+        let pair = Pair::new();
+        pair.desk.deck("a", "Moss", &[1]);
+        pair.settle();
+        unseen(&pair, |desk| desk.deck("a", "Moss", &[1, 2]), |phone| phone.deck("a", "Moss", &[1, 3]));
+        assert_eq!(pair.sync(&pair.desk).copies, 1);
+        let holds = pair.desk.holds();
+        let copy = holds.keys().find_map(|path| path.strip_prefix("decks/copy-")?.strip_suffix(".json"));
+        let copy = format!("copy-{}", copy.expect("a copy"));
+        if change {
+            pair.desk.deck(&copy, "Moss (from Desk)", &[1, 9]);
+        } else {
+            pair.desk.drop_deck(&copy);
+        }
+        pair.settle();
+        let wanted: &[&str] = if change { &["Moss", "Moss (from Desk)"] } else { &["Moss"] };
+        assert_eq!((pair.desk.decks(), pair.phone.decks()), (strings(wanted), strings(wanted)), "changed: {change}");
+    }
+}
+
+fn strings(of: &[&str]) -> Vec<String> {
+    of.iter().map(ToString::to_string).collect()
+}
+
 #[test]
 fn two_versions_neither_had_seen_are_both_kept() {
     let pair = Pair::new();
@@ -1427,6 +1552,11 @@ fn the_page_says_what_every_other_device_runs() {
     let was = place.read("devices/dkotlin0001.json").expect("read");
     let said = line(&pair.desk);
     assert!(said.contains(&format!("{} (9.9.9)", pair.phone.name)), "{said}");
+    // Its name is whatever its list gives: one line of it is said, and no more.
+    let long = list("dstrange001", &format!("Shelf\nWon! {}", "1".repeat(5_000)), long_ago, Some("9.9.8"));
+    place.write("devices/dstrange001.json", long.as_bytes()).expect("sent");
+    let said = line(&pair.desk);
+    assert!(said.contains("Shelf Won! 111") && said.contains("(9.9.8)") && said.len() < 400, "{said}");
     assert_eq!(was.as_deref(), Some(kotlin.as_bytes()), "another device's list is its own");
     let stamp = |place: &FolderPlace| {
         let of = |name: &String| place.read(&format!("devices/{name}")).expect("read");
@@ -2092,11 +2222,7 @@ fn settings_that_cannot_be_kept_here_are_said_and_nothing_older_goes_out_over_th
     pair.settle();
     pair.phone.app.borrow_mut().update_settings(|settings| settings.theme = NeueTheme::Ink);
     pair.sync(&pair.phone);
-    // The desk's row was written by a newer app: it is read, and never written over.
-    let app = pair.desk.app.borrow();
-    let library = app.library.as_deref().expect("a library");
-    prefs::upsert(library, "neue.ui", r#"{"from a later year":1}"#).expect("written");
-    drop(app);
+    pair.desk.takes_no("neue.ui");
     pair.desk.restart();
     let was = pair.desk.app.borrow().settings().clone();
     let phone = memory::on_disk(&pair.phone.root).expect("it has synced").device;
@@ -2211,6 +2337,14 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     pair.settle();
     broken(&pair);
     assert_eq!((kept(&pair), groups(&pair.desk)), (vec!["{\"groups\":".to_string()], 0));
+    // Said this once, so it stands long enough to be read (B1525).
+    let stands = |device: &Device| {
+        let app = device.app.borrow();
+        let note = app.notes.said().expect("said");
+        (note.words().split(" could not be read").next().unwrap_or_default().to_string(), note.lasts())
+    };
+    let said = ("The groups and siding of \u{201c}Moss\u{201d}".to_string(), 30_000);
+    assert_eq!(stands(&pair.desk), said);
     pair.settle();
     assert_eq!((groups(&pair.desk), groups(&pair.phone)), (1, 1), "back here, and never gone there");
     // With no other device it is a deck like any other: an edit of it is saved.
@@ -2224,6 +2358,7 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     full.desk.deck("a", "Moss", &[1]);
     full.desk.root.write("backups", b"in the way").expect("written");
     broken(&full);
+    assert_eq!(stands(&full.desk), said);
     let app = full.desk.app.borrow();
     assert_eq!(decks::unread(app.library.as_deref().expect("a library")).expect("read").len(), 1);
 }
@@ -2385,9 +2520,7 @@ fn webs_that_cannot_be_kept_here_are_said_and_never_told_as_deleted() {
     let web = window::web_of(br#"{"id":"w","name":"A field"}"#).map(Box::new);
     pair.phone.put(Came::Web("w".into(), web), None).expect("kept");
     pair.sync(&pair.phone);
-    // The desk's row was written by a newer app: it is read, and never written over.
-    let row = r#"{"webs":[],"from a later year":1}"#;
-    prefs::upsert(pair.desk.app.borrow().library.as_ref().expect("a library"), "neue.webs", row).expect("written");
+    pair.desk.takes_no("neue.webs");
     pair.desk.restart();
     for _ in 0..3 {
         let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();

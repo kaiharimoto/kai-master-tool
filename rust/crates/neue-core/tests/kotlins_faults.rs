@@ -36,6 +36,35 @@ fn a_lock_on_special_summons_is_none() {
     }
 }
 
+/// Nor does a card that waits for one (B1469), unless it makes one besides.
+#[test]
+fn what_waits_for_a_special_summon_makes_none() {
+    for text in [
+        "If this card is Special Summoned: Draw 1 card.",
+        "If this card is Normal or Special Summoned: You can add 1 Lantern from your Deck to your hand.",
+        "When this card is Normal Summoned, Flip Summoned or Special Summoned: You can target 1 card; destroy it.",
+        "While a Lantern is on the field, gain 300 LP each time a monster(s) is Special Summoned.",
+        "If your opponent Special Summons a monster(s) (except during the Damage Step): Draw 1 card.",
+        "When your opponent Normal or Special Summons a monster(s): Destroy it.",
+        "When a monster would be Special Summoned: You can banish this card; negate it.",
+        "While a monster that was Special Summoned is on the field: Its ATK becomes 0.",
+        "The turn after monsters were Special Summoned: Draw 1 card.",
+    ] {
+        assert!(!summons(text), "{text}");
+    }
+    for text in [
+        "If this card is Normal or Special Summoned: You can Special Summon 1 Lantern from your hand.",
+        "If your opponent controls a monster, you can Special Summon this card from your hand.",
+        "If you control a Lantern: Special Summon 1 Lantern from your GY.",
+        "When this card is destroyed, 1 Lantern is Special Summoned from your Deck.",
+        "If a Lantern is destroyed: This card is Special Summoned from your GY.",
+        "1 Lantern is Special Summoned at the end of a turn. If it is, draw 1 card.",
+        "The cliff is Special Summoned.",
+    ] {
+        assert!(summons(text), "{text}");
+    }
+}
+
 /// "Cards like this" knows an archetype in a card's name that has it as its owner, and in the quotation marks of an older text.
 #[test]
 fn an_archetype_is_known_in_the_possessive_and_between_two_apostrophes() {

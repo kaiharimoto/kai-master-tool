@@ -129,7 +129,7 @@ pub static MOUSE: &[DuelBinding] = &[
         DuelTarget::MyCard,
         "Click",
         DuelInputAction::Inspect,
-        "Select it: what it can do stands beside it, and the inspector reads it",
+        "Select it: what it can do stands beside it, and its details are read",
     ),
     bind(
         DuelTarget::MyCard,
@@ -273,7 +273,7 @@ pub static TOUCH: &[DuelBinding] = &[
         DuelTarget::MyCard,
         "Tap",
         DuelInputAction::Inspect,
-        "Select it: what it can do stands beside it, and the inspector reads it",
+        "Select it: what it can do stands beside it, and its details are read",
     ),
     bind(
         DuelTarget::MyCard,
@@ -300,7 +300,7 @@ pub static TOUCH: &[DuelBinding] = &[
         "Put it in the selection, or take it out; the bar over your hand then moves them all",
     ),
     bind(DuelTarget::MyCard, "Hold, then Point", DuelInputAction::Ping, "Point at it for the other player"),
-    bind(DuelTarget::TheirCard, "Tap", DuelInputAction::Inspect, "Read it in the inspector"),
+    bind(DuelTarget::TheirCard, "Tap", DuelInputAction::Inspect, "Read its details"),
     bind(DuelTarget::TheirCard, "Double-tap", DuelInputAction::DefaultVerb, "Target it"),
     bind(DuelTarget::TheirCard, "Drag", DuelInputAction::Move, "Take control of it, or send it somewhere"),
     bind(DuelTarget::TheirCard, "Press and hold", DuelInputAction::Verbs, "Every verb for it"),

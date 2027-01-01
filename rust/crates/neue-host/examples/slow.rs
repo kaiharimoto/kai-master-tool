@@ -263,15 +263,20 @@ fn phone(root: &DataRoot, was: Slow) -> Phone {
         (PageId::Siding, "siding"),
         (PageId::Format, "format"),
         (PageId::Prep, "prep"),
-        (PageId::Shootout, "shootout"),
+        (PageId::Duel, "duel"),
         (PageId::Settings, "settings"),
         (PageId::Builder, "builder"),
         (PageId::Decks, "decks"),
     ] {
+        assert!(
+            slow.host.lay_out().expect("a page").placed.press_at(&format!("shell:go:{name}")).is_some(),
+            "no {name}"
+        );
         page = page.max(tapped(&mut slow, Duration::ZERO, |placed| placed.press_at(&format!("shell:go:{name}"))));
         assert_eq!(slow.host.shell.on(), to);
     }
     picture(&mut slow.surface, "phone-decks.png");
+    assert!(slow.host.lay_out().expect("a page").placed.press_at("decks:row:made-up-0").is_some(), "no deck");
     let deck = tapped(&mut slow, Duration::ZERO, |placed| placed.press_at("decks:row:made-up-0"));
     assert_eq!(slow.host.app.builder.deck_id.as_deref(), Some("made-up-0"), "the deck is open");
     picture(&mut slow.surface, "phone-deck.png");

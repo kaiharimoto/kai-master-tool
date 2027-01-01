@@ -77,7 +77,7 @@ pub(super) fn decline(app: &mut App, row: usize) {
         tray::settled(app, &aside.deck_id, &deed, "You said not now to that change on its card.").err()
     });
     if let Some(why) = said {
-        app.note(why);
+        app.note_lasting(why, 10_000);
     }
 }
 
