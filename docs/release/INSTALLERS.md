@@ -117,5 +117,5 @@ The app waited a tenth of a second for its own small files. Nothing waited in th
 - a finished download of an update was refused its name, and the person read a system's words;
 - a rendered video was refused all nine of its names within a moment.
 
-All three now ask again for up to ten seconds, for this one fault and on Windows alone (`neue_profile::once_let_go`). A full disk is still said at once. Held by two tests in `neue-profile`, one of
+All three now ask again for up to ten seconds, soon at first (5 ms, then twice as long each time), for this one fault and on Windows alone (`neue_profile::once_let_go`). A full disk is still said at once. Held by three tests in `neue-profile`, one of
 them a real folder on a real Windows, which has not run yet: it compiles for Windows here.

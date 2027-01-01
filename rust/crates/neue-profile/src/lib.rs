@@ -49,7 +49,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 pub mod halves;
 pub mod lexical;
@@ -765,7 +765,7 @@ fn beside(relative: &str) -> String {
 ///
 /// The system's, of the last try.
 pub fn in_its_place(from: &Path, to: &Path) -> io::Result<()> {
-    placed(from, to, || std::thread::sleep(std::time::Duration::from_millis(40)))
+    placed(from, to, || std::thread::sleep(Duration::from_millis(40)))
 }
 
 /// `once`, tried again for up to ten seconds while Windows says that the file is another program's: a virus scanner looks at every file as
@@ -777,17 +777,42 @@ pub fn in_its_place(from: &Path, to: &Path) -> io::Result<()> {
 ///
 /// The last try's.
 pub fn once_let_go<T>(once: impl FnMut() -> io::Result<T>) -> io::Result<T> {
-    let_go(once, || std::thread::sleep(std::time::Duration::from_millis(100)))
+    let_go(once, std::thread::sleep)
 }
 
-fn let_go<T>(mut once: impl FnMut() -> io::Result<T>, mut wait: impl FnMut()) -> io::Result<T> {
-    for _ in 0..100 {
+/// A short wait first, since a scanner that holds every one of thousands of files does so for a moment each; then twice as long each time.
+fn let_go<T>(mut once: impl FnMut() -> io::Result<T>, mut wait: impl FnMut(Duration)) -> io::Result<T> {
+    let (mut next, mut waited) = (Duration::from_millis(5), Duration::ZERO);
+    while waited < Duration::from_secs(10) {
         match once() {
-            Err(error) if is_anothers(error.raw_os_error()) => wait(),
+            Err(error) if is_anothers(error.raw_os_error()) => wait(next),
             went => return went,
         }
+        waited += next;
+        next = (next * 2).min(Duration::from_millis(100));
     }
     once()
+}
+
+/// The file `path` removed, [`once_let_go`]. One that went while it was waited for is removed.
+///
+/// # Errors
+///
+/// The last try's.
+pub fn removed_once_let_go(path: &Path) -> io::Result<()> {
+    once_let_go(removes(|| fs::remove_file(path)))
+}
+
+/// `remove` as it is asked again: what was held and is gone by the next try was being removed already, and that is no fault.
+fn removes(mut remove: impl FnMut() -> io::Result<()>) -> impl FnMut() -> io::Result<()> {
+    let mut held = false;
+    move || match remove() {
+        Err(error) if held && error.kind() == io::ErrorKind::NotFound => Ok(()),
+        went => {
+            held = went.is_err();
+            went
+        }
+    }
 }
 
 /// Whether a system's number says on Windows that the file is another's just now: refused, shared with nobody, or a part of it locked. No
@@ -803,7 +828,7 @@ fn is_anothers(number: Option<i32>) -> bool {
 ///
 /// The last try's.
 pub fn insist(write: impl FnMut() -> Result<(), Refusal>) -> Result<(), Refusal> {
-    insisted(write, || std::thread::sleep(std::time::Duration::from_secs(1)))
+    insisted(write, || std::thread::sleep(Duration::from_secs(1)))
 }
 
 fn insisted(mut write: impl FnMut() -> Result<(), Refusal>, mut wait: impl FnMut()) -> Result<(), Refusal> {
@@ -871,7 +896,7 @@ pub fn is_kotlins_folder(folder: &Path) -> Result<bool, Refusal> {
 ///
 /// Nothing is there, or it may not be looked at.
 pub fn standing(path: &Path) -> io::Result<PathBuf> {
-    stood(|| fs::canonicalize(path), || std::thread::sleep(std::time::Duration::from_millis(2)))
+    stood(|| fs::canonicalize(path), || std::thread::sleep(Duration::from_millis(2)))
 }
 
 fn stood(mut once: impl FnMut() -> io::Result<PathBuf>, mut wait: impl FnMut()) -> io::Result<PathBuf> {
@@ -1674,7 +1699,7 @@ impl DataRoot {
     /// # Errors
     ///
     /// The wall refuses the lock's file, or the system will not lock it (a folder on some shares cannot be).
-    pub fn hold(&self, wait: std::time::Duration) -> Result<Option<lock::Hold>, Refusal> {
+    pub fn hold(&self, wait: Duration) -> Result<Option<lock::Hold>, Refusal> {
         let path = self.inside(if self.taken { lock::KOTLINS } else { lock::FILE })?;
         lock::take(&path, wait).map_err(|error| io(&path, &error))
     }
@@ -1690,7 +1715,7 @@ impl DataRoot {
             let path = self.inside(relative)?;
             fs::read(&path).map_err(|error| io(&path, &error))
         };
-        read_again(once, || std::thread::sleep(std::time::Duration::from_millis(2)))
+        read_again(once, || std::thread::sleep(Duration::from_millis(2)))
     }
 
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
