@@ -1,3 +1,30 @@
+# Is the second tree slower or heavier than 1.90.3?
+
+By r76b, 1 January 2027, as [below](#is-the-joined-tree-slower-or-heavier-than-the-weeks): 1.90.3 is `b670a5dabc`, the second tree `8f8cc70668` with the mend `c0003f6b8a`. Before the mend it was measured at `732f1b1b2f`, in
+rounds of its own. Milliseconds of the window's thread, the middle of five rounds, Ai off.
+
+| | 1.90.3 | The second tree | |
+|---|---|---|---|
+| A start: all of it, after 8 s | 238 | 249 | the same |
+| **A search: seven letters** | 148 | 162 | the same; 175 and **238** before the mend |
+| **The worst letter of them** | 28 | 66 | more, apart: the first card found stands up, 180 ms |
+| The wheel over the pool, over the deck | 509, 3,839 | 476, 3,826 | the same |
+| The pointer over the deck | 1,810 | 1,820 | the same |
+| The ten pages turned to again, together | 61.8 | 57.1 | 8 % less. Decks and the Builder take 1.2 and 1.7 ms more, not apart |
+| 30 s at rest | 0 | 0 | |
+| Memory opened, and after use, MB | 84, 112 | 95, 123 | not apart (78 to 114, and 85 to 99) |
+| Memory opened, the allocator's spare given back | 73 to 74 | 74 to 76 | the same |
+
+**The search (B1699).** It was not the search. A card that is chosen stands up with a glide now, as kai asked, and the first card found is chosen. A glide asks for its next frame at once, and nothing held the desk back: it drew as
+often as the processor could. It takes a step now for each frame the screen shows, sixty a second where the system does not say. What is left of it is some eleven frames over 180 ms.
+
+**Held from here on** by `rust/budgets.json`: `letterMs` (51 measured on one slow core, three times that allowed) and `letterFrames`, the most frames drawn for one letter: 14, and 18 allowed. The
+second is the one that would have noticed this, as it is nearly the same on any machine. Before the mend it was as many as the processor could draw.
+
+**What 1.90.3 does** (the same code, unpaced): a glide is short, and nothing at rest. But **deep zen** floats its cards for as long as somebody was there in the last ten minutes: 94 % of a core in both builds here,
+since a frame of it takes longer than a sixtieth of a second on this processor. On a faster one 1.90.3 still takes the whole core and draws frames nobody sees; the second tree takes what sixty of them cost. A mouse moving over the
+deck took half a core in both, over *Decks* 7 to 8 %.
+
 # Is the joined tree slower or heavier than the week's?
 
 By r76b, 31 December 2026. The week's is `fc173d07f9`, the joined tree `3903b9609f` with the two mends below. Both as they ship, on one computer (two cores of a
