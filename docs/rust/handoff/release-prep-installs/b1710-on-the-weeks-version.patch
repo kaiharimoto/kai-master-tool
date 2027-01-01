@@ -1,25 +1,25 @@
-From cf7fdbea15b2aa61bb3e1bce59152990e706faf2 Mon Sep 17 00:00:00 2001
+From 11971be95ee766701b2690ec1252476b864ea7c7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Fri, 1 Jan 2027 13:05:16 +0000
+Date: Fri, 1 Jan 2027 14:29:31 +0000
 Subject: [PATCH] What a sync that broke off had taken is never an edit of this
  device (B1710) [skip ci]
 
 Before a group of files is taken, one line on the disk says what is about to come over what is here. The next sync takes a file
-that is exactly that for come. Guides too. Read by hunt/platform and reviewer A; the last test and its line are reviewer A's.
+that is exactly that for come. Guides too. Read by hunt/platform and reviewer A, whose lines and tests are in it.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
 ---
  rust/crates/neue-core/src/sync/sync.rs        |   7 +-
- rust/crates/neue-core/src/sync/sync_engine.rs |  36 +++-
- rust/crates/neue-core/src/sync/taken.rs       |  45 ++++-
+ rust/crates/neue-core/src/sync/sync_engine.rs |  36 ++-
+ rust/crates/neue-core/src/sync/taken.rs       |  51 +++-
  rust/crates/neue-core/tests/sync_apart.rs     |  11 +-
  rust/crates/neue-pages/src/sync/items.rs      |  16 +-
- rust/crates/neue-pages/src/sync/memory.rs     |  34 +++-
+ rust/crates/neue-pages/src/sync/memory.rs     |  34 ++-
  rust/crates/neue-pages/src/sync/mod.rs        |   4 +-
  rust/crates/neue-pages/src/sync/tests.rs      |  12 +-
- .../src/sync/tests/ended_between.rs           | 181 ++++++++++++++++++
- 9 files changed, 307 insertions(+), 39 deletions(-)
+ .../src/sync/tests/ended_between.rs           | 222 ++++++++++++++++++
+ 9 files changed, 354 insertions(+), 39 deletions(-)
  create mode 100644 rust/crates/neue-pages/src/sync/tests/ended_between.rs
 
 diff --git a/rust/crates/neue-core/src/sync/sync.rs b/rust/crates/neue-core/src/sync/sync.rs
@@ -103,7 +103,7 @@ index a2acd0f81a..5f2e494fa5 100644
      /// by the time its step comes, is that step's to meet.
      fn ahead(&mut self, steps: &[Step]) {
 diff --git a/rust/crates/neue-core/src/sync/taken.rs b/rust/crates/neue-core/src/sync/taken.rs
-index f9ca6df0b2..747ee4feec 100644
+index f9ca6df0b2..b0cf5e6b5b 100644
 --- a/rust/crates/neue-core/src/sync/taken.rs
 +++ b/rust/crates/neue-core/src/sync/taken.rs
 @@ -38,6 +38,8 @@ kotlinx_class! {
@@ -139,15 +139,27 @@ index f9ca6df0b2..747ee4feec 100644
      for taken in taken {
          let over = taken.last_sync == state.last_sync;
          for (path, version) in taken.items.0 {
-@@ -70,6 +81,7 @@ pub fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = Taken>) -> Ve
+@@ -70,12 +81,19 @@ pub fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = Taken>) -> Ve
              if known.as_ref().is_some_and(|(_, known)| !over && !version.newer_than(known)) {
                  continue;
              }
++            // What was to go had come as an earlier sync ended, which could not say so: it was agreed by then.
++            let came = taken.was.0.iter().find(|(of, _)| *of == path).and_then(|(_, was)| {
++                let of = |(of, said): &&(String, Version)| *of == path && said.content() == Some(was.hash.as_str());
++                coming.iter().rfind(of).map(|(_, said)| said.clone())
++            });
 +            coming.retain(|(of, _)| *of != path);
              let earlier = undone.iter().position(|one| one.path == path).map(|at| undone.remove(at));
              // A line that does not say what was to go is of what came, or of a deletion that was done.
              if let Some((_, was)) = taken.was.0.iter().find(|(of, _)| *of == path) {
-@@ -85,26 +97,43 @@ pub fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = Taken>) -> Ve
+                 // Said twice of the very same, it was not done the first time either.
+                 let before = match earlier {
+                     Some(earlier) if earlier.was == *was => earlier.before,
++                    _ if came.is_some() => came,
+                     _ => known.as_ref().map(|(_, known)| known.clone()),
+                 };
+                 undone.push(Undone { path: path.clone(), was: was.clone(), said: version.clone(), before });
+@@ -85,26 +103,43 @@ pub fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = Taken>) -> Ve
                  None => state.items.0.push((path, version)),
              }
          }
@@ -450,10 +462,10 @@ index 5a04b8bcd5..938cdf77f9 100644
  /// Rewritten with the length and the time it had, a file reads as unchanged until what came is refused; then it is read again.
 diff --git a/rust/crates/neue-pages/src/sync/tests/ended_between.rs b/rust/crates/neue-pages/src/sync/tests/ended_between.rs
 new file mode 100644
-index 0000000000..7b3f78b4a4
+index 0000000000..3a81254508
 --- /dev/null
 +++ b/rust/crates/neue-pages/src/sync/tests/ended_between.rs
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,222 @@
 +//! The app ended by force after a file had come and before it was written down that it had: what is on the disk then is the file as it
 +//! was sent, with the time it came. It is no edit of that device's.
 +
@@ -633,6 +645,47 @@ index 0000000000..7b3f78b4a4
 +                break;
 +            }
 +        }
++    }
++}
++
++/// A file came as a sync ended, and was deleted where it came from. The next sync ends by force between the word of that deletion here and
++/// the deed: the one after it deletes the file, and takes it for no edit of this device's.
++#[test]
++fn what_came_unsaid_and_is_to_be_deleted_is_no_edit_of_this_device() {
++    for at in FILES {
++        let pair = Pair::new();
++        pair.desk.write(at, "\"one\"");
++        pair.desk.write("ai/decks/other.md", "- Moss");
++        pair.settle();
++        later(60_000);
++        pair.desk.write(at, "\"two\"");
++        pair.sync(&pair.desk);
++        later(60_000);
++        let place = pair.place();
++        let happens: Box<dyn FnOnce()> = Box::new(|| pair.phone.write(at, "\"two\""));
++        let ends = Meanwhile { place: &place, happens: Cell::new(Some(happens)) };
++        assert!(pair.phone.sync(&ends).is_err(), "{at}");
++        drop(ends);
++        pair.phone.restart();
++        later(60_000);
++        std::fs::remove_file(pair.desk.dir.path().join("data").join(at)).expect("deleted");
++        pair.sync(&pair.desk);
++        later(60_000);
++        // Said as the sync that deletes says it, and not done.
++        let phone = &pair.phone;
++        let kept = super::memory::on_disk(&phone.root).expect("a state");
++        let over = (phone.read("sync/library.txt").expect("a mark"), kept.last_sync);
++        // By the name it has in the store.
++        let two = neue_core::sync::sha256::hex(b"\"two\"");
++        let (path, item) = phone.here().into_iter().find(|(_, item)| item.hash == two).expect("it came");
++        let was = neue_core::sync::taken::Was::of(&item);
++        let gone =
++            super::Version { at: super::now() - 90_000, device: "desk".into(), deleted: true, ..Default::default() };
++        super::memory::deletes(&phone.root, &over, (&path, &gone), Some(was)).expect("written");
++        pair.phone.restart();
++        later(60_000);
++        pair.settle();
++        assert_eq!(both(&pair, at), [None, None], "{at}");
 +    }
 +}
 -- 

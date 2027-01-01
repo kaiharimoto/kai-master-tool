@@ -206,6 +206,8 @@ class Days(day_five.Three):
                     # No fault: the rule goes by the device's own clock. Which of the two times it had wrong is said.
                     self.early.append(round((self.now - c.truly) / DAY))
                     self.whose["as it looked" if abs(d.offset) >= DAY else "as the crew ended"] += 1
+                    if self.args.counted and self.early[-1] < 23:
+                        self.fault(f"{d.name} cleared a crew {self.early[-1]} days after its true end: no clock may win more than a week")
                     self.say(f"    early: the clock was {d.offset // DAY} days out now and {(c.ended - c.truly) // DAY} as it ended")
             c.cleared = True
             # It is gone everywhere from now on, by nobody's loss.
@@ -426,7 +428,9 @@ class Days(day_five.Three):
                 if len(lines.get(ident, [])) > 1:
                     self.twice += 1
                 due = c.device is d and d.engine != "kotlin" and not any(o.waits and o.device is d and o.conversation == c.conversation for o in self.crews)
-                due = due and self.now - max(c.ended, c.decided) > 32 * DAY and self.now - self.switched[d.name] > 16 * DAY
+                # By its own count of days a device that was off, or whose clock jumped, takes longer (B1787): never so long as this.
+                age, here = (90, 90) if self.args.counted else (32, 16)
+                due = due and self.now - max(c.truly, c.ended, c.decided) > age * DAY and self.now - self.switched[d.name] > here * DAY
                 if due and not c.cleared:
                     self.fault(f"{d.name} has not cleared {ident}, {(self.now - max(c.ended, c.decided)) / DAY:.0f} days old")
                 # A folder put back from an older copy may have the change waiting again: then its crew stays, log and all.
@@ -460,6 +464,7 @@ def main():
     p.add_argument("--seeds", default="1-5")
     p.add_argument("--days", type=int, default=110)
     p.add_argument("--cuts", action="store_true")
+    p.add_argument("--counted", action="store_true", help="the programs clear by the days they counted themselves (B1787)")
     p.add_argument("--plant", choices=["deletes", "history", "idle", "line"])
     args = p.parse_args()
     args.folder, args.conflicted, args.mended, args.carried, args.rust = os.path.realpath(args.folder), False, "", False, ""
