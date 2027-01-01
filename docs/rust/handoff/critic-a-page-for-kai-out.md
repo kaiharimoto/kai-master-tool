@@ -99,7 +99,7 @@ are. *May we rename them?*
 
 **14. The three sample decks.** They are in the project's public folder, where anybody can read them. *May they stay there?*
 
-**That was all we ask.** "Yes to all", or "all but" and the numbers.
+**That was all we ask.** "Yes to all", or "all but" and the numbers. One more, 29, we build unless you say no.
 
 ## To look at when you like
 
@@ -215,7 +215,7 @@ A full phone, a microphone that a call has taken, notifications that are off. To
 
 </details>
 
-**29. One banlist mark.** The mark in a card's corner goes by what you play, on every page.
+**29. One banlist mark.** The mark in a card's corner goes by what you play, on every page. Say "not 29" if you would rather keep it.
 *[Picture 32 of the working page]*
 <details><summary>More</summary>
 
