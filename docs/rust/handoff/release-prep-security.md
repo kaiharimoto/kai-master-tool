@@ -35,7 +35,9 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   (the cards before something is deleted, the questions before a deck or a web goes, a damaged copy in the sync folder), and no guest of the Lounge is called Neue. Right as it was, and why:
   a schedule that changed elsewhere is shown whole before its *Confirm* counts; a phone's notification names nothing; no link in an answer of Ai's can be pressed, and a guide's shows its
   address; the table's own lines at the Lounge have a name no guest can have; a page's notices in the World count pages and name none.
-- **Next**: what joins the tree after `d0b7b58401`.
+- **Read since**, where words from outside come in: what joined the tree from `d0b7b58401` to `828d5566b2`. Nothing in it that somebody could use. The privacy page's facts say now that
+  the list of cards is asked for again while there are none (B1748); the words on the site stand as they are.
+- **Next**: what joins the tree after `828d5566b2`.
 
 ## On top of the joined tree, 31 December 2026
 

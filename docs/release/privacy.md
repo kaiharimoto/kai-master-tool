@@ -16,7 +16,7 @@ any website does.
 
 | Who is asked | For what | When |
 | --- | --- | --- |
-| YGOPRODeck, `db.ygoprodeck.com` | The list of cards | At the first start, then at a start once it is a week old |
+| YGOPRODeck, `db.ygoprodeck.com` | The list of cards | At the first start, then at a start once it is a week old. In the Rust app, while it has no cards at all, again by itself: once a minute while nobody answers, and ever more seldom, up to an hour, where somebody does (B1748). The same question, and nothing more in it |
 | Yugipedia, `yugipedia.com` | Where cards were printed, and the Forbidden & Limited lists | The same |
 | GitHub, `api.github.com` | Whether there is a newer version | At each start |
 | YGOPRODeck, `images.ygoprodeck.com` | A small picture of each card on screen | As a card is first shown, then kept. In the Rust app after 2.0.0, one that was kept before its card's English release, or within 60 days after it, is asked about again once a week from four weeks before that day until 60 days after it, since the English picture takes the Japanese one's place there; and any of them when *Get picture again* is pressed. YGOPRODeck can tell which cards were looked at |
