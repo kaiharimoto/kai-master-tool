@@ -24,6 +24,9 @@ const NOW: i64 = 1_798_761_600_000;
 /// What the manifest of the first version that made one said (1.0.69), with nothing that came since.
 const FIRST: &str = r#"{"format":1,"version":"1.0.69","at":1759300000000,"reason":"By hand","decks":0,"files":0}"#;
 
+/// The folders a backup goes through.
+const FOLDERS: [&str; 8] = ["ai", "custom-art", "present", "duel", "world", "shootout", "deckversions", "effects"];
+
 fn zipped(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, data) in entries {
@@ -48,8 +51,7 @@ fn home() -> Home {
 
 impl Home {
     fn files(&self) -> BTreeMap<String, Vec<u8>> {
-        let folders = ["ai", "custom-art", "present", "duel", "world", "shootout", "deckversions", "effects"];
-        let all = folders.iter().flat_map(|folder| self.root.files(folder).expect("listed"));
+        let all = FOLDERS.iter().flat_map(|folder| self.root.files(folder).expect("listed"));
         all.map(|name| (name.clone(), self.root.read(&name).expect("read"))).collect()
     }
 
@@ -271,4 +273,106 @@ fn a_backup_of_every_age_that_was_cut_short_gives_only_what_is_whole() {
         }
     }
     println!("{most} of {}", all.len());
+}
+
+/// One of everything this build keeps, for an older one to take: `NEUE_AGES` names a folder, `gives` leaves `laid.nmtbackup` there, and
+/// each older build that took it leaves one of its own, `taken-*.nmtbackup`, which `takes_back` holds against what was given. What the
+/// older ones run is in `docs/rust/handoff/tests/`: `taking.rs` in the `neue-store/tests` of a Rust one, `TakingTest.kt` in the
+/// `neue/src/jvmTest` of a Kotlin one. Without the folder there is nothing to do.
+mod over_the_years {
+    use super::*;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    const DECK: &str = r#"{"id":"old","name":"Made up \u0130","main":[900000001,900000001],"side":[900000002],"notes":"1,5",
+        "extended":{"groups":[],"goalsSomebodyHas":{"n":1234.5}},"createdAt":5,"updatedAt":6}"#;
+    const SETTINGS: &str = r#"{"scale":1.15,"foil":"across","foilOfALaterOne":{"n":1}}"#;
+    const WEBS: &str = r#"{"webs":[{"id":"w","name":"Field","entries":[{"deckId":"old","mine":true,"share":25}]}]}"#;
+    const PREP: &str = r#"{"notOfThisAge":[1]}"#;
+
+    fn folder() -> Option<PathBuf> {
+        std::env::var_os("NEUE_AGES").map(PathBuf::from)
+    }
+
+    /// A file for every store on the list: a `*` is a made-up name, and a folder has one file in it.
+    fn every_store() -> Vec<(String, Vec<u8>)> {
+        let list = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stores.txt");
+        let list = fs::read_to_string(list).expect("the list");
+        let rows =
+            list.lines().filter(|line| !line.starts_with([' ', '#', '-'])).filter_map(|line| line.split_once(" | "));
+        let places = rows.filter_map(|(places, _)| places.split(", ").next());
+        let named = places
+            .map(|place| place.replace('*', "made-up"))
+            .filter(|place| place.contains('/') && !place.contains(' '));
+        let file = |place: String| if place.ends_with('/') { format!("{place}made-up.txt") } else { place };
+        named.map(file).map(|name| (name.clone(), format!("made up for {name}").into_bytes())).collect()
+    }
+
+    fn given() -> Home {
+        let here = home();
+        // What is on the list and is no document goes first: where a shape is known, it lies there as it is.
+        let all = every_store().into_iter().chain(all_files());
+        for (name, data) in all.filter(|(name, _)| FOLDERS.iter().any(|folder| name.starts_with(&format!("{folder}/"))))
+        {
+            here.put(&name, &data);
+        }
+        let words =
+            [("decks/old.json", DECK), (shape_of::NEUE_UI, SETTINGS), (shape_of::WEBS, WEBS), (shape_of::PREP, PREP)];
+        let done = here.takes(&words.map(|(name, text)| (name.to_string(), text.into())));
+        assert_eq!((done.decks, done.settings.len(), done.left.len()), (1, 3, 0), "{done:?}");
+        here
+    }
+
+    #[test]
+    fn gives() {
+        let Some(folder) = folder() else { return };
+        fs::write(folder.join("laid.nmtbackup"), given().gives()).expect("there");
+    }
+
+    /// Whether a document of the library says the same: how it is written may differ, a deck counts as changed when it is put back, and
+    /// what is a device's own is that one's.
+    fn same(name: &str, was: &str, is: &str) -> bool {
+        if name == shape_of::NEUE_UI {
+            let read = |text: &str| kotlinx::decode::<NeuePreferences>(text, &shape_of::CONFIG).expect("read");
+            let fresh = prefs::neue_ui(&home().library).expect("read").value;
+            return backup::kept_on_this_device(read(was), &fresh) == backup::kept_on_this_device(read(is), &fresh);
+        }
+        if name.starts_with("decks/") {
+            let read = |text: &str| shape_of::deck(text).map(|deck| shape_of::BackupDeck { updated_at: 0, ..deck });
+            return read(was) == read(is);
+        }
+        name.starts_with("prefs/") && json::parse(was).ok() == json::parse(is).ok()
+    }
+
+    #[test]
+    fn takes_back() {
+        let Some(folder) = folder() else { return };
+        let given = backup::read(&fs::read(folder.join("laid.nmtbackup")).expect("given")).expect("a backup");
+        let mut wrong = Vec::new();
+        let back = fs::read_dir(&folder).expect("the folder").map(|entry| entry.expect("an entry").path());
+        let back: Vec<PathBuf> =
+            back.filter(|file| file.file_name().is_some_and(|n| n.to_string_lossy().starts_with("taken-"))).collect();
+        for file in &back {
+            let read = backup::read(&fs::read(file).expect("read")).expect("a backup");
+            for (name, data) in given.entries().filter(|(name, _)| *name != shape_of::MANIFEST) {
+                let Some(now) = read.get(name) else {
+                    wrong.push(format!("{}: {name} is lost", file.display()));
+                    continue;
+                };
+                let (was, is) = (String::from_utf8_lossy(data), String::from_utf8_lossy(now));
+                // A campaign waits after a restore: its log has that line more.
+                let waits = name.ends_with("/log.jsonl") && is.starts_with(&*was);
+                if was != is && !waits && !same(name, &was, &is) {
+                    wrong.push(format!("{}: {name}\n  was {was}\n  is  {is}", file.display()));
+                }
+            }
+            let here = home();
+            let done = backup::restore(&here.library, &here.root, &read, NOW).expect("put back");
+            if !done.left.is_empty() {
+                wrong.push(format!("{}: left {:?}", file.display(), done.left));
+            }
+        }
+        assert!(!back.is_empty(), "nobody took it");
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
 }
