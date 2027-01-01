@@ -42,10 +42,12 @@ const BACK: &str = "start:back";
 const SKIP: &str = "start:skip";
 const NEXT: &str = "start:next";
 const PRIVACY: &str = "start:privacy";
+const LOUNGE_STEPS: &str = "start:lounge:steps";
 const PAST: &str = "start:past";
 const FETCH: &str = "start:fetch";
 const TYPES: &str = "start:types";
 const IMPORT: &str = "start:import";
+const PASTE: &str = "start:paste";
 const THEME: &str = "start:theme:";
 const FOIL: &str = "start:foil:";
 const PLAY: &str = "start:play:";
@@ -434,7 +436,8 @@ impl Sheet<'_> {
             );
         }
         let pad = self.px(24.0);
-        self.column(2.0, rows).outside(vec![
+        // A list to be gone into: what the step in hand asks is said first, and not all there are.
+        self.column(2.0, rows).is(Is::a(What::List).called("The steps")).outside(vec![
             Modifier::Width(self.px(300.0)),
             Modifier::FillMaxHeight,
             Modifier::Padding(pad, pad, pad, pad),
@@ -495,7 +498,11 @@ impl Sheet<'_> {
                             "Open a .ydk or .ydkx file from EDOPro, Master Duel exporters or YGOPRODeck{scans}"
                         )),
                         self.ink("Coming from another device? Set up sync next, and your decks arrive by themselves."),
-                        self.actions(vec![self.action(IMPORT, "Import a deck file", false)]),
+                        self.ink("Or copy a deck's ydke code or its list of cards anywhere, and paste it here."),
+                        self.actions(vec![
+                            self.action(IMPORT, "Import a deck file", false),
+                            self.action(PASTE, "Paste a deck", false),
+                        ]),
                     ],
                 )
             }
@@ -537,7 +544,7 @@ impl Sheet<'_> {
                 crate::places::to(SettingsTopic::Teaching, Some("Seminars"), "Assistant \u{203a} Seminars")
             )
         } else {
-            "Fast is quickest for short commands. Holding M without the model asks again.".to_string()
+            "Fast is best for short commands. If you skip this, the app asks again when you first hold M.".to_string()
         };
         parts.push(self.quiet(&then));
         self.column(16.0, parts)
@@ -584,7 +591,7 @@ impl Sheet<'_> {
         let legality = if app.builder.form.phone() {
             "the line under the deck's name, or More \u{203a} Legality."
         } else {
-            "\u{201c}Legal in \u{2026}\u{201d} beside the deck's name, or I."
+            "\u{201c}Legal in \u{2026}\u{201d} beside the deck's name, or press I."
         };
         parts.push(self.column(
             6.0,
@@ -642,14 +649,16 @@ impl Sheet<'_> {
 
     fn record(&self) -> Node {
         let here = if self.app.android { "device" } else { "computer" };
+        let (page, press) =
+            if self.app.builder.form.touch() { ("Present", "tap") } else { ("Present (Ctrl 6)", "click") };
         self.column(
             16.0,
             vec![
-                self.ink(
-                    "Present (Ctrl 6) records deck profiles for YouTube: present your slides, and your camera, your voice \
-                     and every click are recorded; then the video is made from them, the slides drawn to the pixel with you \
+                self.ink(&format!(
+                    "{page} records deck profiles for YouTube: present your slides, and your camera, your voice \
+                     and every {press} are recorded; then the video is made from them, the slides drawn to the pixel with you \
                      in the camera's zone.",
-                ),
+                )),
                 devices::Step::draw(self.kit, self.app, self.column),
                 self.actions(vec![
                     self.action(RECORDS, "These are the ones", false),
@@ -676,9 +685,10 @@ impl Sheet<'_> {
         ]));
         let place = crate::places::to(SettingsTopic::Lounge, None, "Lounge hosting");
         parts.push(self.quiet(&format!(
-            "The address friends open and Cloudflare's tunnel are in {place}; docs/LOUNGE.md walks \
-             through them. Open it from Duel \u{203a} New duel \u{203a} The Lounge.",
+            "The address friends open and Cloudflare's tunnel are in {place}. Open the Lounge from Duel \u{203a} New duel \
+             \u{203a} The Lounge.",
         )));
+        parts.push(self.actions(vec![self.action(LOUNGE_STEPS, "The steps, one by one", true)]));
         self.column(16.0, parts)
     }
 
@@ -799,6 +809,7 @@ impl Dialog for Setup {
                     return After::Closes;
                 }
                 PRIVACY => updates::privacy(app),
+                LOUNGE_STEPS => updates::lounge_steps(app),
                 AI_OFF => {
                     hands::enable(app, false);
                     return self.next(app);
@@ -816,6 +827,7 @@ impl Dialog for Setup {
                     return self.next(app);
                 }
                 IMPORT => app.asked.push(Ask::ImportFile),
+                PASTE => app.asked.push(Ask::PasteDeck),
                 FETCH => {
                     hearing::fetch(app, true);
                     return self.next(app);
@@ -853,6 +865,12 @@ impl Dialog for Setup {
 
     fn key(&mut self, app: &mut App, key: &str) -> bool {
         self.took(app, &Input::Key(key, false, false, false))
+    }
+
+    /// A deck pasted is brought in from any step with no field of its own in hand.
+    fn pastes(&mut self, app: &mut App) -> bool {
+        app.asked.push(Ask::PasteDeck);
+        true
     }
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {

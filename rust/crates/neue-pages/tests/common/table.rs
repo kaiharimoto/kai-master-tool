@@ -325,7 +325,9 @@ impl Table {
 
     /// The caption beside the pointer.
     pub fn caption(&self) -> String {
-        self.window.hands.app.desk.caption.as_ref().map(|c| c.words.clone()).unwrap_or_default()
+        // As the window shows it, and not only as the table has it ready.
+        let hands = &self.window.hands;
+        hands.shell.caption(&hands.app).map(|c| c.words.clone()).unwrap_or_default()
     }
 
     /// The cards come to rest and the page as it then stands.

@@ -144,6 +144,10 @@ pub trait Engine: Send + Sync {
     fn outside_waits(&self) -> Vec<(String, Vec<CrewWrite>)> {
         Vec::new()
     }
+    /// Every conversation's writes that the app kept by itself, for it proved them.
+    fn proved(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        Vec::new()
+    }
     /// Whether this desk knows all that `conversation` read: where it does not, nothing of it goes in by itself.
     fn knows(&self, _conversation: &str) -> bool {
         false

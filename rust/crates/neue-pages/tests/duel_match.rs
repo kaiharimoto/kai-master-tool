@@ -515,7 +515,7 @@ fn stop_ends_both_runs_where_they_stand() {
     t.click("duel:match:stop");
     over(&mut t);
     let ended = t.duel().matches.ended.clone().expect("said");
-    assert!(ended.starts_with("Stopped by the person"), "{ended}");
+    assert!(ended.starts_with("Stopped by you"), "{ended}");
     assert!(t.duel().records.results.is_empty(), "a stopped match is no result");
     assert!(notes(&t).iter().any(|n| n.contains("Stopped by the person")), "{:?}", notes(&t));
     assert!(files(&t, "replays").iter().any(|r| r.contains("(stopped)")));
@@ -973,7 +973,7 @@ fn a_model_whose_provider_asks_for_room_is_given_it() {
         let at_once = second.elapsed() < Duration::from_secs(4);
         if at_once {
             assert_eq!(asked.lock().expect("whole").len(), 2, "nothing more is asked");
-            assert!(t.duel().matches.ended.as_deref().expect("said").starts_with("Stopped by the person"));
+            assert!(t.duel().matches.ended.as_deref().expect("said").starts_with("Stopped by you"));
         }
         at_once
     };

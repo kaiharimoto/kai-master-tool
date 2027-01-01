@@ -117,6 +117,9 @@ fn stop_during_a_summary_gives_the_queue_back_and_starts_nothing() {
     let (mut w, made) = open(DESK);
     show(&mut w, long(6));
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     w.click("ai:context:compact");
     assert_eq!(made.0.borrow().begun.last().map(|b| b.work.clone()), Some(Work::Summary(None)));
     assert!(ai(&w).running(), "summarising");
@@ -211,7 +214,12 @@ fn question(multiple: bool) -> Asked {
 fn asking_first_is_answered_by_its_own_presses_alone() {
     let (mut w, made) = open(DESK);
     send(&mut w, "Clear out the old decks");
-    let confirm = Asked::Confirm { title: "Delete 3 decks?".into(), detail: "Gone.".into(), action: "Delete".into() };
+    let confirm = Asked::Confirm {
+        title: "Delete 3 decks?".into(),
+        detail: "Gone.".into(),
+        action: "Delete".into(),
+        whole: String::new(),
+    };
     tell(&mut w, &made, [asks(confirm.clone())]);
     assert!(w.says("Delete 3 decks?"));
     // Enter in the box, a press on the page and the panel put away and back are no answer.
@@ -704,6 +712,43 @@ fn on_a_phone_it_has_the_screen_and_back_goes_from_it_a_step_at_a_time() {
     assert!(ai(&w).running(), "which it goes on answering behind");
 }
 
+/// The way out stands at the head's end however large the letters are (IMPROVEMENTS 103): what it costs gives way first, and then of Chat and Groups
+/// the one that is shown already.
+#[test]
+fn on_a_phone_the_way_out_of_it_is_always_in_sight() {
+    for (size, density) in [((1080, 2340), 3.0), ((2340, 1080), 3.0), ((720, 1280), 2.25)] {
+        for letters in [1.0, 1.5, 2.0, 2.6] {
+            let at = format!("{size:?} at {letters}");
+            let (mut w, _) = open((Form::Phone { tall: size.1 > size.0 }, size, density));
+            w.hands.app.font_scale = letters;
+            show(&mut w, AiSession { context: 9_000, ..long(2) });
+            w.settled();
+            let close = w.hands.page.press_at("ai:close").unwrap_or_else(|| panic!("{at}: no way out"));
+            let more = w.hands.page.press_at("ai:more").expect("More");
+            assert!(
+                close[2] <= size.0 as f32 && close[0] >= more[2] - 1.0 && more[0] >= 0.0,
+                "{at}: {more:?} {close:?}"
+            );
+            let both = w.has("ai:chat") && w.has("ai:groups");
+            assert!(w.has("ai:groups"), "{at}: the groups are a press away");
+            assert!(both || letters > 1.0, "{at}: there is room for both");
+            if !both {
+                w.tap("ai:groups");
+                assert!(w.has("ai:chat") && !w.has("ai:groups"), "{at}: and then the way back");
+                w.tap("ai:chat");
+            }
+            w.tap("ai:more");
+            w.tap("ai:close");
+            assert!(!w.has("ai:box") && !w.hands.app.covered(), "{at}: from More to the page");
+            hands::set_open(&mut w.hands.app, true);
+            w.settled();
+            assert!(w.has("ai:box") && ai(&w).session().is_some(), "{at}: opened again it is as it was");
+        }
+    }
+    let (w, _) = open(DESK);
+    assert!(!w.has("ai:close"), "beside the page it covers nothing");
+}
+
 #[test]
 fn quick_settings_are_kept_as_they_are_chosen() {
     let (mut w, _) = open(DESK);
@@ -749,6 +794,9 @@ fn old_tool_results_are_cleared_and_the_conversation_kept() {
     s.context = 9_000;
     show(&mut w, s);
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     assert!(w.says("9.0k") && w.says("Compact now"));
     w.click("ai:context:clear");
     assert_eq!(w.why_not("ai:context:clear").as_deref(), Some("No tool results to clear"));
@@ -869,6 +917,21 @@ fn it_is_writing_once_there_are_words_and_the_last_problem_is_over_once_it_is_as
     assert!(w.mentions("  writing") && !w.mentions("thinking"), "{:?}", w.said());
 }
 
+/// A line that dropped leaves the question in the conversation: it is asked again from there, not typed again and not said twice.
+#[test]
+fn what_a_dropped_line_left_unanswered_is_asked_again_in_one_press() {
+    let (mut w, made) = open(DESK);
+    send(&mut w, "Is my deck legal?");
+    let over = |auth| Told::Over { problem: Some(Problem { message: "Dropped.".into(), auth }), out_of_steps: false };
+    tell(&mut w, &made, [over(false)]);
+    w.click("ai:ask-again");
+    assert!(!w.says("Dropped.") && w.mentions("thinking"), "{:?}", w.said());
+    assert_eq!(w.said().iter().filter(|words| words.contains("Is my deck legal?")).count(), 1);
+    // A key that was refused is mended first.
+    tell(&mut w, &made, [over(true)]);
+    assert!(w.says("Dropped.") && !w.has("ai:ask-again"));
+}
+
 #[test]
 fn turned_back_a_long_conversation_has_no_gap_at_its_top() {
     let (mut w, _) = open(DESK);
@@ -968,6 +1031,9 @@ fn results_cleared_while_it_answers_are_the_run_s_to_clear() {
     show(&mut w, s);
     send(&mut w, "Go");
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     w.click("ai:context:clear");
     assert_eq!(made.0.borrow().cleared, [8]);
     let root = w.hands.app.folder.as_ref().expect("a folder");

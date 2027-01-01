@@ -594,7 +594,7 @@ impl Round {
         self.changes("companion/match.json", &["/version"]);
         Secrets::new(root.clone(), None).put("site:another", "not-a-key").expect("kept");
         self.changes("secrets/credentials.json", &["/another"]);
-        let log = Log::started(Arc::new(root.clone()), "2.0.0");
+        let log = Log::started(Arc::new(root.clone()), "2.0.0", |_| 0);
         log.event("a made-up line");
         self.changes("logs/neue.log", &["text"]);
         self.host.app.version = "2.0.0".into();

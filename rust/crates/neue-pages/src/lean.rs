@@ -13,6 +13,7 @@ use neue_kit::layout::{Chooses, Layered, Modifier, Node, Rect, View, turned};
 
 use crate::faces::{SELECT_RAISE, Slot};
 use crate::light::Lights;
+use crate::motion::Glide;
 
 /// `EYE_WIDTHS`: how far the eye is off the page, in card widths.
 const EYE: f32 = 2.2;
@@ -27,6 +28,8 @@ const RAISE: f32 = 0.04;
 const PRESS_LIFT: f32 = 1.4;
 /// A press let go settles over this long (`tween(120)`).
 const SETTLE_MS: f32 = 120.0;
+/// A selected card stands up over this long (`raiseState`, `NuMotion.BASE`), and the one before it lies down.
+const STAND_MS: i64 = 180;
 /// Under this many pixels, and this much of its lift, a carried card has caught up.
 const CAUGHT_UP: f32 = 0.1;
 
@@ -41,6 +44,10 @@ pub(crate) struct Lean {
     lag: Cell<(f32, f32, f32)>,
     /// How far each pressed card has risen, by its name on the page.
     risen: RefCell<Vec<(String, f32)>>,
+    /// Each card laid out since this was last taken, and whether it is selected.
+    laid: RefCell<HashMap<Slot, bool>>,
+    /// How far up each card is that is on its way to standing out of the page, or back into it.
+    standing: RefCell<Vec<(Slot, f32)>>,
     /// How each card of the deck leant as it was last painted, and where, by its name on the page.
     drawn: RefCell<HashMap<String, (Rect, LeanPose)>>,
 }
@@ -52,7 +59,14 @@ impl Lean {
         self.lag.take();
         self.held.set(false);
         self.risen.take();
+        self.laid.take();
+        self.standing.take();
         self.drawn.take();
+    }
+
+    /// How much larger than its cell the card in `slot` is now, which rests `at_rest` larger.
+    fn stands(&self, slot: Slot, at_rest: f32) -> f32 {
+        self.standing.borrow().iter().find(|(own, _)| *own == slot).map_or(at_rest, |(_, up)| *up)
     }
 
     /// The lean of the card called `name` as it is painted now, in `bounds`.
@@ -95,9 +109,9 @@ impl Lean {
     }
 }
 
-/// How `pose` draws a card laid out in `bounds`, `raise` larger already; nothing for one at rest.
-fn layer(pose: &LeanPose, bounds: Rect, raise: f32) -> Option<skia_safe::Matrix> {
-    if *pose == LeanPose::REST {
+/// How `pose` draws a card laid out in `bounds`, `raise` larger already and to be `up` larger; nothing for one at rest.
+fn layer(pose: &LeanPose, bounds: Rect, (raise, up): (f32, f32)) -> Option<skia_safe::Matrix> {
+    if *pose == LeanPose::REST && raise.to_bits() == up.to_bits() {
         return None;
     }
     let width = bounds.width as f32;
@@ -106,7 +120,7 @@ fn layer(pose: &LeanPose, bounds: Rect, raise: f32) -> Option<skia_safe::Matrix>
         &View {
             // Compose turns a positive rotationY the right edge away; the pose is written the other way round.
             degrees: (pose.rotation_x, -pose.rotation_y, pose.spin),
-            scale: (1.0 + pose.lift + raise) / (1.0 + raise),
+            scale: (1.0 + pose.lift + up) / (1.0 + raise),
             by: (pose.dx * width, pose.dy * width),
             eye: (width * EYE).max(EYE_LEAST),
         },
@@ -116,7 +130,8 @@ fn layer(pose: &LeanPose, bounds: Rect, raise: f32) -> Option<skia_safe::Matrix>
 /// The light that falls on the cards, and the box one is drawn in: what leans catches it (`NeueCard`'s `leanPose`).
 pub(crate) type Lit = (Rc<Lights>, Slot);
 
-/// A card's `face`, called `name` on the page: rising under a press, and leaning with the deck where it is one of its.
+/// A card's `face`, called `name` on the page: rising under a press, standing up as it is selected, and leaning with the deck where it is one
+/// of its. The face is laid out as large as it rests; what is between is the layer's, so nothing is laid out for it.
 pub(crate) fn leaning(
     face: Node,
     lean: &Rc<Lean>,
@@ -126,6 +141,7 @@ pub(crate) fn leaning(
 ) -> Node {
     let (lean, name) = (Rc::clone(lean), name.to_string());
     let raise = if selected { SELECT_RAISE } else { 0.0 };
+    lean.laid.borrow_mut().insert(slot, selected);
     let drawn = move |bounds: Rect| {
         let own = if deck { lean.draws(&name, bounds) } else { LeanPose::REST };
         if own != LeanPose::REST {
@@ -133,7 +149,7 @@ pub(crate) fn leaning(
         } else if !deck {
             lights.leans(slot, None);
         }
-        layer(&own.plus(&lean.pressed(&name)), bounds, raise)
+        layer(&own.plus(&lean.pressed(&name)), bounds, (raise, lean.stands(slot, raise)))
     };
     face.outside(vec![Modifier::Layered(Layered(Rc::new(drawn)))])
 }
@@ -146,7 +162,7 @@ pub(crate) fn carried(face: Node, lean: &Rc<Lean>, lights: Rc<Lights>) -> Node {
         let width = (bounds.width as f32).max(1.0);
         let pose = desk_lean::carried(x / width, y / width, raise);
         lights.leans(Slot::Carried, Some(pose.light(MAX_DEGREES)));
-        layer(&pose, bounds, 0.0)
+        layer(&pose, bounds, (0.0, 0.0))
     };
     face.outside(vec![Modifier::Layered(Layered(Rc::new(drawn)))])
 }
@@ -210,6 +226,10 @@ pub(crate) struct Motion {
     carried: Option<((f32, f32), (f32, f32))>,
     raise: f32,
     rises: Vec<Rise>,
+    /// Which cards the page has, and whether each is selected.
+    laid: HashMap<Slot, bool>,
+    /// The cards on their way up out of it, or down.
+    stands: Vec<(Slot, Glide)>,
     /// The clock at the last frame, while there are frames.
     last: Option<i64>,
 }
@@ -253,12 +273,41 @@ impl Motion {
         }
     }
 
+    /// The page was laid out: a card selected since the last time sets off from where it lies, and one no longer is from where it stands. One
+    /// that was not there before is where it belongs, and so is every one where `still`.
+    pub fn laid_out(&mut self, lean: &Lean, still: bool) {
+        let laid = lean.laid.take();
+        if laid.is_empty() {
+            return;
+        }
+        for (slot, selected) in &laid {
+            if self.laid.get(slot).is_none_or(|was| was == selected) {
+                continue;
+            }
+            let (from, to) = if *selected { (0.0, SELECT_RAISE) } else { (SELECT_RAISE, 0.0) };
+            if let Some((_, glide)) = self.stands.iter_mut().find(|(own, _)| own == slot) {
+                glide.aim(to);
+            } else {
+                let mut glide = Glide::still(from, STAND_MS);
+                glide.aim(to);
+                self.stands.push((*slot, glide));
+            }
+        }
+        self.stands.retain(|(slot, glide)| !still && glide.moving() && laid.contains_key(slot));
+        self.laid = laid;
+        self.show_standing(lean);
+    }
+
+    fn show_standing(&self, lean: &Lean) {
+        *lean.standing.borrow_mut() = self.stands.iter().map(|(slot, glide)| (*slot, glide.at())).collect();
+    }
+
     /// Whether anything is on its way at `time`.
     pub fn moves(&self, time: i64) -> bool {
         let trails = self.carried.is_some_and(|(at, trail)| {
             (at.0 - trail.0).abs().max((at.1 - trail.1).abs()) > CAUGHT_UP || self.raise < 0.999
         });
-        trails || !self.field.settled() || self.rises.iter().any(|rise| rise.moves(time))
+        trails || !self.stands.is_empty() || !self.field.settled() || self.rises.iter().any(|rise| rise.moves(time))
     }
 
     /// A frame at `time`. Whether a card stands otherwise than it is painted, and the page is painted again: the bump follows the pointer
@@ -269,7 +318,7 @@ impl Motion {
             return false;
         }
         let goes = self.moves(time);
-        let hands = self.carried.is_some() || !self.rises.is_empty();
+        let hands = self.carried.is_some() || !self.rises.is_empty() || !self.stands.is_empty();
         let dt = self.last.map_or(1.0 / 60.0, |last| ((time - last) as f32 / 1000.0).clamp(0.0, 0.1));
         self.last = goes.then_some(time);
         self.field.step(dt);
@@ -280,6 +329,11 @@ impl Motion {
             self.raise = desk_lean::approach(self.raise, 1.0, dt, RAISE);
             lean.lag.set((at.0 - trail.0, at.1 - trail.1, self.raise));
         }
+        self.stands.retain_mut(|(_, glide)| {
+            glide.step(time);
+            glide.moving()
+        });
+        self.show_standing(lean);
         *lean.risen.borrow_mut() = self.rises.iter().map(|rise| (rise.name.clone(), rise.at(time))).collect();
         self.rises.retain(|rise| rise.down || rise.moves(time));
         hands || lean.stale()
@@ -411,18 +465,54 @@ mod tests {
 
     #[test]
     fn a_card_at_rest_is_not_turned_and_one_risen_is_drawn_larger_from_its_middle() {
-        assert!(layer(&LeanPose::REST, CARD, 0.0).is_none());
+        assert!(layer(&LeanPose::REST, CARD, (0.0, 0.0)).is_none());
+        assert!(layer(&LeanPose::REST, CARD, (0.05, 0.05)).is_none(), "nor one that stands");
         let grown = |raise: f32| {
-            let drawn = layer(&LeanPose { lift: 0.1, ..LeanPose::REST }, CARD, raise).expect("a turn");
+            let drawn = layer(&LeanPose { lift: 0.1, ..LeanPose::REST }, CARD, (raise, raise)).expect("a turn");
             let (a, b) = (drawn.map_point((100.0, 173.0)), drawn.map_point((200.0, 173.0)));
             assert!((a.x + b.x - 300.0).abs() < 1e-2, "about its middle");
             (b.x - a.x) / 100.0
         };
         assert!((grown(0.0) - 1.1).abs() < 1e-4);
         assert!((grown(0.25) - 1.35 / 1.25).abs() < 1e-4, "one raised already is drawn that much larger, not twice");
-        let moved = layer(&LeanPose { dx: 0.5, dy: 0.1, ..LeanPose::REST }, CARD, 0.0).expect("a turn");
+        let moved = layer(&LeanPose { dx: 0.5, dy: 0.1, ..LeanPose::REST }, CARD, (0.0, 0.0)).expect("a turn");
         let at = moved.map_point((150.0, 173.0));
         assert!((at.x - 200.0).abs() < 1e-2 && (at.y - 183.0).abs() < 1e-2, "{at:?}");
+    }
+
+    #[test]
+    fn a_card_selected_stands_up_and_the_one_before_it_lies_down() {
+        let (mut motion, lean, mut time) = (Motion::default(), Lean::default(), 1_000);
+        let (one, two) = (Slot::Pool(900_000_001), Slot::Pool(900_000_002));
+        let lay = |motion: &mut Motion, chosen: Option<Slot>, still: bool| {
+            lean.laid.borrow_mut().extend([one, two].map(|slot| (slot, chosen == Some(slot))));
+            motion.laid_out(&lean, still);
+        };
+        let up = |slot: Slot, selected: bool| lean.stands(slot, if selected { SELECT_RAISE } else { 0.0 });
+        lay(&mut motion, Some(one), false);
+        assert_eq!(motion.wakes(time), None, "one selected before the page was there stands already");
+        assert!((up(one, true) - SELECT_RAISE).abs() < f32::EPSILON);
+        lay(&mut motion, Some(two), false);
+        assert!(motion.wakes(time).is_some());
+        assert_eq!((up(one, false), up(two, true)), (SELECT_RAISE, 0.0), "each sets off from where it is");
+        assert!(motion.step(&lean, time), "painted again though no card leans");
+        time += STAND_MS / 2;
+        assert!(motion.step(&lean, time));
+        let half = crate::motion::ease(0.5) * SELECT_RAISE;
+        assert!((up(two, true) - half).abs() < 1e-6 && (up(one, false) - (SELECT_RAISE - half)).abs() < 1e-6);
+        // Back again half way: from where each is, and laid out meanwhile with nothing changed it goes on.
+        lay(&mut motion, Some(one), false);
+        lay(&mut motion, Some(one), false);
+        assert!((up(two, false) - half).abs() < 1e-6);
+        run(&mut motion, &lean, &mut time);
+        assert!(lean.standing.borrow().is_empty() && motion.wakes(time).is_none());
+        assert!(
+            layer(&LeanPose::REST, CARD, (SELECT_RAISE, up(one, true))).is_none(),
+            "it is drawn as it was laid out"
+        );
+        lay(&mut motion, None, true);
+        assert_eq!(motion.wakes(time), None, "and at once where nothing is to move");
+        assert!(up(one, false).abs() < f32::EPSILON);
     }
 
     #[test]

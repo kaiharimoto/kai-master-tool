@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::deck::deck_versions::Saved;
 use neue_core::json::{self, Element};
+use neue_core::model::deck::Deck;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::site::site_publish;
 use neue_core::site::{git_blob, site_head};
@@ -19,8 +21,8 @@ use neue_pages::library;
 use neue_pages::menus::Ask;
 use neue_pages::shell::{App, PageId};
 use neue_pages::site::{self, Reach};
-use neue_store::guide_art;
 use neue_store::secrets::Secrets;
+use neue_store::{decks, guide_art};
 
 const TOKEN: &str = "a-made-up-token";
 const HOST: &str = "https://api.github.com/repos/rowan/reeds/contents/";
@@ -38,6 +40,10 @@ struct Kept {
     wrong: Option<(&'static str, i32)>,
     /// Whether it says nothing until it is let go of.
     held: bool,
+    /// What the repository is called now, where it was given another name.
+    renamed: Option<&'static str>,
+    /// Whether what is written is sent on to somebody else's place.
+    strays: bool,
 }
 
 #[derive(Clone, Default)]
@@ -68,11 +74,34 @@ impl Http for GitHub {
             std::thread::sleep(Duration::from_millis(2));
         }
         let mut kept = self.0.lock().expect("kept");
-        let path = request.url.strip_prefix(HOST).unwrap_or_else(|| panic!("{} is no file of theirs", request.url));
+        assert!(!request.url.contains("elsewhere.example"), "the token went elsewhere");
+        // By a name that it has now or had, or by the number that is its own.
+        let known = ["rowan/reeds", kept.renamed.unwrap_or("rowan/reeds")];
+        let sends_on = kept.renamed.is_some() && request.method == "PUT" && request.url.starts_with(HOST);
+        let whole = request.url.strip_prefix("https://api.github.com/").expect("GitHub");
+        if let Some(repo) = whole.strip_prefix("repos/").filter(|rest| rest.matches('/').count() == 1) {
+            let (status, id) = if known.contains(&repo) { (200, 77) } else { (404, 0) };
+            kept.asked.push(format!("GET {repo}"));
+            let body = format!(r#"{{"owner":{{"id":1}},"id":{id}}}"#).into_bytes();
+            return if kept.down { Err(Unreached) } else { Ok(Answer { status, body, retry_after: None, on: None }) };
+        }
+        let path = known.iter().find_map(|name| whole.strip_prefix(&*format!("repos/{name}/contents/")));
+        let path = path.or_else(|| whole.strip_prefix("repositories/77/contents/"));
+        let path = path.unwrap_or_else(|| panic!("{} is no file of theirs", request.url));
         kept.asked.push(format!("{} {path}", request.method));
         assert!(request.headers.contains(&("Authorization", format!("Bearer {TOKEN}"))));
         if kept.down {
             return Err(Unreached);
+        }
+        if sends_on {
+            let host = if kept.strays { "https://api.github.com.elsewhere.example" } else { "https://api.github.com" };
+            let on = Some(format!("{host}/repositories/77/contents/{path}"));
+            return Ok(Answer {
+                status: 307,
+                body: br#"{"message":"Temporary Redirect"}"#.to_vec(),
+                retry_after: None,
+                on,
+            });
         }
         let say = |status, body: String| Ok(Answer { status, body: body.into_bytes(), retry_after: None, on: None });
         if let Some((end, status)) = kept.wrong
@@ -193,6 +222,16 @@ impl Desk {
             }
             assert!(Instant::now() < until, "it never ends");
             std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// The window looks until GitHub has said what a place is called now.
+    fn rest_of_the_name(&mut self) {
+        let until = Instant::now() + Duration::from_mins(1);
+        while self.window.has("settings:site:move-stay") && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(2));
+            site::follow(self.app());
+            self.window.settled();
         }
     }
 
@@ -642,8 +681,7 @@ fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     desk.asks("d2");
     assert_eq!(desk.window.why_not("site:publish").as_deref(), Some("This deck has no guide yet"));
     desk.window.click("site:cancel");
-    // Another repository is another site: what was up on the last is no longer this one's to say.
-    desk.publish("d1");
+    // Another repository is another site, and is taken at once where nothing is up.
     desk.settings();
     desk.window.click("settings:site:repo");
     desk.window.typed("-two");
@@ -651,20 +689,198 @@ fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     assert!(desk.window.says("Nothing of yours is up at github.com/rowan/reeds-two."), "{:?}", desk.window.said());
 }
 
+/// The repository, the branch and the deck whose guide is up, as they are kept.
+fn place(desk: &mut Desk) -> [String; 3] {
+    let state = desk.state();
+    [state.repo, state.branch, state.deck]
+}
+
+/// Typed after what stands in the field, and the field left.
+fn names(desk: &mut Desk, field: &str, more: &str) {
+    desk.settings();
+    desk.window.click(field);
+    desk.window.key("end");
+    desk.window.typed(more);
+    desk.window.key("tab");
+}
+
+const REPO: &str = "settings:site:repo";
+const ASKS: &str = "\u{201c}Rowing upstream\u{201d} is still public at https://reeds.example. Before rowan/reeds-two is used, say what becomes of it.";
+
+/// Another place named while a guide is up forgets nothing (B1651): it waits for the person's word, and the page can be taken down all along.
 #[test]
-fn a_repository_named_as_a_guide_goes_up_is_not_given_the_last_ones_files() {
+fn another_repository_waits_until_the_guide_at_the_old_one_is_spoken_of() {
+    let here = ["rowan/reeds", "main", "d1"];
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    names(&mut desk, REPO, "-two");
+    desk.rest();
+    assert!(desk.window.says(ASKS), "{:?}", desk.window.said());
+    assert!(
+        desk.window.says("rowan/reeds") && !desk.window.says("rowan/reeds-two"),
+        "the field says the place that is used"
+    );
+    assert_eq!(place(&mut desk), here);
+    assert!(desk.window.has("settings:site:down"));
+    // Let go of: nothing was changed. The same of a branch, and of what is no name.
+    desk.window.click("settings:site:move-stay");
+    assert!(!desk.window.says(ASKS));
+    names(&mut desk, "settings:site:branch", "-two");
+    assert!(desk.holds("Before the branch main-two is used"), "{:?}", desk.window.said());
+    desk.window.click("settings:site:move-stay");
+    names(&mut desk, REPO, "/more");
+    assert!(!desk.window.has("settings:site:move-stay"));
+    assert_eq!(place(&mut desk), here);
+    // Its letters' case is no other place.
+    desk.window.go(PageId::Decks);
+    desk.settings();
+    desk.window.click(REPO);
+    desk.window.key("end");
+    desk.window.key("backspace");
+    desk.window.typed("S");
+    desk.window.key("tab");
+    assert!(!desk.window.has("settings:site:move-stay"));
+    assert_eq!(place(&mut desk), ["rowan/reedS", "main", "d1"]);
+}
+
+/// Taken down there, or its deck deleted, the new place is used from then on.
+#[test]
+fn the_place_that_waited_is_used_once_nothing_is_up_at_the_old_one() {
+    for deletes in [false, true] {
+        let mut desk = Desk::ready();
+        desk.publish("d1");
+        names(&mut desk, REPO, "-two");
+        desk.rest();
+        if deletes {
+            library::delete(desk.app(), "d1").expect("deleted");
+        } else {
+            desk.window.click("settings:site:move-down");
+        }
+        desk.rest();
+        assert!(!desk.github.page().contains("The first turn"), "it came down: {deletes}");
+        assert_eq!(place(&mut desk), ["rowan/reeds-two", "main", ""]);
+        let state = desk.state();
+        assert_eq!(
+            (state.written.0.len(), &*state.address),
+            (0, ""),
+            "nothing of the last one is taken for this one's"
+        );
+        assert!(desk.holds("rowan/reeds-two is used from now on."), "{:?}", desk.window.said());
+        assert!(!desk.window.says(ASKS));
+    }
+}
+
+/// A slip that is put right is let go of: nothing of it is used later, whatever comes of the guide.
+#[test]
+fn a_slip_put_right_is_forgotten() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    for more in ["-two", "-three"] {
+        names(&mut desk, REPO, more);
+        desk.rest();
+        assert!(desk.window.has("settings:site:move-stay"));
+        // A field that is only passed through says nothing of it.
+        desk.window.click("settings:site:branch");
+        desk.window.key("tab");
+        assert!(desk.window.has("settings:site:move-stay"));
+        // The name that is used, typed again.
+        desk.window.click(REPO);
+        desk.window.key("end");
+        desk.window.key("backspace");
+        desk.window.typed("s");
+        desk.window.key("tab");
+        assert!(!desk.window.has("settings:site:move-stay"));
+    }
+    library::delete(desk.app(), "d1").expect("deleted");
+    desk.rest();
+    assert!(!desk.github.page().contains("The first turn"));
+    assert_eq!(place(&mut desk), ["rowan/reeds", "main", ""]);
+}
+
+/// GitHub's word on a name that was named before the last one says nothing of the last.
+#[test]
+fn a_late_word_on_another_name_is_passed_by() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    {
+        let mut kept = desk.github.0.lock().expect("kept");
+        (kept.renamed, kept.held) = (Some("rowan/reeds-two"), true);
+    }
+    names(&mut desk, REPO, "-two");
+    names(&mut desk, REPO, "-three");
+    desk.github.0.lock().expect("kept").held = false;
+    let until = Instant::now() + Duration::from_secs(10);
+    while desk.github.0.lock().expect("kept").asked.iter().filter(|asked| *asked == "GET rowan/reeds-three").count()
+        == 0
+        && Instant::now() < until
+    {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    desk.rest();
+    assert!(desk.holds("Before rowan/reeds-three is used"), "{:?}", desk.window.said());
+    assert_eq!(place(&mut desk), ["rowan/reeds", "main", "d1"]);
+}
+
+/// Nobody is held by a page that cannot be reached: it is left there, and the person is told that it stays public.
+#[test]
+fn a_guide_can_be_left_where_it_is() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    desk.github.0.lock().expect("kept").wrong = Some(("index.html?ref=main", 404));
+    desk.github.0.lock().expect("kept").down = true;
+    names(&mut desk, REPO, "-two");
+    desk.rest();
+    desk.window.click("settings:site:move-down");
+    desk.rest();
+    assert!(desk.window.says(ASKS), "it could not be reached, so it is asked still: {:?}", desk.window.said());
+    desk.window.click("settings:site:move-leave");
+    desk.window.settled();
+    let words = "\u{201c}Rowing upstream\u{201d} stays public at https://reeds.example. Neue no longer knows of it: take it down on GitHub.";
+    assert!(desk.holds(words), "{:?}", desk.window.said());
+    assert_eq!(place(&mut desk), ["rowan/reeds-two", "main", ""]);
+}
+
+/// A repository given another name on GitHub is the same one: by the old name its guide is still written to and taken down, and the new one is
+/// taken with all that is known of it.
+#[test]
+fn a_repository_renamed_on_github_keeps_its_guide() {
+    for by_the_new_name in [false, true] {
+        let mut desk = Desk::ready();
+        desk.publish("d1");
+        desk.github.0.lock().expect("kept").renamed = Some("rowan/reeds-two");
+        if by_the_new_name {
+            names(&mut desk, REPO, "-two");
+            desk.rest_of_the_name();
+            assert!(!desk.window.says(ASKS), "{:?}", desk.window.said());
+            assert_eq!(place(&mut desk), ["rowan/reeds-two", "main", "d1"]);
+            assert_eq!(desk.state().written.0.len(), 6);
+        }
+        desk.write("ai/guides/d1.book.json", &guide("Rowing upstream", 9, "More."));
+        desk.settings();
+        desk.window.click("settings:site:update");
+        desk.rest();
+        assert!(desk.github.page().contains("More."), "{:?}", desk.window.said());
+        desk.window.click("settings:site:down");
+        desk.rest();
+        assert!(!desk.github.page().contains("The first turn"));
+    }
+}
+
+/// Named as a guide goes up, another place waits for it to be over.
+#[test]
+fn a_repository_named_as_a_guide_goes_up_waits_for_it() {
     let mut desk = Desk::ready();
     desk.asks("d1");
     desk.github.0.lock().expect("kept").held = true;
     desk.window.click("site:publish");
-    desk.settings();
-    desk.window.click("settings:site:repo");
-    desk.window.typed("-two");
-    desk.window.key("enter");
+    names(&mut desk, REPO, "-two");
+    assert!(!desk.window.says(ASKS));
     desk.github.0.lock().expect("kept").held = false;
     desk.rest();
+    assert!(desk.window.says(ASKS), "{:?}", desk.window.said());
     let state = desk.state();
-    assert_eq!((&*state.repo, &*state.deck, state.written.0.len()), ("rowan/reeds-two", "", 0));
+    assert_eq!((&*state.repo, &*state.deck, state.written.0.len()), ("rowan/reeds", "d1", 6));
 }
 
 /// How wide each JPEG in `page` is.
@@ -769,4 +985,116 @@ fn a_guide_with_a_home_page_of_its_own_goes_up_with_it() {
     }
     assert!(page.contains("@keyframes guide-cover-pulse"));
     assert!(!page.contains(r#"id="tune-art""#), "a preview's own links do not go up");
+}
+
+/// A list that came whole from YGOPRODeck waits for a second yes, by the reader's Publish and by Update alike; a yes holds while the list
+/// does.
+#[test]
+fn a_list_from_ygoprodeck_goes_up_by_a_second_yes_alone() {
+    let mut desk = Desk::ready();
+    let came = "From YGOPRODeck: https://ygoprodeck.com/deck/41 \u{2014} 1st of 412 at Regional Example (2026-12-01), piloted by A. Player.";
+    let keeps = |desk: &mut Desk, main: &[usize], notes: &str, at: i64| {
+        let app = desk.app();
+        let ids: Vec<_> = main.iter().map(|at| app.builder.cards.cards()[*at].id).collect();
+        let list = Deck { main: ids, ..Deck::default() };
+        decks::save(app.library.as_deref().expect("a library"), "d1", "Reed Boats", &list, None, notes, at)
+            .expect("kept");
+        library::reread(app);
+        // A version of what is saved, as the app keeps.
+        let saved = Saved { deck_id: "d1", deck: &list, name: "Reed Boats", at, parent_deck: None, parent_print: None };
+        library::record(app.folder.as_ref().expect("a folder"), &saved, Some(&|id| app.builder.cards.by_id(id)));
+    };
+    keeps(&mut desk, &[0, 0, 1], came, 7);
+    let asked = |desk: &Desk| desk.window.has("site:whole");
+    // Publish asks, and Cancel, Esc and a yes to nothing put nothing up.
+    desk.publish("d1");
+    assert!(asked(&desk) && desk.window.says("Publish a list from YGOPRODeck?"));
+    let from = "This deck came from YGOPRODeck: 1st of 412 at Regional Example (2026-12-01), piloted by A. Player.";
+    assert!(desk.window.says(from), "{:?}", desk.window.said());
+    let why = "They ask apps not to put their deck lists up on other sites, and may shut out one that does. Neue would then get no cards and no pictures from there.";
+    assert!(desk.window.says(why), "{:?}", desk.window.said());
+    assert!(!desk.holds("since."), "nothing was changed: {:?}", desk.window.said());
+    desk.window.click("site:not-whole");
+    desk.rest();
+    assert!(!asked(&desk));
+    desk.publish("d1");
+    desk.window.key("escape");
+    desk.window.settled();
+    desk.rest();
+    assert_eq!((desk.github.writes(), asked(&desk)), (0, false));
+    // A yes puts it up, and is a yes to this list: neither press asks again, though the guide is written on.
+    desk.publish("d1");
+    desk.window.click("site:whole");
+    desk.rest();
+    assert!(desk.github.page().contains("The first turn"));
+    desk.write("ai/guides/d1.book.json", &guide("Rowing upstream", 9, "More."));
+    desk.settings();
+    desk.window.click("settings:site:update");
+    desk.rest();
+    assert!(!asked(&desk) && desk.github.page().contains("More."));
+    // Another list is asked for, by Update too, which says how much of it was changed.
+    keeps(&mut desk, &[0, 2, 2], came, 8);
+    desk.write("ai/guides/d1.book.json", &guide("Rowing upstream", 11, "Yet more."));
+    desk.settings();
+    desk.window.click("settings:site:update");
+    desk.rest();
+    assert!(asked(&desk) && desk.window.says("You have changed 2 cards since."), "{:?}", desk.window.said());
+    assert!(!desk.github.page().contains("Yet more."));
+    desk.window.click("site:whole");
+    desk.rest();
+    assert!(desk.github.page().contains("Yet more."));
+    // Taken down, it is asked for anew.
+    desk.window.click("settings:site:down");
+    desk.rest();
+    desk.publish("d1");
+    assert!(asked(&desk));
+    desk.window.click("site:not-whole");
+    // The person's own deck, and one whose notes only speak of the site, are asked about once, as ever.
+    let writes = desk.github.writes();
+    keeps(&mut desk, &[0, 0, 1], "My own. Not From YGOPRODeck: at all.", 9);
+    desk.publish("d1");
+    assert!(!asked(&desk) && desk.github.writes() > writes);
+}
+
+/// A second yes while something else is under way does nothing, is said to, and is not kept for later.
+#[test]
+fn a_second_yes_while_the_site_is_busy_is_said_to_be_lost() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    desk.write("ai/guides/d2.book.json", &guide("Another", 7, ""));
+    let app = desk.app();
+    let list = decks::by_id(app.library.as_deref().expect("a library"), "d2").expect("read").expect("there").entry.deck;
+    decks::save(app.library.as_deref().expect("a library"), "d2", "Other", &list, None, "From YGOPRODeck: x", 9)
+        .expect("kept");
+    desk.publish("d2");
+    assert!(desk.window.says("This deck came from YGOPRODeck."), "{:?}", desk.window.said());
+    // The guide that is up begins to come down, with its deck, as the question stands.
+    desk.github.0.lock().expect("kept").held = true;
+    library::delete(desk.app(), "d1").expect("deleted");
+    assert!(site::busy(desk.app()));
+    desk.window.click("site:whole");
+    assert!(desk.holds("Your site is busy just now, so nothing went up."), "{:?}", desk.window.said());
+    desk.github.0.lock().expect("kept").held = false;
+    desk.rest();
+    assert!(!desk.github.page().contains("The first turn"));
+    desk.publish("d2");
+    desk.window.click("site:whole");
+    desk.rest();
+    assert!(desk.github.page().contains("The first turn"));
+}
+
+/// The token goes to GitHub and nowhere else, wherever what is written is sent on to.
+#[test]
+fn a_write_sent_on_to_another_host_is_not_made_there() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    {
+        let mut kept = desk.github.0.lock().expect("kept");
+        (kept.renamed, kept.strays) = (Some("rowan/reeds-two"), true);
+    }
+    desk.settings();
+    desk.window.click("settings:site:down");
+    desk.rest();
+    assert!(desk.holds("GitHub answered 307: Temporary Redirect"), "{:?}", desk.window.said());
+    assert_eq!(place(&mut desk)[2], "d1", "it is still known to be up");
 }

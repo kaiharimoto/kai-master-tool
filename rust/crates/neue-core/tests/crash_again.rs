@@ -53,7 +53,7 @@ fn it_is_the_crash_of_the_run_before_and_of_one_kind() {
 #[test]
 fn the_entries_of_a_crash_stand_side_by_side() {
     // Every stamp here is the hour in its place.
-    let began = |stamp: &str| stamp.get(11..13)?.parse::<i64>().ok().map(|h| h * HOUR);
+    let began = |_: &CrashEntry, stamp: &str| stamp.get(11..13)?.parse::<i64>().ok().map(|h| h * HOUR);
     let at = |hour: i64, log: &[&str]| CrashEntry {
         version: "1.2.18".into(),
         session: "2026-12-07 02:00:00".into(),

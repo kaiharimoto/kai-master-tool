@@ -591,8 +591,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "course-guard",
         file: CHAPTERS,
-        from: "text.split([' ', '\\t', '\\n', '\\u{b}', '\\u{c}', '\\r'])",
-        to: "text.split(kotlin::is_whitespace_char)",
+        from: "|u| matches!(u, 0x09..=0x0d | 0x20),",
+        to: "|u| char::from_u32(u.into()).is_some_and(kotlin::is_whitespace_char),",
         what: "words parted at spaces a pattern does not know",
     },
     Mutant {
@@ -1452,7 +1452,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "course-study",
         file: VIDEO,
-        from: "kotlin::trim(t.strip_prefix(last.as_str()).unwrap_or(&t)).to_string()",
+        from: "kotlin::trim(more.unwrap_or(&t)).to_string()",
         to: "t.clone()",
         what: "a caption rolled up said twice",
     },

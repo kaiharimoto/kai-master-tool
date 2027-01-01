@@ -74,8 +74,8 @@ impl Sheet<'_> {
         match label {
             "Heavy Swarm" => {
                 let help = format!(
-                    "A standing study of a deck: units draft what {} learns, the app's gates check it, and the advisor keeps or \
-                     undoes it without asking you. Every decision is saved for you to review and reverse. Off, nothing of it runs.",
+                    "{} studies one deck for days. It checks what it wrote, with another model where you have one, and keeps \
+                     or undoes it without asking you. You can look at every decision and undo it. Off, nothing of it runs.",
                     said_name(&self.app.settings().ai)
                 );
                 let toggle = self.toggle(&HEAVY);
@@ -118,8 +118,8 @@ impl Sheet<'_> {
     }
 
     fn campaigns(&mut self) {
-        let help = "A campaign studies a deck until you stop it, through restarts and a provider running out, keeping its lanes \
-                    full of units. Its spending only warns past your line, unless you give it an amount a day to stop at.";
+        let help = "A campaign studies a deck until you stop it, through restarts and a provider running out. Past the \
+                    amount you set it only warns you. Set an amount a day and it stops there.";
         let (kit, deck) = (self.kit, self.app.builder.deck_id.as_deref());
         let standing = self.app.held::<Campaigns>().map_or(&[][..], |campaigns| &campaigns.standing);
         let mut parts = Vec::new();

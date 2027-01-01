@@ -18,12 +18,13 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::answer::Sheet;
 use super::face;
-use super::hearing::Hearing;
+use super::hearing::{self, Hearing};
 use super::pictures;
 use super::seminar::bar;
 use super::state::{AiState, Writing};
@@ -34,6 +35,7 @@ use crate::chessy;
 use crate::pages::duel::duels::Duels;
 use crate::parts;
 use crate::shell::{App, keys};
+use crate::sound::ORDINARY;
 use crate::{nights, tray};
 
 pub(super) const NAME: &str = "ai:name";
@@ -44,6 +46,8 @@ pub(super) const SEMINAR: &str = "ai:seminar";
 pub(super) const CHAT: &str = "ai:chat";
 pub(super) const GROUPS: &str = "ai:groups";
 pub(super) const MORE: &str = "ai:more";
+/// The way out of it on a phone, whose page it covers.
+pub(super) const CLOSE: &str = "ai:close";
 pub(super) const FINISH: &str = "ai:finish";
 pub(super) const READ: &str = "ai:read";
 pub(super) const TEACH: &str = "ai:teach";
@@ -68,6 +72,11 @@ const WITH_GROUPS: f32 = 128.0;
 /// The edge, in dp: as it is laid out, and as wide as a finger needs to find it.
 const EDGE_DP: f32 = 7.0;
 const EDGE_TOUCH: f32 = 32.0;
+/// The panel's width, in dp, from which a phone lying down has the box beside the conversation, and the box's share of it.
+const BESIDE_LEAST: i32 = 560;
+const BESIDE: (i32, i32) = (2, 5);
+/// What that column scrolls in.
+const ASIDE: &str = "scroll:ai:aside";
 /// The most the box grows to, in dp, before it scrolls.
 const BOX_MOST: f32 = 160.0;
 /// The tools this build's phase offers (`AiState.PHASE`).
@@ -226,9 +235,12 @@ impl Panel<'_> {
         let typing = self.phone() && self.ai.writing.is_some() && !self.app.dialog_open();
         // So it does where a phone lying down has large letters and something waits to be sent.
         let lying = self.app.builder.form == (Form::Phone { tall: false }) && self.kit.large();
-        let typing = typing || lying && !self.ai.queue.waiting().is_empty();
+        let typing = typing || lying && (!self.ai.queue.waiting().is_empty() || self.goes_out());
+        let beside = self.beside() && !typing;
+        // What stands under one another is as wide as the panel, or as the column beside the conversation.
+        let own = Panel { width: if beside { self.width * BESIDE.0 / BESIDE.1 } else { self.width }, ..*self };
         if configured && !typing {
-            parts.push(self.tools());
+            parts.push(own.tools());
         }
         // Read by whoever opens it, it is never told that these are not the log's words (LATER 56). Opened on a phone the box is written in
         // at once, so there it stays over the keyboard where there is room for it: upright.
@@ -246,29 +258,24 @@ impl Panel<'_> {
         }
         let strip = super::course::strip::draw(self.kit, self.app);
         // The demo has no box to write in.
-        let compose = if self.ai.demo.is_some() { Node::space() } else { self.composer(typing) };
-        // The night's report first, then what waits for the person: one line for both.
-        let lines = [
-            (nights::dialog::line(self.app), nights::dialog::OPEN),
-            (tray::dialog::line(self.app), tray::dialog::OPEN),
-        ];
-        let shows = !typing && self.ai.demo.is_none();
-        let opens: Vec<Node> = lines
-            .into_iter()
-            .filter_map(|(line, opens)| Some((line.filter(|_| shows)?, opens)))
-            .map(|(line, opens)| self.action(&line, opens, ActionStyle { opens: true, ..ActionStyle::default() }))
-            .collect();
-        let compose = match (!opens.is_empty()).then_some(opens) {
-            Some(opens) => {
-                let line = Node::flow(0, Along::Start, 0, opens).outside(vec![self.kit.flush_start()]);
-                let line =
-                    line.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)]);
-                Node::column(0, Bias::START, vec![line, compose]).with(Modifier::FillMaxWidth)
-            }
-            None => compose,
-        };
         let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
         let high = |part: &Node| measure(part, most).bounds.height;
+        let compose = if self.ai.demo.is_some() { Node::space() } else { own.composer(typing, true) };
+        // Lying down over its keyboard a phone has not room for both, and whose ear it is comes before whose face. Beside the conversation
+        // the box has a column of its own, which scrolls.
+        let over = !beside && self.goes_out() && parts.iter().chain([&compose]).map(high).sum::<i32>() > height;
+        let compose = if over { own.composer(typing, false) } else { compose };
+        let compose = self.reported(compose, typing);
+        // Lying down the box and what goes with it stand beside the conversation, which has the height: under one another they left it
+        // ninety dp, and forty with large letters.
+        let (mut parts, aside, compose) = if beside {
+            let aside = parts.split_off(1);
+            let room = height - high(&parts[0]);
+            (parts, Some(own.aside(aside, compose, room)), Node::space())
+        } else {
+            (parts, None, compose)
+        };
+        let wide = if aside.is_some() { self.width - own.width } else { self.width };
         if let Some(strip) = strip {
             // With large letters it took all of a phone, and there was no box to write in.
             let left = height - parts.iter().chain([&compose]).map(high).sum::<i32>() - self.px(LEAST_TALK);
@@ -288,14 +295,69 @@ impl Panel<'_> {
             faces: &self.app.faces,
             corner: &|card| self.app.builder.listed(card),
             phone: self.app.builder.form.phone(),
+            pictured: false,
         };
         let room = (height - taken).max(0);
-        let talk = Talk { sheet, ai: self.ai, app: self.app, width: self.width };
+        let talk = Talk { sheet, ai: self.ai, app: self.app, width: wide };
         let talk = self.ai.demo.as_ref().map_or_else(|| talk.draw(room), |demo| talk.demo(demo));
         let talk = Node::stack((Bias::START, Bias::START), vec![talk]);
         parts.push(talk.outside(vec![Modifier::FillMaxWidth, Modifier::Height(room), Modifier::Clip]));
-        parts.push(compose);
+        let Some(aside) = aside else {
+            parts.push(compose);
+            return Node::column(0, Bias::START, parts);
+        };
+        let said = Node::column(0, Bias::START, parts.split_off(1)).with(Modifier::Width(wide));
+        parts.push(Node::row(0, Bias::START, vec![aside, said]));
         Node::column(0, Bias::START, parts)
+    }
+
+    /// `compose` with the lines over it that open what came in the night and what waits for the person.
+    fn reported(&self, compose: Node, typing: bool) -> Node {
+        // The night's report first, then what waits for the person: one line for both.
+        let lines = [
+            (nights::dialog::line(self.app), nights::dialog::OPEN),
+            (tray::dialog::line(self.app), tray::dialog::OPEN),
+        ];
+        let shows = !typing && self.ai.demo.is_none();
+        let opens: Vec<Node> = lines
+            .into_iter()
+            .filter_map(|(line, opens)| Some((line.filter(|_| shows)?, opens)))
+            .map(|(line, opens)| self.action(&line, opens, ActionStyle { opens: true, ..ActionStyle::default() }))
+            .collect();
+        match (!opens.is_empty()).then_some(opens) {
+            Some(opens) => {
+                let line = Node::flow(0, Along::Start, 0, opens).outside(vec![self.kit.flush_start()]);
+                let line =
+                    line.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)]);
+                Node::column(0, Bias::START, vec![line, compose]).with(Modifier::FillMaxWidth)
+            }
+            None => compose,
+        }
+    }
+
+    /// Whether the conversation stands beside the box: on a phone lying down that is wide enough for two parts.
+    fn beside(&self) -> bool {
+        self.phone()
+            && self.app.builder.form == (Form::Phone { tall: false })
+            && self.ai.demo.is_none()
+            && self.width >= self.px(BESIDE_LEAST)
+    }
+
+    /// The column beside the conversation, `room` pixels high: what teaches it at the top, and the box at the foot. Where they are taller
+    /// than that the box comes first, and a finger draws up the rest.
+    fn aside(&self, above: Vec<Node>, compose: Node, room: i32) -> Node {
+        let width = Modifier::Width(self.width);
+        let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
+        let high: i32 = above.iter().chain([&compose]).map(|part| measure(part, within).bounds.height).sum();
+        if high <= room {
+            let mut parts = above;
+            parts.push(Node::space().weighted(1.0, true));
+            parts.push(compose);
+            return Node::column(0, Bias::START, parts).outside(vec![width, Modifier::Height(room)]);
+        }
+        let parts = std::iter::once(compose).chain(above).collect();
+        let scrolled = Modifier::VerticalScrolled(self.px(30), self.app.scrolled(ASIDE));
+        Node::column(0, Bias::START, parts).outside(vec![width, Modifier::Height(room), scrolled]).named(ASIDE)
     }
 
     /// The line beside the name: what the conversation is, and the model by its name, with the one that answered where the
@@ -352,11 +414,16 @@ impl Panel<'_> {
             _ => talk::named(kit, self.app).pressing(Press::new(NAME).caption("Rename")),
         }];
         let over = |name: &str| self.ai.over.as_deref() == Some(name);
+        let (ends, costs) = self.ends(&who[0]);
+        let gauge = || costs.then(|| self.gauge()).flatten();
         match self.line() {
             _ if self.ai.wizard_open => who.push(kit.label("Setting up", true)),
             _ if self.app.dropping && pictures::takes(self.app) => {
                 who.push(kit.label("Drop it: the picture goes with your next message", false));
             }
+            // Beside the groups there is room for one of the two, and what it costs is asked for sooner than which model it is, which
+            // Settings and More say as well.
+            Some(_) if self.groups() && wide < ROOMY && self.gauge().is_some() => who.extend(gauge()),
             Some(line) => {
                 let press =
                     Press::new(MODEL).caption("Settings").tip("Model, effort and the rest: change them here", None);
@@ -367,7 +434,7 @@ impl Panel<'_> {
         let mut row = vec![Node::row(self.unit(3), Bias::CENTER, who).weighted(1.0, true)];
         let configured = self.app.settings().ai.connection().is_some();
         if configured && !self.ai.wizard_open && (!self.groups() || wide >= ROOMY) {
-            row.extend(self.gauge());
+            row.extend(gauge());
         }
         // A crew and a seminar are the desk's alone.
         if !self.ai.wizard_open && !self.phone() && !self.app.android && roomy {
@@ -386,20 +453,48 @@ impl Panel<'_> {
             };
             row.push(kit.action(words, style).pressing(Press::new(SEMINAR).tip(&tip, None)));
         }
-        let mut ends = Vec::new();
-        if self.groups() {
-            let shown = |on: bool| ActionStyle { toggled: Some(on), ..ActionStyle::default() };
-            ends.push(self.action("Chat", CHAT, shown(!self.ai.groups_shown)));
-            ends.push(self.action("Groups", GROUPS, shown(self.ai.groups_shown)));
-        }
-        let more = Press::new(MORE).caption("Find tools and past conversations");
-        ends.push(kit.action("More...", ActionStyle::default()).pressing(more));
-        row.push(Node::row(0, Bias::CENTER, ends));
+        row.push(ends);
         Node::row(self.unit(3), Bias::CENTER, row).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Height(self.px(tokens().grid.bar)),
             Modifier::Padding(self.gutter(), 0, self.gutter(), 0),
         ])
+    }
+
+    /// What stands at the head's right, and whether there is room for what it costs beside it. On a phone that ends with the way out, which
+    /// gives way to nothing: where the words do not all fit, `who` beside them, what it costs goes first, and then of Chat and Groups the one
+    /// that is shown already.
+    fn ends(&self, who: &Node) -> (Node, bool) {
+        let kit = self.kit;
+        let drawn = |both: bool| {
+            let mut ends = Vec::new();
+            if self.groups() {
+                let shown = |on: bool| ActionStyle { toggled: both.then_some(on), ..ActionStyle::default() };
+                if both || self.ai.groups_shown {
+                    ends.push(self.action("Chat", CHAT, shown(!self.ai.groups_shown)));
+                }
+                if both || !self.ai.groups_shown {
+                    ends.push(self.action("Groups", GROUPS, shown(self.ai.groups_shown)));
+                }
+            }
+            let more = Press::new(MORE).caption("Find tools and past conversations");
+            ends.push(kit.action("More...", ActionStyle::default()).pressing(more));
+            if self.phone() {
+                let tip = format!("Back to the page; {} stays as it is", self.name());
+                ends.push(kit.action("Close", ActionStyle::default()).pressing(Press::new(CLOSE).tip(&tip, None)));
+            }
+            Node::row(0, Bias::CENTER, ends)
+        };
+        let all = drawn(true);
+        if !self.phone() {
+            return (all, true);
+        }
+        let most = Constraints { min_width: 0, max_width: INFINITY, min_height: 0, max_height: INFINITY };
+        let wide = |node: &Node| measure(node, most).bounds.width;
+        let room = self.width - 2 * self.gutter() - self.unit(3) - wide(who);
+        let costs = self.gauge().map_or(0, |gauge| wide(&gauge) + self.unit(3));
+        let ends = wide(&all);
+        if ends <= room { (all, ends + costs <= room) } else { (drawn(false), false) }
     }
 
     /// `ContextGauge`: how much the model reads each time it answers, in tokens.
@@ -411,7 +506,7 @@ impl Panel<'_> {
         let share = (used as f64 / window as f64).clamp(0.0, 1.0);
         let words = context_windows::words;
         let tip = format!(
-            "{}{} of {} tokens \u{2014} {}% of what the model can read at once. {}Click to see what fills it.",
+            "{}{} of {} tokens \u{2014} {}% of what the model can read at once. {}Click to see what it has cost, and what fills it.",
             if measured { "" } else { "About " },
             words(used),
             words(window),
@@ -420,8 +515,10 @@ impl Panel<'_> {
         );
         let loud = share >= 0.6 || self.ai.over.as_deref() == Some(CONTEXT);
         let figure = format!("{}{}", if measured { "" } else { "\u{2248}" }, words(used));
-        let press = Press::new(CONTEXT).caption("Context").tip(&tip, None);
-        Some(self.kit.label(&figure, !loud).pressing(press))
+        let press = Press::new(CONTEXT).caption("Cost").tip(&tip, None);
+        // In money, until how much it reads is what there is to look at.
+        let said = if share >= 0.6 { &figure } else { "Cost\u{2026}" };
+        Some(self.kit.label(said, !loud).pressing(press))
     }
 
     /// What teaches it, or while a lesson runs what ends it.
@@ -469,7 +566,15 @@ impl Panel<'_> {
     /// What it is doing, beside its face (`FaceStrip`); none at rest.
     fn status(&self) -> Option<String> {
         let (ai, live) = (self.ai, &self.ai.live);
-        if ai.is_checked_now() && !ai.running() {
+        // An answer of a swarm's is looked at once its agents are done, and until then nothing is.
+        let agents = || {
+            let on = ai.session().map(|s| s.id.as_str());
+            super::crews::busy(self.app).iter().any(|busy| Some(busy.as_str()) == on)
+        };
+        if !ai.running() && ai.check_waits() && agents() {
+            return Some("Waiting for its agents".into());
+        }
+        if ai.is_checked_now() && !ai.running() && !ai.check_waits() {
             return Some("Checking its answer against the card text".into());
         }
         let heard = self.hearing().and_then(|h| match () {
@@ -593,7 +698,9 @@ impl Panel<'_> {
             Modifier::Silent,
             Modifier::VerticalScrolled(0, down),
         ]));
-        Node::stack((Bias::START, Bias::START), inside).outside(vec![
+        // It keeps its name once a message is begun.
+        let is = Is::a(What::Field).called(format!("Ask {}", self.name()));
+        Node::stack((Bias::START, Bias::START), inside).is(is).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::HeightIn(self.px(tokens().grid.line), most),
             Modifier::Press(Press::field(BOX)),
@@ -601,10 +708,10 @@ impl Panel<'_> {
     }
 
     /// `Composer`: its face and what it is doing, what waits, the box, and what goes with it.
-    fn composer(&self, compact: bool) -> Node {
+    fn composer(&self, compact: bool, faced: bool) -> Node {
         let kit = self.kit;
         let ai = self.ai;
-        let mut parts = vec![self.face(compact)];
+        let mut parts: Vec<Node> = faced.then(|| self.face(compact)).into_iter().collect();
         parts.extend(self.queued().map(|queued| {
             // On a phone lying down two of them pushed the box under them out of the window.
             let most = self.px(QUEUE_LYING);
@@ -620,6 +727,9 @@ impl Panel<'_> {
         }));
         parts.extend(pictures::waiting(kit, self.app, ai));
         parts.push(self.field());
+        if self.goes_out() && !hearing::behind(self.app) {
+            parts.push(kit.nu_text(ORDINARY, Role::Label, kit.colors.quiet, None, TextAlign::Left));
+        }
         let picture = Press::new(PICTURE)
             .caption("Attach a picture")
             .tip("Attach a picture \u{2014} or paste one, or drop it on the panel", None);
@@ -661,6 +771,11 @@ impl Panel<'_> {
         };
         // In a small panel the last of them had no width while Ai worked, and it is Stop.
         let last = row.split_off(at);
+        // Nor was there one for Talk in a column with large letters: they go on under one another.
+        let asks: i32 = row.iter().map(|node| measure(node, most).bounds.width + between).sum();
+        if asks - between > self.width - 2 * self.gutter() {
+            row = vec![Node::flow(between, Along::Start, 0, row)];
+        }
         parts.push(parts::ends(kit, self.width - 2 * self.gutter(), between, row, hint, last));
         let around = self.gutter();
         Node::column(self.unit(2), Bias::START, parts)
@@ -670,6 +785,11 @@ impl Panel<'_> {
     /// What is heard of the person, and said to them.
     fn hearing(&self) -> Option<&Hearing> {
         self.app.held::<Hearing>()
+    }
+
+    /// The phone's ordinary recogniser listens.
+    fn goes_out(&self) -> bool {
+        self.hearing().is_some_and(Hearing::goes_out)
     }
 
     /// The word that opens the microphone, and shuts it.
@@ -723,6 +843,12 @@ impl Panel<'_> {
             (false, false) => "Enter sends".into(),
         }
     }
+}
+
+/// Whether the panel stands with its box in sight.
+pub(super) fn has_box(app: &App) -> bool {
+    let elsewhere = |ai: &AiState| ai.groups_shown || ai.history_open || ai.wizard_open || ai.demo.is_some();
+    super::hands::open(app) && !app.held::<AiState>().is_some_and(elsewhere)
 }
 
 /// `ai.studying`: Ai is the one that learns.

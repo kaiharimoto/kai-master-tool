@@ -42,6 +42,7 @@ pub use engine::{Given, Review, Reviews, Shown, Trouble};
 pub use exams::{Sat, waits};
 use halt::{Halt, held};
 use monitor::Monitor;
+pub(crate) use watch::unheard;
 use ways::Ways;
 
 use crate::ai::crews;

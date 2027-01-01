@@ -227,8 +227,13 @@ fn points(kit: &Kit, state: &BuilderState) -> Option<Node> {
     let words = format!("{} / {} \u{b7} {left}", r.points, r.cap);
     let role = if over > 0 { Role::TextMedium } else { Role::Text };
     let said = kit.nu_text(&words, role, kit.colors.ink, None, TextAlign::Left);
-    let line = vec![kit.label("Points", false).weighted(1.0, true), said];
-    let mut parts = vec![Node::row(0, Bias::CENTER, line).with(Modifier::FillMaxWidth)];
+    // With large letters the label stood small and against the figure: it is over it there.
+    let line = if kit.large() {
+        Node::column(0, Bias::START, vec![kit.label("Points", false), said])
+    } else {
+        Node::row(0, Bias::CENTER, vec![kit.label("Points", false).weighted(1.0, true), said])
+    };
+    let mut parts = vec![line.with(Modifier::FillMaxWidth)];
     if !r.unknown.is_empty() {
         let n = r.unknown.len();
         let words = format!("{n} card{} with no points known, counted as 0.", if n == 1 { "" } else { "s" });
@@ -387,9 +392,14 @@ fn field(kit: &Kit, name: &str, (said, caret): (&str, Option<Caret>), placeholde
 
 /// What stands over the points cap's field (`GenesysCapField`), here and in the setup.
 pub(crate) fn cap_head(kit: &Kit) -> Node {
-    let head =
-        vec![kit.label("Points cap", false).weighted(1.0, true), kit.label("100 unless the event sets another", true)];
-    Node::row(0, Bias::CENTER, head).with(Modifier::FillMaxWidth)
+    let (name, hint) = (kit.label("Points cap", false), kit.label("100 unless the event sets another", true));
+    // Beside the hint with large letters the name of the field had no width at all.
+    let head = if kit.large() {
+        Node::column(0, Bias::START, vec![name, hint])
+    } else {
+        Node::row(0, Bias::CENTER, vec![name.weighted(1.0, true), hint])
+    };
+    head.with(Modifier::FillMaxWidth)
 }
 
 /// The cap's field, called [`CAP`].
@@ -434,11 +444,16 @@ fn listed(kit: &Kit, state: &BuilderState, issues: &[&DeckIssue], heading: &str)
         let said = kit
             .label(if failed { "Failed" } else { "Note" }, !failed)
             .outside(vec![Modifier::Width(kit.px((grid.module / 2) as f32)), Modifier::Padding(0, kit.px(2.0), 0, 0)]);
-        let words = kit.nu_text(&issue.message, Role::Text, kit.colors.ink, Some(3), TextAlign::Left);
-        let mut row = vec![said, words.weighted(1.0, true)];
-        if let Some(at) = held(state, issue) {
-            row.push(show(kit, Some(at)));
+        let words = |lines| kit.nu_text(&issue.message, Role::Text, kit.colors.ink, Some(lines), TextAlign::Left);
+        let way = held(state, issue).map(|at| show(kit, Some(at)));
+        if kit.large() {
+            // Between the two there was a word's room for it: why a card fails is under them, whole.
+            let over = std::iter::once(said).chain(way).collect();
+            let over = Node::row(kit.px(grid.gutter as f32), Bias::CENTER, over);
+            out.push(line(Node::column(0, Bias::START, vec![over, words(9)])));
+            continue;
         }
+        let row = [said, words(3).weighted(1.0, true)].into_iter().chain(way).collect();
         out.push(line(Node::row(kit.px(grid.gutter as f32), Bias::START, row)));
     }
     out
@@ -477,7 +492,7 @@ pub(crate) fn standing(kit: &Kit, state: &BuilderState, keys: Option<&str>) -> N
         (1, _) => format!("An issue stops this deck being played in {words}. Click to read them"),
         (issues, _) => format!("{issues} issues stop this deck being played in {words}. Click to read them"),
     };
-    let (words, tag) = state.standing();
+    let (words, tag) = state.standing_of((issues, notes));
     let marks = [Some(words), tag].into_iter().flatten().map(|words| kit.label(&words, issues == 0));
     let press = Press::new(STANDING).caption("Legality").tip(&tip, keys);
     Node::row(kit.px(tokens().grid.unit as f32), Bias::CENTER, marks.collect()).pressing(press)

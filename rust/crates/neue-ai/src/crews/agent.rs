@@ -36,9 +36,12 @@ use neue_net::live::Stop;
 use super::cut_calls;
 use super::hosted::{Stopped, Task};
 use super::running::{Agent, Crews, folder, held, priced, runs_as_cli};
-use crate::helper::Unstopped;
+use crate::helper::{Ending, UNREPORTED, Unstopped};
 use crate::mcp_desk;
 use crate::talk::window;
+
+/// What an agent is at as it calls what the app has no name for.
+const NO_TOOL: &str = "A tool there is none of";
 
 /// `CIRCLING`.
 pub const CIRCLING: &str = "You have called this tool with this input three times running: your run ends here. Write your report now, with what you found.";
@@ -197,7 +200,9 @@ impl Answers {
             self.circled.store(true, Ordering::SeqCst);
             return Ok(refused(call, CIRCLING));
         }
-        self.task.progress(&titled(&name.replace('_', " "))).map_err(|Stopped| stopped())?;
+        let known = self.names.iter().any(|open| open == name) || ai_tools::named(name).is_some();
+        let at = if known { titled(&name.replace('_', " ")) } else { NO_TOOL.to_string() };
+        self.task.progress(&at).map_err(|Stopped| stopped())?;
         // The study's browser is one thing, driven by one task at a time: a second waits its turn.
         if drives_browser(name) {
             let me = (self.by.crew.as_str(), self.by.task.as_str());
@@ -240,7 +245,8 @@ fn only_reads(call: &ToolUse) -> bool {
 struct Came {
     report: String,
     failed: Option<String>,
-    cut: bool,
+    /// Why its last words are no whole report, where they are not.
+    short: Option<&'static str>,
     /// The model its provider last said answered.
     served: String,
 }
@@ -478,16 +484,16 @@ impl Crews {
             let asks = turn.role == Role::Assistant && !turn.tool_uses().is_empty();
             self.keep(task, &file, &turns, era, asks)
         });
-        let Came { report, failed, cut, served } = came;
+        let Came { report, failed, short, served } = came;
         let nothing = || if kotlin::is_blank(&report) { "(Nothing written yet.)" } else { &report }.to_string();
         let circles = "Went round in circles: the same tool with the same input three times running.";
         let (report, failed) = if failed.is_some() {
             (report, failed)
         } else if answers.circled.load(Ordering::SeqCst) {
             (report, Some(circles.to_string()))
-        } else if cut {
+        } else if let Some(short) = short.filter(|short| *short != UNREPORTED || !kotlin::is_blank(&report)) {
             // What it went on without, counted by the app: never left to the model to mention.
-            let words = format!("{}\n\n{}", prompt_builder::HELPER_CUT_SHORT, nothing());
+            let words = format!("{short}\n\n{}", nothing());
             (assumptions::appended(&words, &turns), None)
         } else if kotlin::is_blank(&report) {
             let words = assumptions::appended("", &turns);
@@ -526,7 +532,7 @@ impl Crews {
             together: Box::new(only_reads),
             ..plain
         };
-        let mut came = Came::default();
+        let (mut came, mut ending) = (Came::default(), Ending::default());
         // How often its provider was asked again since it last answered.
         let mut asked = 0;
         let mut heard = |event: AgentEvent| -> Result<(), Stopped> {
@@ -539,6 +545,7 @@ impl Crews {
                     let words = if turn.role == Role::Assistant { turn.text() } else { String::new() };
                     if !kotlin::is_blank(&words) {
                         came.report = words;
+                        ending.wrote();
                         task.draft(&came.report)?;
                     }
                 }
@@ -570,8 +577,9 @@ impl Crews {
                 AgentEvent::Failed { message, auth, retryable } => {
                     came.failed = Some(crew_failure::word(&message, auth, retryable));
                 }
-                AgentEvent::Done { out_of_steps, served, .. } => {
-                    came.cut = out_of_steps;
+                AgentEvent::ToolDone(_) => ending.ran(),
+                AgentEvent::Done { stop, out_of_steps, served, .. } => {
+                    came.short = ending.over(stop, out_of_steps);
                     if !kotlin::is_blank(&served) {
                         came.served = served;
                     }

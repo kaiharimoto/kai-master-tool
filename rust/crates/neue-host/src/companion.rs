@@ -244,6 +244,43 @@ mod tests {
         assert_eq!(matches.session, session, "tracked in memory");
     }
 
+    /// Another program holds the file for a moment as the app opens, or the system says nothing of it: no match is begun over it.
+    #[test]
+    fn a_match_that_cannot_be_read_now_is_not_taken_for_none_and_written_over() {
+        let (_dir, root) = root();
+        let kept = CompanionSession { notes: "the final".into(), ..CompanionSession::default() };
+        write(&root, &kept).expect("kept");
+        for hidden in [false, true] {
+            root.refuse(FILE, 1);
+            root.refuse_place(FILE, hidden);
+            let mut matches = Matches::open(&root, || {});
+            root.refuse_place(FILE, false);
+            root.refuse(FILE, 0);
+            assert_eq!(matches.problem.as_deref(), Some(UNREAD), "hidden {hidden}");
+            matches.keep(&CompanionSession { notes: "another".into(), ..CompanionSession::default() });
+            matches.settled();
+            drop(matches);
+            assert_eq!(read(&root).expect("still there"), kept, "hidden {hidden}");
+        }
+    }
+
+    /// Whoever waits for it finds the last match on the disk, one being written as they ask with it.
+    #[test]
+    fn what_was_handed_over_is_on_the_disk_once_it_is_settled() {
+        let (_dir, root) = root();
+        let mut matches = Matches::open(&root, || {});
+        for i in 0..100 {
+            let notes = format!("note {i}");
+            matches.keep(&CompanionSession { notes: notes.clone(), ..CompanionSession::default() });
+            // Half the time the writer has begun by now.
+            if i % 2 == 0 {
+                thread::yield_now();
+            }
+            matches.settled();
+            assert_eq!(read(&root).expect("kept").notes, notes);
+        }
+    }
+
     #[test]
     fn a_match_that_cannot_be_written_says_so_until_one_is() {
         let (_dir, root) = root();

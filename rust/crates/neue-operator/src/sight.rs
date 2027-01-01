@@ -291,3 +291,43 @@ pub fn tree(title: &str, window: (u32, u32), page: &Placed) -> SightNode {
         ..SightNode::default()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two keys on one page: each covered, past its edge too, and the page round them as it was drawn.
+    #[test]
+    fn every_key_is_covered_and_nothing_else_is() {
+        let spots = [[20.0, 20.0, 40.0, 30.0], [70.0, 60.0, 90.0, 70.0]];
+        let shot = shot((120, 100), None, |canvas| {
+            canvas.clear(Color::BLACK);
+            cover(canvas, &spots);
+        });
+        let shot = shot.expect("drawn");
+        let at = |x: usize, y: usize| shot.pixels[y * 120 + x];
+        let (grey, black) = (0xff80_8080, 0xff00_0000);
+        for [left, top, right, bottom] in spots.map(|spot| spot.map(|edge| edge as usize)) {
+            for (x, y) in [(left - 4, top - 4), (right + 3, bottom + 3), (left, bottom), (right, top)] {
+                assert_eq!(at(x, y), grey, "{x}, {y}");
+            }
+            for (x, y) in [(left - 5, top), (right + 4, top), (left, top - 5), (left, bottom + 4)] {
+                assert_eq!(at(x, y), black, "{x}, {y}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_key_on_the_page_is_withheld_as_it_is_inside_other_words_and_as_dots() {
+        let keys = ["made-up-0123", "abc", "\u{1d552}23456"];
+        let dots = |n: usize| "\u{2022}".repeat(n);
+        let hidden = Some(withheld::KEY.to_string());
+        for text in ["made-up-0123", "Bearer made-up-0123.", "abc", &dots(12), &dots(3), &dots(6), &dots(7)] {
+            assert_eq!(seen(text, &keys), hidden, "{text}");
+        }
+        for text in ["", "made-up-012", "an abc of it", &dots(5), &format!("{} left", dots(12)), "twelve chars"] {
+            assert_eq!(seen(text, &keys), None, "{text}");
+        }
+        assert_eq!(seen("made-up-0123", &[]), None);
+    }
+}

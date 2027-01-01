@@ -277,7 +277,7 @@ fn shared(kit: &Kit, code: &str, status: Option<&str>) -> Node {
     let mut said = vec![
         kit.title(code, false).outside(vec![key(code)]),
         kit.words(
-            "Read it out, or show the QR. The other player joins from New duel \u{203a} Join, on the same Wi-Fi.",
+            "Read it out, or show the QR. The other player joins from New duel \u{203a} A friend \u{203a} Join their table, on the same Wi-Fi.",
             false,
             true,
         ),

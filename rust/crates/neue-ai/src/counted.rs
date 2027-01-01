@@ -512,4 +512,114 @@ mod tests {
         drop(counted);
         assert_eq!(*written.borrow(), [7]);
     }
+
+    fn on() -> AiConnection {
+        neue_core::kotlinx::constant(r#"{"id":"c","provider":"anthropic","model":"made-up"}"#)
+    }
+
+    fn used(input: i64, output: i64) -> Usage {
+        Usage { input, output, ..Usage::default() }
+    }
+
+    /// A call cut off is counted at the most it can have cost: what had been told of it, else what the call before it read, else all that
+    /// was sent, at the dearer price where one is taken for what is kept.
+    #[test]
+    fn a_call_cut_off_is_reckoned_from_the_most_that_is_known_of_it() {
+        let price =
+            |input, cache_write| Price { input, output: 9.0, cache_read: 0.1, cache_write, above: None, beyond: None };
+        let (keeps, dearer) = (price(1.0, 1.0), price(1.0, 1.25));
+        let cut = Cut { asked: 700, heard: 400, ..Cut::default() };
+        let heard = 400 / i64::from(compaction::CHARS_PER_TOKEN);
+        assert_eq!(cut.reckoned(Some(&keeps)), used(700, heard));
+        assert_eq!(cut.reckoned(None), used(700, heard));
+        assert_eq!(cut.reckoned(Some(&dearer)), Usage { cache_write: 700, output: heard, ..Usage::default() });
+        // What it wrote is the most of what was heard, was told, and was written the time before.
+        let told = Cut { told: Some(used(90, 3)), ..cut.clone() };
+        assert_eq!(told.reckoned(Some(&dearer)), used(90, heard));
+        let told = Cut { told: Some(used(90, 5_000)), ..cut.clone() };
+        assert_eq!(told.reckoned(Some(&dearer)), used(90, 5_000));
+        let before =
+            |at| Some(Before { usage: Usage { cache_read: 50, ..used(40, 6_000) }, at, asked: 600, turns: None });
+        // While its cache is warm the call before it is read again, with what came since.
+        for (began, warm) in [(WARM_MS, true), (WARM_MS + 1, false), (-1, false)] {
+            let cut = Cut { began: Some(began), before: before(0), ..cut.clone() };
+            let was = cut.reckoned(Some(&dearer));
+            let wanted = if warm {
+                Usage { cache_read: 50, ..used(140, 6_000) }
+            } else {
+                Usage { cache_write: 700, output: 6_000, ..Usage::default() }
+            };
+            assert_eq!(was, wanted, "{began}");
+        }
+    }
+
+    /// One of a plan's without a price costs nothing in a crew's log, or no budget could be read; anybody else's is said to be unknown.
+    #[test]
+    fn a_price_nobody_knows_is_nothing_for_a_plan_alone() {
+        let left = |plan| Cut { asked: 700, ..Cut::default() }.left(&on(), plan);
+        assert_eq!(left(true).for_a_crew(), (Usage { cost_usd: Some(0.0), ..used(700, 0) }, AT_LEAST));
+        assert_eq!(left(false).for_a_crew(), (used(700, 0), RECKONED));
+        assert_eq!(left(true).beside(true).cost_usd, None);
+        let priced = |plan| Left { used: used(1, 1), price: Some(2.5), plan, words: "" };
+        let beside = [(true, true), (true, false), (false, true), (false, false)];
+        let costs = beside.map(|(plan, costed)| priced(plan).beside(costed).cost_usd);
+        assert_eq!(costs, [Some(2.5), Some(2.5), Some(2.5), None], "one cost would be read as the whole of them");
+        let own = Left { used: Usage { cost_usd: Some(7.0), ..used(1, 1) }, ..priced(true) };
+        assert_eq!((own.clone().beside(false).cost_usd, own.for_a_crew().0.cost_usd), (Some(7.0), Some(7.0)));
+    }
+
+    /// What a call is counted at by how it ended. A refusal costs nothing, and only one that comes first is one.
+    #[test]
+    fn what_a_call_costs_is_told_by_how_it_ended() {
+        let finished = |usage| BackendEvent::Finished {
+            stop: neue_core::ai::chat::StopReason::End,
+            turn: None,
+            usage,
+            text: String::new(),
+            served: String::new(),
+        };
+        let failed = || BackendEvent::Failed { message: "Made up.".into(), auth: false, retryable: false };
+        let lost = |usage| BackendEvent::Lost { usage, whole: false };
+        let after = |events: &[BackendEvent]| {
+            let of = Cut { asked: 700, ..Cut::default() };
+            let mut call = Call { on: Arc::new(on()), plan: false, of, ended: Ended::No, used: None };
+            let uses = events.iter().map(|event| call.hears(event)).collect::<Vec<_>>();
+            (uses, call.left().map(|left| (left.used, left.words)))
+        };
+        assert_eq!(after(&[]), (vec![], Some((used(700, 0), RECKONED))));
+        assert_eq!(after(&[finished(Some(used(5, 6)))]), (vec![true], Some((used(5, 6), ""))));
+        assert_eq!(after(&[finished(None)]), (vec![true], None));
+        assert_eq!(after(&[failed()]), (vec![false], None), "refused, and paid for by nobody");
+        assert_eq!(after(&[lost(None), failed()]), (vec![false, false], Some((used(700, 0), RECKONED))));
+        assert_eq!(after(&[lost(Some(used(8, 9))), failed()]), (vec![true, false], Some((used(8, 9), ""))));
+        assert_eq!(after(&[BackendEvent::Spent(used(3, 4)), failed()]), (vec![true, false], Some((used(3, 4), ""))));
+        let wrote = BackendEvent::TextDelta("\u{e9}".repeat(80));
+        assert_eq!(after(&[wrote]).1.expect("begun").0.output, 80 / i64::from(compaction::CHARS_PER_TOKEN));
+        assert_eq!(after(&[BackendEvent::Begun(used(11, 0))]).1.expect("begun").0, used(11, 0));
+    }
+
+    /// What is taken is taken once, and a run that goes on is reckoned from the call before it.
+    #[test]
+    fn a_call_is_handed_out_once_and_the_next_goes_on_from_it() {
+        let calls = Calls::default();
+        let request = TurnRequest::new("Made up.", vec![ChatTurn::user("newt", None, 1, Vec::new())], Vec::new());
+        let mut model = Once(Some(used(5, 6)));
+        let mut counted = Counted::new(&mut model, &on(), Arc::new(Five), calls.clone());
+        counted.goes_on_from(None);
+        assert!(counted.turn(&request, None, &mut |_| ControlFlow::Continue(())).is_continue());
+        assert!(calls.left().is_some_and(|left| left.used == used(5, 6)) && calls.left().is_none());
+        drop(counted);
+        // Another run of the same conversation: its first call is cut off, and is reckoned from the last one's.
+        let told = RefCell::new(Vec::new());
+        let mut cut = Once(None);
+        let fresh = Calls::default();
+        let own = fresh.clone();
+        let mut counted = Counted::new(&mut cut, &on(), Arc::new(Five), fresh)
+            .telling(|| told.borrow_mut().extend(own.left().map(|left| left.used)));
+        counted.goes_on_from(Some(Before { usage: used(5_000, 6), at: 5, asked: 0, turns: None }));
+        assert!(counted.turn(&request, None, &mut |_| ControlFlow::Continue(())).is_break());
+        drop(counted);
+        let [of] = &told.borrow()[..] else { panic!("told once") };
+        assert!(of.input >= 5_000 && of.output == 6, "{of:?}");
+    }
 }

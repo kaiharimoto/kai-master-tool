@@ -94,6 +94,12 @@ pub fn operator_tools(input: &Value) -> Value {
                 tool.description =
                     tool.description.strip_suffix(operator_tools::PALETTE).expect("it says so").to_string();
             }
+            // And two more: that a connection's model may be chosen (improvement 2), and a note that is not marked as destructive (improvement 7).
+            if tool.name == operator_tools::SET_PREFS {
+                tool.description =
+                    tool.description.strip_suffix(operator_tools::MODELS).expect("it says so").to_string();
+            }
+            tool.destructive |= tool.name == operator_tools::NOTE;
             let answer = said(&tool);
             assert!(of.next().is_none(), "{name} is served twice");
             answer

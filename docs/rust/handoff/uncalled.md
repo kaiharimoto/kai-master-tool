@@ -37,8 +37,8 @@ same. NEUE-UI §5 asks chrome to change at once and leaves the page's crossfade 
 
 | Kotlin | What moves there | Here |
 | --- | --- | --- |
-| `DeckColumn.kt` `crack` | The groups' gaps open and close over 320 ms | At once |
-| `NeueCard.kt` `raise` | A selected card stands up over 180 ms | At once |
+| `DeckColumn.kt` `crack` | The groups' gaps open and close over 320 ms | As in Kotlin, since kai asked for it on 31 December (`opening.rs`) |
+| `NeueCard.kt` `raise` | A selected card stands up over 180 ms | As in Kotlin, the same day (`lean.rs`) |
 | `CardViewer.kt` `shown` | The veil of a card opened large, 120 ms | At once, with Kotlin's line pinned |
 | `NeueApp.kt` `page` | A page fades into the next, 100 ms | At once |
 | `NeueApp.kt` `top`, `left` | The bar and the index come out over the page, 180 ms | At once |
@@ -51,7 +51,9 @@ same. NEUE-UI §5 asks chrome to change at once and leaves the page's crossfade 
 There, and as in Kotlin: the deck's lean and lift, the press that rises, the card in the air, the light, a phone's dock, the wheel's size, all of zen, the
 card shown whole, the duel's cards, the reader's lines, dice, faces. **There is no glide for a card moved in the deck**: R3.md names one, and Kotlin has none now.
 
-#### The form of the first two, for the day kai says yes
+#### The form of the first two, as it was written before kai said yes
+
+Both are built: `--test glides`. The other eight stay at once, by kai's word.
 
 Each in a commit of its own, Rust alone, one after the other: the card first, for it is the smaller. At rest both are pixel for pixel as they are today, so no picture
 is drawn again. Where the device asks for no motion both are there at once, and a page left ends them (`Desk::put_down`), as `sizing.rs` does.

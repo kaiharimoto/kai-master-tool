@@ -1,19 +1,109 @@
-# The app's words to a stranger, and what it asks the network for (IMPROVEMENTS 107, B950, B1454, LATER 37)
+# The second tree: LATER 54, 73 and 75, then the notices
+
+On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 15:25 UTC). By `docs/harness/NEXT.md`. Reviewer B reads.
+
+- **LATER 54: already built** on the joined tree (`2845119de9`), both halves: the app that is open is asked before its library is waited for, and
+  a waiting window that is closed writes no quit where another app runs. Held by `the_app_that_is_open_is_asked_before_the_library` and main.rs's
+  own test of the order. Its row in LATER can say so. Nothing done here.
+- **LATER 73: done** (`fe61d32ee3`, `3b08a7ce14`). An error of any kind the engine makes, with no words or with "Invalid error message", is the end of
+  memory, unless the script names that kind. Where the script throws anything at all, how much it held decides. Nobody has met it by
+  trying, so the test puts such an error where the engine's would be.
+- **LATER 75: done**. As the person's own Update puts this app aside, the version it goes to is written in `updates/goes-to.txt`; an older app
+  that opens and finds it says once that it was not installed, with *Try again*. On Windows and a Mac, where a script puts it over; an
+  installer opened by hand the person sees for themselves. *Why* is not said: by this button Windows' script writes no reason down.
+- **For kai to see before it joins**: that sentence: "Neue 2.0.1 was not installed, so this is still 2.0.0. Your decks are as they were."
+- **The notices: done.** The joined tree brought no new package: `cargo xtask notices --check` was green as it stood (386). By hand five
+  things were missing, none of them new, and all are in now:
+  - the C that lies inside a crate, whose own licence says nothing of it: whisper.cpp and QuickJS among them. The tool looks in the folders too;
+  - four of Present's fonts: Bebas Neue, Oswald, Playfair Display, Permanent Marker. A test asks for the words of every font that is built in;
+  - Rust's own standard library, as 1.97.0 has it (from the toolchain's own list; to be looked at when the toolchain is raised);
+  - what makes the Lounge's page run in a browser: Emscripten, musl and LLVM's libraries (musl's words are of Debian's 3.1.6, we build by 4.0.23);
+  - Android's Java libraries. And **the APK carried no notices at all**: they are in its assets now (`licences/THIRD-PARTY.txt`). Its assets were
+    merged here for debug and release, without the certificate verifier's library, which this session may not fetch; the whole APK
+    was not built.
+- **For the lead or kai**:
+  - The Kotlin app ships the same four fonts, and `app/neue/licenses` has the words of two others alone. Not mine to touch.
+  - A friend's browser is handed the Lounge's page without the notices. One link on it to the file would do.
+- **For kai's week, each a commit of its own on the line, all with critic A's yes**: B1525 (`fc6e16c5ad`, and `6606b8693b` for a start that has
+  more than one thing to say), B1526 (`9130ac7dfc`), B1538 (`098d84e7ac` the APK's copy, `b639b832e1` the names). The line is merged in here so
+  that they could be pushed: take the commits, never the merges. A note with something to read goes by `App::note_lasting`, and what a start
+  says by `Notes::beside`. A crew schedule's own refusals still go after 6 seconds (Kotlin 10): they share one path with words
+  that are no warnings.
+- **On the joined tree, for after the switch**:
+  - B1537 (`c5f699dca8`): a server that sends sync on to a plain address is said to. `Answer.on` is its Location.
+  - B1560 (`7e248bea84`): Settings' *Licences* names Yugipedia and has a row, *All licences*, that opens the whole file as a guide's page
+    opens (`neue-host/src/notices.rs`), on the desk and on Android. The file is held in the app too, 863 KB more. Held to the linter
+    for Android too. **Kai sees it before it joins**: `r67b-b1560-licences.png`.
+- **LATER 73 and 75 have reviewer B's yes** (at `90df500c94`). The sentence of 75 is on the lead's list for kai.
+- **The third job: done.**
+  - B1103 (`1ada2b10fd`): a World's `desk.json` that is there and gives no word at that moment was taken for an empty desk and written over. It is
+    left now, and said. The settings write nothing over after a read that failed. `operator/hours.json` that does not
+    *parse* is begun again, as in Kotlin, and stays so: only hours go; one that cannot be read just now was held already (B1423).
+  - B1386: built already (`81526655bf`). It does not stand.
+  - Every small mistake in `backup`: 576 tried, 194 not seen by the lane; `neue-core/tests/backup.rs` sees all but 14, and those 14 change
+    nothing (a number of eleven digits is no `Int` anyway, and the like). No fault in the code. `compat` is Kotlin's tests alone: in Rust
+    it is `neue-store/tests/old_shapes.rs`, with no lines of its own to plant a mistake in.
+- **Android's half is held to the linter** (`b627efc2ea`): clean for arm64, but for `Runs::report`, which r710a-sync has mended on its own tip.
+- **B1580, kai's own: built** (`c7a06236d4`, with `50fdf75279` for what hunt/pages found), hunt/pages reads. A card's English picture takes the Japanese one's place under the same address.
+  - Their server says when a picture last changed and answers 304 to a question by that word (three requests by hand, 31 December). Its
+    copies may be 31 days old (`max-age=2678400`).
+  - Which: `art_again::due`, by the card's `tcgDate`, when the file was kept and when it was last asked about. From 28 days before
+    the release, once a week; the first look 60 days after it or later is the last. So a card kept long before is asked about once even now.
+  - How many, by a made-up library of 10,000 cards with 18 out a week, all its pictures kept on one day (a test holds the counts): the first
+    time 306 cards where that was a month ago, 486 after a hundred days, 1,170 after a year; from then on about 252 a week. Two pictures a
+    card where the large ones are wanted, one after another, 90 ms apart at the least: 486 cards are a minute and a half or
+    more, and 252 three quarters of one. A card counts where its file was kept before its release or within 60 days after it, not
+    before it alone, since their server's own copies may be a month old.
+  - How: a thread of the art library's own (`art_library/looks.rs`), at its pace, once nothing is waited for; the pool gone through at the
+    start and once a day. By hand it asks without a condition, so that the answer is sure.
+  - Both sizes, the large ones by itself only where they are wanted. Where they are not and one is here, it is let go of as its small one is replaced.
+  - Remembered in `card-art-hd/looked.json`, on this device alone. The person's own pictures are other files, never touched.
+  - **What could be wrong**: a server that puts a new picture up under an old date would answer 304. The press sees through that; the weekly look does not.
+  - **Kai sees it before it joins**: `r67b-b1580-picture-again.png`. On a phone the button is far down the card opened large.
+- Reviewer B's yes to B1537 and B1560 (31 December, 18:43). Their two small ones are done in `013ea0a861`.
+- **B1580 has hunt/pages' yes** (31 December, 19:38), `50fdf75279` and `1064725c9d` with it. Kai's word on the button is out.
+- **B1587** (`57dcf9a7c8`), reviewer C reads: Explorer is always handed a path in quotation marks (`handed`, neue-app/src/system.rs). Its test
+  runs on Windows alone and has not run yet; here the lines were compiled for Windows by themselves.
+- **B1630** (`4683a861fe`), reviewer C's yes: a ping's answer has ten seconds as every other write there, and not what the reader has left. One
+  never taken ends the line; on the phone it was taken for a quiet one, and the line went on with a frame cut in its middle.
+- **Both ends saying much at once** (`09e50c59e0`), reviewer C's yes: held by a test and said at `Line::say`, and nothing changed. A phone's
+  longest letter (24,000 bytes) is taken though the desk reads nothing: with 8 KB asked for at each end, and not with 4 KB.
+- **Four old rows** (the lead, 31 December, for after the switch):
+  - **B1344** (`5251086370`): what the disk still refuses of a world's apps is kept as another world is opened, and tried again until it is
+    taken; the app opened again meanwhile goes on from it. What was pressed and not yet answered as the world was left is still lost.
+  - **B1333: built already** (`322a90164f`, LATER 62): Ai's undo stops before a step that is not its own, says whose it is, and takes it only
+    with `all: true`. Held by `tools_crews.rs`. The row can say so.
+  - **B1556** (`65428acaf2`): the lists Kotlin's `ScrollbarFor` stands beside, by name (`shell/gutter.rs`), and the pool; no other. A drag
+    begins anywhere in the 8 dp. Kotlin's thumb is unseen, and a press beside it goes a page: here a press alone moves nothing.
+    Left: the drawer *Legality*, whose list has no name of its own.
+  - **B887** (`e3755ae36d`, and `5dd1388ea4`, which is what stands): tilted, the card grows as far as it takes for its art to cover the
+    window, by the matrices it is drawn with. Level it stands as Kotlin's, and the kept pictures are as they were. The strip was up to
+    40 pixels on an upright phone of 1080 by 2400, and under two on a desk's window.
+- **B1580**, `a274e87793`: `builder_words` failed from its first commit on, for the button's three words were not named there.
+- **`settings_shots`' shot `licences`** (`c33249cc5f`, by the lead's word): that one card is set aside in `Shot::aside`, and its every word held in
+  `settings.rs`. It goes once the studio's pictures are Rust's own. All of neue-pages passes, on Linux. After a change of a word or a row on a
+  page, all of neue-pages is run before it is called done.
+- Reviewer C's yes to B1344, B887 and `a274e87793`, and to B1556 with their own mend of the wheel over the pool's edge (`aaef570c33`). They read the shot
+  of *Licences* yet.
+- **Next.** Nothing is in hand. hunt/platform's B1604 (`69cd3053e3`) is read, with a yes; it has not run on Windows. Reviewer C's yes to B1587 and reviewer B's to B1103, the backup tests and
+  `013ea0a861` are in, and r78a's B1589 is read, with a yes. Waiting: kai's word on B1560, B1580 and 75's sentence; B1587's test on Windows.
+
+# Before the joined tree
 
 On `rust-work/r67b-apps`, laid on the lead's line at b3b2d4d0e8, in Rust alone. The slice this page was first written for is
 below.
 
-- **Done.** 107: the Lounge calls its host by the name they gave, or "the host" (`ea75d13238`); what Claude and Ai are told
+- **Done.** 107: the Lounge calls its host by the name they gave, or "the host" (`ea75d13238`, then as r712 has it); what Claude and Ai are told
   says "the owner", and a law holds it, `owner_words.rs` (`710cb80d73`); examples are `example.com`. B950: every sentence that
   sends to Settings says a place that is there, `settings_places.rs` (`bd44604966`; its test wants the next commit's words
   too). B1454: a finger pans the row it is on, on Sync's page and the Mapper's (`b1c7da61dc`). LATER 37: *What Neue asks for
   by itself*, in Settings above Version and on a fresh setup's first page, with *Privacy →* (`8654347469`).
-- **Whose yes.** Reviewer B's to B950, B1454 and LATER 37, at `158ce63304` on 31 December. To 107 not yet: a guest could take the
-  name *Host*, and the host who gave none bears no mark. Mended: no guest is let in under a name that reads as the host's
-  (`hosts_name::reads_as_host`), and one let in under it before comes back as *Guest 2*. LATER 74 is not read yet.
-- **For kai: the name.** Every install has "kai" stored as the Lounge's name by default, so it is read as no name given. Until
-  kai types it in Settings › Sharing & integrations › Lounge hosting › Port and name, friends read in the room and the lobby
-  "Ai is not in this room: the host can let it in.", where they read kai's name before. Typed there, it is used.
+- **Whose yes.** Reviewer B's to all of it on 31 December, 107 as mended, LATER 74 and the host as r712 says it among it, up to `fcd245b03e`.
+- **107 where it meets r712.** Both had given the Lounge's host their name, each its own way. r712's is kept whole (`83a3cfe08c`,
+  `cd176a4f35`): a *new* install has no name, the setup asks for one, and what is stored already stays as it is. So kai is called
+  kai as ever and has nothing to type, and **the question of the name falls away**. What it does not do: somebody else whose
+  Neue was there before is called kai to their friends until they type a name. Mine is only that no guest is let in under a
+  name that reads as the host's (`hosts_name::reads_as_host`); one let in before comes back as *Guest 2*.
 - **For kai: a switch.** The app looks for a new version by itself and the words say so; there is no switch to stop it. Not
   built; I would add one after the first release, since it is a new stored setting.
 - **What did not change.** Nothing stored: `claude for kai`, the decided-by value `kai`, the files' own header. No guard asks
@@ -44,8 +134,34 @@ below.
   - *What it does not see*: two devices of one name. A backup of the other is taken for one's own.
 - **Checks.** Every crate's tests run whole once on 31 December: nothing fails but what is to be written. `log_law` was red by the
   lead's line and is mended there (`491c613768`).
-- **Next.** Reviewer B's word on 107 as mended and on LATER 74. Then the joined tree is read where 107 meets r712's page of the
-  Lounge, and where LATER 74 meets 127 (hunt/ai) and 126 (r67c).
+- **The joins, read on 31 December.**
+  - *r712*: two places clash, down from fifteen files. In `coverage.rs` both sides' rows stay; in `lounge/host.rs` r712's line does.
+    Joined so with r712 at `4d1c7b84aa` in a copy that is kept nowhere, the Lounge's tests, the setup's, Settings', `neue-net`'s and five of
+    `neue-lanes` pass. r712 brings kept answers of its own for the host's name (`200d9f2b3f`), so the list above is to be asked again there.
+  - *r67c (126)*: `coverage.rs` and `neue-runs/src/lib.rs`, both sides' lines stay. It asks `is_known` of a conversation, which LATER 74's
+    mark answers with no more to do. What a yes sets going is kept in `ai/run/`, which no backup brings.
+  - *hunt/ai (127)*: `crews/carry_on.rs` asks of a run on a goal only what its root *read* from outside, not whether this desk knows
+    the conversation. So one that came by a sync or a backup counts there as having read nothing, and the titles of what it wrote
+    are told on. Once r67c is joined it wants `|| !self.reviews().is_known(conversation)` in that one line. For whoever joins.
+- **LATER 77**, a setting changed by an action of Claude's at the desk: held by the 30-day law now, its form critic A's yes with three
+  changes, all built. Whatever an action does goes through one function (`tools::under_law`, round the whole of the operator's
+  `run_action`): what moved of the settings is put to the law, and goes back whole where one of them is the person's. What stands is
+  written down as Claude's before it is said to be done, or goes back too. No list of actions; three *places* are named that are no decision
+  (`tools::PLACES`: Ai's panel, the World and the presentation that are open). Ai's own `run_action` by Claude's hand points at desk_action for all but a look.
+  - *What Claude will notice*: a pane, the zoom or the theme the person moved after Claude is theirs for thirty days.
+  - *A list of cards is one setting*, as in desk_set_prefs: Claude adds a card, the person adds another, Claude's next is refused.
+  - *With r68a's palette rows* (`04d84391fb`, `9fe9dbae21`): `run_command` is called inside `acted`, so the law stands round it. If git
+    asks, their new lines go into `acted`, not into `run_action`. `whatever_claude_does_is_held_by_what_it_moves` holds a deed as such a row.
+- **LATER 80**, the same round Ai's tools when Claude calls them (desk_ai_tool): 77's function stands round every piece of a call that runs in
+  the window (`tools::guarded`: at once, after a wait, as it writes, once somebody said). set_setting is written down there too, and still asks
+  before it asks anybody. The answer says what is put back and gives what the tool found; the call is an error, so Claude sees it.
+  - *What it leaves*: where Ai's new name could not be written down as Claude's, the setting goes back, and the voice's file and the
+    conversation keep the new one. It takes a disk that refuses that one file.
+  - *What Claude will notice*: a tool that works on a list of cards, or shows the pool, is told no once the person changed that after Claude.
+- **A host's name with a mark in it** (reviewer B): a host who typed an apostrophe or a sign of wonder was not let into their own Lounge.
+  What no name there may have is left out of it now, as the field is left and as they come in (`hosts_name::fitting`).
+- **Next.** Nothing is in hand. LATER 77 and 80 have critic A's yes, 80 with one change, built: a refusal ends a call that still waits; and the host's name with a mark in it
+  reviewer B's (`c3c0b0996f`). Left for later: a host who comes in under a name a guest already has is refused, and types another.
 
 # R6.7b, the command-line apps and the app's own MCP server
 

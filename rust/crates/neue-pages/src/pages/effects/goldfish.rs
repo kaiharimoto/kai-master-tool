@@ -222,8 +222,7 @@ impl Sheet<'_> {
         let b = &self.app.builder;
         let name = if kotlin::is_blank(&b.name) { "Untitled deck" } else { &b.name };
         let says = "Deals hands from a seed and searches the written effects for a line to an end board you name, in one \
-                    turn with no opponent. Cards with no written effect are played as inert, so the number is a lower \
-                    bound.";
+                    turn with no opponent. Cards with no written effect are played as blanks, so the real number is this or higher.";
         let mut parts =
             vec![self.column(4.0, vec![self.label("The goldfish"), self.medium(name, Some(1)), self.words(says)])];
         if b.deck.main.is_empty() && b.deck.extra.is_empty() && b.deck.side.is_empty() {
@@ -235,7 +234,7 @@ impl Sheet<'_> {
                 parts.push(self.target_editor(editing, width));
             } else {
                 if let Some(coverage) = coverage_of(self.app) {
-                    let what = format!("the cards the goldfish plays as inert in {}", b.name);
+                    let what = format!("the cards the goldfish plays as blanks in {}", b.name);
                     parts.push(coverage::strip(self.kit, self.app, &coverage, &what));
                 } else {
                     parts.push(self.kit.working("Reading the library", None));
@@ -464,7 +463,10 @@ impl Sheet<'_> {
             let mut row = vec![if on { self.medium(&hands, Some(1)) } else { self.lines(&hands, false, 1) }];
             if !line.touches.is_empty() {
                 let names: Vec<String> = line.touches.iter().map(|c| self.name(*c)).collect();
-                row.push(self.quiet(&format!("touches {}, unknown", names.join(", "))));
+                row.push(self.quiet(&{
+                    let blank = if names.len() == 1 { "a blank" } else { "blanks" };
+                    format!("uses {}, played as {blank}", names.join(", "))
+                }));
             }
             let mut said = self.line_strip(line);
             said.push(self.row(8.0, row));
@@ -575,11 +577,11 @@ impl Sheet<'_> {
             let entry = self.m.shelf().entry(&self.app.builder.cards, *code);
             let open = entry.map(FxEntry::open).unwrap_or_default();
             let says = if open.is_empty() {
-                "Its warnings are settled: the next run says so.".to_string()
+                "Its warnings are answered. Run again to count it.".to_string()
             } else {
                 let n = open.len();
                 let s = if n == 1 { "" } else { "s" };
-                format!("{n} open warning{s}: accept with why if it is right, or repair it.")
+                format!("{n} warning{s} to look at. If the effect is right, say why. If not, have it repaired.")
             };
             let said = self.column(0.0, vec![self.medium(&self.name(*code), Some(1)), self.words(&says)]);
             let mut row = vec![self.line(8.0, vec![self.opens(*code, 36.0), said.weighted(1.0, true)])];
@@ -612,12 +614,12 @@ impl Sheet<'_> {
             row.push(act(words, HandPick::TouchedUnknown, "touched"));
         }
         let mut parts =
-            vec![self.label("Played as inert"), self.lines(&says, false, 4), self.flush(self.row(0.0, row))];
+            vec![self.label("Played as blanks"), self.lines(&says, false, 4), self.flush(self.row(0.0, row))];
         if let Some(pick @ (HandPick::HeldUnknown | HandPick::TouchedUnknown)) = g.picked {
             parts.push(self.hand_list(g, s, pick, width));
         }
         parts.push(self.strip(&r.unknown, STRIP));
-        let what = format!("the cards the goldfish played as inert in {}", self.app.builder.name);
+        let what = format!("the cards the goldfish played as blanks in {}", self.app.builder.name);
         parts.push(self.write_these(&r.unknown, &what));
         self.block(parts)
     }

@@ -118,6 +118,8 @@ def duels(w):
     time.sleep(1)
     w.key("ctrl+shift+n")
     time.sleep(0.6)
+    # Both sides, whose dice are thrown: a first duel is offered as a test hand.
+    w.click(w.at("Both sides", "(push|toggle|radio) button"))
     w.click(w.at("Shuffle and draw", "push button"))
     time.sleep(1)
     for _ in range(6):

@@ -534,6 +534,7 @@ fn its_decks_guide_is_told_once_and_outlives_a_summary() {
     room.host.app.update_settings(|s| s.ai.panel_open = true);
     room.host.set_window(1900, 1000, 1.0);
     press(&mut room, "ai:context");
+    press(&mut room, "ai:context:whole");
     press(&mut room, "ai:context:compact");
     let summary = room.until("a summary", |room| {
         let talk = room.talk().filter(|talk| !running(room) && !talk.summary.is_empty())?;

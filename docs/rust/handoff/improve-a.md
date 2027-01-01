@@ -305,3 +305,13 @@ Fixtures written again (`swarm-keep` alone moved); the lane's 103 wrong ports ar
 *For LATER, not numbered*, both apps, after the switch:
 - One turn given twice in a matchup, for two builds of theirs ("Going first against the slow build, out: …", then again against the fast one), is read as one plan. Each build wants a plan of its own, in the playbook and on Siding alike.
 - Other wordings that no rule reads: "-3 X +1 Y", "Cut 3 X", and "common sense" or "inferred" as a source.
+
+**1 January, the fourth job, on the second joined tree (`b5533f5a1c`).** This branch stands on that tree now.
+- **For r710a-sync, mine that are not on the tree yet**, in order: `9f665dc66b`, `c707bb90f0`, `737495025a`, `a14c988934`, `9bb1e93571`, `2ecfdbab73`, `5c65339049`. `737495025a` takes the place of `fe08a85d86`: it is that
+  commit brought together by hand with the selected card that stands up.
+- **Entries 103 and 106** (`2ecfdbab73`, `5c65339049`), with pictures in [close-and-a-tap](../../improve/close-and-a-tap.md). 104 was done on the tree already.
+- **Wait for the kept answers**: `ai_shots`, every state on a phone that shows the head (27 upright, 2 lying), by the word *Close*. `ai_shots`' desk states and `ai_setup_shots` are red as well, by the cost's word and the setup's pages, which are
+  the tree's.
+- **Ran green**: `ai_panel`, `start`, `ai_more`, `ai_face`, `ai_setup`, `ai_directory`, `large_letters`, `by_keys`, `every_press`, `every_action`, `phone_room`, `screen_reader`, `tabbing`, `fingers`, clippy over `neue-pages`. **Not run** on this tree: the
+  rest of `neue-pages`, parity, a real window, a phone.
+- **Forms, not built**: 56, 57 and 111, [with what I advise](../../improve/three-forms.md).

@@ -1027,7 +1027,7 @@ fn watch(app: &mut App, line: &MapLine, opened: &Opened) {
     };
     let cards: Vec<String> = line.starter().iter().map(|c| name(app, *c)).collect();
     let going = if line.deal.first { "first" } else { "second" };
-    let title = format!("Gameplay Mapper: {}, going {going}", cards.join(" + "));
+    let title = format!("Mapper: {}, going {going}", cards.join(" + "));
     app.with(|duels: &mut Duels, _| duels.open_game(&title, &game));
     app.go(PageId::Duel, None);
     if let Some(why) = &opened.problem {

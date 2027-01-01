@@ -1,6 +1,6 @@
 # Known faults of what the app is built with
 
-Looked up on 31 December 2026 for the new Neue, 2.0.0 as it stands at `fc173d07f9`. **We found nothing that gives a stranger a way in, and nothing that has
+Looked up on 31 December 2026 for the new Neue, 2.0.0 as it stands at `fc173d07f9`, and asked again on 1 January 2027. **We found nothing that gives a stranger a way in, and nothing that has
 to be mended before 2.0.0.** One list, Skia's, could not be checked one by one (below). One thing was raised all the same, for Linux.
 
 Again before every release: `tools/release/known-faults.py`. It asks the public list ([osv.dev](https://osv.dev), which holds RustSec's and GitHub's) about every library,
@@ -10,14 +10,15 @@ says what is new since this page, and ends with an error where it could not ask.
 
 | | Libraries | Named |
 | --- | --- | --- |
-| The Rust app, all five systems and the Lounge's page | 498 entries of `rust/Cargo.lock` | Two in `zbus` and one in `zvariant`; four that are no longer kept up |
+| The Rust app, all five systems and the Lounge's page | 498 entries of `rust/Cargo.lock` | Three in `zbus` and one in `zvariant`; four that are no longer kept up |
 | Trials and tools, in no release | Four more lock files | Nothing. Three `serde` 1.0.229 of `tools/perf/duel-physics` were taken back by their makers, for no fault that is on the list |
 | The Java inside the Rust app's APK | 57, in `tools/release/apk-libraries.txt` | Nothing |
 | Google's build tool for the APK (AGP 8.13.0) | 124 | Some fifty, in Netty, Bouncy Castle, Commons Compress, jose4j and JDOM. They run on the machine that builds, talk to nobody but Google's servers, and are in no file a person gets |
 | The Kotlin desktop app as it is on the joined tree | 189 | Nothing: Jackson, the only one named on 28 December, was raised since. Its APK was not asked again here |
 
-**`zbus` and `zvariant`** (RUSTSEC-2026-0724, -0740, -0741; Linux alone). They carry what a screen reader reads. Another program of the same person, on the same desktop, could cut Neue off from
-it, or make it use much memory. Nothing from the network gets there, and nothing is read or lost. Raised to 5.19.2 and 5.15.2, which mend it.
+**`zbus` and `zvariant`** (RUSTSEC-2026-0724, -0740, -0741, and -0752, named on 31 December; Linux alone). They carry what a screen reader reads. Another program of the same person, on the same desktop, could cut Neue off from
+it, or make it use much memory; and by -0752 the screen reader may get no more answers until Neue is
+started again. Nothing from the network gets there, and nothing is read or lost. Raised to 5.19.3 and 5.15.2, which mend all four.
 
 **No longer kept up**, with no fault named: `chrono` (the clock and calendar of the desktop app), `zbus_names`, `zvariant` and `zvariant_derive`. Their next home is `zbus` 6, once what draws the screen reader's tree goes there.
 

@@ -2,8 +2,6 @@
 
 Draw opening hands from your deck, as many as you like, and play one out on the table.
 
-**This is a design that is not in the app yet.** For the app as it is, see [Draw a hand](from-nothing.md#5-draw-a-hand).
-
 For the desktop, and [on a phone](#on-a-phone).
 
 1. **Open your deck in the Builder.** Press **01 Builder** in the top left corner to see every page.

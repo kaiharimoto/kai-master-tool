@@ -481,7 +481,9 @@ fn what_cannot_be_written_leaves_the_file_as_it_was() {
     assert_ne!(odd, text);
     let mut w = tall(Some(&odd));
     app(&mut w).with(|g: &mut GoldfishRuns, app| g.drop_target(app, "t1"));
-    until(&mut w, "the change's end", |w| w.said().iter().any(|words| words.contains("It could not be kept: 1e400")));
+    until(&mut w, "the change's end", |w| {
+        w.said().iter().any(|words| words.contains("The end board was not saved: 1e400"))
+    });
     assert_eq!(fs::read_to_string(file(&w)).expect("the file"), odd);
 }
 
@@ -559,7 +561,7 @@ fn a_file_that_cannot_be_written_is_said() {
     app(&mut w).with(|g: &mut GoldfishRuns, app| g.put_target(app, scout()));
     until(&mut w, "a word of it", |w| runs(w).said.is_some());
     let said = runs(&w).said.clone().expect("a word");
-    assert!(said.contains("could not be"), "{said}");
+    assert!(said.contains("was not saved"), "{said}");
     says(&w, &said);
     assert_eq!(fs::read(w.dir.path().join("data/effects/goldfish")).expect("there"), b"no folder");
 }

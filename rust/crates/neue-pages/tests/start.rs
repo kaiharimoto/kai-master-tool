@@ -681,6 +681,20 @@ fn the_camera_is_chosen_by_name_and_never_opened() {
     assert!(chosen(&window).chosen && done(&window) == ["record"]);
 }
 
+/// What is pressed there is a finger's on a phone, and no key is named where there is none (IMPROVEMENTS 106).
+#[test]
+fn a_take_is_told_of_by_a_finger_on_a_phone() {
+    for (form, size, page, press) in [
+        (PHONE, (1080, 2340), "Present records", "every tap"),
+        (Form::Desk, (1920, 1400), "Present (Ctrl 6) records", "every click"),
+    ] {
+        let mut window = sized(form, size, if form == PHONE { 3.0 } else { 1.0 });
+        start::show(&mut window.hands.app, vec![StartStep::Record, StartStep::Play], 0);
+        window.settled();
+        assert!(window.mentions(page) && window.mentions(press), "{:?}", window.said());
+    }
+}
+
 #[test]
 fn a_place_to_sync_with_is_chosen_in_its_step() {
     let mut window = desk();

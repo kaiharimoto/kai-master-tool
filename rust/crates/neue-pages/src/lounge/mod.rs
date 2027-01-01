@@ -2,6 +2,7 @@
 //! ([`host`]) are kept on the person's own computer and nowhere else; [`center`] opens and closes them there, and a member's
 //! side ([`client`], [`lobby`]) is the same in a friend's browser and in the app's own window.
 
+mod aloud;
 pub mod cards;
 pub mod center;
 pub mod client;

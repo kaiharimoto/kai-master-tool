@@ -5,12 +5,13 @@
 //!   A plan's command-line app reaches them through a server of the run's own, gone when it ends.
 //! - **A conversation may have a crew** ([`super::crews`]): the run is its root, and what it spends and reads is its crew's.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use neue_ai::crews::running::runs_as_cli;
+use neue_ai::crews::running::{Crews, runs_as_cli};
 use neue_ai::helper::{self, Checked as Found, Helper};
 use neue_ai::helping::{Places, Reaching};
 use neue_ai::judged::Judged;
@@ -21,11 +22,13 @@ use neue_ai::remote::{Files, kept};
 use neue_ai::talk::{self, Desk, Talk, Talker};
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
-use neue_core::ai::agent_loop::ToolRunner;
+use neue_core::ai::agent_loop::{ModelBackend, ToolRunner};
 use neue_core::ai::ai_modes;
-use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Part, Role};
+use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Part, Role, Usage};
+use neue_core::ai::check::fact_check;
 use neue_core::ai::chessy::chessy_voice;
 use neue_core::ai::claude_tools;
+use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::schedules;
 use neue_core::ai::goal_tools;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
@@ -82,6 +85,7 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, place: &Place) -
     let runs = crews::runs(app, &root, (&talks, &traces), &models, (place, coded));
     let mut talker = Talker::new(talks, traces.clone());
     if desk {
+        let _ = reaching.crews.set(runs.crews().clone());
         app.models = Some(Arc::new(Judged::new(reaching, runs.crews().clone(), now())));
         talker = talker.with_crews(runs.crews().clone());
     } else {
@@ -104,6 +108,7 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, place: &Place) -
             talk: None,
             served: None,
             checks: None,
+            of_a_run: false,
         }));
     });
     runs
@@ -121,6 +126,7 @@ fn helps(app: &mut App, models: &Models, traces: &Traces) -> Arc<Reaching> {
         traces: Arc::new(traces.clone()),
         places: Places::default(),
         picked: Mutex::default(),
+        crews: OnceLock::new(),
     });
     app.with(|host: &mut Host, _| {
         let calls = host.calls();
@@ -160,6 +166,22 @@ pub(crate) fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
+/// Why a swarm's last answer was not looked at, under it.
+const NOTHING_LEFT: &str = "the swarm's budget is spent";
+
+/// How often it is looked whether a swarm's run is over.
+const LOOKS: Duration = Duration::from_millis(500);
+
+/// Whether the run of `conversation`'s crew came to its end, waited for until `stop`.
+fn is_over(crews: &Crews, conversation: &str, stop: &Stop) -> bool {
+    while crews.budgeted(conversation).is_some() {
+        if stop.wait(LOOKS) {
+            return false;
+        }
+    }
+    !stop.stopped()
+}
+
 /// The window's tools as a run calls them, each wait ended with `stop`.
 pub fn runner(calls: &Calls, stop: &Stop) -> Runner {
     lined(calls, stop, None, None)
@@ -193,10 +215,14 @@ struct Desktop {
     served: Option<McpHandle>,
     /// The last answer looked at, while it is.
     checks: Option<Checks>,
+    /// The answer under way, or the last there was, is one of a swarm's run.
+    of_a_run: bool,
 }
 
 /// A check under way: of which conversation's answer, what it comes to, and what ends it.
 struct Checks {
+    /// It looks, and waits for no run's end any more.
+    looks: Arc<AtomicBool>,
     session: String,
     at: usize,
     from: Receiver<Option<Found>>,
@@ -222,6 +248,7 @@ impl Run for Desktop {
             talk: None,
             served: None,
             checks: None,
+            of_a_run: false,
         }))
     }
 
@@ -231,6 +258,14 @@ impl Run for Desktop {
         // A deck's goals are spoken of by the run that works on them alone.
         if self.runs.as_ref().is_some_and(|runs| runs.crews().works_on_goals(&session.id)) {
             tools.extend(goal_tools::all());
+        }
+        if let Some(crews) = self.runs.as_ref().map(|runs| runs.crews()).filter(|_| work == Work::Answer) {
+            // What is still looked at is an answer that this one follows: of a run its last is looked at alone.
+            if self.of_a_run {
+                self.checks = None;
+            }
+            self.of_a_run = crews.budgeted(&session.id).is_some();
+            crews.goes_its_own_way(&session.id);
         }
         let stop = Stop::new();
         let cli = runs_as_cli(&connection);
@@ -359,11 +394,20 @@ impl Run for Desktop {
             return false;
         }
         let stop = Stop::new();
-        let Ok(mut model) = self.models.backend(&of.connection, None, &stop) else { return false };
+        let Ok(model) = self.models.backend(&of.connection, None, &stop) else { return false };
+        // Of a swarm's run its last answer alone is looked at, within its budget: what that costs, and an answer put right by it, are the run's.
+        let run = self.runs.as_ref().filter(|_| self.of_a_run).map(|runs| runs.crews().clone());
         let (to, from) = channel();
         let (session, traces, ends) = (of.session.id.clone(), self.talker.traces().clone(), stop.clone());
         let mut tools_of = runner(&of.calls, &stop);
+        let clock = self.talker.traces().clock();
+        let begun = Arc::new(AtomicBool::new(run.is_none()));
+        let looking = begun.clone();
         let looks = move || {
+            let mut model: Box<dyn ModelBackend> = match &run {
+                Some(crews) => crews.beside((&of.session.id, ROOT), &of.connection, model, clock),
+                None => model,
+            };
             let mut helper = Helper {
                 session: &of.session.id,
                 connection: &of.connection,
@@ -375,15 +419,33 @@ impl Run for Desktop {
                 stop: &stop,
             };
             let table = of.session.mode == MODE_DUEL;
-            let _ =
-                to.send(helper.check(&of.session.turns[at].text(), &of.cards, table, of.session.deck_id.as_deref()));
+            let id = of.session.id.as_str();
+            let looks = |helper: &mut Helper<'_>| {
+                helper.check(&of.session.turns[at].text(), &of.cards, table, of.session.deck_id.as_deref())
+            };
+            let found = match &run {
+                None => looks(&mut helper),
+                // The next answer ends this look, where the run goes on.
+                Some(crews) if !is_over(crews, id, &stop) => None,
+                Some(crews) if crews.is_spent(id) => {
+                    let why = fact_check::not_made(NOTHING_LEFT);
+                    Some(Found { claims: vec![why], spent: Usage::default(), complete: true })
+                }
+                Some(crews) => {
+                    looking.store(true, Ordering::SeqCst);
+                    of.waker.wake();
+                    crews.settles_with(id);
+                    looks(&mut helper)
+                }
+            };
+            let _ = to.send(found);
             of.waker.wake();
         };
         if let Err(why) = thread::Builder::new().name("ai-fact-check".into()).spawn(looks) {
             event(&format!("an answer could not be checked: {why}"));
             return false;
         }
-        self.checks = Some(Checks { session, at, from, stop: ends });
+        self.checks = Some(Checks { looks: begun, session, at, from, stop: ends });
         true
     }
 
@@ -397,15 +459,21 @@ impl Run for Desktop {
         };
         let Some(checks) = self.checks.take() else { return Checked::Over };
         let on = on.filter(|s| s.id == checks.session);
-        let Some((found, on)) = found.filter(|found| !found.claims.is_empty()).zip(on) else { return Checked::Over };
+        let Some((found, on)) = found.zip(on) else { return Checked::Over };
         // The run under way alone changes its conversation, and tells of it.
         if let Some(talk) = &self.talk {
             talk.change(|s| *s = helper::kept(s, checks.at, &found, false, now).0);
             return Checked::Over;
         }
-        let (kept, corrected) = helper::kept(on, checks.at, &found, true, now);
+        // Nothing is put right for a swarm that has nothing left to pay it with: what is wrong is said.
+        let spent = self.of_a_run && self.runs.as_ref().is_some_and(|runs| runs.crews().is_spent(&on.id));
+        let (kept, corrected) = helper::kept(on, checks.at, &found, !spent, now);
         self.talker.talks().save(&kept);
         Checked::Done(Box::new(kept), corrected.map(Box::new))
+    }
+
+    fn check_waits(&self) -> bool {
+        self.checks.as_ref().is_some_and(|checks| !checks.looks.load(Ordering::SeqCst))
     }
 
     fn uncheck(&mut self) {

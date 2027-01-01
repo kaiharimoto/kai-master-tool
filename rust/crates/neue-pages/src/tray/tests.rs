@@ -599,3 +599,47 @@ fn an_entry_is_read_by_its_own_words_first() {
         assert_eq!(writes::first(&of(before, after)), format!("\u{201c}{called}\u{201d}"));
     }
 }
+
+/// What an answer does is said as it is: something that was only taken out is put back by a no, and so is what stood before a change.
+#[test]
+fn what_a_write_did_is_known() {
+    let play = || Some("{}".to_string());
+    let of = |before, after| CrewWrite {
+        entries: vec![EntryChange { id: "line-1".into(), before, after }],
+        ..forged(false)
+    };
+    let took = CrewWrite { removed: vec!["Hold one.".into()], ..forged(false) };
+    let added = CrewWrite { added: vec!["Hold two.".into()], ..forged(false) };
+    let swapped = CrewWrite { added: added.added.clone(), ..took.clone() };
+    let file = |before: Option<&str>, after: Option<&str>| CrewWrite {
+        before: before.map(Into::into),
+        after: after.map(Into::into),
+        ..forged(false)
+    };
+    let book = |parts: &[(&str, bool, bool)]| {
+        let part = |(id, before, after): &(&str, bool, bool)| EntryChange {
+            id: (*id).into(),
+            before: before.then(|| "{}".to_string()),
+            after: after.then(|| "[]".to_string()),
+        };
+        CrewWrite { kind: "book".into(), entries: parts.iter().map(part).collect(), ..forged(false) }
+    };
+    for (w, did) in [
+        (added, writes::Did::Added),
+        (of(None, play()), writes::Did::Added),
+        (file(None, Some("a")), writes::Did::Added),
+        (took, writes::Did::TookOut),
+        (of(play(), None), writes::Did::TookOut),
+        (swapped, writes::Did::Changed),
+        (of(play(), play()), writes::Did::Changed),
+        (file(Some("a"), Some("b")), writes::Did::Changed),
+        (forged(false), writes::Did::Changed),
+        // A chapter put in moves the book's order with it, and that is no change of anybody's words; a part of the front is.
+        (book(&[("@chapters", true, true), ("c-2", false, true)]), writes::Did::Added),
+        (book(&[("@chapters", true, true), ("c-1", true, false)]), writes::Did::TookOut),
+        (book(&[("@bigIdea", true, true), ("c-2", false, true)]), writes::Did::Changed),
+        (book(&[("@chapters", true, true)]), writes::Did::Changed),
+    ] {
+        assert_eq!(writes::did(&w), did, "{w:?}");
+    }
+}

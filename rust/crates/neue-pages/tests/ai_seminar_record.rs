@@ -232,7 +232,7 @@ fn a_pause_stops_the_clock_and_stamps_nothing() {
     r.pass(10_000);
     r.w.click(PAUSES);
     assert!(r.w.says("Paused") && r.w.says("Carry on") && !r.w.says("Recording"));
-    assert_eq!(r.w.why_not(MARKS).as_deref(), Some("Paused: nothing is stamped until you carry on"));
+    assert_eq!(r.w.why_not(MARKS).as_deref(), Some("Paused: nothing is recorded until you carry on"));
     assert_eq!(r.kept().len(), 1, "a pause writes its text");
     r.pass(30_000);
     r.does(DeskAction::SeminarMark);
@@ -515,7 +515,7 @@ fn a_model_that_fails_is_said_and_one_that_is_not_here_is_asked_for() {
     let (mut r, key) = with_a_sound(3);
     lists(&mut r, &key);
     r.w.click(&format!("ai:seminars:write:{key}"));
-    assert!(r.w.mentions("To write a seminar out, download the voice model first"));
+    assert!(r.w.mentions("To write a seminar out, download the speech model first"));
     r.mouth.kept().lacks = false;
     r.mouth.kept().windows = [Err("made-up trouble".to_string())].into();
     r.w.click(&format!("ai:seminars:write:{key}"));

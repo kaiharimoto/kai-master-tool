@@ -2,11 +2,12 @@
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
 use crate::effects::asks;
-use neue_core::ai::chat::{AiSession, Role};
+use neue_core::ai::chat::{AiSession, MODE_WRITE, Role};
 use neue_core::ai::held;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
+use neue_core::ai::tune_intensity::TuneIntensity;
 use neue_core::duel::effects::fx_asks;
 use neue_core::model::card::CardId;
 
@@ -271,9 +272,20 @@ pub fn show_groups(app: &mut App) -> bool {
     true
 }
 
+/// The guide of the deck on the builder, written by Ai: at once where there is somebody to write it, else as its setup ends.
+pub fn write_guide(app: &mut App) {
+    let connected = app.settings().ai.connection().is_some();
+    set_open(app, true);
+    if connected {
+        lessons::start(app, MODE_WRITE, TuneIntensity::Standard, None);
+    } else {
+        setup::then_writes(app);
+    }
+}
+
 /// What fills the model's window, opened.
 pub fn open_context(app: &mut App) {
-    let context = Context::new(app);
+    let context = Context::new(app, true);
     app.open_dialog(context);
 }
 
@@ -548,6 +560,7 @@ pub(crate) fn follows_the_switches(app: &mut App) -> bool {
     if was.0 && !now.0 {
         let work = at_work(app);
         setup::put_away(app);
+        setup::forgets_key(app);
         // The answer first: one that starts an agent at this moment starts none after its crew is stopped.
         stops(app);
         apart::stops_all(app);
@@ -945,12 +958,20 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::MODEL => open_settings(app),
         panel::CREW => crew::start::open(app, None),
         panel::SEMINAR => seminar::bar::toggle(app),
-        panel::CONTEXT => open_context(app),
+        panel::CONTEXT => {
+            let cost = Context::new(app, false);
+            app.open_dialog(cost);
+        }
         panel::READ => read_guide(app),
         panel::PICTURE => brought::ask(app, For::Ai, Ask::ChoosePicture),
         panel::PHOTO => brought::ask(app, For::Ai, Ask::TakePhoto),
         panel::STOP => stops(app),
         talk::YES => joined::answers(app, Answer::Confirmed(true)),
+        talk::WHOLE => app.with(|ai: &mut AiState, _| {
+            if let Some(ask) = ai.asks.as_mut() {
+                ask.whole = !ask.whole;
+            }
+        }),
         talk::NO => joined::answers(app, Answer::Confirmed(false)),
         talk::ANSWER => answer(app),
         talk::FIX => set_up(app, false),
@@ -966,6 +987,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::SPEAK => hearing::toggle(app),
         panel::TALK => hearing::toggle_talk(app),
         panel::MORE => open_more(app),
+        panel::CLOSE => close(app),
         tray::dialog::OPEN => tray::dialog::open(app),
         nights::dialog::OPEN => nights::dialog::open(app),
         directory::BACK => app.with(|ai: &mut AiState, _| ai.back()),
@@ -1012,6 +1034,12 @@ fn write_in(app: &mut App, field: Writing) {
     app.with(|ai: &mut AiState, _| ai.writing = Some(field));
 }
 
+/// It put away by its own word, and what was behind More with it.
+fn close(app: &mut App) {
+    app.with(|ai: &mut AiState, _| ai.history_open = false);
+    set_open(app, false);
+}
+
 /// A row of what is behind More chosen: a tool of the panel's, or a conversation read before it is opened.
 fn choose_row(app: &mut App, at: usize) {
     let row = app.with(|ai: &mut AiState, app| {
@@ -1031,10 +1059,7 @@ fn choose_row(app: &mut App, at: usize) {
                 app.with(|ai: &mut AiState, _| ai.back());
             }
             "Set up a connection" => set_up(app, false),
-            "Close" => {
-                app.with(|ai: &mut AiState, _| ai.history_open = false);
-                set_open(app, false);
-            }
+            "Close" => close(app),
             "Model settings" => open_settings(app),
             "Context" => open_context(app),
             name if name.starts_with("Read ") && name.ends_with("memory") => look_into(app),

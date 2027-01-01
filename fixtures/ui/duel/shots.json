@@ -48,6 +48,8 @@
   {"name": "dice-flying", "args": ["--page=duel", "--duel=two", "--duel-dice=flying", "--duel-dice-frames=10", "--frames=4"]},
   {"name": "dice-settled", "args": ["--page=duel", "--duel=two", "--duel-dice=settled", "--theme=ink"]},
   {"name": "dice-choose", "args": ["--page=duel", "--duel=two", "--duel-dice=choose"]},
+  {"name": "dice-across", "args": ["--page=duel", "--duel=two", "--duel-know=seat", "--duel-dice=settled"]},
+  {"name": "phone-dice-across", "args": ["--page=duel", "--duel=two", "--duel-know=seat", "--duel-dice=settled", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "dice-over", "args": ["--page=duel", "--duel=two", "--duel-dice=over"]},
   {"name": "dice-phone", "args": ["--page=duel", "--duel=two", "--duel-dice=rest", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "chance-landed", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=landed"]},

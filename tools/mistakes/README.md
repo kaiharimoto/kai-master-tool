@@ -44,7 +44,8 @@ python3 tools/mistakes/pages.py build pages/duel shell --from origin/claude/luci
 python3 tools/mistakes/pages.py try --of 150 --seed 3
 ```
 
-The build takes about eight minutes, and 150 mistakes about thirteen on four cores. `MISTAKES_CRATE=neue-ai` before either
+The build takes about eight minutes, and 150 mistakes about thirteen on four cores. With all of `neue-pages`' tests it needs more than 15 GB of disk; `--tests decks,deck_ways` builds
+only those and the unit tests, in 4 GB, and what gets through may then be noticed by one that was left out. `MISTAKES_CRATE=neue-ai` before either
 does it to another crate, against that crate's own tests, in `rust/target/mistakes-ai`.
 
 **What neither the lanes nor neue-core's own tests notice**, where a file has both: build it for each, and ask the tests only for
