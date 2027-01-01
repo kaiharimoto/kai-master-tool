@@ -1,0 +1,289 @@
+From 82ca8f8e781d5654626473d4f424bcbae929a043 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 17:02:52 +0000
+Subject: [PATCH] A web that was cut off on its way says how much of it is here
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+It was opened as "Opened …: 2 decks" where its own second line names three (B1850). A file cut inside its very last side deck still looks whole.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mR8rsYnL4DtPZLxGcX
+---
+ rust/crates/neue-core/src/web/mod.rs       |  1 +
+ rust/crates/neue-core/src/web/web_codec.rs | 13 +++-
+ rust/crates/neue-core/src/web/web_cut.rs   | 49 +++++++++++++
+ rust/crates/neue-core/tests/web_cut.rs     | 85 ++++++++++++++++++++++
+ rust/crates/neue-lanes/tests/coverage.rs   |  1 +
+ rust/crates/neue-pages/src/webs.rs         | 11 ++-
+ rust/crates/neue-pages/tests/webs.rs       | 20 +++++
+ 7 files changed, 177 insertions(+), 3 deletions(-)
+ create mode 100644 rust/crates/neue-core/src/web/web_cut.rs
+ create mode 100644 rust/crates/neue-core/tests/web_cut.rs
+
+diff --git a/rust/crates/neue-core/src/web/mod.rs b/rust/crates/neue-core/src/web/mod.rs
+index 4161b95fab..61c01c7c90 100644
+--- a/rust/crates/neue-core/src/web/mod.rs
++++ b/rust/crates/neue-core/src/web/mod.rs
+@@ -2,3 +2,4 @@
+ 
+ pub mod deck_web;
+ pub mod web_codec;
++pub mod web_cut;
+diff --git a/rust/crates/neue-core/src/web/web_codec.rs b/rust/crates/neue-core/src/web/web_codec.rs
+index b601011474..39fd146826 100644
+--- a/rust/crates/neue-core/src/web/web_codec.rs
++++ b/rust/crates/neue-core/src/web/web_codec.rs
+@@ -10,8 +10,8 @@ use crate::ydk::ydk_codec::{self, YdkDocument};
+ 
+ /// `WebCodec.MAGIC`.
+ pub const MAGIC: &str = "#ydkw";
+-const WEB: &str = "#web ";
+-const DECK: &str = "#deck ";
++pub(super) const WEB: &str = "#web ";
++pub(super) const DECK: &str = "#deck ";
+ 
+ /// `WebFileDeck`: a deck as the file carries it.
+ #[derive(Debug, Clone, Default, PartialEq)]
+@@ -76,6 +76,15 @@ fn str_of<'a>(object: &'a Object, key: &str) -> Option<&'a str> {
+     }
+ }
+ 
++/// How many decks a header `text` names; none where it does not read.
++pub(super) fn decks_named(text: &str) -> Option<usize> {
++    let Ok(Element::Object(header)) = json::parse_strict(text) else { return None };
++    Some(match header.get("decks") {
++        Some(Element::Array(items)) => items.len(),
++        _ => 0,
++    })
++}
++
+ fn header(text: &str) -> Header {
+     let Ok(Element::Object(obj)) = json::parse_strict(text) else { return Header::default() };
+     let decks = match obj.get("decks") {
+diff --git a/rust/crates/neue-core/src/web/web_cut.rs b/rust/crates/neue-core/src/web/web_cut.rs
+new file mode 100644
+index 0000000000..49ddffb8d2
+--- /dev/null
++++ b/rust/crates/neue-core/src/web/web_cut.rs
+@@ -0,0 +1,49 @@
++//! What a `.ydkw` that was cut off on its way has lost, and how that is said (B1850). Rust's own.
++//!
++//! Its second line names every deck that follows, and each of them is written with a `!side`, cards in it or not, by the Kotlin
++//! app as by this one. A file cut inside the last side deck alone looks whole, and nothing is said of it.
++
++use super::web_codec::{self, DECK, WEB};
++use crate::kotlin;
++use crate::ydk::ydk_codec;
++
++const AGAIN: &str = "Ask for the file again.";
++const SIDE: &str = "!side";
++const EXTENDED: &str = "#ydkx-extended";
++
++/// Why the web in `text` is not all that was sent, in words; none for one that is whole, and for what is no web.
++#[must_use]
++pub fn said(text: &str) -> Option<String> {
++    let file = web_codec::read(text)?;
++    let lines = || kotlin::lines(text).into_iter();
++    let named = lines().take_while(|line| !line.starts_with(DECK)).filter_map(|line| line.strip_prefix(WEB)).last();
++    let Some(named) = named.and_then(web_codec::decks_named) else {
++        return file.decks.is_empty().then(|| format!("That web breaks off before its first deck. {AGAIN}"));
++    };
++    let here = file.decks.len();
++    let not_whole = |what: &str| Some(format!("\u{201c}{}\u{201d} is not whole: {what}. {AGAIN}", file.name));
++    if here == 0 && named > 0 {
++        return not_whole(&if named == 1 {
++            "its deck is not here".into()
++        } else {
++            format!("none of its {named} decks is here")
++        });
++    }
++    if here < named {
++        return not_whole(&match here {
++            1 => format!("1 of its {named} decks is here, and it may have lost cards"),
++            _ => format!("{here} of its {named} decks are here, and the last may have lost cards"),
++        });
++    }
++    // What stands after the last deck's name.
++    let all: Vec<&str> = lines().collect();
++    let last = &all[all.iter().rposition(|line| line.starts_with(DECK))? + 1..];
++    let which = if here == 1 { "its deck".to_string() } else { format!("the last of its {here} decks") };
++    if !last.contains(&SIDE) {
++        return not_whole(&format!("{which} may have lost cards"));
++    }
++    if last.contains(&EXTENDED) && ydk_codec::parse(&last.join("\n")).document.extended.is_none() {
++        return not_whole(&format!("{which} has lost its groups and its plans"));
++    }
++    None
++}
+diff --git a/rust/crates/neue-core/tests/web_cut.rs b/rust/crates/neue-core/tests/web_cut.rs
+new file mode 100644
+index 0000000000..528fecbee3
+--- /dev/null
++++ b/rust/crates/neue-core/tests/web_cut.rs
+@@ -0,0 +1,85 @@
++//! `web/web_cut.rs`, Rust's own: what is said of a web that was cut off on its way (B1850).
++
++use neue_core::json::{Element, Object};
++use neue_core::model::card::CardId;
++use neue_core::model::deck::Deck;
++use neue_core::web::web_codec::{self, WebFile, WebFileDeck};
++use neue_core::web::web_cut;
++use neue_core::ydk::ydk_codec::YdkDocument;
++
++fn deck(id: &str, side: &[i32], plans: bool) -> WebFileDeck {
++    let mut extended = Object::default();
++    extended.put("notes", Element::string("made up"));
++    WebFileDeck {
++        id: id.to_string(),
++        name: format!("Lanterns {id}"),
++        document: YdkDocument {
++            deck: Deck {
++                main: (1..=40).map(|n| CardId(900_000_000 + n)).collect(),
++                extra: vec![CardId(900_000_050)],
++                side: side.iter().copied().map(CardId).collect(),
++            },
++            extended: plans.then_some(extended),
++            ..YdkDocument::default()
++        },
++        ..WebFileDeck::default()
++    }
++}
++
++fn file(decks: Vec<WebFileDeck>) -> String {
++    let notes = "#deck in the notes\n!side".to_string();
++    web_codec::write(&WebFile { name: "Spring Regional".into(), notes, decks }).expect("written")
++}
++
++fn three(side: &[i32], plans: bool) -> String {
++    file(vec![deck("a b", &[], true), deck("b", &[900_000_060], false), deck("c", side, plans)])
++}
++
++fn said(words: &str) -> String {
++    format!("\u{201c}Spring Regional\u{201d} is not whole: {words}. Ask for the file again.")
++}
++
++#[test]
++fn a_whole_web_has_nothing_said_of_it() {
++    for side in [&[][..], &[900_000_061, 900_000_062]] {
++        for plans in [false, true] {
++            let whole = three(side, plans);
++            for text in [
++                whole.clone(),
++                whole[..whole.len() - 1].into(),
++                whole.replace('\n', "\r\n"),
++                format!("\u{feff}{whole}\n\n"),
++            ] {
++                assert_eq!(web_cut::said(&text), None, "{text:?}");
++            }
++        }
++    }
++    assert_eq!(web_cut::said(&file(Vec::new())), None, "one with no deck in it yet");
++    assert_eq!(web_cut::said(&file(vec![deck("a", &[], false)])), None);
++    assert_eq!(web_cut::said("#main\n900000001\n"), None, "no web");
++}
++
++#[test]
++fn one_that_was_cut_says_how_much_of_it_is_here() {
++    let whole = three(&[900_000_061], true);
++    let at = |words: &str, nth: usize| whole.match_indices(words).nth(nth).expect("there").0;
++    let cases = [
++        (at("#deck c", 0), "2 of its 3 decks are here, and the last may have lost cards"),
++        (at("#deck b", 0) + 30, "2 of its 3 decks are here, and the last may have lost cards"),
++        (at("#deck b", 0), "1 of its 3 decks is here, and it may have lost cards"),
++        (at("#deck a-b", 0), "none of its 3 decks is here"),
++        (at("#deck c", 0) + 60, "the last of its 3 decks may have lost cards"),
++        (at("!side", 3), "the last of its 3 decks may have lost cards"),
++        (whole.len() - 4, "the last of its 3 decks has lost its groups and its plans"),
++    ];
++    for (to, words) in cases {
++        assert_eq!(web_cut::said(&whole[..to]), Some(said(words)), "{:?}", &whole[to.saturating_sub(20)..to]);
++    }
++    let one = file(vec![deck("a", &[], false)]);
++    assert_eq!(web_cut::said(&one[..one.len() - 30]), Some(said("its deck may have lost cards")));
++    assert_eq!(web_cut::said(&one[..one.find("#deck a").expect("there")]), Some(said("its deck is not here")));
++    for to in [7, whole.find("decks").expect("there")] {
++        let words = "That web breaks off before its first deck. Ask for the file again.";
++        assert_eq!(web_cut::said(&whole[..to]).as_deref(), Some(words), "{to}");
++    }
++}
+diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
+index aeb662c4fb..8958a91be9 100644
+--- a/rust/crates/neue-lanes/tests/coverage.rs
++++ b/rust/crates/neue-lanes/tests/coverage.rs
+@@ -4071,6 +4071,7 @@ const OWN: &[(&str, &str, &str)] = &[
+     ("data/pool_again.rs", "PoolAgain", "../neue-core/tests/pool_again.rs"),
+     ("prep/still_asks.rs", "still_asks", "../neue-core/tests/still_asks.rs"),
+     ("deck/untitled.rs", "untitled", "../neue-core/tests/untitled.rs"),
++    ("web/web_cut.rs", "web_cut", "../neue-core/tests/web_cut.rs"),
+     ("prep/weak_spot.rs", "weak_spot", "../neue-core/tests/weak_spot.rs"),
+     ("prep/written_day.rs", "written_day", "../neue-core/tests/written_day.rs"),
+     // Kotlin's `KnowledgeReach` came with it, and its words are held to Kotlin's by the crews played (`fixtures/crews`).
+diff --git a/rust/crates/neue-pages/src/webs.rs b/rust/crates/neue-pages/src/webs.rs
+index ed04a7d2a0..9f2b5a4f50 100644
+--- a/rust/crates/neue-pages/src/webs.rs
++++ b/rust/crates/neue-pages/src/webs.rs
+@@ -22,6 +22,7 @@ use neue_core::siding::side_coverage::{self, SideCoverage};
+ use neue_core::stored::generated::{DeckWeb, WebLibrary};
+ use neue_core::web::deck_web;
+ use neue_core::web::web_codec::{self, WebFile, WebFileDeck};
++use neue_core::web::web_cut;
+ use neue_core::ydk::deck_exports;
+ use neue_core::ydk::deck_qr::Miniz;
+ use neue_core::ydk::ydk_codec::{self, YdkDocument};
+@@ -942,11 +943,19 @@ pub fn open_text(app: &mut App, text: &str) {
+         app.note(why);
+         return;
+     }
++    // One that was cut off on its way is opened as far as it came, and says so; with nothing of it here there is nothing to open.
++    let cut = web_cut::said(text);
++    if let Some(why) = &cut
++        && web_codec::read(text).is_none_or(|file| file.decks.is_empty())
++    {
++        app.note(why.clone());
++        return;
++    }
+     let opened = app.with(|webs: &mut Webs, app| webs.open(app, text));
+     match opened {
+         Ok(Some((name, size))) => {
+             app.go(PageId::Format, None);
+-            app.note(format!("Opened \u{201c}{name}\u{201d}: {size} decks"));
++            app.note(cut.unwrap_or_else(|| format!("Opened \u{201c}{name}\u{201d}: {size} decks")));
+         }
+         Ok(None) => app.note("That file holds no web"),
+         Err(why) => app.note(format!("The web was not opened: {why}")),
+diff --git a/rust/crates/neue-pages/tests/webs.rs b/rust/crates/neue-pages/tests/webs.rs
+index 64d6cd4435..1ad46f28c4 100644
+--- a/rust/crates/neue-pages/tests/webs.rs
++++ b/rust/crates/neue-pages/tests/webs.rs
+@@ -427,6 +427,26 @@ fn export_hands_over_a_file_that_opens_as_the_same_web() {
+     assert!(matches!(window.asked().as_slice(), [Ask::Keep { .. }]));
+ }
+ 
++/// A file that broke off on its way opened as "Opened …: 4 decks", as if that were all of it (B1850).
++#[test]
++fn a_web_that_was_cut_off_is_opened_as_far_as_it_came_and_says_so() {
++    let mut window = format();
++    let whole = field();
++    let last = whole.rfind("#deck ").expect("a deck");
++    webs::file(&mut window.hands.app, None, "field.ydkw", &whole[..last - 40]);
++    window.settled();
++    let words = "\u{201c}Winter Regional\u{201d} is not whole: 4 of its 5 decks are here, and the last may have lost cards. Ask for the file again.";
++    says(&window, words);
++    assert_eq!(window.names().len(), 4, "what came is there");
++    let (webs, decks) = (window.hands.app.held::<Webs>().expect("webs").library().webs.len(), window.kept().len());
++    let first = whole.find("#deck ").expect("a deck");
++    webs::file(&mut window.hands.app, None, "field.ydkw", &whole[..first]);
++    window.settled();
++    says(&window, "\u{201c}Winter Regional\u{201d} is not whole: none of its 5 decks is here. Ask for the file again.");
++    let now = (window.hands.app.held::<Webs>().expect("webs").library().webs.len(), window.kept().len());
++    assert_eq!(now, (webs, decks), "and nothing of nothing");
++}
++
+ #[test]
+ fn a_web_with_no_decks_cannot_be_exported_and_says_why() {
+     let mut window = format();
+-- 
+2.43.0
+

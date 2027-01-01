@@ -39,6 +39,12 @@
     high, 54 dp or less, and the side deck's hint is two lines of 20. It is as tall as its words now, which have the whole column; large letters have their own size where no card is smaller for it. Asked at six sizes of a phone, five of letters,
     with 0, 6, 40 and 60 cards, and seen to fall on the old code. Kotlin reserves one row too (`DeckColumn.kt:536`), by reading. No kept picture shows one. At the largest letters, on the smallest phone lying down, a deck of sixty
     scrolls to the words.
+17. **B1850**: [the patch](a-web-that-was-cut-off-says-so.patch), after item 14 (a line of `coverage.rs` alone). The second line of a `.ydkw` names its decks, and both apps write every deck with its `!side`, so a deck that is missing, and a last one
+    without that line, are signs to count on. A last deck whose groups and plans do not read is said too. What is cut inside the last side deck alone looks whole: a whole file ends in a line's end, but a file may lose that on its way, so nothing is
+    said by it. With none of its decks here, no web is made. The words: "“Spring Regional” is not whole: 2 of its 3 decks are here, and the last may have lost cards. Ask for the file again.", "1 of its 3 decks is here, and it may have lost cards",
+    "the last of its 3 decks may have lost cards", "the last of its 3 decks has lost its groups and its plans", "none of its 3 decks is here", and "That web breaks off before its first deck."
+18. **B1854**: [the patch](a-fourth-copy-is-said.patch), by item 14. "One Made-up Lantern was left out: three of a card is the most.", "2 Made-up Lantern were …", "3 cards, of Made-up Lantern and 7 Paper Boats, were …", with *Undo* beside it. A card
+    is counted over the whole list: "2" and "2" on two lines made four, and two in the Side Deck beside three made five. A `.ydk`, a code and a code to scan drop nothing and never did: the deck says what is wrong with it.
 
 `lying_room`'s three tests of the keyboard are red on `c7d14e9802` without anything of mine: the lab's four fields in Settings stay under it.
 

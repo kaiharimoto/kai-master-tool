@@ -1,0 +1,228 @@
+From 635c02da89c4489238a0a9bdf9d3fbadc5ba976f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 17:02:53 +0000
+Subject: [PATCH] Copies over three in a pasted list are counted by card, left
+ out and said
+
+A fourth on one line went without a word, and one on a line of its own, or in the Side Deck, stayed (B1854). Files and codes are taken as they are.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mR8rsYnL4DtPZLxGcX
+---
+ rust/crates/neue-pages/src/deck_list.rs | 32 +++++++-
+ rust/crates/neue-pages/src/imports.rs   | 98 ++++++++++++++++++++++---
+ 2 files changed, 117 insertions(+), 13 deletions(-)
+
+diff --git a/rust/crates/neue-pages/src/deck_list.rs b/rust/crates/neue-pages/src/deck_list.rs
+index aa0b42d65f..ba180c6410 100644
+--- a/rust/crates/neue-pages/src/deck_list.rs
++++ b/rust/crates/neue-pages/src/deck_list.rs
+@@ -14,8 +14,6 @@ const LONG: usize = 80;
+ /// So many lines more that name no card than do, and it reads as no list: from there on a line with no count beside it is a card
+ /// only by its very name. Weighing a line of prose against every name there is takes a tenth of a second, and the window waits.
+ const ODD: usize = 5;
+-/// The most copies one line may ask for.
+-const COPIES: usize = 3;
+ 
+ /// A list as read.
+ #[derive(Debug, Default, PartialEq, Eq)]
+@@ -24,6 +22,24 @@ pub struct Listed {
+     pub deck: Deck,
+     /// The lines that name no card, as written.
+     pub unknown: Vec<String>,
++    /// The copies over the three a deck may hold, which are left out: each card by its name, and how many.
++    pub over: Vec<(String, usize)>,
++}
++
++impl Listed {
++    /// What is said of the copies left out; none where none were.
++    pub fn left_out(&self) -> Option<String> {
++        let all = self.over.iter().fold(0_usize, |sum, (_, more)| sum.saturating_add(*more));
++        let names: Vec<&str> = self.over.iter().take(3).map(|(name, _)| name.as_str()).collect();
++        let who = match (names.as_slice(), self.over.len()) {
++            ([], _) => return None,
++            ([one], _) if all == 1 => format!("One {one} was"),
++            ([one], _) => format!("{all} {one} were"),
++            ([first @ .., last], 2 | 3) => format!("{all} cards, of {} and {last}, were", first.join(", ")),
++            (some, many) => format!("{all} cards, of {} and {} more, were", some.join(", "), many - some.len()),
++        };
++        Some(format!("{who} left out: three of a card is the most."))
++    }
+ }
+ 
+ /// A line's heading, where it is one: the section it opens, or none for one inside the Main Deck (`Monsters`).
+@@ -91,12 +107,22 @@ pub fn read(text: &str, cards: &CardIndex) -> Option<Listed> {
+         // A name alone is a name; a count beside it, a heading over it or another under it makes a list.
+         listing |= name != line || named > 1;
+         let into = if section == DeckSection::Side { DeckSection::Side } else { card.required_section() };
++        // By card, wherever its copies stand: a line more of it, or the Side Deck, is no way to a fourth.
++        let (Deck { main, extra, side }, id) = (&listed.deck, card.id);
++        let held = [main, extra, side].into_iter().flatten().filter(|held| **held == id).count();
++        let fit = count.min(Deck::MAX_COPIES.saturating_sub(held));
++        if count > fit {
++            match listed.over.iter_mut().find(|(name, _)| *name == card.name) {
++                Some((_, more)) => *more = more.saturating_add(count - fit),
++                None => listed.over.push((card.name.clone(), count - fit)),
++            }
++        }
+         let into = match into {
+             DeckSection::Main => &mut listed.deck.main,
+             DeckSection::Extra => &mut listed.deck.extra,
+             DeckSection::Side => &mut listed.deck.side,
+         };
+-        into.extend(std::iter::repeat_n(card.id, count.min(COPIES)));
++        into.extend(std::iter::repeat_n(id, fit));
+     }
+     (listing && named > 0 && named >= listed.unknown.len()).then_some(listed)
+ }
+diff --git a/rust/crates/neue-pages/src/imports.rs b/rust/crates/neue-pages/src/imports.rs
+index 0e48824f40..298e9d13b4 100644
+--- a/rust/crates/neue-pages/src/imports.rs
++++ b/rust/crates/neue-pages/src/imports.rs
+@@ -179,12 +179,13 @@ fn free_name(app: &App) -> String {
+ /// reads them, else a list of card names ([`deck_list`]). What was said, for the log; none where they are no deck, and
+ /// nothing was said or changed.
+ pub fn pasted(app: &mut App, text: &str) -> Option<String> {
+-    let read = deck_exports::read_codes(text, &Miniz).map(|found| (found.parsed, found.name, Vec::new()));
+-    let (parsed, name, unknown) = read.or_else(|| {
++    let read =
++        deck_exports::read_codes(text, &Miniz).map(|found| (found.parsed, found.name, deck_list::Listed::default()));
++    let (parsed, name, listed) = read.or_else(|| {
+         let listed = deck_list::read(text, &app.builder.cards)?;
+         let mut parsed = YdkParseResult::default();
+-        parsed.document.deck = listed.deck;
+-        Some((parsed, None, listed.unknown))
++        parsed.document.deck = listed.deck.clone();
++        Some((parsed, None, listed))
+     })?;
+     if let Some(why) = parsed.document.deck.too_many() {
+         app.builder.say(why.clone());
+@@ -192,7 +193,10 @@ pub fn pasted(app: &mut App, text: &str) -> Option<String> {
+     }
+     // One's own code pasted back, to see that it works, is no second deck.
+     if parsed.document.deck == app.builder.deck {
+-        let said = format!("That is the deck you have open: {} cards.", app.builder.deck.total_cards());
++        let mut said = format!("That is the deck you have open: {} cards.", app.builder.deck.total_cards());
++        if let Some(left_out) = listed.left_out() {
++            said = format!("{said} {left_out}");
++        }
+         app.note(said.clone());
+         return Some(said);
+     }
+@@ -200,8 +204,15 @@ pub fn pasted(app: &mut App, text: &str) -> Option<String> {
+         to_builder(app);
+         // Named only now: the deck that gave way may have been kept as the last pasted one.
+         let name = name.unwrap_or_else(|| free_name(app));
+-        let said = adopt(&mut app.builder, parsed, &name);
++        let mut said = adopt(&mut app.builder, parsed, &name);
++        let (left_out, unknown) = (listed.left_out(), listed.unknown);
++        if let Some(left_out) = &left_out {
++            said = format!("{said} {left_out}");
++        }
+         if unknown.is_empty() {
++            if left_out.is_some() {
++                app.builder.say_undo(said.clone());
++            }
+             return said;
+         }
+         let first = unknown.iter().take(3).map(|line| format!("\u{201c}{line}\u{201d}")).collect::<Vec<_>>().join(", ");
+@@ -312,9 +323,9 @@ mod tests {
+         assert_eq!(pasted(&mut app, "#main\n900000002\n").as_deref(), Some("Imported 1 card."));
+         assert!(app.builder.history.can_undo());
+         // As Neue writes one, a name that begins with a number and an Extra Deck card under no heading of its own included.
+-        let list = "Main Deck (4)\n3 Made-up Lantern\n1x 7 Paper Boats\nMade-up Harbour Wyrm\n\nSide Deck (2)\nMade-up Lantern x2";
++        let list = "Main Deck (4)\n3 Made-up Lantern\n1x 7 Paper Boats\nMade-up Harbour Wyrm\n\nSide Deck (2)\n2 7 Paper Boats";
+         assert_eq!(pasted(&mut app, list).as_deref(), Some("Imported 7 cards."));
+-        assert_eq!(held(&app), [vec![1, 1, 1, 2], vec![3], vec![1, 1]]);
++        assert_eq!(held(&app), [vec![1, 1, 1, 2], vec![3], vec![2, 2]]);
+         assert_eq!(
+             pasted(&mut app, "7 Paper Boats\n2 7 Paper Boats").as_deref(),
+             Some("Imported 3 cards."),
+@@ -335,15 +346,82 @@ mod tests {
+         assert_eq!(held(&app)[0], [1, 1, 1], "the deck is as it was");
+     }
+ 
++    /// A fourth copy was left out without a word, and one on a line of its own, or sided, was not (B1854).
++    #[test]
++    fn copies_over_three_are_left_out_and_said() {
++        let over = "left out: three of a card is the most.";
++        let cases = [
++            ("4 Made-up Lantern\n7 Paper Boats", "Imported 4 cards. One Made-up Lantern was", [3, 1, 0, 0]),
++            ("Made-up Lantern x5\n7 Paper Boats", "Imported 4 cards. 2 Made-up Lantern were", [3, 1, 0, 0]),
++            ("2 Made-up Lantern\n2 Made-up Lantern", "Imported 3 cards. One Made-up Lantern was", [3, 0, 0, 0]),
++            (
++                "3 7 Paper Boats\nSide\n2 Made-up Lantern\n2 7 Paper Boats",
++                "Imported 5 cards. 2 7 Paper Boats were",
++                [0, 3, 0, 2],
++            ),
++            (
++                "4 Made-up Lantern\n5 7 Paper Boats",
++                "Imported 6 cards. 3 cards, of Made-up Lantern and 7 Paper Boats, were",
++                [3, 3, 0, 0],
++            ),
++            (
++                "4 Made-up Lantern\n5 7 Paper Boats\n4 Made-up Harbour Wyrm",
++                "Imported 9 cards. 4 cards, of Made-up Lantern, 7 Paper Boats and Made-up Harbour Wyrm, were",
++                [3, 3, 3, 0],
++            ),
++        ];
++        for (list, said, [lanterns, boats, wyrms, side]) in cases {
++            let mut app = named();
++            assert_eq!(pasted(&mut app, list), Some(format!("{said} {over}")), "{list}");
++            let main = [vec![1; lanterns], vec![2; boats]].concat();
++            assert_eq!(held(&app), [main, vec![3; wyrms], vec![1; side]], "{list}");
++            let note = app.builder.toast.as_ref().map(|toast| (toast.words.clone(), toast.undo()));
++            assert_eq!(note, Some((format!("{said} {over}"), true)), "it can be undone");
++        }
++        let mut app = named();
++        let said = pasted(&mut app, "4 Made-up Lantern\n2 Zzyzx Qqq").expect("a list");
++        assert_eq!(
++            said,
++            format!("Imported 3 cards. One Made-up Lantern was {over} Not found: \u{201c}2 Zzyzx Qqq\u{201d}.")
++        );
++        let again = pasted(&mut app, "4 Made-up Lantern").expect("a list");
++        assert_eq!(again, format!("That is the deck you have open: 3 cards. One Made-up Lantern was {over}"));
++        let listed = deck_list::Listed {
++            over: ["a", "b", "c", "d", "e"].map(|name| (name.into(), 1)).into(),
++            ..Default::default()
++        };
++        assert_eq!(listed.left_out(), Some(format!("5 cards, of a, b, c and 2 more, were {over}")));
++        // A file and a code are taken as they are, and the deck says what is wrong with it.
++        let four = Deck { main: vec![neue_core::model::card::CardId(900_000_001); 4], ..Deck::default() };
++        let (mut app, code) = (named(), deck_exports::ydke_encode(&four));
++        assert_eq!(pasted(&mut app, &code).as_deref(), Some("Imported 4 cards."));
++        assert_eq!(app.builder.deck, four);
++        let qr = deck_qr::write(
++            "Four",
++            &ydk_codec::YdkDocument { deck: four.clone(), ..Default::default() },
++            &[],
++            &Miniz,
++            None,
++        );
++        let mut s = state();
++        super::code(&mut s, &qr.expect("written").expect("fits").parts[0]);
++        assert_eq!(s.deck, four, "nor does the code to scan lose one");
++    }
++
+     /// Each line of prose weighed against every name there is would hold the window for a minute, were an article pasted by mistake.
+     #[test]
+     fn after_a_few_odd_lines_only_what_a_count_stands_beside_is_weighed() {
+         let mut app = named();
+         let listed = format!("3 Made-up Lantern\nMade-up Lantren{}", "\n1 Made-up Lantren".repeat(6));
+-        assert_eq!(pasted(&mut app, &listed).as_deref(), Some("Imported 10 cards."), "a name with a letter wrong");
++        assert_eq!(
++            pasted(&mut app, &listed).as_deref(),
++            Some("Imported 3 cards. 7 Made-up Lantern were left out: three of a card is the most."),
++            "a name with a letter wrong"
++        );
++        let mut app = named();
+         let chat = format!("so\nhere\nit\nis\nat last\nMade-up Lantren{}", "\n1 Made-up Lantren".repeat(6));
+         let said = pasted(&mut app, &chat).expect("a list all the same");
+-        assert!(said.starts_with("Imported 6 cards.") && held(&app)[0].len() == 6, "{said}");
++        assert!(said.starts_with("Imported 3 cards. 3 Made-up Lantern were") && held(&app)[0].len() == 3, "{said}");
+     }
+ 
+     #[test]
+-- 
+2.43.0
+
