@@ -198,7 +198,7 @@ fn after_a_duel_the_host_is_told_the_way_to_another() {
     let way = "To play again, end it in the room: Table\u{2026}, The Lounge's lobby\u{2026}";
     assert!(t.window.says(way), "{:?}", t.window.said());
     t.click("duel:bar:table");
-    t.choose("The Lounge's lobby");
+    t.choose("The Lounge's lobby\u{2026}");
     assert!(t.window.says("End the duel"), "{:?}", t.window.said());
 }
 
