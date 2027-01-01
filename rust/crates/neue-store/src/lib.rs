@@ -120,6 +120,17 @@ fn done_is_done(library: &Database) -> rusqlite::Result<()> {
     library.pragma_update(None, "synchronous", "EXTRA")
 }
 
+/// On a share nothing is kept in `library` once the line to it was cut (B1601): `SQLite` asks before each commit, and a no undoes it. That is
+/// too late for what it has written into the file already, as it does once its memory is full, so there it keeps all of a write in memory.
+fn by_the_line(root: &DataRoot, library: &mut Database) -> rusqlite::Result<()> {
+    if !root.on_a_share() {
+        return Ok(());
+    }
+    library.pragma_update(None, "cache_spill", false)?;
+    let root = root.clone();
+    library.commit_hook(Some(move || root.line_stands().is_err()))
+}
+
 /// Opens the preview's database in `root`, made or brought up to [`schema::VERSION`].
 ///
 /// # Errors
@@ -129,6 +140,7 @@ pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
     let path = root.file_path(file(root)).map_err(OpenError::Wall)?;
     let mut connection = Connection::open(path)?;
     done_is_done(&connection)?;
+    by_the_line(root, &mut connection)?;
     if root.taken() && schema::version(&connection)? == 0 {
         // Made here, and so never the Kotlin app's that was away ([`start::Began::Gone`]).
         connection.pragma_update(None, "application_id", start::OURS)?;
@@ -168,8 +180,9 @@ pub fn stands(root: &DataRoot) -> bool {
 #[must_use]
 pub fn again(root: &DataRoot) -> Option<Database> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let now = Connection::open_with_flags(root.file_path(file(root)).ok()?, flags).ok()?;
+    let mut now = Connection::open_with_flags(root.file_path(file(root)).ok()?, flags).ok()?;
     done_is_done(&now).ok()?;
+    by_the_line(root, &mut now).ok()?;
     (schema::version(&now).ok()? == schema::VERSION && can_write(&now).is_ok()).then_some(now)
 }
 

@@ -1759,6 +1759,12 @@ impl DataRoot {
         self.may_write(When::InPlace)
     }
 
+    /// Whether the line to a folder on a share is known to be cut, or to be another's since: no journey is made to ask.
+    #[must_use]
+    pub fn line_is_cut(&self) -> bool {
+        self.line.as_ref().is_some_and(line::Line::is_cut)
+    }
+
     fn may_write(&self, when: When) -> Result<(), Refusal> {
         self.line.as_ref().map_or(Ok(()), |line| line.asked(self, when))
     }
