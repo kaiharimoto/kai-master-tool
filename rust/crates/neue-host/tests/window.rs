@@ -778,6 +778,24 @@ fn after_a_crash_the_deck_comes_first_and_one_note_says_both() {
     assert_eq!(offered(&host).as_deref(), Some("Neue closed by itself last time."));
 }
 
+/// What passes stands beside an offer for its own time ("Synced."), and the offer is answered all the same (reviewer A): it came back, and opened
+/// the deck a second time.
+#[test]
+fn an_offer_answered_while_something_passes_beside_it_does_not_come_back() {
+    let (_dir, root) = root();
+    left(&root, "Lantern 20261225-101010.ydkx");
+    let mut host = open(&root);
+    host.crashed("Neue 0.0.1 \u{b7} linux\n\npanic: a made-up crash\n");
+    host.restarted(&root);
+    host.app.notes.beside(Note::new("Synced."));
+    host.tick();
+    assert!(offered(&host).is_some_and(|words| words.ends_with("is as you left it. Synced.")), "{:?}", offered(&host));
+    click(&mut host, "shell:note");
+    host.tick();
+    assert!(!offered(&host).unwrap_or_default().contains("as you left it"), "{:?}", offered(&host));
+    assert!(root.read(MARKER).is_err(), "answered");
+}
+
 const MARKER: &str = "operator/guard-restart.txt";
 
 /// `words` of a copy called `file`, left for the next start.
