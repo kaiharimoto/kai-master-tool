@@ -1,0 +1,43 @@
+diff --git a/rust/crates/neue-core/src/duel/text/reader.rs b/rust/crates/neue-core/src/duel/text/reader.rs
+index 041fff3c0c..d36d6e581e 100644
+--- a/rust/crates/neue-core/src/duel/text/reader.rs
++++ b/rust/crates/neue-core/src/duel/text/reader.rs
+@@ -1054,6 +1054,13 @@ impl Reader<'_> {
+         if DIRECT.contains(&y) {
+             return Ok(true);
+         }
++        // A zone of theirs with nothing in it is said to be empty: a monster never goes over to them for it.
++        if let Some(there) =
++            notation::parse(y).filter(|c| !c.mine && c.kind == notation::Kind::Monster && c.index.is_some())
++            && notation::at(self.s, &there, self.seat, self.secret)?.is_none()
++        {
++            return Ok(true);
++        }
+         let Lookup::One(t) = self.on_field(y, Want::Target)? else { return Ok(false) };
+         Ok(self.is_monster_zone(t) && !self.mine(t))
+     }
+diff --git a/rust/crates/neue-pages/tests/duel_spotlight.rs b/rust/crates/neue-pages/tests/duel_spotlight.rs
+index edf4bf0978..6e884f03d0 100644
+--- a/rust/crates/neue-pages/tests/duel_spotlight.rs
++++ b/rust/crates/neue-pages/tests/duel_spotlight.rs
+@@ -464,3 +464,20 @@ fn its_line_is_a_field_like_any_other() {
+         "neither the line shut nor the duel goes back"
+     );
+ }
++
++/// An attack typed at a zone with nothing in it, as one is again after the monster there was destroyed: nothing moves, and it is said.
++#[test]
++fn an_attack_at_an_empty_zone_is_refused_and_gives_nobody_a_monster() {
++    let mut t = Table::desk();
++    let mine = t.zone_card();
++    t.click("duel:phase:3");
++    for line in ["a m3 om2", "attack m3 om2"] {
++        let was = t.entries();
++        t.duels(|d, _| d.open_spotlight(line, Mode::Typing));
++        t.still();
++        t.key("enter");
++        assert_eq!((t.entries(), t.zone(0, ZoneKind::Monster, 2)), (was, Some(mine)), "{line}");
++        assert!(t.window.says("Nothing is in om2"), "{line}: {:?}", t.window.said());
++        t.key("escape");
++    }
++}

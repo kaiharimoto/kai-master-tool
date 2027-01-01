@@ -541,3 +541,20 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 58. **The second tree, the layings read by `range-diff` alone.** `hunt/duel` `d79911e4c` (21 commits, `cb2e79b70`): yes; two differ, in the handoff page only. `release-prep/security`
     `cc5141572` (19 commits, `07fa8e816`): yes; two differ in the pages, one in `tests/hurt.rs`, where B1588's own pictures and the drawn ones are both damaged now. Its `d95c29ffe`
     (kept answers) is left out, as it should be.
+59. **The duel of the joined tree (`8a6c809e2`) played as its player would**, some 140 typed lines, keys and presses at a desk and on an upright phone, pictures looked at. What is wrong, both apps
+    where not said (1, 2, 4 and 6 seen in Rust and read in Kotlin; 3 and 5 seen in Rust, held by the lanes to Kotlin's):
+    1. *An attack typed at a zone that is empty gives your monster away.* `a m3 om2` in the Battle Phase, typed again after the monster there was destroyed: "Move … to their M2, then
+       Chain Link 1", and Enter does it. `DuelCommand.attackShape`'s own test says that it must never; it asks for a card at both ends. Mend and test: `tests/attack_at_nothing.patch`.
+    2. *Enter on a guess makes the guess.* "apply" or "banana" finds no card, the box offers *Did you mean: Made-up Anchor*, and Enter at once adds that card from the Deck to the hand and shows
+       it to the other player; at two devices Undo then asks them. The digits 1 to 3 only write the guess into the line. Better: Enter writes it there too, and a second Enter makes it.
+    3. *The log does not say whose zone.* A monster that goes over, or a Token put on their side: "Robin moves Made-up Dovetail to M1", where it is Sam's M1. Somebody who reads a replay, and Ai,
+       which reads the same words, cannot tell. The preview says "their M1".
+    4. *"It has no counters to remove"* is said of a card with three, when five are taken. It should say how many there are.
+    5. *`p m5 atk`* turns a monster in Attack Position to Defense: the word after is dropped without a sound. Either it is obeyed or refused.
+    6. Small: `lp 0` writes "gains 0 LP" into the log; "help", "undo 3" and "roll 3" are looked for as cards.
+    Good: refusals say why and keep the line; the coordinates and the dashed zone; the phone.
+    The patch for 1 was run: `neue-core` whole, `duel_spotlight`, `duel_page`, `duel_line` and `duel_match` pass; the lanes differ from Kotlin in that line alone (`duel-spotlight`, `match-table`
+    and the one before them in the list), so their kept answers go with it, alone and last. Clippy not run.
+    **The Lounge's page**, door to siding, at 1280 by 800 and on an upright phone: one thing. On a phone the box for a command ends "hold the microphone to speak", and the page has no microphone.
+60. `release-prep/installs` `614e43cb8` (a virus scanner that holds a fresh file on Windows): yes by reading. Asked for: a first wait of some milliseconds and not a hundred, for thousands of files; a file
+    that is gone at the second try of its removal counted as removed; the copy read back asked again too.
