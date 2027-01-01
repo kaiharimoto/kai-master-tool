@@ -25,7 +25,7 @@ const QUIT: &str = "@DIR@\\quit";
 /// Windows' scripts by their files' names.
 fn windows() -> Vec<(&'static str, String)> {
     let update = |server: bool| {
-        unattended::windows(&WindowsUpdate {
+        unattended::windows_owing(&WindowsUpdate {
             new_msi: NEW,
             kept_msi: Some(KEPT),
             exe: EXE,
@@ -50,11 +50,11 @@ fn windows() -> Vec<(&'static str, String)> {
         quit: QUIT,
     });
     vec![
-        ("update.cmd", update(false)),
-        ("update-served.cmd", update(true)),
-        ("rollback.cmd", rollback),
-        ("restart.cmd", unattended::windows_restart(EXE, PID, LOG, QUIT)),
-        ("manual.cmd", unattended::windows_manual(NEW, Some(EXE), PID, LOG, QUIT)),
+        ("update.cmd", unattended::windows_opens(&update(false))),
+        ("update-served.cmd", unattended::windows_opens(&update(true))),
+        ("rollback.cmd", unattended::windows_opens(&rollback)),
+        ("restart.cmd", unattended::windows_opens(&unattended::windows_restart(EXE, PID, LOG, QUIT))),
+        ("manual.cmd", unattended::windows_opens(&unattended::windows_manual(NEW, Some(EXE), PID, LOG, QUIT))),
         ("keeper.vbs", unattended::windows_keeper(EXE, QUIT)),
     ]
 }
@@ -101,6 +101,16 @@ fn mac() -> Vec<(&'static str, String)> {
     ]
 }
 
+/// `text` in the bytes the app gives a file of that name: UTF-16 with its mark for Windows' script host, which reads UTF-8 by the
+/// computer's old code page, and UTF-8 for the rest.
+fn bytes(name: &str, text: &str) -> Vec<u8> {
+    if Path::new(name).extension().is_some_and(|kind| kind == "vbs") {
+        [0xff, 0xfe].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect()
+    } else {
+        text.as_bytes().to_vec()
+    }
+}
+
 /// Writes both folders.
 ///
 /// # Errors
@@ -116,7 +126,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         let place = folder.join(place);
         let why = |e: std::io::Error| format!("{}: {e}", place.display());
         fs::create_dir_all(&place).map_err(why)?;
-        files.iter().try_for_each(|(name, text)| fs::write(place.join(name), text)).map_err(why)
+        files.iter().try_for_each(|(name, text)| fs::write(place.join(name), bytes(name, text))).map_err(why)
     };
     let mut windows: Vec<(&str, String)> =
         windows().into_iter().map(|(name, text)| (name, text.replace("\r\n", "\n").replace('\n', "\r\n"))).collect();
@@ -141,5 +151,18 @@ mod tests {
             assert!(text.contains("@DMG@") && text.contains("@APP@") && text.contains("@DIR@"), "{name}");
         }
         assert!(properties(&windows()).contains("words=INSTALLING:installing,INSTALLED:installed,"));
+    }
+
+    #[test]
+    fn only_the_script_hosts_file_is_utf_16() {
+        for (name, text) in windows() {
+            let written = bytes(name, &text);
+            if name == "keeper.vbs" {
+                assert_eq!(written[..4], [0xff, 0xfe, b'\'', 0], "{name}");
+                assert_eq!(written.len(), 2 + 2 * text.encode_utf16().count(), "{name}");
+            } else {
+                assert_eq!(written, text.as_bytes(), "{name}");
+            }
+        }
     }
 }

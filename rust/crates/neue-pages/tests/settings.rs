@@ -5,6 +5,7 @@ use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::data::pool_sync::{PoolCheck, PoolProgress};
+use neue_core::edition;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::settings::settings_catalog::{self as catalog, SettingsFamily, SettingsTopic};
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
@@ -265,8 +266,8 @@ fn pressable(window: &Window) -> Vec<String> {
 #[test]
 fn no_setting_says_that_its_part_is_not_here() {
     let mut window = desk();
-    let absent = "Not in this version yet. The app you have now has it.";
-    let said = |window: &Window| window.said().iter().filter(|said| *said == absent).count();
+    let absent = edition::THIS.says("Not in this version yet.", "The app you have now has it.");
+    let said = |window: &Window| window.said().iter().filter(|said| **said == absent).count();
     // The door to Claude is the app's own window's alone.
     turn(&mut window, SettingsTopic::Operator);
     assert_eq!((said(&window), pressable(&window)), (0, Vec::new()));
@@ -383,6 +384,7 @@ fn a_python(folder: &std::path::Path, version: &str) -> String {
 }
 
 /// Settled until `words` are on the page: what looks for a Python is another program.
+#[cfg(unix)]
 fn says_in_time(window: &mut Window, words: &str) {
     let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while !window.mentions(words) {
@@ -398,9 +400,9 @@ fn ai_world_follows_types_and_runs_python_as_it_is_set_here() {
     let mut window = desk();
     turn(&mut window, SettingsTopic::Runs);
     let world = |window: &Window| window.hands.app.settings().world.clone();
-    assert!(window.says(
-        "When Ai starts working in Ai World (Ctrl 8), the page comes forward so nothing it does is out of sight."
-    ));
+    let key = if cfg!(target_os = "macos") { "\u{2318}8" } else { "Ctrl 8" };
+    let follows = "the page comes forward so nothing it does is out of sight.";
+    assert!(window.says(&format!("When Ai starts working in Ai World ({key}), {follows}")));
     assert!(world(&window).follow);
     window.click("settings:world:follow:off");
     assert!(!world(&window).follow);
@@ -938,7 +940,8 @@ fn the_search_and_what_it_finds_are_walked_by_the_keys() {
         window.hands.dispatch(Input::Key(key, with_ctrl, false, false));
         assert_eq!(window.hands.shell.field(&window.hands.app), Some(""), "{key}");
         window.key("escape");
-        assert_eq!(window.hands.shell.field(&window.hands.app), Some(""), "Esc has nothing to put away");
+        assert_eq!(window.hands.shell.field(&window.hands.app), None, "Esc lets go of it, as of every field");
+        window.hands.dispatch(Input::Key(key, with_ctrl, false, false));
         window.click_at((1500.0, 1000.0), Button::Primary);
         assert_eq!(window.hands.shell.field(&window.hands.app), None, "a press on the page lets go of it");
     }
@@ -1324,4 +1327,36 @@ fn the_keys_named_are_all_there_are_and_as_the_keyboard_has_them() {
     );
     turn(&mut window, SettingsTopic::Teaching);
     assert!(window.mentions("Ctrl Shift .") && !window.mentions("PERIOD"), "{:?}", window.said());
+}
+
+/// What a field keeps as it is left (`onFocusChange`), however it is left.
+#[test]
+fn a_field_left_by_esc_by_tab_or_with_the_page_keeps_what_was_typed() {
+    for leaves in ["escape", "tab", "1"] {
+        for (topic, name) in [
+            (SettingsTopic::Lounge, "settings:lounge:address"),
+            (SettingsTopic::Runs, "settings:lab:run"),
+            (SettingsTopic::Sync, "settings:sync:name"),
+        ] {
+            let mut window = desk();
+            window.hands.app.update_settings(|s| s.sync.service = "folder".into());
+            window.settled();
+            turn(&mut window, topic);
+            reach(&mut window, name, DETAIL);
+            window.click(name);
+            ctrl(&mut window, "a");
+            window.typed("12");
+            assert_eq!(window.hands.shell.field(&window.hands.app), Some("12"));
+            window.hands.dispatch(Input::Key(leaves, leaves == "1", false, false));
+            window.settled();
+            let settings = window.hands.app.settings();
+            match topic {
+                SettingsTopic::Lounge => assert_eq!(settings.lounge.address, "12", "{leaves}"),
+                SettingsTopic::Runs => assert_eq!(settings.lab.run_tokens, 12_000_000, "{leaves}"),
+                // Renamed by its button or by Enter alone.
+                _ => assert_eq!(settings.sync.device_name, "", "{leaves}"),
+            }
+            assert_ne!(window.hands.shell.field(&window.hands.app), Some("12"), "{name} let go of by {leaves}");
+        }
+    }
 }

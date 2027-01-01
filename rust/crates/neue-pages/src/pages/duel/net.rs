@@ -196,8 +196,8 @@ pub struct Net {
     /// The guest has just taken its seat, and has not seen the table yet.
     arrived: bool,
     /// Since when the table waits on this player, as long as its bar is on the page.
-    /// Which window it is, and since when.
-    waits_since: Option<(i32, i64)>,
+    /// Which window it is, and since when; no time yet for one that nobody has seen.
+    waits_since: Option<(i32, Option<i64>)>,
     /// Since when something asked of the host has not been answered, and whether that is said by now.
     unanswered: Option<(i64, bool)>,
     /// `window`: another number for another window that a guest is told of: its time to be answered is its own.
@@ -1309,12 +1309,15 @@ impl Duels {
             Some(Role::Guest) => self.net.window,
             _ => self.game.as_ref().and_then(|g| g.state.window.as_ref()).map_or(0, |w| w.entry),
         };
+        // One that came while the app was out of sight on a phone has its time from when it can be seen (B1501); one that was seen goes on,
+        // as Kotlin's does, whose row begins it as it is first drawn.
+        let begins = app.notes.is_seen().then_some(now);
         let (_, since) = *self.net.waits_since.insert(match self.net.waits_since {
-            Some(was) if was.0 == window => was,
-            _ => (window, now),
+            Some((was, since)) if was == window => (was, since.or(begins)),
+            _ => (window, begins),
         });
         // An answer of their own on its way over a slow line is the answer.
-        if now - since < after || self.asking() {
+        if since.is_none_or(|since| now - since < after) || self.asking() {
             return false;
         }
         self.net.waits_since = None;
@@ -1355,7 +1358,10 @@ impl Duels {
     /// When it does, on the wall's clock.
     pub(super) fn passes_at(&self, app: &App) -> Option<i64> {
         let (_, since) = self.net.waits_since.filter(|_| !self.asking())?;
-        Some(since + i64::from(app.settings().duel.auto_pass) * 1000)
+        match since {
+            Some(since) => Some(since + i64::from(app.settings().duel.auto_pass) * 1000),
+            None => app.notes.is_seen().then(|| self.now()),
+        }
     }
 
     /// The page is left: what waits on this player waits for the page.

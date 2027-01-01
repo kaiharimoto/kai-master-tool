@@ -802,7 +802,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             DATA => app.asked.push(crate::menus::Ask::DataFolder),
             name => {
                 let chosen = swarm::chose(app, name).or_else(|| lab::chose(app, name));
-                let chosen = chosen.or_else(|| seminar::chose(app, name)).or_else(|| world::chose(app, name));
+                let chosen = chosen.or_else(|| world::chose(app, name)).or_else(|| seminar::chose(app, name));
                 return chosen.or_else(|| weak::chose(app, name)).unwrap_or_default();
             }
         }

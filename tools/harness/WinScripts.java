@@ -427,6 +427,45 @@ public class WinScripts {
         return s.result();
     }
 
+    /**
+     * Windows turns the program away, as it may where another program has its file open, and here one has, which shares it with nobody: for
+     * eight seconds, and the script asks again, opens it once, and its log says so; for longer than it asks, and its log says that (B1646).
+     */
+    static Result turnedAway(boolean forGood) throws Exception {
+        Scene s = new Scene(forGood ? "turned-away-for-good" : "turned-away");
+        if (!Files.readString(scripts.resolve("manual.cmd"), StandardCharsets.ISO_8859_1).contains(":asks")) {
+            return s.skip("this build's scripts ask once alone (the Kotlin app's)");
+        }
+        s.standIn("alive");
+        s.stubMsiexec();
+        // The old build runs from that very file, which nobody can take while it does: long enough for the other program to be waiting for it.
+        Process old = s.oldBuild(25);
+        String holds = "Set-Content -Path ($env:HELD + '.waits') -Value waits; $end = (Get-Date).AddSeconds(90); "
+            + "while (-not $f -and (Get-Date) -lt $end) { try { $f = [IO.File]::Open($env:HELD, 'Open', 'ReadWrite', 'None') } catch { Start-Sleep -Milliseconds 20 } }; "
+            + "if (-not $f) { exit 1 }; Set-Content -Path ($env:HELD + '.held') -Value held; Start-Sleep " + (forGood ? 120 : 8) + "; $f.Close()";
+        ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-Command", holds)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD);
+        pb.environment().put("HELD", s.at(s.image + ".exe").toString());
+        Process holder = pb.start();
+        try {
+            Instant end = Instant.now().plusSeconds(20);
+            while (!Files.exists(s.at(s.image + ".exe.waits")) && Instant.now().isBefore(end)) Thread.sleep(100);
+            Duration took = s.run(s.script("manual.cmd", old.pid()), 150, true);
+            s.expect(Files.exists(s.at(s.image + ".exe.held")), "the program's file was held by another");
+            s.expect(took != null, "the script ended" + (took == null ? "" : " in " + took.toSeconds() + " s"));
+            String said = s.read("update.log").trim();
+            if (forGood) {
+                s.expect(s.starts().isEmpty() && said.contains("Windows did not open it, asked 30 times"), "nothing was opened, and update.log says so: " + said);
+            } else {
+                s.expect(s.starts(1).size() == 1 && said.contains("Windows opened it when asked"), "the program was opened once, and update.log says how often it was asked: " + said);
+            }
+            s.heldAndLetGo();
+        } finally {
+            holder.destroyForcibly();
+        }
+        return s.result();
+    }
+
     /** What the mend is for (B730): the same script without its `chcp`, as builds before it wrote theirs. Told, and held to nothing. */
     static Result unmended() throws Exception {
         Scene s = new Scene("manual-unmended");
@@ -509,7 +548,8 @@ public class WinScripts {
             new Named("update-alive", WinScripts::updateAlive), new Named("update-silent", WinScripts::updateSilent),
             new Named("update-installer-fails", WinScripts::updateInstallerFails), new Named("restart", WinScripts::restart),
             new Named("restart-persons-quit", WinScripts::restartAfterPersonsQuit), new Named("ceiling", WinScripts::ceiling),
-            new Named("manual", WinScripts::manual), new Named("keeper", WinScripts::keeper), new Named("pid-reused", WinScripts::pidReused),
+            new Named("manual", WinScripts::manual), new Named("turned-away", () -> turnedAway(false)),
+            new Named("turned-away-for-good", () -> turnedAway(true)), new Named("keeper", WinScripts::keeper), new Named("pid-reused", WinScripts::pidReused),
             new Named("restart-beside-update", WinScripts::bothAtOnce)));
         if (has("rollback.cmd")) scenes.add(new Named("rollback", WinScripts::rollback));
         List<Named> plain = new ArrayList<>(scenes);

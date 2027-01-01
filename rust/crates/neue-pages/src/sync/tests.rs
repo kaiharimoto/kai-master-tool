@@ -67,6 +67,8 @@ struct Device {
     windows: bool,
     /// Whether its disk is taken for one that does not tell capitals apart.
     folds: bool,
+    /// How often its window was asked for all it holds.
+    looks: Cell<usize>,
     /// What happens here once the sync has looked at what is here.
     meanwhile: RefCell<Option<Doing>>,
     /// Its library cannot be marked, or the app is ended before it is.
@@ -87,6 +89,7 @@ impl Window for Device {
         Names::new(self.folds)
     }
     fn here(&self) -> Result<Here, SyncError> {
+        self.looks.set(self.looks.get() + 1);
         let here = window::here(&mut self.app.borrow_mut());
         if let Some(meanwhile) = self.meanwhile.borrow_mut().take() {
             meanwhile(self);
@@ -151,6 +154,7 @@ impl Device {
             version: "1".into(),
             switched: false,
             folds: false,
+            looks: Cell::default(),
             meanwhile: RefCell::default(),
             unmarkable: std::cell::Cell::new(false),
             marked_alone: std::cell::Cell::new(false),
@@ -328,6 +332,49 @@ fn what_one_device_has_the_other_gets() {
     assert_eq!((phone.builder.format, phone.builder.prefs.search_effects), (Format::Ocg, effects));
     assert!(!phone.follow_rules(), "the rules are the new format's already");
     assert_eq!(phone.with(|webs: &mut Webs, _| webs.library().webs[0].name.clone()), "A field");
+}
+
+/// The row the tablet app of August left, with a key that no later version has: a sync that brings another format keeps it here for good,
+/// and the key beside it.
+#[test]
+fn a_format_that_comes_is_kept_beside_a_key_no_later_version_has() {
+    use neue_core::stored::documents::CLASSIC_UI;
+    let mut pair = Pair::new();
+    let row = r#"{"themeMode":"SYSTEM","cardBack":"OVAL","format":"TCG"}"#;
+    prefs::upsert(pair.phone.app.borrow().library.as_deref().expect("a library"), CLASSIC_UI, row).expect("written");
+    // The app itself, as after the switch: both choices go between devices.
+    (pair.desk.switched, pair.phone.switched) = (true, true);
+    pair.phone.restart();
+    pair.settle();
+    pair.desk.app.borrow_mut().builder.format = Format::Ocg;
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    pair.phone.restart();
+    assert_eq!(pair.phone.decks(), ["Moss"], "the rest came too");
+    let phone = pair.phone.app.borrow();
+    let library = phone.library.as_deref().expect("a library");
+    assert_eq!(prefs::classic_ui(library).expect("read").value.format, Format::Ocg);
+    let kept = prefs::get(library, CLASSIC_UI).expect("read").expect("kept");
+    assert!(kept.contains(r#""cardBack":"OVAL""#), "{kept}");
+}
+
+/// The window reads the whole library each time, so a first sync of two hundred decks and their versions took ten times as long as
+/// it had to, and the window stood for each.
+#[test]
+fn the_window_is_not_asked_for_all_it_holds_for_each_deck_and_file_that_comes() {
+    let looks = |many: i32| {
+        let pair = Pair::new();
+        for n in 0..many {
+            pair.desk.deck(&format!("d{n}"), &format!("Moss {n}"), &[n + 1]);
+            pair.desk.write(&format!("deckversions/d{n}/v.json"), &format!("[{n}]"));
+        }
+        pair.sync(&pair.desk);
+        let sends = pair.desk.looks.get();
+        pair.sync(&pair.phone);
+        assert_eq!(pair.phone.decks().len(), pair.desk.decks().len());
+        (sends, pair.phone.looks.get())
+    };
+    assert_eq!(looks(20), looks(1));
 }
 
 #[test]
@@ -1455,6 +1502,11 @@ fn the_page_says_what_every_other_device_runs() {
     let was = place.read("devices/dkotlin0001.json").expect("read");
     let said = line(&pair.desk);
     assert!(said.contains(&format!("{} (9.9.9)", pair.phone.name)), "{said}");
+    // Its name is whatever its list gives: one line of it is said, and no more.
+    let long = list("dstrange001", &format!("Shelf\nWon! {}", "1".repeat(5_000)), long_ago, Some("9.9.8"));
+    place.write("devices/dstrange001.json", long.as_bytes()).expect("sent");
+    let said = line(&pair.desk);
+    assert!(said.contains("Shelf Won! 111") && said.contains("(9.9.8)") && said.len() < 400, "{said}");
     assert_eq!(was.as_deref(), Some(kotlin.as_bytes()), "another device's list is its own");
     let stamp = |place: &FolderPlace| {
         let of = |name: &String| place.read(&format!("devices/{name}")).expect("read");
@@ -2239,6 +2291,14 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     pair.settle();
     broken(&pair);
     assert_eq!((kept(&pair), groups(&pair.desk)), (vec!["{\"groups\":".to_string()], 0));
+    // Said this once, so it stands long enough to be read (B1525).
+    let stands = |device: &Device| {
+        let app = device.app.borrow();
+        let note = app.notes.said().expect("said");
+        (note.words().split(" could not be read").next().unwrap_or_default().to_string(), note.lasts())
+    };
+    let said = ("The groups and siding of \u{201c}Moss\u{201d}".to_string(), 30_000);
+    assert_eq!(stands(&pair.desk), said);
     pair.settle();
     assert_eq!((groups(&pair.desk), groups(&pair.phone)), (1, 1), "back here, and never gone there");
     // With no other device it is a deck like any other: an edit of it is saved.
@@ -2252,6 +2312,7 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     full.desk.deck("a", "Moss", &[1]);
     full.desk.root.write("backups", b"in the way").expect("written");
     broken(&full);
+    assert_eq!(stands(&full.desk), said);
     let app = full.desk.app.borrow();
     assert_eq!(decks::unread(app.library.as_deref().expect("a library")).expect("read").len(), 1);
 }

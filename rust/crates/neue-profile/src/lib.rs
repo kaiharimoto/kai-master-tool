@@ -55,9 +55,13 @@ pub mod halves;
 pub mod lexical;
 pub mod lock;
 pub mod names;
+mod settled;
 pub mod together;
 
 use lexical::{Lexical, fold};
+#[cfg(any(test, feature = "testing"))]
+pub use settled::refusing;
+pub use settled::settled;
 
 /// Whether this was built for other crates' tests (the `testing` feature): a data folder outside the system's temporary one is
 /// then refused, so an app built so opens nobody's data. The apps refuse to be built so for a release.
@@ -1731,7 +1735,7 @@ impl DataRoot {
                 _ => Err(error),
             })
             .and_then(|mut file| {
-                io::Write::write_all(&mut file, bytes).and_then(|()| if kept.forced { file.sync_all() } else { Ok(()) })
+                io::Write::write_all(&mut file, bytes).and_then(|()| if kept.forced { settled(&file) } else { Ok(()) })
             });
         if let Err(error) = written {
             let _ = fs::remove_file(&temporary);
@@ -1785,7 +1789,7 @@ impl DataRoot {
     /// the name.
     pub fn put_in_place(&self, from: &str, to: &str) -> Result<(), Refusal> {
         let (from, to) = (self.inside(from)?, self.inside(to)?);
-        let whole = fs::OpenOptions::new().write(true).open(&from).and_then(|file| file.sync_all());
+        let whole = fs::OpenOptions::new().write(true).open(&from).and_then(|file| settled(&file));
         whole.and_then(|()| in_its_place(&from, &to)).map_err(|error| io(&to, &error))?;
         let _ = names_settled(&to);
         Ok(())
@@ -1794,6 +1798,16 @@ impl DataRoot {
     /// [`DataRoot::append`] for a journal: a last line that a crash cut off is ended first, so that it alone is lost, and what
     /// is added is on the disk before this returns.
     pub fn append_line(&self, relative: &str, line: &[u8]) -> Result<(), Refusal> {
+        self.adds_line(relative, line, true)
+    }
+
+    /// The same for a log that gains many lines, which does not wait for the disk: a last line that was cut off, by a disk that was full or
+    /// a computer that lost its power, is ended first. Added to it, the next would be lost with it.
+    pub fn append_entry(&self, relative: &str, line: &[u8]) -> Result<(), Refusal> {
+        self.adds_line(relative, line, false)
+    }
+
+    fn adds_line(&self, relative: &str, line: &[u8], settles: bool) -> Result<(), Refusal> {
         let target = self.inside(relative)?;
         let opened = fs::OpenOptions::new().read(true).append(true).create(true).open(&target);
         let mut file = opened.map_err(|error| io(&target, &error))?;
@@ -1809,7 +1823,10 @@ impl DataRoot {
             let whole = if last == *b"\n" { line.to_vec() } else { [b"\n", line].concat() };
             let new = file.metadata()?.len() == 0;
             io::Write::write_all(&mut file, &whole)?;
-            file.sync_all()?;
+            if !settles {
+                return Ok(());
+            }
+            settled(&file)?;
             if new {
                 let _ = names_settled(&target);
             }
@@ -2051,7 +2068,7 @@ pub fn names_settled(path: &Path) -> io::Result<()> {
 /// The same.
 #[cfg(unix)]
 pub fn folder_settled(folder: &Path) -> io::Result<()> {
-    match fs::File::open(folder).and_then(|folder| folder.sync_all()) {
+    match fs::File::open(folder).and_then(|folder| settled(&folder)) {
         Err(error) if matches!(error.kind(), io::ErrorKind::InvalidInput | io::ErrorKind::Unsupported) => Ok(()),
         other => other,
     }

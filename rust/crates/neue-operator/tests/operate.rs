@@ -2061,8 +2061,17 @@ fn what_proves_a_number_holds_no_key() {
     h.ok(names::AI_TOOL, &sum);
     let write =
         r#"{"tool":"memory","input":{"action":"add","scope":"guide","text":"Lines: it opens 12.5% of the time"}}"#;
+    // With the key taken out of it there is no sum to read any more, so it proves nothing (B1534).
+    let why = h.no(names::AI_TOOL, write);
+    assert!(
+        why.starts_with("Not written: the guide keeps only numbers a check computed") && !why.contains(key),
+        "{why}"
+    );
+    let kept = |h: &Seat| h.read(&format!("ai/evidence/{DECK}.json")).unwrap_or_default();
+    assert!(!kept(&h).contains(key));
+    h.ok(names::AI_TOOL, r#"{"tool":"calculate","input":{"expression":"25 / 2"}}"#);
     h.ok(names::AI_TOOL, write);
-    let proof = h.read(&format!("ai/evidence/{DECK}.json")).expect("its proof is kept");
+    let proof = kept(&h);
     assert!(proof.contains("calculate") && !proof.contains(key), "{proof}");
 }
 

@@ -15,11 +15,6 @@ on:
       - 'tools/rewrite/as-somebody.ps1'
       - 'tools/rewrite/letters-walk.ps1'
   workflow_dispatch:
-    inputs:
-      share:
-        description: The trial of a data folder on a share alone
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -38,7 +33,6 @@ env:
 jobs:
   preview:
     name: The preview's installers
-    if: ${{ !inputs.share }}
     # WiX v3 is on the 2022 image.
     runs-on: windows-2022
     timeout-minutes: 90
@@ -83,7 +77,6 @@ jobs:
 
   app:
     name: The app's installer
-    if: ${{ !inputs.share }}
     runs-on: windows-2022
     timeout-minutes: 90
     defaults:
@@ -118,7 +111,6 @@ jobs:
 
   kotlin:
     name: The Kotlin app's newest installer and its scripts
-    if: ${{ !inputs.share }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -147,7 +139,6 @@ jobs:
 
   walk:
     name: ${{ matrix.what }}, ${{ matrix.called }}
-    if: ${{ !inputs.share }}
     needs: [preview, app, kotlin]
     strategy:
       fail-fast: false
@@ -200,36 +191,3 @@ jobs:
           path: ${{ runner.temp }}/walked
           if-no-files-found: ignore
           retention-days: 7
-
-  share:
-    name: Windows, a share of its own
-    if: ${{ inputs.share }}
-    runs-on: windows-latest
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-    env:
-      CARGO_INCREMENTAL: 0
-      CARGO_PROFILE_DEV_DEBUG: 0
-      PYTHONUTF8: '1'
-      NEUE_THROWAWAY: '1'
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install the pinned toolchain
-        working-directory: rust
-        run: |
-          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
-          test -n "$channel"
-          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
-
-      - name: The lock, the rename, a thousand saves, and the share gone in the middle of one
-        run: python -I tools/rewrite/on-a-share.py --many 1000 | tee said.txt
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: on-a-share
-          path: said.txt
-          if-no-files-found: ignore

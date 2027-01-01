@@ -120,28 +120,47 @@ fn note(room: &Room) -> String {
     room.host.app.notes.said().map(|n| n.words().to_string()).unwrap_or_default()
 }
 
-/// Asks once and goes by the answer.
+/// Asks until it is answered, and goes by the answer. A question the app was closed under was not: it says so to whoever asked.
 fn asks_once(body: &str) -> Says {
+    let told = |words: &str| body.matches(words).count();
     match body.contains("Learn the lanterns") {
         false => Says::Words("Good evening."),
-        true if body.contains("\"role\":\"tool\"") => Says::Words("Then left."),
+        true if told("\"role\":\"tool\"") > told("Interrupted while it ran") => Says::Words("Then left."),
         true => Says::Calls("ask_user", r#"{"question":"Is it left or right?","options":["Left","Right"]}"#),
     }
 }
 
-/// Opened again after a crash, the note of the crash keeps its press whatever the night says beside it (B1497).
+/// Opened again after a crash, the note of the crash keeps its press whatever the night says beside it (B1497). The app was closed before the
+/// night had asked its question, or under it: then the night is told that nobody answered, and what it asks again is said again.
 #[test]
 fn a_crashs_note_stays_beside_what_the_night_says() {
-    let (mut room, _) = Room::new(asks_once);
-    overnight(&mut room, 480);
-    room.runs.crews().settle();
-    room.runs.window().talks.settle();
-    let mut again = room.cut();
-    again.host.app.notes.say(Note::new("The app closed.").lasting(20_000).staying().with("Copy report", |_| {}));
-    for said in ["goes on", "asks you something"] {
-        let words = again.until(said, |room| Some(note(room)).filter(|n| n.contains(said)));
-        assert!(words.starts_with("The app closed. The swarm in "), "{words}");
-        assert!(again.host.app.notes.said().is_some_and(Note::acts), "{words}");
+    for under_it in [false, true] {
+        let open = Arc::new(AtomicBool::new(under_it));
+        let gate = open.clone();
+        let (mut room, asked) = Room::new(move |body| {
+            let until = Instant::now() + Duration::from_mins(2);
+            while !gate.load(Ordering::SeqCst) && Instant::now() < until {
+                thread::sleep(Duration::from_millis(3));
+            }
+            asks_once(body)
+        });
+        overnight(&mut room, 480);
+        if under_it {
+            room.until("it asked", |room| room.talk()?.turns.last()?.tool_uses().first().map(drop));
+        }
+        room.runs.crews().settle();
+        room.runs.window().talks.settle();
+        let mut again = room.cut();
+        let before = asked.lock().expect("held").len();
+        open.store(true, Ordering::SeqCst);
+        again.host.app.notes.say(Note::new("The app closed.").lasting(20_000).staying().with("Copy report", |_| {}));
+        for said in ["goes on", "asks you something"] {
+            let words = again.until(said, |room| Some(note(room)).filter(|n| n.contains(said)));
+            assert!(words.starts_with("The app closed. The swarm in "), "{words}");
+            assert!(again.host.app.notes.said().is_some_and(Note::acts), "{words}");
+        }
+        let told = asked.lock().expect("held")[before..].iter().any(|b| b.contains("Interrupted while it ran"));
+        assert_eq!(told, under_it, "whether it asked before is known to it");
     }
 }
 

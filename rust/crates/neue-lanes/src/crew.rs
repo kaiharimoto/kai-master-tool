@@ -767,6 +767,10 @@ pub fn crew_schedules(input: &Value) -> Value {
             let after = schedules::reported(&run, "Found.", 77);
             json!([schedules::owed(&run), kotlinx::encode(&after, &chat::SESSION_JSON).expect("written")])
         }
+        "goes-on" => {
+            let run: AiSession = kotlinx::decode(text(input, "run"), &chat::SESSION_JSON).expect("a run");
+            json!([schedules::is_run(&run), schedules::owed(&run), schedules::REPORT, schedules::NOT_YOURS])
+        }
         "rhythm" => json!(schedules::rhythm(maybe(input, "words"))),
         "ahead-ticks" => json!(schedules::AHEAD_TICKS),
         "rhythm-words" => json!(schedules::rhythm_words(int(input, "minutes"))),

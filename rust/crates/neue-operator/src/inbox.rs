@@ -41,7 +41,7 @@ impl InboxFiles for Kept {
             let tail = lines[lines.len().saturating_sub(KEEP)..].join("\n") + "\n";
             self.root.write(&at, tail.as_bytes()).map_err(|why| kind(&why))?;
         }
-        self.root.append(&at, format!("{line}\n").as_bytes()).map_err(|why| kind(&why))
+        self.root.append_entry(&at, format!("{line}\n").as_bytes()).map_err(|why| kind(&why))
     }
 
     fn save_ai(&mut self, text: &str) -> Result<(), String> {

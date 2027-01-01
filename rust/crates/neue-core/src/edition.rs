@@ -82,6 +82,12 @@ pub const THIS: Edition = if SWITCHED { NEUE } else { PREVIEW };
 pub const NAME: &str = THIS.name;
 
 impl Edition {
+    /// `first`, and in the preview `more` after it: what holds only while the Kotlin app stands beside this one.
+    #[must_use]
+    pub fn says(self, first: &str, more: &str) -> String {
+        if self == NEUE { first.to_string() } else { format!("{first} {more}") }
+    }
+
     /// Its releases for the kind of device it was built for.
     #[must_use]
     pub const fn track(self) -> Track {

@@ -5,7 +5,7 @@ use neue_core::ai::asked::Said;
 
 use super::apart;
 use super::run::{Answer, Asked};
-use super::state::{AiState, Ask, Compact, SETTLES};
+use super::state::{AiState, Ask, SETTLES};
 use crate::shell::{App, Field};
 use crate::tools::Host;
 use crate::world::Worlds;
@@ -95,7 +95,9 @@ pub(super) fn takes(app: &mut App, turned: bool) -> bool {
             ai.live.activity.extend(activity);
         }
         ai.todos = todos;
-        ai.compacts = compact.map(Compact).or(ai.compacts.take());
+        if let Some(focus) = compact {
+            ai.compacts_after(focus);
+        }
         ai.renamed = renamed.or(ai.renamed.take());
         if let Some(words) = filled {
             // Told now, and again as the lesson ends, whose conversation is then no longer on screen.
