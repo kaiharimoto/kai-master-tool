@@ -1208,7 +1208,8 @@ impl Reader<'_> {
         let key = letters::is_letter(first);
         let verb = verb_word(first).filter(|_| !key || words.get(1).is_some_and(|w| is_coordinate(w)));
         let body = if verb.is_some() { &words[1..] } else { words };
-        let mut out = Shape { verb, body: body.to_vec(), defense: first == "def", ..Shape::default() };
+        let position = position_named(first);
+        let mut out = Shape { verb, body: body.to_vec(), defense: first == "def", position, ..Shape::default() };
         // "… to <destination>": the last one whose rest is a place, so a name with "to" in it stays whole.
         let mut whole: Option<bool> = None;
         for i in (1..body.len()).rev() {
@@ -1265,16 +1266,18 @@ impl Reader<'_> {
             let named = self.names_card(&out.body.join(" "))?;
             if !named {
                 out.verb = tail;
-                out.body.pop();
+                out.position = out.body.pop().and_then(|w| position_named(&w));
             }
         }
         // A trailing position or "as continuous".
         out.body = tidied(&out.body);
         if matches!(last(&out.body), "def" | "defense") {
             out.defense = true;
+            out.position = Some(CardPosition::FaceUpDef);
             out.body.pop();
         }
         if matches!(last(&out.body), "atk" | "attack") {
+            out.position = Some(CardPosition::FaceUpAtk);
             out.body.pop();
         }
         if matches!(last(&out.body), "facedown" | "fd") && out.verb == Some(DuelVerb::Banish) {
@@ -1286,7 +1289,7 @@ impl Reader<'_> {
 
     #[allow(clippy::too_many_lines)] // One line's reading, as Kotlin has it.
     fn card_command(&self, words: &[String]) -> Read<Parsed> {
-        let Shape { mut verb, body, dest, from, from_field, defense } = self.shape(words)?;
+        let Shape { mut verb, body, dest, from, from_field, defense, position } = self.shape(words)?;
         let (s, seat) = (self.s, self.seat);
         // A space no keyboard has (an em space, pasted) is no part of a name.
         let query = kotlin::trim(&body.join(" ")).to_string();
@@ -1418,6 +1421,11 @@ impl Reader<'_> {
             let ask = ShortcutAsk::Use { uid, effect: None, answers: ShortcutAnswers::default() };
             return Ok(Parsed::Shortcut { ask, said: format!("Shortcut: {name}") });
         }
+        // The position named is the one it takes: never the other, because it stands in that one already.
+        if verb == DuelVerb::Position && card.face_up() && position == Some(card.pos) {
+            let at = if card.defense() { "Defense" } else { "Attack" };
+            return problem(format!("{name} is in {at} Position already"));
+        }
         if let Some(why) = place_zone
             .filter(|z| z.kind == ZoneKind::Field)
             .and_then(|_| verbs::field_zone((!blind).then_some(&**card), self.catalog))
@@ -1479,6 +1487,17 @@ struct Shape {
     from: Option<PileKind>,
     from_field: bool,
     defense: bool,
+    /// The Battle Position asked for by name: "p m3 atk", "def m3".
+    position: Option<CardPosition>,
+}
+
+/// "atk" or "def" as a Battle Position.
+fn position_named(word: &str) -> Option<CardPosition> {
+    match word {
+        "atk" | "attack" => Some(CardPosition::FaceUpAtk),
+        "def" | "defense" => Some(CardPosition::FaceUpDef),
+        _ => None,
+    }
 }
 
 fn blind_problem<T>(dest: Option<&str>) -> Read<T> {

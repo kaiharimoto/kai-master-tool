@@ -481,3 +481,31 @@ fn an_attack_at_an_empty_zone_is_refused_and_gives_nobody_a_monster() {
         t.key("escape");
     }
 }
+
+/// A line typed by a seat, and what the log or the refusal says of it.
+fn typed(t: &mut Table, line: &str) -> String {
+    let was = t.entries();
+    let ran = t.duels(|d, app| d.run_line(app, line));
+    if t.entries() == was {
+        return format!("{ran:?}");
+    }
+    t.window.said().into_iter().rfind(|w| w.starts_with("Robin ")).unwrap_or_default()
+}
+
+fn says(t: &mut Table, line: &str, what: &str) {
+    let said = typed(t, line);
+    assert!(said.contains(what), "{line}: {said}");
+}
+
+/// The position named is the one it takes, never the other (B1656).
+#[test]
+fn a_position_typed_by_name_is_the_one_it_takes() {
+    let mut t = Table::desk();
+    let uid = t.zone_card();
+    let name = t.name(uid);
+    says(&mut t, "p m3 atk", "is in Attack Position already");
+    assert_eq!(typed(&mut t, "p m3 def"), format!("Robin changes {name} to Defense Position"));
+    says(&mut t, "def m3", "is in Defense Position already");
+    assert_eq!(typed(&mut t, "m3 atk"), format!("Robin changes {name} to Attack Position"));
+    assert_eq!(typed(&mut t, "p m3"), format!("Robin changes {name} to Defense Position"));
+}
