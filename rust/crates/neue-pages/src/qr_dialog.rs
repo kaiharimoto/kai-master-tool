@@ -1,11 +1,11 @@
 //! A deck shown as a QR code to scan (`qr/QrDialog.kt`): the whole deck in one code, or in several all shown at once, in
 //! the grid that makes each as large as the window allows; what they carry; and the `ydke://` line to copy.
 
+use neue_core::deck::untitled::or_untitled;
 use std::cell::Cell;
 use std::rc::Rc;
 
 use neue_core::json::EncodingError;
-use neue_core::kotlin;
 use neue_core::model::deck::Deck;
 use neue_core::ydk::deck_exports;
 use neue_core::ydk::deck_qr::{self, DeckQrCode, Miniz};
@@ -44,7 +44,7 @@ pub struct QrDialog {
 impl QrDialog {
     /// `document` called `name`, with its `covers`.
     pub fn of(name: &str, document: &YdkDocument, covers: &[i32]) -> Result<Self, EncodingError> {
-        let name = if kotlin::is_blank(name) { "Untitled Deck" } else { name };
+        let name = or_untitled(name);
         let code = deck_qr::write(name, document, covers, &Miniz, None)?;
         let parts = code.as_ref().map_or(&[][..], |code| code.parts.as_slice());
         let codes: Option<Vec<_>> = parts.iter().map(|part| QrMatrix::of(part).map(Rc::new)).collect();

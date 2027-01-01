@@ -9,6 +9,7 @@ use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::{memory_budget, profile_coverage};
 use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::tune_intensity::TuneIntensity;
+use neue_core::deck::untitled::or_untitled;
 use neue_core::kotlin;
 use neue_core::prep::prep_plan;
 use neue_core::settings::settings_catalog::SettingsTopic;
@@ -148,7 +149,7 @@ impl Tune {
             .into_iter()
             .filter(|of| Some(&of.entry.id) != deck.as_ref())
             .map(|of| {
-                let name = if kotlin::is_blank(&of.entry.name) { "Untitled".to_string() } else { of.entry.name };
+                let name = or_untitled(&of.entry.name).to_string();
                 (of.entry.id, name)
             })
             .collect();

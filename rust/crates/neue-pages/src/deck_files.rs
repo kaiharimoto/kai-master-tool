@@ -5,6 +5,7 @@
 //! [`Ask`], left on the app for it. The window says that it is done once it is.
 
 use neue_core::deck::deck_groups_codec;
+use neue_core::deck::untitled::in_a_file;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::model::deck::Deck;
@@ -109,7 +110,7 @@ impl Out {
     fn file(&self, payload: bool, extension: &str) -> Option<(String, String)> {
         let extended = self.extended.as_ref().filter(|_| payload);
         let text = ydk_codec::write(&self.deck, Some(MADE_BY), extended).ok()?;
-        let base = if kotlin::is_blank(&self.name) { "deck" } else { self.name.as_str() };
+        let base = if kotlin::is_blank(&self.name) { "deck".to_string() } else { in_a_file(&self.name) };
         Some((format!("{base}.{extension}"), text))
     }
 }

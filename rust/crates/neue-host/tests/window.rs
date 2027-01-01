@@ -176,12 +176,12 @@ fn a_save_asked_for_is_written_whatever_the_deck_holds_and_says_so() {
     press(&mut host, DeskAction::Save);
     turn(&mut host);
     assert_eq!(decks(), before + 1, "asked for, it is kept");
-    assert!(says(&mut host, "Saved \"Untitled Deck\"."));
+    assert!(says(&mut host, "Saved \"Untitled deck\"."));
     // Asked for again with nothing changed since, it still says so.
     host.app.builder.toast = None;
     press(&mut host, DeskAction::Save);
     turn(&mut host);
-    assert_eq!((decks(), host.app.builder.said()), (before + 1, Some("Saved \"Untitled Deck\".")));
+    assert_eq!((decks(), host.app.builder.said()), (before + 1, Some("Saved \"Untitled deck\".")));
 }
 
 #[test]

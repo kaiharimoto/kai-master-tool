@@ -4,6 +4,7 @@
 //! What a page shows of them is [`Library`], read again when what it was read from may have changed. The words the page
 //! finds decks by, and the tag it keeps to, are kept here too, so they stand while another page is looked at.
 
+use neue_core::deck::untitled::{in_a_file, or_untitled};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
@@ -37,7 +38,7 @@ use crate::webs::Webs;
 use crate::work::{Came, Work};
 
 /// `DeckBuilderState`'s first name, a deck saved with no name of its own.
-pub const UNTITLED: &str = "Untitled Deck";
+pub use neue_core::deck::untitled::UNTITLED;
 
 /// How many rows' heights are kept, a library many times over.
 const HEIGHTS: usize = 8192;
@@ -358,7 +359,7 @@ pub fn reread(app: &mut App) {
 }
 
 /// The deck on the builder as it stood when its save was asked for (`DeckBuilderState.Standing`), so that what is done to the
-/// builder next is never written under its id: under its id, or a new one on its first save, its name or Untitled Deck, its groups
+/// builder next is never written under its id: under its id, or a new one on its first save, its name or Untitled deck, its groups
 /// written into its payload beside every key the builder does not own.
 struct Standing {
     id: String,
@@ -576,7 +577,7 @@ pub fn holds_copy(app: &App, name: &str, text: &str) -> bool {
     let _ = library.busy_timeout(had.min(ASKED).min(library.left()));
     let all = decks::all(library);
     let _ = library.busy_timeout(had);
-    let called = |stored: &StoredDeck| file_names::safe(&format!("{}.ydkx", stored.entry.name));
+    let called = |stored: &StoredDeck| file_names::safe(&format!("{}.ydkx", in_a_file(&stored.entry.name)));
     let name = format!("{name}.ydkx");
     all.unwrap_or_default().iter().any(|stored| {
         called(stored) == name && stored.entry.deck == copy.deck && lies_beside(stored, copy.extended.as_ref())
@@ -665,7 +666,7 @@ pub fn saved_words(app: &App) -> String {
 
 /// A deck's name, or what one with none is called.
 pub fn named(name: &str) -> &str {
-    if kotlin::is_blank(name) { UNTITLED } else { name }
+    or_untitled(name)
 }
 
 /// The deck called `id` put on the builder (`DeckBuilderState.load`). Whether it was there.

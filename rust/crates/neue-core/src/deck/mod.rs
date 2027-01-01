@@ -22,3 +22,4 @@ pub mod group_sets;
 pub mod group_stats;
 pub mod legality;
 pub mod play_choice;
+pub mod untitled;

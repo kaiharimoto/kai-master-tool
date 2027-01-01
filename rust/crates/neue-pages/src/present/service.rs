@@ -2,6 +2,7 @@
 //! every card. Each is a job away from the window, one at a time, which says what it is at and what came of it. Nothing here asks
 //! a model or a service.
 
+use neue_core::deck::untitled::or_untitled;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -64,7 +65,7 @@ impl Source {
     /// The builder's, as it stands.
     pub fn builder(app: &App) -> Self {
         let state = &app.builder;
-        let name = if neue_core::kotlin::is_blank(&state.name) { "Untitled deck" } else { &state.name };
+        let name = or_untitled(&state.name);
         Source {
             id: state.deck_id.clone(),
             name: name.to_string(),

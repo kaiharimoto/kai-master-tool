@@ -85,7 +85,7 @@ const PICTURES: [Drawn; 41] = [
         let lantern = searched.hands.app.builder.cards.cards()[0].id;
         searched.hands.app.builder.deck.main = vec![lantern; 3];
         searched.settled();
-        let mut full = built(Window::bare(POCKET, IN_POCKET, 1.0), "Untitled Deck");
+        let mut full = built(Window::bare(POCKET, IN_POCKET, 1.0), "Untitled deck");
         full.click("dock:FULL");
         let mut named = built(Window::bare(POCKET, IN_POCKET, 1.0), "My first deck");
         named.click("dock:PEEK");
@@ -317,7 +317,7 @@ const IN_POCKET: (i32, i32) = (360, 740);
 fn empty(form: Form, size: (i32, i32), density: f32) -> Window {
     let mut w = Window::bare(form, size, density);
     let state = &mut w.hands.app.builder;
-    (state.deck, state.name, state.deck_id) = (Deck::default(), "Untitled Deck".into(), None);
+    (state.deck, state.name, state.deck_id) = (Deck::default(), "Untitled deck".into(), None);
     w.go(PageId::Builder);
     w
 }

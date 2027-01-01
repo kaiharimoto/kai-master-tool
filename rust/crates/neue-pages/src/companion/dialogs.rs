@@ -2,7 +2,7 @@
 
 use neue_core::companion::cards;
 use neue_core::companion::session::{self, CompanionSession, LifeChange, Player, ROUNDS, RoundTimer};
-use neue_core::kotlin;
+use neue_core::deck::untitled::or_untitled;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::text::Caret;
@@ -226,7 +226,7 @@ pub(super) fn chooser(
         body.push(field(kit, companion, Field::FindDeck, &companion.find, None, "Find a saved deck"));
     }
     let chosen = session.saved_deck_id.as_deref();
-    let name = |name: &str| if kotlin::is_blank(name) { "Untitled deck".to_string() } else { name.to_string() };
+    let name = |name: &str| or_untitled(name).to_string();
     body.push(choice(
         kit,
         CHOOSE,

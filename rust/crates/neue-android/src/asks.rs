@@ -5,6 +5,7 @@
 //! until the app's thread takes them. A camera's scan collects the parts of a split code here too (`Rust.scanOffer`), as
 //! Kotlin's `ScanActivity` does with `DeckQrParts`, so the scanner says "2 of 3" from the same rule.
 
+use neue_core::deck::untitled::in_a_file;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -803,7 +804,7 @@ fn ydkx(host: &Host) -> (String, String) {
     let s = &host.app.builder;
     let payload = deck_groups_codec::write(s.extended.as_ref(), &s.stored_groups());
     let text = ydk_codec::write(&s.deck, Some("kai's master tool"), payload.as_ref()).unwrap_or_default();
-    let base = if neue_core::kotlin::is_blank(&s.name) { "deck" } else { s.name.as_str() };
+    let base = if neue_core::kotlin::is_blank(&s.name) { "deck".to_string() } else { in_a_file(&s.name) };
     let extension = if payload.is_some() { "ydkx" } else { "ydk" };
     (format!("{base}.{extension}"), text)
 }

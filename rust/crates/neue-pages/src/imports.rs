@@ -3,6 +3,7 @@
 //! returns the words Kotlin shows in its note or toast, which the shell says in its log. Pure, so the host's tests hold
 //! it.
 
+use neue_core::deck::untitled::brought;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -40,7 +41,7 @@ pub(crate) fn imported(cards: usize, warning: &str) -> String {
 /// that were no card counted.
 fn adopt(state: &mut BuilderState, parsed: YdkParseResult, name: &str) -> String {
     let skipped = parsed.warnings.len();
-    state.adopt(parsed.document.deck, name, parsed.document.extended);
+    state.adopt(parsed.document.deck, brought(name), parsed.document.extended);
     let warning = match skipped {
         0 => String::new(),
         1 => " (1 line skipped)".to_string(),

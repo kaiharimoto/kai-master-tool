@@ -3,6 +3,7 @@
 
 use neue_core::companion::cards;
 use neue_core::companion::session::CompanionSession;
+use neue_core::deck::untitled::UNTITLED;
 use neue_core::kotlin;
 use neue_core::model::card::Card;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -79,7 +80,7 @@ fn bar(kit: &Kit, companion: &Companion, session: &CompanionSession, builder: &B
     let name = match session.saved_deck_id.as_deref() {
         None => or(&builder.name, "Builder"),
         Some(id) => match companion.decks.entries().iter().find(|entry| entry.id == id) {
-            Some(entry) => or(&entry.name, "Untitled deck"),
+            Some(entry) => or(&entry.name, UNTITLED),
             None if companion.decks == Decks::Opening => "Opening deck\u{2026}".to_string(),
             None => "All cards".to_string(),
         },

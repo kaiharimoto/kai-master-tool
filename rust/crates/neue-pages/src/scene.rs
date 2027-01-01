@@ -81,7 +81,7 @@ impl Shot {
 }
 
 /// The name of a deck that was never named (`DeckBuilderState.deckName`'s first value).
-pub const UNTITLED: &str = "Untitled Deck";
+pub use neue_core::deck::untitled::UNTITLED;
 
 /// The cards of a `cardinfo.php` answer, `{"data": [...]}`, in its order, each as the Kotlin app decodes it.
 pub fn cards_of(pool: &str) -> Result<Vec<Card>, String> {

@@ -1,6 +1,7 @@
 //! What a guide is kept as (`AiDocs.kt`, `GuideHtmlDeck.kt`): its PDF, its slides, its page and the book itself, each made
 //! by the core from the guide and the deck as they are now, with every card in the picture the person has of it.
 
+use neue_core::deck::untitled::in_a_file;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Deref;
@@ -72,7 +73,7 @@ pub(crate) fn date(app: &App, at: i64) -> String {
 
 /// `safe(name)`: a guide's title as a file's name.
 pub(crate) fn safe(name: &str) -> String {
-    let safe = name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "-");
+    let safe = in_a_file(name).replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "-");
     let safe = kotlin::trim(&safe);
     if safe.is_empty() { "Deck".into() } else { safe.into() }
 }

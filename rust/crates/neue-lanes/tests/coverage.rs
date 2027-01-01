@@ -4078,6 +4078,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("data/pool_again.rs", "PoolAgain", "../neue-core/tests/pool_again.rs"),
     ("sync/left_behind.rs", "left_behind", "../neue-core/tests/left_behind.rs"),
     ("prep/still_asks.rs", "still_asks", "../neue-core/tests/still_asks.rs"),
+    ("deck/untitled.rs", "untitled", "../neue-core/tests/untitled.rs"),
     ("prep/weak_spot.rs", "weak_spot", "../neue-core/tests/weak_spot.rs"),
     ("prep/written_day.rs", "written_day", "../neue-core/tests/written_day.rs"),
     // Kotlin's `KnowledgeReach` came with it, and its words are held to Kotlin's by the crews played (`fixtures/crews`).

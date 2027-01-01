@@ -2,6 +2,7 @@
 //! or a slideshow in one page that any browser opens. Each frame is drawn as a finished picture and pressed before the next is
 //! asked for, so a long talk never holds a stack of pictures.
 
+use neue_core::deck::untitled::in_a_file;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
@@ -55,7 +56,7 @@ impl Kind {
 
 /// `ProfileService.safeName(name)`: a name every system takes for a file's.
 pub fn safe_name(name: &str) -> String {
-    let plain: String = name.chars().map(|c| if "\\/:*?\"<>|".contains(c) { ' ' } else { c }).collect();
+    let plain: String = in_a_file(name).chars().map(|c| if "\\/:*?\"<>|".contains(c) { ' ' } else { c }).collect();
     let units: Vec<u16> = kotlin::trim(&plain).encode_utf16().take(122).collect();
     let name = String::from_utf16_lossy(&units);
     if name.is_empty() { "Presentation".into() } else { name }

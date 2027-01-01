@@ -8,6 +8,7 @@
 //! The newest set's name under the counts is asked of `YGOPRODeck` once a run ([`Sets`]), off the window's thread and for ten
 //! seconds at most: with none the line is left out.
 
+use neue_core::deck::untitled::{in_a_file, or_untitled};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::thread;
@@ -124,7 +125,7 @@ impl Model {
 
     /// What the picture is called (`shotFileName`): the deck's name and the day, with nothing a file system refuses.
     pub fn file_name(&self) -> String {
-        let name = if kotlin::is_blank(&self.name) { "Deck" } else { self.name.as_str() };
+        let name = if kotlin::is_blank(&self.name) { "Deck".to_string() } else { in_a_file(&self.name) };
         let safe = name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], " ");
         format!("{} {}.png", kotlin::trim(&safe), self.date)
     }
@@ -284,7 +285,7 @@ impl<'a> Writer<'a> {
     fn header(&mut self) {
         let (u, pad, inner, ink) = (self.u, self.pad, self.inner, self.ink);
         self.y = pad;
-        let name = if kotlin::is_blank(&self.model.name) { "Untitled deck" } else { self.model.name.as_str() };
+        let name = or_untitled(&self.model.name);
         self.words(At(pad, self.y, inner, 72.0 * u), name, Face::Title, 60.0 * u, ink);
         self.y += 84.0 * u;
         let counted = |s: &Section| format!("{} {}", s.cards.len(), s.section.display_name());

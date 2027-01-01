@@ -1392,7 +1392,7 @@ fn a_deck_past_one_code_shows_them_all_at_once_numbered_in_the_grid_that_fits() 
     let mut shelf = Shelf::with(Form::Desk, (1920, 1080), 1.0, noisy);
     shelf.act("export", "n");
     shelf.click("menu:export:qr");
-    assert!(shelf.says("Untitled Deck"));
+    assert!(shelf.says("Untitled deck"));
     assert!(shelf.noted("The deck is in 3 codes."), "{:?}", shelf.said());
     let [one, two, three] = ["1 of 3", "2 of 3", "3 of 3"].map(|words| stands(&shelf, words));
     assert!(one[1] == two[1] && two[1] == three[1], "one line of them on a wide window");

@@ -6,6 +6,7 @@
 use super::lounge_wire::DeckInfo;
 use super::lounge_words;
 use crate::ai::take;
+use crate::deck::untitled::UNTITLED;
 use crate::duel::net::duel_host;
 use crate::json::EncodingError;
 use crate::kotlin;
@@ -84,5 +85,5 @@ pub fn info(id: &str, name: &str, deck: &Deck, issues: &[String]) -> DeckInfo {
 #[must_use]
 pub fn name(raw: &str) -> String {
     let name = take(&lounge_words::plain(raw), 60);
-    if name.is_empty() { "Untitled deck".to_string() } else { name }
+    if name.is_empty() { UNTITLED.to_string() } else { name }
 }

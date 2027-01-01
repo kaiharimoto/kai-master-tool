@@ -10,6 +10,7 @@ use neue_core::deck::deck_history;
 use neue_core::deck::deck_lens::Lens;
 use neue_core::deck::deck_validator;
 use neue_core::deck::group_sets::GroupSets;
+use neue_core::deck::untitled::UNTITLED;
 use neue_core::hand::hand_goal;
 use neue_core::json::Object;
 use neue_core::model::card::{Card, CardId};
@@ -329,7 +330,7 @@ impl BuilderState {
         let previous = std::mem::take(&mut self.deck);
         let (identity, stored) = (self.identity(), self.stored_groups());
         self.push_undo(previous, Some(identity), Some(stored));
-        self.name = "Untitled Deck".to_string();
+        self.name = UNTITLED.to_string();
         self.stand_on(None);
         self.arrived += 1;
         self.extended = None;

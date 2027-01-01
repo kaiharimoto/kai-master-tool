@@ -16,6 +16,7 @@
 
 use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
+use neue_core::deck::untitled::in_a_file;
 use neue_core::duel::matches::series::night_rest;
 use neue_core::kotlin;
 use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
@@ -537,7 +538,7 @@ const KEPT_AS: (&str, &str) = ("Your unsaved deck was kept as ", " in the recove
 /// called "deck".
 pub(crate) fn write_copy(root: &DataRoot, called: &str, text: &str, stamp: &str) -> Option<String> {
     // Its own name, in whatever letters: the deck is called by it again.
-    let own = file_names::safe(&format!("{called}.ydkx"));
+    let own = file_names::safe(&format!("{}.ydkx", in_a_file(called)));
     spare::in_need(root, || {
         root.create_dir(RECOVERED).ok()?;
         [own.strip_suffix(".ydkx").unwrap_or("deck"), "deck"]
@@ -642,6 +643,11 @@ mod tests {
         assert!(host.copy_unsaved());
         assert_eq!(offered(&root), deck_files::whole(&host.app), "another name since");
         assert!(copies(&root).iter().any(|name| name.starts_with("recovered/Lamps 20")), "{:?}", copies(&root));
+        // One nobody named is called as such files always were.
+        host.app.builder.name = neue_pages::library::UNTITLED.to_string();
+        assert!(host.copy_unsaved());
+        let named = |name: &String| name.starts_with("recovered/Untitled Deck 20");
+        assert!(copies(&root).iter().any(named), "{:?}", copies(&root));
     }
 
     /// The deck was copied as the app was told to go, and then its memory's guard starts it again: its words name that copy.
