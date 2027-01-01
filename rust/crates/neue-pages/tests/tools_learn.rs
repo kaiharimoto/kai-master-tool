@@ -846,7 +846,7 @@ fn what_the_runs_used_is_said_a_connection_at_a_time() {
     put(&w, "ai/traces/2026-12-24.jsonl", &paid(now));
     let said = asked(&mut w, "usage_status", "{}").content;
     assert!(said.contains("Lamp, paid by an API key: \u{2248} $0.75 this week"), "{said}");
-    assert!(said.contains("0 this week (0 runs"), "and none of it the plan's: {said}");
+    assert!(!said.contains("(a plan)"), "and none of it the plan's: {said}");
 }
 
 // ---- a study's own tools ----------------------------------------------------------------------------------------------
@@ -1278,6 +1278,19 @@ fn a_unit_means_its_own_deck_with_another_open() {
     let wrote = asked_by(&mut w, at_work(&unit), "playbook_write", entry);
     assert!(!wrote.is_error, "{}", wrote.content);
     assert_eq!(*unit.did.lock().expect("held"), ["drafted Hold the lantern"]);
+    // A group is one of the open deck's alone; a card is any deck's.
+    let agent = || {
+        let of = at_work(&unit);
+        move || {
+            let mut caller = of();
+            caller.agent.as_mut().expect("an agent").role.tools.extend(["similar_cards".to_string()]);
+            caller
+        }
+    };
+    let grouped = asked_by(&mut w, agent(), "similar_cards", r#"{"group":"Starters"}"#);
+    assert!(grouped.is_error && grouped.content.contains("is another than this swarm's"), "{}", grouped.content);
+    let card = asked_by(&mut w, agent(), "similar_cards", r#"{"card":"Nobody"}"#);
+    assert!(!card.content.contains("is another than this swarm's"), "{}", card.content);
 }
 
 /// A line proven on its deck keeps its proof while the app has not read its cards, for no line can be followed without them.

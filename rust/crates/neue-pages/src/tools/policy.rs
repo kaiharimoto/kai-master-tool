@@ -1047,10 +1047,26 @@ const RUNS_ON_THE_OPEN: &[&str] = &["mapper_map", "train_start", "train_gate"];
 /// The Shootout's, which are of the deck on its page.
 const ON_THE_PAGE: &[&str] = &["shootout_results", "shootout_whatif", "shootout_rubric"];
 
+/// The deck of its own that a swarm's call is about, a campaign's unit's among them, and its name.
+fn kept_to(app: &App, caller: &Caller) -> Option<(String, String)> {
+    let unit = || {
+        caller.agent.as_ref()?.unit.as_ref()?;
+        let deck = caller.own_deck()?;
+        let name = learn::known_name(app, &deck).unwrap_or_else(|| "this deck".to_string());
+        Some((deck, name))
+    };
+    caller.about.clone().or_else(unit)
+}
+
 /// Why a swarm's call would be about the deck the person has open, and not about its own: it is judged as its own, and would change or
 /// measure theirs.
 fn of_the_open_deck(app: &App, j: &Judged, name: &str) -> Option<String> {
-    let (own, called) = j.caller.about.as_ref()?;
+    // Asked of few tools alone: the name is looked up in the library.
+    let may = ON_THE_PAGE.contains(&name) || OPEN_ALONE.contains(&name) || RUNS_ON_THE_OPEN.contains(&name);
+    if !may && !matches!(name, "similar_cards" | "mapper_starters") {
+        return None;
+    }
+    let (own, called) = &kept_to(app, &j.caller)?;
     if ON_THE_PAGE.contains(&name) {
         let shown = app.held::<Shootouts>().and_then(|page| Some(page.rubric_target(None)?.deck));
         return shown.filter(|shown| shown != own).map(|_| {
