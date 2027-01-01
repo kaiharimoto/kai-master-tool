@@ -179,6 +179,13 @@ impl Switched {
                 let cards =
                     cards.map(|card| CardId(i32::try_from(card.as_i64().expect("one")).expect("a card"))).collect();
                 let (extended, notes) = was.map(|was| (was.extended, was.entry.notes)).unwrap_or_default();
+                // Its groups and its siding plans, where they are what is changed.
+                let extended = match said.get("extended") {
+                    Some(given) => {
+                        neue_core::json::parse_strict(&given.to_string()).expect("read").as_object().cloned()
+                    }
+                    None => extended,
+                };
                 let deck = Deck { main: cards, ..Deck::default() };
                 let (id, name) = (word(said, "id"), word(said, "name"));
                 decks::save(library(), &id, &name, &deck, extended.as_ref(), &notes, self.now.get()).expect("saved");

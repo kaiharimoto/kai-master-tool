@@ -90,7 +90,9 @@ class FortnightDevice {
             "deck" -> {
                 val was = h.deps.deckRepository.byId(word("id"))
                 val deck = Deck(main = said.getValue("cards").jsonArray.map { CardId(it.jsonPrimitive.int) })
-                h.deps.deckRepository.save(word("id"), word("name"), deck, was?.extended, was?.entry?.notes.orEmpty())
+                // Its groups and its siding plans, where they are what is changed.
+                val extended = said["extended"]?.jsonObject ?: was?.extended
+                h.deps.deckRepository.save(word("id"), word("name"), deck, extended, was?.entry?.notes.orEmpty())
             }
             "dropdeck" -> h.deps.deckRepository.delete(word("id"))
             "web" -> withContext(Dispatchers.Main) { h.webs.adopt(Sync.json.decodeFromString(DeckWeb.serializer(), word("text"))) }

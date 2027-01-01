@@ -64,9 +64,10 @@ class Device:
                     "org.junit.runner.JUnitCore", "com.kaiharimoto.neue.stores.FortnightDevice"]
             version = f"{self.data}/backups/last-version.txt"
             # Not where it stands: on a full disk that would take it away and write nothing.
-            if not os.path.exists(version) or open(version).read() != "1.3.5":
+            was = getattr(self.args, "was", "1.3.5")
+            if not os.path.exists(version) or open(version).read() != was:
                 with open(version, "w") as said:
-                    said.write("1.3.5")
+                    said.write(was)
         else:
             env["HOME"] = f"{self.base}/{self.name}"
             env.pop("XDG_DATA_HOME", None)
