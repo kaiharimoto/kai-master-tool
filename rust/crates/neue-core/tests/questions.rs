@@ -325,6 +325,14 @@ fn what_is_asked_again_over_a_no_is_still_refused() {
     assert_eq!(of(&says(&again, &id, false, "", 9)), (State::No, true));
     // To a yes it says nothing.
     assert_eq!(asking::reopen(&yes, &id, 10), yes);
+    // One change asked in two ways on two devices: a yes to the other is their newer word on both.
+    let (here, one) = held(&Tray::of("d1"), &plan("The Lantern goes in", "in: 3"), 1);
+    let (there, other) = held(&Tray::of("d1"), &plan("Three Lanterns are better", "in: 3"), 2);
+    assert!(one != other);
+    let both = asking::reopen(&tray::join(&says(&here, &one, false, "", 5), &there), &one, 6);
+    let refused = |tray: &Tray| [&one, &other].map(|id| tray.refused(tray.get(id).expect("there")));
+    assert_eq!(refused(&both), [true, true]);
+    assert_eq!(refused(&says(&both, &other, true, "", 7)), [false, false]);
 }
 
 /// What did not come from asking is no question: nobody is shown it, and nothing is made of it.
