@@ -487,7 +487,13 @@ fn a_course_is_searched_and_opened_and_an_exams_replay_never_is() {
     let mut w = taught();
     let of = |rest: &str| format!("{{\"deck_id\":\"deck-1\"{rest}}}");
     let none = asked(&mut w, "course_search", r#"{"deck_id":"deck-9","query":"lantern"}"#);
-    assert_eq!(none.content, "No course has been studied for this deck.");
+    let other = "No course has been studied for this deck. Other decks have 2: name the deck with deck_id.";
+    assert_eq!(none.content, other);
+    // One that is there and does not read is not said to be none.
+    put(&w, "ai/courses/torn/course.json", "{\"id\":");
+    let torn = asked(&mut w, "course_open", r#"{"deck_id":"deck-9","ref":"contents"}"#);
+    assert!(torn.is_error && torn.content.starts_with(other), "{}", torn.content);
+    assert!(torn.content.ends_with(" One that is kept here could not be read, so it may be this deck's."));
     let hits = asked(&mut w, "course_search", &of(",\"query\":\"lantern\""));
     assert_eq!(hits.summary, "Searched the course: 3 found", "{}", hits.content);
     assert!(hits.content.contains("first: ch. 1 (Opening), line 1: Lead with the Lantern."), "{}", hits.content);

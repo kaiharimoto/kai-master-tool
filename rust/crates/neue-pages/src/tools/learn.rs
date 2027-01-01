@@ -1382,14 +1382,35 @@ fn docs(app: &App, c: &Course, prefix: &str, held: &[String]) -> Vec<Doc> {
     out
 }
 
+/// What is said where a deck has no course: whether another deck has one, and whether a course is there that does not read, which may be this
+/// deck's. Which deck the other is stays out of it: whoever plays a seat is not to learn of the decks here.
+fn none_studied(app: &App, deck: &str) -> String {
+    let others = courses(app).iter().filter(|c| c.listed && c.deck_id != deck).count();
+    let dirs = app.folder.as_ref().and_then(|root| root.list(&format!("ai/{}", course::ROOT)).ok()).unwrap_or_default();
+    let torn =
+        |id: &&String| files::read(app, &course::course_path(id)).is_some_and(|t| course::read(Some(&t)).is_none());
+    let torn = dirs.iter().filter(torn).count();
+    let mut said = format!("No course has been studied for {}.", deck_name(app, deck));
+    match others {
+        0 => {}
+        1 => said += " Another deck has one: name that deck with deck_id.",
+        n => said += &format!(" Other decks have {n}: name the deck with deck_id."),
+    }
+    match torn {
+        0 => {}
+        1 => said += " One that is kept here could not be read, so it may be this deck's.",
+        n => said += &format!(" {n} that are kept here could not be read, so one may be this deck's."),
+    }
+    said
+}
+
 fn course_search(app: &App, deck: &str, i: &Object) -> Answer {
     let Some(query) = tool_spec::string(i, "query").filter(|q| !kotlin::is_blank(q)) else {
         return Answer::fail("Say what to find.");
     };
     let (courses, held) = of_deck(app, deck);
     let Some(first) = courses.first() else {
-        let said = format!("No course has been studied for {}.", deck_name(app, deck));
-        return Answer::ok(said, "Searched the courses");
+        return Answer::ok(none_studied(app, deck), "Searched the courses");
     };
     let many = courses.len() > 1;
     let prefix = |c: &Course| if many { format!("{}: ", c.id) } else { String::new() };
@@ -1431,7 +1452,7 @@ fn course_open(app: &App, deck: &str, i: &Object) -> Answer {
     let named = tool_spec::string(i, "course").and_then(|id| courses.iter().find(|c| c.id == id));
     let prefixed = || courses.iter().find(|c| reference.starts_with(&format!("{}:", c.id)));
     let Some(c) = named.or_else(prefixed).or(courses.first()) else {
-        return Answer::fail(format!("No course has been studied for {}.", deck_name(app, deck)));
+        return Answer::fail(none_studied(app, deck));
     };
     let own = reference.split_once(&format!("{}:", c.id)).map_or(reference, |(_, rest)| rest);
     let r = kotlin::lowercase(kotlin::trim(own));
