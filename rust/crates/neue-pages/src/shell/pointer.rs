@@ -989,6 +989,10 @@ impl Shell {
     pub(super) fn held_still(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> Outcome {
         let mut outcome = Outcome { repaint: self.names_by(time), ..Outcome::default() };
         outcome.with(self.menu_held(app, drawn, time));
+        // What is held for its menu says its name by none.
+        if app.menu.is_some() {
+            (self.hands.names, self.hands.named) = (None, None);
+        }
         outcome
     }
 
