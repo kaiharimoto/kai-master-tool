@@ -4,7 +4,7 @@ The second tree holds these, or will, and none of it reaches kai's devices befor
 own, so that it can come out again. The lead makes one page of them, with a picture of each, once the second tree stands, and asks once. What kai has seen or said yes
 to already is not here (`DECISIONS.md` has those).
 
-**The page as it goes out** is docs/rust/handoff/critic-a-page-for-kai-out.md on `improve/a-critic` (1 January, 13:26 UTC): fourteen questions, "That was all we ask.", then fifteen pictures with a line each. At its head stands which number here is which there. It waits for its pictures and for the round's runs.
+**The page as it goes out** is docs/rust/handoff/critic-a-page-for-kai-out.md on `improve/a-critic` at `2ba0d3b044` (1 January, 18:13 UTC), cut anew after kai's word of 18:08: three things only kai can answer, thirteen decided by our advice, thirty-four to look at; nothing has to be answered. At its head stands which number here is which there. Two rows lean on the privacy page's yes and go into no release before it: the friend who is remembered for 90 days, and the card picture asked for again each week. It waits for its last pictures.
 
 | | What is new to see | Who | Where |
 | --- | --- | --- | --- |
