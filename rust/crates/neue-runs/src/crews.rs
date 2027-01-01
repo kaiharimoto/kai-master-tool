@@ -22,7 +22,7 @@ use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::desk;
 use neue_ai::remote::on_desk::{Begins, OnDesk};
 use neue_ai::sleep::Sleep;
-use neue_ai::swarm::{Local, Swarms};
+use neue_ai::swarm::Swarms;
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
 use neue_core::ai::agent_loop::{ModelBackend, Thrown};
@@ -538,7 +538,11 @@ impl Runs {
     }
 
     /// The morning report as the person reads it, `back` pages before the first, for Claude at the desk. It waits for the window.
+    /// The desk's alone, as it is.
+    #[cfg(not(target_os = "android"))]
     pub(crate) fn report(&self, back: usize) -> Result<String, String> {
+        use neue_ai::swarm::Local;
+
         let read =
             self.nights.read().ok_or("The library cannot be read now, so what the reports are of is not known.")?;
         let window = &self.window;

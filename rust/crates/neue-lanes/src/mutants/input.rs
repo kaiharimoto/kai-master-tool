@@ -723,8 +723,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "desk-words",
         file: WORDS,
-        from: "\"to hide the pool and the inspector. With",
-        to: "\"to hide the pool and the inspector.With",
+        from: "\"to hide the pool and the card's details. With",
+        to: "\"to hide the pool and the card's details.With",
         what: "the footer's sentences run together",
     },
     Mutant {

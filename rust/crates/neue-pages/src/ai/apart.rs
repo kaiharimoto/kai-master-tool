@@ -206,7 +206,7 @@ pub(crate) fn asks(app: &App) -> Vec<Asks> {
     let one = |one: &Apart| {
         let what = match one.ai.asked()? {
             Asked::Question { question, .. } => question.clone(),
-            Asked::Confirm { title, .. } => title.clone(),
+            Asked::Confirm { title, detail, .. } => format!("{title}\n{detail}"),
         };
         Some(Asks { id: one.id.clone(), name: one.ai.session().map(named).unwrap_or_default(), what })
     };

@@ -41,10 +41,11 @@ struct Wanted;
 
 impl ActivationHandler for Wanted {
     fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
+        let page = STANDS.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        // Counted before the app's thread is told: it says how many there were as soon as it hears of it.
+        HANDED.store(page.as_ref().map_or(0, |page| page.nodes.len()), Ordering::SeqCst);
         WANTED.store(true, Ordering::SeqCst);
         platform::wake();
-        let page = STANDS.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        HANDED.store(page.as_ref().map_or(0, |page| page.nodes.len()), Ordering::SeqCst);
         page
     }
 }

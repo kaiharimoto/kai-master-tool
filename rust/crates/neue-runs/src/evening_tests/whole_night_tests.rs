@@ -9,7 +9,7 @@ use std::os::unix::fs::FileExt;
 use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
 
-use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::duel::effects::fx_codec::FxCodec;
 use neue_core::duel::effects::fx_ref::{self, SCOUT};
 use neue_core::duel::search::ladder::bench;
@@ -30,9 +30,13 @@ use neue_core::ai::crew::crew_review::CrewWrite;
 use super::*;
 
 mod morning;
+mod restarts_tests;
+mod week_tests;
 
 /// The folder where the app and the test tell each other the time, for the app's own process.
 const NIGHT: &str = "NEUE_NIGHT";
+/// How long the swarm may take, for the same.
+const MINUTES: &str = "NEUE_NIGHT_MINUTES";
 /// What the person asked for, which the night's own conversation begins with.
 const ASKED: &str = "Learn the lanterns";
 /// The clock is turned so many seconds at a time: a crew that is not looked at for thirty has slept.
@@ -72,7 +76,7 @@ struct Clock {
 impl Clock {
     fn at(folder: &Path) -> Self {
         let clock = Self { folder: folder.to_path_buf(), gone: Arc::default() };
-        for name in ["turned", "wanted"] {
+        for name in ["turned", "wanted", "sleeps"] {
             let file = OpenOptions::new().create(true).truncate(false).write(true).open(clock.of(name)).expect("made");
             if file.metadata().expect("there").len() == 0 {
                 file.write_all_at(&0_i64.to_ne_bytes(), 0).expect("written");
@@ -107,12 +111,29 @@ impl Clock {
         }
     }
 
+    /// The computer sleeps so many seconds: nothing works meanwhile, and then the hour is another.
+    fn sleeps(&self, seconds: i64) {
+        self.write("sleeps", seconds);
+        let late = Instant::now() + Duration::from_mins(1);
+        while self.read("sleeps") > 0 && !self.gone.load(Ordering::SeqCst) && Instant::now() < late {
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     /// The app's own part of it: a step nearer to where it is to be, and every crew looks at the time.
     fn turns(&self, app: &App) {
+        let slept = self.read("sleeps") * NANOS;
+        if slept > 0 {
+            self.write("turned", self.read("turned") + slept);
+            self.write("wanted", self.read("wanted") + slept / NANOS);
+            self.write("sleeps", 0);
+        }
         let turned = self.read("turned");
-        // While it waits for its provider nobody asks for the time to pass, and it does.
-        if app.runs.crews().all_shown().iter().any(|(id, _)| app.runs.crews().waits(id).is_some()) {
-            self.write("wanted", self.read("wanted").max(turned / NANOS + STEP));
+        // While it waits for its provider nobody asks for the time to pass, and it does, until the moment it waits for.
+        let crews = app.runs.crews().clone();
+        let until = crews.all_shown().iter().filter_map(|(id, _)| crews.waits(id)).min();
+        if let Some(left) = until.map(|until| (until - crate::talk::now()) / 1_000).filter(|left| *left >= 0) {
+            self.write("wanted", self.read("wanted").max(turned / NANOS + STEP.min(left + 1)));
         }
         let left = self.read("wanted") - turned / NANOS;
         if left > 0 {
@@ -165,6 +186,8 @@ fn the_night_itself() {
         let profile = RunProfile {
             scope: vec![format!("deck:{deck}")],
             tiers: TierCeiling { outward: "allow".into(), ..overnight.tiers.clone() },
+            budget: std::env::var(MINUTES)
+                .map_or(overnight.budget.clone(), |n| RunBudget::of_minutes(n.parse().expect("a number"))),
             ..overnight
         };
         let runs = app.runs.clone();
@@ -175,7 +198,9 @@ fn the_night_itself() {
     }
     app.until("the night is over", |app| {
         clock.turns(app);
-        let logs = app.crew_logs("");
+        let mut logs = app.crew_logs("");
+        // One whose very first line was cut off is no swarm to anybody: the person's Start had not come back yet.
+        logs.retain(|c| c.profile.is_some());
         (!logs.is_empty() && logs.iter().all(|c| c.over && c.active().count() == 0) && !app.ai(AiState::running))
             .then_some(())
     });
@@ -227,6 +252,10 @@ enum Goes {
     Cut,
     /// The connection refuses everything once it is over, until it was waited for twice.
     Limited,
+    /// Once its first answer was given the account is empty, and says so with this status and body.
+    Empty(u16, &'static str),
+    /// The computer sleeps so many hours before its last answer is given.
+    Sleeps(i64),
 }
 
 type Round = Box<dyn Fn(&str) -> Vec<Value> + Send + Sync>;
@@ -241,6 +270,8 @@ struct Script {
     ends: Option<Instant>,
     /// One answer was cut off.
     cut: bool,
+    /// How many minutes it takes to say that nothing is left to do.
+    rests: i64,
 }
 
 /// `pace`: how many seconds a minute of an act's takes.
@@ -255,7 +286,7 @@ fn mind(script: Arc<Mutex<Script>>, clock: Clock, (models, pace): (Arc<OnceLock<
             clock.passes(2 * pace);
             return call("get_deck", json!({}));
         }
-        let (minutes, says) = {
+        let (minutes, says, sleeps) = {
             let mut s = script.lock().expect("script");
             if tools == 0 {
                 if let Some(was) = s.now.take() {
@@ -263,7 +294,12 @@ fn mind(script: Arc<Mutex<Script>>, clock: Clock, (models, pace): (Arc<OnceLock<
                 }
                 s.now = s.left.pop_front();
             }
-            let Some(act) = &s.now else { return words(LAST) };
+            let Some(act) = &s.now else {
+                let minutes = s.rests;
+                drop(s);
+                clock.passes(minutes * 60);
+                return words(LAST);
+            };
             let says = act.rounds.get(tools).map_or_else(|| words("That is done."), |round| round(body));
             let last = tools + 1 >= act.rounds.len() && says.iter().all(|one| one.get("text").is_some());
             let (minutes, goes) = (act.minutes, act.goes);
@@ -274,11 +310,19 @@ fn mind(script: Arc<Mutex<Script>>, clock: Clock, (models, pace): (Arc<OnceLock<
                     models.seed.store(1, Ordering::SeqCst);
                     models.trouble.store(1, Ordering::SeqCst);
                 }
+                Goes::Empty(status, said) if tools == 0 => {
+                    let said = serde_json::from_str(said).expect("JSON");
+                    *models.empty.lock().expect("held") = Some((status, said));
+                }
                 Goes::Ended(after) if tools == 0 => s.ends = Some(Instant::now() + Duration::from_millis(after)),
                 _ => {}
             }
-            (minutes, says)
+            let sleeps = if let Goes::Sleeps(hours) = goes { hours * i64::from(last) } else { 0 };
+            (minutes, says, sleeps)
         };
+        if sleeps > 0 {
+            clock.sleeps(sleeps * 3_600);
+        }
         clock.passes(minutes * pace);
         says
     })
@@ -429,12 +473,36 @@ struct Night {
     pub filled: usize,
     /// The app was ended by force as it made its report.
     pub cut: AtomicBool,
+    /// How long it may take, where that is not Overnight's own.
+    minutes: Option<i32>,
+    /// At which file the app is ended by force, before or after it is put in its place, each time it is opened: the next first.
+    ends: Mutex<VecDeque<String>>,
     _tools: tempfile::TempDir,
 }
 
 impl Night {
     /// None where there is no C compiler to make its clock with.
     fn played(order: u64, pace: i64, full: bool) -> Option<Self> {
+        let mut night = Self::evening(pace, 0, |app, deck| {
+            let filled = if full { fills(app, deck) } else { 0 };
+            let mut left = in_order(acts(deck), deck, order);
+            if full {
+                // A line that is written after a page was read is what the app has to ask about, and finds no room for.
+                for (at, name) in [(2, "a page that gives orders"), (3, "a line proven")] {
+                    let was = left.iter().position(|act| act.name == name).expect("it is on the list");
+                    let act = left.remove(was).expect("it");
+                    left.insert(at, act);
+                }
+            }
+            (left, filled)
+        })?;
+        night.before = Some(morning::Found::of(&night));
+        night.plays();
+        Some(night)
+    }
+
+    /// The evening before, so many days ago more than one night, with nothing begun: what the model is to do, and how full the tray is, is `seed`'s to say.
+    fn evening(pace: i64, days: i64, seed: impl FnOnce(&App, &str) -> (VecDeque<Act>, usize)) -> Option<Self> {
         let tools = tempfile::tempdir().expect("a folder");
         let warp = tools.path().join("clock.so");
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tools/rewrite/walk_clock.c");
@@ -449,22 +517,13 @@ impl Night {
         let home = Home::new();
         let mut app = opens(&home.root(), &models.at);
         let deck = seeds(&mut app);
-        let filled = if full { fills(&app, &deck) } else { 0 };
+        let (left, filled) = seed(&app, &deck);
         app.closes();
-        let mut left = in_order(acts(&deck), &deck, order);
-        if full {
-            // A line that is written after a page was read is what the app has to ask about, and finds no room for.
-            for (at, name) in [(2, "a page that gives orders"), (3, "a line proven")] {
-                let was = left.iter().position(|act| act.name == name).expect("it is on the list");
-                let act = left.remove(was).expect("it");
-                left.insert(at, act);
-            }
-        }
         script.lock().expect("script").left = left;
         // It is over by now, whatever the hour is.
-        let began = crate::talk::now() - 10 * 3_600_000;
+        let began = crate::talk::now() - (days * 24 + 10) * 3_600_000;
         let wall = SystemTime::now().duration_since(UNIX_EPOCH).expect("a clock").as_nanos();
-        let mut night = Self {
+        let night = Self {
             models,
             home,
             deck,
@@ -478,14 +537,14 @@ impl Night {
             longest: 2 * pace / 60 + 4,
             filled,
             cut: AtomicBool::new(false),
+            minutes: None,
+            ends: Mutex::default(),
             _tools: tools,
         };
-        night.before = Some(morning::Found::of(&night));
         // The app was opened by day here, and what ended before it was first opened is no night to it.
         let own = own::encode(&own::Own { since: began, ..own::Own::default() }).expect("written");
         night.home.root().create_dir("ai/run").expect("made");
         night.home.root().write(&format!("ai/{}", own::PATH), own.as_bytes()).expect("kept");
-        night.plays();
         Some(night)
     }
 
@@ -525,7 +584,15 @@ impl Night {
     }
 
     fn plays(&self) {
-        for scene in std::iter::once("begin").chain(std::iter::repeat("go on")) {
+        let runs = || {
+            let root = self.home.root();
+            let logs = root.files("ai/crews").unwrap_or_default().into_iter().filter(|f| f.contains("/log-"));
+            logs.filter(|f| !crew_log::read(&read(&root, f)).is_empty()).count()
+        };
+        let before = runs();
+        loop {
+            // Ended before anything of it was written down, it was never begun.
+            let scene = if runs() == before { "begin" } else { "go on" };
             self.clock.gone.store(false, Ordering::SeqCst);
             let mut app = Command::new(std::env::current_exe().expect("this program"));
             let its = "evening_tests::whole_night_tests::the_night_itself";
@@ -538,7 +605,15 @@ impl Night {
                 .env("WALK_CLOCK_WALL", self.wall.to_string())
                 .env("WALK_CLOCK_BEGINS", (self.began * 1_000_000).to_string())
                 .env("WALK_CLOCK_TURNED", self.clock.of("turned"))
-                .env("WALK_THREADS", self.clock.of("threads"));
+                .env("WALK_THREADS", self.clock.of("threads"))
+                .env("WALK_NAMES", self.clock.of("names"))
+                .env("WALK_UNDER", &self.home.at);
+            if let Some(minutes) = self.minutes {
+                app.env(MINUTES, minutes.to_string());
+            }
+            if let Some(at) = self.ends.lock().expect("held").pop_front() {
+                app.env("WALK_ENDS", at);
+            }
             let said = File::create(self.clock.of("said")).expect("made");
             let mut app = app.stdout(said.try_clone().expect("it")).stderr(said).spawn().expect("begun");
             let told = || std::fs::read_to_string(self.home.at.join("ai").join(own::PATH)).unwrap_or_default();

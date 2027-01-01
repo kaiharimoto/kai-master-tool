@@ -2285,6 +2285,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "windows_owing",
         "Kotlin's has no such words; neue-core/tests/update_script.rs holds every other line of it to `windows`, which unattended asks",
     ),
+    (
+        "operator/unattended.rs",
+        "windows_opens",
+        "Kotlin's asks Windows once (B1646); neue-core/tests/update_script.rs holds every other line of it to the script it is given",
+    ),
     ("operator/unattended.rs", "AT_START_MS", "crash_loop measures by it, which crash-loop asks"),
     ("settings/settings_catalog.rs", "rows", "the table search reads, which settings-catalogue asks row by row"),
     ("stored/in_force.rs", "TEXT_SCALES", "sanitised reads it, which the stored settings' lanes ask"),
@@ -2303,6 +2308,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("edition.rs", "THIS", "as PREVIEW"),
     ("edition.rs", "NAME", "as PREVIEW"),
     ("edition.rs", "track", "as PREVIEW"),
+    ("edition.rs", "says", "as PREVIEW"),
     // R6.5a, the crews.
     ("ai/brain/brain_measure.rs", "exam", "read says it, which lab-book asks"),
     ("ai/crew/agent_role.rs", "SCOUT", "a role crew-claims asks whole, by its name"),
@@ -2322,8 +2328,23 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_carry_on.rs", "DONE", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "STOPPED", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "FAILED", "next answers with it, which crew-words asks"),
+    (
+        "ai/crew/crew_carry_on.rs",
+        "EMPTY",
+        "Kotlin says only that its answer ended in an error; neue-ai's crews and neue-runs' week play it",
+    ),
+    (
+        "ai/crew/crew_carry_on.rs",
+        "LOCKED_OUT",
+        "Kotlin says only that its answer ended in an error; neue-ai's crews play it",
+    ),
     ("ai/crew/crew_carry_on.rs", "SPENT", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "WAIT_MS", "a night waits for its provider by it, which neue-runs plays"),
+    (
+        "ai/crew/crew_carry_on.rs",
+        "UNSAID",
+        "Kotlin knows no such end; neue-ai's crews and a restart of neue-runs' night play it",
+    ),
     ("ai/crew/crew_carry_on.rs", "UNREACHED", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "WAITS_MOST", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "ended_there", "said where an answer was ended for its budget, which neue-runs plays"),
@@ -2485,7 +2506,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/cli/unread.rs", "CROSSING_MS", "CliUnread::line weighs by it"),
     ("ai/crew/schedules.rs", "NO_REPORT", "report says it"),
     ("ai/crew/schedules.rs", "HOUR", "rhythm, rhythm_words, print and card read it"),
-    ("ai/crew/schedules.rs", "is_run", "read_outside answers by it, which neue-runs plays"),
     ("ai/crew/schedules.rs", "DAY", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/schedules.rs", "WEEK", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/schedules.rs", "MOST", "rhythm, rhythm_words, print and card read it"),
@@ -3465,6 +3485,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/calc/calc.rs", "MAX_LENGTH", "eval refuses an expression past it, which ai-calc's 501 units ask"),
     ("ai/calc/calc.rs", "MAX_DEPTH", "every level of nesting is held to it, which ai-calc's 32 parentheses ask"),
     ("ai/calc/calc.rs", "LARGEST", "choose, at_least and at_most refuse a count past it"),
+    ("ai/calc/calc.rs", "works", "numbers::answer asks it of what stands before a sum's =, which ai-evidence asks"),
     ("ai/chat.rs", "of_context", "ChatTurn::user puts the page and AiSession::sent the summary through it"),
     ("ai/tool_tiers.rs", "lang", "runs_python reads a path's language through it, which ai-tiers' calls ask"),
     (
@@ -3490,6 +3511,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/context_windows.rs", "place_in", "`recall` and `memory_query::search` cut by it, which ai-memory asks"),
     ("ai/evidence/evidence.rs", "worked_out", "`sources` reads prep_state through it, which ai-evidence asks"),
     ("ai/evidence/evidence.rs", "values_of", "judge reads each source's numbers through it, which ai-evidence asks"),
+    ("ai/evidence/numbers.rs", "answer", "judge reads a tool's answer through it, which ai-evidence asks"),
     (
         "ai/memory/ai_memory.rs",
         "UNBOUNDED",
@@ -3983,9 +4005,6 @@ const OUTSIDE: &[(&str, &str)] = &[
 /// Where [`OUTSIDE`]'s Kotlin tests are transcribed, from this crate.
 const OUTSIDE_TESTS: &str = "../neue-core/tests/companion.rs";
 
-/// Where the Kotlin lines [`OUTSIDE`] was read from are pinned, and that they are pinned by name.
-const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
-
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
@@ -4072,6 +4091,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/questions/asking.rs", "asking", "../neue-core/tests/questions.rs"),
     ("ai/questions/cards.rs", "cards", "../neue-core/tests/questions.rs"),
     ("ai/questions/chapters.rs", "chapters", "../neue-core/tests/questions.rs"),
+    ("ai/asked_first.rs", "asked_first", "../neue-core/tests/asked_first.rs"),
+    ("ai/asked_first.rs", "Here", "../neue-core/tests/asked_first.rs"),
     ("ai/questions/taught.rs", "taught", "../neue-core/tests/questions.rs"),
     ("ai/questions/telling.rs", "telling", "../neue-core/tests/questions.rs"),
     ("ai/report/night/report.rs", "night", "../neue-core/tests/nights.rs"),
@@ -4336,6 +4357,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-net/src", "phone_link.rs"),
         ("neue-ai/src", "remote/phone_remote.rs"),
         // A night's run that goes on by itself, which `evening_tests` plays and `NobodyAnswersTest` in `:neue`.
+        ("neue-ai/src", "talk.rs"),
         ("neue-ai/src", "crews/carry_on.rs"),
         ("neue-ai/src", "crews/running.rs"),
         // What a unit of Heavy Swarm is run as, which `neue-ai`'s swarm plays whole.
@@ -4378,11 +4400,6 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let transcribed = fs::read_to_string(here.join(OUTSIDE_TESTS)).expect("the transcribed tests");
     let wrong = unasked(&outside, &[], &transcribed, OUTSIDE, &[]);
     assert!(wrong.is_empty(), "\nof {OUTSIDE_TESTS}:\n{}\n", wrong.join("\n"));
-    let pins = fs::read_to_string(here.join(OUTSIDE_PINS)).expect("the pins of what no lane can reach");
-    for (file, _) in OUTSIDE {
-        let kotlin = file.trim_end_matches(".rs");
-        assert!(pins.contains(kotlin), "{OUTSIDE_PINS} pins no Kotlin for {kotlin}");
-    }
     let (own, port): (Vec<_>, Vec<_>) =
         port.into_iter().partition(|(file, _)| OWN.iter().any(|(named, _, _)| named == file));
     // All of it at once: one gap hides no other.

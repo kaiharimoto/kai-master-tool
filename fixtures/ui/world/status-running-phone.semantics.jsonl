@@ -8,7 +8,7 @@
 {"bounds":[110.0,290.0,1080.0,1244.0],"props":{"EditableText":"// How often does the deck open a starter? Exact, then checked.\nvar deck = ygo.deck();\nvar starters = deck.groups.Starters || [];\nvar N = deck.main.length, K = starters.length;\n\nvar first = ygo.atLeast(N, K, 5, 1);\nvar second = ygo.atLeast(N, K, 6, 1);\nprint('going first:  ' + (first * 100).toFixed(1) + '%');\nprint('going second: ' + (second * 100).toFixed(1) + '%');\n\nvar r = ygo.rng(7), hits = 0;\nfor (var i = 0; i < 100000; i++) {\n  var hand = ygo.hand(deck.main, r, 5);\n  if (hand.some(function (c) { return starters.indexOf(c) >= 0; })) hits++;\n}\nprint('simulated: ' + (hits / 1000).toFixed(1) + '%');\nygo.show.stat({ value: (first * 100).toFixed(1) + '%', label: 'Opens a starter' });\n"}}
 {"bounds":[136.0,2164.0,225.0,2217.0],"props":{"Text":"[Apps]"}}
 {"bounds":[440.0,2164.0,641.0,2217.0],"props":{"Text":"[Ai · Terminal]"}}
-{"bounds":[473.0,550.0,536.0,613.0],"props":{"ContentDescription":"[Ai, idle]"}}
+{"bounds":[473.0,550.0,536.0,613.0],"props":{"ContentDescription":"[Ai, listening]"}}
 {"bounds":[568.0,555.0,900.0,608.0],"props":{"ContentDescription":"[Running hands.js]"}}
 {"bounds":[568.0,561.0,610.0,603.0],"props":{"ContentDescription":"[sign-run]"}}
 {"bounds":[626.0,555.0,769.0,608.0],"props":{"Text":"[Running]"}}

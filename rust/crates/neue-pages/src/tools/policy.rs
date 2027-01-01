@@ -5,8 +5,11 @@
 
 use std::collections::BTreeSet;
 
+use crate::ai::AiState;
+use crate::rules;
 use neue_core::ai::ai_tools;
 use neue_core::ai::asked::Asked;
+use neue_core::ai::card_words::{self, Resolved};
 use neue_core::ai::chat::{Activity, AiSession, MODE_AGENT, MODE_COURSE, MODE_DUEL, ToolUse};
 use neue_core::ai::code::agent_recipe;
 use neue_core::ai::crew::claim_scope;
@@ -14,6 +17,7 @@ use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::review_targets;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::crew::schedules;
 use neue_core::ai::crew::scope_targets;
 use neue_core::ai::crew::taint;
 use neue_core::ai::goal_tools::GOAL;
@@ -31,11 +35,13 @@ use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
 use neue_core::ai::web::one_line;
 use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
+use neue_core::ai::{ai_settings, asked_first};
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_store::decks;
+use neue_store::secrets::Secrets;
 
 use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
 use super::{Answer, Caller, Host, Step, Within, Worked, banlist, learn, world};
@@ -419,6 +425,15 @@ impl Host {
             && crate::pages::duel::seen_by_both(app).is_some()
     }
 
+    /// Whether the conversation `caller` speaks in has read a scheduled run's report, its own or one it carries a summary of: what it writes waits for
+    /// the person's Keep, as what a swarm's root writes does.
+    fn read_a_report(&self, app: &App, caller: &Caller) -> bool {
+        caller.speaks_in(&self.talk).is_some_and(|s| {
+            schedules::is_run(s)
+                || self.crews.outside_of(app, &s.id, crew_log::ROOT).iter().any(|read| read == schedules::REPORT)
+        })
+    }
+
     /// The panel told what runs, and a write of a profiled crew's root marked for its crew's review.
     fn show(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) {
         let nothing = Object::default();
@@ -437,7 +452,7 @@ impl Host {
     fn rooted(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec, id: &str) {
         if j.caller.operator.is_none()
             && !run_profile::PROOF_TOOLS.contains(&spec.name.as_str())
-            && self.crews.profile_of(id).is_some()
+            && (self.crews.profile_of(id).is_some() || self.read_a_report(app, &j.caller))
             && writes(spec, &j.input)
         {
             let claimed = self.claim_needs(app, &spec.name, j);
@@ -532,7 +547,8 @@ impl Host {
             return no(why);
         }
         // What can neither wait for a Keep nor be taken back is refused once this task has read outside the app.
-        j.profiled = profile.is_some();
+        j.profiled = profile.is_some()
+            || j.caller.agent.is_none() && j.caller.study.is_none() && self.read_a_report(app, &j.caller);
         if let Some(why) = self.after_outside(app, j) {
             return no(why);
         }
@@ -546,7 +562,8 @@ impl Host {
         let input = &j.input;
         let (title, detail) = if tool_tiers::deletes(spec, Some(input)) {
             match consequence(app, spec, input) {
-                Ok(words) => words,
+                Ok(words) if NAMED.contains(&name) => words,
+                Ok((title, detail)) => (title, self.said_of(app, j).join("\n") + "\n" + &detail),
                 Err(why) => return Next::Step(Step::Replied(super::Reply::Threw(why))),
             }
         } else {
@@ -731,8 +748,35 @@ impl Host {
             self.deck_asked(app, j).map(|name| format!(" The deck is \u{201c}{name}\u{201d}.")).unwrap_or_default();
         let (title, detail) = asking(app, spec, &j.input, tiers, &deck);
         // Nobody sees it at work, so its card says what it comes of, and what it would keep.
-        let of = j.caller.read_back.as_ref().map(|back| read_back_of(&back.session, &j.input));
-        (title, of.unwrap_or_default() + &detail)
+        let of = j.caller.read_back.as_ref().map(|back| read_back_of(&back.session));
+        let said = self.said_of(app, j);
+        (title, of.into_iter().chain(said).chain([detail]).collect::<Vec<_>>().join("\n"))
+    }
+
+    /// What the card says that the call would do: made of the very input that runs once the person has said yes.
+    fn said_of(&self, app: &mut App, j: &Judged) -> Vec<String> {
+        if self.keeps_to_itself(app) {
+            return vec!["What it is about stays its own: it may name a card of its hand.".to_string()];
+        }
+        let app = &*app;
+        let held = app.held::<AiState>().and_then(|ai| ai.secrets.as_ref()).map(Secrets::values).unwrap_or_default();
+        let now = |key: &str| match key {
+            ai_settings::FORMAT => Some(rules::played(app).label().to_string()),
+            ai_settings::SEARCH_EFFECTS => Some(app.builder.prefs.search_effects.to_string()),
+            _ => {
+                let all = ai_settings::flatten(app.settings());
+                all.into_iter().find(|(of, _)| of == key).map(|(_, is)| match is {
+                    Element::Primitive { content, .. } => content,
+                    is => neue_core::json::to_text(&is),
+                })
+            }
+        };
+        // As the change itself reads the words.
+        let card = |words: &str| match card_words::resolve(words, &app.builder.cards) {
+            Resolved::Found { card, count, explicit, .. } => Some((card.name.clone(), explicit.then_some(count))),
+            Resolved::Unknown { .. } => None,
+        };
+        asked_first::lines(&j.call.name, &j.input, &held, &asked_first::Here { now: &now, card: &card })
     }
 
     /// `deckAsked`: the deck a change is about, by name: the call names none and it is the open one, or it names it.
@@ -1079,6 +1123,9 @@ pub(super) fn describe(name: &str, input: &Object) -> String {
     }
 }
 
+/// The tools that delete whose card says by itself what goes.
+const NAMED: [&str; 4] = ["delete_deck", "delete_web", "remove_from_web", "world_app"];
+
 /// `consequence`: what a tool that deletes will do, for the card.
 fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String, String), String> {
     let string = |key: &str| tool_spec::string(input, key);
@@ -1122,15 +1169,11 @@ fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String
     })
 }
 
-/// What a card of a conversation read back says first: which it was, and the words that would be kept.
-fn read_back_of(session: &AiSession, input: &Object) -> String {
+/// What a card of a conversation read back says first: which it was.
+fn read_back_of(session: &AiSession) -> String {
     let title = one_line::joined(&session.title);
     let of = if kotlin::is_blank(&title) { String::new() } else { format!(", \u{201c}{title}\u{201d}") };
-    let says = |key: &str, does: &str| {
-        given(input, key).map(|text| format!(" It would {does}: {}.", one_line::quoted(text, 300))).unwrap_or_default()
-    };
-    let does = says("old_text", "take out") + &says("text", "write");
-    format!("This comes of the chat you left{of}, read back once it was over.{does} ")
+    format!("This comes of the chat you left{of}, read back once it was over.")
 }
 
 fn asking(app: &App, spec: &ToolSpec, input: &Object, tiers: &[ToolTier], deck: &str) -> (String, String) {

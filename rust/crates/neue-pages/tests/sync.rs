@@ -39,6 +39,7 @@ use neue_pages::shootout::Shootouts;
 use neue_pages::sync::{self, Drive, Ways};
 use neue_pages::world::Worlds;
 use neue_parity::hurt::{self, Dice};
+use neue_profile::DataRoot;
 use neue_store::decks::StoredDeck;
 use neue_store::folder_place::FolderPlace;
 use neue_store::guide_art;
@@ -96,7 +97,7 @@ impl Http for Dav {
         if kept.down {
             return Err(Unreached);
         }
-        let say = |status, body: &[u8]| Ok(Answer { status, body: body.to_vec(), retry_after: None });
+        let say = |status, body: &[u8]| Ok(Answer { status, body: body.to_vec(), retry_after: None, on: None });
         if let Some(says) = &kept.says {
             return Ok(says.clone());
         }
@@ -130,7 +131,7 @@ impl Http for Google {
         if kept.down {
             return Err(Unreached);
         }
-        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes(), retry_after: None });
+        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes(), retry_after: None, on: None });
         if request.url == "https://oauth2.googleapis.com/token" {
             if kept.signed_out {
                 return say(400, r#"{"error":"invalid_grant"}"#.into());
@@ -161,7 +162,7 @@ impl Http for Google {
                 let file = kept.files.iter().find(|(name, _)| sum(name.as_bytes()) == id);
                 file.map_or_else(
                     || say(404, String::new()),
-                    |(_, bytes)| Ok(Answer { status: 200, body: bytes.clone(), retry_after: None }),
+                    |(_, bytes)| Ok(Answer { status: 200, body: bytes.clone(), retry_after: None, on: None }),
                 )
             }
             "GET" => {
@@ -659,6 +660,37 @@ fn closing_the_app_in_the_middle_leaves_the_place_to_the_other_device() {
     assert!(phone.status().starts_with("Synced at"), "{}", phone.status());
 }
 
+/// The app itself, on the data it took over, joins a server where the person's other devices sync: the wall is the preview's alone.
+#[test]
+fn the_app_itself_joins_a_server_that_other_devices_sync_with() {
+    let made = Made::default();
+    let device = |name: &str| {
+        let mut device = Device::new(name, &made);
+        let place = device.app().folder.as_ref().expect("a folder").file_path("x").expect("its place");
+        let taken = DataRoot::open_taken_at(place.parent().expect("a folder")).expect("a made-up one");
+        device.app().folder = Some(taken);
+        device.reached(false);
+        device
+    };
+    let connect = |device: &mut Device| {
+        sync::connect(device.app(), "https://dav.example/files/", "rowan", WORD);
+        device.rest();
+        assert_eq!(sync::connecting(device.app()), (false, None));
+        assert!(device.status().starts_with("Synced at"), "{}", device.status());
+    };
+    // One the Kotlin app has used, whose list says that it has nothing.
+    let theirs = r#"{"device":"d12345678","name":"Tablet","at":5,"items":{}}"#;
+    let list = "/files/NeueMasterTool/devices/d12345678.json".to_string();
+    made.0.lock().expect("kept").files.insert(list, theirs.as_bytes().to_vec());
+    let (mut desk, mut phone) = (device("Desk"), device("Phone"));
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    connect(&mut desk);
+    connect(&mut phone);
+    assert_eq!(phone.names(), ["Lantern Parade"]);
+    let files: Vec<String> = made.0.lock().expect("kept").files.keys().cloned().collect();
+    assert!(!files.iter().any(|name| name.contains("preview")), "{files:?}");
+}
+
 #[test]
 fn a_server_is_tried_before_it_is_kept_and_its_password_is_the_secret_stores() {
     let made = Made::default();
@@ -707,7 +739,12 @@ fn a_server_is_tried_before_it_is_kept_and_its_password_is_the_secret_stores() {
         later(400_000);
         sync::follow(desk.app());
         desk.rest();
-        assert_eq!(desk.app().notes.said().map(|note| note.words().to_string()).as_deref(), told);
+        let said = desk.app().notes.said().map(|note| (note.words().to_string(), note.lasts()));
+        assert_eq!(
+            said,
+            told.map(|words| (words.to_string(), 30_000)),
+            "it stands as long as it takes to read (B1525)"
+        );
         assert_eq!((desk.status().as_str(), desk.asked()), ("Not one.", asked));
     }
     let root = desk.app().folder.clone().expect("a folder");
@@ -943,7 +980,7 @@ fn all_there_is_to_tell_is_told_before_a_whole_sync_and_where_a_phone_looks() {
 }
 
 fn answer(status: i32, body: &str, retry_after: Option<&str>) -> Answer {
-    Answer { status, body: body.into(), retry_after: retry_after.map(str::to_string) }
+    Answer { status, body: body.into(), retry_after: retry_after.map(str::to_string), on: None }
 }
 
 /// B1165: a network's page to sign in on is no empty folder, that a sync would end well with. B1167: a busy server is said to be tried

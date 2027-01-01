@@ -134,13 +134,14 @@ fn past_strings(line: &str) -> String {
 /// or start as the person does, by a name neither law looks for.
 #[test]
 fn nothing_else_of_the_app_can_ask_as_the_page_does() {
-    const ANSWERS: [&str; 11] = [
+    const ANSWERS: [&str; 12] = [
         "neue-runs/src/brains.rs",
         "neue-runs/src/crews.rs",
         "neue-runs/src/crews_played_tests.rs",
         "neue-runs/src/crews_tests.rs",
         "neue-runs/src/evening_tests.rs",
         "neue-runs/src/evening_tests/whole_night_tests.rs",
+        "neue-runs/src/evening_tests/whole_night_tests/week_tests.rs",
         "neue-runs/src/goals_tests.rs",
         "neue-runs/src/learning_tests.rs",
         "neue-runs/src/proving_tests.rs",

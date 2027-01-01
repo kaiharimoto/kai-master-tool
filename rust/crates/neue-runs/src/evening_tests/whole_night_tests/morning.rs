@@ -55,7 +55,13 @@ impl Found {
         let kept = decks::by_id(library, deck).expect("read").expect("it");
         let saved = decks::all(library).expect("read").iter().map(|d| d.entry.id.clone()).collect();
         let traces = root.list("ai/traces").unwrap_or_default();
-        let of_day = |f: &String| run_trace::read_strict(&read(&root, &format!("ai/traces/{f}"))).expect("read");
+        // A line the app was ended in the middle of stands there as it was cut: it is a run whose use nobody knows.
+        let of_day = |f: &String| {
+            let text = read(&root, &format!("ai/traces/{f}"));
+            let whole: Vec<_> = text.lines().filter_map(|line| run_trace::read_strict(line).ok()).flatten().collect();
+            assert!(text.lines().count() <= whole.len() + 1, "more than one line of {f} does not read");
+            whole
+        };
         let siding = neue_pages::webs::siding_of(&app.host.app, &kept);
         let text = |path: String| root.read(&format!("ai/{path}")).ok().map(|b| String::from_utf8(b).expect("text"));
         let book = playbook::read(text(playbook::path(deck)).as_deref(), deck).expect("a playbook");
@@ -105,10 +111,10 @@ pub(super) fn page(found: &Found, read: &BTreeSet<String>) -> (Page, String) {
 
 /// What is wrong, all of it at once.
 #[derive(Default)]
-struct Wrong(Vec<String>);
+pub(super) struct Wrong(pub Vec<String>);
 
 impl Wrong {
-    fn unless(&mut self, holds: bool, what: impl Into<String>) {
+    pub fn unless(&mut self, holds: bool, what: impl Into<String>) {
         if !holds {
             self.0.push(what.into());
         }

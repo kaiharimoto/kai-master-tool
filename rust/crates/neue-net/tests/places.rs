@@ -235,6 +235,10 @@ fn a_file_asked_for_is_followed_and_the_password_goes_nowhere_else() {
     server.wrong("GET /x", Wrong::To(format!("{}/there", other.at)), false);
     assert_eq!(carrier.send(&server.get("/x")), Err(Unreached));
     assert!(other.asked().is_empty());
+    // Nor to one on the internet, which is said: the store reads where it was sent.
+    server.wrong("GET /x", Wrong::To("http://cloud.example/there".into()), false);
+    let kept = carrier.send(&server.get("/x")).expect("answered");
+    assert_eq!((kept.status, kept.on.as_deref()), (302, Some("http://cloud.example/there")));
     // Round and round, and only so often.
     server.asked();
     server.wrong("GET /round", Wrong::To("/round".into()), true);

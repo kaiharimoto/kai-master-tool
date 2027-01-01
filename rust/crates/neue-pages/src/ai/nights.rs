@@ -5,7 +5,9 @@
 //! - **A deal is kept as it is played**, so whatever ends the app or takes the computer costs one deal at most, and the run goes on
 //!   from there.
 //! - **It waits for the person**: it is begun after ten minutes without a hand on the app, never beside work of Ai's or the
-//!   app's own, and stands still while another program is at something heavy.
+//!   app's own, and stands still while another program is at something heavy. A hand on the app lets the game being played end, and
+//!   no other is begun until ten such minutes are gone by again.
+//! - **It is Ai's**: with Ai off none is begun, and one under way ends at its next step.
 //! - A file of it that does not read is left as it is, and nothing is played for that deck.
 //!
 //! What it leaves is `ai/brain/<deck>/nights.json`, on this device alone; the morning's words and the games to learn from are
@@ -15,6 +17,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::playbook::playbook::{self, Playbook};
@@ -45,6 +48,8 @@ const STOP: &str = "ai:nights:stop";
 const SWITCH: &str = "ai:nights:on";
 /// How long between two rounds of the decks.
 const ROUND_MS: i64 = 60 * 60_000;
+/// How often a night that rests looks whether the person has gone, or it was stopped.
+const REST: Duration = Duration::from_millis(250);
 /// Places it lost at that are named.
 const NAMED: usize = 3;
 
@@ -56,8 +61,10 @@ const NO_SWITCH: &str = "Whether to play here is kept in a file that could not b
 enum Told {
     /// So many deals of so many are played.
     Dealt(usize, usize),
-    /// It stands still, or goes on.
+    /// It stands still for another program, or goes on.
     Waits(bool),
+    /// It stands still for the person, or goes on.
+    Rests(bool),
     Judged,
     Broke(String),
 }
@@ -69,6 +76,9 @@ struct Running {
     /// None until it has a deal to play: most decks have none.
     done: Option<(usize, usize)>,
     waits: bool,
+    rests: bool,
+    /// Somebody is at the app: no game is begun.
+    there: Arc<AtomicBool>,
     work: Work<Told>,
 }
 
@@ -132,19 +142,40 @@ fn kept(root: &DataRoot, deck: &str) -> Result<Option<Nights>, String> {
 /// of Ai's. A run begins, or the next deck's, or one steps aside.
 pub fn minute(app: &mut App, idle: bool, busy: bool, now: i64) {
     let Some(loads) = app.load.clone().filter(|_| !app.guest) else { return };
-    let runs = app.held::<NightRuns>().is_some_and(|n| n.runs.is_some());
-    if runs {
+    let on = app.settings().ai.enabled;
+    if let Some(runs) = app.held::<NightRuns>().and_then(|n| n.runs.as_ref()) {
+        runs.there.store(!idle, Ordering::Relaxed);
         // What is played beside may be the very night that is to be weighed.
-        if busy {
+        if busy || !on {
             steps_aside(app);
         }
         return;
     }
-    if !idle || busy || app.folder.is_none() || switched(app) != Some(true) {
+    if !on || !idle || busy || app.folder.is_none() || switched(app) != Some(true) {
         return;
     }
     if let Some(deck) = next(app, now) {
         begins(app, &deck, loads);
+    }
+}
+
+/// A hand on the app, or somebody back at it: the game being played ends, and no other is begun until [`minute`] says that nobody is
+/// there.
+pub fn somebody(app: &App) {
+    if let Some(runs) = app.held::<NightRuns>().and_then(|n| n.runs.as_ref()) {
+        runs.there.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Whether a night is being played: a look at a deck that has nothing new is over at once, and is none.
+pub(super) fn plays(app: &App) -> bool {
+    app.held::<NightRuns>().and_then(|n| n.runs.as_ref()).is_some_and(|runs| runs.done.is_some())
+}
+
+/// Ai was turned off: the night ends with it, and goes on from the deals it kept once Ai is on again.
+pub(super) fn off(app: &mut App) {
+    if app.held::<NightRuns>().is_some() {
+        steps_aside(app);
     }
 }
 
@@ -177,13 +208,24 @@ fn begins(app: &mut App, deck: &str, loads: Loads) {
     let Ok(input) = Input::of(app, deck) else { return };
     let (waker, books, version) = (app.waker.clone(), app.books.clone(), app.version.clone());
     let name = input.mine.name.clone();
+    let there = Arc::new(AtomicBool::new(false));
+    let sits_there = Arc::clone(&there);
     let work = Work::begin("a deck's night", waker, move |asked, tell| {
-        let room = Desk { loads, books, version, every: Duration::from_millis(LOOK_MS.unsigned_abs()) };
+        let every = Duration::from_millis(LOOK_MS.unsigned_abs());
+        let room = Desk { loads, books, version, there: sits_there, every };
         if let Err(why) = played(&input, asked, tell, &room, &sat) {
             tell.say(Told::Broke(why));
         }
     });
-    let runs = work.ok().map(|work| Running { deck: deck.to_string(), name, done: None, waits: false, work });
+    let runs = work.ok().map(|work| Running {
+        deck: deck.to_string(),
+        name,
+        done: None,
+        waits: false,
+        rests: false,
+        there,
+        work,
+    });
     app.with(|n: &mut NightRuns, _| (n.runs, n.broke) = (runs, None));
 }
 
@@ -193,6 +235,8 @@ struct Desk {
     books: BookLock,
     /// The app's version: another may search otherwise under the same name, and no run is half of each.
     version: String,
+    /// Whether somebody is at the app.
+    there: Arc<AtomicBool>,
     /// How often the computer is looked at.
     every: Duration,
 }
@@ -201,6 +245,7 @@ struct Desk {
 struct Breaks {
     asked: Asked,
     loads: Loads,
+    there: Arc<AtomicBool>,
     every: Duration,
     next: Cell<Instant>,
     rest: RefCell<Rest>,
@@ -230,6 +275,19 @@ impl Breaks {
             self.cut.set(true);
         }
         self.cut.get()
+    }
+
+    /// Before a game is begun: waits as long as somebody is at the app, with the games of its deal that were played.
+    fn rests(&self, tell: &Tell<Told>) {
+        let there = || self.there.load(Ordering::Relaxed) && !self.asked.stopped();
+        if !there() {
+            return;
+        }
+        tell.say(Told::Rests(true));
+        while there() {
+            std::thread::sleep(self.every.min(REST));
+        }
+        tell.say(Told::Rests(false));
     }
 
     /// Waits until the computer has room. Whether it has, and nobody stopped it.
@@ -309,6 +367,7 @@ fn played(input: &Input, asked: &Asked, tell: &Tell<Told>, desk: &Desk, sits: &S
     let breaks = Rc::new(Breaks {
         asked: asked.clone(),
         loads: Arc::clone(&desk.loads),
+        there: Arc::clone(&desk.there),
         every: desk.every,
         next: Cell::new(Instant::now()),
         rest: RefCell::default(),
@@ -318,8 +377,11 @@ fn played(input: &Input, asked: &Asked, tell: &Tell<Told>, desk: &Desk, sits: &S
         let breaks = Rc::clone(&breaks);
         Rc::new(move || breaks.cuts())
     };
-    let own =
-        |against: &Deck| -> Box<dyn DoorPlayer> { sits(searcher(against, &input.version, &stopped).reading_lines()) };
+    // The deck's own player sits down first at every game.
+    let own = |against: &Deck| -> Box<dyn DoorPlayer> {
+        breaks.rests(tell);
+        sits(searcher(against, &input.version, &stopped).reading_lines())
+    };
     let field = |against: &Deck| -> Box<dyn DoorPlayer> { sits(searcher(against, &input.version, &stopped)) };
     let seats = Seats { own: &own, field: &field };
     loop {
@@ -400,6 +462,7 @@ pub(super) fn hear(app: &mut App) -> bool {
             match came {
                 Came::Found(Told::Dealt(done, of)) => runs.done = Some((done, of)),
                 Came::Found(Told::Waits(waits)) => runs.waits = waits,
+                Came::Found(Told::Rests(rests)) => runs.rests = rests,
                 Came::Found(Told::Judged) => judged = true,
                 Came::Found(Told::Broke(why)) | Came::Died(why) => {
                     n.broke = Some(format!("The last one, of {}, stopped: {why}", runs.name));
@@ -450,7 +513,8 @@ pub(super) fn draw(kit: &Kit, app: &App) -> Vec<Node> {
     let name = app.assistant();
     let mut parts = Vec::new();
     let Some(n) = app.held::<NightRuns>() else { return parts };
-    if let Some(runs) = &n.runs
+    // While it rests it plays nothing, and the words under it say why.
+    if let Some(runs) = n.runs.as_ref().filter(|runs| !runs.rests)
         && let Some((done, of)) = runs.done
     {
         parts.push(kit.working("Playing", Some(&format!("{}, {done} of {of} deals", runs.name))));
@@ -553,17 +617,33 @@ mod tests {
     /// A run of `input` on a computer whose other programs take what `load` says, looked at every millisecond.
     /// `reads` is told of each player seated whether it reads the lines, and as the first game's two are, another program begins.
     fn runs(input: Input, load: &Arc<Mutex<f64>>, reads: &Arc<Mutex<Vec<bool>>>) -> Work<Told> {
+        let heavy = Arc::clone(load);
+        runs_until(input, load, reads, &Arc::default(), move |game| {
+            if game == 1 {
+                *heavy.lock().expect("a load") = 6.0;
+            }
+        })
+    }
+
+    /// The same, `begins` told which game it is as its two are seated, and nobody at the app but while `there`.
+    fn runs_until(
+        input: Input,
+        load: &Arc<Mutex<f64>>,
+        reads: &Arc<Mutex<Vec<bool>>>,
+        there: &Arc<AtomicBool>,
+        begins: impl Fn(usize) + Clone + Send + 'static,
+    ) -> Work<Told> {
+        let there = Arc::clone(there);
         let (load, reads) = (Arc::clone(load), Arc::clone(reads));
-        let heavy = Arc::clone(&load);
         let loads: Loads = Arc::new(move || Some(Load { others: *load.lock().expect("a load"), cores: 8 }));
         let work = Work::begin("a test", Waker::default(), move |asked, tell| {
-            let room =
-                Desk { loads, books: BookLock::default(), version: "1.0".into(), every: Duration::from_millis(1) };
+            let every = Duration::from_millis(1);
+            let room = Desk { loads, books: BookLock::default(), version: "1.0".into(), there, every };
             let sits = move |player: SearchPlayer| {
                 let mut reads = reads.lock().expect("seated");
                 reads.push(player.lines);
-                if reads.len() == 2 {
-                    *heavy.lock().expect("a load") = 6.0;
+                if reads.len() % 2 == 0 {
+                    begins(reads.len() / 2);
                 }
                 sat(player)
             };
@@ -656,5 +736,38 @@ mod tests {
         while !matches!(work.wait(), Came::Over) {}
         let reads = reads.lock().expect("seated");
         assert!(reads.len() > 3 && reads.chunks(2).all(|two| two == [true, false]), "{reads:?}");
+    }
+
+    /// Somebody at the app in the middle of a game: it is played to its end and no other is begun as long as they are there, and nothing
+    /// that was played is played again.
+    #[test]
+    fn a_night_lets_a_game_end_and_begins_no_other_while_somebody_is_there() {
+        let folder = neue_profile::DataRoot::scratch().expect("a folder");
+        let root = folder.root().clone();
+        let (load, reads, there) = (Arc::default(), Arc::default(), Arc::new(AtomicBool::new(false)));
+        let mut dealt = 0;
+        assert!(matches!(beside(&runs(input(&root, &[1]), &load, &reads), &mut dealt), Came::Over), "the first look");
+
+        // Somebody comes in the middle of every game.
+        let comes = Arc::clone(&there);
+        let work =
+            runs_until(input(&root, &[1, 2]), &load, &reads, &there, move |_| comes.store(true, Ordering::Relaxed));
+        let begun = || reads.lock().expect("seated").len() / 2;
+        let mut games = 0;
+        while { matches!(beside(&work, &mut dealt), Came::Found(Told::Rests(true))) && dealt == 0 } {
+            games += 1;
+            assert_eq!(begun(), games, "a game was played, and one alone");
+            if games == 1 {
+                assert!(work.within(Duration::from_millis(300)).is_none(), "it plays on");
+            }
+            there.store(false, Ordering::Relaxed);
+            assert!(matches!(beside(&work, &mut dealt), Came::Found(Told::Rests(false))));
+        }
+        let nights = kept(&root, "d").expect("read").expect("kept");
+        let deal = nights.running.expect("a run").deals.remove(0);
+        assert_eq!((dealt, begun()), (1, deal.before.len() + deal.after.len()), "none of them is played again");
+        // Stopped, it ends though they are there still.
+        work.stop();
+        while !matches!(work.wait(), Came::Over) {}
     }
 }

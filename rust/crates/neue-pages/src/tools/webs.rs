@@ -468,6 +468,11 @@ fn opponent(app: &mut App, deck: &str, against: &str, siding: &DeckSiding) -> Re
     Ok(Ok(linked.filter(|(m, id)| *id == against || named(&m.name)).map(|(_, id)| id.to_string()).next()))
 }
 
+/// Whether a plan stands in `m` for `turn`: a why alone is one, for the person may write it before they choose a card (B1547).
+fn stands(m: &Matchup, turn: Turn) -> bool {
+    !m.plan(turn).is_empty()
+}
+
 /// Whether a plan stands where `set_siding_plan` with this input would put one on `deck`.
 ///
 /// # Errors
@@ -480,7 +485,7 @@ pub(crate) fn plan_stands(app: &mut App, deck: &str, i: &Object) -> Result<bool,
     let siding = webs::siding_of(app, &s);
     let opponent = opponent(app, deck, against, &siding)??;
     let there = siding.against(opponent.as_deref(), Some(against));
-    Ok(there.is_some_and(|m| !m.plan(turn).is_empty() || !m.plan(turn).note.is_empty()))
+    Ok(there.is_some_and(|m| stands(m, turn)))
 }
 
 /// The deck `against` means for a rule on `deck`, as a siding plan would take it: its id, where the library has it, and its name.
@@ -567,7 +572,7 @@ fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
         return Ok(Answer::fail(format!("Not saved, and the plan that was there stays: {}", refused.join(" "))));
     }
     // One that stands is the person's to change, whoever made it: they are shown both, and nothing is written meanwhile.
-    if let Some(there) = existing.as_ref().filter(|m| !m.plan(turn).is_empty()) {
+    if let Some(there) = existing.as_ref().filter(|m| stands(m, turn)) {
         let print = super::print(&app.builder.cards, &deck);
         let canonical = |id: CardId| card_identity::canonical(id, |id| app.builder.cards.by_id(id));
         let going = turn.words();

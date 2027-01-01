@@ -76,7 +76,7 @@ impl Http for GitHub {
         if kept.down {
             return Err(Unreached);
         }
-        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes(), retry_after: None });
+        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes(), retry_after: None, on: None });
         if let Some((end, status)) = kept.wrong
             && format!("{} {path}", request.method).ends_with(end)
         {
@@ -209,6 +209,11 @@ impl Desk {
         self.asks(deck);
         self.window.click("site:publish");
         self.rest();
+    }
+
+    /// How long the note that is up stands.
+    fn stands(&mut self) -> i64 {
+        self.app().notes.said().expect("said").lasts()
     }
 
     fn holds(&self, words: &str) -> bool {
@@ -408,6 +413,7 @@ fn a_deck_deleted_takes_its_guide_down() {
     library::delete(desk.app(), "d1").expect("deleted");
     desk.rest();
     assert!(desk.holds("\u{201c}Rowing upstream\u{201d} is still up on your site, though its deck is gone."));
+    assert_eq!(desk.stands(), 12_000);
     assert!(desk.github.page().contains("Rowing upstream"));
     assert_eq!(desk.state().deck, "d1", "nor is it forgotten: it can still be taken down");
 
@@ -418,6 +424,7 @@ fn a_deck_deleted_takes_its_guide_down() {
     library::delete(desk.app(), "d1").expect("deleted");
     desk.rest();
     assert!(desk.holds("is still up on your site, though its deck is gone."));
+    assert_eq!(desk.stands(), 12_000);
     assert_eq!(desk.state().deck, "d1");
 }
 
@@ -583,6 +590,7 @@ fn a_deck_deleted_on_another_device_leaves_its_guide_up_and_says_so() {
     assert!(!desk.holds("still up on your site"), "another deck's says nothing");
     gone(&mut desk, "d1");
     assert!(desk.holds("is still up on your site, though its deck was deleted on another device."));
+    assert_eq!(desk.stands(), 12_000);
     assert!(desk.github.writes() == writes && desk.github.page().contains("Rowing upstream"));
     // Settings says so, and the person's own Take down still works.
     desk.settings();
