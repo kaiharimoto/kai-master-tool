@@ -1,0 +1,224 @@
+# The page for kai, as it goes out
+
+For the lead. It is `critic-a-page-for-kai.md` with everything put together that we agreed on: 9 and 10 are one, and under "To look at when you like" each row is a picture and one line, the rest folded away. Take it when the pictures are in and the round's runs are green; until then the working page's numbers
+hold. Its numbers and these:
+
+| Working page | Here |
+| --- | --- |
+| 1 to 8 | the same |
+| 9 and 10 | 9 |
+| 11 to 15 | 10 to 14 |
+| 16 | 15 |
+| 18 | 16 |
+| 17 | 17 |
+| 33 | 18 |
+| 34 | 19 |
+| 19 | 20 |
+| 20 | 21 |
+| 22 | 22 |
+| 23 | 23 |
+| 24 and 25 | 24 |
+| 26 | 25 |
+| 27 and 28 | 26 |
+| 29 | 27 |
+| 30 and 31 | 28 |
+| 32 | 29 |
+| 21 | only in the release notes |
+
+- If kai has answered 14 and 15 of the working page by then, 13 and 14 here come out and the rest goes down by two.
+- 29 here (one banlist mark) is built unless kai says no: if a word comes back to it, that is the word.
+- As it goes out, the marks in `docs/releases/drafts/2.1.0.md` take these numbers.
+
+---
+
+# What the next Neue changes
+
+These are built or drawn, and not in your app. They come after your week and after 2.0.0. Only the first fourteen ask something, and each yes is what we advise. Answer with **"yes to all"**, or **"all but 4"**. You can answer 8 another day: nothing waits for it.
+
+## First, fourteen things to decide
+
+**At an event**
+
+**1. On the day, your phone opens on the event.** Between rounds a phone often closes an app. Today Neue then opens on the Builder, and your rounds are two taps away. On the day of your event
+it would open on *The day*. On every other day it opens as it does now. *Shall it?*
+*Picture: the three phones, now, ours, and the other way.*
+
+**2. A bye.** Today there is no way to write one down. As a 2–0 it counts as a real win in your odds. With *Bye* beside the results it counts as a win in your record, and in nothing else. It comes a little later
+than the rest, because the app you have today would read it as an ordinary win. *Shall we add it?*
+*Picture: the results with Bye.*
+
+**At the duel table**
+
+**3. One sentence for whoever is new.** People who open a first hand wait for the cards to act. At a table for one it would say "You move the cards and do what they say. Neue keeps the zones and the count." It goes with the first move.
+*May it stand there?*
+*Picture: a first hand.*
+
+**4. No starter deck from us.** Somebody with no deck gets *Import* and a short page on starting from nothing. We would not choose a deck for them: it would name real cards and be old by the next banlist. *Is that right?*
+
+**Building a deck**
+
+**5. A tablet held upright shows the cards under your deck.** Today the lower half is empty, and the cards to add lie over the deck. It would work as on your phone. Lying down, nothing changes. We build it once you say yes.
+*Shall we?*
+*Picture: the tablet, today and ours.*
+
+**6. Bringing many decks in.** Today Neue takes one deck file at a time. You could choose several, or a folder, and it would say what it found: new, here already, not read. Nothing is added before you press *Add*, decks you have already stay out until you ask, and one *Undo* takes them
+all out again. *Shall we build it?*
+*Picture: what was found, at a desk and on a phone.*
+
+**With Ai**
+
+**7. Chessy waits until you are there.** Her takeover plays once, after the fifth answer. If you had gone for a coffee you missed it. She would come when you touch the app again. *Shall she wait?*
+
+**8. One word for what Ai does on its own.** *Swarm*, *Heavy Swarm*, *campaign*, *Schedules*, *Sleep*, *Fine Tuning*: somebody new cannot tell which to press. They would be *a job*, *a long study*, *repeating jobs*, *Tidy up* and *Teach this deck*. Nothing of yours changes but the names. If you want to keep *Heavy
+Swarm*, say so and the rest still holds. *Shall we?*
+*Picture: Ai's More… menu, before and after.*
+
+**On the privacy page**
+
+**9. Two sentences for the privacy page.** Both say what the app you have today does already.
+- Card pictures: "If a card's picture was saved before there was an English one, the app asks for it again about once a week, until the English one has come or two months have gone by."
+- Your voice on an Android phone, where the page says already that the sound may go to your phone's maker: "On newer phones it is also given names of cards in your deck or on the table, so that it spells them right, and it may send those too."
+
+*May they go in?*
+
+**10. A friend at your Lounge.** An iPhone forgets a friend after a week, and their decks at your Lounge with them. A cookie in their browser stops that, and the page would say: "A friend's browser keeps a cookie for up to 30 days that says the passcode was given and who they are at your tables." *May it?*
+
+**Presenting a deck**
+
+**11. A first talk starts short.** A new deck profile makes one slide for every card: 55 slides for an ordinary deck. It would start with the switch for that turned off, which makes 13. The switch stays where it is, and if you have
+already made a profile, yours stays as you left it. *Shall it start short?*
+*Picture: the 55 slides, and the 13.*
+
+**12. Two plainer names.** "Travel copy" would be *Presentation file*: the whole talk in one file, to open on another device. "Outline (.json or .zip)" would be *Slide plan*: what another assistant fills in for you. Your files stay as they
+are. *May we rename them?*
+
+**Asked before**
+
+**13. "Did you mean…" waits for a second Enter.** When you type a move that Neue doesn't understand, it guesses what you meant. Enter would write the guess into the line, and a second Enter plays it. So a wrong guess never becomes a move. *Shall it wait?*
+*Picture: the guess, today and ours.*
+
+**14. The three sample decks.** They are in the project's public folder, where anybody can read them. *May they stay there?*
+
+**That was all we ask.** "Yes to all", or "all but" and the numbers.
+
+## To look at when you like
+
+**15. Dates as you write them.** "23 January 2027" is understood, and one press counts a deck as everyone else counts it.
+*[Picture 16 of the working page]*
+<details><summary>More</summary>
+
+For 3/4/2027 it asks which is the month. You no longer work out a percentage.
+
+</details>
+
+**16. Test hand.** From forty cards on it stands over your deck.
+*[Picture 18 of the working page]*
+<details><summary>More</summary>
+
+An empty deck says how to begin.
+
+</details>
+
+**17. Both seats on one screen.** When it is the other seat's turn to throw or choose, one press sits you there.
+*[Picture 17 of the working page]*
+<details><summary>More</summary>
+
+The table says whose turn it is.
+
+</details>
+
+**18. Closing Neue.** It asks first if a friend is there, or if your deck could be kept nowhere.
+*[Picture 33 of the working page]*
+<details><summary>More</summary>
+
+With nobody in your Lounge or at your table, and the deck saved, it closes as it does now.
+
+</details>
+
+**19. Who can come into your Lounge.** Its window says so.
+*[Picture 34 of the working page]*
+<details><summary>More</summary>
+
+Today it can be open while nobody but this computer reaches it. *Turn on Local network* stands beside it.
+
+</details>
+
+**20. What you wrote in a guide stays.** Ai leaves it as it is, and tells you.
+*[Picture 19 of the working page]*
+<details><summary>More</summary>
+
+You can show which passages are yours, and let Ai change one. What it would have written there waits for your yes.
+
+</details>
+
+**21. Your guide's address.** Type another, and Neue asks what becomes of the old page.
+*[Picture 20 of the working page]*
+<details><summary>More</summary>
+
+Take it down, or leave it there. Today it just forgets it.
+
+</details>
+
+**22. A lesson you had not answered.** It asks you again the next time.
+*[Picture 22 of the working page]*
+<details><summary>More</summary>
+
+If you close Neue before you say what Ai may keep from a lesson. Until you answer, it goes on asking.
+
+</details>
+
+**23. A goal only you can judge.** The morning report asks: *Reached*, or *Not yet*.
+*[Picture 23 of the working page]*
+<details><summary>More</summary>
+
+You can take the answer back.
+
+</details>
+
+**24. A model of your own.** Neue says when it can read only part of what Ai is told, and writes the message for whoever runs it.
+*[Picture 24 and 25 of the working page]*
+<details><summary>More</summary>
+
+It says so as a conversation begins, where you have told it how large the model's window is. For a phone you get a short message to send to whoever looks after the computer, in place of an address to work out.
+
+</details>
+
+**25. Undo where the change is.** It stands beside the line that says what Ai changed.
+*[Picture 26 of the working page]*
+<details><summary>More</summary>
+
+What an effect would cost is said only if you use Ai.
+
+</details>
+
+**26. On a phone.** Ai's panel has *Close*.
+*[Picture 27 and 28 of the working page]*
+<details><summary>More</summary>
+
+You could only leave it with the phone's Back. Setting up says *tap*, and names no keys.
+
+</details>
+
+**27. When Android says no.** Neue says which it was, and what you can do.
+*[Picture 29 of the working page]*
+<details><summary>More</summary>
+
+A full phone, a microphone that a call has taken, notifications that are off. Today it sometimes says nothing.
+
+</details>
+
+**28. The bar, and an empty page.** *Update* moves no other word any more, and an empty Decks page has *Import…*.
+*[Picture 30 and 31 of the working page]*
+<details><summary>More</summary>
+
+*Update* comes some seconds after the start, and today it pushes the other words from under your pointer. The Decks page says what it takes.
+
+</details>
+
+**29. One banlist mark.** The mark in a card's corner goes by what you play, on every page.
+*[Picture 32 of the working page]*
+<details><summary>More</summary>
+
+Today Decks, Siding, Prep and the duel's table always show the TCG's, so with the OCG or Genesys a card can carry a 0 there that the Builder lets you play three times.
+
+</details>
