@@ -1337,8 +1337,14 @@ fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
 
         let mut window = on_a_taken_folder(dir.path(), form, size, density);
         let words = note(&window);
-        let unread = "One file could not be read and was left as it is, in duel. Everything as it was is kept too, in Settings \u{203a} Data & offline \u{203a} Backups & restore.";
-        assert_eq!(words, unread);
+        let new = "This is the new Neue. Your 2 decks are here. Everything as it was is kept too, in Settings \u{203a} Data & offline \u{203a} Backups & restore.";
+        let unread = "One file could not be read and was left as it is, in duel.";
+        assert_eq!(words, format!("{new} {unread}"));
+        // The note of a crash at the same start stands beside it with its press, and takes the place of nothing (B1644).
+        let crash = Note::new("It closed after an error.").with("Copy report", |_| ()).lasting(20_000).staying();
+        window.hands.app.notes.beside(crash);
+        assert_eq!(note(&window), format!("{new} {unread} It closed after an error."));
+        assert!(window.hands.app.notes.said().is_some_and(Note::acts));
 
         neue_store::decks::save(
             window.hands.app.library.as_deref().expect("it"),
