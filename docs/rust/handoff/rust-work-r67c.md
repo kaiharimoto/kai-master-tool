@@ -654,7 +654,7 @@ question). *Taint means Keep* stands as it is until this is joined.
 3. **The help page of a night**: `docs/help/a-night.md`, its seven pictures drawn by `cargo test -p neue-runs --lib draws_the_help_page -- --ignored`, press by press as the page tells it.
 4. **A goal called reached or not** (B1683): the report said "1 goal to call reached or not", and nothing in the app let the person call it. *Reached* and *Not yet* stand under it now, and *Take it back*
    on the page until that is closed. *Not yet* opens the goal with no proof set, and the next swarm here goes on with it: what was said did not prove it. Two clicks are one; a word that comes after another device's does nothing and says so; it is
-   said in the words of the goal's own file, for a report may come from elsewhere. **For kai before it joins**: `for-kai-r67c/9-a-goal-reached-or-not.png`, before the word, after *Reached* and after *Not yet*: their word stands in the goal's own line. Claude at the desk hears of it. The help
+   said in the words of the goal's own file, for a report may come from elsewhere. **For kai before it joins**: `for-kai-r67c/9-a-goal-reached-or-not.png`, before the word and after *Reached*, critic A's reading taken in: the presses under the question, the goal said once. Their word stands in the goal's own line. Claude at the desk hears of it. The help
    page's text and two of its pictures go with it.
 5. **Met, not mended**: notes written after reading outside all have one name in the report, so that four stand there alike until *See* is pressed.
 6. **A No on which a later write stands** (B1695): it is kept as said, the question says that it waits for the later one, and the window's tick carries it out once that is decided, or the app is opened
@@ -667,3 +667,5 @@ question). *Taint means Keep* stands as it is until this is joined.
    by a sync and answers given on another device. 70 rounds of plans and 38 of notes ran through once point 7 was mended, which the notes found. *Not in it yet*: by keys alone, on a phone, and a deck
    taken out of its web before the yes.
 9. **Met, not mended**: the second click of two on a dialog's *Close* falls on the page under it. Over Siding it takes a card out of the plan.
+10. **How much of what changed is not done yet** (B1778): "Changed: 7 lines of play. 3 of them wait for your yes.", by the swarm's own review as it is now. Of another device's nothing is said. "On …" stands
+    under a run only where that was on another device.

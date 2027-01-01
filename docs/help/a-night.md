@@ -36,13 +36,12 @@ Press it.
 | **Your goal** | What you asked for, and how far it came. Ai says beforehand what would show that it is done, and the app counts that, not Ai |
 | **The app then set … goals more** | What it went on with once yours was over. **Given up** means that it looked and proved nothing new |
 | **Waits for you** | What it did not decide without you |
-| **Changed** | What is different now, a kind at a time. **See** shows one of them |
+| **Changed** | What is different now, a kind at a time. **See** shows one of them. Where some of it waits for your yes still, it says how much |
 | **Spent** | How often it asked the service, and what that cost where the app knows the price |
 
 The app makes this page from its own records. Where it does not know something, it says so.
 
-A goal **to call reached or not** is for you to judge: the proof Ai named is there, and whether that is what you wanted only you know. **Reached** ends it. **Not yet** opens it again: the next
-swarm on this deck goes on with it, and says anew what would show that it is done.
+Where the report asks whether your goal is reached, only you know. **Reached** ends it. **Not yet** opens it again, and the next swarm on this deck goes on with it.
 
 ## What waits for you
 
