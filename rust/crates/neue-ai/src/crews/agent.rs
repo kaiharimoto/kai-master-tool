@@ -40,6 +40,9 @@ use crate::helper::Unstopped;
 use crate::mcp_desk;
 use crate::talk::window;
 
+/// What an agent is at as it calls what the app has no name for.
+const NO_TOOL: &str = "A tool there is none of";
+
 /// `CIRCLING`.
 pub const CIRCLING: &str = "You have called this tool with this input three times running: your run ends here. Write your report now, with what you found.";
 /// `ENDED`.
@@ -197,7 +200,9 @@ impl Answers {
             self.circled.store(true, Ordering::SeqCst);
             return Ok(refused(call, CIRCLING));
         }
-        self.task.progress(&titled(&name.replace('_', " "))).map_err(|Stopped| stopped())?;
+        let known = self.names.iter().any(|open| open == name) || ai_tools::named(name).is_some();
+        let at = if known { titled(&name.replace('_', " ")) } else { NO_TOOL.to_string() };
+        self.task.progress(&at).map_err(|Stopped| stopped())?;
         // The study's browser is one thing, driven by one task at a time: a second waits its turn.
         if drives_browser(name) {
             let me = (self.by.crew.as_str(), self.by.task.as_str());
