@@ -24,11 +24,13 @@ no Google Drive, and no *Put back*."""
 import argparse
 import collections
 import concurrent.futures
+import hashlib
 import json
 import os
 import random
 import re
 import shutil
+import sqlite3
 import sys
 
 import fortnight as f
@@ -41,7 +43,51 @@ to_the_byte = f.holds
 FILES = {"a seminar": f"ai/seminars/{f.DECK}/one.json", "a talk": "ai/sessions/made-up.json", "a replay": "duel/replays/duel-one.json", "a rubric": f"shootout/{f.DECK}/alone.rubric.md",
          "a World's file": "world/made-up/files/one.js", "an effect": f"effects/{f.CARD}.js", "a presentation": "present/made-up.json", "a combo": "duel/combos/example-lanterns.json"}
 # What each week has one of changed at its end, and some of in between.
-MORE = ["groups", "siding", "drill", "event", "practice", "web", "foil", "format", "pin", *FILES, *(kind.path for kind in f.ENTRIES)]
+MORE = ["groups", "siding", "extra", "side", "drill", "event", "practice", "web", "foil", "format", "pin", *FILES, *(kind.path for kind in f.ENTRIES)]
+
+
+# What an app writes as it opens or runs, and no more: its locks, its log, its own notes of a sync (a folder's `.agreed` too), the copy it makes before its first
+# start, and what a folder's own workings are.
+ITS_OWN = re.compile(r"^(neue\.(lock|open)|logs/|backups/|sync/|updates/|cli-run/|fxcache/|crashes/|ai/run/|ai/cache/|operator/(alive\.json|quit|log\.jsonl)$|(.*/)?\.agreed$|.*\.db-(wal|shm|journal)$)")
+
+
+def whole(data):
+    """A device's folder: each file, and of the library each row."""
+    out = {}
+    for here, _, files in os.walk(data):
+        for name in files:
+            at = f"{here}/{name}"
+            path = os.path.relpath(at, data)
+            if not path.startswith("kai_master_tool.db"):
+                with open(at, "rb") as file:
+                    held = file.read()
+                # A log goes on, so what it was has to begin what it is.
+                out[path] = held if path.endswith(".jsonl") else hashlib.sha256(held).hexdigest()
+    library = sqlite3.connect(f"file:{data}/kai_master_tool.db?mode=ro", uri=True, timeout=30)
+    try:
+        for row in library.execute("SELECT * FROM deckEntity"):
+            out[f"library: the deck {row[0]}"] = repr(row)
+        for key, value in library.execute("SELECT prefKey, prefValue FROM preferenceEntity"):
+            doc = json.loads(value) if value.startswith("{") else value
+            for name, one in doc.items() if isinstance(doc, dict) else [("", doc)]:
+                for inner, this in one.items() if isinstance(one, dict) and name in ("ai", "sync", "operator", "world", "lounge", "start") else [("", one)]:
+                    out[f"library: {key} {name}{'.' + inner if inner else ''}"] = json.dumps(this, sort_keys=True)
+        out["library: cards"] = str(library.execute("SELECT count(*), total(id) FROM cardEntity").fetchone())
+    finally:
+        library.close()
+    return out
+
+
+def changed(was, now, seen):
+    """What is otherwise and is not an app's own; `seen` counts what is, by its folder."""
+    for what in sorted({*was, *now}):
+        if was.get(what) == now.get(what):
+            continue
+        # What it may write it may not take away, where that is a backup or what a sync kept aside.
+        if ITS_OWN.match(what) and not (what not in now and what.startswith(("backups/", "sync/kept/"))):
+            seen["/".join(what.split("/")[:2]) if what.startswith("ai/") else what.split("/")[0]] += 1
+        else:
+            yield f"{what} {'is gone' if what not in now else 'is new' if what not in was else 'is another'}: {str(was.get(what, ''))[:90]} became {str(now.get(what, ''))[:90]}"
 
 
 def without(holds, item, was, how):
@@ -131,7 +177,8 @@ class Three(f.Play):
         self.waits = 0
         self.meeting = False
         self.ledger, self.planted, self.page = None, collections.Counter(), None
-        self.by_app, self.told_of = collections.Counter(), []
+        self.step, self.away, self.returned, self.told_to, self.more_of = 0, {}, collections.Counter(), {}, {}
+        self.opened, self.told_of = collections.Counter(), []
         if args.carried:
             for d in self.devices:
                 d.place = f"{self.base}/place-{d.name}"
@@ -177,16 +224,68 @@ class Three(f.Play):
         """On the page, what was done on a device since it was last looked at."""
         if self.page is not None:
             now = d.holds(self.now)
-            self.ledger.wrote(d.name, self.page[d.name], now)
-            self.page[d.name] = now
+            since = d.wrote[self.told_to.get(d.name, 0):] if len(d.wrote) >= self.told_to.get(d.name, 0) else d.wrote
+            self.persons(d, self.page[d.name], now, self.means(since, []))
+            self.looked(d, now)
 
-    def looked(self, d):
+    def looked(self, d, now=None):
         if self.page is not None:
-            self.page[d.name] = d.holds(self.now)
+            self.page[d.name] = now or d.holds(self.now)
+            self.told_to[d.name] = len(d.wrote)
+
+    def persons(self, d, before, after, meant):
+        """What a person did on a device is theirs, and nothing else may have changed with it."""
+        for path, key in self.ledger.wrote(d.name, before, after, meant)[1]:
+            was, now = self.ledger.flat(before).get((path, key)), self.ledger.flat(after).get((path, key))
+            self.fault(f"{d.name} ({d.engine}): {path} {key[:60]} changed while a person did something else: {str(was)[:120]} became {str(now)[:120]}")
+
+    def means(self, wrote, said):
+        """What an edit may change, by what it wrote and what it said of itself: a path's things, and how many of them."""
+        some, parts_of, keys = collections.Counter(path for path, _ in wrote if path != f.GAMES), {}, {}
+        for path, held in wrote:
+            if path == f.GAMES:
+                keys.setdefault("prefs/prep.json", set()).add(f"games#{held}")
+            elif path.startswith("decks/") and held is not None:
+                parts_of.setdefault(path, set()).update(held if path in self.more_of else {"name", "main"})
+            elif path.startswith("webs/") and held is not None:
+                parts_of.setdefault(path, set()).update({"id", "name", *self.more_of.get(path, ())})
+        for path, names in self.more_of.items():
+            parts_of.setdefault(path, set()).update(names) if path.startswith(("decks/", "webs/")) else keys.setdefault(path, set()).update(names)
+        for line in said:
+            if " settings " in line:
+                keys.setdefault("prefs/neue.json", set()).add(line.rsplit(" ", 1)[1])
+            elif " plays the " in line:
+                keys.setdefault("prefs/format.json", set()).add("format")
+
+        def meant(path, changes):
+            if path in keys:
+                return {key for key in changes if any(key == one or key.startswith((f"{one}.", f"{one}#")) for one in keys[path])}
+            if path not in some:
+                return set()
+            if path in parts_of:
+                # A deck that was not there, or is gone, is that altogether.
+                return {key for key, (was, now) in changes.items() if None in (was, now) or week_ledger.fields(was, now) <= parts_of[path]}
+            gone = all(now is None for _, now in changes.values()) or all(was is None for was, _ in changes.values())
+            return set(changes) if gone or len(changes) <= some[path] or not (path in f.BY_PATH or path == f.MARKS) else set()
+        return meant
+
+    def on_the_way(self, d, before, after):
+        """What a sync took from a device that nobody had taken out: told once they meet, and counted where it comes back before."""
+        was, now = self.ledger.flat(before), self.ledger.flat(after)
+        for item in was:
+            if item not in now and (d.name, item) not in self.away and not any(one.now is None for one in self.ledger.writes.get(item, [])):
+                self.away[(d.name, item)] = self.step
+                self.say(f"  {d.name} has {item[0]} {item[1][:60]} no more")
+        for who, item in [key for key in self.away if key[0] == d.name]:
+            if item in now:
+                self.returned[self.step - self.away.pop((who, item))] += 1
+                self.say(f"  {d.name} has {item[0]} {item[1][:60]} again")
 
     def sync(self, d, cut=None):
         self.noted(d)
         wrong = len(self.wrong)
+        before = d.holds(self.now) if self.ledger else None
+        self.step += 1
         said = super().sync(d, cut)
         if self.args.carried and not self.meeting and len(self.wrong) > wrong and NOT_YET in self.wrong[-1]:
             self.wrong.pop()
@@ -196,7 +295,9 @@ class Three(f.Play):
         self.carry(1)
         if self.ledger:
             self.ledger.synced([d.name])
-        self.looked(d)
+            after = d.holds(self.now)
+            self.on_the_way(d, before, after)
+            self.looked(d, after)
         return said
 
     def together(self, devices=None):
@@ -206,6 +307,8 @@ class Three(f.Play):
         now = self.now
         for d in devices:
             self.noted(d)
+        before = [d.holds(self.now) for d in devices] if self.ledger else []
+        self.step += 1
         said = list(self.pool.map(lambda d: d.do(now, "sync"), devices))
         for d, one in zip(devices, said):
             d.restamped(now)
@@ -220,8 +323,10 @@ class Three(f.Play):
         self.carry(self.chance.choice([0.3, 0.7, 1]))
         if self.ledger:
             self.ledger.synced([d.name for d in devices])
-        for d in devices:
-            self.looked(d)
+            for d, was in zip(devices, before):
+                after = d.holds(self.now)
+                self.on_the_way(d, was, after)
+                self.looked(d, after)
         return [one.get("counts") or [0] * 5 for one in said]
 
     def meet(self, at_once):
@@ -545,17 +650,19 @@ class Three(f.Play):
     def edit(self, d, about=None):
         if self.ledger is None:
             return super().edit(d, about)
-        before = d.holds(self.now)
-        if self.r.random() < 0.3:
-            self.more(d, self.r.choice(MORE))
-        else:
-            super().edit(d, about)
-        self.ledger.wrote(d.name, before, d.holds(self.now))
+        self.by_hand(d, lambda: self.more(d, self.r.choice(MORE)) if self.r.random() < 0.3 else super(Three, self).edit(d, about))
+
+    def by_hand(self, d, does):
+        """One edit of a person's on a device, and nothing but that is theirs."""
+        before, wrote, said, self.more_of = d.holds(self.now), len(d.wrote), len(self.log), {}
+        does()
+        self.persons(d, before, d.holds(self.now), self.means(d.wrote[wrote:], self.log[said:]))
+        self.more_of = {}
 
     def more(self, d, what):
         """What the days from a seed do not touch: the parts of a deck beside its cards, Prep beside its games, a web's decks, a talk."""
         token, held = self.token(), d.holds(self.now)
-        if what in ("groups", "siding", "both"):
+        if what in ("groups", "siding", "both", "extra", "side"):
             decks = sorted(p for p in held if p.startswith("decks/"))
             path = "decks/example-lanterns.json" if what == "both" or not decks else self.r.choice(decks)
             if path not in held:
@@ -563,18 +670,26 @@ class Three(f.Play):
             deck = json.loads(held[path])
             extended = dict(deck.get("extended") or {})
             cards = deck.get("main") or [f.CARD]
+            more = {}
             if what == "groups":
                 extended["groups"] = {"defs": [{"id": "g1", "name": f"Made up {token}", "color": self.tokens % 8, "order": 0}], "cards": {str(cards[0]): "g1"}, "lens": "ROLES"}
             elif what == "siding":
                 plan = {"out": cards[:1], "in": [f.CARD + 31], "note": f"Made up {token}"}
                 extended["siding"] = {"matchups": [{"id": "m1", "name": "Made up", "first": plan, "second": plan}]}
-            else:
+            elif what == "both":
                 cards = [*cards, f.CARD + self.tokens % 50]
-            d.do(self.now, "deck", id=path[6:-5], name=deck["name"], cards=cards, extended=extended)
+            else:
+                more = {what: [*deck.get(what, [])[:14], f.CARD + 20 + self.tokens % 15]}
+            self.more_of[path] = {{"groups": "extended", "siding": "extended", "both": "main"}.get(what, what)}
+            d.do(self.now, "deck", id=path[6:-5], name=deck["name"], cards=cards, extended=extended, **more)
+            # All the fortnight's own look holds of a deck is its name and its main deck.
         elif what in ("drill", "event", "practice"):
             doc = json.loads(held["prefs/prep.json"])
+            name = self.r.choice([token, "made-up"])
+            first = doc["games"][0]["id"] if doc.get("games") else ""
+            self.more_of["prefs/prep.json"] = {{"drill": f"drills.{name}", "event": "events", "practice": f"games#{first}"}[what]}
             if what == "drill":
-                doc.setdefault("drills", {})[self.r.choice([token, "made-up"])] = {"seen": self.tokens, "correct": 1, "lastAt": self.now, "box": 2}
+                doc.setdefault("drills", {})[name] = {"seen": self.tokens, "correct": 1, "lastAt": self.now, "box": 2}
             elif what == "event":
                 doc["events"] = [dict(one, notes=f"Made up {token}") for one in doc.get("events", [])]
             else:
@@ -584,10 +699,13 @@ class Three(f.Play):
             webs = sorted(p for p in held if p.startswith("webs/"))
             if not webs:
                 return
-            web = json.loads(held[self.r.choice(webs)])
+            path = self.r.choice(webs)
+            web = json.loads(held[path])
+            self.more_of[path] = {"notes", "entries"}
             web.update(notes=f"Made up {token}", updatedAtEpochMs=self.now, entries=[*web.get("entries", []), {"deckId": token, "share": 5}])
             d.do(self.now, "web", text=json.dumps(web))
         elif what in ("foil", "format"):
+            self.more_of["prefs/neue.json" if what == "foil" else "prefs/format.json"] = {what}
             if what == "foil":
                 d.do(self.now, "settings", text=json.dumps(dict(json.loads(held["prefs/neue.json"]), foil=f"Made up {token}")))
             else:
@@ -613,18 +731,29 @@ class Three(f.Play):
         self.say(f"  {d.name} changes {what} {token}")
 
     def again(self, d, engine):
-        """The other app on the same folder, which changes nothing that travels but what is said."""
+        """The other app on the same folder, which changes nothing but what is named (`ITS_OWN`): not of what travels, nor of the rest."""
         if self.ledger is None:
             return super().again(d, engine)
         self.noted(d)
         before = d.holds(self.now)
-        super().again(d, engine)
+        d.close(self.now)
+        d.restamped(self.now)
+        folder = whole(d.data)
+        d.start(engine, self.now)
+        d.restamped(self.now)
+        self.say(f"  {d.name} opened again, {engine}")
+        for what in changed(folder, whole(d.data), self.opened):
+            self.fault(f"{engine}, opened on {d.name}: {what}")
         after = d.holds(self.now)
-        self.looked(d)
-        for path, key in self.ledger.wrote(d.name, before, after):
+        self.looked(d, after)
+        for path, key in self.ledger.wrote(d.name, before, after, lambda *_: set())[1]:
             was, now = self.ledger.flat(before).get((path, key)), self.ledger.flat(after).get((path, key))
-            self.by_app[f"{path} {key[:60]}"] += 1
             self.fault(f"{engine}, opened on {d.name}, made {str(now)[:120]} of {path} {key[:60]}, which was {str(was)[:120]}")
+
+    def stays(self, d):
+        """What a device holds that does not travel, and that is not an app's own."""
+        travels = {os.path.relpath(d.file(path), d.data) for path in d.holds(self.now)}
+        return {path: held for path, held in whole(d.data).items() if path not in travels and not path.startswith("library:") and not ITS_OWN.match(path)}
 
     def aside(self):
         """Every file that a device keeps aside, as the ledger reads one."""
@@ -636,13 +765,14 @@ class Three(f.Play):
                     with open(f"{here}/{name}", "rb") as file:
                         held = file.read()
                     try:
-                        out.add(week_ledger.parts(path, held)[0].get("file"))
+                        out.add(week_ledger.parts(path, held)[0].get("file", (None,))[0])
                     except (ValueError, KeyError, TypeError, AttributeError):
                         out.add(held)
         return out
 
     def judged_now(self, step, all_):
         """Each thing is what the last who wrote it made of it (week_ledger.py); and each device reads all it has."""
+        self.away.clear()
         for what, why in self.ledger.met(all_[0], self.aside()):
             if why and not (why == "B1710" and "B1710" in self.args.mended):
                 self.say(f"  KNOWN {why}: {what}")
@@ -661,15 +791,11 @@ class Three(f.Play):
         for n, what in enumerate(MORE):
             d = self.devices[(n + self.seed) % 3]
             self.now += MINUTE
-            was = d.holds(self.now)
-            self.more(d, what)
-            self.ledger.wrote(d.name, was, d.holds(self.now))
+            self.by_hand(d, lambda d=d, what=what: self.more(d, what))
         # One deck on two of them.
         for d in self.devices[:2]:
             self.now += MINUTE
-            was = d.holds(self.now)
-            self.more(d, "both")
-            self.ledger.wrote(d.name, was, d.holds(self.now))
+            self.by_hand(d, lambda d=d: self.more(d, "both"))
         whole = self.meet(False)[1][0]
         aside = self.aside()
         known = {what for what, _ in self.ledger.judge(whole, aside)[0]}
@@ -705,11 +831,19 @@ class Three(f.Play):
         return out + ahead
 
     def week(self):
+        # The made-up mark says of one puzzle that it was right and wrong, which no app lets stand.
+        desk = self.devices[0]
+        marks = json.loads(desk.read(f"{GUIDE}.notes.json"))
+        for one in marks["marks"]:
+            one["missed"] = [puzzle + 1 for puzzle in one.get("got", [])]
+        desk.write(f"{GUIDE}.notes.json", json.dumps(marks).encode(), self.now - f.DAY)
+        desk.wrote.clear()
         self.begin()
         # The one that has something goes first: a device that meets the place for the first time takes what is there.
         self.sync(self.devices[0])
         _, all_ = self.meet(False)
         self.ledger = week_ledger.Ledger(all_[0])
+        self.at_home = [self.stays(d) for d in self.devices]
         # What is set down here is what stood before the week, all of it.
         for path, held in self.like.items():
             if all_[0].get(path) != held and not week_ledger.parts(path, all_[0][path] if path in all_[0] else b"{}") == week_ledger.parts(path, held):
@@ -745,6 +879,14 @@ class Three(f.Play):
                 _, all_ = self.meet(self.r.random() < 0.5)
                 self.judged_now(what, all_)
         self.losses()
+        for d, was in zip(self.devices, self.at_home):
+            for path, held in self.stays(d).items():
+                if isinstance(held, bytes) and held.startswith(was.get(path, held)):
+                    self.opened[f"a log went on: {path}"] += held != was.get(path, held)
+                elif was.get(path) not in (None, held):
+                    self.fault(f"{d.name}: {path}, which does not travel, is another after the week")
+            for path in set(was) - set(self.stays(d)):
+                self.fault(f"{d.name}: {path}, which does not travel, is gone after the week")
         self.end()
         return self
 
@@ -794,6 +936,11 @@ def main():
         for what in play.ledger.bare if play.ledger else []:
             print("    no copy of one version, by the apps' rule:", what[:400])
         if play.ledger:
+            for steps, count in play.returned.items():
+                rule[f"gone from one device for {steps} syncs, then back"] += count
+            for what, count in play.opened.items():
+                if count:
+                    rule[what if what.startswith("a log") else f"written by an app as it opened: {what}"] += count
             known.update(play.ledger.known)
             rule.update(play.ledger.rule)
             planted.update(play.planted)

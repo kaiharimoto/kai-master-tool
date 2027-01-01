@@ -7,11 +7,16 @@ the device held it before and after, so that it is known who wrote over what. Wh
 - what nobody touched is as it was;
 - what one device alone wrote is as it wrote it last, and so is what another wrote over having seen it;
 - what two wrote not knowing of each other is one of the two. Of a deck the other is there too, as a copy; of all else it is counted, and
-  whether it was kept aside, for that is the apps' rule and no fault.
+  whether it was kept aside, for that is the apps' rule and no fault;
+- what one changed and another took out, not knowing of each other, is there as it was changed. Of Ai's own entries either may stand, and it
+  is said which.
+
+A person's edit says what it means to change. Whatever else is otherwise after it is no person's, and a difference by itself.
 
 Anything else is a difference. One that is known already is named by its row in docs/rust/BUGS.md and counted by itself."""
 import collections
 import json
+import typing
 
 import fortnight as f
 
@@ -29,19 +34,39 @@ def said(value):
     return json.dumps(value, sort_keys=True)
 
 
+class Write(typing.NamedTuple):
+    """One thing written: by whom, what the device held before, what it holds since, its number, what the device had seen, and the same
+    with what stands for nothing in it."""
+    device: str
+    was: object
+    now: object
+    n: int
+    seen: frozenset
+    exact: object
+
+
+def fields(was, now):
+    """The fields in which two documents differ."""
+    was, now = (json.loads(one) if one is not None else {} for one in (was, now))
+    return {key for key in {*was, *now} if was.get(key) != now.get(key)}
+
+
 def parts(path, held):
-    """The things in a file by their keys, and the keys that stand in it twice."""
+    """The things in a file by their keys, each without what stands for nothing and with it, and the keys that stand in it twice."""
     out, twice = {}, []
 
-    def put(key, value):
+    def put(key, value, exact=None):
         if key in out:
             twice.append(key)
-        out[key] = value
+        out[key] = (value, value if exact is None else exact)
+
+    def told(key, doc):
+        put(key, said(lean(doc)), said(doc))
 
     if path.startswith("decks/"):
-        put("deck", said(lean(json.loads(held))))
+        told("deck", json.loads(held))
     elif path.startswith("webs/"):
-        put("web", said(lean({k: v for k, v in json.loads(held).items() if k != "updatedAtEpochMs"})))
+        told("web", {k: v for k, v in json.loads(held).items() if k != "updatedAtEpochMs"})
     elif path.startswith("prefs/"):
         for key, value in json.loads(held).items():
             if isinstance(value, dict):
@@ -49,7 +74,7 @@ def parts(path, held):
                     put(f"{key}.{inner}", said(one))
             elif isinstance(value, list) and value and all(isinstance(one, dict) and "id" in one for one in value):
                 for one in value:
-                    put(f"{key}#{one['id']}", said(lean(one)))
+                    told(f"{key}#{one['id']}", one)
             elif value not in (None, [], "", {}):
                 put(key, said(value))
     elif path == f.MARKS:
@@ -60,9 +85,9 @@ def parts(path, held):
         kind = f.BY_PATH[path]
         doc = kind.load(held)
         for one in kind.of(doc):
-            put(f"#{kind.ident(one)}", said(lean(one)))
+            told(f"#{kind.ident(one)}", one)
         if isinstance(doc, dict):
-            put("the rest", said(lean({k: v for k, v in doc.items() if k not in kind.at and k not in ("updatedAt", "version") and (k, v) != ("next", 1)})))
+            told("the rest", {k: v for k, v in doc.items() if k not in kind.at and k not in ("updatedAt", "version") and (k, v) != ("next", 1)})
     elif f.is_note(path):
         rest = []
         for line in held.decode().split("\n"):
@@ -73,7 +98,7 @@ def parts(path, held):
         put("the rest", "\n".join(rest))
     elif path.endswith(".json"):
         doc = json.loads(held)
-        put("file", said(lean({k: v for k, v in doc.items() if k != "version"} if path.startswith("shootout/") else doc)))
+        told("file", {k: v for k, v in doc.items() if k != "version"} if path.startswith("shootout/") else doc)
     else:
         put("file", held)
     return out, twice
@@ -90,8 +115,9 @@ class Ledger:
     def __init__(self, holds):
         self.cache = {}
         self.base = self.flat(holds)
+        self.exactly = {item: self.exact(item) for item in self.base}
         self.paths = set(holds)
-        self.writes = collections.defaultdict(list)  # (path, key): (device, what it held before, what it holds now, its number).
+        self.writes = collections.defaultdict(list)  # (path, key): every Write of it, in their order.
         self.n, self.sent, self.seen = 0, set(), collections.defaultdict(set)  # Writes by number: in the place, and on each device.
         self.whole = set()  # (device, path) deleted whole.
         self.past = collections.defaultdict(list)  # Everything a thing ever was.
@@ -108,8 +134,12 @@ class Ledger:
             at = self.cache.get(path)
             if at is None or at[0] != held:
                 at = self.cache[path] = (held, parts(path, held))
-            out.update({(path, key): value for key, value in at[1][0].items()})
+            out.update({(path, key): value for key, (value, _) in at[1][0].items()})
         return out
+
+    def exact(self, item):
+        """A thing of what was made `flat` last, with what stands for nothing in it."""
+        return self.cache[item[0]][1][0][item[1]][1]
 
     def synced(self, devices):
         """`devices` synced at one moment. What one that was ended, or whose cloud is late, may not have sent or taken counts as if it had:
@@ -119,27 +149,40 @@ class Ledger:
         for d in devices:
             self.seen[d] |= self.sent
 
-    def wrote(self, device, before, after):
-        """Everything `device` holds otherwise than it did."""
+    def wrote(self, device, before, after, meant=None):
+        """What `device` holds otherwise than it did is its person's, where `meant(path, {key: (was, now)})` has those keys among what it
+        answers; the rest is no person's, and stays to be judged. Answers both."""
         was, now = self.flat(before), self.flat(after)
-        self.whole |= {(device, path) for path in set(before) - set(after)}
-        self.whole -= {(device, path) for path in set(after) - set(before)}
-        out = [item for item in set(was) | set(now) if was.get(item) != now.get(item)]
-        for item in out:
+        by_path = collections.defaultdict(dict)
+        for item in {*was, *now}:
+            if was.get(item) != now.get(item):
+                by_path[item[0]][item[1]] = (was.get(item), now.get(item))
+        mine, others = [], []
+        for path, changes in sorted(by_path.items()):
+            yes = set(changes) if meant is None else meant(path, changes)
+            for key in sorted(changes, key=str):
+                (mine if key in yes else others).append((path, key))
+        for path in {path for path, _ in mine}:
+            if path in before and path not in after:
+                self.whole.add((device, path))
+            elif path in after and path not in before:
+                self.whole.discard((device, path))
+        for item in mine:
             self.n += 1
-            self.writes[item].append((device, was.get(item), now.get(item), self.n, frozenset(self.seen[device])))
+            exact = self.exact(item) if item in now else None
+            self.writes[item].append(Write(device, was.get(item), now.get(item), self.n, frozenset(self.seen[device]), exact))
             self.past[item].append(now.get(item))
-        self.seen[device] |= {self.writes[item][-1][3] for item in out}
-        return sorted(out)
+        self.seen[device] |= {self.writes[item][-1].n for item in mine}
+        return mine, others
 
     @staticmethod
     def heads(writes):
-        """What was written and nobody who had seen it wrote over, each once."""
+        """What was written and nobody wrote over who held that very thing, each once."""
         out = []
-        for at, (device, _, now, n, _) in enumerate(writes):
-            over = any(other == device or was == now and n in seen for other, was, _, _, seen in writes[at + 1:])
-            if not over and now not in out:
-                out.append(now)
+        for at, one in enumerate(writes):
+            over = any(later.was == one.now and (later.device == one.device or one.n in later.seen) for later in writes[at + 1:])
+            if not over and one.now not in out:
+                out.append(one.now)
         return out
 
     def judge(self, holds, aside=()):
@@ -149,7 +192,7 @@ class Ledger:
         for path in holds:
             out += [(f"{path} has {key[:60]} twice", None) for key in self.cache[path][1][1]]
         copies = [value for (path, _), value in now.items() if path.startswith("decks/") and (path, "deck") not in self.base]
-        copies += [was for (path, _), all_ in self.writes.items() if path.startswith("decks/") for _, was, *_ in all_ if was]
+        copies += [was for (path, _), all_ in self.writes.items() if path.startswith("decks/") for was in (one.was for one in all_) if was]
         copies = [json.loads(value) for value in copies if COPY in json.loads(value)["name"]]
 
         def kept(deck):
@@ -174,9 +217,9 @@ class Ledger:
                     out.append((f"{called} came from nowhere", None))
                 continue
             if got not in heads:
-                others = [value for _, _, value, *_ in writes]
-                if got is not None and heads == [None] and any(p == path for _, p in self.whole) and any(
-                        p == path and (d, path) not in self.whole for (p, _), all_ in self.writes.items() for d, *_ in all_):
+                others = [one.now for one in writes]
+                elsewhere = any(p == path and (one.device, path) not in self.whole for (p, _), all_ in self.writes.items() for one in all_)
+                if got is not None and heads == [None] and any(p == path for _, p in self.whole) and elsewhere:
                     rule["deleted on one and changed on another: the change stands"] += 1
                     continue
                 if path.startswith("ai/guides/") and got is not None and len(heads) > 1 and self.mixed(got, heads):
@@ -189,13 +232,19 @@ class Ledger:
                 why = None
                 if got is None and any(v is None for v in self.past[item][:-1]) and self.past[item][-1] in self.past[item][:-1]:
                     why = "B1006"
-                elif path.startswith("prefs/") and got in self.past[item] and len({d for d, *_ in writes}) > 1:
+                elif path.startswith("prefs/") and got in self.past[item] and len(heads) > 1:
                     why = "B1007"
                 elif self.ended and (key == "file" or path.startswith("ai/guides/")) and got in [was, *others]:
                     why = "B1710"
+                elif self.ended and path.startswith("decks/") and got in [was, *others] and all(h is not None and kept(h) for h in heads):
+                    why = "B1710"  # The newer is there, under a copy's name.
                 wanted = " or ".join("gone" if h is None else str(h)[:160] for h in heads)
-                out.append((f"{called} is {how}: {str(got)[:160]} and not {wanted}; written by {[d for d, *_ in writes] or 'nobody'}", why))
+                out.append((f"{called} is {how}: {str(got)[:160]} and not {wanted}; written by {[one.device for one in writes] or 'nobody'}", why))
                 continue
+            if got is not None:
+                exact = [one.exact for one in writes if one.now == got] or [self.exactly.get(item)]
+                if self.exact(item) not in exact:
+                    rule[f"written out or left out, as it stands for nothing: {self.leftout(path, key, exact[-1], self.exact(item))}"] += 1
             for other in heads:
                 # Changed and made again just as it was before they parted: nothing of it is lost with that.
                 if other == got or other == was:
@@ -204,14 +253,18 @@ class Ledger:
                     if other is not None and not kept(other):
                         out.append((f"{called}: a version is nowhere: {other[:200]}", None))
                     rule["a deck changed on two: both are there" if other is not None else "a deck deleted on one and changed on another: it stays"] += 1
+                elif got is None and not (path.startswith("ai/") and key != "file"):
+                    # An edit always beats a deletion (docs/SYNC.md).
+                    again = "B1006" if self.past[item].count(other) > 1 else None
+                    out.append((f"{called} is gone, taken out on one, and another had changed it to {str(other)[:160]}", again))
                 elif other is None or got is None:
-                    rule[f"{self.kind(item)}: taken out on one, changed on another"] += 1
+                    rule[f"{self.kind(item)}: taken out on one, changed on another: the {'deletion' if got is None else 'change'} stands"] += 1
                 else:
                     last = heads[-1] == got
                     there = key == "file" and other in aside
                     rule[f"{self.kind(item)}: changed on two, the {'later' if last else 'earlier'} stands" + (", the other kept aside" if there else "")] += 1
                     if key == "file" and not there:
-                        self.bare.append(f"{path}: {[(d, str(v)[-60:]) for d, _, v, *_ in writes]}, {str(got)[-60:]} stands")
+                        self.bare.append(f"{path}: {[(one.device, str(one.now)[-60:]) for one in writes]}, {str(got)[-60:]} stands")
         return out, rule, held
 
     @staticmethod
@@ -220,7 +273,27 @@ class Ledger:
             got, heads = json.loads(got), [json.loads(h) for h in heads if h is not None]
         except ValueError:
             return False
-        return isinstance(got, dict) and all(any(h.get(k) == v for h in heads) for k, v in got.items())
+        if not isinstance(got, dict) or not all(isinstance(h, dict) for h in heads):
+            return False
+        return all(any(h.get(k) == v for h in heads) for k, v in got.items()) and all(k in got for k in heads[0] if all(k in h for h in heads))
+
+    @staticmethod
+    def leftout(path, key, one, other):
+        """The fields, by the way to each, that one of two has and that say nothing in it."""
+        def ways(doc, at=""):
+            if isinstance(doc, dict):
+                for name, value in doc.items():
+                    yield from ways(value, f"{at}.{name}")
+            elif isinstance(doc, list):
+                for value in doc:
+                    yield from ways(value, f"{at}[]")
+            yield at, said(doc)
+        try:
+            a, b = ({(w, v) for w, v in ways(json.loads(one)) if v in ("null", "[]", '""', "{}", "0", "0.0", "false")} for one in (one, other))
+        except (ValueError, TypeError):
+            return f"{path} {key}"
+        name = "/".join(part if not any(c.isdigit() for c in part) else "*" for part in path.split("/"))
+        return f"{name}: {', '.join(sorted({f'{w[1:]} = {v}' for w, v in a ^ b}))[:200] or 'the same in another order'}"
 
     @staticmethod
     def kind(item):
@@ -255,6 +328,7 @@ class Ledger:
         self.known.update(why for _, why in out if why)
         self.held += held
         self.base, self.paths = self.flat(holds), set(holds)
+        self.exactly = {item: self.exact(item) for item in self.base}
         for item, value in self.base.items():
             if self.past[item][-1:] != [value]:
                 self.past[item].append(value)

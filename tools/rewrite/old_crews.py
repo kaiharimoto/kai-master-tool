@@ -19,6 +19,7 @@ goes that is younger, waits or is in the first fourteen days, and its line is th
 list's entry that anybody made is there (fortnight.py's and day_five.py's questions). Asked at the end, once all are on and a few days have gone: every
 device has each line, no history that was cleared is anywhere, and it stays so."""
 import argparse
+import collections
 import copy
 import json
 import os
@@ -87,6 +88,7 @@ class Days(day_five.Three):
         self.switched = {}
         self.chance = random.Random(seed * 7 + 1)
         self.ahead = {}
+        self.early, self.whose = [], collections.Counter()
 
     # ---- crews
 
@@ -157,6 +159,8 @@ class Days(day_five.Three):
             with open(d.arm, "w") as arm:
                 arm.write(str(cut))
             env.update(NEUE_CUT_FILE=d.arm, LD_PRELOAD=self.args.cut)
+        if self.args.plant == "idle":
+            return
         did = subprocess.run([self.args.programs[d.engine][1], "--exact", "a_day_s_look_as_it_is_told", "--nocapture"], env=env, capture_output=True, text=True)
         if os.path.exists(d.arm):
             os.remove(d.arm)
@@ -165,10 +169,14 @@ class Days(day_five.Three):
             return
         d.restamped(self.now)
         self.looks += 1
-        if self.args.plant and self.looks == 150:
+        if self.args.plant in ("deletes", "history") and self.looks == 150:
             self.plants(d)
         after = every(d.data)
         gone = set(before) - set(after)
+        # A file of lines only grows, by whole lines.
+        for path in before:
+            if path.startswith(ENDED) and path in after and not set(before[path][0].split(b"\n")) <= set(after[path][0].split(b"\n")):
+                self.fault(f"{d.name}: a line of {path} went in a look")
         texts = [held.decode() for path, (held, _) in after.items() if path.startswith(ENDED)]
         lines = {json.loads(one)["id"] for text in texts for one in text.split("\n") if one.strip()}
         cleared = set()
@@ -195,7 +203,10 @@ class Days(day_five.Three):
                 if now - self.switched[d.name] < 14 * DAY:
                     self.fault(f"{d.name} cleared a crew in its first fourteen days")
                 if (self.now - c.truly) < 30 * DAY:
-                    self.early = [*getattr(self, "early", []), round((self.now - c.truly) / DAY)]
+                    # No fault: the rule goes by the device's own clock. Which of the two times it had wrong is said.
+                    self.early.append(round((self.now - c.truly) / DAY))
+                    self.whose["as it looked" if abs(d.offset) >= DAY else "as the crew ended"] += 1
+                    self.say(f"    early: the clock was {d.offset // DAY} days out now and {(c.ended - c.truly) // DAY} as it ended")
             c.cleared = True
             # It is gone everywhere from now on, by nobody's loss.
             d.wrote.append((c.history, None))
@@ -386,21 +397,43 @@ class Days(day_five.Three):
 
     def ends(self, all_):
         """In the end every line is everywhere and no history of a cleared crew is anywhere; what was not cleared is whole."""
-        self.again = 0
+        self.stay_again, self.twice = 0, 0
         for d, held in zip(self.devices, all_):
-            lines = set()
+            lines = {}
             for path in held:
                 if path.startswith(ENDED):
-                    lines |= {json.loads(one)["id"] for one in d.read(path).decode().split("\n") if one.strip()}
+                    for one in d.read(path).decode().split("\n"):
+                        if one.strip():
+                            line = json.loads(one)
+                            lines.setdefault(line["id"], []).append(line)
+            for here, _, files in os.walk(f"{d.data}/ai"):
+                half = [name for name in files if ".writing-" in name]
+                if half:
+                    self.fault(f"{d.name} has {half[0]} in {here[len(d.data) + 1:]}, left half written")
             for c in self.crews:
                 ident = f"{c.conversation}/{c.run}"
                 if c.cleared and ident not in lines:
                     self.fault(f"{d.name} has no line of {ident}")
+                for line in lines.get(ident, [])[:1]:
+                    if self.args.plant == "line" and c is next(c for c in self.crews if c.cleared):
+                        line = {k: v for k, v in line.items() if k != "costUsd"}
+                    # What it was, what for, how it ended and what it cost.
+                    want = {"conversation": c.conversation, "run": c.run, "began": c.began, "ended": c.ended, "profile": "Study", "what": f"Look at {c.tasks[0]}",
+                            "input": 100 * len(c.tasks), "output": 10 * len(c.tasks), "costUsd": 0.5 * len(c.tasks)}
+                    other = {k: (v, line.get(k)) for k, v in want.items() if line.get(k) != v}
+                    if other or [(t["id"], t["state"]) for t in line.get("tasks", [])] != [(t, "done") for t in c.tasks]:
+                        self.fault(f"{d.name}: the line of {ident} says otherwise: {other or line.get('tasks')}")
+                if len(lines.get(ident, [])) > 1:
+                    self.twice += 1
+                due = c.device is d and d.engine != "kotlin" and not any(o.waits and o.device is d and o.conversation == c.conversation for o in self.crews)
+                due = due and self.now - max(c.ended, c.decided) > 32 * DAY and self.now - self.switched[d.name] > 16 * DAY
+                if due and not c.cleared:
+                    self.fault(f"{d.name} has not cleared {ident}, {(self.now - max(c.ended, c.decided)) / DAY:.0f} days old")
                 # A folder put back from an older copy may have the change waiting again: then its crew stays, log and all.
                 record = f"{c.device.data}/ai/crews/{c.conversation}/wrote.json" if c.device else ""
                 again = c.cleared and os.path.exists(record) and any(w["state"] == "pending" for w in json.load(open(record)))
                 if again:
-                    self.again += c.device is d
+                    self.stay_again += c.device is d
                     continue
                 if c.cleared and c.history in held:
                     self.fault(f"{d.name} has the history of {ident} again")
@@ -427,7 +460,7 @@ def main():
     p.add_argument("--seeds", default="1-5")
     p.add_argument("--days", type=int, default=110)
     p.add_argument("--cuts", action="store_true")
-    p.add_argument("--plant", choices=["deletes", "history"])
+    p.add_argument("--plant", choices=["deletes", "history", "idle", "line"])
     args = p.parse_args()
     args.folder, args.conflicted, args.mended, args.carried, args.rust = os.path.realpath(args.folder), False, "", False, ""
     args.programs = {name: programs.split(",") for name, programs in (one.split("=", 1) for one in args.program)}
@@ -444,10 +477,10 @@ def main():
                 for d in play.devices:
                     if d.proc and d.proc.poll() is None:
                         d.proc.kill()
-            again = getattr(play, "again", 0)
+            again = getattr(play, "stay_again", 0)
             left = sum(not c.cleared for c in play.crews)
-            print(f"{mix} {seed}: {len(play.crews)} crews, {play.went} cleared, {left} stay, {again} wait again, {play.looks} looks, {len(play.wrong)} wrong"
-                  + (f", {len(play.early)} by a wrong clock, {sorted(play.early)} days after their end" if hasattr(play, "early") else "") + f" ({'; '.join(play.story) or 'nothing odd'})", flush=True)
+            print(f"{mix} {seed}: {len(play.crews)} crews, {play.went} cleared, {left} stay, {again} wait again, {getattr(play, 'twice', 0)} lines twice, {play.looks} looks, {len(play.wrong)} wrong"
+                  + (f", {len(play.early)} by a wrong clock, {sorted(play.early)} days after their end, {dict(play.whose)}" if play.early else "") + f" ({'; '.join(play.story) or 'nothing odd'})", flush=True)
             for what in play.wrong[:8]:
                 print("   ", what[:300], flush=True)
             wrong += len(play.wrong)

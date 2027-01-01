@@ -175,9 +175,16 @@ impl Switched {
         match word(said, "do").as_str() {
             "deck" => {
                 let was = decks::by_id(library(), &word(said, "id")).expect("read");
-                let cards = said["cards"].as_array().expect("cards").iter();
-                let cards =
-                    cards.map(|card| CardId(i32::try_from(card.as_i64().expect("one")).expect("a card"))).collect();
+                let cards = |key: &str| -> Option<Vec<CardId>> {
+                    let one = |card: &Value| CardId(i32::try_from(card.as_i64().expect("a number")).expect("a card"));
+                    Some(said.get(key)?.as_array().expect("cards").iter().map(one).collect())
+                };
+                let held = was.as_ref().map(|was| was.entry.deck.clone()).unwrap_or_default();
+                let deck = Deck {
+                    main: cards("cards").unwrap_or_default(),
+                    extra: cards("extra").unwrap_or(held.extra),
+                    side: cards("side").unwrap_or(held.side),
+                };
                 let (extended, notes) = was.map(|was| (was.extended, was.entry.notes)).unwrap_or_default();
                 // Its groups and its siding plans, where they are what is changed.
                 let extended = match said.get("extended") {
@@ -186,7 +193,6 @@ impl Switched {
                     }
                     None => extended,
                 };
-                let deck = Deck { main: cards, ..Deck::default() };
                 let (id, name) = (word(said, "id"), word(said, "name"));
                 decks::save(library(), &id, &name, &deck, extended.as_ref(), &notes, self.now.get()).expect("saved");
             }

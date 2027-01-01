@@ -89,7 +89,12 @@ class FortnightDevice {
             "open" -> open(word("place"), word("name"))
             "deck" -> {
                 val was = h.deps.deckRepository.byId(word("id"))
-                val deck = Deck(main = said.getValue("cards").jsonArray.map { CardId(it.jsonPrimitive.int) })
+                fun cards(key: String) = said[key]?.jsonArray?.map { CardId(it.jsonPrimitive.int) }
+                val deck = Deck(
+                    main = cards("cards").orEmpty(),
+                    extra = cards("extra") ?: was?.entry?.deck?.extra.orEmpty(),
+                    side = cards("side") ?: was?.entry?.deck?.side.orEmpty(),
+                )
                 // Its groups and its siding plans, where they are what is changed.
                 val extended = said["extended"]?.jsonObject ?: was?.extended
                 h.deps.deckRepository.save(word("id"), word("name"), deck, extended, was?.entry?.notes.orEmpty())
