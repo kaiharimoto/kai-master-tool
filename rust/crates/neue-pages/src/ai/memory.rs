@@ -41,7 +41,6 @@ use super::apart;
 use super::cards::Names;
 use super::lazy::Lazy;
 use super::marks::{self, Standing};
-use super::review;
 use super::skill_files;
 use super::state::AiState;
 use crate::ai::hands;
@@ -417,7 +416,6 @@ impl Memory {
             app.note_lasting(format!("{} was not saved: {why}", self.called(app, &self.path)), 10_000);
             return false;
         }
-        review::by_hand(app, &self.path, file.raw.as_deref(), &next);
         let (page, editing) = (self.page, self.editing);
         self.look(app);
         (self.page, self.editing) = (page, editing);

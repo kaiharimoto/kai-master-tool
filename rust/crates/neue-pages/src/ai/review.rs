@@ -70,6 +70,7 @@ pub(crate) struct Lesson {
     pub(super) mode: String,
     pub(super) deck: String,
     pub(super) at: i64,
+    /// What the files said but for what it did itself: as it found them, and with what anybody else wrote there meanwhile.
     pub(super) before: Stood,
     /// What it wrote in a deck's playbook, write by write (B1396): its review lists it, and Undo all takes it back.
     pub(crate) wrote: Vec<MemoryChange>,
@@ -77,9 +78,7 @@ pub(crate) struct Lesson {
     pub(super) sided: Vec<String>,
     /// What the person is told as it ends, once it used all of its room in the guide (`guideFilled`).
     pub(super) filled: Option<String>,
-    /// For the next app, where this one is closed in it: what the files said but for what it did itself, with what anybody else wrote
-    /// there meanwhile; and what those it changed said after it last did anything. What they say otherwise is somebody's own.
-    pub(super) found: BTreeMap<String, Option<String>>,
+    /// What the files it changed said after it last did anything. What they say otherwise is somebody's own.
     pub(super) after: BTreeMap<String, Option<String>>,
     /// Of one the app was closed in: how many of its changes the person has taken back, and whether this run of the app has asked.
     pub(super) undone: usize,
@@ -96,10 +95,9 @@ impl Lesson {
     }
 }
 
-/// `inLesson()`: what a tool wrote told to the lesson, where it was asked by the panel's own teaching run and not by a study, an
-/// agent of a swarm or Claude at the desk beside it.
+/// `inLesson()`: what a tool wrote told to the lesson under way, where it was the lesson that asked for it.
 pub(crate) fn taught(app: &mut App, by: &Caller, tells: impl FnOnce(&mut Lesson)) {
-    if by.study.is_some() || by.agent.is_some() || by.operator.is_some() || app.held::<AiState>().is_none() {
+    if !of_lesson(app, by) {
         return;
     }
     app.with(|ai: &mut AiState, _| {
@@ -110,14 +108,18 @@ pub(crate) fn taught(app: &mut App, by: &Caller, tells: impl FnOnce(&mut Lesson)
     });
 }
 
-/// Whether it is the lesson under way that `by` calls for.
+/// Whether it is the lesson under way that `by` calls for: not a study, an agent of a swarm, Claude at the desk, a conversation read
+/// back or another that runs beside it.
 fn of_lesson(app: &App, by: &Caller) -> bool {
-    let another = by.study.is_some() || by.agent.is_some() || by.operator.is_some();
-    !another && app.held::<AiState>().is_some_and(|ai| ai.lesson.is_some())
+    if by.study.is_some() || by.agent.is_some() || by.operator.is_some() || by.read_back.is_some() {
+        return false;
+    }
+    let lesson = app.held::<AiState>().and_then(|ai| ai.lesson.as_ref());
+    lesson.is_some_and(|lesson| by.of.as_ref().is_none_or(|of| *of == lesson.conversation))
 }
 
 /// A tool is about to work for the lesson: whatever its files say otherwise than it left them was written by somebody else, by the
-/// person, a sync or the app itself, and is none of what it learned.
+/// person, a sync, another of Ai's or the app itself, and is none of what it learned.
 pub(crate) fn works(app: &mut App, by: &Caller) {
     if !of_lesson(app, by) {
         return;
@@ -126,28 +128,51 @@ pub(crate) fn works(app: &mut App, by: &Caller) {
     app.with(|ai: &mut AiState, _| {
         let Some(lesson) = &mut ai.lesson else { return };
         for (path, said) in now.said {
-            let was = lesson.found.get(&path);
+            let was = lesson.before.said.get(&path);
             let Some(left) = lesson.after.get(&path).or(was) else {
-                lesson.found.insert(path, said);
+                lesson.before.said.insert(path, said);
                 continue;
             };
             if *left == said {
                 continue;
             }
-            // Where it wrote in it as well, only what is kept by entries can be told apart.
+            let was = was.and_then(Option::as_deref);
             let is = match (lesson.after.contains_key(&path), &said) {
-                (false, _) => said.clone(),
-                (true, Some(text)) if memory::is_entries(&path) => {
-                    Some(memory::merged(left.as_deref(), was.and_then(Option::as_deref), text))
-                }
-                _ => continue,
+                (true, Some(text)) if memory::is_entries(&path) => Some(memory::merged(left.as_deref(), was, text)),
+                (true, Some(_)) if is_book(&path) => turned(was, left.as_deref(), said.as_deref()),
+                // Written by nobody else but as a whole: what the lesson did in it before is no more its own.
+                _ => said.clone(),
             };
             if let Some(after) = lesson.after.get_mut(&path) {
                 *after = said;
             }
-            lesson.found.insert(path, is);
+            lesson.before.said.insert(path, is);
         }
     });
+}
+
+/// The book `was` with each chapter that somebody turned from what it was `left` as into what it is `now`.
+fn turned(was: Option<&str>, left: Option<&str>, now: Option<&str>) -> Option<String> {
+    // What does not read is nobody's to tell apart.
+    let Ok(others) = book_review::changes(now, left) else { return now.map(String::from) };
+    let mut out = was.map(String::from);
+    for other in others {
+        let Ok(mine) = book_review::changes(now, out.as_deref()) else { return now.map(String::from) };
+        // One of the lesson's own as well is somebody's now.
+        let same = |c: &&book_review::Change| {
+            if other.chapter.is_some() {
+                c.chapter == other.chapter
+            } else {
+                c.chapter.is_none() && c.entry == other.entry
+            }
+        };
+        let Some(one) = mine.iter().find(same) else { continue };
+        match book_review::revert(now, out.as_deref(), &one.entry, one.added) {
+            Ok(next) => out = next,
+            Err(_) => return now.map(String::from),
+        }
+    }
+    out
 }
 
 /// It has worked: what the lesson had it write is on the disk as its own, before anything else is done.
@@ -158,7 +183,7 @@ pub(crate) fn worked(app: &mut App, by: &Caller) {
     let now = stands(app);
     app.with(|ai: &mut AiState, _| {
         if let Some(lesson) = &mut ai.lesson {
-            let another = |(path, said): &(String, Option<String>)| lesson.found.get(path) != Some(said);
+            let another = |(path, said): &(String, Option<String>)| lesson.before.said.get(path) != Some(said);
             let after = now.said.into_iter().filter(another).collect();
             ai.lessons_unkept |= after != lesson.after;
             lesson.after = after;
@@ -224,16 +249,8 @@ pub(super) fn lesson(app: &mut App, begins: impl FnOnce(&mut AiState, &mut App) 
         let conversation = begins(ai, app);
         let its = ai.session().map(|s| (s.mode.clone(), s.deck_name.clone().unwrap_or_default(), s.created_at));
         let (mode, deck, at) = its.unwrap_or_default();
-        let found = before.said.clone();
-        ai.lesson = conversation.map(|conversation| Lesson {
-            conversation,
-            mode,
-            deck,
-            at,
-            before,
-            found,
-            ..Lesson::default()
-        });
+        ai.lesson =
+            conversation.map(|conversation| Lesson { conversation, mode, deck, at, before, ..Lesson::default() });
         ai.lessons_unkept = true;
     });
 }
@@ -261,30 +278,21 @@ fn asks_late(app: &mut App) -> bool {
     if held(&slot).is_some() {
         return false;
     }
-    let now = stands(app);
     app.with(|ai: &mut AiState, app| {
         let Some(at) = ai.late.iter().position(|lesson| !lesson.asked) else { return false };
         let lesson = &mut ai.late[at];
         lesson.asked = true;
-        let mut own = its_own(&lesson.before, &lesson.after);
-        let mut changes = still(&own, &now, &lesson.after, changed(&lesson.before, &now));
         // A playbook that does not read now is asked about another day, and so is the lesson whole.
-        let (Ok(wrote), Ok(stand)) = (played(None, &lesson.wrote), played(Some(app), &lesson.wrote)) else {
-            return false;
-        };
-        own.extend(wrote);
-        changes.extend(stand);
+        let Ok((own, changes)) = learned(app, lesson) else { return false };
         if changes.is_empty() {
             ai.late.remove(at);
             ai.lessons_unkept = true;
             return false;
         }
         let count = memory_review::count;
-        let stays = count(&own).saturating_sub(count(&changes) + lesson.undone);
+        let stays = own.saturating_sub(count(&changes) + lesson.undone);
         let late = Late { conversation: lesson.conversation.clone(), again: Some((from_words(app, lesson), stays)) };
-        let books = lesson.after.iter().filter(|(path, _)| is_book(path));
-        let shown = books.map(|(path, said)| (path.clone(), said.clone())).collect();
-        let (before, sided) = (lesson.before.clone(), lesson.sided.clone());
+        let (before, sided, shown) = (lesson.before.clone(), lesson.sided.clone(), books(lesson));
         puts(app, slot, Under { before, changes, filed: None, shown, sided, late: Some(late) });
         true
     })
@@ -343,16 +351,18 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
     let begun = lesson.is_some();
     let lesson = lesson.unwrap_or_default();
     app.with(|ai: &mut AiState, _| ai.lessons_unkept |= begun);
-    let (before, wrote, sided, told) = (&lesson.before, &lesson.wrote, lesson.sided.clone(), lesson.filled.clone());
+    let (sided, told) = (lesson.sided.clone(), lesson.filled.clone());
     // The lesson was full, never the guide.
     if let Some(words) = filled.or(told) {
         app.note(words);
     }
-    let mut changes = if begun { changed(before, &stands(app)) } else { Vec::new() };
-    match played(Some(app), wrote) {
-        Ok(played) => changes.extend(played),
-        Err(why) => app.note(why),
-    }
+    let changes = match learned(app, &lesson) {
+        Ok((_, changes)) => changes,
+        Err(why) => {
+            app.note(why);
+            Vec::new()
+        }
+    };
     if changes.is_empty() && report.is_none() {
         if !sided.is_empty() {
             app.note(sided_words(&sided));
@@ -367,7 +377,8 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
     app.with(|ai: &mut AiState, _| ai.under.extend(under));
     let ended = report.map(|of| Filed::of(app, of));
     let late = (begun && !changes.is_empty()).then(|| Late { conversation: lesson.conversation.clone(), again: None });
-    let next = Under { before: before.clone(), changes, filed: ended, shown: HashMap::new(), sided, late };
+    let (before, shown) = (lesson.before.clone(), books(&lesson));
+    let next = Under { before, changes, filed: ended, shown, sided, late };
     if next.late.is_some() {
         // An app that is closed before they have answered asks again.
         app.with(|ai: &mut AiState, _| ai.late.push(Lesson { asked: true, over: true, ..lesson }));
@@ -377,14 +388,31 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
     true
 }
 
-/// What a lesson the app was closed in did itself: it found its files as `before`, and left them as `after`.
+/// What a lesson wrote, how many changes in all, and those that stand as it made them: what anybody else wrote there is none of them, and
+/// what is otherwise since is somebody's own.
+fn learned(app: &mut App, lesson: &Lesson) -> Result<(usize, Vec<MemoryChange>), String> {
+    let now = stands(app);
+    let own = its_own(&lesson.before, &lesson.after);
+    let wrote = played(None, &lesson.wrote)?;
+    let count = memory_review::count(&own) + memory_review::count(&wrote);
+    let mut changes = still(&own, &now, &lesson.after, changed(&lesson.before, &now));
+    changes.extend(played(Some(app), &lesson.wrote)?);
+    Ok((count, changes))
+}
+
+/// The reader's books as a lesson left them: a chapter that is otherwise by now is somebody's own.
+fn books(lesson: &Lesson) -> Shown {
+    lesson.after.iter().filter(|(path, _)| is_book(path)).map(|(path, said)| (path.clone(), said.clone())).collect()
+}
+
+/// What a lesson did itself: it found its files as `before`, and left them as `after`.
 fn its_own(before: &Stood, after: &BTreeMap<String, Option<String>>) -> Vec<MemoryChange> {
     let mut left = before.clone();
     left.said.extend(after.clone());
     changed(before, &left)
 }
 
-/// Of `all` that is another thing `now` than before such a lesson, what it did itself (`own`): what is otherwise than it left it is
+/// Of `all` that is another thing `now` than before the lesson, what it did itself (`own`): what is otherwise than it left it is
 /// somebody's own since.
 fn still(
     own: &[MemoryChange],
@@ -475,7 +503,6 @@ pub(crate) fn deck_gone(app: &mut App, id: &str) {
             // A lesson not left yet would list them all as taken out by it.
             if let Some(lesson) = &mut ai.lesson {
                 lesson.before.said.retain(|path, _| !its.contains(path));
-                lesson.found.retain(|path, _| !its.contains(path));
                 lesson.after.retain(|path, _| !its.contains(path));
                 lesson.wrote.retain(|change| !its.contains(&change.path));
             }
@@ -595,17 +622,6 @@ fn changed(before: &Stood, after: &Stood) -> Vec<MemoryChange> {
     }
     changes.retain(|change| !change.is_empty());
     changes
-}
-
-/// What the person wrote themselves in a file while a lesson runs, made on what it was before too (`notedByHand`): the review
-/// lists Ai's changes alone, and Undo never takes the person's back.
-pub(crate) fn by_hand(app: &mut App, path: &str, loaded: Option<&str>, text: &str) {
-    app.with(|ai: &mut AiState, _| {
-        let Some(lesson) = &mut ai.lesson else { return };
-        let was = lesson.before.of(path);
-        let is = if memory::is_entries(path) { memory::merged(loaded, was, text) } else { text.to_string() };
-        lesson.before.said.insert(path.to_string(), Some(is));
-    });
 }
 
 /// The report a lesson filed, and the deck's others with it.
@@ -793,8 +809,7 @@ impl Review {
         app.with(|ai: &mut AiState, _| {
             let its = ai.late.iter_mut().filter(|lesson| lesson.conversation == late.conversation);
             for lesson in its {
-                let found = Stood { said: lesson.found.clone(), unread: HashSet::new() };
-                let own = its_own(&found, &lesson.after).into_iter().chain(lesson.wrote.clone());
+                let own = its_own(&lesson.before, &lesson.after).into_iter().chain(lesson.wrote.clone());
                 let own: Vec<MemoryChange> = own.filter(|own| own.path == back.path).collect();
                 let did =
                     |entry: &&String| own.iter().any(|own| own.added.contains(entry) || own.removed.contains(entry));

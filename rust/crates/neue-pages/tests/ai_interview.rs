@@ -15,6 +15,15 @@ use neue_pages::desk::Input;
 const TALL: (Form, (i32, i32), f32) = (Form::Desk, (1920, 2000), 1.0);
 const YOU: &str = "# About you\n\n- Goals: Wants to win a local\n";
 
+/// The same by a tool of the lesson under way.
+fn learns(w: &mut Window, path: &str, text: &[u8]) {
+    let (root, path) = (w.hands.app.folder.clone().expect("a folder"), format!("ai/{path}"));
+    hands::in_a_lesson(&mut w.hands.app, |_| {
+        root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
+        root.write(&path, text).expect("kept");
+    });
+}
+
 fn put(w: &Window, path: &str, text: &[u8]) {
     let root = w.hands.app.folder.as_ref().expect("a folder");
     let path = format!("ai/{path}");
@@ -99,9 +108,9 @@ fn an_interview_is_a_conversation_of_its_own_that_starts_where_the_profile_is_th
 #[test]
 fn what_it_learned_is_kept_or_undone_an_entry_at_a_time() {
     let (mut w, made) = interviewed(&[("USER.md", YOU), ("MEMORY.md", "- Old\n")]);
-    put(&w, "USER.md", format!("{YOU}- Plays on Fridays\n- Likes long games\n").as_bytes());
-    put(&w, "MEMORY.md", b"- New\n");
-    put(&w, "skills/ask-first/SKILL.md", b"---\nname: ask-first\ndescription: Asks first\n---\nAsk.\n");
+    learns(&mut w, "USER.md", format!("{YOU}- Plays on Fridays\n- Likes long games\n").as_bytes());
+    learns(&mut w, "MEMORY.md", b"- New\n");
+    learns(&mut w, "skills/ask-first/SKILL.md", b"---\nname: ask-first\ndescription: Asks first\n---\nAsk.\n");
     answered(&mut w, &made);
     assert!(!w.has("ai:review:keep"), "the interview goes on");
     press(&mut w, "ai:finish");
@@ -144,7 +153,7 @@ fn however_an_interview_is_left_what_it_learned_is_put_before_the_person() {
     ];
     for (way, leave) in ways {
         let (mut w, _) = interviewed(&[("USER.md", YOU)]);
-        put(&w, "USER.md", format!("{YOU}- Plays on Fridays\n").as_bytes());
+        learns(&mut w, "USER.md", format!("{YOU}- Plays on Fridays\n").as_bytes());
         leave(&mut w);
         w.settled();
         assert!(w.says("What Ai learned") && w.says("Plays on Fridays"), "{way}: {:?}", w.said());
@@ -163,7 +172,7 @@ fn however_an_interview_is_left_what_it_learned_is_put_before_the_person() {
 #[test]
 fn the_person_s_own_words_are_never_listed_and_never_undone() {
     let (mut w, _) = interviewed(&[("USER.md", YOU)]);
-    put(&w, "USER.md", format!("{YOU}- Plays on Fridays\n").as_bytes());
+    learns(&mut w, "USER.md", format!("{YOU}- Plays on Fridays\n").as_bytes());
     hands::open_brain(&mut w.hands.app, "USER.md");
     w.until("the file is read", |w| w.mentions("Plays on Fridays"));
     press(&mut w, "ai:memory:edit");
@@ -186,7 +195,7 @@ fn a_file_that_did_not_read_is_not_listed_and_one_that_will_not_be_undone_stays(
     w.settled();
     press(&mut w, "ai:tune:start");
     put(&w, "USER.md", YOU.as_bytes());
-    put(&w, "MEMORY.md", b"- Old\n- New\n");
+    learns(&mut w, "MEMORY.md", b"- Old\n- New\n");
     press(&mut w, "ai:finish");
     assert!(w.says("New") && !w.mentions("Wants to win a local"), "what changed in it is not known: {:?}", w.said());
     put(&w, "MEMORY.md", &[0xff, 0xfe]);
@@ -221,8 +230,8 @@ fn a_web_s_notes_and_a_guide_s_chapters_are_reviewed_too() {
         )
     };
     let (mut w, _) = interviewed(&[("webs/w1.md", "- One\n"), ("guides/d9.book.json", &book(&["first", "second"]))]);
-    put(&w, "webs/w1.md", b"- One\n- Two\n");
-    put(&w, "guides/d9.book.json", book(&["first", "third"]).as_bytes());
+    learns(&mut w, "webs/w1.md", b"- One\n- Two\n");
+    learns(&mut w, "guides/d9.book.json", book(&["first", "third"]).as_bytes());
     press(&mut w, "ai:finish");
     assert!(w.says("Deleted deck \u{b7} d9 \u{b7} the guide"), "{:?}", w.said());
     assert!(w.says("Web: w1.md") && w.says("Two") && w.mentions("third") && w.mentions("second"), "{:?}", w.said());

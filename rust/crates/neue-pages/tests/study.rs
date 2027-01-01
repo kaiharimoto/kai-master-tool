@@ -2170,7 +2170,15 @@ fn a_course_is_studied_from_its_window() {
     });
     w.click("ai:course:begin");
     settle(&mut w, &played, "Pause", |w| w.has("ai:course:pause"));
+    // A sync puts a line in the guide while it is studied: that is none of what the study wrote (B1719).
+    let path = "ai/guides/lantern-deck.md";
+    let stood = root_of(&w).read(path).map(|text| String::from_utf8(text).unwrap()).unwrap_or_default();
+    root_of(&w).create_dir("ai/guides").unwrap();
+    root_of(&w)
+        .write(path, format!("{}\n- From the other desk\n", neue_core::kotlin::trim_end(&stood)).as_bytes())
+        .unwrap();
     settle(&mut w, &played, "the review", |w| w.has("ai:review:keep"));
+    assert!(!w.mentions("From the other desk"), "{:?}", w.said());
     settle(&mut w, &played, "the end", |w| !runs(w));
     let guide = |w: &Window| String::from_utf8(root_of(w).read("ai/guides/lantern-deck.md").unwrap()).unwrap();
     let (before, undo) = (guide(&w), "ai:review:undo:0:1:0");
@@ -2178,6 +2186,7 @@ fn a_course_is_studied_from_its_window() {
     w.click(undo);
     w.settled();
     assert!(guide(&w).len() < before.len(), "one entry is taken back alone");
+    assert!(guide(&w).contains("From the other desk"));
     if w.has("ai:review:keep") {
         w.click("ai:review:keep");
     }

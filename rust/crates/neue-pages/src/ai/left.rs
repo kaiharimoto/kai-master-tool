@@ -46,8 +46,7 @@ fn one(e: &Element) -> Option<Lesson> {
         mode: word("mode"),
         deck: word("deck"),
         at: number("at"),
-        before: Stood { said: said.clone(), unread },
-        found: said,
+        before: Stood { said, unread },
         wrote: wrote::read(of.get("wrote").map(json::to_text).as_deref()),
         sided: list("sided"),
         filled: None,
@@ -74,7 +73,7 @@ fn written(lesson: &Lesson) -> Result<Element, String> {
         of.push(key, Element::string(said));
     }
     of.push("at", Element::literal(lesson.at.to_string()));
-    of.push("before", files(&lesson.found));
+    of.push("before", files(&lesson.before.said));
     of.push("after", files(&lesson.after));
     of.push("unread", list(&mut lesson.before.unread.iter()));
     of.push("wrote", json::parse(&wrote).map_err(|why| format!("{why}"))?);
@@ -116,7 +115,6 @@ mod tests {
             mode: "seminar".into(),
             deck: "Lanterns".into(),
             at: 1_800_000_000_000,
-            found: files(said).into(),
             before: Stood { said: files(said).into(), unread: ["webs/w.md".to_string()].into() },
             wrote: vec![MemoryChange {
                 path: "playbooks/a.json".into(),
@@ -141,7 +139,7 @@ mod tests {
         assert_eq!(format!("{:?}", read(root)), format!("{all:?}"));
         // A file it only found is not kept with it, and one that wrote nothing is none to ask about.
         let mut more = lesson();
-        more.found.insert("guides/z.md".into(), Some("- Somebody's".into()));
+        more.before.said.insert("guides/z.md".into(), Some("- Somebody's".into()));
         keep(root, [&more, &Lesson::default()].into_iter()).expect("kept");
         assert_eq!(format!("{:?}", read(root)), format!("{:?}", [lesson()]));
         // One cut short is of no lesson, and the app opens all the same.

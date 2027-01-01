@@ -14,6 +14,7 @@ use neue_core::ai::memory::memory_review::MemoryChange;
 use neue_core::ai::playbook::playbook;
 use neue_core::ai::report::session_report::{self, SessionReport};
 use neue_core::json::{Element, parse};
+use neue_pages::ai::hands;
 use neue_pages::ai::run::{Problem, Told};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
@@ -30,6 +31,16 @@ fn put(w: &Window, path: &str, text: &str) {
     let path = format!("ai/{path}");
     root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
     root.write(&path, text.as_bytes()).expect("kept");
+}
+
+/// The same by a tool of the lesson under way.
+fn learns(w: &mut Window, path: &str, text: &str) {
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let path = format!("ai/{path}");
+    hands::in_a_lesson(&mut w.hands.app, |_| {
+        root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
+        root.write(&path, text.as_bytes()).expect("kept");
+    });
 }
 
 fn get(w: &Window, path: &str) -> Option<String> {
@@ -188,7 +199,7 @@ fn a_skill_put_back_with_a_lesson_keeps_what_the_lesson_made_of_it() {
     const SKILL: &str = "skills/pond-folding/SKILL.md";
     let (mut w, made) = begun(&[(SKILL, "Fold once.\n")], "tune");
     answers(&mut w, &made, 3);
-    put(&w, SKILL, "Fold twice.\n");
+    learns(&mut w, SKILL, "Fold twice.\n");
     press(&mut w, "ai:finish");
     let filed = report(&w);
     talk(&mut w, |talk| talk.report = Some(filed));
@@ -207,7 +218,7 @@ fn a_skill_put_back_with_a_lesson_keeps_what_the_lesson_made_of_it() {
 fn finish_asks_for_the_report_and_shows_it_with_what_was_learned() {
     let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "tune");
     answers(&mut w, &made, 3);
-    put(&w, "guides/d.md", &format!("{GUIDE}- Fears: The wind\n"));
+    learns(&mut w, "guides/d.md", &format!("{GUIDE}- Fears: The wind\n"));
     press(&mut w, "ai:finish");
     let (session, words) = told(&made);
     assert!(words.starts_with("We're finishing here. File your session report now with session_report"), "{words}");
@@ -258,7 +269,7 @@ fn a_lesson_that_taught_nothing_or_has_reported_ends_at_once() {
     // A guide's rewriting has no report.
     let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "refactor");
     answers(&mut w, &made, 5);
-    put(&w, "guides/d.md", "# Guide\n\n- Plan: Light the red lamp first\n");
+    learns(&mut w, "guides/d.md", "# Guide\n\n- Plan: Light the red lamp first\n");
     press(&mut w, "ai:finish");
     assert_eq!(made.0.borrow().begun.len(), 1);
     assert!(w.says("What Ai learned") && w.says("Plan: Hold two back"), "{:?}", w.said());
@@ -306,7 +317,7 @@ fn a_lessons_review_leaves_the_one_it_came_over() {
         for answer in ["ai:review:keep", "ai:review:undo-all", "ai:review:undo:0:1:0"] {
             let (mut w, made) = begun(&[("guides/d.md", &studied)], "study");
             answers(&mut w, &made, 1);
-            put(&w, "guides/d.md", &format!("{studied}- Fears: The wind\n"));
+            learns(&mut w, "guides/d.md", &format!("{studied}- Fears: The wind\n"));
             let added = vec!["Study: Three lamps make four".to_string()];
             let change = MemoryChange { path: "guides/d.md".into(), added, removed: Vec::new() };
             let review = Review { before: vec![("guides/d.md".into(), Some(GUIDE.into()))], changes: vec![change] };
@@ -331,6 +342,75 @@ fn a_lessons_review_leaves_the_one_it_came_over() {
     }
 }
 
+/// Between two tools of a lesson a sync, the person's own hand and another of Ai's write where it writes: none of that is what it learned,
+/// and its Undo leaves it (B1719).
+#[test]
+fn what_anybody_else_wrote_in_the_middle_of_a_lesson_is_none_of_it() {
+    let chapter = |id: &str, says: &str| {
+        format!(
+            r#"{{"id":"{id}","title":"{id}","sections":[{{"id":"{id}-s","title":"Said","blocks":[{{"kind":"text","id":"{id}-b","text":"{says}"}}]}}]}}"#
+        )
+    };
+    let book = |all: &[String]| format!(r#"{{"title":"Lamps","chapters":[{}]}}"#, all.join(","));
+    let (plan, fears) = (chapter("Plan", "Hold two back."), chapter("Fears", "The wind."));
+    let (path, skill) = ("guides/d.book.json", "skills/lamps/SKILL.md");
+    let (mut w, made) =
+        begun(&[("guides/d.md", GUIDE), ("USER.md", "- Plays on Fridays\n"), (path, &book(&[plan, fears]))], "study");
+    w.keep("d", "deck", &[1, 2], None);
+    answers(&mut w, &made, 1);
+    learns(&mut w, "guides/d.md", &format!("{GUIDE}- Fears: The wind\n"));
+    learns(&mut w, path, &book(&[chapter("Plan", "Hold one."), chapter("Fears", "The wind.")]));
+    learns(&mut w, skill, "---\nname: lamps\n---\nBlow them out.\n");
+    // A sync: a line more and one gone in the guide, a chapter more and another changed in the book, and the skill written anew.
+    put(
+        &w,
+        "guides/d.md",
+        "# Guide\n\n- Plan: Light the red lamp first\n- Lines: One lamp makes two\n- Fears: The wind\n- Plan: From the other desk\n",
+    );
+    put(
+        &w,
+        path,
+        &book(&[
+            chapter("Plan", "Hold one."),
+            chapter("Fears", "Theirs, the hail."),
+            chapter("Theirs", "Of the other desk."),
+        ]),
+    );
+    put(&w, skill, "---\nname: lamps\n---\nTheirs.\n");
+    // Another conversation of Ai's, which runs beside it.
+    let beside = || Caller { of: Some("another".into()), ..Caller::default() };
+    let note = r#"{"action":"add","scope":"user","text":"Likes long games"}"#;
+    does(&mut w, beside, "memory", note);
+    does(&mut w, beside, "playbook_write", &adds("Theirs to hold"));
+    learns(&mut w, "USER.md", "- Plays on Fridays\n- Likes long games\n- Sits by the door\n");
+    let now = get(&w, path).expect("a book");
+    learns(&mut w, path, &now.replace("]}]}]}", &format!("]}}]}},{}]}}", chapter("Ends", "Dark."))));
+    common::ai::show(&mut w, common::ai::long(1));
+    w.settled();
+    assert!(w.has("ai:review:keep"), "{:?}", w.said());
+    for its in ["Fears: The wind", "Sits by the door", "New: Ends"] {
+        assert!(w.says(its), "{its}: {:?}", w.said());
+    }
+    for theirs in ["other desk", "Likes long games", "Theirs", "Hold two back", "lamps"] {
+        assert!(!w.mentions(theirs), "{theirs}: {:?}", w.said());
+    }
+    press(&mut w, "ai:review:undo-all");
+    let guide = get(&w, "guides/d.md").expect("a guide");
+    assert!(
+        guide.contains("From the other desk") && !guide.contains("The wind") && !guide.contains("Hold two"),
+        "{guide}"
+    );
+    assert_eq!(get(&w, "USER.md").as_deref(), Some("- Plays on Fridays\n- Likes long games\n"));
+    let book = get(&w, path).expect("a book");
+    assert!(
+        book.contains("Theirs, the hail.") && book.contains("Of the other desk.") && !book.contains("Dark."),
+        "{book}"
+    );
+    assert!(book.contains("Hold two back.") && !book.contains("Hold one."), "{book}");
+    assert!(get(&w, skill).is_some_and(|text| text.contains("Theirs.")));
+    assert!(get(&w, PLAYED).is_some_and(|text| text.contains("Theirs to hold")));
+}
+
 /// A chapter somebody went on with once the review was there is theirs: Undo leaves it, says so, and takes back the rest (B1355).
 #[test]
 fn undo_leaves_a_chapter_that_was_changed_since_the_review() {
@@ -345,7 +425,11 @@ fn undo_leaves_a_chapter_that_was_changed_since_the_review() {
         let path = "guides/d.book.json";
         let (mut w, made) = begun(&[(path, &was)], "study");
         answers(&mut w, &made, 1);
-        put(&w, path, &book(&[chapter("Plan", "Hold one."), chapter("Fears", "The rain."), chapter("Ends", "Dark.")]));
+        learns(
+            &mut w,
+            path,
+            &book(&[chapter("Plan", "Hold one."), chapter("Fears", "The rain."), chapter("Ends", "Dark.")]),
+        );
         // What each chapter was meanwhile, as the tool keeps it.
         let version = |id: &str, at: i64, says: &str| {
             format!(r#""{id}@{at}":{{"chapter":"{id}","at":{at},"text":{}}}"#, chapter(id, says))
@@ -394,7 +478,7 @@ fn a_deck_deleted_takes_its_review_with_it() {
         w.settled();
         assert!(w.says("Plan: Hold two back"));
         if under {
-            put(&w, "USER.md", "- Plays on Fridays\n");
+            learns(&mut w, "USER.md", "- Plays on Fridays\n");
         }
         common::ai::show(&mut w, common::ai::long(1));
         w.settled();
@@ -435,10 +519,10 @@ fn a_review_keeps_what_is_of_others_when_a_deck_goes() {
     for open in [true, false] {
         let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "study");
         answers(&mut w, &made, 1);
-        put(&w, "USER.md", "- Plays on Fridays\n- Sits by the door\n");
+        learns(&mut w, "USER.md", "- Plays on Fridays\n- Sits by the door\n");
         // One that is put back whole, from how it was before.
         let (skill, was) = ("skills/lamps/SKILL.md", "---\nname: lamps\n---\nCount them.\n");
-        put(&w, skill, "---\nname: lamps\n---\nBlow them out.\n");
+        learns(&mut w, skill, "---\nname: lamps\n---\nBlow them out.\n");
         let of =
             |path: &str, added: &str| MemoryChange { path: path.into(), added: vec![added.into()], removed: vec![] };
         let changes = vec![
@@ -477,7 +561,7 @@ fn a_lesson_that_filled_its_room_says_so_however_it_is_left() {
         w.hands.dispatch(Input::Tick);
         w.settled();
         assert!(w.says("This run used all of its room."), "at once, in the lesson");
-        put(&w, "guides/d.md", &format!("{GUIDE}- Fears: The wind\n"));
+        learns(&mut w, "guides/d.md", &format!("{GUIDE}- Fears: The wind\n"));
         if finishes {
             press(&mut w, "ai:finish");
         } else {
@@ -659,7 +743,7 @@ fn what_is_forgotten_is_in_no_review_under_another() {
         *talk.review.lock().expect("held") = Some(review(change("guides/d.md", "Plan: Hold two back")));
     });
     w.settled();
-    put(&w, "USER.md", "- Plays on Fridays\n");
+    learns(&mut w, "USER.md", "- Plays on Fridays\n");
     common::ai::show(&mut w, common::ai::long(1));
     w.settled();
     assert!(w.says("Plays on Fridays") && !w.says("Plan: Hold two back"), "{:?}", w.said());

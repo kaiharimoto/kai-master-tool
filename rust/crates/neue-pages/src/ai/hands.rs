@@ -1109,6 +1109,13 @@ pub fn owes_unsent(app: &App) -> bool {
     app.held::<AiState>().is_some_and(|ai| !neue_core::kotlin::is_blank(ai.draft.text()))
 }
 
+/// A tool of the lesson under way that does `does`, for a test: only what the lesson has its tools write is its own.
+pub fn in_a_lesson(app: &mut App, does: impl FnOnce(&App)) {
+    review::works(app, &crate::tools::Caller::default());
+    does(app);
+    review::worked(app, &crate::tools::Caller::default());
+}
+
 /// `open(id)` and the panel with it: a conversation kept among Ai's, to be read and carried on; one that is there no more
 /// leaves the one on screen.
 pub fn open_kept(app: &mut App, id: &str) {

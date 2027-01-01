@@ -48,7 +48,6 @@ use neue_core::shootout::teach::trust::TrustState;
 use neue_core::siding::deck_siding::{SidePlan, Turn};
 use neue_store::decks::StoredDeck;
 
-use crate::ai::review;
 use crate::library::{self, now};
 use crate::pages::duel::store::is_file_of_nothing;
 use crate::shell::{App, Held, Note};
@@ -1441,8 +1440,6 @@ impl Shootouts {
         if let Some(why) = app.folder.as_ref().and_then(|root| worker::write(root, &path, &text)) {
             return app.note(format!("The rubric could not be written: {why}"));
         }
-        // The person's own, whatever an interview that is under way wrote beside it: its review never takes this back.
-        review::by_hand(app, &format!("../{path}"), now.as_deref(), &text);
         self.teach.rubric = Some(text);
     }
 
