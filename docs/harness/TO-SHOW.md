@@ -19,5 +19,9 @@ to already is not here (`DECISIONS.md` has those).
 | 11 | Chessy's takeover waits until somebody is there to watch it (IMPROVEMENTS 56): yes or no; advice yes | improve-a | form: docs/improve/three-forms.md there; being built |
 | 12 | From an empty builder to a first game (IMPROVEMENTS 111): a sentence at a table for one that the cards are moved by hand; *Test hand* beside a deck of forty and more; words over an empty deck. Two questions: may the sentence stand at every such table; is a beginner ever offered a deck that we chose (advice no) | improve-a | form there; the first two being built |
 | 13 | A tablet held upright has the pool under the deck, as a phone has (IMPROVEMENTS 57): yes or no; advice yes | improve-a | form there, with a trial's picture, tablet-upright.png; not built before kai's word |
+| 14 | What four strangers led to on 1 January: dates as people write them, *Count it as everyone else*, *Set it up* beside a grey Publish, and nine places' words | usability, `docs/usability/laid-tree-mends.md` at 9567c03d93 | built; critic A yes to all but four small commits it has now; pictures in docs/usability/laid-tree there |
+| 15 | From a phone, a model on another computer: a short message to send to whoever runs that computer, in place of an address and a port | usability | being built on its branch |
+| 16 | *Undo* beside the line that says what Ai changed; the cost of an effect as code said only where Ai is set up | usability | being built on its branch |
+| 17 | One's own paragraphs marked in a guide, and *Update* saying what it does with them | r62-book finds out first what *Update* does with them today | not built |
 
 Asked already and open: whether Enter on *Did you mean* only writes the guess (LATER 84); whether the sample decks may stay public.
