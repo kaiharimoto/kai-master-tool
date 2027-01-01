@@ -279,10 +279,17 @@ fn nobody_is_sent_to_the_seat_ai_plays() {
     assert!(t.window.says("Opening roll") && !t.window.has("duel:opening:across"), "{:?}", t.window.said());
 }
 
-/// At one screen with one seat's eyes the other player's dice answer only from their own seat: it is said, and one press sits there.
+/// At one screen with one seat's eyes the other player's dice answer only from their own seat: it is said, and one press sits there. The table
+/// is covered as it turns, and the same person takes that off.
 #[test]
 fn what_waits_for_the_other_seat_says_so_and_leads_there() {
     const ACROSS: &str = "duel:opening:across";
+    let looks = |t: &mut Table| {
+        t.window.hands.lay_out();
+        if t.window.has("duel:cover") {
+            t.window.click("duel:cover");
+        }
+    };
     for (form, size, density) in [
         (Form::Desk, (1920, 1080), 1.0),
         (Form::Phone { tall: true }, (1080, 2400), 2.625),
@@ -305,6 +312,8 @@ fn what_waits_for_the_other_seat_says_so_and_leads_there() {
         assert!(t.window.says(&format!("{} throws from the other seat.", NAMES[1])), "{form:?}: {:?}", t.window.said());
         t.window.click(ACROSS);
         assert_eq!(t.duel().bottom, 1, "{form:?}");
+        assert!(t.window.has("duel:cover"), "{form:?}: {:?}", t.window.said());
+        looks(&mut t);
         // Until there is a winner, and it is the one across.
         for _ in 0..20 {
             let o = t.state().opening.clone().expect("a roll");
@@ -319,13 +328,16 @@ fn what_waits_for_the_other_seat_says_so_and_leads_there() {
         }
         let winner = t.state().opening.as_ref().and_then(|o| o.winner).expect("a winner");
         t.still();
+        looks(&mut t);
         assert!(t.window.says(&format!("{} chooses.", NAMES[winner as usize])), "{form:?}: {:?}", t.window.said());
         assert!(!t.window.has("duel:opening:first"));
         t.window.click(ACROSS);
+        looks(&mut t);
         assert!(t.window.has("duel:opening:first") && !t.window.has(ACROSS), "{form:?}");
         // With both seats' eyes both are thrown and chosen from here, and nothing sends elsewhere.
         t.window.hands.app.update_settings(|s| s.duel.knowledge = "all".into());
         t.duels(|d, app| d.swap(app));
+        looks(&mut t);
         assert!(t.window.has("duel:opening:first") && !t.window.has(ACROSS), "{form:?}");
     }
 }
