@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use desk::{Came, SECRET, ask, failed, http, now, on, rpc, text};
+use desk::{Came, SECRET, ask, failed, http, now, on, parsed, rpc, text};
+use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::duel::lounge::lounge_probe::Verdict;
 use neue_core::json;
 use neue_core::operator::held_questions::Told;
@@ -605,6 +606,13 @@ const ASKED: &[&str] = &[
     r#"{"path":"","depth":4,"glob":"*","seconds":1,"older":true,"reader":"KEY","request_id":"r1"}"#,
 ];
 
+/// Whether `tool` is given `key` as it is asked: its own, or one that goes with any; `no_tool` is given all.
+fn takes(tool: &str, key: &str) -> bool {
+    let spec = names::served().into_iter().find(|spec| spec.name == tool);
+    let own = |spec: ToolSpec| tool_spec::obj(&spec.schema, "properties").is_some_and(|all| all.get(key).is_some());
+    ["reader", "request_id"].contains(&key) || spec.is_none_or(own)
+}
+
 #[test]
 fn no_key_leaves_by_any_tool_whatever_it_is_asked() {
     let place = Place::new();
@@ -619,7 +627,13 @@ fn no_key_leaves_by_any_tool_whatever_it_is_asked() {
     let mut withheld = 0;
     for tool in names::all().iter().map(|t| t.name.as_str()).chain([names::NOTE, "no_tool"]) {
         for arguments in ASKED {
-            let arguments = arguments.replace("KEY", SECRET);
+            // Of each, what this tool takes: with one it does not know, it would say no more than that (B1766).
+            let mut of = json::Object::default();
+            for (key, value) in parsed(&arguments.replace("KEY", SECRET)).entries().filter(|(key, _)| takes(tool, key))
+            {
+                of.put(key, value.clone());
+            }
+            let arguments = json::to_text(&json::Element::Object(of));
             let body = rpc("tools/call", &format!(r#"{{"name":"{tool}","arguments":{arguments}}}"#));
             // Twice, with one id: a tool that reads answers again, and says no more the second time.
             for n in 0..2 {

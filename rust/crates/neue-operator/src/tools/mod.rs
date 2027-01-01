@@ -12,7 +12,7 @@ use std::time::Duration;
 use neue_core::ai::chat::{Image, ToolResult, ToolUse};
 use neue_core::ai::feedback;
 use neue_core::ai::tool_spec::{self, ToolSpec};
-use neue_core::ai::web::untrusted;
+use neue_core::ai::web::{one_line, untrusted};
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::operator::desk_sight::{self, ShotBox, SightNode};
@@ -50,6 +50,39 @@ const DAY_MS: i64 = 24 * HOUR_MS;
 #[must_use]
 pub fn served() -> Vec<ToolSpec> {
     [names::all(), operate::served()].concat()
+}
+
+/// Why a call of `name` is not done, for what it was given: an argument the tool does not know. Dropped in silence, a night asked for
+/// with a budget in dollars would begin on its usual clock, and Claude would say that it was told (B1766). A reader's name goes with
+/// any call, and so does the id of a request.
+fn unknown(name: &str, input: &Object) -> Option<String> {
+    let spec = served().into_iter().find(|spec| spec.name == name)?;
+    let (strange, takes) = strange(&spec.schema, input, &["reader", names::REQUEST_ID])?;
+    let strange: Vec<String> = strange.iter().take(8).map(|key| one_line::quoted(key, 40)).collect();
+    let takes = if takes.is_empty() { "nothing".to_string() } else { takes.join(", ") };
+    Some(format!("{name} does not know {}: nothing was done. It takes {takes}.", strange.join(", ")))
+}
+
+/// What of `given` its schema does not name, with what it does: of the input itself, else of an object inside it whose fields are named.
+fn strange<'a>(schema: &'a Object, given: &'a Object, with_any: &[&str]) -> Option<(Vec<&'a str>, Vec<&'a str>)> {
+    let fields = tool_spec::obj(schema, "properties");
+    let of = |key: &str| fields.and_then(|all| all.get(key)).and_then(Element::as_object);
+    let said = || given.entries().filter(|(_, value)| !matches!(value, Element::Null));
+    let none: Vec<&str> =
+        said().map(|(key, _)| key).filter(|key| of(key).is_none() && !with_any.contains(key)).collect();
+    if !none.is_empty() {
+        return Some((none, fields.map(|all| all.keys().collect()).unwrap_or_default()));
+    }
+    said().find_map(|(key, value)| {
+        let own = of(key)?;
+        let (inside, all): (_, Vec<&Object>) = match value {
+            Element::Object(one) => (own, vec![one]),
+            Element::Array(all) => (tool_spec::obj(own, "items")?, all.iter().filter_map(Element::as_object).collect()),
+            _ => return None,
+        };
+        inside.get("properties")?;
+        all.into_iter().find_map(|one| strange(inside, one, &[]))
+    })
 }
 
 /// Who a call came from.
@@ -149,7 +182,10 @@ impl Tools {
     /// The same for one who may be `gone` before it is answered: a wait of theirs ends then, and gives its place back.
     pub fn call_from(&self, call: &ToolUse, who: &Who, gone: &dyn Fn() -> bool) -> ToolResult {
         self.seen(&self.reader(&call.input));
-        let answer = self.run(&call.name, &call.input, who, gone);
+        let answer = match unknown(&call.name, &call.input) {
+            Some(why) => Err(why),
+            None => self.run(&call.name, &call.input, who, gone),
+        };
         let mut result = ToolResult::new(&call.id, &call.name, "");
         match answer {
             Ok(Said { text, pictures }) => {

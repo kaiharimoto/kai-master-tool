@@ -218,6 +218,26 @@ fn a_crew_works_only_by_its_newest_log_and_only_while_the_app_says_so() {
     assert!(kinds("crew").contains("- c1 ") && !kinds("crew").contains("study1"));
 }
 
+/// An argument nobody reads was dropped in silence: a budget in dollars, and the night ran on its usual clock (B1766).
+#[test]
+fn an_argument_no_tool_knows_is_refused_and_named() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    for spec in neue_operator::tools::served() {
+        let said = ask(&tools, &spec.name, r#"{"dollars":5,"seconds":1}"#);
+        assert!(said.is_error && said.content.contains("does not know \u{201c}dollars\u{201d}"), "{}", said.content);
+    }
+    let said = ask(&tools, names::CREW, r#"{"op":"start","brief":"Tonight","dollars":5}"#).content;
+    assert!(said.contains("nothing was done") && said.contains("minutes"), "{said}");
+    // Nor one inside an object whose fields are named.
+    let proof = r#"{"op":"set","words":"A line","proves":[{"kind":"line"},{"kind":"line","number":3}]}"#;
+    let said = ask(&tools, names::GOAL, proof).content;
+    assert!(said.contains("\u{201c}number\u{201d}") && said.contains("It takes kind, about, count."), "{said}");
+    // Nothing given is nothing unknown, and a reader's name and a request's id go with any.
+    let fine = ask(&tools, names::LOG, r#"{"reader":"claude","request_id":"r1","lines":null,"tail":5}"#);
+    assert!(!fine.is_error, "{}", fine.content);
+}
+
 /// A campaign leaves a log a unit, and a listing is asked for all night: what was last written before the ends told is not read.
 #[test]
 fn the_last_ends_are_read_from_the_logs_last_written() {
