@@ -37,6 +37,7 @@ use skia_safe::Image;
 
 use super::contents::{Decks, Search, Title, rail_opacity};
 use super::drawing::{Called, Look, Pictures, TAG, card_places};
+use super::earlier::{self, Earlier};
 use super::editors::{HomeEditor, TaglineEditor, TextEditor};
 use super::fitted::{FittedDeck, Grid};
 use super::item::{self, Page, board_drawing};
@@ -1985,13 +1986,16 @@ impl Reader {
                 crate::ai::tune::ask(app, Some(MODE_WRITE));
             }
             PASS => {
-                let at = self.chapter_in_sight(app);
-                let chapter = at.and_then(|i| Some(self.book.as_ref()?.chapters.get(i)?.id.clone()));
+                let chapter = self.id_in_sight(app);
                 app.open_dialog(ChapterPass::new(app, &self.deck, chapter));
             }
             TEACHING => crate::ai::hands::open_notes(app, Some(&self.deck)),
             PUBLISH => crate::site::ask(app, &self.deck),
             tools::SYNC_NOW => sync::sync_now(app),
+            earlier::OPEN => {
+                let here = self.id_in_sight(app);
+                app.open_dialog(Earlier::new(app, &self.deck, here));
+            }
             tools::COPIES => app.open_dialog(Recovered::new(&self.deck)),
             _ => {
                 let Some((row, at)) = name.strip_prefix(WORDS).and_then(|rest| rest.rsplit_once('/')) else { return };
@@ -2001,6 +2005,11 @@ impl Reader {
                 }
             }
         }
+    }
+
+    /// The id of the chapter at the top of the page; none on the cover.
+    fn id_in_sight(&self, app: &App) -> Option<String> {
+        Some(self.book.as_ref()?.chapters.get(self.chapter_in_sight(app)?)?.id.clone())
     }
 
     /// The chapter at the top of the page; none on the cover.

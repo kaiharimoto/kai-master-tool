@@ -49,7 +49,7 @@ fn space(c: char) -> bool {
 }
 
 /// The words as they read: no references, no marks of a link or of weight, one space between words (`readableText`).
-fn readable(text: &str) -> String {
+pub(super) fn readable(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find("[[") {

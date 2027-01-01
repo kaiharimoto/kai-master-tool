@@ -284,6 +284,30 @@ mod past_tests {
         );
     }
 
+    /// What a person reads before they put one back: what comes with it, and what goes.
+    #[test]
+    fn a_version_says_what_it_has_that_the_chapter_has_not() {
+        let first = begun(3);
+        let other = mended(&first, "Another first line, said at some length, so that it is one.");
+        let (back, gone) = chapter_past::differs(only(&first), Some(only(&other)));
+        assert_eq!(
+            (back, gone),
+            (vec![words(0)], vec!["Another first line, said at some length, so that it is one.".into()])
+        );
+        assert_eq!(chapter_past::differs(only(&first), Some(only(&first))), (Vec::new(), Vec::new()));
+        let (back, gone) = chapter_past::differs(only(&first), None);
+        // Put back where it is, and behind the others where it is not.
+        let past = chapter_past::remember(&ChapterPast::default(), (&first, &other), "write_chapter", 5 * HOUR);
+        let was = past.kept.values().next().expect("one");
+        let gone_from = GuideBook { chapters: Vec::new(), ..other.clone() };
+        for book in [&other, &gone_from] {
+            assert_eq!(only(&chapter_past::put_back(book, was, 9)), only(&first));
+        }
+        // Its words, and not what the app stamps on it.
+        assert_eq!(back.len(), only(&first).blocks().count() + 3, "{back:?}");
+        assert!(back.contains(&"High water".to_string()) && back.contains(&words(2)) && gone.is_empty(), "{back:?}");
+    }
+
     #[test]
     fn small_mends_of_an_hour_are_one_version_and_a_few_are_kept() {
         let mut book = begun(2);

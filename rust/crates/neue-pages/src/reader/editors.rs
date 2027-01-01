@@ -117,13 +117,16 @@ impl TextEditor {
         let version = app.held::<Books>().map_or(0, |b| b.version);
         let latest = Some(edit.clone());
         let base = edit.clone();
+        // At a desk whoever opens it types at once. On a phone the keyboard would stand over half of what they came to read.
+        let first = edit.parts.first().filter(|_| !app.builder.form.phone());
+        let writing = first.map(|p| Writing::new(&format!("{FIELD}{}", p.key), &p.value, !p.line));
         TextEditor {
             deck: deck.into(),
             original: edit,
             base,
             latest,
             draft,
-            writing: None,
+            writing,
             confirm: false,
             feedback: None,
             version,

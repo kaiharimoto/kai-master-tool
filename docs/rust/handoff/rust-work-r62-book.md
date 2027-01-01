@@ -667,3 +667,24 @@ it now (0fceac1b97).
 
 **To join**: the commits in their order. 05f8f63417 changes the *questions* of `guide-writer` (sixteen rewrites name what they drop) and is not a kept answer. The last commit is answers alone, to be made anew.
 `brain_work::web_of` is word for word `hunt/ai`'s. `DeckLearning.FORGOTTEN` is one longer here and one longer there.
+
+## A chapter put back by a press (LATER 89)
+
+![Earlier versions, at a desk](rust-work-r62-book/earlier-desk.png)
+
+![The same on a phone](rust-work-r62-book/earlier-phone.png)
+
+- *Earlier versions* in the guide's tools, where there are any: each chapter's last few, the one in sight first, and a chapter Ai took out by its title. It works
+  with Ai off. *What is different* says which passages come back and which go; *Put it back* puts the whole chapter back.
+- What stood there is a version then, so it is taken back by the same press. Not while a campaign on the desk writes the guide.
+- On this device alone, as the versions are, and only what Ai wrote over: what the person wrote over by hand is no version.
+- Held by `a_person_puts_a_chapter_back_without_ai` (`neue-pages/tests/guide_own_words.rs`) and `a_version_says_what_it_has_that_the_chapter_has_not`
+  (`neue-core/tests/guide_rewrite.rs`).
+- A paragraph's editor is typed into as it opens, at a desk (critic A). The pictures `editor-text`, `editor-title` and `editor-style` get a caret by it, and
+  wait for kept answers.
+
+## Small mistakes in `ai/report/book`
+
+16,758 in 57 files, each tried against sixteen lanes: 12,114 caught, 2,015 got through, 998 never reached, 1,631 do not compile. Of the 3,013, `neue-core`'s own tests
+catch 492 more; 182 were not tried there. `guide_refused.rs` is the first of what came of it, and B1805 with it: an outline that names one chapter twice put it
+into the guide twice.

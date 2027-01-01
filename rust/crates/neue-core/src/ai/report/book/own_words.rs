@@ -303,13 +303,15 @@ fn said(block: &Block) -> Vec<String> {
     guide_book::tree(block).map(|tree| texts(&tree)).unwrap_or_default()
 }
 
-/// The texts of a part of a guide, as they stand in its file.
+/// The texts of a part of a guide, as they stand in its file, without what the app itself stamps on it.
 #[must_use]
 pub(super) fn texts(tree: &Element) -> Vec<String> {
     fn all(e: &Element, out: &mut Vec<String>) {
         match e {
             Element::Object(o) => {
-                o.entries().filter(|(k, _)| !["type", "id"].contains(k)).for_each(|(_, e)| all(e, out));
+                o.entries()
+                    .filter(|(k, _)| !["type", "id", "deckPrint", "notesHash"].contains(k))
+                    .for_each(|(_, e)| all(e, out));
             }
             Element::Array(items) => items.iter().for_each(|e| all(e, out)),
             Element::Primitive { content, is_string: true } => out.push(content.clone()),

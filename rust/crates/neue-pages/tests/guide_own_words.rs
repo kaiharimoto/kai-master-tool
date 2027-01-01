@@ -9,7 +9,9 @@ use common::window::Window;
 use neue_core::ai::chat::{AiSession, ChatTurn};
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::ai::report::book::own_words;
+use neue_pages::builder::Form;
 use neue_pages::reader::editing::{self, Place};
+use neue_pages::reader::editors::TextEditor;
 use neue_pages::reader::page;
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::PageId;
@@ -277,4 +279,67 @@ fn the_reader_shows_what_is_the_persons_once_asked() {
     // As it was left, the next time.
     open(&mut g);
     assert_eq!(yours(&g), 5, "{:?}", g.w.said());
+}
+
+/// A chapter Ai wrote over, and one it took out, by the person's own press: found in the guide's tools, read, put back, and that taken back too.
+#[test]
+fn a_person_puts_a_chapter_back_without_ai() {
+    let mut g = Guide::changed_by_hand();
+    fs::remove_file(g.w.dir.path().join(format!("data/ai/{}", own_words::path(&g.deck))))
+        .expect("written by Ai as it was before");
+    let base = g.base();
+    let (refused, said) = g.calls(&format!(r#"{{"action":"write_chapter","base":"{base}","chapter":{}}}"#, anew()));
+    assert!(!refused && g.mine() == [false; 3], "{said}");
+    g.w.hands.app.update_settings(|s| s.ai.enabled = false);
+    let press = |g: &mut Guide, what: &str| {
+        let named = g.w.hands.page.presses().iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with(what));
+        g.w.click(&named.unwrap_or_else(|| panic!("no {what}: {:?}", g.w.said())));
+        g.w.settled();
+    };
+    page::open(&mut g.w.hands.app, None);
+    g.w.settled();
+    press(&mut g, page::TOOLS);
+    press(&mut g, "reader:earlier");
+    assert!(g.w.mentions("before it was written again"), "{:?}", g.w.said());
+    press(&mut g, "earlier:read:");
+    let (back, goes) = ("My own way: no lamp at all.", long("First lamp"));
+    assert!(g.w.says("Comes back") && g.w.says(back) && g.w.says("Goes, and is kept here") && g.w.says(&goes));
+    press(&mut g, "earlier:put:");
+    assert!(g.mine() == [true; 3] && !g.file().contains("First lamp"), "{}", g.file());
+    assert!(
+        g.w.says("\u{201c}The lamps\u{201d} is back. What stood there is the newest version here."),
+        "{:?}",
+        g.w.said()
+    );
+    // The newest is what stood there, so this too is taken back.
+    press(&mut g, "earlier:put:");
+    assert!(g.mine() == [false; 3] && g.file().contains("First lamp"), "{}", g.file());
+    press(&mut g, "earlier:close");
+    g.w.hands.app.close_dialog();
+    // Taken out, it is there by its title, and comes back.
+    g.w.hands.app.update_settings(|s| s.ai.enabled = true);
+    assert!(!g.calls(r#"{"action":"remove_chapter","id":"lamps"}"#).0 && !g.file().contains("First lamp"));
+    page::open(&mut g.w.hands.app, None);
+    g.w.settled();
+    press(&mut g, page::TOOLS);
+    press(&mut g, "reader:earlier");
+    assert!(g.w.says("The lamps \u{b7} taken out"), "{:?}", g.w.said());
+    press(&mut g, "earlier:put:");
+    assert!(g.file().contains("First lamp"), "{}", g.file());
+}
+
+/// A paragraph's editor takes what is typed as soon as it is open, at its end; on a phone it waits for a finger, whose keyboard covers what is read.
+#[test]
+fn a_paragraphs_editor_is_typed_into_as_it_opens() {
+    for (form, typed) in [(Form::Desk, true), (Form::Phone { tall: true }, false)] {
+        let mut g = Guide::changed_by_hand();
+        let place = Place { chapter: "lamps".into(), section: "s".into(), block: "b1".into(), ..Place::default() };
+        let edit = editing::edit_at(&g.book(), &place).expect("words to write in");
+        g.w.hands.app.builder.form = form;
+        let editor = TextEditor::new(&g.w.hands.app, &g.deck, edit);
+        g.w.hands.app.open_dialog(editor);
+        g.w.settled();
+        g.w.typed(" And again.");
+        assert_eq!(g.w.says("My own way: no lamp at all. And again."), typed, "{:?}", g.w.said());
+    }
 }

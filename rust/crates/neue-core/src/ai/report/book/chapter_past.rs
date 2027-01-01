@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use super::guide_book::{self, Chapter, GuideBook};
 use super::guide_pages;
+use super::own_words;
 use crate::ai::brain::sleep::sleep;
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
@@ -152,9 +153,23 @@ pub fn undone(past: &ChapterPast, wrote: &[(&str, &str)]) -> ChapterPast {
     next
 }
 
+/// What differs between a version and the chapter as it stands, none where it was taken out: the texts that would come back with it, and those that
+/// would go.
+#[must_use]
+pub fn differs(was: &Chapter, now: Option<&Chapter>) -> (Vec<String>, Vec<String>) {
+    let of = |c: &Chapter| {
+        let mut all = guide_book::tree(c).map(|tree| own_words::texts(&tree)).unwrap_or_default();
+        all.retain(|text| !crate::kotlin::is_blank(text));
+        all
+    };
+    let (was, now) = (of(was), now.map(of).unwrap_or_default());
+    let only = |these: &[String], those: &[String]| these.iter().filter(|t| !those.contains(t)).cloned().collect();
+    (only(&was, &now), only(&now, &was))
+}
+
 /// `book` with the chapter `was` in the place of the one there now, or, where it was taken out, behind the others.
 #[must_use]
-pub(crate) fn put_back(book: &GuideBook, was: &Was, now: i64) -> GuideBook {
+pub fn put_back(book: &GuideBook, was: &Was, now: i64) -> GuideBook {
     let mut next = book.clone();
     if let Some(place) = next.chapters.iter_mut().find(|c| c.id == was.chapter) {
         *place = was.text.clone();

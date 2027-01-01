@@ -19,7 +19,7 @@ Under `neue-core/src/ai/report/book/`, but for the last two.
 | `pdf_ink.rs`, `svg_ink.rs` | Two painters of those drawings. The third is `neue-pages/src/reader/drawing.rs` |
 | `guide_reading_html.rs` | The other page: words that flow, for a guide with a home of its own |
 | `book_notes.rs`, `book_suggestions.rs`, `guide_review.rs` | What the person keeps beside a book |
-| `chapter_past.rs` | A chapter as it was before Ai wrote over it: a few of each, on this device alone |
+| `chapter_past.rs` | A chapter as it was before Ai wrote over it: a few of each, on this device alone. The person puts one back in `neue-pages/src/reader/earlier.rs` |
 | `own_words.rs`, `own_kept.rs` | Which words are the person's own (`<deck>.own.json`, a print of each), and what Ai writes over them, held until they say yes (`neue-pages/src/tray/guide_words.rs`) |
 | `read_back.rs` | The whole guide read by code before a swarm that wrote on it is done: a list for the swarm to answer |
 | `guide_aloud.rs`, and `neue-pages/src/reader/aloud.rs` | The guide as a screen reader is told it, off the page that flows |

@@ -6,6 +6,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use super::chrome::sync_status;
+use super::earlier;
 use super::exports::{self, Kind};
 use super::item::OPEN;
 use super::page::{DESIGN, EDIT, OWN, PASS, PUBLISH, REVIEWS, Reader, STYLE, SUGGEST, TAGLINE, TEACHING, UPDATE};
@@ -25,7 +26,8 @@ pub fn open_guide(app: &mut App, deck: &str) -> Result<(), String> {
 
 const CLOSE: &str = "tools:close";
 /// What each of the reader's own rows is called, here and on the reader.
-const ASKS: [&str; 11] = [OWN, EDIT, SUGGEST, UPDATE, PUBLISH, STYLE, REVIEWS, PASS, TEACHING, OPEN, COPIES];
+const ASKS: [&str; 12] =
+    [earlier::OPEN, OWN, EDIT, SUGGEST, UPDATE, PUBLISH, STYLE, REVIEWS, PASS, TEACHING, OPEN, COPIES];
 
 /// The dialog, for the guide open now: what is asked of the reader is done by the reader, once this has gone.
 #[allow(clippy::struct_excessive_bools)] // What the reader is doing, each on its own.
@@ -40,6 +42,8 @@ pub struct Tools {
     authoring: bool,
     suggesting: bool,
     stale: bool,
+    /// Whether earlier versions of its chapters are kept.
+    earlier: bool,
     /// Whether the reader shows which words are the person's; none where that is not known.
     own: Option<bool>,
     /// Whether there are highlights or notes of the person's to ask about.
@@ -62,6 +66,7 @@ impl Tools {
             authoring: reader.authoring(),
             suggesting: reader.suggesting,
             stale: reader.stale(),
+            earlier: earlier::any(app, &reader.deck),
             own: reader.own.is_some().then_some(reader.show_own),
             marked: reader.book.as_ref().is_some_and(|book| exports::has_marks(app, &reader.deck, book)),
             marks: false,
@@ -109,6 +114,10 @@ impl Dialog for Tools {
             if let Some(shown) = self.own {
                 writing.push(act(if shown { "Hide what is yours" } else { "Show what is yours" }, OWN, plain));
             }
+        }
+        // Whoever has no Ai at hand gets their words back too.
+        if self.earlier {
+            writing.push(act("Earlier versions", earlier::OPEN, opens));
         }
         if app.settings().ai.enabled {
             writing.push(act("Teaching notes", TEACHING, opens));
