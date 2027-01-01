@@ -12,6 +12,7 @@ use neue_host::{Host, Leaves, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::face::hold_still;
 use neue_pages::desk::{Button, Input, Outcome};
+use neue_pages::menus::Ask;
 use neue_pages::prep::Prep;
 use neue_pages::shell::Held;
 use neue_pages::webs::Webs;
@@ -115,6 +116,9 @@ fn settings_the_disk_refused_are_tried_again_by_themselves_and_said_once() {
     let library = host.app.library.as_deref().expect("one");
     assert_eq!(prefs::neue_ui(library).expect("read").value.scale.to_string(), "1.25");
     assert_eq!(prefs::classic_ui(library).expect("read").value.format, Format::Ocg);
+    host.tick();
+    assert!(says(&mut host, "Everything is saved now."), "and that it is over is said as well");
+    host.app.notes = neue_pages::shell::Notes::default();
     assert!(host.tick().is_none(), "nothing is owed any more");
 }
 
@@ -639,4 +643,29 @@ fn whatever_else_could_not_be_kept_is_asked_about_by_its_name() {
     let library = host.app.library.as_deref().expect("a library");
     library.execute_batch("DROP TRIGGER temp.no_room; DROP TRIGGER temp.no_room_new").expect("takes again");
     assert!(host.closes());
+}
+
+/// The question's third way, which needs no disk: the deck's code on the clipboard, and the window stays. Only where it is the deck.
+#[test]
+fn the_deck_may_be_copied_out_of_the_question_and_what_was_refused_is_said_to_be_saved_once_it_is() {
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    change(&mut host);
+    no_room(&host, &root);
+    assert!(!host.closes());
+    press(&mut host, "unkept:copy");
+    let code = neue_core::ydk::deck_exports::ydke_encode(&host.app.builder.deck);
+    let copied = host.take_window_asks().into_iter().any(|ask| matches!(ask, Ask::Copy { text, .. } if text == code));
+    assert!(copied && says(&mut host, ASKED), "it stands still");
+    press(&mut host, "unkept:keep");
+    assert!(!host.closes_anyway());
+    room_again(&host, &root);
+    // Nobody has to guess whether it is saved by now.
+    let until = Instant::now() + Duration::from_mins(1);
+    while !says(&mut host, "Everything is saved now.") {
+        assert!(Instant::now() < until, "never said");
+        host.tick();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!host.app.builder.dirty && host.closes());
 }

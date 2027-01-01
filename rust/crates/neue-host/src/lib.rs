@@ -226,6 +226,8 @@ pub struct Host {
     anyway: bool,
     /// The person knows what is lost by closing now: they let it go.
     told_so: bool,
+    /// When it is looked at whether all is saved that the person was told is not; none while they were told of nothing.
+    owing: Option<Instant>,
     /// Why the library would not take the deck the last time it was asked.
     refused: Option<String>,
     /// The app: the builder's state, the cards' pictures and the hands, and what the pages share.
@@ -381,6 +383,7 @@ impl Host {
             goes: None,
             anyway: false,
             told_so: false,
+            owing: None,
             refused: None,
             app: loaded.app,
             shell: Shell::new(),
@@ -2063,6 +2066,7 @@ impl Host {
         if let Some(why) = failed.filter(|_| !told) {
             let (words, lasts) = match why {
                 SaveError::Sqlite(why) => {
+                    self.owing = self.owing.or(self.keep_at);
                     (format!("The settings could not be kept: {why}. They will be tried again."), 20_000)
                 }
                 _ => (
@@ -2160,6 +2164,7 @@ impl Host {
         let companion = self.companion_tick();
         let round = self.round_tick();
         let again = self.asks_again();
+        let owing = self.kept_after_all();
         // Last, since a note may have gone and a deck been saved by all this, and nothing may happen for an hour after.
         if open {
             self.say_what_was_left();
@@ -2198,6 +2203,7 @@ impl Host {
             .chain(companion)
             .chain(round)
             .chain(again)
+            .chain(owing)
             .chain(meter)
             .chain(heals)
             .min()
@@ -2240,6 +2246,7 @@ impl Host {
         // save off nothing is written unasked: what stands on the builder by then may be more than the save asked for.
         let again = self.app.builder.prefs.auto_save;
         self.save_at = again.then(|| Instant::now() + TRY_AGAIN);
+        self.owing = self.owing.or(self.save_at);
         if !std::mem::replace(&mut self.told.0, true) {
             let next = if again { "It will be tried again" } else { "Save it again in a moment" };
             self.app.note(format!("The deck was not saved: {why}. {next}."));
