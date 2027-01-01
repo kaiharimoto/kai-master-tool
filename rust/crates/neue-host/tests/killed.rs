@@ -15,6 +15,7 @@ use neue_pages::shell::{App, Dialog};
 use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 use neue_profile::DataRoot;
+use neue_store::decks;
 
 fn open(root: &DataRoot) -> Host {
     let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
@@ -196,6 +197,13 @@ fn who_the_round_is_against_is_there_when_the_app_was_killed_while_it_was_played
     let mut host = ended(host);
     assert!(String::from_utf8_lossy(&root.read(KEPT).expect("kept")).contains(&deck));
     assert_eq!(against(&mut host), "Glass Heron");
+    // By another name meanwhile, it is the same deck.
+    let library = host.app.library.as_deref().expect("a library");
+    let mut named = decks::by_id(library, &deck).expect("read").expect("the deck");
+    named.entry.name = "Glass Crane".into();
+    decks::put(library, &named).expect("renamed");
+    let mut host = ended(host);
+    assert_eq!(against(&mut host), "Glass Crane");
     host.app.with(|webs: &mut Webs, app| webs.remove(app, &web, &deck)).expect("taken out");
     let mut host = ended(host);
     assert_eq!(against(&mut host), "");
