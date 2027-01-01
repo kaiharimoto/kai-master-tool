@@ -274,7 +274,13 @@ impl Panel<'_> {
 
     /// One value of a facet: a size down on the desk, since a row holds a dozen.
     fn chip(&self, name: impl std::fmt::Display, label: &str, on: bool) -> Node {
+        self.chip_told(name, label, on, None)
+    }
+
+    /// The same, called `told` by whoever hears it where its words are a sign.
+    fn chip_told(&self, name: impl std::fmt::Display, label: &str, on: bool, told: Option<&str>) -> Node {
         let press = Press::new(format!("{}{name}", self.prefix)).caption(if on { "Clear" } else { "Filter" });
+        let press = Press { called: told.map(str::to_string), ..press };
         let tag = self.kit.tag(label, on, None);
         let tag = if self.kit.touch { tag } else { tag.outside(vec![Modifier::Height(self.kit.px(24.0))]) };
         tag.pressing(press)
@@ -357,7 +363,12 @@ impl Panel<'_> {
             .enumerate()
             .map(|(i, sort)| self.chip(format_args!("order:{i}"), sort.label(), f.sort == *sort))
             .collect();
-        order.push(self.chip("reverse", if f.reverse { "\u{2191} Reversed" } else { "\u{2193}" }, f.reverse));
+        order.push(self.chip_told(
+            "reverse",
+            if f.reverse { "\u{2191} Reversed" } else { "\u{2193}" },
+            f.reverse,
+            Some("Reversed"),
+        ));
         facets.push(self.chips("Order", order));
         let mut rules = vec![
             self.chip("legal", "Legal only", f.legal_only),

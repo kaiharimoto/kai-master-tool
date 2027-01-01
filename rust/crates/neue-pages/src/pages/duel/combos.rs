@@ -365,6 +365,7 @@ pub(super) fn labelled(kit: &Kit, label: &str, held: Vec<Node>) -> Node {
 pub(super) fn switch(kit: &Kit, on: bool, name: &str, press: &str) -> Node {
     let words = [(true, "On", "on", "Turn on"), (false, "Off", "off", "Turn off")].map(|(state, word, way, does)| {
         let press = Press { label: Some(name.into()), ..Press::new(format!("{press}{way}")) };
+        let press = press.told(format!("{word}, {name}"));
         let press = if state == on { press } else { press.caption(does) };
         kit.chosen_word(word, state == on, state == on).pressing(press)
     });

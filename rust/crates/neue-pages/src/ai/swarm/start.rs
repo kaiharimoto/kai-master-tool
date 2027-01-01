@@ -104,15 +104,17 @@ impl Start {
         for (i, row) in self.orders[of].iter().enumerate() {
             let Some(c) = app.settings().ai.connections.iter().find(|c| c.id == row.connection) else { continue };
             let name = named(c);
+            let whose = |does: &str| format!("{does}{name}, {title}");
             let on = Press::new(format!("{ON}{of}:{i}")).caption(if row.on { "Turn off" } else { "Turn on" });
+            let on = on.told(whose(""));
             let mut parts = vec![kit.toggle(row.on, &name, true).pressing(on)];
             if row.on {
-                let press = Press::labelled(format!("{MODEL}{of}:{i}"), "model");
+                let press = Press::labelled(format!("{MODEL}{of}:{i}"), "model").told(whose("Model, "));
                 parts.push(kit.choice_menu(&model_words(c, &row.model)).pressing(press));
             }
-            parts.push(kit.action("Only", plain).pressing(Press::new(format!("{ONLY}{of}:{i}"))));
+            parts.push(kit.action("Only", plain).pressing(Press::new(format!("{ONLY}{of}:{i}")).told(whose("Only, "))));
             if i > 0 {
-                parts.push(kit.action("Up", plain).pressing(Press::new(format!("{UP}{of}:{i}"))));
+                parts.push(kit.action("Up", plain).pressing(Press::new(format!("{UP}{of}:{i}")).told(whose("Up, "))));
             }
             holds.push(kit.across(kit.px(6.0), parts).outside(vec![kit.flush_start()]));
         }

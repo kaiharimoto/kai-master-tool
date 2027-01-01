@@ -153,9 +153,10 @@ pub fn draw(kit: &Kit, app: &App, role: &str, writing: Option<&Writing>) -> Node
         kit.choice_menu(words).pressing(Press::labelled(format!("{of}{role}"), says))
     };
     let kind = kind(app, role, &route);
+    let pinned = kind == PINNED;
     let row = vec![
         menu(&connection_words(app, &route.connection), ON, "connection"),
-        menu(&kind_words(&kind), KIND, "model"),
+        menu(&kind_words(&kind), KIND, if pinned { "which model" } else { "model" }),
         menu(&effort_words(&route.effort), THINKS, "thinking"),
     ];
     let mut parts = vec![kit.label(routes::role_words(role), false), Node::row(kit.px(6.0), Bias::CENTER, row)];

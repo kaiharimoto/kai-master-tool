@@ -490,7 +490,7 @@ pub(super) fn layer(v: &View<'_>, (width, height): (i32, i32)) -> Option<Node> {
         Modifier::Named(BOX.into()),
     ]);
     let away = Node::space().outside(vec![
-        Modifier::Press(Press::new(AWAY)),
+        Modifier::Press(Press::new(AWAY).told("Close the command box")),
         Modifier::Width(width),
         Modifier::Height(height),
     ]);

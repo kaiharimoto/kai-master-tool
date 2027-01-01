@@ -104,7 +104,7 @@ fn a_card_a_switch_a_field_and_a_list_are_said_and_answer() {
     let (list, node) = page
         .nodes
         .iter()
-        .find(|(_, node)| node.role() == Role::ListBox && node.supports_action(Action::ScrollDown))
+        .find(|(_, node)| node.size_of_set().is_some() && node.supports_action(Action::ScrollDown))
         .expect("a list there is more of")
         .clone();
     assert!(node.size_of_set().is_some_and(|of| of > node.children().len()), "it says how many there are of it all");
@@ -115,6 +115,11 @@ fn a_card_a_switch_a_field_and_a_list_are_said_and_answer() {
         (Role::ListBoxOption, Some(0)),
         "counted from 0, as AccessKit counts"
     );
+    // VoiceOver counts the rows of a list it is given, which are not all there are: to it this is no list, and each says its place.
+    let (is, placed) = if cfg!(target_os = "macos") { (Role::ScrollView, true) } else { (Role::ListBox, false) };
+    let all = node.size_of_set().expect("how many");
+    let says = first.label().is_some_and(|label| label.ends_with(&format!(", 1 of {all}")));
+    assert_eq!((node.role(), says), (is, placed));
     // What a right-click does is an action of its own, by its name.
     assert!(first.supports_action(Action::CustomAction) && !first.custom_actions()[0].description.is_empty());
     let cards = |host: &Host| host.app.builder.deck.main.len() + host.app.builder.deck.extra.len();

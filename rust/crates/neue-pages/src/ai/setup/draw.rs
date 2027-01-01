@@ -184,6 +184,8 @@ impl Sheet<'_> {
     fn option(&self, name: String, (title, line): (&str, &str), selected: bool, off: Option<&str>) -> Node {
         let kit = self.kit;
         let press = Press { label: Some(title.to_string()), ..Press::new(name) }.unless(off.is_some(), off);
+        // What it does is said with it: two connections may be called the same.
+        let press = if line.is_empty() { press } else { press.told(format!("{title}. {line}")) };
         let said = vec![kit.words(title, selected, !selected || off.is_some()), self.quiet(line)];
         Node::column(0, Bias::START, said).outside(vec![
             Modifier::Is(Box::new(Is::a(What::Choice).on(selected))),

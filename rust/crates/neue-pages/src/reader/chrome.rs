@@ -360,7 +360,7 @@ impl<'a> View<'a> {
         let veil = Node::space().outside(vec![
             Modifier::Width(width),
             Modifier::Height(height - bar),
-            Modifier::Press(Press::new(DRAWER)),
+            Modifier::Press(Press::new(DRAWER).told("Close the contents")),
             // A finger along contents that all fit scrolls nothing, the page under them least of all.
             Modifier::Named(format!("{WALL}contents")),
             Modifier::Ground(Ground::Veil(self.kit.colors.veil)),

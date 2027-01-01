@@ -63,6 +63,16 @@ pub fn standing(mut told: TreeUpdate, (x, y): (i32, i32)) -> TreeUpdate {
 /// Whether a dialog is told its words. Orca puts them together by itself without the title, and says them again where they are told.
 const DESCRIBES: bool = cfg!(windows);
 
+/// Whether a system's reader counts the rows it is given and goes by nothing else: a Mac's says "2 of 30" of a list of 233, for AccessKit
+/// has no word there for how many there are.
+const COUNTS: bool = cfg!(target_os = "macos");
+
+/// How many there are in `list`, where not all of them are laid out.
+fn more_than_told(list: &Said) -> Option<usize> {
+    let rows = || list.inside.iter().filter_map(|inner| inner.place);
+    rows().next().map(|(_, of)| of).filter(|of| *of > rows().count())
+}
+
 fn role(said: &Said) -> Role {
     match said.what {
         _ if said.id == PAGE => Role::Window,
@@ -75,6 +85,8 @@ fn role(said: &Said) -> Role {
         What::MenuItem => Role::MenuItem,
         What::Field => Role::TextInput,
         What::Item => Role::ListBoxOption,
+        // To VoiceOver no list, so that it counts nothing: each row of it says its own place.
+        What::List if COUNTS && more_than_told(said).is_some() => Role::ScrollView,
         What::List if said.inside.iter().any(|inner| inner.what == What::Item) => Role::ListBox,
         What::List if said.scrolled.is_some() => Role::ScrollView,
         What::List => Role::Group,
@@ -222,6 +234,12 @@ fn told(said: &Said, title: &str, written: Option<&Written>, nodes: &mut Vec<(No
             && let Some((_, own)) = nodes.get_mut(at)
         {
             own.set_live(Live::Off);
+        }
+        if COUNTS
+            && let (Some(_), Some((at, of))) = (more_than_told(said), inner.place)
+            && let Some((_, own)) = nodes.iter_mut().rfind(|(id, _)| id.0 == inner.id)
+        {
+            own.set_label(format!("{}, {} of {of}", inner.name, at + 1));
         }
     }
 }

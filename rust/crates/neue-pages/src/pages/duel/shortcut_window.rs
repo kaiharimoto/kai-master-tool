@@ -652,16 +652,23 @@ fn cell(v: &View<'_>, c: &Choosing, q: &Cards, indices: &[usize], phone: bool) -
     }
     chain.extend([Modifier::Width(w), Modifier::Height(h)]);
     let mut rows = vec![Node::place(at, marks).outside(chain)];
+    let named = v.duels.choice_name(v.app, Some(uid), seat);
     // On a phone the card's face names it; the cell keeps its coordinate.
     if !phone {
         let tone = if offered { kit.colors.ink } else { kit.colors.quiet };
-        let named = v.duels.choice_name(v.app, Some(uid), seat);
         rows.push(kit.nu_text(&named, Role::Label, tone, Some(2), TextAlign::Center));
     }
     let coord = coord(v, uid, seat);
     let caption = format!("{} \u{b7} {coord}", picks_word(q));
     rows.push(kit.label(&coord, true));
-    let press = Press { emphasis: true, ..Press::new(name(PICK, first)).caption(caption) };
+    let mut press = Press { emphasis: true, ..Press::new(name(PICK, first)).caption(caption) };
+    if phone {
+        // Whoever listens sees no face, and every card of a deck has the deck's own coordinate (B1700).
+        let copies = (indices.len() > 1).then(|| format!(", {} copies", indices.len()));
+        let picked = picked.map(|at| format!(", picked {}", at + 1));
+        press =
+            press.told([format!("{named}, {coord}"), copies.unwrap_or_default(), picked.unwrap_or_default()].concat());
+    }
     Node::column(kit.px(2.0), Bias::CENTER, rows)
         .outside(vec![Modifier::Width(kit.px(wide + CELL_ROOM)), Modifier::Press(press)])
 }

@@ -257,7 +257,7 @@ impl Decks {
     fn field(&self, kit: &Kit, name: &str, kept: &str, empty: &str, most: f32) -> Node {
         let (said, caret) = written(self.writing.as_ref(), name, kept);
         kit.dense_typed(said, empty, caret)
-            .pressing(Press::field(name))
+            .pressing(if name == NAME { Press::field(name).told("The deck's name") } else { Press::field(name) })
             .outside(vec![Modifier::WidthIn(0, kit.px(most)), Modifier::FillMaxWidth])
             .named(name)
     }

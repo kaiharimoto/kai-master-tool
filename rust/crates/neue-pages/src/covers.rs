@@ -52,6 +52,11 @@ impl Covers {
         let press = Press::new(format!("{PICK}{}", id.0));
         let press = press.caption(if order.is_some() { "Take off" } else { "Cover" });
         let face = app.builder.cards.by_id(id);
+        // One card in two artworks is two pictures, and the second says so to whoever sees neither.
+        let named = |id: &CardId| app.builder.cards.by_id(*id).map(|card| card.name.as_str());
+        let before = self.cards.iter().take_while(|own| **own != id).filter(|own| named(own) == named(&id)).count();
+        let told = named(&id).filter(|_| before > 0).map(|name| format!("{name}, artwork {}", before + 1));
+        let press = Press { called: told, ..press };
         let corner = face.and_then(|card| app.builder.plainly(card));
         let copies = order.map_or(0, |at| at + 1);
         let shown = Shown { selected: order.is_some(), copies, corner, ..Shown::default() };

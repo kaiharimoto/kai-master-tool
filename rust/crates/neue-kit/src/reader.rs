@@ -7,6 +7,7 @@
 
 use crate::layout::{Drawn, Placed, Property, Seen, clipped};
 use crate::press::Press;
+use crate::whose;
 
 /// What a thing on the page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -264,7 +265,7 @@ fn numbered(said: &mut Said, taken: &mut std::collections::HashSet<u64>) {
 
 /// A control's words with no sign that is only seen: an arrow or an ellipsis at an end says where it goes, and a star before a
 /// name whose it is. What is nothing but signs is as it was.
-fn plain(words: &str) -> String {
+pub(crate) fn plain(words: &str) -> String {
     let sign = |c: char| matches!(c, '\u{2190}'..='\u{2193}' | '\u{2026}' | ' ');
     let bare = words.trim_matches(sign);
     match bare.strip_prefix("\u{2605} ") {
@@ -336,6 +337,12 @@ impl Placed {
         self.told_by(None)
     }
 
+    /// The controls of the page that are called the same with nothing to say whose each is: the name, and the names of their presses. Of a page as it
+    /// should be there are none.
+    pub fn unsaid(&self) -> Vec<(String, Vec<String>)> {
+        whose::unsaid(&self.said(), self)
+    }
+
     /// The same of a page with no presses of its own, whose hands know a control by a name that begins with `taps` (the Duel
     /// Companion's): each is one the page's hands answer.
     pub fn said_of(&self, taps: &str) -> Said {
@@ -359,6 +366,7 @@ impl Placed {
         for inner in &mut page.inside {
             numbered(inner, &mut taken);
         }
+        whose::tells(&mut page, self);
         page
     }
 

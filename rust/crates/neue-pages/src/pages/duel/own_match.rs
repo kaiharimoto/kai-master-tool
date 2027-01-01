@@ -323,7 +323,11 @@ pub(super) fn offers(kit: &Kit, duels: &Duels) -> Vec<Node> {
         for (i, seat) in [chooser, 1 - chooser].into_iter().enumerate() {
             let now = seat == first;
             let words = format!("{} first", duels.name_at(seat));
-            does.push(kit.chosen_word(&words, now, now).pressing(Press::new(format!("{FIRST}{i}"))));
+            let mut press = Press::new(format!("{FIRST}{i}"));
+            if duels.name_at(0) == duels.name_at(1) {
+                press = press.told(format!("{words}, seat {}", seat + 1));
+            }
+            does.push(kit.chosen_word(&words, now, now).pressing(press));
         }
     }
     if duels.may_side() {

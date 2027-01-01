@@ -155,7 +155,12 @@ impl Setup {
     fn press(&mut self, words: &str) {
         let page = self.w.hands.page.said();
         let all = page.all();
-        let found = all.iter().find(|said| said.name == words && !said.off && said.does != Does::Nothing);
+        // One called like another says what it stands by too, and an option what it does.
+        let called = |name: &str| {
+            name.strip_prefix(words)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(", ") || rest.starts_with(". "))
+        };
+        let found = all.iter().find(|said| called(&said.name) && !said.off && said.does != Does::Nothing);
         let does = found.unwrap_or_else(|| panic!("nothing says {words:?}: {:?}", self.w.said())).does.clone();
         self.w.hands.dispatch(Input::Asked(&does, neue_pages::desk::Ask::Press));
         self.w.hands.lay_out();

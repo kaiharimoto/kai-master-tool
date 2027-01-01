@@ -90,7 +90,7 @@ impl View<'_> {
                 Modifier::Height((size.1 - bottom).max(0)),
                 Modifier::Ground(Ground::Veil(kit.colors.veil)),
                 Modifier::Named(format!("{WALL}veil")),
-                Modifier::Press(Press::new(VEIL)),
+                Modifier::Press(Press::new(VEIL).told("Close the launcher")),
             ]);
             over.push(veil);
             let start = self.px(8.0);

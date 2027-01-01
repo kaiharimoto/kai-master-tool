@@ -493,8 +493,8 @@ impl ChapterPass {
         };
         let on = !self.skipped.contains(&line.number);
         let toggle = kit.toggle(on, &format!("Include change {}", line.number), false);
-        let toggle =
-            toggle.outside(vec![kit.flush_start(), Modifier::Press(Press::new(format!("{INCLUDE}{}", line.number)))]);
+        let press = Press::new(format!("{INCLUDE}{}", line.number)).told(format!("Include change {}", line.number));
+        let toggle = toggle.outside(vec![kit.flush_start(), Modifier::Press(press)]);
         let head = kit.label(&format!("{} \u{b7} {}", line.number, line.label), false);
         Node::column(kit.px(8.0), Bias::START, vec![head, both.with(Modifier::FillMaxWidth), toggle])
             .with(Modifier::FillMaxWidth)

@@ -2667,7 +2667,9 @@ fn what_is_done_in_a_guide_is_heard() {
     reading.hands.app.listened = true;
     let press = |reading: &mut Reading, name: &str| {
         let page = reading.hands.page.said();
-        let own = page.all().into_iter().find(|s| s.name == name && matches!(s.does, Does::Press(_)));
+        // One called like another says what it stands by too.
+        let called = |own: &str| own.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.starts_with(", "));
+        let own = page.all().into_iter().find(|s| called(&s.name) && matches!(s.does, Does::Press(_)));
         let own = own.unwrap_or_else(|| panic!("no {name}: {:#?}", told(reading))).clone();
         assert!(reading.hands.dispatch(Input::Asked(&own.does, neue_pages::desk::Ask::Press)).handled, "{name}");
         reading.settle();
@@ -2704,4 +2706,29 @@ fn words_a_listener_comes_to_out_of_sight_are_brought_into_it() {
     let now = words(&reading).into_iter().find(|s| s.id == next.id).expect("the same words");
     assert!(now.at[1] >= 0.0 && now.at[1] < foot * 0.6, "{:?}", now.at);
     assert_eq!(now.name, next.name);
+}
+
+/// Whoever listens to a guide hears whose each mark is: to highlight a passage and to write a note on it, and in a pass what is asked of which.
+#[test]
+fn what_is_done_to_a_passage_says_which() {
+    let mut reading = Reading::phone();
+    reading.hands.app.listened = true;
+    let all = |reading: &mut Reading| {
+        let mut left = Vec::new();
+        for place in ["start/why", "start/after", "lines/one", "against/check"] {
+            reading.go(place);
+            // A card named in two passages is one card.
+            let all = reading.hands.page.unsaid().into_iter();
+            left.extend(all.filter(|(_, of)| !of.iter().all(|name| name.starts_with("reader:tag:"))));
+        }
+        left
+    };
+    assert_eq!(all(&mut reading), []);
+    let page = reading.hands.page.said();
+    let marks = page.all().into_iter().filter(|s| matches!(&s.does, Does::Press(n) if n.starts_with("reader:note:")));
+    let marks: Vec<String> = marks.map(|s| s.name.clone()).collect();
+    assert!(marks.len() < 2 || marks.iter().all(|name| name.starts_with("Note, ")), "{marks:?}");
+    reading.hands.dispatch(Input::Chosen(neue_core::input::desk_shortcuts::DeskAction::GuideEditor));
+    reading.settle();
+    assert_eq!(all(&mut reading), []);
 }

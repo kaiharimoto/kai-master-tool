@@ -6,6 +6,7 @@
 
 pub mod afloat;
 pub mod ai;
+pub mod alike;
 pub mod answers;
 pub mod bench;
 pub mod compare;

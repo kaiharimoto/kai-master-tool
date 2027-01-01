@@ -156,3 +156,115 @@ fn a_word_that_says_more_under_a_pointer_leaves_its_button_a_button() {
     let told = board(Press::hold());
     assert!(told.iter().all(|s| s.does == Does::Nothing), "{told:?}");
 }
+
+fn words(says: &str) -> Node {
+    Node::space().with(Modifier::Describes(says.into()))
+}
+
+fn button(name: &str, says: &str) -> Node {
+    Node::space().outside(vec![Modifier::Press(Press::labelled(name, says)), Modifier::Width(50), Modifier::Height(20)])
+}
+
+fn names(page: Node) -> Vec<String> {
+    let all = said(&Node::stack((Bias::START, Bias::START), vec![page]));
+    let all = all.iter().flat_map(Said::all).filter(|s| matches!(s.does, Does::Press(_)));
+    all.map(|s| s.name.clone()).collect()
+}
+
+/// Controls called alike are told with what each stands by, in a row of its own or one after another, and those that nothing tells apart as
+/// they were.
+#[test]
+fn controls_called_alike_say_what_they_stand_by() {
+    let column = |all: Vec<Node>| Node::column(0, Bias::START, all);
+    let row = |of: &str| {
+        let does = Node::row(
+            0,
+            Bias::START,
+            vec![button(&format!("keep:{of}"), "Keep"), button(&format!("undo:{of}"), "Undo")],
+        );
+        Node::row(0, Bias::START, vec![column(vec![words(of), words("Yesterday")]), does])
+    };
+    let rows = column(vec![words("What was written"), row("The note on Marsh"), row("The guide: its first page")]);
+    let told = [
+        "Keep, The note on Marsh",
+        "Undo, The note on Marsh",
+        "Keep, The guide: its first page",
+        "Undo, The guide: its first page",
+    ];
+    assert_eq!(names(rows), told);
+    // No box round each: what stands before it, as far back as before the others.
+    let flat = |of: &str| [words(of), words("Each day"), button(&format!("stop:{of}"), "Stop")];
+    let flat = column([words("Runs")].into_iter().chain(flat("The first")).chain(flat("The second")).collect());
+    assert_eq!(names(flat), ["Stop, The first", "Stop, The second"]);
+    // A choice says what of.
+    let choice = |of: &str| {
+        let each = ["Allow", "Off"]
+            .map(|says| button(&format!("tier:{of}:{says}"), says).is(Is::a(What::Choice).on(says == "Off")));
+        Node::row(0, Bias::START, vec![words(of), Node::row(0, Bias::START, each.into())])
+    };
+    let told = ["Allow, Changing", "Off, Changing", "Allow, Deleting", "Off, Deleting"];
+    assert_eq!(names(column(vec![choice("Changing"), choice("Deleting")])), told);
+    // In a row that is pressed itself.
+    let whole = |of: &str| {
+        let row = Node::row(0, Bias::START, vec![words(of), button(&format!("out:{of}"), "Delete")]);
+        row.outside(vec![Modifier::Press(Press::new(format!("open:{of}")))])
+    };
+    assert_eq!(names(column(vec![whole("One"), whole("Two")])), ["One", "Delete, One", "Two", "Delete, Two"]);
+    // What every row begins with tells none apart, and where a row has no words its first control's do.
+    let state =
+        |of: &str| Node::row(0, Bias::START, vec![words("Checked"), words(of), button(&format!("no:{of}"), "Never")]);
+    assert_eq!(names(column(vec![state("A line"), state("A card")])), ["Never, A line", "Never, A card"]);
+    let shown = |of: &str| {
+        let switch = Node::row(0, Bias::START, vec![words(of)]).outside(vec![
+            Modifier::Press(Press::new(format!("on:{of}"))),
+            Modifier::Width(50),
+            Modifier::Height(20),
+        ]);
+        Node::row(0, Bias::START, vec![switch, button(&format!("only:{of}"), "Only")])
+    };
+    assert_eq!(names(column(vec![shown("Lamp"), shown("Oven")])), ["Lamp", "Only, Lamp", "Oven", "Only, Oven"]);
+    // Nothing to tell them by, a name of their own, and one alone.
+    assert_eq!(names(column(vec![words("Here"), button("a", "Add"), button("b", "Add")])), ["Add", "Add"]);
+    let own = |of: &str| {
+        let press = Press::labelled(of, "Card").told("A card");
+        Node::row(
+            0,
+            Bias::START,
+            vec![
+                words(of),
+                Node::space().outside(vec![Modifier::Press(press), Modifier::Width(9), Modifier::Height(9)]),
+            ],
+        )
+    };
+    assert_eq!(names(column(vec![own("x"), own("y")])), ["A card", "A card"]);
+    assert_eq!(names(column(vec![words("Here"), button("a", "Add")])), ["Add"]);
+    // Alike by their first words, and by their second.
+    let dated = |of: &str, day: &str| {
+        Node::row(0, Bias::START, vec![words(of), words(day), button(&format!("out:{of}{day}"), "Delete")])
+    };
+    let three = column(vec![dated("A hand", "Monday"), dated("A hand", "Friday"), dated("Another", "Friday")]);
+    assert_eq!(names(three), ["Delete, A hand, Monday", "Delete, A hand, Friday", "Delete, Another, Friday"]);
+    // One word in two places is two things, and no row of the other's.
+    let places =
+        [button("bar:undo", "Undo"), Node::row(0, Bias::START, vec![words("Removed"), button("note", "Undo")])];
+    assert_eq!(names(column(places.into())), ["Undo", "Undo"]);
+    // Of a long one its beginning.
+    let long = "Wrote that the second starter is worth a place in the deck where the other player goes first";
+    let two = column(vec![row(long), row("Short")]);
+    assert_eq!(names(two)[0], "Keep, Wrote that the second starter is worth a place in the deck");
+}
+
+/// What is still called alike is told of where somebody could mend it, and not where the rows say the very same.
+#[test]
+fn controls_with_nothing_to_tell_them_apart_are_found() {
+    let left = |all: Vec<Node>| {
+        let page = Node::column(0, Bias::START, all);
+        let page = measure(&page, Constraints::fixed(400, 400));
+        page.unsaid().into_iter().map(|(called, of)| format!("{called}: {}", of.join(" "))).collect::<Vec<_>>()
+    };
+    let row =
+        |at: u32, of: &str| Node::row(0, Bias::START, vec![words(of), button(&format!("row:out:{at}"), "Delete")]);
+    assert_eq!(left(vec![button("row:a", "Add"), button("row:b", "Add")]), ["Add: row:a row:b"]);
+    assert!(left(vec![row(0, "One"), row(1, "Two")]).is_empty());
+    assert!(left(vec![row(0, "A copy"), row(1, "A copy")]).is_empty());
+}

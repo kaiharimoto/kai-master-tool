@@ -253,8 +253,18 @@ fn read(root: &DataRoot, file: &str) -> Option<Image> {
     inside.then(|| root.read(&relative).ok()).flatten().and_then(|bytes| faces::decode(0, &bytes).ok())
 }
 
+/// What is said of the picture `at` from 0 of `many`, which is which of them where there are more.
+fn which(says: &str, (at, many): (usize, usize)) -> String {
+    if many > 1 { format!("{says}, {} of {many}", at + 1) } else { says.to_string() }
+}
+
+/// The press that opens a picture.
+fn opens(name: String, place: (usize, usize)) -> Press {
+    Press::labelled(name, "A picture").caption("Open").told(which("A picture", place))
+}
+
 /// `Thumb`: `image` filling a box `tall` high of its own shape, but for one very long or very high. A press opens it.
-fn thumb(kit: &Kit, image: Option<&Image>, (wide, high): (i32, i32), tall: f32, name: String) -> Node {
+fn thumb(kit: &Kit, image: Option<&Image>, (wide, high): (i32, i32), tall: f32, press: Press) -> Node {
     let ratio = if wide > 0 && high > 0 { (wide as f32 / high as f32).clamp(0.4, 2.5) } else { 1.0 };
     let mut outside = vec![Modifier::Width(kit.px(tall * ratio)), Modifier::Height(kit.px(tall))];
     if let Some(image) = image.cloned() {
@@ -270,7 +280,7 @@ fn thumb(kit: &Kit, image: Option<&Image>, (wide, high): (i32, i32), tall: f32, 
             canvas.draw_image_rect_with_sampling_options(&image, part, to, sampling, &Paint::default());
         }))));
     }
-    outside.push(Modifier::Press(Press::labelled(name, "A picture").caption("Open")));
+    outside.push(Modifier::Press(press));
     Node::space().outside(outside)
 }
 
@@ -279,7 +289,13 @@ pub(super) fn sent(kit: &Kit, ai: &AiState, row: usize, images: &[Sent]) -> Node
     let tall = if images.len() == 1 { ALONE } else { AMONG };
     let one = |(at, image): (usize, &Sent)| {
         ai.wanted.borrow_mut().push(image.file.clone());
-        thumb(kit, ai.pictures.image(&image.file), (image.width, image.height), tall, format!("{SHOWN}{row}:{at}"))
+        thumb(
+            kit,
+            ai.pictures.image(&image.file),
+            (image.width, image.height),
+            tall,
+            opens(format!("{SHOWN}{row}:{at}"), (at, images.len())),
+        )
     };
     let between = kit.px(6.0);
     let all = images.iter().enumerate().map(one).collect();
@@ -291,13 +307,16 @@ pub(super) fn waiting(kit: &Kit, app: &App, ai: &AiState) -> Option<Node> {
     if ai.attached.is_empty() && !ai.pictures.preparing() {
         return None;
     }
-    let one = |of: &Attached| {
+    let one = |(at, of): (usize, &Attached)| {
+        let place = (at, ai.attached.len());
         let away = kit.glyph("\u{d7}", false, false);
-        let away = away.pressing(Press::labelled(format!("{OUT}{}", of.id), "Remove the picture"));
-        let picture = thumb(kit, of.shown.as_ref(), of.size, BESIDE, format!("{WAITS}{}", of.id));
+        let away = away.pressing(
+            Press::labelled(format!("{OUT}{}", of.id), "Remove the picture").told(which("Remove the picture", place)),
+        );
+        let picture = thumb(kit, of.shown.as_ref(), of.size, BESIDE, opens(format!("{WAITS}{}", of.id), place));
         Node::row(0, Bias::START, vec![picture, away])
     };
-    let mut all: Vec<Node> = ai.attached.iter().map(one).collect();
+    let mut all: Vec<Node> = ai.attached.iter().enumerate().map(one).collect();
     if ai.pictures.preparing() {
         let size = kit.px(BESIDE);
         let words = Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label("Reading", true)]);
