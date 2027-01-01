@@ -26,9 +26,10 @@ use super::archive::{self, Input, Talk};
 use super::files::{Files, media_name};
 use super::holder::Presentations;
 use super::out::safe_name;
+use super::stand;
 use crate::library::now;
 use crate::shell::App;
-use crate::{faces, markers, own_art};
+use crate::{art_library, faces, markers, own_art};
 
 /// The largest a print may be, in bytes.
 const LARGEST: usize = 16_777_216;
@@ -165,6 +166,15 @@ pub fn attach(p: Presentation, files: &Files, prints: &Prints) -> Result<Present
         }
     }
     Ok(Presentation { card_media: Map(media), ..p })
+}
+
+/// `wantArt(p)`: the originals of every card `p` draws are fetched before the rest of the library, but of those whose print is with
+/// it. Until the library is whole, a card drawn large came first as its small render, slide after slide.
+pub fn wants_art(app: &App, p: &Presentation) {
+    let arts = p.deck.as_ref().map(|deck| deck.arts.0.as_slice()).unwrap_or_default();
+    let with_it = |id: &i32| p.card_media.0.iter().any(|(of, _)| of == id);
+    let cards = picture_cards(p).into_iter().filter(|id| !with_it(id)).map(|id| (id, stand::printed(arts, id)));
+    art_library::asks(app, &cards.collect::<Vec<_>>());
 }
 
 /// How many of the prints it draws are not with it.
