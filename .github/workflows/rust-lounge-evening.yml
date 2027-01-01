@@ -15,6 +15,10 @@ on:
       duels:
         description: How many duels at the one table
         default: '20'
+      bad_line:
+        description: In place of the evening, the Lounge over a bad line in the three browsers (tools/lounge/bad-line.sh)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -66,6 +70,7 @@ jobs:
           tools/lounge/page.sh
 
       - name: Build the app with the page in it
+        if: ${{ !inputs.bad_line }}
         working-directory: rust
         run: NEUE_LOUNGE_PAGE="$PWD/target/lounge-page" cargo build --locked --release -p neue-app
 
@@ -77,7 +82,28 @@ jobs:
         working-directory: tools/lounge
         run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium firefox webkit
 
+      # The three stand at doors of their own, at once, for most of it is waiting. Built first, so that none waits for another's build.
+      - name: The Lounge over a bad line
+        if: ${{ inputs.bad_line }}
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_INCREMENTAL: 0
+        run: |
+          (cd rust && NEUE_LOUNGE_PAGE="$PWD/target/lounge-page" cargo test --locked -p neue-app --no-run)
+          mkdir -p shots
+          failed=0
+          ENGINE=chromium tools/lounge/bad-line.sh > shots/lounge-bad-line-chromium.log 2>&1 & chromium=$!
+          LOUNGE_PORT=47392 ENGINE=firefox tools/lounge/bad-line.sh faults lost dies tabs > shots/lounge-bad-line-firefox.log 2>&1 & firefox=$!
+          LOUNGE_PORT=47393 ENGINE=webkit tools/lounge/bad-line.sh faults lost dies tabs > shots/lounge-bad-line-webkit.log 2>&1 & webkit=$!
+          for engine in chromium firefox webkit; do
+            wait "${!engine}" || { echo "::error::The Lounge over a bad line failed in $engine"; failed=1; }
+            echo "== $engine"
+            grep -E "^(ok|FAILED|The Lounge|page|Error)" "shots/lounge-bad-line-$engine.log" || tail -20 "shots/lounge-bad-line-$engine.log"
+          done
+          exit $failed
+
       - name: The evening
+        if: ${{ !inputs.bad_line }}
         env:
           HOURS: ${{ inputs.hours }}
           FASTER: ${{ inputs.faster }}
@@ -95,6 +121,7 @@ jobs:
           name: lounge-evening
           if-no-files-found: ignore
           path: |
+            shots/lounge-bad-line*
             evening/evening.log
             evening/kept/*.png
             evening/kept/rust/*.png
