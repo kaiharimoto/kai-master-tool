@@ -32,6 +32,7 @@ to already is not here (`DECISIONS.md` has those).
 | 24 | Neue opening where its folder lies on a network drive: one computer at a time, a copy made on this computer first, and where another left it open the question "Is Neue still open on “…”?" with *Do not open* first (B1601) | r68a, rust-work/r68a whole | built; the trial on Windows waits; share-question.png. Only if it joins; nobody needs it for the week |
 | 25 | The World: a study's groups chosen by a press and not written (LATER 94), *Openings* with the groups under it | r76b, its steps 1 and 2 | To be built and drawn; small, and a line on the page |
 | 26 | *Publish* names the chapters that were written on an older list of the deck, for kai alone; and the question whether a stranger reading the page should see it too (our advice: no, kai brings the chapter up to date first) (B1782) | release-prep/security | To be built; one line on the page |
+| 27 | Four lines at the app's own player: the ladder keeps games of earlier rules and does not count them; a version in use whose parent fell is asked again; *Use it at the table* goes off until the playbook's run is repeated; a misplay chart holding reviews of both kinds says so | hunt/duel `99251282c1`, `363d702e6d`, `2bcb16db4f` | Built; pictures asked for; told to kai in words with the release, asked only if critic A says so |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
