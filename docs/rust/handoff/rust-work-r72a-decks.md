@@ -1,3 +1,14 @@
+# 1 January, laid on `8a6c809e28`
+
+1. **The series is `8a6c809e28..8faaa1adf7^2`**, sixteen commits: the twelve of my row, three of mine with a yes that the row left out (B1501, `deck_edges.rs`, `tools/mistakes/pages.py --tests`), and this page.
+   Two clashes: `POINTER` is 43 beside the tree's `DROPPED`, 42; in `neue-store/src/prefs.rs` Reviewer A's B1531 takes the place of the narrower mend of the same the tree had (B1566), whose cases all pass.
+   One test is gone by B1531's own hand: `settings_a_newer_build_wrote_are_never_saved_without_its_keys` is `…_are_saved_with_its_keys_in_them`.
+2. **Waiting for the pictures**: `fixtures/ui/duel/dice-across` and `phone-dice-across` stand in `shots.json` and are not drawn here (LATER 66). `every_picture` is red until they are.
+3. **The pages held against the tree**: [the patch](the-pages-after-the-switch.patch), for `git apply` on the laid tree. Every path, link, test and workflow that `CLAUDE.md`, `docs/areas/` and `docs/rust/start/` name was
+   looked up by a script, every name asked of the file it is said to stand in, and what came in since `3903b9609f` read beside them. Wrong were: what 60 frames in deep zen does, two workflows that are gone, two that were not
+   told of, the ladder's gate said to run, a patch said to be wanted that is built, "nothing here is done", and that every draft from outside waits. Missing: the page of stores after *Add a file*, three of
+   kai's decisions, a kind of `Painter`. **Two are for the lead to weigh**: what is said of a model's name in a commit, which the attribution line went against, and the three decisions' wording.
+
 # 31 December, on the joined tree (`3903b9609f`)
 
 1. **`docs/rust/start/` says what the joined pieces brought**, by area. A night's work (goals, the tray, rules, the report, the games of a night, what is

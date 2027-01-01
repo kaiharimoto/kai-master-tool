@@ -1,0 +1,232 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 5cdc0bb753..b3664d10ea 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -140,7 +140,8 @@ file listed under `users` calls it. A file that has no Kotlin before it stands i
+ 2. Run fmt, clippy over the workspace, the tests your area's page names, the whole of `cargo xtask parity`, and
+    `cargo test -p neue-lanes --test coverage --test stale --test rest_law`.
+ 3. Look at a picture of it on a desk and on a phone, in Light and Dark.
+-4. Commit in British spelling: one plain sentence for a subject. No model's name anywhere in the repository.
++4. Commit in British spelling: one plain sentence for a subject. No model's name in the message's own words or in
++   the files, but where the app itself lists models; the attribution line at the end stays as it is given to you.
+ 5. Push to a `claude/**` branch. `rust.yml` runs it on Linux, Windows and both kinds of Mac, `rust-android.yml` on a tablet and a phone.
+    `rust.yml` runs every test of the workspace in one step and names none, so a test you do not find by name there is run all the same.
+    A path's separator and a key's name (`Ctrl` or `⌘`) differ there: a test that says one says both.
+diff --git a/docs/areas/ai.md b/docs/areas/ai.md
+index 666c95388b..0c5423e392 100644
+--- a/docs/areas/ai.md
++++ b/docs/areas/ai.md
+@@ -76,6 +76,6 @@ must go back to it (`wire/`). Its host goes on the list of `neue-net`.
+ - **A person's name in what the app says of whoever owns it.** It is *the owner*, and the host of a Lounge *the host*, unless they said a name
+   (`neue-lanes --test owner_words`).
+ - **A changed prompt in a running conversation.** Its first instructions are written once; a change is told in the next message.
+-- **A model's name written from memory.** They come from `providers/model_names.rs`, and never stand in a commit.
++- **A model's name written from memory.** They come from `providers/model_names.rs`, and stand in no commit's own words.
+ 
+ Its tests: the `ai_*` and `tools_*` files in `neue-pages/tests/`, `neue-ai/tests/`, `neue-runs`' own.
+diff --git a/docs/areas/decisions.md b/docs/areas/decisions.md
+index 3f00c44a68..6d937d35b6 100644
+--- a/docs/areas/decisions.md
++++ b/docs/areas/decisions.md
+@@ -10,8 +10,9 @@ holds already is on [the first page](../../CLAUDE.md#the-laws) and not repeated
+   fitted again and every card jumps. A card is laid at the size that fits and never squashed.
+ - The looks are Light, Dark and Material, each with High contrast.
+ - No chip on a card says which of its artworks it wears.
+-- Cards may move: they lean toward the pointer, and a carried one tilts. Ai's face on the World's desktop walks. Nothing else in the app moves by
+-  itself.
++- Cards may move: they lean toward the pointer, and a carried one tilts. Ai's face on the World's desktop walks. The gaps between the
++  groups, and a card as it is chosen, glide to where they go; everything else changes at once. Nothing else in the app moves by itself.
++- No logo stands in the window's corner: the page's numeral and name are there, and open the index. The app's own icon is Ai's mark.
+ - Shadows are zen's, and the flat ones under Chessy and her toys. Nothing else of the app's own has one.
+ - The foil on a card's name is stamped in the letters. The card's back is kai's own picture, drawn as it is.
+ - "Ai", never "AI". The guide's writing is Ai's one style ([the guide's part](../guide/STYLE.md)).
+@@ -57,8 +58,10 @@ holds already is on [the first page](../../CLAUDE.md#the-laws) and not repeated
+ - A study of a course goes at a person's pace, in the person's own browser, and never types, buys, posts or leaves the course.
+ - What a test is kept on this computer for is never given to a connection whose app can read the disk.
+ - Heavy Swarm may keep a draft that came from outside only when two advisors of different makers both would. Everywhere else such a draft waits
+-  for the
+-  person.
++  for the person, but for what the app would have written letter for letter itself: that goes in, with Undo ([nights](nights.md)).
++- **A night's work goes on by itself.** A campaign rests for no number of waiting drafts, only where code counts that it goes round in circles. A
++  card nobody answers in ten minutes counts as a no, never as a yes, and the report says what was asked. Dollars a day are a warning; an
++  amount that stops a campaign is there for whoever sets one.
+ - Heavy Swarm is off until the person turns it on, on that device. One computer runs a campaign; one that came by sync or from a backup waits for
+   Go on.
+ - A line, a rate or a rating says what it was measured on. What was not judged is not counted as good.
+diff --git a/docs/areas/kit.md b/docs/areas/kit.md
+index 9969805127..51cd804438 100644
+--- a/docs/areas/kit.md
++++ b/docs/areas/kit.md
+@@ -55,6 +55,7 @@ which kind you make matters:
+ | --- | --- |
+ | `Painter::made(value, draws)` | It draws from `value` alone. The best one: a page laid out again with the same value is not painted there again |
+ | `Painter::tells(says, draws)` | It looks something up as it draws (a clock, a light, a cache): `says` answers that, and `draws` is given the answer |
++| `Painter::made_telling(value, says, draws)` | Both: it draws from `value`, and looks up what `says` tells |
+ | `Painter::still(draws)` | It draws only from what it closed over. The file is read for that and named in `STILL` in `tests/law.rs` |
+ | `Painter::unknown(draws)` | You are not sure. Right, and the whole page is painted at every frame |
+ 
+diff --git a/docs/areas/storage.md b/docs/areas/storage.md
+index bdedfcf975..1e9e903e8d 100644
+--- a/docs/areas/storage.md
++++ b/docs/areas/storage.md
+@@ -64,7 +64,8 @@ choose, each device writing only its own list.
+    `neue-pages/src/library.rs` for the rest.
+ 6. If a page holds it in memory, the page joins `neue-pages/src/kept_pages.rs`, or it writes the old one over what a sync brought.
+ 7. A new kind of file is a row of `neue-store/tests/stores.txt` (never of `xtask/src/stores.txt`: that is the list of what Kotlin can write, which its own test reads until `app/` goes): `neue-store --test homes` backs
+-   one of each up, moves it and restores it.
++   one of each up, moves it and restores it. Then the page of stores is written anew from that list, and is red until it is:
++   `NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --lib stores_page` (`docs/release/STORES.md`, never edited by hand).
+ 8. A shape you change later leaves its old one in `fixtures/old/documents.json`, a line: what it is a test of, what reads it (a name in
+    `neue-store/tests/old_data/mod.rs`), its text. `neue-store --test old_shapes` reads each.
+ 
+diff --git a/docs/rust/start/by-itself.md b/docs/rust/start/by-itself.md
+index e86f66d960..d731c2685d 100644
+--- a/docs/rust/start/by-itself.md
++++ b/docs/rust/start/by-itself.md
+@@ -98,7 +98,7 @@ Tests are named by their file. `host` is `neue-host/tests`, `pages` is `neue-pag
+ | `onStop` | On the event | Saves the deck, whether Auto save is on or not, and all that waits | `Shell::save`, `Host::out_of_sight` | `host/window.rs`: `a_duels_last_move_is_kept_as_the_app_closes`; the walks |
+ | `applyOrientation` | When the setting or the page changes | Which way the screen may turn; Present lies down | `Host::orientation` | Read |
+ | `showImmersive`, `keepsScreenOn`, the bars' colours | On the change | Bars away; the screen on in deep zen and while presenting | `NeueActivity` | `host/zen.rs`: `deep_zen_keeps_the_screen_on_and_floats_only_while_it_is_looked_at` |
+-| `calm` | In deep zen | Asks a fast screen for 60 frames a second | None | Not in Rust: only the battery knows |
++| `calm` | In deep zen | Asks a fast screen for 60 frames a second | `Screen::calm` in `neue-android/src/handed.rs`, `NeueActivity` | `neue-android/tests/wiring.rs`: `the_screens_words_are_read_in_the_order_they_are_said`; what Java does with it, by nothing (B1490) |
+ | `onConfigurationChanged` | When a keyboard comes or goes | Keys are named, and the arrows' place seen, only while there is one | `Shell::measure`, `Kit::has_keys` | `pages/keyboard.rs`: `a_tablet_names_keys_only_while_it_has_a_keyboard`. It was missing: **B361** |
+ | `askNotificationsOnce` | Once ever, as Ai first works | Asks whether it may notify | `PhoneKeys.java` | Read |
+ | The system short of memory | On the event | Kotlin does nothing of its own | `Host::short_of_memory` lets go of pictures | `short.rs`: `android_s_levels_of_memory_are_read_as_coil_reads_them` |
+@@ -116,7 +116,7 @@ Added after the comparison above was read, so there is no Kotlin beside it. **No
+ | What starts it | How often | What it does | Where | Held by |
+ | --- | --- | --- | --- | --- |
+ | `Nights::start` | Looked for each 15 s while Ai is on; made as a run ends, and once a morning | Writes the morning report of each deck that is due one | `neue-ai/src/nights.rs` | `ai/nights.rs`: `the_reports_are_made_as_the_app_opens_and_as_a_run_ends` |
+-| `Host::quiet` | After ten minutes with nobody there, no oftener than an hour, never beside something heavy | Plays a deck with the lines it had before a night against those it has now | `neue-pages/src/ai/nights.rs` | `pages/ai_nights.rs`: `a_night_goes_on_where_it_was_cut_and_is_said_in_the_morning` |
++| `Host::quiet` | After ten minutes with nobody there, no oftener than an hour, never beside something heavy. A hand on the app lets the game in play end, and ten such minutes have to pass again; Ai turned off ends it (B1548) | Plays a deck with the lines it had before a night against those it has now | `neue-pages/src/ai/nights.rs` | `pages/ai_nights.rs`: `a_night_goes_on_where_it_was_cut_and_is_said_in_the_morning` |
+ | `writes::settle` | As the window looks at what stands | Keeps what of an agent's outside writes the app would have written itself; asks about the rest | `neue-pages/src/tray/writes.rs` | `neue-runs`: `what_is_proven_whole_goes_in_and_the_rest_is_asked_once` |
+ | `drafted::answer_checked`, `run_disproved` | As a check finds an answer or an entry wrong | Drafts a rule that only watches until the person's yes | `neue-pages/src/lint/drafted.rs` | `pages/lint.rs`: `a_rule_ai_drafted_asks_for_its_yes` |
+ | `under_way` | As the app opens | Puts a write the app was ended in into its review, with its Undo | `neue-ai/src/crews/reviews/` | `neue-runs`: `a_write_the_app_is_ended_in_can_be_undone_when_it_opens_again` |
+diff --git a/docs/rust/start/switch.md b/docs/rust/start/switch.md
+index 807e4721f6..8660b26df2 100644
+--- a/docs/rust/start/switch.md
++++ b/docs/rust/start/switch.md
+@@ -1,6 +1,6 @@
+ # What goes at the switch, and what stays
+ 
+-> **A proposal.** Nothing here is done, and nothing may be deleted on its word. Read from the tree at `275df182c` on 24 December 2026, and its counts
++> **A plan.** What stands under *Switched* is done on the joined tree, by `switched.sh`; what stands under *Closed* is not, and nothing is deleted on this page's word. Read from the tree at `275df182c` on 24 December 2026, and its counts
+ > of the lanes again at `233f49192`.
+ > "The switch" is [R8](../R8.md): the Rust app out as 2.0.0. "Closed" is the day the way back to the Kotlin app closes, which R8 puts 30 days
+ > later and only kai decides.
+@@ -78,7 +78,7 @@ What each guarded, and what does afterwards: [workflows](workflows.md).
+ | `rust-day-six.yml` | Goes, with `tools/rewrite/day_six.py`: day 6 is over by then | |
+ | `release-neue.yml`, `release.yml`, `build-app.yml`, `android-smoke.yml` | Stay, for the way back alone | Go |
+ | `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | Stay | Go: they build Kotlin's APK |
+-| `release-rust-preview.yml`, `rust-android-trial.yml` | Go: there is no preview beside the app. (Keep `release-rust-preview.yml` if kai wants a way to try before a release) | |
++| `release-rust-preview.yml`, `rust-android-trial.yml` | Gone: there is no preview beside the app | |
+ | `class-archive.yml`, `memory-soak.yml`, `shots.yml` | Stay | Go. The README's pictures are then drawn by the page tests |
+ | `windows-letters.yml` | Stays | Stays: Kotlin's last installer comes from GitHub, and the scripts from the core |
+ | `pages.yml` | Stays | Stays |
+@@ -106,7 +106,7 @@ thing it does, so a tree without the line is half done. After a machine that wen
+ - **Two patches are made anew on the last tree before the switch**, since neither goes on by itself any more (tried on `c93e80b3c`):
+   `docs/rust/handoff/cover-between-turns.patch` (no. 112 of `docs/IMPROVEMENTS.md`, whole; three files of the duel's page have moved) and
+   `docs/rust/handoff/review-history.patch` (the stored half of no. 80; one place in `coverage.rs`). Both were written on `rust-work/r67c` on 25
+-  December, as trials of these pages by somebody new to them, and the first lines of each say what it leaves out. Neither is needed for the switch. A third, `shootout-looks-best.patch` (no. 118, its first half), is for after `switched.sh` and goes on as it is.
++  December, as trials of these pages by somebody new to them, and the first lines of each say what it leaves out. Neither is needed for the switch. The third, `shootout-looks-best.patch` (no. 118), is not needed any more: the whole of it is built.
+ - What is owed in [workflows](workflows.md).
+ - `cargo xtask traced`, `tables` and `exchange` still build and have nothing to compare with.
+ - `tools/chessy/ears.py` and `tools/avatar/gen.py` write Kotlin files: they have to write the Rust ones.
+diff --git a/docs/rust/start/unnamed.txt b/docs/rust/start/unnamed.txt
+index daa3cf95cf..65acaacddb 100644
+--- a/docs/rust/start/unnamed.txt
++++ b/docs/rust/start/unnamed.txt
+@@ -635,7 +635,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/NeueCard.kt
+   CornerText: drawn by Compose; the page lays the same part out where it stands
+   onStep: what its class is made with; Rust hands it where it is used, under another name
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/cursor/NeueCursor.kt
+-  drawsTriangle, placedHook, placedMode, placedWords, placedBounds, placedAt, keysLed, holdOnPress, specDensity, specFontScale: a holder's own state, under another name or worked out when asked
++  drawsTriangle, placedHook, placedMode, placedWords, placedBounds, keysLed, holdOnPress, specDensity, specFontScale: a holder's own state, under another name or worked out when asked
+   clearBusy, focusChanged, focusMoved, iconFor: folded into what calls it, or under a name that says what Rust's does
+   debugResolve, debugTarget: for the studio's pictures; Rust's tests and scenes set the same up themselves
+   showFocus, NO_BOX, CursorWords, CursorElement, CursorNode, respec, TipElement, TipNode, trianglePath: a step inside its own file, folded into what calls it there
+@@ -774,7 +774,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeClient.kt
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt
+   RoomPanel, ChatStrip, watchersLine: neue-pages' lounge/lobby.rs, for the page a friend opens and the app alike
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt
+-  netStatus, netCode, remoteLines, takeBackAsked, myWindows, roomChanged: neue-pages' pages/duel/net.rs and room.rs: a room's table is the app's own, in a browser too
++  netStatus, netCode, remoteLines, takeBackAsked, myWindows: neue-pages' pages/duel/net.rs and room.rs: a room's table is the app's own, in a browser too
+   askedToLeave: `asks_first` in neue-pages' lounge/client.rs and pages/duel/room.rs
+   deckTold: the guest's own Deck is asked of the host in neue-pages' pages/duel/open_deck.rs
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/RoomTableArea.kt
+@@ -798,7 +798,6 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/Nu.kt
+   isDark: nothing in Kotlin calls it any more
+   QUIET_HIGH: a number or a word that stands in Rust where it is used
+   LocalNu, LocalNuText: Compose's way of handing a value down; Rust hands it to who asks
+-  Nu: a type of the way Kotlin does it; Rust has another shape for the same
+   NuTheme: drawn by Compose; the page lays the same part out where it stands
+   bandLow, bandHigh, isDarkish: what its class is made with; Rust hands it where it is used, under another name
+   Themed: drawn by Compose; the page lays the same part out where it stands
+@@ -855,7 +854,7 @@ neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Download.android.kt
+   httpDownload, downloadDir: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+ neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Pictures.android.kt
+   encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+-  mayBePicture, droppedPicture: not in Rust: a picture dragged in from another app beside this one goes nowhere on Android; attached, pasted and photographed it is taken
++  mayBePicture: a platform's own look at what is carried; Rust asks the file itself once it is let go of (B1555)
+ neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Platform.android.kt
+   remoteNotice: a holder's own state, under another name or worked out when asked
+   scanSources, canTakePhoto, picksDays, groundShader: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+@@ -975,7 +974,7 @@ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/InstanceLock.kt
+ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/LastResort.kt
+   PAST_MS, toldFirst: neue-app's last_resort.rs and neue-host's last.rs end a close that hangs (B1181)
+ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Pictures.jvm.kt
+-  encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, mayBePicture, droppedPicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android; a drop is of files alone (LATER 15)
++  encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, mayBePicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android; a drop is of files alone (LATER 15)
+   transferableOf, URI_LIST: a step inside its own file, folded into what calls it there
+ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Platform.jvm.kt
+   scanSources, canTakePhoto, picksDays, groundShader: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+@@ -1316,6 +1315,8 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/banlist/BanlistCenter.kt
+   runRefresh: a step inside its own file, folded into what calls it there
+   regionRead: a holder's own state, under another name or worked out when asked
++neue/src/sharedMain/kotlin/com/kaiharimoto/neue/browser/PageScripts.kt
++  FIND_VIDEO: a step inside its own file; Rust's scripts of a page (neue-net's browser/scripts) have it written out in each that looks for the video
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Bands.kt
+   bandsOn: folded into what calls it, or under a name that says what Rust's does
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/BuilderPage.kt
+@@ -1553,8 +1554,8 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/KeptExport.kt
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/LastClose.kt
+   LastClose: the JVM's shutdown hook and signals; Rust closes as at any other quit (B1127)
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Pictures.kt
+-  MAX_PICTURE_SIDE, MAX_FETCH: a number or a word that stands in Rust where it is used
+-  encodedPictureSize, encodePng, pictureFonts, encodeJpeg, clipboardHasPicture, mayBePicture, droppedPicture: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
++  MAX_FETCH: a number or a word that stands in Rust where it is used
++  encodedPictureSize, encodePng, pictureFonts, encodeJpeg, clipboardHasPicture, mayBePicture: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+   fetchPicture, imageSource: a picture dragged in from a browser as a link, which Rust's window is not handed (LATER 15)
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Platform.kt
+   scanSources, canTakePhoto, picksDays, groundShader: a value worked out in Rust where it is used
+diff --git a/docs/rust/start/workflows.md b/docs/rust/start/workflows.md
+index f1f12079bb..d0af519c16 100644
+--- a/docs/rust/start/workflows.md
++++ b/docs/rust/start/workflows.md
+@@ -1,7 +1,7 @@
+ # The workflows, the day after
+ 
+ > What `.github/workflows/` is once the Kotlin app is out of the tree. `tools/rewrite/after-the-switch.sh` puts all of it in place, and this page
+-> says why. Nothing here is done yet. Linted with actionlint, and read; **nothing was dispatched**.
++> says why. On the joined tree `switched.sh` has run and this has not: `rust.yml` stands as below, and what *goes* is still there. Linted with actionlint, and read; **nothing was dispatched**.
+ 
+ ## What goes, and what has to guard its part afterwards
+ 
+@@ -29,7 +29,7 @@ workflow left names is there. **None of these workflows was run in that state.**
+ | `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | The signing key's change, tried with a key made for it | What Android does with a changed key was tried and does not turn on whose APK it is ([what it showed](../../release/android-key.md#what-the-rehearsal-showed)); the signing and the rehearsal's scripts stay in `tools/android/`. **If the key has not changed by then**: `rust-release.yml` signs with the old key alone, and [its patch](../../release/rust-release-sign.patch) waits for the new one's print. `rust-android-sign-rehearsal.yml` tries that patch's script and goes once the patch is in |
+ | `switch-scripts.yml` | The two scripts that make this change, tried on a copy | Nothing: they have been run |
+ | `rust-week-boxes.yml` | The boxes of the page kai follows in the week of the switch, run on Windows as they stand there | Nothing: that week is over. It stays until then, for the way back is in the page |
+-| `rust.yml`'s Kotlin jobs | The port is Kotlin at this commit; databases read both ways; whole ladders and maps | Nothing to compare with. Old data is held by `fixtures/old`, `fixtures/backups` and the trial below. The engine's trace and the ladder's games are kept in `fixtures/whole/`, and `rust.yml`'s `rust` plays them again: the trace on every system, the ladder on Linux (`trace-gate`, `ladder-gate`): Kotlin's last run writes them (`tools/rewrite/whole-games.sh`), and `switched.sh` stops until they are there. The Mapper's whole maps, 500 hands a deck, are kept beside them and mapped again by a job of their own (`mapper`, `mapper-gate`), some ten minutes |
++| `rust.yml`'s Kotlin jobs | The port is Kotlin at this commit; databases read both ways; whole ladders and maps | Nothing to compare with. Old data is held by `fixtures/old`, `fixtures/backups` and the trial below. The engine's trace and the ladder's games are kept in `fixtures/whole/`, and `rust.yml`'s `rust` plays the trace again on every system (`trace-gate`); the ladder's are kept and played no more, since the referee's mends: Kotlin's last run writes them (`tools/rewrite/whole-games.sh`), and `switched.sh` stops until they are there. The Mapper's whole maps, 500 hands a deck, are kept beside them and mapped again by a job of their own (`mapper`, `mapper-gate`), some ten minutes |
+ | …, random inputs | The readers of other people's words, on words nobody thought of | `neue-lanes --test hurt`, on the lanes' own kept inputs. A few of every lane with the other tests, a new lane from the day it is one: no panic, and a time and a size for each. Every reader that also writes reads its own words again as the same thing, and keeps the unknown fields it kept (`hurt/again.rs`; a new one fails until it has a line there). The script puts the long share in `rust.yml`: `NEUE_HURT_SEED=${{ github.run_number }} NEUE_HURT_CASES=10000 cargo test --release -p neue-lanes --test hurt -- --ignored for_long --nocapture` (some four minutes once built). What it finds it says with the seed that finds it again |
+ 
+ ### The README's pictures
+@@ -57,7 +57,7 @@ of today show card art. **The six there now are still Kotlin's**, of real cards:
+ | `update-by-itself.yml` | Not. A released app updates itself to the newest by its own updater, on each system. By hand after every release, with the one before it |
+ | `windows-letters.yml` | It takes the Kotlin app's last installer from GitHub, and the update's scripts from the core |
+ | `rust-power-cut.yml` | On the folder Kotlin wrote last, which is kept (`fixtures/whole/home.tar.gz`), and without Kotlin's reading of the disks. The cut inside a batch is the Rust app's alone |
+-| `release-rust-preview.yml`, `rust-android-trial.yml` | Not. They go at the switch if kai wants no preview beside the app |
++| `rust-ear.yml` (the program read by Orca, NVDA and VoiceOver), `rust-phone-duel.yml` (a whole duel by finger on emulators, and by mouse) | The three `ref` lines of the first go, as its head says. By hand, and as their own files change |
+ 
+ ## `rust.yml`
+ 
