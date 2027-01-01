@@ -7,6 +7,7 @@
 // does. Each walk is a visit of its own, by a friend of its own. The clicks are where the page draws things at 1280 by 800.
 'use strict';
 const net = require('net'), http = require('http'), fs = require('fs');
+const { Line } = require('./line.js');
 const engine = process.env.ENGINE || 'chromium', browsers = require('playwright');
 const [door, shots, deck, ...only] = process.argv.slice(2);
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -16,46 +17,6 @@ const code = ids => {
   ids.forEach((id, i) => all.writeUInt32LE(id, i * 4));
   return `ydke://${all.toString('base64')}!!!`;
 };
-
-/** A line to the door: `late` ms each way, `rate` bytes a second, and what it carries lost for good once it `dies`. */
-class Line {
-  constructor() {
-    [this.late, this.rate, this.dead, this.pairs, this.asked] = [0, Infinity, false, new Set(), []];
-    this.server = net.createServer(friend => this.takes(friend));
-  }
-  opens() { return new Promise(done => this.server.listen(0, '127.0.0.1', () => done(this.server.address().port))); }
-  takes(friend) {
-    // What is opened while it is dead reaches nobody, and is told nothing.
-    const pair = { friend, host: null, lost: this.dead };
-    this.pairs.add(pair);
-    friend.on('error', () => {});
-    friend.on('data', bytes => { const line = /^(?:GET|POST) (\S+)/.exec(bytes.toString('latin1', 0, 300)); if (line) this.asked.push([line[1], Date.now(), pair.lost]); });
-    friend.on('close', () => this.pairs.delete(pair));
-    if (pair.lost) return friend.resume();
-    pair.host = net.connect(Number(door), '127.0.0.1');
-    pair.host.on('error', () => {});
-    this.carries(pair, friend, pair.host);
-    this.carries(pair, pair.host, friend);
-  }
-  carries(pair, from, to) {
-    let free = 0;
-    from.on('data', bytes => {
-      if (pair.lost) return;
-      const starts = Math.max(free, Date.now());
-      free = starts + 1000 * bytes.length / this.rate;
-      // It holds no more than half a second's worth, as a line does.
-      if (free - Date.now() > 500) { from.pause(); setTimeout(() => from.resume(), free - Date.now() - 400); }
-      setTimeout(() => { if (!pair.lost && !to.destroyed) to.write(bytes); }, free - Date.now() + this.late);
-    });
-    // Its end comes behind what it carries.
-    from.on('close', () => setTimeout(() => { if (!pair.lost) to.end(); }, Math.max(0, free - Date.now()) + this.late + 1));
-  }
-  dies() { this.dead = true; for (const pair of this.pairs) pair.lost = true; }
-  /** Another line: what was open on the old one is never heard of again. */
-  lives() { this.dead = false; }
-  /** How often this was asked since `at`. */
-  since(at, what) { return this.asked.filter(([path, when]) => when >= at && path.startsWith(what)).length; }
-}
 
 /** A page of another version, out of its `folder`: only what it asks the door for comes from the door, by the line at `port`. */
 const serves = (folder, port) => {
@@ -85,7 +46,7 @@ class Friend {
   static async comes(browser, nick, older) {
     const one = new Friend();
     one.nick = nick;
-    one.line = new Line();
+    one.line = new Line(door);
     const port = await one.line.opens();
     one.url = `http://127.0.0.1:${older ? await serves(older, port) : port}/`;
     one.context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
