@@ -578,8 +578,10 @@ neue-lanes and neue-pages that read these files, clippy over the crates touched,
   reached. All were read by their line. About 45 that would cost a person something are held now: an exam that outlives its deck or Ai, a chapter or replay from elsewhere, a study
   without Ai, notes of another chapter or none, words changed under the notes that cite them, the end of a video's sound, a part of the playbook or the guide cut short, the notes
   of a first part, a replay with no notes, captions that come late, and what the review says was changed.
-- **What is left** is mostly the same answer another way (a chapter's part always adds to its notes, whatever it asks; an address judged twice), the words of a tool's answer, and a
-  few bounds nobody comes near. It was read and not proved.
+- **What is left** is mostly the same answer another way (an address judged twice), the words of a tool's answer, and a few bounds nobody comes near. It was read and not
+  proved, **and that reading was wrong at least once**: critic A showed that a later part of a chapter or a replay adds to the notes before it only because the study makes it, and
+  that a step which forgets to say so would write over them. That, a review that finds another waiting, a guide that cannot be read as a study ends and notes that cannot be read as
+  a step adds to them are held now, two of the four tests by critic A.
 - The pages' tool is ten times as quick where `settle` in the copy's `tests/study.rs` gives up after 12 seconds: a mistake that hangs waits out its two minutes otherwise.
 - **One fault found by it** (b4b3dc998b): captions that roll were cut by letters, so "So" and then "Some lamps" was kept as "me lamps". In Kotlin too.
 - `MISTAKES_TESTS=study,ai_course` before `pages.py build` builds those tests alone: all of them together do not fit this machine's disk.
