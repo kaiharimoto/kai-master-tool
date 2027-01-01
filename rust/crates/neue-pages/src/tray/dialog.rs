@@ -99,7 +99,7 @@ struct Ask {
     alone: bool,
     /// The answer before this question, in one line over it.
     given: Option<Given>,
-    /// When that was given: for a moment no press answers the question that came in its place.
+    /// When that was given: for a moment nothing that came in its place can be pressed, but *Close* and the field.
     rests: Option<i64>,
     /// The answer this press gave, where there is nothing more to say of it here.
     gave: Option<Given>,
@@ -988,8 +988,8 @@ impl Dialog for Ask {
         if name != WHY {
             self.writing = None;
         }
-        if [YES, NO, LATER].iter().any(|of| name.starts_with(of)) && self.rests.is_some_and(|at| app.time - at < TWICE)
-        {
+        // All that came with it: the second click may fall on any of it.
+        if ![CLOSE, WHY].contains(&name) && self.rests.is_some_and(|at| app.time - at < TWICE) {
             // From this one again, so that a key held down answers nothing however long it is held.
             self.rests = Some(app.time);
             return After::Stays;

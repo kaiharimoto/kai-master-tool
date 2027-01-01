@@ -210,6 +210,12 @@ fn a_double_click_answers_one_question() {
                 // A window's click moves the clock on by a second: the next ones are 100 milliseconds after each other.
                 press(&mut w, what);
                 assert_eq!(touched(&w), n, "{size:?} {what}");
+                // Nor is the answer just given taken back by it.
+                if what != "tray:later:" {
+                    w.hands.clock -= 900;
+                    press(&mut w, "tray:back:given");
+                    assert_eq!(touched(&w), n, "{size:?} {what}, taken back");
+                }
                 // Ten of them, as a key held down gives them: longer than the moment itself.
                 for click in 0..10 {
                     w.hands.clock -= 900;
