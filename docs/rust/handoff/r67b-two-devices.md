@@ -97,6 +97,9 @@ For what stands whole: a web until step 2, a talk, a World's file, a skill, Ai's
 beside it; on a phone too, where nobody can open the folder. Thirty days from when the note
 was shown on that device, and not from when it was put aside: a phone that lay for six weeks would lose it unseen.
 
+**How much it holds** (critic A): a talk with its pictures or a World may be large, so past a size the oldest goes first, and the row says so. The size is
+for whoever builds it. What the person has not been shown goes last of all.
+
 **What *Put mine back* does**: the one in use goes aside in its turn, and one's own is written as a new edit, which goes to the other devices. Pressed again
 it is the other way round, so nothing is lost by pressing. Where the same thing is open on another device and being written in there, it is changed
 on two devices once more, and the same note comes once more: that is a new edit of a person's each time. **Nothing goes round by itself**: only a
@@ -107,6 +110,8 @@ press puts one back, never a sync, and a test holds that two devices at rest hav
 says (`Version::device` is this one), and is what comes not made from it? Then what stood is written to `sync/kept` first. That is one small write
 more for a file changed on both, and nothing for any other. What the newer was made from is known only with hunt/platform's merge, whose
 lines say it; without it every edit made elsewhere on top of one's own would be put aside too. So this stands on that merge as well.
+
+**A thing deleted since** (critic A) has *Put mine back* all the same: it comes back under its name.
 
 **Left out of the first build**: a conversation with Ai. Putting one back takes the newer answers out of sight; joined, or kept as two conversations,
 would be right, as a deck is (critic A).
