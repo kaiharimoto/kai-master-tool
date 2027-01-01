@@ -329,6 +329,8 @@ pub struct Duels {
     pub(super) lets_go: Option<(String, usize)>,
     /// A duel of two devices the person has broken off, by its id.
     pub(super) broken_off: Option<String>,
+    /// The duel on the table is in no file and goes for none that is read.
+    pub(super) stays: bool,
     pub(super) store: Store,
     /// The duel in play on its way to its file.
     saves: Saves,
@@ -560,6 +562,7 @@ impl Duels {
             held_note: None,
             lets_go: None,
             broken_off: None,
+            stays: false,
             store,
             saves: Saves::default(),
             unread: Vec::new(),
@@ -575,6 +578,32 @@ impl Duels {
         (self.clock)()
     }
 
+    /// A backup is being put back. Where the duel's last moves are in no file, the disk having refused them or the file there being
+    /// another version's, the duel that comes would take its place and it was lost (B1885): it is put among the replays, or stays on
+    /// the table where it cannot be. What came of it, for the report of the restore.
+    pub(crate) fn makes_way_for_a_backup(&mut self, app: &App) -> String {
+        let in_its_file = !self.unread.contains(&CURRENT) && !self.saves.owed();
+        if self.networked() || self.game.is_none() || in_its_file {
+            return String::new();
+        }
+        let played = self.game.as_ref().is_some_and(|g| g.begun(0));
+        match self.puts_away(app) {
+            Ok(()) => {
+                // Nor is it written over the one that came.
+                self.saves.owes_nothing();
+                if played {
+                    ". The duel on the table could not be written, and is among the replays now".into()
+                } else {
+                    String::new()
+                }
+            }
+            Err(why) => {
+                self.stays = true;
+                format!(". The duel on the table could not be kept ({why}), so it stays there, and not the backup's")
+            }
+        }
+    }
+
     /// `reload()`, `reloadRulings()` and `reloadResults()`: the duel in play, the rulings and the results are the ones in
     /// their files, which something else has written; what was held of them is let go of, so it is never written over them.
     ///
@@ -587,9 +616,9 @@ impl Duels {
         // What is being watched goes on: it is no part of what was written.
         let (matches, pairs) = (std::mem::take(&mut self.matches), std::mem::take(&mut self.pairs));
         let fresh = Duels { clock: self.clock, matches, pairs, ..Duels::make(app) };
-        if self.net.role.is_some() {
+        if std::mem::take(&mut self.stays) || self.net.role.is_some() {
             (self.rulings, self.records, self.library) = (fresh.rulings, fresh.records, fresh.library);
-            (self.matches, self.pairs) = (fresh.matches, fresh.pairs);
+            (self.matches, self.pairs, self.unread) = (fresh.matches, fresh.pairs, fresh.unread);
         } else {
             *self = fresh;
         }

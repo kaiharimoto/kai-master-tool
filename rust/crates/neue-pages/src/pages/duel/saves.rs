@@ -180,6 +180,11 @@ impl Saves {
         held(&self.shared.0).failed.is_some()
     }
 
+    /// What was refused is owed no more: it is kept elsewhere.
+    pub(super) fn owes_nothing(&self) {
+        held(&self.shared.0).failed = None;
+    }
+
     /// Everything asked for is written, waited for as long as `longest`. Whether it is.
     pub fn settle(&self, longest: Duration) -> bool {
         // The browser's page has no thread, and no clock to wait by.
