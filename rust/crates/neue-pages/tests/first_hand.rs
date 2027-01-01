@@ -7,6 +7,7 @@ use common::table::{Table, header, onto, zone};
 use common::window::Window;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::state::{PileKind, ZoneKind};
+use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::shell::PageId;
 
@@ -157,20 +158,35 @@ fn where_the_bar_has_no_room_it_is_the_first_row_of_more() {
     }
 }
 
+/// It stands beside a name that is read whole, and not where the name would be cut for it.
 #[test]
 fn beside_the_name_it_cuts_nothing_off() {
+    let names = ["deck", "Paper Lanterns", "A made-up deck whose name is long enough for two"];
     for wide in (900..=1920).step_by(60) {
         for letters in [1.0, 1.3, 2.0] {
-            let mut w = builder(Form::Desk, (wide, 800), 1.0, 40);
-            w.hands.app.font_scale = letters;
-            w.hands.app.builder.name = "A made-up deck whose name is long enough for two".into();
-            w.settled();
-            let (Some(hand), Some(next)) = (w.hands.page.press_at(HAND), w.hands.page.press_at("action:guide")) else {
-                continue;
-            };
-            assert!(hand[2] <= next[0], "{wide} at {letters}: {hand:?} {next:?}");
-            let name = w.hands.page.press_at("action:deck-name").expect("the name");
-            assert!(name[2] - name[0] >= 100.0, "{wide} at {letters}: {name:?}");
+            for name in names {
+                let mut w = builder(Form::Desk, (wide, 800), 1.0, 40);
+                w.hands.app.font_scale = letters;
+                w.hands.app.builder.name = name.into();
+                w.settled();
+                let at = format!("{wide} at {letters}: {name}");
+                let there = w.has(HAND);
+                w.hands.app.builder.dirty = false;
+                w.settled();
+                assert_eq!(w.has(HAND), there, "{at}: saving the deck takes no word away");
+                let (Some(hand), Some(next)) = (w.hands.page.press_at(HAND), w.hands.page.press_at("action:guide"))
+                else {
+                    assert!(
+                        wide < 1600 && name != "deck" || wide < 1440 || letters > 1.0 || name.len() > 20,
+                        "{at}: there is room for it"
+                    );
+                    continue;
+                };
+                assert!(hand[2] <= next[0], "{at}: {hand:?} {next:?}");
+                let own = w.hands.page.press_at("action:deck-name").expect("the name");
+                let whole = w.hands.kit.clone().with_text(letters).width_of(name, Role::Title) as f32;
+                assert!(own[2] - own[0] >= whole, "{at}: {own:?} for {whole}");
+            }
         }
     }
 }

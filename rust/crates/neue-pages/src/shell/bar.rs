@@ -4,7 +4,7 @@
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::pane_budget;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Kind, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
@@ -81,33 +81,16 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
         Some(want) => Node::stack((Bias::START, Bias::START), vec![place]).with(Modifier::WidthIn(want, INFINITY)),
         None => place,
     };
+    // What comes while the window is looked at, and goes: no press that stands is moved by it ([`beside_what_gives`], B1738).
+    let comes = |short: bool| comes_late(kit, app, page.id(), (narrow || short, edged && narrow || short));
     // `BarGap`: the bar's own switches are two gutters from the page's actions.
     let mut after = Vec::new();
-    let gap = |after: &mut Vec<Node>| {
-        if !tight {
-            after.push(Node::space());
-        }
-    };
-    // The pool's update over the pictures': it is the one that changes what a search finds.
-    if let Some(work) = app.work.clone().or_else(|| art_library::work(app)) {
-        gap(&mut after);
-        let press = Press::new(WORK).caption("Settings \u{2192}").tip(&work.detail, None);
-        // Said whole in a narrow bar, where its figure stands alone.
-        let press = press.told(format!("{}, {}", work.label, work.figure));
-        after.push(kit.working(if narrow { "" } else { &work.label }, Some(&work.figure)).pressing(press));
+    if !tight {
+        after.push(Node::space());
     }
-    if let Some(version) = &app.update {
-        gap(&mut after);
-        let words = if edged && narrow { "Update".to_string() } else { format!("Update {version}") };
-        let press = Press::new(UPDATE).caption(format!("Update to {version}"));
-        after.push(kit.action(&words, UPDATES).pressing(press));
-    }
-    gap(&mut after);
-    after.extend(waits(kit, app, page.id(), false));
     if hands::enabled(app) && !matches!(page.id(), PageId::Duel | PageId::World) {
         after.push(badge(kit, app, BADGE));
     }
-    after.extend(operator::badge(kit, app));
     if switches {
         // The arrow points out of the window, and back into it once it fills the screen.
         let (words, turn) = if app.immersive() { ("Leave full screen", -1.0) } else { ("Full screen", 1.0) };
@@ -115,21 +98,108 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
         after.push(kit.glyph("\u{2197}", false, false).with(Modifier::Scale(turn)).pressing(press));
     }
     let mut row = vec![place];
-    match bar {
+    // What is left for the page's own items, once the rest of the bar has what it takes.
+    let most = Constraints::up_to(width, px(grid.bar));
+    let wide = |nodes: &[Node]| -> i32 {
+        nodes.iter().map(|node| measure(node, most).bounds.width + px(between)).sum::<i32>()
+    };
+    let room = width - 2 * px(margin) - wide(&row) - wide(&after);
+    let (own, late) = match bar {
         Bar::Own { items, .. } => {
-            // What is left for the page's own items, once the rest of the bar has what it takes.
-            let most = Constraints::up_to(width, px(grid.bar));
-            let taken: i32 = row.iter().chain(&after).map(|node| measure(node, most).bounds.width).sum();
-            let room = width - 2 * px(margin) - taken - px(between) * (row.len() + after.len()) as i32;
-            row.push(items(room.max(0) as f32 / kit.density).weighted(1.0, true));
+            let items = |room: i32| items(room.max(0) as f32 / kit.density);
+            let beside = |short: bool| beside_what_gives(kit, items(room), comes(short), (room, px(NAME_KEEPS)));
+            match beside(false).or_else(|_| beside(true)) {
+                Ok(own) => (own, Vec::new()),
+                Err((_, late)) => (items(room - wide(&late)), late),
+            }
         }
-        Bar::Claim(claim) => row.extend(claimed(kit, claim)),
-    }
+        Bar::Claim(claim) => {
+            let own = Node::row(px(between), Bias::CENTER, claimed(kit, claim));
+            let beside = |own: Node, short: bool| beside_what_gives(kit, own, comes(short), (room, 0));
+            match beside(own, false).or_else(|(own, _)| beside(own, true)) {
+                Ok(own) => (own, Vec::new()),
+                Err(as_before) => as_before,
+            }
+        }
+    };
+    row.push(own.weighted(1.0, true));
+    row.extend(late);
     row.extend(after);
     Node::row(px(between), Bias::CENTER, row)
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Height(px(grid.bar)))
         .with(Modifier::Padding(px(margin), 0, px(margin), 0))
+}
+
+/// What comes into a desk's bar while it is looked at: a download's figure, its name left out where `figure` stands alone, a newer version,
+/// its number left out where `update` does, Claude at the desk, and what of Ai's waits.
+fn comes_late(kit: &Kit, app: &App, page: PageId, (figure, update): (bool, bool)) -> Vec<Node> {
+    let mut late = Vec::new();
+    // The pool's update over the pictures': it is the one that changes what a search finds.
+    if let Some(work) = app.work.clone().or_else(|| art_library::work(app)) {
+        let press = Press::new(WORK).caption("Settings \u{2192}").tip(&work.detail, None);
+        // Said whole in a narrow bar, where its figure stands alone.
+        let press = press.told(format!("{}, {}", work.label, work.figure));
+        late.push(kit.working(if figure { "" } else { &work.label }, Some(&work.figure)).pressing(press));
+    }
+    if let Some(version) = &app.update {
+        let words = if update { "Update".to_string() } else { format!("Update {version}") };
+        let press = Press::new(UPDATE).caption(format!("Update to {version}"));
+        late.push(kit.action(&words, UPDATES).pressing(press));
+    }
+    late.extend(operator::badge(kit, app));
+    late.extend(waits(kit, app, page, false));
+    late
+}
+
+/// The least that a name is given beside what came late, in dp, and on a phone at the letters' own size.
+const NAME_KEEPS: i32 = 96;
+const NAME_KEEPS_PHONE: f32 = 56.0;
+
+/// `own`, a page's items in `room` pixels, with `late` after the one of them that gives way: a name, a field at rest, or the space between two
+/// groups. So whatever came late takes its room there, and everything that can be pressed after it stands where it stood. `least` of a name is
+/// kept; where there is not that much, `late` comes back.
+fn beside_what_gives(
+    kit: &Kit,
+    mut own: Node,
+    late: Vec<Node>,
+    (room, least): (i32, i32),
+) -> Result<Node, (Node, Vec<Node>)> {
+    if late.is_empty() {
+        return Ok(own);
+    }
+    let Kind::Row { space, .. } = own.kind else { return Err((own, late)) };
+    let gives = |fills: bool| own.children.iter().position(|n| n.weight.as_ref().is_some_and(|w| w.fill || !fills));
+    let Some(at) = gives(true).or_else(|| gives(false)) else { return Err((own, late)) };
+    let wide = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+    // Close to what stands on either side, as Undo and Redo stand: each is a press with room of its own round its words.
+    let close = kit.px(tokens().grid.unit as f32);
+    let needs: i32 = late.iter().map(|node| close + wide(node)).sum();
+    let next = if at + 1 < own.children.len() { space } else { 0 };
+    if asks(&own, least) - next + needs > room {
+        return Err((own, late));
+    }
+    let gives = own.children.remove(at);
+    let named = std::iter::once(gives.weighted(1.0, true)).chain(late).collect();
+    let mut row = vec![Node::row(close, Bias::CENTER, named).weighted(1.0, true)];
+    if next > 0 {
+        row.push(own.children.remove(at));
+    }
+    own.children.insert(at, Node::row(0, Bias::CENTER, row).weighted(1.0, true));
+    Ok(own)
+}
+
+/// The least a row can be read in: everything in it as wide as it is, and what gives way no wider than `least`.
+fn asks(node: &Node, least: i32) -> i32 {
+    let wide = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+    let Kind::Row { space, .. } = node.kind else { return wide(node) };
+    let of = |child: &Node| match (&child.weight, &child.kind) {
+        (None, _) => wide(child),
+        // A name gives way, and what stands after it does not.
+        (Some(_), Kind::Row { .. }) if child.children.iter().any(|n| n.weight.is_some()) => asks(child, least),
+        (Some(_), _) => wide(child).min(least),
+    };
+    node.children.iter().map(of).sum::<i32>() + space * (node.children.len().max(1) - 1) as i32
 }
 
 /// How high the assistant's face stands in the bar, in dp (`AiBadge`).
@@ -191,17 +261,21 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
     let px = |dp: i32| kit.px(dp as f32);
     let (start, end, between) = (px(grid.phone_margin), px(grid.phone_margin - grid.unit * 2), px(grid.phone_gutter));
     let own = page.id() == PageId::Builder;
-    let stands = |kit: &Kit| {
-        let mut after = Vec::new();
+    let comes = |kit: &Kit| {
+        let mut late = Vec::new();
         if app.syncing && !own {
-            after.push(kit.label("Sync", true));
+            late.push(kit.label("Sync", true));
         }
         if app.update.is_some() {
             let tip = "A newer build is ready: read what changed and install it";
             let press = Press::new(UPDATE).tip(tip, None).caption("Update");
-            after.push(kit.action("Update", UPDATES).pressing(press));
+            late.push(kit.action("Update", UPDATES).pressing(press));
         }
-        after.extend(waits(kit, app, page.id(), true));
+        late.extend(waits(kit, app, page.id(), true));
+        late
+    };
+    let stays = |kit: &Kit| {
+        let mut after = Vec::new();
         // Down in the World's app on screen, the face is not here too.
         if hands::enabled(app) && (page.id() != PageId::World || world::face_home(app)) {
             after.push(badge(kit, app, BADGE_PHONE));
@@ -211,6 +285,7 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
         after.push(more.pressing(Press::new(MORE).tip(tip, None)));
         after
     };
+    let stands = |kit: &Kit| comes(kit).into_iter().chain(stays(kit)).collect::<Vec<_>>();
     let where_you_are = |room: i32, numeral_at: f32| {
         page.phone_bar(kit, app, room as f32 / kit.density).unwrap_or_else(|| {
             let mut place = Vec::new();
@@ -223,6 +298,14 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
     let most = Constraints::up_to(width, INFINITY);
     let wide = |after: &[Node]| -> i32 { after.iter().map(|node| measure(node, most).bounds.width).sum() };
     let left = |after: &[Node]| (width - start - end - wide(after) - between * after.len() as i32).max(0);
+    // What came late stands before the page's own words, and moves none of them (B1738).
+    let (after, late) = (stays(kit), comes(kit));
+    let keeps = kit.px(NAME_KEEPS_PHONE * kit.text_scale);
+    let beside = (own && !late.is_empty())
+        .then(|| beside_what_gives(kit, where_you_are(left(&after), kit.text_scale), late, (left(&after), keeps)));
+    if let Some(Ok(said)) = beside {
+        return phone_row(kit, (start, end, between), said, after);
+    }
     let (mut after, mut set) = (stands(kit), kit.text_scale);
     if kit.text_scale > 1.0 {
         // What stands after it is read as well a little smaller; where you are, or which deck it is, was cut to nothing.
@@ -235,11 +318,16 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
             after = stands(&kit.clone().with_text(set));
         }
     }
-    let said = where_you_are(left(&after), set);
+    phone_row(kit, (start, end, between), where_you_are(left(&after), set), after)
+}
+
+/// A phone's bar: where you are, in what `after` leaves of it.
+fn phone_row(kit: &Kit, (start, end, between): (i32, i32, i32), said: Node, after: Vec<Node>) -> Node {
+    let unit = kit.px(tokens().grid.unit as f32);
     let row = std::iter::once(said.weighted(1.0, true)).chain(after).collect();
     Node::row(between, Bias::CENTER, row).outside(vec![
         Modifier::FillMaxWidth,
-        Modifier::HeightIn(px(pane_budget::PHONE_BAR), INFINITY),
-        Modifier::Padding(start, px(grid.unit), end, px(grid.unit)),
+        Modifier::HeightIn(kit.px(pane_budget::PHONE_BAR as f32), INFINITY),
+        Modifier::Padding(start, unit, end, unit),
     ])
 }

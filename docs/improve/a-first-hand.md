@@ -57,3 +57,15 @@ Where a duel of one's own in the middle gives way to it, the note says "The duel
 **Decided on the way.** On a phone usability's strangers looked for it in *View…* first and in *More…* second, both over the deck. It stands in *More…* alone: *View…* is how the deck
 looks. A desk's bar that is wide enough for everything but not for *Test hand* beside a name of 160 dp leaves it out: the palette and the Duel page have it.
 **Not tried:** a real window, a phone, a screen reader.
+
+**B1738. Nothing in the bar moves when *Update* comes.** Some seconds after the start GitHub has answered, and every word of the page's moved to the left for it; where the bar was full, four of them went into *More…* as well. A press meant
+for *More…* landed on *Update*. Now it comes between the deck's name and the first word after it, and the name gives the room. In each three: before it comes, as it came till now, as it comes now.
+
+![The bar at a desk, on a tablet and on a phone](pictures/update-in-the-bar.png)
+
+- **The same for all that comes late**: a download's figure, Claude at your desk, the report of a night or a question beside Ai's face, and *Sync* on a phone. Where there is little room they say less first ("Update" for
+  "Update 2.0.1").
+- **On every page**, for the bar finds what gives way by itself: a name, a duel's command line at rest, or the space between two groups.
+- **What still moves:** the word on the deck's legality, where a long name gives way; and everything as before where there is no room at all, which is with very large letters alone. `late_bar.rs` holds ten windows, all eleven pages
+  and four lengths of name to it.
+- ***Test hand*** stands close to the legality now, and only where the name beside it is whole and *Update* has room too: at 1440 wide that is a name of some twelve letters. Before this it was there or not by how the deck was saved.

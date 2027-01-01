@@ -153,7 +153,7 @@ impl Drawn<'_> {
 }
 
 /// The bar's content as a page draws it itself, given how much room there is for it, in dp.
-pub type Items<'a> = Box<dyn FnOnce(f32) -> Node + 'a>;
+pub type Items<'a> = Box<dyn Fn(f32) -> Node + 'a>;
 
 /// What a page puts in the window's one bar.
 pub enum Bar<'a> {
