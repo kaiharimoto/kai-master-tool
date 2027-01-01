@@ -298,7 +298,8 @@ pub struct Reader {
     pub suggestions: Suggestions,
     /// Whether the chapters written on an older deck say so of their numbers.
     pub flag_numbers: bool,
-    /// The places whose words are the person's own, as the file of them names them; none where it does not read.
+    /// The places whose words are the person's own, as the file of them names them, and the chapters and sections that are theirs whole, each with
+    /// [`item::ALL`] before it; none where it does not read.
     pub own: Option<HashSet<String>>,
     /// Whether they are shown as theirs.
     pub show_own: bool,
@@ -479,16 +480,24 @@ impl Reader {
         self.show_own = shelf::shows_own(app);
         let standing = |own: OwnWords| {
             let book = self.book.as_deref()?;
-            Some(own.standing(book).iter().map(|here| here.spot.key()).collect())
+            let mut keys: HashSet<String> = own.standing(book).iter().map(|here| here.spot.key()).collect();
+            let sections = book.chapters.iter().flat_map(|c| &c.sections).map(|s| Spot::Section(s.id.clone()));
+            let heads = book.chapters.iter().map(|c| Spot::Chapter(c.id.clone())).chain(sections);
+            let whole = heads.filter(|head| own.has_all(book, &head.and_within(book)));
+            keys.extend(whole.map(|head| format!("{}{}", item::ALL, head.key())));
+            Some(keys)
         };
         self.own = shelf::own_words(app, &self.deck).and_then(standing);
     }
 
     /// The person's word on whose the words at a place are.
-    fn own_at(&mut self, app: &mut App, key: &str, mine: bool) {
+    fn own_at(&mut self, app: &mut App, name: &str, mine: bool) {
+        let (whole, key) = name.strip_prefix(item::ALL).map_or((false, name), |key| (true, key));
         let (Some(spot), Some(book)) = (Spot::of(key), self.book.clone()) else { return };
         let at = shelf::now();
-        let change = |own: OwnWords| if mine { own.claimed(&book, &spot, at) } else { own.freed(&spot, at) };
+        let spots = if whole { spot.and_within(&book) } else { vec![spot] };
+        let one = |own: OwnWords, spot: &Spot| if mine { own.claimed(&book, spot, at) } else { own.freed(spot, at) };
+        let change = |own: OwnWords| spots.iter().fold(own, one);
         match shelf::change_own(app, &self.deck, change) {
             Ok(()) => shelf::changed(app),
             Err(why) => app.note(why),

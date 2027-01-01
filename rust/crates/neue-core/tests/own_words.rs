@@ -89,6 +89,56 @@ fn what_takes_their_words_away_is_told_and_what_moves_them_is_not() {
     assert!(since.replaced(&guide(|g| g), &guide(|g| g.replace("I wait.", "I go."))).is_empty());
 }
 
+/// Two things of theirs at one place, and the same words at two: what is gone of them is told text by text.
+#[test]
+fn one_of_two_texts_at_a_place_is_missed_too() {
+    let spots = [Spot::Block("b3".into()), Spot::Chapter("c1".into()), Spot::Cover];
+    let all = spots.iter().fold(OwnWords::default(), |own, spot| own.claimed(&guide(|g| g), spot, 5));
+    for (one, other, key) in [
+        ("Ai's.", "Anew.", "block:b3"),
+        ("How it is held.", "Held.", "chapter:c1"),
+        ("Hold the light.", "Let go.", "cover"),
+    ] {
+        let gone = all.replaced(&guide(|g| g), &guide(|g| g.replace(one, other)));
+        assert_eq!(gone.len(), 1, "{one}: {gone:?}");
+        assert_eq!((gone[0].was.spot.key().as_str(), &*gone[0].was.texts), (key, &[one.to_string()][..]));
+        // Changed by themselves, nothing is missed.
+        let since = all.clone().noted(&Spot::of(key).expect("a place"), other, 9);
+        assert!(since.replaced(&guide(|g| g), &guide(|g| g.replace(one, other))).is_empty());
+    }
+    let twice = |g: String| g.replace("Later.", "I wait.");
+    let own = own().noted(&Spot::Block("b4".into()), "I wait.", 5);
+    let one = guide(|g| twice(g).replace(r#""text":"I wait.","label""#, r#""text":"I go.","label""#));
+    let gone = own.replaced(&guide(twice), &one);
+    assert_eq!(gone.iter().map(|r| r.was.spot.key()).collect::<Vec<_>>(), ["block:b1"]);
+}
+
+/// A chapter or a section whole, for a guide written before any of this.
+#[test]
+fn a_whole_chapter_is_marked_by_one_word() {
+    let book = guide(|g| g);
+    for (key, n) in [("chapter:c1", 5), ("section:s1", 4), ("section:s2", 2), ("block:b2", 1)] {
+        let all = Spot::of(key).expect("a place").and_within(&book);
+        assert_eq!(all.len(), n, "{key}");
+        let own = all.iter().fold(OwnWords::default(), |own, spot| own.claimed(&book, spot, 5));
+        assert!(own.has_all(&book, &all) && !OwnWords::default().has_all(&book, &all));
+        assert_eq!(keys(&own, &book).len(), n);
+        let freed = all.iter().fold(own, |own, spot| own.freed(spot, 6));
+        assert!(!freed.has_all(&book, &all) && keys(&freed, &book).is_empty());
+    }
+    assert!(!own().has_all(&book, &[]));
+    // All of a long table, and of another device's.
+    let cells: Vec<String> = (0..30).map(|n| format!(r#"["Row {n}","Cell {n}"]"#)).collect();
+    let table = format!(r#"{{"type":"table","id":"b2","header":["A","B"],"rows":[{}]}}"#, cells.join(","));
+    let book = guide(|g| g.replace(r#"{"type":"text","id":"b2","text":"Ai wrote this.","label":"Note"}"#, &table));
+    let spot = Spot::Block("b2".into());
+    let own = OwnWords::default().claimed(&book, &spot, 5);
+    assert_eq!(own.standing(&book)[0].texts.len(), 62);
+    let text = own_words::write(&own).expect("written");
+    let both = own_words::joined(&text, &text).and_then(|t| own_words::read(Some(&t))).expect("joined");
+    assert!(both.has_all(&book, &[spot]));
+}
+
 #[test]
 fn two_devices_words_are_joined_and_a_few_wordings_of_a_place_are_kept() {
     let spot = Spot::Block("b1".into());
@@ -175,7 +225,7 @@ fn the_file_goes_where_the_guide_goes() {
 }
 
 mod kept {
-    use super::{GUIDE, guide, own};
+    use super::{GUIDE, OwnWords, Spot, guide, own};
     use neue_core::ai::report::book::guide_book::GuideBook;
     use neue_core::ai::report::book::own_kept::{self, Done, Held};
 
@@ -246,6 +296,27 @@ mod kept {
         assert!(
             now.contains(&("section:s1".into(), vec!["Its tide".into()])) && !now.iter().any(|(k, _)| k == "cover")
         );
+    }
+
+    /// Critic A's: where two things at a place are theirs and Ai changes one, that one is held and the other is as it was.
+    #[test]
+    fn one_of_two_texts_at_a_place_is_held() {
+        let was = guide(|g| g).with_ids();
+        for (one, other, key) in [
+            ("Ai's.", "Anew.", "block:b3"),
+            ("How it is held.", "Held.", "chapter:c1"),
+            ("Hold the light.", "Let go.", "cover"),
+        ] {
+            let mine = OwnWords::default().claimed(&was, &Spot::of(key).expect("a place"), 5);
+            let next = guide(|g| g.replace(one, other));
+            let (book, held) = own_kept::keep(&mine, (&was, &next), &[]).expect("kept");
+            assert_eq!((&book, held.len()), (&was, 1), "{key}");
+            assert_eq!((held[0].new_words().as_str(), &*held[0].was.own), (other, &[one.to_string()][..]));
+            assert_eq!(turns(&book, &held), next.with_ids());
+            let since = mine.noted(&Spot::of(key).expect("a place"), other, 9);
+            let (book, held) = own_kept::keep(&since, (&was, &next), &[]).expect("kept");
+            assert_eq!((book, held.len()), (next.with_ids(), 0), "{key}: by themselves");
+        }
     }
 
     /// Left out, they are put back where they stood; a chapter taken out stays whole; and a yes takes them out.

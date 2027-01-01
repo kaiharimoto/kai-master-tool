@@ -59,6 +59,8 @@ pub(super) const MARKS: &str = "reader:marks:";
 /// The words at a place, as the person's own; and let go of, for Ai to change.
 pub(super) const MINE: &str = "reader:mine:";
 pub(super) const FREE: &str = "reader:free:";
+/// Before a chapter or a section: all that is in it.
+pub(super) const ALL: &str = "all:";
 
 /// One list as it is drawn: the reader's own, or a sheet's.
 pub struct Page<'a, 'f> {
@@ -343,14 +345,27 @@ impl Page<'_, '_> {
             return written;
         }
         let Some((block, at)) = self.block(laid) else {
-            let words = self.pictures(&laid.pieces, scale, Some(id));
+            let drawn = self.pictures(&laid.pieces, scale, Some(id));
             let heading = if row.opener { "chapter" } else { "section" };
             if laid.id.is_empty() || !self.shows_whose() {
-                return words;
+                return drawn;
             }
-            let under = self.controls(self.whose(&format!("{heading}:{}", laid.id), &laid.id), 0.0);
-            let under = under.outside(vec![Modifier::HeightIn(self.px(book_grid::LINE), INFINITY)]);
-            let all = Node::column(0, Bias::START, vec![words, under]).with(Modifier::FillMaxWidth);
+            let key = format!("{heading}:{}", laid.id);
+            let mut words = self.whose(&key, &laid.id);
+            if self.kit.touch || self.reader.passed.as_deref() == Some(&*laid.id) {
+                let whole = format!("{ALL}{key}");
+                let mine = self.reader.own.as_ref().is_some_and(|own| own.contains(&whole));
+                let (say, name) = if mine {
+                    (format!("Let {} change all of it", self.reader.writer), FREE)
+                } else {
+                    ("Mark all of it as yours".into(), MINE)
+                };
+                words.push(self.word(&say, true, format!("{name}{whole}")));
+            }
+            // Over the heading, and not between it and the label of what comes first under it, whose word it would be taken for.
+            let over = Node::flow_plain(self.px(16.0), 0, words);
+            let over = self.inset(over, 0.0).outside(vec![Modifier::HeightIn(self.px(book_grid::LINE), INFINITY)]);
+            let all = Node::column(0, Bias::START, vec![over, drawn]).with(Modifier::FillMaxWidth);
             return all.outside(vec![Modifier::Named(format!("{MARKS}{}", laid.id))]);
         };
         let own = block.id();

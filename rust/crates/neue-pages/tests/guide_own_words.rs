@@ -275,7 +275,19 @@ fn the_reader_shows_what_is_the_persons_once_asked() {
     let file = g.file();
     let held = !file.contains("Second lamp") && !file.contains("Third lamp");
     assert!(file.contains("First lamp") && held, "{file}");
+    // The chapter whole, by one press at its heading, and let go of by one.
+    open(&mut g);
+    let all = |g: &mut Guide, press: &str| {
+        over(g, "lamps");
+        g.w.click(press);
+        g.w.settled();
+        yours(g)
+    };
+    assert_eq!(all(&mut g, "reader:mine:all:chapter:lamps"), 5, "{:?}", g.w.said());
+    assert_eq!(all(&mut g, "reader:free:all:chapter:lamps"), 0, "{:?}", g.w.said());
+    assert_eq!(all(&mut g, "reader:mine:all:chapter:lamps"), 5, "{:?}", g.w.said());
+    g.w.hands.app.close_dialog();
     // As it was left, the next time.
     open(&mut g);
-    assert_eq!(yours(&g), 3, "{:?}", g.w.said());
+    assert_eq!(yours(&g), 5, "{:?}", g.w.said());
 }

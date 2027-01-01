@@ -7,7 +7,7 @@
 //!
 //! A file of its own beside the guide, and no field of the guide or its marks: an app from before it carries it between devices and never writes it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::guide_book::{self, Block, GuideBook};
 use crate::ai::memory::ai_memory;
@@ -23,7 +23,7 @@ use crate::sync::sha256;
 const VERSION: i32 = 1;
 /// Before the places Ai is told of.
 const TOLD: &str = "The person wrote these words themselves. Write around them, and keep each under its id: a change to one, or its removal, is held for their yes or no, and theirs stand until then. Only where they asked for it in this conversation, name the id in theirs.";
-/// So many wordings of one place are kept, the newest: an undo may bring an earlier one back.
+/// What was noted at so many times of one place is kept, the newest: an undo may bring an earlier wording back.
 const MOST: usize = 8;
 
 const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
@@ -82,6 +82,23 @@ impl Spot {
             Some(("block", id)) => Some(Spot::Block(id.to_string())),
             Some(_) => None,
         }
+    }
+
+    /// This place and all that is in it: a chapter's sections and blocks, a section's blocks.
+    #[must_use]
+    pub fn and_within(&self, book: &GuideBook) -> Vec<Self> {
+        let mut out = vec![self.clone()];
+        for c in &book.chapters {
+            let whole = *self == Spot::Chapter(c.id.clone());
+            for s in &c.sections {
+                let section = Spot::Section(s.id.clone());
+                if whole || *self == section {
+                    out.extend(whole.then_some(section));
+                    out.extend(s.blocks.0.iter().map(|b| Spot::Block(b.id())));
+                }
+            }
+        }
+        out
     }
 
     fn like(&self, other: &Self) -> bool {
@@ -149,10 +166,10 @@ pub fn joined(mine: &str, theirs: &str) -> Option<String> {
 }
 
 fn newest(prints: &mut BTreeMap<String, i64>) {
-    let mut by: Vec<(i64, String)> = prints.iter().map(|(print, at)| (*at, print.clone())).collect();
-    by.sort_unstable_by(|a, b| b.cmp(a));
-    for (_, print) in by.into_iter().skip(MOST) {
-        prints.remove(&print);
+    // By when they were noted and not by how many there are: a table's cells are noted together.
+    let times: BTreeSet<i64> = prints.values().copied().collect();
+    if let Some(oldest) = times.iter().rev().nth(MOST - 1) {
+        prints.retain(|_, at| *at >= *oldest);
     }
 }
 
@@ -179,6 +196,14 @@ impl OwnWords {
     #[must_use]
     pub fn claimed(self, book: &GuideBook, spot: &Spot, now: i64) -> Self {
         at(book, spot).iter().fold(self, |own, text| own.noted(spot, text, now))
+    }
+
+    /// Whether every word at each of `spots` in `book` is the person's.
+    #[must_use]
+    pub fn has_all(&self, book: &GuideBook, spots: &[Spot]) -> bool {
+        let there = words(book);
+        let mut here = there.iter().filter(|here| spots.contains(&here.spot)).peekable();
+        here.peek().is_some() && here.all(|here| here.texts.iter().all(|text| self.holds(&here.spot.key(), text)))
     }
 
     /// With every word the person had at `spot` let go of: Ai may change what stands there, until they write there again.
@@ -216,20 +241,37 @@ impl OwnWords {
         all
     }
 
-    /// The person's words in `was` that `now` has neither at their place nor at another of its kind. What they wrote over themselves is not
-    /// among them.
+    /// The person's words in `was` that `now` has neither at their place nor, all of a place's together, at another of its kind that did not have
+    /// them already. Each text counts by itself: one of two at a place may be gone. What they wrote over themselves is not among them: there,
+    /// words of theirs stand that did not before.
     #[must_use]
     pub fn replaced(&self, was: &GuideBook, now: &GuideBook) -> Vec<Replaced> {
         let own = self.standing(was);
         if own.is_empty() {
             return Vec::new();
         }
-        let (since, now) = (self.standing(now), words(now));
-        let holds = |here: &Words, own: &Words| own.texts.iter().all(|text| here.texts.contains(text));
-        let gone = own.into_iter().filter(|own| {
-            !now.iter().any(|n| n.spot.like(&own.spot) && holds(n, own)) && !since.iter().any(|n| n.spot == own.spot)
-        });
-        gone.map(|own| Replaced { now: now.iter().find(|n| n.spot == own.spot).cloned(), was: own }).collect()
+        let (since, had, now) = (self.standing(now), words(was), words(now));
+        let all_in = |here: &Words, own: &Words| own.texts.iter().all(|text| here.texts.contains(text));
+        let mut gone = Vec::new();
+        for mut mine in own {
+            let at = |all: &[Words]| all.iter().find(|here| here.spot == mine.spot).cloned();
+            let moved = |n: &Words| {
+                let there = had.iter().any(|h| h.spot == n.spot && all_in(h, &mine));
+                n.spot != mine.spot && n.spot.like(&mine.spot) && all_in(n, &mine) && !there
+            };
+            if now.iter().any(moved) {
+                continue;
+            }
+            let (stands, before) = (at(&now), at(&had).unwrap_or_else(|| mine.clone()));
+            let by_them = at(&since).is_some_and(|s| s.texts.iter().any(|text| !before.texts.contains(text)));
+            if let Some(stands) = &stands {
+                mine.texts.retain(|text| !stands.texts.contains(text));
+            }
+            if !mine.texts.is_empty() && !by_them {
+                gone.push(Replaced { was: mine, now: stands });
+            }
+        }
+        gone
     }
 }
 

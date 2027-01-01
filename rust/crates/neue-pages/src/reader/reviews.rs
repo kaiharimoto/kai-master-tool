@@ -21,6 +21,7 @@ use skia_safe::textlayout::TextAlign;
 use super::cut;
 use super::editing::{self, Place};
 use super::editors::{TextEditor, act, along, first, lines, of_lines, one, plain, spaced};
+use super::item::ALL;
 use super::list::first_at;
 use super::page::{NUMBERS, OWN_SHOWN, PASS, REMINDER, Reader, reminder_path};
 use super::reviewing::{self, Change, Checked, Filter, label};
@@ -97,7 +98,12 @@ impl Update {
             dismissed: reader.dismissed,
             key: reader.reminder(),
             numbers: reader.flag_numbers,
-            own: reader.own.as_ref().map(|own| (own.len(), shelf::there(app, &own_words::path(&reader.deck)))),
+            own: reader.own.as_ref().map(|own| {
+                (
+                    own.iter().filter(|key| !key.starts_with(ALL)).count(),
+                    shelf::there(app, &own_words::path(&reader.deck)),
+                )
+            }),
             on_builder: reader.on_builder(app),
             ai: reader.assistant(app),
             configured: app.settings().ai.connection().is_some(),
