@@ -38,6 +38,7 @@ pub mod last;
 #[cfg(unix)]
 pub mod lent;
 pub mod log;
+pub mod lost;
 pub mod notices;
 mod pace;
 pub mod panics;
@@ -282,6 +283,8 @@ pub struct Host {
     copied: Option<guard::Copied>,
     /// Its file, where that was before the library had its say ([`Host::copy_early`]).
     early: Option<guard::Early>,
+    /// What this run left to be said at the next start of what could not be kept.
+    word: Option<String>,
     /// What the last run left to be said ([`Host::restarted`]).
     left: Option<guard::Left>,
     /// The trace of the crash the last run ended in.
@@ -424,6 +427,7 @@ impl Host {
             hold: None,
             copied: None,
             early: None,
+            word: None,
             left: None,
             crashed: None,
             standing: crash_copy::Standing::default(),
@@ -1802,6 +1806,8 @@ impl Host {
         if self.app.builder.prefs.auto_save {
             self.save();
         }
+        // Before anything that may take its time: the system gives a few seconds, and says nothing when they are over.
+        self.copy_early();
         self.keep_duel();
         world::keep(&mut self.app);
         present::holder::out_of_sight(&mut self.app);
@@ -1810,6 +1816,7 @@ impl Host {
         // What changed since the last input is owed with the rest.
         self.follow();
         self.keep_settings();
+        self.outlives_being_put_down();
     }
 
     /// An update handed to Android's installer (`NeueUpdates.beforeInstaller`): its prompt only pauses the app, and ends it with no

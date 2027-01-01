@@ -21,7 +21,7 @@ use neue_pages::{backups, library, prep, updates, webs, world};
 use neue_profile::DataRoot;
 use neue_store::shelf::Shelf;
 
-use crate::{Host, TRY_AGAIN, guard, last, owes_deck, spare};
+use crate::{Host, TRY_AGAIN, guard, last, lost, owes_deck, spare};
 
 /// How the app was to close.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -163,6 +163,10 @@ impl Host {
             self.app.note(words.to_string());
             self.invalidate();
         }
+        if !deck {
+            self.uncopy();
+            self.takes_word_back();
+        }
         if let Some(root) = &self.app.folder {
             spare::is_kept(root);
         }
@@ -213,12 +217,40 @@ impl Host {
     /// there to be asked: a shutdown. None where a copy of the deck has its own word there, or the person knows.
     pub(crate) fn leaves_word_of(&mut self, what: &[&str]) {
         let Some(root) = self.app.folder.clone().filter(|_| !what.is_empty() && !self.told_so) else { return };
-        if guard::says_nothing(&root) {
-            let words = format!(
-                "Not everything could be kept the last time Neue closed: {}. Look at what you changed last.",
-                listed(what)
-            );
-            guard::leave_word(&root, &words);
+        // One of this run's own is made what is so now.
+        if guard::says_nothing(&root) || guard::is_left(&root, self.word.as_deref()) {
+            let words = lost_words(what);
+            if guard::leave_word(&root, &words) {
+                self.word = Some(words);
+                return;
+            }
+        }
+        lost::says(&root, what);
+    }
+
+    /// What was left for the next start is so no more: all of it is kept after all.
+    fn takes_word_back(&mut self) {
+        if let (Some(root), Some(word)) = (&self.app.folder, self.word.take())
+            && guard::is_left(root, Some(&word))
+        {
+            guard::lets_go(root);
+        }
+    }
+
+    /// The app is put down on a phone, which may end it there with no word and never comes back to ask. What the library or the disk refused is
+    /// written wherever it will go: a copy of the deck first, in the room kept aside if it must be, and the next start is told of it or of
+    /// what was lost (B1869). Whoever comes back finds the app as it was, and what was written for nothing goes once all is kept.
+    pub(crate) fn outlives_being_put_down(&mut self) {
+        if !owes_deck(&self.app) {
+            self.uncopy();
+        }
+        let deck = self.copy_early();
+        let mut lost: Vec<String> = if deck { Vec::new() } else { vec![last::DECK.to_string()] };
+        lost.extend(self.rest_unkept());
+        let lost: Vec<&str> = lost.iter().map(String::as_str).collect();
+        self.leaves_word_of(&lost);
+        if lost.is_empty() && !owes_deck(&self.app) {
+            self.takes_word_back();
         }
     }
 
@@ -273,6 +305,11 @@ impl Why {
             Why::Said(refused.map(str::to_string))
         }
     }
+}
+
+/// What the next start says of `what`, which was lost.
+pub(crate) fn lost_words<T: AsRef<str>>(what: &[T]) -> String {
+    format!("Not everything could be kept the last time Neue closed: {}. Look at what you changed last.", listed(what))
 }
 
 /// `all` as one says them: "the duel, the slides and the World".

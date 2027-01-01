@@ -728,3 +728,92 @@ fn until(host: &mut Host, words: &str) {
         std::thread::sleep(Duration::from_millis(50));
     }
 }
+
+/// As Android puts the app down: told that nobody looks, and ended with no word.
+fn put_down(mut host: Host) {
+    host.save();
+    host.out_of_sight();
+    std::mem::forget(host);
+}
+
+fn started(root: &DataRoot) -> Host {
+    let (mut host, _) = open(root);
+    host.app.android = true;
+    host.restarted(root);
+    host
+}
+
+/// B1869: a phone asks nobody and ends the app without closing it. What the library would not take lay nowhere, and nothing said so.
+#[test]
+fn a_deck_the_library_refused_lies_beside_it_when_a_phone_puts_the_app_down() {
+    for auto_save in [true, false] {
+        let (_dir, root) = root();
+        let mut host = started(&root);
+        host.app.update_settings(|settings| settings.auto_save_on = auto_save);
+        host.dispatch(Input::Tick);
+        change(&mut host);
+        let cards = host.app.builder.deck.main.len();
+        no_room(&host, &root);
+        root.remove_file("recovered").expect("a file beside it can be written");
+        put_down(host);
+        let mut next = started(&root);
+        assert!(says(&mut next, "Your unsaved deck was kept as"), "Auto save {auto_save}");
+        press(&mut next, "shell:note");
+        assert_eq!(next.app.builder.deck.main.len(), cards, "Auto save {auto_save}");
+    }
+}
+
+/// Whoever comes back to the app goes on as they were: a later change has the one copy there is, and none is left once the library takes the deck.
+#[test]
+fn a_copy_made_as_the_app_was_put_down_goes_once_the_library_has_the_deck() {
+    let (_dir, root) = root();
+    let mut host = started(&root);
+    change(&mut host);
+    no_room(&host, &root);
+    root.remove_file("recovered").expect("a file beside it can be written");
+    for n in 0..3 {
+        host.save();
+        host.out_of_sight();
+        let copies = root.files("recovered").expect("listed");
+        assert_eq!(copies.len(), 1, "{copies:?}");
+        let text = String::from_utf8(root.read(&copies[0]).expect("read")).expect("text");
+        let deck = neue_core::ydk::ydk_codec::parse(&text).document.deck;
+        assert_eq!(deck, host.app.builder.deck, "as it is now, change {n}");
+        change(&mut host);
+    }
+    let library = host.app.library.as_deref().expect("a library");
+    library.execute_batch("DROP TRIGGER temp.no_room; DROP TRIGGER temp.no_room_new").expect("takes again");
+    until(&mut host, "Everything is saved now.");
+    assert!(root.files("recovered").expect("listed").is_empty() && root.is_none("operator/guard-restart.txt"));
+    put_down(host);
+    assert!(started(&root).app.notes.said().is_none());
+}
+
+/// Not a byte is free: no copy, no word of one, and the next start says all the same what was lost.
+#[test]
+fn what_was_lost_is_said_at_the_next_start_though_nothing_could_be_written() {
+    const WORD: &str = "operator/guard-restart.txt";
+    let (_dir, root) = root();
+    let mut host = started(&root);
+    until_there(&root, "operator/unkept");
+    change(&mut host);
+    no_room(&host, &root);
+    root.refuse_place(WORD, true);
+    put_down(host);
+    root.refuse_place(WORD, false);
+    assert!(root.is_none(WORD));
+    let words = "Not everything could be kept the last time Neue closed: the deck. Look at what you changed last.";
+    assert!(says(&mut started(&root), words));
+    until_there(&root, "operator/unkept");
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!says(&mut started(&root), words), "once");
+}
+
+/// Waits for what the library's own thread writes as the app opens.
+fn until_there(root: &DataRoot, file: &str) {
+    let end = Instant::now() + Duration::from_mins(1);
+    while root.size(file).ok() != Some(256) {
+        assert!(Instant::now() < end, "never there: {file}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}

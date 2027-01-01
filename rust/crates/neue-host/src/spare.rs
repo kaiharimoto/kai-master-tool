@@ -4,6 +4,8 @@
 
 use neue_profile::DataRoot;
 
+use crate::lost;
+
 /// Where it lies: on this device alone, as all of that folder does.
 pub const PATH: &str = "operator/spare";
 /// How large it is: many decks, a long duel, the words typed to Ai.
@@ -11,6 +13,7 @@ const SIZE: usize = 256 * 1024;
 
 /// It is there from now on, unless there is no room for it.
 pub fn is_kept(root: &DataRoot) {
+    lost::is_ready(root);
     if root.size(PATH).is_ok_and(|size| size == SIZE as u64) {
         return;
     }
