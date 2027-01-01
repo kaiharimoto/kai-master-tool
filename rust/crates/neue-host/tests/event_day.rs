@@ -46,6 +46,8 @@ fn zone(at: i64) -> i64 {
 }
 
 const FOES: [&str; 4] = ["Glass Heron", "Marsh Choir", "Quiet Harbour", "Tin Orchard"];
+/// A deck of the person's own web, which is at no event here.
+const HOME: &str = "Paper Lantern";
 const ENDS: [(&str, &str); 6] = [
     ("2\u{2013}0", WIN),
     ("2\u{2013}1", WIN),
@@ -83,6 +85,7 @@ enum Step {
     Away,
     Turned,
     Siding,
+    Plan,
     Practice,
     Hours(i64),
     Zone(i64),
@@ -122,7 +125,8 @@ fn open(root: &DataRoot, lying: bool) -> Host {
 }
 
 impl Day {
-    fn new() -> Self {
+    /// The morning; `apart` is a deck that stands in a web of its own, taken to an event on another field (B1772).
+    fn new(apart: bool) -> Self {
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
@@ -134,9 +138,12 @@ impl Day {
         let mut host = open(&root, false);
         let deck = host.app.builder.deck_id.clone().expect("a deck");
         let (web, deck) = host.app.with(|webs: &mut Webs, app| {
+            let home = webs.create(app, "Home");
+            webs.add(app, &home, HOME, &YdkDocument::default(), "").expect("a deck nobody brings");
             let web = webs.create(app, "The field");
-            let own = webs.add_from_library(app, &web, &deck).expect("the person's own");
-            webs.star(app, &web, &own, true);
+            let of = if apart { &home } else { &web };
+            let own = webs.add_from_library(app, of, &deck).expect("the person's own");
+            webs.star(app, of, &own, true);
             for foe in FOES {
                 webs.add(app, &web, foe, &YdkDocument::default(), "").expect("a deck of the field");
             }
@@ -348,6 +355,23 @@ impl Day {
                 self.turns_to(PageId::Prep);
                 self.mending = None;
             }
+            Step::Plan => {
+                let who = called(self.form()).to_string();
+                self.taps("prep:round-siding");
+                let said = self.host.lay_out().expect("a page").placed.readings();
+                let says = |words: &str| said.iter().any(|r| r.value.contains(words));
+                let of = if FOES.contains(&&*who) { format!("vs {who}") } else { String::new() };
+                assert!(says(&of), "the plan is against {who:?}, after {:?}", self.said);
+                assert!(!says(HOME), "nobody brings that, after {:?}", self.said);
+                // A name that is no deck of the field is said, and answered with nobody else's plan.
+                if of.is_empty() && !who.is_empty() {
+                    let another = FOES.iter().find(|foe| says(&format!("vs {foe}")));
+                    assert_eq!(another, None, "asked for {who:?}, after {:?}", self.said);
+                    assert!(says(&format!("No deck here is called {who}")), "it is said, after {:?}", self.said);
+                }
+                self.turns_to(PageId::Prep);
+                self.mending = None;
+            }
             Step::Practice => {
                 self.tab(Tab::Practice);
                 let said = self.host.lay_out().expect("a page").placed.readings();
@@ -473,8 +497,8 @@ impl Day {
 }
 
 /// Every step of `steps`, and everything agreeing after each.
-fn goes(steps: &[Step]) -> Result<(), String> {
-    let mut day = Day::new();
+fn goes(apart: bool, steps: &[Step]) -> Result<(), String> {
+    let mut day = Day::new(apart);
     day.agrees().map_err(|why| format!("in the morning: {why}"))?;
     for (at, step) in steps.iter().enumerate() {
         day.does(step);
@@ -485,10 +509,11 @@ fn goes(steps: &[Step]) -> Result<(), String> {
 
 #[test]
 fn nine_rounds_and_a_cut_are_the_same_everywhere() {
-    use Step::{Away, Ends, Foe, Hours, Keep, Killed, Mend, Siding, TakeOut, Turned, Types, Undo};
+    use Step::{Away, Ends, Foe, Hours, Keep, Killed, Mend, Plan, Siding, TakeOut, Turned, Types, Undo};
     let steps = [
         Foe(0),
         Siding,
+        Plan,
         Killed,
         Ends(0),
         Foe(1),
@@ -497,6 +522,7 @@ fn nine_rounds_and_a_cut_are_the_same_everywhere() {
         Undo,
         Ends(2),
         Types("Paper Comet"),
+        Plan,
         Killed,
         Ends(4),
         Foe(2),
@@ -526,7 +552,9 @@ fn nine_rounds_and_a_cut_are_the_same_everywhere() {
         Foe(2),
         Ends(1),
     ];
-    goes(&steps).expect("it agrees");
+    for apart in [false, true] {
+        goes(apart, &steps).expect("it agrees");
+    }
 }
 
 /// A day by chance: what a person and a phone do, the likely more often.
@@ -550,7 +578,7 @@ fn by_chance(seed: u64, length: usize) -> Vec<Step> {
             24..=26 => Step::Killed,
             27 => Step::Away,
             28 => Step::Turned,
-            29 => Step::Siding,
+            29 => [Step::Siding, Step::Plan, Step::Plan][below(3)].clone(),
             30 => Step::Practice,
             _ => [Step::Hours(3), Step::Hours(15), Step::Zone(-9), Step::Zone(7)][below(4)].clone(),
         })
@@ -558,10 +586,10 @@ fn by_chance(seed: u64, length: usize) -> Vec<Step> {
 }
 
 /// The fewest of `steps` that still do not agree, and what is said of them.
-fn fewest(mut steps: Vec<Step>) -> (Vec<Step>, String) {
+fn fewest(apart: bool, mut steps: Vec<Step>) -> (Vec<Step>, String) {
     let falls = |steps: &[Step]| {
         let steps = steps.to_vec();
-        std::panic::catch_unwind(move || goes(&steps)).unwrap_or_else(|_| Err("it panicked".into())).err()
+        std::panic::catch_unwind(move || goes(apart, &steps)).unwrap_or_else(|_| Err("it panicked".into())).err()
     };
     let mut why = falls(&steps).expect("it falls");
     let mut at = 0;
@@ -582,13 +610,13 @@ fn any_day_is_the_same_everywhere() {
     let (from, days) = (of("NEUE_DAYS_FROM", 1), of("NEUE_DAYS", 12));
     let mut wrong = Vec::new();
     for seed in from..from + days {
-        let steps = by_chance(seed, 36);
+        let (apart, steps) = (seed % 3 == 0, by_chance(seed, 36));
         let went = std::panic::catch_unwind({
             let steps = steps.clone();
-            move || goes(&steps)
+            move || goes(apart, &steps)
         });
         if !matches!(went, Ok(Ok(()))) {
-            wrong.push(format!("day {seed}: {:?}", fewest(steps)));
+            wrong.push(format!("day {seed}: {:?}", fewest(apart, steps)));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

@@ -61,9 +61,9 @@ pub(super) struct Siding {
 }
 
 /// The editor's selection for the Side Deck across the field, beside the matchups' ids.
-const COVERAGE: &str = "coverage";
+pub(crate) const COVERAGE: &str = "coverage";
 /// What a matchup made by name is selected by, before its id.
-const LOOSE: &str = "m:";
+pub(crate) const LOOSE: &str = "m:";
 
 const SAVE: &str = "siding:save";
 const BACK: &str = "siding:back";
@@ -173,7 +173,7 @@ impl Page for Siding {
         match what {
             Unwind::Focus => self.writing = None,
             Unwind::Siding => app.with(|webs: &mut Webs, app| {
-                (webs.asked.deck, webs.asked.against) = (None, None);
+                (webs.asked.deck, webs.asked.against, webs.asked.web) = (None, None, None);
                 webs.stand(app);
             }),
             _ => {}
@@ -250,9 +250,11 @@ impl Page for Siding {
                 });
             }
             BACK => {
-                // To the web of the deck sided, whichever was last open there; the event, for a deck of none that is taken to it.
+                // To the web of the deck sided, whichever was last open there; the event, where it is sided in the event's field.
                 let web = app.with(|webs: &mut Webs, app| {
-                    let web = webs.library().web_of(target(app, webs)).map(|web| web.id.clone());
+                    let deck = target(app, webs)?;
+                    let of = webs.sided_in(app, deck).filter(|web| web.entry(deck).is_some());
+                    let web = of.map(|web| web.id.clone());
                     web.inspect(|web| webs.select(web))
                 });
                 app.go(if web.is_some() { PageId::Format } else { PageId::Prep }, None);
@@ -385,8 +387,11 @@ struct Model<'a> {
 impl<'a> Model<'a> {
     fn of(app: &'a App, webs: &'a Webs) -> Option<Self> {
         let me = webs.deck(target(app, webs)?)?;
-        let web = webs.field_of(app, &me.entry.id);
+        let web = webs.sided_in(app, &me.entry.id);
         let mut opponents = web.map(|w| webs.decks_of(w)).unwrap_or_default();
+        // One asked for that the field does not hold is sided against too, and never answered with another.
+        let asked = webs.asked.against.as_deref().and_then(|id| webs.deck(id));
+        opponents.extend(asked.filter(|d| opponents.iter().all(|o| o.entry.id != d.entry.id)));
         opponents.retain(|d| d.entry.id != me.entry.id);
         let siding = webs::siding_of(app, me);
         let theirs = |m: &Matchup| {
@@ -479,7 +484,7 @@ impl<'a> Model<'a> {
     }
 
     fn coverage(&self) -> SideCoverage {
-        self.webs.coverage(self.app, self.me)
+        self.webs.covers(self.app, self.me, self.web)
     }
 }
 
@@ -498,7 +503,7 @@ pub(crate) fn side_choice(
     app: &App,
     me: &neue_store::decks::StoredDeck,
 ) -> Option<(neue_core::siding::side_chooser::Suggestion, Vec<neue_core::siding::side_chooser::Opponent>)> {
-    choice::Choice::of(app, me).map(|c| (c.suggestion, c.opponents))
+    choice::Choice::of(app, me, app.held::<Webs>()?.field_of(app, &me.entry.id)?).map(|c| (c.suggestion, c.opponents))
 }
 
 /// A new opponent begun for the deck being sided, `typed` in its name already (`Webs.newOpponent`).

@@ -125,3 +125,16 @@ that fails is made as short as it still fails. 300 agree. `sync/tests/evening.rs
 - Three planted faults fall: an exact name, the mended round kept as the next, Prep's document the newer's whole.
 - **Not asked here:** no network and the battery saver (this page reaches no network), a real call over the app, one round chosen on two devices.
 - **The walks:** a word is pressed where it stands on the screen, and a process begun anew is waited for until Android gives its window presses.
+
+### A deck of one web at an event on another field (B1772, B1774, B1775)
+
+- **Whoever comes from Prep brings the event's field along** (`Webs::side_at_event`, `Asked::web`, `sided_in`): the Siding page, its coverage, *Choose
+  for the field* and its guide go by it, and Prep's own list of what is not planned (`event_coverage`, `in_use_at_event`).
+- **A plan is never opened against another than was asked for** (`Webs::meets`). A saved deck the field does not hold is sided against and that is said; a
+  name that is no deck here, or a deck that is gone, stands on the coverage and is said. It was the first matchup of the page, whoever that was.
+  Three new lines a person reads: "… is not in …. It is sided here on its own.", "No deck here is called …. Add it as a new opponent, or choose who it
+  is." and "That deck is not in the library any more."
+- **B1774:** with no game logged `expected_winrate` says the page's own line, too early to say.
+- **Kept answers to write:** `siding_asked`, eight scripts: each asked for a deck outside the web and was given the first one. Everything else agrees.
+- Every third event day is of this kind, and a round's *Siding plan* is a step of them.
+- **The next round's deck** is asked of the library where the page has not read it yet (`killed.rs`; Windows in run 53125478574).
