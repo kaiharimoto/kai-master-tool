@@ -557,6 +557,11 @@ impl App {
         self.doing.push(action);
     }
 
+    /// Whether something waits to be done once what is being done is done: an action, or a page to turn to.
+    pub(crate) fn has_to_do(&self) -> bool {
+        !self.doing.is_empty() || self.going.is_some()
+    }
+
     /// What the deck is checked against made what the settings, the pool and the banlists say now: the window asks after an
     /// input, and when a thread wakes it. Whether anything drawn changed.
     pub fn follow_rules(&mut self) -> bool {

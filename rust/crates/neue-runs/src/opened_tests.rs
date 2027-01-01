@@ -229,3 +229,23 @@ fn what_was_written_beside_a_refusal_is_refused_too() {
         assert_eq!([size(&room, &lamps), size(&room, &kites)], [4, 6], "{both:?}");
     }
 }
+
+/// What Ai opened itself by one of the app's actions it knows.
+#[test]
+fn what_it_opens_by_an_action_is_its_own() {
+    for action in ["NEW_DECK", "WEB_NEXT"] {
+        let turns = Box::leak(format!(r#"{{"action":"{action}"}}"#).into_boxed_str());
+        let (mut room, ids, gate) = room(&[("run_action", turns.to_string()), ("edit_deck", TWO_MORE.into())]);
+        let app = &mut room.host.app;
+        let hall = app.with(|webs: &mut Webs, app| webs.create(app, "Hall"));
+        let put =
+            ids.map(|id| app.with(|webs: &mut Webs, app| webs.add_from_library(app, &hall, &id)).expect("put in"));
+        assert!(library::load(app, &put[0]));
+        app.go(PageId::Builder, None);
+        room.ticks(3);
+        gate.store(true, Ordering::SeqCst);
+        room.says("Open that and put two in");
+        let talk = room.answered();
+        assert!(answers(&talk).iter().all(|(wrong, _)| !wrong), "{action}: {:?}", answers(&talk));
+    }
+}

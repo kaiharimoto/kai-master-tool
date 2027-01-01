@@ -34,7 +34,7 @@ mod memory;
 mod meta;
 pub(crate) mod numbers;
 pub(crate) mod odds;
-mod opened;
+pub(crate) mod opened;
 mod outside;
 mod past;
 mod policy;
