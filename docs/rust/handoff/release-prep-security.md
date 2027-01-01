@@ -2,7 +2,17 @@
 
 The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 
-## On top of the joined tree, 31 December 2026: read this first
+## The night of 1 January 2027: read this first
+
+- **The branch stands on the joined tree** at `8a6c809e28`, with what was read laid on it (`cc5141572f`, reviewer C's yes by range-diff). **Left for the end**: the kept answers of
+  `d95c29ffe9` (`fixtures/crews/played.json`, `fixtures/tools/decks.json`) and the tests that read them.
+- **Since, on top**: B1651 with B1658, `fdb4275fa2` and `4df808282a`, never one without the other, critic A's yes ([the question](release-prep-security/site-another-repository.png); kai sees
+  its words first). `tools/release/no-keys.py`, `5eaff43b46` with `cb3db2dcec`, critic A's yes; the lead puts it into `rust.yml`. `d09ba5b346`, made-up names, with the one kept answer
+  it moves. `zbus` 5.19.3 for Linux, and the two release pages and the checklist gone through again. The last two want a reader.
+- **Under way**: `neue-pages`' own tests on the laid tree, then an hour of random input at each door. What either finds is written here.
+- **Next**: what joins the second tree since, read as somebody who wants in.
+
+## On top of the joined tree, 31 December 2026
 
 - **The branch lies on the joined tree** at `3903b9609f`: all code is that tree's, and what follows is this session's.
 - **Known faults, done**: [the page](../../release/known-faults.md). Nothing a stranger could use, nothing for before 2.0.0. `zbus` and `zvariant` raised for Linux (`12cfcb8a5a`,
