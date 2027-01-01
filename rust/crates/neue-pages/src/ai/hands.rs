@@ -986,6 +986,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         talk::NO => joined::answers(app, Answer::Confirmed(false)),
         talk::ANSWER => answer(app),
         talk::FIX => set_up(app, false),
+        talk::ADDRESS => setup::readdress(app),
         talk::ASK_AGAIN => app.with(|ai: &mut AiState, app| ai.asks_again(app)),
         talk::DEMO => demo::show(app, None),
         panel::CHAT | panel::GROUPS => {

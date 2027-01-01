@@ -125,13 +125,25 @@ pub fn words(trouble: &Trouble, of: &OwnServer<'_>, model: &str) -> String {
     }
 }
 
+/// Whether what [`said`] made of a failure is that nobody was reached at the address, which may be another by now: a computer's at home
+/// changes by itself.
+#[must_use]
+pub fn unreached(shown: &str, provider: &Provider, url: &str, phone: bool) -> bool {
+    let of = OwnServer { provider, url, message: phone, again: AGAIN };
+    provider.kind == ConnectKind::Local
+        && [Trouble::Refused, Trouble::NoRoute, Trouble::Silent].iter().any(|t| words(t, &of, "") == shown)
+}
+
+/// What is pressed under a failure in the chat.
+const AGAIN: &str = "Ask again";
+
 /// What a failed answer says to its person in the chat, where the model is one of their own; none for any other, and for a
 /// failure this knows nothing of.
 #[must_use]
 pub fn said(message: &str, provider: &str, url: Option<&str>, model: &str, phone: bool) -> Option<String> {
     let provider = providers::by_id(Some(provider)).filter(|p| p.kind == ConnectKind::Local)?;
     let url = url.filter(|url| !kotlin::is_blank(url)).or(provider.base_url).unwrap_or_default();
-    let of = OwnServer { provider, url, message: phone, again: "Ask again" };
+    let of = OwnServer { provider, url, message: phone, again: AGAIN };
     let trouble = trouble(message)?;
     // A server the app has no name for may be a service like any other: what it says of itself stands as it came.
     let unknown = provider.id == providers::CUSTOM.id && matches!(trouble, Trouble::Said(_));

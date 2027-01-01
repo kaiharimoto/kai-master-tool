@@ -9,12 +9,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use common::ai::{Made, called};
 use common::window::Window;
+use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::ai::wire::unreachable::NoList;
 use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_kit::reader::{Does, What};
+use neue_pages::ai::run::Problem;
 use neue_pages::ai::setup::{Ran, Ways, secret_name};
-use neue_pages::ai::{AiState, hands};
+use neue_pages::ai::{AiState, Standing, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
@@ -1535,4 +1537,70 @@ fn trying_a_tool_says_why_nobody_answered() {
     s.press("Try tool use");
     s.until("did not answer as deepseek-chat, so it was not tried.");
     assert!(s.w.mentions("What came back: no credit for") && !s.w.mentions(KEY), "{:?}", s.w.said());
+}
+
+/// A computer's address at home changes by itself: it is asked for anew under the failure, and the same connection goes on (LATER 96).
+#[test]
+fn a_computer_that_moved_is_asked_for_its_address_and_stays_one_connection() {
+    let mut s = Setup::over(PHONE, None);
+    s.fake.has(|m| (m.device, m.models) = (true, Some(Err("No route to host".into()))));
+    s.w.hands.app.android = true;
+    s.w.settled();
+    s.press("Not now");
+    let base = "http://192.168.1.20:11434/v1";
+    s.w.hands.app.update_settings(|set| {
+        set.ai.connections = vec![
+            AiConnection { base_url: Some(base.into()), ..saved("home", "ollama", "Ollama", "paper-lamp", None) },
+            saved("other", "openai", "OpenAI", "a-lamp", None),
+        ];
+        set.ai.active = Some("home".into());
+    });
+    let failed = "Nothing answers at 192.168.1.20. Is the computer awake, and is that still its address? It can change from one day to \
+                  the next.";
+    let put = |s: &mut Setup, message: &str| {
+        let problem = Some(Problem { message: message.into(), auth: false });
+        let mut talk = common::ai::long(1);
+        talk.connection = Some("home".into());
+        talk.turns.push(ChatTurn::user("Which hand is best?", None, neue_pages::library::now() + 60_000, Vec::new()));
+        s.w.hands.app.with(|ai: &mut AiState, _| {
+            ai.show(Some(talk));
+            ai.stand(Standing { problem, ..Standing::default() });
+        });
+        hands::set_open(&mut s.w.hands.app, true);
+        s.w.settled();
+    };
+    put(&mut s, "The answer broke off.");
+    assert!(!s.w.has("ai:address"), "only where nobody was reached");
+    put(&mut s, failed);
+    s.press("Change the address");
+    assert!(s.w.says("Ask for its address") && s.w.says(base) && !s.w.mentions("Step "), "{:?}", s.w.said());
+    s.press("Find it");
+    s.until("Nothing answers at 192.168.1.20.");
+    s.w.click("ai:setup:field:4");
+    s.w.typed("192.168.1.31");
+    s.fake.has(|m| m.models = Some(Ok(vec!["another".into(), "paper-lamp".into()])));
+    s.press("Find it");
+    s.until("Ollama is there again, at 192.168.1.31.");
+    assert!(s.w.has("ai:ask-again") && !s.w.has("ai:address"), "{:?}", s.w.said());
+    let now = s.w.hands.app.settings().ai.clone();
+    assert_eq!(now.connections.len(), 2);
+    let home = now.connection().expect("the same");
+    assert_eq!((home.id.as_str(), home.base_url.as_deref()), ("home", Some("http://192.168.1.31:11434/v1")));
+    // Without its model another is chosen, for the same connection; and left half-way nothing is changed.
+    put(&mut s, &failed.replace(".20", ".31"));
+    s.press("Change the address");
+    s.press("Back");
+    assert!(s.w.has("ai:address"), "{:?}", s.w.said());
+    s.press("Change the address");
+    s.fake.has(|m| m.models = Some(Ok(vec!["another".into()])));
+    s.press("Find it");
+    s.until("paper-lamp is not there any more. Choose another.");
+    s.press("Next");
+    s.finishes();
+    let now = s.w.hands.app.settings().ai.clone();
+    assert_eq!(now.connections.len(), 2, "never a second one of it");
+    assert_eq!(
+        (now.connection().expect("it").id.as_str(), now.connection().expect("it").model.as_str()),
+        ("home", "another")
+    );
 }

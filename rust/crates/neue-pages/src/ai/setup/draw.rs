@@ -200,7 +200,14 @@ impl Sheet<'_> {
         let steps = w.steps();
         let at = steps.iter().position(|step| *step == w.at()).unwrap_or_default() + 1;
         // How many there are is known once the way is.
-        let words = if w.provider.is_some() { format!("Step {at} of {}", steps.len()) } else { format!("Step {at}") };
+        let words = if w.changes.is_some() {
+            // No way of so many steps: one thing of a connection that is there is changed.
+            w.label.text().to_string()
+        } else if w.provider.is_some() {
+            format!("Step {at} of {}", steps.len())
+        } else {
+            format!("Step {at}")
+        };
         let step = self.kit.label(&words, true);
         // Over the whole window it is as wide as the row lets it be, and in the panel as its words are.
         let mut row =

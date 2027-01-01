@@ -22,6 +22,7 @@ use neue_store::secrets::Secrets;
 
 use super::apart;
 use super::demo;
+use super::run::Problem;
 use super::state::{AiState, Writing};
 use crate::library::new_id;
 use crate::menus::Ask;
@@ -210,6 +211,8 @@ pub(super) struct Wizard {
     work: Option<Work<Found>>,
     /// The deck whose guide is to be written once there is somebody to write it.
     then_writes: Option<String>,
+    /// The connection whose address is asked for anew (LATER 96): it is changed, and no second one made.
+    changes: Option<String>,
 }
 
 /// What a service with no name is called, at the head of a sentence.
@@ -234,6 +237,9 @@ impl Wizard {
 
     /// The steps of the way chosen.
     fn steps(&self) -> Vec<SetupStep> {
+        if self.changes.is_some() {
+            return vec![SetupStep::Server, SetupStep::Model, SetupStep::Done];
+        }
         way::steps(self.way, self.provider, self.picks)
     }
 
@@ -382,6 +388,48 @@ pub(super) fn open(app: &mut App, adding: bool) {
     });
 }
 
+/// The address of the connection in use asked for anew, with the one there was in its line: a computer's own changes by itself at
+/// home, and the whole setup was gone through again for it, with a second connection left beside the first.
+pub(super) fn readdress(app: &mut App) {
+    let Some(c) = app.settings().ai.connection().cloned() else { return };
+    let Some(p) = providers::by_id(Some(&c.provider)).filter(|p| providers::typed_address(p)) else { return };
+    app.with(|ai: &mut AiState, app| {
+        let held = secret(ai.secrets.as_ref(), &c).map(|value| Key { value, from: Some(c.label.clone()) });
+        ai.wizard = Wizard {
+            way: Some(Way::of(p)),
+            provider: Some(p),
+            address: Field::new(c.base_url.as_deref().or(p.base_url).unwrap_or_default()),
+            label: Field::new(&c.label),
+            model: Field::new(&c.model),
+            effort: app.settings().ai.effort.clone(),
+            held,
+            changes: Some(c.id),
+            ..Wizard::default()
+        };
+        ai.wizard.go(SetupStep::Server);
+        ai.wizard_open = true;
+        ai.writing = None;
+    });
+}
+
+/// The connection being readdressed has answered at its new address, with the model it had: it is there from now on, and the
+/// question that failed waits to be asked again.
+fn readdressed(ai: &mut AiState, app: &mut App, id: &str) {
+    let (at, who) = (ai.wizard.address.text().to_string(), ai.wizard.provider.map_or("The server", own_server::named));
+    app.update_settings(|s| {
+        if let Some(c) = s.ai.connections.iter_mut().find(|c| c.id == id) {
+            c.base_url = Some(at.clone());
+        }
+    });
+    let message = format!("{who} is there again, at {}.", unreachable::host(&at));
+    if ai.problem.is_some() {
+        ai.problem = Some(Problem { message, auth: false });
+    } else {
+        app.note(message);
+    }
+    (ai.wizard, ai.wizard_open, ai.writing) = (Wizard::default(), false, None);
+}
+
 /// The setup put away in the panel.
 ///
 /// A first setup that has said Ai is ready is finished, not left: what was given is kept, and nothing is begun with it.
@@ -407,6 +455,9 @@ pub(super) fn put_away(app: &mut App) {
         ai.wizard_open = false;
         ai.wizard.work = None;
         ai.wizard.then_writes = None;
+        if ai.wizard.changes.is_some() {
+            ai.wizard = Wizard::default();
+        }
         ai.wizard.forget_key();
         // What went wrong with it is old news when the setup is opened again.
         (ai.wizard.message, ai.wizard.aside, ai.wizard.unreached) = (None, None, false);
@@ -557,7 +608,16 @@ pub(super) fn hear(ai: &mut AiState, app: &mut App) -> bool {
     match came {
         Came::Found(found) => {
             let was = ai.wizard.at();
+            let model = ai.wizard.model.text().to_string();
             take(&mut ai.wizard, found, on_device(app));
+            if let Some(id) = ai.wizard.changes.clone().filter(|_| was == SetupStep::Server && ai.wizard.at() != was) {
+                if ai.wizard.models.contains(&model) {
+                    readdressed(ai, app, &id);
+                    return true;
+                }
+                // It is there, and the model is not: another is chosen, for the same connection.
+                ai.wizard.message = Some(format!("{model} is not there any more. Choose another."));
+            }
             if ai.wizard.at() != was {
                 app.scrolls.remove(SCROLL);
                 ai.writing = None;
@@ -764,6 +824,10 @@ fn press(app: &mut App, name: &str) {
                 // However it came to be empty, what is typed in it is never copied out.
                 ai.wizard.key = std::mem::take(&mut ai.wizard.key).hidden();
             }
+            // The address there was is written over, and not gone through with a finger.
+            if *line == Line::Address && ai.wizard.changes.is_some() && ai.writing != Some(Writing::Setup(*line)) {
+                ai.wizard.address.open_whole();
+            }
             ai.writing = Some(Writing::Setup(*line));
         });
         return;
@@ -773,17 +837,7 @@ fn press(app: &mut App, name: &str) {
     match name {
         NOT_NOW | CLOSE => close(app),
         NEXT => forward(app),
-        BACK => app.with(|ai: &mut AiState, app| {
-            let configured = app.settings().ai.connection().is_some();
-            let w = &mut ai.wizard;
-            if let Some(to) = w.back() {
-                w.go(to);
-                entered(ai, app);
-            } else {
-                // With connections made, the way back from the start is to them.
-                w.saved = configured;
-            }
-        }),
+        BACK => goes_back(app),
         ADD => open(app, true),
         CHECK => app.with(|ai: &mut AiState, app| match ai.wizard.at() {
             SetupStep::Install => look_for_program(ai, app),
@@ -991,6 +1045,25 @@ fn quoted(path: &str) -> Option<String> {
     Some(if path.contains(' ') { format!("\"{path}\"") } else { path.to_string() })
 }
 
+/// The step before this one; from the first, the connections there are, or the conversation an address is asked for anew in.
+fn goes_back(app: &mut App) {
+    let left = app.held::<AiState>().is_some_and(|ai| ai.wizard.changes.is_some() && ai.wizard.back().is_none());
+    if left {
+        return put_away(app);
+    }
+    app.with(|ai: &mut AiState, app| {
+        let configured = app.settings().ai.connection().is_some();
+        let w = &mut ai.wizard;
+        if let Some(to) = w.back() {
+            w.go(to);
+            entered(ai, app);
+        } else {
+            // With connections made, the way back from the start is to them.
+            w.saved = configured;
+        }
+    });
+}
+
 /// A terminal opened with the step's command: the install, or the sign-in by where the program was found.
 fn terminal(app: &mut App) {
     app.with(|ai: &mut AiState, app| {
@@ -1079,7 +1152,9 @@ fn connect(app: &mut App) -> bool {
             advisor: String::new(),
         };
         // The same service, name and model set up again replaces its connection, never a twin.
-        if let Some(old) = saved_connections::replaced(&app.settings().ai.connections, &made) {
+        let connections = &app.settings().ai.connections;
+        let changes = w.changes.as_ref().and_then(|id| connections.iter().find(|c| c.id == *id));
+        if let Some(old) = changes.or_else(|| saved_connections::replaced(connections, &made)) {
             made = AiConnection {
                 id: old.id.clone(),
                 window: old.window,

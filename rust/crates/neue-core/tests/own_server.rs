@@ -67,5 +67,13 @@ fn the_chat_says_it_of_a_model_of_ones_own_alone() {
     assert_eq!(gone.as_deref(), Some(words));
     assert_eq!(said("openrouter", "HTTP 404: model not found"), None);
     assert_eq!(said("ollama", "The model stopped in the middle."), None);
+    // Only where nobody was reached is the address asked for anew.
+    for (message, moved) in
+        [("(No route to host)", true), ("(Connection refused)", true), ("HTTP 500: it broke", false)]
+    {
+        let shown = said("ollama", message).expect("said");
+        assert_eq!(own_server::unreached(&shown, of("ollama"), HOME, true), moved, "{shown}");
+    }
+    assert!(!own_server::unreached("The key is wrong.", of("openrouter"), HOME, true));
     assert_eq!(said("custom", "HTTP 429: Too many lanterns at once."), None, "it speaks for itself");
 }

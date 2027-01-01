@@ -8,9 +8,12 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use neue_core::ai::chat::AiSession;
 use neue_core::ai::check::fact_check::{Check, Claim, OPINION, Verdict};
 use neue_core::ai::proposals::proposals::{self, APPLIED, DECLINED, OPEN, Proposal, ProposalOp};
+use neue_core::ai::providers::providers;
 use neue_core::ai::unanswered;
+use neue_core::ai::wire::own_server;
 use neue_core::duel::effects::fx_asks::{self, FxAsk, FxOffer};
 use neue_core::kotlin;
+use neue_core::stored::generated::AiConnection;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
@@ -54,6 +57,8 @@ pub(super) const ANSWER: &str = "ai:answer";
 pub(super) const FIX: &str = "ai:fix";
 /// The question the app ended on asked again, or the answer it ended in gone on with.
 pub(super) const ASK_AGAIN: &str = "ai:ask-again";
+/// Where a model of the person's own is now, asked for anew under the failure to reach it.
+pub(super) const ADDRESS: &str = "ai:address";
 /// What something to ask first begins with, then its place.
 pub(super) const IDEA: &str = "ai:idea:";
 pub(super) const DEMO: &str = "ai:demo";
@@ -433,7 +438,18 @@ impl Talk<'_> {
                 } else if let Some(words) = ai.after_a_problem(self.app) {
                     // Its words are in the conversation: once the line is back, they are not typed twice.
                     let again = self.action(words, ASK_AGAIN.into(), ActionStyle::default());
-                    parts.push(again.outside(vec![kit.flush_start()]));
+                    let mut row = vec![again];
+                    let c = self.app.settings().ai.connection();
+                    let moved = |c: &AiConnection| {
+                        let p = providers::by_id(Some(&c.provider)).filter(|p| providers::typed_address(p))?;
+                        let url = c.base_url.as_deref().or(p.base_url)?;
+                        Some(own_server::unreached(&problem.message, p, url, self.app.android))
+                    };
+                    if c.and_then(moved) == Some(true) {
+                        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+                        row.push(self.action("Change the address", ADDRESS.into(), opens));
+                    }
+                    parts.push(kit.across(kit.px(8.0), row).outside(vec![kit.flush_start()]));
                 }
                 self.apart(self.unit(2), parts)
             }),
