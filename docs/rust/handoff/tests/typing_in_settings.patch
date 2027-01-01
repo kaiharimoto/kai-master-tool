@@ -1,0 +1,102 @@
+--- a/rust/crates/neue-pages/tests/lying_room.rs
++++ b/rust/crates/neue-pages/tests/lying_room.rs
+@@ -554,3 +554,99 @@
+         }
+     }
+ }
++
++/// Reviewer's: a tablet too.
++#[test]
++fn rc_tablet_settings() {
++    let mut hidden = Vec::new();
++    for (size, ime) in [((2560, 1600), 760), ((1600, 2560), 700), ((1280, 800), 500)] {
++        let mut done = Vec::new();
++        for topic in SettingsTopic::ENTRIES {
++            let mut w = Window::over(Form::Tablet, size, if size.0 == 1280 { 1.5 } else { 2.0 }, PageId::Builder);
++            w.hands.app.go_to_settings(topic);
++            (0..3).for_each(|_| w.settled());
++            hidden.extend(blind(&mut w, ime, &format!("{size:?} {}", topic.name()), &mut done));
++        }
++        println!("{size:?}: {done:?}");
++    }
++    assert!(hidden.is_empty(), "{}", hidden.join("\n"));
++}
++
++/// Reviewer's: with a field typed in, a tap on anything else in sight does what it does with no keyboard.
++#[test]
++fn rc_taps_land() {
++    let mut out = Vec::new();
++    for (form, size, ime) in [(Form::Phone { tall: true }, (945, 1680), 682), (LYING, (2100, 945), 525)] {
++        for topic in SettingsTopic::ENTRIES {
++            let open = || {
++                let mut w = Window::over(form, size, 2.625, PageId::Builder);
++                w.hands.app.go_to_settings(topic);
++                (0..3).for_each(|_| w.settled());
++                w
++            };
++            let w = open();
++            let fields: Vec<String> = w.hands.page.presses().into_iter()
++                .filter(|(p, _)| p.text && !p.off && !p.name.contains("find")).map(|(p, _)| p.name.clone()).collect();
++            for field in fields {
++                let typed = |w: &mut Window| {
++                    draw_up_to(w, &field);
++                    if !w.hands.page.press_at(&field).is_some_and(|r| r[3] - r[1] > 20.0) { return false; }
++                    w.tap(&field);
++                    w.settled();
++                    if w.hands.shell.field(&w.hands.app).is_none() { return false; }
++                    w.hands.app.ime = ime;
++                    (0..4).for_each(|_| w.settled());
++                    true
++                };
++                let mut w = open();
++                if !typed(&mut w) { continue; }
++                let clear = (size.1 - ime) as f32;
++                let others: Vec<String> = w.hands.page.presses().into_iter()
++                    .filter(|(p, r)| p.name.starts_with("settings:") && !p.off && p.name != field && r[3] < clear && r[3] - r[1] > 30.0 && r[2] - r[0] > 20.0)
++                    .map(|(p, _)| p.name.clone()).collect();
++                for other in others {
++                    let mut w = open();
++                    typed(&mut w);
++                    let Some(r) = w.hands.page.press_at(&other) else { continue };
++                    let at = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
++                    w.hands.finger(0, neue_pages::fingers::FingerPhase::Down, at);
++                    w.settled();
++                    w.settled();
++                    let now = w.hands.page.pressed(at.0, at.1).map(|(p, _)| p.name.clone());
++                    out.push((now.as_deref() == Some(other.as_str()), format!("{form:?} {} {field} -> {other}: {now:?}", topic.name())));
++                }
++            }
++        }
++    }
++    println!("{} taps", out.len());
++    for (_, o) in out.iter().filter(|(ok, _)| !ok) { println!("MISS {o}"); }
++    assert!(out.iter().all(|(ok, _)| *ok));
++}
++
++/// Reviewer's: sent elsewhere while a field is written in.
++#[test]
++fn rc_sent_elsewhere() {
++    for (form, size, ime) in [(Form::Phone { tall: true }, (945, 1680), 682), (LYING, (2100, 945), 525)] {
++        for field in ["settings:lab:", "settings:lounge:"] {
++            for topic in SettingsTopic::ENTRIES {
++                let mut w = Window::over(form, size, 2.625, PageId::Builder);
++                w.hands.app.go_to_settings(topic);
++                (0..3).for_each(|_| w.settled());
++                let Some(name) = w.hands.page.presses().into_iter().find(|(p, _)| p.text && p.name.starts_with(field)).map(|(p, _)| p.name.clone()) else { continue };
++                draw_up_to(&mut w, &name);
++                w.tap(&name);
++                w.settled();
++                w.hands.app.ime = ime;
++                (0..3).for_each(|_| w.settled());
++                let before = w.hands.shell.field(&w.hands.app).map(str::to_string);
++                w.hands.app.go_to_settings(SettingsTopic::Display);
++                (0..3).for_each(|_| w.settled());
++                let after = w.hands.shell.field(&w.hands.app).map(str::to_string);
++                println!("{form:?} {name}: {before:?} then {after:?}");
++                assert!(before.is_some() && after.is_none());
++                w.hands.app.ime = 0;
++                (0..3).for_each(|_| w.settled());
++            }
++        }
++    }
++}
