@@ -54,6 +54,7 @@ git push origin "$(git commit-tree 'HEAD^{tree}' -p origin/<your branch> -p HEAD
 | 23 | release-prep/security, after 20 | `aaed1b1ddd` | Reviewer B: yes |
 | 24 | hunt/platform, after its laying | `c2bcde99c2` (a guest's page and B1647: wanted with the laying itself), `8978815d1b` (B1605), `f33d6b1d5a` (B1606), `7466c0865f` (B1607), `d2183e29c3` (B1608); `fd17e76834` on top of them | Reviewer A: yes to the first five; `fd17e76834` is being read |
 | 25 | r78a, after its laying | `d847bde970` `9967c19630` (B1665, a small file on this device alone), `6666ad1a64` (a test that fell 2 times of 8 over two entries of one millisecond), `9a0ab1053f` (the walk's made-up HEIC without padding) | hunt/pages: yes |
+| 26 | r62-book, after its laying | `2bd7c78c5b` (B1681) `c54b3cc865` (its measure), `ac8d22aa03` (B1680), `2d63ac228e` (B1682) | Reviewer A reads |
 
 **Together or not at all:** `a06c0ea105` with `546b1fe2ea`; `8ba9e4b4ea` with `8413a0a895` and `8dde354278`; `7d64fd8bf6` and `08591ba1b4` with `1418325f4e`; `540cbd2cc7` with `93ab7e5325`; `58f0092e94` with `51f0bf4dc3`; `25da657318` with `c18435f61b`, `c5ab6e6757` and `35123d13c1`; `1aa7c99a1a` with `a5656a4141`; `53dfa6955d` with `4e823300e4`; `65428acaf2` with `aaef570c33`; `a6fb90862b` with `dd98ea6bd6` and `c6558d64e3`; `f68a5f5850` with `1a85168123`; `a89befdf0f` with `d3b4dec9d9`; `df1f0a32ac` with `4560e231d9`; `f18524f9dd`, `534e494ec0`, `ad531cca40`, `77860390f5` in that order.
 
