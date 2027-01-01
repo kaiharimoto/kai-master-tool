@@ -1,0 +1,114 @@
+diff --git a/rust/crates/neue-pages/src/tray/mod.rs b/rust/crates/neue-pages/src/tray/mod.rs
+index 737ecf4cbb..5b6a6f7973 100644
+--- a/rust/crates/neue-pages/src/tray/mod.rs
++++ b/rust/crates/neue-pages/src/tray/mod.rs
+@@ -394,7 +394,14 @@ pub(crate) fn answer(
+     // Known here before it is said anywhere: an app that closes between the two still knows what it was told to do.
+     let before = doings(app)?;
+     let does = next.get(id).filter(|q| !deeds::is_word(q));
+-    let taken = does.map_or_else(|| before.clone(), |q| before.took(deck, q));
++    let taken = does.map_or_else(
++        || before.clone(),
++        |q| {
++            // A no to what stands already is to be carried out, perhaps later: that is known here, and never read out of the tray's file.
++            let taken = before.took(deck, q);
++            if deeds::of(q).is_some_and(|kind| kind.refuses.is_some()) { taken.refused(deck, q) } else { taken }
++        },
++    );
+     if taken != before {
+         keep_doings(app, &taken)?;
+     }
+@@ -544,8 +551,13 @@ fn refuse(app: &mut App, deck: &str, id: &str) -> Result<(), String> {
+     let became = did.clone().map_or_else(Became::Failed, |()| Became::Undone);
+     let (was, hand) = (of(app, deck)?, Hand::here(app));
+     let asks = did.is_err() && q.does.as_ref().is_some_and(|deed| deed.kind == writes::KIND);
+-    let next = if asks { asking::take_back(&was, id, &hand.now())? } else { was.clone() };
++    let next = if asks { asking::reopen(&was, id, hand.now().now) } else { was.clone() };
+     keep(app, deck, &was, &asking::became(&next, id, &became, &hand.now()))?;
++    let doing = doings(app)?;
++    let carried = doing.carried(deck, id);
++    if carried != doing {
++        keep_doings(app, &carried)?;
++    }
+     did
+ }
+ 
+diff --git a/rust/crates/neue-pages/src/tray/writes.rs b/rust/crates/neue-pages/src/tray/writes.rs
+index fc0377dc72..ce34d90b49 100644
+--- a/rust/crates/neue-pages/src/tray/writes.rs
++++ b/rust/crates/neue-pages/src/tray/writes.rs
+@@ -225,12 +225,12 @@ fn is(q: &Question) -> bool {
+ /// can be. One that then cannot be is asked again, and says why.
+ fn noes(app: &mut App) {
+     let mine = crews::engine(app).and_then(|engine| engine.desk());
+-    let Some(mine) = mine else { return };
++    let (Some(mine), Ok(doing)) = (mine, super::doings(app)) else { return };
+     let mut due: Vec<(i64, String, String)> = Vec::new();
+     for of in app.held::<Trays>().iter().flat_map(|trays| &trays.all) {
+         for q in of.tray.all().filter(|q| q.state() == State::No && is(q)) {
+             let here = of_all(app, q, &known(app)).ok().filter(|(_, d, _)| d.desk == mine);
+-            if let Some((_, _, w)) = here.filter(|_| !waits(app, q)) {
++            if let Some((_, _, w)) = here.filter(|_| doing.refuses(&of.deck, q) && !waits(app, q)) {
+                 due.push((w.at, of.deck.clone(), q.id.clone()));
+             }
+         }
+@@ -269,7 +269,7 @@ fn refused(app: &App, deck: &str, resource: &str) -> Option<(Vec<String>, Vec<St
+     let tray = super::of(app, deck).ok()?;
+     let mut entries = crews::engine(app)?.taken_back(resource)?;
+     let mut asked = Vec::new();
+-    let noes = tray.all().filter(|q| tray.state(q) == State::No).filter_map(data);
++    let noes = tray.all().filter(|q| tray.refused(q)).filter_map(data);
+     for d in noes.filter(|d| d.resource == resource) {
+         entries.extend(d.added);
+         asked.extend(d.asked);
+diff --git a/rust/crates/neue-runs/src/proving_tests/waiting_noes_tests.rs b/rust/crates/neue-runs/src/proving_tests/waiting_noes_tests.rs
+index 3f8cfab002..0115925225 100644
+--- a/rust/crates/neue-runs/src/proving_tests/waiting_noes_tests.rs
++++ b/rust/crates/neue-runs/src/proving_tests/waiting_noes_tests.rs
+@@ -2,7 +2,7 @@
+ //! whether or not the app was closed meanwhile. One that cannot be carried out then is asked again.
+ 
+ use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook};
+-use neue_core::ai::questions::telling;
++use neue_core::ai::questions::{asking, telling};
+ use neue_core::ai::remote::remote_messages::Decide;
+ 
+ use super::*;
+@@ -178,6 +178,12 @@ fn a_no_that_cannot_be_carried_out_any_more_is_asked_again() {
+     assert!(why.contains("so it is asked again"), "{why}");
+     assert_eq!((state(&room, "s", 1).as_str(), trays(&room).open().len()), (PENDING, 1));
+     assert!(read(&room, &format!("ai/{}", playbook::path(DECK))).contains("It is played."));
++    // Asked again, their word is a no still: nobody but them keeps it.
++    let reviews = room.runs.crews().reviews();
++    assert!(
++        reviews.keep("s", 1, "Claude, for you at the desk").is_err_and(|why| why.contains("said no to this write"))
++    );
++    assert!(!trays(&room).all().any(|q| q.events.iter().any(|e| e.kind == tray::BACK)), "and nobody took it back");
+     press(&mut room, "ai:tray");
+     let all = on_show(&mut room).join("\n");
+     assert!(all.contains("it could not be done or undone"), "{all}");
+@@ -213,3 +219,24 @@ fn what_cannot_be_taken_out_is_not_tried_again_by_itself() {
+     questions(&mut room, 1);
+     assert_eq!((failed(&room), state(&room, "s", 1).as_str()), (1, KEPT));
+ }
++
++/// A no in the tray's file that this desk did not take, as a file that came by a sync may hold, sets nothing going.
++#[test]
++fn a_no_that_was_not_said_here_takes_nothing_out() {
++    let mut room = room();
++    makes(&room, "s", "- The first.\n");
++    questions(&mut room, 1);
++    let tray = trays(&room);
++    let (id, print) = tray.open().first().map(|q| (q.id.clone(), q.print())).expect("asked");
++    let here = asking::Here { now: hour(), on: "desk-9", via: "desk" };
++    let no = asking::answer(&tray, &id, &print, false, "", &here).expect("taken");
++    put(&room, &tray_file(), &tray::encode(&no).expect("written"));
++    room = room.cut();
++    opens(&mut room, 3);
++    // And something else of the reviews' moves, by which the noes are looked at.
++    makes(&room, "n2", "- The first.\n- The second.\n");
++    questions(&mut room, 1);
++    room.ticks(50);
++    assert_eq!(state(&room, "s", 1), PENDING);
++    assert!(read(&room, GUIDE).contains("The first."));
++}

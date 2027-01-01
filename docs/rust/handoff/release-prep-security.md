@@ -9,8 +9,28 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - **Since, on top**: B1651 with B1658, `fdb4275fa2` and `4df808282a`, never one without the other, critic A's yes ([the question](release-prep-security/site-another-repository.png); kai sees
   its words first). `tools/release/no-keys.py`, `5eaff43b46` with `cb3db2dcec`, critic A's yes; the lead puts it into `rust.yml`. `d09ba5b346`, made-up names, with the one kept answer
   it moves. `zbus` 5.19.3 for Linux, and the two release pages and the checklist gone through again. The last two want a reader.
-- **Under way**: `neue-pages`' own tests on the laid tree, then an hour of random input at each door. What either finds is written here.
-- **Next**: what joins the second tree since, read as somebody who wants in.
+- **Run on the laid tree**: whole clippy but `neue-android`, all tests of `neue-core`, `neue-store`, `neue-net`, `neue-pages` (without `*_shots`), `neue-operator`, `neue-ai` and `neue-runs`, and the
+  laws. Two fell, those that wait for `d95c29ffe9`: `neue-pages --test tools` (`the_decks_the_cards_and_the_app_answer_as_kotlins_do`) and `neue-runs` (`whole_crews_run_as_kotlin_ran_them`).
+- **The second tree read**, all that came into it from `8a6c809e28` to `732f1b1b2f` where words from outside are read, kept or told to Ai. Small mends of it, each with its test seen to fall:
+  `aaed1b1ddd`, what an agent is at is said by the names the app has for its tools (Reviewer B's yes; on the second tree already, `44ff01bbbd`); `810035ef95`, what a course, its writer and
+  its pages are called is one line of a study's steps (the lead's and Reviewer B's yes).
+- **Quotation marks in what the desk's tools answer** (B1671), Reviewer B's yes on both trees: `73fd1e856f`, `5eec7c989b`, `0c77708ac0`, and `c1116210b7` with the four kept lanes that
+  move. `neue-operator/tests/bare.rs` asks it of every text of every record the tools read: **a store that a tool begins to read is added to its list**. `925d4dfba0` asks it of a held
+  question, a deck's goals and a morning's report too. For the end: `fixtures/crews/played.json` moves by the quotation marks.
+- **A Keep asks the question list first** (B1694): `64e8542d18`, Reviewer B's yes. The kept lane `operator-tools` moves by one sentence.
+- **Where a No meets what carries it out later** (B1694 beside r67c's B1695): `f936982d08` and the last commit but this page's, with
+  [the pages' half](release-prep-security/noes-with-b1695.patch), to
+  be laid on `16a4199217` by r67c. The app's asking again is an event of its own, and a no is carried out later only by the device that took it. Run together: the whole of `proving_tests`, and parity.
+- **The site**: the page that is up is behind once its deck has another list (B1780), and *Publish* names the chapters written on an older one (B1782, **for kai to see first**:
+  [picture](release-prep-security/publish-names-older-chapters.png)), each a commit of its own. Reviewer C reads.
+- **The branch stands on the joined tree at `d0b7b58401`**: what is mine on it is `d0b7b58401..<the merge>^2`, in order, one clash settled by hand (two tests at one file's end). What was
+  run on it stands in the message of the merge.
+- **Three readers more at the doors**, `a91e239dbf`, read by the lead and Reviewer B: what a plan's own app prints, a sum, a crash that was kept. Fifteen minutes each: 11, 110 and 14 million words, nothing fell.
+- **Under way**: an hour of random input at each door, in a build of `d09ba5b346`. Through, and nothing in the app fell: the three `doors.rs` (core, net, store), Ai World (92,000 folders), a phone's feed
+  (1.5 million), pictures (21 million), travel copies (11 million), the Lounge (48 million messages). Sync, 62,000 lists: two runs of 1,545 fell on the test's own counting, which `09a487c77e`
+  mends; nothing was lost in them. A guide, 2,800, and Claude's server, 531,000 messages, the same. Still to come: a table.
+- **Told to usability**, and mended there: a long text pasted that is no deck held the window for seconds (`c5ba8624b7`).
+- **Next**: what joins the second tree after `732f1b1b2f`.
 
 ## On top of the joined tree, 31 December 2026
 
