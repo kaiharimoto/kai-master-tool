@@ -336,8 +336,11 @@ fn what_another_version_kept_is_gone_on_with_and_laid_out_for_it() {
     assert_eq!(home.t.duel().rulings.rulings.len(), rulings + 1);
     // Every result there reads, the old ones and those of the duels given up here.
     let results = fs::read_dir(home.duel.join("records")).expect("results").map(|f| f.expect("a file").path());
-    let results = results.filter(|f| duel_results::decode(&fs::read_to_string(f).expect("read")).is_some()).count();
+    let results: Vec<PathBuf> = results.collect();
+    for f in &results {
+        assert!(duel_results::decode(&fs::read_to_string(f).expect("read")).is_some(), "{} is read", f.display());
+    }
     assert!(home.t.duels(|d, _| d.close()));
     copied(&home.duel, &back.join("kept/duel"));
-    println!("{} duels, {made} moves made, {} replays, {results} results", names.len(), home.names().len());
+    println!("{} duels, {made} moves made, {} replays, {} results", names.len(), home.names().len(), results.len());
 }
