@@ -6,19 +6,31 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
 use neue_pages_common as common;
 
 use common::table::Table;
 use common::window::Window;
+use neue_core::ai::providers::setup_steps::SetupStep;
+use neue_core::ai::report::book::guide_book;
 use neue_core::duel::log::{DuelGame, DuelHeader};
+use neue_core::kotlinx::constant;
 use neue_core::model::deck::Deck;
+use neue_core::settings::settings_catalog::SettingsTopic;
+use neue_core::sync::http::{Answer, Http, Request, Unreached};
+use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
+use neue_pages::desk::{Input, Wheel, WheelSystem};
 use neue_pages::prep::{Prep, Tab};
+use neue_pages::reader::{page as reader, shelf};
 use neue_pages::shell::PageId;
-use neue_pages::webs;
+use neue_pages::site::{self, Reach};
+use neue_pages::{start, webs};
 use neue_specimen::picture::{Picture, distance};
 use neue_store::decks;
+use neue_store::secrets::Secrets;
 
 /// A picture's name, and how it is come to.
 type Drawn = (&'static str, fn() -> Picture);
@@ -30,7 +42,81 @@ const PHONE_DENSITY: f32 = 2.0;
 /// The clock of every picture with a day in it.
 const NOW: i64 = 1_798_632_000_000;
 
-const PICTURES: [Drawn; 13] = [
+const PICTURES: [Drawn; 29] = [
+    ("today-setup", || whole(&mut welcome())),
+    ("today-play", || {
+        let mut w = welcome();
+        w.click("start:next");
+        whole(&mut w)
+    }),
+    ("pages", || {
+        let mut w = desk("Lantern Works");
+        w.click("shell:place");
+        part(&mut w, [0, 0, 960, 589])
+    }),
+    ("site-settings", || {
+        let mut w = sited(guided(Form::Desk, DESK, 1.0));
+        part(&mut w, [0, 0, 1440, 640])
+    }),
+    ("site-publish", || {
+        let mut w = sited(guided(Form::Desk, DESK, 1.0));
+        site::ask(&mut w.hands.app, "d1");
+        for _ in 0..12_000 {
+            site::follow(&mut w.hands.app);
+            w.settled();
+            if w.why_not("site:publish").is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        part(&mut w, [380, 240, 1060, 640])
+    }),
+    ("guide-none", || {
+        let mut w = desk("Lantern Works");
+        reader::open(&mut w.hands.app, Some("d1"));
+        w.settled();
+        part(&mut w, [0, 0, 1440, 640])
+    }),
+    ("guide-read", || whole(&mut guided(Form::Desk, DESK, 1.0))),
+    ("guide-edit", || {
+        let mut w = guided(Form::Desk, DESK, 1.0);
+        w.click("reader:edit");
+        w.click("reader:words:what/does/1/0");
+        part(&mut w, [300, 180, 1140, 700])
+    }),
+    ("guide-add", || {
+        let mut w = guided(Form::Desk, DESK, 1.0);
+        w.click("reader:edit");
+        w.point((700.0, 600.0));
+        for _ in 0..4 {
+            w.hands.dispatch(Input::Wheel(Wheel {
+                notches: 1.0,
+                shift: false,
+                system: WheelSystem::Linux,
+                lines: 3.0,
+            }));
+            w.settled();
+        }
+        part(&mut w, [300, 0, 1440, 640])
+    }),
+    ("guide-note", || {
+        let mut w = guided(Form::Desk, DESK, 1.0);
+        let marks = w.hands.page.whole("reader:marks:what/does/1").expect("the marks' room");
+        w.point((marks[0] + 40.0, marks[1] + 6.0));
+        w.click("reader:note:what/does/1");
+        w.typed("Get the sleeves back from Sam");
+        part(&mut w, [300, 360, 1140, 860])
+    }),
+    ("guide-share", || {
+        let mut w = guided(Form::Desk, DESK, 1.0);
+        w.click("reader:share");
+        part(&mut w, [380, 200, 1060, 720])
+    }),
+    ("phone-guide", || whole(&mut guided(Form::Phone { tall: true }, PHONE, PHONE_DENSITY))),
+    ("ai-who", || part(&mut setting_up(SetupStep::Name, None), [0, 0, 1440, 580])),
+    ("ai-google", || part(&mut setting_up(SetupStep::Key, Some("gemini")), [0, 0, 1440, 560])),
+    ("ai-change", || whole(&mut asked(Form::Desk, DESK, 1.0))),
+    ("phone-ai", || whole(&mut asked(Form::Phone { tall: true }, PHONE, PHONE_DENSITY))),
     ("import", || {
         let mut w = desk("Lantern Works");
         w.click("action:import");
@@ -101,6 +187,93 @@ const PICTURES: [Drawn; 13] = [
     ("siding-plan", || whole(&mut sided(desk("Lantern Works")))),
 ];
 
+/// The app as it opens for the first time.
+fn welcome() -> Window {
+    let mut w = Window::bare(Form::Desk, DESK, 1.0);
+    start::offer(&mut w.hands.app, true);
+    w.settled();
+    w
+}
+
+/// A short guide to the deck in the Builder, open.
+const GUIDE: &str = r#"{"title":"Lantern Works","updatedAt":5,"chapters":[
+    {"id":"what","title":"What the deck does","summary":"It opens slowly and keeps what it has.","sections":[
+        {"id":"what/does","title":"","blocks":[
+            {"type":"text","id":"what/does/1","text":"Made-up Lantern goes first. Most hands hold it, and whatever stands behind it is what the other player has to answer."},
+            {"type":"text","id":"what/does/2","text":"Keep Made-up Kettle for the second turn, when you have seen what they are up to."}]}]},
+    {"id":"first","title":"The first turn","summary":"Set two cards, and stop.","sections":[
+        {"id":"first/turn","title":"","blocks":[
+            {"type":"text","id":"first/turn/1","text":"Play Made-up Lantern, set two cards and end the turn. More than that gives away what you hold."}]}]}]}"#;
+
+fn guided(form: Form, size: (i32, i32), density: f32) -> Window {
+    let mut w = built(Window::bare(form, size, density), "Lantern Works");
+    shelf::write(&w.hands.app, &guide_book::path("d1"), GUIDE).expect("the guide");
+    reader::open(&mut w.hands.app, Some("d1"));
+    w.settled();
+    w
+}
+
+/// A repository with nothing in it, and no pictures.
+struct Empty;
+
+impl Http for Empty {
+    fn send(&self, _: &Request) -> Result<Answer, Unreached> {
+        Ok(Answer { status: 404, body: b"{}".to_vec(), retry_after: None, on: None })
+    }
+}
+
+impl Reach for Empty {
+    fn github(&self) -> Box<dyn Http + Send> {
+        Box::new(Empty)
+    }
+    fn picture(&self, _: &str) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+/// Settings where the page on the web is set up, with a repository and a token.
+fn sited(mut w: Window) -> Window {
+    let secrets = Secrets::new(w.hands.app.folder.clone().expect("a folder"), None);
+    site::reached_by(&mut w.hands.app, Arc::new(Empty), secrets);
+    w.go(PageId::Settings);
+    let topic = SettingsTopic::Site;
+    w.click(&format!("settings:family:{}", topic.family().ordinal()));
+    let place = SettingsTopic::ENTRIES.iter().position(|t| *t == topic).expect("a topic");
+    w.click(&format!("settings:topic:{place}"));
+    w.click("settings:site:repo");
+    w.typed("rowan-example/rowan-example.github.io");
+    w.click("settings:site:token");
+    w.typed("github_pat_made_up");
+    w.click("settings:site:save");
+    w
+}
+
+/// Ai's setup beside that deck, at `step`.
+fn setting_up(step: SetupStep, provider: Option<&str>) -> Window {
+    let mut w = desk("Lantern Works");
+    hands::set_up(&mut w.hands.app, false);
+    w.hands.app.with(|ai: &mut AiState, _| ai.stand_at(step, provider));
+    w.settled();
+    w
+}
+
+/// Ai asked for a change of the deck, and the change made.
+fn asked(form: Form, size: (i32, i32), density: f32) -> Window {
+    let mut w = built(Window::bare(form, size, density), "Lantern Works");
+    common::ai::connected(&mut w.hands.app);
+    hands::set_open(&mut w.hands.app, true);
+    w.settled();
+    common::ai::show(&mut w, constant(TALK));
+    w
+}
+
+/// What was said, in the shape it is kept in.
+const TALK: &str = r#"{"id":"a","createdAt":0,"updatedAt":0,"connection":"one","turns":[
+    {"role":"USER","at":0,"parts":[{"type":"text","text":"Swap one Made-up Lantern for a Made-up Hinge."}]},
+    {"role":"ASSISTANT","at":0,"parts":[{"type":"tool_use","id":"t","name":"edit_deck","input":{}}]},
+    {"role":"USER","at":0,"parts":[{"type":"tool_result","id":"t","name":"edit_deck","content":"{}","summary":"\u22121 Made-up Lantern, +1 Made-up Hinge"}]},
+    {"role":"ASSISTANT","at":0,"parts":[{"type":"text","text":"Done: one [[Made-up Lantern]] out, one [[Made-up Hinge]] in. You keep two Lanterns, so most hands still open with one."}]}]}"#;
+
 /// A plan of two cards against somebody new, on the Siding page.
 fn sided(mut w: Window) -> Window {
     w.go(PageId::Siding);
@@ -118,7 +291,7 @@ fn sided(mut w: Window) -> Window {
 /// `words` written in place of what a field says.
 fn writes(w: &mut Window, field: &str, words: &str) {
     w.click(field);
-    w.hands.dispatch(neue_pages::desk::Input::Key("a", true, false, false));
+    w.hands.dispatch(Input::Key("a", true, false, false));
     w.typed(words);
     w.key("enter");
 }

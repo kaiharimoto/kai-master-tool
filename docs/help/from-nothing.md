@@ -84,8 +84,7 @@ rules forbid. So read the card, and then do what it says by hand.
 
 If something goes wrong, press **Undo**, as often as you need.
 
-**For another hand**, press **New…**. Under **Across the table** tap your deck's name, choose **No one: one player's table**, and press
-**Shuffle and draw**.
+**For another hand**, press **New hand**, at the top. **Previous hand** brings the last one back as you left it.
 
 ## Tomorrow
 
@@ -173,8 +172,7 @@ rules forbid. So read the card, and then do what it says by hand.
 
 If something goes wrong, press **Undo**, as often as you need.
 
-**For another hand**, click **New…**. Under **Across the table** click your deck's name, choose **No one: one player's table**, and click
-**Shuffle and draw**.
+**For another hand**, click **New hand**, at the top. **Previous hand** brings the last one back as you left it.
 
 ## Tomorrow
 
