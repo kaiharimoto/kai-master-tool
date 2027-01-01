@@ -8,6 +8,7 @@ use neue_core::kotlinx::Map;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
+use neue_core::prep::event_odds::{self, Room};
 use neue_core::prep::prep_model;
 use neue_core::prep::test_stats::{self, Prior};
 use neue_core::present::modules::{self, GroupOdds, MatchRow, ModuleInput, Refreshed, RoundRow, SideMatchup, SideTurn};
@@ -68,23 +69,23 @@ pub fn practice(app: &mut App, deck: Option<&str>, own: Option<&str>) -> (Vec<Ma
         let library = app.held::<Webs>().map(Webs::library);
         let web = event.and_then(|e| library?.by_id(Some(e.web_id.as_deref()?)));
         let counted = prep.ledger(app, deck, web);
-        weighed(&counted.games, deck, own, web.map_or(&[][..], |web| &web.entries))
+        let room = event.map(event_odds::room).unwrap_or_default();
+        weighed(&counted.games, room, (deck, own), web.map_or(&[][..], |web| &web.entries))
     })
 }
 
-/// The same of these `games`, against a field of `entries`.
+/// The same of these `games`, against a field of `entries` and the rest of the `room`, as Prep's own page says it.
 fn weighed(
     games: &[TestGame],
-    deck: Option<&str>,
-    own: Option<&str>,
+    room: Room,
+    (deck, own): (Option<&str>, Option<&str>),
     entries: &[WebEntry],
 ) -> (Vec<MatchRow>, Option<f64>) {
-    let games: Vec<TestGame> = games.iter().filter(|g| g.round.is_none()).cloned().collect();
     let names: Vec<&str> = own.into_iter().collect();
-    let rows = test_stats::matrix(&test_stats::mirrored(&games, deck, &names), deck);
+    let rows = test_stats::matrix(&test_stats::mirrored(games, deck, &names), deck);
     let shares = test_stats::field(entries);
     let expected = (!rows.is_empty() && shares.iter().map(|(_, share)| share).sum::<i32>() > 0)
-        .then(|| test_stats::expected(&rows, &shares, Prior::default(), None, false));
+        .then(|| test_stats::expected(&rows, &shares, Prior::default(), room.other, room.timed));
     let row = |r: &test_stats::Row| MatchRow {
         first: r.first.pct(),
         first_games: r.first.games,
@@ -323,7 +324,7 @@ mod tests {
 
     #[test]
     fn practice_is_weighed_by_the_field_of_the_deck_s_own_event() {
-        let games = vec![game("a", "W", None), game("a", "L", None), game("b", "W", None), game("a", "W", Some(1))];
+        let games = [game("a", "W", None), game("a", "L", None), game("b", "W", None)];
         let web: DeckWeb = DeckWeb {
             entries: vec![
                 WebEntry { share: Some(30), ..neue_core::kotlinx::constant(r#"{"deckId":"a"}"#) },
@@ -331,12 +332,12 @@ mod tests {
             ],
             ..neue_core::kotlinx::constant(r#"{"id":"w","name":"A field"}"#)
         };
-        let (rows, expected) = weighed(&games, Some("mine"), None, &web.entries);
+        let (rows, expected) = weighed(&games, Room::default(), (Some("mine"), None), &web.entries);
         let said: Vec<(&str, i32, Option<i32>)> = rows.iter().map(|r| (r.name.as_str(), r.games, r.share)).collect();
-        assert_eq!(said, [("A", 2, Some(30)), ("B", 1, None)], "a round of an event is not practice");
+        assert_eq!(said, [("A", 2, Some(30)), ("B", 1, None)]);
         assert!(expected.is_some_and(|win| (win - 0.5).abs() < 0.1));
-        let (rows, expected) = weighed(&games, Some("mine"), None, &[]);
+        let (rows, expected) = weighed(&games, Room::default(), (Some("mine"), None), &[]);
         assert_eq!((rows.len(), expected), (2, None), "no field, nothing to expect");
-        assert!(weighed(&[], Some("mine"), None, &web.entries).1.is_none());
+        assert!(weighed(&[], Room::default(), (Some("mine"), None), &web.entries).1.is_none());
     }
 }

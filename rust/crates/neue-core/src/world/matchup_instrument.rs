@@ -7,6 +7,7 @@
 use crate::json::{Element, Object};
 use crate::kotlin;
 use crate::model::deck::DeckEntry;
+use crate::prep::event_odds::Room;
 use crate::prep::prep_model::{DRAW, LOSS};
 use crate::prep::test_stats::{Rate, Row, matrix};
 use crate::stored::generated::TestGame;
@@ -65,6 +66,13 @@ fn shares(args: &Object, rows: &[Row], host: &dyn WorldHost, deck: Option<&str>)
         }
     }
     out
+}
+
+/// What is counted beside the decks of the field.
+fn room_words(room: Room) -> String {
+    let other = room.other.map(|o| format!(", and {} % of others at {}", o.share, pct(o.match_win)));
+    let clock = if room.timed { ", a match too long for its round a loss" } else { "" };
+    other.unwrap_or_default() + clock
 }
 
 /// The deck asked about, none for every deck's, and its games.
@@ -164,11 +172,15 @@ pub fn matchups(args: &Object, host: &dyn WorldHost) -> Result<Answer, String> {
     }
     // The field.
     let shares = shares(args, &rows, host, entry.as_ref().map(|e| e.id.as_str()));
-    let against = (!shares.is_empty()).then(|| field(&rows, &shares, FieldDraws::default()));
+    // The event's own room, where the field is the event's and no other was given.
+    let room = if matches!(args.get("shares"), Some(Element::Object(_))) { Room::default() } else { host.room() };
+    let how = FieldDraws { other: room.other, timed: room.timed, ..FieldDraws::default() };
+    let against = (!shares.is_empty()).then(|| field(&rows, &shares, how));
     if let Some(f) = &against {
         s.say(format!(
-            "  against the field ({} decks): {} match win ({}\u{2013}{}, 4,000 seeded draws, seed 1); an opponent never played counts as 50 %",
+            "  against the field ({} decks{}): {} match win ({}\u{2013}{}, 4,000 seeded draws, seed 1); an opponent never played counts as 50 %",
             shares.len(),
+            room_words(room),
             pct(f.point),
             pct(f.low),
             pct(f.high)

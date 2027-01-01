@@ -19,6 +19,7 @@ use neue_core::duel::log::{DuelCodec, DuelGame};
 use neue_core::duel::net::net_match;
 use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::deck::DeckEntry;
+use neue_core::prep::event_odds::{self, Room};
 use neue_core::prep::test_stats;
 use neue_core::search::card_filter::CardFilter;
 use neue_core::search::card_index::CardIndex;
@@ -60,6 +61,7 @@ pub(super) struct WorldSnapshot {
     library: Vec<DeckEntry>,
     groups: HashMap<String, Vec<(String, Vec<i32>)>>,
     counted: Counted,
+    room: Room,
     shares: Vec<(String, i32)>,
     bans: [Option<BanlistHistory>; 2],
     region: Format,
@@ -143,6 +145,7 @@ pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches, kept:
     groups.insert(open_id.clone(), named(&b.groups));
     let prep = app.held::<Prep>();
     let mine = prep.and_then(Prep::active).and_then(|e| e.deck_id.clone());
+    let room = prep.and_then(Prep::active).filter(|e| e.web_id.is_some()).map(event_odds::room).unwrap_or_default();
     let doc = prep.map_or_else(|| neue_core::kotlinx::constant("{}"), |p| p.doc().clone());
     let open = (!b.deck.is_empty()).then(|| DeckEntry {
         id: open_id,
@@ -158,6 +161,7 @@ pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches, kept:
         library: stored.iter().map(|d| d.entry.clone()).collect(),
         groups,
         shares: test_stats::field(web.as_ref().map_or(&[], |w| &w.entries)),
+        room,
         counted: Counted { doc, saved: stored, webs, mine, web },
         bans,
         region: b.format,
@@ -254,11 +258,12 @@ impl WorldHost for WorldSnapshot {
         let Counted { doc, saved, webs, mine, web } = &self.counted;
         let its =
             deck.and_then(|deck| if mine.as_deref() == Some(deck) { web.as_ref() } else { webs.web_of(Some(deck)) });
-        let mut games = Ledgers::new(doc, saved, &self.index, self.root.as_ref()).read(deck, its).games;
-        // A real round is a match's result, and never a first game of practice.
-        games.retain(|g| g.round.is_none());
+        let games = Ledgers::new(doc, saved, &self.index, self.root.as_ref()).read(deck, its).games;
         let own = saved.iter().find(|d| Some(&d.entry.id) == mine.as_ref()).map(|d| d.entry.name.as_str());
         test_stats::mirrored(&net_match::as_told(games), mine.as_deref(), &Vec::from_iter(own))
+    }
+    fn room(&self) -> Room {
+        self.room
     }
     fn combos(&self, deck: &str) -> Vec<Combo> {
         self.text(&format!("duel/{}", combos::path(deck))).map(|t| ComboBook::decode(&t).combos).unwrap_or_default()

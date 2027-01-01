@@ -34,6 +34,23 @@ pub struct Reading {
     pub calls: Vec<(String, TurnCall)>,
 }
 
+/// The rest of an event's room, and whether a match too long for its round is counted as a loss.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Room {
+    /// Everyone else, at the match win the person set.
+    pub other: Option<Other>,
+    /// Whether the clock is counted.
+    pub timed: bool,
+}
+
+/// What `event` says of its room beside the decks of its web.
+#[must_use]
+pub fn room(event: &PrepEvent) -> Room {
+    let other = (event.other_share > 0)
+        .then(|| Other { share: event.other_share, match_win: double(event.other_win.clamp(0, 100)) / 100.0 });
+    Room { other, timed: event.count_time }
+}
+
 /// `read(games, entries, event, mine, mineName, draws)`: the practice games (no round) played with `mine`, against the
 /// web's `entries`. Kotlin's default is 4,000 draws.
 #[must_use]
@@ -53,9 +70,8 @@ pub fn read(
     let names: Vec<&str> = mine_name.into_iter().collect();
     let rows = matrix(&mirrored(&played, mine, &names), None);
     let shares = field_of(entries);
-    let other = (event.other_share > 0)
-        .then(|| Other { share: event.other_share, match_win: double(event.other_win.clamp(0, 100)) / 100.0 });
-    let how = FieldDraws { draws, other, timed: event.count_time, ..FieldDraws::default() };
+    let Room { other, timed } = room(event);
+    let how = FieldDraws { draws, other, timed, ..FieldDraws::default() };
     let interval = (!shares.is_empty()).then(|| match_math::field(&rows, &shares, how));
     let swiss = (event.attendance > 0).then(|| policy::swiss(event.tier, event.attendance));
     Reading {

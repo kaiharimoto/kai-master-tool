@@ -209,7 +209,7 @@ fn state(app: &mut App, id: Option<&str>) -> Said {
     let whose = mine.as_ref().map(|m| m.entry.id.clone());
     let met = web(app, e.web_id.as_deref());
     let read = prep(app, |p, app| p.read_ledger(app, whose.as_deref(), met.as_ref()));
-    let games: Vec<&TestGame> = read.games.iter().filter(|g| g.round.is_none()).collect();
+    let games = &read.games;
     let came = |result: &str| games.iter().filter(|g| g.result == result).count();
     out += &format!("\nPractice: {} games, {}-{}-{}.\n", games.len(), came(WIN), came(LOSS), came(DRAW));
     out += &format!("{}\n", prep::ledger_words(&read, &doc.sources));
