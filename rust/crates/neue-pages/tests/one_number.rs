@@ -274,6 +274,23 @@ fn games_are_counted_alike_wherever_they_are_told() {
     }
 }
 
+/// An event's round is a match's result, and what Ai knows of a matchup is measured by the games that Prep counts against it.
+#[test]
+fn a_round_is_no_game_where_a_matchup_is_measured() {
+    let mut w = scene();
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/playbooks").expect("a folder");
+    let book = r#"{"deckId":"d41","entries":[{"id":"matchup-1","kind":"MATCHUP","title":"Kiln","body":"Go second.","against":"Kiln","againstId":"f1"}]}"#;
+    root.write(&format!("ai/{}", neue_core::ai::playbook::playbook::path(MINE)), book.as_bytes()).expect("kept");
+    let mut games = Asked::of("how many games against Kiln were won or lost");
+    let said = asked(&mut w, "matchup_matrix", "{}");
+    let row = said.lines().find(|line| line.starts_with("| Kiln")).expect("Kiln's");
+    games.says("matchup_matrix", between(row.split('|').nth(6).expect("a cell"), "/", ")"));
+    let said = asked(&mut w, "brain_check", r#"{"deck_id":"d41","ids":["p:matchup-1"]}"#);
+    games.says("brain_check", between(&between(&said, "won ", "("), " of ", " "));
+    games.is("7");
+}
+
 /// A line of a table, while there are any.
 fn all_of<T, E>(line: &str, read: impl Fn(&str) -> Result<T, E>) -> Option<T> {
     line.starts_with('|').then(|| read(line).ok()).flatten()
