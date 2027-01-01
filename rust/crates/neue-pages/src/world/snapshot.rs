@@ -39,6 +39,7 @@ use crate::pages::duel::duels::Duels;
 use crate::pages::duel::store::CURRENT;
 use crate::prep::Prep;
 use crate::prep::ledgers::Ledgers;
+use crate::saved_groups;
 use crate::shell::App;
 use crate::webs::Webs;
 use crate::{effects, library};
@@ -134,7 +135,10 @@ pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches, kept:
     let open_id = b.deck_id.clone().unwrap_or_else(|| "open".to_string());
     let mut groups: HashMap<String, Vec<(String, Vec<i32>)>> = HashMap::new();
     for deck in &stored {
-        groups.insert(deck.entry.id.clone(), named(&deck_groups_codec::read(deck.extended.as_ref())));
+        groups.insert(
+            deck.entry.id.clone(),
+            named(&saved_groups::stored(&b.cards, &deck.entry.deck, deck.extended.as_ref())),
+        );
     }
     groups.insert(open_id.clone(), named(&b.groups));
     let prep = app.held::<Prep>();

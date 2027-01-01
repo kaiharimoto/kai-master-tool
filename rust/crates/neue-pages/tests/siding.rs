@@ -1846,3 +1846,32 @@ fn a_step_leaves_what_came_since() {
     assert!(steps(&mut window, false).starts_with("Changed since, so it stays: "), "{}", noted(&window));
     assert_eq!(kept(&window), theirs);
 }
+
+/// A plan that takes the last copy of a card out: a question that asks for that card by its name comes to nought, and is not dropped.
+#[test]
+fn a_plan_that_takes_the_last_copy_out_says_what_that_does() {
+    let mut window = siding(3);
+    let first = window.ids()[0].clone();
+    let main = window.deck(&first).entry.deck.main;
+    neue_pages::library::step_to(&mut window.hands.app, &first);
+    let state = &mut window.hands.app.builder;
+    let name = state.cards.by_id(main[0]).expect("a card").name.clone();
+    let copies: Vec<usize> = (0..main.len()).filter(|at| main[*at] == main[0]).collect();
+    let asks = HandGoal {
+        id: "o".into(),
+        name: "Opens".into(),
+        hand_size: 5,
+        asks: Vec::new(),
+        condition: format!("{name}>=1"),
+    };
+    state.groups.goals = vec![asks];
+    window.go(PageId::Siding);
+    let ids = window.ids();
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[3])));
+    window.settled();
+    for (n, at) in copies.iter().enumerate() {
+        window.click(&format!("siding:card:main:{at}"));
+        let line = window.said().into_iter().find(|said| said.starts_with("Opens "));
+        assert!(line.is_some(), "{} copies of {name} out", n + 1);
+    }
+}

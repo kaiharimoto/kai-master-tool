@@ -142,6 +142,7 @@ mod quickly;
 pub mod reader;
 pub mod remote;
 pub(crate) mod rules;
+mod saved_groups;
 pub mod saved_keys;
 pub mod scene;
 pub mod seminars;

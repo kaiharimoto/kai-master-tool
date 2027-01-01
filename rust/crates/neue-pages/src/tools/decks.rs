@@ -12,7 +12,7 @@ use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_rules::DeckRules;
 use neue_core::deck::deck_validator::{self, DeckValidation, IssueSeverity};
 use neue_core::deck::deck_versions::{self, DeckVersion};
-use neue_core::deck::{deck_groups_codec, legality};
+use neue_core::deck::legality;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::model::card::{Attribute, BanStatus, Card, CardCategory, CardId, Format};
@@ -33,6 +33,7 @@ use crate::banlists::{self, Banlists, Lists};
 use crate::builder::BuilderState;
 use crate::library::{self, of_entry};
 use crate::prep::{self, Prep};
+use crate::saved_groups;
 use crate::shell::App;
 use crate::webs::Webs;
 use crate::work::{Came, Work};
@@ -220,6 +221,8 @@ fn deck_json(state: &BuilderState, of: &Shown<'_>) -> Object {
             let mut names: Vec<&str> =
                 held.filter_map(|(card, _)| state.cards.by_id(*card)).map(|card| card.name.as_str()).collect();
             names.sort_by(|a, b| kotlin::compare(a, b));
+            // A card in two artworks is one card of the group.
+            names.dedup();
             let mut o = Object::default();
             o.put("name", Element::string(g.name.as_str()));
             o.put("cards", Element::Array(names.into_iter().map(Element::string).collect()));
@@ -253,7 +256,7 @@ fn get_deck(app: &mut App, id: Option<&str>) -> Said {
         return Ok(Answer::json(open_json(app), read(&app.builder.named())));
     };
     let Some(s) = stored(app, id)? else { return Ok(no_deck(id)) };
-    let groups = deck_groups_codec::read(s.extended.as_ref()).groups;
+    let groups = saved_groups::of(&app.builder.cards, &s.entry.deck, s.extended.as_ref());
     let web = web_said(app, Some(id));
     let shown = Shown { id: Some(id), name: &s.entry.named(), deck: &s.entry.deck, groups: &groups, open: false, web };
     Ok(Answer::json(deck_json(&app.builder, &shown), read(&s.entry.named())))

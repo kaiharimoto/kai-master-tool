@@ -628,3 +628,85 @@ fn a_card_that_is_not_legal_says_so_in_the_search_and_as_it_goes_in() {
     assert!(!called(&w, &format!("{}, 1 in the deck, not legal", card.name)));
     assert!(called(&w, &format!("{}, 1 in the deck", card.name)));
 }
+
+/// Ai's own `tool`, as the panel runs it.
+fn asked(w: &mut Window, tool: &str, input: &str) -> String {
+    use neue_core::ai::chat::{AiSession, ToolUse};
+    use neue_core::json::{Element, parse};
+    use neue_pages::tools::{Caller, Host};
+    let calls = w.hands.app.with(|host: &mut Host, _| {
+        host.talk.session = Some(AiSession::new("talk"));
+        host.calls()
+    });
+    let Ok(Element::Object(input)) = parse(input) else { panic!("{input}") };
+    let call = ToolUse { id: "call".into(), name: tool.into(), input, extra: None, extra_from: String::new() };
+    let waiting = calls.ask(call, Caller::default);
+    loop {
+        w.settled();
+        if let Some(result) = waiting.now() {
+            return result.content;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+/// How often one of a group is opened, asked of every place that says it, for a deck of 41 that holds a card of the group in two
+/// artworks, one of them in no group of its own.
+#[test]
+fn one_question_of_one_deck_has_one_answer() {
+    use neue_core::json::{Element, parse_strict};
+    use neue_store::decks::{self, StoredDeck};
+    let mut w = desk();
+    let mut cards: Vec<Card> = w.hands.app.builder.cards.cards().to_vec();
+    let main: Vec<usize> = (0..cards.len()).filter(|i| !cards[*i].is_extra_deck()).take(20).collect();
+    let other = CardId(900_500_001);
+    cards[main[0]].alternate_ids = vec![cards[main[0]].id, other];
+    let id = cards[main[0]].id;
+    let mut ids = vec![id, other, other];
+    ids.extend(main[1..].iter().flat_map(|i| [cards[*i].id, cards[*i].id]));
+    assert_eq!(ids.len(), 41);
+    let second = cards[main[1]].id.0;
+    w.hands.app.builder.renew_pool(CardIndex::build(cards));
+    let text = format!(
+        r#"{{"groups":{{"cards":{{"{}":"g","{second}":"g"}},"defs":[{{"color":0,"id":"g","name":"Starters","order":0}}]}}}}"#,
+        id.0
+    );
+    let Ok(Element::Object(extended)) = parse_strict(&text) else { panic!("{text}") };
+    let entry = neue_core::model::deck::DeckEntry {
+        id: "d41".into(),
+        name: "Forty-one".into(),
+        deck: Deck { main: ids, ..Deck::default() },
+        created_at: 1,
+        updated_at: 1,
+        notes: String::new(),
+    };
+    decks::put(w.hands.app.library.as_deref().expect("a library"), &StoredDeck { entry, extended: Some(extended) })
+        .expect("kept");
+    neue_pages::webs::reread(&mut w.hands.app);
+    w.settled();
+    for open in [false, true] {
+        if open {
+            assert!(neue_pages::library::load(&mut w.hands.app, "d41"));
+            w.settled();
+        }
+        // Five of 41 are Starters, whatever print each is of: 49.7 % in five cards.
+        for input in [r#"{"deck_id":"d41","group":"Starters"}"#, r#"{"deck_id":"d41","condition":"Starters>=1"}"#] {
+            let said = asked(&mut w, "hand_odds", input);
+            assert!(said.contains("going first (5 cards): 49.694%"), "on the builder {open}: {input}: {said}");
+        }
+        assert!(asked(&mut w, "analyze_deck", r#"{"deck_id":"d41"}"#).contains("Starters (5): 50% / 57%"));
+    }
+}
+
+/// The last copies of a card cut in a question: its chance is nought by its name and by a condition.
+#[test]
+fn a_condition_on_a_card_whose_last_copy_is_cut_is_nought() {
+    let mut w = desk();
+    let (name, copies) = (card(&w, 0).name, 3);
+    let without = vec![format!("\"{name}\""); copies].join(",");
+    for of in [format!(r#""cards":["{name}"]"#), format!(r#""condition":"{name}>=1""#)] {
+        let said = asked(&mut w, "hand_odds", &format!(r#"{{{of},"without":[{without}]}}"#));
+        assert!(said.contains("going first (5 cards): 0%"), "{of}: {said}");
+        assert_eq!(said.contains(&format!("No copy in the deck: {name}.")), of.starts_with("\"condition"), "{said}");
+    }
+}

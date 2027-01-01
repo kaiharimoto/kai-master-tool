@@ -2,7 +2,6 @@
 //! group or a combo can be left out by a press, and whoever wants to write them begins with what would have been sent. Of the deck that the form
 //! names, and not of the one on the builder (B1779).
 
-use neue_core::deck::deck_groups_codec;
 use neue_core::duel::ai::combos::{self, ComboBook};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
@@ -12,6 +11,7 @@ use neue_core::prep::test_stats;
 use neue_core::world::goals;
 
 use crate::prep::Prep;
+use crate::saved_groups;
 use crate::shell::App;
 use crate::webs::Webs;
 use crate::world::snapshot;
@@ -95,7 +95,10 @@ impl Owned {
                 return (open.to_string(), app.builder.deck.clone(), snapshot::named(&app.builder.groups));
             }
             let stored = webs.deck(deck);
-            let groups = stored.map(|d| snapshot::named(&deck_groups_codec::read(d.extended.as_ref())));
+            let groups = stored.map(|d| {
+                let of = saved_groups::stored(&app.builder.cards, &d.entry.deck, d.extended.as_ref());
+                snapshot::named(&of)
+            });
             (deck.to_string(), stored.map(|d| d.entry.deck.clone()).unwrap_or_default(), groups.unwrap_or_default())
         });
         let groups = of.2.iter().map(|(name, cards)| group(app, &of.1, name, cards)).collect();

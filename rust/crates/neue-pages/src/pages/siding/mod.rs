@@ -14,8 +14,7 @@ mod theirs;
 
 use neue_core::ai::lint::claim;
 use neue_core::deck::deck_groups::DeckGroups;
-use neue_core::deck::deck_groups_codec;
-use neue_core::hand::goal_count::{self, Over};
+use neue_core::hand::goal_count;
 use neue_core::hand::hand_goal::HandGoal;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -44,6 +43,7 @@ use crate::lint::{self, by_hand};
 use crate::pages::board;
 use crate::pages::decks::open_deck;
 use crate::parts::{self, Writing, Wrote};
+use crate::saved_groups;
 use crate::shell::{App, Bar, Claim, Drawn, Field, Menu, Note, Page, PageId, Room, Row};
 use crate::siding_guide;
 use crate::tray;
@@ -477,10 +477,7 @@ impl<'a> Model<'a> {
         if state.deck_id.as_deref() == Some(&*self.me.entry.id) {
             return state.groups.groups.clone();
         }
-        let deck = &self.me.entry.deck;
-        let held: Vec<CardId> = deck.main.iter().chain(&deck.extra).chain(&deck.side).copied().collect();
-        let read = deck_groups_codec::read(self.me.extended.as_ref()).groups;
-        read.projected_onto(&held, |id| card_identity::canonical(id, |id| state.cards.by_id(id)))
+        saved_groups::of(&state.cards, &self.me.entry.deck, self.me.extended.as_ref())
     }
 
     fn coverage(&self) -> SideCoverage {
@@ -1073,17 +1070,16 @@ impl<'a> Sheet<'a> {
         let kept = if state.deck_id.as_deref() == Some(&*model.me.entry.id) {
             state.stored_groups()
         } else {
-            deck_groups_codec::read(model.me.extended.as_ref())
+            saved_groups::stored(&state.cards, &model.me.entry.deck, model.me.extended.as_ref())
         };
         if !plan.sided() || kept.goals.is_empty() {
             return None;
         }
         let extra = |id: CardId| state.cards.by_id(id).is_some_and(Card::is_extra_deck);
         let after = deck_siding::post_side(model.deck, plan, extra);
-        let name = |id: CardId| state.cards.by_id(id).map(|c| c.name.clone());
         let chance = |goal: &HandGoal, main: &[CardId]| {
-            let over = Over { main, groups: &kept.groups, name: &name, searchers: None, known: None };
-            let odds = goal_count::odds(goal, over).ok()?;
+            let odds =
+                saved_groups::asked(&state.cards, main, &kept.groups, None, |over| goal_count::odds(goal, over).ok())?;
             Some(pct_bare(if turn == Turn::First { odds.first } else { odds.second }))
         };
         let said = kept.goals.iter().take(2).filter_map(|goal| {

@@ -109,7 +109,7 @@ pub(super) fn open(app: &mut App, requested: Option<&str>) {
     let first = unsaved.then(|| (format!("{} \u{b7} open in the builder, unsaved", builder.name), builder));
     let mut saved = app.library.as_deref().and_then(|db| neue_store::decks::all(db).ok()).unwrap_or_default();
     saved.sort_by_key(|deck| kotlin::lowercase(&deck.entry.name));
-    let saved = saved.iter().map(|deck| (deck.entry.name.clone(), Source::stored(deck)));
+    let saved = saved.iter().map(|deck| (deck.entry.name.clone(), Source::stored(&app.builder.cards, deck)));
     let decks: Vec<(String, Source)> = first.into_iter().chain(saved).collect();
     let of = |id: Option<&str>| {
         decks.iter().enumerate().skip(usize::from(unsaved)).find(|(_, (_, s))| s.id.as_deref() == id).map(|(at, _)| at)

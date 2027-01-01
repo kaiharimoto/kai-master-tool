@@ -3,7 +3,6 @@
 //! on, and what nothing rates; and the choice played out against the side deck and plans as they are, by simulated matches.
 //! Nothing is written: a choice worth making is the person's to make on the page.
 
-use neue_core::deck::deck_groups_codec;
 use neue_core::duel::matches::series::match_series::SeriesDeck;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
@@ -24,6 +23,7 @@ use crate::mapper::Mappers;
 use crate::mapper::series::{self, Series};
 use crate::pages::mapper;
 use crate::prep::Prep;
+use crate::saved_groups;
 use crate::shell::{After, App, Dialog};
 use crate::webs::{self, Webs};
 
@@ -67,7 +67,7 @@ fn judged(app: &App, me: &StoredDeck, them: &StoredDeck) -> Vec<SideWorth> {
     let groups = if state.deck_id.as_deref() == Some(&*me.entry.id) {
         state.groups.groups.clone()
     } else {
-        deck_groups_codec::read(me.extended.as_ref()).groups
+        saved_groups::of(&state.cards, &me.entry.deck, me.extended.as_ref())
     };
     let find = |id: CardId| state.cards.by_id(id);
     let input = BenchInput {
