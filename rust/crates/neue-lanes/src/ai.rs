@@ -1301,6 +1301,11 @@ pub fn ai_windows(input: &Value) -> Value {
             let window = i32::try_from(whole(input, "window")).expect("a window");
             json!({ "words": context_windows::too_small(text(input, "name"), window, told) })
         }
+        "overWindow" => {
+            let (window, used) = (whole(input, "window"), whole(input, "used"));
+            let measured = input["measured"].as_bool().expect("whether it was counted");
+            json!({ "words": context_windows::over(text(input, "name"), window, used, measured) })
+        }
         "taggedChars" => json!({ "chars": memory_budget::tagged_chars(text(input, "text")) }),
         other => panic!("no op {other:?}"),
     }

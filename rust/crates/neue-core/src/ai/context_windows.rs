@@ -153,6 +153,16 @@ pub fn total(session: &AiSession, tools: &[ToolSpec]) -> i64 {
     }
 }
 
+/// What is said in place of "48k of 32k tokens" where a model is sent more than its window holds. None where it all fits, where the two
+/// would be one figure, or where the window is not known.
+#[must_use]
+pub fn over(name: &str, window: i64, used: i64, measured: bool) -> Option<String> {
+    let about = if measured { "" } else { "about " };
+    let (told, reads) = (words(used), words(window));
+    (window > 0 && used > window && told != reads)
+        .then(|| format!("{name} is told {about}{told} tokens, and this model can read {reads} at once."))
+}
+
 /// What is said where a model whose window is `window` tokens, as the person gave it, is told `told` of them before a word of theirs: how
 /// much of that it can read, and what to do. None where it reads all of it, or where either is not known.
 #[must_use]

@@ -22,6 +22,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::answer::Sheet;
+use super::context::owns;
 use super::face;
 use super::hearing::Hearing;
 use super::pictures;
@@ -433,14 +434,18 @@ impl Panel<'_> {
         let window = i64::from(window(self.app).max(1));
         let share = (used as f64 / window as f64).clamp(0.0, 1.0);
         let words = context_windows::words;
-        let tip = format!(
-            "{}{} of {} tokens \u{2014} {}% of what the model can read at once. {}Click to see what fills it.",
-            if measured { "" } else { "About " },
-            words(used),
-            words(window),
-            (share * 100.0) as i32,
-            if share >= 0.6 { "Nearly full: the start will be summarised soon. " } else { "" },
-        );
+        let over = context_windows::over(self.name(), window, used, measured).filter(|_| !owns(self.app));
+        let tip = over.map(|over| format!("{over} Click to see what fills it."));
+        let tip = tip.unwrap_or_else(|| {
+            format!(
+                "{}{} of {} tokens \u{2014} {}% of what the model can read at once. {}Click to see what fills it.",
+                if measured { "" } else { "About " },
+                words(used),
+                words(window),
+                (share * 100.0) as i32,
+                if share >= 0.6 { "Nearly full: the start will be summarised soon. " } else { "" },
+            )
+        });
         let loud = share >= 0.6 || self.ai.over.as_deref() == Some(CONTEXT);
         let figure = format!("{}{}", if measured { "" } else { "\u{2248}" }, words(used));
         let press = Press::new(CONTEXT).caption("Context").tip(&tip, None);

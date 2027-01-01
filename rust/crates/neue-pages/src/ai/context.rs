@@ -99,6 +99,7 @@ impl Context {
         let words = context_windows::words;
         let (used, measured) = (ai.used(app, s), s.context > 0);
         let window = i64::from(panel::window(app).max(1));
+        let over = context_windows::over(app.assistant(), window, used, measured).filter(|_| !owns(app));
         let figure = kit.title(&format!("{}{}", if measured { "" } else { "\u{2248} " }, words(used)), false);
         let of = format!("of {} tokens \u{b7} {}%", words(window), used * 100 / window);
         let how = if owns(app) {
@@ -108,7 +109,10 @@ impl Context {
         } else {
             "An estimate, until the next answer is counted."
         };
-        let head = Node::row(kit.px(8.0), Bias::END, vec![figure, kit.words(&of, false, true)]);
+        let head = match over {
+            Some(over) => kit.words(&over, false, false),
+            None => Node::row(kit.px(8.0), Bias::END, vec![figure, kit.words(&of, false, true)]),
+        };
         Node::column(0, Bias::START, vec![head, kit.words(how, false, true)])
     }
 

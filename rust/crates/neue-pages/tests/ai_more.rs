@@ -401,7 +401,10 @@ fn every_word_to_press_says_what_it_is_for() {
     let full = "60k of 100k tokens \u{2014} 60% of what the model can read at once. Nearly full: the start will be summarised soon. Click to see what fills it.";
     assert_eq!(of(&mut w, 60_000), full);
     assert!(of(&mut w, 0).starts_with("About "));
-    assert!(of(&mut w, 900_000).contains(" 100% of what"));
+    assert!(of(&mut w, 100_000).contains(" 100% of what"));
+    // More than it reads is no share of it.
+    let over = "Ai is told 900k tokens, and this model can read 100k at once. Click to see what fills it.";
+    assert_eq!(of(&mut w, 900_000), over);
 }
 
 #[test]
@@ -482,6 +485,23 @@ fn the_context_says_what_was_done_to_it_and_what_it_cost() {
         w.click("ai:context");
         assert!(w.mentions("keeps its own history") && !w.has("ai:context:compact"), "{provider}: {:?}", w.said());
         w.click("ai:context:done");
+    }
+}
+
+#[test]
+fn more_than_it_reads_is_said_in_words_and_not_as_a_share() {
+    let (mut w, _) = open(TALL);
+    set(&mut w, |s| s.connections[0].window = Some(32_000));
+    for (context, over) in [(48_000, true), (32_100, false), (32_000, false), (31_000, false)] {
+        let mut s = long(1);
+        s.context = context;
+        show(&mut w, s);
+        w.click("ai:context");
+        w.settled();
+        let words = "Ai is told 48k tokens, and this model can read 32k at once.";
+        assert_eq!((w.says(words), !w.mentions("of 32k tokens")), (over, over), "{context}: {:?}", w.said());
+        w.click("ai:context:done");
+        w.settled();
     }
 }
 
@@ -947,7 +967,9 @@ fn a_window_is_its_provider_s_and_what_is_typed_for_it_is_figures_alone() {
     show(&mut w, long(1));
     let read = |w: &mut Window, provider: &str| {
         set(w, |s| s.connections[0].provider = provider.into());
-        tip(w, "ai:context").split(" of ").nth(1).expect("a window").split(" tokens").next().expect("it").to_string()
+        let said = tip(w, "ai:context");
+        let reads = said.split_once(" of ").or_else(|| said.split_once("can read ")).expect("a window").1;
+        reads.split(' ').next().expect("it").to_string()
     };
     assert_ne!(read(&mut w, "ollama"), read(&mut w, "compatible"), "a model on this computer reads less at once");
     w.click("ai:model");
