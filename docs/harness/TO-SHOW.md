@@ -48,3 +48,5 @@ to already is not here (`DECISIONS.md` has those).
 puts row 5's sentences beside the page's own, takes off what is not built, and adds the two questions below if they are still open.
 
 Asked already and open: whether Enter on *Did you mean* only writes the guess (LATER 84); whether the sample decks may stay public.
+
+The page (improve/a-critic `5e431dd811`) was read once as kai would on a phone, 13:00 UTC, 1 January: some four minutes for the fifteen, each answered from its own lines; 8 may wait; 9 and 10 become one once the pictures are in, as the last thing of all; after 15 it says "That was all we ask."
