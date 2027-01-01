@@ -644,6 +644,12 @@ think" is sent. 261 got past those too. They were read and not each proved: most
 
 - **One fault found by reading it**: where a server says a tool's name again with every piece of its arguments, the name became the name twice over and no such tool was there. It is taken once. No server was seen to do it here; 1.90.3 and Kotlin have it.
 
+### Every small mistake in what reckons and says a cost (1 January)
+
+The same for `prices.rs`, `spend.rs`, `run_trace.rs` and the advisor: 811 that compile, of which the lanes caught 650 and the tests that were there 54 more. `neue-core/tests/costs_at_the_edges.rs` asks the rest: a model by a day's name, answers with and without a
+cost added together, what no connection says told once and by its own name, a day's file cut off in its last line, a video whose price is not known. Of the 42 left each was read: what is left out is the same by default, or the line after asks it again. The 42nd was no
+mistake but **a fault**: a run of which no round was told, and whose end said what it cost, was kept as having cost nothing. Only a program that ends with a cost and no tokens comes there.
+
 ### What an answer costs, and what the app says of it (1 January)
 
 Reckoned by hand from each maker's own page as it stood on 1 January 2027 (the pages are named at `AS_OF` in `neue-core/src/ai/providers/prices.rs`), against the code. No model was asked. "Was" is 1.90.3 too. The sums are in `neue-core/tests/prices_by_hand.rs`.
@@ -684,4 +690,14 @@ Reckoned by hand from each maker's own page as it stood on 1 January 2027 (the p
 - **A price that changes** takes a row in `prices.rs`, the day in `AS_OF` and a release. Nothing asks a maker for its prices, and no page of theirs is read by the app.
 - **Not on their maker's page any more**, as they were in November: gpt-5, gpt-5-mini, gpt-5-nano, gpt-4.1-nano, o3, o4-mini.
 - **Gemini 4** keeps what it is sent for a quarter more from 12 January 2027; the table has that already. Its OpenAI address is not known to say how much it kept.
+- **A batch that nobody reads again** (its deck deleted, its key gone) was paid for and is in no trace.
 - **Whatever asks a model stands in one table**, with how it is counted or why not (`ALL` in `neue-ai/tests/traced_law.rs`). In no trace: the one ping that asks a new connection whether its model calls tools, and a list of models.
+
+### A swarm and the deck that is open (1 January, afternoon)
+
+- **B1830**, `061e5a51e2` with `f79af7a280`: a swarm beside the panel named its note in a web after the deck the person had open, and was held to that deck's rules. So was the guide that `context_status` names and the deck an advisor is asked about. Nine tools
+  more can only work on the open deck and were judged as the swarm's own: they are refused it now, with the reason (`OPEN_ALONE` in `tools/policy.rs`). In 1.90.3 a swarm keeps to no deck: whatever names none goes by the open one, its playbook and guide with it.
+  **Left** (LATER 99): a swarm's `new_deck` and `match_request` still turn the person's page.
+- **B1831**, `a6da975f76`: what one of the app's actions opens for Ai is done once Ai has its answer, and was taken for the person's. The window tells it now.
+- **B1788** and **B1793**'s first two, `1b43f4957a` and `0fc37d58b3`: a deck asked about plainly, a search's lines, a sweep over copies and `ygo.legal` go by the rules in force, a chosen day or Genesys, and say so.
+- **B1817**: what Test scores asks of the rules and of card truth stands in `neue-core/tests/rules_told.rs` with the words that answer it, or the tool and the words that send Ai to it. A new question needs its row.
