@@ -1021,5 +1021,9 @@ two calls in one answer the second still goes into the deck that was opened mean
 **1 January, 11:00 UTC.** hunt/ai: yes to B1649 (`9f26fe8332` with `e8e949efc7`). improve/a to `214860eca8`: yes to 56, 106 and the sentence at the table; not yet `4d47ce9245` (Test hand ends one's own best of three). The second tree used for an hour:
 [written](critic-a-second-tree-hour.md).
 
+The other hour on the second tree (`7a5a5203c5`) is `critic-a-second-tree-other-hour.md`: Present to a video, the Lounge with a
+friend in a browser, a sync of two folders, the World, the Mapper to a taught line, Shootout. Nothing lost; seven things I would
+have asked somebody, three of them faults.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
