@@ -576,3 +576,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     pictures and the door's log (`shots/lounge-bad-line*`) are not among what is uploaded.
 67. The lead's two patches as they stand at `1120f81f6` (the two minutes, the upload, the two lines about hops): yes; both lay on `71a3fb158`, `passed-try.py` 95 of 95, and `xtask`'s `workflow` passes.
 68. `rust-work/r76b`'s laying `d7628bf1a` (10 commits, `ad7ff0a46`): yes. It is to the byte the tree that git makes by itself: nothing was settled by hand. Not run.
+69. Row 20 of SECOND-TREE.md. `release-prep/security` `d09ba5b34` (made-up people, events and lists in a Kotlin test, the same example in both built-in skills): yes. Kotlin's test passes (8), and every
+    lane of Rust with the kept answer it moves; Kotlin's own writing of that answer was not run. One thing left: `ParityField.kt:133` and `fixtures/parity/player-pages.json` keep the number of a real
+    published list in a made-up address. `d25c2db6c` and `a5b2d4a4d` (zbus 5.19.3): yes; both sums are the registry's, nothing else in the lock file moves, the public lists have nothing new; not built here.
+    The lead's `lead-no-keys.patch`: yes. It takes some forty seconds here and not "seconds"; `--planted` beside it would tell a check that finds nothing from one that cannot.
+70. Row 18, as `r710a-sync` has laid it up to `7b974f577`: yes. `2005e652f` knows an installer by both names it may be kept by, which the branch's own did not have to. `there-and-back.py` by reading: it sees what is
+    gone or shorter, and a deck that is another; a setting or a play whose words became others it does not say.
