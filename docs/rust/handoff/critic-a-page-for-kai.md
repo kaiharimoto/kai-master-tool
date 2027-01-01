@@ -172,12 +172,13 @@ are. *May we rename them?*
 | 3 | `improve/pictures/by-hand-phone.png`, its second phone alone |
 | 5 | `tablet-upright.png` |
 | 6 | `docs/improve/pictures/bring-decks-desk.png` |
-| 8 | `docs/improve/pictures/one-word-for-a-job.png` on `improve/a`, cut down to the names that change (asked for) |
+| 8 | `docs/improve/pictures/one-word-for-a-job.png` on `improve/a`, `25c07527f1`: read, yes |
 | 12 | `first-talk/slides.png` on `rust-work/r72a-decks`. Its two strips are 55 and 13 slides; on the page it needs the words "today" and "ours" beside them |
 | 14 | `docs/usability/laid-tree/did-you-mean.png` on `usability/practice`, cut to the box of the command line on either side; over them "Today: Enter plays the first guess" and "Ours: the first Enter only writes it" |
 | 16 | `laid-tree/prep.png`, cut to the date (it is small and dark as it stands) |
 | 17 | The phone's `phone-dice-across` |
-| 18 | Drawn anew: *Test hand* in the row over the main deck, beside the counts |
+| 18 | `docs/improve/pictures/test-hand.png` on `improve/a`, `25c07527f1`: read, yes. Its top and its phone alone |
+| 19 | `docs/rust/handoff/rust-work-r62-book/own-desk.png` on `rust-work/r62-book`, `9b0985ccba`: read, yes. The phone's is drawn again when a paragraph has no *Mark as yours* |
 | 20 | `site-another-repository.png` |
 | 21 | `laid-tree/publish.png` |
 | 22 | `lesson-at-a-start-phone.png` |
@@ -186,7 +187,7 @@ are. *May we rename them?*
 | 26 | `docs/usability/laid-tree/undo.png` there, both halves |
 | 27 | `panel-close.png`, its second phone alone |
 | 30 | `docs/improve/pictures/update-in-the-bar.png` on `improve/a`, the words "before it comes", "today" and "ours" beside each three |
-| 31 | `docs/improve/pictures/decks-with-nothing.png` there, once the phone has the two presses once |
+| 31 | `docs/improve/pictures/decks-with-nothing.png` there, `25c07527f1`: read, yes |
 | 33 | The one dialog, drawn anew on `rust-work/r712` once it is one |
 | 34 | `fixtures/ui/duel/lounge-open.png` there, its top alone: the address, the line and the two presses; the address a made-up one |
 
@@ -194,7 +195,6 @@ are. *May we rename them?*
 
 | Row | What to show |
 | --- | --- |
-| 19 | The reader on a made-up guide: a paragraph marked as the person's own, and the line that says what Ai left |
 | 24 | Ai's panel with the line about a small model's window, over the box to type in |
 | 29 | Ai's panel on a phone as it comes back: "Ai finished while you were away. Android could not tell you: Neue's notifications are off." |
 | 32 | One made-up card on Decks and on the Builder, side by side, with the OCG played: the 0 on one and nothing on the other, and beside them how both look then |

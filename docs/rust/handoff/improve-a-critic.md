@@ -1062,5 +1062,9 @@ go straight under the question, and three sentences are shorter. The page for ka
 
 **B1766 to B1771 (`59858d03aa`, `fed5cd36d6`), the words: yes** (208 cases of `neue-operator`). **Form 4 of `r67b-two-devices.md`: yes.** The page for kai as it goes out is `critic-a-page-for-kai-out.md`.
 
+**1 January, 14:10 UTC.** The seven ways of a stranger on `7d3ab1a037`: `critic-a-seven-ways.md`. **Yes** to improve-a's `0f600f600b` with the pictures of `25c07527f1` (8, 12 and 18),
+to r62-book's `9b0985ccba` (B1707: 28 tests, and with the old rule planted back both new ones fail; two lines of words asked before the next hash), and to the words of B1791 and B1792 (r712), with what a
+seat is told when its deck is brought again. Asked of the lead: a number for the next game that is not offered after *Concede the duel*, for the Lounge's sentence on who can come in, and for a list of cards as text there.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
