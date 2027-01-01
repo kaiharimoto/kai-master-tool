@@ -1,0 +1,102 @@
+diff --git a/.github/workflows/rust-android-day.yml b/.github/workflows/rust-android-day.yml
+index 2a2d9a16d3..8bd3bd1620 100644
+--- a/.github/workflows/rust-android-day.yml
++++ b/.github/workflows/rust-android-day.yml
+@@ -16,6 +16,9 @@ name: Rust preview, a long day on a phone
+ # With `approves` it is one more (rust/crates/neue-android/approves.py): whether a phone's owner is asked before their desk is told yes, by a
+ # finger and by a PIN, with a made-up desk on the runner.
+ #
++# With `full` it is another (rust/crates/neue-android/full.py): the disk filled to its last byte, a deck changed and a duel played on it, the
++# app ended out of sight, and what of that stands when it opens again.
++#
+ # With `night` it is a fifth (rust/crates/neue-android/night.py): so many minutes, five hours at most, used five in every fifteen and left alone
+ # between, the screen off for the last fifth, and what the app held and drew read every minute. As tools/soak/night.py is for the desk.
+ #
+@@ -57,6 +60,10 @@ on:
+         description: 'Not the day: the prompt before a yes to a paired desk, on Android 15 and 16'
+         type: boolean
+         default: false
++      full:
++        description: 'Not the day: a phone whose disk is really full, on Android 14 and 16'
++        type: boolean
++        default: false
+       night:
+         description: 'Not the day: a night of so many minutes, 30 to 300, on Android 14'
+         required: false
+@@ -67,13 +74,13 @@ permissions:
+   contents: read
+ 
+ concurrency:
+-  group: rust-android-${{ inputs.versions && 'versions' || inputs.takes && 'takes' || inputs.talks && 'talks' || inputs.approves && 'approves' || inputs.night && 'night' || 'day' }}-${{ github.ref }}
++  group: rust-android-${{ inputs.versions && 'versions' || inputs.takes && 'takes' || inputs.talks && 'talks' || inputs.approves && 'approves' || inputs.full && 'full' || inputs.night && 'night' || 'day' }}-${{ github.ref }}
+   cancel-in-progress: true
+ 
+ jobs:
+   day:
+     name: A long day on a phone
+-    if: ${{ !inputs.versions && !inputs.takes && !inputs.talks && !inputs.approves && !inputs.night }}
++    if: ${{ !inputs.versions && !inputs.takes && !inputs.talks && !inputs.approves && !inputs.full && !inputs.night }}
+     runs-on: ubuntu-latest
+     timeout-minutes: 200
+     steps:
+@@ -151,7 +158,7 @@ jobs:
+ 
+   apk:
+     name: The APK for every version
+-    if: ${{ inputs.versions || inputs.takes || inputs.talks || inputs.approves || inputs.night }}
++    if: ${{ inputs.versions || inputs.takes || inputs.talks || inputs.approves || inputs.full || inputs.night }}
+     runs-on: ubuntu-latest
+     timeout-minutes: 90
+     outputs:
+@@ -440,6 +447,51 @@ jobs:
+           path: approves/
+           if-no-files-found: warn
+ 
++  full:
++    name: A full disk on Android API ${{ matrix.api }}
++    needs: apk
++    if: ${{ inputs.full }}
++    runs-on: ubuntu-latest
++    timeout-minutes: 60
++    strategy:
++      fail-fast: false
++      matrix:
++        api: [34, 36]
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/download-artifact@v4
++        with:
++          name: rust-android-versions-apk
++          path: rust-apk
++
++      # Hardware acceleration for the emulator; without it an x86_64 image does not boot in time.
++      - name: Enable KVM
++        run: |
++          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
++          sudo udevadm control --reload-rules
++          sudo udevadm trigger --name-match=kvm
++
++      - name: The full disk
++        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
++        with:
++          api-level: ${{ matrix.api }}
++          target: google_apis
++          arch: x86_64
++          profile: pixel_7
++          disable-animations: true
++          # The disk that is filled.
++          disk-size: 6000M
++          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
++          script: python3 rust/crates/neue-android/full.py --apk rust-apk/neue-android-debug.apk full
++
++      - name: Keep the pictures and the logs
++        if: always()
++        uses: actions/upload-artifact@v4
++        with:
++          name: rust-android-full-${{ matrix.api }}
++          path: full/
++          if-no-files-found: warn
++
+   night:
+     name: A night on a phone (${{ inputs.night }} minutes)
+     needs: apk

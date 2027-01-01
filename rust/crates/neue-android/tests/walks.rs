@@ -83,10 +83,11 @@ fn walks() -> Vec<(&'static str, Vec<String>)> {
     let takes = at("rust/crates/neue-android/takes.py");
     let approves = at("rust/crates/neue-android/approves.py");
     let night = at("rust/crates/neue-android/night.py");
+    let full = at("rust/crates/neue-android/full.py");
     let trial = at("rust/trials/android/walk.sh");
     let own = at("tools/release/update-on-android.py");
     let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));
-    let walks: [(&str, Vec<&str>); 19] = [
+    let walks: [(&str, Vec<&str>); 20] = [
         ("day", vec!["python3", "-B", &day, "--apk", "made-up.apk", "out"]),
         ("versions", vec!["python3", "-B", &versions, "--apk", "made-up.apk", "out", "--kotlin", "made-up.apk"]),
         ("walk", vec!["bash", &walk, "made-up.apk", "out"]),
@@ -102,6 +103,7 @@ fn walks() -> Vec<(&'static str, Vec<String>)> {
         ("approves", vec!["python3", "-B", &approves, "--apk", "made-up.apk", "--desk", "made-up", "out"]),
         ("takes", vec!["python3", "-B", &takes, "--apk", "made-up.apk", "out"]),
         ("night", vec!["python3", "-B", &night, "--apk", "made-up.apk", "out"]),
+        ("full", vec!["python3", "-B", &full, "--apk", "made-up.apk", "out"]),
         ("trial", vec!["bash", &trial, "a.apk", "out"]),
         ("six", vec!["python3", "-B", &six, "out", "--kotlin", "a.apk", "--rust", "b.apk", "--home", &made_up]),
         ("over", vec!["python3", "-B", &over, "--old", "a.apk", "--new", "b.apk"]),

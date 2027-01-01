@@ -167,3 +167,18 @@ question to Ai all stand. A backup was cut short in eight of the ten: no half of
 - **Held elsewhere, not asked again here:** a conversation and a swarm ended by force (`neue-runs`, `evening_tests`), a sync cut off anywhere
   (`sync/tests`), the copy a new version makes of the library first (`neue-store`, `homes`).
 - **Not asked:** the newer version itself over the older on a device; a take being recorded; a lesson open in Ai's panel.
+
+## A phone whose disk is really full (1 January, evening)
+
+`rust/crates/neue-android/full.py` fills the disk to its last byte with a file of its own, takes a card out of the deck, says something at
+the table, puts the app down, ends it, and asks what stands when it opens again; in two of four rounds another duel is dealt over the one that
+was played, and in one 150 KB are left. Its job for `rust-android-day.yml` (input `full`, off) is `r78a/full-disk-workflow.patch`. It is tried
+here on a small disk that fills: `mount -t tmpfs -o size=80m tmpfs <folder>`, then `full.py --here <folder> <out>`, some eight minutes.
+
+- This branch alone: with no byte free the deck's change and the duel are gone. B1815's copy needs room too.
+- `hunt/pages` at `07dfae86b7`: the deck's copy is offered and opened, and the duel in play stands, also where the app opens on the full disk.
+- There still red: a duel dealt over (B1810, which is on `hunt/duel`), and a disk that fills a second time in one run of the app. The room kept
+  aside is made anew at a start alone, so where the app opened on a full disk there is none later either.
+
+A lesson of Ai's that an update ends comes to no review: that is B1663, as with any other end. A take being recorded stands, or is offered as
+cut off with at most its last five seconds of slides gone (`present_takes`, `a_take_is_there_when_the_app_was_ended_over_it`).
