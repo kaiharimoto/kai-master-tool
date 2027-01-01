@@ -710,3 +710,63 @@ fn a_condition_on_a_card_whose_last_copy_is_cut_is_nought() {
         assert_eq!(said.contains(&format!("No copy in the deck: {name}.")), of.starts_with("\"condition"), "{said}");
     }
 }
+
+/// Ai's own `tool`, as the panel runs it.
+fn asked(w: &mut Window, tool: &str, input: &str) -> String {
+    use neue_core::ai::chat::{AiSession, ToolUse};
+    use neue_core::json::{Element, parse};
+    use neue_pages::tools::{Caller, Host};
+    let calls = w.hands.app.with(|host: &mut Host, _| {
+        host.talk.session = Some(AiSession::new("talk"));
+        host.calls()
+    });
+    let Ok(Element::Object(input)) = parse(input) else { panic!("{input}") };
+    let call = ToolUse { id: "call".into(), name: tool.into(), input, extra: None, extra_from: String::new() };
+    let waiting = calls.ask(call, Caller::default);
+    loop {
+        w.settled();
+        if let Some(result) = waiting.now() {
+            return result.content;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+/// Two of Ai's tools on one deck of the library: what one calls illegal the other does not call legal.
+#[test]
+fn a_kept_deck_is_judged_alike_however_ai_asks() {
+    let mut w = desk();
+    w.keep("d1", "Reed Boats", &[0, 1], None);
+    let mut cards: Vec<Card> = w.hands.app.builder.cards.cards().to_vec();
+    (cards[0].formats, cards[0].tcg_date) = (vec!["TCG".into()], Some("2999-01-01".into()));
+    let late = cards[0].name.clone();
+    w.hands.app.builder.renew_pool(CardIndex::build(cards));
+    let not_out = format!("{late} is not out in the TCG until");
+    let said = ["get_deck", "analyze_deck", "validate_deck"].map(|tool| asked(&mut w, tool, r#"{"deck_id":"d1"}"#));
+    w.hands.app.update_settings(|s| s.genesys = true);
+    w.hands.app.follow_rules();
+    let by = ["get_deck", "analyze_deck", "validate_deck"].map(|tool| asked(&mut w, tool, r#"{"deck_id":"d1"}"#));
+    assert_eq!(said.map(|said| said.contains(&not_out)), [true; 3], "a card that is not out yet");
+    assert_eq!(by.map(|said| said.contains("Genesys")), [true; 3], "what is played");
+}
+
+/// What it goes by is in its first line, and asked with a format it stays that region's list of today.
+#[test]
+fn a_kept_deck_is_judged_by_a_chosen_day_s_list_and_by_a_format_where_one_is_asked() {
+    let mut w = desk();
+    lists(&mut w);
+    let first = w.hands.app.builder.cards.by_id(card(&w, 0).id).expect("a card").clone();
+    let at = w.hands.app.builder.cards.cards().iter().position(|c| c.id == first.id).expect("its place");
+    w.keep("d1", "Reed Boats", &[at], None);
+    let plain = |w: &mut Window| asked(w, "validate_deck", r#"{"deck_id":"d1"}"#);
+    assert!(!plain(&mut w).contains("Forbidden"), "today's list has nothing on it");
+    w.hands.app.update_settings(|s| s.legal_as_of = "2025-07-01".into());
+    w.hands.app.follow_rules();
+    let said = plain(&mut w);
+    let head = said.lines().next().expect("a line");
+    assert!(head.contains("TCG on 1 Jul 2025, by the June 2025 Lists (TCG)"), "{head}");
+    assert!(said.contains(&first.name) && said.contains("Forbidden"), "{said}");
+    let named = asked(&mut w, "validate_deck", r#"{"deck_id":"d1","format":"TCG"}"#);
+    assert!(named.lines().next().is_some_and(|head| head.contains("in TCG:")), "{named}");
+    assert!(!named.contains("Forbidden"), "{named}");
+}
