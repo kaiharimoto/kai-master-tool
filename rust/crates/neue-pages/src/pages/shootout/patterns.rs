@@ -63,8 +63,8 @@ impl Sheet<'_> {
         let (win, rate) = if alone { ("do what the deck wants", "rate") } else { ("win", "win rate") };
         let about = format!(
             "Which kinds of opening hand {win}, read off the same answers as the cards: each one's {rate} over real hands \
-             with its 80% and 95% ranges, the tick where the whole situation stands, and how often a real hand is one. A \
-             pattern is set heavier where it stands clear of its situation, by three points or more, with every pattern \
+             with its 80% and 95% ranges, the tick where the whole situation stands, and how often the first five cards are \
+             one; the card drawn going second is rated apart. A pattern is set heavier where it stands clear of its situation, by three points or more, with every pattern \
              counted. A press on a number lists the hands behind it."
         );
         let mut page = vec![
