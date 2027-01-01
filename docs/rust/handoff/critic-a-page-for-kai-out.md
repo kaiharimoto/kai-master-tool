@@ -30,6 +30,7 @@ hold. Its numbers and these:
 | 30 and 31 | 31 |
 | 32 | 32 |
 | TO-SHOW 37, 36, 39, 40, 41, 42, in this order | 33 to 38 |
+| LATER 107 | 39 |
 | 21 | only in the release notes |
 
 - If kai has answered 14 and 15 of the working page by then, 14 and 15 here come out and the rest goes down by two.
@@ -292,5 +293,12 @@ At home a computer's address can change from one day to the next. Your connectio
 <details><summary>More</summary>
 
 The first is the whole talk in one file, to open on another device. The second is what another assistant fills in for you. Your files stay as they are.
+
+</details>
+
+**39. Two of you, at one screen.** *New duel* has one word more: *Two of you, here*.
+<details><summary>More</summary>
+
+"You share this screen. Each of you sees only your own hand, and the screen is covered as it goes from one to the other." Today one has to choose *Both sides* and find the switch in *Table…*, and until then both hands lie open. *Hand over* gives the screen to the other, and on a tablet on the table their cards can face them.
 
 </details>
