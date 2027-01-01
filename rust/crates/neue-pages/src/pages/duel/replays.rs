@@ -64,14 +64,16 @@ pub struct ReplayInfo {
 pub(super) enum InItsPlace {
     /// A duel dealt from this header, by Ai or not.
     Deal(Box<DuelHeader>, bool),
-    /// The what if of the replay that is open.
-    WhatIf,
+    /// The what if of this replay, called so, from a moment of it.
+    WhatIf(String, Rc<DuelRecord>, usize),
     /// Something another device or the person begins again.
     Later,
 }
 
 /// Why the duel on the table was not put away, and what waits for it.
 pub(super) struct HeldUp {
+    /// The duel, by its id.
+    of: String,
     why: String,
     next: InItsPlace,
 }
@@ -82,11 +84,16 @@ const HELD_UP_MS: i64 = 30_000;
 /// The duel on the table let go unkept, as the person said, and what waited put in its place.
 fn lets_it_go(app: &mut App) {
     app.with(|duels: &mut Duels, app| {
-        duels.lets_go = duels.game.as_ref().map(|g| (g.header.id.clone(), g.cursor));
-        match duels.held_up.take().map(|held| held.next) {
-            Some(InItsPlace::Deal(header, by_ai)) => duels.deals(app, &header, by_ai),
-            Some(InItsPlace::WhatIf) => duels.branch(app),
-            Some(InItsPlace::Later) | None => {}
+        // Another duel may have come to the table since, and is nobody's to let go by a word on the last.
+        let on = duels.game.as_ref().map(|g| (g.header.id.clone(), g.cursor));
+        let Some(held) = duels.held_up.take_if(|held| on.as_ref().is_some_and(|(id, _)| *id == held.of)) else {
+            return;
+        };
+        duels.lets_go = on;
+        match held.next {
+            InItsPlace::Deal(header, by_ai) => duels.deals(app, &header, by_ai),
+            InItsPlace::WhatIf(id, record, at) => duels.what_if(app, id, record, at),
+            InItsPlace::Later => {}
         }
     });
 }
@@ -377,7 +384,8 @@ impl Duels {
             .is_some_and(|g| self.lets_go.as_ref().is_some_and(|(id, at)| (id, at) == (&g.header.id, &g.cursor)));
         match self.keep_left(app) {
             Err(why) if !let_go => {
-                self.held_up = Some(HeldUp { why, next });
+                let of = self.game.as_ref().map(|g| g.header.id.clone()).unwrap_or_default();
+                self.held_up = Some(HeldUp { of, why, next });
                 self.says_held_up = true;
                 false
             }
@@ -402,14 +410,21 @@ impl Duels {
 
     /// The note of it, once: with the way to go on.
     pub(super) fn tells_what_held_up(&mut self, app: &mut App) {
+        let Some(held) = &self.held_up else {
+            // What it said is so no more, and neither is its way to go on.
+            if let Some(words) = self.held_note.take() {
+                app.notes.over(&words);
+            }
+            return;
+        };
         if !std::mem::take(&mut self.says_held_up) {
             return;
         }
-        let Some(held) = &self.held_up else { return };
         let words = format!(
             "The duel on the table could not be kept: {}. Nothing takes its place until it is, or until you let it go.",
             held.why
         );
+        self.held_note = Some(words.clone());
         app.notes.beside(Note::new(words).with("Let it go", lets_it_go).lasting(HELD_UP_MS));
     }
 
@@ -700,10 +715,16 @@ impl Duels {
             self.problem = Some(OTHERS.into());
             return;
         }
-        let (id, at) = (r.id.clone(), i32::try_from(r.at).unwrap_or(i32::MAX));
-        match replays::branch(&r.record, at) {
+        let (id, record, at) = (r.id.clone(), r.record.clone(), r.at);
+        self.what_if(app, id, record, at);
+    }
+
+    /// The what if of `record`, the replay called `id`, from moment `from` of it.
+    fn what_if(&mut self, app: &App, id: String, record: Rc<DuelRecord>, from: usize) {
+        let at = i32::try_from(from).unwrap_or(i32::MAX);
+        match replays::branch(&record, at) {
             Ok(game) => {
-                if !self.makes_way(app, InItsPlace::WhatIf) {
+                if !self.makes_way(app, InItsPlace::WhatIf(id.clone(), record, from)) {
                     return;
                 }
                 self.attacking = None;
