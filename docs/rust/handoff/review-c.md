@@ -744,3 +744,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     and not through `DeckSiding::against`. In the same patch: the first of two to side at a shared screen may be done with a deck that cannot be played, and the second is told and cannot come to it.
 118. **The joined difference**, d65cebbe03, read on: the matches, the series and the nights, the search, the coach, the typed line, the Lounge's host and lobby, Prep's pages, Shootout's, Siding's, the guest's page, and of the others the Mapper, Format,
     the World, Decks and two of Settings. Found in it: 114 to 117. To remember: `PAIRING` is 3 for every mend of how a game is played that goes out together; if a version with 3 is out before one of them, that one is 4.
+119. **Yes** to r712 `92415d91a` (B1791) and `1cccf4346` (B1792); r76b `5c94a4568`, `6d2dfd9df`, `4c2f80e77`, `e3c9ac4bb`; hunt/duel `3e236d67c` (B1808), `ece039942` (B1809), `10e11a6ea` with `d485315f3` (B1810), `9dfa27840` (B1824), `ca3cad91d`
+    (B1821), `ec70eb933` (B1811), `b10ead538` (B1819); r64b `0cb5b7a70` (B1801 to B1804, B1818); r713 `fbf75b065`, `22b8872f9` (read). With r64b's and the lobby's list renamed (B1829) the whole match of 115 is games 1, 2 and 3 of the deck that
+    was brought. Not run by me: the kept answers of their lanes, `groups_law`, `games_law`.
