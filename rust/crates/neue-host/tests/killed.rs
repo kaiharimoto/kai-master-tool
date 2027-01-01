@@ -290,10 +290,7 @@ fn a_deck_the_library_refused_is_there_when_the_system_ends_the_app() {
     for auto_save in [true, false] {
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
-        let copies = || {
-            let all = root.files("recovered").unwrap_or_default().into_iter();
-            all.filter(|name| name.ends_with(".ydkx")).collect::<Vec<_>>()
-        };
+        let copies = || root.files("recovered").unwrap_or_default();
         let mut host = open(&root);
         host.app.builder.prefs.auto_save = auto_save;
         host.out_of_sight();
