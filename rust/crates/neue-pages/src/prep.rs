@@ -511,6 +511,11 @@ impl Prep {
         self.ledgers.of(self.ledger_key(app, deck, web), || self.read_ledger(app, deck, web))
     }
 
+    /// The games of practice that count for `deck` and are not an event's rounds: what every number made of them is made of.
+    pub fn practised(&self, app: &App, deck: Option<&str>, web: Option<&DeckWeb>) -> Vec<TestGame> {
+        self.ledger(app, deck, web).games.iter().filter(|g| g.round.is_none()).cloned().collect()
+    }
+
     fn ledger_key(&self, app: &App, deck: Option<&str>, web: Option<&DeckWeb>) -> LedgerKey {
         let webs = app.held::<Webs>().map_or(0, |webs| webs.revision);
         let pool = app.builder.cards.size();
@@ -623,7 +628,8 @@ impl Prep {
         let sources: Vec<&str> = self.doc.sources.iter().map(String::as_str).collect();
         let read = |all: Vec<TestGame>, earlier: Option<Folded>, versions: Vec<DeckVersion>| Ledger {
             games: matchup_ledger::select(&all, &sources),
-            sources: matchup_ledger::by_source(&all),
+            // As many as the page and the tables count: an event's rounds are in none of them.
+            sources: matchup_ledger::by_source(&all.iter().filter(|g| g.round.is_none()).cloned().collect::<Vec<_>>()),
             all,
             earlier,
             versions,

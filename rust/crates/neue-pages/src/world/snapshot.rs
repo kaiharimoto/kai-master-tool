@@ -19,6 +19,7 @@ use neue_core::duel::log::{DuelCodec, DuelGame};
 use neue_core::duel::net::net_match;
 use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::deck::DeckEntry;
+use neue_core::prep::event_odds::{self, Room};
 use neue_core::prep::test_stats;
 use neue_core::search::card_filter::CardFilter;
 use neue_core::search::card_index::CardIndex;
@@ -58,6 +59,9 @@ pub(super) struct WorldSnapshot {
     library: Vec<DeckEntry>,
     groups: HashMap<String, Vec<(String, Vec<i32>)>>,
     games: Vec<TestGame>,
+    /// Those that Prep counts for a deck, of the decks a study asks about by itself: the event's and the open one.
+    counted: HashMap<String, Vec<TestGame>>,
+    room: Room,
     shares: Vec<(String, i32)>,
     bans: [Option<BanlistHistory>; 2],
     region: Format,
@@ -132,10 +136,16 @@ pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches, kept:
     let prep = app.held::<Prep>();
     let mine = prep.and_then(Prep::active).and_then(|e| e.deck_id.clone());
     let own = stored.iter().find(|d| Some(&d.entry.id) == mine.as_ref()).map(|d| d.entry.name.as_str());
-    // A real round is a match's result, and never a first game of practice.
-    let logged = prep.map(|p| p.doc().games.iter().filter(|g| g.round.is_none()).cloned().collect::<Vec<_>>());
-    let games =
-        test_stats::mirrored(&net_match::as_told(logged.unwrap_or_default()), mine.as_deref(), &Vec::from_iter(own));
+    let games = prep.map(|p| p.practised(app, None, None)).unwrap_or_default();
+    let games = test_stats::mirrored(&net_match::as_told(games), mine.as_deref(), &Vec::from_iter(own));
+    let counted = [mine.as_deref(), b.deck_id.as_deref()].into_iter().flatten().filter_map(|id| {
+        let name = stored.iter().find(|d| d.entry.id == id)?.entry.name.as_str();
+        let field = web.as_ref().filter(|_| Some(id) == mine.as_deref());
+        let games = net_match::as_told(prep?.practised(app, Some(id), field));
+        Some((id.to_string(), test_stats::mirrored(&games, Some(id), &[name])))
+    });
+    let counted = counted.collect();
+    let room = prep.and_then(Prep::active).filter(|e| e.web_id.is_some()).map(event_odds::room).unwrap_or_default();
     let open = (!b.deck.is_empty()).then(|| DeckEntry {
         id: open_id,
         name: b.name.clone(),
@@ -150,6 +160,8 @@ pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches, kept:
         library: stored.into_iter().map(|d| d.entry).collect(),
         groups,
         games,
+        counted,
+        room,
         shares: test_stats::field(web.as_ref().map_or(&[], |w| &w.entries)),
         bans,
         region: b.format,
@@ -243,6 +255,13 @@ impl WorldHost for WorldSnapshot {
     }
     fn games(&self) -> Vec<TestGame> {
         self.games.clone()
+    }
+    fn games_of(&self, deck: &str) -> Vec<TestGame> {
+        let logged = || self.games.iter().filter(|g| g.deck_id.as_deref() == Some(deck)).cloned().collect();
+        self.counted.get(deck).cloned().unwrap_or_else(logged)
+    }
+    fn room(&self) -> Room {
+        self.room
     }
     fn combos(&self, deck: &str) -> Vec<Combo> {
         self.text(&format!("duel/{}", combos::path(deck))).map(|t| ComboBook::decode(&t).combos).unwrap_or_default()

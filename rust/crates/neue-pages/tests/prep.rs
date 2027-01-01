@@ -613,7 +613,7 @@ fn the_practice_is_read_against_the_field() {
     window.is_set(&[
         ("lq", "Counted"),
         ("tm", "People"),
-        ("lq", "14"),
+        ("lq", "11"),
         ("tm", "All"),
         ("tq", "Unknown"),
         ("lq", "Expected match win"),
@@ -725,7 +725,7 @@ fn the_ledger_s_sources_versions_and_earlier_lists_are_each_a_press() {
     window.go(PageId::Prep);
     window.is_set(&[
         ("tm", "People"),
-        ("lq", "16"),
+        ("lq", "13"),
         ("tq", "Against Ai"),
         ("lq", "6"),
         ("tm", "Earlier lists"),
@@ -1689,7 +1689,7 @@ fn a_deck_s_versions_say_the_games_played_at_each_and_whether_the_change_moved_t
     let dialog = neue_pages::versions::Versions::open(&window.hands.app, &id, "Lantern Parade");
     window.hands.app.open_dialog(dialog);
     window.hands.lay_out();
-    says(&window, "Games counted: People 18 (");
+    says(&window, "Games counted: People 15 (");
     never(&window, "Ai vs Ai 0");
     says(&window, " Beside them, not counted: Against Ai 6 (4 won). 2 games from earlier lists counted.");
     window.is_set(&[
@@ -1706,7 +1706,7 @@ fn a_deck_s_versions_say_the_games_played_at_each_and_whether_the_change_moved_t
         ("t", "The first version kept."),
     ]);
     let starts = |how: &str| window.set().iter().any(|s| s.starts_with(how));
-    assert!(starts("t Games counted: People 18 (") && starts("t From v2: \u{2212}1 Made-up Gazebo"));
+    assert!(starts("t Games counted: People 15 (") && starts("t From v2: \u{2212}1 Made-up Gazebo"));
     assert!(starts("tq Each version's games are its own"));
     says(&window, "Against v2: +33 points (\u{2212}25 to +69), within chance.");
     says(&window, "Against v1: \u{2212}42 points (");

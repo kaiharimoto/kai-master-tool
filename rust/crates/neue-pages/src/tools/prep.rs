@@ -205,10 +205,9 @@ fn state(app: &mut App, id: Option<&str>) -> Said {
     if let Some(mine) = &mine {
         out += &format!("\nReady to register:\n{}", ready(app, &e, mine));
     }
-    let own = |g: &&TestGame| {
-        g.round.is_none() && mine.as_ref().is_none_or(|m| g.deck_id.as_deref() == Some(m.entry.id.as_str()))
-    };
-    let games: Vec<&TestGame> = doc.games.iter().filter(own).collect();
+    let room = web(app, e.web_id.as_deref());
+    let id = mine.as_ref().map(|m| m.entry.id.as_str());
+    let games = prep(app, |p, app| p.practised(app, id, room.as_ref()));
     let came = |result: &str| games.iter().filter(|g| g.result == result).count();
     out += &format!("\nPractice: {} games, {}-{}-{}.\n", games.len(), came(WIN), came(LOSS), came(DRAW));
     let at_it = |g: &&TestGame| g.round.is_some() && g.event_id.as_deref() == Some(e.id.as_str());

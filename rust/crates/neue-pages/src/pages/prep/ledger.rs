@@ -103,7 +103,9 @@ fn versions(sheet: &Sheet<'_>, read: &Ledger, version: &str) -> Vec<Node> {
         let press = Press::new(format!("{VERSION}{print}")).caption(caption);
         sheet.pick((words, Some(&games)), version == print, press)
     };
-    row.push(pick("All", ALL_VERSIONS, practice.len().to_string(), "Every version"));
+    // Of the games won or lost, as each version's number beside it is.
+    let all: i32 = by.iter().map(|v| v.all.games).sum();
+    row.push(pick("All", ALL_VERSIONS, all.to_string(), "Every version"));
     row.extend(by.iter().map(|v| {
         let name = match (number(&v.print), &v.print) {
             (Some(n), _) => format!("v{n}"),

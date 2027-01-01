@@ -1557,6 +1557,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "it is one of ACTIONS and of WRITES, which guide-writer asks, and `guide_rewrite` asks run for it",
     ),
     (
+        "prep/event_odds.rs",
+        "room",
+        "it is the rest of the room and the clock of `read`, which prep-odds asks; and `neue-pages --test one_number` holds the World's study to it",
+    ),
+    (
         "world/goals.rs",
         "listed",
         "goal_count::odds and DeckRead::members read any(\u{2026}) by it, which goal-count and world-study ask",

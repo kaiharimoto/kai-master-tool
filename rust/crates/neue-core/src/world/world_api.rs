@@ -30,6 +30,7 @@ use crate::json::{self, Element, Object};
 use crate::kotlin;
 use crate::model::card::{BanStatus, Card, CardId, Format};
 use crate::model::deck::DeckEntry;
+use crate::prep::event_odds::Room;
 use crate::stored::generated::TestGame;
 
 use super::goldfish_instrument::GoldfishHost;
@@ -156,6 +157,14 @@ pub trait WorldHost {
     /// `games()`: the practice games logged in Prep.
     fn games(&self) -> Vec<TestGame> {
         Vec::new()
+    }
+    /// The practice games that count for `deck`: those of the log, and whatever else Prep counts for it.
+    fn games_of(&self, deck: &str) -> Vec<TestGame> {
+        self.games().into_iter().filter(|g| g.deck_id.as_deref() == Some(deck)).collect()
+    }
+    /// What the event prepared for says of its room beside the decks of its web: everyone else, and whether the clock is counted.
+    fn room(&self) -> Room {
+        Room::default()
     }
     /// `combos(deckId)`: the deck's saved combos.
     fn combos(&self, _deck: &str) -> Vec<Combo> {
