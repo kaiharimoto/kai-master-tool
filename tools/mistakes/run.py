@@ -2,8 +2,8 @@
 """Every small mistake a slice's lines could hold, in one build, tried against the lanes. See README.md beside this.
 
   run.py build --base <commit> [path…]   the lines changed since <commit>, under neue-core/src/<path>…
-  run.py try --lanes a,b[,c] [--shares N] [id…]
-  run.py more --lanes a,b[,c] --fixtures <folder>   those that got through, on the random inputs written there
+  run.py try [--lanes a,b[,c]] [--shares N] [id…]    the lanes its files name, unless others are said
+  run.py more [--lanes a,b[,c]] --fixtures <folder>   those that got through, on the random inputs written there
   run.py show [path]                     how many got through, a file at a time; or each one of a file
 """
 import argparse, glob, json, os, re, shutil, subprocess, sys
@@ -165,6 +165,45 @@ def blame(stdout, turn):
     return bad, others, errors
 
 
+def named(files):
+    """The lanes the heads of these files of neue-core name, and for one that names none its folder's own file; and the files for which there is none."""
+    lanes, without = set(), []
+    for f in files:
+        for path in (f, os.path.dirname(f) + '/mod.rs'):
+            path = f'{REPO}/{CORE}{path}'
+            head = '\n'.join(l for l in open(path) if l.startswith('//!')) if os.path.isfile(path) else ''
+            # "Parity lane: `a`", "Parity lanes `a` and `b`", over as many lines as that says it on.
+            said = ' '.join(re.findall(r'[Pp]arity lanes?\b(.*?)(?=\n//!\s*\n|\Z)', head, re.S))
+            found = {l for l in re.findall(r'`([a-z0-9-]+)`', said) if os.path.isfile(f'{REPO}/fixtures/parity/{l}.json')}
+            if found:
+                lanes |= found
+                break
+        else:
+            without.append(f)
+    return sorted(lanes), without
+
+
+def lanes_of(said):
+    """The lanes said, or those that the files of this build name."""
+    if said:
+        return said
+    files = sorted({line.split('\t')[1].rsplit(':', 1)[0] for line in open(OUT + '/table') if '\t' in line})
+    lanes, without = named(files)
+    print('lanes:', ', '.join(lanes) or 'none')
+    if without:
+        print('no lane is named by', ', '.join(without) + ': ask the crate\'s own tests of them (pages.py try --left)')
+    return ','.join(lanes) or sys.exit('say them with --lanes')
+
+
+def told(what):
+    """A mistake in words; of two long patterns only what stands round the first letter in which they differ."""
+    m = re.fullmatch(r'regex "(.*)" as "(.*)"', what, re.S)
+    if not m or len(what) < 120:
+        return what
+    at = len(os.path.commonprefix([m[1], m[2]]))
+    return 'regex …' + m[1][max(0, at - 24):at + 16] + '… as …' + m[2][max(0, at - 24):at + 16] + '…'
+
+
 def attempt(lanes, shares, ids, stirred=None):
     """Every mistake, or those named, on the committed fixtures; or what they let through, on the `stirred` ones."""
     n = sum(1 for _ in open(OUT + '/table'))
@@ -216,7 +255,7 @@ def show(path, name=None):
             if where != last:
                 print('##', where)
                 last = where
-            print(f"{at} [{i}] {'never reached · ' if kind == 'U' else ''}{what}")
+            print(f"{at} [{i}] {'never reached · ' if kind == 'U' else ''}{told(what)}")
     else:
         for f, d in sorted(per.items(), key=lambda x: -(x[1]['S'] + x[1]['U'])):
             print(f"{d['S']:5} got through {d['U']:5} never reached  of {sum(d.values()):5}  {f}")
@@ -230,11 +269,11 @@ def main():
     b.add_argument('--base', required=True)
     b.add_argument('paths', nargs='*')
     t = sub.add_parser('try')
-    t.add_argument('--lanes', required=True)
+    t.add_argument('--lanes')
     t.add_argument('--shares', type=int, default=max(1, (os.cpu_count() or 2) - 1))
     t.add_argument('ids', nargs='*')
     m = sub.add_parser('more')
-    m.add_argument('--lanes', required=True)
+    m.add_argument('--lanes')
     m.add_argument('--fixtures', required=True)
     m.add_argument('--shares', type=int, default=max(1, (os.cpu_count() or 2) - 1))
     s = sub.add_parser('show')
@@ -243,9 +282,9 @@ def main():
     if a.what == 'build':
         build(a.base, a.paths)
     elif a.what == 'try':
-        attempt(a.lanes, a.shares, a.ids)
+        attempt(lanes_of(a.lanes), a.shares, a.ids)
     elif a.what == 'more':
-        attempt(a.lanes, a.shares, [], a.fixtures)
+        attempt(lanes_of(a.lanes), a.shares, [], a.fixtures)
     else:
         show(a.path)
 

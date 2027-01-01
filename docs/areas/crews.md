@@ -30,8 +30,9 @@ you write: `git grep` its name.
 
 ## Let a crew use a new tool
 
-A tool that changes something says what it changes in `scope_targets.rs`, and one that reads from outside is named by `reads_outside` in
-`taint.rs`. Without the first a crew is refused it. Without the second what it brings in passes for the person's own.
+A tool that changes something says what it changes in `scope_targets.rs`; that is no choice, `neue-core --test crew` asks it of every one. What else it joins is in
+[add a tool](ai.md#add-a-tool), step 2, with the question whether a crew may do it at all while nobody is there. One that reads from outside is named by `reads_outside` in
+`taint.rs`: without that, what it brings in passes for the person's own, and no test can know it.
 
 ## Add a limit
 

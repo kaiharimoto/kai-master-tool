@@ -39,15 +39,74 @@ talk, with B1647's word on who listens); `neue-store/src/adopt.rs`, `put_over`; 
 said stands under it); a name that is all of its words, said once to a reader (`neue-kit/src/reader.rs`); `shell/keys.rs` (Ctrl V brings a deck in, Ctrl Z and Y elsewhere say why not). Written here: two entries of the coverage law, one of
 the law of rest, a door shut to a guest, two tests handed a clock.
 
+Later ones of the same owners lie on top, each with its reader's yes: hunt/platform's `fd17e76834`, `c2bcde99c2` and `dd0aaee042`; r713's B1697; r62-book's last
+four; r712's up to `33a25d8f2d`; hunt/ai's B1687 to B1689; usability's up to `9567c03d93`.
+
+## Where it stands
+
+**`7a5a5203c5` is the second tree**, its kept answers and pictures alone in that commit. Every lane agrees with it. On top of it lie mends of tests and of the
+closing script alone: `655020c17b`; and `437e493922`, for three laws of `neue-lanes` that read something new wrongly (a test module inside another, a
+microphone tried again, a wrong port whose line had changed).
+
+## The next round, laid on `781d720f37`
+
+Each with its reader's yes, in this order; its kept answers are not written yet, so lanes and pictures are red until the last commit says otherwise.
+
+| Of | Commits |
+| --- | --- |
+| hunt/duel | `1a3c9c6329`..`d56910f047`, `1605af3f0d` `9499f6ab92` `ea8ecbe3a9` `e9f21d9f98` `73c1305724` |
+| hunt/ai | `b2b8ff8eb3` `e9db677f39` `e8e99f7c20` `a5ef1b960c` `bc0db68fce` `9f26fe8332` `794feef20e` `f2a3b1619e` `0c7dbcc5b6` `e8e949efc7` `a515a57be3` `fa786e7ba3` |
+| r64b | `32a478347a` `24521430a1` `5331c59315` `609b200732` `f38a1fc408` `7912065659` (B1660 to B1662, B1696) |
+| r67b-apps | `78ea9dfd5a` `46bf2b3a20` `4c827c7cd8` `21e0f72bb1` `46df49b1e0` `df4825a6d7` `3d596d813f` |
+| improve/a | `9f665dc66b` `c707bb90f0` `737495025a` `a14c988934` `9bb1e93571` |
+| r76b, r712, r62-book | `c0003f6b8a`; `633bb4fb5e` `7c8aacd981` `f0c6a6d7ce` `5e422e8bfa` `08ca55be6c` `9b0dabf888` (the passcode over a bad line); `61a19d9b81` `0c4365d2c1` |
+| r72a-decks | `ed703c6b4b` `2bc1c48117` `959c6e9d08` `54beadb37c`, its patches for the cover's switch (B1677) and for the pages |
+| usability | `040b69e97d` `40eb4538bb` |
+| r78a | `13c96dedf0`..`ef9ba3da5c` (B1665, B1674) |
+| r72a-decks again | `e6311530ba` `a76cbf5618` `95e52bc0ea` `5e70db292e` `47b39d7480` |
+| hunt/platform, the walks | `0844ce8639` `ee64996829` `7519abd794` |
+| r67b-apps again | `cfa57b0990` |
+| r68a | `dbb3340455` `e1777330d0` `b464fe67a3` `b4829a0d6c` (B1690 to B1693) |
+| The lead | the tests' folders on Windows' other disk |
+| Reviewer A | `06c8e57015` (B1765, joined by hand with r68a's B1692 in `crews/asked.rs`), `204b0039ae` |
+
+Settled by hand: `neue-ai/src/talk.rs` (`is_busy` is this tree's `at_work`), one line of `whole_tests.rs` (`is_none`). `729c4b254a` is left out: the tree's
+`tools/mistakes/pages.py` has the same by the name `--tests`. `day.py`: a page of the index is brought into sight, then pressed once it stands still. `carry_on.rs`:
+hunt/ai and r68a mended one thing (B1687, B1693); its line is the first, its tests are both.
+
+## The round after, laid on `7d3ab1a037`
+
+Its kept answers are not written yet. hunt/duel sends the list of its lanes that move.
+
+| Of | Commits |
+| --- | --- |
+| hunt/duel | `75ed67f2ea` `4ff6c89f2d` `ba1528a10a` `bb04335ffa` `99251282c1` `efded0f225` `363d702e6d` `ae1372af9a` `2bcb16db4f` `e87be4c9c8` `c47574bb0f` `0e34feae0a` |
+| hunt/ai | `6c0403a491` `72573935c3` `c40b5e6e0c` `1a2f399c2c` |
+| r64b | `5603c44f40` `3ffa663c8b` (B1706) |
+| r76b | `b2bc781c54` `ed4d3ad585` `db2bfd4da2` `0fb08fdb2d` |
+| r713, r712 | `d2b6e8509a` `d791fbe19d`; `3ec690c83b` `05ee011b96` (B1722) |
+| usability, hunt/platform, hunt/pages | `e1643bd0c7` `f439afef42`; `48d0dec4af`; `a27759dccd` `3f1d51b594` |
+| release-prep/security | `810035ef95` `a91e239dbf` `5eec7c989b` `0c77708ac0` `09a487c77e`, its two patches, `925d4dfba0` `4e05c29588` |
+| r72a-decks | its patch for cards that come by themselves (B1748, B1749) |
+| The lead | `8490b943d4` `5608eebbbd` |
+| B1695, as one and never in parts | `16a4199217` `f936982d08` `58546b79a0` and release-prep/security's `noes-with-b1695.patch`; `3877286c83` before them |
+| hunt/ai again | `c7305895a5` `cb13de6340` `bd7c01d6cb` `7ee5bf5e39` `aa6da1e6c5` `64cd50da7a` `90ec894f33` `1962b41775` `a3c3deb0aa` `c486d96633` |
+| r78a, and its walks with hunt/platform's | `815d5f3327` `dfd606fb4b`; `ec8e6ba8bb` `3cf42987a4` `39e417f281` `343ccd3220` |
+| r64b again, r712 again | `537311b9ac` `87bc9da82d`; `24ab388932` |
+| r72a-decks again | its patch for a guide that prints its whole deck (B1781, B1783) |
+| Reviewer A | `37d4ca10c6` `5c3ad71452` |
+
+Settled by hand: `prep.rs` (who is next, in a call that says where it cannot write); `usage.rs` (other connections' use, and the free plan's line); the lines of
+the wrong ports that count cached tokens.
+
+Out, though read, for what they stand on waits: `a0dad2cb53` `00c585ae9c` `a7974c83fb` `7dd6740660` `b3ceb66dc3` (upon B1663); `8cb840bf27` `86179045dc` (B1723, to be one question
+with B1747's); B1721; B1708 with *Test hand*; B1683; `006a4d250d`.
+
 ## Still to do
 
-1. To come, each with its reader's yes: B1687 and row 22 (hunt/ai), B1675 and B1676 (r67b-apps), `fd17e76834` (hunt/platform). For the next round: hunt/duel's
-   `d7643b2c52..0856558a50`, read, which moves fourteen lanes; r78a's `9a0ab1053f` with the two it stands on.
-2. The checks on the tip: `fmt`, clippy, parity, the laws, the workspace, the pages in batches, the three other systems' lints, `passed-try.py`, `tests-lost.py 8a6c809e28`.
-3. Once, last and alone: the kept answers and the pictures. Known to move: `ai-cli`, `ai-compaction`, `ai-catalogue`, `ai-skills`; `guide-export`, which
-   gets its three new questions first (the end of `git show 0ab84eaba5:fixtures/parity/guide-export.json`); r62-book's seven lanes, named at the top of its note;
-   `fixtures/crews/played.json`, `fixtures/lab/played.json` and `fixtures/tools/`; seven pictures of r78a's, the dice of r72a's, the reader's and usability's.
-   The guide's states on a phone press where Edit and Share are now, and the setup's two steps that are no more gave way to three that are (`fixtures/ui/setup/shots.json`).
-4. The hash to the lead, who starts its runs.
+1. What the lead's runs on `7a5a5203c5` and the pages' 250 files say.
+2. The closed tree: `tools/rewrite/true-words.sh --do-it` on a branch of its own, each picture looked at, then `after-the-switch.sh --do-it`, then what the head
+   of that script asks. Nothing of it is pushed: kai alone closes the way back.
+3. The next round, by the lead's list in `docs/harness/SECOND-TREE.md`, and its kept answers once, last and alone.
 
 **Left out on purpose**: the merge of a sync (hunt/platform) and what leans on it; the trial of a shared folder; what has no yes.

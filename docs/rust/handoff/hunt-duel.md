@@ -390,3 +390,28 @@ was brought always passes. `lounge_match::check` and its lane are as they were. 
    most with a host on Linux or Android; about half a minute on Windows, whose own rule that is; on a Mac some minutes, for macOS lets no app set it. It is
    sooner where the guest comes back at the same address: its device answers the host's next try that no such link is there.
 10. **Next**: what kai's week needs.
+
+## The night of 1 January 2027
+
+1. **Laid on the joined tree**: 22 commits, `8a6c809e28..01989b1243^2`, reviewer C's yes. The referee's and the search's mends were in that tree already.
+   neue-pages and neue-lanes whole, and the laws, pass on it.
+2. **Old duels in the new tree**: `tools/rewrite/there-and-back.py`, forty duels. Kotlin 1.3.9's core, `b670a5dabc` (1.90.3) and this tree, each
+   going on with what the last one left, five times round and all three reading after each: some 29,000 steps read by each, **no difference**. In them every
+   kind of move, one of a version still to come, results of every kind, forks, and tables between two devices that were left. Kotlin takes part by its
+   core alone: its page was not run. A result's `byHand`, which this tree writes for a match of Ai's, is unknown to both older apps and dropped
+   by them as they write; they read the rest.
+3. **B1670**, found by it: a second *what if* from one moment deleted the first one's result and its game on Prep. Mended.
+4. **B1653 to B1657**, reviewer C's from playing: mended, each with a test seen to fall. LATER 84 (*Did you mean* and Enter) waits for kai.
+   Fourteen lanes' kept answers move by them, and every kind of change was read; they are written last.
+5. **The fresh thousand** (duels 1001 to 2000 of the same seed, `cargo xtask duel-gate`): one broken rule, B1703, mended. The same thousand between two
+   devices over a line that loses, doubles and delays: one fault, an ask from before a move was taken back, put again (`e9f21d9f98`).
+6. **B1709**: a way with many battles leaves the other ways their share of the search. Read by `neue-lanes/tests/search_road.rs` over a thousand
+   moments, nothing known of the other deck, against the tree before it. Moments with no choice at all in one's own Main Phase 1: Fast 5, Strong 3, Max 1
+   before, **none** after. Moments chosen otherwise: 15, 9 and 8. The ladder's own decks, both seats: of 137 deals 136 even and one worse, so **the
+   ladder says neither better nor worse**; it cannot see a mend this small. Reviewer C found that a battle that leaves an effect waiting was worth its table past the
+   share: mended, and five of the moments at Fast are chosen as before by it.
+7. **B1753 to B1758**, reviewer C's from reading. A kept game counts, and a kept pass holds good, by one rule: `match_table::played_as_now`. Three documents say by which rules they were
+   made, in a field of their own that is 2 where it is absent: a ladder's verdict, a playbook's run and a replay's review. A version is in use while what it beat is
+   (`search_version::in_use`); one whose parent fell is asked anew as a version of its own, once. The print of the written effects names a card the other player chooses in, so
+   that only what was worked out of such a card is stale.
+   Left as it is: of two versions made from the same one, the newer that passed is in use, though they never met. It was so in Kotlin.

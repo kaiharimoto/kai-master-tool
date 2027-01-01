@@ -507,7 +507,18 @@ fn what_the_runs_used_is_read_by_connection_each_time_it_is_opened() {
         ai.connections[0].provider = "gemini".into();
     });
     used(&mut w, "Paper Lamp: nothing on Google's free plan.");
-    assert!(w.mentions("With billing on: ") && !w.mentions("never refunded"), "{:?}", w.said());
+    assert!(w.mentions("With billing on: "), "{:?}", w.said());
+    // What the connection that is gone used was paid for, and is said still; with nothing of it there is no bill to speak of.
+    assert!(
+        w.mentions("anthropic \u{b7} paper-lamp-2 (no connection now): \u{2248} $2.50") && w.mentions("never refunded"),
+        "{:?}",
+        w.said()
+    );
+    day("2026-01-01", &[]);
+    day("2026-01-02", &[]);
+    turn(&mut w, SettingsTopic::Connections);
+    turn(&mut w, SettingsTopic::Runs);
+    w.until("the free key alone", |w| w.mentions("With billing on: ") && !w.mentions("never refunded"));
     set(&mut w, |ai| ai.connections.clear());
     used(&mut w, "No connection is set up.");
 }

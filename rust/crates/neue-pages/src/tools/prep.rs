@@ -28,7 +28,7 @@ use super::decks::{follow, stored};
 use super::duel::plays_on;
 use super::{Answer, Desk, Group, Reply, must};
 use crate::library::now;
-use crate::pages::duel::Duels;
+use crate::pages::{self, duel::Duels};
 use crate::prep::{self, Prep};
 use crate::rules;
 use crate::shell::{App, PageId};
@@ -132,7 +132,7 @@ fn ready(app: &App, e: &PrepEvent, mine: &StoredDeck) -> String {
         None => deck_validator::validate(deck, find, state.format, day, None),
     };
     let extra = |id| find(id).map(Card::is_extra_deck);
-    let items = prep_plan::check(deck, &validation, &webs::in_use(app, mine), e.tier, Some(&extra));
+    let items = prep_plan::check(deck, &validation, &webs::in_use_at_event(app, mine), e.tier, Some(&extra));
     let items = prep::waiting(items, state.unjudged_of(deck));
     let one = |item: prep_plan::Item| {
         let sign = match (item.ok, item.warning) {
@@ -205,11 +205,14 @@ fn state(app: &mut App, id: Option<&str>) -> Said {
     if let Some(mine) = &mine {
         out += &format!("\nReady to register:\n{}", ready(app, &e, mine));
     }
-    let room = web(app, e.web_id.as_deref());
-    let id = mine.as_ref().map(|m| m.entry.id.as_str());
-    let games = prep(app, |p, app| p.practised(app, id, room.as_ref()));
+    // As Prep's page counts them: the people's, and beside them what is not counted.
+    let whose = mine.as_ref().map(|m| m.entry.id.clone());
+    let met = web(app, e.web_id.as_deref());
+    let read = prep(app, |p, app| p.read_ledger(app, whose.as_deref(), met.as_ref()));
+    let games = &read.games;
     let came = |result: &str| games.iter().filter(|g| g.result == result).count();
     out += &format!("\nPractice: {} games, {}-{}-{}.\n", games.len(), came(WIN), came(LOSS), came(DRAW));
+    out += &format!("{}\n", prep::ledger_words(&read, &doc.sources));
     let at_it = |g: &&TestGame| g.round.is_some() && g.event_id.as_deref() == Some(e.id.as_str());
     let mut rounds: Vec<&TestGame> = doc.games.iter().filter(at_it).collect();
     if !rounds.is_empty() {
@@ -217,7 +220,7 @@ fn state(app: &mut App, id: Option<&str>) -> Said {
         let one = |g: &&TestGame| format!("R{} {} vs {}", g.round.unwrap_or(0), g.result, g.opponent_name);
         out += &format!("At the event: {}\n", rounds.iter().map(one).collect::<Vec<_>>().join(", "));
     }
-    let scored = prep(app, |p, _| p.scored());
+    let scored = prep(app, |p, app| p.scored(app));
     if !scored.calls.is_empty() || scored.undecided > 0 {
         out += &format!("\nPredictions scored: {}\n", backtest::words(&scored));
     }
@@ -340,6 +343,19 @@ fn log_game(app: &mut App, i: &Object) -> Said {
     let played: Option<Deck> =
         if open { Some(app.builder.deck.clone()) } else { deck(app, deck_id.as_deref())?.map(|d| d.entry.deck) };
     let entry = foe.map(|d| d.entry);
+    let game = tool_spec::int(i, "game").map_or(1, |n| n.max(1));
+    let whom = entry.as_ref().map_or(against, |e| &e.id);
+    let most = prep(app, |p, _| p.doc().most_games(deck_id.as_deref(), whom));
+    if game > most {
+        let past = if most == 3 {
+            "a match has no game past the third but where one was drawn and nobody has won two".to_string()
+        } else {
+            format!("with what was drawn so far this match has {most} games at the most")
+        };
+        return Ok(Answer::fail(format!(
+            "Game {game} against {against} is not logged: {past}. Log the match's games in their order, a drawn one with result draw."
+        )));
+    }
     let game = TestGame {
         id: prep(app, |p, _| p.new_id("g")),
         at: now(),
@@ -347,7 +363,7 @@ fn log_game(app: &mut App, i: &Object) -> Said {
         opponent: entry.as_ref().map_or(against, |e| &e.id).to_string(),
         opponent_name: entry.as_ref().map_or_else(|| against.to_string(), neue_core::model::deck::DeckEntry::named),
         turn: (if string("turn") == Some("second") { SECOND } else { FIRST }).to_string(),
-        game: tool_spec::int(i, "game").map_or(1, |n| n.clamp(1, 3)),
+        game,
         result: match string("result") {
             Some("win") => WIN,
             Some("loss") => LOSS,
@@ -367,10 +383,11 @@ fn log_game(app: &mut App, i: &Object) -> Said {
             r#"{"id":"","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"","result":""}"#,
         )
     };
+    let field = web(app, active.as_ref().and_then(|e| e.web_id.as_deref()));
     let n = prep(app, |p, app| {
         p.log(app, game.clone());
         let same = |g: &&TestGame| g.opponent == game.opponent && g.deck_id == deck_id && g.round.is_none();
-        p.doc().games.iter().filter(same).count()
+        p.read_ledger(app, deck_id.as_deref(), field.as_ref()).games.iter().filter(same).count()
     });
     let turn = if game.turn == FIRST { "first" } else { "second" };
     let mut said = format!(
@@ -459,7 +476,10 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
     if e.count_time {
         out += "A match too long for the round is counted as the loss it is (\u{a7}V.B).\n";
     }
-    if let (Some(cut), Some(swiss)) = (reading.cut, reading.swiss) {
+    if reading.games == 0 {
+        // As the page says it: half of every match is no reading of anything (B1774).
+        out += &pages::cut_words(&reading).map(|words| format!("{words}\n")).unwrap_or_default();
+    } else if let (Some(cut), Some(swiss)) = (reading.cut, reading.swiss) {
         let record = reading.cut_record.as_deref().unwrap_or("null");
         let how = "rounds read as independent, a planning number.";
         out += &format!("Top {}: {} at this rate ({record}); {how}\n", swiss.top_cut, pct(cut));
@@ -507,7 +527,7 @@ struct Drilled {
 
 fn plans(app: &App, mine: &StoredDeck) -> Vec<Drilled> {
     let mut out = Vec::new();
-    for m in &webs::in_use(app, mine).matchups {
+    for m in &webs::in_use_at_event(app, mine).matchups {
         for turn in Turn::ENTRIES {
             let (word, plan) = (if turn == Turn::First { "FIRST" } else { "SECOND" }, m.plan(turn));
             if plan.sided() {

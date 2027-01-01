@@ -15,6 +15,7 @@ use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_form::MAX_MINUTES;
 use neue_core::ai::providers::prices::{self, Price};
 use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::ai::usage::spend;
 use neue_core::json::Object;
 use neue_core::stored::generated::{AiConnection, SleepProfile};
 use neue_net::live::Stop;
@@ -69,9 +70,23 @@ impl Terms {
         prices::of_connection(&on.provider, on.base_url.as_deref(), &on.model)
     }
 
-    /// Whether `spent` and what `used` costs have reached the profile's cap.
-    pub fn capped(&self, spent: f64, used: &Usage) -> bool {
-        self.price().is_some_and(|p| sleep_profile::cap_reached(&self.profile, spent + prices::cost(p, used)))
+    /// What one answer that `used` so much cost: by the maker's own word, else by the list; nothing where neither is known, and nothing on a
+    /// plan, whose app says what it would have been.
+    pub fn cost(&self, used: &Usage) -> f64 {
+        if spend::is_plan(&self.connection.provider) {
+            return 0.0;
+        }
+        used.cost_usd.or_else(|| self.price().map(|p| prices::cost(p, used))).unwrap_or(0.0)
+    }
+
+    /// Whether what it cost, `spent` in all, is not known.
+    pub fn unknown(&self, spent: f64) -> bool {
+        self.price().is_none() && spent <= 0.0
+    }
+
+    /// Whether `spent` has reached the profile's cap.
+    pub fn capped(&self, spent: f64) -> bool {
+        sleep_profile::cap_reached(&self.profile, spent)
     }
 }
 
@@ -162,10 +177,10 @@ impl Sleep {
         let labels = if terms.profile.distils { sleep_brief::labels(&view) } else { Vec::new() };
         let total = clusters.len() + labels.len();
         let trace = format!("sleep-{}-{}", light.deck, light.n);
-        let (mut shown, mut used) = (0, Usage::default());
+        let (mut shown, mut spent) = (0, 0.0);
         let mut proposed: Vec<SleepOp> = Vec::new();
         let mut n = light.ops.iter().map(|o| o.n).max().unwrap_or(0).wrapping_add(1);
-        let mut ask = |brief: &str, used: &mut Usage| -> Result<Option<Object>, String> {
+        let mut ask = |brief: &str, spent: &mut f64| -> Result<Option<Object>, String> {
             *runner.held() = Proposal { asked: true, got: None };
             let of = Asking {
                 mode: MODE_SLEEP,
@@ -177,28 +192,28 @@ impl Sleep {
                 trace: &trace,
             };
             let came = model.ask(of, &mut runner.clone()).map_err(|Stopped| STOPPED)?;
-            *used = used.plus(&came.used);
+            *spent += terms.cost(&came.used);
             Ok(runner.held().got.clone())
         };
         // The cap at list prices, looked at before each ask: a sleep stops at the first past it, and what is left is said.
-        let over = |used: &Usage| limit.over() || terms.capped(0.0, used);
+        let over = |spent: f64| limit.over() || terms.capped(spent);
         for group in &clusters {
-            if over(&used) {
+            if over(spent) {
                 break;
             }
             shown += 1;
-            let said = ask(&sleep_brief::cluster(&view, group), &mut used)?;
+            let said = ask(&sleep_brief::cluster(&view, group), &mut spent)?;
             if let Some(op) = said.and_then(|input| sleep_brief::read(&input, group, n)) {
                 proposed.push(op);
                 n = n.wrapping_add(1);
             }
         }
         for (label, entries) in &labels {
-            if over(&used) {
+            if over(spent) {
                 break;
             }
             shown += 1;
-            let said = ask(&sleep_brief::label(label, entries), &mut used)?;
+            let said = ask(&sleep_brief::label(label, entries), &mut spent)?;
             if let Some(op) = said.and_then(|input| sleep_brief::read_distil(&input, entries, n)) {
                 proposed.push(op);
                 n = n.wrapping_add(1);
@@ -217,14 +232,13 @@ impl Sleep {
         let (after, items) = read(&after);
         ops.extend(judged);
         ops.sort_by_key(|o| o.n);
-        let price = terms.price();
         let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
         Ok(SleepRecord {
             level: STANDARD.to_string(),
             ops,
             after: sleep_probes::score(&after, &items, &light.probes),
-            spent: price.map_or(0.0, |p| prices::cost(p, &used)),
-            cost_unknown: price.is_none(),
+            spent,
+            cost_unknown: terms.unknown(spent),
             ai_shown: count(shown),
             not_reached: count(total - shown),
             ..light.clone()

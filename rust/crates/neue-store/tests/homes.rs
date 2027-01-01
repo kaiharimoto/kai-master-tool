@@ -715,8 +715,16 @@ fn what_kotlin_left_half_written_long_ago_goes_once_the_folder_is_kept() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let folder = dir.path();
     home(folder, schema::VERSION);
-    let halves = ["ai/decks/.here.md.tmp", "ai/decks/.sent.md.0a1b2c3d.ahead.tmp", "ai/guides/.guide-12.tmp"];
-    put(folder, "ai/decks/here.md", b"here");
+    let halves = [
+        "ai/decks/.here.md.tmp",
+        "ai/decks/.sent.md.0a1b2c3d.ahead.tmp",
+        "ai/guides/.guide-12.tmp",
+        "ai/run/drafts.json.writing-12-0.tmp",
+        "prep/next-round.json.writing-12-1.tmp",
+    ];
+    for whole in ["ai/decks/here.md", "ai/run/drafts.json", "prep/next-round.json"] {
+        put(folder, whole, b"here");
+    }
     for path in halves.iter().chain(&["ai/decks/.gone.md.tmp"]) {
         put(folder, path, b"words");
         let half = fs::File::options().write(true).open(folder.join(path)).expect("open");
@@ -725,7 +733,7 @@ fn what_kotlin_left_half_written_long_ago_goes_once_the_folder_is_kept() {
     let root = DataRoot::open_taken_at(folder).expect("a folder taken over");
     let Began::Kept(kept) = start::begin(&root, "2.0.0").expect("begun") else { panic!("the first start") };
     assert_eq!(kept.recovered, 1);
-    assert_eq!(start::clear_halves(&root), 3);
+    assert_eq!(start::clear_halves(&root), 5);
     assert!(halves.iter().all(|half| !folder.join(half).exists()));
     assert_eq!(fs::read(folder.join("ai/decks/here.md")).expect("there"), b"here");
     assert_eq!(fs::read(folder.join("ai/decks/.gone.md.tmp")).expect("there"), b"words", "the only words there are");

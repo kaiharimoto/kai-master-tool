@@ -130,6 +130,10 @@ impl Best {
     }
 }
 
+/// The positions a battle's plan may visit though its search's share is spent: with fewer, a way that fights last was valued by
+/// battles never looked at, and fighting at once came before it.
+const LEAST_POSITIONS: i32 = 50;
+
 type Found = Result<Option<Best>, Stop>;
 
 /// A way on, made when it is valued: Kotlin's lambdas.
@@ -691,15 +695,30 @@ impl<'k> TurnSearch<'k> {
         }
         let seat = self.seat;
         let kit = self.kit;
+        // A position costs a move at least, so a soft search plans few more of them than its share has left.
+        let left = if self.set.soft { self.limit.saturating_sub(self.spent).max(0) } else { i32::MAX };
+        let most = battle_plan::MOST_POSITIONS.min(left.max(LEAST_POSITIONS));
         let mut fight = Fight { search: self, after: StateMap::new(), d };
-        let plan = battle_plan::best_on(b.clone(), &mut fight, seat, &kit.catalog, battle_plan::MOST_POSITIONS)?;
+        let plan = battle_plan::best_on(b.clone(), &mut fight, seat, &kit.catalog, most)?;
         let Some(rest) = fight.rest(&plan.end)? else { return Ok(None) };
         let steps = plan.steps.into_iter().rev().fold(rest.steps, |on, step| on.after(TurnStep::Attack(step)));
         Ok(Some(Best { value: rest.value, steps, end: rest.end }))
     }
 
     /// From the Battle Phase to Main Phase 2, then on to the turn's end.
+    ///
+    /// Past a soft search's share a battle's end is valued as it stands, as any open table is: one way with many battles to plan
+    /// spent what all the others were to be weighed with, and they were left out, the turn's end with them (B1709). One that
+    /// left a trigger waiting is no end at any effort: the phase never moves on from it.
     fn finish(&mut self, f: &FxTable, d: i32) -> Found {
+        if self.set.soft && self.spent >= self.limit {
+            self.cut = true;
+            if !fx_rules::open(f) {
+                return Ok(None);
+            }
+            let value = self.set.value_of(f, self.seat, &self.fodder);
+            return Ok(Some(Best { value, steps: Steps::none(), end: Some(f.clone()) }));
+        }
         let m2 = FxMove::Phase(DuelPhase::Main2);
         let Some(next) = self.play(f, self.seat, &m2, &[])? else { return Ok(None) };
         let step = TurnStep::Move { seat: self.seat, mv: m2, answers: Vec::new(), card: None };

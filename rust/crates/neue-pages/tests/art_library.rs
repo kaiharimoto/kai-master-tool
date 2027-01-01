@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use common::window::Window;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckSection};
+use neue_core::present::present_model::{Element, Slide};
 use neue_core::search::card_index::CardIndex;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::start::start_steps::StartStep;
@@ -18,6 +19,7 @@ use neue_pages::art_library::{self, FOLDER, Library, Manners, Told, Ways};
 use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::{Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
+use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{PageId, Waker};
 use neue_pages::{shot, showcase, start};
 use neue_profile::DataRoot;
@@ -495,6 +497,45 @@ fn the_card_read_the_deck_and_the_search_are_first() {
     // Taken in this order, by four threads at once: which of the four asks first is the system's to say.
     let first = HashSet::from([900_000_051, 900_000_050, 900_000_055, found]);
     assert_eq!(asked[..4].iter().copied().collect::<HashSet<_>>(), first, "{asked:?}");
+}
+
+/// A talk about the pool's last cards, which the library would come to last. Shown or written out, theirs are taken next: a card on
+/// the slide after this one is drawn large the moment it is turned to.
+#[test]
+fn the_cards_of_a_show_and_of_an_export_go_before_the_rest_of_the_library() {
+    for how in ["shown", "written out"] {
+        let mut one = Drawn::over(DESK, |_, server| server.shut(true));
+        let pool: Vec<i32> = one.w.hands.app.builder.cards.cards().iter().map(|card| card.id.0).collect();
+        let talk = [pool[pool.len() - 2], pool[pool.len() - 1], pool[pool.len() - 3]];
+        let of = |id: &str, cards: &[i32]| {
+            let fan =
+                Element { cards: cards.to_vec(), ..Element::placed("c", Element::CARD, 100.0, 100.0, 200.0, 290.0) };
+            Slide { elements: vec![fan], ..Slide::new(id) }
+        };
+        one.w.go(PageId::Present);
+        one.until("Present read", |one| one.w.hands.app.held::<Presentations>().is_some_and(|present| present.loaded));
+        one.w.click("present:new");
+        one.w.click("presentnew:blank");
+        one.w.hands.app.with(|present: &mut Presentations, _| {
+            present.edit("Test", None, |mut p, _| {
+                p.slides = vec![of("one", &talk[..1]), of("two", &talk[1..])];
+                p
+            });
+            present.seal();
+        });
+        until("four are out", || (one.server.asked().len() == 4).then_some(()));
+        if how == "shown" {
+            one.w.key("f5");
+        } else {
+            one.w.click("present:bar:export");
+            one.w.click("menu:export:pdf");
+        }
+        one.server.lets(talk.len());
+        until("as many more", || (one.server.asked().len() == 4 + talk.len()).then_some(()));
+        let next: HashSet<i32> = one.server.asked()[4..].iter().copied().collect();
+        assert_eq!(next, HashSet::from(talk), "{how}: {:?}", one.server.asked());
+        one.server.shut(false);
+    }
 }
 
 #[test]

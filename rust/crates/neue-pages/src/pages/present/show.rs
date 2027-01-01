@@ -18,6 +18,7 @@ use crate::desk::{Button, Input};
 use crate::fingers::FingerPhase;
 use crate::present::holder::Presentations;
 use crate::present::paint;
+use crate::present::service;
 use crate::present::show::{Blank, IDLE_MS, Playing};
 use crate::present::stand::{self, Cards, Place};
 use crate::present::takes;
@@ -49,6 +50,9 @@ pub(super) fn start(app: &mut App, start: Start) {
         }
         present.in_slides_window()
     });
+    if let Some(playing) = playing(app) {
+        service::wants_art(app, &playing.of);
+    }
     if !elsewhere {
         app.builder.immersive = true;
     }

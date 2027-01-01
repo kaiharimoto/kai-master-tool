@@ -413,14 +413,14 @@ pub trait Page {
 
     /// What its field that has the keys is called, where the page is to stand clear of the soft keyboard and show it. None by
     /// default, and the page keeps its height.
-    fn typing(&self) -> Option<&str> {
+    fn typing<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         None
     }
 
     /// The field that has the keys and stands above what the page scrolls, on a phone lying down raised over the soft
     /// keyboard with its page: the one typed in, for most.
-    fn raised_for(&self, _app: &App) -> Option<&str> {
-        self.typing()
+    fn raised_for<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        self.typing(app)
     }
 
     /// Whether a phone's bar gives its room to the page for now.

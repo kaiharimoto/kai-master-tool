@@ -41,6 +41,7 @@ use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Claim, Command, Drawn, Field, Menu, Page, PageId, Room, Row, SWIPE, keys as chord};
 use crate::shootout::versus::Phase;
 use crate::shootout::{Mode, Shootouts, View};
+use crate::webs::Webs;
 
 const DECK: &str = "shootout:deck";
 const OPPONENT: &str = "shootout:opponent";
@@ -170,7 +171,7 @@ impl Page for Shootout {
         *self = Shootout::default();
     }
 
-    fn typing(&self) -> Option<&str> {
+    fn typing<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|w| w.name.as_str())
     }
 
@@ -226,6 +227,7 @@ impl Page for Shootout {
             }
             Input::Finger(finger) => return self.finger(app, drawn, finger),
             Input::Pressed(..) if self.writing.take().is_some() => return Outcome::done(),
+            Input::Key("z", true, false, false) if self.writing.is_none() => return changes_the_last(app),
             _ => {}
         }
         let Some(writing) = &mut self.writing else { return Outcome::default() };
@@ -285,6 +287,9 @@ impl Page for Shootout {
     }
 
     fn run(&mut self, app: &mut App, _drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        if action == DeskAction::Undo && self.shown {
+            return changes_the_last(app);
+        }
         let answer = ANSWERS.iter().position(|a| *a == action).and_then(|at| words::SCALE.get(at)).copied();
         if answer.is_none() && !KEYS.contains(&action) {
             return Outcome::default();
@@ -308,6 +313,14 @@ impl Page for Shootout {
         app.with(|s: &mut Shootouts, app| keyed(s, app, action, answer));
         Outcome::done()
     }
+}
+
+/// Ctrl Z: the last answer opened to be changed, or the way to an older one said (B1726).
+fn changes_the_last(app: &mut App) -> Outcome {
+    if !trials::last(app) {
+        app.note("No answer of this sitting to change. An older one: Results, a card's number, Change answer.");
+    }
+    Outcome::done()
 }
 
 /// The window's width, in dp, under which its bar says less (`narrow`).
@@ -774,13 +787,22 @@ impl<'a> Sheet<'a> {
 
     /// Who the hands are against, or that they are against nobody.
     fn against(&self) -> String {
-        self.s.opponent_name().map_or_else(|| "The deck alone".to_string(), |name| format!("Against {name}"))
+        let name = self.s.opponent_name().map(|name| self.called(self.s.opponent_id.as_deref(), name));
+        name.map_or_else(|| "The deck alone".to_string(), |name| format!("Against {name}"))
+    }
+
+    /// The deck `id` as it is called now, or as it was when it was read: a session goes on with what it was read for, and it may be given
+    /// another name meanwhile.
+    fn called(&self, id: Option<&str>, read: &str) -> String {
+        let deck = id.and_then(|id| self.app.held::<Webs>()?.deck(id));
+        deck.map_or_else(|| read.to_string(), |deck| deck.entry.named())
     }
 
     /// The deck, the target and the hands judged.
     fn subtitle(&self) -> String {
-        let deck = Some(self.s.deck_name.as_str()).filter(|name| !neue_core::kotlin::is_blank(name));
-        format!("{} · {} · {} judged", deck.unwrap_or("No deck"), self.against(), words::hands(self.s.judged()))
+        let deck = self.called(self.s.read_deck(), &self.s.deck_name);
+        let deck = if neue_core::kotlin::is_blank(&deck) { "No deck" } else { &deck };
+        format!("{deck} · {} · {} judged", self.against(), words::hands(self.s.judged()))
     }
 
     /// A view that scrolls: its parts, `gap` dp apart, in the page's margins.

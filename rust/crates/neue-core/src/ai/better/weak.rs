@@ -401,7 +401,11 @@ fn said(sums: &mut Sums, r: &Records, within: impl Fn(i64) -> bool) {
 /// The games lost: each deck's against people, and Ai's own against the person.
 fn games(sums: &mut Sums, r: &Records, within: impl Fn(i64) -> bool) {
     // One Ai wrote down never scores what Ai did.
-    let counts = |g: &TestGame| within(g.at) && (g.result == WIN || g.result == LOSS) && g.by.as_deref() != Some(BY_AI);
+    // A round of an event is a match and no game.
+    let counts = |g: &TestGame| {
+        let won_or_lost = g.result == WIN || g.result == LOSS;
+        within(g.at) && won_or_lost && g.round.is_none() && g.by.as_deref() != Some(BY_AI)
+    };
     for (file, g) in r.games.iter().filter(|(_, g)| counts(g)) {
         if matchup_ledger::people(g) {
             let Some((deck, prints)) = g.deck_id.as_ref().and_then(|deck| r.decks.get_key_value(deck)) else {

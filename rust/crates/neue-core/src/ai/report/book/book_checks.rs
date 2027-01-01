@@ -152,17 +152,26 @@ pub(crate) fn check(c: &Chapter, ctx: &Context, held: Option<&Chapter>) -> Vec<S
 /// as it stood.
 pub(super) fn ruled(c: &Chapter, ctx: &Context, had: Option<&Chapter>) -> Vec<String> {
     let Some(ruled) = ctx.ruled else { return Vec::new() };
+    let said =
+        |(place, claim): (String, claim::Claim)| ruled(&claim).into_iter().map(move |why| format!("{place}{why}"));
+    claims(c, had).into_iter().flat_map(said).collect()
+}
+
+/// A chapter as the deck's rules are asked of it, each of its claims with the words its place is said in: what is new in it alone. `had`
+/// is the chapter as it stood.
+pub(crate) fn claims(c: &Chapter, had: Option<&Chapter>) -> Vec<(String, claim::Claim)> {
     let titles = |c: &Chapter| -> Vec<String> {
         [&c.title, &c.summary].into_iter().chain(c.sections.iter().map(|s| &s.title)).cloned().collect()
     };
     let stood = had.map(titles).unwrap_or_default();
     let fresh: Vec<String> = titles(c).into_iter().filter(|t| !blank(t) && !stood.contains(t)).collect();
-    let mut out = if fresh.is_empty() { Vec::new() } else { ruled(&claim::of_words(fresh, Vec::new())) };
+    let mut out = Vec::new();
+    if !fresh.is_empty() {
+        out.push((String::new(), claim::of_words(fresh, Vec::new())));
+    }
     for s in &c.sections {
         let new = |b: &&Block| !had.is_some_and(|h| h.blocks().any(|x| x.with_id("") == b.with_id("")));
-        for b in s.blocks.0.iter().filter(new) {
-            out.extend(ruled(&claimed(b)).into_iter().map(|why| format!("Section \"{}\": {why}", s.title)));
-        }
+        out.extend(s.blocks.0.iter().filter(new).map(|b| (format!("Section \"{}\": ", s.title), claimed(b))));
     }
     out
 }

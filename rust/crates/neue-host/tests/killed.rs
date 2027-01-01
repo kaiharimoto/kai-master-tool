@@ -4,16 +4,20 @@
 use std::path::PathBuf;
 
 use neue_core::duel::log::DuelHeader;
+use neue_core::model::deck::Deck;
 use neue_core::stored::generated::{PrepEvent, TestGame};
+use neue_core::web::deck_web::entry_of;
 use neue_core::ydk::ydk_codec::YdkDocument;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::{face::hold_still, hands};
 use neue_pages::pages::duel::Duels;
 use neue_pages::prep::{Prep, Tab};
+use neue_pages::shell::{App, Dialog};
 use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 use neue_profile::DataRoot;
+use neue_store::decks;
 
 fn open(root: &DataRoot) -> Host {
     let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
@@ -195,6 +199,27 @@ fn who_the_round_is_against_is_there_when_the_app_was_killed_while_it_was_played
     let mut host = ended(host);
     assert!(String::from_utf8_lossy(&root.read(KEPT).expect("kept")).contains(&deck));
     assert_eq!(against(&mut host), "Glass Heron");
+    // One the page has not read yet, where the disk is slow, is kept as the deck it is too (Checks 53125478574, on Windows).
+    let late = "a-deck-that-came-late";
+    let library = host.app.library.as_deref().expect("a library");
+    decks::save(library, late, "Marsh Choir", &Deck::default(), None, "", 1).expect("saved");
+    host.app.with(|webs: &mut Webs, app| {
+        let field = webs.library().by_id(Some(&web)).expect("the web").clone();
+        webs.adopt(app, field.with(entry_of(late, false, None)));
+        assert!(webs.deck(late).is_none(), "the page has it already");
+    });
+    host.app.with(|prep: &mut Prep, _| prep.set_against("Marsh Choir"));
+    let mut host = ended(host);
+    assert!(String::from_utf8_lossy(&root.read(KEPT).expect("kept")).contains(late));
+    host.app.with(|prep: &mut Prep, _| prep.set_against("Glass Heron"));
+    let host = ended(host);
+    // By another name meanwhile, it is the same deck.
+    let library = host.app.library.as_deref().expect("a library");
+    let mut named = decks::by_id(library, &deck).expect("read").expect("the deck");
+    named.entry.name = "Glass Crane".into();
+    decks::put(library, &named).expect("renamed");
+    let mut host = ended(host);
+    assert_eq!(against(&mut host), "Glass Crane");
     host.app.with(|webs: &mut Webs, app| webs.remove(app, &web, &deck)).expect("taken out");
     let mut host = ended(host);
     assert_eq!(against(&mut host), "");
@@ -204,6 +229,38 @@ fn who_the_round_is_against_is_there_when_the_app_was_killed_while_it_was_played
     host.app.with(|prep: &mut Prep, _| prep.set_against("Glass Heron"));
     drop(ended(host));
     assert_eq!(root.read(KEPT).expect("there"), b"[1, 2");
+
+    // Ended in the middle of a write, the app leaves a half beside the file, which nobody reads and a start takes away in time.
+    root.write(KEPT, br#"{"event":"gone","against":"Nobody"}"#).expect("an old one");
+    root.write(&format!("{KEPT}.writing-1-0.tmp"), br#"{"event":"#).expect("a half");
+    let mut host = open(&root);
+    assert_eq!(against(&mut host), "");
+    host.app.with(|prep: &mut Prep, _| prep.set_against("Glass Heron"));
+    let mut host = ended(host);
+    assert_eq!(against(&mut host), "Glass Heron");
+}
+
+/// A dialog is told that the app is out of sight, each there is, and stays as it is: Ai's memory is saved so (`ai_memory.rs`).
+#[test]
+fn a_dialog_is_told_that_the_app_is_out_of_sight() {
+    struct Told(&'static str);
+    impl Dialog for Told {
+        fn title(&self, _: &App) -> String {
+            self.0.to_string()
+        }
+
+        fn out_of_sight(&mut self, app: &mut App) {
+            app.folder.as_ref().expect("a folder").write(self.0, b"told").expect("written");
+        }
+    }
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let mut host = open(&root);
+    host.app.open_dialog(Told("under"));
+    host.app.open_dialog(Told("over"));
+    host.out_of_sight();
+    assert!(!root.is_none("under") && !root.is_none("over"));
+    assert!(host.app.close_dialog() && host.app.close_dialog(), "both are open still");
 }
 
 /// A phone with no room left refuses the last move's file, and has room again before the app leaves: the move is kept.

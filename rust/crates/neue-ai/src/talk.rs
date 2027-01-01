@@ -207,6 +207,8 @@ struct Heard {
     out_of_steps: bool,
     over: bool,
     trace: Option<Tracing>,
+    /// The connection that answers.
+    on: Option<AiConnection>,
     /// It is a crew's root that answers.
     root: bool,
 }
@@ -395,6 +397,7 @@ impl Heard {
             out_of_steps: false,
             over: false,
             trace: None,
+            on: None,
             root: false,
         }
     }
@@ -532,7 +535,10 @@ impl Shared {
                 }
                 AgentEvent::Round { usage, measured, .. } => {
                     // Counted as it is spent: a run stopped or failed used what it used (B460).
-                    heard.session.usage = heard.session.usage.plus(usage);
+                    heard.session.usage = match &heard.on {
+                        Some(on) => prices::with(&heard.session.usage, usage, on),
+                        None => heard.session.usage.plus(usage),
+                    };
                     if *measured {
                         heard.session.context = usage.window();
                     }
@@ -925,7 +931,7 @@ impl Running {
 
     fn traced(&self, mode: &str, session: &str, connection: &AiConnection) -> ControlFlow<()> {
         let trace = self.shared.traces.begin(mode, session, connection).of(&self.shared.calls);
-        self.shared.on(|_, heard| heard.trace = Some(trace))
+        self.shared.on(|_, heard| (heard.trace, heard.on) = (Some(trace), Some(connection.clone())))
     }
 
     /// `startFresh()`'s job. A command-line app keeps its own history, which nothing here can sum up.
@@ -991,6 +997,17 @@ impl Running {
         // As `toInt()` cuts it: a window is far within an `Int`.
         let most = (f64::from(budget) * 0.3) as i32;
         let keep = if forced.is_some() { most.min(used / 4) } else { most };
+        // What the turns take of it: the instructions and the tools are as long after a summary as before. Where the turns fit in what one would
+        // leave of them nothing is gained, and a small window lost all but the last of them at every message.
+        let fixed = compaction::estimate(&session.system, &[], tools);
+        let turns = compaction::estimate("", &sent, &[]).max(used.saturating_sub(fixed));
+        if forced.is_none() && turns <= most {
+            return ControlFlow::Continue(false);
+        }
+        // Beside them even what a summary leaves is past that share: it leaves less then, so that it stands for a while and is not made again
+        // with the next message.
+        let beside = f64::from(fixed.saturating_add(most)) > f64::from(budget) * compaction::SUMMARIZE_AT;
+        let keep = if forced.is_none() && beside { keep / 2 } else { keep };
         let from = usize::try_from(session.summarized).unwrap_or(0);
         let asked = self.shared.unsummed.lock().unwrap_or_else(PoisonError::into_inner).get(&session.id).cloned();
         let lately = |(model, turns): (String, usize)| {

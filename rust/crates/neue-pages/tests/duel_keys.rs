@@ -4,7 +4,7 @@ use neue_pages_common as common;
 
 use std::collections::BTreeSet;
 
-use common::table::{Table, onto, zone};
+use common::table::{MOMENT, Table, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::Zone;
 use neue_core::duel::state::{PileKind, ZoneKind};
@@ -407,6 +407,44 @@ fn the_keys_panel_says_only_what_its_keys_do() {
     t.click("duel:keys");
     assert!(!t.window.says("Walk the table") && t.window.says("Show"));
     assert!(!t.window.hands.app.settings().duel.keys_shown, "and it stays folded");
+}
+
+/// Over a replay the panel names the replay's keys, and each does what it says (B1698).
+#[test]
+fn over_a_replay_the_keys_panel_is_the_replays() {
+    let mut t = Table::desk();
+    for line in ["d", "m1", "s h1 m3", "end"] {
+        t.duels(|d, app| d.run_line(app, line));
+    }
+    t.duels(|d, app| assert!(d.save_replay(app, "") && d.open_replay(&format!("r{MOMENT}"), Some(0))));
+    let at = |t: &Table| t.duel().replay.as_ref().map(|r| (r.at, r.record.entries.len()));
+    let all = at(&t).expect("a replay").1;
+    let said = t.window.said();
+    // From the far side of where each goes.
+    for (does, key, from) in [
+        ("Step back", "left", all - 1),
+        ("Step on", "right", 1),
+        ("Phase back", "shift left", all - 1),
+        ("Phase on", "shift right", 1),
+        ("Turn back", "ctrl left", all - 1),
+        ("Turn on", "ctrl right", 1),
+        ("The start", "home", all - 1),
+        ("The end", "end", 1),
+    ] {
+        assert!(said.iter().any(|w| w == does), "{does}: {said:?}");
+        t.duels(|d, _| d.seek(from));
+        t.key(key);
+        let now = at(&t).expect("a replay").0;
+        assert!(if from == 1 { now > from } else { now < from }, "{does}: {now}");
+    }
+    assert!(["Play or pause", "Solve the turn"].iter().all(|does| said.iter().any(|w| w == does)));
+    assert!(!said.iter().any(|w| ["Summon", "To GY", "Walk the table"].contains(&w.as_str())));
+    t.key("end");
+    t.key("delete");
+    assert!(at(&t).expect("a replay").1 < all && said.iter().any(|w| w == "Cut the step"));
+    t.key("enter");
+    assert!(at(&t).is_none() && said.iter().any(|w| w == "What if"));
+    assert!(t.window.says("Summon"), "played on, the keys are the duel's again");
 }
 
 #[test]

@@ -25,24 +25,40 @@ left on screen.
 
 1. **Its words**: a function in `neue-core/src/ai/ai_tools.rs` (or the `*_tools.rs` of its subject) that returns a `ToolSpec`: name, what it
    is for, the input's schema, its `ToolGroup`. Set `spec.phase = 2` unless it is part of the first release's harness; a build offers up
-   to 3. Add it at the end of the list in `ALL`.
+   to 3. A subject's file adds it at the end of its own `all()`; one of no subject goes at the very end of `ALL`, after the `extend`s.
 2. **What it is allowed as**:
    - it only looks: at the end of `READ_ONLY_LISTED` in the same file. Helpers and look-only agents then have it;
    - it reaches outside the app: `OUTWARD` in `tool_tiers.rs`, and `reads_outside` in `crew/taint.rs` when it brings words in;
    - it deletes: `spec.destructive = true`;
-   - it changes a deck: `DECK_CHANGING`; and what it changes, for a crew's scope, in `crew/scope_targets.rs`;
+   - it changes a deck: `DECK_CHANGING`;
    - none of these: it changes something, and is asked about as a change.
+
+   **Every tool that changes anything, a deck or not, joins two lists more, and some a third.** A test fails without each:
+   - what it touches, for a crew's scope: `crew/scope_targets.rs`;
+   - whether the person reviews what a crew wrote with it: `REVIEWED` in `crew/review_targets.rs`, with its file in `target`, or `UNREVIEWED`
+     under the reason that is true of it. The lane `crew-review` moves. `neue-core --test crew` asks both of every such tool;
+   - if that reason is `NONE_YET`, what the morning report calls the change: `changes` in `report/night/telling.rs`. `neue-core --test nights` asks it.
+
+   And one question no test asks: may a crew do it with nobody there? If it is the person's alone under a crew, it joins `PERSONS_UNDER_A_CREW` in
+   `crew/claim_scope.rs`, and the refusal says so.
 3. **What it does**: a line in the `answer` of its group in `neue-pages/src/tools/`, returning `Answer::ok(what the model reads, one line for
-   the chat)` or `Err(words that teach)`. Long work is done off the window's thread and answered as `Reply::Waits`. A new group is one line in
+   the chat)` or `Err(words that teach)`: which field is wrong, and what to send instead. **Do not ask a field by `must`** as the older tools do: it
+   answers with Kotlin's own `NullPointerException`, which teaches nobody; a new tool says its own words. Long work is done off the window's thread and answered as `Reply::Waits`. A new group is one line in
    `Host::new`.
 4. A tool that writes about a deck asks [the deck's rules](nights.md#hold-one-more-of-ais-doors-to-the-rules) last. One that changes what the person
    made by hand is a question to them first: [the tray](nights.md#have-ai-ask-before-something-of-yours-is-changed).
 5. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law`, then the
-   [kept answers](../../CLAUDE.md#the-kept-answers): `ai-catalogue`, `ai-tiers` and `crew-claims` move. A case of your tool's own in
-   `ai-tiers` says what it is allowed as.
+   [kept answers](../../CLAUDE.md#the-kept-answers): `ai-catalogue` moves, and for a tool that changes something `crew-claims` and
+   `crew-review`. Add a case of your tool's own to `ai-tiers`: it says what it is allowed as, and that lane moves by nothing else. A tool that a crew is offered is a
+   line in `only_here.rs` as well ([whole crews](../../CLAUDE.md#the-kept-answers)).
    `cargo test -p neue-pages --test tools` moves too, by words that count or list the tools: `agent_roles` names each one a look-only agent
    has, and `context_status` says how much of the conversation the tools take. `NEUE_ANSWERS_WRITE=1` writes them.
-6. **Its test**: in `neue-pages/tests/tools_learn.rs` and its neighbours a tool is called as the panel calls it, on made-up decks.
+6. **Its test**: in `neue-pages/tests/tools_learn.rs` and its neighbours a tool is called as the panel calls it, on made-up decks, with no model:
+   that is enough for what it answers and what it changes. To see it at work in a real run, a made-up model calls it: `neue-runs/src/tools_tests.rs`, whose `Room` is the
+   window with the panel and whose `Says` is what the model says to each request. `neue-ai/tests/scripted/` is the same for a run without a window.
+   No test asks a real provider.
+7. **Who is told of it**: a tool's own words reach every model that is offered it. If it is a step of work that a skill teaches
+   (`neue-core/src/ai/skills/`), that skill has to name it, or Ai goes the old way. The lane `ai-skills` moves with its words.
 
 ## Add a kind of conversation
 

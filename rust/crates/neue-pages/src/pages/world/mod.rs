@@ -43,6 +43,7 @@ use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::avatar_status;
 use neue_core::world::desk::avatar_target::Anchor;
@@ -1341,7 +1342,7 @@ impl Page for World {
         self.typed_low(app)
     }
 
-    fn typing(&self) -> Option<&str> {
+    fn typing<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.written().map(|w| w.name.as_str())
     }
 
@@ -1566,7 +1567,7 @@ impl World {
             ALL_WORLDS => self.all_worlds = true,
             SETTINGS => {
                 w.desk.launcher_open = false;
-                app.go(PageId::Settings, None);
+                app.go_to_setting(SettingsTopic::Runs, "Typing");
             }
             STOP => w.stop(),
             NOTICES => {

@@ -16,10 +16,10 @@
 {"bounds":[45.0,859.0,123.0,907.0],"props":{"Text":"[Duel]"}}
 {"bounds":[0.0,948.0,168.0,1078.0],"props":{"ContentDescription":"[Settings]"}}
 {"bounds":[13.0,989.0,155.0,1037.0],"props":{"Text":"[Settings]"}}
-{"bounds":[228.0,210.0,315.0,270.0],"props":{"Text":"[New]"}}
-{"bounds":[415.0,210.0,520.0,270.0],"props":{"Text":"[Table]"}}
-{"bounds":[692.0,210.0,798.0,270.0],"props":{"Text":"[Undo]"}}
-{"bounds":[870.0,210.0,970.0,270.0],"props":{"Text":"[Redo]"}}
+{"bounds":[228.0,210.0,421.0,270.0],"props":{"Text":"[New hand]"}}
+{"bounds":[493.0,210.0,598.0,270.0],"props":{"Text":"[Table]"}}
+{"bounds":[698.0,210.0,804.0,270.0],"props":{"Text":"[Undo]"}}
+{"bounds":[876.0,210.0,976.0,270.0],"props":{"Text":"[Redo]"}}
 {"bounds":[2075.0,210.0,2149.0,270.0],"props":{"Text":"[Log]"}}
 {"bounds":[204.0,348.0,1992.0,408.0],"props":{"Text":"[Type a command]"}}
 {"bounds":[2040.0,348.0,2160.0,408.0],"props":{"Text":"[Speak]"}}

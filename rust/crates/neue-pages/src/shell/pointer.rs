@@ -7,6 +7,7 @@ use neue_core::input::cursor_target::CursorTarget;
 use neue_core::input::desk_touch;
 use neue_core::input::two_finger;
 use neue_core::layout::edge_reveal::{self, Bars, Revealed, Strips};
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_kit::layout::Placed;
 use neue_kit::tokens::tokens;
 
@@ -1136,7 +1137,7 @@ impl Shell {
         self.shown().unwinds(app, &mut flags);
         // A field that Esc shuts together with its window ([`Page::typing_over`]) says no focus of its own, and is let go of too.
         let page = self.shown();
-        let typing = page.typing().is_some() || page.typing_over(app).is_some();
+        let typing = page.typing(app).is_some() || page.typing_over(app).is_some();
         let away = (flags.focus || typing) && !app.covered();
         if away {
             self.shown_mut().unwind(app, Unwind::Focus);
@@ -1198,7 +1199,7 @@ impl Shell {
             }
             PLACE if app.index_stands() => self.go(app, PageId::Builder, None),
             PLACE => self.held = !self.held,
-            WORK => self.go(app, PageId::Settings, None),
+            WORK => app.go_to_settings(SettingsTopic::Offline),
             UPDATE => updates::open(app),
             operator::CLAUDE => app.menu = Some(operator::menu(app, drawn.below(operator::CLAUDE))),
             PIN => {

@@ -496,13 +496,13 @@ fn a_deck_whose_cards_have_not_come_yet_is_neither_legal_nor_failed() {
         let pool = window.hands.app.builder.cards.cards().to_vec();
         window.hands.app.builder.renew_pool(CardIndex::build(Vec::new()));
         window.settled();
-        assert_eq!(window.hands.app.builder.standing(), ("No card pool yet".to_string(), None));
+        assert_eq!(window.hands.app.builder.standing(), ("No cards yet".to_string(), None));
         if form == Form::Desk {
             let tip = window.does("action:legality").concat();
             assert!(tip.contains("The deck is checked once the card pool is here."), "{tip}");
         } else {
             window.tap("action:more");
-            assert!(window.menu().contains(&"Legality | No card pool yet".to_string()), "{:?}", window.menu());
+            assert!(window.menu().contains(&"Legality | No cards yet".to_string()), "{:?}", window.menu());
             window.hands.app.menu = None;
         }
         window.hands.shell.run(
@@ -511,7 +511,7 @@ fn a_deck_whose_cards_have_not_come_yet_is_neither_legal_nor_failed() {
             DeskAction::Issues,
         );
         window.settled();
-        says(&window, "No card pool yet.");
+        says(&window, "No cards yet.");
         assert!(!window.mentions("issue") && !window.mentions("Passcode") && !window.says("Not legal"));
         // One the pool lacks is told once the pool is there.
         window.hands.app.builder.deck.main[0] = CardId(900_009_999);

@@ -17,7 +17,7 @@ use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::duel::Thrown;
 use neue_core::duel::effects::fx_engine::{CANCEL, Decision};
-use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader};
+use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::matches::ai_match::{
     self, AgentPlayer, AiMatch, Asking, CueResult, Cut, MatchEnd, MatchPlayer, Player,
 };
@@ -34,6 +34,7 @@ use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, SeatDoor};
 use neue_core::duel::state::{DuelState, ResponseWindow};
 use neue_core::json::{Element, Object, to_text};
 use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use serde_json::{Map, Value, json};
 
@@ -977,7 +978,16 @@ fn printed(input: &Value) -> Value {
     let with = duel_results::of(&g, 50, &g.header.id, false, Some((None, "limit")), Some(&|id| index.by_id(id)));
     let without = duel_results::of(&g, 50, &g.header.id, false, Some((None, "limit")), None);
     let matched = duel_results::ai_vs_ai(&g, 50, "m", &[], (Some((None, "limit")), None), Some(&|id| index.by_id(id)));
+    // The second game of a match to which each brought the other's deck.
+    let deck = |seat: &SeatSetup| Deck {
+        main: seat.main.iter().map(|c| CardId(*c)).collect(),
+        extra: seat.extra.iter().map(|c| CardId(*c)).collect(),
+        side: Vec::new(),
+    };
+    let brought: Vec<Deck> = g.header.seats.iter().rev().map(deck).collect();
+    let second = with.clone().map(|r| r.of_match(2, &brought, Some(&|id| index.by_id(id))));
     json!({
+        "brought": second.as_ref().map(duel_results::encode),
         "match": matched.as_ref().map(duel_results::encode),
         "with": with.as_ref().map(duel_results::encode),
         "without": without.as_ref().map(duel_results::encode),

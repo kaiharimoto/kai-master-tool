@@ -6,6 +6,7 @@ use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::run_profile;
+use neue_core::ai::questions::reading;
 use neue_core::ai::{crew_tools, tool_spec};
 use neue_core::json::Object;
 use neue_core::kotlin;
@@ -13,6 +14,7 @@ use neue_net::live::Stop;
 
 use super::agent::CrewRun;
 use super::asked::Ask;
+use super::handing::WHY;
 use super::running::Crews;
 
 /// `AgentRecipe.PREFIX`: a role that is an agent of the open deck's code library.
@@ -105,7 +107,7 @@ fn status(crew: &CrewSnapshot, ids: &[String]) -> Answer {
             }
             row += &format!(" \u{2014} {} tokens", t.spent.read() + t.spent.output);
             if !kotlin::is_blank(&t.why) {
-                row += &format!(" \u{2014} {}", t.why);
+                row += &format!(" \u{2014} {}", reading::quote(&t.why, WHY));
             }
             row
         })

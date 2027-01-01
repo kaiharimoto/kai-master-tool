@@ -8,13 +8,13 @@ use neue_core::kotlinx::Map;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
-use neue_core::prep::event_odds;
+use neue_core::prep::event_odds::{self, Room};
 use neue_core::prep::prep_model;
 use neue_core::prep::test_stats::{self, Prior};
 use neue_core::present::modules::{self, GroupOdds, MatchRow, ModuleInput, Refreshed, RoundRow, SideMatchup, SideTurn};
 use neue_core::present::present_model::{DeckSnapshot, ModuleRef, Presentation, Slide};
 use neue_core::siding::deck_siding::{self, DeckSiding, SidePlan};
-use neue_core::stored::generated::{DeckWeb, PrepDoc, PrepEvent, TestGame};
+use neue_core::stored::generated::{PrepDoc, PrepEvent, TestGame, WebEntry};
 use neue_core::ydk::deck_exports;
 
 use crate::groups::{DEFAULT_HAND, at_least_one, count_in, roles};
@@ -58,24 +58,31 @@ pub fn matchups(siding: &DeckSiding) -> Vec<SideMatchup> {
     siding.matchups.iter().map(matchup).collect()
 }
 
-/// The event a deck's practice is for: its own with a field, else the one prepared for.
-fn event_of<'d>(doc: &'d PrepDoc, deck: Option<&str>) -> Option<&'d PrepEvent> {
-    doc.events.iter().find(|e| e.deck_id.as_deref() == deck && e.web_id.is_some()).or(doc.active_event())
+/// `practice(…)`: the deck's practice record as Prep counts it, and the match win to expect against its event's field. `own` is
+/// what the deck is called.
+pub fn practice(app: &mut App, deck: Option<&str>, own: Option<&str>) -> (Vec<MatchRow>, Option<f64>) {
+    app.with(|_: &mut Webs, _| ());
+    app.with(|prep: &mut Prep, app| {
+        let doc = prep.doc();
+        let event =
+            doc.events.iter().find(|e| e.deck_id.as_deref() == deck && e.web_id.is_some()).or(doc.active_event());
+        let library = app.held::<Webs>().map(Webs::library);
+        let web = event.and_then(|e| library?.by_id(Some(e.web_id.as_deref()?)));
+        let counted = prep.ledger(app, deck, web);
+        let room = event.map(event_odds::room).unwrap_or_default();
+        weighed(&counted.games, room, (deck, own), web.map_or(&[][..], |web| &web.entries))
+    })
 }
 
-/// `practice(…)`: the deck's practice record of the games that Prep counts for it, and the match win to expect at `event` against the field of
-/// its `web`, as Prep says it. `own` is what the deck is called.
-pub fn practice(
+/// The same of these `games`, against a field of `entries` and the rest of the `room`, as Prep's own page says it.
+fn weighed(
     games: &[TestGame],
-    event: Option<&PrepEvent>,
-    deck: Option<&str>,
-    own: Option<&str>,
-    web: Option<&DeckWeb>,
+    room: Room,
+    (deck, own): (Option<&str>, Option<&str>),
+    entries: &[WebEntry],
 ) -> (Vec<MatchRow>, Option<f64>) {
     let names: Vec<&str> = own.into_iter().collect();
     let rows = test_stats::matrix(&test_stats::mirrored(games, deck, &names), deck);
-    let entries = web.map_or(&[][..], |web| &web.entries);
-    let room = event.map(event_odds::room).unwrap_or_default();
     let shares = test_stats::field(entries);
     let expected = (!rows.is_empty() && shares.iter().map(|(_, share)| share).sum::<i32>() > 0)
         .then(|| test_stats::expected(&rows, &shares, Prior::default(), room.other, room.timed));
@@ -175,14 +182,8 @@ pub fn gather(app: &mut App, p: &Presentation, kind: &str, base: ModuleInput) ->
         }
         modules::MATCHUPS => {
             let own = stored(app, deck).map(|d| d.entry.name);
-            let doc = document(app);
-            app.with(|webs: &mut Webs, app| webs.follow(app));
             let id = deck.and_then(|deck| deck.deck_id.as_deref());
-            let event = event_of(&doc, id);
-            let library = app.held::<Webs>().map(Webs::library);
-            let web = event.and_then(|e| library?.by_id(Some(e.web_id.as_deref()?)));
-            let games = app.held::<Prep>().map(|prep| prep.practised(app, id, web)).unwrap_or_default();
-            let (rows, expected) = practice(&games, event, id, own.as_deref(), web);
+            let (rows, expected) = practice(app, id, own.as_deref());
             ModuleInput { rows, expected, ..base }
         }
         modules::TOURNAMENT => {
@@ -244,7 +245,7 @@ pub fn refresh_help(module: &ModuleRef) -> &'static str {
 #[cfg(test)]
 mod tests {
     use neue_core::present::present_model::SnapGroup;
-    use neue_core::stored::generated::{PrepEvent, WebEntry};
+    use neue_core::stored::generated::DeckWeb;
 
     use super::*;
 
@@ -324,8 +325,6 @@ mod tests {
     #[test]
     fn practice_is_weighed_by_the_field_of_the_deck_s_own_event() {
         let games = [game("a", "W", None), game("a", "L", None), game("b", "W", None)];
-        let doc = doc(Vec::new());
-        let event = event_of(&doc, Some("mine"));
         let web: DeckWeb = DeckWeb {
             entries: vec![
                 WebEntry { share: Some(30), ..neue_core::kotlinx::constant(r#"{"deckId":"a"}"#) },
@@ -333,12 +332,12 @@ mod tests {
             ],
             ..neue_core::kotlinx::constant(r#"{"id":"w","name":"A field"}"#)
         };
-        let (rows, expected) = practice(&games, event, Some("mine"), None, Some(&web));
+        let (rows, expected) = weighed(&games, Room::default(), (Some("mine"), None), &web.entries);
         let said: Vec<(&str, i32, Option<i32>)> = rows.iter().map(|r| (r.name.as_str(), r.games, r.share)).collect();
         assert_eq!(said, [("A", 2, Some(30)), ("B", 1, None)]);
         assert!(expected.is_some_and(|win| (win - 0.5).abs() < 0.1));
-        let (rows, expected) = practice(&games, event, Some("mine"), None, None);
+        let (rows, expected) = weighed(&games, Room::default(), (Some("mine"), None), &[]);
         assert_eq!((rows.len(), expected), (2, None), "no field, nothing to expect");
-        assert!(practice(&[], event, Some("mine"), None, Some(&web)).1.is_none());
+        assert!(weighed(&[], Room::default(), (Some("mine"), None), &web.entries).1.is_none());
     }
 }

@@ -154,13 +154,9 @@ pub trait WorldHost {
     fn groups(&self, _deck: &str) -> Vec<(String, Vec<i32>)> {
         Vec::new()
     }
-    /// `games()`: the practice games logged in Prep.
-    fn games(&self) -> Vec<TestGame> {
+    /// `games()`: the practice games of a deck as Prep counts them, or of every one.
+    fn games(&self, _deck: Option<&str>) -> Vec<TestGame> {
         Vec::new()
-    }
-    /// The practice games that count for `deck`: those of the log, and whatever else Prep counts for it.
-    fn games_of(&self, deck: &str) -> Vec<TestGame> {
-        self.games().into_iter().filter(|g| g.deck_id.as_deref() == Some(deck)).collect()
     }
     /// What the event prepared for says of its room beside the decks of its web: everyone else, and whether the clock is counted.
     fn room(&self) -> Room {

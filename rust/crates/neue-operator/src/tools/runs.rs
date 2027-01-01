@@ -17,7 +17,7 @@ use neue_pages::library::fixed;
 
 use super::{Tools, or_none, safe_id, said};
 use crate::files::{Files, Found, size};
-use crate::words::take;
+use crate::words::{WHY, named, quote, take};
 
 /// A crew's run, read off its log.
 pub(super) struct CrewRun {
@@ -145,9 +145,10 @@ impl Tools {
             .iter()
             .take(n)
             .map(|(crew, t)| {
-                let why = if kotlin::is_blank(&t.why) { String::new() } else { format!(": {}", take(&t.why, 200)) };
+                let why = if kotlin::is_blank(&t.why) { String::new() } else { format!(": {}", quote(&t.why, WHY)) };
                 let when = self.when(t.ended_at.unwrap_or(0));
-                format!("- {when} \u{b7} crew {crew} \u{b7} {} ({}) {}{why}\n", t.id, t.role, t.state.word())
+                let (id, role) = (named(&t.id), named(&t.role));
+                format!("- {when} \u{b7} crew {} \u{b7} {id} ({role}) {}{why}\n", named(crew), t.state.word())
             })
             .collect();
         or_none(&lines.concat()).to_string()
@@ -245,16 +246,16 @@ impl Tools {
         let last = ends.rev().max_by_key(|t| t.ended_at.unwrap_or(0));
         let mut out = format!(
             "- {} \u{b7} began {} \u{b7} {} tasks ({by}) \u{b7} {}",
-            conversation,
+            named(conversation),
             self.when(started),
             s.tasks.len(),
             cost(&s.spent)
         );
         if let Some(limit) = &s.limit {
-            out.push_str(&format!(" \u{b7} {limit}"));
+            out.push_str(&format!(" \u{b7} {}", quote(limit, WHY)));
         }
         if let Some(last) = last {
-            out.push_str(&format!(" \u{b7} last end: {}: {}", last.id, take(&last.why, 160)));
+            out.push_str(&format!(" \u{b7} last end: {}: {}", named(&last.id), quote(&last.why, WHY)));
         }
         out.push('\n');
         out
@@ -312,11 +313,15 @@ impl Tools {
         all.sort_by_key(|(d, _)| std::cmp::Reverse(d.changed));
         let line = |(d, f): &(Found, Found)| {
             let c = campaign::read(files.text(&f.rel).as_deref());
-            let named = c.as_ref().map(|c| c.name.as_str()).filter(|n| !kotlin::is_blank(n)).unwrap_or("(unnamed)");
-            let deck = c.as_ref().map_or("?", |c| c.deck.as_str());
+            let name = c.as_ref().map(|c| c.name.as_str()).filter(|n| !kotlin::is_blank(n));
+            let name = name.map_or("(unnamed)".to_string(), named);
+            let deck = c.as_ref().map_or("?".to_string(), |c| named(&c.deck));
             let state = if c.is_some() { Self::state_of(files, &d.rel) } else { "unreadable" };
             let (touched, told) = (self.when(d.changed), Self::told_of(files, &d.rel));
-            format!("- {} \u{b7} {named} \u{b7} deck {deck} \u{b7} {state} \u{b7} touched {touched}{told}\n", d.name())
+            format!(
+                "- {} \u{b7} {name} \u{b7} deck {deck} \u{b7} {state} \u{b7} touched {touched}{told}\n",
+                named(d.name())
+            )
         };
         all.iter().take(20).map(line).collect()
     }
@@ -324,53 +329,55 @@ impl Tools {
     pub(super) fn studies(&self, files: &Files) -> String {
         let mut all = Self::holding(files, "ai/courses", "course.json");
         all.sort_by_key(|(_, f)| std::cmp::Reverse(f.changed));
-        let line = |(d, f): &(Found, Found)| format!("- {} \u{b7} {}\n", d.name(), self.study_line(files, f));
+        let line = |(d, f): &(Found, Found)| format!("- {} \u{b7} {}\n", named(d.name()), self.study_line(files, f));
         all.iter().take(20).map(line).collect()
     }
 
     pub(super) fn crew_in_full(&self, files: &Files, r: &CrewRun) -> String {
         let s = &r.snapshot;
-        let named = |name: &str| if kotlin::is_blank(name) { "(unnamed)".to_string() } else { name.to_string() };
-        let mut out = format!("Crew {}, the run begun {} ({})\n", r.conversation, self.when(r.started), r.file.rel);
+        let begun = self.when(r.started);
+        let mut out = format!("Crew {}, the run begun {begun} ({})\n", named(&r.conversation), named(&r.file.rel));
         if let Some(p) = &s.profile {
-            out.push_str(&format!("Profile: {}\n", named(&p.name)));
+            let name = if kotlin::is_blank(&p.name) { "(unnamed)".to_string() } else { named(&p.name) };
+            out.push_str(&format!("Profile: {name}\n"));
         }
         let unpriced = if s.unpriced { " (some calls unpriced)" } else { "" };
         let over = s.overrun.input.wrapping_add(s.overrun.output);
         let over = if over > 0 { format!(" \u{b7} after its budget's stop: {over} tokens") } else { String::new() };
         out.push_str(&format!("Spent: {}{unpriced}{over}\n", cost(&s.spent)));
         if let Some(limit) = &s.limit {
-            out.push_str(&format!("Budget: {limit}\n"));
+            out.push_str(&format!("Budget: {}\n", quote(limit, WHY)));
         }
         if let Some(asking) = &s.asking {
-            out.push_str(&format!("Its budget asks: {asking}\n"));
+            out.push_str(&format!("Its budget asks: {}\n", quote(asking, WHY)));
         }
         if s.over {
             out.push_str("The run is over.\n");
         }
         for t in &s.tasks {
-            let lane = if kotlin::is_blank(&t.lane) { "?" } else { &t.lane };
-            let model = if kotlin::is_blank(&t.model) { String::new() } else { format!(" \u{b7} model {}", t.model) };
+            let lane = if kotlin::is_blank(&t.lane) { "?".to_string() } else { named(&t.lane) };
+            let model =
+                if kotlin::is_blank(&t.model) { String::new() } else { format!(" \u{b7} model {}", named(&t.model)) };
             let ended = t.ended_at.map(|at| format!(" \u{b7} ended {}", self.when(at))).unwrap_or_default();
             out.push_str(&format!(
                 "\n- {} \u{b7} {} \u{b7} {} \u{b7} lane {lane}{model} \u{b7} {} steps\n  parent {} \u{b7} spawned \
                  {}{ended} \u{b7} {}\n  brief: {}\n",
-                t.id,
-                t.role,
+                named(&t.id),
+                named(&t.role),
                 t.state.word(),
                 t.steps,
-                t.parent,
+                named(&t.parent),
                 self.when(t.spawned_at),
                 cost(&t.spent),
-                take(&t.brief, 300)
+                quote(&t.brief, 300)
             ));
             let mut say = |label: &str, words: &str| {
                 if !kotlin::is_blank(words) {
-                    out.push_str(&format!("  {label}: {words}\n"));
+                    out.push_str(&format!("  {label}: {}\n", quote(words, WHY)));
                 }
             };
             say("END", &t.why);
-            say("last progress", &take(&t.progress, 200));
+            say("last progress", &t.progress);
             say("part", &t.part);
             say("waiting on the person", t.waiting_on.as_deref().unwrap_or_default());
             say("waiting for", t.waiting_for.as_deref().unwrap_or_default());
@@ -378,11 +385,13 @@ impl Tools {
                 out.push_str("  its transcript passed its cap: not resumable\n");
             }
             if !kotlin::is_blank(&t.report) {
-                out.push_str(&format!("  report: {}\n", take(&t.report, 600)));
+                // As the one who started it reads it.
+                let report = untrusted::wrap(&format!("agent:{}", t.id), &take(&t.report, 600));
+                out.push_str(&format!("  report:\n{report}\n"));
             }
             let at = format!("ai/crews/{}/{}/session.json", r.conversation, t.id);
             if let Ok(f) = files.resolve(&at) {
-                out.push_str(&format!("  transcript: {} ({})\n", f.rel, size(f.size)));
+                out.push_str(&format!("  transcript: {} ({})\n", named(&f.rel), size(f.size)));
             }
         }
         out
@@ -391,7 +400,7 @@ impl Tools {
     pub(super) fn campaign(&self, files: &Files, id: &str) -> Option<String> {
         let at = format!("ai/swarm/{id}");
         let c = campaign::read(Some(&files.text(&format!("{at}/campaign.json"))?));
-        let or = |words: Option<&String>, none: &str| words.cloned().unwrap_or_else(|| none.to_string());
+        let or = |words: Option<&String>, none: &str| words.map_or_else(|| none.to_string(), |words| named(words));
         let mut out = format!(
             "Campaign {id} ({at}/): {} \u{b7} deck {} \u{b7} {} \u{b7} made {} \u{b7} desk {}{}\n",
             or(c.as_ref().map(|c| &c.name), "(unreadable)"),
@@ -434,7 +443,7 @@ impl Tools {
                 Element::Null => "null".to_string(),
                 _ => return None,
             };
-            (kotlin::length(&said) < 120).then(|| format!("{key} {said}"))
+            (kotlin::length(&said) < 120).then(|| format!("{} {}", named(key), named(&said)))
         };
         let words: Vec<String> = o.entries().filter_map(plain).take(12).collect();
         format!("{} \u{b7} touched {}", words.join(" \u{b7} "), self.when(f.changed))

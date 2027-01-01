@@ -112,7 +112,10 @@ fn files(package: &Package) -> Result<Vec<PathBuf>, String> {
                 continue;
             }
             if path.is_dir() {
-                if !ASIDE.contains(&name.as_str()) {
+                // A build for Android unpacks Skia's sources beside the crate that asks for them: no part of what was published, and named by
+                // the words this app keeps of Skia itself (`packaging/licences`).
+                let unpacked = package.name == "skia-bindings" && name.starts_with("skia-m");
+                if !unpacked && !ASIDE.contains(&name.as_str()) {
                     folders.push(path);
                 }
             } else if NAMES.iter().any(|begins| name.to_uppercase().starts_with(begins))

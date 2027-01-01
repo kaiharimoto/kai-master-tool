@@ -99,10 +99,17 @@ pub const ENOUGH: usize = 10;
 /// logged before its first game; and the rounds left out as undecided.
 #[must_use]
 pub fn rounds(games: &[TestGame], deck_id: Option<&str>) -> (Vec<Call>, usize) {
+    rounds_at(games, deck_id, None)
+}
+
+/// [`rounds`], those of one `event` alone, each still called from every game before it.
+#[must_use]
+pub fn rounds_at(games: &[TestGame], deck_id: Option<&str>, event: Option<&str>) -> (Vec<Call>, usize) {
     let mine: Vec<&TestGame> = games.iter().filter(|g| deck_id.is_none() || g.deck_id.as_deref() == deck_id).collect();
     let mut undecided = 0;
     let mut calls = Vec::new();
     let played = mine.iter().copied().filter(|g| g.event_id.is_some() && g.round.is_some());
+    let played = played.filter(|g| event.is_none() || g.event_id.as_deref() == event);
     for ((event, round, opponent), list) in grouped(played, |g| (g.event_id.as_deref(), g.round, g.opponent.as_str())) {
         let (Some(event), Some(round), Some(one)) = (event, round, list.first()) else { continue };
         let wins = list.iter().filter(|g| g.won()).count();

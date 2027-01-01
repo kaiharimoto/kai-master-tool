@@ -289,6 +289,29 @@ mod tests {
         assert_eq!((says("guides/a.md"), says("guides/a.book.json")), ("- of a".into(), "a's book".into()));
     }
 
+    /// By either way a deck is copied, its copy's guide says which of its words Ai wrote by itself, as the guide it was copied from does
+    /// (B1678).
+    #[test]
+    fn a_copys_guide_says_which_of_its_words_are_ais_own() {
+        use neue_core::ai::memory::ai_memory;
+        use neue_core::ai::memory::memory_review::MemoryChange;
+        use neue_core::ai::memory::remembered::{self, Marks};
+        let (folder, app) = app();
+        write(&app, "guides/a.md", "- the person's\n- Ai's own").expect("kept");
+        let change = MemoryChange { path: "guides/a.md".into(), added: vec!["Ai's own".into()], removed: Vec::new() };
+        let marks = Marks::default().with(remembered::of(&change, "a chat", 1));
+        write(&app, &remembered::path("guides/a.md"), &remembered::write(&marks).expect("words")).expect("kept");
+        carry_learning(&app, "a", "b");
+        crate::reader::shelf::carry(folder.root(), "a", "c").expect("carried");
+        for copy in ["b", "c"] {
+            let guide = ai_memory::parse(&read(&app, &format!("guides/{copy}.md")).expect("a guide")).entries;
+            let marks = read(&app, &remembered::path(&format!("guides/{copy}.md")));
+            let marks = remembered::read(Some(&marks.expect("its marks"))).expect("they read").marks;
+            let ai: Vec<_> = marks.iter().filter_map(|mark| mark.stands("guides/x.md", &guide)).collect();
+            assert_eq!((ai.len(), ai[0].added.as_slice()), (1, ["Ai's own".to_string()].as_slice()), "{copy}");
+        }
+    }
+
     /// Nor what lies outside Ai's folder: a combo, the goldfish's runs and the boards the copy has made since are its own, and what
     /// it has not is carried. Of the Mapper's folder a copy with a library of its own takes nothing.
     #[test]

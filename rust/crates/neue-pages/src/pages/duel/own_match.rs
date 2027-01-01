@@ -5,7 +5,7 @@
 //! - **What was brought** is found again as a game ends, not kept: the builder's deck, or the library's, of the very cards the seat was dealt.
 //!   A deck that is neither any more is played on with, and has nothing to side.
 //! - **The score lives as long as the app does.** One that starts again with an ended duel on its table counts that as the first.
-//! - Prep has each game as it has any duel here, with its number in the match.
+//! - Prep has each game as it has any duel here, with its number in the match, as one of the deck that was brought (B1802).
 
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::lounge::lounge_match::MatchScore;
@@ -213,6 +213,12 @@ impl Duels {
     pub(super) fn game_of_the_match(&self, g: &DuelGame) -> i32 {
         let own = self.own_match.as_ref().filter(|own| own.id == g.header.id);
         own.and_then(|own| own.rules.score()).map_or(1, |s| s.games.max(1))
+    }
+
+    /// The decks brought to the match that the game on the table is of: what a sided game is counted for; none where there is no match.
+    pub(super) fn brought_to_the_match(&self, g: &DuelGame) -> Vec<Deck> {
+        let own = self.own_match.as_ref().filter(|own| own.id == g.header.id);
+        own.map(|own| own.seats.iter().map(|seat| seat.brought.clone()).collect()).unwrap_or_default()
     }
 
     fn name_at(&self, seat: i32) -> String {

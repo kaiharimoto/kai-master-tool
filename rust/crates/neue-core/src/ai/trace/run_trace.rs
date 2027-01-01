@@ -163,6 +163,10 @@ pub struct RunTracer {
     failure: String,
     out_of_steps: bool,
     served: String,
+    /// Where an OpenAI-like one is asked: it is priced by that.
+    base_url: Option<String>,
+    /// What its rounds cost, each by itself; none once one of them has no price.
+    spent: Option<f64>,
 }
 
 impl RunTracer {
@@ -184,7 +188,21 @@ impl RunTracer {
             failure: String::new(),
             out_of_steps: false,
             served: String::new(),
+            base_url: None,
+            spent: Some(0.0),
         }
+    }
+
+    /// The same, of a provider asked at `base_url`.
+    #[must_use]
+    pub fn at(self, base_url: Option<&str>) -> Self {
+        Self { base_url: base_url.map(str::to_string), ..self }
+    }
+
+    /// What `used` cost: the provider's own word first, then the list price of the model that answered, then that of the one asked.
+    fn cost(&self, used: &Usage) -> Option<f64> {
+        let of = |model: &str| prices::of_connection(&self.provider, self.base_url.as_deref(), model);
+        used.cost_usd.or_else(|| of(&self.served).or_else(|| of(&self.model)).map(|p| prices::cost(p, used)))
     }
 
     /// `live()`: the run so far, its spend before it ends.
@@ -217,6 +235,7 @@ impl RunTracer {
             cache_read: u.cache_read,
             cache_write: u.cache_write,
         });
+        self.spent = self.spent.zip(self.cost(u)).map(|(sum, one)| sum + one);
         self.usage = self.usage.plus(u);
     }
 
@@ -254,8 +273,10 @@ impl RunTracer {
         if total.cost_usd.is_some() {
             self.usage.cost_usd = total.cost_usd;
         }
+        // Rounds it was not told of, or not whole, are in the total alone.
         if total.input.wrapping_add(total.output) > self.usage.input.wrapping_add(self.usage.output) {
             self.usage = Usage { cost_usd: total.cost_usd.or(self.usage.cost_usd), ..total.clone() };
+            self.spent = None;
         }
         self.out_of_steps = out_of_steps;
     }
@@ -286,9 +307,8 @@ impl RunTracer {
                 chars: 0,
             });
         }
-        let base = if kotlin::is_blank(&self.served) { self.model.as_str() } else { self.served.as_str() };
-        let price = prices::of(&self.provider, base).or_else(|| prices::of(&self.provider, &self.model));
-        let cost = self.usage.cost_usd.or_else(|| price.map(|p| prices::cost(p, &self.usage)));
+        let none = self.rounds.is_empty() && self.usage.cost_usd.is_none();
+        let cost = self.spent.filter(|_| !none).or_else(|| self.cost(&self.usage));
         RunTrace {
             version: VERSION,
             id: self.id.clone(),
@@ -522,6 +542,9 @@ fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// The mode of a run that is a video being watched (B1744).
+pub const VIDEO: &str = "video";
+
 /// `TraceWords.run(t)`: one run in a line.
 #[must_use]
 pub fn run_words(t: &RunTrace) -> String {
@@ -546,6 +569,14 @@ pub fn run_words(t: &RunTrace) -> String {
     }
     if let Some(cost) = t.cost_usd {
         parts.push(format!("\u{2248} {}", prices::dollars(cost)));
+    }
+    if t.mode == VIDEO {
+        // No talk of its own, and watched by another model than the conversation's: said, and where its price is not known that too.
+        parts[0] = format!("A video watched by {}", t.model);
+        parts.remove(1);
+        if t.cost_usd.is_none() && t.usage.read() > 0 {
+            parts.push("no price known, counted as nothing".to_string());
+        }
     }
     if t.end != DONE {
         parts.push(t.end.clone());

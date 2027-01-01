@@ -32,7 +32,10 @@ pub(super) fn stands(app: &App) -> Reply {
         let used = roster.in_use();
         let name = roster.of(&used).map_or_else(|| "Search".to_string(), |p| p.name);
         let line = reading.ratings.iter().find(|r| r.player == used).map_or_else(
-            || "The ladder: nothing played yet".to_string(),
+            || match reading.older {
+                0 => "The ladder: nothing played yet".to_string(),
+                older => format!("The ladder: {older} games from before, none by the rules as they are now"),
+            },
             |r| {
                 let [elo, low, high] = [r.elo, r.low, r.high].map(round_to_long);
                 format!("{name} {elo} ({low}\u{2013}{high}) over {} games", reading.games)

@@ -118,8 +118,6 @@ type Prints = HashMap<(String, i32), Option<Rc<PdfImage>>>;
 struct Goods {
     book: GuideBook,
     notes: BookNotes,
-    /// Whether its deck is the one on the builder.
-    live: bool,
     /// The day the guide was last changed.
     updated: String,
     decks: Decks,
@@ -172,7 +170,6 @@ impl Goods {
         let covers = reader.source.as_ref().map(|source| source.covers.clone()).unwrap_or_default();
         Some(Goods {
             notes: shelf::marks(app, deck),
-            live: reader.on_builder(app),
             decks: reader.decks(),
             fitted: reader.fitted.clone(),
             ..Self::bare(app, book, covers)
@@ -186,7 +183,6 @@ impl Goods {
         let worn = |card: &Card| Some((card.id, app.faces.worn(card.id.0))).filter(|(id, worn)| id.0 != *worn);
         Goods {
             notes: BookNotes::default(),
-            live: false,
             updated: date(app, if book.updated_at > 0 { book.updated_at } else { shelf::now() }),
             decks: Decks::default(),
             covers,
@@ -251,11 +247,10 @@ impl Making {
         self.cards.by_name(name).cloned()
     }
 
-    /// The deck's names; its Extra and Side Decks only where they are known, as Kotlin's print has them.
-    fn lists(&self, all: bool) -> Lists {
-        let (decks, known) = (&self.decks, all || self.live);
-        let of = |names: &Option<Vec<String>>| names.clone().filter(|_| known);
-        Lists { main: decks.main.clone(), extra: of(&decks.extra), side: of(&decks.side) }
+    /// The deck's names, whichever deck is on the builder: Kotlin's print had the Extra and the Side Deck of that one alone (B1781).
+    fn lists(&self) -> Lists {
+        let Decks { main, extra, side, .. } = self.decks.clone();
+        Lists { main, extra, side }
     }
 
     fn face(&self, name: &str) -> Option<Image> {
@@ -303,7 +298,7 @@ impl Making {
     fn paper(&self, slides: bool) -> Option<Vec<u8>> {
         let back = card_back::picture().and_then(|image| jpeg(&image, image.width(), 85));
         let back = back.map(|(w, h, bytes)| Rc::new(PdfImage::jpeg(w, h, bytes)));
-        let (lists, family) = (self.lists(false), books_type());
+        let (lists, family) = (self.lists(), books_type());
         let art = |name: &str| self.print(name, 240);
         let hero = |name: &str| self.print(name, 600).or_else(|| self.print(name, 240));
         let kind = |name: &str| self.card(name).as_ref().and_then(letter);
@@ -334,7 +329,7 @@ impl Making {
     /// The guide as one page for a browser, everything it shows inside it.
     fn page(&self, book: &GuideBook, preview: bool) -> Result<String, String> {
         let failed = |_| "The guide could not be made".to_string();
-        let lists = self.lists(true);
+        let lists = self.lists();
         let hero = book_pdf::hero(book);
         let art = |name: &str| self.address(name, 480);
         let large = |name: &str| self.address(name, 600).or_else(|| self.address(name, 480));
@@ -360,6 +355,7 @@ impl Making {
                     links: Some(&links),
                     image: &image,
                     fit: fit.as_ref(),
+                    updated: &self.updated,
                     ..Reading::plain(&self.notes)
                 };
                 let cover = hero.as_deref().filter(|_| book.home.artwork == "cover").and_then(large);

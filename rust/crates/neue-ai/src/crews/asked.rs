@@ -174,15 +174,20 @@ impl Crews {
         if open.profile.is_some() { open.crew.is_over() } else { self.has_kept_a_run(conversation) }
     }
 
-    /// Whether a crew of `conversation` ran under a profile, by the logs that are kept of it. One that cannot be read says so too.
+    /// Whether a crew of `conversation` ran under a profile, by the logs that are kept of it, and by the line that is kept of one whose log was
+    /// cleared (B1692). One that cannot be read says so too.
     fn has_kept_a_run(&self, conversation: &str) -> bool {
         let (of, files) = (folder(conversation), &*self.0.files);
+        // The log of one begun here without a profile is known for what it is, and may stand empty while its first line is written.
+        let own = self.opened(conversation).filter(|open| open.profile.is_none() && !open.read);
+        let own = own.map(|open| open.hosting.log.clone());
         // The profile is a log's first entry.
         let profiled = |name: &String| {
             let text = kept(files, &format!("{of}/{name}")).ok().flatten().unwrap_or_default();
             crew_log::read(text.lines().next().unwrap_or_default()).first().is_none_or(|e| e.kind == crew_log::PROFILE)
         };
-        files.list(&of).iter().filter(|name| is_log(name).is_some()).any(profiled)
+        let others = |name: &&String| is_log(name).is_some() && own.as_deref() != Some(&*format!("{of}/{name}"));
+        files.list(&of).iter().filter(others).any(profiled) || self.has_cleared_a_run(conversation)
     }
 
     /// `budgeted(conversation)`: its crew when the person started it under a profile, and its run is not over.

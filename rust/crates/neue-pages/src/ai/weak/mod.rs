@@ -105,8 +105,7 @@ pub(crate) fn open(app: &mut App) {
 /// The records being read, away from the window.
 fn begun(app: &mut App) -> Result<Work<Found>, String> {
     let root = app.folder.clone().ok_or("This window keeps nothing, so nothing is recorded in it.")?;
-    // An event's round is a match's result, and no game of its own.
-    let games = app.with(|prep: &mut Prep, _| prep.doc().games.iter().filter(|g| g.round.is_none()).cloned().collect());
+    let games = app.with(|prep: &mut Prep, _| prep.doc().games.clone());
     let saved: &[_] = app.held::<Webs>().map(Webs::saved).unwrap_or_default();
     let cards = &app.builder.cards;
     let prints = |deck| ledger::prints(deck, Some(&|id| cards.by_id(id)));

@@ -168,7 +168,11 @@ impl Tools {
         let paged = |text: String| Ok(Said::from(self.page(&text, input)));
         match name {
             names::STATUS => paged(self.status()?),
-            names::FILES => paged(self.list(input)?),
+            // Whatever wrote a file there gave it its name.
+            names::FILES => {
+                let listed = self.page(&self.list(input)?, input);
+                Ok(untrusted::wrap("the names in the data folder", &listed).into())
+            }
             names::READ => self.read(input),
             names::LOG => self.log(input),
             names::RUNS => paged(self.runs(input)?),

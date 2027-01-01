@@ -22,17 +22,44 @@
     return what(ends.signal).finally(() => clearTimeout(clock));
   };
 
-  // The same for what may be asked twice, and asked again beside itself every five seconds: a browser asks on the connections it has, and after
-  // the line was another one for a while those are dead, without its knowing, one after the other.
-  const beside = (ms, path, reads) => {
-    const ends = new AbortController(), clock = setTimeout(() => ends.abort(), ms);
-    let asked = 0, more = 0;
-    return new Promise((done, fails) => {
-      const ask = () => { asked++; fetch(path, { signal: ends.signal }).then(reads).then(done).catch(e => { if (!--asked) fails(e); }); };
-      more = setInterval(ask, 5000);
-      ask();
-    }).finally(() => { clearTimeout(clock); clearInterval(more); ends.abort(); });
-  };
+  // Who this is, which may be asked as often as one likes. A browser asks on the connections it has, and after the line was another one for
+  // a while those are dead, without its knowing: up to six of them, and it opens no seventh. So every five seconds five more are asked at
+  // once, and those before them let go of with the connections they were on. The first stays: a line may only be slow.
+  const who = (ms, at_once) => new Promise((done, fails) => {
+    const first = new AbortController(), all = [first];
+    const ask = ends => fetch('/api/me', { signal: ends.signal }).then(r => [r.status, r.headers.get('X-Lounge-Known') === '1']);
+    const five = () => {
+      if (all.length > 1) all.pop().abort();
+      const ends = new AbortController();
+      all.push(ends);
+      for (let i = 0; i < 5; i++) ask(ends).then(over(done), () => {});
+    };
+    const over = does => it => { clearTimeout(clock); clearInterval(more); does(it); for (const ends of all.splice(0)) ends.abort(); };
+    const more = setInterval(five, 5000), clock = setTimeout(over(fails), ms);
+    // Turned away at once there is nobody there. Broken off later it is one line that is, and the others go on.
+    if (at_once) five(); else ask(first).then(over(done), why => { if (all.length === 1) over(fails)(why); });
+  });
+
+  // The passcode given. Never simply asked twice: a wrong one would count twice at the door. So after five seconds the door is asked who this
+  // is, which counts nothing; where that is answered and the passcode is not, it went out on a connection that is dead, and is given once more,
+  // on the one that has just answered. A line that hangs gives the button back.
+  const enters = body => new Promise(done => {
+    const gives = () => {
+      const ends = new AbortController(), clock = setTimeout(() => ends.abort(), 20000);
+      const came = fetch('/api/enter', { signal: ends.signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).then(async r => [r.status, await r.text()]);
+      return { ends, came: came.catch(() => [0, '']).finally(() => clearTimeout(clock)) };
+    };
+    const first = gives();
+    let over = false, again = false;
+    const told = came => { over = true; clearTimeout(looks); done(came); };
+    const looks = setTimeout(() => who(15000, true).then(() => {
+      if (over) return;
+      again = true;
+      first.ends.abort();
+      gives().came.then(told);
+    }).catch(() => {}), 5000);
+    first.came.then(came => { if (!again) told(came); });
+  });
 
   // One whose length is its own matter is given up once nothing of it has come for `ms`: over a line that died a browser waits for
   // minutes, and says nothing. `counts` is told how long each part is, and `lost` that the line went, which is no fault of what came.
@@ -118,13 +145,11 @@
   const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('lounge') : null;
   if (tabs) tabs.onmessage = () => tell({ is: 'elsewhere' });
   const does = {
-    me: () => beside(20000, '/api/me', r => [r.status, r.headers.get('X-Lounge-Known') === '1']).catch(() => [0, false])
+    me: () => who(20000).catch(() => [0, false])
       .then(([status, known]) => tell({ is: 'me', status, known })),
     // It is in: the host said so. Safari takes away what a script kept after a week without a visit, and leaves the door's own cookies.
     remember: a => { if (tabs) tabs.postMessage('in'); within(20000, signal => fetch('/api/keep', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })).catch(() => {}); },
-    // A line that hangs gives the button back too.
-    enter: a => within(20000, signal => fetch('/api/enter', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })
-      .then(async r => [r.status, await r.text()])).catch(() => [0, '']).then(([status, words]) => tell({ is: 'entered', status, words })),
+    enter: a => enters(a.body).then(([status, words]) => tell({ is: 'entered', status, words })),
     cards: () => flows(30000, '/cards.json').then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0))
       .then(bytes => gives(0, new Uint8Array(bytes))),
     open,

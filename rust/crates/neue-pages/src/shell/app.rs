@@ -15,6 +15,7 @@ use neue_core::edition;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::model::unknown_card;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::ydk::deck_file;
@@ -44,8 +45,9 @@ use crate::foil::Shine;
 use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
+use crate::reader::shelf;
 use crate::zen::Zen;
-use crate::{cuts, effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
+use crate::{cuts, drafts, effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -131,6 +133,8 @@ pub struct App {
     /// Ai's files whose last read failed, though they are there (`AiFiles.unread`): what is made of nothing is not written over
     /// one.
     pub(crate) unread: RefCell<BTreeSet<String>>,
+    /// What is half written in a dialog while the app is not there.
+    pub(crate) drafts: RefCell<crate::drafts::Waiting>,
     /// Whether a file is held over the window, to be dropped on it.
     pub dropping: bool,
     /// The modifiers held now.
@@ -335,6 +339,7 @@ impl App {
             every: Every::default(),
             models: None,
             folder: None,
+            drafts: RefCell::default(),
             unread: RefCell::default(),
             books: BookLock::default(),
             shares: false,
@@ -539,6 +544,16 @@ impl App {
         self.going = Some((page, about));
     }
 
+    /// Turn to Settings at `topic`: whoever is sent there is sent to the place itself (B1722).
+    pub fn go_to_settings(&mut self, topic: SettingsTopic) {
+        self.go(PageId::Settings, Some(topic.name().into()));
+    }
+
+    /// The same, and `row` of it brought into view.
+    pub fn go_to_setting(&mut self, topic: SettingsTopic, row: &str) {
+        self.go(PageId::Settings, Some(format!("{}\n{row}", topic.name())));
+    }
+
     /// The page it is about to turn to.
     pub fn going(&self) -> Option<PageId> {
         self.going.as_ref().map(|(page, _)| *page)
@@ -585,7 +600,7 @@ impl App {
         let taken = shot::follow(self);
         let paired = remote::follow(self);
         let listed = lists::follow(self);
-        let found = self.builder.seek() || listed;
+        let found = self.builder.seek() || listed || crate::offline::follow(self);
         field::beside(self) || cut || ruled || read || judged || written || presented || taken || paired || found
     }
 
@@ -704,6 +719,20 @@ impl App {
     /// A picture handed to the newest dialog. Whether it took it.
     pub(crate) fn dialog_given(&mut self, picture: &[u8]) -> bool {
         self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, picture))) == Some(true)
+    }
+
+    /// Every dialog open told that the app is out of sight.
+    pub fn out_of_sight(&mut self) {
+        drafts::begin(self);
+        shelf::out_of_sight(self);
+        let mut open = std::mem::take(&mut self.dialogs);
+        for dialog in &mut open {
+            dialog.out_of_sight(self);
+        }
+        // One that had another opened has it over itself.
+        open.append(&mut self.dialogs);
+        self.dialogs = open;
+        drafts::keep(self);
     }
 
     /// The dialogs open, the first opened first.

@@ -181,7 +181,7 @@ pub trait Home: Send + Sync {
         let _ = (deck, entries);
         Some(Vec::new())
     }
-    /// The draft `came` names is settled, and its rules refused some of it: that is kept with them.
+    /// The draft `came` names is settled, and its rules refused some of it: that is kept with them, each by where it would stand.
     fn rules_refused(&self, deck: &str, entries: &[(String, Claim)], came: &str) {
         let _ = (deck, entries, came);
     }

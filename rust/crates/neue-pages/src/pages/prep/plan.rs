@@ -582,7 +582,7 @@ pub(super) fn cut_record(words: &str) -> String {
 }
 
 /// The chance of the cut and the record it takes, when the event has one.
-pub(in crate::pages) fn cut_words(r: &Reading) -> Option<String> {
+pub(crate) fn cut_words(r: &Reading) -> Option<String> {
     let (cut, swiss, record) = (r.cut?, r.swiss?, r.cut_record.as_deref().map(cut_record)?);
     let top = swiss.top_cut;
     Some(if r.games == 0 {
@@ -698,7 +698,7 @@ pub(super) fn not_legal(app: &App, e: &PrepEvent, mine: &StoredDeck) -> Option<I
         return None;
     }
     let (validation, _) = checked(app, e, deck);
-    let items = prep_plan::check(deck, &validation, &webs::in_use(app, mine), e.tier, None);
+    let items = prep_plan::check(deck, &validation, &webs::in_use_at_event(app, mine), e.tier, None);
     items.into_iter().next().filter(|legal| !legal.ok)
 }
 
@@ -733,12 +733,12 @@ fn ready(sheet: &Sheet<'_>) -> Node {
     let deck = webs::deck_of(app, mine);
     let (validation, rules) = checked(app, e, deck);
     let extra = |id| find(id).map(Card::is_extra_deck);
-    let items = prep_plan::check(deck, &validation, &webs::in_use(app, mine), e.tier, Some(&extra));
+    let items = prep_plan::check(deck, &validation, &webs::in_use_at_event(app, mine), e.tier, Some(&extra));
     let mut items = prep::waiting(items, app.builder.unjudged_of(deck));
     let name = |id: neue_core::model::card::CardId| find(id).map_or_else(|| format!("#{}", id.0), |c| c.name.clone());
     // Its shares are of the decks named, which here may be less than the room.
     items.extend(
-        prep_plan::coverage(&sheet.webs.coverage(app, mine), name)
+        prep_plan::coverage(&sheet.webs.event_coverage(app, mine), name)
             .map(|item| Item { detail: item.detail.replace("of the field", "of the decks you expect"), ..item }),
     );
     for item in items {

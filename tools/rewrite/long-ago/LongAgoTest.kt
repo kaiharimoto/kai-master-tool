@@ -16,7 +16,8 @@ import kotlinx.serialization.json.jsonObject
 /**
  * A duel as this release writes it, and as this release reads one. `NEUE_LONG_AGO` names a folder: with `write` in
  * `NEUE_LONG_AGO_DOES` made-up duels are written there by this release's own code, each as `<n>.duel`; and either way every `*.duel`
- * there is read, and what this release makes of it, step by step, goes beside it as `<n>.<NEUE_LONG_AGO_AS>`. Nothing here names
+ * there is read, and what this release makes of it, step by step, goes beside it as `<n>.<NEUE_LONG_AGO_AS>`. With `on` each
+ * duel there is first played on by this release, and written again (`there-and-back.py`). Nothing here names
  * what came after 1.0.76: a move is told in JSON, and one this release has no word for is not made.
  */
 class LongAgoTest {
@@ -47,7 +48,9 @@ class LongAgoTest {
         val zone = """{"t":"zone","seat":$seat,"kind":"${any(listOf("MONSTER", "SPELL", "MONSTER", "FIELD", "EMZ"))}","index":${below(5)}}"""
         val pile = """{"t":"pile","seat":$seat,"kind":"${any(listOf("HAND", "DECK", "EXTRA", "GY", "BANISHED"))}","at":${any(listOf("null", "0", "-1", "2"))}}"""
         val pos = any(listOf("FACE_UP_ATK", "FACE_UP_DEF", "FACE_DOWN_DEF", "FACE_DOWN_ATK"))
-        return when (below(48)) {
+        val mine = any(s.onField().filter { s.card(it)?.controller == s.active }) ?: field
+        val theirs = any(s.onField().filter { s.card(it)?.controller != s.active })
+        return when (below(62)) {
             0, 1, 2 -> """{"t":"phase","phase":"${any(phases)}"}"""
             3, 4 -> """{"t":"end"}"""
             5, 6 -> """{"t":"draw","seat":$seat,"n":${1 + below(2)}}"""
@@ -83,6 +86,17 @@ class LongAgoTest {
             41 -> """{"t":"answer","seat":$seat,"respond":${below(2) == 0}}"""
             42 -> """{"t":"move","uid":$field,"to":{"t":"void"}}"""
             43 -> if (below(12) == 0) """{"t":"concede","seat":$seat}""" else """{"t":"draw","seat":$seat,"n":1}"""
+            // An attack by whoever's turn it is, and the Battle Phase where it is another.
+            in 48..52 -> if (s.phase.name != "BATTLE") """{"t":"phase","phase":"BATTLE"}"""
+            else """{"t":"attack","seat":${s.active},"attacker":$mine,"target":$theirs}"""
+            53 -> """{"t":"ping","seat":$seat,"kind":"think","place":$zone}"""
+            54 -> """{"t":"stow","seat":$seat,"coin":${below(2) == 0}}"""
+            55 -> """{"t":"pick","seat":$seat,"to":{"t":"pile","seat":$seat,"kind":"BANISHED"},"among":[$uid,$other,$hand],"n":2,"pos":"FACE_DOWN_DEF","how":"banish"}"""
+            56 -> """{"t":"propose","seat":${1 - s.active},"end":true}"""
+            57 -> """{"t":"thinking","seat":$seat,"on":false}"""
+            58 -> """{"t":"token","seat":$seat,"to":$zone,"pos":"FACE_UP_ATK","code":900000099}"""
+            59 -> """{"t":"target","seat":$seat,"from":$field,"to":[$uid],"on":false}"""
+            60 -> """{"t":"chain","seat":$seat}"""
             else -> {
                 val how = any(listOf("tribute", "ritual", "fusion", "synchro", "xyz", "link", "search", "detach", "material", "pendulum"))
                 """{"t":"move","uid":${any(listOf(uid, hand, field))},"to":${any(listOf(zone, zone, pile))},"pos":"$pos","how":"$how"}"""
@@ -114,9 +128,32 @@ class LongAgoTest {
             val fx = any(uids)?.takeIf { below(5) == 0 }?.let { """{"uid":$it,"effect":"${any(listOf("e1", "proc", "rule"))}","part":"${any(listOf("cost", "activate", "resolve", "proc"))}","verified":${below(2) == 0}}""" }
             val more = mutableMapOf<String, JsonElement>("by" to DuelCodec.json.parseToJsonElement(by))
             if (fx != null) more["fx"] = DuelCodec.json.parseToJsonElement(fx)
+            // A move of a version still to come, which changes nothing here and is kept as it is.
+            val later = DuelCodec.json.parseToJsonElement("""{"t":"from-later","seat":1,"what":[1,{"é":null}]}""")
+            val kind = (e.jsonObject["action"]!!.jsonObject["t"] as JsonPrimitive).content
+            if (kind == "note" && below(2) == 0 && runCatching { DuelCodec.json.decodeFromString(DuelEntry.serializer(), JsonObject(e.jsonObject + ("action" to later)).toString()) }.isSuccess) more["action"] = later
             JsonObject(e.jsonObject + more)
         }
         return DuelCodec.json.decodeFromString(DuelRecord.serializer(), JsonObject(whole + ("entries" to JsonArray(made))).toString())
+    }
+
+    private fun on(from: DuelGame, steps: Int): DuelGame {
+        var g = from
+        for (step in 0 until steps) {
+            val seat = if (below(5) == 0) 1 - g.state.active else g.state.active
+            if (below(12) == 0) { g = if (below(3) > 0) g.undo() else g.undo().undo().redo(); continue }
+            val moves = if (below(5) < 3) verb(g.state, seat) else listOfNotNull(act(raw(g.state)))
+            if (moves.isNotEmpty()) g = g.act(moves, seat, 1000L * step).game
+        }
+        return g
+    }
+
+    /** A duel another version left in play, gone on with and left again, and a note put in its past. */
+    private fun goesOn(n: Int, text: String): String {
+        seed = n * 104_729L + 3
+        val r = DuelCodec.decode(text) ?: error("$n is not read")
+        val g = on(DuelGame.of(r), 45)
+        return DuelCodec.encode(Replays.annotate(g.record(r.name, parent = r.parent, parentAt = r.parentAt, saved = r.saved + 1), 14 + below(20), "later", 1))
     }
 
     private fun play(n: Int): DuelRecord {
@@ -125,19 +162,14 @@ class LongAgoTest {
         val seats = (0..1).joinToString(",") { """{"name":"${listOf("Aster", "Birch")[it]}","main":${deck(900000001, 40)},"extra":${deck(900000901, 15)},"deckId":"d$it","deckName":"Deck $it"}""" }
         val header = DuelCodec.json.decodeFromString(
             DuelHeader.serializer(),
-            """{"id":"d$n","seed":${n * 1_000_003L},"seats":[$seats],"first":${n % 2},"solo":${n % 7 == 0},"created":17$n,"openingRoll":${n % 3 == 0}}""",
+            """{"id":"d$n","seed":${n * 1_000_003L},"seats":[$seats],"first":${n % 2},"solo":${n % 7 == 0},"created":17$n,"openingRoll":${n % 3 == 0}${if (n % 4 == 1) ",\"startLp\":4000,\"handSize\":4" else ""}}""",
         )
         var g = DuelGame.start(header, 5)
         if (n % 3 == 0) for (round in 0 until 8) {
             for (seat in 0..1) act("""{"t":"opening-roll","seat":$seat}""")?.let { a -> g = g.act(listOf(a), seat, 6).game }
             for (seat in 0..1) act("""{"t":"go-first","seat":$seat,"first":${below(2) == 0}}""")?.let { a -> g = g.act(listOf(a), seat, 6).game }
         }
-        for (step in 0 until 150) {
-            val seat = if (below(5) == 0) 1 - g.state.active else g.state.active
-            if (below(12) == 0) { g = if (below(3) > 0) g.undo() else g.undo().undo().redo(); continue }
-            val moves = if (below(5) < 3) verb(g.state, seat) else listOfNotNull(act(raw(g.state)))
-            if (moves.isNotEmpty()) g = g.act(moves, seat, 1000L * step).game
-        }
+        g = on(g, 150)
         if (below(3) == 0) g = g.undo().undo()
         var r = g.record("Example duel $n", parent = if (n % 5 == 0) "r9" else null, parentAt = if (n % 5 == 0) 12 else null, saved = 17L * n)
         if (n % 4 == 0) {
@@ -204,6 +236,11 @@ class LongAgoTest {
             File(folder, "$n.duel").writeText(text)
             val steps = told(text).lineSequence().last { it.startsWith("combo\t") }.removePrefix("combo\t")
             File(folder, "$n.combo").writeText(steps)
+        }
+        if (System.getenv("NEUE_LONG_AGO_DOES") == "on") for (f in folder.listFiles()!!.filter { it.extension == "duel" }) {
+            val text = goesOn(f.nameWithoutExtension.toInt(), f.readText())
+            f.writeText(text)
+            File(folder, "kept/duel/replays/d${f.nameWithoutExtension}.json").writeText(text)
         }
         for (f in folder.listFiles()!!.filter { it.extension == "duel" }) {
             val out = runCatching { told(f.readText()) }.getOrElse { "threw ${it.stackTraceToString()}" }

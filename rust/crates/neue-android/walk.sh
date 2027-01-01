@@ -180,17 +180,34 @@ wait_top() {
   done
   return 1
 }
-# A tap in the middle of the box <name> of the page's last layout; fails the step when it is not there.
+# The middle of the box <name> once it is read twice in the same place: the bar moves as *Update* comes into it, some seconds after a
+# start, and a list goes on gliding after the finger that drew it. After eight looks, where it was last.
+stands() {
+  local was now
+  was=$(centre "$1")
+  for _ in 1 2 3 4 5 6 7 8; do
+    sleep 0.7
+    now=$(centre "$1")
+    [ "$now" = "$was" ] && break
+    was=$now
+  done
+  echo "$now"
+}
+# A tap in the middle of the box <name> of the page's last layout; fails the step when it is not there. What the bar holds is pressed once
+# it stands still (run 53125480558: Update had come in between, and the finger meant for More met it).
 tap_name() {
   local x y
-  read -r x y <<< "$(centre "$1")"
+  case $1 in
+    action:* | shell:* | ai:badge) read -r x y <<< "$(stands "$1")" ;;
+    *) read -r x y <<< "$(centre "$1")" ;;
+  esac
   if [ -z "${x:-}" ]; then fail "no $1 on the page to tap (layout: $(layout | tr ' ' '\n' | grep -E '^(action|menu):' | tr '\n' ' '))"; return 1; fi
   adb shell input tap "$x" "$y"
 }
 # The bar's More opened, and its row <name> tapped. More is taller than a phone: a row not on show has no height in the
 # layout, one at the foot only a part of its own, so a finger draws the menu up until the row stands whole.
 more() {
-  local x y n was now met
+  local x y n met
   tap_name action:more || return 1
   sleep 2
   for _ in 1 2 3 4 5 6; do
@@ -201,16 +218,9 @@ more() {
     sleep 1
   done
   if [ "$(tall "menu:more:$1")" -lt 80 ]; then fail "More's row $1 is not drawn into sight"; return 1; fi
-  # The list goes on gliding after the finger that drew it: the row is pressed once it stays where it is.
-  was=
-  for _ in 1 2 3 4 5 6 7 8; do
-    now=$(centre "menu:more:$1")
-    [ "$now" = "$was" ] && break
-    was=$now
-    sleep 0.7
-  done
   n=$(count NeueTouch)
-  tap_name "menu:more:$1" || return 1
+  read -r x y <<< "$(stands "menu:more:$1")"
+  adb shell input tap "$x" "$y"
   cwait "$n" NeueTouch 'pressed ' 5
   met=$(cafter "$n" NeueTouch | sed -n 's/.* pressed //p' | head -1)
   if [ "$met" != "menu:more:$1" ]; then fail "the finger meant More's row $1 and met ${met:-nothing}"; return 1; fi

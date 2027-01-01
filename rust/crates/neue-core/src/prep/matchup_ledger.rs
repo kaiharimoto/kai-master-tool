@@ -59,10 +59,73 @@ pub fn gather(prep: &[TestGame], records: &[Record], deck_id: &str, lineage: &[(
 /// `fromRecords(records, deckId)`: a deck's Lounge and Ai vs Ai games, read off their records as Prep would log them.
 #[must_use]
 pub fn from_records(records: &[Record], deck_id: &str) -> Vec<TestGame> {
-    records.iter().filter_map(|r| from_record(r, deck_id)).collect()
+    records.iter().zip(in_matches(records)).filter_map(|(r, of)| from_record(r, &of, deck_id)).collect()
 }
 
-fn from_record(r: &Record, deck_id: &str) -> Option<TestGame> {
+/// Every deck's games, each once: Prep's, and the Lounge's and Ai vs Ai's, a person's deck before another's.
+#[must_use]
+pub fn every(prep: &[TestGame], records: &[Record]) -> Vec<TestGame> {
+    let mut out = prep.to_vec();
+    for (r, of) in records.iter().zip(in_matches(records)) {
+        let person = r.seats.iter().find(|s| s.player == Provenance::PERSON && s.deck_id.is_some());
+        let whose = person.or_else(|| r.seats.iter().find(|s| s.deck_id.is_some()));
+        out.extend(whose.and_then(|s| from_record(r, &of, s.deck_id.as_deref()?)));
+    }
+    out.sort_by_key(|g| g.at);
+    out
+}
+
+/// Which game of its match a record is, and the prints of the decks brought to it.
+#[derive(Debug, Clone)]
+struct InMatch {
+    game: i32,
+    brought: Vec<Option<String>>,
+}
+
+/// How long after a game of the Lounge's the next of its match may still be dealt.
+const A_DAY: i64 = 86_400_000;
+
+/// Each record in its match, as it says itself. One of the Lounge's that an older app kept says nothing, and is read by its order: the dice
+/// are rolled for the first game alone, so one with no roll follows the last between the same two seats, while neither has won two.
+fn in_matches(records: &[Record]) -> Vec<InMatch> {
+    struct Last<'a> {
+        seats: Vec<(&'a str, &'a str)>,
+        of: InMatch,
+        ended: i64,
+        wins: [i32; 2],
+    }
+    let mut order: Vec<usize> = (0..records.len()).collect();
+    order.sort_by_key(|at| records[*at].ended);
+    let said = |r: &Record| InMatch {
+        game: r.game.max(1),
+        brought: r.seats.iter().map(|s| s.brought.clone().or_else(|| s.deck_print.clone())).collect(),
+    };
+    let mut out: Vec<InMatch> = records.iter().map(said).collect();
+    let mut lasts: Vec<Last<'_>> = Vec::new();
+    for at in order {
+        let r = &records[at];
+        if r.kind.as_deref() != Some(LOUNGE) {
+            continue;
+        }
+        let seats: Vec<(&str, &str)> = r.seats.iter().map(|s| (s.name.as_str(), s.deck_name.as_str())).collect();
+        let last = lasts.iter().position(|l| l.seats == seats).map(|i| lasts.swap_remove(i));
+        let goes_on = last.filter(|l| {
+            let soon = (0..=A_DAY).contains(&r.created.saturating_sub(l.ended));
+            r.game == 0 && !r.rolled && soon && l.wins.iter().all(|n| *n < 2)
+        });
+        let mut wins = [0, 0];
+        if let Some(l) = goes_on {
+            (out[at], wins) = (InMatch { game: l.of.game.saturating_add(1), ..l.of }, l.wins);
+        }
+        if let Some(won) = r.winner.and_then(|w| usize::try_from(w).ok()).and_then(|w| wins.get_mut(w)) {
+            *won += 1;
+        }
+        lasts.push(Last { seats, of: out[at].clone(), ended: r.ended, wins });
+    }
+    out
+}
+
+fn from_record(r: &Record, of: &InMatch, deck_id: &str) -> Option<TestGame> {
     let [north, east] = &r.seats[..] else { return None };
     if r.what_if {
         return None;
@@ -95,7 +158,7 @@ fn from_record(r: &Record, deck_id: &str) -> Option<TestGame> {
         opponent: theirs.deck_id.clone().unwrap_or_else(|| name.clone()),
         opponent_name: name.clone(),
         turn: (if r.first == seat { FIRST } else { SECOND }).to_string(),
-        game: 1,
+        game: of.game,
         result: result.to_string(),
         reason: None,
         key_cards: Vec::new(),
@@ -107,7 +170,7 @@ fn from_record(r: &Record, deck_id: &str) -> Option<TestGame> {
         },
         event_id: None,
         round: None,
-        deck_print: own.deck_print.clone(),
+        deck_print: usize::try_from(seat).ok().and_then(|at| of.brought.get(at)).cloned().flatten(),
         source: Some(source.to_string()),
         opponent_cards: None,
         opening: None,

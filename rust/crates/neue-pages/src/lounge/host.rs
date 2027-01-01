@@ -48,6 +48,8 @@ use crate::pages::duel::store::{Found, Kept, Store};
 
 /// `HOST`: the person's own id: the computer the Lounge runs on.
 pub const HOST: &str = "host";
+/// How the line begins that a game's end is not written down yet: of use until it is, and stale in the next game's log.
+pub(crate) const SLIP: &str = "The game is over. If that was a slip, take it back";
 /// `TABLE`: who the table's own lines in a room are from.
 pub const TABLE: &str = "table";
 /// `MAX_SAY`: the longest line said.
@@ -130,6 +132,12 @@ struct Listed {
 struct Decks {
     registered: Vec<Deck>,
     sided: [Option<Deck>; 2],
+}
+
+/// A duel's record as the Lounge keeps it: with which game of its match it was, and the decks brought to that (B1801, B1802).
+fn of_the_lounge(result: DuelResult, score: Option<&MatchScore>, brought: &[Deck], around: &Around<'_>) -> DuelResult {
+    let game = score.map_or(0, |s| s.games).saturating_add(1);
+    DuelResult { kind: Some(duel_results::LOUNGE.into()), ..result.of_match(game, brought, around.cards) }
 }
 
 /// `LoungeHost`.
@@ -547,7 +555,7 @@ impl LoungeHost {
         }
         // One connection a member: an older one (another tab) is let go of.
         if let Some(older) = self.session_of(&id).filter(|s| *s != session) {
-            self.send(older, rejected("You joined from another window, so this one was closed"));
+            self.send(older, rejected(super::guest::ELSEWHERE));
             self.shut(older);
         }
         self.sessions.retain(|(s, m)| *m != id && *s != session);
@@ -978,9 +986,7 @@ impl LoungeHost {
             None => {
                 self.ended.insert(room_id.into(), (id, around.now));
                 let seconds = ENDS_MS / 1000;
-                let text = format!(
-                    "The game is over. If that was a slip, take it back within {seconds} seconds: Ctrl Z, or /undo in the log."
-                );
+                let text = format!("{SLIP} within {seconds} seconds: Ctrl Z, or /undo in the log.");
                 return self.room_says(room_id, text, around);
             }
             Some(since) if around.now.saturating_sub(since) < ENDS_MS => return,
@@ -991,7 +997,9 @@ impl LoungeHost {
         self.room_changed(room_id);
         let winner = result.winner;
         if self.keeps(&id, around.now) {
-            self.results.push(DuelResult { kind: Some(duel_results::LOUNGE.into()), ..result });
+            let score = self.lounge.room(Some(room_id)).and_then(|r| r.score.as_ref());
+            let brought = self.decks.get(room_id).map(|d| d.registered.as_slice()).unwrap_or_default();
+            self.results.push(of_the_lounge(result, score, brought, around));
         }
         if move_on {
             self.game_over(room_id, winner, around);

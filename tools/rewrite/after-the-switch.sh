@@ -96,6 +96,7 @@ fn studio_app(name: &str) -> String {
 ''')
 
 # Tests that read Kotlin's own words: what each held for good is written out, the rest goes.
+cut(f"{crates}/neue-core/tests/lint.rs", "\n/// The last Kotlin app knows no rules,")
 cut(f"{crates}/neue-core/tests/edition.rs", "/// What Kotlin's sources name the entries", new="""/// The names a desk starts the app by. An installed app is found, replaced and switched off by them: they never change.
 #[test]
 fn the_app_starts_by_the_names_it_always_had() {
@@ -130,7 +131,7 @@ edit(wiring,
 # Kotlin's walk of its APK goes with it, and the test that every walk refuses a person's phone asks the others.
 edit(f"{crates}/neue-android/tests/walks.rs",
      ('    let (walk, kotlins) = (at("rust/crates/neue-android/walk.sh"), at("tools/android/walk.sh"));\n', '    let walk = at("rust/crates/neue-android/walk.sh");\n'),
-     ('        ("kotlins", vec!["bash", &kotlins]),\n', ""), ("[(&str, Vec<&str>); 18]", "[(&str, Vec<&str>); 16]"),
+     ('        ("kotlins", vec!["bash", &kotlins]),\n', ""), ("[(&str, Vec<&str>); 19]", "[(&str, Vec<&str>); 17]"),
      # Day 6 of the week is over, and is walked no more. Its tools stay beside switch-folder.py, which presses and reads by them.
      ('    let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));\n', ""),
      ('        ("six", vec!["python3", "-B", &six, "out", "--kotlin", "a.apk", "--rust", "b.apk", "--home", &made_up]),\n', ""),
@@ -140,6 +141,13 @@ cut(f"{crates}/neue-app/src/study.rs", "        let kotlin = concat!(", "       
 edit(f"{crates}/neue-app/src/study.rs", ("    fn its_numbers_are_kotlins() {", "    fn its_numbers_are_what_they_were() {"))
 # It presses and reads by day_six.py, which stands beside it then.
 edit("tools/release/update-on-android.py", ('sys.path.insert(0, f"{ROOT}/tools/rewrite")\n', ""))
+# The folder that goes there and back is the one the Kotlin app last wrote, and what it is made and walked with has moved.
+edit("tools/release/there-and-back.py",
+     ("    tools/rewrite/stores.sh --home <made>                                        a folder with one of every store, as Kotlin writes it\n",
+      "    tar -xzf fixtures/whole/home.tar.gz -C <made>                                a folder with one of every store, as Kotlin last wrote it\n"),
+     ('REWRITE = Path(__file__).resolve().parents[1] / "rewrite"\nsys.path.insert(0, str(REWRITE))\n',
+      'TOOLS = Path(__file__).resolve().parents[1]\nsys.path.insert(0, str(TOOLS / "walk"))\n'),
+     ('str(REWRITE / "year.py")', 'str(TOOLS / "soak/year.py")'))
 # What is said of a deck that could not be read was Kotlin's sentence: it stays one.
 edit(wiring,
      ('    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt");\n    let words =\n', "    let words =\n"),
@@ -236,6 +244,9 @@ at, to = text.index("# How it is built\n"), text.index("## License\n")
 text = text[:at] + Path("tools/rewrite/after/README-built.md").read_text() + "\n" + text[to:]
 Path("README.md").write_text(text.replace("actions/workflows/build-app.yml", "actions/workflows/rust.yml"))
 Path("CONTRIBUTING.md").write_text(Path("tools/rewrite/after/CONTRIBUTING.md").read_text())
+# And two lines of the areas' pages that name what goes with Kotlin.
+edit("docs/areas/duel.md", ("Played from both ends by `tools/rewrite/pair-duel.py`; held by", "Held by"))
+edit("docs/areas/storage.md", (": the workflow `rust-switch-trial.yml`, and here `tools/rewrite/stores.sh`.", ": the workflow `rust-switch-trial.yml`."))
 key = f"{APK}/keystore/README.md"
 edit(key, ("| File | `androidApp/keystore/kai-master-tool.jks`", "| File | `kai-master-tool.jks`, beside this page"),
      ("password is in `app/gradle.properties`", "password is in `../signing.properties`"))

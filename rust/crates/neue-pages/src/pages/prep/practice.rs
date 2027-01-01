@@ -22,7 +22,7 @@ use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use super::{Foe, PLAIN, PRIMARY, Sheet, foes, game, ledger, plan, played, stands};
+use super::{Foe, PLAIN, PRIMARY, Sheet, foes, game, ledger, plan, played, stands, typed_as};
 use crate::inspector::percent;
 use crate::parts::figures;
 use crate::prep::{ALL_VERSIONS, Prep as Kept};
@@ -176,10 +176,14 @@ impl Log {
     /// The game logged as it stands, and a note that takes it back.
     fn record(&mut self, app: &mut App, result: &str, words: &str) {
         let Some(foe) = self.against() else { return };
+        // A name typed that a deck of the field has is that deck.
+        let typed = if self.foe.is_none() { typed_as(opponents(app), &foe.name) } else { None };
+        let foe = typed.unwrap_or(foe);
         let (turn, going) = self.turn();
         let id = app.with(|prep: &mut Kept, app| {
             let webs = app.held::<Webs>();
             let mine = webs.and_then(|webs| stands(prep, webs)?.2);
+            let most = prep.doc().most_games(mine.map(|d| d.entry.id.as_str()), &foe.key);
             let game = TestGame {
                 id: prep.new_id("g"),
                 at: (prep.clock)(),
@@ -187,7 +191,7 @@ impl Log {
                 opponent: foe.key.clone(),
                 opponent_name: foe.name.clone(),
                 turn: turn.to_string(),
-                game: self.game,
+                game: self.game.min(most),
                 result: result.to_string(),
                 reason: self.reason.map(String::from),
                 key_cards: self.keys.clone(),
@@ -227,7 +231,7 @@ fn opponents(app: &App) -> Vec<Foe> {
     let (Some(prep), Some(webs)) = (app.held::<Kept>(), app.held::<Webs>()) else { return Vec::new() };
     let Some((_, web, mine)) = stands(prep, webs) else { return Vec::new() };
     let mut foes = foes(webs, web, mine.map(|d| d.entry.id.as_str()));
-    let loose = mine.map(|d| webs::in_use(app, d).matchups).unwrap_or_default();
+    let loose = mine.map(|d| webs::in_use_at_event(app, d).matchups).unwrap_or_default();
     let loose: Vec<Foe> = loose
         .into_iter()
         .filter(|m| !foes.iter().any(|f| Some(&f.key) == m.deck_id.as_ref()))
@@ -282,12 +286,17 @@ fn form(sheet: &Sheet<'_>) -> Vec<Node> {
     let who = if foes.is_empty() { "Who against: a deck's name" } else { "Or another deck, by name" };
     let mut lines =
         vec![kit.section("Log a game"), sheet.flow((0.0, 0.0), picks.collect()), sheet.named_deck(TYPED, who)];
-    let game = usize::try_from(log.game - 1).ok();
+    // Past the third only where a drawn one came before.
+    let mine = sheet.mine.map(|d| d.entry.id.as_str());
+    let most = log.against().map_or(3, |foe| sheet.prep.doc().most_games(mine, &foe.key));
+    let games: Vec<String> = (1..=most).map(|n| format!("Game {n}")).collect();
+    let games: Vec<&str> = games.iter().map(String::as_str).collect();
+    let game = usize::try_from(log.game.min(most) - 1).ok();
     lines.push(sheet.flow(
         (12.0, 8.0),
         vec![
             sheet.choice(Some(usize::from(log.second)), &["Going first", "Going second"], TURN),
-            sheet.choice(game, &["Game 1", "Game 2", "Game 3"], GAME),
+            sheet.choice(game, &games, GAME),
             sheet.dense(MINUTES, "Minutes", "Minutes"),
         ],
     ));

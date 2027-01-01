@@ -43,6 +43,10 @@ const WAKES: &[(&str, &str)] = &[
     ("neue-pages/src/fingers.rs", "a finger's press until it is a hold, a phone's tap until it opens its card"),
     ("neue-pages/src/lean.rs", "a card leaning or carried, until it is still"),
     ("neue-pages/src/lounge/guest.rs", "a friend's table, and a deck they changed until it is checked"),
+    (
+        "neue-pages/src/offline.rs",
+        "a minute and more after the cards were asked for in vain, while there are none at all and the app can be seen",
+    ),
     ("neue-pages/src/pages/builder.rs", "the desk's"),
     ("neue-pages/src/pages/duel/mod.rs", "cards gliding, dice in the air, a moment said, a press until it is a hold"),
     ("neue-pages/src/pages/prep/drills.rs", "the seconds of a drill the person started"),
@@ -159,9 +163,10 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     (
         "neue-devices/src/sound.rs",
-        6,
+        7,
         "for a device, while it is listened to or played on by whoever opened it; and for another in its place once it has gone, \
-         until there is one, the time for it is up or the sound is stopped",
+         or for a microphone to open again at the rate another app gave it, until there is one, the five seconds for it are up or the \
+         sound is stopped",
     ),
     ("neue-devices/src/whisper.rs", 1, "for the clip before this one to be written out, while this one is wanted"),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
@@ -281,7 +286,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         1,
         "for the microphone's own listener to be done, or the seminar's to be stopped",
     ),
-    ("neue-pages/src/seminars/mod.rs", 1, "for a recording to be put down as the app closes, a moment at most"),
+    (
+        "neue-pages/src/seminars/mod.rs",
+        2,
+        "for a recording to be put down and a reading to say its last as the app closes, a second each at most",
+    ),
     (
         "neue-pages/src/seminars/record.rs",
         1,
@@ -574,25 +583,8 @@ fn shipped() -> Vec<(String, String)> {
     for name in APP {
         sources(&crates.join(name).join("src"), &mut files);
     }
-    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name, or beside it where the
-    // file is its folder's own; and what that one brings in, in a folder of its name in turn.
-    let of_tests: Vec<PathBuf> = files
-        .iter()
-        .flat_map(|path| {
-            let text = fs::read_to_string(path).expect("a source");
-            let names = sources_own::modules_of_tests(&text);
-            let own = ["mod.rs", "lib.rs", "main.rs"].iter().any(|name| path.ends_with(name));
-            let folder = if own { path.parent().expect("a folder").to_path_buf() } else { path.with_extension("") };
-            // Or by a path, from the folder this file is in.
-            let by_path =
-                text.split("#[cfg(test)]\n#[path = \"").skip(1).filter_map(|rest| rest.split_once("\"]\nmod "));
-            let by_path = by_path.map(|(at, _)| path.parent().expect("a folder").join(at));
-            names.iter().map(|name| folder.join(format!("{name}.rs"))).chain(by_path).collect::<Vec<_>>()
-        })
-        .collect();
-    files
+    sources_own::without_tests(files)
         .into_iter()
-        .filter(|path| !of_tests.iter().any(|of| path == of || path.starts_with(of.with_extension(""))))
         .map(|path| {
             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("a source");

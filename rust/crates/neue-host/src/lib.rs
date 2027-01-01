@@ -568,6 +568,8 @@ impl Host {
         self.focused = focused;
         sync::looked_at(&mut self.app, focused);
         if focused {
+            let now = self.now();
+            neue_pages::offline::looked_at(&mut self.app, now);
             self.shown = None;
             self.somebody(self.now());
         } else {
@@ -1779,6 +1781,7 @@ impl Host {
         world::keep(&mut self.app);
         present::holder::out_of_sight(&mut self.app);
         neue_pages::ai::hands::keep_unsent(&mut self.app);
+        self.app.out_of_sight();
         // What changed since the last input is owed with the rest.
         self.follow();
         self.keep_settings();

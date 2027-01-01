@@ -10,34 +10,32 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use neue_core::ai::evidence::ledger::fingerprint;
-use neue_core::deck::deck_versions::{self, DeckVersion};
+use neue_core::deck::deck_versions::DeckVersion;
 use neue_core::duel::coach::misplay_drills::{self, Item};
 use neue_core::duel::coach::review;
 use neue_core::duel::log::DuelCodec;
-use neue_core::duel::record::duel_results;
-use neue_core::model::card::CardId;
-use neue_core::model::card_identity;
+use neue_core::kotlin;
 use neue_core::model::deck::Deck;
 use neue_core::prep::backtest;
 use neue_core::prep::drill::{self, Score};
 use neue_core::prep::event_odds::{self, Reading};
-use neue_core::prep::ledger_record::Record;
 use neue_core::prep::matchup_ledger;
 use neue_core::prep::next_round::{self, NextRound};
-use neue_core::prep::opponent_match::{self, Folded, Opponent};
+use neue_core::prep::opponent_match::{self, Folded};
 use neue_core::prep::prep_plan;
 use neue_core::prep::test_stats::{Prior, Rate, match_against};
-use neue_core::siding::deck_siding;
 use neue_core::stored::generated::{DeckWeb, DrillStat, PrepDoc, PrepEvent, PrepProfile, TestGame};
 use neue_core::world::match_math::{self, FieldDraws};
 use neue_profile::DataRoot;
-use neue_store::decks::StoredDeck;
+use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
 use neue_store::shelf::{Answer, Asked};
 
 use crate::library::{self, now};
 use crate::shell::{App, Held, PageId};
 use crate::webs::Webs;
+
+pub mod ledgers;
 
 /// The page's tabs, in the order an event is prepared for (`PrepTab`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -180,6 +178,11 @@ impl<K, V> Default for Memo<K, V> {
     }
 }
 
+/// Whether `typed` is the deck called `name`: a phone's keyboard puts a space after a word it finishes, and no capital letter is asked for.
+pub(crate) fn called(name: &str, typed: &str) -> bool {
+    kotlin::equals_ignore_case(kotlin::trim(name), kotlin::trim(typed))
+}
+
 /// How far a small file is from what the window has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Owed {
@@ -208,6 +211,8 @@ pub struct Prep {
     told: bool,
     /// Who the next round is against, and the event it is of: kept while a siding plan is looked up.
     against: (String, String),
+    /// Who that is while the same words are lent to a round being mended; none while they are not.
+    waits: Option<String>,
     /// Whether [`next_round::PATH`] is still to say so.
     round: Owed,
     /// The page's tab, kept while another page is looked at.
@@ -225,7 +230,7 @@ pub struct Prep {
     ledgers: Memo<LedgerKey, Ledger>,
     odds: Memo<OddsKey, Reading>,
     lines: Memo<OddsKey, Vec<Line>>,
-    scored: Memo<u64, backtest::Score>,
+    scored: Memo<LedgerKey, backtest::Score>,
     mistakes: Memo<u64, Mistakes>,
 }
 
@@ -242,6 +247,7 @@ impl Held for Prep {
             typed: false,
             told: false,
             against: (String::new(), String::new()),
+            waits: None,
             round: Owed::No,
             tab: Tab::Plan,
             drill_mistakes: false,
@@ -404,7 +410,39 @@ impl Prep {
     /// The next round is against `who`.
     pub fn set_against(&mut self, who: &str) {
         self.against = (self.active().map(|event| event.id.clone()).unwrap_or_default(), who.to_string());
-        self.round = Owed::New;
+        if self.waits.is_none() {
+            self.round = Owed::New;
+        }
+    }
+
+    /// The next round is against `who`, whatever is being mended meanwhile.
+    pub fn next_against(&mut self, who: &str) {
+        if let Some(waits) = &mut self.waits {
+            *waits = who.to_string();
+            self.round = Owed::New;
+        } else {
+            self.set_against(who);
+        }
+    }
+
+    /// The words are `who`'s of a round being mended, until [`Prep::mended`]. What is kept for a phone that ends the app is who is next.
+    pub fn mends(&mut self, who: &str) {
+        let waits = self.waits.take().unwrap_or_else(|| self.against().to_string());
+        self.waits = Some(waits);
+        self.set_against(who);
+    }
+
+    /// No round is being mended any more: the words are the next one's again.
+    pub fn mended(&mut self) {
+        if let Some(waits) = self.waits.take() {
+            self.set_against(&waits);
+        }
+    }
+
+    /// Who is next, and the event it is of.
+    fn who_is_next(&self) -> (String, String) {
+        let (event, against) = &self.against;
+        (event.clone(), self.waits.as_ref().unwrap_or(against).clone())
     }
 
     /// Who the next round was against when the app was last there, where it is still to be played.
@@ -416,34 +454,54 @@ impl Prep {
         let webs = app.library.as_deref().filter(|_| kept.deck.is_some()).and_then(|library| prefs::webs(library).ok());
         let web = webs.as_ref().and_then(|read| read.value.by_id(event?.web_id.as_deref()));
         if self.unread || kept.stands(event, &self.today(), web) {
-            self.against = (kept.event, kept.against);
+            // The deck may have another name by now, and a round is written of the deck of that name.
+            let deck = kept.deck.as_deref().zip(app.library.as_deref());
+            let deck = deck.and_then(|(id, library)| decks::by_id(library, id).ok().flatten());
+            self.against = (kept.event, deck.map_or(kept.against, |deck| deck.entry.name));
         } else {
             self.round = Owed::New;
         }
     }
 
     /// The same written down, or taken away once there is nobody. A file that is there and does not read is a later build's, and is left.
-    fn next_round_kept(&mut self, app: &App) {
-        let Some(root) = app.folder.as_ref().filter(|_| self.round != Owed::No) else { return };
+    fn next_round_kept(&mut self, app: &mut App) {
+        let Some(root) = app.folder.clone().filter(|_| self.round != Owed::No) else { return };
+        let nobody = neue_core::kotlin::is_blank(&self.who_is_next().1);
         let text = root.read(next_round::PATH).ok().and_then(|bytes| String::from_utf8(bytes).ok());
         let kept = if !root.is_none(next_round::PATH) && text.and_then(|text| next_round::read(&text)).is_none() {
+            if !nobody {
+                let path = next_round::PATH;
+                app.note(format!("Who the round is against is not kept if the app ends: {path} does not read, and is not written over"));
+            }
             true
-        } else if self.against.1.is_empty() {
+        } else if nobody {
             root.remove_file(next_round::PATH).is_ok()
         } else {
-            self.next_round_write(app, root)
+            self.next_round_write(app, &root)
         };
         self.round = if kept { Owed::No } else { Owed::Refused };
     }
 
-    fn next_round_write(&self, app: &App, root: &DataRoot) -> bool {
-        let (event, against) = self.against.clone();
+    fn next_round_write(&self, app: &mut App, root: &DataRoot) -> bool {
+        let (event, against) = self.who_is_next();
         let web = self.doc.event(Some(&event)).and_then(|event| event.web_id.as_deref());
         let deck = app.held::<Webs>().and_then(|webs| {
-            let named = |id: &String| webs.deck(id).is_some_and(|deck| deck.entry.name == against);
+            // One the page has not read yet, where the disk is slow, is asked of the library.
+            let kept = |id: &String| decks::by_id(app.library.as_deref()?, id).ok().flatten();
+            let named = |id: &String| {
+                let name = webs.deck(id).map(|deck| deck.entry.name.clone()).or_else(|| Some(kept(id)?.entry.name));
+                name.is_some_and(|name| called(&name, &against))
+            };
             webs.library().by_id(web)?.entries.iter().map(|entry| &entry.deck_id).find(|id| named(id)).cloned()
         });
-        let text = next_round::write(&NextRound { event, against, deck });
+        let text = match next_round::write(&NextRound { event, against, deck }) {
+            Ok(text) => text,
+            // The same the next time too: said once, and what the file holds is left.
+            Err(why) => {
+                app.note(format!("Who the round is against is not kept if the app ends: {why}"));
+                return true;
+            }
+        };
         root.create_dir(next_round::FOLDER).and_then(|()| root.write(next_round::PATH, text.as_bytes())).is_ok()
     }
 
@@ -509,11 +567,6 @@ impl Prep {
     /// deck, Prep's games of every deck.
     pub fn ledger(&self, app: &App, deck: Option<&str>, web: Option<&DeckWeb>) -> Rc<Ledger> {
         self.ledgers.of(self.ledger_key(app, deck, web), || self.read_ledger(app, deck, web))
-    }
-
-    /// The games of practice that count for `deck`: what every number made of them is made of.
-    pub fn practised(&self, app: &App, deck: Option<&str>, web: Option<&DeckWeb>) -> Vec<TestGame> {
-        self.ledger(app, deck, web).games.clone()
     }
 
     fn ledger_key(&self, app: &App, deck: Option<&str>, web: Option<&DeckWeb>) -> LedgerKey {
@@ -586,11 +639,29 @@ impl Prep {
         })
     }
 
-    /// Every round logged at an event against what the games before it said (`Backtest.score`).
-    pub fn scored(&self) -> Rc<backtest::Score> {
-        self.scored.of(self.games, || {
-            let sources: Vec<&str> = self.doc.sources.iter().map(String::as_str).collect();
-            backtest::score_games(&matchup_ledger::select(&self.doc.games, &sources), None)
+    /// Every round logged at an event against what the games before it said (`Backtest.score`): its deck's, as the event's field has the
+    /// decks it met.
+    pub fn scored(&self, app: &App) -> Rc<backtest::Score> {
+        self.scored.of(self.ledger_key(app, None, None), || {
+            let (ledgers, webs) = (self.ledgers(app), app.held::<Webs>().map(Webs::library));
+            let mut played: Vec<(&str, Option<&str>)> = Vec::new();
+            for g in self.doc.games.iter().filter(|g| g.round.is_some()) {
+                let at = g.event_id.as_deref().map(|event| (event, g.deck_id.as_deref()));
+                played.extend(at.filter(|at| !played.contains(at)));
+            }
+            let (mut calls, mut undecided) = (Vec::new(), 0);
+            for (event, deck) in played {
+                let web = self.doc.event(Some(event)).and_then(|e| webs?.by_id(e.web_id.as_deref()));
+                let mut games = ledgers.with_rounds(deck, web);
+                // One of a deck it was duplicated from is that deck's round.
+                let own = |g: &TestGame| self.doc.games.iter().any(|o| o.id == g.id && o.deck_id == g.deck_id);
+                games.retain(|g| g.deck_id.as_deref() == deck && (g.round.is_none() || own(g)));
+                let (more, left) = backtest::rounds_at(&games, deck, Some(event));
+                calls.extend(more);
+                undecided += left;
+            }
+            calls.sort_by_key(|c| c.at);
+            backtest::score(calls, undecided)
         })
     }
 
@@ -625,45 +696,7 @@ impl Prep {
 
     /// [`Prep::ledger`], from the files as they are this moment.
     pub fn read_ledger(&self, app: &App, deck: Option<&str>, web: Option<&DeckWeb>) -> Ledger {
-        let sources: Vec<&str> = self.doc.sources.iter().map(String::as_str).collect();
-        let read = |all: Vec<TestGame>, earlier: Option<Folded>, versions: Vec<DeckVersion>| Ledger {
-            games: matchup_ledger::select(&all, &sources),
-            sources: matchup_ledger::by_source(&all),
-            all,
-            earlier,
-            versions,
-        };
-        // An event's round is a match's result: it is no game of practice, and counts in no rate of them.
-        let games: Vec<TestGame> = self.doc.games.iter().filter(|g| g.round.is_none()).cloned().collect();
-        let Some(deck) = deck else { return read(games, None, Vec::new()) };
-        let versions = |id: &str| app.folder.as_ref().map(|root| library::versions(root, id)).unwrap_or_default();
-        let lineage = deck_versions::lineage(deck, versions);
-        let lineage: Vec<(&str, &str)> = lineage.iter().map(|(d, p)| (d.as_str(), p.as_str())).collect();
-        let gathered = matchup_ledger::gather(&games, &records(app), deck, &lineage);
-        let saved: &[StoredDeck] = app.held::<Webs>().map(Webs::saved).unwrap_or_default();
-        let by_id = |id: &str| saved.iter().find(|d| d.entry.id == id);
-        let cards_of = |id: &str| by_id(id).map(|d| distinct(app, &d.entry.deck));
-        let matchups = by_id(deck).map(|d| deck_siding::read(d.extended.as_ref()).matchups).unwrap_or_default();
-        let opponents: Vec<Opponent> = web
-            .map(|w| w.entries.as_slice())
-            .unwrap_or_default()
-            .iter()
-            .filter(|e| e.deck_id != deck)
-            .filter_map(|e| {
-                let them = by_id(&e.deck_id)?;
-                let known = matchups.iter().find(|m| m.deck_id.as_deref() == Some(&*e.deck_id));
-                Some(Opponent {
-                    id: e.deck_id.clone(),
-                    name: them.entry.name.clone(),
-                    cards: distinct(app, &them.entry.deck),
-                    covers: known.map(|m| m.covers.clone()).unwrap_or_default(),
-                })
-            })
-            .collect();
-        let earlier =
-            (!opponents.is_empty()).then(|| opponent_match::fold(&gathered, &opponents, cards_of, self.doc.earlier));
-        let all = earlier.as_ref().map_or(gathered, |f| f.games.clone());
-        read(all, earlier, versions(deck))
+        self.ledgers(app).read(deck, web)
     }
 }
 
@@ -688,24 +721,13 @@ pub fn ledger_words(read: &Ledger, counted: &[String]) -> String {
     out
 }
 
-/// A deck's distinct Main and Extra Deck cards, by card once the pool is read.
-fn distinct(app: &App, deck: &Deck) -> Vec<CardId> {
-    let both: Vec<CardId> = deck.main.iter().chain(&deck.extra).copied().collect();
-    let cards = &app.builder.cards;
-    // With no pool every passcode is its own card.
-    card_identity::distinct(&both, |id| cards.by_id(id))
-}
-
-/// `readRecords()`: every finished duel's record under `<data>/duel/records/`.
-fn records(app: &App) -> Vec<Record> {
-    let dir = format!("duel/{}", duel_results::FOLDER);
-    files(app, &dir).into_iter().filter_map(|(_, text)| duel_results::decode(&text)).map(|r| Record::from(&r)).collect()
-}
-
 /// The `.json` files of one of the preview's own folders, by their names, and what each says; one that cannot be read is
 /// passed by.
 pub fn files(app: &App, dir: &str) -> Vec<(String, String)> {
-    let Some(root) = &app.folder else { return Vec::new() };
+    app.folder.as_ref().map(|root| files_in(root, dir)).unwrap_or_default()
+}
+
+pub(crate) fn files_in(root: &DataRoot, dir: &str) -> Vec<(String, String)> {
     let mut names = root.files(dir).unwrap_or_default();
     names.sort();
     let read = |path: String| {
@@ -720,7 +742,7 @@ pub fn files(app: &App, dir: &str) -> Vec<(String, String)> {
 fn with_opponent_cards(app: &App, game: TestGame) -> TestGame {
     let them = app.held::<Webs>().and_then(|webs| webs.deck(&game.opponent));
     let Some(them) = them.filter(|_| game.opponent_cards.is_none()) else { return game };
-    let mut cards: Vec<i32> = distinct(app, &them.entry.deck).iter().map(|id| id.0).collect();
+    let mut cards: Vec<i32> = ledgers::distinct(&app.builder.cards, &them.entry.deck).iter().map(|id| id.0).collect();
     cards.sort_unstable();
     TestGame { opponent_cards: Some(cards).filter(|cards| !cards.is_empty()), ..game }
 }

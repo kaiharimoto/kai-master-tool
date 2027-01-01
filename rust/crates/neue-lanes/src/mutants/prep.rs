@@ -743,8 +743,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "prep-odds",
         file: ODDS,
-        from: "timed: event.count_time,",
-        to: "timed: false,",
+        from: "timed: event.count_time }",
+        to: "timed: false }",
         what: "the clock never counted",
     },
     Mutant {
@@ -946,8 +946,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "prep-odds",
         file: LEDGER,
-        from: "deck_print: own.deck_print.clone(),",
-        to: "deck_print: theirs.deck_print.clone(),",
+        from: "usize::try_from(seat).ok().and_then(|at| of.brought.get(at))",
+        to: "usize::try_from(1 - seat).ok().and_then(|at| of.brought.get(at))",
         what: "the opponent's print",
     },
     Mutant {

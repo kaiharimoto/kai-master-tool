@@ -92,7 +92,8 @@ fn asked(args: &Object, host: &dyn WorldHost) -> Result<(Option<DeckEntry>, Vec<
         }
         _ => host.deck(None),
     };
-    let games = entry.as_ref().map_or_else(|| host.games(), |e| host.games_of(&e.id));
+    let mine = |g: &TestGame| entry.as_ref().is_none_or(|e| g.deck_id.as_deref() == Some(e.id.as_str()));
+    let games: Vec<TestGame> = host.games(entry.as_ref().map(|e| e.id.as_str())).into_iter().filter(mine).collect();
     if games.is_empty() {
         return Err(entry.map_or_else(
             || "no practice games are logged yet (Prep, or log_game)".to_string(),

@@ -682,7 +682,7 @@ fn create(app: &mut App, op: &Object) -> Result<Making, String> {
         })?,
     };
     let creator = tool_spec::string(op, "creator").map_or_else(|| prefs.creator.clone(), String::from);
-    let named = || snapshot.as_ref().map(|deck| format!("{} deck profile", one_line::joined(&deck.name)));
+    let named = || snapshot.as_ref().map(|deck| service::titled(&one_line::joined(&deck.name)));
     let name = tool_spec::string(op, "name").map(String::from).or_else(named);
     let name = name.unwrap_or_else(|| "Untitled presentation".into());
     let begun = Begun {

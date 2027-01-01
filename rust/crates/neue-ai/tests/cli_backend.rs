@@ -799,3 +799,63 @@ fn a_budget_that_is_spent_is_looked_at_between_an_apps_lines() {
     assert_eq!(finished(&told).0, "One.\n\nTwo.");
     eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
 }
+
+/// A plan's app that ends anywhere in what it prints, inside a line too, and as if nothing were wrong or not: the person always hears what came
+/// of it, an answer that was whole stands, and nothing but that passes for one.
+#[test]
+fn a_program_cut_off_anywhere_is_never_taken_for_done() {
+    let claude = [
+        r#"{"type":"system","subtype":"init","session_id":"s1","model":"made-up-1","mcp_servers":[{"name":"neue","status":"connected"}]}"#,
+        r#"{"type":"stream_event","event":{"type":"message_start"}}"#,
+        r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"I look."}}}"#,
+        r#"{"type":"assistant","message":{"model":"made-up-2","content":[{"type":"text","text":"I look."},{"type":"tool_use","id":"t1","name":"mcp__neue__get_deck","input":{}}]}}"#,
+        r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"Three."}]}}"#,
+        r#"{"type":"stream_event","event":{"type":"message_start"}}"#,
+        r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"There are three."}}}"#,
+        r#"{"type":"assistant","message":{"model":"made-up-2","content":[{"type":"text","text":"There are three."}]}}"#,
+        r#"{"type":"result","subtype":"success","result":"There are three.","usage":{"input_tokens":1,"output_tokens":2}}"#,
+    ];
+    let codex = [
+        r#"{"type":"thread.started","thread_id":"t1"}"#,
+        r#"{"type":"turn.started"}"#,
+        r#"{"type":"item.completed","item":{"id":"i0","type":"agent_message","text":"I look."}}"#,
+        r#"{"type":"item.started","item":{"id":"i1","type":"mcp_tool_call","server":"neue","tool":"get_deck","status":"in_progress"}}"#,
+        r#"{"type":"item.completed","item":{"id":"i1","type":"mcp_tool_call","server":"neue","tool":"get_deck","result":{"content":[{"type":"text","text":"Three."}]},"status":"completed"}}"#,
+        r#"{"type":"item.completed","item":{"id":"i2","type":"agent_message","text":"There are three."}}"#,
+        r#"{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":3}}"#,
+    ];
+    for (which, lines) in [(CliApp::Claude, &claude[..]), (CliApp::Codex, &codex[..])] {
+        for whole in 0..=lines.len() {
+            for (half, exit) in [(false, "exit 0"), (false, "exit 1"), (true, "exit 0")] {
+                let mut plan: Vec<String> = lines[..whole].iter().map(|line| format!("out {line}")).collect();
+                if half {
+                    let Some(line) = lines.get(whole) else { continue };
+                    plan.push(format!("out {}", &line[..line.len() / 2]));
+                }
+                plan.push(exit.to_string());
+                let name = if which == CliApp::Claude { "claude" } else { "codex" };
+                let mut one = One::at(which, StandIn::named(name, &plan.join("\n")), "http://127.0.0.1:1/mcp");
+                let told = one.turn(&request("How many lanterns?"));
+                let at = format!("{name}, {whole} lines, half a line {half}, {exit}: {told:?}");
+                let ends = |e: &&BackendEvent| matches!(e, BackendEvent::Finished { .. } | BackendEvent::Failed { .. });
+                assert_eq!(told.iter().filter(ends).count(), 1, "{at}");
+                match told.last() {
+                    Some(BackendEvent::Finished { text, .. }) => {
+                        assert!(whole == lines.len() && text.ends_with("There are three."), "{at}");
+                    }
+                    Some(BackendEvent::Failed { message, auth, .. }) => {
+                        assert!(whole < lines.len() && message.len() > 9 && !auth, "{at}");
+                    }
+                    _ => panic!("{at}"),
+                }
+                // What it had said by then was told.
+                let said: String = told
+                    .iter()
+                    .filter_map(|e| if let BackendEvent::TextDelta(t) = e { Some(t.as_str()) } else { None })
+                    .collect();
+                let due = lines[..whole].iter().any(|line| line.contains("I look."));
+                assert_eq!(said.contains("I look."), due, "{at}");
+            }
+        }
+    }
+}

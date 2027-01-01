@@ -157,7 +157,9 @@
 {"bounds":[866.0,132.0,1015.0,160.0],"props":{"Text":"[Bring your decks]"}}
 {"bounds":[866.0,180.0,1368.0,200.0],"props":{"Text":"[Open a .ydk or .ydkx file from EDOPro, Master Duel exporters or YGOPRODeck.]"}}
 {"bounds":[866.0,216.0,1370.0,256.0],"props":{"Text":"[Coming from another device? Set up sync next, and your decks arrive by themselves.]"}}
-{"bounds":[866.0,274.0,977.0,294.0],"props":{"Text":"[Import a deck file]"}}
-{"bounds":[866.0,330.0,898.0,350.0],"props":{"Text":"[Back]"}}
-{"bounds":[1263.0,330.0,1291.0,350.0],"props":{"Text":"[Skip]"}}
-{"bounds":[1315.0,330.0,1347.0,350.0],"props":{"Text":"[Next]"}}
+{"bounds":[866.0,272.0,1327.0,292.0],"props":{"Text":"[Or copy a deck's ydke code or its list of cards anywhere, and paste it here.]"}}
+{"bounds":[866.0,310.0,977.0,330.0],"props":{"Text":"[Import a deck file]"}}
+{"bounds":[1001.0,310.0,1082.0,330.0],"props":{"Text":"[Paste a deck]"}}
+{"bounds":[866.0,366.0,898.0,386.0],"props":{"Text":"[Back]"}}
+{"bounds":[1263.0,366.0,1291.0,386.0],"props":{"Text":"[Skip]"}}
+{"bounds":[1315.0,366.0,1347.0,386.0],"props":{"Text":"[Next]"}}

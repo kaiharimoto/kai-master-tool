@@ -43,9 +43,9 @@ pub(super) struct Choice {
     run: Option<String>,
 }
 
-/// The games of a deck the evidence is read from: those that Prep counts for it against the decks of `web`.
+/// The games of a deck the evidence is read from, as Prep counts them: people's, and those of the sources the person counts beside them.
 fn games(app: &App, deck: &str, web: &DeckWeb) -> Vec<TestGame> {
-    app.held::<Prep>().map(|prep| prep.practised(app, Some(deck), Some(web))).unwrap_or_default()
+    app.held::<Prep>().map(|prep| prep.ledger(app, Some(deck), Some(web)).games.clone()).unwrap_or_default()
 }
 
 /// What Shootout's judged hands of `me` against `them` rate each card (`Shootouts.resultsFor`); nothing where none was judged,
@@ -106,14 +106,13 @@ impl Choice {
         app.with(|_: &mut Effects, _| ());
         app.with(|_: &mut Mappers, _| ());
         app.with(|_: &mut Series, _| ());
-        let me = read(app, |m| Some(m.me.clone()))?;
-        Self::of(app, &me)
+        let (me, web) = read(app, |m| Some((m.me.clone(), m.web?.clone())))?;
+        Self::of(app, &me, &web)
     }
 
-    /// Chosen now for `me` (`sideChoice`); none where it is in no web.
-    pub(super) fn of(app: &App, me: &StoredDeck) -> Option<Self> {
+    /// Chosen now for `me` (`sideChoice`); against the field `web`.
+    pub(super) fn of(app: &App, me: &StoredDeck, web: &DeckWeb) -> Option<Self> {
         let webs = app.held::<Webs>()?;
-        let web = webs.library().web_of(Some(&me.entry.id))?;
         let field = web.entries.iter().filter(|e| !e.mine && e.deck_id != me.entry.id);
         let field: Vec<_> = field.filter_map(|e| Some((webs.deck(&e.deck_id)?, e.share.unwrap_or(1)))).collect();
         let named = field.iter().map(|(d, share)| Opponent {

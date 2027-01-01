@@ -27,6 +27,7 @@ use neue_host::log::{self, Stamps};
 use crate::center::{ALIVE, BEFORE, REFUSED};
 use crate::decisions;
 use crate::files::{Files, Found, size};
+use crate::words::{NOTE, named, quote};
 
 /// `GuidePages.find(book, id)`: the chapter whose id, or else whose title, is `id`.
 fn find<'a>(book: &'a GuideBook, id: &str) -> Option<&'a Chapter> {
@@ -47,8 +48,9 @@ impl Tools {
             }
             let line = |f: &Found| {
                 let book = guide_book::read(files.text(&f.rel).as_deref());
-                let title = book.map_or("(unreadable)".to_string(), |b| b.title);
+                let title = book.map_or("(unreadable)".to_string(), |b| named(&b.title));
                 let id = f.name().trim_end_matches(".book.json");
+                let id = named(id);
                 format!("- {id} \u{b7} {title} \u{b7} {} \u{b7} changed {}", size(f.size), self.when(f.changed))
             };
             let lines: Vec<String> = books.iter().map(line).collect();
@@ -63,14 +65,16 @@ impl Tools {
             return Ok(format!("Deck {deck}'s guide book cannot be read by this version: it is left as it is."));
         };
         let failed = |why| format!("The guide could not be read: {why:?}");
-        let outline = || guide_pages::outline(&book).map_err(failed);
+        // Ai's words, what it read among them: a book, and never the app's word.
+        let of_it = |text: &str| untrusted::wrap(&format!("the guide of deck {deck}"), text);
+        let outline = || guide_pages::outline(&book).map(|text| of_it(&text)).map_err(failed);
         let Some(chapter) = trimmed(input, "chapter") else {
             return Ok(format!("{}\n\nChanged {}.", outline()?, self.when(found.changed)));
         };
         let Some(c) = find(&book, chapter) else {
             return Ok(format!("No chapter {chapter}.\n\n{}", outline()?));
         };
-        Ok(guide_pages::text(c, tool_spec::int(input, "from").unwrap_or(0)).map_err(failed)?.text)
+        Ok(of_it(&guide_pages::text(c, tool_spec::int(input, "from").unwrap_or(0)).map_err(failed)?.text))
     }
 
     /// `lastDigest(now)`: when a digest was last read, before `now`; 0 for never.
@@ -278,12 +282,12 @@ impl Tools {
             versions.sort_by(|a, b| AppVersion::parse(a.0).compare(&AppVersion::parse(b.0)));
             let seen: Vec<String> = group.iter().map(|e| e.version.clone()).collect();
             let status = crash_status::of(&newest.id, &newest.fingerprint, &seen, &notes);
-            let per: Vec<String> = versions.iter().map(|(v, n)| format!("v{v} \u{d7}{n}")).collect();
+            let per: Vec<String> = versions.iter().map(|(v, n)| format!("v{} \u{d7}{n}", named(v))).collect();
             out.push_str(&format!(
                 "- {} \u{b7} {status} \u{b7} {}\n  {}\n  first {} \u{b7} last {} \u{b7} {}{}\n",
-                newest.id,
-                newest.kind,
-                newest.fingerprint,
+                named(&newest.id),
+                named(&newest.kind),
+                quote(&newest.fingerprint, NOTE),
                 self.when(group[group.len() - 1].at),
                 self.when(newest.at),
                 per.join(", "),
@@ -304,8 +308,8 @@ impl Tools {
                 if Self::state_of(&files, &d.rel) != campaign::RUNNING {
                     return None;
                 }
-                let named = if kotlin::is_blank(&c.name) { &c.deck } else { &c.name };
-                Some(format!("{} ({named})", d.name()))
+                let name = named(if kotlin::is_blank(&c.name) { &c.deck } else { &c.name });
+                Some(format!("{} ({name})", named(d.name())))
             })
             .collect();
         let running = if running.is_empty() { "none".to_string() } else { running.join(", ") };
@@ -324,7 +328,7 @@ impl Tools {
                 } else {
                     "not open yet".to_string()
                 };
-                format!("alive.json: {} running since {}; server {server}\n", a.version, self.when(a.at))
+                format!("alive.json: {} running since {}; server {server}\n", named(&a.version), self.when(a.at))
             }
         });
         Ok(out)

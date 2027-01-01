@@ -51,6 +51,7 @@ use super::trail::{Place, Trail, Visit};
 use super::{card, chrome, cut, editing, exports, tools, type_of_books};
 use crate::builder::Arrangement;
 use crate::desk::Input;
+use crate::drafts;
 use crate::faces;
 use crate::groups;
 use crate::library;
@@ -338,6 +339,7 @@ pub fn open(app: &mut App, deck: Option<&str>) {
     };
     app.scrolls.remove(LIST);
     sync::open_guide(app, &id);
+    shelf::take_up(app, &id);
     let reader = Reader::new(app, id);
     app.open_dialog(reader);
 }
@@ -1511,6 +1513,7 @@ impl Dialog for Reader {
             // The reader alone turns to it: the deck on the builder may not be saved.
             self.put_away(app);
             sync::open_guide(app, deck);
+            shelf::take_up(app, deck);
             *self = Reader::new(app, deck.to_string());
             app.scrolls.remove(LIST);
             return After::Stays;
@@ -1582,6 +1585,10 @@ impl Dialog for Reader {
     fn put_away(&mut self, app: &mut App) {
         let place = self.place.borrow().clone();
         forget(app, &self.deck, place, self.left());
+    }
+
+    fn out_of_sight(&mut self, app: &mut App) {
+        drafts::put(app, &shelf::left_key(&self.deck), self.left().draft(&self.deck));
     }
 
     fn back(&mut self, app: &mut App) -> bool {

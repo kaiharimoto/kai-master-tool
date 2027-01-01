@@ -96,7 +96,8 @@ class Phone:
     def tap(self, name, then=1.2):
         if name.startswith("shell:go:"):
             self.in_the_index(name)
-        l, t, r, b = self.named(name)
+        # The bar moves as Update comes into it, some seconds after a start (run 53125480558): what it holds is pressed once it stands still.
+        l, t, r, b = self.still(name) if name.startswith(("action:", "shell:")) else self.named(name)
         self.press((l + r) // 2, (t + b) // 2)
         self.wait(then)
 
@@ -142,10 +143,11 @@ class Phone:
 
     def more(self, name):
         """The bar's More, and its row `name`, which may stand below the screen."""
-        l, t, r, b = self.named("action:more")
-        # The menu hangs below it, whichever way the phone lies: a finger beside the menu puts it away.
-        x = (l + r) // 2
         self.tap("action:more")
+        # The menu hangs below it, whichever way the phone lies: a finger beside the menu puts it away. Read once it was pressed, for the
+        # bar may have moved until then.
+        l, t, r, b = self.named("action:more")
+        x = (l + r) // 2
         name = f"menu:more:{name}"
         for _ in range(8):
             at = self.page()["boxes"].get(name)
@@ -179,6 +181,8 @@ class Emulator(Phone):
     def __init__(self, out, apk):
         emulator_or_nothing()
         self.cat, self.log, self.done, self.lost = None, None, False, False
+        # The pictures of the screen that the emulator never gave.
+        self.missed = []
         self.was = {(of, name): self.shell(f"settings get {of} {name}").strip() for of, name in self.changed}
         try:
             self.made_ready(out, apk)
@@ -336,6 +340,10 @@ class Emulator(Phone):
     def enter(self):
         self.shell("input keyevent KEYCODE_ENTER")
 
+    def to_the_end(self):
+        """The caret of the field that has the keys, behind its last letter."""
+        self.shell("input keyevent KEYCODE_MOVE_END")
+
     def erases(self, letters):
         self.shell("input keyevent" + " KEYCODE_DEL" * letters)
 
@@ -369,9 +377,21 @@ class Emulator(Phone):
         top = [line for line in self.shell("dumpsys activity activities").splitlines() if "topResumedActivity" in line]
         return not top or self.pkg in top[0]
 
+    def screencap(self, *how):
+        """What Android shows. An emulator may never answer one (run 53116033770, "bad color buffer handle"): one that has not come in twenty
+        seconds is asked for anew, twice, and each is written down. What was seen is never asked for again, whatever it was."""
+        for _ in range(3):
+            try:
+                return self.adb("exec-out", "screencap", *how, text=False, seconds=20)
+            except subprocess.TimeoutExpired:
+                hung = " ".join(line.split()[1] for line in self.shell("ps -A").splitlines() if line.endswith("screencap")) or "none there"
+                self.missed.append(f"{time.strftime('%H:%M:%S')}: no picture of the screen came in 20 seconds (screencap's process: {hung})")
+                print(self.missed[-1], flush=True)
+        raise Gone("the emulator gave no picture of the screen, asked three times")
+
     def paper(self):
         """The commonest colour on the screen, as Android shows it, and not as the app drew it."""
-        raw = self.adb("exec-out", "screencap", text=False)
+        raw = self.screencap()
         width, height = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
         head = len(raw) - width * height * 4
         seen = collections.Counter(raw[at:at + 3] for at in range(head, len(raw) - 3, 4 * 97))
@@ -383,13 +403,23 @@ class Emulator(Phone):
             with open(os.path.join(self.out, f"{name}-{of}.txt"), "w", encoding="utf-8") as to:
                 to.write(self.shell(f"dumpsys {of}"))
 
+    def given_presses(self, since, anew):
+        """A process begun anew says its page with the first frame, and Android hands its window no finger until it is focused: it dropped
+        the press on Guide 0.7 s before that (run 53125599294, both of Android 16's)."""
+        if anew and not self.says("NeueLife", "focus gained", since, 30):
+            print("after 30 s Android has given the app's new window no presses", flush=True)
+
     def front(self):
+        since, anew = self.mark(), not self.pid()
         self.shell(f"am start -W -n {self.activity}")
+        self.given_presses(since, anew)
 
     def begins(self):
         guide = os.path.join(FIXTURES, "reader", "guide.json")
         self.adb("push", guide, "/data/local/tmp/guide.json")
+        since, anew = self.mark(), not self.pid()
         self.shell(f"am start -W -n {self.activity} --ez neue.seed true --es neue.ai {self.model}")
+        self.given_presses(since, anew)
         if not self.stands("card:main:0", 60):
             raise Gone("the app did not open on the scene")
         self.shell(f"run-as {self.pkg} mkdir -p files/neue-rs-preview/ai/guides")
@@ -430,7 +460,7 @@ class Emulator(Phone):
 
     def picture(self, name):
         with open(os.path.join(self.out, f"{name}.png"), "wb") as to:
-            to.write(self.adb("exec-out", "screencap", "-p", text=False))
+            to.write(self.screencap("-p"))
 
     def memory(self):
         found = re.search(r"TOTAL PSS:\s+(\d+)|TOTAL\s+(\d+)", self.shell(f"dumpsys meminfo {self.pkg}"))
@@ -571,6 +601,9 @@ class StandIn(Phone):
 
     def enter(self):
         self.does("key enter")
+
+    def to_the_end(self):
+        self.does("key end")
 
     def erases(self, letters):
         for _ in range(letters):
@@ -718,6 +751,11 @@ class Day:
                 self.phone.front()
                 self.phone.wait(3)
 
+    def opens_ai(self):
+        """Ai's panel open. Its badge closes one that is: a tablet's stood open as the system ended the app, and did again (run 53131032619)."""
+        if not any(self.phone.stands(name, 2) for name in ("ai:name", "ai:box")):
+            self.phone.tap("ai:badge", 2)
+
     # What the person does.
 
     def builds(self, n):
@@ -832,7 +870,7 @@ class Day:
     def asks(self, n):
         """Ai asked, and its answer read; in every third round the app is behind another while it answers."""
         phone = self.phone
-        phone.tap("ai:badge", 2)
+        self.opens_ai()
         phone.tap("ai:box")
         words = f"How many lanterns on day {n}"
         phone.types(words)
@@ -854,7 +892,7 @@ class Day:
     def waits_for(self, n):
         """Ai asked for something long, and another app used for the five minutes it takes: the answer is whole all the same."""
         phone = self.phone
-        phone.tap("ai:badge", 2)
+        self.opens_ai()
         phone.tap("ai:box")
         words = f"Count the lanterns of day {n} and take your time"
         phone.types(words)
@@ -881,6 +919,8 @@ class Day:
         if not self.event:
             phone.tap("prep:new")
         phone.tap("prep:in:name")
+        # A finger in the middle of a name of some length is in the middle of its words (run 53125914965).
+        phone.to_the_end()
         word = f"d{n}"
         phone.types(word)
         phone.wait(1)
@@ -959,7 +999,9 @@ class Day:
         lost = [f"the deck's cards ({cards} of {self.cards})"] if cards != self.cards else []
         lost += [f"said at the table: {words}" for words in self.said if words not in duel]
         lost += [f"asked of Ai: {words}" for words in self.asked if words not in talks]
-        lost += [f"written in the event's name: {word}" for word in self.event if word not in kept]
+        # The whole of it, each word behind the one before: by themselves d1 would be found in d11, and one between two others too.
+        if (whole := "".join(self.event)) not in kept:
+            lost.append(f"written in the event's name: {whole}")
         self.held(not lost, f"{when}: " + ("lost: " + "; ".join(lost) if lost else
                   f"{cards} cards, {len(self.said)} lines of a duel, {len(self.asked)} questions and {len(self.event)} words of an event are kept"))
 
@@ -1003,7 +1045,7 @@ class Day:
         """Half a message written, and the app put away; in two rounds the system ends it there. Back, the words are too."""
         phone = self.phone
         half = f"Half a question of day {n}"
-        phone.tap("ai:badge", 2)
+        self.opens_ai()
         if ends == "new":
             phone.tap("ai:more")
             phone.tap("ai:directory:row:0")
@@ -1029,8 +1071,7 @@ class Day:
             self.held(phone.stands("card:main:0", 30) and phone.page()["total"] == self.cards,
                       f"round {n}: opened again in a new process with {phone.page()['total']} cards")
             self.white(f"round {n}, opened again after its end")
-            if not phone.stands("ai:box", 2):
-                phone.tap("ai:badge", 2)
+            self.opens_ai()
             if ends == "kept":
                 # Its words wait with the conversation they were written to, the newest there is.
                 phone.tap("ai:more")

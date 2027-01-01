@@ -20,7 +20,7 @@ use neue_core::ai::course::web_surface::{Fault, Loaded, WebSurface};
 use neue_core::ai::course_tools;
 use neue_core::ai::tool_spec::{bool, int, ints, objects, string};
 use neue_core::ai::vision::sight::{self, Sight};
-use neue_core::ai::web::{html_text, untrusted};
+use neue_core::ai::web::{html_text, one_line, untrusted};
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::search::card_index::CardIndex;
@@ -200,7 +200,7 @@ impl Engine {
         if course.listed {
             return fail("The contents are recorded already.");
         }
-        let words = |o: &Object, key: &str| kotlin::trim(string(o, key).unwrap_or_default()).to_string();
+        let words = |o: &Object, key: &str| one_line::joined(kotlin::trim(string(o, key).unwrap_or_default()));
         let mut list: Vec<Chapter> = Vec::new();
         // A chapter whose address is never opened is said, and not passed over in silence.
         let mut left: Vec<String> = Vec::new();
@@ -224,7 +224,9 @@ impl Engine {
             return fail(format!("No chapter had a title and an address on the course's site.{without}"));
         }
         let many = list.len();
-        let named = |key: &str, most, was: &str| string(i, key).map_or_else(|| was.to_string(), |t| units(t, most));
+        let named = |key: &str, most, was: &str| {
+            string(i, key).map_or_else(|| was.to_string(), |t| units(&one_line::joined(t), most))
+        };
         let (title, author) = (named("title", 160, &course.title), named("author", 80, &course.author));
         self.save(&Course { chapters: list, listed: true, title, author, ..course.clone() })?;
         let less = if left.is_empty() { String::new() } else { format!(", {} left out", left.len()) };

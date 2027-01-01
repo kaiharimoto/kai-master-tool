@@ -53,6 +53,9 @@ class Friend {
     one.page = await one.context.newPage();
     [one.told, one.said, one.wrong] = [[], [], []];
     one.page.on('pageerror', e => one.wrong.push(e.message));
+    // When the door last answered to a passcode, and when the cards were had or given up: the field for the name stands after that.
+    one.page.on('response', r => { if (r.url().endsWith('/api/enter')) one.entered = Date.now(); });
+    for (const ended of ['requestfinished', 'requestfailed']) one.page.on(ended, r => { if (r.url().endsWith('/cards.json')) one.cards = Date.now(); });
     one.page.on('websocket', ws => {
       ws.on('framereceived', f => one.told.push([Date.now(), String(f.payload)]));
       ws.on('framesent', f => one.said.push([Date.now(), String(f.payload)]));
@@ -69,6 +72,12 @@ class Friend {
     await wait(800 + 4 * this.line.late);
   }
   async types(words) { await this.page.keyboard.type(words); await this.page.keyboard.press('Enter'); }
+  /** Where the name is asked for; null where it is not within a minute and a half. */
+  async isAsked() {
+    for (const until = Date.now() + 90000; !this.cards; await wait(50)) if (Date.now() > until) return null;
+    await wait(800);
+    return this.cards;
+  }
   async clicks(x, y, ms = 800) { await this.page.mouse.click(x, y); await wait(ms + 3 * this.line.late); }
   shot(name) { return this.page.screenshot({ path: `${shots}/${name}.png` }); }
   /** The first message with `words` since `at`, waited for; how long it took, or null. */
@@ -82,7 +91,7 @@ class Friend {
   async comesIn() {
     await this.opens();
     await this.types('made-up-night');
-    await wait(3000 + 6 * this.line.late);
+    await this.isAsked();
     await this.types(this.nick);
     return this.hears('"welcome"', 0, 20000);
   }
@@ -110,6 +119,15 @@ const walks = {
     holds(came !== null, `slow: they are in, after ${Math.round((Date.now() - at) / 1000)} s`);
     await rin.shot('slow');
     await rin.leaves();
+    // Over one that takes six seconds to answer the passcode is given once all the same: a wrong one counts at the door.
+    const pat = await Friend.comes(browser, 'Pat');
+    await pat.opens();
+    pat.line.late = 3000;
+    const given = Date.now();
+    await pat.types('made-up-night');
+    await pat.isAsked();
+    holds(pat.entered - given > 6000 && pat.line.since(given, '/api/enter') === 1, `slow: a passcode answered after ${pat.entered - given} ms was given ${pat.line.since(given, '/api/enter')} times`);
+    await pat.leaves();
   },
   /** Dead for half a minute in the middle of a duel, then another line. */
   async lost(browser) {
@@ -230,19 +248,44 @@ const walks = {
     await ned.shot('dies-as-who-they-are-is-asked');
     holds(known !== null && known <= 22000, `dies as who they are is asked: they are asked for the passcode ${known} ms after the line is back`);
     await ned.leaves();
+    // A wrong one, given on a connection that died, comes to the door once: it is one try, and the right one is let in after it.
+    const pam = await Friend.comes(browser, 'Pam'), reached = at => pam.line.asked.filter(([path, when, lost]) => path === '/api/enter' && when >= at && !lost).length;
+    await pam.opens();
+    await pam.page.evaluate(() => Promise.all(Array.from({ length: 5 }, () => fetch('/api/me'))));
+    pam.line.dies();
+    await wait(1000);
+    pam.line.lives();
+    const tried = Date.now();
+    await pam.types('made-up-dawn');
+    for (const until = tried + 30000; !pam.entered && Date.now() < until;) await wait(50);
+    await wait(500);
+    await pam.shot('dies-wrong');
+    holds(pam.entered && reached(tried) === 1, `dies with a wrong passcode given: answered after ${pam.entered - tried} ms, and come to the door ${reached(tried)} times`);
+    await pam.types('made-up-night');
+    holds(await pam.isAsked() !== null, 'dies with a wrong passcode given: and the right one is let in after it');
+    await pam.leaves();
     for (const [step, nick] of [['before the passcode is given', 'Kim'], ['as the cards are asked for', 'Lou'], ['as they join', 'Max']]) {
       const kim = await Friend.comes(browser, nick);
       await kim.opens();
-      if (step.startsWith('before')) kim.line.dies();
+      if (step.startsWith('before')) {
+        // A browser keeps the connections it loaded the page by, and asks on them: every one of them dies with the line.
+        await kim.page.evaluate(() => Promise.all(Array.from({ length: 5 }, () => fetch('/api/me'))));
+        kim.line.dies();
+      }
       if (step.startsWith('as the cards')) await kim.page.route('**/api/enter', async r => { const answer = await r.fetch(); kim.line.dies(); await r.fulfill({ response: answer }); });
       await kim.types('made-up-night');
-      if (step === 'as they join') { await wait(3000); kim.line.dies(); await kim.types(nick); }
+      if (step === 'as they join') { await kim.isAsked(); kim.line.dies(); await kim.types(nick); }
       await wait(30000);
       kim.line.lives();
       const at = Date.now();
       // The passcode stays in its field, and is given again by its button; everything after it the page does by itself.
-      if (step.startsWith('before')) { await kim.types(''); await wait(3000); await kim.types(nick); }
-      if (step.startsWith('as the cards')) { await wait(17000); await kim.types(nick); }
+      if (step.startsWith('before')) {
+        await kim.types('');
+        await kim.isAsked();
+        holds(kim.entered >= at, `dies ${step}: the passcode is answered ${kim.entered - at} ms after the line is back`);
+        await kim.types(nick);
+      }
+      if (step.startsWith('as the cards')) { await kim.isAsked(); await kim.types(nick); }
       const came = await kim.hears('"welcome"', at, 30000);
       await kim.shot(`dies-${step.replace(/ /g, '-')}`);
       holds(came !== null, `dies ${step}: they are in ${came} ms after the line is back`);

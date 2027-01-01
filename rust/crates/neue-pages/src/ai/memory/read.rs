@@ -28,7 +28,11 @@ pub(super) struct File {
 impl File {
     /// `BrainFile.read`: the voice under `name` where none has been written.
     pub fn read(root: &DataRoot, path: &str, name: &str) -> Result<Self, String> {
-        let raw = super::on_disk(root, path)?;
+        Ok(Self::of(path, super::on_disk(root, path)?, name))
+    }
+
+    /// The file at `path` that says `raw`.
+    pub fn of(path: &str, raw: Option<String>, name: &str) -> Self {
         let own = || if path == persona::FILE { persona::default(name) } else { String::new() };
         let text = raw.clone().unwrap_or_else(own);
         let memory = path.strip_suffix(".md").is_some() && path != persona::FILE && !skills::is_path(path);
@@ -39,13 +43,13 @@ impl File {
             }
             other => vec![other],
         });
-        Ok(File {
+        File {
             path: path.to_string(),
             blocks: blocks.collect(),
             doc: memory.then(|| ai_memory::parse(&text)),
             raw,
             text,
-        })
+        }
     }
 
     pub fn entries(&self) -> usize {

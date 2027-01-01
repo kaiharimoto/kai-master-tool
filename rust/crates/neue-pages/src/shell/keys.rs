@@ -431,10 +431,10 @@ impl Shell {
     /// An action that is a page's: the one on show is asked first, then the others in the index's order.
     fn asked(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         let shown = self.at(self.on);
-        // A step on the duel's page, Present's and Siding's (B1564) is of what stands there: with nothing of theirs to step, the deck's is not
-        // taken in its place (`NeueKeys.run`).
+        // A step on the duel's page, Present's, Siding's (B1564) and Shootout's (B1726) is of what stands there: with nothing of
+        // theirs to step, the deck's is not taken in its place (`NeueKeys.run`).
         let steps = matches!(action, DeskAction::Undo | DeskAction::Redo);
-        if steps && matches!(self.on, PageId::Duel | PageId::Present | PageId::Siding) {
+        if steps && matches!(self.on, PageId::Duel | PageId::Present | PageId::Siding | PageId::Shootout) {
             let outcome = self.pages[shown].run(app, drawn, action);
             return if outcome.handled { outcome } else { Outcome::done() };
         }
