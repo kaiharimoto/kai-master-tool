@@ -1323,13 +1323,16 @@ impl LoungeHost {
             return self.send(session, refused(why));
         }
         let brought = brought::from(me, w).map(|from| self.settles(me, (&from, &w.name, &deck), around));
-        if let Some(id) = brought.as_ref().and_then(|settled| settled.same.clone()) {
-            let Some(kept) = self.read_deck(me, &id) else { return self.send(session, refused("That deck is gone")) };
+        if let Some(id) = brought.as_ref().and_then(|settled| settled.same.clone())
+            && let Some(kept) = self.read_deck(me, &id)
+            && lounge_decks::text(&w.text, &deck).is_ok_and(|text| text == kept.text)
+        {
             let said = brought.and_then(|settled| settled.said);
             self.send_decks(session, me, around);
             return self.send(session, LoungeWire::Deck(DeckSent { id, name: kept.name, text: kept.text, said }));
         }
-        let instead = brought.as_ref().and_then(|settled| settled.instead.clone());
+        // The same cards in other groups, or with other notes: the deck stays what it is, with the newer file's.
+        let instead = brought.as_ref().and_then(|settled| settled.instead.clone().or(settled.same.clone()));
         let theirs = self.deck_ids(me);
         let id = match w.id.clone().or(instead).filter(|id| theirs.contains(id)) {
             Some(id) => id,

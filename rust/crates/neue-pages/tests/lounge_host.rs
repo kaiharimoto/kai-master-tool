@@ -1167,6 +1167,20 @@ fn a_deck_that_was_changed_here_stays_beside_the_one_brought_again() {
     assert_eq!(l.lists(MIRA).len(), before + 1);
 }
 
+/// The same cards with other words in the file are the same deck, and the newer file is the one that is given back.
+#[test]
+fn the_same_deck_brought_with_other_notes_has_the_newer_ones() {
+    let mut l = Lounge::new();
+    l.joins(MIRA, "Mira");
+    let (id, ..) = l.brings(MIRA, "Lanterns", forty(1));
+    let noted = format!("#created by Mira\n{}", forty(1));
+    let (same, _, said) = l.brings(MIRA, "Lanterns", noted.clone());
+    assert_eq!((&same, said.as_deref()), (&id, Some("Lanterns is here already, just as you brought it.")));
+    l.say(MIRA, &LoungeWire::DeckGet(DeckGet { id }));
+    assert_eq!(l.last(MIRA, |w| if let LoungeWire::Deck(d) = w { Some(d.text) } else { None }), noted);
+    assert_eq!(l.lists(MIRA).len(), 1);
+}
+
 /// What is known of the decks as they were brought was written by a later version: it is left as it is, and the decks are kept.
 #[test]
 fn what_a_later_version_wrote_of_the_decks_is_left_alone() {
