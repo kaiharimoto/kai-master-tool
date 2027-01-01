@@ -1,154 +1,270 @@
-name: Rust, heard by a screen reader
+# Laid here for one evening, in the place of the hearing's own runs: why the update's walk loses its Windows machine. A lost machine leaves no
+# log, so each sends out what it does, second by second, into a check of this commit: its memory, which programs begin and end, and which of
+# them have a file of the app's open.
+name: Hear the Rust app with a screen reader
 
-# The Rust app's real program read by the screen readers people have: Orca on Linux, NVDA on Windows and VoiceOver on a Mac, if it can be heard there (tools/ear). It keeps what
-# each says of a walk by the keyboard alone, for a person to read; it judges nothing but that the walk came to its end. No release, no
-# tag, no commit, no secret, no sound, and made-up cards alone. By hand, and as its own files change.
-#
-# What is heard is the tree of the early builds for after the switch (rust-work/r713, laid on r710a-sync), where the walk is and what a reader is told was
-# mended. Once that tree has joined the line, the three `ref` lines go, and tools/ear/** comes back under `paths`.
-#
-# NVDA is free (GPL 2), taken from its makers' own release and held to its hash. Its own silent word makes a portable copy: nothing is
-# installed and nobody is asked to agree to anything.
 on:
   push:
     branches: ['claude/**']
     paths:
       - '.github/workflows/rust-ear.yml'
-  workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
+  checks: write
 
 concurrency:
-  group: rust-ear-${{ github.ref }}
+  group: rust-ear-starts-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  OLD: '0.90.0'
+  NEW: '0.90.1'
+  ENDS: '0.90.2'
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  orca:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+  starts:
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [polled, left, again, opened]
+    name: Opened again after an installer was turned away, ${{ matrix.way }}
+    runs-on: windows-2022
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          ref: rust-work/r713
-          persist-credentials: false
-      - name: Install the pinned toolchain
-        working-directory: rust
-        shell: bash
+          name: installers-for-the-walk
+          path: out
+          run-id: 53048980933
+          github-token: ${{ github.token }}
+      - name: Three hundred times
+        timeout-minutes: 45
         run: |
-          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
-          test -n "$channel"
-          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
-      - name: What the walk needs
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb openbox xdotool dbus-x11 at-spi2-core orca python3-pyatspi python3-gi \
-            python3-speechd speech-dispatcher gir1.2-atspi-2.0 gir1.2-gtk-3.0 gir1.2-wnck-3.0 gsettings-desktop-schemas dconf-gsettings-backend \
-            libxkbcommon-x11-0 libxcursor1 libxi6 libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
-      - name: Build
-        working-directory: rust
-        # Apart, the program last: built in one, it has what the seeder's tests ask for, and opens no folder but a temporary one.
-        run: |
-          cargo build --locked -p neue-host --example night
-          cargo build --locked -p neue-app --bin neue-preview
-      - name: Listen
-        run: |
-          kept="$RUNNER_TEMP/ear"; mkdir -p "$kept/seeded" "$kept/new"
-          for walk in seeded new; do
-            data="$(mktemp -d)"
-            if [ $walk = seeded ]; then
-              NEUE_RS_DATA_DIR="$data" rust/target/debug/examples/night fixtures/ui/builder http://127.0.0.1:18765/v1 18999 tok
-            fi
-            bash tools/ear/ear-linux.sh rust/target/debug/neue-preview "$data" "$kept/$walk/out" tools/ear/walk.py $walk "$kept/$walk/heard.txt"
-          done
-          cat "$kept"/*/heard.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: heard-by-orca
-          path: |
-            ${{ runner.temp }}/ear/*/heard.txt
-            ${{ runner.temp }}/ear/*/out/says.tsv
-            ${{ runner.temp }}/ear/*/out/*.txt
+          cat > "$RUNNER_TEMP/starts.py" <<'PY'
+          """Neue's own last line of an update, run over and over: closed, a script waits for it, an installer is turned away, and it is opened again.
+          What Windows says when it does not open is kept."""
+          import ctypes, os, re, subprocess, sys, threading, time
+          from pathlib import Path
 
-  nvda:
-    runs-on: windows-latest
-    timeout-minutes: 120
-    env:
-      NVDA: '2026.1'
-      NVDA_SHA256: 8ddb7dabce62640b465ed2b7bfa63d9ac21f9901ec816bbc1a1f3678bf92be28
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: rust-work/r713
-          persist-credentials: false
-      - name: Install the pinned toolchain
-        working-directory: rust
-        shell: bash
-        run: |
-          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
-          test -n "$channel"
-          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
-      - name: Where Windows keeps libclang
-        shell: bash
-        run: |
-          test -f "/c/Program Files/LLVM/bin/libclang.dll"
-          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Build
-        working-directory: rust
-        shell: bash
-        run: |
-          cargo build --locked -p neue-host --example night
-          cargo build --locked -p neue-app --bin neue-preview
-      - name: Take NVDA from its makers
-        shell: bash
-        run: curl -fsSL --retry 3 -o "$RUNNER_TEMP/nvda.exe" "https://github.com/nvaccess/nvda/releases/download/release-$NVDA/nvda_$NVDA.exe"
-      - name: Listen
-        shell: powershell
-        run: >
-          & tools/ear/ear-windows.ps1 -Program rust/target/debug/neue-preview.exe -Seeder rust/target/debug/examples/night.exe
-          -Nvda "$env:RUNNER_TEMP/nvda.exe" -Sha256 $env:NVDA_SHA256 -Out "$env:RUNNER_TEMP/ear"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: heard-by-nvda
-          path: |
-            ${{ runner.temp }}/ear/*/heard.txt
-            ${{ runner.temp }}/ear/*/*.log
-            ${{ runner.temp }}/ear/*/*.txt
+          LOCAL = Path(os.environ["LOCALAPPDATA"])
+          EXE = LOCAL / "Programs/Neue Rust Preview/neue-preview.exe"
+          AT = Path(os.environ["RUNNER_TEMP"]) / "starts"
+          AT.mkdir(exist_ok=True)
+          QUIT, SCRIPT = AT / "quit", AT / "neue-update.cmd"
+          HALF = AT / "neue-rs-preview-0.90.51.msi"
+          whole = Path(sys.argv[1]).read_bytes()
+          HALF.write_bytes(whole[: len(whole) // 2])
+          WAY, MINUTES = sys.argv[2], float(sys.argv[3])
+          kernel, user = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.windll.user32
+          kernel.CreateFileW.restype = ctypes.c_void_p
+          kernel.OpenProcess.restype = ctypes.c_void_p
+          ENV = {k: v for k, v in os.environ.items() if not re.search("token|TELLS", k, re.I)} | {n: "http://127.0.0.1:9" for n in ("HTTPS_PROXY", "HTTP_PROXY")} | {"NO_PROXY": "127.0.0.1"}
+          SCRIPTED = """@echo off
+          cd /d "%SystemRoot%"
+          {page}
+          setlocal
+          set "NEW={new}"
+          set "OUT={out}"
+          set "ERR={err}"
+          set "QUIT={quit}"
+          if not exist "%QUIT%" (>"%QUIT%" echo update)
+          set /a WAITED=0
+          :wait
+          tasklist /FI "PID eq {pid}" /FI "IMAGENAME eq neue-preview.exe" /NH | findstr /R /C:" {pid} " >nul || goto gone
+          if %WAITED% GEQ 60 goto gone
+          ping -n 2 127.0.0.1 >nul
+          set /a WAITED+=1
+          goto wait
+          :gone
+          {msi}
+          set "EXE={exe}"
+          set /a N=0
+          :again
+          ver >nul
+          start "" "%EXE%" 2>"%ERR%-%N%.txt"
+          set "E=%ERRORLEVEL%"
+          >>"%OUT%" echo %TIME% try %N% level %E%
+          if "%E%"=="0" goto done
+          if %N% GEQ 40 goto done
+          set /a N+=1
+          for /l %%i in (1,1,3000) do rem
+          goto again
+          :done
+          findstr /X /C:"update" <"%QUIT%" >nul 2>&1 && del /q "%QUIT%"
+          endlocal
+          """
 
-  # VoiceOver, tried: whether it can be started and heard on GitHub's Mac at all. Its fall is no fault of the app's.
-  voiceover:
-    runs-on: macos-15
-    timeout-minutes: 90
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: rust-work/r713
-          persist-credentials: false
-      - name: Install the pinned toolchain
-        working-directory: rust
-        shell: bash
-        run: |
-          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
-          test -n "$channel"
-          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
-      - name: Build
-        working-directory: rust
-        run: |
-          cargo build --locked -p neue-host --example night
-          cargo build --locked -p neue-app --bin neue-preview
-      - name: Listen
-        run: bash tools/ear/ear-mac.sh rust/target/debug/neue-preview rust/target/debug/examples/night "$RUNNER_TEMP/ear"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: heard-by-voiceover
-          path: |
-            ${{ runner.temp }}/ear/*.png
-            ${{ runner.temp }}/ear/*/*.txt
-            ${{ runner.temp }}/ear/*/pictures/*.png
+
+          def path_of(pid):
+              handle = kernel.OpenProcess(0x1000, False, pid)
+              if not handle:
+                  return ""
+              try:
+                  code, name, long = ctypes.c_ulong(), ctypes.create_unicode_buffer(2048), ctypes.c_ulong(2048)
+                  kernel.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code))
+                  if code.value != 259 or not kernel.QueryFullProcessImageNameW(ctypes.c_void_p(handle), 0, name, ctypes.byref(long)):
+                      return ""
+                  return name.value
+              finally:
+                  kernel.CloseHandle(ctypes.c_void_p(handle))
+
+
+          def own():
+              pids, got = (ctypes.c_ulong * 8192)(), ctypes.c_ulong()
+              ctypes.windll.psapi.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(got))
+              return [pid for pid in pids[: got.value // 4] if path_of(pid).lower() == str(EXE).lower()]
+
+
+          def windows(pid):
+              found = []
+
+              @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+              def each(window, _):
+                  of = ctypes.c_ulong()
+                  user.GetWindowThreadProcessId(ctypes.c_void_p(window), ctypes.byref(of))
+                  if of.value == pid and user.IsWindowVisible(ctypes.c_void_p(window)):
+                      found.append(window)
+                  return True
+
+              user.EnumWindows(each, None)
+              return found
+
+
+          def until(what, seconds):
+              end = time.monotonic() + seconds
+              while time.monotonic() < end:
+                  if got := what():
+                      return got
+                  time.sleep(0.02)
+              return None
+
+
+          class Filetime(ctypes.Structure):
+              _fields_ = [("low", ctypes.c_ulong), ("high", ctypes.c_ulong)]
+
+
+          class Affected(ctypes.Structure):
+              _fields_ = [("pid", ctypes.c_ulong), ("since", Filetime), ("name", ctypes.c_wchar * 256), ("service", ctypes.c_wchar * 64),
+                          ("kind", ctypes.c_int), ("status", ctypes.c_ulong), ("session", ctypes.c_ulong), ("restartable", ctypes.c_int)]
+
+
+          def users():
+              manager, session, key = ctypes.WinDLL("rstrtmgr"), ctypes.c_ulong(), ctypes.create_unicode_buffer(64)
+              if manager.RmStartSession(ctypes.byref(session), 0, key):
+                  return []
+              try:
+                  manager.RmRegisterResources(session, 1, (ctypes.c_wchar_p * 1)(str(EXE)), 0, None, 0, None)
+                  needed, held, why = ctypes.c_uint(), ctypes.c_uint(24), ctypes.c_ulong()
+                  found = (Affected * 24)()
+                  manager.RmGetList(session, ctypes.byref(needed), ctypes.byref(held), found, ctypes.byref(why))
+                  return [f"{one.name or '?'} pid {one.pid} kind {one.kind}" for one in found[: held.value]]
+              finally:
+                  manager.RmEndSession(session)
+
+
+          tries, asked = [], [False]
+
+
+          def polls():
+              while True:
+                  users()
+                  time.sleep(0.1)
+
+
+          def opens():
+              """Opened as Windows' own loader opens it, again and again while a script is at its work."""
+              last = None
+              while True:
+                  if not asked[0]:
+                      time.sleep(0.005)
+                      continue
+                  handle = kernel.CreateFileW(str(EXE), 0x80000000 | 0x20000000, 0x1 | 0x4, None, 3, 0, None)
+                  code = 0
+                  if handle in (None, ctypes.c_void_p(-1).value):
+                      code = ctypes.get_last_error()
+                  else:
+                      kernel.CloseHandle(ctypes.c_void_p(handle))
+                  if code != last:
+                      tries.append(f"{time.strftime('%H:%M:%S')}.{int(time.time() * 1000) % 1000:03} opening it says {code}" + (f", in use by {users()}" if code else ""))
+                      last = code
+
+
+          if WAY == "polled":
+              threading.Thread(target=polls, daemon=True).start()
+          if WAY == "opened":
+              threading.Thread(target=opens, daemon=True).start()
+
+          WAYS = ("as it is", "no code page", "no installer")
+          count = {way: [0, 0, 0] for way in WAYS}
+          end, turn = time.monotonic() + MINUTES * 60, 0
+          subprocess.Popen([str(EXE)], env=ENV, cwd=AT)
+          while time.monotonic() < end:
+              way = WAYS[turn % 3]
+              turn += 1
+              pid = (until(own, 30) or [0])[0]
+              if not pid or not until(lambda: windows(pid), 30):
+                  print(f"{turn}: no window of {pid}", flush=True)
+                  for one in own():
+                      subprocess.run(["taskkill", "/F", "/PID", str(one)], capture_output=True)
+                  subprocess.Popen([str(EXE)], env=ENV, cwd=AT)
+                  continue
+              time.sleep(0.4)
+              for one in AT.glob("*.txt"):
+                  try:
+                      one.unlink()
+                  except OSError:
+                      pass  # One that is open still holds the file that its start's words were to go to.
+              OUT, ERR = AT / f"said-{turn}.txt", AT / f"err-{turn}"
+              OUT.write_text("")
+              tries.clear()
+              text = SCRIPTED.format(page="" if way == "no code page" else "chcp 65001 >nul", new=HALF, out=OUT, err=ERR, quit=QUIT, pid=pid, exe=EXE,
+                                     msi="" if way == "no installer" else 'start "" /wait msiexec /i "%NEW%" /passive /norestart')
+              SCRIPT.write_bytes(text.replace("\n", "\r\n").encode())
+              asked[0] = True
+              shell = subprocess.Popen(["cmd", "/d", "/c", ".\\neue-update.cmd"], cwd=AT, env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
+              for window in windows(pid):
+                  user.PostMessageW(ctypes.c_void_p(window), 0x0010, None, None)
+              try:
+                  shell.wait(90)
+              except subprocess.TimeoutExpired:
+                  print(f"{turn} {way}: the script stands", flush=True)
+                  subprocess.run(["taskkill", "/F", "/T", "/PID", str(shell.pid)], capture_output=True)
+              asked[0] = False
+              said = OUT.read_bytes().decode("utf-8", "replace").strip().splitlines()
+              for n in range(41):
+                  words = Path(f"{ERR}-{n}.txt")
+                  if words.exists() and (read := words.read_bytes().strip()):
+                      said.insert(min(2 * n, len(said)), f"try {n} said: {read[:300]!r}")
+              opened = until(lambda: [one for one in own() if one != pid], 4)
+              count[way][0] += 1
+              first = bool(said) and len([line for line in said if " try " in line and "level" in line]) == 1 and said[-1].endswith("level 0")
+              if not first:
+                  count[way][1] += 1
+              if not opened:
+                  count[way][2] += 1
+              if not first or not opened:
+                  print(f"{turn} {way}: {'open in the end' if opened else 'NOT OPEN'}\n    " + "\n    ".join(said[:6] + (["..."] + said[-3:] if len(said) > 9 else said[6:])), flush=True)
+                  for line in tries[-12:]:
+                      print("    " + line, flush=True)
+              elif tries[1:]:
+                  print(f"{turn} {way}: open at once; " + "; ".join(tries[-6:]), flush=True)
+              if not opened:
+                  subprocess.Popen([str(EXE)], env=ENV, cwd=AT)
+              if turn % 30 == 0:
+                  print(f"{turn}: " + "; ".join(f"{way}: {n} times, {bad} not at once, {never} not at all" for way, (n, bad, never) in count.items()), flush=True)
+          print("IN ALL: " + "; ".join(f"{way}: {n} times, {bad} not at once, {never} not at all" for way, (n, bad, never) in count.items()))
+          for one in own():
+              subprocess.run(["taskkill", "/F", "/PID", str(one)], capture_output=True)
+          PY
+          python - <<'PY'
+          import subprocess
+          subprocess.run(["msiexec", "/i", r"out\neue-rs-preview-0.90.0.msi", "/passive", "/norestart"], check=True)
+          PY
+          python "$RUNNER_TEMP/starts.py" out/neue-rs-preview-0.90.1.msi "${{ matrix.way }}" 18
