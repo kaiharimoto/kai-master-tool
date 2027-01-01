@@ -511,6 +511,21 @@ mod chapter_tests {
         assert_eq!(bed.gates(&draft(chapter::op(None, &c).expect("written"))), [G13]);
     }
 
+    /// What the deck's rules are asked of a chapter as it is kept is what it says anew.
+    #[test]
+    fn a_chapter_is_asked_about_what_it_says_anew() {
+        let was = with_text("the-lines", "The lines", "Open it.");
+        let asked = |had: Option<&Chapter>, c: &Chapter| -> Vec<(String, Vec<String>)> {
+            let all = chapter::claims(&chapter::op(had, c).expect("written"));
+            all.into_iter().map(|(place, claim)| (place, claim.texts)).collect()
+        };
+        let titles = (String::new(), vec!["The lines".to_string(), "How".to_string()]);
+        let words = |text: &str| ("Section \"How\": ".to_string(), vec![text.to_string()]);
+        assert_eq!(asked(None, &was), [titles, words("Open it.")]);
+        assert_eq!(asked(Some(&was), &with_text("the-lines", "The lines", "Hold it.")), [words("Hold it.")]);
+        assert_eq!(asked(Some(&was), &was), []);
+    }
+
     #[test]
     fn it_writes_the_guide_alone_and_never_the_apps_own_chapters() {
         let mut bed = Bed::new();
