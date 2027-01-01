@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::io::{Cursor, Write as _};
 
 use neue_core::backup::{self as shape_of, paths};
+use neue_core::duel::log::{DuelCodec, DuelHeader, DuelRecord};
 use neue_core::json::{self, Element};
 use neue_core::kotlinx;
 use neue_core::stored::documents;
@@ -360,6 +361,10 @@ mod over_the_years {
         {
             here.put(&name, &data);
         }
+        // The duel on the table reads: an app sets one aside that does not, in its own `backups/unread`, and none comes back.
+        let header = DuelHeader { id: "a-duel".into(), ..DuelHeader::default() };
+        let duel = DuelRecord { header, name: "Made up".into(), ..DuelRecord::default() };
+        here.put("duel/current.json", DuelCodec::encode(&duel).expect("a duel").as_bytes());
         let words =
             [("decks/old.json", DECK), (shape_of::NEUE_UI, SETTINGS), (shape_of::WEBS, WEBS), (shape_of::PREP, PREP)];
         let done = here.takes(&words.map(|(name, text)| (name.to_string(), text.into())));
@@ -373,8 +378,8 @@ mod over_the_years {
         fs::write(folder.join("laid.nmtbackup"), given().gives()).expect("there");
     }
 
-    /// Whether a document of the library says the same: how it is written may differ, a deck counts as changed when it is put back, and
-    /// what is a device's own is that one's.
+    /// Whether a document of the library says the same: how it is written may differ, a deck counts as made and changed when it is
+    /// put back, and what is a device's own is that one's.
     fn same(name: &str, was: &str, is: &str) -> bool {
         if name == shape_of::NEUE_UI {
             let read = |text: &str| kotlinx::decode::<NeuePreferences>(text, &shape_of::CONFIG).expect("read");
@@ -382,7 +387,9 @@ mod over_the_years {
             return backup::kept_on_this_device(read(was), &fresh) == backup::kept_on_this_device(read(is), &fresh);
         }
         if name.starts_with("decks/") {
-            let read = |text: &str| shape_of::deck(text).map(|deck| shape_of::BackupDeck { updated_at: 0, ..deck });
+            let read = |text: &str| {
+                shape_of::deck(text).map(|deck| shape_of::BackupDeck { created_at: 0, updated_at: 0, ..deck })
+            };
             return read(was) == read(is);
         }
         name.starts_with("prefs/") && json::parse(was).ok() == json::parse(is).ok()
