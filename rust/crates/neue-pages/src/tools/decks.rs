@@ -274,9 +274,15 @@ fn severity(s: IssueSeverity) -> &'static str {
 }
 
 /// What a deck checked against `rules` is told as, and what the chat says of it when that is `short`.
-fn checked(name: &str, deck: &Deck, v: &DeckValidation, rules: &str, (legal, bad): (&str, &str)) -> Answer {
+fn checked(
+    name: &str,
+    deck: &Deck,
+    v: &DeckValidation,
+    (rules, by): (&str, &str),
+    (legal, bad): (&str, &str),
+) -> Answer {
     let content = if v.issues.is_empty() {
-        format!("\u{201c}{name}\u{201d} is legal in {rules}: {}.", sizes(deck))
+        format!("\u{201c}{name}\u{201d} is legal {by}: {}.", sizes(deck))
     } else {
         let line = |i: &deck_validator::DeckIssue| format!("- {}: {}", severity(i.severity), i.message);
         let lines: Vec<String> = v.issues.iter().map(line).collect();
@@ -312,13 +318,13 @@ fn validate(app: &mut App, kept: bool, id: Option<&str>, format: Option<&str>, a
     if day.is_none() && format.is_none() && open(app, id) {
         // The open deck, asked plainly: as the builder checks it, a chosen day or Genesys included.
         let words = state.rules().words();
-        let on = format!("in {words}");
-        return checked(&name, &deck, &validation(state, &deck), &words, (&on, &on)).into();
+        let (on, by) = (format!("in {words}"), state.rules().legal());
+        return checked(&name, &deck, &validation(state, &deck), (&words, &by), (&by, &on)).into();
     }
     let Some(day) = day else {
         let v = deck_validator::validate(&deck, |id| state.cards.by_id(id), f, None, None);
         let on = format!("in {}", f.name());
-        return checked(&name, &deck, &v, f.name(), (&on, &on)).into();
+        return checked(&name, &deck, &v, (f.name(), &on), (&on, &on)).into();
     };
     // As of a day: that day's Forbidden & Limited list, and the cards released by then.
     let (day, asked) = (day.to_string(), day.to_string());
@@ -333,7 +339,7 @@ fn validate(app: &mut App, kept: bool, id: Option<&str>, format: Option<&str>, a
         let title = &dated.list.list.title;
         let on = format!("{} on {} (the {title}, from Yugipedia, CC BY-SA)", f.name(), legality::readable(&day));
         let short = format!("on the {title}");
-        let mut answer = checked(&name, &deck, &v, &on, (&short, &short));
+        let mut answer = checked(&name, &deck, &v, (&on, &format!("in {on}")), (&short, &short));
         if let Some(note) = &dated.note {
             answer.content += &format!("\n{note}");
         }

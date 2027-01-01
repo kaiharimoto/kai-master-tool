@@ -226,6 +226,11 @@ impl Notes {
         self.failures.remove(at).note.action.map(|(_, does)| does)
     }
 
+    /// Whether one stands that what passes is only said beside.
+    pub fn stays(&self) -> bool {
+        self.own.as_ref().is_some_and(|own| own.stays)
+    }
+
     /// The last said of the window's own notes that stand.
     pub fn said(&self) -> Option<&Note> {
         let failure = self.failures.last().map(|one| &one.note);

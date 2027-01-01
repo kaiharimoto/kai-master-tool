@@ -938,7 +938,7 @@ impl BuilderState {
         }
         let (rules, points) = (self.rules(), self.points());
         let words = match self.failing() {
-            (0, 0) => return (format!("Legal in {}", rules.short(points)), None),
+            (0, 0) => return (format!("Legal {}", rules.legal_short(points, self.form.phone())), None),
             (1, _) => "1 issue".to_string(),
             (0, 1) => "Legal \u{b7} 1 note".to_string(),
             (0, n) => format!("Legal \u{b7} {n} notes"),

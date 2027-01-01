@@ -32,6 +32,8 @@ pub struct Pool {
     pub checking: bool,
     /// How far a fetch is, once it says so (`poolProgress`).
     pub progress: Option<PoolProgress>,
+    /// When the pool was last seen to be the newest there is, and its lists with it, in epoch milliseconds: fetched, or asked after and found to be.
+    pub looked: Option<i64>,
     begin: Option<Begin>,
 }
 
@@ -69,8 +71,16 @@ pub fn update(app: &mut App) {
     }
 }
 
+/// What the pool is, as it was found just now.
+pub fn knows(app: &mut App, check: PoolCheck) {
+    if let PoolCheck::Current { checked_at, .. } = check {
+        app.pool.looked = Some(checked_at);
+    }
+    app.pool.check = Some(check);
+}
+
 /// What the check ended with.
 pub fn checked(app: &mut App, check: PoolCheck) {
     app.pool.checking = false;
-    app.pool.check = Some(check);
+    knows(app, check);
 }

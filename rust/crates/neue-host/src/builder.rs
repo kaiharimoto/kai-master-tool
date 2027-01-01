@@ -139,6 +139,7 @@ fn from_root(root: &DataRoot) -> Result<App, String> {
         state.renew_pool(cards);
     }
     let mut app = App::new(state, Faces::new()).with_settings(stored);
+    app.pool.looked = neue_store::cards::status(&connection).ok().and_then(|(_, at)| at);
     app.library = Some(Shelf::new(connection));
     app.folder = Some(root.clone());
     library::set_aside(&mut app);

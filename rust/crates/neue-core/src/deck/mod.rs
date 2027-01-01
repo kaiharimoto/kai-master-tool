@@ -21,4 +21,6 @@ pub mod group_marks;
 pub mod group_sets;
 pub mod group_stats;
 pub mod legality;
+pub mod looked;
+pub mod past_day;
 pub mod play_choice;

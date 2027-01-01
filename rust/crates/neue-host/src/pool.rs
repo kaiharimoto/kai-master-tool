@@ -117,7 +117,7 @@ impl Host {
         self.app.work = None;
         self.app.pool.progress = None;
         if let Some(check) = &ended.check {
-            self.app.pool.check = Some(check.clone());
+            offline::knows(&mut self.app, check.clone());
         }
         if let Some(note) = &ended.note {
             self.app.builder.say(note.as_str());

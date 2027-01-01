@@ -574,7 +574,8 @@ impl App {
         }
         self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
         let cut = cuts::follow(self);
-        let ruled = rules::follow(self);
+        let past = crate::as_of::follow(self);
+        let ruled = rules::follow(self) || past;
         let read = field::follow(self);
         let judged = shootout::follow(self);
         let written = effects::follow(self);

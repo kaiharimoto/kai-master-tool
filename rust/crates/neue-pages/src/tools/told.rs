@@ -175,7 +175,7 @@ pub(crate) fn situation(app: &mut App, session: &AiSession, duel: bool) -> Vec<S
     let unsaved = if b.dirty { ", unsaved changes" } else { "" };
     let legal = match b.failing().0 {
         _ if b.unjudged().is_some() => format!("not checked yet: {}", b.unjudged().unwrap_or_default()),
-        0 => format!("legal in {rules}"),
+        0 => format!("legal {}", b.rules().legal()),
         n => format!("{n} rule problems in {rules}"),
     };
     let web = web.map(|(name, id)| format!("; in the web \u{201c}{name}\u{201d} (id {id})")).unwrap_or_default();

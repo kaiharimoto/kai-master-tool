@@ -1,6 +1,7 @@
 //! The Legality drawer (`Drawers.kt`): what the deck is checked against (`RulesPicker`: the Forbidden & Limited list as of a
 //! day, or Genesys under a points cap), then what fails it and what is worth a look, each with the way to the card.
 
+use neue_core::ai::crew::routes::capital;
 use neue_core::deck::deck_validator::{DeckIssue, IssueSeverity};
 use neue_core::deck::legality;
 use neue_core::kotlin;
@@ -16,6 +17,7 @@ use neue_kit::text::Caret;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
+use crate::as_of;
 use crate::builder::{BuilderState, Form, Selection, section_word};
 use crate::desk::Input;
 use crate::menus::Ask;
@@ -125,7 +127,7 @@ impl Legality {
                 writing.kept(writing.field.text().chars().take(10).collect());
                 self.day = writing.field.text().to_string();
                 if let Some(day) = parse_day(&self.day) {
-                    app.update_settings(|s| s.legal_as_of = day);
+                    as_of::choose(app, &day);
                 }
             }
         }
@@ -215,7 +217,7 @@ fn pick_day(app: &mut App) {
 /// The day chosen in Android's calendar, `yyyy-MM-dd`: what the deck is checked against from now on. Anything else is none.
 pub fn day_picked(app: &mut App, day: &str) {
     if let Some(day) = parse_day(day) {
-        app.update_settings(|s| s.legal_as_of = day);
+        as_of::choose(app, &day);
     }
 }
 
@@ -277,7 +279,7 @@ impl Dialog for Legality {
         if let Some(waits) = waits {
             body.push(empty(kit, &format!("{waits}."), "The deck is checked once its cards are here."));
         } else if issues.is_empty() {
-            let line = format!("In {}.", state.rules().words());
+            let line = format!("{}.", capital(&state.rules().legal()));
             body.push(empty(kit, "Legal.", &line));
         }
         let kinds = [(IssueSeverity::Error, "Not legal"), (IssueSeverity::Warning, "Worth a look")];
@@ -316,7 +318,7 @@ impl Dialog for Legality {
             match on {
                 "today" if was != Mode::Today => {
                     self.picking = false;
-                    app.update_settings(|s| s.legal_as_of = String::new());
+                    as_of::choose(app, "");
                 }
                 "day" if was != Mode::Day => {
                     self.picking = true;
@@ -326,7 +328,7 @@ impl Dialog for Legality {
                 "event" if was != Mode::Event => {
                     self.picking = false;
                     let day = self.event.clone().unwrap_or_default();
-                    app.update_settings(|s| s.legal_as_of = day);
+                    as_of::choose(app, &day);
                 }
                 _ => {}
             }
@@ -464,16 +466,16 @@ fn held(state: &BuilderState, issue: &DeckIssue) -> Option<(DeckSection, CardId)
 /// The standing's words in the bar, and what a pointer hears of them (`Standing`, compact).
 pub(crate) fn standing(kit: &Kit, state: &BuilderState, keys: Option<&str>) -> Node {
     let rules = state.rules();
-    let words = rules.words();
+    let (words, legal) = (rules.words(), rules.legal());
     let waits = state.unjudged().is_some();
     let (issues, notes) = if waits { (0, 0) } else { state.failing() };
     let tip = match (issues, notes) {
         _ if waits => {
             "The deck is checked once the card pool is here. Click to choose what it is checked against".to_string()
         }
-        (0, 0) => format!("Legal in {words}. Click to choose what it is checked against"),
-        (0, 1) => format!("Legal in {words}, with a note. Click to read"),
-        (0, notes) => format!("Legal in {words}, with {notes} notes. Click to read"),
+        (0, 0) => format!("Legal {legal}. Click to choose what it is checked against"),
+        (0, 1) => format!("Legal {legal}, with a note. Click to read"),
+        (0, notes) => format!("Legal {legal}, with {notes} notes. Click to read"),
         (1, _) => format!("An issue stops this deck being played in {words}. Click to read them"),
         (issues, _) => format!("{issues} issues stop this deck being played in {words}. Click to read them"),
     };

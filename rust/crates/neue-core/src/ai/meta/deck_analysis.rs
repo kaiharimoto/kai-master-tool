@@ -94,7 +94,7 @@ pub fn describe(
         all.collect::<Vec<_>>().join("; ")
     };
     out.push(if v.is_legal() {
-        format!("Legal in {place}.")
+        format!("Legal {}.", rules.map_or_else(|| format!("in {place}"), DeckRules::legal))
     } else {
         format!("Not legal in {place}: {}.", said(IssueSeverity::Error))
     });

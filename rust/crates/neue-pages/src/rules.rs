@@ -13,6 +13,7 @@ use neue_core::deck::ban_source::BanSource;
 use neue_core::deck::card_marks::{CardFailures, CardMarks};
 use neue_core::deck::deck_rules::DeckRules;
 use neue_core::deck::legality;
+use neue_core::deck::looked::Looked;
 use neue_core::deck::play_choice::{self, PlayChoice};
 use neue_core::kotlin;
 use neue_core::model::card::{BanStatus, Card, Format};
@@ -34,6 +35,8 @@ pub struct Checks {
     list: Option<Arc<BanlistMatch>>,
     genesys_cap: Option<i32>,
     note: Option<String>,
+    /// The list of today, where nobody has looked at it for a while.
+    looked: Option<Looked>,
     /// The lists kept of the region played, for a card's own history on them (`CardWorth`).
     history: Option<Rc<BanlistHistory>>,
     /// Those lists' names as the pool resolves them.
@@ -50,8 +53,8 @@ pub struct Checks {
 impl PartialEq for Checks {
     fn eq(&self, other: &Self) -> bool {
         let list = |checks: &Checks| checks.list.as_ref().map(|list| list.list.title.clone());
-        (&self.as_of, self.genesys_cap, &self.note, list(self))
-            == (&other.as_of, other.genesys_cap, &other.note, list(other))
+        (&self.as_of, self.genesys_cap, &self.note, &self.looked, list(self))
+            == (&other.as_of, other.genesys_cap, &other.note, &other.looked, list(other))
     }
 }
 
@@ -66,6 +69,8 @@ struct From {
     pool: (usize, usize),
     /// The lists kept of the region, by where they are; none before they were read.
     lists: Option<usize>,
+    /// The day the lists were last looked at, and the day it is.
+    looked: (Option<String>, String),
 }
 
 /// A day's list, shared with whoever reads the rules.
@@ -92,6 +97,7 @@ impl BuilderState {
             list_name: checks.list.as_ref().map(|list| list.list.title.clone()),
             genesys_cap: checks.genesys_cap,
             note: checks.note.clone(),
+            looked: checks.looked.clone(),
         }
     }
 
@@ -251,18 +257,25 @@ pub(crate) fn follow(app: &mut App) -> bool {
     let history = app.held::<Banlists>().and_then(|held| held.of(format)).and_then(|lists| lists.history.clone());
     app.builder.checks.history.clone_from(&history);
     let settings = app.settings();
+    let looked = (app.pool.looked.map(|at| crate::library::day_of(at, app.zone)), app.builder.today.clone());
     let lists = history.as_ref().map(|history| Rc::as_ptr(history).addr());
     let same = |f: &From| {
-        (f.day.as_str(), f.genesys, f.cap, f.format, f.pool, f.lists)
-            == (settings.legal_as_of.as_str(), genesys, cap, format, pool, lists)
+        (f.day.as_str(), f.genesys, f.cap, f.format, f.pool, f.lists, &f.looked)
+            == (settings.legal_as_of.as_str(), genesys, cap, format, pool, lists, &looked)
     };
     if app.builder.checks.from.as_ref().is_some_and(same) {
         return marked || read;
     }
-    let from = From { day: settings.legal_as_of.clone(), genesys, cap, format, pool, lists };
+    let from = From { day: settings.legal_as_of.clone(), genesys, cap, format, pool, lists, looked };
     let as_of = Some(from.day.clone()).filter(|day| legality::is_date(day));
     let turn = app.builder.checks.turn + 1;
-    let mut checks = Checks { as_of: as_of.clone(), limit_marks, history, turn, from: Some(from), ..Checks::default() };
+    // The list a deck is held to is the pool's, as it was when it was last looked at.
+    let old = from.looked.0.as_deref().and_then(|on| {
+        let list = history.as_ref().and_then(|history| history.as_of(on));
+        Looked::of(list.map(|list| list.title.as_str()), on, &from.looked.1)
+    });
+    let mut checks =
+        Checks { as_of: as_of.clone(), limit_marks, looked: old, history, turn, from: Some(from), ..Checks::default() };
     if genesys {
         checks.genesys_cap = Some(cap);
     } else if let Some(day) = as_of {

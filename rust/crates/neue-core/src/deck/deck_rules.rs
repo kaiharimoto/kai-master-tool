@@ -5,6 +5,7 @@ use super::ban_source::{BanSource, Current, NoList};
 use super::deck_validator::{self, DeckIssue, DeckValidation, IssueSeverity};
 use super::genesys_rules::{self, GenesysResult};
 use super::legality::{self, Release};
+use super::looked::Looked;
 use crate::model::card::{BanStatus, Card, CardId, Format};
 use crate::model::deck::{Deck, DeckSection};
 
@@ -22,11 +23,21 @@ pub struct DeckRules {
     pub genesys_cap: Option<i32>,
     /// Why the check is not quite what was asked.
     pub note: Option<String>,
+    /// Today's list, where nobody has looked at it for a while.
+    pub looked: Option<Looked>,
 }
 
 impl Default for DeckRules {
     fn default() -> Self {
-        Self { format: Format::Tcg, as_of: None, limits: None, list_name: None, genesys_cap: None, note: None }
+        Self {
+            format: Format::Tcg,
+            as_of: None,
+            limits: None,
+            list_name: None,
+            genesys_cap: None,
+            note: None,
+            looked: None,
+        }
     }
 }
 

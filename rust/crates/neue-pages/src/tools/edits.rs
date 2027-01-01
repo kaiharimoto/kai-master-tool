@@ -239,7 +239,7 @@ fn new_deck(app: &mut App, name: &str, main: &[String], extra: &[String], side: 
     let state = &app.builder;
     let v = validation(state, &deck);
     let legal = if v.is_legal() {
-        format!("legal in {}.", state.rules().words())
+        format!("legal {}.", state.rules().legal())
     } else {
         format!("not legal yet: {}.", errors(&v).join("; "))
     };
