@@ -252,7 +252,7 @@ fn card_info() -> ToolSpec {
         "card_info",
         &[
             "The full printed text and details of cards: type, attribute, stats, archetype, TCG and OCG ban status, ",
-            "alternate artworks. ",
+            "where and when it was released, its Genesys points, alternate artworks (one card, every printing counted against its limit). ",
             CARD_WORDS,
         ]
         .concat(),
