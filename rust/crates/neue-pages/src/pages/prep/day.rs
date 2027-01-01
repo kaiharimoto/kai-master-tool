@@ -235,7 +235,7 @@ fn list(sheet: &Sheet<'_>) -> Node {
 fn log(sheet: &Sheet<'_>) -> Node {
     let (kit, e) = (sheet.kit, sheet.event);
     let rounds = rounds(&sheet.prep.doc().games, &e.id);
-    let scored = sheet.prep.scored();
+    let scored = sheet.prep.scored(sheet.app);
     let ended = |how: &str| rounds.iter().filter(|g| g.result == how).count();
     let draws = Some(ended(DRAW)).filter(|n| *n > 0).map(|n| format!("-{n}")).unwrap_or_default();
     let mut figures = vec![kit.figure("Record", &format!("{}-{}{draws}", ended(WIN), ended(LOSS)))];

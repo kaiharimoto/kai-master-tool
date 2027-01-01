@@ -137,8 +137,8 @@ pub struct Webs {
     ais: RefCell<Option<(String, u64, Rules)>>,
     /// The rules asked of what is on show, by their deck and when they were read.
     rules: RefCell<Option<RulesOf>>,
-    /// The last write failed, and the person was told.
-    failed: bool,
+    /// Why the last write failed, which the person was told.
+    failed: Option<String>,
     /// The last write, until it is heard of.
     writing: Option<shelf::Asked<Result<(), prefs::SaveError>>>,
     /// A web's typed name or notes are still to be written, and whether the window was told since they were.
@@ -278,10 +278,7 @@ impl Webs {
     /// The webs are `next` from now on, not written yet; not where those kept could not be read.
     fn hold(&mut self, app: &mut App, next: WebLibrary) -> bool {
         if self.unread {
-            app.note_lasting(
-                "The webs could not be read, so nothing is written over them. Open the app again to go on",
-                30_000,
-            );
+            app.failed("The webs could not be read, so nothing is written over them. Open the app again to go on");
             return false;
         }
         self.library = next;
@@ -308,12 +305,12 @@ impl Webs {
         self.writing = None;
         if let Err(why) = came {
             // As Prep's: said once, and still owed where only the disk refused it.
-            if !std::mem::replace(&mut self.failed, true) {
-                app.note_lasting(format!("The webs were not saved: {why}"), 20_000);
+            if self.failed.replace(why.to_string()).is_none() {
+                app.failed(format!("The webs were not saved: {why}.{}", crate::library::again(&why)));
             }
             (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
         } else {
-            self.failed = false;
+            self.failed = None;
         }
     }
 
@@ -416,7 +413,7 @@ impl Webs {
     ///
     /// The deck is gone, or the library cannot be written.
     pub fn add_from_library(&mut self, app: &mut App, web: &str, deck: &str) -> Kept<String> {
-        let stored = self.as_kept(app, deck)?;
+        let stored = crate::library::as_it_stands(app, self.as_kept(app, deck)?);
         let document = YdkDocument { deck: stored.entry.deck, extended: stored.extended, ..YdkDocument::default() };
         let id = self.add(app, web, &stored.entry.name, &document, &stored.entry.notes)?;
         crate::library::begins(app, &id);
@@ -437,7 +434,7 @@ impl Webs {
     ///
     /// The deck is gone, or the library cannot be written.
     pub fn copy_to_library(&mut self, app: &mut App, deck: &str) -> Kept<String> {
-        let stored = self.as_kept(app, deck)?;
+        let stored = crate::library::as_it_stands(app, self.as_kept(app, deck)?);
         let entry = &stored.entry;
         let id = keep(app, &entry.name, &entry.deck, stored.extended.as_ref(), &entry.notes)?;
         library::carry(app, deck, &id);
@@ -688,7 +685,9 @@ impl Webs {
         SideCoverage { second: said, ..of }
     }
 
-    /// A deck's plans that are sided by, and those kept beside one of them against the same opponent, with whom each is against.
+    /// A deck's plans that are sided by, and those kept beside one of them against the same opponent, with whom each is against. One
+    /// against a deck of the field goes by that deck's name as it is now, whatever it was called when the plan was written. An opponent made by
+    /// name keeps the one the person gave it, whichever deck it is linked to, as it does on Siding.
     pub fn in_use(&self, app: &App, me: &StoredDeck) -> (DeckSiding, Vec<(String, Matchup)>) {
         self.used_in(app, me, self.field_of(app, &me.entry.id))
     }
@@ -706,7 +705,12 @@ impl Webs {
         let theirs: Vec<(&str, &str)> = theirs.map(|d| (d.id.as_str(), d.name.as_str())).collect();
         let second: Vec<_> = siding.beside(&theirs).into_iter().map(|(who, m)| (who, m.clone())).collect();
         let used = |m: &Matchup| !second.iter().any(|(_, s)| s.id == m.id);
-        (DeckSiding { matchups: siding.matchups.into_iter().filter(used).collect() }, second)
+        let now = |m: Matchup| {
+            let theirs =
+                theirs.iter().find(|(id, _)| m.deck_id.as_deref() == Some(id)).map(|(_, name)| (*name).to_string());
+            Matchup { name: theirs.unwrap_or(m.name), ..m }
+        };
+        (DeckSiding { matchups: siding.matchups.into_iter().filter(used).map(now).collect() }, second)
     }
 
     /// `fileText`: a web as a `.ydkw`, every deck as its `.ydkx`, groups and all.
@@ -778,7 +782,12 @@ pub fn typed(app: &mut App) -> bool {
 
 /// Whether something the disk refused is still to be written.
 pub fn owes(app: &App) -> bool {
-    app.held::<Webs>().is_some_and(|of| of.typed && of.failed)
+    app.held::<Webs>().is_some_and(|of| of.typed && of.failed.is_some())
+}
+
+/// Why the last write failed, while none went well since.
+pub fn why_not(app: &App) -> Option<&str> {
+    app.held::<Webs>()?.failed.as_deref()
 }
 
 /// Whether anything typed is not in the library yet, for whatever reason.
@@ -947,10 +956,8 @@ pub fn add_deck(app: &mut App, into: &str, name: &str, document: &YdkDocument) {
         let web = webs.library.by_id(Some(into)).map(|w| w.name.clone()).unwrap_or_default();
         (web, webs.add(app, into, name, document, ""))
     });
-    app.note(match added {
-        Ok(_) => format!("Added \u{201c}{name}\u{201d} to {web}"),
-        Err(why) => format!("The deck was not added: {why}"),
-    });
+    let added = added.map(|_| format!("Added \u{201c}{name}\u{201d} to {web}"));
+    app.note_ended(added.map_err(|why| format!("The deck was not added: {why}")));
     library::reread(app);
 }
 
@@ -967,7 +974,7 @@ pub fn open_text(app: &mut App, text: &str) {
             app.note(format!("Opened \u{201c}{name}\u{201d}: {size} decks"));
         }
         Ok(None) => app.note("That file holds no web"),
-        Err(why) => app.note(format!("The web was not opened: {why}")),
+        Err(why) => app.failed(format!("The web was not opened: {why}")),
     }
     library::reread(app);
 }

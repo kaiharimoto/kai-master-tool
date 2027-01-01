@@ -3,10 +3,17 @@
 //! What is asked waits in [`Client::asks`] for whoever carries it. Sitting or watching at a room makes the duel page's table
 //! that room's; leaving puts back what was there.
 
-use neue_core::duel::lounge::lounge_wire::{Checked, Deck, DeckInfo, LoungeWire, Said, Seated, Siding, TalkEntry};
+use std::collections::HashMap;
+
+use neue_core::duel::lounge::lounge_wire::{
+    Checked, Deck, DeckInfo, LoungeWire, Marked, Said, Seated, Siding, TalkEntry,
+};
 use neue_core::duel::lounge::rooms::{Lounge, Member, Room};
 use neue_core::duel::record::duel_results;
+use neue_core::model::card::Card;
 
+use super::host::{SLIP, TABLE};
+use crate::faces::Corner;
 use crate::pages::duel::duels::Duels;
 use crate::pages::duel::room::Talk;
 use crate::shell::App;
@@ -34,6 +41,8 @@ pub struct Client {
     pub open_deck: Option<Deck>,
     /// The rules decks are checked by, in words.
     pub rules: String,
+    /// What cards wear by those rules, by their own passcodes.
+    marked: HashMap<i32, Corner>,
     /// The last check of a deck being edited.
     pub checked: Option<Checked>,
     /// Between a match's games: the deck to side from, until it is sided or the match is over.
@@ -48,6 +57,8 @@ pub struct Client {
     pub ai_streaming: String,
     /// What was refused, until it is put away.
     pub problem: Option<String>,
+    /// What became of a deck that was brought again, until something else is done.
+    pub notice: Option<String>,
     /// Turned away for good, and why.
     pub rejected: Option<String>,
     /// The connection is gone, and being tried again: nothing said now would come to anyone.
@@ -64,6 +75,11 @@ pub(super) const AWAY: &str = "Not connected to the host's computer just now";
 /// Said once something of the lobby's or a room's was pressed meanwhile.
 const UNSENT: &str = ": nothing was sent. Press it again once it is back.";
 
+fn corner(m: &Marked) -> Option<Corner> {
+    let copies = m.copies.and_then(|copies| usize::try_from(copies).ok());
+    m.points.map(Corner::Points).or(copies.map(Corner::Limit))
+}
+
 impl Client {
     /// Whether nothing can be sent just now, which whoever pressed is told.
     pub(super) fn waits(&mut self) -> bool {
@@ -77,6 +93,11 @@ impl Client {
     pub(super) fn is_back(&mut self) {
         self.away = false;
         self.problem.take_if(|why| why.starts_with(AWAY));
+    }
+
+    /// What `card` wears in its corner by the rules the host plays by.
+    pub fn wears(&self, card: &Card) -> Option<Corner> {
+        self.marked.get(&card.id.0).copied()
     }
 
     /// This member, as the Lounge has them.
@@ -145,7 +166,7 @@ impl Client {
                 duels.hears_room(app, w.wire);
                 self.room_is(duels);
             }
-            LoungeWire::Refused(w) => self.problem = Some(w.reason),
+            LoungeWire::Refused(w) => (self.problem, self.notice) = (Some(w.reason), None),
             LoungeWire::Rejected(w) => self.rejected = Some(w.reason),
             // What is said where this member is: a room's lines, or the lobby's.
             LoungeWire::Said(w) if self.member().is_some_and(|m| m.room == w.room) => {
@@ -158,8 +179,16 @@ impl Client {
                 self.said = w.lines;
                 self.room_is(duels);
             }
-            LoungeWire::DeckList(w) => (self.decks, self.rules) = (w.decks, w.rules),
-            LoungeWire::Deck(w) => self.open_deck = Some(w),
+            LoungeWire::DeckList(w) => {
+                (self.decks, self.rules) = (w.decks, w.rules);
+                if let Some(marked) = w.marked {
+                    self.marked = marked.iter().filter_map(|m| Some((m.card, corner(m)?))).collect();
+                }
+            }
+            LoungeWire::Deck(mut w) => {
+                self.notice = w.said.take();
+                self.open_deck = Some(w);
+            }
             LoungeWire::Talk(w) if self.member().is_some_and(|m| m.room.as_ref() == Some(&w.room)) => {
                 (self.talk, self.ai_thinking) = (w.entries, w.thinking);
                 self.ai_streaming = w.streaming.unwrap_or_default();
@@ -204,7 +233,11 @@ impl Client {
             let held = room.seats.get(seat).and_then(|s| self.lounge.member(s.member.as_deref()?));
             format!("{} {why}", held.map_or(nobody, |m| m.nick.as_str()))
         });
-        let said = self.said.iter().map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
+        // Of a game that is over and can be taken back: once it was, or another is dealt, that is not said any more.
+        let ended = duels.state().is_some_and(|s| duel_results::ending(s).is_some());
+        let stale = |s: &Said| !ended && s.from == TABLE && s.text.starts_with(SLIP);
+        let lines = self.said.iter().filter(|s| !stale(s));
+        let said = lines.map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
         // Its End is the players' to press, not who watches'.
         let after = (!in_match && !duels.watching()).then_some(AFTER);
         duels.room_is(&room.name, said, after, self.asks_first(), absent);

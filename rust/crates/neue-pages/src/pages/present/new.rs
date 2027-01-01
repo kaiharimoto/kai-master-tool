@@ -109,7 +109,7 @@ pub(super) fn open(app: &mut App, requested: Option<&str>) {
     let first = unsaved.then(|| (format!("{} \u{b7} open in the builder, unsaved", builder.name), builder));
     let mut saved = app.library.as_deref().and_then(|db| neue_store::decks::all(db).ok()).unwrap_or_default();
     saved.sort_by_key(|deck| kotlin::lowercase(&deck.entry.name));
-    let saved = saved.iter().map(|deck| (deck.entry.name.clone(), Source::stored(deck)));
+    let saved = saved.iter().map(|deck| (deck.entry.name.clone(), Source::stored(&app.builder.cards, deck)));
     let decks: Vec<(String, Source)> = first.into_iter().chain(saved).collect();
     let of = |id: Option<&str>| {
         decks.iter().enumerate().skip(usize::from(unsaved)).find(|(_, (_, s))| s.id.as_deref() == id).map(|(at, _)| at)
@@ -196,7 +196,7 @@ impl New {
             deck.push(kit.words(words, false, true));
         }
         let deck = labelled(kit, "Deck", deck);
-        let titled = source.map_or("Deck profile".to_string(), |source| format!("{} deck profile", source.name));
+        let titled = source.map_or("Deck profile".to_string(), |source| service::titled(&source.name));
         let name = self.field(kit, NAME, "Presentation title", (&self.name, &titled));
         if room as f32 >= WIDE * kit.density {
             let both = vec![deck.weighted(1.0, true), name.weighted(1.35, true)];
@@ -350,7 +350,7 @@ impl New {
         let choices = form.choices.clone();
         let name = match (&snapshot, kotlin::is_blank(&self.name)) {
             (_, false) => self.name.clone(),
-            (Some(deck), true) => format!("{} deck profile", deck.name),
+            (Some(deck), true) => service::titled(&deck.name),
             (None, true) => "Untitled presentation".to_string(),
         };
         let guide = snapshot.is_some() && choices.guide_profile;

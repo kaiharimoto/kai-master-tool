@@ -7,6 +7,8 @@
 //! written. Here is when one is made, the list of them, and what is said. Each is made and put back on a thread of its own,
 //! one at a time, on a connection of its own; what it ended with waits for the window's next tick ([`follow`]).
 
+#[cfg(test)]
+mod small;
 mod whose;
 
 use std::collections::HashMap;
@@ -691,11 +693,18 @@ fn settle(app: &mut App) {
     let _ = prefs::save_classic_choices(library, app.builder.format, app.builder.prefs.search_effects);
 }
 
-/// The webs and Prep as the window has them, where [`settle`] did not get them into the library.
+/// The settings, the webs and Prep as the window has them, where [`settle`] did not get them into the library.
 fn newer(app: &App) -> Newer {
     let webs = app.held::<Webs>().filter(|_| webs::owed(app)).map(|webs| webs.library().clone());
     let prep = app.held::<prep::Prep>().filter(|_| prep::owed(app)).map(|prep| prep.doc().clone());
-    Newer { webs, prep }
+    let library = app.library.as_deref();
+    let kept = library.and_then(|library| prefs::neue_ui(library).ok()).filter(|kept| kept.readable);
+    let settings = app.settings().clone().sanitised();
+    let settings = kept.filter(|kept| kept.value != settings).map(|_| settings);
+    let kept = library.and_then(|library| prefs::classic_ui(library).ok()).filter(|kept| kept.readable);
+    let choices = (app.builder.format, app.builder.prefs.search_effects);
+    let choices = kept.filter(|kept| (kept.value.format, kept.value.search_effects) != choices).map(|_| choices);
+    Newer { webs, prep, settings, choices }
 }
 
 /// Begins `does`, said to be `doing` from now on. A scene keeps nothing, and says so.
@@ -1099,7 +1108,7 @@ pub fn follow(app: &mut App) -> bool {
             }
             // The settings are left: they are written after, and would not fit.
             Told::Full(backup, decks) => {
-                let kept = present::holder::restored(app, &backup);
+                let kept = present::holder::restored(app, &backup) + &duel_makes_way(app);
                 settle(app);
                 read_back(app, kept_pages::From::Backup);
                 let undo = over_edits(app);
@@ -1108,7 +1117,7 @@ pub fn follow(app: &mut App) -> bool {
             // By the library's own thread: the window waits for no slow disk here either.
             Told::Restored(backup, said) => {
                 // First: what was refused as the restore began is not written over what came back.
-                let said = said + &present::holder::restored(app, &backup);
+                let said = said + &present::holder::restored(app, &backup) + &duel_makes_way(app);
                 settle(app);
                 let stood = Box::new(stood(app));
                 let tell = app.with(|backups: &mut Backups, _| {
@@ -1207,6 +1216,14 @@ fn in_words(entry: &str) -> Option<&'static str> {
         rules::PREP => Some("events and games"),
         _ => None,
     }
+}
+
+/// The duel in play out of the way of the one a backup brought, where its last moves are in no file; what came of it, in words.
+fn duel_makes_way(app: &mut App) -> String {
+    if app.held::<Duels>().is_none() {
+        return String::new();
+    }
+    app.with(|duels: &mut Duels, app| duels.makes_way_for_a_backup(app))
 }
 
 /// Everything a restore may have changed read from where it is kept. What was still owed of the settings is let go: they
@@ -1312,9 +1329,9 @@ impl Dialog for PuttingBack {
             && let Some(root) = app.folder.clone()
         {
             let asked = start::ask_back(&root, &self.0);
-            app.note(match asked {
-                Ok(()) => "Close Neue and open it again to put everything back".to_string(),
-                Err(why) => format!("Nothing will be put back: {}", why_not(&why)),
+            app.note_ended(match asked {
+                Ok(()) => Ok("Close Neue and open it again to put everything back".to_string()),
+                Err(why) => Err(format!("Nothing will be put back: {}", why_not(&why))),
             });
         }
         After::Closes
@@ -1632,6 +1649,79 @@ mod tests {
         );
         app.with(|present: &mut Presentations, _| present.flush_now());
         assert_eq!((on_disk("p").as_deref(), on_disk("q").as_deref()), (Some("Changed since"), Some("As it was")));
+    }
+
+    /// B1885: a duel whose file the disk refuses, or holds another version's, was lost as a backup was put back over it.
+    #[test]
+    fn a_duel_in_no_file_is_kept_as_a_backup_is_put_back() {
+        use neue_core::duel::action::{self, DuelAction};
+        use neue_core::duel::log::DuelHeader;
+        let life = |by: i32| DuelAction::Lp(action::Lp { seat: 0, delta: by, set: None });
+        // A folder is in the way of its file as it is written, as it is read, and of the replays' folder a file besides.
+        for way in ["refused", "unread", "nowhere"] {
+            let dir = tempfile::tempdir().expect("a scratch folder");
+            let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+            let opens = || {
+                let mut app = crate::sync::app_in(&root);
+                at_once(&mut app, || 1_000);
+                app
+            };
+            let deals = |app: &mut App, id: &str, by: i32| {
+                app.with(|duels: &mut Duels, app| {
+                    duels.start(app, &DuelHeader { id: id.into(), ..DuelHeader::default() });
+                    assert!(duels.act(app, &[life(by)], Some(0)));
+                });
+            };
+            let mut app = opens();
+            deals(&mut app, "the backup's", -100);
+            settle(&mut app);
+            back_up(&mut app);
+            let file = app.with(|backups: &mut Backups, _| backups.kept()[0].file.clone());
+            let backup = store::read(&root.read(&format!("{DIR}/{file}")).expect("there")).expect("one");
+            drop(app);
+            root.remove_file("duel/current.json").expect("taken away");
+            let in_the_way = || root.create_dir("duel/current.json/in the way").expect("made");
+            if way == "unread" {
+                in_the_way();
+            }
+            let mut app = opens();
+            app.with(|_: &mut Duels, _| ());
+            if way != "unread" {
+                in_the_way();
+            }
+            deals(&mut app, "played since", -700);
+            settle(&mut app);
+            let replays = |app: &mut App| {
+                app.with(|duels: &mut Duels, _| {
+                    duels.load_replays();
+                    duels.library.replays.iter().filter(|r| r.duel == "played since").count()
+                })
+            };
+            assert_eq!(replays(&mut app), 0);
+            std::fs::remove_dir_all(root.file_path("duel/current.json").expect("inside")).expect("out of the way");
+            let library = neue_store::open(&root).expect("a library");
+            assert!(!store::restore_work(&library, &root, &backup, 2_000).full);
+            if way == "nowhere" {
+                std::fs::write(root.file_path("duel/replays").expect("inside"), "a file in its place")
+                    .expect("written");
+            }
+            let told = Told::Restored(Box::new(backup), "Restored".into());
+            app.with(|backups: &mut Backups, _| backups.told.0.send(told)).expect("told");
+            follow(&mut app);
+            follow(&mut app);
+            let said = app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+            let stands = app.with(|duels: &mut Duels, _| {
+                let g = duels.game.as_ref().expect("a duel");
+                (g.header.id.clone(), g.state.seats[0].lp)
+            });
+            if way == "nowhere" {
+                assert_eq!(stands, ("played since".to_string(), 7_300), "{way}: {said}");
+                assert!(said.contains("so it stays there, and not the backup's"), "{said}");
+            } else {
+                assert_eq!((stands, replays(&mut app)), (("the backup's".to_string(), 7_900), 1), "{way}: {said}");
+                assert!(said.ends_with("is among the replays now"), "{said}");
+            }
+        }
     }
 
     /// An edit the disk refused as a restore began was written over the presentation it put back, at the next write of any (B1337). It is

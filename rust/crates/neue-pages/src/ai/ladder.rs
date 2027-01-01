@@ -80,7 +80,7 @@ struct Running {
 pub struct Ladders {
     look: Option<Look>,
     /// Being read, away from the window.
-    reads: Option<Work<Look>>,
+    reads: Option<Work<Told>>,
     running: Option<Running>,
     problem: Option<String>,
     turns: Arc<Turns>,
@@ -105,9 +105,12 @@ impl Ladders {
     }
 
     fn read(&mut self, app: &App) {
-        let store = Store::new(app.folder.clone());
+        let runs = Runs { store: Store::new(app.folder.clone()), turns: Arc::clone(&self.turns), tuning: false };
         let work = Work::begin("the ladder", app.waker.clone(), move |_, tell| {
-            tell.say(kept(&store));
+            if let Err(why) = runs.judges_what_was_left() {
+                tell.say(Told::Stopped(why));
+            }
+            tell.say(Told::Reads(Box::new(kept(&runs.store))));
         });
         match work {
             Ok(work) => self.reads = Some(work),
@@ -140,8 +143,11 @@ impl Ladders {
             any = true;
             match came {
                 // A run reads it after each game, and knows more.
-                Came::Found(look) if self.running.is_none() || self.look.is_none() => self.look = Some(look),
-                Came::Found(_) => {}
+                Came::Found(Told::Reads(look)) if self.running.is_none() || self.look.is_none() => {
+                    self.look = Some(*look);
+                }
+                Came::Found(Told::Stopped(why)) => self.problem = Some(why),
+                Came::Found(Told::Reads(_) | Told::Next(..)) => {}
                 Came::Died(why) => self.problem = Some(format!("The ladder could not be read: {why}")),
                 Came::Over => self.reads = None,
             }
@@ -301,6 +307,7 @@ impl Runs {
         })?;
         let kit = bench::kit();
         let print = bench::print(&kit);
+        self.judges(&book, &print)?;
         let stop = asked.clone();
         let stop: Rc<dyn Fn() -> bool> = Rc::new(move || stop.stopped());
         let mut played = 0;
@@ -329,13 +336,24 @@ impl Runs {
         Ok(())
     }
 
+    /// The app may have ended between a pair's last game and its verdict: no game is owed then, so no run would come to it.
+    fn judges_what_was_left(&self) -> Result<(), String> {
+        // A run just stopped may still be at its last game, and judges by itself.
+        let Ok(_turn) = self.turns.plays.try_lock() else { return Ok(()) };
+        match self.store.read(ladder_of::FILE, ladder_of::read) {
+            Kept::Read(book) => self.judges(&book, &bench::print(&bench::kit())),
+            Kept::None | Kept::Unread => Ok(()),
+        }
+    }
+
     /// Every candidate whose deals are all played and that has no verdict yet: judged, and the verdict kept in its file.
     fn judges(&self, book: &LadderBook, print: &str) -> Result<(), String> {
         for v in ladder_words::judge(book, &versions(&self.store), print, library::now()) {
             let text = search_version::encode(&v).map_err(String::from);
             text.and_then(|text| self.store.insist(&file(v.n), &text)).map_err(|why| stopped(&why))?;
         }
-        Ok(())
+        // A verdict may have taken a version's place from it, and then what beat that one is asked anew.
+        self.with(|all| search_version::asked_anew(all, library::now())).map(|_| ())
     }
 }
 
@@ -399,6 +417,11 @@ pub(super) fn draw(kit: &Kit, app: &App, puzzles: usize, greedy: usize, searched
     parts.extend(ladders.and_then(|ladders| ladders.problem.as_deref()).map(plain));
     match look {
         None => parts.push(quiet("Reading the ladder\u{2026}")),
+        Some(look) if look.reading.ratings.is_empty() && look.reading.older > 0 => parts.push(quiet(&format!(
+            "{} kept from before the rules or the bench were changed, and no longer counted: what the ladder asks is asked \
+             again. A run stopped goes on where it stood.",
+            counted(look.reading.older)
+        ))),
         Some(look) if look.reading.ratings.is_empty() => parts.push(quiet(
             "Nothing played yet. A game takes seconds on the desk, longer on a phone; a run stopped goes on where it stood.",
         )),
@@ -409,6 +432,10 @@ pub(super) fn draw(kit: &Kit, app: &App, puzzles: usize, greedy: usize, searched
         "A second number, never in the Elo: on the {puzzles} puzzles, Greedy (only attacking) solves {greedy}{searched}."
     )));
     parts
+}
+
+fn counted(games: i32) -> String {
+    if games == 1 { "1 game is".to_string() } else { format!("{games} games are") }
 }
 
 /// The players, the verdicts and what they were counted from. Tuning makes many versions: the players that never change, the
@@ -487,6 +514,7 @@ fn verdict(kit: &Kit, q: &LadderQuestion, v: &LadderVerdict, roster: &LadderRost
     let decides = match (q.gate, v.pass) {
         (true, false) if roster.won_under_earlier_rules(&q.candidate) => ladder_words::EARLIER_RULES.to_string(),
         (false, _) => String::new(),
+        (true, true) if roster.beat_one_that_fell(&q.candidate) => ladder_words::WHAT_IT_BEAT_FELL.to_string(),
         (true, true) => format!(" It replaces {parent}."),
         (true, false) => format!(" {parent} stays the search in use."),
     };

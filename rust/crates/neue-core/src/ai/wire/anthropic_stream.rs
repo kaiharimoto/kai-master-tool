@@ -21,10 +21,14 @@ use super::unreachable::{self, Fault};
 use crate::ai::advisor::{self, Iteration};
 use crate::ai::agent_loop::BackendEvent;
 use crate::ai::chat::{ChatTurn, Opaque, Part, Role, StopReason, ToolUse, Usage};
+use crate::ai::long_to_double;
+use crate::ai::providers::prices;
 use crate::json::{self, Element, Object};
 
 /// `ADVISOR_LINE`: what the chat says when Ai consulted its advisor.
 const ADVISOR_LINE: &str = "Consulted its advisor";
+/// The kind the API reports the tokens of a model under that took over from one that declined.
+const TOOK_OVER: &str = "fallback_message";
 
 /// Why an answer failed.
 #[derive(Debug, Clone, PartialEq)]
@@ -323,6 +327,12 @@ impl AnthropicStream {
         }
     }
 
+    /// Whether the answer said that it is over: nothing comes after that, and how its line ends then is nothing to it.
+    #[must_use]
+    pub fn done(&self) -> bool {
+        self.message.whole
+    }
+
     fn event(&mut self, data: &str) -> Result<Vec<BackendEvent>, Wrong> {
         let value = jackson::read(data).map_err(unread)?.map(|(value, _)| value);
         // Kotlin's library hands on no event at all, and what is thrown then says nothing but its name.
@@ -480,7 +490,10 @@ impl AnthropicStream {
             });
         }
         let stop = stop_of(reason);
-        if stop == StopReason::Refusal && !parts.iter().any(|p| matches!(p, Part::Text(_))) {
+        if stop == StopReason::Refusal
+            && !parts.iter().any(|p| matches!(p, Part::Text(t) if !crate::kotlin::is_blank(&t.text)))
+        {
+            parts.retain(|p| !matches!(p, Part::Text(_)));
             parts.insert(0, Part::of_text(provider_trouble::REFUSED));
         }
         Ok(BackendEvent::Finished {
@@ -512,12 +525,48 @@ impl AnthropicStream {
         })
     }
 
-    /// What it spent; on the advisor's wire each call of the advisor's at the advisor's price.
+    /// What it spent. Its tokens say what it cost where one model answered and nothing else was done; else its cost is said with them.
     fn usage(&self) -> Result<Usage, Wrong> {
         let own = tokens(&self.message.usage, false)?;
-        if self.which == Which::Plain {
+        let (answered, tries) = self.tries();
+        let searches = self.searches();
+        let used = if self.which == Which::Plain && answered.is_none() && searches == 0 {
             return Ok(own);
-        }
+        } else {
+            let mut others = if self.which == Which::Plain { Vec::new() } else { self.advisors()? };
+            others.extend(tries);
+            advisor::fold(anthropic::PROVIDER, answered.unwrap_or(&self.model), &own, &others)
+        };
+        Ok(Usage { cost_usd: used.cost_usd.map(|cost| cost + long_to_double(searches) * prices::SEARCH), ..used })
+    }
+
+    /// How often Anthropic searched for it on its side.
+    fn searches(&self) -> i64 {
+        let own = self.message.usage.get("server_tool_use").and_then(Element::as_object);
+        own.and_then(|own| own.get("web_search_requests")).and_then(Element::long_or_null).unwrap_or(0).max(0)
+    }
+
+    /// The model that answered, where another had to take over, and what each that declined before it used. The counts of the message are the
+    /// last one's alone. Not every refusal is billed, and Anthropic may change which: each is counted, which is the most it can have cost.
+    fn tries(&self) -> (Option<&str>, Vec<Iteration>) {
+        let all = match self.message.usage.get("iterations") {
+            Some(Element::Array(all)) => all.as_slice(),
+            _ => &[],
+        };
+        let of = |e: &'_ Element, kind: &str| anthropic_blocks::kind(e) == kind;
+        let all: Vec<&Element> = all.iter().filter(|e| of(e, "message") || of(e, TOOK_OVER)).collect();
+        let Some(last) = all.iter().rposition(|e| of(e, TOOK_OVER)) else { return (None, Vec::new()) };
+        let model = |e: &'_ Element| e.as_object().and_then(|o| o.get("model")).and_then(words).map(str::to_string);
+        let answered = all[last].as_object().and_then(|o| o.get("model")).and_then(words);
+        let declined = all[..last].iter().filter_map(|e| {
+            let usage = tokens(e.as_object()?, false).ok()?;
+            Some(Iteration { model: model(e).unwrap_or_else(|| self.model.clone()), usage })
+        });
+        (answered, declined.collect())
+    }
+
+    /// Each call of the advisor's, on its wire.
+    fn advisors(&self) -> Result<Vec<Iteration>, Wrong> {
         let mut advisors = Vec::new();
         for iteration in optional(Some(&self.message.usage), ("iterations", list))?.unwrap_or_default() {
             let object = iteration.as_object();
@@ -529,7 +578,7 @@ impl AnthropicStream {
                 });
             }
         }
-        Ok(advisor::fold(anthropic::PROVIDER, &self.model, &own, &advisors))
+        Ok(advisors)
     }
 }
 
@@ -623,10 +672,15 @@ impl Message {
         for name in ["server_tool_use", "output_tokens_details"] {
             optional(Some(usage), (name, Element::as_object))?;
         }
+        if let Some(own) = usage.get("server_tool_use") {
+            self.usage.put("server_tool_use", own.clone());
+        }
         if which == Which::Beta
             && let Some(iterations) = optional(Some(usage), ("iterations", list))?
         {
             self.usage.put("iterations", Element::Array(iterations.to_vec()));
+        } else if let Some(tries @ Element::Array(_)) = usage.get("iterations") {
+            self.usage.put("iterations", tries.clone());
         }
         Ok(())
     }

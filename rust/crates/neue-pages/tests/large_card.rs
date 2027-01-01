@@ -142,7 +142,7 @@ fn the_deck_s_name_keeps_its_room_in_the_bar_before_its_guide() {
         for letters in [1.0, 1.3, 1.6, 2.0] {
             for offered in [false, true] {
                 let mut w = phone((TALL.0, (wide, 800)), letters);
-                w.hands.app.builder.name = "Untitled Deck".into();
+                w.hands.app.builder.name = "Untitled deck".into();
                 w.hands.app.update = offered.then(|| "9.9.9".to_string());
                 w.go(PageId::Builder);
                 let r = w.hands.page.press_at("action:deck-name").expect("the deck's name");

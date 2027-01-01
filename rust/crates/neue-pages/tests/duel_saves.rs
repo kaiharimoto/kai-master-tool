@@ -120,13 +120,19 @@ fn why_it_is_not_kept_is_said_once_and_it_is_tried_again_as_the_app_closes() {
         assert!(!t.duels(|d, _| d.close()), "it cannot be");
         t.still();
         said += usize::from(t.note().starts_with("The duel could not be kept: "));
-        t.window.hands.app.note("Something else");
+        // Read, and put away.
+        let read = t.note();
+        t.window.hands.app.notes.over(&read);
     }
     assert_eq!(said, 1);
     fs::remove_dir_all(file(&t)).expect("gone");
     fs::write(file(&t), there).expect("as it was");
     assert!(t.duels(|d, _| d.close()), "it was still owed");
     assert_eq!(fs::read_to_string(file(&t)).expect("kept"), t.log());
+    // What was said of it is so no more.
+    t.window.hands.app.failed("The duel could not be kept: the disk is full");
+    t.still();
+    assert_eq!(t.note(), "");
     // Kept since, it is said again if it goes wrong again.
     fs::remove_file(file(&t)).expect("gone");
     fs::create_dir_all(file(&t).join("in the way")).expect("made");

@@ -133,17 +133,18 @@ fn trust() -> TlsConfig {
 /// answer (tens of megabytes), and no redirect away from what [`allowed`] judged.
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
-    AGENT.get_or_init(|| agent_for(Duration::from_mins(5), AutoHeaderValue::Default))
+    AGENT.get_or_init(|| agent_for(Duration::from_mins(5), SILENCE, AutoHeaderValue::Default))
 }
 
-/// An agent whose requests take `longest` at the most, and say as `packed` has it that an answer may come packed (B1595).
-fn agent_for(longest: Duration, packed: AutoHeaderValue) -> Agent {
+/// An agent whose requests take `longest` at the most and wait `silence` for each next piece, and say as `packed` has it that an answer may come packed (B1595).
+fn agent_for(longest: Duration, silence: Duration, packed: AutoHeaderValue) -> Agent {
     let config = Agent::config_builder()
         .tls_config(trust())
         .max_redirects(0)
         .timeout_global(Some(longest))
         .timeout_resolve(Some(REACH))
         .timeout_connect(Some(REACH))
+        .timeout_per_read(Some(silence))
         .accept_encoding(packed)
         .user_agent(USER_AGENT)
         .build();
@@ -159,6 +160,10 @@ fn connects(config: ureq::config::Config) -> Agent {
 /// that wants a page of its own clicked first, would otherwise hold a request, and the picture behind it, for the whole five
 /// minutes.
 const REACH: Duration = Duration::from_secs(30);
+
+/// How long a server may say nothing in the middle of an answer, or before it (B1853): a line that is open and carries no more held the cards,
+/// or a picture's turn, for the whole five minutes.
+const SILENCE: Duration = Duration::from_secs(30);
 
 /// The most an answer may be, unpacked: the pool is about thirty megabytes, so this is room to grow, not a limit it meets.
 const MOST: u64 = 200 * 1024 * 1024;
@@ -512,6 +517,7 @@ mod tests {
         let timeouts = agent().config().timeouts();
         assert_eq!((timeouts.resolve, timeouts.connect), (Some(REACH), Some(REACH)));
         assert_eq!(timeouts.global, Some(Duration::from_mins(5)));
+        assert_eq!(agent().config().timeout_per_read(), Some(Duration::from_secs(30)));
     }
 
     #[test]

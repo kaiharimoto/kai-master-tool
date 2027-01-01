@@ -20,7 +20,7 @@ use crate::duel::ai::{duel_guide, duel_position};
 use crate::duel::battle::DuelBattle;
 use crate::duel::effects::fx_engine::{self, Chooser, Decision, Done, FxMove, FxPlay};
 use crate::duel::effects::fx_fold;
-use crate::duel::effects::fx_state::FxTable;
+use crate::duel::effects::fx_state::{FxTable, Pending};
 use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use crate::duel::net::duel_host::{self, How};
@@ -30,12 +30,13 @@ use crate::duel::record::duel_results;
 use crate::duel::search::deciders;
 use crate::duel::search::playbook_order::LineHint;
 use crate::duel::search::seat_door::{Choose, CueKind};
-use crate::duel::state::{DuelState, PileKind};
+use crate::duel::state::{DuelState, PileKind, ResponseWindow};
 use crate::duel::tally::DuelTally;
 use crate::duel::text::lookup::{Lookup, Search, Want, lookup};
 use crate::duel::text::words::{seat_label, seat_name};
 use crate::duel::verbs::{self, DuelCatalog, name_of};
 use crate::duel::view::DuelSight;
+use crate::duel::word::Word;
 use crate::json::Object;
 use crate::kotlin;
 use crate::kotlin::random::Random;
@@ -127,6 +128,10 @@ pub struct MatchTable {
     /// `engines`: the engine each seat the app plays is, by seat.
     pub engines: Vec<(i32, String)>,
     cue: Cue,
+    /// The written effects, by which the table knows what a move set off; none where nobody plays by them.
+    pub(super) kit: Option<GoldfishKit>,
+    /// The triggers whose player was asked already: the card, its effect, and when it was set off.
+    asked: Vec<(i32, Word, i32)>,
 }
 
 /// `WORDS`: a line that begins with one is words to its end, a semicolon and all.
@@ -141,6 +146,11 @@ pub const OVER: &str = "The duel is over: there is nothing left to play.";
 /// `PAIRING`: how a series' games are played, so that only those played alike are read together. 2: its seats named by place,
 /// so that its versions are dealt the same games. 3: B1069 and the mends of the referee and the players that came with it.
 pub const PAIRING: i32 = 3;
+
+/// Whether what names `pairing` was played as games are now: the one rule by which a kept game counts and a kept pass holds good.
+pub(crate) fn played_as_now(pairing: i32) -> bool {
+    pairing == PAIRING
+}
 
 /// `seatName(i)`.
 #[must_use]
@@ -303,6 +313,8 @@ impl MatchTable {
             on_refused: Box::new(|_, _| {}),
             engines: Vec::new(),
             cue: Cue::default(),
+            kit: None,
+            asked: Vec::new(),
         }
     }
 
@@ -331,6 +343,16 @@ impl MatchTable {
     fn put(&mut self, game: DuelGame) {
         self.game = game;
         (self.on_move)(&self.game);
+    }
+
+    /// The cue's moves counted from none: those made until now.
+    pub(super) fn counts_anew(&mut self) -> i32 {
+        std::mem::take(&mut self.cue.moves)
+    }
+
+    /// Those made before counted in again.
+    pub(super) fn counts_on_from(&mut self, moves: i32) {
+        self.cue.moves = self.cue.moves.saturating_add(moves);
     }
 
     /// What each seat is asked about by a move of this cue: nothing while it resolves its own link.
@@ -468,6 +490,35 @@ impl MatchTable {
         let up = DuelAction::Position(action::Position { uid, pos: CardPosition::FaceUpDef });
         let whose = self.state().card(uid).map(|c| c.controller);
         self.table(whose, &[up], None).map(|_| ())
+    }
+
+    /// A move made by hand may set off an effect of the other player's: a monster an attack destroys. Its player is asked whether they
+    /// use it, each once, before the turn goes on; the turn's player moved on over it, and it was lost. Once a battle is done with.
+    fn asks_whose_it_is(&mut self, seat: i32, actions: &[DuelAction]) {
+        let s = self.state().clone();
+        let moved = actions.iter().any(|a| matches!(a, DuelAction::Move(_) | DuelAction::Lp(_)));
+        let quiet = s.active == seat && !s.solo && s.window.is_none() && s.chain.is_empty();
+        if !moved || !quiet || self.rules.windows == duel_wire::OFF || duel_results::ending(&s).is_some() {
+            return;
+        }
+        let Some(kit) = self.kit.as_ref().filter(|_| DuelBattle::owed(&self.game, &*self.catalog).is_none()) else {
+            return;
+        };
+        let owner = 1_i32.wrapping_sub(seat);
+        let fx = fx_fold::fold(&self.game.header, self.game.played(), &kit.book, &kit.facts, &s);
+        let named = |p: &Pending| (p.uid, p.effect.clone(), p.event.batch);
+        let new: Vec<_> =
+            fx.pending.iter().filter(|p| p.seat == owner).map(named).filter(|p| !self.asked.contains(p)).collect();
+        if new.is_empty() {
+            return;
+        }
+        self.asked.extend(new);
+        let entry = i32::try_from(self.game.cursor).unwrap_or(i32::MAX).wrapping_sub(1);
+        let what = actions.iter().find(|a| !a.social()).map(DuelAction::kotlin_name).unwrap_or_default();
+        let window = ResponseWindow { opener: seat, responder: owner, entry, what };
+        let asking = Rc::new(DuelState { window: Some(window), ..DuelState::clone(&s) });
+        asking.made_from(&s);
+        self.game.state = asking;
     }
 
     /// `adopt(g)`: a game changed elsewhere.
@@ -772,6 +823,7 @@ impl MatchTable {
         }
         self.put(r.game);
         self.turn_up()?;
+        self.asks_whose_it_is(seat, made);
         let said = self.said_since(before, seat)?;
         let said = if kotlin::is_blank(&said) { "no change on the table" } else { &said };
         call.out.push(format!("\u{2713} {text} \u{2192} {said}"));

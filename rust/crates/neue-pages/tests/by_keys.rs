@@ -11,9 +11,10 @@ use common::window::Window;
 use neue_core::ai::chat::SESSION_JSON;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
+use neue_core::model::card::CardId;
 use neue_core::start::start_steps::StartStep;
 use neue_kit::reader::{Does, Said, What};
-use neue_pages::ai::run::Told;
+use neue_pages::ai::run::{Asked, Told};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::prep::Prep;
@@ -288,6 +289,27 @@ fn ai_is_asked_and_its_answer_heard() {
     let over = Told::Over { problem: None, out_of_steps: false };
     ai::tell(&mut w.0, &made, [Told::Session(Box::new(session)), over]);
     assert!(w.said().iter().any(|said| said == "Ai: It wants two more Made-up Kettle."), "{:?}", w.said());
+    // A question of its own, with what it heard and the cards it shows (LATER 85).
+    w.to("Ask Ai");
+    w.typed("Side it for me");
+    w.key("enter");
+    let cards = ["Made-up Kettle", "Made-up Heron"];
+    let index = w.0.hands.app.builder.cards.clone();
+    let ids = cards.map(|name| index.cards().iter().find(|card| card.name == name).expect("a card").id);
+    let asks = |id: u64, heard: &[&str], cards: &[CardId], options: &[&str]| {
+        let words = |all: &[&str]| all.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let (question, options, heard) = ("Which goes **out**?".into(), words(options), words(heard));
+        Told::Asks { id, what: Asked::Question { question, options, multiple: false, cards: cards.to_vec(), heard } }
+    };
+    ai::tell(
+        &mut w.0,
+        &made,
+        [asks(1, &["You go **first**", "They side in traps."], &ids, &["The Kettle", "The Heron"])],
+    );
+    let all = "Ai asks: What I heard: You go first. They side in traps. Cards: Made-up Kettle, Made-up Heron. Which goes out? The Kettle, The Heron";
+    assert!(w.said().iter().any(|said| said == all), "{:?}", w.said());
+    ai::tell(&mut w.0, &made, [asks(2, &[], &[], &[])]);
+    assert!(w.said().iter().any(|said| said == "Ai asks: Which goes out?"), "{:?}", w.said());
     drop(made);
     let told = |name: &str| {
         let shot = shots_of("ai").into_iter().find(|shot| shot.name == name).expect("a talk");
@@ -693,7 +715,14 @@ fn ctrl_z_takes_no_step_of_a_deck_that_is_not_on_the_page() {
         w.0.hands.app.go(page, None);
         w.0.settled();
         w.waited();
-        for (shift, words) in [(false, "Nothing to undo on this page."), (true, "Nothing to redo on this page.")] {
+        // Of Shootout it is the answer last given that is changed.
+        let none = match page {
+            PageId::Shootout => {
+                "No answer of this sitting to change. An older one: Results, a card's number, Change answer."
+            }
+            _ => "Nothing to undo on this page.",
+        };
+        for (shift, words) in [(false, none), (true, "Nothing to redo on this page.")] {
             w.0.hands.app.notes = neue_pages::shell::Notes::default();
             w.chord("z", true, shift);
             assert!(w.names().iter().any(|name| name == words), "{page:?}: {:?}", w.names());
@@ -702,7 +731,7 @@ fn ctrl_z_takes_no_step_of_a_deck_that_is_not_on_the_page() {
         w.0.hands.app.notes = neue_pages::shell::Notes::default();
         w.0.hands.app.run(DeskAction::Undo);
         w.0.settled();
-        assert!(w.names().iter().any(|name| name == "Nothing to undo on this page."), "{page:?}: {:?}", w.names());
+        assert!(w.names().iter().any(|name| name == none), "{page:?}: {:?}", w.names());
         assert_eq!(w.0.hands.app.builder.deck, deck, "{page:?}");
         // On the builder it is as it was.
         w.0.hands.app.go(PageId::Builder, None);

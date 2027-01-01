@@ -24,7 +24,7 @@ use neue_core::files::key_scrub;
 use neue_core::kotlin;
 use neue_core::operator::unattended;
 use neue_pages::menus::Ask;
-use neue_pages::shell::Note;
+use neue_pages::shell::{App, Note};
 use neue_profile::DataRoot;
 
 use crate::guard;
@@ -283,18 +283,21 @@ pub fn loop_trace(root: &DataRoot, last: Option<&crash_journal::LastRun>, zone: 
     Some(if kotlin::is_blank(&newest.trace) { newest.headline } else { newest.trace })
 }
 
-/// `crashNote(trace)`: the note a crash last time leaves, its headline said, with a report to copy. Kotlin copies the trace
-/// itself; what is copied here is what somebody may be sent ([`crash_report`]), and the whole trace stays in its file.
+/// What is said of a crash last time. What went wrong is for who mends it, and is in the report alone (B1851).
+pub(crate) const SAID: &str = "Neue closed by itself last time.";
+/// The action beside it.
+pub(crate) const REPORT: &str = "Copy report";
+
+/// The note a crash last time leaves, with a report to copy. Kotlin says the trace's headline and copies the trace itself; what is copied here
+/// is what somebody may be sent ([`crash_report`]), and the whole trace stays in its file.
 pub fn note(trace: &str) -> Note {
-    let mut words = kotlin::lines(trace).into_iter().map(kotlin::trim).filter(|line| !line.is_empty());
-    let headline = words.nth(1).map_or_else(|| "an error".to_string(), |line| take_units(line, 160));
-    let said = format!(
-        "Neue closed after an error last time: {headline}. The trace is in last-crash.txt and the crash journal."
-    );
+    Note::new(SAID).lasting(20_000).staying().with(REPORT, copies(trace))
+}
+
+/// The report of `trace` put where it can be pasted.
+pub(crate) fn copies(trace: &str) -> impl Fn(&mut App) + 'static {
     let report = crash_report::named(trace);
-    Note::new(said).lasting(20_000).staying().with("Copy report", move |app| {
-        app.asked.push(Ask::Copy { text: report.clone(), said: String::new() });
-    })
+    move |app| app.asked.push(Ask::Copy { text: report.clone(), said: "Copied.".to_string() })
 }
 
 /// The names in the journal's folder; none when it is not there.

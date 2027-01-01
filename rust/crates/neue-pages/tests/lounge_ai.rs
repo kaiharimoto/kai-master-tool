@@ -121,7 +121,8 @@ impl Room {
             players.rules = self.rules.clone();
         }
         let catalog = duels.pool(app);
-        let around = Around { now: self.now.get(), catalog: &catalog, cards: None, rules: None, mark: 0, ai };
+        let around =
+            Around { now: self.now.get(), catalog: &catalog, cards: None, rules: None, mark: 0, marked: &Vec::new, ai };
         let done = does(&mut self.host, &around);
         for (to, wire) in self.host.told() {
             self.heard.entry(to).or_default().extend(wire);
@@ -165,7 +166,7 @@ impl Room {
     fn brings(&mut self, who: u64, of: i32, library: Option<&str>) -> String {
         self.took(who);
         let (name, library) = (format!("Deck {of}"), library.map(str::to_string));
-        self.say(who, &LoungeWire::DeckSave(DeckSave { id: None, name, text: deck(of), library }));
+        self.say(who, &LoungeWire::DeckSave(DeckSave { id: None, name, text: deck(of), library, from: None }));
         let id = |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None };
         self.took(who).into_iter().find_map(id).expect("kept")
     }

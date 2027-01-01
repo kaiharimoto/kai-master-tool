@@ -6,6 +6,8 @@
 use crate::kotlinx::{self, Config, Map};
 use crate::kotlinx_class;
 
+use super::super::match_table;
+
 kotlinx_class! {
     /// `PlaybookSeriesRecord`.
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +26,8 @@ kotlinx_class! {
         "use" => pub in_use: bool = false,
         /// `attempts`: runs by version, every candidate's.
         "attempts" => pub attempts: Map<String, i32> = Map::default(),
+        /// Not Kotlin's: how the games of the run were played (`match_table::PAIRING`); absent, before the mends of B1069's day.
+        "pairing" => pub pairing: i32 = 2,
     }
 }
 
@@ -83,6 +87,7 @@ pub fn after(
         at,
         in_use: pass && was.is_some_and(|r| r.in_use && r.print == print),
         attempts: counted(was, print),
+        pairing: match_table::PAIRING,
     }
 }
 
@@ -97,6 +102,7 @@ pub fn tried(was: Option<&PlaybookSeriesRecord>, deck: &str, print: &str) -> Pla
         at: 0,
         in_use: false,
         attempts: Map::default(),
+        pairing: match_table::PAIRING,
     };
     PlaybookSeriesRecord { attempts: counted(was, print), ..was.cloned().unwrap_or(none) }
 }
@@ -114,6 +120,13 @@ impl PlaybookSeriesRecord {
         !crate::kotlin::is_blank(&self.print)
     }
 
+    /// The switch off where it is on by a pass of earlier rules alone, which is asked again; none where it is not.
+    #[must_use]
+    pub fn off_by_the_rules(&self) -> Option<Self> {
+        let by_them = self.in_use && self.pass && !match_table::played_as_now(self.pairing);
+        by_them.then(|| Self { in_use: false, ..self.clone() })
+    }
+
     /// `offer(printNow)`: whether "Use it at the table" may be offered, and why.
     #[must_use]
     pub fn offer(&self, print_now: Option<&str>) -> (bool, &'static str) {
@@ -121,6 +134,8 @@ impl PlaybookSeriesRecord {
             (false, "The last run did not pass: nothing to use.")
         } else if print_now != Some(&self.print) {
             (false, "The deck changed since the run passed: run it again to offer it.")
+        } else if !match_table::played_as_now(self.pairing) {
+            (false, "It passed under earlier rules: run it again to offer it.")
         } else {
             (true, "It passed on this version of the deck.")
         }

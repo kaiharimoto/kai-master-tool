@@ -7,7 +7,7 @@ use common::table::{MOMENT, NAMES, Table, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::folds::DuelFolds;
-use neue_core::duel::log::{DuelCodec, DuelGame, DuelRecord};
+use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
 use neue_core::duel::replay::replays::{self, ReplayUnit};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::text::spotlight::Mode;
@@ -1058,10 +1058,106 @@ fn a_duel_of_two_people_says_why_it_is_not_kept() {
     assert!(!t.note().is_empty() && files(&t).is_empty(), "{}", t.note());
 }
 
+/// B1811: a note put into a kept replay while the disk refused was tried once and never again, and the close said that all was kept.
+#[test]
+fn an_edit_of_a_replay_that_was_refused_is_written_once_it_can_be() {
+    for closes in [false, true] {
+        let mut t = Table::desk();
+        t.duels(|d, app| assert!(d.save_replay(app, "Kept")));
+        let name = files(&t).remove(0);
+        let id = name.trim_end_matches(".json").to_string();
+        t.duels(|d, _| assert!(d.open_replay(&id, None)));
+        let replays = t.window.dir.path().join("data").join("duel").join("replays");
+        let away = replays.with_extension("away");
+        std::fs::rename(&replays, &away).expect("away");
+        std::fs::write(&replays, "a file in its place").expect("written");
+        t.duels(|d, _| d.annotate("remember this"));
+        assert!(t.duel().unsaved() && !t.duels(|d, _| d.close()), "it is kept nowhere");
+        // Put away and opened again, it still has the note.
+        t.duels(|d, _| d.close_replay());
+        t.duels(|d, _| assert!(d.open_replay(&id, None)));
+        let noted = |record: &DuelRecord| DuelCodec::encode(record).expect("it writes").contains("remember this");
+        assert!(noted(&replay(&t).record));
+        std::fs::remove_file(&replays).expect("gone");
+        std::fs::rename(&away, &replays).expect("back");
+        assert!(!noted(&on_disk(&t, &name)));
+        if closes {
+            assert!(t.duels(|d, _| d.close()));
+        } else {
+            t.duels(|d, _| d.close_replay());
+        }
+        assert!(noted(&on_disk(&t, &name)) && !t.duel().unsaved());
+    }
+}
+
+/// B1810: the folder refused the replay and the next duel was dealt all the same: the one that was played was in no file any more.
+/// It stays until it can be kept, or until the person lets it go.
+#[test]
+fn a_duel_that_cannot_be_kept_keeps_its_place_until_it_is_let_go() {
+    let life = |by: i32| DuelAction::Lp(action::Lp { seat: 0, delta: by, set: None });
+    let begins = |t: &mut Table, id: &str| {
+        let header = DuelHeader { id: id.into(), ..t.duel().game.as_ref().expect("a duel").header.clone() };
+        t.duels(|d, app| d.start(app, &header));
+        t.window.settled();
+    };
+    let on = |t: &Table| t.duel().game.as_ref().expect("a duel").header.id.clone();
+    let mut t = Table::desk();
+    t.duels(|d, app| d.act(app, &[life(-300)], Some(0)));
+    let was = on(&t);
+    let replays = t.window.dir.path().join("data").join("duel").join("replays");
+    let _ = std::fs::remove_dir_all(&replays);
+    std::fs::write(&replays, "a file in its place").expect("written");
+    begins(&mut t, "another");
+    assert_eq!((on(&t), t.state().seats[0].lp), (was.clone(), 7_700));
+    assert!(t.note().starts_with("The duel on the table could not be kept: "), "{}", t.note());
+    assert!(t.window.says("Let it go"), "{:?}", t.window.said());
+    // There is room again: it is kept, and the next is dealt. The note goes with what it said.
+    std::fs::remove_file(&replays).expect("gone");
+    begins(&mut t, "another");
+    assert_eq!((on(&t).as_str(), files(&t).len()), ("another", 1));
+    assert!(!t.window.says("Let it go"), "{:?}", t.window.said());
+    // Refused once more, and let go: what waited is dealt.
+    t.duels(|d, app| d.act(app, &[life(-400)], Some(0)));
+    std::fs::remove_dir_all(&replays).expect("gone");
+    std::fs::write(&replays, "a file in its place").expect("written");
+    begins(&mut t, "a third");
+    assert_eq!(on(&t), "another");
+    t.click("shell:note");
+    assert_eq!(on(&t), "a third");
+}
+
+/// A what if that waited for the table is the one that was asked for, whichever replay is open once the duel there is let go.
+#[test]
+fn a_what_if_that_waited_is_the_one_asked_for() {
+    let life = |by: i32| DuelAction::Lp(action::Lp { seat: 0, delta: by, set: None });
+    let mut t = Table::desk();
+    for by in [-100, -2_000] {
+        t.duels(|d, app| d.act(app, &[life(by)], Some(0)));
+        assert!(t.duels(|d, app| d.save_replay(app, "One of two")));
+        t.pass(1_000);
+    }
+    t.duels(|d, app| d.act(app, &[life(-300)], Some(0)));
+    let (kept, replays) = (files(&t), folder(&t).join("replays"));
+    let [early, late] = &kept[..] else { panic!("two replays: {kept:?}") };
+    t.duels(|d, _| assert!(d.open_replay(early.trim_end_matches(".json"), None)));
+    t.duels(|d, _| d.seek(usize::MAX));
+    std::fs::rename(&replays, folder(&t).join("aside")).expect("moved");
+    std::fs::write(&replays, "a file in its place").expect("written");
+    t.duels(|d, app| d.branch(app));
+    assert!(t.window.says("Let it go"), "{:?}", t.window.said());
+    std::fs::remove_file(&replays).expect("gone");
+    std::fs::rename(folder(&t).join("aside"), &replays).expect("back");
+    t.duels(|d, _| assert!(d.open_replay(late.trim_end_matches(".json"), None)));
+    t.click("shell:note");
+    assert!(t.duel().replay.is_none() && t.duel().game.as_ref().is_some_and(|g| g.header.created > 0));
+    assert_eq!(t.state().seats[0].lp, 7_900, "as the first of the two stood");
+}
+
 /// Another duel over the one on the table keeps the one that was there as a replay (B172).
 #[test]
 fn the_duel_another_takes_the_place_of_is_kept() {
     let mut t = Table::desk();
+    // By the same header each time: one that is dealt anew is another duel all the same (B1705).
     let again = |t: &mut Table| {
         let header = t.duel().game.as_ref().expect("a duel").header.clone();
         t.duels(|d, app| d.start(app, &header));

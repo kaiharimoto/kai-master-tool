@@ -114,6 +114,11 @@ pub(super) fn typing(app: &App) -> bool {
     app.held::<Typed>().is_some_and(|typed| typed.writing.is_some())
 }
 
+/// What it is called, where one of these has the keys.
+pub(super) fn name(app: &App) -> Option<&str> {
+    app.held::<Typed>()?.writing.as_ref().map(|writing| writing.name.as_str())
+}
+
 /// What it says.
 pub(super) fn field(app: &App) -> Option<&str> {
     app.held::<Typed>()?.writing.as_ref().map(|writing| writing.field.text())

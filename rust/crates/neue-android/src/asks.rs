@@ -5,6 +5,7 @@
 //! until the app's thread takes them. A camera's scan collects the parts of a split code here too (`Rust.scanOffer`), as
 //! Kotlin's `ScanActivity` does with `DeckQrParts`, so the scanner says "2 of 3" from the same rule.
 
+use neue_core::deck::untitled::in_a_file;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -293,7 +294,7 @@ impl Asks {
                 Ask::Copy { text, said } => ask(app, what::COPY, &text, &said),
                 Ask::KeepFile { name, from } => match from.to_str() {
                     Some(from) => ask(app, what::SHARE_VIDEO, &name, from),
-                    None => host.app.note(format!("{name} could not be shared")),
+                    None => host.app.failed(format!("{name} could not be shared")),
                 },
                 pasting @ (Ask::PasteWords | Ask::PasteDeck) => self.asks_for_words(app, pasting == Ask::PasteDeck),
                 Ask::ChoosePicture => chooses(app, host, what::PICTURE),
@@ -341,7 +342,7 @@ impl Asks {
                             host.before_the_installer();
                             ask(app, what::INSTALL, &name, from);
                         }
-                        None => host.app.note(format!("{name} could not be opened")),
+                        None => host.app.failed(format!("{name} could not be opened")),
                     }
                 }
             }
@@ -626,7 +627,7 @@ fn shown(host: &mut Host, from: i32, ended: i32, name: &str, why: &str) {
     say(ASK, &format!("{}: {ended} {}{why}", source(from), given(name, "")));
     match (from, ended) {
         (what::DAY, outcome::DONE) => neue_pages::legality::day_picked(&mut host.app, name),
-        (what::GUIDE, outcome::FAILED) => host.app.note(format!("The page could not be opened: {why}")),
+        (what::GUIDE, outcome::FAILED) => host.app.failed(format!("The page could not be opened: {why}")),
         _ => {}
     }
 }
@@ -653,7 +654,7 @@ fn installed(host: &mut Host, ended: i32, text: &str) {
     match ended {
         outcome::DONE => {}
         outcome::CANCELLED => neue_pages::updates::asks_leave(&mut host.app),
-        _ => host.app.note(format!("The update could not be installed: {text}")),
+        _ => host.app.failed(format!("The update could not be installed: {text}")),
     }
 }
 
@@ -661,7 +662,7 @@ fn installed(host: &mut Host, ended: i32, text: &str) {
 fn video_shared(host: &mut Host, shared: bool, name: &str, why: &str) {
     say(ASK, &format!("video: {}", if shared { "to the share sheet" } else { why }));
     if !shared {
-        host.app.note(format!("{name} could not be shared: {why}"));
+        host.app.failed(format!("{name} could not be shared: {why}"));
     }
 }
 
@@ -701,7 +702,7 @@ fn clipboard(host: &mut Host, (from, deck): (i32, bool), ended: i32, (name, text
             outcome::DONE if deck => host.pasted_deck(&text),
             outcome::CANCELLED if deck => host.pasted_deck(""),
             outcome::DONE => host.pasted(&text),
-            outcome::FAILED => host.app.note(format!("The clipboard could not be read: {text}")),
+            outcome::FAILED => host.app.failed(format!("The clipboard could not be read: {text}")),
             _ => {}
         }
         return;
@@ -711,7 +712,7 @@ fn clipboard(host: &mut Host, (from, deck): (i32, bool), ended: i32, (name, text
     match copied {
         true if name.is_empty() => {}
         true => host.app.note(name),
-        false => host.app.note(format!("It could not be copied: {text}")),
+        false => host.app.failed(format!("It could not be copied: {text}")),
     }
 }
 
@@ -803,7 +804,7 @@ fn ydkx(host: &Host) -> (String, String) {
     let s = &host.app.builder;
     let payload = deck_groups_codec::write(s.extended.as_ref(), &s.stored_groups());
     let text = ydk_codec::write(&s.deck, Some("kai's master tool"), payload.as_ref()).unwrap_or_default();
-    let base = if neue_core::kotlin::is_blank(&s.name) { "deck" } else { s.name.as_str() };
+    let base = if neue_core::kotlin::is_blank(&s.name) { "deck".to_string() } else { in_a_file(&s.name) };
     let extension = if payload.is_some() { "ydkx" } else { "ydk" };
     (format!("{base}.{extension}"), text)
 }

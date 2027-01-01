@@ -108,7 +108,7 @@ fn make(kept: &Kept<Module>, app: &mut App) -> After {
         Some(())
     });
     if made.is_none() {
-        app.note("Its data could not be read, so nothing was made.");
+        app.failed("Its data could not be read, so nothing was made.");
     }
     After::Closes
 }

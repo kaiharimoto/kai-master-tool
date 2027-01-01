@@ -2,12 +2,12 @@
 //! every card. Each is a job away from the window, one at a time, which says what it is at and what came of it. Nothing here asks
 //! a model or a service.
 
+use neue_core::deck::untitled::or_untitled;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::deck::deck_groups::DeckGroups;
-use neue_core::deck::deck_groups_codec;
 use neue_core::kotlin::random::Random;
 use neue_core::kotlinx::Map;
 use neue_core::model::card::{Card, CardId};
@@ -26,9 +26,11 @@ use super::archive::{self, Input, Talk};
 use super::files::{Files, media_name};
 use super::holder::Presentations;
 use super::out::safe_name;
+use super::stand;
 use crate::library::now;
+use crate::saved_groups;
 use crate::shell::App;
-use crate::{faces, markers, own_art};
+use crate::{art_library, faces, markers, own_art};
 
 /// The largest a print may be, in bytes.
 const LARGEST: usize = 16_777_216;
@@ -63,7 +65,7 @@ impl Source {
     /// The builder's, as it stands.
     pub fn builder(app: &App) -> Self {
         let state = &app.builder;
-        let name = if neue_core::kotlin::is_blank(&state.name) { "Untitled deck" } else { &state.name };
+        let name = or_untitled(&state.name);
         Source {
             id: state.deck_id.clone(),
             name: name.to_string(),
@@ -73,12 +75,12 @@ impl Source {
     }
 
     /// One saved.
-    pub fn stored(stored: &StoredDeck) -> Self {
+    pub fn stored(cards: &CardIndex, stored: &StoredDeck) -> Self {
         Source {
             id: Some(stored.entry.id.clone()),
             name: stored.entry.name.clone(),
             deck: stored.entry.deck.clone(),
-            groups: deck_groups_codec::read(stored.extended.as_ref()).groups,
+            groups: saved_groups::of(cards, &stored.entry.deck, stored.extended.as_ref()),
         }
     }
 
@@ -99,10 +101,17 @@ impl Source {
     }
 }
 
+/// What a profile of the deck `name` is called until somebody says otherwise: a deck called "Lamp deck" does not say it twice.
+#[must_use]
+pub fn titled(name: &str) -> String {
+    let says = name.rsplit(' ').next().is_some_and(|last| last.eq_ignore_ascii_case("deck"));
+    if says { format!("{name} profile") } else { format!("{name} deck profile") }
+}
+
 /// The library's deck called `id`.
 pub fn saved(app: &App, id: &str) -> Option<Source> {
     let stored = neue_store::decks::by_id(app.library.as_deref()?, id).ok()??;
-    Some(Source::stored(&stored))
+    Some(Source::stored(&app.builder.cards, &stored))
 }
 
 /// `book(id)`: a deck's guide, every part of it with an id. A profile is for other people, so what a campaign wrote for its
@@ -165,6 +174,15 @@ pub fn attach(p: Presentation, files: &Files, prints: &Prints) -> Result<Present
         }
     }
     Ok(Presentation { card_media: Map(media), ..p })
+}
+
+/// `wantArt(p)`: the originals of every card `p` draws are fetched before the rest of the library, but of those whose print is with
+/// it. Until the library is whole, a card drawn large came first as its small render, slide after slide.
+pub fn wants_art(app: &App, p: &Presentation) {
+    let arts = p.deck.as_ref().map(|deck| deck.arts.0.as_slice()).unwrap_or_default();
+    let with_it = |id: &i32| p.card_media.0.iter().any(|(of, _)| of == id);
+    let cards = picture_cards(p).into_iter().filter(|id| !with_it(id)).map(|id| (id, stand::printed(arts, id)));
+    art_library::asks(app, &cards.collect::<Vec<_>>());
 }
 
 /// How many of the prints it draws are not with it.
@@ -435,5 +453,17 @@ pub fn compiling(
         let card = |id: i32| cards.by_id(CardId(id));
         let data = ProfileInputs::new(deck, guide.as_ref(), &card).map_err(|why| why.to_string())?;
         attach(data.compile(&plan, &id, now(), &Map::default(), &mut random)?, &files, &prints)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::titled;
+
+    #[test]
+    fn a_profile_says_deck_once() {
+        assert_eq!(titled("Lamp of Tin"), "Lamp of Tin deck profile");
+        assert_eq!((titled("deck"), titled("Lamp Deck")), ("deck profile".into(), "Lamp Deck profile".into()));
+        assert_eq!(titled("Sundeck"), "Sundeck deck profile");
     }
 }

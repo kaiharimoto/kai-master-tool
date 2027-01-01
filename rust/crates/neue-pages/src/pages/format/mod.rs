@@ -6,6 +6,7 @@
 mod event;
 mod matchups;
 
+use neue_core::ai::questions::reading;
 use neue_core::kotlin;
 use neue_core::stored::generated::DeckWeb;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -112,7 +113,7 @@ impl Page for Format {
         self.hovered = None;
     }
 
-    fn typing(&self) -> Option<&str> {
+    fn typing<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|w| w.name.as_str())
     }
 
@@ -306,7 +307,7 @@ fn create(app: &mut App, name: &str) {
 
 /// What was done, or why it was not: said either way, and the library read again.
 fn said(app: &mut App, done: Result<String, String>) {
-    app.note(done.unwrap_or_else(|why| format!("The library could not be written: {why}")));
+    app.note_ended(done.map_err(|why| format!("The library could not be written: {why}")));
     library::reread(app);
 }
 
@@ -341,11 +342,14 @@ fn library_menu(app: &App, web: &str, at: (f32, f32)) -> Menu {
     }
     let mut rows = vec![line("said", "A copy comes into the web; the library keeps its own")];
     rows.extend(decks.iter().enumerate().map(|(i, stored)| {
-        let (web, id, name) = (web.to_string(), stored.entry.id.clone(), stored.entry.name.clone());
+        let stored = library::as_it_stands(app, (*stored).clone());
+        let (web, id, name) = (web.to_string(), stored.entry.id, stored.entry.name);
         Row::new(id.clone(), name.clone(), move |app: &mut App| {
             let done = app.with(|webs: &mut Webs, app| {
                 let into = webs.library().by_id(Some(&web)).map(|w| w.name.clone()).unwrap_or_default();
-                webs.add_from_library(app, &web, &id).map(|_| format!("Copied \u{201c}{name}\u{201d} into {into}"))
+                let changed = library::changed(app, &id);
+                let said = library::with_changes(format!("Copied \u{201c}{name}\u{201d} into {into}"), changed);
+                webs.add_from_library(app, &web, &id).map(|_| said)
             });
             said(app, done);
         })
@@ -371,16 +375,19 @@ fn export(app: &mut App, web: &str, share: bool) {
     match app.with(|webs: &mut Webs, app| webs.file_text(app, &web)) {
         Ok(text) if share => app.asked.push(Ask::ShareFile { name, text }),
         Ok(text) => app.asked.push(Ask::Keep { name, text }),
-        Err(why) => app.note(format!("{name} could not be written: {why}")),
+        Err(why) => app.failed(format!("{name} could not be written: {why}")),
     }
 }
+
+/// The most of a name in a question: a web may be a friend's, and its names whatever its file says.
+const NAME_MOST: usize = 160;
 
 /// The question before a web goes, and every deck in it.
 fn ask_delete(app: &mut App, web: &DeckWeb) {
     let (id, name) = (web.id.clone(), web.name.clone());
     let here = if app.builder.form.touch() { "device" } else { "computer" };
     app.open_dialog(Confirm {
-        title: format!("Delete \u{201c}{name}\u{201d}"),
+        title: format!("Delete {}", reading::quote(&name, NAME_MOST)),
         words: format!(
             "The web and its {} decks will be removed from this {here}. Export it as a .ydkw first to keep a copy. This \
              cannot be undone.",
@@ -405,11 +412,11 @@ pub(in crate::pages) fn ask_remove(app: &mut App, deck: &str) {
     };
     let id = deck.to_string();
     app.open_dialog(Confirm {
-        title: format!("Remove \u{201c}{name}\u{201d}"),
+        title: format!("Remove {}", reading::quote(&name, NAME_MOST)),
         words: format!(
             "The deck leaves {} and is deleted: a web's decks are nowhere else. Copy it to your library first to \
              keep it. This cannot be undone.",
-            web.name
+            reading::quote(&web.name, NAME_MOST)
         ) + crate::sync::deletes_too(app),
         does: "Remove the deck".into(),
         width: 420.0,
@@ -458,8 +465,11 @@ fn tile_menu(app: &App, deck: &str, at: (f32, f32)) -> Option<Menu> {
 
 fn copy_out(app: &mut App, deck: &str) {
     let done = app.with(|webs: &mut Webs, app| {
-        let name = webs.deck(deck).map(|d| d.entry.name.clone()).unwrap_or_default();
-        webs.copy_to_library(app, deck).map(|_| format!("\u{201c}{name}\u{201d} copied to your library"))
+        let stands = webs.deck(deck).map(|d| library::as_it_stands(app, d.clone()));
+        let name = stands.map(|d| d.entry.name).unwrap_or_default();
+        let changed = library::changed(app, deck);
+        let said = library::with_changes(format!("\u{201c}{name}\u{201d} copied to your library"), changed);
+        webs.copy_to_library(app, deck).map(|_| said)
     });
     said(app, done);
 }

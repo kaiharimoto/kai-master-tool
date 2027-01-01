@@ -104,7 +104,7 @@ impl Shootouts {
             Err(()) => None,
         };
         let Some(log) = log else {
-            return app.note("The runs kept for this deck could not be read, so none is begun over them.");
+            return app.failed("The runs kept for this deck could not be read, so none is begun over them.");
         };
         let now = (self.clock)();
         let connection = app.settings().ai.connection();
@@ -237,7 +237,7 @@ impl Shootouts {
             };
             crate::ai::ablation::kept(app, &running.path, log);
             if let Some(why) = failed {
-                app.note(format!("The run could not be written: {why}"));
+                app.failed(format!("The run could not be written: {why}"));
             }
         }
         self.compare_next();

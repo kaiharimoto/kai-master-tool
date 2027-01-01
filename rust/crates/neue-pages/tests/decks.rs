@@ -689,6 +689,9 @@ fn duplicate_copies_the_cards_the_payload_the_notes_and_the_covers() {
     library::set_covers(&mut shelf.hands.app, "a", Some(vec![cover]));
     shelf.act("copy", "a");
     assert!(shelf.noted("Duplicated \u{201c}Lantern Parade\u{201d}"), "{:?}", shelf.said());
+    // What went well goes by itself: only a failure stands.
+    shelf.hands.wait(20_000);
+    assert!(shelf.hands.app.notes.said().is_none());
     assert_eq!(shelf.names()[0], "Lantern Parade copy", "changed now, so first");
     let copy = shelf.kept().into_iter().find(|d| d.entry.name == "Lantern Parade copy").expect("the copy");
     let whole = shelf.deck("a");
@@ -704,6 +707,61 @@ fn duplicate_copies_the_cards_the_payload_the_notes_and_the_covers() {
     let source = library::versions(root, "a");
     assert_eq!((versions.len(), source.len()), (1, 1));
     assert_eq!((versions[0].parent_deck.as_deref(), &versions[0].parent), (Some("a"), &Some(source[0].print.clone())));
+}
+
+/// The deck `a` on the builder, with another name and another card that nobody saved.
+fn with_changes(shelf: &mut Shelf) -> Deck {
+    let more = ids(&shelf.hands, &[7])[0];
+    let app = &mut shelf.hands.app;
+    library::load(app, "a");
+    app.builder.prefs.auto_save = false;
+    app.builder.name = "Lantern Night".into();
+    app.builder.deck.main.push(more);
+    app.builder.dirty = true;
+    app.builder.deck.clone()
+}
+
+/// What is made of a deck that is open is made of it as a person sees it, and that is said (LATER 95).
+#[test]
+fn a_deck_with_changes_not_saved_is_duplicated_with_them_and_stays_as_it_was_saved() {
+    let mut shelf = Shelf::desk();
+    let was = shelf.deck("a");
+    let stands = with_changes(&mut shelf);
+    shelf.act("copy", "a");
+    let said = "Duplicated \u{201c}Lantern Night\u{201d}, with the changes you have not saved yet";
+    assert!(shelf.noted(said), "{:?}", shelf.said());
+    let copy = shelf.kept().into_iter().find(|d| d.entry.name == "Lantern Night copy").expect("the copy");
+    assert_eq!((&copy.entry.deck, &copy.entry.notes), (&stands, &was.entry.notes));
+    assert!(copy.extended.is_some_and(|all| all.get("notes").is_some()), "what the deck carries goes with it");
+    assert_eq!(shelf.deck("a"), was, "nothing of it is saved by this");
+    assert!(shelf.hands.app.builder.dirty && shelf.hands.app.builder.deck == stands);
+    // Its first version is of its own cards, after its source's.
+    let root = shelf.hands.app.folder.as_ref().expect("a folder");
+    let (own, source) = (library::versions(root, &copy.entry.id), library::versions(root, "a"));
+    assert_eq!((own.len(), source.len()), (1, 1));
+    assert_ne!(own[0].print, source[0].print);
+    assert_eq!((own[0].parent_deck.as_deref(), &own[0].parent), (Some("a"), &Some(source[0].print.clone())));
+    // Another deck's copy says nothing of it.
+    shelf.act("copy", "b");
+    assert!(!shelf.noted("not saved yet"), "{:?}", shelf.said());
+}
+
+#[test]
+fn a_deck_with_changes_not_saved_is_exported_with_them_and_its_menu_says_so() {
+    let mut shelf = Shelf::desk();
+    let stands = with_changes(&mut shelf);
+    let last = stands.main.last().expect("a card").0.to_string();
+    shelf.act("export", "a");
+    assert_eq!(shelf.menu()[0], "With the changes you have not saved yet");
+    shelf.click("menu:export:ydkx");
+    let asked = shelf.asked();
+    let [Ask::Keep { name, text }] = asked.as_slice() else { panic!("{asked:?}") };
+    assert!(
+        name == "Lantern Night.ydkx" && text.contains(&last) && text.contains("\"notes\":\"kept\""),
+        "{name}: {text}"
+    );
+    shelf.act("export", "b");
+    assert_eq!(shelf.menu()[0], "YDK file", "another deck is as it was saved");
 }
 
 /// B1282: on a phone it said "from this computer".
@@ -1389,7 +1447,7 @@ fn a_deck_past_one_code_shows_them_all_at_once_numbered_in_the_grid_that_fits() 
     let mut shelf = Shelf::with(Form::Desk, (1920, 1080), 1.0, noisy);
     shelf.act("export", "n");
     shelf.click("menu:export:qr");
-    assert!(shelf.says("Untitled Deck"));
+    assert!(shelf.says("Untitled deck"));
     assert!(shelf.noted("The deck is in 3 codes."), "{:?}", shelf.said());
     let [one, two, three] = ["1 of 3", "2 of 3", "3 of 3"].map(|words| stands(&shelf, words));
     assert!(one[1] == two[1] && two[1] == three[1], "one line of them on a wide window");

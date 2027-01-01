@@ -414,6 +414,15 @@ pub fn words(run: &SeriesRun, r: &SeriesReading, playing: bool) -> String {
     let covered = |c: &SeriesCoverage| {
         format!("{} {}{}", c.name, pct(c.share()), if c.share() < FLOOR { " (mostly blanks)" } else { "" })
     };
+    let matches = run.opponents.iter().flat_map(|o| o.a.iter().chain(&o.b));
+    let nobodys = matches.filter(|m| m.winner.is_none() && m.games.len() >= match_series::MOST).count();
+    if nobodys > 0 {
+        let (are, their) = if nobodys == 1 { ("match is", "It") } else { ("matches are", "They") };
+        out.push(format!(
+            "{nobodys} {are} nobody's: {} games were played without two wins for either side. {their} count as not won.",
+            match_series::MOST
+        ));
+    }
     out.push(format!(
         "What the engine plays of each deck: {}. Unwritten cards are blanks, battle effects inert: the app's measurement under those limits, never a promise.",
         run.coverage.iter().map(covered).collect::<Vec<_>>().join("; ")

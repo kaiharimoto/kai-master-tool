@@ -9,7 +9,7 @@ use neue_core::ai::report::session_report;
 use neue_core::ai::seminar::seminar;
 use neue_core::duel::effects::goldfish::goldfish_result;
 use neue_core::duel::mapper::mapper_files;
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, halves};
 
 use crate::shell::App;
 
@@ -220,6 +220,11 @@ pub(crate) fn carry_files(root: &DataRoot, from: &str, to: &str) -> Result<(), S
 /// `forgetDeckLearning`, with the goldfish's runs and the Mapper's library (`Effects.forgetDeck`, `Mappers.forgetDeck`):
 /// everything the app keeps of a deck that is deleted, from [`deck_learning`]'s one list.
 pub(crate) fn forget_deck(root: &DataRoot, deck: &str) {
+    forget_of_deck(root, deck, |_| true);
+}
+
+/// [`forget_deck`] of those files alone that `go`: one of another device's deletion, whose sync takes the rest away itself.
+pub(crate) fn forget_of_deck(root: &DataRoot, deck: &str, go: impl Fn(&str) -> bool) {
     let ours = |path: &String| format!("{FOLDER}/{path}");
     let exams = root.files(&format!("{FOLDER}/{}", author_exam::DIR)).unwrap_or_default();
     let mut gone: Vec<String> = deck_learning::paths(deck, &exams).iter().map(ours).collect();
@@ -229,7 +234,7 @@ pub(crate) fn forget_deck(root: &DataRoot, deck: &str) {
     folders.push(seminar::audio_dir(deck));
     folders.push(format!("{EFFECTS}/{}", mapper_files::deck(deck)));
     gone.extend(folders.iter().flat_map(|dir| root.files_and_halves(dir).unwrap_or_default()));
-    for file in gone {
+    for file in gone.into_iter().filter(|file| go(&halves::own(file))) {
         // One that is not there, or cannot be removed, is of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
     }
@@ -287,6 +292,29 @@ mod tests {
         let says = |path: &str| read(&app, path).unwrap_or_default();
         assert_eq!((says("guides/b.md"), says("guides/b.book.json")), ("- of a".into(), "b's own".into()));
         assert_eq!((says("guides/a.md"), says("guides/a.book.json")), ("- of a".into(), "a's book".into()));
+    }
+
+    /// By either way a deck is copied, its copy's guide says which of its words Ai wrote by itself, as the guide it was copied from does
+    /// (B1678).
+    #[test]
+    fn a_copys_guide_says_which_of_its_words_are_ais_own() {
+        use neue_core::ai::memory::ai_memory;
+        use neue_core::ai::memory::memory_review::MemoryChange;
+        use neue_core::ai::memory::remembered::{self, Marks};
+        let (folder, app) = app();
+        write(&app, "guides/a.md", "- the person's\n- Ai's own").expect("kept");
+        let change = MemoryChange { path: "guides/a.md".into(), added: vec!["Ai's own".into()], removed: Vec::new() };
+        let marks = Marks::default().with(remembered::of(&change, "a chat", 1));
+        write(&app, &remembered::path("guides/a.md"), &remembered::write(&marks).expect("words")).expect("kept");
+        carry_learning(&app, "a", "b");
+        crate::reader::shelf::carry(folder.root(), "a", "c").expect("carried");
+        for copy in ["b", "c"] {
+            let guide = ai_memory::parse(&read(&app, &format!("guides/{copy}.md")).expect("a guide")).entries;
+            let marks = read(&app, &remembered::path(&format!("guides/{copy}.md")));
+            let marks = remembered::read(Some(&marks.expect("its marks"))).expect("they read").marks;
+            let ai: Vec<_> = marks.iter().filter_map(|mark| mark.stands("guides/x.md", &guide)).collect();
+            assert_eq!((ai.len(), ai[0].added.as_slice()), (1, ["Ai's own".to_string()].as_slice()), "{copy}");
+        }
     }
 
     /// Nor what lies outside Ai's folder: a combo, the goldfish's runs and the boards the copy has made since are its own, and what

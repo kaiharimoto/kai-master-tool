@@ -174,16 +174,23 @@ fn what_was_kept_beside_them_is_read() {
     }
 }
 
-/// Two duels of each release, with everything in them it knew, are what Kotlin makes of them: `told.txt` holds the print of each.
+/// Two duels of each release, with everything in them it knew, are what the app has always made of them: `told.txt` holds the print of each.
+/// A line of the log that is worded anew on purpose is written with `NEUE_ANSWERS_WRITE=1`, once what changed was read and is no more.
 #[test]
 fn the_duels_kept_here_are_what_kotlin_makes_of_them() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/old/duels");
     let prints = fs::read_to_string(folder.join("told.txt")).expect("the prints");
-    let mut held = 0;
+    let (mut held, mut now) = (0, String::new());
+    let writes = std::env::var_os("NEUE_ANSWERS_WRITE").is_some();
     for (name, print) in prints.lines().filter_map(|l| l.split_once(' ')) {
         let r = DuelCodec::decode(&fs::read_to_string(folder.join(name)).expect("a duel")).expect("a duel");
-        assert_eq!(sha256::hex_text(&told(&r)), print, "{name}: tools/rewrite/long-ago.py says where");
+        let print_now = sha256::hex_text(&told(&r));
+        writeln!(now, "{name} {print_now}").expect("text");
+        assert!(writes || print_now == print, "{name}: {print_now}, and {print} is kept");
         held += 1;
     }
     assert_eq!(held, 14);
+    if writes && now != prints {
+        fs::write(folder.join("told.txt"), now).expect("written");
+    }
 }

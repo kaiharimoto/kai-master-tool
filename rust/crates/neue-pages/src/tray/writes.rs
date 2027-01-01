@@ -173,6 +173,15 @@ pub(crate) fn settle(app: &mut App) -> bool {
     }
     // A write that was judged again and went in by half has a question of its own now, and the one before it is none.
     drops(app);
+    // One carried out may be what another waited for. Each pass takes a write out, or is the last.
+    loop {
+        let before = engine.reviewed();
+        noes(app);
+        backs(app);
+        if engine.reviewed() == before {
+            break;
+        }
+    }
     // Read after what it did itself, which is no news to it.
     let now = engine.reviewed();
     app.with(|writes: &mut Writes, _| writes.seen = Some(now));
@@ -206,13 +215,86 @@ fn drops(app: &mut App) {
     }
 }
 
+/// Said of a no that waits ([`waits`]).
+pub(super) const WAITS: &str =
+    "It is taken out as soon as you have answered the later change to the same place, which waits too.";
+
+/// Whether the person's word on `q` is still to be carried out, for a later change to the same place waits for their word too: a no, or a yes they
+/// took back.
+pub(super) fn waits(app: &App, q: &Question) -> bool {
+    let stands = || waited(q) || q.state() == State::No && of_all(app, q, &known(app)).is_ok();
+    q.state() != State::Yes && would_wait(app, q) && stands() && said_here(app, q)
+}
+
+/// Whether this device took the person's no to `q`, or their yes back, and has still to carry it out. What only the tray's file tells of is carried out
+/// by nobody here.
+fn said_here(app: &App, q: &Question) -> bool {
+    let (Some(trays), Ok(doing)) = (app.held::<Trays>(), super::doings(app)) else { return false };
+    trays.all.iter().any(|of| doing.undoes(&of.deck, &q.id) || doing.refuses(&of.deck, q))
+}
+
+/// Whether a no to `q`, or its yes taken back, would have to wait.
+pub(super) fn would_wait(app: &App, q: &Question) -> bool {
+    let of = || Some((crews::engine(app)?, data(q)?));
+    is(q) && of().is_some_and(|(engine, d)| engine.waits_for_later(&d.of, d.n))
+}
+
+/// Whether the last thing tried for `q` was to take out what a yes had let in, and a later write stood on it.
+fn waited(q: &Question) -> bool {
+    q.became().is_some_and(|e| e.kind == super::tray::FAILED && e.words == crew_review::LATER)
+}
+
+fn is(q: &Question) -> bool {
+    q.does.as_ref().is_some_and(|deed| deed.kind == KIND)
+}
+
+/// The noes given on this desk that were not carried out, for a later write had to be decided first or the app was closed under them: each once it
+/// can be. One that then cannot be is asked again, and says why.
+fn noes(app: &mut App) {
+    let mine = crews::engine(app).and_then(|engine| engine.desk());
+    let (Some(mine), Ok(doing)) = (mine, super::doings(app)) else { return };
+    let mut due: Vec<(i64, String, String)> = Vec::new();
+    for of in app.held::<Trays>().iter().flat_map(|trays| &trays.all) {
+        for q in of.tray.all().filter(|q| q.state() == State::No && is(q)) {
+            let here = of_all(app, q, &known(app)).ok().filter(|(_, d, _)| d.desk == mine);
+            if let Some((_, _, w)) = here.filter(|_| doing.refuses(&of.deck, q) && !waits(app, q)) {
+                due.push((w.at, of.deck.clone(), q.id.clone()));
+            }
+        }
+    }
+    // The newest first, so that nothing is taken out from under what was written on top of it.
+    due.sort_by_key(|(at, ..)| std::cmp::Reverse(*at));
+    for (_, deck, id) in due {
+        // What came of it is written under the question, and said there.
+        let _ = super::refuse(app, &deck, &id);
+    }
+}
+
+/// The yeses taken back on this desk of which the write could not be taken out, for a later one waited: each once it can be. One that failed for
+/// anything else is the person's to press.
+fn backs(app: &mut App) {
+    let Some(engine) = crews::engine(app) else { return };
+    let may = |q: &Question| {
+        // It is open again, or dropped since, for what the yes let in is no write that waits; or they have said no.
+        let d = data(q).filter(|_| q.state() != State::Yes && is(q) && waited(q) && said_here(app, q))?;
+        (!engine.waits_for_later(&d.of, d.n)).then(|| q.id.clone())
+    };
+    let due: Vec<(String, String)> = app.held::<Trays>().map_or_else(Vec::new, |trays| {
+        trays.all.iter().flat_map(|of| of.tray.all().filter_map(may).map(|id| (of.deck.clone(), id))).collect()
+    });
+    for (deck, id) in due {
+        // Nothing, where this device has nothing of it to undo.
+        let _ = super::carry(app, &deck, &id);
+    }
+}
+
 /// What the person has said no to in this place: the entries, and what was asked for their numbers. None where the tray or a review does not read: a no
 /// may stand in it, so nothing goes in by itself.
 fn refused(app: &App, deck: &str, resource: &str) -> Option<(Vec<String>, Vec<String>)> {
     let tray = super::of(app, deck).ok()?;
     let mut entries = crews::engine(app)?.taken_back(resource)?;
     let mut asked = Vec::new();
-    let noes = tray.all().filter(|q| tray.state(q) == State::No).filter_map(data);
+    let noes = tray.all().filter(|q| tray.refused(q)).filter_map(data);
     for d in noes.filter(|d| d.resource == resource) {
         entries.extend(d.added);
         asked.extend(d.asked);

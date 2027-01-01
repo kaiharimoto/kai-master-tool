@@ -496,13 +496,13 @@ fn a_deck_whose_cards_have_not_come_yet_is_neither_legal_nor_failed() {
         let pool = window.hands.app.builder.cards.cards().to_vec();
         window.hands.app.builder.renew_pool(CardIndex::build(Vec::new()));
         window.settled();
-        assert_eq!(window.hands.app.builder.standing(), ("No card pool yet".to_string(), None));
+        assert_eq!(window.hands.app.builder.standing(), ("No cards yet".to_string(), None));
         if form == Form::Desk {
             let tip = window.does("action:legality").concat();
             assert!(tip.contains("The deck is checked once the card pool is here."), "{tip}");
         } else {
             window.tap("action:more");
-            assert!(window.menu().contains(&"Legality | No card pool yet".to_string()), "{:?}", window.menu());
+            assert!(window.menu().contains(&"Legality | No cards yet".to_string()), "{:?}", window.menu());
             window.hands.app.menu = None;
         }
         window.hands.shell.run(
@@ -511,7 +511,7 @@ fn a_deck_whose_cards_have_not_come_yet_is_neither_legal_nor_failed() {
             DeskAction::Issues,
         );
         window.settled();
-        says(&window, "No card pool yet.");
+        says(&window, "No cards yet.");
         assert!(!window.mentions("issue") && !window.mentions("Passcode") && !window.says("Not legal"));
         // One the pool lacks is told once the pool is there.
         window.hands.app.builder.deck.main[0] = CardId(900_009_999);
@@ -627,4 +627,161 @@ fn a_card_that_is_not_legal_says_so_in_the_search_and_as_it_goes_in() {
     w.settled();
     assert!(!called(&w, &format!("{}, 1 in the deck, not legal", card.name)));
     assert!(called(&w, &format!("{}, 1 in the deck", card.name)));
+}
+
+/// Ai's own `tool`, as the panel runs it.
+fn asked(w: &mut Window, tool: &str, input: &str) -> String {
+    use neue_core::ai::chat::{AiSession, ToolUse};
+    use neue_core::json::{Element, parse};
+    use neue_pages::tools::{Caller, Host};
+    let calls = w.hands.app.with(|host: &mut Host, _| {
+        host.talk.session = Some(AiSession::new("talk"));
+        host.calls()
+    });
+    let Ok(Element::Object(input)) = parse(input) else { panic!("{input}") };
+    let call = ToolUse { id: "call".into(), name: tool.into(), input, extra: None, extra_from: String::new() };
+    let waiting = calls.ask(call, Caller::default);
+    loop {
+        w.settled();
+        if let Some(result) = waiting.now() {
+            return result.content;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+/// How often one of a group is opened, asked of every place that says it, for a deck of 41 that holds a card of the group in two
+/// artworks, one of them in no group of its own.
+#[test]
+fn one_question_of_one_deck_has_one_answer() {
+    use neue_core::json::{Element, parse_strict};
+    use neue_store::decks::{self, StoredDeck};
+    let mut w = desk();
+    let mut cards: Vec<Card> = w.hands.app.builder.cards.cards().to_vec();
+    let main: Vec<usize> = (0..cards.len()).filter(|i| !cards[*i].is_extra_deck()).take(20).collect();
+    let other = CardId(900_500_001);
+    cards[main[0]].alternate_ids = vec![cards[main[0]].id, other];
+    let id = cards[main[0]].id;
+    let mut ids = vec![id, other, other];
+    ids.extend(main[1..].iter().flat_map(|i| [cards[*i].id, cards[*i].id]));
+    assert_eq!(ids.len(), 41);
+    let second = cards[main[1]].id.0;
+    w.hands.app.builder.renew_pool(CardIndex::build(cards));
+    let text = format!(
+        r#"{{"groups":{{"cards":{{"{}":"g","{second}":"g"}},"defs":[{{"color":0,"id":"g","name":"Starters","order":0}}]}}}}"#,
+        id.0
+    );
+    let Ok(Element::Object(extended)) = parse_strict(&text) else { panic!("{text}") };
+    let entry = neue_core::model::deck::DeckEntry {
+        id: "d41".into(),
+        name: "Forty-one".into(),
+        deck: Deck { main: ids, ..Deck::default() },
+        created_at: 1,
+        updated_at: 1,
+        notes: String::new(),
+    };
+    decks::put(w.hands.app.library.as_deref().expect("a library"), &StoredDeck { entry, extended: Some(extended) })
+        .expect("kept");
+    neue_pages::webs::reread(&mut w.hands.app);
+    w.settled();
+    for open in [false, true] {
+        if open {
+            assert!(neue_pages::library::load(&mut w.hands.app, "d41"));
+            w.settled();
+        }
+        // Five of 41 are Starters, whatever print each is of: 49.7 % in five cards.
+        for input in [r#"{"deck_id":"d41","group":"Starters"}"#, r#"{"deck_id":"d41","condition":"Starters>=1"}"#] {
+            let said = asked(&mut w, "hand_odds", input);
+            assert!(said.contains("going first (5 cards): 49.694%"), "on the builder {open}: {input}: {said}");
+        }
+        assert!(asked(&mut w, "analyze_deck", r#"{"deck_id":"d41"}"#).contains("Starters (5): 50% / 57%"));
+    }
+}
+
+/// The last copies of a card cut in a question: its chance is nought by its name and by a condition.
+#[test]
+fn a_condition_on_a_card_whose_last_copy_is_cut_is_nought() {
+    let mut w = desk();
+    let (name, copies) = (card(&w, 0).name, 3);
+    let without = vec![format!("\"{name}\""); copies].join(",");
+    for of in [format!(r#""cards":["{name}"]"#), format!(r#""condition":"{name}>=1""#)] {
+        let said = asked(&mut w, "hand_odds", &format!(r#"{{{of},"without":[{without}]}}"#));
+        assert!(said.contains("going first (5 cards): 0%"), "{of}: {said}");
+        assert_eq!(said.contains(&format!("No copy in the deck: {name}.")), of.starts_with("\"condition"), "{said}");
+    }
+}
+
+/// Two of Ai's tools on one deck of the library: what one calls illegal the other does not call legal.
+#[test]
+fn a_kept_deck_is_judged_alike_however_ai_asks() {
+    let mut w = desk();
+    w.keep("d1", "Reed Boats", &[0, 1], None);
+    let mut cards: Vec<Card> = w.hands.app.builder.cards.cards().to_vec();
+    (cards[0].formats, cards[0].tcg_date) = (vec!["TCG".into()], Some("2999-01-01".into()));
+    let late = cards[0].name.clone();
+    w.hands.app.builder.renew_pool(CardIndex::build(cards));
+    let not_out = format!("{late} is not out in the TCG until");
+    let said = ["get_deck", "analyze_deck", "validate_deck"].map(|tool| asked(&mut w, tool, r#"{"deck_id":"d1"}"#));
+    w.hands.app.update_settings(|s| s.genesys = true);
+    w.hands.app.follow_rules();
+    let by = ["get_deck", "analyze_deck", "validate_deck"].map(|tool| asked(&mut w, tool, r#"{"deck_id":"d1"}"#));
+    assert_eq!(said.map(|said| said.contains(&not_out)), [true; 3], "a card that is not out yet");
+    assert_eq!(by.map(|said| said.contains("Genesys")), [true; 3], "what is played");
+}
+
+/// What it goes by is in its first line, and asked with a format it stays that region's list of today.
+#[test]
+fn a_kept_deck_is_judged_by_a_chosen_day_s_list_and_by_a_format_where_one_is_asked() {
+    let mut w = desk();
+    lists(&mut w);
+    let first = w.hands.app.builder.cards.by_id(card(&w, 0).id).expect("a card").clone();
+    let at = w.hands.app.builder.cards.cards().iter().position(|c| c.id == first.id).expect("its place");
+    w.keep("d1", "Reed Boats", &[at], None);
+    let plain = |w: &mut Window| asked(w, "validate_deck", r#"{"deck_id":"d1"}"#);
+    assert!(!plain(&mut w).contains("Forbidden"), "today's list has nothing on it");
+    w.hands.app.update_settings(|s| s.legal_as_of = "2025-07-01".into());
+    w.hands.app.follow_rules();
+    let said = plain(&mut w);
+    let head = said.lines().next().expect("a line");
+    assert!(head.contains("TCG on 1 Jul 2025, by the June 2025 Lists (TCG)"), "{head}");
+    assert!(said.contains(&first.name) && said.contains("Forbidden"), "{said}");
+    let named = asked(&mut w, "validate_deck", r#"{"deck_id":"d1","format":"TCG"}"#);
+    assert!(named.lines().next().is_some_and(|head| head.contains("in TCG:")), "{named}");
+    assert!(!named.contains("Forbidden"), "{named}");
+}
+
+/// The list that filters a search is the list its lines tell of.
+#[test]
+fn a_search_says_where_a_card_stands_by_the_rules_it_was_made_under() {
+    let mut w = desk();
+    lists(&mut w);
+    let (first, third) = (card(&w, 0), card(&w, 6));
+    assert_eq!(third.tcg_ban_status, BanStatus::Limited, "today's own");
+    let line = |w: &mut Window, tool: &str, card: &Card| {
+        let key = if tool == "card_info" {
+            format!(r#"{{"cards":["{}"]}}"#, card.name)
+        } else {
+            format!(r#"{{"query":"{}"}}"#, card.name)
+        };
+        let said = asked(w, tool, &key);
+        let line = said.lines().find(|l| l.starts_with(&format!("{} (", card.name))).expect("its line").to_string();
+        (said.lines().next().expect("a line").to_string(), line)
+    };
+    let (head, said) = line(&mut w, "search_cards", &third);
+    assert!(said.contains("; TCG limited, OCG unlimited") && !head.contains("under"), "{head} {said}");
+    w.hands.app.update_settings(|s| s.legal_as_of = "2025-07-01".into());
+    w.hands.app.follow_rules();
+    let (head, said) = line(&mut w, "search_cards", &first);
+    assert!(head.ends_with("under TCG on 1 Jul 2025, by the June 2025 Lists (TCG):"), "{head}");
+    assert!(said.contains("; Forbidden \u{b7} June 2025 list"), "{said}");
+    let (_, said) = line(&mut w, "search_cards", &third);
+    assert!(!said.to_lowercase().contains("limited"), "free that day: {said}");
+    let (_, said) = line(&mut w, "card_info", &third);
+    assert!(said.contains("; today TCG limited, OCG unlimited"), "{said}");
+    w.hands.app.update_settings(|s| (s.legal_as_of, s.genesys) = (String::new(), true));
+    w.hands.app.follow_rules();
+    let (head, said) = line(&mut w, "search_cards", &first);
+    assert!(head.contains("under Genesys, 100 points") && said.contains("; Genesys \u{b7} 20 points"), "{head} {said}");
+    let (_, said) = line(&mut w, "search_cards", &third);
+    assert!(!said.contains("Genesys") && !said.contains("limited"), "it costs nothing: {said}");
 }

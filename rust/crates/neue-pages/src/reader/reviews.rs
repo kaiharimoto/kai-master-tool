@@ -230,7 +230,7 @@ impl Dialog for Update {
                     self.dismissed = !self.dismissed;
                     app.with(|books: &mut Books, _| books.asked = Some(name.to_string()));
                 } else {
-                    app.note("Could not save the reminder setting.");
+                    app.failed("Could not save the reminder setting.");
                 }
             }
             NUMBERS | PASS => {

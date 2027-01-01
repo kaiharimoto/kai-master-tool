@@ -270,7 +270,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     let port = app.settings().operator.port;
     let mut copy = |text: Option<String>, said: &str| match text {
         Some(text) => app.asked.push(Ask::Copy { text, said: said.into() }),
-        None => app.notes.say(Note::new("The keys file could not be read, so there is no token to copy.")),
+        None => app.notes.say(Note::failed("The keys file could not be read, so there is no token to copy.")),
     };
     match name {
         COPY_ADDRESS => copy(Some(desk.address(port)), "The address is on the clipboard"),

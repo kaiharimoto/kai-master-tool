@@ -127,12 +127,16 @@ impl CrewWrites for Door {
         self.standing.writes().outside().unknown_of(conversation)
     }
 
+    fn may_keep(&self, conversation: &str, write: &CrewWrite) -> Result<(), String> {
+        self.standing.writes().may_keep(conversation, write)
+    }
+
     fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
         self.standing.writes().keep(conversation, n, why)
     }
 
-    fn undo(&self, conversation: &str, n: i32) -> Result<(), String> {
-        self.standing.take_back(conversation, n)
+    fn undo(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
+        self.standing.take_back(conversation, n, why)
     }
 }
 

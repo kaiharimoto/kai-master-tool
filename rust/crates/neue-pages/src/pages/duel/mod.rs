@@ -129,6 +129,8 @@ pub(crate) struct Duel {
     log: RefCell<log::Kept>,
     /// The field being written.
     writing: Option<Writing>,
+    /// Where the log was turned to for the keys to write in it, and goes back from by Escape.
+    turned: bool,
     /// The words being written at this moment of a replay, while its field is on the page.
     noting: Option<String>,
     /// Concede has been pressed and is asked about.
@@ -370,6 +372,7 @@ impl Duel {
         }
         duels.mind_the_voice();
         duels.hear_the_saves();
+        duels.was_kept(app);
         // One note, since a note takes the place of the one before it: what the files had to say waits for the last of them.
         let mut words: Vec<String> = Vec::new();
         if !duels.effects.reading() {
@@ -382,6 +385,7 @@ impl Duel {
         if !words.is_empty() {
             app.note(words.join(" "));
         }
+        duels.tells_what_held_up(app);
         // The box has the keys while it is open.
         if duels.spot.open.is_some() {
             self.writing = None;
@@ -844,8 +848,8 @@ impl Duel {
         match name {
             bar::NEW => setup::open(app),
             bar::HAND => setup::new_hand(app, duels),
-            bar::HAND_BEFORE => duels.turn_to_hand(true),
-            bar::HAND_AFTER => duels.turn_to_hand(false),
+            bar::HAND_BEFORE => duels.turn_to_hand(app, true),
+            bar::HAND_AFTER => duels.turn_to_hand(app, false),
             bar::REPLAYS => library::open(app, duels),
             bar::TABLE => {
                 if let Some(s) = duels.state().cloned() {
@@ -875,21 +879,33 @@ impl Duel {
         true
     }
 
-    fn write_in_log(&mut self, app: &App, duels: &Duels) {
+    /// The box the log is written in has the keys, by theirs. Where the log is out of sight it is turned to first, or nothing would happen and
+    /// nothing be said (B1736).
+    fn write_in_log(&mut self, duels: &mut Duels) {
         let shown = duels.layout.borrow().as_ref().is_some_and(|l| l.log.is_some());
-        let tabbed = duels.layout.borrow().as_ref().is_some_and(|l| l.log_in_inspector && duels.log_tab);
-        let drawer = duels.drawer == Some(Drawer::Log);
-        // The box is written in only where it is on the page.
-        if shown || tabbed || drawer {
-            self.writing = Some(Writing::new(log::SAY, &duels.chat, false));
+        if !shown && !duels.log_open() {
+            self.turned = true;
+            duels.read(Drawer::Log);
         }
-        let _ = app;
+        self.writing = Some(Writing::new(log::SAY, &duels.chat, false));
+    }
+
+    /// The box let go of by Escape: what stood there before the log was turned to for it is back.
+    fn leaves_the_log(&mut self, app: &mut App) {
+        let said = self.writing.take().is_some_and(|writing| writing.name == log::SAY);
+        if std::mem::take(&mut self.turned) && said {
+            self.on_table(app, |_, _, duels| {
+                if duels.log_open() {
+                    duels.toggle_log();
+                }
+            });
+        }
     }
 }
 
 /// Whether the table waits for its next player to take the cover off.
 fn covered(app: &App) -> bool {
-    app.held::<Duels>().is_some_and(|d| d.covered)
+    app.held::<Duels>().is_some_and(Duels::is_covered)
 }
 
 /// The replay's timeline when a point of the window is on it: left, top, right and bottom, in pixels.
@@ -957,7 +973,7 @@ impl Page for Duel {
             let words = kit.label(READING, true);
             return Node::stack((Bias::CENTER, Bias::CENTER), vec![words]).with(Modifier::FillMaxSize);
         }
-        if let Some(duels) = duels.filter(|d| d.covered) {
+        if let Some(duels) = duels.filter(|d| d.is_covered()) {
             return around::cover(kit, duels, (room.width, room.height));
         }
         let mut rows = Vec::new();
@@ -1025,6 +1041,10 @@ impl Page for Duel {
         if self.waits.is_some() {
             return Outcome::default();
         }
+        if name == rails::LOBBY {
+            crate::lounge::desk::open(app);
+            return Outcome::done();
+        }
         let known = self.on_table(app, |page, app, duels| {
             if name == chrome::PHASE_NOW {
                 if let Some(s) = duels.state() {
@@ -1065,6 +1085,9 @@ impl Page for Duel {
             matches!(input, Input::Pressed(..)) || matches!(input, Input::Finger(f) if f.phase == FingerPhase::Down);
         // A press anywhere else lets the field go, and goes on to do what it does.
         let let_go = down && self.writing.take().is_some();
+        if let_go {
+            self.turned = false;
+        }
         if let Some(took) = self.spotted(app, &input).or_else(|| self.typed(app, &input)) {
             return took;
         }
@@ -1128,7 +1151,11 @@ impl Page for Duel {
             return app.desk.caption.take().is_some();
         }
         let mut changed = log::follow(app, drawn, (&mut self.read, &self.log));
+        // What a menu's row, the palette or Ai did to the table is followed here first, and what came of it is drawn (B1813).
+        let score = |app: &App| app.held::<Duels>().and_then(Duels::match_stands);
+        let stood = score(app);
         self.on_table(app, |_, app, duels| duels.effects.look(app));
+        changed |= stood != score(app);
         // On a phone another card is read from its name: scrolled as the one before it was, its name was out of sight. Not Kotlin's.
         changed |= app.builder.form.phone()
             && self.on_table(app, |page, app, duels| {
@@ -1192,7 +1219,7 @@ impl Page for Duel {
     }
 
     fn stands(&self, app: &App) -> Option<String> {
-        let d = app.held::<Duels>().filter(|d| self.on && !d.covered && d.by_keys() && d.drawer.is_none())?;
+        let d = app.held::<Duels>().filter(|d| self.on && !d.is_covered() && d.by_keys() && d.drawer.is_none())?;
         if let Some(at) = d.verb_cursor.filter(|_| d.verbs_shown()) {
             return Some(format!("{}{at}", chrome::VERB));
         }
@@ -1268,7 +1295,7 @@ impl Page for Duel {
             return;
         }
         match what {
-            Unwind::Focus => self.writing = None,
+            Unwind::Focus => self.leaves_the_log(app),
             _ => {
                 self.on_table(app, |_, app, duels| wiring::dismiss(app, duels));
             }
@@ -1293,7 +1320,7 @@ impl Page for Duel {
                 match asked {
                     wiring::Asked::Nothing => {}
                     wiring::Asked::Setup => setup::open(app),
-                    wiring::Asked::Chat => self.on_table(app, |page, app, duels| page.write_in_log(app, duels)),
+                    wiring::Asked::Chat => self.on_table(app, |page, _, duels| page.write_in_log(duels)),
                 }
             }
             _ => return Outcome::default(),

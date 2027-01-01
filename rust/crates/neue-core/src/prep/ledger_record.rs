@@ -3,7 +3,7 @@
 //!
 //! Parity lanes: `prep-odds`, and `ledger-records` for a record read off its document.
 
-use crate::duel::record::duel_results::{DuelResult, ResultSeat};
+use crate::duel::record::duel_results::{DuelResult, ROLL, ResultSeat};
 use crate::kotlin;
 
 /// `DuelResult.AI_VS_AI`: two Ai sessions, one a seat.
@@ -28,6 +28,8 @@ pub struct RecordSeat {
     pub model: Option<String>,
     /// The deck's print as dealt.
     pub deck_print: Option<String>,
+    /// The print of the deck brought to its match, where the record says it.
+    pub brought: Option<String>,
 }
 
 impl RecordSeat {
@@ -56,6 +58,12 @@ pub struct Record {
     pub what_if: bool,
     /// What kind of game.
     pub kind: Option<String>,
+    /// When it was dealt.
+    pub created: i64,
+    /// The dice chose who went first.
+    pub rolled: bool,
+    /// Which game of its match it was; nought where the record does not say.
+    pub game: i32,
 }
 
 impl From<&DuelResult> for Record {
@@ -68,6 +76,7 @@ impl From<&DuelResult> for Record {
             connection: s.connection.clone(),
             model: s.model.clone(),
             deck_print: s.deck_print.clone(),
+            brought: s.brought.clone(),
         };
         Record {
             id: r.id.clone(),
@@ -77,6 +86,9 @@ impl From<&DuelResult> for Record {
             winner: r.winner,
             what_if: r.what_if,
             kind: r.kind.clone(),
+            created: r.created,
+            rolled: r.first_by == ROLL,
+            game: r.game,
         }
     }
 }

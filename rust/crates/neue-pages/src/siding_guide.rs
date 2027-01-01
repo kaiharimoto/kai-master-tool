@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use neue_core::model::card::CardId;
-use neue_core::siding::deck_siding::{Matchup, SidePlan, Turn, counted};
+use neue_core::model::card_identity;
+use neue_core::siding::deck_siding::{Matchup, SidePlan, Turn};
 use neue_core::siding::siding_guide::{self, GuideCard, GuideContent, GuideMatchup, GuidePlan, GuideStyle, GuideTurn};
 use neue_core::ydk::deck_qr::Miniz;
 use neue_kit::kit::{ActionStyle, Kit};
@@ -98,7 +99,7 @@ pub fn content(app: &App, me: &str, linked: bool) -> Option<GuideContent> {
     let name = |id: CardId| app.builder.cards.by_id(id).map_or_else(|| format!("#{}", id.0), |card| card.name.clone());
     let cards = |ids: &[CardId]| {
         let card = |(id, n)| GuideCard { id, name: name(id), count: i32::try_from(n).unwrap_or(i32::MAX) };
-        counted(ids).into_iter().map(card).collect()
+        card_identity::listed(ids, |id| app.builder.cards.by_id(id)).into_iter().map(card).collect()
     };
     let printed = |p: &SidePlan| GuidePlan { out: cards(&p.out), into: cards(&p.into), note: p.note.clone() };
     let turns = |ours: Option<&Matchup>, theirs: Option<&Matchup>| {

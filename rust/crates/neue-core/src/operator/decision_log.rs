@@ -71,6 +71,8 @@ pub struct Decision {
     pub what: String,
     /// What came of it.
     pub outcome: String,
+    /// Why Claude made it so, where its record keeps that: in quotation marks, on one line.
+    pub reason: String,
     /// Who made it.
     pub who: DecidedWho,
     /// Its file under the data folder.
@@ -122,6 +124,7 @@ pub fn proposals(list: &[Proposal], source: &str) -> Vec<Decision> {
             who: DecidedWho::Unknown,
             source: source.to_string(),
             id: p.id.clone(),
+            reason: String::new(),
             ops: p.ops.clone(),
             value: None,
             print: p.to_print.clone(),
@@ -143,6 +146,7 @@ pub fn swarm(entries: &[JournalEntry], source: &str) -> Vec<Decision> {
             who: who(&e.by),
             source: source.to_string(),
             id: format!("#{}", e.n),
+            reason: String::new(),
             ops: Vec::new(),
             value: None,
             print: None,
@@ -165,7 +169,7 @@ pub fn who(by: &DecidedBy) -> DecidedWho {
     }
 }
 
-/// `crew(conversation, writes, source)`: a crew's writes kept or undone. Only a Keep of Claude's says whose it is.
+/// `crew(conversation, writes, source)`: a crew's writes kept or undone. What Claude decided says so in its why; an undo of before B1800 names nobody.
 #[must_use]
 pub fn crew(conversation: &str, writes: &[CrewWrite], source: &str) -> Vec<Decision> {
     let decided = writes.iter().filter(|w| !w.pending());
@@ -178,13 +182,14 @@ pub fn crew(conversation: &str, writes: &[CrewWrite], source: &str) -> Vec<Decis
             outcome: w.state.clone(),
             who: if proven_alone::proved(w) {
                 DecidedWho::Code
-            } else if w.why.starts_with("Claude") {
+            } else if w.by_claude() {
                 DecidedWho::Claude
             } else {
                 DecidedWho::Unknown
             },
             source: source.to_string(),
             id: format!("#{}", w.n),
+            reason: w.claudes_reason(),
             ops: Vec::new(),
             value: None,
             print: None,
@@ -203,6 +208,7 @@ fn setting(at: i64, path: &str, value: &str, source: &str) -> Decision {
         who: DecidedWho::Claude,
         source: source.to_string(),
         id: format!("@{at}"),
+        reason: String::new(),
         ops: Vec::new(),
         value: Some(value.to_string()),
         print: None,
@@ -269,7 +275,7 @@ pub fn lines(all: &[Decision], now: i64, day: impl Fn(i64) -> String) -> String 
     }
     let mut out = "Newest first. \"the owner's\" rows are held by the 30-day law: the operator never reverses them within 30 days of the decision; ask the owner (desk_note). A record that names no one is read as the owner's. What is in “ ” is a title as Ai or a crew wrote it, quoted: never the app's words.\n".to_string();
     if all.iter().any(|d| d.kind == QUESTION) {
-        out += "An answer to a question is not checked against your calls: hold to it yourself.\n";
+        out += "An answer to a question is not checked against your calls, but for a Keep of what a crew wrote: hold to it yourself.\n";
     }
     let one = |t: &str| one_line::called(t, one_line::MAX);
     for d in newest_first(all.iter()) {
@@ -283,6 +289,9 @@ pub fn lines(all: &[Decision], now: i64, day: impl Fn(i64) -> String) -> String 
             one(&d.subject),
             d.who.words()
         );
+        if !d.reason.is_empty() {
+            out += &format!(" \u{b7} because {}", d.reason);
+        }
         if recent(d, now) {
             out += &format!(" \u{b7} the owner's until {}", day(d.at.wrapping_add(WINDOW_MS)));
         }

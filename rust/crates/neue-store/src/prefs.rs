@@ -70,7 +70,7 @@ impl SaveError {
 impl std::fmt::Display for SaveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Sqlite(why) => write!(f, "{why}"),
+            Self::Sqlite(why) => write!(f, "{}", crate::said(why)),
             Self::Encoding(_) => write!(f, "a number in it cannot be written"),
             Self::Unreadable => write!(f, "this version cannot read what is kept here, and leaves it as it is"),
         }
@@ -98,18 +98,46 @@ fn save_over<T: Typed>(
     written: impl Fn(&T) -> Result<String, Failure>,
     document: &T,
 ) -> Result<(), SaveError> {
-    let mut text = written(document).map_err(SaveError::Encoding)?;
-    if let Some(stored) = get(connection, key)? {
-        let Read { value, readable } = read(&stored);
-        if !readable {
-            return Err(SaveError::Unreadable);
-        }
-        if !whole::<T>(&stored, config) {
-            text = with_unknown(&stored, &written(&value).map_err(SaveError::Encoding)?, &text)?;
-        }
-    }
+    let text = match get(connection, key)? {
+        Some(stored) => over(&stored, read, config, written, document)?,
+        None => written(document).map_err(SaveError::Encoding)?,
+    };
     upsert(connection, key, &text)?;
     Ok(())
+}
+
+/// The text [`save_over`] writes over `stored`.
+fn over<T: Typed>(
+    stored: &str,
+    read: impl Fn(&str) -> Read<T>,
+    config: &Config,
+    written: impl Fn(&T) -> Result<String, Failure>,
+    document: &T,
+) -> Result<String, SaveError> {
+    let Read { value, readable } = read(stored);
+    if !readable {
+        return Err(SaveError::Unreadable);
+    }
+    let text = written(document).map_err(SaveError::Encoding)?;
+    if whole::<T>(stored, config) {
+        return Ok(text);
+    }
+    with_unknown(stored, &written(&value).map_err(SaveError::Encoding)?, &text)
+}
+
+/// What [`save_neue_ui`] would make of a row that holds `stored`, for a backup of what the disk did not take.
+pub(crate) fn neue_ui_over(stored: &str, preferences: &NeuePreferences) -> Result<String, SaveError> {
+    over(stored, |text| documents::neue_ui(Some(text)), &PREFERENCES, documents::neue_ui_text, preferences)
+}
+
+/// The same of [`save_webs`].
+pub(crate) fn webs_over(stored: &str, library: &WebLibrary) -> Result<String, SaveError> {
+    over(stored, |text| documents::webs(Some(text)), &PREFERENCES, documents::webs_text, library)
+}
+
+/// The same of [`save_prep`].
+pub(crate) fn prep_over(stored: &str, doc: &PrepDoc) -> Result<String, SaveError> {
+    over(stored, |text| documents::prep(Some(text)), &PREP, documents::prep_text, doc)
 }
 
 /// `next`, and in it what the `stored` document holds that this build does not know: what is not in `made`, which is all that this
@@ -200,6 +228,9 @@ pub(crate) fn classic_is_whole(text: &str) -> bool {
 /// `PreferencesRepository`'s settings for kotlinx.
 const PREFERENCES: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
 
+/// Prep's, but not coerced: a value that is read as the default, since this build has none of its kind, is one it does not know.
+const PREP: Config = Config { ignore_unknown_keys: true, is_lenient: true, encode_defaults: true, ..Config::DEFAULT };
+
 /// `loadNeue`.
 ///
 /// # Errors
@@ -272,13 +303,11 @@ pub fn prep(connection: &Connection) -> rusqlite::Result<Read<PrepDoc>> {
 ///
 /// SQLite fails, the stored document does not read, or a float is not finite.
 pub fn save_prep(connection: &Connection, doc: &PrepDoc) -> Result<(), SaveError> {
-    // Not coerced: a value that is read as the default, since this build has none of its kind, is one it does not know.
-    let config = Config { ignore_unknown_keys: true, is_lenient: true, encode_defaults: true, ..Config::DEFAULT };
     save_over::<PrepDoc>(
         connection,
         documents::PREP,
         |text| documents::prep(Some(text)),
-        &config,
+        &PREP,
         documents::prep_text,
         doc,
     )
@@ -322,22 +351,26 @@ pub fn classic_ui(connection: &Connection) -> rusqlite::Result<Read<UiPreference
 ///
 /// SQLite fails, or the stored settings do not read.
 pub fn save_classic_choices(connection: &Connection, format: Format, search_effects: bool) -> Result<(), SaveError> {
-    let text = if let Some(stored) = get(connection, documents::CLASSIC_UI)? {
-        if !documents::classic_ui(Some(&stored)).readable {
-            return Err(SaveError::Unreadable);
-        }
-        let Ok(Element::Object(mut object)) = json::parse_strict(&stored) else {
-            return Err(SaveError::Unreadable);
-        };
-        object.put("format", Element::string(format.serial_name()));
-        object.put("searchEffects", Element::literal(if search_effects { "true" } else { "false" }));
-        json::write(&Element::Object(object)).map_err(|e| SaveError::Encoding(Failure::new(e.to_string())))?
-    } else {
-        let ui = UiPreferences { format, search_effects, ..documents::classic_ui(None).value };
-        kotlinx::encode(&ui, &PREFERENCES).map_err(SaveError::Encoding)?
-    };
-    upsert(connection, documents::CLASSIC_UI, &text)?;
+    let stored = get(connection, documents::CLASSIC_UI)?;
+    upsert(connection, documents::CLASSIC_UI, &classic_over(stored.as_deref(), format, search_effects)?)?;
     Ok(())
+}
+
+/// What [`save_classic_choices`] writes over `stored`, or where there is no row.
+pub(crate) fn classic_over(stored: Option<&str>, format: Format, search_effects: bool) -> Result<String, SaveError> {
+    let Some(stored) = stored else {
+        let ui = UiPreferences { format, search_effects, ..documents::classic_ui(None).value };
+        return kotlinx::encode(&ui, &PREFERENCES).map_err(SaveError::Encoding);
+    };
+    if !documents::classic_ui(Some(stored)).readable {
+        return Err(SaveError::Unreadable);
+    }
+    let Ok(Element::Object(mut object)) = json::parse_strict(stored) else {
+        return Err(SaveError::Unreadable);
+    };
+    object.put("format", Element::string(format.serial_name()));
+    object.put("searchEffects", Element::literal(if search_effects { "true" } else { "false" }));
+    json::write(&Element::Object(object)).map_err(|e| SaveError::Encoding(Failure::new(e.to_string())))
 }
 
 /// The classic settings replaced whole by `text`, as a restore replaces them (Kotlin's `layout.update`), over settings

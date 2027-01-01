@@ -60,6 +60,10 @@ fn usage_lines(traces: &[RunTrace], now: i64, connections: &[AiConnection]) -> V
             out.push(format!("  Today: {}", spend::words(&s.day, "in the last 24 hours")));
         }
     }
+    for (name, spent) in spend::others(traces, now, connections) {
+        out.push(format!("{name}: {}", spend::words(&spent.week, "this week")));
+        out.push(format!("  Today: {}", spend::words(&spent.day, "in the last 24 hours")));
+    }
     out.push("Spend is never refunded: Undo takes back writes, not what a run used.".into());
     out
 }

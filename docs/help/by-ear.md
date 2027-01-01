@@ -5,9 +5,9 @@ Nothing has to be turned on: the app hears that a reader is there.
 
 | Reader | On | Heard with it |
 | --- | --- | --- |
-| NVDA 2026.1 | Windows 11 | The first start, a deck, siding, a game logged, a turn played, Ai asked, a card read, Settings |
+| NVDA 2026.1 | Windows 11 | The first start, a deck, siding, a game logged, a turn played, Ai asked, a card read, Settings, and a friend's duel in Edge |
 | Orca 46.1 | Linux | The same, a group, hands judged, slides, the World, and a friend's duel in Chromium |
-| VoiceOver | macOS 15 | The first start, a deck changed, a menu, going from page to page. On a Mac, Command takes the place of Ctrl |
+| VoiceOver | macOS 15 | The first start, a card searched for and added, a menu, going from page to page, the full screen. On a Mac, Command takes the place of Ctrl |
 | TalkBack, Narrator, VoiceOver on an iPhone | | Not tried yet |
 
 ## Get about
@@ -67,7 +67,7 @@ left and the top. **Escape** lets it go. **Shift F5** shows the slides from the 
 ## Duel a friend in a browser
 
 The Lounge's page is one picture to a browser, so it has to be told that you listen. It says when it is ready. The first Tab comes to **Have the page read by a screen reader**: press Enter there, or F2 at any
-time. After that it is the same table with the same keys. Type a move with `/`; press Escape twice, then Enter, to write to the others at the table. Heard with Orca in Chromium alone.
+time. After that it is the same table with the same keys. Type a move with `/`; press Escape twice, then Enter, to write to the others at the table. Heard with Orca in Chromium and with NVDA in Edge.
 
 ## Ask Ai
 
@@ -75,7 +75,7 @@ time. After that it is the same table with the same keys. Type a move with `/`; 
 
 ## What does not work yet
 
-- **On a Mac**, once the window filled the screen no key reached it.
+- **On a Mac**, VoiceOver says of a long list how many of its rows are laid out beside how many there are: "1 of 233", then "(2 of 30)". The first is right.
 - **A button that is off** is passed over by Tab, and so is the reason it is off.
 - **A choice taken with Enter** is not said by Orca. NVDA says "checked".
 - **On a slide**, a new thing cannot be placed where you want it but by moving it a step at a time.

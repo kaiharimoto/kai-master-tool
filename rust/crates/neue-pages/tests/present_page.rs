@@ -1462,3 +1462,28 @@ fn words_are_let_go_of_with_their_slide() {
     assert_eq!(w.hands.shell.written(&mut w.hands.app), None);
     assert_eq!(w.hands.shell.reads_on(&w.hands.app, &w.hands.page), None);
 }
+
+/// A press beside the slide ends the words written on it, as one on the slide does; one on the panel where they are styled does not.
+#[test]
+fn a_press_beside_the_slide_ends_its_words() {
+    for (touch, size, density) in [(false, (1920, 1080), 1.0), (true, (1600, 1000), 1.25)] {
+        let form = if touch { Form::Tablet } else { Form::Desk };
+        let mut window = blank(form, size, density);
+        for at in [(-20.0, 280.0), (-20.0, -20.0), (980.0, 280.0), (500.0, 560.0)] {
+            writing(&mut window);
+            let at = place(&window, at);
+            if touch {
+                window.hands.finger(1, FingerPhase::Down, at);
+                window.hands.finger(1, FingerPhase::Up, at);
+            } else {
+                window.click_at(at, Button::Primary);
+            }
+            assert_eq!(present(&window).writing, None, "{at:?}");
+        }
+        writing(&mut window);
+        let on = window.hands.page.whole("present:canvas").expect("the canvas");
+        let at = (on[2] + 3.0, f32::midpoint(on[1], on[3]));
+        window.click_at(at, Button::Primary);
+        assert_eq!(present(&window).writing.as_deref(), Some("t"), "beside the words' own controls");
+    }
+}

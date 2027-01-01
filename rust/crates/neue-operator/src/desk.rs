@@ -29,18 +29,24 @@ pub trait CrewWrites: Send + Sync {
     fn of(&self, conversation: &str) -> Vec<CrewWrite>;
     /// `unknownOf(conversation)`: what this desk does not know of how it began.
     fn unknown(&self, conversation: &str) -> Vec<Unwatched>;
+    /// Whether Claude may keep `write`, by what the person said no to in the list of questions.
+    ///
+    /// # Errors
+    ///
+    /// It may not, or that is not known: why.
+    fn may_keep(&self, conversation: &str, write: &CrewWrite) -> Result<(), String>;
     /// `keep(conversation, n, why)`.
     ///
     /// # Errors
     ///
     /// It is decided already, or was not written down.
     fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String>;
-    /// `undo(conversation, n)`.
+    /// `undo(conversation, n)`; `why` says whose it is, as a keep's does.
     ///
     /// # Errors
     ///
     /// Why it stays as it is.
-    fn undo(&self, conversation: &str, n: i32) -> Result<(), String>;
+    fn undo(&self, conversation: &str, n: i32, why: &str) -> Result<(), String>;
 }
 
 /// How this computer starts the app by itself (`DeskLaunch`). None of it is asked on the window's thread: it runs programs of the

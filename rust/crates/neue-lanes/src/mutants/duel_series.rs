@@ -36,28 +36,28 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-series",
         file: SERIES,
-        from: "last.winner.map_or(last.first, |w| 1_i32.wrapping_sub(w))",
-        to: "last.winner.unwrap_or(last.first)",
+        from: "last.winner.map_or_else(chance, |w| 1_i32.wrapping_sub(w))",
+        to: "last.winner.map_or_else(chance, |w| w)",
         what: "the winner goes first",
     },
     Mutant {
         lane: "match-series",
         file: SERIES,
-        from: "last.winner.map_or(last.first, ",
-        to: "last.winner.map_or(1 - last.first, ",
-        what: "a draw turns the order round",
+        from: "last.winner.map_or_else(chance, |w| 1_i32.wrapping_sub(w))",
+        to: "last.winner.map_or(last.first, |w| 1_i32.wrapping_sub(w))",
+        what: "nobody chosen by chance after a draw",
     },
     Mutant {
         lane: "match-series",
         file: SERIES,
-        from: "games.len() < BEST_OF || a == b",
-        to: "a == b",
+        from: "wins(games, *seat) > BEST_OF / 2",
+        to: "wins(games, *seat) >= BEST_OF / 2",
         what: "a match called after one game",
     },
     Mutant {
         lane: "match-series",
         file: SERIES,
-        from: "games.len() >= BEST_OF || wins(games, 0) >= 2 || wins(games, 1) >= 2",
+        from: "games.len() >= MOST || winner(games).is_some()",
         to: "games.len() >= BEST_OF",
         what: "a game played once a match is won",
     },
@@ -113,8 +113,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-series",
         file: SERIES,
-        from: "MatchRules { turn_cap: rig.turns,",
-        to: "MatchRules { turn_cap: TURNS,",
+        from: "MatchRules::of_the_app_s_own(rig.turns)",
+        to: "MatchRules::of_the_app_s_own(TURNS)",
         what: "a turn limit of the app's",
     },
     Mutant {
@@ -464,8 +464,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-series",
         file: RECORD,
-        from: "attempts: counted(was, print),\n    }",
-        to: "attempts: Map::default(),\n    }",
+        from: "attempts: counted(was, print),\n        pairing",
+        to: "attempts: Map::default(),\n        pairing",
         what: "attempts forgotten",
     },
     Mutant {

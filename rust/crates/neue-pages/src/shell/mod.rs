@@ -71,6 +71,7 @@ use crate::desk::{Input, Outcome};
 use crate::fingers::FingerPhase;
 use crate::operator;
 use crate::pages;
+use crate::tools::opened;
 use crate::zen::{self, Zen};
 use pointer::Hands;
 
@@ -367,6 +368,14 @@ impl Shell {
         layers.extend(zen::over(kit, app));
         // They stand clear of the soft keyboard, which the page under them does not.
         let clear = height - self::over(kit, app, height);
+        let listens = crate::ai::hearing::unsaid(app, page.fills(app));
+        let (by_her, listens) = if stage::covers(app) { (listens, None) } else { (None, listens) };
+        let under = below.max(app.ime) as f32 / kit.density;
+        // Nor does a phone's dialog lie under a line that stands for as long as it does: the line's own place is its foot.
+        let clear = match listens.filter(|_| app.builder.form.phone() && app.dialog_open()) {
+            Some(words) => clear.min(height - notes::foot(kit, app, under, words, width)).max(kit.px(CLEAR).min(clear)),
+            None => clear,
+        };
         for (at, dialog) in standing(app, |stands| stands == Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog, at, (width, clear)));
         }
@@ -379,9 +388,7 @@ impl Shell {
         }
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
-        let listens = crate::ai::hearing::unsaid(app, page.fills(app));
-        let (by_her, listens) = if stage::covers(app) { (listens, None) } else { (None, listens) };
-        layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density, listens));
+        layers.extend(notes::draw(kit, app, under, listens));
         layers.extend(meter::draw(kit, app));
         layers.extend(seminar::draw(kit, app));
         let hers = stage::draw(kit, app, (width, height), self.hands.pointer());
@@ -446,7 +453,8 @@ impl Shell {
         };
         // A page being typed in stands clear of the soft keyboard; one that has no field of its own to show, as the builder,
         // keeps its height, or every card of the deck would jump.
-        let ime = if page.typing().is_some() && self.raised.is_none() { self::over(kit, app, height - top) } else { 0 };
+        let ime =
+            if page.typing(app).is_some() && self.raised.is_none() { self::over(kit, app, height - top) } else { 0 };
         let tabs = below;
         let below = below.max(ime);
         // Ai's panel takes its width off every page but the builder, whose side column it stands in.
@@ -763,6 +771,7 @@ impl Shell {
 
     /// Does what was asked for while something else was being done: the actions, in order, then the page turned to.
     fn follow(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64, outcome: &mut Outcome) {
+        let left = opened::before_what_ai_left(app);
         // An action may ask for another; one that asks for itself stops here.
         for _ in 0..8 {
             let doing = app.take_doing();
@@ -783,6 +792,9 @@ impl Shell {
             self.go(app, page, about.as_deref());
             outcome.redraw = true;
         }
+        if let Some(before) = left {
+            opened::did_what_ai_left(app, &before);
+        }
         app.follow_builder();
         app.builder.follow_selection();
         outcome.redraw |= app.follow_rules();
@@ -792,6 +804,7 @@ impl Shell {
     /// is not laid out once without it and then again ([`Page::prepare`]).
     pub fn prepare(&mut self, app: &mut App, size: (i32, i32)) {
         app.builder.fetching = app.syncing;
+        app.builder.no_cards.clone_from(&app.pool.why);
         crate::own_art::dress(app);
         app.prepare_dialogs(size);
         self.shown_mut().prepare(app);
@@ -854,10 +867,19 @@ impl Shell {
         let boxes = drawn.placed.caret_in();
         let stands = self.stands(app);
         let wrote = std::mem::replace(&mut self.wrote, stands) != stands;
-        if boxes == self.caret && !wrote {
+        // In a box round another the caret stands elsewhere as the one inside is scrolled, and has moved nowhere for that.
+        let mut inside = 0;
+        let was: Vec<CaretIn> = boxes
+            .iter()
+            .map(|one| {
+                let was = CaretIn { top: one.top + inside, foot: one.foot + inside, ..one.clone() };
+                inside += drawn.placed.scroll(&one.name).map_or(0, |(at, _)| at);
+                was
+            })
+            .collect();
+        if was == self.caret && !wrote {
             return false;
         }
-        let was = boxes.clone();
         // Each box outside brings into sight what the ones inside it have moved.
         let (mut moved, mut followed) = (0, false);
         for CaretIn { name, top, foot, room } in boxes {
@@ -882,7 +904,7 @@ impl Shell {
     fn follow_field(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let page = self.shown();
         let typing = page
-            .typing()
+            .typing(app)
             .map(Cow::from)
             .or_else(|| page.typing_over(app))
             .filter(|_| app.builder.form.touch() && !app.covered())
@@ -942,7 +964,7 @@ impl Shell {
         }
         let form = app.builder.form;
         // On another, only what its page makes no room for: the rest is as high as the keyboard leaves it (B1298).
-        let raises = form == (Form::Phone { tall: false }) || form.touch() && self.shown().typing().is_none();
+        let raises = form == (Form::Phone { tall: false }) || form.touch() && self.shown().typing(app).is_none();
         let name = self.shown().raised_for(app).filter(|_| raises && app.ime > 0 && !app.covered());
         let scrolls = |name: &&str| {
             let round = drawn.placed.standing("scroll:", name).unwrap_or_default();
@@ -970,7 +992,7 @@ impl Shell {
         // The light on its way across a card is a step further every frame.
         let light = app.faces.lights().moving().then_some(i64::MIN);
         [
-            app.notes.next(app.builder.toast.as_ref()),
+            app.notes.next(app.builder.toast.as_ref(), app.listened),
             app.aloud.next(),
             page.wakes(app),
             crate::ai::hands::wakes(app),
@@ -983,6 +1005,7 @@ impl Shell {
             operator::next(app),
             face::wakes(app, time),
             app.top_dialog().and_then(Dialog::wakes),
+            crate::offline::wakes(app),
         ]
         .into_iter()
         .flatten()

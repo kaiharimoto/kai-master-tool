@@ -84,3 +84,40 @@ fn an_undo_keeps_it_too() {
         ["One", "2", "kept"]
     );
 }
+
+/// What is put back comes with what a newer app wrote in it, which the version Ai left has no more.
+#[test]
+fn what_an_undo_puts_back_is_whole() {
+    let back = |change: &dyn Fn(&mut GuideBook)| {
+        let mut book = read(NEWER);
+        change(&mut book);
+        let now = write_over(Some(NEWER), &book).expect("written");
+        let changes = book_review::changes(Some(NEWER), Some(&now)).expect("changes");
+        let of = changes.iter().find(|c| c.chapter.as_deref() == Some("one")).expect("the chapter's");
+        book_review::revert(Some(NEWER), Some(&now), &of.entry, of.added).expect("back").expect("a file")
+    };
+    let out = back(&|book| drop(book.chapters.remove(0)));
+    assert_eq!(["title", "newOfChapter"].map(|p| at(&out, &format!("chapters/0/{p}"))), ["One", "kept"]);
+    let words = r#"{"title":"","chapters":[{"title":"x","sections":[{"title":"x","blocks":[{"type":"text","id":"b2","text":"Other."}]}]}]}"#;
+    let anew = back(&|book| {
+        book.chapters[0].sections[0].blocks.0[1] = read(words).chapters[0].sections[0].blocks.0[0].clone();
+    });
+    let block = |p: &str| at(&anew, &format!("chapters/0/sections/0/blocks/1/{p}"));
+    assert_eq!(["text", "newOfBlock"].map(block), ["Second.", "its"]);
+}
+
+/// So does a chapter of a book from before ids, which is known by its title.
+#[test]
+fn what_an_undo_puts_back_in_an_old_book_is_whole() {
+    let old = NEWER.replace(r#""id": "one", "#, "").replace(r#""id": "s", "#, "");
+    let mut book = guide_book::read(Some(&old)).expect("a guide");
+    book.chapters.remove(1);
+    let now = write_over(Some(&old), &book).expect("written");
+    let of = book_review::changes(Some(&old), Some(&now)).expect("changes").remove(0);
+    let back = book_review::revert(Some(&old), Some(&now), &of.entry, of.added).expect("back").expect("a file");
+    assert_eq!(
+        ["0/newOfChapter", "0/sections/0/newOfSection", "1/title", "1/newOfChapter"]
+            .map(|p| at(&back, &format!("chapters/{p}"))),
+        ["kept", "7", "No id", "by its title"]
+    );
+}

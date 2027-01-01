@@ -11,13 +11,15 @@ use std::time::Duration;
 use common::takes::{Table, brought, fixture, table};
 use neue_core::kotlin::random::Random;
 use neue_core::model::card::{BanStatus, Card};
+use neue_core::model::deck::Deck;
 use neue_core::present::edit::present_edits::{self, Beginning};
-use neue_core::present::present_model::Presentation;
+use neue_core::present::present_model::{Presentation, Transition};
 use neue_core::present::record::encoder_pick;
 use neue_core::present::record::take::{Take, TakeEvent};
 use neue_core::present::stage::webcam_layout::WebcamZone;
 use neue_core::present::themes;
 use neue_core::search::card_index::CardIndex;
+use neue_pages::art_library::{self, Manners, Ways};
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
 use neue_pages::present::holder::Presentations;
@@ -304,6 +306,91 @@ fn a_video_waits_for_its_cards_pictures_until_the_last_is_here() {
     assert!(!t.window.hands.app.faces.settle().contains(&last), "nothing is asked for once it is made");
 }
 
+/// A made-up server of the cards' originals, each of one pink, which answers nothing while it is shut but so many.
+#[derive(Default)]
+struct Originals {
+    asked: Mutex<Vec<String>>,
+    lets: AtomicUsize,
+}
+
+impl Ways for Originals {
+    fn may_ask(&self, _: &str) -> bool {
+        true
+    }
+
+    fn picture(&self, url: &str) -> Result<Option<Vec<u8>>, String> {
+        self.asked.lock().expect("free").push(url.to_string());
+        while self.lets.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |more| more.checked_sub(1)).is_err() {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let mut surface = skia_safe::surfaces::raster_n32_premul((813, 1_185)).expect("a surface");
+        surface.canvas().clear(skia_safe::Color::from_rgb(255, 0, 255));
+        let data = surface.image_snapshot().encode(None, skia_safe::EncodedImageFormat::JPEG, 95).expect("a picture");
+        Ok(Some(data.as_bytes().to_vec()))
+    }
+}
+
+/// A window shows a card large from its original, and a video showed the small picture of it, soft, though the original was here. Those not
+/// here yet are asked for before the rest of the library, and waited for.
+#[test]
+fn a_card_shown_large_is_in_the_video_from_its_original() {
+    let mut t = table(false);
+    let own = bench(&t);
+    let app = &mut t.window.hands.app;
+    let url = |card: &Card| Card { image_url: Some(format!("https://made.example/{}.jpg", card.id.0)), ..card.clone() };
+    // The card shown, the deck's first, stands last in the pool.
+    let cards: Vec<Card> = app.builder.cards.cards().iter().rev().map(url).collect();
+    let next = cards[4].image_url.clone().expect("its address");
+    app.builder.renew_pool(CardIndex::build(cards));
+    // The card stands there from the first frame, with nothing that fades.
+    let mut p = of_a_deck(&t);
+    for slide in &mut p.slides {
+        slide.transition = Transition { kind: Transition::NONE.into(), ..Transition::new() };
+    }
+    let two = p.slides[2].id.clone();
+    t.window.hands.app.with(|present: &mut Presentations, _| {
+        present.create(p);
+        present.turn_to(Some(&two));
+    });
+    t.window.settled();
+    t.window.hands.dispatch(Input::Key("f5", false, true, false));
+    t.record();
+    t.pass(1_500);
+    t.window.key("escape");
+    t.kept();
+    t.until("shown", |t| t.says("Takes of "));
+    // Nothing before the person is of the take: what comes first is what the video asks for.
+    let app = &mut t.window.hands.app;
+    app.builder.deck = Deck::default();
+    app.builder.selection = None;
+    app.builder.query = "no card is called this".into();
+    app.update_settings(|s| s.start.seen = "1.0.0".into());
+    let server = Arc::new(Originals::default());
+    let quick = Manners { pace: Duration::ZERO, again: Duration::from_millis(150) };
+    assert!(art_library::opened_by(app, Arc::clone(&server) as Arc<dyn Ways>, quick).is_some());
+    t.until("four are out", |_| server.asked.lock().expect("free").len() == 4);
+    t.press("Render");
+    t.until("waited for", |t| t.says("Getting the art ready"));
+    for _ in 0..60 {
+        t.window.settled();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(own.shape.lock().expect("free").is_none(), "not a frame before they are here");
+    // The next the library takes is one of the video's, and not the next of the pool.
+    server.lets.store(1, Ordering::SeqCst);
+    t.until("a fifth", |_| server.asked.lock().expect("free").len() == 5);
+    let asked = server.asked.lock().expect("free").clone();
+    assert_ne!(asked[4], next, "{asked:?}");
+    server.lets.store(10_000, Ordering::SeqCst);
+    t.rendered();
+    let frames = own.frames.lock().expect("free").clone();
+    let pink = |p: &[u8]| p[0] > 200 && p[1] < 60 && p[2] > 200;
+    for at in [0, 15] {
+        let from_it = frames[at].chunks_exact(4).filter(|p| pink(p)).count();
+        assert!(from_it > 100_000, "{from_it} pixels of frame {at} are the original's");
+    }
+}
+
 #[test]
 fn a_video_stopped_leaves_nothing_and_the_window_goes_on_meanwhile() {
     let mut t = table(true);
@@ -346,7 +433,7 @@ fn a_full_disk_is_said_and_the_video_before_stays() {
         own.unfinished.store(unfinished, Ordering::SeqCst);
         own.refuses.store(if unfinished { 0 } else { 20 }, Ordering::SeqCst);
         t.press("Render again");
-        t.until("said", |t| t.says("Another could not be rendered: No space left on device"));
+        t.until("said", |t| t.says("Another could not be rendered: the disk is full"));
         t.rendered();
         assert_eq!(videos(&t, &take), ["Take 1.mp4"]);
         assert!(t.window.says("Play"));

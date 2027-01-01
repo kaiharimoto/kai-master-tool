@@ -3,6 +3,7 @@
 //!
 //! Parity lane: `sheet-pages`.
 
+use crate::deck::untitled::or_untitled;
 use std::rc::Rc;
 
 use super::pdf_document::{Page, PdfDocument};
@@ -108,7 +109,7 @@ impl Sheet<'_> {
         let label = if self.index == 0 { "DECKLIST" } else { "DECKLIST \u{b7} CONTINUED" };
         self.say(Face::Bold, 7.5, (ML, MT + 8.0), label, INK);
         self.right(Face::Mono, 7.5, (WIDTH - ML, MT + 8.0), &format!("page {} of {of}", self.index + 1), INK70);
-        let name = if kotlin::is_blank(&c.deck_name) { "Untitled deck" } else { &c.deck_name };
+        let name = or_untitled(&c.deck_name);
         self.say(Face::Bold, 18.0, (ML, MT + 30.0), &self.set.fit(name, Face::Bold, 18.0, CW), INK);
         self.page.fill_rect(ML, MT + 37.0, CW, 1.5, INK);
 

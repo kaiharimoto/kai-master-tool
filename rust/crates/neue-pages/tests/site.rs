@@ -29,6 +29,7 @@ const HOST: &str = "https://api.github.com/repos/rowan/reeds/contents/";
 
 /// The repository, and what it does wrong.
 #[derive(Default)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a fault of its own that a test turns on")]
 struct Kept {
     /// As `base64` holds each.
     files: BTreeMap<String, (String, String)>,
@@ -44,6 +45,8 @@ struct Kept {
     renamed: Option<&'static str>,
     /// Whether what is written is sent on to somebody else's place.
     strays: bool,
+    /// Whether the line brings every write twice, and the answer to the second.
+    twice: bool,
 }
 
 #[derive(Clone, Default)]
@@ -133,7 +136,7 @@ impl Http for GitHub {
         let text = site_publish::text_in(&format!(r#"{{"content":"{content}"}}"#));
         let sha = text.map_or_else(|| "a picture's".to_string(), |text| git_blob::sha(text.as_bytes()));
         kept.files.insert(path.to_string(), (sha, content));
-        say(201, "{}".into())
+        if kept.twice { say(409, "{}".into()) } else { say(201, "{}".into()) }
     }
 }
 
@@ -1102,4 +1105,61 @@ fn a_write_sent_on_to_another_host_is_not_made_there() {
     desk.rest();
     assert!(desk.holds("GitHub answered 307: Temporary Redirect"), "{:?}", desk.window.said());
     assert_eq!(place(&mut desk)[2], "d1", "it is still known to be up");
+}
+
+/// The page draws the deck and works out its odds, so a deck that changed leaves the page that is up behind, its words untouched.
+#[test]
+fn a_page_whose_deck_changed_since_is_said_to_be_behind() {
+    let mut desk = Desk::ready();
+    let roles = r#"{"roles":[{"name":"Starters","cards":[{"card":"Made-up Lantern","copies":2}]}],"#;
+    let words = r#"{"type":"text","id":"c1/0""#;
+    let drawn = r#"{"type":"cells","id":"c1/9"},{"type":"odds","id":"c1/8","title":"Opening one","rows":[{"label":"Any starter","role":"Starters"}]},"#;
+    let book = guide("Rowing upstream", 5, "").replacen('{', roles, 1);
+    desk.write("ai/guides/d1.book.json", &book.replacen(words, &format!("{drawn}{words}"), 1));
+    desk.publish("d1");
+    let was = desk.github.page();
+    desk.settings();
+    desk.rest();
+    assert!(!desk.holds("has changed since"), "{:?}", desk.window.said());
+    // The same cards in another order are the same list.
+    desk.window.go(PageId::Decks);
+    desk.window.keep("d1", "Reed Boats", &[1, 0, 0], None);
+    desk.settings();
+    assert!(!desk.holds("has changed since"), "{:?}", desk.window.said());
+    desk.window.go(PageId::Decks);
+    desk.window.keep("d1", "Reed Boats", &[0, 1, 1, 2, 2, 2], None);
+    desk.settings();
+    desk.rest();
+    assert!(desk.holds("The deck\u{2019}s list has changed since the guide went up."), "{:?}", desk.window.said());
+    desk.window.click("settings:site:update");
+    desk.rest();
+    assert!(was != desk.github.page(), "the deck and its odds are on the page");
+    desk.window.go(PageId::Decks);
+    desk.settings();
+    assert!(!desk.holds("has changed since"), "{:?}", desk.window.said());
+    // One that went up before its list was kept says nothing new, and its next Update keeps it.
+    let state = site_publish::SiteState { list: String::new(), ..desk.state() };
+    desk.write("site/site.json", &site_publish::write(&state).expect("text"));
+    let root = desk.app().folder.clone().expect("a folder");
+    let mut later = Desk { window: Window::bare(Form::Desk, (1920, 1080), 1.0), github: desk.github.clone() };
+    later.app().folder = Some(root.clone());
+    later.window.keep("d1", "Reed Boats", &[2], None);
+    site::reached_by(later.app(), Arc::new(desk.github.clone()), Secrets::new(root, None));
+    later.settings();
+    assert!(later.holds("is up at") && !later.holds("has changed since"), "{:?}", later.window.said());
+}
+
+/// A line that brought the page twice had the second refused, since the first was taken: the guide was public, the app said that the branch had
+/// moved, and nothing in it could take the guide down.
+#[test]
+fn a_page_that_the_line_brought_twice_is_known_to_be_up() {
+    let mut desk = Desk::ready();
+    desk.github.0.lock().expect("kept").twice = true;
+    desk.publish("d1");
+    assert!(desk.github.page().contains("The first turn") && desk.holds("Published"), "{:?}", desk.window.said());
+    assert_eq!(desk.state().deck, "d1");
+    desk.settings();
+    desk.window.click("settings:site:down");
+    desk.rest();
+    assert!(!desk.github.page().contains("The first turn") && desk.state().deck.is_empty(), "{:?}", desk.window.said());
 }

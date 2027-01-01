@@ -21,6 +21,8 @@ use crate::crews::tests::{Room, Says};
 mod help_tests;
 mod one_evening_tests;
 mod ten_nights_tests;
+mod ten_plans_tests;
+mod waiting_noes_tests;
 
 const DECK: &str = "deck-1";
 const GUIDE: &str = "ai/guides/deck-1.md";
@@ -100,6 +102,11 @@ fn writes(room: &Room, crew: &'static str, entries: &[&str]) {
 /// The write `n` kept in the swarm's own block, as its Keep does it.
 fn keeps_in_the_chat(room: &Room, n: i32) {
     Engine::keep(&*room.runs, "s", n).expect("kept");
+}
+
+/// The write `n` taken back there, as its Undo does it.
+fn undoes_in_the_chat(room: &Room, n: i32) {
+    Engine::undo(&*room.runs, "s", n).expect("undone");
 }
 
 /// The swarm's conversation deleted.

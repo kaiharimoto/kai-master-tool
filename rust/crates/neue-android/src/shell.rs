@@ -307,6 +307,9 @@ pub fn run(app: &AndroidApp) {
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     picks_up(&mut host, root.as_deref(), &began);
+    if root.is_some() {
+        neue_pages::offline::opens(&mut host.app);
+    }
     given(&mut host, root.as_ref());
     // Every card's original, in the app's own folder, over a network that costs nothing.
     host.opens_art(Arc::new(ways::Originals));
@@ -729,6 +732,7 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         );
     }
     backups::opened(&mut host.app);
+    neue_pages::ai::playbook_series::opened(&mut host.app);
     effects::start(&mut host.app);
     start::offer(&mut host.app, false);
     updates::check(&mut host.app, false);

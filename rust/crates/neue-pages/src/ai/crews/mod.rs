@@ -170,6 +170,10 @@ pub trait Engine: Send + Sync {
     fn taken_back(&self, _resource: &str) -> Option<Vec<String>> {
         None
     }
+    /// Whether the write `n` can be taken back only once a later one to the same place was decided.
+    fn waits_for_later(&self, _conversation: &str, _n: i32) -> bool {
+        false
+    }
     /// What its agents wrote; none where the record is there and does not read.
     fn review(&self, _conversation: &str) -> Option<Vec<CrewWrite>> {
         None

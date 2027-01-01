@@ -15,10 +15,11 @@ use neue_core::ai::tool_spec;
 use neue_core::ai::web::untrusted;
 use neue_core::cards::banlist_store::page_url;
 use neue_core::cards::banlist_words;
-use neue_core::deck::{deck_groups_codec, legality};
+use neue_core::deck::legality;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::model::card::{CardId, Format};
+use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
 use neue_core::prep::dates;
 use neue_core::remote::player_pages::{self, PlayerCareer, TournamentPlayer, Unread};
@@ -38,6 +39,7 @@ use crate::banlists::Banlists;
 use crate::field::{self, Site};
 use crate::library::{self, now};
 use crate::rules;
+use crate::saved_groups;
 use crate::shell::App;
 use crate::tournaments::{self, RecentDecks};
 use crate::webs::Webs;
@@ -116,7 +118,8 @@ fn analyze(app: &App, id: Option<&str>) -> Result<Answer, String> {
     } else {
         let id = id.unwrap_or_default();
         let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
-        (s.entry.named(), s.entry.deck, deck_groups_codec::read(s.extended.as_ref()).groups)
+        let groups = saved_groups::of(&state.cards, &s.entry.deck, s.extended.as_ref());
+        (s.entry.named(), s.entry.deck, groups)
     };
     // With no pool nothing of it can be told, and each card would be a problem (B1014).
     if let Some(waits) = state.unjudged_of(&deck) {
@@ -397,8 +400,8 @@ fn numbered(
     }
     let (site, seen) = (field::site(app), seen.clone());
     let reads = move |_: &super::outside::Reader<'_>| {
-        let page = site.text(&format!("{SITE}/deck/{number}"))?;
-        let read = player_pages::read_deck(&page, "", number).map_err(|why| unread(&why))?;
+        let read = |page: &str| player_pages::read_deck(page, "", number).map_err(|why| unread(&why));
+        let read = site.read(&format!("{SITE}/deck/{number}"), read)?;
         read.ok_or_else(|| format!("YGOPRODeck has no list numbered {number}."))
     };
     away(app, "a list", reads, move |app, read: Result<TournamentDeck, String>| match read {
@@ -431,13 +434,7 @@ fn read_deck(d: &TournamentDeck) -> Reply {
     Reply::Waits(Box::new(move |app| {
         let cards = &app.builder.cards;
         let section = |ids: &[CardId]| {
-            let mut counts: Vec<(CardId, usize)> = Vec::new();
-            for id in ids {
-                match counts.iter_mut().find(|(have, _)| have == id) {
-                    Some((_, n)) => *n += 1,
-                    None => counts.push((*id, 1)),
-                }
-            }
+            let counts = card_identity::listed(ids, |id| cards.by_id(id));
             let name = |id: CardId| cards.by_id(id).map_or_else(|| format!("card {}", id.0), |c| c.name.clone());
             counts.into_iter().map(|(id, n)| format!("{n} {}", name(id))).collect::<Vec<_>>().join("\n")
         };
@@ -512,19 +509,23 @@ fn import(app: &mut App, i: &Object, d: &TournamentDeck) -> Result<Answer, Strin
 fn players_called(site: &Site, query: &str) -> Result<Vec<TournamentPlayer>, String> {
     let words = player_pages::player_path(query);
     let words = words.rsplit('/').next().unwrap_or_default().to_string();
-    let body = site.text(&format!("{SITE}/tournaments/player-search/?search={words}"))?;
-    let found = player_pages::search(&body);
+    site.read(&format!("{SITE}/tournaments/player-search/?search={words}"), |body| players_on(site, body))
+}
+
+/// The players a page of the site's search names.
+fn players_on(site: &Site, body: &str) -> Result<Vec<TournamentPlayer>, String> {
+    let found = player_pages::search(body);
     if !found.is_empty() {
         return Ok(found);
     }
-    let career = player_pages::career(&body).filter(|c| !c.results.is_empty());
+    let career = player_pages::career(body).filter(|c| !c.results.is_empty());
     if let Some(PlayerCareer { name, country, results, .. }) = career {
         let path = player_pages::player_path(&name);
-        site.also(&format!("{SITE}{path}"), &body);
+        site.also(&format!("{SITE}{path}"), body);
         let last_seen = results.into_iter().next().map(|r| r.date).unwrap_or_default();
         return Ok(vec![TournamentPlayer { name, country, last_seen, path }]);
     }
-    if player_pages::no_matches(&body) || player_pages::not_found(&body, "") {
+    if player_pages::no_matches(body) || player_pages::not_found(body, "") {
         return Ok(Vec::new());
     }
     Err(unread(&Unread::Layout("player search")))
@@ -565,8 +566,8 @@ fn player(app: &mut App, name: String, archetype: Option<String>) -> Reply {
             },
         };
         let Some(path) = path else { return which(&name, &found) };
-        let career = site.text(&format!("{SITE}{path}")).and_then(|body| {
-            let read = player_pages::read_career(&body, "").map_err(|why| unread(&why))?;
+        let career = site.read(&format!("{SITE}{path}"), |body| {
+            let read = player_pages::read_career(body, "").map_err(|why| unread(&why))?;
             Ok(read.filter(|c| !c.results.is_empty()))
         });
         match career {

@@ -85,6 +85,25 @@ kotlinx_class! {
 }
 
 impl CrewWrite {
+    /// Whether Claude decided it, for the person: its `why` begins with Claude's name. A No of the person's own says nothing there, and neither
+    /// does an undo of Claude's from before B1800.
+    #[must_use]
+    pub fn by_claude(&self) -> bool {
+        !self.pending() && self.why.starts_with("Claude")
+    }
+
+    /// Why Claude decided it so, in its own words: what its `why` ends with in quotation marks, and in those, on one line, with its commas and
+    /// apostrophes. Empty where it gave no reason.
+    #[must_use]
+    pub fn claudes_reason(&self) -> String {
+        let own = self.by_claude().then_some(self.why.as_str());
+        let said = own
+            .and_then(|why| why.rsplit_once(" \u{2014} \u{201c}"))
+            .and_then(|(_, said)| said.strip_suffix('\u{201d}'));
+        let said = said.map(|said| one_line::flat(said, one_line::MAX).replace(['"', '\u{201c}', '\u{201d}'], ""));
+        said.filter(|said| !said.is_empty()).map(|said| format!("\u{201c}{said}\u{201d}")).unwrap_or_default()
+    }
+
     /// `pending`.
     #[must_use]
     pub fn pending(&self) -> bool {
@@ -292,6 +311,30 @@ pub fn after(w: &CrewWrite, other: &CrewWrite) -> bool {
         return true;
     }
     other.entries.iter().any(|o| o.id != ORDER && w.entries.iter().any(|c| c.id == o.id))
+}
+
+/// Why a write is not taken back yet ([`is_under`]).
+pub const LATER: &str = "A later write to the same place waits: decide it first.";
+
+/// Whether `w` can be taken back only once a later one of `all` was decided ([`after`]). Entries that were only added after reading outside are taken
+/// out by themselves, whatever was added after them: a no to one waits for no other, but for one that put something in their place ([`rewritten`]).
+#[must_use]
+pub fn is_under(w: &CrewWrite, all: &[CrewWrite]) -> bool {
+    let alone = w.tainted()
+        && match w.kind.as_str() {
+            MEMORY => w.removed.is_empty(),
+            PLAYBOOK => w.entries.iter().all(|e| e.before.is_none()),
+            _ => false,
+        };
+    all.iter().any(|other| !alone && after(w, other) || rewritten(w, other))
+}
+
+/// Whether `other`, of whatever run, waits and took out an entry that `w` had put in: taken back first, `w` would find nothing to take out, and what
+/// was refused would come back with `other`.
+#[must_use]
+pub fn rewritten(w: &CrewWrite, other: &CrewWrite) -> bool {
+    let replaced = || w.added.iter().any(|entry| other.removed.contains(entry));
+    other.pending() && (&other.kind, &other.path) == (&w.kind, &w.path) && w.kind == MEMORY && replaced()
 }
 
 /// Whether `a` and `b` are one entry and say the same, but for what a check of the app's own set or let go: that, the confidence that comes

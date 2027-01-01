@@ -191,6 +191,14 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Every test's data folder is made in the system's temporary folder, and each small write there is waited for. On Windows that
+      # is the disk the system itself runs from; the runner's own folder lies on the other, which is the quicker.
+      - name: Where Windows makes the tests' folders
+        if: matrix.name == 'windows'
+        run: |
+          test -d "$RUNNER_TEMP"
+          printf 'TMP=%s\nTEMP=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" | tee -a "$GITHUB_ENV"
+
       # Files read the same everywhere, and there are now more of them than one command line of Windows's holds.
       - name: Format
         if: matrix.name == 'linux'

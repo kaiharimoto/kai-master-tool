@@ -377,7 +377,7 @@ impl Day {
                 let said = self.host.lay_out().expect("a page").placed.readings();
                 let says = |words: &str| said.iter().any(|r| r.value == words);
                 assert!(says("0-1-0"), "Practice counts what was practised alone, after {:?}", self.said);
-                let mut odds = self.host.app.held::<Prep>().expect("Prep").scored().calls.len();
+                let mut odds = self.host.app.held::<Prep>().expect("Prep").scored(&self.host.app).calls.len();
                 odds = odds.max(self.rounds.len());
                 assert_eq!(
                     odds,

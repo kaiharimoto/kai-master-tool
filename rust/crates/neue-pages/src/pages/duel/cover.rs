@@ -8,7 +8,9 @@ use super::Duels;
 use super::store::Kept;
 use crate::shell::App;
 
-/// Neither a sync nor a backup takes it ([`neue_core::backup::paths::duel_syncs`]).
+/// Beside the duel's folder and not in it: no version's sync or backup looks in a folder it does not know, and an older one put back sends out
+/// whatever lies in the duel's (B1677).
+const FOLDER: &str = "duel-here";
 const FILE: &str = "cover.json";
 const ON: &str = "{\"cover\":true}\n";
 const OFF: &str = "{\"cover\":false}\n";
@@ -22,7 +24,7 @@ impl Duels {
     /// What was kept here, read as the page is made.
     pub(super) fn read_cover(&mut self) {
         let said = |text: &str| kotlin::trim(text).parse::<serde_json::Value>().ok()?["cover"].as_bool();
-        if let Kept::Read(on) = self.store.read(FILE, said) {
+        if let Kept::Read(on) = self.store.beside(FOLDER).read(FILE, said) {
             self.uncovered = Some(!on);
         }
     }
@@ -31,7 +33,7 @@ impl Duels {
     pub(super) fn turn_cover(&mut self, app: &mut App) {
         let on = !self.covers();
         self.uncovered = Some(!on);
-        if let Err(why) = self.store.write(FILE, if on { ON } else { OFF }) {
+        if let Err(why) = self.store.beside(FOLDER).write(FILE, if on { ON } else { OFF }) {
             app.note(format!("That holds until the app is closed. It could not be kept: {why}"));
         }
     }

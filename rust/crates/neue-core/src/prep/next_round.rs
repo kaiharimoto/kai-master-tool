@@ -2,7 +2,7 @@
 //! written down when it is over. A file of its own on this device alone, which no sync, backup or older app reads.
 
 use super::prep_plan;
-use crate::kotlinx::{self, Config};
+use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 use crate::stored::generated::{DeckWeb, PrepEvent};
 
@@ -33,9 +33,12 @@ pub fn read(text: &str) -> Option<NextRound> {
 }
 
 /// The text to keep.
-#[must_use]
-pub fn write(round: &NextRound) -> String {
-    kotlinx::encode(round, &JSON).unwrap_or_default()
+///
+/// # Errors
+///
+/// Where it cannot be written.
+pub fn write(round: &NextRound) -> Result<String, Failure> {
+    kotlinx::encode(round, &JSON)
 }
 
 impl NextRound {

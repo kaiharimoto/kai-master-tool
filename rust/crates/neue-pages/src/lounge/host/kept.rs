@@ -12,9 +12,10 @@ use neue_core::duel::lounge::room_kept::{self, Cards, KEY, Player, RoomKept};
 use neue_core::duel::lounge::room_table::RoomTable;
 use neue_core::duel::lounge::rooms::Room;
 use neue_core::duel::net::duel_wire;
-use neue_core::duel::record::duel_results::{self, DuelResult};
+use neue_core::duel::record::duel_results;
+use neue_core::model::deck::Deck;
 
-use super::{Around, Decks, HOST, LoungeHost};
+use super::{Around, Decks, HOST, LoungeHost, of_the_lounge};
 use crate::pages::duel::saves::{Copied, Saves, UNWRITTEN};
 use crate::pages::duel::store::Kept;
 use crate::shell::Waker;
@@ -222,7 +223,7 @@ impl LoungeHost {
         }
         let Some(lounge) = stands else {
             match game {
-                Some(game) => self.keep_what_is_left(&name, game, around),
+                Some(game) => self.keep_what_is_left(kept, game, around),
                 None => self.unsaid.push(format!(
                     "The app ended with the Lounge open. The match in {name} was between two of its games, and is not gone on with."
                 )),
@@ -255,14 +256,15 @@ impl LoungeHost {
     }
 
     /// A duel that is not gone on with, among the replays, and its result, if it had ended, among the records.
-    fn keep_what_is_left(&mut self, room: &str, game: DuelGame, around: &Around<'_>) {
+    fn keep_what_is_left(&mut self, kept: &RoomKept, game: DuelGame, around: &Around<'_>) {
         if game.cursor <= game.floor {
             return;
         }
-        let id = game.header.id.clone();
+        let (id, room) = (game.header.id.clone(), kept.room.name.as_str());
         let result = duel_results::of(&game, around.now, &id, false, None, around.cards);
         if let Some(result) = result.filter(|_| self.recorded.insert(id)) {
-            self.results.push(DuelResult { kind: Some(duel_results::LOUNGE.into()), ..result });
+            let brought: Vec<Deck> = kept.registered.iter().map(Into::into).collect();
+            self.results.push(of_the_lounge(result, kept.room.score.as_ref(), &brought, around));
         }
         self.kept.push((replay_name(room, &game), game));
         self.unsaid.push(format!(

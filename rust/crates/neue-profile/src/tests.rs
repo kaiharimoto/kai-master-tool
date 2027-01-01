@@ -1653,11 +1653,18 @@ fn a_refusal_says_the_systems_words_alone() {
         "There is not enough space on the disk"
     );
     assert_eq!(system_words("Nothing (os errors) of it"), "Nothing (os errors) of it");
+    // In a person's own language, by the number alone.
+    let said = system_words("Zugriff verweigert (os error 5)");
+    assert_eq!(said, if cfg!(windows) { "Access is denied" } else { "Zugriff verweigert" });
     let full = if cfg!(windows) { 112 } else { 28 };
     let refused = |number| io(Path::new("ai/a.md"), &io::Error::from_raw_os_error(number));
     assert!(refused(full).is_full() && !refused(full).to_string().contains("os error"), "{}", refused(full));
     assert!(!refused(2).is_full() && !Refusal::Unsupported.is_full());
     assert!(refused(2).to_string().starts_with("\"ai/a.md\" cannot be used: "));
+    // Which file it was for is of no help where there is no room; and elsewhere it is the file a person may know, in the same words at each try.
+    assert_eq!(refused(full).to_string(), "the disk is full");
+    let beside = io(Path::new(&beside("ai/a.md")), &io::Error::from_raw_os_error(2));
+    assert_eq!(beside.to_string(), refused(2).to_string());
 }
 
 /// What was worked out from a file takes its place only if the file is still what it was once the new one is whole beside it.

@@ -68,6 +68,7 @@ fn folder(conversation: &str) -> String {
     format!("{FOLDER}/{}", safe_id(conversation))
 }
 
+mod noes;
 mod under_way;
 
 /// `CrewReview.deleted(conversation)`: what says that the conversation was deleted, beside the writes of it that wait.
@@ -400,13 +401,29 @@ impl Reviews {
         out
     }
 
-    /// `keep(conversation, n, why)`: `why` is who kept it and on what, when it was not the person's own hand.
+    /// `keep(conversation, n, why)`: `why` is who kept it and on what, when it was not the person's own hand. The questions are asked first:
+    /// one the person said no to there is kept by nobody else, and by no word of theirs from before it.
+    ///
+    /// # Errors
+    ///
+    /// It is decided already, the person said no to it or that is not known, or it was not written down.
+    pub fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
+        let _turn = self.turn();
+        self.no_stands(conversation, n)?;
+        self.keeps(conversation, n, why)
+    }
+
+    /// The person's own press at this window, on what it shows them now: their newest word.
     ///
     /// # Errors
     ///
     /// It is decided already, or was not written down.
-    pub fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
+    pub fn keep_pressed(&self, conversation: &str, n: i32) -> Result<(), String> {
         let _turn = self.turn();
+        self.keeps(conversation, n, "")
+    }
+
+    fn keeps(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
         let all = self.known(conversation)?;
         if !all.iter().any(|w| w.n == n && w.pending()) {
             return Err(DECIDED.to_string());
@@ -432,6 +449,7 @@ impl Reviews {
         if !all.iter().any(|w| w == was && w.pending()) {
             return Err(DECIDED.to_string());
         }
+        self.no_stands(conversation, was.n)?;
         let place = kept(&*self.files, &was.path)?;
         if !stands(place.as_deref().unwrap_or_default()) {
             return Err("What it wrote is not there as it was judged.".to_string());
@@ -463,8 +481,8 @@ impl Reviews {
         self.known(conversation).ok()
     }
 
-    /// What was written to `resource` after reading outside the app and taken back by the person, in any conversation whose review is still here; none
-    /// where a review does not read.
+    /// What was written to `resource` after reading outside the app and taken back by the person, or by Claude for them, in any conversation whose
+    /// review is still here; none where a review does not read. Either keeps it from going in by itself: the person is asked.
     pub fn taken_back(&self, resource: &str) -> Option<Vec<String>> {
         let all: Option<Vec<Vec<CrewWrite>>> = self.files.list(FOLDER).into_iter().map(|of| self.read(&of)).collect();
         let its = |w: &CrewWrite| w.state == UNDONE && w.tainted() && w.resource == resource;
@@ -497,15 +515,30 @@ impl Reviews {
         self.put(of, &text)
     }
 
-    /// `undo(conversation, n)`: a write's own change taken back.
+    /// `undo(conversation, n)`: a write's own change taken back, by the person's own hand.
     ///
     /// # Errors
     ///
     /// Why not: it is decided already, a later write to the same place waits, or what it wrote changed since, which is never
     /// written over.
     pub fn undo(&self, conversation: &str, n: i32, follows: &dyn Follows, now: i64) -> Result<(), String> {
+        self.undo_by(conversation, n, "", (follows, now))
+    }
+
+    /// The same by the hand that `by` names, as a keep's `why` does.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::undo`].
+    pub fn undo_by(
+        &self,
+        conversation: &str,
+        n: i32,
+        by: &str,
+        (follows, now): (&dyn Follows, i64),
+    ) -> Result<(), String> {
         // What the app kept by itself nobody has decided: the person takes that back too.
-        self.takes(conversation, n, (follows, now), &proven_alone::undoable)
+        self.takes(conversation, n, (follows, now), (&proven_alone::undoable, by))
     }
 
     /// What the person kept by their yes in the tray taken out again, their yes having been taken back.
@@ -514,7 +547,20 @@ impl Reviews {
     ///
     /// Why not, as [`Self::undo`]: what it wrote changed since, for one, and stands.
     pub fn takes_out(&self, conversation: &str, n: i32, follows: &dyn Follows, now: i64) -> Result<(), String> {
-        self.takes(conversation, n, (follows, now), &|w| w.state == KEPT)
+        self.takes(conversation, n, (follows, now), (&|w| w.state == KEPT, ""))
+    }
+
+    /// Whether the write `n` can be taken back only once a later one was decided.
+    #[must_use]
+    pub fn waits_for_later(&self, conversation: &str, n: i32) -> bool {
+        let all = self.of(conversation);
+        all.iter().find(|w| w.n == n).is_some_and(|w| self.waits(conversation, w, &all))
+    }
+
+    fn waits(&self, conversation: &str, w: &CrewWrite, all: &[CrewWrite]) -> bool {
+        let others = || self.files.list(FOLDER).into_iter().filter(|of| of != conversation);
+        core::is_under(w, all)
+            || w.kind == MEMORY && others().any(|of| self.of(&of).iter().any(|other| core::rewritten(w, other)))
     }
 
     fn takes(
@@ -522,22 +568,15 @@ impl Reviews {
         conversation: &str,
         n: i32,
         (follows, now): (&dyn Follows, i64),
-        may: &dyn Fn(&CrewWrite) -> bool,
+        (may, by): (&dyn Fn(&CrewWrite) -> bool, &str),
     ) -> Result<(), String> {
         let _turn = self.turn();
         let all = self.known(conversation)?;
         let found = all.iter().find(|w| w.n == n && may(w));
         let w = found.ok_or(DECIDED)?;
         // Later writes to the same file go first: an undo takes back one write, as it was made.
-        // Entries that were only added are taken out by themselves, whatever was added after them: a no to one waits for no other.
-        let alone = w.tainted()
-            && match w.kind.as_str() {
-                MEMORY => w.removed.is_empty(),
-                PLAYBOOK => w.entries.iter().all(|e| e.before.is_none()),
-                _ => false,
-            };
-        if !alone && all.iter().any(|other| core::after(w, other)) {
-            return Err("A later write to the same place waits: decide it first.".to_string());
+        if self.waits(conversation, w, &all) {
+            return Err(core::LATER.to_string());
         }
         let stands = kept(&*self.files, &w.path)?;
         let mut with_it = Vec::new();
@@ -572,7 +611,7 @@ impl Reviews {
             let why = match w.n {
                 own if own != n => format!("taken back with write {n}, which it checked"),
                 _ if proven_alone::proved(w) => proven_alone::TAKEN.to_string(),
-                _ => String::new(),
+                _ => by.to_string(),
             };
             (w.state, w.why) = (UNDONE.to_string(), why);
         }

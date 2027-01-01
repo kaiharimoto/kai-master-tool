@@ -5,7 +5,7 @@
 
 use super::decision_log::{DecidedWho, Decision, QUESTION};
 use crate::ai::questions::telling;
-use crate::ai::questions::tray::{BACK, Event, FAILED, NO, Question, State, Tray, YES};
+use crate::ai::questions::tray::{BACK, Event, FAILED, NO, Question, State, Tray, WROTE, YES};
 use crate::ai::web::one_line;
 use crate::kotlin;
 
@@ -27,6 +27,8 @@ pub struct Told {
 
 /// Said with a no: the thirty days' law has nothing to compare a call with.
 const HOLD_TO_IT: &str = " Nothing checks your calls against it: hold to it yourself.";
+/// The same of a question about what a crew wrote, which a Keep is held against.
+const NO_KEEP: &str = " You cannot keep that write. Nothing else checks your calls against it: hold to it yourself.";
 
 /// What came of a yes, or of its being taken back, where that is not as was to be expected: it failed, or went after having failed.
 fn came_of(was: &Question, next: &Question, state: State, claim: &str) -> Option<String> {
@@ -70,13 +72,24 @@ pub fn told(name: &str, was: &Tray, next: &Tray) -> Vec<Told> {
                     "The owner's yes to {claim}, on {on}, no longer counts: more was found since, and it is asked again."
                 )
             }
+            (Some(State::No), State::Open) if next.refused(q) => {
+                let keep = if q.does.as_ref().is_some_and(|deed| deed.kind == WROTE) { NO_KEEP } else { HOLD_TO_IT };
+                format!(
+                    "The owner's no to {claim}, on {on}, could not be carried out, so it is asked again. It is a no until they say another word.{keep}"
+                )
+            }
             (Some(_), State::Open) => format!("The owner took back the answer to {claim}, on {on}: it waits again."),
             (_, State::Dropped) => format!("The question {claim}, on {on}, needs no answer any more."),
             (_, answer) => {
                 let word = if answer == State::Yes { YES } else { NO };
                 let more = next.answer(q).is_some_and(|a| !kotlin::is_blank(&a.words));
                 let more = if more { " held_questions has what the owner wrote with it." } else { "" };
-                let hold = if answer == State::No { HOLD_TO_IT } else { "" };
+                let wrote = q.does.as_ref().is_some_and(|deed| deed.kind == WROTE);
+                let hold = match answer {
+                    State::No if wrote => NO_KEEP,
+                    State::No => HOLD_TO_IT,
+                    _ => "",
+                };
                 format!("The owner said {word} to {claim}, on {on}.{more}{hold}")
             }
         };
@@ -108,6 +121,7 @@ pub fn decisions(tray: &Tray, source: &str) -> Vec<Decision> {
             who: DecidedWho::Person,
             source: source.to_string(),
             id: q.id.clone(),
+            reason: String::new(),
             ops: Vec::new(),
             value: None,
             print: None,

@@ -96,6 +96,7 @@ fn studio_app(name: &str) -> String {
 ''')
 
 # Tests that read Kotlin's own words: what each held for good is written out, the rest goes.
+cut(f"{crates}/neue-core/tests/lint.rs", "\n/// The last Kotlin app knows no rules,")
 cut(f"{crates}/neue-core/tests/edition.rs", "/// What Kotlin's sources name the entries", new="""/// The names a desk starts the app by. An installed app is found, replaced and switched off by them: they never change.
 #[test]
 fn the_app_starts_by_the_names_it_always_had() {

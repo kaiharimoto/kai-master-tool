@@ -12,8 +12,8 @@ use std::path::Path;
 use neue_core::json::{self, Object};
 use neue_core::kotlin;
 use neue_core::{
-    ai, cards, companion, crash, deck, duel, kotlinx, operator, present, shootout, siding, site, stored, sync, web,
-    world, ydk,
+    ai, cards, companion, crash, deck, duel, kotlinx, operator, prep, present, shootout, siding, site, stored, sync,
+    web, world, ydk,
 };
 use neue_parity::hurt::{self, Dice};
 use neue_parity::{committed_dir, load_lane, read_manifest};
@@ -345,6 +345,15 @@ const READERS: &[Reader] = &[
             let v = ai::crew::schedules::read_confirmed(Some(t));
             Some(ai::crew::schedules::write_confirmed(&v).map_err(|e| e.to_string()))
         },
+    },
+    Reader {
+        name: "ai/drafts.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"drafts":{"text|d-1":{"of":"d-1","words":{"title":{"text":"Lanterns first","base":"Lanterns","about":""}}}}}"#,
+        ],
+        keeps: &[],
+        again: |t| Some(ai::drafts::write(&ai::drafts::read(t)?).map_err(|e| e.to_string())),
     },
     Reader {
         name: "ai/eval/mod.rs read",
@@ -1322,6 +1331,13 @@ const READERS: &[Reader] = &[
             let v = operator::run_hours::RunHours::read(Some(t));
             Some(Ok(v.write()))
         },
+    },
+    Reader {
+        name: "prep/next_round.rs read",
+        lanes: &[],
+        samples: &[r#"{"event":"ev-1","against":"Glass Heron","deck":"d-1"}"#],
+        keeps: &[],
+        again: |t| Some(prep::next_round::write(&prep::next_round::read(t)?).map_err(|e| e.to_string())),
     },
     Reader {
         name: "present/present_codec.rs decode",

@@ -13,6 +13,7 @@ use neue_core::ai::seminar::seminar::{self, Seminar};
 use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::swarm::campaign_decisions;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, kinds};
+use neue_core::ai::swarm::keep::chapter;
 use neue_core::ai::swarm::keep::conflicts;
 use neue_core::ai::swarm::keep::draft::{
     self, AWAITING_KEEPER, Draft, DraftOp, HELD, Held, READ, REFUSED, SETTLED, WAITING, Who, wait_ready,
@@ -219,12 +220,17 @@ impl Swarms {
     }
 
     /// What the deck's rules refused of a draft, kept with them where nothing else refused it.
-    fn kept_with_the_rules(&self, d: &Draft, gates: &[Refusal]) {
+    pub(super) fn kept_with_the_rules(&self, d: &Draft, gates: &[Refusal]) {
         let mut all = claims(d);
         all.retain(|(id, _)| {
             let mut of = gates.iter().filter(|r| r.op.as_ref() == Some(id)).peekable();
             of.peek().is_some() && of.all(|r| r.gate == keep_gates::G14)
         });
+        // Each where it would stand.
+        let store = if Self::is_chapter(d) { "guide" } else { "playbook" };
+        for (id, _) in &mut all {
+            *id = format!("{store}:{id}");
+        }
         if !all.is_empty() {
             self.0.home.rules_refused(&d.deck, &all, &format!("draft:{}/{}", d.campaign, d.id));
         }
@@ -322,6 +328,8 @@ impl Swarms {
             };
             gates = again;
         }
+        // Of one decided on, the rules are asked as it lands.
+        gates.retain(|r| decided.is_none() || r.gate != keep_gates::G14);
         let d = &rest;
         let base = entry_of(d, JournalOutcome::Refused);
         if let Some(first) = gates.first() {
@@ -576,9 +584,13 @@ pub(super) fn short(words: &str) -> String {
     campaign_decisions::why(Some(words))
 }
 
-/// A draft's entries as the deck's rules are asked of them, by their ids. A run of the draft's own that passed proves its entry; and
+/// A draft's entries, or what its chapter says anew, as the deck's rules are asked of them, by their ids. A run of the draft's own that passed proves its entry; and
 /// whether a ruling was looked up was asked as the unit wrote it, by what its tools had answered.
 pub(super) fn claims(d: &Draft) -> Vec<(String, Claim)> {
+    if chapter::is(d) {
+        let of = |op: &DraftOp| chapter::claims(op).into_iter().map(|(_, c)| (op.id.clone(), c)).collect::<Vec<_>>();
+        return d.ops.iter().flat_map(of).collect();
+    }
     let one = |op: &DraftOp| {
         let play = draft::play(Some(&op.after))?;
         let ran = play.checked() || !d.passing(op).is_empty();

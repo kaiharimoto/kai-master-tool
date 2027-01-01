@@ -34,6 +34,7 @@ use skia_safe::{Data, Image};
 use super::holder::Presentations;
 use super::render::{self, Given, Order, Progress, Props, Told};
 use super::show::{Blank, Playing};
+use crate::art_library;
 use crate::awake_clock::AwakeClock;
 use crate::library::now;
 use crate::menus::Ask;
@@ -261,15 +262,22 @@ impl Rendering {
     /// the window is to be drawn, which asks for them.
     fn gives(&mut self, app: &mut App, enough: bool) -> bool {
         let Some(lacked) = self.lacks else { return false };
+        if lacked == usize::MAX {
+            art_library::asks(app, &self.wants);
+        }
         let worn: HashMap<i32, i32> = self.wants.iter().map(|(_, print)| (*print, app.faces.worn(*print))).collect();
         let art: HashMap<i32, Option<Image>> = worn.values().map(|worn| (*worn, app.faces.original(*worn))).collect();
         let lacks =
             |(id, picture): (&i32, &Option<Image>)| (picture.is_none() && !app.faces.failed(*id)).then_some(*id);
         let mut missing: Vec<i32> = art.iter().filter_map(lacks).collect();
         missing.sort_unstable();
-        if !missing.is_empty() && !enough {
-            self.lacks = Some(missing.len());
-            if missing.len() < lacked {
+        // The originals on their way are waited for too, as long as any comes: a card shown large is soft without.
+        let library = art_library::library(app);
+        let coming = library.map_or(0, |library| art.keys().filter(|worn| library.brings(**worn)).count());
+        let to_come = missing.len() + coming;
+        if to_come > 0 && !enough {
+            self.lacks = Some(to_come);
+            if to_come < lacked {
                 let _ = self.props.send(Given::More);
             }
             app.faces.also(missing);
@@ -316,6 +324,8 @@ pub struct Takes {
     made: usize,
     /// The Takes dialog is wanted on this presentation: whoever draws it opens it.
     pub asked_for: Option<String>,
+    /// By a hand: in front of a show as well, and not only once it is over (B1720).
+    pub at_once: bool,
     /// The devices being chosen, while they are.
     pub devices: Option<Devices>,
     /// Held by the one video that is being made.
@@ -350,6 +360,7 @@ impl Held for Takes {
             ending: Vec::new(),
             made: 0,
             asked_for: None,
+            at_once: false,
             devices: None,
             one: Arc::default(),
             filled: false,
@@ -546,7 +557,7 @@ impl Takes {
         let Some(store) = self.store.clone() else { return };
         self.put(take.clone());
         self.begin(app, "takes: write", move || {
-            store.write(&take).err().map(|why| Done::Failed(format!("{} could not be saved. {why}", take.name)))
+            store.write(&take).err().map(|why| Done::Failed(format!("{} could not be saved: {why}", take.name)))
         });
     }
 
@@ -570,7 +581,7 @@ impl Takes {
                 over();
             }
             let gone = store.delete(&take.presentation_id, &take.id);
-            gone.err().map(|why| Done::Failed(format!("{} could not be deleted. {why}", take.name)))
+            gone.err().map(|why| Done::Failed(format!("{} could not be deleted: {why}", take.name)))
         });
     }
 
@@ -585,7 +596,7 @@ impl Takes {
             if let Some(over) = over {
                 over();
             }
-            store.delete_all(&id).err().map(|why| Done::Failed(format!("Its takes could not be deleted. {why}")))
+            store.delete_all(&id).err().map(|why| Done::Failed(format!("Its takes could not be deleted: {why}")))
         });
     }
 
@@ -606,8 +617,8 @@ impl Takes {
         let files = app.with(|present: &mut Presentations, _| present.files().clone());
         let ((look, high), (props, given)) = (app.look(), channel());
         let colours = *tokens().colors(look, high);
-        let order =
-            Order { take: take.clone(), store, studio, files, colours, size, one: Arc::clone(&self.one), props: given };
+        let (library, one) = (art_library::library(app).cloned(), Arc::clone(&self.one));
+        let order = Order { take: take.clone(), store, studio, files, colours, size, one, library, props: given };
         let drawn =
             Work::begin("a take's render", app.waker.clone(), move |asked, tell| render::draws(&order, asked, tell));
         match drawn {
@@ -615,7 +626,7 @@ impl Takes {
                 let progress = Progress { stage: "Getting the art and the camera ready".into(), ..Progress::default() };
                 self.rendering = Some(Rendering { take, progress, wants: Vec::new(), lacks: None, props, work });
             }
-            Err(why) => app.note_lasting(format!("{} could not be rendered: {why}", take.name), 12_000),
+            Err(why) => app.failed(format!("{} could not be rendered: {why}", take.name)),
         }
     }
 
@@ -663,7 +674,7 @@ impl Takes {
             self.rendering = None;
             app.faces.also(Vec::new());
             let why = failed.unwrap_or_else(|| "it ended early".into());
-            notes.push(Note::new(format!("{name} could not be rendered: {why}")).lasting(12_000));
+            notes.push(Note::failed(format!("{name} could not be rendered: {why}")).lasting(12_000));
         }
         if let Some(own) = &mut self.rendering {
             changed |= own.gives(app, false);
@@ -696,7 +707,7 @@ impl Takes {
         notes.push(Note::new(words).with("Play", plays).lasting(12_000));
         self.begin(app, "takes: rendered", move || {
             if let Err(why) = store.write(&take) {
-                return Some(Done::Failed(format!("{} could not be saved. {why}", take.name)));
+                return Some(Done::Failed(format!("{} could not be saved: {why}", take.name)));
             }
             if let Some(old) = old.and_then(|old| store.place(&take.presentation_id, &take.id, &old).ok()) {
                 let _ = std::fs::remove_file(old);
@@ -956,7 +967,7 @@ fn begin(app: &mut App) {
         if let Some(why) = why {
             takes.recording = None;
             takes.release_camera(app, "take");
-            app.note(format!("The take could not be begun. {why}"));
+            app.failed(format!("The take could not be begun: {why}"));
         }
     });
 }
@@ -1068,7 +1079,7 @@ fn kept(store: &Store, mut own: Recording, camera: Option<&Camera>, now: i64, th
     }
     if counting || length < LEAST_MS {
         let gone = store.delete(&own.of.id, &own.id);
-        let why = gone.err().map(|why| Done::Failed(format!("A take put off could not be taken away. {why}")));
+        let why = gone.err().map(|why| Done::Failed(format!("A take put off could not be taken away: {why}")));
         let short = || Done::Failed("Too short to keep: a take is at least a second".into());
         return why.or_else(|| (!counting).then(short));
     }
@@ -1132,7 +1143,13 @@ impl Takes {
 
 /// `words` said, with the takes of the presentation `of` a press away.
 fn shows(words: String, of: String) -> Note {
-    let shows = move |app: &mut App| app.with(|takes: &mut Takes, _| takes.asked_for = Some(of.clone()));
+    let shows = move |app: &mut App| {
+        app.with(|takes: &mut Takes, _| {
+            (takes.asked_for, takes.at_once) = (Some(of.clone()), true);
+            // Seen now, they are not shown again as the show ends.
+            takes.made = 0;
+        });
+    };
     Note::new(words).with("Takes", shows).lasting(10_000)
 }
 
@@ -1214,7 +1231,7 @@ impl Takes {
             while let Some(came) = work.next() {
                 match came {
                     Came::Found(done) => changed |= self.did(app, done, notes),
-                    Came::Died(why) => notes.push(Note::new(format!("Something of a take's ended early: {why}"))),
+                    Came::Died(why) => notes.push(Note::failed(format!("Something of a take's ended early: {why}"))),
                     Came::Over => {
                         over = true;
                         break;
@@ -1272,7 +1289,7 @@ impl Takes {
             }
             Done::Kept(Err(why), _) => {
                 self.filled = false;
-                notes.push(Note::new(format!("The take could not be kept. {why}")).lasting(12_000));
+                notes.push(Note::failed(format!("The take could not be kept: {why}")).lasting(12_000));
             }
             Done::Failed(why) => notes.push(Note::new(why)),
             Done::Room(room) => {
@@ -1297,7 +1314,7 @@ impl Takes {
                     own.ready = true;
                 }
                 Came::Found(Err(why)) | Came::Died(why) => {
-                    notes.push(Note::new(format!("The take could not be begun. {why}")));
+                    notes.push(Note::failed(format!("The take could not be begun: {why}")));
                     self.recording = None;
                     self.release_camera(app, "take");
                     return true;
@@ -1369,7 +1386,7 @@ impl Takes {
         own.saved = at;
         let take = own.take(at, false);
         self.begin(app, "takes: so far", move || match store.write(&take) {
-            Err(why) => Some(Done::Failed(format!("The take so far could not be written down. {why}"))),
+            Err(why) => Some(Done::Failed(format!("The take so far could not be written down: {why}"))),
             Ok(()) => store.room().map(Done::Room),
         });
     }

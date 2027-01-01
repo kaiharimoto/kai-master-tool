@@ -76,6 +76,7 @@ duel/ladder.json | The app's own players, rated | opened | neue-pages/src/ai/lad
 duel/puzzles/*.json | Positions saved as puzzles | opened | neue-pages/src/mapper/puzzles.rs :: map_puzzle::decode
 duel/net/current.json | A table open to another device, for an app that ends in the middle of its duel; this device's own, and Rust alone | opened | neue-pages/src/pages/duel/net_again.rs :: FILE
 duel/net/seat-*.txt | The seat held at somebody's table | opened | neue-pages/src/pages/duel/net.rs :: token_path
+duel-here/cover.json | Whether the table is covered as it turns between two people at one screen; this device's own, and Rust alone | opened | neue-pages/src/pages/duel/cover.rs :: duel-here
 
 effects/*.js, *.json, asked.json, played.json | Card effects written, asked for and marked | opened | neue-pages/src/effects/mod.rs :: root.read
 effects/goldfish/*.json | A deck's opening hands tried, and what came of them | opened | neue-pages/src/effects/goldfish.rs :: GoldfishDoc::read
@@ -102,6 +103,7 @@ sync/kept/ | The older of two versions of a file that two devices changed | open
 site/site.json | Where the guide is published | opened | neue-pages/src/site.rs :: site_publish::STATE
 lounge/rooms/*.room | The duels on in the Lounge's rooms, sealed, for the next opening after a crash; gone with the duel | opened | neue-pages/src/lounge/host/kept.rs :: room_kept::sealed
 lounge/members.json, decks/ | Who has played at the Lounge, and the decks they left | opened | neue-pages/src/lounge/host.rs :: members.json
+lounge/brought/*.json | What each of those decks was as it was brought, and when | opened | neue-pages/src/lounge/host/brought.rs :: brought/{member}.json
 recovered/*.ydkx | A deck nobody had saved, as the app closed or started again | opened | neue-host/src/guard.rs :: RECOVERED
 
 banlists/*.json | Banlists by date, and where cards were printed | opened | neue-pages/src/banlists.rs :: "banlists"
@@ -117,6 +119,8 @@ updates/neue-master-tool-* | The installers kept to go back with, and their scri
 updates/class-archive.json, class-archive-off | The JVM's archive of the app: nothing the Rust app has | device
 operator/log.jsonl, inbox.jsonl, channel.json, ... | What Claude did at this desk, and what was said | opened | neue-operator/src/inbox.rs :: AI_FILE
 operator/tunnel.txt | Which tunnel program the app began, so that the next start can end one left running | opened | neue-app/src/left_tunnel.rs :: operator/tunnel.txt
+operator/spare | Room kept aside, for what has to be written when the disk is full | device
+operator/unkept | What could not be kept as the app went, said by how long the file is | device
 operator/alive.json, update.log, quit | What the old app's update script waits for ([R8](../rust/R8.md)) | none
 operator/keep-running.*, the Startup folder's .vbs, LaunchAgents/*.plist | Keep Neue running, and start it at log-in | none
 

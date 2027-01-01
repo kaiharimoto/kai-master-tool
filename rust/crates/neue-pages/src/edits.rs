@@ -10,6 +10,7 @@ use neue_core::deck::deck_history;
 use neue_core::deck::deck_lens::Lens;
 use neue_core::deck::deck_validator;
 use neue_core::deck::group_sets::GroupSets;
+use neue_core::deck::untitled::UNTITLED;
 use neue_core::hand::hand_goal;
 use neue_core::json::Object;
 use neue_core::model::card::{Card, CardId};
@@ -18,6 +19,7 @@ use neue_core::model::deck::{Deck, DeckSection};
 use neue_store::decks::StoredDeck;
 
 use crate::builder::{BuilderState, Toast};
+use crate::saved_groups;
 
 /// `UNDO_DEPTH`: the most steps undo keeps.
 pub const UNDO_DEPTH: usize = 50;
@@ -130,9 +132,7 @@ impl BuilderState {
             return;
         }
         let deck = &self.deck;
-        let ids: Vec<CardId> = [&deck.main, &deck.extra, &deck.side].into_iter().flatten().copied().collect();
-        let find = |id| self.cards.by_id(id);
-        self.groups.groups = self.groups.groups.projected_onto(&ids, |id| card_identity::canonical(id, find));
+        self.groups.groups = saved_groups::spread(&self.cards, &self.groups.groups, deck);
     }
 
     fn identity(&self) -> Identity {
@@ -165,7 +165,7 @@ impl BuilderState {
     /// `showToast`: `words` in a passing note.
     pub fn say(&mut self, words: impl Into<String>) {
         self.told += 1;
-        self.toast = Some(Toast { words: words.into(), id: self.told, undoes: None });
+        self.toast = Some(Toast { words: neue_profile::plain(&words.into()), id: self.told, undoes: None });
     }
 
     /// `showToast` with an Undo, which takes back the edit just made.
@@ -330,7 +330,7 @@ impl BuilderState {
         let previous = std::mem::take(&mut self.deck);
         let (identity, stored) = (self.identity(), self.stored_groups());
         self.push_undo(previous, Some(identity), Some(stored));
-        self.name = "Untitled Deck".to_string();
+        self.name = UNTITLED.to_string();
         self.stand_on(None);
         self.arrived += 1;
         self.extended = None;

@@ -979,6 +979,7 @@ fn search_versions_whole(input: &Value) -> Value {
             json!({
                 "all": all.iter().map(version_el).collect::<Vec<_>>(),
                 "inUse": version_el(&search_version::in_use(&all)),
+                "anew": search_version::asked_anew(&all, 1).map(|v| version_el(&v)),
                 "next": search_version::next(&all),
                 "attempts": all.iter().map(|v| search_version::attempts(v, &all)).collect::<Vec<_>>(),
                 "tuning": search_version::tuning_next(&tried, 1).map(|v| version_el(&v)),

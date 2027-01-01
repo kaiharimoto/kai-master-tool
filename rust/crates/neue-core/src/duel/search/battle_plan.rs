@@ -155,6 +155,10 @@ pub trait Field<N, E> {
     fn apply(&mut self, n: &N, step: &Step) -> Result<Option<N>, E>;
     /// `value(n)`.
     fn value(&mut self, n: &N) -> Result<f64, E>;
+    /// What `n` comes to, its best way on coming to `best`, with what the other player may do there before the turn goes on.
+    fn answered(&mut self, _n: &N, best: f64) -> Result<f64, E> {
+        Ok(best)
+    }
 }
 
 /// `best(s, seat, catalog, value, most)`: the best Battle Phase for `seat` from `s`, by `value` of the table it leaves.
@@ -231,6 +235,7 @@ pub fn best_on<N: Clone, E>(
                     }
                 }
             }
+            best.value = self.field.answered(at, best.value)?;
             self.memo.put(hash, &s, key, best.clone());
             Ok(best)
         }

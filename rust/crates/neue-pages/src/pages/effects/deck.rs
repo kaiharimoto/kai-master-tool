@@ -3,12 +3,12 @@
 
 use crate::effects::asks;
 use neue_core::deck::deck_dependents::Combo;
+use neue_core::deck::untitled::or_untitled;
 use neue_core::duel::effects::fx_asks;
 use neue_core::duel::effects::fx_asks::PANE;
 use neue_core::duel::effects::fx_library::FxStatus;
 use neue_core::duel::effects::fx_suggest::{self, Suggesting};
 use neue_core::duel::effects::fx_trust::USED;
-use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
 use neue_kit::layout::{Modifier, Node};
 
@@ -132,7 +132,7 @@ impl Sheet<'_> {
         let (app, e) = (self.app, self.m);
         let deck = Deck::of(app);
         let scopes = scopes(app, e);
-        let name = if kotlin::is_blank(&app.builder.name) { "Untitled deck" } else { &app.builder.name };
+        let name = or_untitled(&app.builder.name);
         let mut parts =
             vec![self.label("The open deck"), self.medium(name, Some(1)), self.words(&self.standing(&deck))];
         if e.pane.combos_unread {

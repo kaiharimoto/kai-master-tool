@@ -18,6 +18,10 @@ const KEPT: [&str; 2] = ["huggingface.co", ".hf.co"];
 /// How often an answer may only say where to ask instead.
 const HOPS: usize = 4;
 
+/// How long it may say nothing: a model is hundreds of megabytes and is asked for from its beginning each time, so that one stall of a slow line
+/// would throw an hour of it away.
+const SILENCE: Duration = Duration::from_mins(5);
+
 /// The longest a model may take: the largest is half a gigabyte, and a slow line takes an hour or two over it.
 const LONGEST: Duration = Duration::from_hours(3);
 
@@ -45,7 +49,7 @@ fn hop(from: &str, to: &str) -> String {
 
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
-    AGENT.get_or_init(|| crate::agent_for(LONGEST, AutoHeaderValue::None))
+    AGENT.get_or_init(|| crate::agent_for(LONGEST, SILENCE, AutoHeaderValue::None))
 }
 
 /// The most that is read of the model at `url`: a byte past its own length, which says that it is another.

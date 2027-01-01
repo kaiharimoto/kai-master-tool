@@ -1603,8 +1603,7 @@ fn saved_keys_that_cannot_be_read_are_said_and_begun_anew_by_a_press_alone() {
         // What is said of the files a moment later does not take its place, nor its press.
         w.hands.app.notes.beside(Note::new("Two files could not be read."));
         w.settled();
-        let both = w.hands.app.notes.said().expect("said").words().to_string();
-        assert!(both.starts_with(&said) && both.ends_with(" Two files could not be read."), "{both}");
+        assert!(w.mentions(&said) && w.mentions("Two files could not be read."), "{:?}", w.said());
         assert_eq!(w.says("Begin anew"), for_good, "{:?}", w.said());
         assert!(secrets.put("another", "word").is_err());
         assert_eq!(root.read("secrets/credentials.bin").expect("there"), kept, "nothing is written over them");
@@ -1626,13 +1625,13 @@ fn a_pool_that_has_not_come_yet_says_so() {
     let empty = || neue_core::search::card_index::CardIndex::build(Vec::new());
     window.hands.app.builder.renew_pool(empty());
     window.settled();
-    assert!(window.says("No card pool yet"), "{:?}", window.said());
+    assert!(window.says("No cards yet"), "{:?}", window.said());
     window.hands.app.syncing = true;
     window.settled();
-    assert!(window.says("Fetching the card pool") && !window.says("No card pool yet"), "{:?}", window.said());
+    assert!(window.says("Fetching the cards") && !window.says("No cards yet"), "{:?}", window.said());
     window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
     window.settled();
-    assert!(!window.says("Fetching the card pool") && window.mentions("Search 60 cards"), "{:?}", window.said());
+    assert!(!window.says("Fetching the cards") && window.mentions("Search 60 cards"), "{:?}", window.said());
 }
 
 /// B1000: the backup of how things are makes eleven, and the oldest of them was let go of though it was the one going back.

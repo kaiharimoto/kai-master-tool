@@ -8,8 +8,9 @@ use crate::ai::memory::ai_memory::take_units;
 use crate::deck::deck_validator::{DeckValidation, IssueSeverity};
 use crate::kotlin;
 use crate::model::card::{Card, CardCategory, CardId};
+use crate::model::card_identity;
 use crate::model::deck::Deck;
-use crate::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn, balance_words, counted, legal_after, stale};
+use crate::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn, balance_words, legal_after, stale};
 use crate::siding::side_coverage::SideCoverage;
 use crate::stored::generated::{PrepEvent, PrepProfile};
 
@@ -244,9 +245,9 @@ pub fn coverage(c: &SideCoverage, name: impl Fn(CardId) -> String) -> Option<Ite
     (!lines.is_empty()).then(|| Item::warned("Side Deck coverage", lines.join("\n")))
 }
 
-/// `Decklists.lines(ids, card)`: each card once with its count, in the order it first appears.
+/// `Decklists.lines(ids, card)`: each card once with its count, in the order it first appears, two printings of it as one (B1789).
 pub fn lines<'a>(ids: &[CardId], card: impl Fn(CardId) -> Option<&'a Card>) -> Vec<Line> {
-    counted(ids)
+    card_identity::listed(ids, &card)
         .into_iter()
         .map(|(id, count)| Line { count, name: card(id).map_or_else(|| format!("#{}", id.0), |c| c.name.clone()) })
         .collect()

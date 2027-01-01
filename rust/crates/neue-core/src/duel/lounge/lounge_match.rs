@@ -123,6 +123,15 @@ pub fn first_next(m: &MatchScore) -> i32 {
     m.first.or(m.chooser).unwrap_or(0)
 }
 
+/// A game by its number in its match: "2 of 3"; and past the last there should be, after a drawn one, "4, best of three" (B1818).
+#[must_use]
+pub fn numbered(game: i32, best_of: i32) -> String {
+    match best_of {
+        3 if game > 3 => format!("{game}, best of three"),
+        _ => format!("{game} of {best_of}"),
+    }
+}
+
 /// `LoungeMatch.words(m, names)`.
 #[must_use]
 pub fn words(m: &MatchScore, names: &[String]) -> String {
@@ -135,7 +144,7 @@ pub fn words(m: &MatchScore, names: &[String]) -> String {
     } else if m.siding {
         format!("Siding for game {} \u{b7} {score}", m.game())
     } else {
-        format!("Game {} of {} \u{b7} {score}", m.game(), m.best_of)
+        format!("Game {} \u{b7} {score}", numbered(m.game(), m.best_of))
     }
 }
 

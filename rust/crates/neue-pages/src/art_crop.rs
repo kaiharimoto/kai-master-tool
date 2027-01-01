@@ -126,7 +126,7 @@ impl ArtCrop {
         let now = app.held::<library::Library>().map_or_else(library::now, |library| (library.clock)());
         let choice = bytes.and_then(|bytes| own_art::keep(app, self.card.id.0, &bytes, now));
         let Some(choice) = choice else {
-            app.note("That picture could not be saved.");
+            app.failed("That picture could not be saved.");
             return After::Stays;
         };
         app.faces.want_whole(None);

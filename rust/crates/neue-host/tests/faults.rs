@@ -8,13 +8,15 @@ use std::time::{Duration, Instant};
 
 use neue_core::model::card::CardId;
 use neue_core::stored::documents;
-use neue_host::{Host, builder, seed};
+use neue_host::{Host, Leaves, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::face::hold_still;
-use neue_pages::desk::Outcome;
+use neue_pages::desk::{Button, Input, Outcome};
+use neue_pages::menus::Ask;
 use neue_pages::prep::Prep;
 use neue_pages::shell::Held;
 use neue_pages::webs::Webs;
+use neue_pages::world::Worlds;
 use neue_profile::DataRoot;
 use neue_store::{backup, prefs};
 
@@ -115,6 +117,9 @@ fn settings_the_disk_refused_are_tried_again_by_themselves_and_said_once() {
     let library = host.app.library.as_deref().expect("one");
     assert_eq!(prefs::neue_ui(library).expect("read").value.scale.to_string(), "1.25");
     assert_eq!(prefs::classic_ui(library).expect("read").value.format, Format::Ocg);
+    host.tick();
+    assert!(says(&mut host, "Everything is saved now."), "and that it is over is said as well");
+    host.app.notes = neue_pages::shell::Notes::default();
     assert!(host.tick().is_none(), "nothing is owed any more");
 }
 
@@ -514,4 +519,331 @@ fn a_restore_during_a_duel_across_the_network_leaves_the_duel_and_its_line() {
         (d.library.unread, d.records.unread())
     });
     assert_eq!(read, (1, 1), "the replays and the results are read again");
+}
+
+/// A disk with no room left: the library takes no deck, and nothing is written in the folder of copies or for the next start.
+fn no_room(host: &Host, root: &DataRoot) {
+    let library = host.app.library.as_deref().expect("a library");
+    library
+        .execute_batch(
+            "CREATE TEMP TRIGGER no_room BEFORE UPDATE ON main.deckEntity BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;
+             CREATE TEMP TRIGGER no_room_new BEFORE INSERT ON main.deckEntity BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;",
+        )
+        .expect("refuses");
+    root.write("recovered", b"in its way").expect("written");
+}
+
+fn room_again(host: &Host, root: &DataRoot) {
+    let library = host.app.library.as_deref().expect("a library");
+    library.execute_batch("DROP TRIGGER temp.no_room; DROP TRIGGER temp.no_room_new").expect("takes again");
+    root.remove_file("recovered").expect("out of its way");
+}
+
+fn press(host: &mut Host, name: &str) {
+    let at = host.lay_out().expect("a page").placed.press_at(name).unwrap_or_else(|| panic!("no {name}"));
+    let (x, y) = (f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3]));
+    for input in
+        [Input::Moved(x, y), Input::Pressed(x, y, Button::Primary, false), Input::Released(x, y, Button::Primary)]
+    {
+        host.dispatch(input);
+    }
+}
+
+const ASKED: &str = "Close without saving?";
+
+/// B1747: the deck was nowhere but in memory, and the window closed on it without a word.
+#[test]
+fn a_deck_that_could_be_kept_nowhere_holds_the_window_open_until_the_person_says() {
+    for auto_save in [true, false] {
+        let (_dir, root) = root();
+        let (mut host, _) = open(&root);
+        host.app.update_settings(|s| s.auto_save_on = auto_save);
+        host.app.builder.name = "Lantern Parade".into();
+        assert!(host.closes(), "with nothing owed it closes");
+        let before = host.app.builder.deck.main.len();
+        change(&mut host);
+        no_room(&host, &root);
+        assert!(!host.closes() && !host.closes(), "asked once, however often its X is pressed");
+        assert!(says(&mut host, ASKED) && says(&mut host, "\u{201c}Lantern Parade\u{201d}"), "auto save {auto_save}");
+        assert_eq!(says(&mut host, "the disk is full"), auto_save);
+        press(&mut host, "unkept:keep");
+        assert!(!host.closes_anyway() && !says(&mut host, ASKED) && !host.app.dialog_open());
+
+        // Asked again, and let go.
+        assert!(!host.closes() && says(&mut host, ASKED));
+        press(&mut host, "unkept:close");
+        assert!(host.closes_anyway() && !host.closes_anyway());
+
+        // With room again nothing is asked: it is in the library, or a copy lies beside it that the next start tells of.
+        room_again(&host, &root);
+        assert!(host.closes() && !says(&mut host, ASKED));
+        host.closing();
+        assert_eq!(host.app.builder.dirty, !auto_save);
+        let (mut next, _) = open(&root);
+        next.restarted(&root);
+        assert_eq!(next.app.builder.deck.main.len(), before + usize::from(auto_save));
+        assert_eq!(says(&mut next, "Your unsaved deck was kept as"), !auto_save);
+    }
+}
+
+/// Told to leave, the app leaves: a script waits for it by then and ends it by force, so nothing holds it up. Who tells it to asks before.
+#[test]
+fn an_app_that_was_told_to_leave_is_held_up_by_no_question() {
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    change(&mut host);
+    no_room(&host, &root);
+    for how in [Leaves::HandedOver, Leaves::Again] {
+        host.leaves = Some(how);
+        assert_eq!(host.leaving(), Some(how));
+    }
+    assert!(!host.keeps_the_deck() && !says(&mut host, ASKED), "asked by another program, it says no and asks nobody");
+    assert!(!host.closes() && says(&mut host, ASKED));
+}
+
+/// What is kept aside for a full disk is there from a start on, whole.
+#[test]
+fn a_start_keeps_some_room_aside() {
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    host.restarted(&root);
+    host.app.library.as_ref().expect("a library").settle();
+    let size = root.size(neue_host::spare::PATH).expect("kept aside");
+    assert_eq!(size, 256 * 1024);
+    // A start that finds it writes it no more, and one that finds half of it makes it whole.
+    root.write(neue_host::spare::PATH, b"half").expect("written");
+    neue_host::spare::is_kept(&root);
+    assert_eq!(root.size(neue_host::spare::PATH).expect("whole"), size);
+}
+
+/// A duel, a talk or what was typed to Ai may be in memory alone as well, with the deck saved: they are named.
+#[test]
+fn whatever_else_could_not_be_kept_is_asked_about_by_its_name() {
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    host.app.with(|prep: &mut Prep, app| {
+        prep.new_event(app);
+        let event = prep.active().expect("an event").clone();
+        prep.put_event(
+            app,
+            neue_core::stored::generated::PrepEvent { name: "The Lantern Op".into(), ..event },
+            true,
+            true,
+        );
+    });
+    let library = host.app.library.as_deref().expect("a library");
+    library
+        .execute_batch(
+            "CREATE TEMP TRIGGER no_room BEFORE UPDATE ON main.preferenceEntity BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;
+             CREATE TEMP TRIGGER no_room_new BEFORE INSERT ON main.preferenceEntity BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;",
+        )
+        .expect("refuses");
+    assert!(!host.closes());
+    assert!(says(
+        &mut host,
+        "Your events could not be saved: the disk is full. Make some room, and they are saved by themselves."
+    ));
+    press(&mut host, "unkept:keep");
+    let library = host.app.library.as_deref().expect("a library");
+    library.execute_batch("DROP TRIGGER temp.no_room; DROP TRIGGER temp.no_room_new").expect("takes again");
+    assert!(host.closes());
+}
+
+/// The question's third way, which needs no disk: the deck's code on the clipboard, and the window stays. Only where it is the deck.
+#[test]
+fn the_deck_may_be_copied_out_of_the_question_and_what_was_refused_is_said_to_be_saved_once_it_is() {
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    change(&mut host);
+    no_room(&host, &root);
+    assert!(!host.closes());
+    press(&mut host, "unkept:copy");
+    let code = neue_core::ydk::deck_exports::ydke_encode(&host.app.builder.deck);
+    let copied = host.take_window_asks().into_iter().any(|ask| matches!(ask, Ask::Copy { text, .. } if text == code));
+    assert!(copied && says(&mut host, ASKED), "it stands still");
+    press(&mut host, "unkept:keep");
+    assert!(!host.closes_anyway());
+    room_again(&host, &root);
+    // Nobody has to guess whether it is saved by now.
+    until(&mut host, "Everything is saved now.");
+    assert!(!host.app.builder.dirty && host.closes());
+}
+
+/// With Auto save off nobody saves the deck but the person, so nothing says that it is saved until they did.
+#[test]
+fn a_deck_only_the_person_saves_is_never_said_to_be_saved_unasked() {
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    host.app.update_settings(|settings| settings.auto_save_on = false);
+    host.dispatch(Input::Tick);
+    change(&mut host);
+    no_room(&host, &root);
+    assert!(!host.closes());
+    press(&mut host, "unkept:keep");
+    for _ in 0..3 {
+        host.dispatch(Input::Tick);
+        host.tick();
+    }
+    assert!(host.app.builder.dirty && !says(&mut host, "saved now"));
+    room_again(&host, &root);
+    for _ in 0..3 {
+        host.tick();
+    }
+    assert!(host.app.builder.dirty && !says(&mut host, "saved now"));
+}
+
+/// A world the disk refused is not waited for by its next change: it is written as soon as the disk takes it, which is said, and until then a close
+/// asks about it. Nothing else has to fail with it.
+#[test]
+fn a_world_that_was_refused_is_tried_again_by_itself_and_asked_about() {
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    let id = host.app.with(|worlds: &mut Worlds, app| {
+        assert!(worlds.create(app, "Kiln", None, "you"));
+        worlds.open.as_ref().expect("a world").id.clone()
+    });
+    let at = format!("world/{id}/world.json");
+    let kept = root.read(&at).expect("its file");
+    root.refuse_place(&at, true);
+    host.app.with(|worlds: &mut Worlds, app| {
+        worlds.write(app, "LANTERN.md", "# Lantern", "you").expect("its own file has room");
+    });
+    host.tick();
+    assert!(!host.closes());
+    assert!(says(&mut host, "The World could not be saved."));
+    press(&mut host, "unkept:keep");
+    root.refuse_place(&at, false);
+    assert_eq!(root.read(&at).expect("its file"), kept, "it was refused");
+    until(&mut host, "Everything is saved now.");
+    assert!(String::from_utf8(root.read(&at).expect("its file")).expect("text").contains("LANTERN.md"));
+    assert!(host.closes());
+}
+
+/// Ticks until the window says `words`.
+fn until(host: &mut Host, words: &str) {
+    let end = Instant::now() + Duration::from_mins(1);
+    while !says(host, words) {
+        assert!(Instant::now() < end, "never said: {words}");
+        host.tick();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// As Android puts the app down: told that nobody looks, and ended with no word.
+fn put_down(mut host: Host) {
+    host.save();
+    host.out_of_sight();
+    std::mem::forget(host);
+}
+
+fn started(root: &DataRoot) -> Host {
+    let (mut host, _) = open(root);
+    host.app.android = true;
+    host.restarted(root);
+    host
+}
+
+/// B1869: a phone asks nobody and ends the app without closing it. What the library would not take lay nowhere, and nothing said so.
+#[test]
+fn a_deck_the_library_refused_lies_beside_it_when_a_phone_puts_the_app_down() {
+    for auto_save in [true, false] {
+        let (_dir, root) = root();
+        let mut host = started(&root);
+        host.app.update_settings(|settings| settings.auto_save_on = auto_save);
+        host.dispatch(Input::Tick);
+        change(&mut host);
+        let cards = host.app.builder.deck.main.len();
+        no_room(&host, &root);
+        root.remove_file("recovered").expect("a file beside it can be written");
+        put_down(host);
+        let mut next = started(&root);
+        assert!(says(&mut next, "Your unsaved deck was kept as"), "Auto save {auto_save}");
+        press(&mut next, "shell:note");
+        assert_eq!(next.app.builder.deck.main.len(), cards, "Auto save {auto_save}");
+    }
+}
+
+/// Whoever comes back to the app goes on as they were: a later change has the one copy there is, and none is left once the library takes the deck.
+#[test]
+fn a_copy_made_as_the_app_was_put_down_goes_once_the_library_has_the_deck() {
+    let (_dir, root) = root();
+    let mut host = started(&root);
+    change(&mut host);
+    no_room(&host, &root);
+    root.remove_file("recovered").expect("a file beside it can be written");
+    for n in 0..3 {
+        host.save();
+        host.out_of_sight();
+        let copies = root.files("recovered").expect("listed");
+        assert_eq!(copies.len(), 1, "{copies:?}");
+        let text = String::from_utf8(root.read(&copies[0]).expect("read")).expect("text");
+        let deck = neue_core::ydk::ydk_codec::parse(&text).document.deck;
+        assert_eq!(deck, host.app.builder.deck, "as it is now, change {n}");
+        change(&mut host);
+    }
+    let library = host.app.library.as_deref().expect("a library");
+    library.execute_batch("DROP TRIGGER temp.no_room; DROP TRIGGER temp.no_room_new").expect("takes again");
+    until(&mut host, "Everything is saved now.");
+    assert!(root.files("recovered").expect("listed").is_empty() && root.is_none("operator/guard-restart.txt"));
+    put_down(host);
+    assert!(started(&root).app.notes.said().is_none());
+}
+
+/// Not a byte is free: no copy, no word of one, and the next start says all the same what was lost.
+#[test]
+fn what_was_lost_is_said_at_the_next_start_though_nothing_could_be_written() {
+    const WORD: &str = "operator/guard-restart.txt";
+    let (_dir, root) = root();
+    let mut host = started(&root);
+    until_there(&root, "operator/unkept");
+    change(&mut host);
+    no_room(&host, &root);
+    root.refuse_place(WORD, true);
+    put_down(host);
+    root.refuse_place(WORD, false);
+    assert!(root.is_none(WORD));
+    let words = "The last time Neue closed, this could not be kept: the deck. Look at what you changed last.";
+    assert!(says(&mut started(&root), words));
+    until_there(&root, "operator/unkept");
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!says(&mut started(&root), words), "once");
+}
+
+/// Somebody came back to the app, there was room, and the deck was saved: no start may say that it is lost (reviewer A).
+#[test]
+fn what_was_said_to_be_lost_is_taken_back_once_it_is_kept() {
+    const WORD: &str = "operator/guard-restart.txt";
+    for auto_save in [true, false] {
+        let (_dir, root) = root();
+        let mut host = started(&root);
+        until_there(&root, "operator/unkept");
+        host.app.update_settings(|settings| settings.auto_save_on = auto_save);
+        host.dispatch(Input::Tick);
+        change(&mut host);
+        no_room(&host, &root);
+        root.refuse_place(WORD, true);
+        host.save();
+        host.out_of_sight();
+        assert_eq!(root.size("operator/unkept").ok(), Some(1), "the deck, by its length");
+        root.refuse_place(WORD, false);
+        room_again(&host, &root);
+        put_down(host);
+        let mut next = started(&root);
+        next.tick();
+        assert!(
+            next.app.notes.said().is_none(),
+            "Auto save {auto_save}: {:?}",
+            next.app.notes.said().map(|n| n.words().to_string())
+        );
+        assert!(root.files("recovered").unwrap_or_default().is_empty());
+    }
+}
+
+/// Waits for what the library's own thread writes as the app opens.
+fn until_there(root: &DataRoot, file: &str) {
+    let end = Instant::now() + Duration::from_mins(1);
+    while root.size(file).ok() != Some(256) {
+        assert!(Instant::now() < end, "never there: {file}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }

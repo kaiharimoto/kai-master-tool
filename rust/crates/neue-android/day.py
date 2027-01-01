@@ -96,7 +96,8 @@ class Phone:
     def tap(self, name, then=1.2):
         if name.startswith("shell:go:"):
             self.in_the_index(name)
-        l, t, r, b = self.named(name)
+        # The bar moves as Update comes into it, some seconds after a start (run 53125480558): what it holds is pressed once it stands still.
+        l, t, r, b = self.still(name) if name.startswith(("action:", "shell:")) else self.named(name)
         self.press((l + r) // 2, (t + b) // 2)
         self.wait(then)
 
@@ -142,10 +143,11 @@ class Phone:
 
     def more(self, name):
         """The bar's More, and its row `name`, which may stand below the screen."""
-        l, t, r, b = self.named("action:more")
-        # The menu hangs below it, whichever way the phone lies: a finger beside the menu puts it away.
-        x = (l + r) // 2
         self.tap("action:more")
+        # The menu hangs below it, whichever way the phone lies: a finger beside the menu puts it away. Read once it was pressed, for the
+        # bar may have moved until then.
+        l, t, r, b = self.named("action:more")
+        x = (l + r) // 2
         name = f"menu:more:{name}"
         for _ in range(8):
             at = self.page()["boxes"].get(name)
@@ -337,6 +339,10 @@ class Emulator(Phone):
 
     def enter(self):
         self.shell("input keyevent KEYCODE_ENTER")
+
+    def to_the_end(self):
+        """The caret of the field that has the keys, behind its last letter."""
+        self.shell("input keyevent KEYCODE_MOVE_END")
 
     def erases(self, letters):
         self.shell("input keyevent" + " KEYCODE_DEL" * letters)
@@ -605,6 +611,9 @@ class StandIn(Phone):
 
     def enter(self):
         self.does("key enter")
+
+    def to_the_end(self):
+        self.does("key end")
 
     def erases(self, letters):
         for _ in range(letters):
@@ -920,6 +929,8 @@ class Day:
         if not self.event:
             phone.tap("prep:new")
         phone.tap("prep:in:name")
+        # A finger in the middle of a name of some length is in the middle of its words (run 53125914965).
+        phone.to_the_end()
         word = f"d{n}"
         phone.types(word)
         phone.wait(1)
@@ -998,7 +1009,9 @@ class Day:
         lost = [f"the deck's cards ({cards} of {self.cards})"] if cards != self.cards else []
         lost += [f"said at the table: {words}" for words in self.said if words not in duel]
         lost += [f"asked of Ai: {words}" for words in self.asked if words not in talks]
-        lost += [f"written in the event's name: {word}" for word in self.event if word not in kept]
+        # The whole of it, each word behind the one before: by themselves d1 would be found in d11, and one between two others too.
+        if (whole := "".join(self.event)) not in kept:
+            lost.append(f"written in the event's name: {whole}")
         self.held(not lost, f"{when}: " + ("lost: " + "; ".join(lost) if lost else
                   f"{cards} cards, {len(self.said)} lines of a duel, {len(self.asked)} questions and {len(self.event)} words of an event are kept"))
 

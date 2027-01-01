@@ -132,6 +132,9 @@ enum AppEvent {
     /// An action chosen from the Mac's menu bar.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac has the bar.
     Chosen(neue_core::input::desk_shortcuts::DeskAction),
+    /// The Mac's own Quit, chosen there or by its keys.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Quit,
     /// A minute went by, and this is the memory now.
     Minute(Memory),
     /// The system asked the app to stop.
@@ -283,11 +286,21 @@ impl App {
         self.stands_at = kept.then(|| Instant::now() + place::SETTLES);
     }
 
+    /// As many frames a second as the screen shows that the window is on, where the system says.
+    fn follow_screen(&mut self) {
+        let screen = self.shown.as_ref().and_then(|shown| shown.window.current_monitor());
+        if let Some(rate) = screen.and_then(|screen| screen.refresh_rate_millihertz()) {
+            self.host.set_frames(f64::from(rate) / 1_000.0);
+        }
+    }
+
     fn keep_place(&mut self) {
         if self.stands_at.is_none_or(|at| Instant::now() < at) {
             return;
         }
         self.stands_at = None;
+        // It may stand on another screen now.
+        self.follow_screen();
         if !self.full.told()
             && let Some(bounds) = self.shown.as_ref().and_then(|shown| place::standing(&shown.window))
         {
@@ -334,7 +347,7 @@ impl App {
             Ok(bytes) => self.host.app.given(&name, &bytes),
             Err(why) => {
                 self.host.app.dropping = false;
-                self.host.app.note(format!("{name} could not be read: {why}"));
+                self.host.app.failed(format!("{name} could not be read: {why}"));
             }
         }
         self.host.invalidate();
@@ -518,7 +531,7 @@ impl App {
             // No window to be had: the app is told, and nothing is held for one.
             self.host.app.preview = None;
             self.host.follow_preview();
-            self.host.app.note("The phone preview could not open a window");
+            self.host.app.failed("The phone preview could not open a window");
             return;
         };
         self.beside = Some(Beside {
@@ -555,9 +568,8 @@ impl App {
         let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
         last_resort::puts_away(&shown.window);
-        if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
-            self.host.set_frames(f64::from(rate) / 1_000.0);
-        }
+        self.host.paces();
+        self.follow_screen();
         self.wear_triangle(event_loop);
     }
 
@@ -581,6 +593,17 @@ impl App {
             ElementState::Pressed => Input::Pressed(x, y, button, shift),
             ElementState::Released => Input::Released(x, y, button),
         });
+    }
+
+    /// Whether the window may close. Where its deck is nowhere but here the person is asked first, with the window up so that they see it.
+    fn closes(&mut self) -> bool {
+        let may = self.host.closes();
+        if let (false, Some(shown)) = (may, &self.shown) {
+            shown.window.set_minimized(false);
+            shown.window.focus_window();
+        }
+        self.ask_frame();
+        may
     }
 
     /// The deck and the settings kept before all else as the app closes. Where the drive takes its time the window says so, and stands.
@@ -658,7 +681,11 @@ impl App {
         }
         match event {
             WindowEvent::CloseRequested if self.host.app.previewing() => self.host.app.preview = None,
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {
+                if self.closes() {
+                    event_loop.exit();
+                }
+            }
             WindowEvent::Moved(_) => self.moved(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 self.shown.as_mut().into_iter().for_each(Shown::loses);
@@ -783,6 +810,10 @@ impl App {
         // Asleep until something happens, but for a press held for a hold, a note that is to go or a save that is owed; and
         // nothing is laid out while the window is to have another size at any moment.
         let next = if !waits && self.measure() { self.host.tick() } else { None };
+        if self.host.closes_anyway() {
+            event_loop.exit();
+            return;
+        }
         // Between two events, never inside a frame: a dialog runs the system's own loop.
         self.host.answer_asks();
         if let Some(operator) = &mut self.operator {
@@ -832,7 +863,7 @@ impl App {
     fn user_event(&mut self, event: AppEvent) {
         let event = match event {
             // Heard before the app is asked ([`Preview::user_event`]).
-            AppEvent::Woken | AppEvent::Stopped | AppEvent::Second(_) => return,
+            AppEvent::Woken | AppEvent::Stopped | AppEvent::Quit | AppEvent::Second(_) => return,
             AppEvent::Minute(memory) => {
                 if let Some(guard) = &mut self.guard {
                     self.again |= self.host.guard(guard, &memory);
@@ -953,7 +984,7 @@ fn hosted(
     host.app.builder.away = Some(host.app.waker.clone());
     backups::began(&mut host.app, began);
     if let Some(trace) = crashed {
-        host.app.notes.beside(neue_host::crash::note(trace));
+        host.crashed(trace);
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
@@ -1037,6 +1068,7 @@ fn reaching_out(
     secrets: Option<&Secrets>,
     tunnel: Option<Tunnel>,
 ) -> Option<(Arc<neue_runs::crews::Runs>, Arc<dyn CrewWrites>)> {
+    offline::opens(app);
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
@@ -1093,6 +1125,7 @@ fn reaching_out(
         }),
     );
     backups::opened(app);
+    neue_pages::ai::playbook_series::opened(app);
     // A seminar the app closed on is kept now.
     let here = Here::new(app, crashes::event);
     neue_pages::seminars::opened_by(app, Arc::new(here));
@@ -1206,12 +1239,21 @@ impl Preview {
         }
         #[cfg(target_os = "macos")]
         if self.app.is_some() && self.bar.is_none() {
-            let proxy = std::sync::Mutex::new(self.proxy.clone());
+            let sends = || {
+                let proxy = std::sync::Mutex::new(self.proxy.clone());
+                move |event| {
+                    let proxy = proxy.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    let _ = proxy.send_event(event);
+                }
+            };
+            let (chosen, quit) = (sends(), sends());
             let shows = self.app.as_ref().map_or(menu::Shows { assistant: None }, App::bar_shows);
-            self.bar = menu::MenuBar::up(TITLE, shows, move |action| {
-                let proxy = proxy.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                let _ = proxy.send_event(AppEvent::Chosen(action));
-            });
+            self.bar = menu::MenuBar::up(
+                TITLE,
+                shows,
+                move |action| chosen(AppEvent::Chosen(action)),
+                move || quit(AppEvent::Quit),
+            );
         }
         if let Some(app) = &mut self.app {
             app.open(event_loop);
@@ -1265,6 +1307,13 @@ impl ApplicationHandler<AppEvent> for Preview {
         if matches!(event, AppEvent::Stopped) {
             self.stopped = true;
             event_loop.exit();
+            return;
+        }
+        if matches!(event, AppEvent::Quit) {
+            // As its window's close: a deck that is nowhere else is asked about first.
+            if self.app.as_mut().is_none_or(App::closes) {
+                event_loop.exit();
+            }
             return;
         }
         if let AppEvent::Second(asks) = &event {
@@ -1699,6 +1748,8 @@ mod tests {
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);\n                }\n                self.host.quiet();",
             "host.app.load = Some(Arc::new(load::read));",
+            // A glide is drawn as often as the screen shows a frame.
+            "self.host.paces();",
             "self.again |= self.host.start_again(guard, memory::read);",
             "if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {",
             "operator.follow(&mut self.host);",

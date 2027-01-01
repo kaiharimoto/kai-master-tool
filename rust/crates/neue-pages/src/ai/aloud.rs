@@ -4,6 +4,7 @@
 use neue_core::ai::chat::MODE_DUEL;
 use neue_core::ai::providers::setup_steps::SetupStep;
 use neue_core::ai::voice::spoken;
+use neue_core::model::card::CardId;
 
 use super::notice;
 use super::run::Asked;
@@ -92,17 +93,25 @@ impl Aloud {
     }
 }
 
-/// What it waits on the person for.
+/// What it waits on the person for: of a question what it heard and the cards it shows, as they stand over it, the question, and the answers
+/// it offers (LATER 85).
 fn asked(app: &App, name: &str) -> String {
-    let what = app.held::<AiState>().and_then(|ai| ai.asks.as_ref()).map(|ask| &ask.what);
-    match what {
-        Some(Asked::Confirm { title, detail, .. }) => format!("{name} asks first: {title}. {detail}"),
-        Some(Asked::Question { question, options, .. }) if options.is_empty() => format!("{name} asks: {question}"),
-        Some(Asked::Question { question, options, .. }) => {
-            format!("{name} asks: {question} {}", options.join(", "))
-        }
-        None => String::new(),
-    }
+    let Some(ask) = app.held::<AiState>().and_then(|ai| ai.asks.as_ref()) else { return String::new() };
+    let (question, options, cards, heard) = match &ask.what {
+        Asked::Confirm { title, detail, .. } => return format!("{name} asks first: {title}. {detail}"),
+        Asked::Question { question, options, cards, heard, .. } => (question, options, cards, heard),
+    };
+    let of = |id: &CardId| Some(app.builder.cards.by_id(*id)?.name.clone());
+    // Each thing heard is a sentence of its own.
+    let heard = heard.iter().map(|words| spoken::of(words, MOST)).collect::<Vec<_>>().join(" ");
+    let cards = cards.iter().filter_map(of).collect::<Vec<_>>().join(", ");
+    let parts = [
+        (!heard.is_empty()).then(|| format!("What I heard: {heard}")),
+        (!cards.is_empty()).then(|| format!("Cards: {cards}.")),
+        Some(spoken::of(question, MOST)),
+        Some(options.join(", ")).filter(|all| !all.is_empty()),
+    ];
+    format!("{name} asks: {}", parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
 /// Its last answer in the words a voice says. At its own table it says no more than the log writes of its words.

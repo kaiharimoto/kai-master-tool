@@ -10,7 +10,10 @@ use neue_core::search::card_index::CardIndex;
 /// How many lines are read at most, and how long one may be: a deck is far under both, and a page copied whole by mistake
 /// is not searched for card names line by line.
 const LINES: usize = 200;
-const LONG: usize = 120;
+const LONG: usize = 80;
+/// So many lines more that name no card than do, and it reads as no list: from there on a line with no count beside it is a card
+/// only by its very name. Weighing a line of prose against every name there is takes a tenth of a second, and the window waits.
+const ODD: usize = 5;
 /// The most copies one line may ask for.
 const COPIES: usize = 3;
 
@@ -76,7 +79,8 @@ pub fn read(text: &str, cards: &CardIndex) -> Option<Listed> {
         let (count, name) = if whole.is_some() { (1, line) } else { counted(line) };
         let card = whole.or_else(|| {
             let read = Read { name: name.to_string(), count: 1, section: None };
-            let found = (name.chars().count() <= LONG).then(|| read_cards::resolve(&read, cards))?;
+            let prose = name == line && listed.unknown.len() >= named + ODD;
+            let found = (!prose && name.chars().count() <= LONG).then(|| read_cards::resolve(&read, cards))?;
             found.sure().then_some(found.card).flatten()
         });
         let Some(card) = card.filter(|_| count > 0) else {

@@ -46,6 +46,7 @@ use neue_store::decks;
 use neue_store::secrets::Secrets;
 
 use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
+use super::opened::Opened;
 use super::{Answer, Caller, Host, Step, Within, Worked, banlist, learn, world};
 use crate::lint;
 use crate::pages::duel::duels::Duels;
@@ -197,7 +198,7 @@ fn broken(name: &str) -> String {
 }
 
 /// Whether a call changes or deletes something.
-fn writes(spec: &ToolSpec, input: &Object) -> bool {
+pub(super) fn writes(spec: &ToolSpec, input: &Object) -> bool {
     tool_tiers::tiers_of(spec, Some(input)).iter().any(|t| matches!(t, ToolTier::Write | ToolTier::Destructive))
 }
 
@@ -217,6 +218,9 @@ impl Host {
         match at {
             At::Start => {
                 self.keeps_to_its_deck(app, j, spec);
+                if let Some(why) = self.opened_meanwhile(app, j, spec) {
+                    return no(why);
+                }
                 self.start(app, j, spec)
             }
             At::Budgeted => {
@@ -278,7 +282,10 @@ impl Host {
                 }
                 j.caller.for_the_person = self.for_the_person(j);
                 j.runs = true;
-                Next::Step(self.dispatched(app, j))
+                let before = Opened::now(app);
+                let step = self.dispatched(app, j);
+                self.knows_what_it_opened(app, j, &before);
+                Next::Step(step)
             }
         }
     }
@@ -551,6 +558,9 @@ impl Host {
     /// `dispatch`: what the person allowed of it, by tier, under the profile of the crew it runs in.
     fn permit(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) -> Next {
         let name = spec.name.as_str();
+        if let Some(why) = of_the_open_deck(app, j, name) {
+            return no(why);
+        }
         let judges = self.judges(app, j, spec);
         let Judges { policy, profile, prefs, on, .. } = &judges;
         if let Some(why) = profile.as_ref().and_then(|p| self.outside_profile(app, j, spec, p)) {
@@ -1059,7 +1069,8 @@ fn given_deck(spec: &ToolSpec, input: &mut Object, deck: &str) {
     }
 }
 
-/// The tools whose deck, where none is named, is another than the open one: the event's, a seat's at the table, a new show's.
+/// The tools whose deck, where none is named, is another than the open one: the event's, a seat's at the table, a new show's, the one
+/// another is measured against.
 const DECK_OF_ITS_OWN: &[&str] = &[
     "set_event",
     "log_game",
@@ -1069,7 +1080,38 @@ const DECK_OF_ITS_OWN: &[&str] = &[
     "duel_setup",
     "duel_combo",
     "duel_opponent",
+    "match_request",
 ];
+
+/// The tools that work on the deck open in the builder and can be given no other.
+const OPEN_ALONE: &[&str] = &[
+    "edit_deck",
+    "set_groups",
+    "rename_deck",
+    "save_deck",
+    "undo",
+    "export_deck",
+    "deck_compare",
+    "mapper_ablate",
+    "mapper_stress",
+    "deck_ratios",
+    "mapper_preset",
+    "match_request",
+];
+
+/// Why a swarm's call would be about the deck the person has open, and not about its own: it is judged as its own, and would change or
+/// measure theirs.
+fn of_the_open_deck(app: &App, j: &Judged, name: &str) -> Option<String> {
+    let (own, called) = j.caller.about.as_ref()?;
+    // Cards like those of one of the deck's groups: of the open one's.
+    let grouped = name == "similar_cards" && given(&j.input, "group").is_some();
+    let other = app.builder.deck_id.as_ref() != Some(own);
+    (other && (grouped || OPEN_ALONE.contains(&name))).then(|| {
+        format!(
+            "{name} works on the deck that is open in the builder, and that is another than this swarm's, \u{201c}{called}\u{201d}: the person opened it. Work with the tools that take a deck_id, and say in your report what is left to do."
+        )
+    })
+}
 
 /// What a call is judged by.
 struct Judges {
@@ -1181,7 +1223,7 @@ pub(crate) fn scope_on(app: &mut App, on: Option<&(String, String)>) -> Option<M
 }
 
 /// The web a call that names none is about.
-fn web_in_view(app: &mut App, on: Option<&(String, String)>) -> Option<String> {
+pub(super) fn web_in_view(app: &mut App, on: Option<&(String, String)>) -> Option<String> {
     if on.is_some() {
         return scope_on(app, on).filter(|s| s.kind == MemoryKind::Web).map(|s| s.id);
     }
@@ -1233,42 +1275,42 @@ pub(super) fn describe(name: &str, input: &Object) -> String {
 /// The tools that delete whose card says by itself what goes.
 const NAMED: [&str; 4] = ["delete_deck", "delete_web", "remove_from_web", "world_app"];
 
+/// The most of a name on such a card.
+const NAME: usize = 160;
+
 /// `consequence`: what a tool that deletes will do, for the card.
 fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String, String), String> {
     let string = |key: &str| tool_spec::string(input, key);
+    // Its own marks made single: no name ends the quotation and goes on as the card's own words.
+    let name = |of: &str| reading::quote(of, NAME);
     let deck = |app: &App| -> Result<String, String> {
         let id = string("deck_id").ok_or("NullPointerException")?;
         let stored = app.library.as_deref().map(|l| decks::by_id(l, id)).transpose().map_err(|why| why.to_string())?;
-        Ok(stored.flatten().map_or_else(|| "this deck".to_string(), |s| s.entry.named()))
+        Ok(stored.flatten().map_or_else(|| name("this deck"), |s| name(&s.entry.named())))
     };
     let web = |app: &mut App| {
-        app.with(|webs: &mut Webs, _| webs.library().by_id(string("web_id")).map(|w| (w.named(), w.entries.len())))
+        app.with(|webs: &mut Webs, _| {
+            webs.library().by_id(string("web_id")).map(|w| (name(&w.named()), w.entries.len()))
+        })
     };
     let gone = "This cannot be undone.";
     Ok(match spec.name.as_str() {
-        "delete_deck" => (
-            format!("Delete \u{201c}{}\u{201d}?", deck(app)?),
-            format!("It will be removed from the library for good. {gone}"),
-        ),
+        "delete_deck" => {
+            (format!("Delete {}?", deck(app)?), format!("It will be removed from the library for good. {gone}"))
+        }
         "delete_web" => {
-            let (name, decks) = web(app).unwrap_or(("?".into(), 0));
-            (
-                format!("Delete the web \u{201c}{name}\u{201d}?"),
-                format!("The web and its {decks} decks will be deleted. {gone}"),
-            )
+            let (name, decks) = web(app).unwrap_or((name("?"), 0));
+            (format!("Delete the web {name}?"), format!("The web and its {decks} decks will be deleted. {gone}"))
         }
         "remove_from_web" => {
-            let from = web(app).map_or("the web".into(), |(name, _)| name);
-            (
-                format!("Remove \u{201c}{}\u{201d} from \u{201c}{from}\u{201d}?", deck(app)?),
-                "The web's copy of the deck is deleted with it.".into(),
-            )
+            let from = web(app).map_or_else(|| name("the web"), |(name, _)| name);
+            (format!("Remove {} from {from}?", deck(app)?), "The web's copy of the deck is deleted with it.".into())
         }
         "world_app" => {
             let slug = kotlin::lowercase(given(input, "slug").unwrap_or_default());
             let made = app.held::<Worlds>().and_then(|w| w.desk.apps.iter().find(|m| m.slug == slug));
             (
-                format!("Delete the app \u{201c}{}\u{201d}?", made.map_or(slug, AppManifest::title)),
+                format!("Delete the app {}?", name(&made.map_or(slug, AppManifest::title))),
                 format!("Its code, its earlier versions and everything kept in it go. {gone}"),
             )
         }

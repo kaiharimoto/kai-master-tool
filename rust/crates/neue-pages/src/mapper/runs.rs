@@ -1007,7 +1007,7 @@ pub(super) struct Lesson {
 fn taught(app: &mut App, line: &MapLine, opened: &Opened, lesson: &Lesson) {
     if opened.record.is_none() || opened.problem.is_some() {
         let why = opened.problem.as_deref().unwrap_or("the hand could not be dealt");
-        app.note(format!("Not taught: the line no longer plays on the deck as it is ({why})"));
+        app.failed(format!("Not taught: the line no longer plays on the deck as it is ({why})"));
         return;
     }
     let at = now();
@@ -1022,7 +1022,7 @@ fn watch(app: &mut App, line: &MapLine, opened: &Opened) {
     let record = opened.record.as_deref().and_then(DuelCodec::decode);
     let Some(game) = record.and_then(|record| DuelGame::of(&record).ok()) else {
         let why = opened.problem.as_deref().unwrap_or("the hand could not be dealt");
-        app.note(format!("The line could not be played: {why}"));
+        app.failed(format!("The line could not be played: {why}"));
         return;
     };
     let cards: Vec<String> = line.starter().iter().map(|c| name(app, *c)).collect();
@@ -1031,7 +1031,7 @@ fn watch(app: &mut App, line: &MapLine, opened: &Opened) {
     app.with(|duels: &mut Duels, _| duels.open_game(&title, &game));
     app.go(PageId::Duel, None);
     if let Some(why) = &opened.problem {
-        app.note(format!("The line stopped short: {why}"));
+        app.failed(format!("The line stopped short: {why}"));
     }
 }
 

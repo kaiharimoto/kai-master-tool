@@ -34,6 +34,13 @@ fn apart(form: Form, size: (i32, i32), density: f32) -> (Table, String, String) 
     let header = DuelHeader { id: "apart".into(), seed: 7, seats, ..DuelHeader::default() };
     t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
     t.duels(|d, app| d.start(app, &header));
+    // Nobody is named as it is dealt, and the near seat then takes the cover off.
+    assert!(t.duel().covered && t.bottom() == 0);
+    for name in [&ours.name, &theirs.name] {
+        silent(&t, name, "under the cover");
+    }
+    t.key("enter");
+    assert!(!t.duel().covered);
     (t, theirs.name, ours.name)
 }
 
@@ -367,6 +374,29 @@ fn replayed(form: Form, size: (i32, i32), density: f32) {
     silent(&t, &theirs, "a step cut and a note written");
     t.duels(|d, app| d.branch(app));
     silent(&t, &theirs, "played on from");
+}
+
+/// A replay opened as the table waits for its next player is there to be watched, and the table under it is covered still.
+#[test]
+fn a_replay_is_watched_over_a_covered_table() {
+    let (mut t, theirs, ours) = apart(Form::Desk, (1920, 1080), 1.0);
+    let id = t.duels(|d, app| {
+        d.save_replay(app, "");
+        format!("r{}", d.now())
+    });
+    t.duels(|d, app| d.swap(app));
+    let waits = "turn to look.";
+    assert!(t.window.mentions(waits));
+    t.duels(|d, _| assert!(d.open_replay(&id, None)));
+    // By the eyes of the one at the bottom, as any replay is.
+    t.duels(|d, _| d.seek(usize::MAX));
+    assert!(!t.window.mentions(waits) && t.everything().iter().any(|w| w.contains(&theirs)), "{:?}", t.window.said());
+    silent(&t, &ours, "watched");
+    t.duels(|d, _| d.close_replay());
+    assert!(t.window.mentions(waits), "{:?}", t.window.said());
+    for name in [&ours, &theirs] {
+        silent(&t, name, "the table again");
+    }
 }
 
 #[test]

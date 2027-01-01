@@ -3,6 +3,7 @@
 //! returns the words Kotlin shows in its note or toast, which the shell says in its log. Pure, so the host's tests hold
 //! it.
 
+use neue_core::deck::untitled::brought;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -40,7 +41,7 @@ pub(crate) fn imported(cards: usize, warning: &str) -> String {
 /// that were no card counted.
 fn adopt(state: &mut BuilderState, parsed: YdkParseResult, name: &str) -> String {
     let skipped = parsed.warnings.len();
-    state.adopt(parsed.document.deck, name, parsed.document.extended);
+    state.adopt(parsed.document.deck, brought(name), parsed.document.extended);
     let warning = match skipped {
         0 => String::new(),
         1 => " (1 line skipped)".to_string(),
@@ -332,6 +333,17 @@ mod tests {
             assert_eq!(pasted(&mut app, words), None, "{words}");
         }
         assert_eq!(held(&app)[0], [1, 1, 1], "the deck is as it was");
+    }
+
+    /// Each line of prose weighed against every name there is would hold the window for a minute, were an article pasted by mistake.
+    #[test]
+    fn after_a_few_odd_lines_only_what_a_count_stands_beside_is_weighed() {
+        let mut app = named();
+        let listed = format!("3 Made-up Lantern\nMade-up Lantren{}", "\n1 Made-up Lantren".repeat(6));
+        assert_eq!(pasted(&mut app, &listed).as_deref(), Some("Imported 10 cards."), "a name with a letter wrong");
+        let chat = format!("so\nhere\nit\nis\nat last\nMade-up Lantren{}", "\n1 Made-up Lantren".repeat(6));
+        let said = pasted(&mut app, &chat).expect("a list all the same");
+        assert!(said.starts_with("Imported 6 cards.") && held(&app)[0].len() == 6, "{said}");
     }
 
     #[test]

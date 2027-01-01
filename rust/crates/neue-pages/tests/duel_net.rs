@@ -115,7 +115,8 @@ fn seated() -> (Table, Table, String) {
 /// Whether the guest's table stands where the host's log does.
 fn level(two: &[&mut Table]) -> bool {
     let host = two[0].duel().game.as_ref().map(|g| g.cursor);
-    let sent = two[1].duel().net.lines.last().map(|l| usize::try_from(l.i).expect("a line") + 1);
+    // None for a number no line has, which the other end may send and the next true one puts right.
+    let sent = two[1].duel().net.lines.last().and_then(|l| usize::try_from(l.i).ok()).map(|i| i + 1);
     host == sent
 }
 
@@ -1008,6 +1009,41 @@ fn another_duel_put_on_the_table_leaves_the_one_of_two() {
     assert!(!host.duel().networked());
     until(&mut [&mut guest], "the end", |two| two[0].duel().net.gone);
     assert_eq!(guest.note(), "Player 1 left the table.");
+}
+
+/// B1884: played and not ended, it is given up by the person's own press and by nothing else, and is among the replays then.
+#[test]
+fn a_duel_of_two_still_going_is_not_dealt_over_without_a_word() {
+    let kept = |t: &mut Table| {
+        t.duels(|d, _| d.load_replays());
+        t.duel().library.replays.len()
+    };
+    let (mut host, mut guest, code) = seated();
+    let header = common::table::header(&host.window);
+    let mine = guests_monster(&guest);
+    let put = Move { uid: mine, to: zone(1, ZoneKind::Monster, 1), pos: None, how: None, over: false };
+    both(&mut host, &mut guest, "the guest's move", |_, guest| {
+        assert!(guest.duels(|d, app| d.act(app, &[DuelAction::Move(put)], Some(1))));
+    });
+    let going = host.duel().game.as_ref().expect("a duel").header.id.clone();
+    host.duels(|d, app| d.start(app, &header));
+    assert!(host.duel().networked() && host.duel().game.as_ref().is_some_and(|g| g.header.id == going));
+    assert!(host.note().starts_with("Your duel with Player 1 has not ended. "), "{}", host.note());
+    assert!(!guest.duel().net.gone);
+    assert_eq!(kept(&mut host), 0);
+    host.click("shell:note");
+    assert!(!host.duel().networked() && host.duel().game.as_ref().is_some_and(|g| g.header.id == header.id));
+    assert_eq!(kept(&mut host), 1);
+    until(&mut [&mut guest], "the end", |two| two[0].duel().net.gone);
+    assert_eq!(guest.note(), "Player 1 left the table.");
+    // Left by its host first, it is kept as another takes its place, and nothing is asked.
+    let (mut host, guest, _) = seated();
+    host.played("lp o -100");
+    host.duels(|d, _| d.leave_table());
+    host.duels(|d, app| d.start(app, &header));
+    assert!(host.duel().game.as_ref().is_some_and(|g| g.header.id == header.id));
+    assert_eq!(kept(&mut host), 1);
+    drop((guest, code));
 }
 
 #[test]
@@ -2090,7 +2126,11 @@ fn a_phone_sides_by_its_own_plan() {
     let library = app.library.as_deref().expect("a library");
     let second = SidePlan { out: out.clone(), into: into.clone(), ..SidePlan::default() };
     let river = Matchup { id: "m".into(), name: "River Clock".into(), second, ..Matchup::default() };
-    let siding = deck_siding::write(None, &DeckSiding { matchups: vec![river] });
+    // One from before against the same deck, which no page sides by any more, is not offered under the same name.
+    let plan = SidePlan { out: vec![deck.main[2]], into: vec![deck.side[2]], ..SidePlan::default() };
+    let before = Matchup { id: "before".into(), second: plan, ..river.clone() };
+    let linked = Matchup { id: "m".into(), deck_id: Some("river".into()), ..river };
+    let siding = deck_siding::write(None, &DeckSiding { matchups: vec![before, linked] });
     neue_store::decks::save(library, "deck-Lantern Parade", "Lantern Parade", &deck, siding.as_ref(), "", 1)
         .expect("kept");
     phone.window.hands.app.builder.deck_id = Some("another".into());
@@ -2102,6 +2142,7 @@ fn a_phone_sides_by_its_own_plan() {
     phone.click("duel:games:side");
     assert!(phone.window.mentions("your deck and your Side Deck are there"));
     assert!(phone.window.says("River Clock, going second") && !phone.window.says("River Clock, going first"));
+    assert!(!phone.window.has("duel:siding:plan:1"));
     phone.click("duel:siding:plan:0");
     assert!(phone.window.says("2 out \u{b7} 2 in"), "{:?}", phone.window.said());
     phone.click("lounge:side:undo");

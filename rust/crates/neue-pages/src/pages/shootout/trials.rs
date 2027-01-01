@@ -43,6 +43,21 @@ enum Doing {
 #[derive(Default)]
 pub(super) struct Trials {
     doing: Vec<Doing>,
+    /// The one hand it shows, for the last answer to be changed; it goes once that is done.
+    only: Option<String>,
+}
+
+/// The person's last answer open to be changed, which the log keeps as an answer changed: the first one stays written beside it, and
+/// what Ai said of the hand before stands. Whether there is one.
+pub(super) fn last(app: &mut App) -> bool {
+    app.with(|s: &mut Shootouts, app| {
+        // Another deck's or another opponent's hands may be on the page since, and a hand may have been erased.
+        let here = |id: &String| s.log.as_ref().is_some_and(|log| log.trials.iter().any(|t| t.id == *id));
+        let Some(id) = s.last.clone().filter(here) else { return false };
+        s.list(Behind::All);
+        app.open_dialog(Trials { doing: vec![Doing::Changing(id.clone())], only: Some(id) });
+        true
+    })
 }
 
 /// The answers a hand was offered, best to worst, or a comparison's two hands: as kept, and in words.
@@ -257,11 +272,17 @@ impl Dialog for Trials {
     }
 
     fn title(&self, app: &App) -> String {
+        if self.only.is_some() {
+            return "Your last answer".to_string();
+        }
         let listed = app.held::<Shootouts>().and_then(|s| Some(title(app, s, s.behind.as_ref()?)));
         listed.unwrap_or_default()
     }
 
     fn describes(&self, app: &App) -> Option<String> {
+        if self.only.is_some() {
+            return Some("An answer before it is changed under Results, behind a card's number.".to_string());
+        }
         let trials = app.held::<Shootouts>()?.behind.as_ref()?.trials.as_ref()?;
         // A hand that Ai answered too is listed with each answer, and is one hand, as the number's own count has it.
         let hands: std::collections::HashSet<&str> =
@@ -283,6 +304,13 @@ impl Dialog for Trials {
         };
         let alone = s.stand.as_ref().is_none_or(crate::shootout::Stand::alone);
         let line = Line { kit, app, s, alone, ai: app.assistant() };
+        if let Some(only) = &self.only {
+            let found = trials.iter().enumerate().find(|(_, t)| t.0.id == *only);
+            return Some(found.map_or_else(
+                || kit.words("That hand has been erased.", false, true),
+                |(i, t)| line.draw(i, t, self.doing(only)),
+            ));
+        }
         let shown = trials.iter().take(MOST).enumerate();
         let mut lines: Vec<Node> = shown.map(|(i, t)| line.draw(i, t, self.doing(&t.0.id))).collect();
         if trials.len() > MOST {
@@ -309,11 +337,17 @@ impl Dialog for Trials {
             GONE => app.with(|s: &mut Shootouts, _| s.erase(&t)),
             TO => {
                 let to = to.parse::<usize>().ok().and_then(|at| options(&t, alone).get(at).copied());
-                if let Some((to, _)) = to.filter(|(to, _)| Some(*to) != t.given()) {
+                if let Some((to, words)) = to.filter(|(to, _)| Some(*to) != t.given()) {
                     app.with(|s: &mut Shootouts, _| s.adjust(&t, to));
+                    if self.only.is_some() {
+                        app.note(format!("Your last answer is \u{201c}{words}\u{201d} now."));
+                    }
                 }
             }
             _ => {}
+        }
+        if self.only.is_some() && matches!(what, TO | KEEP | GONE) {
+            return After::Closes;
         }
         After::Stays
     }

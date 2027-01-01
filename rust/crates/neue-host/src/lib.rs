@@ -38,7 +38,9 @@ pub mod last;
 #[cfg(unix)]
 pub mod lent;
 pub mod log;
+pub mod lost;
 pub mod notices;
+mod pace;
 pub mod panics;
 pub mod pool;
 #[cfg(test)]
@@ -47,7 +49,9 @@ mod quick;
 pub mod reader;
 pub mod seed;
 pub mod session_end;
+pub mod spare;
 pub mod system;
+pub mod unkept;
 pub mod waiting;
 
 use std::sync::Arc;
@@ -80,8 +84,9 @@ use neue_pages::pages::duel::duels::Duels;
 use neue_pages::phone_preview::{self, Viewport};
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::takes;
-use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
+use neue_pages::shell::{App, Beside, Drawn, Note, PageId, Pointer, SETTLES, Shell};
 use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, webs, world};
+use neue_profile::Cause;
 use neue_store::Seen;
 use neue_store::prefs::{self, SaveError};
 use neue_store::shelf::{Answer, Asked};
@@ -97,6 +102,9 @@ pub const AUTO_SAVE: Duration = Duration::from_millis(1_500);
 /// A changed setting is kept this long after the last change (`NeueState.update`'s 400 ms), so a wheel turning writes once.
 pub const KEEP_SETTINGS: Duration = Duration::from_millis(400);
 
+/// What a failure told of was to save.
+const THE_DECK: &str = "the deck";
+const THE_SETTINGS: &str = "the settings";
 /// How long after a write that failed it is tried again: a disk that was full or a database another program held may be
 /// free by then, and a person who has stopped typing never makes the edit that would try it.
 pub const TRY_AGAIN: Duration = Duration::from_secs(10);
@@ -225,6 +233,15 @@ pub struct Host {
     fonts: Fonts,
     /// How the app is to close by itself; none while it is to stay.
     pub leaves: Option<Leaves>,
+    /// How it was to close when the person was asked about a deck that is nowhere ([`unkept`]), and whether their yes stands now.
+    goes: Option<unkept::Way>,
+    anyway: bool,
+    /// The person knows what is lost by closing now: they let it go.
+    told_so: bool,
+    /// When it is looked at whether all is saved that the person was told is not; none while they were told of nothing.
+    owing: unkept::Owing,
+    /// Why the library would not take the deck the last time it was asked.
+    refused: Option<String>,
     /// The app: the builder's state, the cards' pictures and the hands, and what the pages share.
     pub app: App,
     /// The window's frame and its pages.
@@ -266,8 +283,12 @@ pub struct Host {
     copied: Option<guard::Copied>,
     /// Its file, where that was before the library had its say ([`Host::copy_early`]).
     early: Option<guard::Early>,
+    /// What this run left to be said at the next start of what could not be kept.
+    word: Option<String>,
     /// What the last run left to be said ([`Host::restarted`]).
     left: Option<guard::Left>,
+    /// The trace of the crash the last run ended in.
+    crashed: Option<String>,
     /// The deck nobody saved, for a crash's hook, and which one was left there last ([`crash_copy`]).
     standing: crash_copy::Standing,
     stood: Option<(Option<String>, u64, String)>,
@@ -319,6 +340,8 @@ pub struct Host {
     frame: Duration,
     /// Whether the system said how long that is.
     told_frames: bool,
+    /// When what moves on the page takes its steps.
+    pace: pace::Pace,
     metered: Option<Instant>,
     /// When the first picture failed for want of a network since they were last asked for, on the hands' clock.
     missed_at: Option<i64>,
@@ -377,6 +400,11 @@ impl Host {
         let mut host = Host {
             fonts,
             leaves: None,
+            goes: None,
+            anyway: false,
+            told_so: false,
+            owing: unkept::Owing::default(),
+            refused: None,
             app: loaded.app,
             shell: Shell::new(),
             pictures,
@@ -399,7 +427,9 @@ impl Host {
             hold: None,
             copied: None,
             early: None,
+            word: None,
             left: None,
+            crashed: None,
             standing: crash_copy::Standing::default(),
             stood: None,
             owed: (false, false),
@@ -427,6 +457,7 @@ impl Host {
             day_round: None,
             frame: Duration::from_secs_f64(1.0 / 60.0),
             told_frames: false,
+            pace: pace::Pace::default(),
             metered: None,
             missed_at: None,
             was: None,
@@ -573,6 +604,8 @@ impl Host {
         self.focused = focused;
         sync::looked_at(&mut self.app, focused);
         if focused {
+            let now = self.now();
+            neue_pages::offline::looked_at(&mut self.app, now);
             self.shown = None;
             self.somebody(self.now());
         } else {
@@ -1351,12 +1384,17 @@ impl Host {
         }
     }
 
-    /// The screen shows so many frames a second: the frame meter asks for no more.
+    /// The screen shows so many frames a second: neither the frame meter nor what moves asks for more.
     pub fn set_frames(&mut self, a_second: f64) {
         if a_second >= 1.0 {
             self.frame = Duration::from_secs_f64(1.0 / a_second);
             self.told_frames = true;
         }
+    }
+
+    /// What moves on the page takes no more steps than the screen shows frames: sixty a second where the system does not say how many that is.
+    pub fn paces(&mut self) {
+        self.pace.keep();
     }
 
     /// How many frames a second the screen shows, where the system said.
@@ -1630,6 +1668,8 @@ impl Host {
     /// not, or that could not be saved, is copied beside the library.
     pub fn closing(&mut self) {
         self.keeps_first();
+        let refused = self.last.refused();
+        self.leaves_word_of(&refused);
         // Whoever goes on after all waits for the library as ever.
         if let Some(library) = &self.app.library {
             library.waits_as_ever();
@@ -1733,6 +1773,13 @@ impl Host {
         last.at("the words typed to Ai");
         let kept = neue_pages::ai::hands::keep_unsent(&mut self.app);
         last.done(last::UNSENT, !kept);
+        // A dialog may ask the library whether its deck is still there, which is why it comes last of the files.
+        last.at("what is half written in a dialog");
+        let kept = self.app.keeps_drafts();
+        if let Err(why) = &kept {
+            (self.say)(&format!("what was being written was not kept: {why}"));
+        }
+        last.done(last::DRAFTS, kept.is_err());
     }
 
     /// What the library was asked for as the app closes, waited for: the deck, a copy of one that is not there, and the settings.
@@ -1778,7 +1825,10 @@ impl Host {
         if self.app.builder.prefs.auto_save {
             self.save();
         }
-        self.copy_out_of_sight();
+        // Before anything that may take its time: the system gives a few seconds, and says nothing when they are over (B1815).
+        if owes_deck(&self.app) && !neue_pages::library::is_kept(&self.app) {
+            self.copy_early();
+        }
         self.keep_duel();
         world::keep(&mut self.app);
         present::holder::out_of_sight(&mut self.app);
@@ -1787,6 +1837,7 @@ impl Host {
         // What changed since the last input is owed with the rest.
         self.follow();
         self.keep_settings();
+        self.outlives_being_put_down();
     }
 
     /// An update handed to Android's installer (`NeueUpdates.beforeInstaller`): its prompt only pauses the app, and ends it with no
@@ -1982,7 +2033,12 @@ impl Host {
         match heard.came {
             Ok(seen) => {
                 self.told.0 = false;
+                self.app.notes.mended(THE_DECK);
                 self.saw(seen);
+                // The library has it, so what was copied for want of that is of no deck any more.
+                if !owes_deck(&self.app) {
+                    self.uncopy();
+                }
                 if heard.by_hand {
                     let said = neue_pages::library::saved_words(&self.app);
                     self.app.builder.say(said);
@@ -2077,6 +2133,7 @@ impl Host {
             }
         }
         let failed = own.or(other);
+        self.owing.why = failed.as_ref().map(ToString::to_string);
         if failed.is_none() {
             self.saw(seen);
         }
@@ -2084,19 +2141,20 @@ impl Host {
         if settings || classic {
             self.told.1 = failed.is_some();
         }
+        if failed.is_none() && (settings || classic) {
+            self.app.notes.mended(THE_SETTINGS);
+        }
         if let Some(why) = failed.filter(|_| !told) {
-            let (words, lasts) = match why {
-                SaveError::Sqlite(why) => {
-                    (format!("The settings could not be kept: {why}. They will be tried again."), 20_000)
+            let words = match why {
+                SaveError::Sqlite(_) => {
+                    self.owing.at = self.owing.at.or(self.keep_at);
+                    format!("The settings could not be kept: {why}. They will be tried again.")
                 }
-                _ => (
-                    "The settings kept here are ones this version cannot read whole. They are left as they are, and \
+                _ => "The settings kept here are ones this version cannot read whole. They are left as they are, and \
                       changes last only while the app is open."
-                        .to_string(),
-                    30_000,
-                ),
+                    .to_string(),
             };
-            self.app.note_lasting(words, lasts);
+            self.app.notes.beside(Note::failed(words).of(THE_SETTINGS));
             self.invalidate();
         }
     }
@@ -2163,7 +2221,9 @@ impl Host {
             self.follow();
             self.invalidate();
         }
-        if open && (woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
+        let waits = self.pace.next(self.frame, Instant::now()).is_some();
+        if open && (woken || !waits && self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
+            self.pace.takes(self.frame, Instant::now());
             self.dispatch(Input::Tick);
         }
         let moves = self.ground_moves(self.now());
@@ -2184,6 +2244,7 @@ impl Host {
         let companion = self.companion_tick();
         let round = self.round_tick();
         let again = self.asks_again();
+        let owing = self.kept_after_all();
         // Last, since a note may have gone and a deck been saved by all this, and nothing may happen for an hour after.
         if open {
             self.say_what_was_left();
@@ -2202,7 +2263,8 @@ impl Host {
             .shell
             .wakes(&self.app, now)
             .filter(|_| open)
-            .map(|at| Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
+            .map(|at| Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)))
+            .map(|at| self.pace.next(self.frame, Instant::now()).map_or(at, |next| at.max(next)));
         // Material's next step, or the moment nobody has been there for a minute.
         let moves = self.ground_moves(now);
         let step =
@@ -2222,6 +2284,7 @@ impl Host {
             .chain(companion)
             .chain(round)
             .chain(again)
+            .chain(owing)
             .chain(meter)
             .chain(heals)
             .chain(self.settling)
@@ -2260,13 +2323,27 @@ impl Host {
     /// The deck on the builder was not saved.
     fn not_saved(&mut self, why: &str) {
         (self.say)(&format!("the deck was not saved: {why}"));
+        self.refused = Some(why.to_string());
         // Said on the window once, and tried again until it is written: the deck is only in memory until then. With Auto
         // save off nothing is written unasked: what stands on the builder by then may be more than the save asked for.
         let again = self.app.builder.prefs.auto_save;
         self.save_at = again.then(|| Instant::now() + TRY_AGAIN);
+        self.owing.at = self.owing.at.or(self.save_at);
         if !std::mem::replace(&mut self.told.0, true) {
-            let next = if again { "It will be tried again" } else { "Save it again in a moment" };
-            self.app.note(format!("The deck was not saved: {why}. {next}."));
+            self.app.notes.beside(
+                Note::failed(match (Cause::of(why), again) {
+                    (Some(Cause::Full), true) => {
+                        "The disk is full, so the deck is not saved yet. Make some room, and Neue saves it by itself."
+                            .into()
+                    }
+                    (Some(Cause::Full), false) => {
+                        "The disk is full, so the deck is not saved. Make some room, then save it again.".into()
+                    }
+                    (_, true) => format!("The deck was not saved: {why}. It will be tried again."),
+                    (_, false) => format!("The deck was not saved: {why}. Save it again in a moment."),
+                })
+                .of(THE_DECK),
+            );
             self.invalidate();
         }
     }
@@ -2298,6 +2375,7 @@ impl Host {
         match saved {
             Ok(()) => {
                 self.told.0 = false;
+                self.app.notes.mended(THE_DECK);
                 self.sees();
                 // Saved, it is nothing for a crash to copy.
                 self.leave_standing();

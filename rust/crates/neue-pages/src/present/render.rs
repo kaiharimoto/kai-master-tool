@@ -2,7 +2,7 @@
 //! take says was shown at its moment, with the camera's picture of that moment in its zone; and handed on to be written.
 //!
 //! It is drawn on a thread of its own and the window goes on. The cards' pictures are the window's, so the thread says which it
-//! wants and waits for them; the presentation's own it reads itself. The video is written beside the take under a name no take
+//! wants and waits for them; the presentation's own, and the cards' originals, it reads itself. The video is written beside the take under a name no take
 //! has for its video, and given its own only once it is whole.
 
 use std::cell::RefCell;
@@ -34,6 +34,7 @@ use super::paint::{self, Shows, View};
 use super::pictures::{self, SlidePictures};
 use super::show::Playing;
 use super::stand::{self, Place};
+use crate::art_library::Library;
 use crate::faces::Faces;
 use crate::rules::ListWorn;
 use crate::work::{Asked, Tell};
@@ -101,6 +102,8 @@ pub(super) struct Order {
     pub size: (i32, i32),
     /// Held while a video is made.
     pub one: Arc<Mutex<()>>,
+    /// The cards' originals, which it reads and decodes itself.
+    pub library: Option<Arc<Library>>,
     /// What it wants of the window, and how many of the pictures wanted have come so far, told as each does.
     pub props: Receiver<Given>,
 }
@@ -344,7 +347,10 @@ fn made(order: &Order, asked: &Asked, tell: &Tell<Told>) -> Result<&'static str,
         }
     }
     faces.wear(props.worn);
-    let held = Held {
+    if let Some(library) = &order.library {
+        faces.drawn_from(library);
+    }
+    let mut held = Held {
         kit: Kit::new(Fonts::new()?, order.colours, 1.0),
         faces,
         cards: props.cards,
@@ -381,10 +387,15 @@ fn made(order: &Order, asked: &Asked, tell: &Tell<Told>) -> Result<&'static str,
             held.pictures.frame();
             held.faces.frame();
             // By way of a picture, as a window's are: Skia folds a picture's layers, and one drawn at once is a step of a colour off.
-            let mut recorder = PictureRecorder::new();
-            let bounds = skia_safe::Rect::from_wh(size.0 as f32, size.1 as f32);
-            stage.draw(recorder.begin_recording(bounds, false), &held, camera.as_ref(), frame.at_ms);
-            let picture = recorder.finish_recording_as_picture(None).ok_or("a frame could not be drawn")?;
+            let picture = loop {
+                let mut recorder = PictureRecorder::new();
+                let bounds = skia_safe::Rect::from_wh(size.0 as f32, size.1 as f32);
+                stage.draw(recorder.begin_recording(bounds, false), &held, camera.as_ref(), frame.at_ms);
+                // A card drawn larger than its small picture has pixels for is drawn again from its original.
+                if !held.faces.sharpened() {
+                    break recorder.finish_recording_as_picture(None).ok_or("a frame could not be drawn")?;
+                }
+            };
             surface.canvas().draw_picture(&picture, None, None);
             pixels = Arc::new(read(&mut surface, &info)?);
         }

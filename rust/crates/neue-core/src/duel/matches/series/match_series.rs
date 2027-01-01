@@ -77,12 +77,12 @@ kotlinx_class! {
 
 /// `BEST_OF`.
 pub const BEST_OF: usize = 3;
+/// The games a match takes at most: two players who draw again and again would never be done.
+pub const MOST: usize = 7;
 /// `TURNS`: a game's turns at most.
 pub const TURNS: i32 = 10;
 /// `SEED`.
 pub const SEED: i64 = 1_000_003;
-/// A cue of the app's own players is bounded by its budget, never by the clock.
-const UNTIMED: i64 = 24 * 60 * 60 * 1000;
 
 /// `seeds(pairs, base)`: each seed twice, each side going first once.
 #[must_use]
@@ -96,35 +96,31 @@ pub fn game_seed(seed: i64, game: i32) -> i64 {
     mix(seed, i64::from(1_000_i32.wrapping_add(game)))
 }
 
-/// `nextFirst(last)`: the loser goes first; after a draw, who did.
+/// `nextFirst(last)`: the loser goes first; after a draw somebody is chosen by chance again, the same for every match of this seed.
 #[must_use]
-pub fn next_first(last: &SeriesGame) -> i32 {
-    last.winner.map_or(last.first, |w| 1_i32.wrapping_sub(w))
+pub fn next_first(games: &[SeriesGame], seed: i64) -> i32 {
+    let Some(last) = games.last() else { return 0 };
+    let chance = || i32::from((game_seed(seed, i32::try_from(games.len()).unwrap_or(0)) >> 32) & 1 == 1);
+    last.winner.map_or_else(chance, |w| 1_i32.wrapping_sub(w))
 }
 
 fn wins(games: &[SeriesGame], seat: i32) -> usize {
     games.iter().filter(|g| g.winner == Some(seat)).count()
 }
 
-/// `winner(games)`: the first to two; after three, the one with more; none for a match drawn or not over.
+/// `winner(games)`: whoever has won two; none for a match that is not over, or one that reached [`MOST`] games without that.
+///
+/// A match is won by two wins alone, by the tournament policy's 2.5, and a drawn game is played past. Three games were the end here,
+/// and one win beside two draws was a match won (B1819).
 #[must_use]
 pub fn winner(games: &[SeriesGame]) -> Option<i32> {
-    let (a, b) = (wins(games, 0), wins(games, 1));
-    if a >= 2 {
-        Some(0)
-    } else if b >= 2 {
-        Some(1)
-    } else if games.len() < BEST_OF || a == b {
-        None
-    } else {
-        Some(i32::from(b > a))
-    }
+    [0, 1].into_iter().find(|seat| wins(games, *seat) > BEST_OF / 2)
 }
 
 /// `over(games)`.
 #[must_use]
 pub fn over(games: &[SeriesGame]) -> bool {
-    games.len() >= BEST_OF || wins(games, 0) >= 2 || wins(games, 1) >= 2
+    games.len() >= MOST || winner(games).is_some()
 }
 
 /// `decksFor(d, game, goesFirst, isExtra)`: the deck as it is played in this game.
@@ -216,11 +212,11 @@ pub fn play_until(
                 }
             })
             .collect();
-        let game = i32::try_from(n).expect("one of three");
+        let game = i32::try_from(n).expect("a few games");
         let id = format!("series-{seed}-{opener}-{n}");
         let header =
             DuelHeader { opening_roll: false, first, ..match_table::header(&id, game_seed(seed, game), &seats, 0) };
-        let rules = MatchRules { turn_cap: rig.turns, pace_ms: 0, cue_millis: UNTIMED, ..MatchRules::default() };
+        let rules = MatchRules::of_the_app_s_own(rig.turns);
         let mut reaches = Reaches::default();
         if let Some(lines) = lines.cloned() {
             reaches.lines = Box::new(move |seat| lines(seat));
@@ -248,8 +244,8 @@ pub fn play_until(
             how: end.as_ref().map(|r| r.how.clone()).unwrap_or_default(),
             turns: end.as_ref().map_or(m.table.state().turn, |r| r.turns),
         };
-        first = next_first(&g);
         games.push(g);
+        first = next_first(&games, seed);
     }
     let winner = winner(&games);
     Ok(Some(SeriesMatch { seed, opener, games, winner }))

@@ -2,9 +2,8 @@
 //! lists of today's decks; of which version of the deck; and what decided them, card by card.
 
 use neue_core::ai::evidence::ledger::fingerprint;
-use neue_core::deck::deck_groups_codec;
 use neue_core::deck::deck_versions::{self, DeckVersion};
-use neue_core::hand::goal_count::{self, Over};
+use neue_core::hand::goal_count;
 use neue_core::model::card::CardId;
 use neue_core::prep::prep_model::{DRAW, WIN};
 use neue_core::prep::test_stats::{self, Rate};
@@ -17,6 +16,7 @@ use skia_safe::textlayout::TextAlign;
 use super::Sheet;
 use crate::inspector::percent;
 use crate::prep::{ALL_VERSIONS, Ledger, Prep as Kept};
+use crate::saved_groups;
 use crate::shell::App;
 
 /// A source counted beside the people's games, by its name; a version, by its print; and the earlier lists.
@@ -105,14 +105,14 @@ fn versions(sheet: &Sheet<'_>, read: &Ledger, version: &str) -> Vec<Node> {
     };
     row.push(pick("All", ALL_VERSIONS, practice.len().to_string(), "Every version"));
     row.extend(by.iter().map(|v| {
-        let name = match (number(&v.print), &v.print) {
-            (Some(n), _) => format!("v{n}"),
-            (None, None) => "Unknown".to_string(),
-            (None, Some(_)) => "Earlier".to_string(),
+        let (name, caption) = match (number(&v.print), &v.print) {
+            (Some(n), _) => (format!("v{n}"), "Only this version's games".to_string()),
+            (None, None) => ("Unknown".to_string(), format!("Games {}", crate::versions::BEFORE)),
+            (None, Some(_)) => ("Not kept".to_string(), format!("Games {}", crate::versions::NOT_KEPT)),
         };
         let name = if v.print == now { format!("{name} \u{b7} now") } else { name };
         let print = v.print.as_deref().unwrap_or("");
-        pick(&name, print, v.all.games.to_string(), "Only this version's games")
+        pick(&name, print, v.all.games.to_string(), &caption)
     }));
     let gap = sheet.px(6.0);
     let mut lines = vec![Node::flow(gap, Along::Start, gap, row)];
@@ -181,11 +181,10 @@ pub(super) fn decided(sheet: &Sheet<'_>, read: &Ledger, games: &[TestGame], vers
 /// The chance, first and second, that a hand of the version played holds no starter, by the deck's first question.
 fn no_starter(sheet: &Sheet<'_>, version: Option<&DeckVersion>) -> Option<(f64, f64)> {
     let mine = sheet.mine?;
-    let stored = deck_groups_codec::read(mine.extended.as_ref());
+    let cards = &sheet.app.builder.cards;
+    let stored = saved_groups::stored(cards, &mine.entry.deck, mine.extended.as_ref());
     let goal = stored.goals.first()?;
     let deck = version.map_or_else(|| mine.entry.deck.clone(), DeckVersion::deck);
-    let name = |id: CardId| sheet.app.builder.cards.by_id(id).map(|c| c.name.clone());
-    let over = Over { main: &deck.main, groups: &stored.groups, name: &name, searchers: None, known: None };
-    let odds = goal_count::odds(goal, over).ok()?;
+    let odds = saved_groups::asked(cards, &deck.main, &stored.groups, None, |over| goal_count::odds(goal, over).ok())?;
     Some((1.0 - odds.first, 1.0 - odds.second))
 }

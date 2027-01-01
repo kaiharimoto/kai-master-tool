@@ -1017,7 +1017,7 @@ fn delete(ai: &mut AiState, app: &mut App) {
     let Some((id, _)) = ai.directory.preview.take() else { return };
     ai.directory.confirming = false;
     if app.folder.as_ref().is_some_and(|root| !directory::delete(root, &id)) {
-        app.note("The conversation could not be deleted.");
+        app.failed("The conversation could not be deleted.");
         return;
     }
     ai.unsent.forget(&id);
@@ -1087,20 +1087,26 @@ pub fn shut(app: &mut App) {
 /// The app is out of sight on a phone, or closing: what is half written to Ai is kept until it is back (B790).
 /// Whether the disk took it.
 pub fn keep_unsent(app: &mut App) -> bool {
-    let Some(root) = app.folder.clone().filter(|_| app.held::<AiState>().is_some()) else { return true };
-    app.with(|ai: &mut AiState, app| {
+    let why = keeps_unsent(app).err();
+    if let Some(why) = &why {
+        app.note(format!("What you were writing to {} could not be kept: {why}", app.assistant()));
+    }
+    why.is_none()
+}
+
+/// The same once it was said already: whether it is kept now.
+pub fn keep_unsent_quietly(app: &mut App) -> bool {
+    keeps_unsent(app).is_ok()
+}
+
+fn keeps_unsent(app: &mut App) -> Result<(), String> {
+    let Some(root) = app.folder.clone().filter(|_| app.held::<AiState>().is_some()) else { return Ok(()) };
+    app.with(|ai: &mut AiState, _| {
         // One with nothing said in it is kept nowhere, and is not there to be opened again.
         let id = ai.session().filter(|s| !s.turns.is_empty()).map(|s| s.id.clone());
-        match ai.unsent.keep(&root, id.as_deref(), ai.draft.text(), ai.queue.untold()) {
-            Ok(all) => {
-                ai.unsent.kept(all);
-                true
-            }
-            Err(why) => {
-                app.note(format!("What you were writing to {} could not be kept: {why}", app.assistant()));
-                false
-            }
-        }
+        let all = ai.unsent.keep(&root, id.as_deref(), ai.draft.text(), ai.queue.untold());
+        ai.unsent.kept(all.map_err(|why| why.clone())?);
+        Ok(())
     })
 }
 

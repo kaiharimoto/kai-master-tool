@@ -6,6 +6,7 @@ use super::shootout_results::{holm, p_value};
 use super::shootout_run::ShootoutRun;
 use super::shootout_words;
 use crate::ai::take;
+use crate::hand;
 use crate::kotlin;
 use crate::shootout::model::decks::{Decks, Pool};
 use crate::shootout::model::hand::{DeckList, Hand};
@@ -59,7 +60,7 @@ pub struct PatternCell {
     pub rate: Estimate,
     /// That less the stratum's.
     pub lift: Estimate,
-    /// How often a real hand is one.
+    /// How often the opening five of a real hand are one.
     pub share: f64,
     /// The kept hands showing one.
     pub trials: usize,
@@ -72,7 +73,7 @@ pub struct PatternRow {
     pub pattern: HandPattern,
     /// Its numbers where it is common enough, and not nearly every hand.
     pub cells: Vec<(Stratum, PatternCell)>,
-    /// How often a real hand is one, in every stratum read.
+    /// How often the opening five of a real hand are one, in every stratum read.
     pub shares: Vec<(Stratum, f64)>,
 }
 
@@ -224,6 +225,59 @@ impl<'b, 'c> PatternSorter<'b, 'c> {
         Some(HandPattern { key: key.to_string(), family, words })
     }
 
+    /// How often the opening five of a deal in `stratum` are `key`, exactly; none for a classifier's class, which only dealt hands tell, and where
+    /// five cannot be dealt. What is rated is the five, and the card drawn for the turn apart, so this is of the five too (B1799).
+    fn share(&self, key: &str, stratum: Stratum) -> Option<f64> {
+        let decks = &self.bench.decks;
+        let own = decks.own(stratum).ok()?;
+        let held = |is: &dyn Fn(usize) -> bool| (0..own.universe()).filter(|c| is(*c)).map(|c| own.get(c)).sum::<i32>();
+        let (family, rest) = key.split_once(':')?;
+        match family {
+            KIND => {
+                let none = no_copy(held(&|c| self.starter[c]), own.size())?;
+                let starts = if rest.starts_with("starter") { 1.0 - none } else { none };
+                let Some((_, theirs)) = rest.split_once('·') else { return Some(starts) };
+                let deck = decks.theirs(stratum)?;
+                let stops = (0..deck.universe()).filter(|c| self.interaction[*c]).map(|c| deck.get(c)).sum();
+                let clear = no_copy(stops, deck.size())?;
+                Some(starts * if theirs == "interaction" { 1.0 - clear } else { clear })
+            }
+            ROLE => {
+                let (role, count) = rest.split_once(':')?;
+                let role = usize::try_from(kotlin::to_int_or_null(role)?).ok()?;
+                let of = held(&|c| self.bench.role(c) == role);
+                let exactly = |n: i32| {
+                    let all = hand::binomial(own.size(), Hand::OPENING);
+                    (all > 0.0)
+                        .then(|| hand::binomial(of, n) * hand::binomial(own.size() - of, Hand::OPENING - n) / all)
+                };
+                let (none, one) = (exactly(0)?, exactly(1)?);
+                Some(match count {
+                    "0" => none,
+                    "1" => one,
+                    _ => 1.0 - none - one,
+                })
+            }
+            MIX => {
+                let roles: Vec<usize> =
+                    rest.split(',').filter_map(|r| usize::try_from(kotlin::to_int_or_null(r)?).ok()).collect();
+                let sizes: Vec<i32> = roles.iter().map(|r| held(&|c| self.bench.role(c) == *r)).collect();
+                // Every one of them and no other: the fives of these roles alone, less those that want one of them, and so on.
+                let mut sum = 0.0;
+                for some in 0_u32..1 << sizes.len() {
+                    let in_it = |i: &usize| some >> i & 1 == 1;
+                    let cards: i32 = (0..sizes.len()).filter(in_it).map(|i| sizes[i]).sum();
+                    let apart = (0..sizes.len()).filter(|i| !in_it(i)).count() % 2 == 1;
+                    let ways = hand::binomial(cards, Hand::OPENING);
+                    sum += if apart { -ways } else { ways };
+                }
+                let all = hand::binomial(own.size(), Hand::OPENING);
+                (all > 0.0).then(|| (sum / all).max(0.0))
+            }
+            _ => None,
+        }
+    }
+
     /// `kinds()`: a starter first, interaction from them after none.
     #[must_use]
     pub fn kinds(&self) -> Vec<String> {
@@ -252,6 +306,12 @@ impl<'b, 'c> PatternSorter<'b, 'c> {
         names.sort_by(|a, b| kotlin::compare(a, b));
         names.into_iter().map(class_key).collect()
     }
+}
+
+/// The chance that an opening five has none of `of` cards of a deck of `size`.
+fn no_copy(of: i32, size: i32) -> Option<f64> {
+    let all = hand::binomial(size, Hand::OPENING);
+    (all > 0.0).then(|| hand::binomial(size - of, Hand::OPENING) / all)
 }
 
 /// `classKey(name)`: cut clean of the key's separators.
@@ -398,10 +458,14 @@ fn rows(
             }
             let lift = HandRates::difference(rate, all_of(rates), run.fit(), true);
             let trials = shown.iter().filter(|(s, keys)| *s == stratum.name() && keys.contains(&key)).count();
+            let share = sorter.share(&key, *stratum).unwrap_or(share);
             cells.push((*stratum, PatternCell { rate: rate.estimate(run.fit()), lift, share, trials }));
         }
         if !cells.is_empty() {
-            let shares = by_stratum.iter().map(|(s, rates)| (*s, share(rates, &key))).collect();
+            let exact = |(s, rates): &(Stratum, Vec<(String, Rate)>)| {
+                (*s, sorter.share(&key, *s).unwrap_or_else(|| share(rates, &key)))
+            };
+            let shares = by_stratum.iter().map(exact).collect();
             out.push(PatternRow { pattern, cells, shares });
         }
     }
@@ -495,7 +559,7 @@ pub(crate) fn rate_words(e: &Estimate) -> String {
 #[must_use]
 pub fn cell_words(pattern: &HandPattern, c: &PatternCell, alone: bool) -> String {
     format!(
-        "{}: {}, {}; {} of hands",
+        "{}: {}, {}; {} of hands by their first five cards",
         pattern.words,
         rate_words(&c.rate),
         lift_words(c, alone),

@@ -387,13 +387,50 @@ fn a_decklist_is_shown_alone_from_the_first_screen() {
         w.press("prep:list-alone");
         settle(w);
         let placed = w.lay_out();
-        let list = placed.whole("scroll:prep:list").expect("the list");
+        let list = placed.whole("scroll:dialog:prep:list").expect("the list");
         assert!(list[3] >= w.size.1 as f32 - 1.0 && list[1] <= 112.0, "{size:?}: {list:?}");
         assert!(placed.readings().iter().any(|r| r.value == "Made-up Lantern"), "{size:?}");
         drop(placed);
+        // Lying down it is longer than the phone is tall: a finger has the rest of it.
+        let (x, foot) = (w.size.0 as f32 / 2.0, w.size.1 as f32 - 40.0);
+        for (at, (phase, y)) in [
+            (FingerPhase::Down, foot),
+            (FingerPhase::Moved, foot - 60.0),
+            (FingerPhase::Moved, 140.0),
+            (FingerPhase::Up, 140.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let time = w.app.time.max(1_000) + 40 * at as i64;
+            w.dispatch_at(Input::Finger(Finger { id: 1, phase, x, y, time }), time);
+        }
+        let (gone, most) = w.lay_out().scroll("scroll:dialog:prep:list").expect("it scrolls");
+        assert!(gone > 0 || most == 0, "{size:?}: {most} pixels of it are never seen");
+        assert!(most > 0 || size.1 > size.0, "{size:?}");
         assert!(neue_pages::pages::prep_list_is_alone(&w.app));
         w.press("prep:list-close");
         settle(w);
         assert!(!neue_pages::pages::prep_list_is_alone(&w.app));
+    }
+}
+
+/// Over the whole screen the pool hides the deck and its counts: the way back to the deck says how many are in it, as they are added.
+#[test]
+fn the_deck_s_count_is_read_beside_a_pool_that_hides_it() {
+    for size in UPRIGHT {
+        for letters in [1.0, 2.0] {
+            let mut w = phone(size, letters, PageId::Builder);
+            let says = |w: &Window, n: usize| w.hands.page.readings().iter().any(|r| r.value == format!(" {n}"));
+            let n = w.hands.app.builder.deck.main.len();
+            w.tap("dock:HALF");
+            assert!(!says(&w, n), "{size:?}: its own row says it");
+            w.tap("dock:FULL");
+            assert!(says(&w, n), "{size:?}, {letters}: {:?}", w.said());
+            let card = w.hands.app.builder.deck.main[0];
+            w.hands.app.builder.deck.main.push(card);
+            w.settled();
+            assert!(says(&w, n + 1) && w.says("Split") && w.says("Pool"), "{size:?}, {letters}: {:?}", w.said());
+        }
     }
 }

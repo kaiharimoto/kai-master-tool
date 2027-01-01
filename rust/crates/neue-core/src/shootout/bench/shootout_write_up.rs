@@ -196,7 +196,7 @@ fn patterns(r: &ShootoutResults, alone: bool) -> Vec<Said> {
             let wins = if alone { "do what the deck wants" } else { "win" };
             out.push(Said::new(
                 format!(
-                    "Game plan: {}, opening hands of “{}” {wins} {said}; {} of hands are.",
+                    "Game plan: {}, opening hands of “{}” {wins} {said}; {} of hands are, by their first five cards.",
                     first_upper(words::place(*s)),
                     p.words,
                     words::percent(c.share)

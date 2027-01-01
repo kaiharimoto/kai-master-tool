@@ -84,6 +84,9 @@ impl Held for Books {
 
 /// What is half written in each guide that was left, as the app goes out of sight; the one that is open says its own after it.
 pub(crate) fn out_of_sight(app: &App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     for (deck, left) in app.held::<Books>().into_iter().flat_map(|books| &books.left) {
         drafts::put(app, &left_key(deck), left.draft(deck));
     }

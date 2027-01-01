@@ -4,6 +4,7 @@
 //! What a page shows of them is [`Library`], read again when what it was read from may have changed. The words the page
 //! finds decks by, and the tag it keeps to, are kept here too, so they stand while another page is looked at.
 
+use neue_core::deck::untitled::{in_a_file, or_untitled};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
@@ -37,7 +38,7 @@ use crate::webs::Webs;
 use crate::work::{Came, Work};
 
 /// `DeckBuilderState`'s first name, a deck saved with no name of its own.
-pub const UNTITLED: &str = "Untitled Deck";
+pub use neue_core::deck::untitled::UNTITLED;
 
 /// How many rows' heights are kept, a library many times over.
 const HEIGHTS: usize = 8192;
@@ -358,7 +359,7 @@ pub fn reread(app: &mut App) {
 }
 
 /// The deck on the builder as it stood when its save was asked for (`DeckBuilderState.Standing`), so that what is done to the
-/// builder next is never written under its id: under its id, or a new one on its first save, its name or Untitled Deck, its groups
+/// builder next is never written under its id: under its id, or a new one on its first save, its name or Untitled deck, its groups
 /// written into its payload beside every key the builder does not own.
 struct Standing {
     id: String,
@@ -576,7 +577,7 @@ pub fn holds_copy(app: &App, name: &str, text: &str) -> bool {
     let _ = library.busy_timeout(had.min(ASKED).min(library.left()));
     let all = decks::all(library);
     let _ = library.busy_timeout(had);
-    let called = |stored: &StoredDeck| file_names::safe(&format!("{}.ydkx", stored.entry.name));
+    let called = |stored: &StoredDeck| file_names::safe(&format!("{}.ydkx", in_a_file(&stored.entry.name)));
     let name = format!("{name}.ydkx");
     all.unwrap_or_default().iter().any(|stored| {
         called(stored) == name && stored.entry.deck == copy.deck && lies_beside(stored, copy.extended.as_ref())
@@ -665,8 +666,32 @@ pub fn saved_words(app: &App) -> String {
 
 /// A deck's name, or what one with none is called.
 pub fn named(name: &str) -> &str {
-    if kotlin::is_blank(name) { UNTITLED } else { name }
+    or_untitled(name)
 }
+
+/// Whether the deck called `id` is on the builder with changes that are not saved yet.
+pub fn changed(app: &App, id: &str) -> bool {
+    app.builder.dirty && app.builder.deck_id.as_deref() == Some(id)
+}
+
+/// A saved deck as it stands, which is as a person sees it: one that is on the builder with changes not saved yet, with them
+/// ([`changed`]). What is saved stays as it is.
+pub fn as_it_stands(app: &App, mut stored: StoredDeck) -> StoredDeck {
+    if changed(app, &stored.entry.id) {
+        let state = &app.builder;
+        stored.extended = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
+        (stored.entry.name, stored.entry.deck) = (named(&state.name).to_string(), state.deck.clone());
+    }
+    stored
+}
+
+/// What was made of a deck, `said`, and that it was made of changes not saved yet where it was.
+pub(crate) fn with_changes(said: String, changed: bool) -> String {
+    if changed { format!("{said}, {NOT_SAVED_YET}") } else { said }
+}
+
+/// What is said of whatever is made of a deck as it stands, and not as it was saved last ([`as_it_stands`]).
+pub(crate) const NOT_SAVED_YET: &str = "with the changes you have not saved yet";
 
 /// The deck called `id` put on the builder (`DeckBuilderState.load`). Whether it was there.
 pub fn load(app: &mut App, id: &str) -> bool {
@@ -729,7 +754,7 @@ pub fn keep_standing(app: &mut App) -> bool {
     match save_builder(app) {
         Ok(()) => true,
         Err(why) => {
-            app.note(format!("The deck was not saved: {why}"));
+            app.failed(format!("The deck was not saved: {why}"));
             false
         }
     }
@@ -742,7 +767,14 @@ pub(crate) struct Copying {
     /// The id of what it is a copy of, and its name.
     source: String,
     of: String,
+    /// Whether it has changes of the builder's that its source has not.
+    changed: bool,
     asked: Asked<Result<(), String>>,
+}
+
+/// Whether a copy of the deck `id` was asked for and not heard of yet.
+pub(crate) fn is_copied(app: &App, id: &str) -> bool {
+    app.every.copies.iter().any(|copying| copying.source == id)
 }
 
 /// The deck called `id` duplicated (`duplicate`): a copy after its name, with its payload, its notes, its covers and its
@@ -765,7 +797,7 @@ pub fn duplicates(app: &mut App, id: &str) {
             Answer::Waits => app.every.copies.push(copying),
             came => _ = copy_said(app, &copying, came),
         },
-        Err(why) => app.note(format!("{NOT_DUPLICATED}: {why}")),
+        Err(why) => app.failed(format!("{NOT_DUPLICATED}: {why}")),
     }
     reread(app);
 }
@@ -799,10 +831,8 @@ pub fn copies_wait(app: &App) -> bool {
 fn copy_said(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>) -> bool {
     let made = copied(app, copying, came);
     let kept = made.is_ok();
-    app.note(match made {
-        Ok(_) => format!("Duplicated \u{201c}{}\u{201d}", copying.of),
-        Err(why) => format!("{NOT_DUPLICATED}: {why}"),
-    });
+    let made = made.map(|_| with_changes(format!("Duplicated \u{201c}{}\u{201d}", copying.of), copying.changed));
+    app.note_ended(made.map_err(|why| format!("{NOT_DUPLICATED}: {why}")));
     kept
 }
 
@@ -810,19 +840,27 @@ fn copy_said(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>)
 /// them is refused the row is taken out again.
 fn copies(app: &mut App, id: &str) -> Result<Copying, String> {
     let held = app.held::<Library>().and_then(|library| library.deck(id)).cloned();
-    let library = app.library.as_mut().ok_or("there is no library")?;
+    let library = app.library.as_ref().ok_or("there is no library")?;
     // As the page has it; the thread reads it anew.
     let stored = match held {
         Some(stored) => stored,
         None => decks::by_id(library, id).map_err(|why| why.to_string())?.ok_or("the deck is gone")?,
     };
+    let (stored, changed) = (as_it_stands(app, stored), changed(app, id));
+    let library = app.library.as_mut().ok_or("there is no library")?;
     let (of, at, new) = (stored.entry.name.clone(), now(), new_id());
     let entry =
         DeckEntry { id: new.clone(), name: copy_name(&of), created_at: at, updated_at: at, ..stored.entry.clone() };
     let copy = StoredDeck { entry, ..stored };
-    let (from, root, cards) = (id.to_string(), app.folder.clone(), Arc::clone(&app.builder.cards));
+    let (from, root, cards, named_of) =
+        (id.to_string(), app.folder.clone(), Arc::clone(&app.builder.cards), of.clone());
+    let standing = changed.then(|| copy.clone());
     let asked = library.ask_each(move |library| {
-        let stored = decks::by_id(library, &from).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
+        let mut stored = decks::by_id(library, &from).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
+        if let Some(standing) = standing {
+            (stored.entry.name, stored.entry.deck, stored.extended) =
+                (named_of, standing.entry.deck, standing.extended);
+        }
         let (entry, extended) = (&stored.entry, stored.extended.as_ref());
         decks::save(library, &new, &copy_name(&entry.name), &entry.deck, extended, &entry.notes, at)
             .map_err(|why| why.to_string())?;
@@ -832,7 +870,7 @@ fn copies(app: &mut App, id: &str) -> Result<Copying, String> {
         }
         carried
     });
-    Ok(Copying { copy, source: id.to_string(), of, asked })
+    Ok(Copying { copy, source: id.to_string(), of, changed, asked })
 }
 
 fn copy_name(of: &str) -> String {
@@ -908,6 +946,11 @@ pub fn set_covers(app: &mut App, id: &str, cards: Option<Vec<i32>>) {
             (None, None) => {}
         }
     });
+}
+
+/// What is said after `why` something of the settings' kind was not saved: only what the disk refused is tried again.
+pub(crate) fn again(why: &neue_store::prefs::SaveError) -> &'static str {
+    if matches!(why, neue_store::prefs::SaveError::Sqlite(_)) { " It will be tried again." } else { "" }
 }
 
 /// The deck called `id` deleted, and everything kept for it; the builder opens the next one when it was on it

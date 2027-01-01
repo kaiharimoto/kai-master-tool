@@ -19,8 +19,6 @@ use super::ladder::{LadderGame, LadderMatch, LadderRoster, PAIRING};
 
 /// `LadderRun.TURNS`: past it the seat ahead on life points wins, else a draw.
 pub const TURNS: i32 = 10;
-/// `LadderRun.UNTIMED`: a limit no search could reach, so a slow device never loses a game by its clock.
-const UNTIMED: i64 = 24 * 60 * 60 * 1000;
 
 /// A player or a deck the ladder does not know: Kotlin's `error(...)`.
 const STRANGER: Thrown = Thrown { what: "no such ladder player or bench deck" };
@@ -74,7 +72,7 @@ pub fn play(m: &LadderMatch, with: &Playing<'_>) -> Result<Option<LadderGame>, T
     let seats = seats(m, with.roster)?;
     let id = format!("ladder-{}-{}", m.seed.n, m.players.join("-"));
     let header = match_table::header(&id, m.seed.seed, &seats, (with.now)());
-    let rules = MatchRules { turn_cap: TURNS, pace_ms: 0, cue_millis: UNTIMED, ..MatchRules::default() };
+    let rules = MatchRules::of_the_app_s_own(TURNS);
     let catalog = Rc::new(with.kit.catalog.clone());
     let table = MatchTable::new(DuelGame::start(&header, 0)?, catalog, rules, Reaches::default());
     let mut players = Vec::new();

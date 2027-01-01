@@ -7,6 +7,8 @@
     "scrollMs": 70,
     "scrollP95Ms": 100,
     "searchP95Ms": 150,
+    "letterMs": 155,
+    "letterFrames": 18,
     "duelMs": 25,
     "duelP95Ms": 40,
     "dragP95Ms": 35,

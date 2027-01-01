@@ -76,7 +76,8 @@ def evening(of, friends):
 
     weighs = lambda: of.rows.append((of.minutes() / 60, *of.holds(), of.lines()))  # noqa: E731
     weighs()
-    threading.Thread(target=reads, daemon=True).start()
+    reader = threading.Thread(target=reads, daemon=True)
+    reader.start()
     if not ready.wait(120) or "ready" not in came:
         raise Trouble("the friends never made the eight rooms")
     # Said at the window: nobody sits in a room yet, so that each has its “Go in”, in the order they were made.
@@ -96,6 +97,7 @@ def evening(of, friends):
             of.wrong("the friends never came to an end")
             break
         of.waits(0.2)
+    reader.join(10)
     if "over" not in came:
         return of.wrong("the friends broke off")
     for what, n in sorted(came["count"].items()):

@@ -14,7 +14,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::start::start_steps::StartStep;
 use neue_core::stored::generated::NeueTheme;
 use neue_core::update::release_track::{Release, Update};
-use neue_host::{Host, builder, seed};
+use neue_host::{Host, builder, crash_report, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::ai::face::hold_still;
@@ -22,6 +22,7 @@ use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::voice::{Heard, Speech};
 use neue_pages::shell::{Note, PageId};
@@ -176,12 +177,12 @@ fn a_save_asked_for_is_written_whatever_the_deck_holds_and_says_so() {
     press(&mut host, DeskAction::Save);
     turn(&mut host);
     assert_eq!(decks(), before + 1, "asked for, it is kept");
-    assert!(says(&mut host, "Saved \"Untitled Deck\"."));
+    assert!(says(&mut host, "Saved \"Untitled deck\"."));
     // Asked for again with nothing changed since, it still says so.
     host.app.builder.toast = None;
     press(&mut host, DeskAction::Save);
     turn(&mut host);
-    assert_eq!((decks(), host.app.builder.said()), (before + 1, Some("Saved \"Untitled Deck\".")));
+    assert_eq!((decks(), host.app.builder.said()), (before + 1, Some("Saved \"Untitled deck\".")));
 }
 
 #[test]
@@ -740,6 +741,59 @@ fn a_copy_that_does_not_open_is_offered_once() {
     host.app.notes.over(&said);
     host.tick();
     assert!(host.app.notes.said().is_none());
+}
+
+/// B1851: for twenty seconds a crash's trace was all there was to read, with another deck on the builder, and the person's own seemed lost.
+#[test]
+fn after_a_crash_the_deck_comes_first_and_one_note_says_both() {
+    const TRACE: &str = "Neue 0.0.1 \u{b7} linux\n\npanic: a made-up crash\n";
+    let (_dir, root) = root();
+    let made = |file: &str| {
+        left(&root, file);
+        let mut host = open(&root);
+        host.crashed(TRACE);
+        host.restarted(&root);
+        host
+    };
+    let mut host = made("Lantern 20261225-101010.ydkx");
+    let words = "Neue closed by itself last time. Your deck \u{201c}Lantern\u{201d} is as you left it.";
+    assert_eq!(offered(&host).as_deref(), Some(words));
+    // The report leaves the deck to be opened.
+    click(&mut host, "shell:note-away");
+    let copied = host.take_window_asks();
+    assert!(matches!(&copied[..], [Ask::Copy { text, .. }] if *text == crash_report::named(TRACE)), "{copied:?}");
+    assert_eq!(offered(&host).as_deref(), Some(words));
+    click(&mut host, "shell:note");
+    host.tick();
+    assert!(offered(&host).expect("said").contains("could not be read"), "the made-up copy is not there");
+    assert!(root.read(MARKER).is_err(), "answered");
+    // One that had no name is not called by the word its file has for it.
+    let host = made("unknown 20261225-101010.ydkx");
+    assert_eq!(offered(&host).as_deref(), Some("Neue closed by itself last time. Your deck is as you left it."));
+    // And where no deck was kept, the one sentence.
+    root.remove_file(MARKER).expect("gone");
+    let mut host = open(&root);
+    host.crashed(TRACE);
+    host.restarted(&root);
+    assert_eq!(offered(&host).as_deref(), Some("Neue closed by itself last time."));
+}
+
+/// What passes stands beside an offer for its own time ("Synced."), and the offer is answered all the same (reviewer A): it came back, and opened
+/// the deck a second time.
+#[test]
+fn an_offer_answered_while_something_passes_beside_it_does_not_come_back() {
+    let (_dir, root) = root();
+    left(&root, "Lantern 20261225-101010.ydkx");
+    let mut host = open(&root);
+    host.crashed("Neue 0.0.1 \u{b7} linux\n\npanic: a made-up crash\n");
+    host.restarted(&root);
+    host.app.notes.beside(Note::new("Synced."));
+    host.tick();
+    assert!(offered(&host).is_some_and(|words| words.ends_with("is as you left it. Synced.")), "{:?}", offered(&host));
+    click(&mut host, "shell:note");
+    host.tick();
+    assert!(!offered(&host).unwrap_or_default().contains("as you left it"), "{:?}", offered(&host));
+    assert!(root.read(MARKER).is_err(), "answered");
 }
 
 const MARKER: &str = "operator/guard-restart.txt";

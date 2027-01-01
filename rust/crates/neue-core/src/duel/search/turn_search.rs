@@ -17,7 +17,7 @@ use crate::duel::action::DuelAction;
 use crate::duel::effects::fx_engine::{self, CANCEL, Chooser, Decision, FxMove, FxPlay};
 use crate::duel::effects::fx_fold;
 use crate::duel::effects::fx_rules;
-use crate::duel::effects::fx_state::FxTable;
+use crate::duel::effects::fx_state::{FxState, FxTable};
 use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::effects::goldfish::table_key::{Key, Options, TableKey};
 use crate::duel::log::DuelEntry;
@@ -81,6 +81,23 @@ fn seated(t: &FxTable, seat: i32) -> bool {
     t.state.seat(seat).is_ok() && t.state.seat(t.state.active).is_ok()
 }
 
+/// Whether triggers alone wait on `t`, with no chain standing: what a battle fought by hand leaves where it set one off.
+fn waits(t: &FxTable) -> bool {
+    t.state.chain.is_empty() && !t.fx.pending.is_empty()
+}
+
+/// Whether one of `seat`'s waits on it.
+fn waits_for(t: &FxTable, seat: i32) -> bool {
+    waits(t) && t.fx.pending.iter().any(|p| p.seat == seat)
+}
+
+/// `t` with those of `seat` let go, or of both, as the next move by hand lets them go.
+fn let_go(t: &FxTable, seat: Option<i32>) -> FxTable {
+    let mut fx = FxState::clone(&t.fx);
+    fx.pending.retain(|p| seat.is_some_and(|seat| p.seat != seat));
+    FxTable { fx: Rc::new(fx), ..t.clone() }
+}
+
 /// `Root`: one way on from a table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Root {
@@ -129,6 +146,10 @@ impl Best {
         Self { value: b.value, steps: b.steps.after(step), end: b.end }
     }
 }
+
+/// The positions a battle's plan may visit though its search's share is spent: with fewer, a way that fights last was valued by
+/// battles never looked at, and fighting at once came before it.
+const LEAST_POSITIONS: i32 = 50;
 
 type Found = Result<Option<Best>, Stop>;
 
@@ -348,7 +369,16 @@ impl<'k> TurnSearch<'k> {
         listed: &mut Vec<Root>,
     ) -> Result<(), Stop> {
         let open = fx_rules::open(t);
+        // Where triggers alone wait, a second list: what is done by hand, by which they are let go.
+        let mut after: Option<(FxTable, Vec<(Root, Way)>)> = None;
         let ways: Vec<(Root, Way)> = if decider == seat {
+            if waits(t) {
+                let gone = let_go(t, None);
+                let by_hand =
+                    |(_, way): &(Root, Way)| !matches!(way, Way::Move(_, m) if !matches!(m, FxMove::Phase(_)));
+                let ways = self.ways(&gone, 0, true).into_iter().filter(by_hand).collect();
+                after = Some((gone, ways));
+            }
             let all = self.ways(t, 0, open);
             *listed = all.iter().map(|(r, _)| r.clone()).collect();
             self.tried(t, all, 0)
@@ -358,11 +388,14 @@ impl<'k> TurnSearch<'k> {
             ws.push((Root::LetGo, Way::LetGo));
             ws
         } else {
+            if waits_for(t, decider) && !t.fx.pending.iter().any(|p| p.seat == decider && p.mandatory) {
+                after = Some((let_go(t, Some(decider)), vec![(Root::LetGo, Way::LetGo)]));
+            }
             self.their_chain(t, decider).into_iter().map(|m| (Root::Move(m.clone()), Way::Move(decider, m))).collect()
         };
         let share = if self.set.soft {
-            let n = i32::try_from(ways.len()).expect("a few ways").max(1);
-            ((self.set.budget - self.spent) / n).max(1)
+            let n = ways.len() + after.as_ref().map_or(0, |(_, ways)| ways.len());
+            ((self.set.budget - self.spent) / i32::try_from(n).expect("a few ways").max(1)).max(1)
         } else {
             0
         };
@@ -370,7 +403,10 @@ impl<'k> TurnSearch<'k> {
         let ends = |(r, _): &(Root, Way)| matches!(r, Root::End(_));
         let bare = self.set.bare && decider == seat && ways.iter().any(ends) && !ways.iter().any(|(r, _)| *r == unset);
         let also = bare.then(|| (unset, Way::Move(seat, FxMove::Phase(DuelPhase::End))));
-        for (root, way) in ways.into_iter().chain(also) {
+        let first = ways.into_iter().chain(also).map(|way| (t, way));
+        let (gone, later) = after.unzip();
+        let then = later.unwrap_or_default().into_iter().map(|way| (gone.as_ref().unwrap_or(t), way));
+        for (t, (root, way)) in first.chain(then) {
             if self.set.soft {
                 self.limit = self.spent + share;
             }
@@ -443,6 +479,9 @@ impl<'k> TurnSearch<'k> {
     fn at(&mut self, t: &FxTable, d: i32, theirs: &[FxMove]) -> Found {
         let seat = self.seat;
         let mover = fx_engine::next(t);
+        if waits(t) {
+            return self.waited(t, d, |search, gone| search.dfs(gone, d, false));
+        }
         if !theirs.is_empty() {
             // Their moment at an open table: each Quick Effect they hold, or letting it go, the worst for the seat.
             let mut uses = Vec::new();
@@ -683,23 +722,89 @@ impl<'k> TurnSearch<'k> {
                 n.state.clone()
             }
             fn apply(&mut self, n: &FxTable, step: &battle_plan::Step) -> Result<Option<FxTable>, Stop> {
-                Ok(self.search.folded(n, &step.actions))
+                // The turn goes on, so theirs were let go.
+                let on = if waits(n) { &let_go(n, Some(1 - self.search.seat)) } else { n };
+                Ok(self.search.folded(on, &step.actions))
             }
             fn value(&mut self, n: &FxTable) -> Result<f64, Stop> {
                 Ok(self.rest(n)?.map_or(f64::NEG_INFINITY, |b| b.value))
             }
+            fn answered(&mut self, n: &FxTable, best: f64) -> Result<f64, Stop> {
+                let on = Best { value: best, steps: Steps::none(), end: None };
+                Ok(self.search.met(n, self.d, Some(on))?.map_or(best, |b| b.value))
+            }
         }
         let seat = self.seat;
         let kit = self.kit;
+        // A position costs a move at least, so a soft search plans few more of them than its share has left.
+        let left = if self.set.soft { self.limit.saturating_sub(self.spent).max(0) } else { i32::MAX };
+        let most = battle_plan::MOST_POSITIONS.min(left.max(LEAST_POSITIONS));
         let mut fight = Fight { search: self, after: StateMap::new(), d };
-        let plan = battle_plan::best_on(b.clone(), &mut fight, seat, &kit.catalog, battle_plan::MOST_POSITIONS)?;
+        let plan = battle_plan::best_on(b.clone(), &mut fight, seat, &kit.catalog, most)?;
         let Some(rest) = fight.rest(&plan.end)? else { return Ok(None) };
         let steps = plan.steps.into_iter().rev().fold(rest.steps, |on, step| on.after(TurnStep::Attack(step)));
-        Ok(Some(Best { value: rest.value, steps, end: rest.end }))
+        Ok(Some(Best { value: plan.value, steps, end: rest.end }))
+    }
+
+    /// A table where triggers alone wait: each player uses theirs or lets them go, and the turn goes on from there by `on`. No turn
+    /// went on from it at all, so an attack that set one off was no attack (B1808).
+    fn waited(&mut self, t: &FxTable, d: i32, on: impl FnOnce(&mut Self, &FxTable) -> Found) -> Found {
+        let best = self.used(t, d, on)?;
+        self.met(t, d, best)
+    }
+
+    /// The seat's own: the best of using one and of letting all go.
+    fn used(&mut self, t: &FxTable, d: i32, on: impl FnOnce(&mut Self, &FxTable) -> Found) -> Found {
+        let mut best = on(self, &let_go(t, None))?;
+        if waits_for(t, self.seat) && !self.past() {
+            let mine = let_go(t, Some(1 - self.seat));
+            for (_, way) in self.ways(&mine, d, false) {
+                let used = self.way(&mine, way, d)?;
+                if let Some(used) = used.filter(|used| best.as_ref().is_none_or(|b| used.value > b.value)) {
+                    best = Some(used);
+                }
+            }
+        }
+        Ok(best)
+    }
+
+    /// The other player's: `best`, what comes of it where they let theirs go, against what comes of it where they use it.
+    fn met(&mut self, t: &FxTable, d: i32, best: Option<Best>) -> Found {
+        let other = 1 - self.seat;
+        if !waits_for(t, other) || !self.set.answers || self.past() {
+            return Ok(best);
+        }
+        let theirs = let_go(t, Some(self.seat));
+        let mut uses = Vec::new();
+        for m in self.their_quick(&theirs) {
+            uses.push(self.mv(&theirs, other, &m, d)?);
+        }
+        let must = theirs.fx.pending.iter().any(|p| p.mandatory) && uses.iter().any(Option::is_some);
+        Ok(if must { worst(uses) } else { self.answered(uses, best) })
+    }
+
+    /// Whether a soft search's share is spent.
+    fn past(&self) -> bool {
+        self.set.soft && self.spent >= self.limit
     }
 
     /// From the Battle Phase to Main Phase 2, then on to the turn's end.
+    ///
+    /// Past a soft search's share a battle's end is valued as it stands, as any open table is: one way with many battles to plan
+    /// spent what all the others were to be weighed with, and they were left out, the turn's end with them (B1709). What the other
+    /// player's triggers do to it is the plan's to weigh.
     fn finish(&mut self, f: &FxTable, d: i32) -> Found {
+        if waits(f) {
+            return self.used(f, d, |search, gone| search.finish(gone, d));
+        }
+        if !fx_rules::open(f) {
+            return Ok(None);
+        }
+        if self.past() {
+            self.cut = true;
+            let value = self.set.value_of(f, self.seat, &self.fodder);
+            return Ok(Some(Best { value, steps: Steps::none(), end: Some(f.clone()) }));
+        }
         let m2 = FxMove::Phase(DuelPhase::Main2);
         let Some(next) = self.play(f, self.seat, &m2, &[])? else { return Ok(None) };
         let step = TurnStep::Move { seat: self.seat, mv: m2, answers: Vec::new(), card: None };

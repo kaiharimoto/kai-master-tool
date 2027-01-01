@@ -35,6 +35,7 @@ use neue_core::ai::lab::{lab_budget, lab_prompt, lab_start};
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_budget::{self, Focus};
 use neue_core::ai::providers::providers::{self, Wire};
+use neue_core::ai::questions::reading;
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::skills::skills;
 use neue_core::ai::{ai_tools, tool_tiers};
@@ -539,7 +540,11 @@ impl Labs {
         let (prefs, day) = (&app.settings().lab, bench.files.day(&bench.today()));
         let running = self.running().map_or("nothing running".into(), |(t, run)| format!("running {t}, run {run}"));
         let said = self.said();
-        let last = if kotlin::is_blank(&said) { String::new() } else { format!(" \u{b7} last: {said}") };
+        let last = if kotlin::is_blank(&said) {
+            String::new()
+        } else {
+            format!(" \u{b7} last: {}", reading::quote(&said, 400))
+        };
         let dollars = |cents: f64| fixed(cents / 100.0, 2);
         let variants: Vec<String> = self.variants().into_iter().map(|v| v.id).collect();
         let mut lines = vec![
@@ -566,7 +571,8 @@ impl Labs {
             let (arms, of, owed) = (t.arms.join(" vs "), t.repeats * 2, self.to_pick(&t.id).len());
             lines.push(format!(
                 "Trial {}: {arms}, {counted} of {of} runs counted, {owed} pairs for the owner to pick \u{2014} {}",
-                t.id, t.why
+                t.id,
+                reading::quote(&t.why, 400)
             ));
         }
         kotlin::trim(&lines.join("\n")).to_string()

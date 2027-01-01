@@ -12,7 +12,7 @@ use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_rules::DeckRules;
 use neue_core::deck::deck_validator::{self, DeckValidation, IssueSeverity};
 use neue_core::deck::deck_versions::{self, DeckVersion};
-use neue_core::deck::{deck_groups_codec, legality};
+use neue_core::deck::legality;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::model::card::{Attribute, BanStatus, Card, CardCategory, CardId, Format};
@@ -33,6 +33,7 @@ use crate::banlists::{self, Banlists, Lists};
 use crate::builder::BuilderState;
 use crate::library::{self, of_entry};
 use crate::prep::{self, Prep};
+use crate::saved_groups;
 use crate::shell::App;
 use crate::webs::Webs;
 use crate::work::{Came, Work};
@@ -57,7 +58,7 @@ impl Group for Decks {
             "validate_deck" => validate(app, kept, string("deck_id"), string("format"), string("as_of")),
             "search_cards" => search_cards(&app.builder, i).into(),
             "similar_cards" => similar_cards(app, i),
-            "card_info" => card_info(&app.builder.cards, &tool_spec::strings(i, "cards")).into(),
+            "card_info" => card_info(&app.builder, &tool_spec::strings(i, "cards")).into(),
             "compare_versions" => compare_versions(app, i).into(),
             _ => return None,
         })
@@ -156,13 +157,7 @@ fn list_decks(app: &mut App, query: Option<&str>) -> Said {
 
 /// `counted`: each card once, with its copies, in the deck's order.
 fn counted(cards: &CardIndex, ids: &[CardId]) -> Element {
-    let mut counts: Vec<(CardId, usize)> = Vec::new();
-    for id in ids {
-        match counts.iter_mut().find(|(have, _)| have == id) {
-            Some((_, n)) => *n += 1,
-            None => counts.push((*id, 1)),
-        }
-    }
+    let counts = card_identity::listed(ids, |id| cards.by_id(id));
     let said = |(id, n): &(CardId, usize)| {
         let name = cards.by_id(*id).map_or("unknown card", |card| card.name.as_str());
         Element::string(format!("{n} {name} ({})", id.0))
@@ -220,6 +215,8 @@ fn deck_json(state: &BuilderState, of: &Shown<'_>) -> Object {
             let mut names: Vec<&str> =
                 held.filter_map(|(card, _)| state.cards.by_id(*card)).map(|card| card.name.as_str()).collect();
             names.sort_by(|a, b| kotlin::compare(a, b));
+            // A card in two artworks is one card of the group.
+            names.dedup();
             let mut o = Object::default();
             o.put("name", Element::string(g.name.as_str()));
             o.put("cards", Element::Array(names.into_iter().map(Element::string).collect()));
@@ -253,7 +250,7 @@ fn get_deck(app: &mut App, id: Option<&str>) -> Said {
         return Ok(Answer::json(open_json(app), read(&app.builder.named())));
     };
     let Some(s) = stored(app, id)? else { return Ok(no_deck(id)) };
-    let groups = deck_groups_codec::read(s.extended.as_ref()).groups;
+    let groups = saved_groups::of(&app.builder.cards, &s.entry.deck, s.extended.as_ref());
     let web = web_said(app, Some(id));
     let shown = Shown { id: Some(id), name: &s.entry.named(), deck: &s.entry.deck, groups: &groups, open: false, web };
     Ok(Answer::json(deck_json(&app.builder, &shown), read(&s.entry.named())))
@@ -309,8 +306,8 @@ fn validate(app: &mut App, kept: bool, id: Option<&str>, format: Option<&str>, a
     let named = format.and_then(|w| Format::ENTRIES.iter().find(|f| kotlin::equals_ignore_case(f.name(), w)));
     let f = named.copied().unwrap_or(state.format);
     let day = as_of.map(kotlin::trim).filter(|day| !day.is_empty());
-    if day.is_none() && format.is_none() && open(app, id) {
-        // The open deck, asked plainly: as the builder checks it, a chosen day or Genesys included.
+    if day.is_none() && format.is_none() {
+        // Asked plainly: as the builder and get_deck check it, a chosen day, Genesys and what is out yet included.
         let words = state.rules().words();
         let on = format!("in {words}");
         return checked(&name, &deck, &validation(state, &deck), &words, (&on, &on)).into();
@@ -649,8 +646,8 @@ impl Versions<'_> {
         let kept = |print: Option<&str>| print.is_some_and(|p| self.all.iter().any(|v| v.print == p));
         for b in self.by.iter().filter(|b| !kept(b.print.as_deref())) {
             let rates = self.rates(b.print.as_deref());
-            let unknown = deck_versions::UNKNOWN;
-            out += &format!("- {unknown} (games from before versions were kept): {rates}\n");
+            let what = if b.print.is_some() { crate::versions::NOT_KEPT } else { crate::versions::BEFORE };
+            out += &format!("- {} (games {what}): {rates}\n", deck_versions::UNKNOWN);
         }
         out + parent + "Name two (from, to) to compare them."
     }
@@ -803,8 +800,19 @@ pub(super) fn within<'a>(
     CardFilter { ban_source: Some(source), rules: Some(rules), today: today.to_string(), ..filter }
 }
 
-/// `cardLine`.
-fn card_line(c: &Card, full: bool) -> String {
+/// Where a card stands under rules that are not the region's list of today, or nothing where there is nothing to say of it.
+fn stands(c: &Card, (rules, today): (&DeckRules, &str)) -> String {
+    let standing = rules.standing(c, today);
+    let free = if rules.genesys_cap.is_some() {
+        c.genesys_points == Some(0)
+    } else {
+        rules.status_of(c) == BanStatus::Unlimited
+    };
+    if free && !standing.blocked { String::new() } else { format!("; {}", standing.words) }
+}
+
+/// `cardLine`, by `rules` where they are not the region's list of today.
+fn card_line(c: &Card, full: bool, rules: (&DeckRules, &str)) -> String {
     let mut out = format!("{} ({}) \u{2014} {}", c.name, c.id.0, c.type_name);
     if c.category() == CardCategory::Monster {
         out += &format!("; {} {}", c.attribute.name(), c.race.as_deref().unwrap_or_default());
@@ -823,9 +831,14 @@ fn card_line(c: &Card, full: bool) -> String {
     if let Some(archetype) = &c.archetype {
         out += &format!("; archetype {archetype}");
     }
+    let plain = rules.0.is_default();
+    if !plain {
+        out += &stands(c, rules);
+    }
     let (tcg, ocg) = (c.ban_status(Format::Tcg), c.ban_status(Format::Ocg));
-    if tcg != BanStatus::Unlimited || ocg != BanStatus::Unlimited {
-        out += &format!("; TCG {}, OCG {}", kotlin::lowercase(tcg.name()), kotlin::lowercase(ocg.name()));
+    if (plain || full) && (tcg != BanStatus::Unlimited || ocg != BanStatus::Unlimited) {
+        let today = if plain { "" } else { "today " };
+        out += &format!("; {today}TCG {}, OCG {}", kotlin::lowercase(tcg.name()), kotlin::lowercase(ocg.name()));
     }
     if full {
         let kinds: Vec<&str> = effect_kinds::of(c).into_iter().map(EffectKind::label).collect();
@@ -894,24 +907,26 @@ fn search_cards(state: &BuilderState, i: &Object) -> Answer {
     }
     let count = found.match_count;
     let head = format!(
-        "{count} match{}{}:",
+        "{count} match{}{}{}:",
         if count == 1 { "" } else { "es" },
-        if found.truncated() { format!(", first {limit} shown") } else { String::new() }
+        if found.truncated() { format!(", first {limit} shown") } else { String::new() },
+        if rules.is_default() { String::new() } else { format!(", under {}", rules.words()) }
     );
-    let lines: Vec<String> = found.cards.iter().map(|card| card_line(card, false)).collect();
+    let lines: Vec<String> = found.cards.iter().map(|card| card_line(card, false, (&rules, &state.today))).collect();
     let of = if kotlin::is_blank(query) { String::new() } else { format!(" for \u{201c}{query}\u{201d}") };
     Answer::ok(format!("{head}\n{}", lines.join("\n")), format!("Found {count} cards{of}"))
 }
 
-fn card_info(cards: &CardIndex, words: &[String]) -> Answer {
+fn card_info(state: &BuilderState, words: &[String]) -> Answer {
     if words.is_empty() {
         return Answer::fail("Name at least one card.");
     }
+    let (cards, rules) = (&state.cards, state.rules());
     let said = |word: &String| match card_words::resolve(word, cards) {
         Resolved::Found { card, guessed, .. } => {
             let guess =
                 if guessed { format!("\n(read \u{201c}{word}\u{201d} as {})", card.name) } else { String::new() };
-            card_line(card, true) + &guess
+            card_line(card, true, (&rules, &state.today)) + &guess
         }
         Resolved::Unknown { text, suggestions } => {
             let close =

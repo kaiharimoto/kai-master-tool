@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 
+use neue_core::ai::crew::crew_review::LATER as UNDER;
 use neue_core::ai::questions::cards;
 use neue_core::ai::questions::reading;
 use neue_core::ai::questions::telling;
@@ -211,6 +212,8 @@ pub(crate) fn question(kit: &Kit, name: &str, shown: &Shown) -> Vec<Node> {
     if let Some(e) = q.became().filter(|e| e.kind != tray::UNDONE) {
         let said = if e.kind == tray::DONE {
             format!("It was done on {} for an earlier yes, and stands there.", e.on)
+        } else if e.words == UNDER {
+            "What your yes let in stands until the later change to the same place is decided.".to_string()
         } else {
             format!("On {} it could not be done or undone: {}", e.on, e.words)
         };
@@ -320,7 +323,9 @@ fn spoken_against(n: usize) -> String {
 
 /// What this device still has to do or undo about `q`, to press.
 fn left(kit: &Kit, app: &App, of: &Of, q: &Question) -> Option<Node> {
-    let left = super::left(&app.held::<Trays>()?.doing, &of.tray, &of.deck, q)?;
+    // What waits for a later write is done by itself.
+    let left =
+        super::left(&app.held::<Trays>()?.doing, &of.tray, &of.deck, q).filter(|_| !super::writes::waits(app, q))?;
     let words = if left == Left::ToDo { "Do it now" } else { "Undo it now" };
     Some(does(kit, words, format!("{DO}{}", at(of, q))))
 }
@@ -354,8 +359,11 @@ pub(crate) fn yes(name: &str, q: &Question) -> String {
 
 /// What was said to the question on show, the way back, and the next: to press only once it was said.
 fn over(kit: &Kit, app: &App, of: &Of, q: &Question, (waits, why, last): (bool, Option<&str>, bool)) -> Node {
+    let back = format!("You took your yes back. {}", super::writes::WAITS);
     let said = match of.tray.state(q) {
         State::Yes => yes(app.assistant(), q),
+        State::No if super::writes::waits(app, q) => format!("You said no. {}", super::writes::WAITS),
+        State::Open | State::Dropped if super::writes::waits(app, q) => back.clone(),
         State::No => "You said no. It is not asked again.".to_string(),
         State::Open => "It comes after all the others now.".to_string(),
         State::Dropped => GONE.to_string(),
@@ -375,8 +383,11 @@ fn over(kit: &Kit, app: &App, of: &Of, q: &Question, (waits, why, last): (bool, 
         row.extend(sided.then(|| does(kit, "Never again", format!("{NEVER}{}", at(of, q)))));
     }
     row.push(if last { nothing_else(kit, app) } else { press("Next", NEXT.into()) });
+    let mut words = vec![roomy(kit, app.assistant(), q, &said)];
+    // As high as the longest of what may be said, before and after.
+    words.extend(super::writes::would_wait(app, q).then(|| hidden(kit.words(&back, false, false))));
     let parts = vec![
-        roomy(kit, app.assistant(), q, &said),
+        Node::stack((Bias::START, Bias::START), words).with(Modifier::FillMaxWidth),
         Node::flow(0, Along::Start, 0, row).outside(vec![kit.flush_start()]),
     ];
     Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth)
@@ -564,7 +575,7 @@ impl Ask {
         let hand = Hand::here(app);
         let failed = super::take_all_back(app, &deck, &did.ids, &hand);
         // It is no answer any more, and what it let in is out: there is nothing to say yes or no to.
-        self.did = Some(super::Did { yes: false, ids: Vec::new(), others: 0, back: true, failed });
+        self.did = Some(super::Did { back: true, failed, ..super::Did::default() });
     }
 
     fn wrote(&mut self, input: &Input<'_>) -> bool {
@@ -680,6 +691,9 @@ fn answered(kit: &Kit, app: &App, of: &Of, q: &Question) -> Node {
             tray::UNDONE => quiet.push(format!("Undone on {}", e.on)),
             _ => lines.push(kit.words(&format!("Not done on {}: {}", e.on, e.words), false, false)),
         }
+    }
+    if super::writes::waits(app, q) {
+        lines.push(kit.words(super::writes::WAITS, false, false));
     }
     lines.push(kit.words(&quiet.join(" \u{b7} "), false, true));
     // Neither where what it did is for good, nor where another device did it.

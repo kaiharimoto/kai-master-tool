@@ -1,6 +1,7 @@
 //! Decklist (`DecklistTab`): who is handing it in, the list as words for a registration and as our own sheet to print, and
 //! what the sheet will say.
 
+use neue_core::deck::untitled::in_a_file;
 use neue_core::kotlin;
 use neue_core::prep::decklist_sheet::{self, Content, Line};
 use neue_core::prep::prep_plan;
@@ -27,7 +28,7 @@ const PDF: &str = "prep:pdf";
 const ALONE: &str = "prep:list-alone";
 const CLOSE: &str = "prep:list-close";
 /// What the list scrolls in, shown alone.
-const LIST: &str = "scroll:prep:list";
+const LIST: &str = "scroll:dialog:prep:list";
 const MEND: &str = "prep:mend-deck";
 
 pub(super) fn kept(doc: &PrepDoc, name: &str) -> Option<String> {
@@ -78,10 +79,10 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
             let Some(content) = content(app) else { return true };
             match decklist_pdf::write(&content) {
                 Some(bytes) => {
-                    let name = format!("{} \u{b7} decklist.pdf", content.deck_name);
+                    let name = format!("{} \u{b7} decklist.pdf", in_a_file(&content.deck_name));
                     app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 });
                 }
-                None => app.note("The decklist could not be made"),
+                None => app.failed("The decklist could not be made"),
             }
         }
         ALONE => app.open_dialog(Alone),

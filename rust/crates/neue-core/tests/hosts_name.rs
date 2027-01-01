@@ -31,6 +31,26 @@ fn no_guest_is_let_in_under_the_hosts_name() {
     }
 }
 
+/// Nor under the app's own: what they say in the talk would read as Neue's.
+#[test]
+fn no_guest_speaks_as_the_app() {
+    let join = |l: &Lounge, nick: &str, host| {
+        lounge_rules::apply(l, &LoungeAsk::Join { id: "m2".into(), nick: nick.into(), host })
+    };
+    for nick in ["Neue", "neue", "N.e.u.e", "NEUE 2", "Neue Master Tool", "-neue-master-tool-"] {
+        assert!(hosts_name::reads_as_app(nick), "{nick}");
+        let why = join(&Lounge::default(), nick, false).expect_err(nick);
+        assert_eq!(why, "That name is the app's own: choose another", "{nick}");
+        // One let in under it before comes back under another, and whose Lounge it is goes by what they like.
+        let again = lounge_rules::again(&Lounge::default(), "m2", nick);
+        join(&Lounge::default(), &again, false).expect(&again);
+        join(&Lounge::default(), nick, true).expect(nick);
+    }
+    for nick in ["Neuer", "Ai", "Neue Freundin"] {
+        join(&Lounge::default(), nick, false).expect(nick);
+    }
+}
+
 /// Whatever the host typed, they are let into their own Lounge by what is kept of it.
 #[test]
 fn a_host_is_let_in_whatever_name_they_typed() {

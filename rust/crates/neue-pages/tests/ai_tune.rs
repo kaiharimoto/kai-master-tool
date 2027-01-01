@@ -115,7 +115,7 @@ fn a_matchup_is_chosen_from_the_library_s_other_decks() {
     w.click("ai:teach");
     assert!(w.mentions("Pick the deck you expect to face, and Ai learns that matchup"));
     w.click("ai:tune:against");
-    assert_eq!(w.menu(), ["No \u{2014} the deck alone", "Against paper", "Against Tin", "Against Untitled"]);
+    assert_eq!(w.menu(), ["No \u{2014} the deck alone", "Against paper", "Against Tin", "Against Untitled deck"]);
     assert_eq!(w.chosen(), ["No \u{2014} the deck alone"]);
     let tin = called(&w, "menu:").into_iter().find(|name| name.ends_with(":b")).expect("its row");
     w.click(&tin);

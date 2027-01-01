@@ -103,11 +103,8 @@ impl Duels {
         if self.waits_to_keep() {
             return;
         }
+        let Some(id) = self.result_id() else { return };
         let Some(g) = &self.game else { return };
-        let id = match &self.origin {
-            None => g.header.id.clone(),
-            Some((from, at)) => format!("{}-w{from}-{at}", g.header.id),
-        };
         let looked = (id, g.state.conceded, g.state.seats.iter().map(|s| s.lp).collect());
         if self.records.looked.as_ref() == Some(&looked) {
             return;
@@ -119,6 +116,20 @@ impl Duels {
         self.records.looked = Some(looked);
     }
 
+    /// `idOf(g, origin)`: what the result of the duel in play is kept under: its own name, and for a what if the replay and the
+    /// moment it was played on from, with when it was made (B1670): one moment may be played on from as often as one likes, and
+    /// each time is a result and a game on Prep of its own. One an older version began has the day of its deal in `created`, and
+    /// keeps the name it has there.
+    fn result_id(&self) -> Option<String> {
+        let g = self.game.as_ref()?;
+        let (own, created) = (&g.header.id, g.header.created);
+        let Some((from, at)) = &self.origin else { return Some(own.clone()) };
+        let old = format!("{own}-w{from}-{at}");
+        // Before the deal there is nothing to tell its age by, and a name of its own loses nothing.
+        let named = *at == 0 || g.entries.first().is_some_and(|dealt| created > dealt.at);
+        Some(if named { format!("{old}-{created}") } else { old })
+    }
+
     /// `noteRead(g, origin)`: ended, its result is written, again only when it ended differently; no longer ended, it goes.
     pub(super) fn note_result(&mut self, app: &App, game: &DuelGame, id: &str) {
         // A guest's own duel lies under the table it sits at.
@@ -128,7 +139,20 @@ impl Duels {
         self.load_results();
         let find = |id: CardId| app.builder.cards.by_id(id);
         let result = duel_results::of(game, self.now(), id, self.origin.is_some(), None, Some(&find));
+        let brought = self.brought_to_the_match(game);
+        let of_match = if brought.is_empty() { 0 } else { self.game_of_the_match(game) };
+        let result = result.map(|r| r.of_match(of_match, &brought, Some(&find)));
         let kept = self.records.results.iter().find(|r| r.id == id);
+        // The match is forgotten with the app: what its record said of it stands.
+        let result = result.map(|mut r| {
+            if let Some(kept) = kept.filter(|k| k.game > 0) {
+                r.game = kept.game;
+                for (seat, was) in r.seats.iter_mut().zip(&kept.seats) {
+                    seat.brought.clone_from(&was.brought);
+                }
+            }
+            r
+        });
         // A match of two Ai sessions keeps its own record: the table's reading never replaces it.
         if kept.is_some_and(|r| r.kind.as_deref() == Some(AI_VS_AI)) {
             return;
@@ -215,9 +239,11 @@ impl Duels {
         }
         let (ours, foe) = (mine.deck_name.as_str(), theirs.deck_name.as_str());
         let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect();
-        let deck = Deck { main: ids(&mine.main), extra: ids(&mine.extra), ..Deck::default() };
+        let dealt = Deck { main: ids(&mine.main), extra: ids(&mine.extra), ..Deck::default() };
+        let brought = self.brought_to_the_match(g);
+        let deck = usize::try_from(me).ok().and_then(|at| brought.get(at)).unwrap_or(&dealt);
         let find = |id: CardId| app.builder.cards.by_id(id);
-        let print = (!mine.main.is_empty()).then(|| ledger::fingerprint(&deck, Some(&find)));
+        let print = (!mine.main.is_empty()).then(|| ledger::fingerprint(deck, Some(&find)));
         let with = Practised {
             id: &id,
             at: self.now(),

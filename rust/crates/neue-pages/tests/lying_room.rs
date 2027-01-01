@@ -3,6 +3,7 @@
 //! typed in is seen over the soft keyboard, whether or not its page scrolls (B1263).
 #![cfg(target_os = "linux")]
 
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_pages_common as common;
 
 use common::decks::{Scene, settle, shots_of};
@@ -363,6 +364,25 @@ fn every_field_is_seen_over_the_keyboard_of_a_small_phone() {
 #[test]
 fn every_field_is_seen_over_the_keyboard_with_the_largest_letters() {
     every_field((Form::Phone { tall: true }, (1080, 2400), 300, 2.0));
+}
+
+/// And every field of each topic of Settings, whoever holds it: the lab's budget, the Lounge's and the runs' were typed behind the keyboard.
+#[test]
+fn every_field_of_settings_is_seen_over_the_keyboard() {
+    let mut hidden = Vec::new();
+    for (form, size, ime) in [(Form::Phone { tall: true }, (945, 1680), 682), (LYING, (2100, 945), 525)] {
+        let mut done = Vec::new();
+        for topic in SettingsTopic::ENTRIES {
+            let mut w = Window::over(form, size, 2.625, PageId::Builder);
+            w.hands.app.go_to_settings(topic);
+            (0..3).for_each(|_| w.settled());
+            hidden.extend(blind(&mut w, ime, &format!("{form:?} {}", topic.name()), &mut done));
+        }
+        for held in ["settings:lab:", "settings:lounge:"] {
+            assert!(done.iter().any(|field| field.contains(held)), "{form:?} {held}: {done:?}");
+        }
+    }
+    assert!(hidden.is_empty(), "{}", hidden.join("\n"));
 }
 
 /// The log's box, low in its column beside a table to test a deck on: two taps from the page, so no other of these comes to it

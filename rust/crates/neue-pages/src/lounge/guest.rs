@@ -525,7 +525,7 @@ impl Guest {
             }
             Answer::File(name, text) => {
                 let name = name.rsplit_once('.').map_or(name.as_str(), |(name, _)| name).to_string();
-                app.with(|client: &mut Client, _| self.decks.brought(client, name, text));
+                app.with(|client: &mut Client, _| self.decks.brought(client, "file", name, text));
             }
             // Tabs of one browser are one friend, and the host keeps the last that came. One that still tried when the line was back
             // took the Lounge from the one that is looked at.
@@ -1044,7 +1044,7 @@ impl Page for GuestPage {
         let covered = if Self::at_table(app) { 0 } else { app.ime.clamp(0, room.height) };
         let room = Room { height: room.height - covered, ..room };
         let short = covered > 0 && guest.stage == Stage::In && guest.screen == Screen::Decks;
-        let looked_for = if short { guest.decks.looked_for(kit, app, room) } else { None };
+        let looked_for = if short { guest.decks.looked_for(kit, app, client, room) } else { None };
         let held = match &guest.stage {
             _ if looked_for.is_some() => looked_for.unwrap_or_else(Node::space),
             Stage::Checking => Node::space(),
@@ -1100,7 +1100,7 @@ impl Page for GuestPage {
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         let known = Self::with(app, |guest, app, client| {
-            if guest.chose(app, name) || guest.decks.chose(app, client, name, &mut guest.asks) {
+            if guest.chose(app, name) || guest.decks.chose(client, name, &mut guest.asks) {
                 return true;
             }
             match guest.lobby.chose(app, client, name) {

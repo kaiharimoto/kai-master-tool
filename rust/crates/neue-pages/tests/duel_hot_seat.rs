@@ -74,8 +74,10 @@ fn dealt_to((form, size, density): Screen, hidden: usize, kind: &str, n: usize) 
     let mut art = surfaces::raster_n32_premul((60, 88)).expect("a surface");
     art.canvas().clear(colour);
     t.window.hands.app.faces.put(theirs, art.image_snapshot());
-    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
     t.duels(|d, app| d.start(app, &header));
+    // Shown by seats from here on: a table dealt so begins covered, and here its first player has looked already.
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+    t.still();
     t
 }
 
@@ -534,7 +536,7 @@ fn no_cover_where_there_is_nothing_to_hide() {
     t.key("tab");
     assert!(!t.duel().covered && t.bottom() == 0);
     // It is kept on this device, for the next time the app is opened; and a file that does not read is no word of the person's.
-    let file = t.window.dir.path().join("data").join("duel").join("cover.json");
+    let file = t.window.dir.path().join("data").join("duel-here").join("cover.json");
     for (holds, covered) in [(None, false), (Some("{\"cover\":true}"), true), (Some("[1"), true)] {
         if let Some(holds) = holds {
             std::fs::write(&file, holds).expect("written");

@@ -130,3 +130,21 @@ fn a_second_plan_proves_no_goal() {
     let (linked, against) = (format!("siding:{}", ids[1]), format!("against {name}"));
     assert_eq!(plans, [("siding:~somebody else", "against Somebody else"), (linked.as_str(), against.as_str())]);
 }
+
+/// A plan against a deck of the web goes by what that deck is called now, where it is checked and drilled, and is kept on disk as it was
+/// written.
+#[test]
+fn a_plan_goes_by_its_decks_name_of_today() {
+    let (mut w, ids, name) = two_plans();
+    w.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[1]));
+    w.hands.app.builder.name = "Reed Lantern".into();
+    w.hands.app.builder.dirty = true;
+    neue_pages::library::save_builder(&mut w.hands.app).expect("kept");
+    neue_pages::webs::reread(&mut w.hands.app);
+    w.settled();
+    let used = w.hands.app.with(|webs: &mut Webs, app| webs.in_use(app, &webs.deck(&ids[0]).expect("it").clone()).0);
+    let names: Vec<&str> = used.matchups.iter().map(|m| m.name.as_str()).collect();
+    assert!(names.contains(&"Reed Lantern") && names.contains(&"Somebody else"), "{names:?}");
+    let kept = deck_siding::read(w.deck(&ids[0]).extended.as_ref());
+    assert_eq!(kept.by_id(Some("new")).map(|m| m.name.clone()), Some(name));
+}

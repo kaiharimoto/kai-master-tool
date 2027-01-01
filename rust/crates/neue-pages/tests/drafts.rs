@@ -356,3 +356,49 @@ fn nothing_that_hides_its_letters_hands_over_what_it_holds() {
     let both: Vec<&String> = all.iter().filter(|(_, text)| hides(text) && hands_over(text)).map(|(at, _)| at).collect();
     assert!(both.is_empty(), "{both:?}");
 }
+
+/// What was deleted or cleared while a page of Ai's memory waited half written does not come back by it: a skill is refused, and of a file of
+/// entries only what the person added is put there.
+#[test]
+fn what_was_deleted_meanwhile_does_not_come_back_by_what_was_half_written() {
+    const SKILL: &str = "skills/tune-siding/SKILL.md";
+    let begun = |path: &str, had: &str, typed: &str, now: Option<&str>| {
+        let mut w = window();
+        let reads = |w: &mut Window| {
+            hands::open_brain(&mut w.hands.app, path);
+            w.until("it is read", |w| !w.says("Reading\u{2026}") && w.has("ai:memory:close"));
+        };
+        shelf::write(&w.hands.app, path, had).expect("written");
+        reads(&mut w);
+        w.click("ai:memory:edit");
+        w.hands.dispatch(Input::Query(typed));
+        w.settled();
+        // What was typed is refused as the app ends, and waits as a draft.
+        let root = w.hands.app.folder.clone().expect("a folder");
+        root.write(&format!("ai/{path}"), &[0xff, 0xfe, 0x00]).expect("no text");
+        let mut w = w.ended();
+        match now {
+            Some(now) => shelf::write(&w.hands.app, path, now).expect("cleared"),
+            None => root.remove_file(&format!("ai/{path}")).expect("deleted"),
+        }
+        reads(&mut w);
+        // Words that cannot be saved stop it once.
+        for _ in 0..2 {
+            if w.has("ai:memory:close") {
+                w.click("ai:memory:close");
+                w.settled();
+            }
+        }
+        assert!(!w.has("ai:memory:close"));
+        shelf::read(&w.hands.app, path).map(|text| text.trim_matches('\n').to_string())
+    };
+    assert_eq!(begun(SKILL, "Look first.\n", "Look first, twice.\n", None), None, "a skill stays deleted");
+    assert_eq!(
+        begun("MEMORY.md", "- aaa\n- bbb\n", "- aaa\n", Some("\n")).as_deref(),
+        Some(""),
+        "a cleared file stays so"
+    );
+    assert_eq!(begun("MEMORY.md", "- aaa\n- bbb\n", "- aaa\n", None), None, "a deleted one is not made again");
+    assert_eq!(begun("MEMORY.md", "- aaa\n- bbb\n", "- aaa\n- ccc\n", Some("\n")).as_deref(), Some("- ccc"));
+    assert_eq!(begun("MEMORY.md", "- aaa\n- bbb\n", "- aaa\n", Some("- bbb\n- ddd\n")).as_deref(), Some("- ddd"));
+}

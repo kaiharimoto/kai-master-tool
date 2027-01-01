@@ -19,6 +19,7 @@ use std::rc::Rc;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{self, DuelAction, Ping, Place, Zone};
+use neue_core::duel::ai::brief;
 use neue_core::duel::battle::{BattleOutcome, DuelBattle};
 use neue_core::duel::effects::card_script::FxTag;
 use neue_core::duel::effects::fx_facts::FxFacts;
@@ -29,7 +30,7 @@ use neue_core::duel::provenance::Provenance;
 use neue_core::duel::replay::replays::ReplayUnit;
 use neue_core::duel::replay::{past, replays};
 use neue_core::duel::rules;
-use neue_core::duel::seats::{DuelSeats, KNOW_SEAT};
+use neue_core::duel::seats::{DuelSeats, KNOW_ALL, KNOW_SEAT};
 use neue_core::duel::selection;
 use neue_core::duel::state::{Attack, DuelState, PileKind, ZoneKind};
 use neue_core::duel::tally::{DuelTally, Tally};
@@ -52,11 +53,12 @@ use super::matches::{Matches, ON_THE_TABLE};
 use super::net::{Net, OTHERS, Role};
 use super::own_match::OwnMatch;
 use super::records::Records;
-use super::replays::{Library, Replay};
+use super::replays::{HeldUp, InItsPlace, Left, Library, Replay};
 use super::reviews::Reviews;
 use super::room;
-use super::saves::{A_MOMENT, LONGEST, Saves};
+use super::saves::{A_MOMENT, LONGEST, NOT_KEPT, Saves};
 use super::search_seat::SearchSeat;
+use super::setup::THE_APP;
 use super::shortcuts::Part;
 use super::solve::Solver;
 use super::spotlight::{LINES, Spot, read_lines};
@@ -164,6 +166,15 @@ pub(super) enum Acting {
 /// The turn's tally, with the turn of the log and the eyes it was read for.
 type Tallied = (u64, Option<i32>, Rc<Tally>);
 
+/// What the person chose for a duel against the app, by that duel's id: it is forgotten with the next one.
+#[derive(Debug, Default)]
+struct Its {
+    /// The duel whose hands both lie open.
+    open: Option<String>,
+    /// The duel the app knows more of than its own hand, and what.
+    knows: Option<(String, String)>,
+}
+
 /// The duel's holder.
 #[allow(clippy::struct_excessive_bools)] // Kotlin's own flags, each read alone.
 pub struct Duels {
@@ -171,6 +182,8 @@ pub struct Duels {
     pub game: Option<DuelGame>,
     /// The replay open on the table, which shows it in place of the duel in play.
     pub replay: Option<Replay>,
+    /// What the person chose for one duel against the app alone.
+    its: Its,
     /// The replays kept.
     pub library: Library,
     /// The finished duels' results.
@@ -303,6 +316,21 @@ pub struct Duels {
     pub(super) origin: Option<(String, i32)>,
     /// The test hands before the one on the table, the latest last, and those after it, the next last. Not Kotlin's.
     pub(super) hands: (Vec<DuelGame>, Vec<DuelGame>),
+    /// What the duels left since the app opened were kept as.
+    pub(super) left: Vec<Left>,
+    /// The kept replays whose last edit the disk refused, as they are now.
+    pub(super) unwritten: Vec<(String, DuelRecord)>,
+    /// What waits for the duel on the table to be kept, and whether that is still to be said.
+    pub(super) held_up: Option<HeldUp>,
+    pub(super) says_held_up: bool,
+    /// The note of it, until that is so no more.
+    pub(super) held_note: Option<String>,
+    /// The duel the person let go unkept, as it stood then.
+    pub(super) lets_go: Option<(String, usize)>,
+    /// A duel of two devices the person has broken off, by its id.
+    pub(super) broken_off: Option<String>,
+    /// The duel on the table is in no file and goes for none that is read.
+    pub(super) stays: bool,
     pub(super) store: Store,
     /// The duel in play on its way to its file.
     saves: Saves,
@@ -364,6 +392,7 @@ impl Held for Duels {
                 duels.game = Some(game);
                 duels.read_back();
                 duels.finds_the_table();
+                duels.begins_covered(app);
             }
             Kept::None => {}
             Kept::Unread => duels.leave(CURRENT, "The duel left in play"),
@@ -458,6 +487,7 @@ impl Duels {
         Duels {
             game: None,
             replay: None,
+            its: Its::default(),
             library: Library::default(),
             records: Records::default(),
             reviews: Reviews::default(),
@@ -525,6 +555,14 @@ impl Duels {
             known: RefCell::default(),
             origin: None,
             hands: (Vec::new(), Vec::new()),
+            left: Vec::new(),
+            unwritten: Vec::new(),
+            held_up: None,
+            says_held_up: false,
+            held_note: None,
+            lets_go: None,
+            broken_off: None,
+            stays: false,
             store,
             saves: Saves::default(),
             unread: Vec::new(),
@@ -540,6 +578,32 @@ impl Duels {
         (self.clock)()
     }
 
+    /// A backup is being put back. Where the duel's last moves are in no file, the disk having refused them or the file there being
+    /// another version's, the duel that comes would take its place and it was lost (B1885): it is put among the replays, or stays on
+    /// the table where it cannot be. What came of it, for the report of the restore.
+    pub(crate) fn makes_way_for_a_backup(&mut self, app: &App) -> String {
+        let in_its_file = !self.unread.contains(&CURRENT) && !self.saves.owed();
+        if self.networked() || self.game.is_none() || in_its_file {
+            return String::new();
+        }
+        let played = self.game.as_ref().is_some_and(|g| g.begun(0));
+        match self.puts_away(app) {
+            Ok(()) => {
+                // Nor is it written over the one that came.
+                self.saves.owes_nothing();
+                if played {
+                    ". The duel on the table could not be written, and is among the replays now".into()
+                } else {
+                    String::new()
+                }
+            }
+            Err(why) => {
+                self.stays = true;
+                format!(". The duel on the table could not be kept ({why}), so it stays there, and not the backup's")
+            }
+        }
+    }
+
     /// `reload()`, `reloadRulings()` and `reloadResults()`: the duel in play, the rulings and the results are the ones in
     /// their files, which something else has written; what was held of them is let go of, so it is never written over them.
     ///
@@ -552,9 +616,9 @@ impl Duels {
         // What is being watched goes on: it is no part of what was written.
         let (matches, pairs) = (std::mem::take(&mut self.matches), std::mem::take(&mut self.pairs));
         let fresh = Duels { clock: self.clock, matches, pairs, ..Duels::make(app) };
-        if self.net.role.is_some() {
+        if std::mem::take(&mut self.stays) || self.net.role.is_some() {
             (self.rulings, self.records, self.library) = (fresh.rulings, fresh.records, fresh.library);
-            (self.matches, self.pairs) = (fresh.matches, fresh.pairs);
+            (self.matches, self.pairs, self.unread) = (fresh.matches, fresh.pairs, fresh.unread);
         } else {
             *self = fresh;
         }
@@ -665,7 +729,11 @@ impl Duels {
             Ok(game) => game,
             Err(thrown) => return self.refuse(thrown.what),
         };
-        self.keep_left(app);
+        if !self.makes_way(app, InItsPlace::Deal(Box::new(header.clone()), by_ai)) {
+            return;
+        }
+        // One that is dealt is another duel, though it is called as one that was left.
+        self.left.retain(|left| left.duel != header.id);
         // A match of Ai's that is over and being read is put away for the new duel; one under way stays on the table.
         self.close_match();
         self.replay = None;
@@ -682,6 +750,27 @@ impl Duels {
         self.save();
         // Turn 1 opens by itself too.
         self.begin_turn(app);
+        self.begins_covered(app);
+    }
+
+    /// A game dealt at one shared screen begins covered, with whoever goes first at the bottom: the one who dealt it may be the other.
+    /// So does one the app finds again as it opens, whoever's turn it is.
+    fn begins_covered(&mut self, app: &App) {
+        if self.takes_turns(app) {
+            self.bottom = self.state().filter(|s| !s.before_turn_one()).map_or(0, |s| s.active);
+            self.cover(app);
+        }
+    }
+
+    /// Whether two people share this screen behind a cover.
+    pub(super) fn shares_the_screen(&self, app: &App) -> bool {
+        self.covers() && self.takes_turns(app)
+    }
+
+    /// Whether the cover is what stands on the page: a replay, or a table on two devices, is nobody's turn to look away from, and the
+    /// covered table under it waits.
+    pub(super) fn is_covered(&self) -> bool {
+        self.covered && self.replay.is_none() && !self.between_two()
     }
 
     /// Nothing of the last table's in hand, chosen or laid open: another stands there.
@@ -711,6 +800,10 @@ impl Duels {
             // Refused, and said why: the hand on the table is not kept beside itself.
             return self.start(app, header);
         }
+        // Kept first: where it cannot be, the hands stay as they are.
+        if !self.makes_way(app, InItsPlace::Deal(Box::new(header.clone()), false)) {
+            return;
+        }
         let (mut before, after) = std::mem::take(&mut self.hands);
         before.extend(self.game.clone());
         before.extend(after.into_iter().rev());
@@ -732,7 +825,11 @@ impl Duels {
     }
 
     /// The hand before the one on the table, or the one after it, as it was left.
-    pub(super) fn turn_to_hand(&mut self, back: bool) {
+    pub(super) fn turn_to_hand(&mut self, app: &App, back: bool) {
+        // It may be the last that is seen of this one: another duel lets go of them all. Not kept, it is still among them.
+        if let Err(why) = self.keep_left(app) {
+            self.unsaid.push(format!("The replay could not be kept: {why}"));
+        }
         let mut hands = std::mem::take(&mut self.hands);
         let (from, to) = if back { (&mut hands.0, &mut hands.1) } else { (&mut hands.1, &mut hands.0) };
         if let Some(game) = from.pop() {
@@ -782,8 +879,8 @@ impl Duels {
             by: who.to_string(),
             // At one player's table the only seat is the first.
             ai_seat: sits.then_some(if self.state().is_some_and(|s| s.solo) { 0 } else { prefs.ai_seat }),
-            ai_knows: sits.then(|| prefs.ai_knowledge.clone()),
-            eyes: (!net).then(|| prefs.knowledge.clone()),
+            ai_knows: sits.then(|| self.ai_knows(app).to_string()),
+            eyes: (!net).then(|| self.hands(app).to_string()),
             net,
             engine: match acting {
                 Some(Acting::Engine(name)) => Some(name.clone()),
@@ -1298,17 +1395,64 @@ impl Duels {
         self.cover(app);
     }
 
+    /// The duel in `game` dealt against the app, by its id. What is so in it alone never goes into the settings, where two people
+    /// at one screen would find it after.
+    fn against_the_app(game: Option<&DuelGame>) -> Option<&str> {
+        let header = &game.filter(|g| !g.state.solo)?.header;
+        (header.seats.get(1)?.name == THE_APP).then_some(header.id.as_str())
+    }
+
+    /// Whose hands this screen shows: against the app the person's own, until they open both for that duel; else as they chose.
+    pub(super) fn hands<'a>(&self, app: &'a App) -> &'a str {
+        match Self::against_the_app(self.shown()).filter(|_| !self.networked()) {
+            Some(duel) if self.its.open.as_deref() == Some(duel) => KNOW_ALL,
+            Some(_) => KNOW_SEAT,
+            None => &app.settings().duel.knowledge,
+        }
+    }
+
+    /// Both hands shown, or only this seat's: for this duel alone where it is against the app.
+    pub(super) fn turn_hands(&mut self, app: &mut App) {
+        let shut = self.hands(app) == KNOW_ALL;
+        if let Some(duel) = Self::against_the_app(self.shown()).filter(|_| !self.networked()) {
+            self.its.open = (!shut).then(|| duel.to_string());
+        } else {
+            let to = if shut { KNOW_SEAT } else { KNOW_ALL };
+            app.update_settings(|s| s.duel.knowledge = to.into());
+        }
+    }
+
+    /// What whoever plays the other seat may know: the app its own hand alone, unless the person lets it see more in that duel;
+    /// else as they chose for Ai.
+    pub fn ai_knows<'a>(&'a self, app: &'a App) -> &'a str {
+        match Self::against_the_app(self.game.as_ref()) {
+            Some(duel) => match &self.its.knows {
+                Some((of, knows)) if of == duel => knows,
+                _ => brief::SELF,
+            },
+            None => &app.settings().duel.ai_knowledge,
+        }
+    }
+
+    /// It may know `what` from now on: in this duel alone where it is against the app.
+    pub(super) fn lets_ai_know(&mut self, app: &mut App, what: &str) {
+        if let Some(duel) = Self::against_the_app(self.game.as_ref()) {
+            self.its.knows = Some((duel.to_string(), what.to_string()));
+        } else {
+            app.update_settings(|s| s.duel.ai_knowledge = what.into());
+        }
+    }
+
     /// Whether one screen shows this table through one seat's eyes at a time, for two people who take turns at it.
     pub fn takes_turns(&self, app: &App) -> bool {
         let alone =
             !self.between_two() && !self.spectating() && self.replay.is_none() && self.ai_engaged(app).is_none();
-        let duel = &app.settings().duel;
-        alone && duel.knowledge == KNOW_SEAT && self.game.as_ref().is_some_and(|g| !g.state.solo)
+        alone && self.hands(app) == KNOW_SEAT && self.game.as_ref().is_some_and(|g| !g.state.solo)
     }
 
     /// The table just turned covered until its next player takes the cover off, and what the last one had open put away.
     fn cover(&mut self, app: &App) {
-        if !self.covers() || !self.takes_turns(app) {
+        if !self.shares_the_screen(app) {
             return;
         }
         self.covered = true;
@@ -1457,16 +1601,24 @@ impl Duels {
         self.hear_the_saves();
     }
 
+    /// That it could not be kept is so no more, once it was.
+    pub(super) fn was_kept(&self, app: &mut App) {
+        if !self.saves.owed() {
+            app.notes.no_more(NOT_KEPT);
+        }
+    }
+
     /// Why the duel in play could not be kept, said once.
     pub(super) fn hear_the_saves(&mut self) {
         if let Some(why) = self.saves.refused() {
-            self.unsaid.push(format!("The duel could not be kept: {why}"));
+            self.unsaid.push(format!("{NOT_KEPT}{why}. It will be tried again."));
         }
     }
 
     /// The app is closing, or its files are about to be written by something else: the duel's last move is in its file before
     /// this returns, one that was refused tried once more, or five seconds have gone. Whether it is there.
     pub fn close(&mut self) -> bool {
+        let edits = self.writes_the_rest();
         if !self.saves.settle(LONGEST) {
             return false;
         }
@@ -1474,7 +1626,7 @@ impl Duels {
             self.save();
             self.saves.settle(LONGEST);
         }
-        !self.saves.owed()
+        edits && !self.saves.owed()
     }
 
     /// Whether the duel's last move is in its file, waited for a moment.
@@ -1482,9 +1634,14 @@ impl Duels {
         !self.unread.contains(&CURRENT) && self.saves.settle(A_MOMENT) && !self.saves.owed()
     }
 
-    /// Whether a move of the duel's is not in its file yet.
+    /// Whether the disk refused the duel as it stands.
+    pub fn is_owed(&self) -> bool {
+        self.saves.owed()
+    }
+
+    /// Whether a move of the duel's, or an edit of a kept replay, is not in its file yet.
     pub fn unsaved(&self) -> bool {
-        self.saves.owed() || !self.saves.settle(std::time::Duration::ZERO)
+        !self.unwritten.is_empty() || self.saves.owed() || !self.saves.settle(std::time::Duration::ZERO)
     }
 
     /// `keepRuling(code, card, text)`: a ruling agreed at the table.
@@ -1581,7 +1738,7 @@ impl Duels {
         if !solo && seat != active {
             return self.act(app, &[DuelAction::Propose(action::Propose { seat, phase, end })], Some(seat));
         }
-        if let Some(why) = self.not_theirs_to_end(app).filter(|_| end) {
+        if let Some(why) = self.not_theirs_to_end(app) {
             self.refuse(why);
             return false;
         }
@@ -1644,7 +1801,7 @@ impl Duels {
             vec![self.my_seat()]
         } else if self.state().is_some_and(|s| s.solo) {
             vec![0]
-        } else if app.settings().duel.knowledge == KNOW_SEAT {
+        } else if self.hands(app) == KNOW_SEAT {
             vec![self.bottom]
         } else {
             vec![0, 1]

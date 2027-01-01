@@ -25,8 +25,9 @@ use neue_core::duel::lounge::rooms::{self, Lounge};
 use neue_core::duel::net::duel_wire::Wire;
 use neue_core::duel::state::ZoneKind;
 use neue_core::kotlin;
-use neue_core::model::card::CardId;
+use neue_core::model::card::{BanStatus, CardId, Format};
 use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_core::ydk::deck_exports;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -34,6 +35,7 @@ use neue_kit::reader::What;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::faces::Corner;
 use neue_pages::lounge::center::{self, Center, PASSCODE};
 use neue_pages::lounge::client::Client;
 use neue_pages::lounge::guest::{self, Answer, Asks, Guest, NICK, Screen, TOKEN};
@@ -2436,6 +2438,124 @@ fn a_card_is_read_on_a_phone_once_the_duel_is_over() {
 }
 
 /// B1144: on a phone the deck lies under the search, and a card added showed nowhere.
+/// A card with three artworks, and the TCG's and the OCG's lists of it and of its neighbour, in the host's pool.
+fn with_artworks(t: &mut Table) -> [(CardId, String); 2] {
+    let builder = &mut t.window.hands.app.builder;
+    let mut pool = builder.cards.cards().to_vec();
+    let at: Vec<usize> = (0..pool.len()).filter(|i| pool[*i].type_name == "Effect Monster").take(2).collect();
+    pool[at[0]].alternate_ids = vec![CardId(900_000_901), CardId(900_000_902)];
+    for (at, tcg, ocg, points) in [
+        (at[0], BanStatus::Unlimited, BanStatus::SemiLimited, 30),
+        (at[1], BanStatus::Limited, BanStatus::Unlimited, 0),
+    ] {
+        (pool[at].tcg_ban_status, pool[at].ocg_ban_status) = (tcg, ocg);
+        pool[at].genesys_points = Some(points);
+    }
+    let cards = [0, 1].map(|i| (pool[at[i]].id, pool[at[i]].name.clone()));
+    builder.renew_pool(CardIndex::build(pool));
+    t.window.settled();
+    cards
+}
+
+/// What a card wears on the page, by its own number.
+fn wears(b: &Browser, id: CardId) -> Option<Corner> {
+    b.client().wears(b.hands.app.builder.cards.by_id(id).expect("a card of the pool"))
+}
+
+/// Three copies of a card are three of whichever artwork: a deck brought with one of each has no room for a fourth (B1791).
+#[test]
+fn every_artwork_of_a_card_is_a_copy_of_it() {
+    let (mut t, door) = opened();
+    let [(id, name), _] = with_artworks(&mut t);
+    let mut b = come_in(&mut t, &door, DESK);
+    b.click("guest:screen:1");
+    let text = format!("#main\n{}\n900000901\n#extra\n!side\n900000902\n", id.0);
+    b.told(Answer::File("Artworks.ydk".into(), text));
+    b.runs(&mut t);
+    b.click("decks:edit:0");
+    b.runs(&mut t);
+    b.click("decks:find");
+    b.types(&name);
+    assert!(b.has("decks:card:0:1") && b.has("decks:card:2:0"), "{:?}", b.said());
+    b.click("decks:take:0");
+    assert!(!b.has("decks:card:0:2"), "a fourth copy went in");
+    b.click("decks:card:0:1");
+    b.click("decks:take:0");
+    assert!(b.has("decks:card:0:1") && !b.has("decks:card:0:2"), "and one taken out makes room for one");
+}
+
+/// What becomes of a file brought again is said on the friend's page, and read aloud once; of two that stay the rows say which is
+/// which, by the friend's own clock (B1792).
+#[test]
+fn a_file_brought_again_says_what_became_of_it() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    b.hands.app.zone = |_| 90 * 60_000;
+    b.click("guest:screen:1");
+    let brings = |b: &mut Browser, t: &mut Table, n: usize| {
+        let some = monsters(b);
+        let main: Vec<String> = some.iter().skip(n).take(8).map(ToString::to_string).collect();
+        b.told(Answer::File("Lanterns.ydk".into(), format!("#main\n{}\n#extra\n!side\n", main.join("\n"))));
+        b.runs(t);
+    };
+    brings(&mut b, &mut t, 0);
+    assert!(b.says("Lanterns") && !b.says("just as you brought it"), "{:?}", b.said());
+    brings(&mut b, &mut t, 0);
+    assert!(b.says("Lanterns is here already, just as you brought it."), "{:?}", b.said());
+    brings(&mut b, &mut t, 1);
+    assert!(b.says("Lanterns is brought again and takes the older one's place."), "{:?}", b.said());
+    b.click("decks:edit:0");
+    assert!(!b.says("takes the older one's place"), "it is said until something else is done");
+    b.runs(&mut t);
+    b.click("decks:card:0:0");
+    b.click("decks:save");
+    b.runs(&mut t);
+    brings(&mut b, &mut t, 1);
+    assert!(b.says("You changed Lanterns here, so both stay."), "{:?}", b.said());
+    let at = b.client().decks.iter().find_map(|d| d.brought).expect("when it was brought");
+    let minutes = (at + 90 * 60_000).rem_euclid(86_400_000) / 60_000;
+    let clock = format!("{:02}:{:02}", minutes / 60, minutes % 60);
+    let said = b.said();
+    let brought = said.iter().find(|words| words.starts_with("as you brought it, ")).expect("the one brought");
+    assert!(brought.ends_with(&format!(", {clock}")) && said.iter().any(|words| words == "changed here"), "{said:?}");
+    // On the day itself the clock says enough.
+    b.hands.app.builder.today = neue_pages::library::day_of(at, b.hands.app.zone);
+    b.hands.lay_out();
+    assert!(b.said().contains(&format!("as you brought it, {clock}")), "{:?}", b.said());
+}
+
+/// The cards a friend builds with wear the marks of what the host plays by, found or in the deck, and the newest of it once it is
+/// another (B1791).
+#[test]
+fn the_cards_of_a_friends_deck_wear_the_hosts_own_list() {
+    let (mut t, door) = opened();
+    let [(one, name), (two, _)] = with_artworks(&mut t);
+    let mut b = come_in(&mut t, &door, DESK);
+    b.click("guest:screen:1");
+    b.runs(&mut t);
+    assert_eq!((wears(&b, one), wears(&b, two)), (None, Some(Corner::Limit(1))), "the TCG's");
+    b.click("decks:new");
+    b.click("decks:find");
+    b.types(&name);
+    // The host plays by the OCG's from now on: what is changed next is checked by it, and is drawn so.
+    t.window.hands.app.builder.format = Format::Ocg;
+    b.click("decks:take:0");
+    b.runs(&mut t);
+    b.hands.wait(1_000);
+    b.runs(&mut t);
+    assert_eq!((wears(&b, one), wears(&b, two)), (Some(Corner::Limit(2)), None), "the OCG's");
+    // And by Genesys, its points.
+    t.window.hands.app.update_settings(|s| s.genesys = true);
+    t.window.settled();
+    b.click("decks:take:0");
+    b.runs(&mut t);
+    b.hands.wait(1_000);
+    b.runs(&mut t);
+    assert_eq!((wears(&b, one), wears(&b, two)), (Some(Corner::Points(30)), None), "Genesys");
+    let worn = b.said().iter().filter(|words| *words == "30").count();
+    assert_eq!(worn, 3, "two in the deck and the one found: {:?}", b.said());
+}
+
 #[test]
 fn a_card_added_on_a_phone_is_counted_where_it_is_found() {
     for (shape, beside) in [(PHONE, false), (DESK, true)] {
@@ -2548,7 +2668,7 @@ fn the_phones_walk_taps_what_it_means() {
         let main: Vec<i32> = monsters(&b).into_iter().cycle().take(40).collect();
         let text =
             format!("#main\n{}\n#extra\n!side\n", main.iter().map(i32::to_string).collect::<Vec<_>>().join("\n"));
-        let save = lounge_wire::DeckSave { id: None, name: "The host's deck".into(), text, library: None };
+        let save = lounge_wire::DeckSave { id: None, name: "The host's deck".into(), text, library: None, from: None };
         host(&mut t, LoungeWire::DeckSave(save));
         let kept = t.window.hands.app.held::<Client>().unwrap().decks[0].id.clone();
         host(&mut t, LoungeWire::Ready(Ready { deck: kept }));

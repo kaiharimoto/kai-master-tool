@@ -15,6 +15,8 @@ use neue_pages::first_look;
 use neue_pages::menus::Ask;
 use neue_pages::shell::{App, Drawn, SETTLES, Shell};
 
+use super::plainly;
+
 /// The builder in a window, with a clock kept by hand and touched by fingers.
 pub struct Hands {
     pub app: App,
@@ -85,6 +87,7 @@ impl Hands {
             self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
         }
         self.caption_stands_by_what_is_there();
+        plainly::asks(&self.page);
     }
 
     /// The caption at a target's foot is at the foot of the one under the pointer as the page is now (B186), but for one a press

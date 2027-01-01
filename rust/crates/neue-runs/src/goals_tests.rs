@@ -8,7 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_ai::crews::carry_on::Answered;
-use neue_core::ai::chat::ChatTurn;
+use neue_core::ai::chat::{AiSession, ChatTurn, SESSION_JSON};
 use neue_core::ai::crew::crew_carry_on::{self, SPENT};
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::run_profile::{self, FREE_HAND, OVERNIGHT, RunProfile, STUDY};
@@ -365,6 +365,124 @@ fn keeps_to_its_deck(preset: &str) {
     assert!(preset == FREE_HAND || bodies.contains("This swarm's deck"));
     assert!(!bodies.contains("Glass Bells"), "nothing of the other deck is told to them");
     assert!(book(&room, &other).is_none());
+}
+
+/// The tools that can only work on the deck that is open change and measure nothing of the person's for a swarm on another, and say so. Where
+/// its own is the open one they work, and a change to compare is not taken for the deck itself.
+#[test]
+fn a_swarm_on_another_deck_leaves_the_open_one_alone() {
+    for (aside, other) in [(true, true), (true, false), (false, false)] {
+        leaves_the_open_one_alone(aside, other);
+    }
+}
+
+fn leaves_the_open_one_alone(aside: bool, other: bool) {
+    const CALLS: [(&str, &str); 7] = [
+        ("set_groups", r#"{"groups":[{"name":"Bells","cards":["Example Knight"]}]}"#),
+        ("similar_cards", r#"{"group":"Nobody's"}"#),
+        ("rename_deck", r#"{"name":"Stolen Name"}"#),
+        ("deck_compare", r#"{"changes":[{"op":"cut","card":"Nobody"}]}"#),
+        ("match_request", "{}"),
+        ("context_status", "{}"),
+        ("similar_cards", r#"{"card":"Nobody"}"#),
+    ];
+    let gate = Gate::default();
+    let opens = gate.clone();
+    let (mut room, _) = Room::new(move |body| {
+        if !body.contains("Learn the lanterns") {
+            return Says::Words("Good evening.");
+        }
+        let done = body.matches("\"role\":\"tool\"").count();
+        if done == 0 {
+            opens.waits();
+        }
+        CALLS.get(done).map_or(Says::Words("Done for now."), |(name, input)| Says::Calls(name, input))
+    });
+    room.host.app.update_settings(|s| s.ai.connections[0].window = Some(200_000));
+    let mine = deck(&mut room);
+    room.root.create_dir("ai/guides").expect("made");
+    room.root.write(&format!("ai/guides/{mine}.md"), b"# Guide\n- Lanterns first.\n").expect("its guide");
+    let talk = begins(&mut room, run_profile::preset(FREE_HAND, "allow", None, None));
+    room.until("it works", |room| room.host.app.held::<AiState>()?.running().then_some(()));
+    if aside {
+        hands::new_chat(&mut room.host.app);
+    }
+    if other {
+        room.host.app.builder.deck_id = None;
+        room.host.app.builder.name = "Glass Bells".into();
+        library::save_builder(&mut room.host.app).expect("the other deck is kept");
+    }
+    gate.0.store(true, Ordering::SeqCst);
+    room.until("over", |room| room.runs.crews().budgeted(&talk).is_none().then_some(()));
+    let text = room.root.read(&format!("ai/sessions/{talk}.json")).expect("the talk");
+    let kept: AiSession = neue_core::kotlinx::decode(&String::from_utf8_lossy(&text), &SESSION_JSON).expect("read");
+    let said: Vec<String> = kept.turns.iter().flat_map(|t| t.tool_results()).map(|r| r.content.clone()).collect();
+    assert_eq!(said.len(), CALLS.len(), "{said:?}");
+    let refused = said.iter().map(|said| said.contains("another than this swarm's, \u{201c}Paper Lanterns\u{201d}"));
+    let alone = [true, true, true, true, true, false, false].map(|alone| alone && other);
+    assert_eq!(refused.collect::<Vec<_>>(), alone, "{said:?}");
+    assert!(other || said[4].contains("Give a change"), "its own deck is no other to compare with: {}", said[4]);
+    let guide = if aside { "The guide to Paper Lanterns (guide): 1" } else { "The guide to Stolen Name (guide): 1" };
+    assert!(said[5].contains(guide) && !said[5].contains("Glass Bells"), "{}", said[5]);
+    if other {
+        let app = &room.host.app;
+        assert!(app.builder.named() == "Glass Bells" && app.builder.groups.groups.groups.is_empty());
+    }
+}
+
+/// The note of a swarm beside the panel, whose deck stands in a web: it is its own deck's by name, and its own deck's rules are asked.
+#[test]
+fn a_swarms_note_in_a_web_is_of_its_own_deck() {
+    let named = note_of_a_swarm_in_a_web(false);
+    assert!(named.contains("[Paper Lanterns] Lanterns hang in threes."), "its own name stands before it: {named}");
+    let ruled = note_of_a_swarm_in_a_web(true);
+    assert!(!ruled.contains("hang in threes"), "its own deck's rule was not asked: {ruled}");
+}
+
+/// What stands in the web's notes once the swarm wrote one, with another deck open.
+fn note_of_a_swarm_in_a_web(ruled: bool) -> String {
+    use neue_core::ai::lint::{claim, rule, standing};
+    use neue_pages::webs::Webs;
+    let gate = Gate::default();
+    let opens = gate.clone();
+    let mut room = Room::new(move |body| {
+        if !body.contains("Learn the lanterns") || body.contains("Your role: scout") {
+            return Says::Words("Good evening.");
+        }
+        if body.contains("\"role\":\"tool\"") {
+            return Says::Words("Done for now.");
+        }
+        opens.waits();
+        Says::Calls("memory", r#"{"action":"add","scope":"deck","text":"Lanterns hang in threes."}"#)
+    })
+    .0;
+    room.host.app.update_settings(|s| s.ai.connections[0].window = Some(200_000));
+    let mine = deck(&mut room);
+    let app = &mut room.host.app;
+    let hall = app.with(|webs: &mut Webs, app| webs.create(app, "Hall"));
+    let mine = app.with(|webs: &mut Webs, app| webs.add_from_library(app, &hall, &mine)).expect("in it");
+    assert!(library::load(app, &mine));
+    let says = rule::Says { form: rule::WORDS.into(), words: "hang in threes".into(), ..Default::default() };
+    let wrong = claim::of_words(vec!["Lanterns hang in threes.".into()], Vec::new());
+    let wrong = rule::Mistake { claim: wrong, place: "memory:deck".into(), why: "They do not.".into(), when: 100 };
+    let (mut all, cards) = (rule::Rules::default(), app.builder.cards.clone());
+    standing::make(&mut all, says, rule::PERSON, wrong, &neue_core::ai::lint::standing::Held::default(), &cards)
+        .expect("a rule");
+    room.root.create_dir("ai/rules").expect("made");
+    let text = rule::write(&all).expect("text");
+    if ruled {
+        room.root.write(&format!("ai/{}", rule::path(&mine)), text.as_bytes()).expect("kept");
+    }
+    let talk = begins(&mut room, run_profile::preset(FREE_HAND, "ask", None, None));
+    room.until("it works", |room| room.host.app.held::<AiState>()?.running().then_some(()));
+    hands::new_chat(&mut room.host.app);
+    room.host.app.builder.deck_id = None;
+    room.host.app.builder.name = "Glass Bells".into();
+    library::save_builder(&mut room.host.app).expect("the other deck is kept");
+    gate.0.store(true, Ordering::SeqCst);
+    room.until("over", |room| room.runs.crews().budgeted(&talk).is_none().then_some(()));
+    let notes = room.root.read(&format!("ai/webs/{hall}.md")).unwrap_or_default();
+    String::from_utf8_lossy(&notes).into_owned()
 }
 
 /// Work that comes before its measure counts for nothing, and words of work that read outside the app are marked so; those of a conversation that came

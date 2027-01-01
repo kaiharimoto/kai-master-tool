@@ -166,7 +166,8 @@ pub trait Dialog: Any {
     /// Closed by Esc, by Back, by a press on the veil or by a page turned to, and not by anything on it.
     fn put_away(&mut self, _app: &mut App) {}
 
-    /// The app is out of sight on a phone, which may end it there with no word: what closing it would save is saved, and it stays open.
+    /// The app is out of sight on a phone, which may end it there with no word, or a desk's window closes: what closing the dialog would save
+    /// is saved, what it holds unsaved is handed over ([`App::keeps_drafts`]), and it stays open.
     fn out_of_sight(&mut self, _app: &mut App) {}
 
     /// Words typed while it is the newest. Whether they were its.
@@ -379,7 +380,7 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
     let most = (tall - margin * 2.0 + field * 2.0).min(tall).max(120.0);
     let mut children = vec![title(kit, &dialog.title(app), 2)];
     let mut body = Vec::new();
-    if let Some(words) = dialog.describes(app) {
+    if let Some(words) = dialog.describes(app).map(|words| neue_profile::plain(&words)) {
         body.push(kit.nu_text(&words, Role::Text, kit.colors.ink, Some(6), TextAlign::Left).with(Modifier::Padding(
             0,
             kit.px(8.0),
@@ -446,7 +447,7 @@ fn right(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, height
     let px = |dp: i32| kit.px(dp as f32);
     let wide = neue_kit::layout::kotlin_round(width as f32 * 0.85).min(px(800));
     let mut said = vec![title(kit, &dialog.title(app), 1)];
-    if let Some(words) = dialog.describes(app) {
+    if let Some(words) = dialog.describes(app).map(|words| neue_profile::plain(&words)) {
         said.push(kit.words(&words, false, false).with(Modifier::Padding(0, px(grid.unit), 0, 0)));
     }
     let close = kit.glyph("\u{d7}", false, false).outside(vec![Modifier::Press(Press::labelled(VEIL, "Close"))]);

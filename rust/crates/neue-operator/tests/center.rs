@@ -267,7 +267,7 @@ fn a_crash_of_the_last_week_is_told_once() {
         std::thread::sleep(Duration::from_millis(300));
         let told = center.inbox().expect("one").after(0, 9);
         assert_eq!(told.len(), 1, "{told:?}");
-        assert!(told[0].words.contains("caught on 1.2.3: lately. desk_crashes has it."), "{told:?}");
+        assert!(told[0].words.contains("caught on 1.2.3: \u{201c}lately\u{201d}. desk_crashes has it."), "{told:?}");
         center.close();
     }
 }

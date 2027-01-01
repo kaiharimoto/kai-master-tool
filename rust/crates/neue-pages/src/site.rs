@@ -27,6 +27,7 @@ use neue_core::ai::report::reader_guide;
 use neue_core::ai::web::one_line;
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
+use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::site::site_publish::{self, SiteState};
@@ -41,7 +42,7 @@ use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use crate::guide_page::{self, Known, Lists};
-use crate::shell::{After, App, Dialog, Held, LASTS_MS, PageId, Waker};
+use crate::shell::{After, App, Dialog, Held, LASTS_MS, Waker};
 
 /// The mark's files as the app carries them (`siteFile`), in [`site_head::ASSETS`]' order.
 const FILES: [&[u8]; 5] = [
@@ -56,6 +57,8 @@ pub(crate) const NO_TOKEN: &str =
     "Save a token for the repository first (Settings \u{203a} Sharing & integrations \u{203a} Published guide).";
 /// How GitHub answers a write to a name that a repository had before.
 const MOVED: [i32; 4] = [301, 302, 307, 308];
+/// How it answers a write over a file that is another by then.
+const CLASHES: [i32; 2] = [409, 422];
 const UNREACHED: &str = "The site could not be reached: GitHub did not answer.";
 
 /// How the window reaches what a guide goes up with. A scene and a test that gives none reach nothing.
@@ -140,6 +143,8 @@ pub(crate) enum Stands {
     Same,
     /// It was changed since.
     Behind,
+    /// The deck was, whose list the page draws.
+    OtherList,
     /// Its deck is no longer on this device.
     Orphan,
 }
@@ -250,17 +255,23 @@ impl Site {
         let (Some(root), Ok(text)) = (&app.folder, site_publish::write(&self.state)) else { return };
         let folder = site_publish::STATE.split('/').next().unwrap_or_default();
         if root.create_dir(folder).and_then(|()| root.write(site_publish::STATE, text.as_bytes())).is_err() {
-            app.note("What is up on your site could not be written down on this device.");
+            app.failed("What is up on your site could not be written down on this device.");
         }
     }
 
     fn refresh(&mut self, app: &App) {
         let deck = &self.state.deck;
         let changed = || site_publish::behind(&self.state, book(app, deck).map_or(0, |book| book.updated_at));
+        let canonical = |id| card_identity::canonical(id, |id| app.builder.cards.by_id(id));
+        let other_list = || {
+            stored(app, deck)
+                .is_some_and(|stored| site_publish::deck_changed(&self.state, &stored.entry.deck, &canonical))
+        };
         self.stands = match () {
             () if kotlin::is_blank(deck) => Stands::Same,
             () if matches!(found(app, deck), Ok(None)) => Stands::Orphan,
             () if changed() => Stands::Behind,
+            () if other_list() => Stands::OtherList,
             () => Stands::Same,
         };
     }
@@ -340,6 +351,7 @@ impl Site {
         let lists = Lists::of(app, deck, &stored.entry.deck, stored.extended.as_ref());
         let made = Making {
             deck: deck.to_string(),
+            list: site_publish::listed(&stored.entry.deck),
             name: stored.entry.name,
             book: book.with_ids(),
             lists,
@@ -488,6 +500,8 @@ impl Drop for Ends {
 /// What a guide's page is made from.
 struct Making {
     deck: String,
+    /// The deck's list, as what is kept of the site has it.
+    list: String,
     name: String,
     book: GuideBook,
     lists: Lists,
@@ -596,13 +610,21 @@ impl Errand {
             self.keep(|state| (state.deck, state.title, state.page_hash) = (deck.into(), title.into(), String::new()));
         }
         let answer = self.ask("PUT", path, Some(says))?;
-        if !(200..=201).contains(&answer.status) {
-            if guide.is_some() && answer.status < 500 {
-                self.keep(|state| (state.deck, state.title, state.page_hash) = was);
-            }
-            return Err(self.failure(&answer));
-        }
         let sha = git_blob::sha(holds);
+        if !(200..=201).contains(&answer.status) {
+            let why = self.failure(&answer);
+            // A write that a line brought twice clashes with itself: the second is refused since the first was taken. What lies there says which
+            // it was; where that cannot be read, the guide may be up.
+            let lies = CLASHES.contains(&answer.status).then(|| self.there(path));
+            let taken = matches!(&lies, Some(Ok(Some(there))) if *there == sha);
+            if !taken {
+                let unknown = answer.status >= 500 || matches!(lies, Some(Err(_)));
+                if guide.is_some() && !unknown {
+                    self.keep(|state| (state.deck, state.title, state.page_hash) = was);
+                }
+                return Err(why);
+            }
+        }
         self.keep(|state| {
             let written = &mut state.written.0;
             match written.iter_mut().find(|(name, _)| name == path) {
@@ -639,11 +661,14 @@ impl Errand {
         let read = made.book.updated_at;
         if hash == self.state.page_hash && self.state.deck == made.deck {
             self.put_mark()?;
-            self.keep(|state| state.book_at = read);
+            self.keep(|state| (state.book_at, state.list) = (read, made.list.clone()));
             return Ok(format!("Already up to date at {}.", site_publish::shown_at(&self.state)));
         }
         self.upload(page.as_bytes(), &site_publish::message(title), site_publish::PAGE, Some((&made.deck, title)))?;
-        self.keep(|state| (state.published_at, state.book_at, state.page_hash) = (made.now, read, hash));
+        self.keep(|state| {
+            (state.published_at, state.book_at, state.page_hash) = (made.now, read, hash);
+            state.list.clone_from(&made.list);
+        });
         let icon = self.put_mark();
         let at = site_publish::shown_at(&self.state);
         if let Err(why) = icon {
@@ -661,6 +686,7 @@ impl Errand {
         self.keep(|state| {
             (state.deck, state.title, state.allowed) = (String::new(), String::new(), String::new());
             (state.published_at, state.book_at, state.page_hash) = (now, 0, hash);
+            state.list = String::new();
         });
         let icon = self.put_mark();
         let at = site_publish::shown_at(&self.state);
@@ -1058,7 +1084,7 @@ impl Dialog for Publish {
             }
         });
         if name == SET_UP {
-            app.go(PageId::Settings, Some(SettingsTopic::Site.name().into()));
+            app.go_to_settings(SettingsTopic::Site);
         }
         After::Closes
     }

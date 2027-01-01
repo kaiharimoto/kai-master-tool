@@ -34,6 +34,7 @@ mod memory;
 pub(crate) mod meta;
 pub(crate) mod numbers;
 pub(crate) mod odds;
+pub(crate) mod opened;
 mod outside;
 mod past;
 mod policy;
@@ -59,7 +60,7 @@ pub(crate) use decks::{follow, is_gone, print, stored};
 pub(crate) use edits::Cut;
 pub use edits::{apply_proposal, steps_refused};
 pub use files::soul_of;
-pub(crate) use files::{carry_files, delete, forget_deck};
+pub(crate) use files::{carry_files, delete, forget_deck, forget_of_deck};
 pub(crate) use files::{known as known_file, read as read_file, soul, unknown, unread, write as write_file};
 pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
@@ -368,6 +369,8 @@ pub struct Talk {
     pub spent: neue_core::ai::chat::Usage,
     /// `served`: the connection that answered last, by its id, and the model its provider said it was.
     pub served: Option<(String, String)>,
+    /// What Ai knows of what is open ([`opened`]).
+    pub(crate) opened: Option<opened::Known>,
     /// `consultsInRun`: how many advisors this answer asked for: none again as a run begins.
     pub consults: i32,
     /// `videoKeyAsked`: a video needed a key, and its box is to stand under the answer.
@@ -1112,6 +1115,7 @@ impl Host {
                     let Answer { content, summary, is_error, pictures, .. } = self.finish(app, &judged, answer);
                     let mut result = ToolResult::new(&judged.call.id, &judged.call.name, &content);
                     (result.summary, result.is_error, result.pictures) = (summary, is_error, pictures);
+                    self.answers_now(&judged);
                     let _ = to.0.send(Some(result));
                     return;
                 }

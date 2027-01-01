@@ -30,17 +30,36 @@ const CLAIMS: [&str; 10] = [
 ];
 
 /// Numbers in an order of their own, the same for the same seed.
-struct Dice(u64);
+pub(super) struct Dice(pub u64);
 
 impl Dice {
-    fn roll(&mut self, of: usize) -> usize {
+    pub fn roll(&mut self, of: usize) -> usize {
         self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         usize::try_from((self.0 >> 33) % of as u64).expect("small")
     }
 }
 
+/// Where a night writes, and in which deck's tray it is asked about.
+#[derive(Clone, Copy)]
+struct Place {
+    file: &'static str,
+    resource: &'static str,
+    deck: &'static str,
+}
+
+const OF_THE_DECK: Place = Place { file: GUIDE, resource: "guide:deck-1", deck: DECK };
+/// What Ai notes of a web is of no one deck: it is asked about in the tray of none, and nothing of it is proved.
+const OF_A_WEB: Place = Place { file: "ai/webs/w-1.md", resource: "web:w-1", deck: "" };
+
+impl Place {
+    fn tray(self) -> String {
+        format!("ai/{}", tray::path(self.deck))
+    }
+}
+
 /// What the person has before them.
 struct Evening {
+    place: Place,
     room: Room,
     /// The other device's tray.
     there: Tray,
@@ -53,6 +72,9 @@ struct Evening {
     /// What they wrote into the guide themselves, and what they took out of it by hand.
     mine: Vec<String>,
     struck: Vec<String>,
+    /// What was taken out of a run after the person had kept another line in its place. Left as it is (r67c's handoff page): with their yes to that one
+    /// taken back too, the older line stands in the guide again.
+    under_a_yes: Vec<String>,
 }
 
 fn texts() -> Vec<String> {
@@ -86,22 +108,41 @@ fn same_as_opened(room: &mut Room) {
 }
 
 impl Evening {
-    fn new(seed: u64) -> Self {
+    fn new(seed: u64, place: Place) -> Self {
         let mut room = room();
         same_as_opened(&mut room);
         Self {
             room,
-            there: Tray::of(DECK),
+            there: Tray::of(place.deck),
+            place,
             dice: Dice(seed),
             late: None,
             letter: None,
             told: Vec::new(),
             mine: Vec::new(),
             struck: Vec::new(),
+            under_a_yes: Vec::new(),
         }
     }
 
-    fn says(&mut self, what: impl Into<String>) {
+    fn tray(&self) -> Tray {
+        tray::read(&read(&self.room, &self.place.tray())).unwrap_or_else(|| Tray::of(self.place.deck))
+    }
+
+    /// `entries` put to what stands there, as one write of `crew`.
+    fn writes(&self, crew: &'static str, entries: &[&str]) {
+        if self.place.file == GUIDE {
+            return writes(&self.room, crew, entries);
+        }
+        let reviews = self.room.runs.crews().reviews();
+        let before = reviews.snapshot("memory", &[self.place.resource.to_string()]).expect("read");
+        let text = entries.iter().map(|e| format!("- {e}\n")).collect::<Vec<_>>().concat();
+        put(&self.room, self.place.file, &format!("{}{text}", read(&self.room, self.place.file)));
+        let by = Writer { crew, ..WORKER };
+        reviews.wrote(by, ("memory", "Wrote what the page says"), &before, None, hour()).expect("put down");
+    }
+
+    fn notes(&mut self, what: impl Into<String>) {
         self.told.push(what.into());
     }
 
@@ -116,9 +157,9 @@ impl Evening {
         let mut all: Vec<&str> = quotes.iter().map(String::as_str).collect();
         let words: Vec<String> = (0..=self.dice.roll(3)).map(|k| prose(n, k)).collect();
         all.push(&words[0]);
-        writes(&self.room, crew, &all);
+        self.writes(crew, &all);
         for w in &words[1..] {
-            writes(&self.room, crew, &[w]);
+            self.writes(crew, &[w]);
         }
         let ask = Ask {
             claim: CLAIMS[n].into(),
@@ -131,13 +172,13 @@ impl Evening {
             outside: Vec::new(),
             unlike: String::new(),
         };
-        self.says(format!("night {n}: {proved} proved, {} prose", words.len()));
+        self.notes(format!("night {n}: {proved} proved, {} prose", words.len()));
         for _ in 0..4 {
             on_show(&mut self.room);
         }
-        let was = trays(&self.room);
+        let was = self.tray();
         if let Held::New(next, _) = asking::hold(&was, &ask, now()) {
-            put(&self.room, &tray_file(), &tray::encode(&next).expect("written"));
+            put(&self.room, &self.place.tray(), &tray::encode(&next).expect("written"));
         }
     }
 
@@ -148,7 +189,7 @@ impl Evening {
         if out.is_empty() {
             return;
         }
-        let guide = read(&self.room, GUIDE);
+        let guide = read(&self.room, self.place.file);
         let (of, w) = out[self.dice.roll(out.len())];
         let (crew, entry) = if self.dice.roll(2) == 0 {
             (NIGHTS[n], w.added[0].clone())
@@ -159,8 +200,8 @@ impl Evening {
         if guide.contains(&entry) || writes.iter().any(|(_, w)| w.state != UNDONE && w.added.contains(&entry)) {
             return;
         }
-        self.says(format!("{crew} writes {entry}"));
-        super::writes(&self.room, crew, &[&entry]);
+        self.notes(format!("{crew} writes {entry}"));
+        self.writes(crew, &[&entry]);
         for _ in 0..4 {
             on_show(&mut self.room);
         }
@@ -169,13 +210,36 @@ impl Evening {
         assert!(now.1.pending(), "{entry} went in by itself: {:#?}", self.told);
     }
 
+    /// A line of an earlier night with another in its place, written by this one or by the night before once more.
+    fn changes(&mut self, n: usize) {
+        let guide = read(&self.room, self.place.file);
+        let lines: Vec<&str> =
+            guide.lines().filter(|l| !l.starts_with("- Mine ")).filter_map(|l| l.strip_prefix("- ")).collect();
+        if lines.is_empty() {
+            return;
+        }
+        let was = lines[self.dice.roll(lines.len())];
+        let crew = NIGHTS[n - self.dice.roll(2).min(n)];
+        let is = format!("{} instead, night {n}.", ["Hold it", "Set it", "Side it"][self.dice.roll(3)]);
+        let reviews = self.room.runs.crews().reviews();
+        let before = reviews.snapshot("memory", &[self.place.resource.to_string()]).expect("read");
+        put(&self.room, self.place.file, &guide.replace(&format!("- {was}\n"), &format!("- {is}\n")));
+        reviews
+            .wrote(Writer { crew, ..WORKER }, ("memory", "Wrote what the page says"), &before, None, hour())
+            .expect("put down");
+        self.notes(format!("{crew} puts {is} in place of {was}"));
+        for _ in 0..4 {
+            on_show(&mut self.room);
+        }
+    }
+
     /// The two devices meet.
     fn syncs(&mut self) {
-        let both = tray::join(&trays(&self.room), &self.there);
-        assert_eq!(both, tray::join(&self.there, &trays(&self.room)), "{:#?}", self.told);
-        put(&self.room, &tray_file(), &tray::encode(&both).expect("written"));
+        let both = tray::join(&self.tray(), &self.there);
+        assert_eq!(both, tray::join(&self.there, &self.tray()), "{:#?}", self.told);
+        put(&self.room, &self.place.tray(), &tray::encode(&both).expect("written"));
         self.there = both;
-        self.says("synced");
+        self.notes("synced");
     }
 
     /// Something said on the other device, to what stands there.
@@ -194,7 +258,7 @@ impl Evening {
         };
         if let Ok(next) = next {
             self.there = next;
-            self.says(format!("there: {did} to {}", q.claim));
+            self.notes(format!("there: {did} to {}", q.claim));
         }
     }
 
@@ -209,7 +273,7 @@ impl Evening {
     }
 
     fn clicks(&mut self, name: &str, at: [f32; 4], twice: bool) {
-        self.says(format!("{}{name}", if twice { "twice " } else { "" }));
+        self.notes(format!("{}{name}", if twice { "twice " } else { "" }));
         self.room.click(at);
         if twice {
             self.room.click(at);
@@ -219,38 +283,38 @@ impl Evening {
 
     /// A line of their own in the guide, or one of a swarm's struck out of it.
     fn by_hand(&mut self) {
-        let guide = read(&self.room, GUIDE);
+        let guide = read(&self.room, self.place.file);
         let of_a_swarm: Vec<&str> =
             guide.lines().filter(|l| !l.starts_with("- Mine ")).filter_map(|l| l.strip_prefix("- ")).collect();
         let strikes = self.dice.roll(3) == 0 && !of_a_swarm.is_empty();
         let next = if strikes {
             let out = of_a_swarm[self.dice.roll(of_a_swarm.len())].to_string();
-            self.says(format!("strikes out {out}"));
+            self.notes(format!("strikes out {out}"));
             let next = guide.replace(&format!("- {out}\n"), "");
             self.struck.push(out);
             next
         } else {
             let own = format!("Mine {}.", self.mine.len());
-            self.says(format!("writes {own}"));
+            self.notes(format!("writes {own}"));
             let next = if self.dice.roll(2) == 0 { format!("{guide}- {own}\n") } else { format!("- {own}\n{guide}") };
             self.mine.push(own);
             next
         };
-        put(&self.room, GUIDE, &next);
+        put(&self.room, self.place.file, &next);
     }
 
     /// By the line above the box where something waits, else by its row in the directory, which is found by typing.
     fn opens_the_tray(&mut self) {
         if names(&mut self.room).iter().any(|n| n == "ai:tray") {
             press(&mut self.room, "ai:tray");
-            return self.says("opens the tray");
+            return self.notes("opens the tray");
         }
         press(&mut self.room, "ai:more");
         press(&mut self.room, "ai:directory:find");
         self.room.host.dispatch(Input::Typed("waiting tray"));
         press(&mut self.room, "ai:directory:row:");
         on_show(&mut self.room);
-        self.says("opens the tray by More");
+        self.notes("opens the tray by More");
         assert!(names(&mut self.room).iter().any(|n| n == "tray:close"), "{:#?}", names(&mut self.room));
     }
 
@@ -284,7 +348,7 @@ impl Evening {
     fn phone(&mut self) {
         if let Some(letter) = self.letter.take() {
             let said = neue_pages::remote::decided(&mut self.room.host.app, &letter, "phone-1");
-            self.says(format!("phone {} {}: {said:?}", letter.id, letter.yes));
+            self.notes(format!("phone {} {}: {said:?}", letter.id, letter.yes));
             if self.dice.roll(2) == 0 {
                 let again = neue_pages::remote::decided(&mut self.room.host.app, &letter, "phone-1");
                 assert!(again.is_err(), "twice: {again:?} {:#?}", self.told);
@@ -298,7 +362,7 @@ impl Evening {
         let a = &asks[self.dice.roll(asks.len())];
         let parts = telling::listed(a).unwrap_or_default();
         self.letter = Some(Decide {
-            deck: DECK.into(),
+            deck: self.place.deck.into(),
             id: a.question.as_ref().map_or_else(|| telling::SEVERAL.to_string(), |q| q.id.clone()),
             yes: self.dice.roll(2) == 0,
             why: String::new(),
@@ -313,7 +377,12 @@ impl Evening {
         self.room = next;
         same_as_opened(&mut self.room);
         self.late = None;
-        self.says("restarted");
+        self.notes("restarted");
+    }
+
+    /// Whether a no to `w` has to wait.
+    fn waits(&self, run: &str, w: &CrewWrite) -> bool {
+        w.state != UNDONE && self.room.runs.crews().reviews().waits_for_later(run, w.n)
     }
 
     fn all_writes(&self) -> Vec<(&'static str, CrewWrite)> {
@@ -326,35 +395,52 @@ impl Evening {
         for _ in 0..2 {
             on_show(&mut self.room);
         }
-        let (guide, tray) = (read(&self.room, GUIDE), trays(&self.room));
+        let (guide, tray) = (read(&self.room, self.place.file), self.tray());
         let entries: Vec<&str> = guide.lines().filter_map(|l| l.strip_prefix("- ")).collect();
         for own in &self.mine {
             let n = entries.iter().filter(|e| *e == own).count();
             assert_eq!(n, 1, "{own} is the person's: {guide}\n{:#?}", self.told);
         }
         let writes = self.all_writes();
+        let kept = |e: &String| writes.iter().any(|(_, w)| w.state == KEPT && w.removed.contains(e));
+        let out = writes.iter().filter(|(_, w)| w.state == UNDONE).flat_map(|(_, w)| &w.added);
+        self.under_a_yes.extend(out.filter(|e| kept(e)).cloned());
         for (of, w) in &writes {
-            for entry in w.added.iter().filter(|e| !self.struck.contains(e)) {
+            for entry in w.added.iter().filter(|e| !self.struck.contains(e) && !self.under_a_yes.contains(e)) {
                 let n = entries.iter().filter(|e| *e == entry).count();
-                let there = usize::from(writes.iter().any(|(_, w)| w.state != UNDONE && w.added.contains(entry)));
+                // As the newest write that stands and speaks of it left it.
+                let of_it = |w: &CrewWrite| w.state != UNDONE && (w.added.contains(entry) || w.removed.contains(entry));
+                let last = writes.iter().map(|(_, w)| w).filter(|w| of_it(w)).max_by_key(|w| w.at);
+                let there = usize::from(last.is_some_and(|w| w.added.contains(entry)));
                 assert_eq!(n, there, "{of}/{} {} {entry}: {:#?}", w.n, w.state, self.told);
             }
         }
         for q in tray.all().filter(|q| q.does.is_some()) {
             let of = &q.does.as_ref().expect("there").of;
-            let Some((_, w)) = writes.iter().find(|(run, w)| proven_alone::asked_of(run, w.n) == *of) else {
+            let Some((run, w)) = writes.iter().find(|(run, w)| proven_alone::asked_of(run, w.n) == *of) else {
                 panic!("{of} is asked about and written nowhere: {:#?}", self.told)
             };
             let right = match tray.state(q) {
                 State::Yes => w.state == KEPT,
-                State::No => w.state == UNDONE,
+                State::No => w.state == UNDONE || self.waits(run, w),
+                // Their yes was taken back, and a later write stands on it still.
+                State::Open if w.state == KEPT => self.room.runs.crews().reviews().waits_for_later(run, w.n),
                 State::Open => w.state == PENDING,
                 State::Dropped => true,
             };
             assert!(right, "{of}: {:?} and {}: {:#?} {q:#?}", tray.state(q), w.state, self.told);
         }
-        let waiting = writes.iter().filter(|(_, w)| w.pending()).count();
-        let open = tray.open().iter().filter(|q| q.does.is_some()).count();
+        let said = |run: &str, w: &CrewWrite| {
+            let of = proven_alone::asked_of(run, w.n);
+            tray.all().any(|q| tray.state(q) == State::No && q.does.as_ref().is_some_and(|d| d.of == of))
+        };
+        let waiting = writes.iter().filter(|(of, w)| w.pending() && !said(of, w)).count();
+        let kept = |q: &Question| {
+            writes.iter().any(|(run, w)| {
+                w.state == KEPT && q.does.as_ref().is_some_and(|d| d.of == proven_alone::asked_of(run, w.n))
+            })
+        };
+        let open = tray.open().iter().filter(|q| q.does.is_some() && !kept(q)).count();
         assert_eq!(waiting, open, "each that waits is asked about once: {:#?}", self.told);
     }
 }
@@ -364,13 +450,17 @@ fn now() -> i64 {
 }
 
 /// Ten nights by the numbers of `seed`.
-fn ten_nights(seed: u64) {
-    let mut e = Evening::new(seed);
+fn ten_nights(seed: u64, place: Place) {
+    let mut e = Evening::new(seed, place);
     for n in 0..NIGHTS.len() {
         e.night(n);
         e.agree();
         e.again(n);
         e.agree();
+        if e.dice.roll(2) == 0 {
+            e.changes(n);
+            e.agree();
+        }
         for _ in 0..8 {
             match e.dice.roll(14) {
                 12 => e.by_hand(),
@@ -389,18 +479,27 @@ fn ten_nights(seed: u64) {
         println!("kept {}, undone {}, waiting {}", of(KEPT), of(UNDONE), of(PENDING));
     }
     e.syncs();
-    let (here, there) = (trays(&e.room), &e.there);
+    let (here, there) = (e.tray(), &e.there);
     for q in here.all() {
         assert_eq!(here.state(q), there.state(there.get(&q.id).expect("there too")), "{:#?}", e.told);
     }
 }
 
+fn rounds(place: Place) {
+    let of = |name: &str, or| std::env::var(name).ok().and_then(|s| s.parse().ok()).unwrap_or(or);
+    let first: u64 = of("NEUE_NIGHTS", 1);
+    for seed in first..first + of("NEUE_NIGHTS_MANY", 3) {
+        println!("seed {seed}");
+        ten_nights(seed, place);
+    }
+}
+
 #[test]
 fn ten_nights_of_presses_twice_and_late_leave_guide_review_and_tray_agreed() {
-    let of = std::env::var("NEUE_NIGHTS").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
-    let many = std::env::var("NEUE_NIGHTS_MANY").ok().and_then(|s| s.parse().ok()).unwrap_or(3);
-    for seed in of..of + many {
-        println!("seed {seed}");
-        ten_nights(seed);
-    }
+    rounds(OF_THE_DECK);
+}
+
+#[test]
+fn ten_nights_of_a_webs_notes_leave_them_agreed_too() {
+    rounds(OF_A_WEB);
 }

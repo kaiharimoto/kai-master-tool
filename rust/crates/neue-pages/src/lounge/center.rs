@@ -34,7 +34,7 @@ use super::cards;
 use super::client::Client;
 use super::host::guests::{self, Guest};
 use super::host::kept::Keeps;
-use super::host::{Around, LoungeHost};
+use super::host::{Around, Cards, LoungeHost};
 use super::speaker::Players;
 use crate::library::now;
 use crate::pages::duel::duels::Duels;
@@ -565,7 +565,7 @@ impl Center {
         open.house.shut.store(true, Ordering::SeqCst);
         // Nothing is sealed with it any more.
         if let Some(Err(why)) = self.secrets.as_ref().map(|secrets| secrets.remove(ROOMS)) {
-            app.note(format!("The closed Lounge's key could not be taken off this computer: {why}"));
+            app.failed(format!("The closed Lounge's key could not be taken off this computer: {why}"));
         }
         // The tunnel is shared: letting go of it stops it only when no other door wants it.
         if let Some(ways) = &self.ways {
@@ -783,7 +783,9 @@ fn around(app: &mut App, does: impl FnOnce(&Around<'_>)) {
         let (words, mark) = (rules.words(), builder.rules_mark());
         let checked = (builder.cards.size() > 0).then_some((words.as_str(), &check as &dyn Fn(&Deck) -> Vec<String>));
         let ai = app.settings().ai.enabled.then(|| Players::of(app, duels));
-        does(&Around { now: now(), catalog: &duels.pool(app), cards: Some(&find), rules: checked, mark, ai });
+        let marked = || builder.marked();
+        let (catalog, cards) = (&duels.pool(app), Some(&find as Cards<'_>));
+        does(&Around { now: now(), catalog, cards, rules: checked, mark, marked: &marked, ai });
     });
 }
 

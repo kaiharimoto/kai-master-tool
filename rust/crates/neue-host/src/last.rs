@@ -38,6 +38,8 @@ pub const SLIDES: &str = "the slides";
 pub const SEMINAR: &str = "the seminar";
 /// What was half written to Ai.
 pub const UNSENT: &str = "the words typed to Ai";
+/// What was half written in a dialog, or in a guide.
+pub const DRAFTS: &str = "what was being written";
 
 /// Said on the window while it stands and waits for the drive.
 pub const SLOW: &str = "Keeping your work: the drive is slow.";
@@ -133,6 +135,11 @@ impl Last {
         let told = self.told();
         // A window's thread that was stuck before the close never came to say what it owes.
         told.turn < 2 || (!told.copied && told.owed.iter().any(|what| [DECK, COPY].contains(what)))
+    }
+
+    /// What the disk refused, as far as the close has come.
+    pub(crate) fn refused(&self) -> Vec<&'static str> {
+        self.told().refused.clone()
     }
 
     /// What the log's last line says of it: nothing where all was kept.

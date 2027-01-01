@@ -379,7 +379,7 @@ impl Shootouts {
             (_, Err(why)) => Some(format!("{why}")),
         };
         if let Some(why) = failed {
-            app.note(format!("The reading could not be written: {why}"));
+            app.failed(format!("The reading could not be written: {why}"));
             return true;
         }
         if self.target() == Some((deck, opponent)) {
@@ -537,7 +537,7 @@ impl Shootouts {
                         s.log = Some(log);
                     }
                     if let Some(why) = failed {
-                        app.note(format!("The answer could not be written: {why}"));
+                        app.failed(format!("The answer could not be written: {why}"));
                     }
                     s.exam_moved(app);
                 })

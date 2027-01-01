@@ -410,13 +410,19 @@ impl Page for Settings {
             !self.searching() && self.topic(app) == SettingsTopic::Runs && (usage::settle(app) | world::settle(app));
         let runs = !self.searching() && running::settle(app, self.topic(app));
         let answered = sync::settle(app, &mut self.forms) | used | runs;
-        let Some(name) = self.bring.take() else { return answered };
+        let Some(name) = self.bring.as_deref() else { return answered };
         let list = if name.starts_with(RESULT) { RESULTS } else { DETAIL };
+        // Sent here from another page, it is that one that is laid out still.
+        if drawn.placed.scroll(list).is_none() {
+            return answered;
+        }
+        let Some(name) = self.bring.take() else { return answered };
         bring(app, drawn, list, &name) | answered
     }
 
-    fn typing(&self) -> Option<&str> {
-        self.writing.as_ref().map(|w| w.name.as_str()).or_else(|| self.forms.typing())
+    fn typing<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        let own = self.writing.as_ref().map(|w| w.name.as_str()).or_else(|| self.forms.typing());
+        own.or_else(|| lab::name(app)).or_else(|| running::name(app)).or_else(|| lounge::name(app))
     }
 
     fn many_lines(&self) -> bool {
@@ -461,11 +467,15 @@ impl Page for Settings {
 
     fn open(&mut self, app: &mut App, about: Option<&str>) {
         // Every visit begins at the first topic: nothing of the last is kept (`NeueApp.kt`'s page is made again). Or at the one
-        // somebody was sent to, by its name.
+        // somebody was sent to, by its name, and a row of it under that.
         *self = Settings::default();
-        let sent = about.and_then(|about| SettingsTopic::ENTRIES.into_iter().find(|topic| topic.name() == about));
+        let (place, row) = about.map_or((None, None), |about| {
+            about.split_once('\n').map_or((Some(about), None), |(place, row)| (Some(place), Some(row)))
+        });
+        let sent = place.and_then(|place| SettingsTopic::ENTRIES.into_iter().find(|topic| topic.name() == place));
         if let Some(topic) = sent {
             (self.topic, self.family) = (topic, topic.family());
+            self.bring = row.map(|row| format!("{ROW}{row}"));
         }
         for list in [INDEX, DETAIL, RESULTS] {
             app.scrolls.remove(list);
@@ -576,6 +586,11 @@ impl Sheet<'_> {
             } else {
                 self.body(at, room.width - 2 * across)
             };
+            // Over the keyboard of a phone lying down there is room for the field that is typed in, and for nothing over it.
+            let typed = || page.typing(self.app).is_some_and(|name| name != FIND);
+            if parts::lying(self.app) && self.app.ime > 0 && typed() {
+                return inside(rest);
+            }
             let gap = self.px((grid.unit * 2) as f32);
             return inside(Node::column(gap, Bias::START, vec![top, rest.weighted(1.0, true)]));
         }

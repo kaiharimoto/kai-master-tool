@@ -1,6 +1,7 @@
 //! What the app's own players do at a match's table, where they once did it wrong: each test is one bug, by its number in
 //! `docs/rust/BUGS.md`.
 
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use neue_core::board::board_card::{CardPosition, DuelPhase};
@@ -9,19 +10,26 @@ use neue_core::duel::effects::card_script::{Op, Rel};
 use neue_core::duel::effects::fx_engine::{self, Chooser, Decision, FxMove, FxPlay};
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::fx_state::FxTable;
+use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::duel::log::{DuelEntry, DuelGame, DuelHeader, SeatSetup};
+use neue_core::duel::matches::ai_match::{AiMatch, Cut, Player};
 use neue_core::duel::matches::match_door::MatchDoor;
 use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
 use neue_core::duel::matches::match_table::{MatchTable, Reaches};
+use neue_core::duel::net::{duel_host, duel_wire};
+use neue_core::duel::record::duel_results::Engine;
+use neue_core::duel::record::hand_count;
 use neue_core::duel::search::deciders;
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::ladder::greedy_player::GreedyPlayer;
 use neue_core::duel::search::ladder::ladder::{self, LadderBook, LadderGame, LadderMatch, LadderRoster};
 use neue_core::duel::search::ladder::{ladder_ratings, ladder_words};
+use neue_core::duel::search::regret::{self, Ask};
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version::{self, GateRecord, SearchVersion};
 use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
 use neue_core::duel::search::seen::Seen;
+use neue_core::duel::search::turn_search::Root;
 use neue_core::duel::search::worlds::{self, Prior};
 use neue_core::duel::state::{PileKind, ZoneKind};
 
@@ -105,7 +113,11 @@ impl Sat {
 
     /// The match's table, seat 1 cued.
     fn table(self, kind: CueKind) -> MatchTable {
-        let rules = MatchRules { pace_ms: 0, ..MatchRules::default() };
+        self.ruled(kind, MatchRules::default())
+    }
+
+    fn ruled(self, kind: CueKind, rules: MatchRules) -> MatchTable {
+        let rules = MatchRules { pace_ms: 0, ..rules };
         let mut t = MatchTable::new(self.game, Rc::new(bench::kit().catalog), rules, Reaches::default());
         t.begin_cue(1, Some(kind));
         t
@@ -133,6 +145,57 @@ fn two_monsters_of_equal_atk_both_leave() {
     // What battle does not send away is still the other player's.
     assert!(door.ops(&["g om4"]).1);
     assert!(in_gy(&t, attacker) && in_gy(&t, target) && !in_gy(&t, other));
+}
+
+/// The cue's last move was the first half of a battle: the monster was destroyed, and nobody took the
+/// life points off it.
+#[test]
+fn a_battle_is_made_whole_on_the_last_move_of_a_cue() {
+    for cue_moves in [2, 3] {
+        let mut sat = Sat::with([[PAWN_1500; 5], [KNIGHT_2100; 5]]);
+        let target = sat.monster(0, PAWN_1500, 1, CardPosition::FaceUpAtk);
+        sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+        sat.battle();
+        let mut t = sat.ruled(CueKind::Play, MatchRules { cue_moves, ..MatchRules::default() });
+        let mut door = MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit());
+        assert!(!door.ops(&["a m3 om2"]).1);
+        assert!(door.settle(), "the battle is made with {cue_moves} moves");
+        // And what the cue has made is not begun anew by it.
+        assert!(door.ops(&["m2"]).1, "{cue_moves} moves are spent");
+        assert!(in_gy(&t, target));
+        assert_eq!(t.state().seat(0).expect("a seat").lp, 7400, "{cue_moves} moves");
+    }
+}
+
+/// A monster given by the word "tribute" is a Tribute in the log and to the count; one sent to the GY by another word is not
+/// (B1753). Nor is a Tribute a Summon yet: nobody is asked about it.
+#[test]
+fn a_tribute_typed_is_a_tribute() {
+    let kit = bench::kit();
+    for (lines, short) in [
+        (&["tribute m1", "m2 tribute", "s h1 m3"][..], 0),
+        (&["tribute m1 m2", "s h1 m3"], 0),
+        (&["g m1", "send m2", "s h1 m3"], 1),
+        (&["tribute m1", "s h1 m3"], 1),
+    ] {
+        let mut sat = Sat::with([[PAWN_1500; 5], [COLOSSUS, PAWN_1500, PAWN_1500, PAWN_1500, PAWN_1500]]);
+        for index in [0, 1] {
+            sat.monster(1, PAWN_1500, index, CardPosition::FaceUpAtk);
+        }
+        let windows = duel_wire::SUMMONS.to_string();
+        let mut t = sat.ruled(CueKind::Play, MatchRules { windows, ..MatchRules::default() });
+        for line in lines {
+            assert!(!typed(&mut t, 1, CueKind::Play, &[line]), "{line} of {lines:?}");
+        }
+        let count = hand_count::of(&t.game, &kit.catalog).expect("a log that holds");
+        assert_eq!(count[1].tributes, short, "{lines:?}");
+        let said = duel_host::lines(&t.game, 0, Some(1), &kit.catalog).expect("its lines");
+        let tributes = said.iter().filter(|l| l.text.contains(" Tributes ")).count();
+        assert_eq!(
+            tributes,
+            lines.iter().map(|l| l.matches("tribute").count() * l.matches(" m").count().max(1)).sum::<usize>()
+        );
+    }
 }
 
 /// The app's search, or one that is told to stop before it has weighed anything.
@@ -320,6 +383,132 @@ fn a_search_attacks_a_monster_it_cannot_see_and_the_battle_is_fought() {
     search(false).cue(&mut MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()));
     assert!(in_gy(&t, target) && !in_gy(&t, attacker));
     assert_eq!(t.state().seats[0].lp, 8000);
+}
+
+/// A monster of 1100 ATK that lets its player draw a card where it goes to the GY.
+const ECHO: i32 = 900_000_040;
+/// A Spell that destroys every monster on the field.
+const PURGE: i32 = 900_000_043;
+
+/// A lone monster of its, before one or two stronger ones of seat 1's.
+fn before_an_echo(attackers: i32) -> (Sat, i32) {
+    let mut sat = Sat::with([[ECHO; 5], [KNIGHT_2100, KNIGHT_2100, COLOSSUS, COLOSSUS, COLOSSUS]]);
+    let target = sat.monster(0, ECHO, 1, CardPosition::FaceUpAtk);
+    for index in 0..attackers {
+        sat.monster(1, KNIGHT_2100, 2 + index, CardPosition::FaceUpAtk);
+    }
+    (sat, target)
+}
+
+const EVERY: [Strength; 3] = [Strength::Fast, Strength::Strong, Strength::Max];
+
+/// B1808: no turn went on from a battle that had set off an effect, so the app never attacked such a monster, or ended its turn where
+/// it had and another attack was left.
+#[test]
+fn a_search_attacks_a_monster_whose_loss_sets_off_an_effect() {
+    for strength in EVERY {
+        for (attackers, lp) in [(1, 7000), (2, 4900)] {
+            let (sat, target) = before_an_echo(attackers);
+            let mut t = sat.table(CueKind::Play);
+            let mut app = search(false);
+            app.strength = strength;
+            app.cue(&mut MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()));
+            assert!(in_gy(&t, target), "{strength:?}, {attackers}");
+            assert!(t.state().seats[0].lp <= lp, "{strength:?}, {attackers}: {}", t.state().seats[0].lp);
+            assert_eq!(t.state().turn, 3, "its turn is over");
+        }
+    }
+}
+
+/// The same monster, but its loss may take every monster of the attacker's with it: for 1000 life points that is no attack to make.
+#[test]
+fn a_search_leaves_a_monster_alone_whose_loss_costs_it_more() {
+    let kit = bench::kit();
+    let all = fx_ref::all_scripts();
+    let purge = all.iter().find(|s| s.card == PURGE).expect("the card").effects[0].does.clone();
+    let mut echo = all.into_iter().find(|s| s.card == ECHO).expect("the card");
+    echo.effects[0].does = purge;
+    let kit = GoldfishKit { book: fx_ref::book_with(&kit.facts, std::slice::from_ref(&echo)), ..kit };
+    let (sat, _) = before_an_echo(2);
+    let seen = Seen::of(&sat.game, 1, &kit, "self");
+    for strength in EVERY {
+        let d = regret::decide(&seen, &Prior::Blank, &kit, &Ask::new(strength.worlds(), strength.moves()));
+        let of = |root: &Root| d.all.iter().find(|w| w.root == *root).map(|w| w.mean);
+        let (fight, rest) = (of(&Root::Battle).expect("weighed"), of(&Root::End(Vec::new())).expect("weighed"));
+        assert!(d.choice.as_ref().is_some_and(|c| c.root != Root::Battle), "{strength:?}: {fight} {rest}");
+    }
+}
+
+/// B1809: in a match of two Ais the player whose effect an attack sets off is asked, before the turn goes on, and once.
+#[test]
+fn whose_effect_an_attack_sets_off_is_asked_whether_to_use_it() {
+    let (sat, target) = before_an_echo(2);
+    let begun = sat.game.cursor;
+    let players = vec![Player::Door(Box::new(search(false))), Player::Door(Box::new(search(false)))];
+    let engines = vec![Engine::default(), Engine::default()];
+    let quiet = Rc::new(RefCell::new(|_: &str| {}));
+    let mut m = AiMatch::new(sat.table(CueKind::Play), players, engines, quiet, Some(bench::kit()));
+    let (asked, cues) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+    let counts = cues.clone();
+    m.cut = Box::new(move || {
+        counts.set(counts.get() + 1);
+        (counts.get() > 12).then_some(Cut::Stopped)
+    });
+    let heard = asked.clone();
+    m.table.on_move = Box::new(move |g| {
+        let draws =
+            |e: &DuelEntry| e.seat == Some(0) && matches!(&e.action, DuelAction::ChainAdd(c) if c.uid == Some(target));
+        heard.set(g.played()[begun..].iter().filter(|e| draws(e)).count());
+    });
+    m.run().expect("a table that holds");
+    assert_eq!(asked.get(), 1, "its player drew for it");
+}
+
+/// B1824: in the app's own games a player with a Trap Set is asked as it is attacked. It was asked on activations alone, and lost with
+/// its Traps Set: here the attack is its last.
+#[test]
+fn a_player_of_the_app_s_own_is_asked_as_it_is_attacked() {
+    for (rules, left) in [(MatchRules::of_the_app_s_own(10), 2000), (MatchRules::default(), 0)] {
+        let mut sat = Sat::with([[SNARE, COLOSSUS, COLOSSUS, COLOSSUS, COLOSSUS], [KNIGHT_2100; 5]]);
+        let trap = sat.of(0, SNARE, PileKind::Hand);
+        let zone = Place::Zone(action::Zone { seat: 0, kind: ZoneKind::Spell, index: 2 });
+        sat.moved(trap, zone, Some(CardPosition::FaceDownDef));
+        sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+        sat.does(&[DuelAction::Lp(action::Lp { seat: 0, delta: 0, set: Some(2000) })]);
+        // Its one attack and no other: what it holds stays in its hand.
+        let players = vec![Player::Door(Box::new(search(false))), Player::Door(Box::new(Attacks))];
+        let quiet = Rc::new(RefCell::new(|_: &str| {}));
+        let engines = vec![Engine::default(), Engine::default()];
+        let mut m = AiMatch::new(sat.ruled(CueKind::Play, rules), players, engines, quiet, Some(bench::kit()));
+        let turn = Rc::new(Cell::new(0));
+        let now = turn.clone();
+        m.table.on_move = Box::new(move |g| now.set(g.state.turn));
+        m.cut = Box::new(move || (turn.get() > 2).then_some(Cut::Stopped));
+        m.run().expect("a table that holds");
+        assert_eq!(m.table.state().seats[0].lp, left);
+    }
+}
+
+/// Attacks directly with what it has, and ends its turn.
+struct Attacks;
+
+impl DoorPlayer for Attacks {
+    fn engine(&self) -> String {
+        "attacks".to_string()
+    }
+
+    fn cue(&mut self, door: &mut dyn SeatDoor) {
+        if door.kind() != CueKind::Play {
+            return;
+        }
+        door.settle();
+        match door.seen().view().phase {
+            DuelPhase::Main1 => drop(door.ops(&["bp"])),
+            DuelPhase::Battle if door.ops(&["a m3 direct"]).1 => drop(door.ops(&["end"])),
+            DuelPhase::Battle => drop(door.settle()),
+            _ => drop(door.ops(&["end"])),
+        }
+    }
 }
 
 /// A game the players and the referee played as they did before is kept, and never counted with one played since.

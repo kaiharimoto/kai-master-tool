@@ -244,10 +244,17 @@ pub fn decided(app: &mut App, said: &Decide, device: &str) -> Result<String, Str
         } else {
             format!("Your no is taken. What it was about still stands, as it could not be undone: {why}")
         }),
+        Err(why) if waits && !said.yes => Err(format!("Your no could not be carried out, so it is asked again: {why}")),
         Err(why) => Err(why),
         Ok(()) if said.yes => Ok("You said yes.".to_string()),
-        Ok(()) => Ok("You said no. It is not asked again.".to_string()),
+        Ok(()) => Ok(no(app, &said.deck, &said.id)),
     }
+}
+
+/// Said once the person has said no to `id`.
+fn no(app: &App, deck: &str, id: &str) -> String {
+    let waits = of(app, deck).is_ok_and(|tray| tray.get(id).is_some_and(|q| writes::waits(app, q)));
+    if waits { format!("You said no. {}", writes::WAITS) } else { "You said no. It is not asked again.".to_string() }
 }
 
 /// What the answers given on this device do.
@@ -387,7 +394,14 @@ pub(crate) fn answer(
     // Known here before it is said anywhere: an app that closes between the two still knows what it was told to do.
     let before = doings(app)?;
     let does = next.get(id).filter(|q| !deeds::is_word(q));
-    let taken = does.map_or_else(|| before.clone(), |q| before.took(deck, q));
+    let taken = does.map_or_else(
+        || before.clone(),
+        |q| {
+            // A no to what stands already is to be carried out, perhaps later: that is known here, and never read out of the tray's file.
+            let taken = before.took(deck, q);
+            if deeds::of(q).is_some_and(|kind| kind.refuses.is_some()) { taken.refused(deck, q) } else { taken }
+        },
+    );
     if taken != before {
         keep_doings(app, &taken)?;
     }
@@ -395,7 +409,11 @@ pub(crate) fn answer(
         let _ = keep_doings(app, &before);
         return Err(why);
     }
-    carry(app, deck, id)?;
+    match carry(app, deck, id) {
+        // What an earlier yes let in is taken out with this no, once a later write is decided.
+        Err(_) if !yes && of(app, deck)?.get(id).is_some_and(|q| writes::waits(app, q)) => return Ok(()),
+        did => did?,
+    }
     if yes { Ok(()) } else { refuse(app, deck, id) }
 }
 
@@ -414,6 +432,8 @@ pub(crate) struct Did {
     pub others: usize,
     /// Whether it was taken back again.
     pub back: bool,
+    /// How many of its noes wait for a later change to be decided.
+    pub later: usize,
     /// What could not be done, by its name, and why.
     pub failed: Vec<String>,
 }
@@ -431,6 +451,12 @@ impl Did {
         if self.others > 0 {
             let (n, is) = (self.others, if self.others == 1 { "is" } else { "are" });
             said += &format!(" {n} of the list {is} not as you were shown any more, and {is} not part of it.");
+        }
+        if self.later > 0 {
+            let (n, is) = (self.later, if self.later == 1 { "is" } else { "are" });
+            said += &format!(
+                " {n} {is} taken out as soon as you have answered a later change to the same place, which waits too."
+            );
         }
         for why in &self.failed {
             said += &format!("\nNot done: {why}");
@@ -479,8 +505,9 @@ pub(crate) fn answer_all(
         for (q, name) in those {
             let answered = answer(app, (deck, &q.id, &q.print()), yes, why, hand);
             let tray = self::of(app, deck).ok();
-            if tray.is_some_and(|tray| tray.get(&q.id).and_then(Question::answer).is_some()) {
+            if let Some(q) = tray.as_ref().and_then(|tray| tray.get(&q.id)).filter(|q| q.answer().is_some()) {
                 did.ids.push(q.id.clone());
+                did.later += usize::from(writes::waits(app, q));
             }
             did.failed.extend(answered.err().map(|why| format!("{name}. {why}")));
         }
@@ -515,15 +542,26 @@ pub(crate) fn take_all_back(app: &mut App, deck: &str, ids: &[String], hand: &Ha
     failed
 }
 
-/// What a no does by itself, where the change stands already and waits for the person: it is taken back, and what came of that written under it.
+/// What a no does by itself, where the change stands already and waits for the person: it is taken back, and what came of that written under it. Where a
+/// later change has to be decided first it waits for that ([`writes::waits`]), and where what a swarm wrote cannot be taken out it is asked again.
 fn refuse(app: &mut App, deck: &str, id: &str) -> Result<(), String> {
     let was = of(app, deck)?;
     let Some(q) = was.get(id).cloned() else { return Ok(()) };
     let Some(refuses) = deeds::of(&q).and_then(|kind| kind.refuses) else { return Ok(()) };
+    if writes::waits(app, &q) {
+        return Ok(());
+    }
     let did = refuses(app, deck, &q);
     let became = did.clone().map_or_else(Became::Failed, |()| Became::Undone);
     let (was, hand) = (of(app, deck)?, Hand::here(app));
-    keep(app, deck, &was, &asking::became(&was, id, &became, &hand.now()))?;
+    let asks = did.is_err() && q.does.as_ref().is_some_and(|deed| deed.kind == writes::KIND);
+    let next = if asks { asking::reopen(&was, id, hand.now().now) } else { was.clone() };
+    keep(app, deck, &was, &asking::became(&next, id, &became, &hand.now()))?;
+    let doing = doings(app)?;
+    let carried = doing.carried(deck, id);
+    if carried != doing {
+        keep_doings(app, &carried)?;
+    }
     did
 }
 
@@ -554,7 +592,10 @@ pub(crate) fn take_back(app: &mut App, deck: &str, id: &str, hand: &Hand) -> Res
     }
     // Each is tried, whatever becomes of another.
     let undone: Vec<Result<(), String>> = all.iter().map(|id| carry(app, deck, id)).collect();
-    undone.into_iter().collect()
+    let tray = of(app, deck)?;
+    let waits = |id: &String| tray.get(id).is_some_and(|q| writes::waits(app, q));
+    // One under a later write is taken out once that is decided.
+    undone.into_iter().zip(&all).filter(|(_, id)| !waits(id)).try_for_each(|(did, _)| did)
 }
 
 /// **The person applied the change `deed` themselves**: their no to it is taken back, and a question of it needs no answer any more. Their newer

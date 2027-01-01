@@ -119,6 +119,15 @@ const walks = {
     holds(came !== null, `slow: they are in, after ${Math.round((Date.now() - at) / 1000)} s`);
     await rin.shot('slow');
     await rin.leaves();
+    // Over one that takes six seconds to answer the passcode is given once all the same: a wrong one counts at the door.
+    const pat = await Friend.comes(browser, 'Pat');
+    await pat.opens();
+    pat.line.late = 3000;
+    const given = Date.now();
+    await pat.types('made-up-night');
+    await pat.isAsked();
+    holds(pat.entered - given > 6000 && pat.line.since(given, '/api/enter') === 1, `slow: a passcode answered after ${pat.entered - given} ms was given ${pat.line.since(given, '/api/enter')} times`);
+    await pat.leaves();
   },
   /** Dead for half a minute in the middle of a duel, then another line. */
   async lost(browser) {
@@ -239,10 +248,30 @@ const walks = {
     await ned.shot('dies-as-who-they-are-is-asked');
     holds(known !== null && known <= 22000, `dies as who they are is asked: they are asked for the passcode ${known} ms after the line is back`);
     await ned.leaves();
+    // A wrong one, given on a connection that died, comes to the door once: it is one try, and the right one is let in after it.
+    const pam = await Friend.comes(browser, 'Pam'), reached = at => pam.line.asked.filter(([path, when, lost]) => path === '/api/enter' && when >= at && !lost).length;
+    await pam.opens();
+    await pam.page.evaluate(() => Promise.all(Array.from({ length: 5 }, () => fetch('/api/me'))));
+    pam.line.dies();
+    await wait(1000);
+    pam.line.lives();
+    const tried = Date.now();
+    await pam.types('made-up-dawn');
+    for (const until = tried + 30000; !pam.entered && Date.now() < until;) await wait(50);
+    await wait(500);
+    await pam.shot('dies-wrong');
+    holds(pam.entered && reached(tried) === 1, `dies with a wrong passcode given: answered after ${pam.entered - tried} ms, and come to the door ${reached(tried)} times`);
+    await pam.types('made-up-night');
+    holds(await pam.isAsked() !== null, 'dies with a wrong passcode given: and the right one is let in after it');
+    await pam.leaves();
     for (const [step, nick] of [['before the passcode is given', 'Kim'], ['as the cards are asked for', 'Lou'], ['as they join', 'Max']]) {
       const kim = await Friend.comes(browser, nick);
       await kim.opens();
-      if (step.startsWith('before')) kim.line.dies();
+      if (step.startsWith('before')) {
+        // A browser keeps the connections it loaded the page by, and asks on them: every one of them dies with the line.
+        await kim.page.evaluate(() => Promise.all(Array.from({ length: 5 }, () => fetch('/api/me'))));
+        kim.line.dies();
+      }
       if (step.startsWith('as the cards')) await kim.page.route('**/api/enter', async r => { const answer = await r.fetch(); kim.line.dies(); await r.fulfill({ response: answer }); });
       await kim.types('made-up-night');
       if (step === 'as they join') { await kim.isAsked(); kim.line.dies(); await kim.types(nick); }

@@ -297,6 +297,44 @@ fn a_letter_that_comes_twice_is_no_second_answer() {
     says(&back, &id, true, "", 2_000);
 }
 
+/// A no that could not be carried out is asked again by the app: the question waits, and the person's word is a no until they say another.
+#[test]
+fn what_is_asked_again_over_a_no_is_still_refused() {
+    let (tray, id) = held(&Tray::of("d1"), &ask("The Lantern line loses to it"), 5);
+    let first = tray.get(&id).expect("there").print();
+    let of = |tray: &Tray| (tray.state(tray.get(&id).expect("there")), tray.refused(tray.get(&id).expect("there")));
+    assert_eq!(asking::reopen(&tray, &id, 6), tray, "nothing was said");
+    assert_eq!(asking::reopen(&tray, "q-none", 6), tray);
+    let no = says(&tray, &id, false, "", 6);
+    assert_eq!(of(&no), (State::No, true));
+    let again = asking::reopen(&no, &id, 7);
+    assert_eq!(of(&again), (State::Open, true));
+    assert!(again.open().iter().any(|q| q.id == id) && again.get(&id).expect("there").answer().is_none());
+    assert_eq!(asking::reopen(&again, &id, 8), again, "once");
+    let kinds: Vec<&str> = again.get(&id).expect("there").events.iter().map(|e| e.kind.as_str()).collect();
+    assert_eq!(kinds, [tray::NO, tray::REOPENED], "the app's own event: the person took nothing back");
+    // A letter from before is no answer to it, and a phone is shown it as it stands.
+    assert!(asking::answer(&again, &id, &first, false, "", &DESK).is_err());
+    let told = again.get(&id).expect("there").told();
+    assert_eq!((told.state(), told.print()), (State::Open, again.get(&id).expect("there").print()));
+    assert_eq!(tray::read(&tray::encode(&again).expect("text")), Some(again.clone()));
+    assert_eq!(tray::join(&no, &again), again);
+    let yes = says(&again, &id, true, "", 9);
+    assert_eq!(of(&yes), (State::Yes, false));
+    assert_eq!(of(&asking::take_back(&yes, &id, &DESK).expect("taken back")), (State::Open, false));
+    assert_eq!(of(&says(&again, &id, false, "", 9)), (State::No, true));
+    // To a yes it says nothing.
+    assert_eq!(asking::reopen(&yes, &id, 10), yes);
+    // One change asked in two ways on two devices: a yes to the other is their newer word on both.
+    let (here, one) = held(&Tray::of("d1"), &plan("The Lantern goes in", "in: 3"), 1);
+    let (there, other) = held(&Tray::of("d1"), &plan("Three Lanterns are better", "in: 3"), 2);
+    assert_ne!(one, other);
+    let both = asking::reopen(&tray::join(&says(&here, &one, false, "", 5), &there), &one, 6);
+    let refused = |tray: &Tray| [&one, &other].map(|id| tray.refused(tray.get(id).expect("there")));
+    assert_eq!(refused(&both), [true, true]);
+    assert_eq!(refused(&says(&both, &other, true, "", 7)), [false, false]);
+}
+
 /// What did not come from asking is no question: nobody is shown it, and nothing is made of it.
 #[test]
 fn an_entry_whose_id_is_not_its_own_is_none() {
@@ -386,6 +424,30 @@ fn only_the_device_that_took_a_yes_does_it() {
     assert_eq!(none.took("d", says(&words, &bare, true, "", 5).get(&bare).expect("there")), none);
     let text = doing::encode(&done).expect("written");
     assert_eq!((doing::read(&text), doing::read("{"), doing::PATH), (Some(done), None, "run/questions.json"));
+}
+
+/// A no is carried out later only by the device that took it, and only the one that stands.
+#[test]
+fn only_the_device_that_took_a_no_carries_it_out() {
+    let (tray, id) = held(&Tray::of("d"), &plan(CLAIM, "in: 3"), 1);
+    let no = says(&tray, &id, false, "", 5);
+    let (q, none) = (no.get(&id).expect("there"), Doing::default());
+    assert!(!none.refuses("d", q), "one that is in the file alone may be anybody's");
+    let mine = none.refused("d", q);
+    assert!(mine.refuses("d", q) && !mine.refuses("another", q));
+    assert_eq!((mine.refused("d", q), mine.carried("d", &id)), (mine.clone(), none.clone()));
+    assert_eq!((mine.without("d"), mine.without("another")), (none.clone(), mine.clone()));
+    // Asked again, or taken back and said anew elsewhere, it is another.
+    let again = asking::reopen(&no, &id, 6);
+    assert!(!mine.refuses("d", again.get(&id).expect("there")));
+    assert!(!mine.refuses("d", says(&again, &id, false, "", 7).get(&id).expect("there")));
+    // A yes is none, nor is a no to words that would do nothing.
+    assert_eq!(none.refused("d", says(&tray, &id, true, "", 5).get(&id).expect("there")), none);
+    let (words, bare) = held(&Tray::of("d"), &ask(CLAIM), 1);
+    assert_eq!(none.refused("d", says(&words, &bare, false, "", 5).get(&bare).expect("there")), none);
+    // Kept beside the yeses, and read where an older version wrote none.
+    let text = doing::encode(&mine).expect("written");
+    assert_eq!((doing::read(&text), doing::read(r#"{"taken":[]}"#)), (Some(mine), Some(none)));
 }
 
 #[test]

@@ -52,6 +52,9 @@ impl Copied {
 /// A file's text made and written: why it was not.
 pub(crate) type Writes = Box<dyn FnOnce() -> Result<(), String> + Send>;
 
+/// What is said of a duel that is not kept, before why.
+pub(super) const NOT_KEPT: &str = "The duel could not be kept: ";
+
 /// What the window and the thread share.
 #[derive(Default)]
 struct Desk {
@@ -175,6 +178,11 @@ impl Saves {
     /// Whether the last one written is not kept: it is still owed.
     pub fn owed(&self) -> bool {
         held(&self.shared.0).failed.is_some()
+    }
+
+    /// What was refused is owed no more: it is kept elsewhere.
+    pub(super) fn owes_nothing(&self) {
+        held(&self.shared.0).failed = None;
     }
 
     /// Everything asked for is written, waited for as long as `longest`. Whether it is.

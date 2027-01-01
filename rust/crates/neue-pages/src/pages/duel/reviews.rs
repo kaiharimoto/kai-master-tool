@@ -21,6 +21,7 @@ use neue_core::duel::coach::misplay_rate::{self, Month};
 use neue_core::duel::coach::prior_print;
 use neue_core::duel::coach::review::{self, Judged, Mark, ReviewBook};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelRecord};
+use neue_core::duel::matches::match_table;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::search::regret;
 use neue_core::duel::search::search_player::Strength;
@@ -209,11 +210,17 @@ fn review(input: Input, asked: &Asked, tell: &Tell<Told>) {
         prior: String::new(),
         prior_print: String::new(),
         prior_day: None,
+        pairing: match_table::PAIRING,
     };
     let book = prior_print::under(&book, &prior, day.as_deref());
     let text = review::encode(&book).map_err(String::from);
     let written = text.and_then(|text| Store::new(input.root).write(&file(&book.replay), &text));
     tell.say(Told::Kept(Box::new(book), written));
+}
+
+/// Of a review's decisions, the person's own.
+fn persons(_: &ReviewBook, j: &Judged) -> bool {
+    j.by.as_deref() == Some(Provenance::PERSON)
 }
 
 fn file(id: &str) -> String {
@@ -355,8 +362,12 @@ impl Duels {
             let (year, month, _) = civil((at + (app.zone)(at)).div_euclid(86_400_000));
             format!("{year:04}-{month:02}")
         };
-        let person = |_: &ReviewBook, j: &Judged| j.by.as_deref() == Some(Provenance::PERSON);
-        misplay_rate::by_month(&self.reviews.books, &person, &month)
+        misplay_rate::by_month(&self.reviews.books, &persons, &month)
+    }
+
+    /// The replays whose review counts in them and was judged before the search was mended, where others were judged since.
+    pub(super) fn judged_before(&self) -> Vec<&str> {
+        misplay_rate::from_before(&self.reviews.books, &persons).into_iter().map(|b| b.replay.as_str()).collect()
     }
 
     /// The deck Ai played in a review, the seat it played and the deck across, when it played any of it.

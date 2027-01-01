@@ -233,7 +233,7 @@ impl Suggestions {
                 true
             }
             Err(why) => {
-                app.note(format!("Your suggestion could not be saved: {why}"));
+                app.failed(format!("Your suggestion could not be saved: {why}"));
                 false
             }
         }

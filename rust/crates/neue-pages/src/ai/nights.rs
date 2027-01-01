@@ -485,7 +485,7 @@ fn switches(app: &mut App) {
     let on = switched(app) != Some(true);
     let set = app.folder.as_ref().map(|root| to_disk(root, nights::SWITCH, &Switch { on }.write()));
     if let Some(Err(why)) = set {
-        app.note(format!("That could not be kept: {why}"));
+        app.failed(format!("That could not be kept: {why}"));
     } else if !on {
         steps_aside(app);
     }

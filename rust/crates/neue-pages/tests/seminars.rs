@@ -36,6 +36,11 @@ use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 use serde_json::{Value, json};
 
+#[path = "seminars/ended.rs"]
+mod ended;
+#[path = "seminars/small.rs"]
+mod small;
+
 const DECK: &str = "lantern-deck";
 const BEGAN: i64 = 1_800_000_000_000;
 
@@ -57,8 +62,15 @@ struct Desk {
     asked: Mutex<Vec<(usize, String, String)>>,
     /// Whether the model breaks.
     breaks: AtomicBool,
+    /// Whether the model is still at the sound's last window.
+    holds: AtomicBool,
     events: Mutex<Vec<String>>,
     opened: AtomicUsize,
+    /// How long its microphone takes to open, by its clock, and which was asked for.
+    slow: AtomicI64,
+    chosen: Mutex<Vec<Option<String>>>,
+    /// The loudest the model heard, in thousandths of the loudest there is.
+    loudest: AtomicI64,
 }
 
 impl Desk {
@@ -73,8 +85,12 @@ impl Desk {
             ear: Mutex::new(Ear::None),
             asked: Mutex::default(),
             breaks: AtomicBool::new(false),
+            holds: AtomicBool::new(false),
             events: Mutex::default(),
             opened: AtomicUsize::new(0),
+            slow: AtomicI64::new(0),
+            chosen: Mutex::default(),
+            loudest: AtomicI64::new(0),
         })
     }
 
@@ -110,8 +126,10 @@ impl Microphone for Mic {
 }
 
 impl Ways for Desk {
-    fn microphone(&self, _: Option<&str>) -> Option<Box<dyn Microphone>> {
+    fn microphone(&self, chosen: Option<&str>) -> Option<Box<dyn Microphone>> {
         self.opened.fetch_add(1, Ordering::SeqCst);
+        self.chosen.lock().unwrap().push(chosen.map(String::from));
+        self.pass(self.slow.load(Ordering::SeqCst));
         let block = self.heard.clone()?;
         Some(Box::new(Mic { block, left: Arc::clone(&self.blocks), muted: Arc::clone(&self.muted) }))
     }
@@ -128,13 +146,20 @@ impl Ways for Desk {
         if self.breaks.load(Ordering::SeqCst) {
             return Err("the model fell over".into());
         }
+        let loudest = sound.iter().fold(0.0, |most: f32, s| most.max(s.abs()));
+        self.loudest.fetch_max((loudest * 1_000.0) as i64, Ordering::SeqCst);
         let mut asked = self.asked.lock().unwrap();
         asked.push((sound.len(), hints.into(), language.into()));
         if asked.len() >= self.taken_after.load(Ordering::SeqCst) {
             self.taken.store(true, Ordering::SeqCst);
         }
         self.pass(7);
-        Ok(vec![Raw { t0: 0, t1: 100, text: format!("Window {}.", asked.len()) }])
+        let nth = asked.len();
+        drop(asked);
+        while nth > 1 && self.holds.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(vec![Raw { t0: 0, t1: 100, text: format!("Window {nth}.") }])
     }
 
     fn event(&self, words: &str) {
@@ -553,6 +578,10 @@ fn a_seminar_needs_a_saved_deck_and_there_is_one_at_a_time() {
     assert!(!its(&w).recording());
     assert!(note(&mut w).contains("Save the deck first: a seminar belongs to a saved deck"));
     assert!(library::load(&mut w.hands.app, DECK));
+    w.hands.app.guest = true;
+    with(&mut w, Seminars::start);
+    assert!(!its(&w).recording(), "nor a guest's browser");
+    w.hands.app.guest = false;
     for refused in [true, false] {
         w.hands.app.android = refused;
         with(&mut w, Seminars::start);
@@ -772,6 +801,7 @@ fn a_seminar_is_written_out_on_its_own_clock_and_goes_on_from_where_it_stopped()
     assert_eq!(s.transcription.model, "base.en");
     let asked = desk.asked.lock().unwrap().clone();
     assert_eq!(asked.iter().map(|a| a.0).collect::<Vec<_>>(), [400_000, 400_000, 160_000]);
+    assert_eq!(desk.loudest.load(Ordering::SeqCst), 274, "as loud as it was said: 9,000 of 32,768");
     assert_eq!(asked[0].1, "A Yu-Gi-Oh! deck seminar about Lanterns. Lantern Keeper, Ember, the First Light");
     let said = desk
         .events
@@ -986,7 +1016,13 @@ fn a_duel_it_played_opens_as_a_replay_that_is_not_kept() {
     let duels = w.hands.app.held::<Duels>().unwrap();
     let replay = duels.replay.as_ref().expect("a replay");
     assert!(!replay.kept);
+    assert_eq!(replay.record.name, "Seminar \u{b7} Lanterns");
     assert_eq!(w.hands.shell.page(), PageId::Duel);
+    // One that came without its deck's name.
+    let s = Seminar { deck_name: " ".into(), ..s };
+    assert!(with(&mut w, |all, app| all.open_duel(app, &s, "duel-1")));
+    let duels = w.hands.app.held::<Duels>().unwrap();
+    assert_eq!(duels.replay.as_ref().expect("a replay").record.name, "Seminar \u{b7} a deck");
 }
 
 #[test]

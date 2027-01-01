@@ -153,6 +153,8 @@ kotlinx_class! {
         "text" => pub text: String,
         /// `library`: kai's library deck it was brought from.
         "library" => pub library: Option<String> = None,
+        /// Where a friend's page has it from, `file` or `code`; none for one built here, and from an older page.
+        "from" => pub from: Option<String> = None,
     }
 }
 
@@ -332,6 +334,21 @@ kotlinx_class! {
         "decks" => pub decks: Vec<DeckInfo>,
         /// `rules`.
         "rules" => pub rules: String = String::new(),
+        /// What the cards wear by these rules, sent where it is not as this connection was last told; an older page reads past it.
+        "marked" => pub marked: Option<Vec<Marked>> = None,
+    }
+}
+
+kotlinx_class! {
+    /// A card with a mark by the host's rules, by its own passcode: the copies their list allows, or its Genesys points.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Marked {
+        /// Its passcode.
+        "card" => pub card: i32,
+        /// The copies the list allows, where it allows fewer than three.
+        "copies" => pub copies: Option<i32> = None,
+        /// Its points, where points are counted.
+        "points" => pub points: Option<i32> = None,
     }
 }
 
@@ -356,6 +373,8 @@ kotlinx_class! {
         "name" => pub name: String,
         /// `text`.
         "text" => pub text: String,
+        /// What became of it where it was brought and something of it was here.
+        "said" => pub said: Option<String> = None,
     }
 }
 
@@ -472,6 +491,10 @@ kotlinx_class! {
         "legal" => pub legal: bool = true,
         /// `issues`.
         "issues" => pub issues: Vec<String> = Vec::new(),
+        /// Beside one of its name that was changed here, when this one was brought.
+        "brought" => pub brought: Option<i64> = None,
+        /// Beside one of its name that is as it was brought, whether this one was changed here.
+        "changed" => pub changed: bool = false,
     }
 }
 

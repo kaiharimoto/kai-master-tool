@@ -71,6 +71,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `duel/puzzles/*.json` | Positions saved as puzzles | yes | yes | `neue-pages/src/mapper/puzzles.rs` |
 | `duel/net/current.json` | A table open to another device, for an app that ends in the middle of its duel; this device's own, and Rust alone | no | no | `neue-pages/src/pages/duel/net_again.rs` |
 | `duel/net/seat-*.txt` | The seat held at somebody's table | no | no | `neue-pages/src/pages/duel/net.rs` |
+| `duel-here/cover.json` | Whether the table is covered as it turns between two people at one screen; this device's own, and Rust alone | no | no | `neue-pages/src/pages/duel/cover.rs` |
 | `effects/*.js, *.json, asked.json, played.json` | Card effects written, asked for and marked | yes | yes | `neue-pages/src/effects/mod.rs` |
 | `effects/goldfish/*.json` | A deck's opening hands tried, and what came of them | yes | yes | `neue-pages/src/effects/goldfish.rs` |
 | `effects/mapper/*/presets.json` | The boards a person asked for, and how they weigh them | yes | yes | `neue-pages/src/mapper/mod.rs` |
@@ -94,6 +95,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `site/site.json` | Where the guide is published | no | no | `neue-pages/src/site.rs` |
 | `lounge/rooms/*.room` | The duels on in the Lounge's rooms, sealed, for the next opening after a crash; gone with the duel | no | no | `neue-pages/src/lounge/host/kept.rs` |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left | no | no | `neue-pages/src/lounge/host.rs` |
+| `lounge/brought/*.json` | What each of those decks was as it was brought, and when | no | no | `neue-pages/src/lounge/host/brought.rs` |
 | `recovered/*.ydkx` | A deck nobody had saved, as the app closed or started again | no | no | `neue-host/src/guard.rs` |
 | `banlists/*.json` | Banlists by date, and where cards were printed | no | no | `neue-pages/src/banlists.rs` |
 | `field/latest.json, archive/` | Tournament lists last read | no | no | `neue-pages/src/field.rs` |
@@ -126,6 +128,8 @@ what is a device's own stays there. A key or a token is in neither.
 | `neue.open` | Where a second start asks the open app for its window | no | no |  |
 | `cli-run/` | Where the command-line apps run | no | no |  |
 | `updates/class-archive.json, class-archive-off` | The JVM's archive of the app: nothing the Rust app has | no | no |  |
+| `operator/spare` | Room kept aside, for what has to be written when the disk is full | no | no |  |
+| `operator/unkept` | What could not be kept as the app went, said by how long the file is | no | no |  |
 | `asked-export.txt in the APK's cache` | An export while Android asks where it goes, for an app closed meanwhile | no | no |  |
 
 ## The Kotlin app's, which this one leaves as it is and does not read

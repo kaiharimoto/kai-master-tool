@@ -14,8 +14,8 @@ use neue_core::duel::action::{
 };
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::lounge::lounge_wire::{
-    self, AiSeat, AskAi, Check, Close, Create, DeckDelete, DeckGet, DeckSave, Enter, Hi, Kick, LoungeWire, Ready,
-    RoomSet, Said, Say, Side, Siding, Sit, Swap, Table,
+    self, AiSeat, AskAi, Check, Close, Create, DeckDelete, DeckGet, DeckInfo, DeckSave, Enter, Hi, Kick, LoungeWire,
+    Ready, RoomSet, Said, Say, Side, Siding, Sit, Swap, Table,
 };
 use neue_core::duel::lounge::rooms::SEEN;
 use neue_core::duel::net::duel_wire::{ALWAYS, Intent, Look, SetWindows, TakeBack, Update, Wire};
@@ -107,7 +107,15 @@ impl Lounge {
         self.now.set(self.now.get() + 1);
         does(
             &mut self.host,
-            &Around { now: self.now.get(), catalog: &Named, cards: None, rules, mark: self.mark, ai: None },
+            &Around {
+                now: self.now.get(),
+                catalog: &Named,
+                cards: None,
+                rules,
+                mark: self.mark,
+                marked: &Vec::new,
+                ai: None,
+            },
         );
         self.host.keep_rooms(self.now.get());
         for (to, wire) in self.host.told() {
@@ -174,7 +182,13 @@ impl Lounge {
     fn deck(&mut self, who: u64, text: &str) -> String {
         self.say(
             who,
-            &LoungeWire::DeckSave(DeckSave { id: None, name: "One".into(), text: text.into(), library: None }),
+            &LoungeWire::DeckSave(DeckSave {
+                id: None,
+                name: "One".into(),
+                text: text.into(),
+                library: None,
+                from: None,
+            }),
         );
         self.last(who, |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None })
     }
@@ -555,7 +569,13 @@ fn a_match_sides_between_its_games_and_the_loser_chooses() {
     l.wait(15);
     let words: Vec<String> = l.took(KIM).into_iter().filter_map(said).map(|s| s.text).collect();
     assert!(words.iter().any(|w| w.contains("Mira")), "{words:?}");
-    assert_eq!(l.host.results.len(), 2);
+    // Each says which game of the match it was, and the deck that was brought beside the one that was dealt (B1801, B1802).
+    let [one, two] = &l.host.results[..] else { panic!("{:?}", l.host.results) };
+    assert_eq!([one.game, two.game], [1, 2]);
+    for (was, now) in one.seats.iter().zip(&two.seats) {
+        assert_eq!([&was.deck_print, &now.brought], [&was.brought, &was.brought]);
+        assert!(was.brought.is_some() && now.deck_print != now.brought);
+    }
     assert!(l.host.duel(&room).is_some(), "the last game stays on the table until it is ended");
     l.say(MIRA, &LoungeWire::End);
     assert_eq!((l.host.kept.len(), l.host.lounge.rooms[0].score.clone()), (2, None));
@@ -1029,6 +1049,7 @@ fn a_deck_is_kept_checked_changed_and_deleted_by_whoever_it_is_of() {
             name: "Two".into(),
             text: text.into(),
             library: Some("mine".into()),
+            from: None,
         })
     };
     // Another's id is no id of one's own: it is a new deck, and the other's stays.
@@ -1058,6 +1079,130 @@ fn a_deck_is_kept_checked_changed_and_deleted_by_whoever_it_is_of() {
     assert!(l.refusal(ASH, &save(None, "#main\n9\n")).starts_with("You keep 40 decks"));
 }
 
+/// A deck's text, of the cards from `n` to `n + 39`.
+fn forty(n: i32) -> String {
+    let main: Vec<String> = (n..n + 40).map(|n| (900_000_000 + n).to_string()).collect();
+    format!("#main\n{}\n#extra\n!side\n", main.join("\n"))
+}
+
+impl Lounge {
+    /// A file is brought: the deck it is now, and what is said of it.
+    fn brings(&mut self, who: u64, name: &str, text: String) -> (String, String, Option<String>) {
+        let from = Some("file".to_string());
+        self.say(who, &LoungeWire::DeckSave(DeckSave { id: None, name: name.into(), text, library: None, from }));
+        self.last(who, |w| if let LoungeWire::Deck(d) = w { Some((d.id, d.name, d.said)) } else { None })
+    }
+
+    fn lists(&mut self, who: u64) -> Vec<DeckInfo> {
+        self.say(who, &LoungeWire::Decks);
+        self.last(who, |w| if let LoungeWire::DeckList(d) = w { Some(d.decks) } else { None })
+    }
+}
+
+/// A file brought again is the deck it was, and takes its place where it is another by now, with forty decks there too; a seat readied
+/// with it is dealt the new one (B1792).
+#[test]
+fn a_deck_brought_again_takes_the_place_of_the_one_before() {
+    let mut l = Lounge::new();
+    l.table();
+    let mine = l.host.lounge.members[1].id.clone();
+    for n in 0..38 {
+        l.brings(MIRA, &format!("Other {n}"), forty(100 * (n + 2)));
+    }
+    let (id, name, said) = l.brings(MIRA, "Lanterns", forty(1));
+    assert_eq!((name.as_str(), said, l.lists(MIRA).len()), ("Lanterns", None, 40));
+    let (same, _, said) = l.brings(MIRA, "Lanterns", forty(1));
+    assert_eq!((&same, said.as_deref()), (&id, Some("Lanterns is here already, just as you brought it.")));
+    l.say(MIRA, &LoungeWire::Ready(Ready { deck: id.clone() }));
+    let (again, _, said) = l.brings(MIRA, "Lanterns", forty(5));
+    let words = "Lanterns is brought again and takes the older one's place, and your seat has the new one.";
+    assert_eq!((&again, said.as_deref(), l.lists(MIRA).len()), (&id, Some(words), 40));
+    let ash = l.deck(ASH, &deck(1));
+    l.say(ASH, &LoungeWire::Ready(Ready { deck: ash }));
+    assert!(l.game().header.seats[1].main.contains(&900_000_044), "the new one is dealt");
+    // The duel that is on was dealt: nothing of it is another for a deck that comes now.
+    let (_, _, said) = l.brings(MIRA, "Lanterns", forty(6));
+    assert_eq!(said.as_deref(), Some("Lanterns is brought again and takes the older one's place."));
+    // A forty-first has no room, and what is known of the decks goes with whoever is let go of.
+    let from = Some("file".to_string());
+    let more = DeckSave { id: None, name: "More".into(), text: forty(7_000), library: None, from };
+    assert!(l.refusal(MIRA, &LoungeWire::DeckSave(more)).starts_with("You keep 40 decks"));
+    let file = format!("lounge/brought/{mine}.json");
+    assert!(l.root.read(&file).is_ok());
+    l.with(|host, around| host.lets_go(&mine, around).unwrap());
+    assert!(
+        l.root.read(&file).is_err() && l.root.files(&format!("lounge/decks/{mine}")).unwrap_or_default().is_empty()
+    );
+}
+
+/// One that was changed here stays, and the seat keeps it; the two are told apart, and a third is held to the one that was brought.
+/// Two files of one name are two decks, and what an older page or the editor saves is one more, as it always was (B1792).
+#[test]
+fn a_deck_that_was_changed_here_stays_beside_the_one_brought_again() {
+    let mut l = Lounge::new();
+    l.table();
+    let (id, ..) = l.brings(MIRA, "Lanterns", forty(1));
+    let change = |id: &str, n| DeckSave {
+        id: Some(id.into()),
+        name: "Lanterns".into(),
+        text: forty(n),
+        library: None,
+        from: None,
+    };
+    l.say(MIRA, &LoungeWire::DeckSave(change(&id, 2)));
+    l.say(MIRA, &LoungeWire::Ready(Ready { deck: id.clone() }));
+    let (other, name, said) = l.brings(MIRA, "Lanterns", forty(3));
+    let words = "You changed Lanterns here, so both stay. Your seat keeps the one you changed.";
+    assert_eq!((name.as_str(), said.as_deref()), ("Lanterns", Some(words)));
+    assert_ne!(other, id);
+    assert_eq!(l.host.lounge.rooms[0].seats[1].deck.as_ref(), Some(&id));
+    let which = |l: &mut Lounge| {
+        let all = l.lists(MIRA).into_iter().filter(|d| d.name == "Lanterns");
+        all.map(|d| (d.id, d.changed, d.brought.is_some())).collect::<HashSet<_>>()
+    };
+    assert_eq!(which(&mut l), HashSet::from([(id.clone(), true, false), (other.clone(), false, true)]));
+    let (third, ..) = l.brings(MIRA, "Lanterns", forty(4));
+    assert_eq!((&third, l.lists(MIRA).len()), (&other, 3), "the other's place, and never three");
+    l.say(MIRA, &LoungeWire::DeckDelete(DeckDelete { id }));
+    assert_eq!(which(&mut l), HashSet::from([(other, false, false)]), "alone it needs no words");
+    let (_, name, said) = l.brings(MIRA, "Lanterns", forty(500));
+    let words = "Another deck is called Lanterns here, so this one is Lanterns 2.";
+    assert_eq!((name.as_str(), said.as_deref()), ("Lanterns 2", Some(words)));
+    let before = l.lists(MIRA).len();
+    l.say(MIRA, &LoungeWire::DeckSave(DeckSave { id: None, ..change("", 1) }));
+    assert_eq!(l.lists(MIRA).len(), before + 1);
+}
+
+/// What is known of the decks as they were brought was written by a later version: it is left as it is, and the decks are kept.
+#[test]
+fn what_a_later_version_wrote_of_the_decks_is_left_alone() {
+    let mut l = Lounge::new();
+    l.joins(MIRA, "Mira");
+    let file = format!("lounge/brought/{}.json", l.host.lounge.members[0].id);
+    l.brings(MIRA, "Lanterns", forty(1));
+    l.root.write(&file, b"[\"newer\"]").unwrap();
+    let (_, name, _) = l.brings(MIRA, "Lanterns", forty(2));
+    assert_eq!((name.as_str(), l.lists(MIRA).len()), ("Lanterns 2", 2), "nothing is taken away where it is not known");
+    assert_eq!(l.root.read(&file).unwrap(), b"[\"newer\"]");
+}
+
+/// The library's deck brought again in the Lounge's window takes its own place, one that an older version brought as well.
+#[test]
+fn a_library_deck_brought_again_takes_its_own_place() {
+    let mut l = Lounge::new();
+    l.with(|host, around| host.host_joins(9, "kai", around));
+    let brings = |l: &mut Lounge, name: &str, n| {
+        let library = Some("library-7".to_string());
+        l.say(9, &LoungeWire::DeckSave(DeckSave { id: None, name: name.into(), text: forty(n), library, from: None }));
+        l.last(9, |w| if let LoungeWire::Deck(d) = w { Some((d.id, d.name)) } else { None })
+    };
+    let (id, _) = brings(&mut l, "Mine", 1);
+    l.root.remove_file("lounge/brought/host.json").unwrap();
+    assert_eq!(brings(&mut l, "Mine", 2), (id.clone(), "Mine".to_string()));
+    assert_eq!(brings(&mut l, "Ours", 2).0, id, "the same cards");
+    assert_eq!(brings(&mut l, "Ours", 3), (id, "Ours".to_string()), "called as it is called now");
+}
+
 #[test]
 fn a_room_of_legal_decks_takes_no_other_and_the_hosts_deck_keeps_its_name_in_the_library() {
     let mut l = Lounge::new();
@@ -1076,7 +1221,7 @@ fn a_room_of_legal_decks_takes_no_other_and_the_hosts_deck_keeps_its_name_in_the
         "Legal takes only decks legal in TCG: Unlucky is Forbidden"
     );
     let good = l.deck(MIRA, &deck(2));
-    let save = DeckSave { id: None, name: "Mine".into(), text: deck(1), library: Some("library-7".into()) };
+    let save = DeckSave { id: None, name: "Mine".into(), text: deck(1), library: Some("library-7".into()), from: None };
     l.say(9, &LoungeWire::DeckSave(save));
     let mine = l.last(9, |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None });
     l.say(9, &LoungeWire::Ready(Ready { deck: mine }));
@@ -1097,7 +1242,13 @@ fn a_deck_is_judged_as_it_is_dealt() {
     l.say(9, &LoungeWire::RoomSet(RoomSet { legal_only: Some(true), ..set(&room) }));
     l.say(ASH, &LoungeWire::Ready(Ready { deck: decks[0].clone() }));
     let save = |text: String| {
-        LoungeWire::DeckSave(DeckSave { id: Some(decks[0].clone()), name: "Mine".into(), text, library: None })
+        LoungeWire::DeckSave(DeckSave {
+            id: Some(decks[0].clone()),
+            name: "Mine".into(),
+            text,
+            library: None,
+            from: None,
+        })
     };
     l.say(ASH, &save(deck(1).replace("#main\n", "#main\n13\n")));
     l.took(MIRA);
@@ -1270,7 +1421,13 @@ fn a_list_asked_for_again_checks_no_deck_again() {
     let mut l = Lounge::new();
     l.legal = true;
     l.joins(MIRA, "Mira");
-    let deck = |n: i32| DeckSave { id: None, name: format!("Deck {n}"), text: format!("#main\n{n}\n"), library: None };
+    let deck = |n: i32| DeckSave {
+        id: None,
+        name: format!("Deck {n}"),
+        text: format!("#main\n{n}\n"),
+        library: None,
+        from: None,
+    };
     for n in [13, 14, 15] {
         l.say(MIRA, &LoungeWire::DeckSave(deck(n)));
     }

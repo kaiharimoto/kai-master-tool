@@ -614,6 +614,14 @@ impl AgentLoop {
             if stop == StopReason::MaxTokens && !own_loop {
                 emit(AgentEvent::Notice(if calls.is_empty() { CUT_ANSWER } else { CUT_CALLS }.to_string()))?;
             }
+            // Refused after it began: what came before that is there, and does not pass for the whole of it.
+            let began = |t: &ChatTurn| {
+                let said = t.text();
+                !crate::kotlin::is_blank(&said) && said != provider_trouble::REFUSED
+            };
+            if stop == StopReason::Refusal && !own_loop && turn.as_ref().is_some_and(began) {
+                emit(AgentEvent::Notice(provider_trouble::REFUSED_MIDWAY.to_string()))?;
+            }
             // An app with a loop of its own came to the turns it was given: out of steps, as this loop's own end is.
             if own_loop && stop == StopReason::MaxTokens {
                 let rounds = request.max_turns.map_or_else(|| self.max_steps.to_string(), |n| n.to_string());
@@ -837,7 +845,8 @@ mod tests {
         let request = TurnRequest::new("", vec![ChatTurn::user("Go", None, 1, Vec::new())], Vec::new());
         let mut done = 0;
         let end = agent.run(&mut model, &mut tools, &request, &mut |event| {
-            done += usize::from(matches!(event, AgentEvent::Done { .. }));
+            // Its budget is not its rounds: only the loop that came to the last of those is out of them.
+            done += usize::from(matches!(event, AgentEvent::Done { out_of_steps, .. } if out_of_steps != budget));
             ControlFlow::Continue(())
         });
         assert_eq!((end, done), (ControlFlow::Continue(()), 1));
@@ -858,6 +867,11 @@ mod tests {
         // A round of the provider's own tools is a round as well.
         let paused = (StopReason::Paused, vec![Part::of_text("I look.")]);
         assert_eq!(asked([asks(1), vec![paused], asks(4)].concat(), true, 1), (2, true, 3));
+        // Words that end as if they called, and calls cut off before they were whole, ask for nothing more.
+        let (_, called) = calls(&["d"]);
+        for last in [(StopReason::ToolUse, words().1), (StopReason::MaxTokens, called)] {
+            assert_eq!(asked([asks(1), vec![last]].concat(), true, 1), (2, false, 3));
+        }
         assert_eq!(asked(asks(6), false, 4), (6, false, 18));
     }
 }

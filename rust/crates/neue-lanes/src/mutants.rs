@@ -882,8 +882,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-text",
         file: EXPORTS,
-        from: "                None => counts.push((*id, 1)),",
-        to: "                None => counts.insert(0, (*id, 1)),",
+        from: "                None => counts.push((written, 1)),",
+        to: "                None => counts.insert(0, (written, 1)),",
         what: "cards listed last seen first",
     },
     // R1: Kotlin's number rules and kotlinx's JSON tree.

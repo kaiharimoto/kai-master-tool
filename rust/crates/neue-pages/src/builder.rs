@@ -356,6 +356,8 @@ pub struct BuilderState {
     pub cards: Arc<CardIndex>,
     /// Whether the pool is being fetched (`isSyncing`), as the page was last made ready to be laid out.
     pub(crate) fetching: bool,
+    /// Why there are no cards, once they were asked for in vain.
+    pub(crate) no_cards: Option<String>,
     /// How many pools were read after the first.
     pub loads: u64,
     /// The deck.
@@ -610,6 +612,7 @@ impl BuilderState {
             judged: None,
             effect: None,
             fetching: false,
+            no_cards: None,
             covered: Cell::new(0),
             chosen: None,
             cards: Arc::new(CardIndex::build(cards)),
@@ -924,7 +927,7 @@ impl BuilderState {
     /// The same of any `deck`.
     pub fn unjudged_of(&self, deck: &Deck) -> Option<&'static str> {
         let waits = self.cards.size() == 0 && deck.total_cards() > 0;
-        waits.then_some(if self.fetching { "Fetching the card pool" } else { "No card pool yet" })
+        waits.then_some(if self.fetching { "Fetching the cards" } else { "No cards yet" })
     }
 
     /// How many issues stop the deck, and how many are notes.
@@ -1694,7 +1697,11 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
     let Some(dock) = &frame.dock else { return top };
     let stops = PoolStop::ENTRIES
         .iter()
-        .map(|stop| (format!("{DOCK}{}", stop.name()), phone::stop_words(*stop), None, *stop == dock.stop))
+        .map(|stop| {
+            // Over the whole screen the pool hides the deck and its counts: the way back to it says how many are in it.
+            let count = (*stop == PoolStop::Peek && dock.stop == PoolStop::Full).then_some(state.deck.main.len());
+            (format!("{DOCK}{}", stop.name()), phone::stop_words(*stop), count, *stop == dock.stop)
+        })
         .collect();
     let width = frame.deck_width + 2 * margin;
     // The soft keyboard lifts it, and it is no taller than what that leaves.
@@ -1825,13 +1832,7 @@ fn pool(
         height - header_height,
     );
     let cards = if state.cards.size() == 0 {
-        let pad = px(16.0);
-        let said = if state.fetching {
-            kit.working("Fetching the card pool", None)
-        } else {
-            kit.words("No card pool yet", false, false)
-        };
-        Node::column(0, Bias::START, vec![said]).with(Modifier::Padding(pad, pad, pad, pad)).with(Modifier::FillMaxSize)
+        no_cards(kit, state)
     } else if results.is_empty() {
         nothing_found(kit, state, width - gutter)
     } else {
@@ -1905,6 +1906,35 @@ pub(crate) const HEAD_SCROLL: &str = "scroll:pool-head";
 pub(crate) const HEADER_SCROLL: &str = "scroll:pool-header";
 /// The box the pool's filters scroll in.
 pub(crate) const FILTERS_SCROLL: &str = "scroll:pool-filters";
+
+/// Where the cards would be while there are none.
+fn no_cards(kit: &Kit, state: &BuilderState) -> Node {
+    let pad = kit.px(16.0);
+    why_no_cards(kit, state).with(Modifier::Padding(pad, pad, pad, pad)).with(Modifier::FillMaxSize)
+}
+
+/// Whether the list of cards stands anywhere on the page, or what is said in its place.
+fn pool_in_sight(state: &BuilderState, frame: &Frame) -> bool {
+    match &frame.dock {
+        Some(dock) => dock.stop != PoolStop::Peek,
+        None if frame.budget.pool_layer => state.pool_out,
+        None => state.prefs.pool_visible,
+    }
+}
+
+/// Why there are no cards, once they were asked for in vain, and what is done about it (B1748).
+fn why_no_cards(kit: &Kit, state: &BuilderState) -> Node {
+    let why = state.no_cards.as_deref().map(|why| kit.words(why, false, false));
+    let does = if state.fetching {
+        kit.working("Fetching the cards", None)
+    } else if why.is_some() {
+        let again = kit.action("Try again", ActionStyle::default()).pressing(Press::new(FETCH_AGAIN));
+        again.outside(vec![kit.flush_start()])
+    } else {
+        kit.words("No cards yet", false, false)
+    };
+    Node::column(kit.px(8.0), Bias::START, why.into_iter().chain([does]).collect())
+}
 
 /// What the pool says where it has no card to show: a list with nothing on it yet, or a search that found nothing.
 fn nothing_found(kit: &Kit, state: &BuilderState, width: i32) -> Node {
@@ -2432,6 +2462,8 @@ fn standing(fraction: f32, room: i32, tall: i32) -> i32 {
     }
 }
 
+/// The cards asked for again, where there are none.
+pub const FETCH_AGAIN: &str = "pool:fetch-again";
 /// The deck's own words to press: its groups out or in, the foil, the Extra and the Side Deck, and how the groups stand.
 pub const GROUPS: &str = "deck:groups";
 /// The foil on every face.
@@ -2786,6 +2818,35 @@ fn cell_layers(
     layers
 }
 
+/// What an empty section of the deck says, in its `width` and `height`: how a card gets there.
+fn says_empty(
+    kit: &Kit,
+    state: &BuilderState,
+    frame: &Frame,
+    section: DeckSection,
+    (width, height): (i32, i32),
+) -> Option<Node> {
+    let zen = &state.zen;
+    // There is no card to click yet, and the list that says so is folded away: the deck says it in its place (B1853).
+    if state.cards.size() == 0 && !pool_in_sight(state, frame) {
+        let most = kit.px(420.0).min(width);
+        let why = (section == DeckSection::Main).then(|| why_no_cards(kit, state));
+        return why.map(|why| why.with(Modifier::WidthIn(0, most)).outside(vec![zen.quiet()]));
+    }
+    let quick = (section == DeckSection::Side) == state.prefs.pool_to_side;
+    let words = desk_words::empty_section(state.form.touch(), quick);
+    // A phone's section may be no higher than a line: large letters give way there, down to their own size.
+    let said = |scale: f32| kit.clone().with_text(scale).words(words, false, true);
+    let whole = |scale: &f32| measure(&said(*scale), Constraints::up_to(width, INFINITY)).bounds.height <= height;
+    let own = kit.text_scale;
+    let scale = if state.form.phone() && own > 1.0 {
+        (0..=8).map(|step| own - (own - 1.0) * step as f32 / 8.0).find(whole).unwrap_or(1.0)
+    } else {
+        own
+    };
+    Some(said(scale).outside(vec![zen.quiet()]))
+}
+
 /// A section of the deck (`DeckSectionPane`): its paper over and under, its pieces' outlines and name tabs behind its
 /// cards, and its cards each in its own cell, placed as `PiecePlacer` places them at rest and rounded as `DeckCardSlot`
 /// rounds them.
@@ -2863,20 +2924,7 @@ fn section_pane(
         cells.push(bar);
         stays += 1;
     }
-    let empty = ids.is_empty().then(|| {
-        let quick = (section.section == DeckSection::Side) == state.prefs.pool_to_side;
-        let words = desk_words::empty_section(state.form.touch(), quick);
-        // A phone's section may be no higher than a line: large letters give way there, down to their own size.
-        let said = |scale: f32| kit.clone().with_text(scale).words(words, false, true);
-        let whole = |scale: &f32| measure(&said(*scale), Constraints::up_to(width, INFINITY)).bounds.height <= height;
-        let own = kit.text_scale;
-        let scale = if state.form.phone() && own > 1.0 {
-            (0..=8).map(|step| own - (own - 1.0) * step as f32 / 8.0).find(whole).unwrap_or(1.0)
-        } else {
-            own
-        };
-        said(scale).outside(vec![zen.quiet()])
-    });
+    let empty = if ids.is_empty() { says_empty(kit, state, frame, section.section, (width, height)) } else { None };
     // The card the bump is over is drawn above its neighbours, so its lift is never tucked under the next one along.
     let over = Over(lean::under_the_bump(&state.lean), stays);
     let grid = Node::place(at, cells)

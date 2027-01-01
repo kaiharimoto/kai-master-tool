@@ -29,6 +29,8 @@ pub const LATER: &str = "later";
 pub const DROPPED: &str = "dropped";
 /// It was asked again after it had been dropped.
 pub const ASKED: &str = "asked";
+/// The app asks again what the person said no to, for their no could not be carried out. Their word is a no until they say another.
+pub const REOPENED: &str = "reopened";
 /// What a yes was for has been done.
 pub const DONE: &str = "done";
 /// It could not be: the words say why.
@@ -165,8 +167,14 @@ pub enum State {
     Dropped,
 }
 
-fn is_answer(e: &Event) -> bool {
+/// The person's word.
+fn is_theirs(e: &Event) -> bool {
     [YES, NO, BACK].contains(&e.kind.as_str())
+}
+
+/// What an answer is given on top of: their word, or that it is asked again.
+fn is_answer(e: &Event) -> bool {
+    is_theirs(e) || e.kind == REOPENED
 }
 
 impl Question {
@@ -177,7 +185,7 @@ impl Question {
         let step = |state, (at, e): (usize, &Event)| match (e.kind.as_str(), state) {
             (YES, _) if e.to == self.print_before(at) => State::Yes,
             (NO, _) => State::No,
-            (BACK, _) | (ASKED, State::Dropped) => State::Open,
+            (BACK, _) | (ASKED, State::Dropped) | (REOPENED, State::No) => State::Open,
             (DROPPED, State::Open) => State::Dropped,
             _ => state,
         };
@@ -315,6 +323,18 @@ impl Tray {
             State::Yes
         } else {
             q.state()
+        }
+    }
+
+    /// Whether the person's last word on `q`, or on the same change in other words, is a no: also while the app asks it again ([`REOPENED`]).
+    #[must_use]
+    pub fn refused(&self, q: &Question) -> bool {
+        let no = |q: &Question| q.events.iter().rev().find(|e| is_theirs(e)).is_some_and(|e| e.kind == NO);
+        // A yes to any of them is their newer word: one that stands beside a no would be none.
+        match self.state(q) {
+            State::No => true,
+            State::Yes => false,
+            State::Open | State::Dropped => std::iter::once(q).chain(self.twins(q)).any(no),
         }
     }
 

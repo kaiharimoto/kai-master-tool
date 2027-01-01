@@ -60,15 +60,17 @@ pub fn fold(
                 return g.clone();
             }
             let Some(to) = match_game(g, current, &known, &weights) else { return g.clone() };
+            let today = || TestGame { opponent: to.id.clone(), opponent_name: to.name.clone(), ..g.clone() };
+            // One that says no card, as a deck typed by its name or the Lounge's of a friend, is today's by its name and no earlier list.
+            let says = g.opponent_cards.as_ref().is_some_and(|ids| !ids.is_empty());
+            if !says && known(&g.opponent).is_none_or(|cards| cards.is_empty()) {
+                return today();
+            }
             match earlier.iter_mut().find(|(id, _)| *id == to.id) {
                 Some((_, n)) => *n += 1,
                 None => earlier.push((to.id.clone(), 1)),
             }
-            if include {
-                TestGame { opponent: to.id.clone(), opponent_name: to.name.clone(), ..g.clone() }
-            } else {
-                g.clone()
-            }
+            if include { today() } else { g.clone() }
         })
         .collect();
     Folded { games: out, earlier, included: include }

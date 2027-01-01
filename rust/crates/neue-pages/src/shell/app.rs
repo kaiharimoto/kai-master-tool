@@ -15,6 +15,7 @@ use neue_core::edition;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::model::unknown_card;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::ydk::deck_file;
@@ -208,6 +209,8 @@ pub struct App {
     pub at_desk: bool,
     /// The person asked for the app to end and start again.
     pub start_again: bool,
+    /// The person lets the app close though their deck could be kept nowhere (B1747).
+    pub closes_anyway: bool,
     /// The frame meter, while it is shown.
     pub meter: Option<FrameMeter>,
     /// The memory of the app and of the computer in words, where a window reads it.
@@ -374,6 +377,7 @@ impl App {
             previewing: false,
             at_desk: false,
             start_again: false,
+            closes_anyway: false,
             meter: None,
             memory: None,
             load: None,
@@ -546,6 +550,16 @@ impl App {
         self.going = Some((page, about));
     }
 
+    /// Turn to Settings at `topic`: whoever is sent there is sent to the place itself (B1722).
+    pub fn go_to_settings(&mut self, topic: SettingsTopic) {
+        self.go(PageId::Settings, Some(topic.name().into()));
+    }
+
+    /// The same, and `row` of it brought into view.
+    pub fn go_to_setting(&mut self, topic: SettingsTopic, row: &str) {
+        self.go(PageId::Settings, Some(format!("{}\n{row}", topic.name())));
+    }
+
     /// The page it is about to turn to.
     pub fn going(&self) -> Option<PageId> {
         self.going.as_ref().map(|(page, _)| *page)
@@ -573,6 +587,11 @@ impl App {
         self.doing.push(action);
     }
 
+    /// Whether something waits to be done once what is being done is done: an action, or a page to turn to.
+    pub(crate) fn has_to_do(&self) -> bool {
+        !self.doing.is_empty() || self.going.is_some()
+    }
+
     /// What the deck is checked against made what the settings, the pool and the banlists say now: the window asks after an
     /// input, and when a thread wakes it. Whether anything drawn changed.
     pub fn follow_rules(&mut self) -> bool {
@@ -592,7 +611,7 @@ impl App {
         let taken = shot::follow(self);
         let paired = remote::follow(self);
         let listed = lists::follow(self);
-        let found = self.builder.seek() || listed;
+        let found = self.builder.seek() || listed || crate::offline::follow(self);
         field::beside(self) || cut || ruled || read || judged || written || presented || taken || paired || found
     }
 
@@ -610,6 +629,16 @@ impl App {
     /// Says `words` in a passing note (`neue.note`).
     pub fn note(&mut self, words: impl Into<String>) {
         self.notes.beside(Note::new(words));
+    }
+
+    /// Says in `words` what went wrong, in a note that stands until it is put away.
+    pub fn failed(&mut self, words: impl Into<String>) {
+        self.notes.beside(Note::failed(words));
+    }
+
+    /// Says what was done, or what went wrong.
+    pub fn note_ended(&mut self, done: Result<String, String>) {
+        self.notes.beside(done.map_or_else(Note::failed, Note::new));
     }
 
     /// Says `words` in a note that stands for `milliseconds`: one with something to read, or said only once (`lastsMs`).
@@ -713,8 +742,20 @@ impl App {
         self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, picture))) == Some(true)
     }
 
-    /// Every dialog open told that the app is out of sight.
+    /// Every dialog open told that the app is out of sight; what could not be kept of them is said.
     pub fn out_of_sight(&mut self) {
+        if let Err(why) = self.keeps_drafts() {
+            self.note(format!("What you were writing could not be kept: {why}"));
+        }
+    }
+
+    /// What is half written in every dialog open, and in the guides that were left, kept to stand there when they are opened again: the app
+    /// may end now. They stay open.
+    ///
+    /// # Errors
+    ///
+    /// The disk refused it, or what is there does not read, and why.
+    pub fn keeps_drafts(&mut self) -> Result<(), String> {
         drafts::begin(self);
         shelf::out_of_sight(self);
         let mut open = std::mem::take(&mut self.dialogs);
@@ -724,7 +765,7 @@ impl App {
         // One that had another opened has it over itself.
         open.append(&mut self.dialogs);
         self.dialogs = open;
-        drafts::keep(self);
+        drafts::keep(self)
     }
 
     /// The dialogs open, the first opened first.
@@ -758,7 +799,7 @@ impl App {
     }
 
     /// Whether a dialog of type `T` is open.
-    pub(crate) fn dialog_is<T: Dialog>(&self) -> bool {
+    pub fn dialog_is<T: Dialog>(&self) -> bool {
         self.dialogs.iter().any(|dialog| (dialog.as_ref() as &dyn Any).is::<T>())
     }
 

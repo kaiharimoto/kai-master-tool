@@ -3,6 +3,7 @@
 //! inert. Every number opens its hands, and a hand opens as a replay on the duel's page, unsaved unless it is kept.
 
 use crate::effects::asks;
+use neue_core::deck::untitled::or_untitled;
 use neue_core::duel::effects::fx_asks::PANE;
 use neue_core::duel::effects::fx_library::FxEntry;
 use neue_core::duel::effects::goldfish::end_board::{self, EndBoard};
@@ -220,7 +221,7 @@ impl Sheet<'_> {
     /// `GoldfishPane`, on a page `width` pixels wide.
     pub fn goldfish(&self, width: i32) -> Node {
         let b = &self.app.builder;
-        let name = if kotlin::is_blank(&b.name) { "Untitled deck" } else { &b.name };
+        let name = or_untitled(&b.name);
         let says = "Deals hands from a seed and searches the written effects for a line to an end board you name, in one \
                     turn with no opponent. Cards with no written effect are played as blanks, so the real number is this or higher.";
         let mut parts =

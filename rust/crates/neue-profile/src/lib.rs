@@ -55,10 +55,12 @@ pub mod halves;
 pub mod lexical;
 pub mod lock;
 pub mod names;
+mod plain;
 mod settled;
 pub mod together;
 
 use lexical::{Lexical, fold};
+pub use plain::{Cause, plain};
 pub use settled::settled;
 #[cfg(any(test, feature = "testing"))]
 pub use settled::{NotWaiting, not_waiting, refusing, waits_for_none};
@@ -311,6 +313,18 @@ pub enum Refusal {
     },
 }
 
+/// What is said where there is no room left, whichever file it was for and whatever language the system speaks.
+pub const FULL: &str = "the disk is full";
+
+/// The file that `path` was to become, where it is the one written beside it first ([`beside`]): a person knows no other, and its number is
+/// another at each try, so that the same would be said again and again.
+fn meant(path: &str) -> &str {
+    path.rsplit_once(WRITING).filter(|(_, rest)| rest.strip_suffix(".tmp").is_some()).map_or(path, |(file, _)| file)
+}
+
+/// What the name of a file that is being written has after its own.
+const WRITING: &str = ".writing-";
+
 /// Whose folder a refusal speaks of.
 const WHOSE: &str = if cfg!(feature = "switched") { "Neue Master Tool" } else { "the preview" };
 
@@ -346,7 +360,9 @@ impl fmt::Display for Refusal {
                 )
             }
             Self::Outside { path } => write!(f, "{path:?} would leave {WHOSE}'s data folder"),
-            Self::Io { path, error } => write!(f, "{path:?} cannot be used: {}", system_words(error)),
+            // Which file it was is of no help there, and making room is.
+            Self::Io { .. } if self.is_full() => write!(f, "{FULL}"),
+            Self::Io { path, error } => write!(f, "{:?} cannot be used: {}", meant(path), system_words(error)),
             Self::Held { path, error } => write!(f, "{path:?} could not be replaced: {}", system_words(error)),
         }
     }
@@ -722,10 +738,16 @@ fn is_the_librarys(relative: &str) -> bool {
 }
 
 /// A system's words for a person: without the number Rust's own put after them, nor the full stop Windows ends with, so that they
-/// are the words Java gives the Kotlin app.
+/// are the words Java gives the Kotlin app. Windows' own are in the person's language: of what [`plain`] has words for they are the English ones,
+/// by which it knows them.
 #[must_use]
 pub fn system_words(error: &str) -> &str {
-    let words = error.rsplit_once(" (os error ").filter(|(_, n)| n.ends_with(')')).map_or(error, |(words, _)| words);
+    let numbered = error.rsplit_once(" (os error ").and_then(|(words, n)| Some((words, n.strip_suffix(')')?)));
+    let number = numbered.and_then(|(_, number)| number.parse().ok());
+    if let Some(known) = number.and_then(plain::of_windows).filter(|_| cfg!(windows)) {
+        return known;
+    }
+    let words = numbered.map_or(error, |(words, _)| words);
     words.strip_suffix('.').unwrap_or(words)
 }
 
@@ -755,7 +777,7 @@ impl Refusal {
 /// file of its own (B850).
 fn beside(relative: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    format!("{relative}.writing-{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))
+    format!("{relative}{WRITING}{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
 /// `inItsPlace`: `from` put where `to` is in one step, or refused with `to` as it was. Another program that holds the file on Windows

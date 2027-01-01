@@ -270,6 +270,7 @@ pub fn html<'a>(
     let large = hero.as_deref().filter(|_| !book.home.enabled || book.home.artwork == "cover");
     let large = large.and_then(|name| shelf.picture(name, HERO).map(|picture| (name.to_string(), picture)));
 
+    let updated = date(if book.updated_at > 0 { book.updated_at } else { now }, known.zone);
     let printed = |name: &str| shelf.named(name).map(|card| card.name.clone());
     let cover = |name: &str| known.covers.get(&kotlin::trim(name).to_lowercase()).cloned();
     let frame = |name: &str| shelf.named(name).map(|card| card.frame_type.clone());
@@ -320,6 +321,7 @@ pub fn html<'a>(
             links: Some(&links),
             image: &image,
             fit: fit.as_ref(),
+            updated: &updated,
         };
         let cover = hero.as_deref().filter(|_| book.home.artwork == "cover").and_then(cover_art);
         return home_page::render(book, &Home { reading, pack: &pack, cover, preview: false });
@@ -327,7 +329,6 @@ pub fn html<'a>(
     let faces = reader::type_of_books();
     let [regular, medium] = FILES.map(|(_, bytes)| bytes);
     let [spare, spare_medium] = FOR_BOOKS;
-    let updated = date(if book.updated_at > 0 { book.updated_at } else { now }, known.zone);
     let page = Page {
         fonts: &[(Weight::Regular, regular), (Weight::Medium, medium)],
         fallback: &[(Weight::Regular, spare), (Weight::Medium, spare_medium)],

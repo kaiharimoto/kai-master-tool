@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 
+use neue_core::ai::questions::reading;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::Card;
@@ -258,7 +259,7 @@ fn name_of(app: &App, id: &str) -> Option<String> {
 
 /// Says that the library could not be written, and why.
 fn failed(app: &mut App, what: &str, why: &str) {
-    app.note(format!("{what}: {why}"));
+    app.failed(format!("{what}: {why}"));
 }
 
 /// Opening a deck replaces the one on the builder (`openDeck`), which is kept first; the one there already is as it stands,
@@ -309,7 +310,7 @@ fn ask_delete(app: &mut App, id: &str) {
     let here = if app.builder.form.touch() { "device" } else { "computer" };
     app.open_dialog(Confirm {
         title: "Delete deck".into(),
-        words: format!("\u{201c}{name}\u{201d} will be removed from this {here}. This cannot be undone.")
+        words: format!("{} will be removed from this {here}. This cannot be undone.", reading::quote(&name, 160))
             + crate::sync::deletes_too(app),
         does: "Delete the deck".into(),
         width: 384.0,
@@ -327,9 +328,15 @@ fn which(app: &App, id: &str) -> Which {
     if app.builder.deck_id.as_deref() == Some(id) { Which::Builder } else { Which::Stored(id.into()) }
 }
 
-/// A row's Export: the deck as it is saved, but for its code to scan and the share sheet, which take the live one.
+/// A row's Export: the deck as it stands, which its first line says where that is not as it was saved last.
 fn export_menu(app: &App, id: &str, at: (f32, f32)) -> Menu {
-    deck_files::export_menu(app, &Which::Stored(id.into()), &which(app, id), at)
+    if !library::changed(app, id) {
+        return deck_files::export_menu(app, &Which::Stored(id.into()), &which(app, id), at);
+    }
+    let mut menu = deck_files::export_menu(app, &Which::Builder, &Which::Builder, at);
+    let says = Row::new("said", "With the changes you have not saved yet", |_: &mut App| {}).unless(true, "");
+    menu.rows.insert(0, says);
+    menu
 }
 
 /// Everything a row can do (`rowMenu`), for a right-click, a finger held on it, and More.

@@ -3,6 +3,7 @@
 //!
 //! Kotlin's editor has the builder's filters beside its search; they are not here, since the builder's own are not yet (R7.13).
 
+use neue_core::duel::lounge::lounge_brought::CODE;
 use neue_core::duel::lounge::lounge_decks;
 use neue_core::duel::lounge::lounge_wire::{Check, DeckDelete, DeckGet, DeckSave, LoungeWire};
 use neue_core::kotlin;
@@ -17,7 +18,7 @@ use neue_kit::press::Press;
 
 use super::client::{AWAY, Client};
 use super::guest::Asks;
-use super::lobby::{legal_mark, of};
+use super::lobby::{called, legal_mark, of, which};
 use crate::desk::Input;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::{self, Writing, Wrote, written};
@@ -90,8 +91,10 @@ impl Editing {
         ydk_codec::write(&Deck { main, extra, side }, None, None).ok()
     }
 
-    fn copies(&self, id: CardId) -> usize {
-        self.piles.iter().flatten().filter(|c| **c == id).count()
+    /// The copies of a card in it, whichever artwork each is.
+    fn copies(&self, card: &Card) -> usize {
+        let names = card.passcodes();
+        self.piles.iter().flatten().filter(|id| names.contains(id)).count()
     }
 }
 
@@ -150,12 +153,13 @@ fn primary() -> ActionStyle {
 
 impl Decks {
     /// A deck's text brought in, to be kept.
-    pub(super) fn brought(&self, client: &mut Client, name: String, text: String) {
+    pub(super) fn brought(&self, client: &mut Client, from: &str, name: String, text: String) {
+        (client.problem, client.notice) = (None, None);
         if self.away {
             client.problem = Some(format!("{AWAY}: bring {name} again when it is back"));
             return;
         }
-        client.ask(LoungeWire::DeckSave(DeckSave { id: None, name, text, library: None }));
+        client.ask(LoungeWire::DeckSave(DeckSave { id: None, name, text, library: None, from: Some(from.into()) }));
     }
 
     /// A deck that was asked for has come: opened to be changed, or saved as a file. One just saved opens nothing.
@@ -222,6 +226,7 @@ impl Decks {
         ];
         let mut rows = vec![kit.title("Your decks", false), kit.words(&words, false, true)];
         rows.extend(client.problem.as_deref().map(|why| kit.words(why, true, false)));
+        rows.extend(client.notice.as_deref().map(|what| kit.words(what, true, false)));
         rows.extend([
             Node::row(gap, Bias::CENTER, presses).outside(vec![kit.flush_start()]),
             Node::row(gap, Bias::CENTER, paste).with(Modifier::FillMaxWidth),
@@ -231,15 +236,16 @@ impl Decks {
         }
         for (i, d) in client.decks.iter().enumerate() {
             let mut said = vec![kit.words(&d.name, true, false)];
+            said.extend(which(app, d).map(|words| kit.words(&words, false, true)));
             said.extend(d.issues.first().map(|issue| kit.words(issue, false, true)));
             let mut end: Vec<Node> = legal_mark(kit, d, &client.rules).into_iter().collect();
             end.push(kit.label(&format!("{} \u{b7} {} \u{b7} {}", d.main, d.extra, d.side), true));
             for (press, words) in [(EDIT, "Edit"), (FILE, "Save as file")] {
-                end.push(of(act(kit, format!("{press}{i}"), words, plain(), None), words, &d.name));
+                end.push(of(act(kit, format!("{press}{i}"), words, plain(), None), words, &called(app, d)));
             }
             let sure = self.deleting.as_ref() == Some(&d.id);
             let (words, style) = if sure { ("Delete it?", primary()) } else { ("Delete", plain()) };
-            end.push(of(act(kit, format!("{DELETE}{i}"), words, style, None), words, &d.name));
+            end.push(of(act(kit, format!("{DELETE}{i}"), words, style, None), words, &called(app, d)));
             let said = Node::column(0, Bias::START, said);
             if app.builder.form.phone() {
                 // What a deck can have done to it goes under its name, over as many lines as it needs.
@@ -287,7 +293,7 @@ impl Decks {
         };
         deck.push(kit.words(words, false, true));
         for (i, title) in PILES.iter().enumerate() {
-            deck.push(pile(kit, app, i, title, &e.piles[i]));
+            deck.push(pile(kit, app, client, i, title, &e.piles[i]));
         }
         let wide = room.width as f32 / kit.density;
         let mut title = vec![kit.section("Find cards")];
@@ -300,7 +306,7 @@ impl Decks {
             Node::row(kit.px(12.0), Bias::CENTER, title),
             self.field(kit, FIND, &e.query, "A name, or text: words it says", 520.0),
             to_where(kit, e.to_side),
-            Self::found(kit, app, e),
+            Self::found(kit, app, client, e),
         ];
         // Over all that is found where the search stands over the deck, so that Save is in reach.
         let above = if narrow {
@@ -324,7 +330,7 @@ impl Decks {
 
     /// Where a soft keyboard leaves too little for the deck and its search, a card being looked for: the box, and what it finds
     /// in one line that runs on beside it, which can be taken with the keyboard up. None where there is room for more.
-    pub(super) fn looked_for(&self, kit: &Kit, app: &App, room: Room) -> Option<Node> {
+    pub(super) fn looked_for(&self, kit: &Kit, app: &App, client: &Client, room: Room) -> Option<Node> {
         let e = self.editing.as_ref()?;
         let looks = self.writing.as_ref().is_some_and(|writing| writing.name == FIND);
         if !looks || room.height as f32 / kit.density >= SHORT {
@@ -337,7 +343,8 @@ impl Decks {
         let used = measure(&top, Constraints::up_to(room.width - 2 * across, INFINITY)).bounds.height;
         let tall = (room.height - used - 2 * down - gap).clamp(kit.px(24.0), kit.px(FOUND.1));
         let wide = (tall as f32 * FOUND.0 / FOUND.1).round() as i32;
-        let cards = e.found.iter().enumerate().map(|card| Self::card(kit, app, e, card, (wide, tall))).collect();
+        let cards =
+            e.found.iter().enumerate().map(|card| Self::card(kit, app, client, e, card, (wide, tall))).collect();
         let runs = vec![
             Modifier::Named(ACROSS.into()),
             Modifier::FillMaxWidth,
@@ -348,27 +355,27 @@ impl Decks {
         Some(held.outside(vec![Modifier::FillMaxSize, Modifier::Padding(across, down, across, down)]))
     }
 
-    fn card(kit: &Kit, app: &App, e: &Editing, (i, card): (usize, &Card), (w, h): (i32, i32)) -> Node {
-        let full = e.copies(card.id) >= 3;
-        let shown = Shown { dimmed: full, corner: app.builder.plainly(card), ..Shown::default() };
+    fn card(kit: &Kit, app: &App, client: &Client, e: &Editing, (i, card): (usize, &Card), (w, h): (i32, i32)) -> Node {
+        let full = e.copies(card) >= 3;
+        let shown = Shown { dimmed: full, corner: client.wears(card), ..Shown::default() };
         let press = Press::new(format!("{TAKE}{i}")).caption(if full { "Three already" } else { "Add" });
         faces::face(kit, &app.faces, Slot::Picker(card.id.0), card, w, h, shown).pressing(press)
     }
 
-    fn found(kit: &Kit, app: &App, e: &Editing) -> Node {
+    fn found(kit: &Kit, app: &App, client: &Client, e: &Editing) -> Node {
         let size = (kit.px(FOUND.0), kit.px(FOUND.1));
-        let card = |card: (usize, &Card)| Self::card(kit, app, e, card, size);
+        let card = |card: (usize, &Card)| Self::card(kit, app, client, e, card, size);
         let gap = kit.px(6.0);
         Node::flow(gap, Along::Start, gap, e.found.iter().enumerate().map(card).collect())
     }
 
     /// Something of it was pressed; whether it was its.
-    pub(super) fn chose(&mut self, app: &App, client: &mut Client, name: &str, asks: &mut Vec<Asks>) -> bool {
+    pub(super) fn chose(&mut self, client: &mut Client, name: &str, asks: &mut Vec<Asks>) -> bool {
         let sure = self.deleting.take();
         if !name.starts_with("decks:") {
             return false;
         }
-        self.writing = None;
+        (self.writing, client.notice) = (None, None);
         let at = |prefix: &str| name.strip_prefix(prefix).and_then(|i| i.parse::<usize>().ok());
         let deck = |i: Option<usize>| i.and_then(|i| client.decks.get(i)).map(|d| d.id.clone());
         match name {
@@ -399,10 +406,10 @@ impl Decks {
                 } else if let Some(e) = &mut self.editing {
                     if let Some(side) = at(TO) {
                         e.to_side = side == 1;
-                    } else if let Some(card) = at(TAKE).and_then(|i| e.found.get(i)).map(|card| card.id) {
+                    } else if let Some(card) = at(TAKE).and_then(|i| e.found.get(i)) {
                         if e.copies(card) < 3 {
-                            let to = if e.to_side { 2 } else { usize::from(is_extra(app, card)) };
-                            e.piles[to].push(card);
+                            let (id, to) = (card.id, if e.to_side { 2 } else { usize::from(card.is_extra_deck()) });
+                            e.piles[to].push(id);
                             e.stands = Stands::Changed;
                         }
                     } else if let Some((pile, at)) = placed(name) {
@@ -443,7 +450,7 @@ impl Decks {
         }
         let code = std::mem::take(&mut self.code);
         client.problem = None;
-        self.brought(client, "Pasted deck".into(), kotlin::trim(&code).to_string());
+        self.brought(client, CODE, "Pasted deck".into(), kotlin::trim(&code).to_string());
     }
 
     fn saves(&mut self, client: &mut Client) {
@@ -456,7 +463,13 @@ impl Decks {
             // It stays open until the host has kept it: a refusal, or a connection that goes, loses nothing of it.
             (e.sent, e.awaits) = (Some((e.name.clone(), text.clone())), true);
             client.problem = None;
-            client.ask(LoungeWire::DeckSave(DeckSave { id: e.id.clone(), name: e.name.clone(), text, library: None }));
+            client.ask(LoungeWire::DeckSave(DeckSave {
+                id: e.id.clone(),
+                name: e.name.clone(),
+                text,
+                library: None,
+                from: None,
+            }));
         }
     }
 
@@ -588,10 +601,13 @@ fn to_where(kit: &Kit, side: bool) -> Node {
     Node::row(kit.px(8.0), Bias::CENTER, parts.collect())
 }
 
-fn pile(kit: &Kit, app: &App, pile: usize, title: &str, cards: &[CardId]) -> Node {
+fn pile(kit: &Kit, app: &App, client: &Client, pile: usize, title: &str, cards: &[CardId]) -> Node {
     let card = |(at, id): (usize, &CardId)| {
         let face = match app.builder.cards.by_id(*id) {
-            Some(card) => parts::small(kit, app, Slot::Side(id.0), card, HELD),
+            Some(card) => {
+                let shown = Shown { corner: client.wears(card), ..Shown::default() };
+                faces::face(kit, &app.faces, Slot::Side(id.0), card, kit.px(HELD.0), kit.px(HELD.1), shown)
+            }
             // A card this browser cannot draw keeps its place and its passcode.
             None => Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label(&format!("#{}", id.0), true)]),
         };

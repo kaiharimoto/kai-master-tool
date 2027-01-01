@@ -475,7 +475,7 @@ fn an_empty_deck_that_was_never_saved_holds_nothing_up() {
     let mut desk = desk();
     let builder = &mut desk.host.app.builder;
     (builder.deck_id, builder.dirty) = (None, true);
-    builder.name = "Untitled Deck".to_string();
+    builder.name = "Untitled deck".to_string();
     (builder.deck.main, builder.deck.extra, builder.deck.side) = (Vec::new(), Vec::new(), Vec::new());
     for auto in [true, false] {
         desk.host.app.builder.prefs.auto_save = auto;
@@ -548,4 +548,20 @@ fn whoever_is_choosing_a_file_is_there() {
     assert!(!desk.minute(9_000), "and closing it is something done");
     desk.left_for(11);
     assert!(desk.minute(9_000));
+}
+
+/// B1747: nobody is there to be asked as it starts again by itself, so it does not while the deck can be copied nowhere; and whoever asks
+/// for it is asked first.
+#[test]
+fn it_does_not_start_again_with_a_deck_that_is_nowhere_else() {
+    let mut desk = desk();
+    desk.host.app.builder.name = "Lantern Parade".into();
+    desk.host.app.builder.dirty = true;
+    desk.root.write("recovered", b"in its way").expect("written");
+    assert!(!desk.minute(60_000), "past the ceiling");
+    desk.host.app.start_again = true;
+    assert!(!desk.host.start_again(&mut desk.guard, || memory(9_000)));
+    desk.press("unkept:close");
+    assert!(!desk.host.closes_anyway(), "it starts again, by its own way");
+    assert!(desk.host.start_again(&mut desk.guard, || memory(9_000)));
 }

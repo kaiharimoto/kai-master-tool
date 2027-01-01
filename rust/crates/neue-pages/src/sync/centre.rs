@@ -14,7 +14,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use neue_core::ai::crew::crew_clearing;
 use neue_core::ai::providers::providers::plain_http_allowed;
+use neue_core::ai::questions::reading;
 use neue_core::ai::remote::remote_mail;
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::web::one_line;
@@ -41,7 +43,7 @@ use super::items::{Changed, Window};
 use super::queue::{Checks, FULL_MS, Queue, Request};
 use super::stores::{self, HELD};
 use super::window::{self, Came, DeckCame, Here, Put};
-use super::{Who, memory, run_once};
+use super::{Who, left, memory, run_once};
 use crate::ai::crews::{self, Arrivals};
 use crate::kept_pages;
 use crate::library;
@@ -262,6 +264,8 @@ pub struct SyncCenter {
     look_at: Option<i64>,
     /// A phone's window without the keys: the other devices are not asked about until it has them again.
     rests: bool,
+    /// When what long deleted decks left was last looked for.
+    cleared: Option<i64>,
     /// Whether it went by itself as this was last looked at.
     auto: bool,
     /// The guide open in the reader.
@@ -306,6 +310,7 @@ impl Held for SyncCenter {
             send_at: None,
             look_at: None,
             rests: false,
+            cleared: None,
             auto: true,
             guide: None,
             books: 0,
@@ -635,8 +640,9 @@ impl SyncCenter {
         reload(app, &ended.changed);
         if let Some(name) = ended.passed.first() {
             app.note_lasting(format!(
-                "A damaged copy of a device's list is in your sync folder, and sync goes on without it. You can delete it: {name}, \
-                 in NeueMasterTool/devices."
+                "A damaged copy of a device's list is in your sync folder, and sync goes on without it. You can delete it: {}, \
+                 in NeueMasterTool/devices.",
+                reading::quote(name, 120)
             ), 30_000);
         }
         let still = self.at.as_ref() == Some(&ended.at) && place(Self::prefs(app)) == ended.at;
@@ -671,6 +677,11 @@ impl SyncCenter {
                 }
                 (self.last, self.waits, self.problem) = (Some(report), ended.waiting, None);
                 remote::synced(app);
+                let now = (self.clock)();
+                if self.cleared.is_none_or(|at| now < at || now - at >= crew_clearing::DAY_MS) {
+                    self.cleared = Some(now);
+                    left::clear(app, now);
+                }
             }
             Some(Err(why)) => {
                 // As it begins, not at every look.

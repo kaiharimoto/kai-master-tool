@@ -95,7 +95,7 @@ impl WorldHost for Desk {
         self.groups.clone()
     }
 
-    fn games(&self) -> Vec<TestGame> {
+    fn games(&self, _: Option<&str>) -> Vec<TestGame> {
         self.games.clone()
     }
 
@@ -772,4 +772,33 @@ fn a_fork_is_a_table_of_its_own_and_says_where_it_came_from() {
     let none = table_host(None);
     let e = api(&none).call("duelNew", &args(r#"{"fork":true}"#));
     assert!(matches!(&e, Err(Unanswered::Said(why)) if why.contains("no duel in play")), "{e:?}");
+}
+
+/// The form of a study offers *Ungrouped* beside the deck's groups, and no study knew the word.
+#[test]
+fn ungrouped_is_what_no_group_claims() {
+    let cards = (1..=3).map(|n| card(n, &format!("Made-up {n}"), "Normal Monster", "normal", "")).collect();
+    let host = Desk {
+        cards,
+        decks: vec![entry("d", "Kiln", copies(&[(1, 10), (2, 12), (3, 18)]), vec![])],
+        groups: groups(&[("Starters", &[1]), ("Extenders", &[2])]),
+        games: Vec::new(),
+        live: None,
+    };
+    let exact = |conditions: &str, groups: &str| {
+        let asks = format!(r#"{{"conditions":["{conditions}"],"trials":0{groups}}}"#);
+        let answer = run("openings", &asks, &host).lines;
+        answer.iter().find(|l| l.contains('%')).map(|l| percents(l)).expect("the chances")
+    };
+    assert_eq!(exact("Ungrouped<=1", ""), exact("Made-up 3<=1", ""));
+    assert_eq!(exact("any(ungrouped, Starters)>=1", ""), exact("any(Made-up 3, Made-up 1)>=1", ""));
+    // Of the groups it is asked with, and not of the deck's.
+    let one = r#","groups":{"Starters":["Made-up 1"]}"#;
+    assert_eq!(exact("Ungrouped<=1", one), exact("any(Made-up 2, Made-up 3)<=1", ""));
+    assert!(!exact("Ungrouped<=1", "").is_empty());
+}
+
+/// The chances in a line.
+fn percents(line: &str) -> Vec<String> {
+    line.split_whitespace().filter(|word| word.contains('%')).map(str::to_string).collect()
 }

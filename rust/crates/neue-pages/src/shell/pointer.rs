@@ -4,9 +4,11 @@
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::cursor_target::CursorTarget;
+use neue_core::input::desk_mouse;
 use neue_core::input::desk_touch;
 use neue_core::input::two_finger;
 use neue_core::layout::edge_reveal::{self, Bars, Revealed, Strips};
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_kit::layout::Placed;
 use neue_kit::tokens::tokens;
 
@@ -88,10 +90,21 @@ pub(super) struct Hands {
     gutter: Option<gutter::Held>,
     /// The press that is held ([`HOLD`]), and by which finger, none for the mouse.
     held: Option<(String, Option<i32>)>,
+    /// The last press that did something ([`Did`]).
+    pub(super) did: Option<Did>,
     /// What was last chosen, for a window's log.
     chose: Option<String>,
     /// Pixels a dp, as the window was last drawn.
     pub(super) density: f32,
+}
+
+/// A press that did something, whose next is the second of a double-click: many people double-click everything. Where it took away what it was
+/// on, or put something over that, the second would fall on what lies there then, which nobody meant (B1816).
+pub(super) struct Did {
+    /// What it was on.
+    name: String,
+    at: (f32, f32),
+    time: i64,
 }
 
 /// A press on the chrome.
@@ -143,6 +156,19 @@ struct Lead {
 }
 
 impl Hands {
+    /// Whether a press at `at` is the second of a double-click whose first was on something else there: it is spent, and so is a third. `long` and
+    /// `far` are how soon and how near it is one.
+    fn spends(&mut self, drawn: &Drawn<'_>, at: (f32, f32), time: i64, long: i64) -> bool {
+        let far = SLOP_DP * drawn.density;
+        let soon = |did: &Did| time - did.time < long && (did.at.0 - at.0).hypot(did.at.1 - at.1) <= far;
+        let Some(did) = self.did.take().filter(soon) else { return false };
+        let same = drawn.placed.pressed(at.0, at.1).is_some_and(|(press, _)| press.name == did.name);
+        if !same {
+            self.did = Some(Did { time, ..did });
+        }
+        !same
+    }
+
     /// Whether a finger runs along a list.
     pub(super) fn runs(&self) -> bool {
         let own = self.down.as_ref().and_then(|down| down.run.as_ref());
@@ -283,6 +309,8 @@ impl Shell {
         if self.hands.down.is_some() {
             let from = self.hands.came;
             let strayed = (at.0 - from.0).hypot(at.1 - from.1) > MOUSE_SLOP * drawn.density;
+            // One that was spent is on nothing, and begins nothing.
+            let strayed = strayed && self.hands.down.as_ref().is_some_and(|down| !down.name.is_empty());
             if strayed && !app.overlaid() && drawn.placed.hit(CARRY, from.0, from.1).is_some() {
                 (self.hands.down, self.hands.page) = (None, true);
                 let began = Input::Pressed(from.0, from.1, Button::Primary, false);
@@ -437,6 +465,10 @@ impl Shell {
             return Outcome::taken();
         }
         self.hands.button = Some(button);
+        if button == Button::Primary && self.hands.spends(drawn, at, time, desk_mouse::DOUBLE_CLICK_MS) {
+            self.hands.down = Some(Down::default());
+            return Outcome::taken();
+        }
         let folded = self.press_outside(app, drawn, at);
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
         self.hands.gutter = if button == Button::Primary { gutter::takes(app, drawn, at) } else { None };
@@ -483,6 +515,7 @@ impl Shell {
         {
             // The press that closes a menu is spent on it, but where the menu asks for what is under it.
             outcome.redraw = true;
+            self.hands.did = Some(Did { name: VEIL.into(), at, time });
             if let Some(name) = beneath(&menu, drawn, at).filter(|_| button == Button::Primary) {
                 self.hands.down = Some(Down { name, ..Down::default() });
                 app.tapped = Tapped { down: time, up: time, at };
@@ -603,7 +636,9 @@ impl Shell {
             return outcome;
         }
         app.tapped.up = time;
-        self.choose(app, drawn, &down.name)
+        let outcome = self.choose(app, drawn, &down.name);
+        self.hands.did = Some(Did { name: down.name, at, time });
+        outcome
     }
 
     /// The window lost the focus: a press under way does nothing, and nothing is held by it any more.
@@ -844,6 +879,10 @@ impl Shell {
         let at = (finger.x, finger.y);
         let lists = lists_at(app, drawn, at);
         let run = Run { finger: finger.id, lists, from: at, last: at, running: false, strayed: false };
+        if self.hands.spends(drawn, at, finger.time, desk_touch::DOUBLE_TAP_MS) {
+            self.hands.down = Some(Down::default());
+            return Outcome::taken();
+        }
         let found = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
         let mut outcome = Outcome::default();
         if !app.overlaid() {
@@ -862,6 +901,9 @@ impl Shell {
         }
         let menu = if found.is_some_and(|press| press.name == VEIL) { app.menu.take() } else { None };
         let closed = menu.is_some();
+        if closed {
+            self.hands.did = Some(Did { name: VEIL.into(), at, time: finger.time });
+        }
         let under = menu.and_then(|menu| beneath(&menu, drawn, at));
         let name = found.filter(|press| !closed && !press.off).map(|press| press.name.clone()).or(under);
         let name = name.unwrap_or_default();
@@ -1091,6 +1133,7 @@ impl Shell {
                     self.release_field();
                 } else {
                     outcome.with(self.choose(app, drawn, &down.name));
+                    self.hands.did = Some(Did { name: down.name, at, time: finger.time });
                 }
             }
         } else if self.hands.tap.downs.len() == 1 && self.hands.tap.travel <= slop && self.field_put_away(app) {
@@ -1136,7 +1179,7 @@ impl Shell {
         self.shown().unwinds(app, &mut flags);
         // A field that Esc shuts together with its window ([`Page::typing_over`]) says no focus of its own, and is let go of too.
         let page = self.shown();
-        let typing = page.typing().is_some() || page.typing_over(app).is_some();
+        let typing = page.typing(app).is_some() || page.typing_over(app).is_some();
         let away = (flags.focus || typing) && !app.covered();
         if away {
             self.shown_mut().unwind(app, Unwind::Focus);
@@ -1198,7 +1241,7 @@ impl Shell {
             }
             PLACE if app.index_stands() => self.go(app, PageId::Builder, None),
             PLACE => self.held = !self.held,
-            WORK => self.go(app, PageId::Settings, None),
+            WORK => app.go_to_settings(SettingsTopic::Offline),
             UPDATE => updates::open(app),
             operator::CLAUDE => app.menu = Some(operator::menu(app, drawn.below(operator::CLAUDE))),
             PIN => {
@@ -1214,8 +1257,16 @@ impl Shell {
                     does(app);
                 }
             }
-            notes::AWAY => {
-                if let Some(does) = app.notes.dismiss() {
+            notes::SECOND => {
+                if let Some(does) = app.notes.second() {
+                    does(app);
+                }
+            }
+            name if name.starts_with(notes::READ) => {
+                let _ = app.notes.read(&name[notes::READ.len()..]);
+            }
+            name if name.starts_with(notes::MENDS) => {
+                if let Some(does) = app.notes.read(&name[notes::MENDS.len()..]) {
                     does(app);
                 }
             }
@@ -1254,10 +1305,12 @@ fn point_dialog(app: &mut App, drawn: &Drawn<'_>, at: Option<(f32, f32)>, time: 
     app.with_dialog(|dialog, app| (After::Stays, dialog.pointed(app, drawn, at, time))) == Some(true)
 }
 
-/// Whether what is called `name` stands clear of the veil of what is open: the bar's own, over a dialog that is its page's.
+/// Whether what is called `name` stands clear of the veil of what is open: the bar's own, over a dialog that is its page's. What a
+/// dialog has scrolled out of sight stands nowhere, and is the dialog's: the keys come to it there, and a screen reader presses it.
 fn clear_of_veil(drawn: &Drawn<'_>, name: &str) -> bool {
     let at = |name: &str| drawn.placed.press_at(name);
-    at(VEIL).zip(at(name)).is_some_and(|(veil, own)| own[3] <= veil[1] || own[2] <= veil[0] || own[1] >= veil[3])
+    let own = at(name).filter(|own| own[2] > own[0] && own[3] > own[1]);
+    at(VEIL).zip(own).is_some_and(|(veil, own)| own[3] <= veil[1] || own[2] <= veil[0] || own[1] >= veil[3])
 }
 
 /// How wide the index is where it comes out over the page, in pixels: a finger's is its strip.

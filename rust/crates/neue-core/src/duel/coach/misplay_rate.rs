@@ -107,6 +107,25 @@ pub fn by_month(
     out
 }
 
+/// The reviews among what [`by_month`] counts that were judged before the search and the rules were mended, where others were
+/// judged since: their months do not compare. None where all are of one kind.
+#[must_use]
+pub fn from_before<'a>(books: &'a [ReviewBook], include: &dyn Fn(&ReviewBook, &Judged) -> bool) -> Vec<&'a ReviewBook> {
+    let counted = books.iter().filter(|b| b.decisions.iter().any(|j| judged(j) && include(b, j)));
+    let (now, before): (Vec<_>, Vec<_>) = counted.partition(|b| b.judged_as_now());
+    if now.is_empty() { Vec::new() } else { before }
+}
+
+/// What is said of so many of them beside the months.
+#[must_use]
+pub fn before_words(reviews: usize) -> String {
+    let (are, those) = if reviews == 1 { ("review is", "that duel") } else { ("reviews are", "those duels") };
+    format!(
+        "{reviews} {are} from before the app's search and its rules were mended, and judged a little otherwise: review {those} \
+         again before you compare the months."
+    )
+}
+
 /// `MarkCount`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MarkCount {

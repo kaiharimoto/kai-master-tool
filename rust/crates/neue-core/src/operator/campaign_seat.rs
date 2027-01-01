@@ -79,6 +79,7 @@ pub fn decisions(of: &Stands<'_>) -> Vec<Decision> {
             who: who(e),
             source: of.source.to_string(),
             id: format!("#{}", e.n),
+            reason: String::new(),
             ops: Vec::new(),
             value: None,
             print: None,

@@ -417,14 +417,14 @@ impl Page for Present {
         self.editor.written()
     }
 
-    fn typing(&self) -> Option<&str> {
+    fn typing<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|w| w.name.as_str())
     }
 
     /// Words written on the slide: the slide stands over the soft keyboard (B1298).
-    fn raised_for(&self, app: &App) -> Option<&str> {
+    fn raised_for<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         let slide = || app.held::<Presentations>().is_some_and(|present| present.writing.is_some());
-        self.typing().or_else(|| slide().then_some(canvas::CANVAS))
+        self.typing(app).or_else(|| slide().then_some(canvas::CANVAS))
     }
 
     fn many_lines(&self) -> bool {

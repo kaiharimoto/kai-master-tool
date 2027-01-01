@@ -5,6 +5,8 @@
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 
+use super::super::matches::match_table;
+
 /// `Review.FOLDER`: under `<data>/duel/`, beside the replays.
 pub const FOLDER: &str = "coach";
 
@@ -140,10 +142,17 @@ kotlinx_class! {
         "priorDay" => pub prior_day: Option<String> = None,
         /// `print`: the steps' own then; empty for one written before it was kept.
         "print" => pub print: String = String::new(),
+        /// Not Kotlin's: by which rules the search judged it (`match_table::PAIRING`); absent, before the mends of B1069's day.
+        "pairing" => pub pairing: i32 = 2,
     }
 }
 
 impl ReviewBook {
+    /// Whether it was judged by the search and the rules as they are now.
+    pub(crate) fn judged_as_now(&self) -> bool {
+        match_table::played_as_now(self.pairing)
+    }
+
     /// `fits(entries, now)`: whether it still lines up with a replay of so many steps, whose print is `now`.
     #[must_use]
     pub fn fits(&self, entries: i32, now: &str) -> bool {

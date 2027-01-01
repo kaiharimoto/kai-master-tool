@@ -397,12 +397,17 @@ impl Round {
     /// kept beside it.
     fn the_lounge(root: &DataRoot) {
         let mut host = LoungeHost::new(Some(root.clone()), || 7);
-        let around = Around { now: NOW, catalog: &NoCards, cards: None, rules: None, mark: 0, ai: None };
+        let around =
+            Around { now: NOW, catalog: &NoCards, cards: None, rules: None, mark: 0, marked: &Vec::new, ai: None };
         let token = Some("not-a-token".to_string());
         host.hear(1, LoungeWire::Hi(Hi { proto: lounge_wire::PROTO, nick: "Made up".into(), token }), &around);
         host.hear(1, LoungeWire::DeckGet(DeckGet { id: "one".into() }), &around);
         let text = format!("#main\n{LANTERN}\n#extra\n!side\n");
-        host.hear(1, LoungeWire::DeckSave(DeckSave { id: None, name: "Two".into(), text, library: None }), &around);
+        host.hear(
+            1,
+            LoungeWire::DeckSave(DeckSave { id: None, name: "Two".into(), text, library: None, from: None }),
+            &around,
+        );
         let heard: Vec<LoungeWire> = host.told().into_iter().filter_map(|(_, wire)| wire).collect();
         assert!(heard.iter().any(|w| matches!(w, LoungeWire::Welcome(w) if w.you == "friend1")), "{heard:?}");
         assert!(heard.iter().any(|w| matches!(w, LoungeWire::Deck(_))), "{heard:?}");
