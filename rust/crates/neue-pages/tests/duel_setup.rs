@@ -388,6 +388,9 @@ fn the_app_is_somebody_to_play() {
         t.window.hands.lay_out();
     };
     read(&mut t, false);
+    t.click("duel:setup:who:1");
+    t.click("duel:setup:who:2");
+    assert!(t.window.says("Tin Harbour\u{2026}"), "the deck last chosen stays: {:?}", t.window.said());
     assert!(t.window.says("Its deck") && !t.window.mentions("The app can play"), "{:?}", t.window.said());
     read(&mut t, true);
     t.click("duel:setup:theirs");

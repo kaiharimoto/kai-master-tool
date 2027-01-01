@@ -385,10 +385,10 @@ impl Setup {
             who => {
                 self.place = 0;
                 seated.app = who == APP;
-                // The app is given a deck it can play, unless it can play most of the one last chosen.
-                let most = played(app, &self.choices[seated.last].deck).is_some_and(|(played, all)| played * 2 >= all);
+                // The app is given a deck it can play where it can play less than half of the one last chosen, once that is known.
+                let few = played(app, &self.choices[seated.last].deck).is_some_and(|(played, all)| played * 2 < all);
                 let last = match self.plain {
-                    Some(plain) if seated.app && !most => plain,
+                    Some(plain) if seated.app && few => plain,
                     Some(plain) if !seated.app && seated.last == plain => seated.mine,
                     _ => seated.last,
                 };
