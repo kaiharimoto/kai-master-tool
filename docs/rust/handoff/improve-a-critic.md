@@ -982,5 +982,8 @@ Eight mistakes of my own: three noticed, five not. `critic-a-study/two-tests.pat
 chapter or of a replay that does not say it adds would take the earlier parts' notes away, and a review that finds another waiting would be
 lost. Two are left with r64b: the guide, or the notes, that cannot be read just then.
 
-Expected: r64b's word on the patch; what comes back on B1584's patch.
+**1 January, 00:15 UTC.** YES: r64b `e3f96a3f09`, which has the patch and two tests more. One of my five was no mistake: `write` refuses
+what cannot be read by itself.
+
+Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
