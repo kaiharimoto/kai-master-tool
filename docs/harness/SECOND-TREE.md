@@ -52,7 +52,7 @@ git push origin "$(git commit-tree 'HEAD^{tree}' -p origin/<your branch> -p HEAD
 | 21 | hunt/ai, after its laying | `87652b8731` (B1664) | Reviewer A: yes |
 | 22 | hunt/ai, after 21 | `b2b8ff8eb3` (B1668) `e9db677f39` (an answer its provider stopped is not said to be whole) `2890dccbcc` (a run is reported once) `e8e99f7c20` `a5ef1b960c` (the middle of an answer, eight nights as installed) `db177a8c57` (a kept answer, with the others, last) | Critic A reads |
 | 23 | release-prep/security, after 20 | `aaed1b1ddd` | Reviewer B: yes |
-| 24 | hunt/platform, after its laying | `c2bcde99c2` (a guest's page and B1647: wanted with the laying itself), `8978815d1b` (B1605), `f33d6b1d5a` (B1606), `7466c0865f` (B1607), `d2183e29c3` (B1608); `fd17e76834` on top of them | Reviewer A: yes to the first five; `fd17e76834` is being read |
+| 24 | hunt/platform, after its laying | `c2bcde99c2` (a guest's page and B1647: wanted with the laying itself), `8978815d1b` (B1605), `f33d6b1d5a` (B1606), `7466c0865f` (B1607), `d2183e29c3` (B1608); `fd17e76834` on top of them; `dd0aaee042` (B1673) | Reviewer A: yes to the first five; `fd17e76834` is being read; hunt/pages: yes to `dd0aaee042` |
 | 25 | r78a, after its laying | `d847bde970` `9967c19630` (B1665, a small file on this device alone), `6666ad1a64` (a test that fell 2 times of 8 over two entries of one millisecond), `9a0ab1053f` (the walk's made-up HEIC without padding) | hunt/pages: yes |
 | 26 | r62-book, after its laying | `2bd7c78c5b` (B1681) `c54b3cc865` (its measure), `ac8d22aa03` (B1680), `2d63ac228e` (B1682) | Reviewer A reads |
 
