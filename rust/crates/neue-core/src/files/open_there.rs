@@ -184,6 +184,15 @@ pub fn no_copy(why: &str) -> String {
     )
 }
 
+/// A moment as it stands in the name of a copy on this computer: `20270103-141000`.
+#[must_use]
+pub fn stamp(at: i64, ahead: i32) -> String {
+    let here = at.saturating_add(i64::from(ahead) * 60_000);
+    let s = here.rem_euclid(86_400_000) / 1_000;
+    let day = dates::iso(here.div_euclid(86_400_000)).replace('-', "");
+    format!("{day}-{:02}{:02}{:02}", s / 3_600, s % 3_600 / 60, s % 60)
+}
+
 /// Which of the copies on this computer are let go of, by their names, which begin with the moment each was made: `20270103-141000`. The
 /// newest stay, the last of each of some earlier days, and whatever `never` names.
 #[must_use]

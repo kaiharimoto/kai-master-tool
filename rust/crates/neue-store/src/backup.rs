@@ -960,6 +960,21 @@ fn travels(folder: &str, rel: &str) -> bool {
     }
 }
 
+/// The files a backup of `root` carries, each with its length and when it was last changed.
+///
+/// # Errors
+///
+/// The wall refuses a file.
+pub(crate) fn carried(root: &DataRoot) -> Result<Vec<neue_profile::Listed>, Refusal> {
+    let mut all = Vec::new();
+    for folder in FOLDERS {
+        let (files, _) = root.files_seen(folder)?;
+        let of = |name: &str| name.strip_prefix(&format!("{folder}/")).is_some_and(|rel| travels(folder, rel));
+        all.extend(files.into_iter().filter(|(name, _)| of(name)));
+    }
+    Ok(all)
+}
+
 /// How much of a duel's file its header's id is looked for in: it is the first thing written there.
 const BEGINNING: usize = 512;
 

@@ -594,6 +594,15 @@ fn jvms_home(env: &Env) -> Result<Lexical, Refusal> {
     entry.map_or_else(|| env.home(), |home| Lexical::read(env.os, home))
 }
 
+/// Where a computer keeps what goes with a data folder on a share, below the folder for what does not travel.
+const KEPT_HERE: &str = "NeueKept";
+
+/// A folder's path as a name, the same for every spelling that Windows takes for one.
+fn print_of(folder: &Lexical) -> String {
+    let sum = |sum: u64, byte: u8| (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+    format!("{:016x}", fold(&folder.text()).bytes().fold(0xcbf2_9ce4_8422_2325, sum))
+}
+
 /// The Kotlin app's data folder below `home`, where no variable names another.
 fn kotlins_below(os: Os, home: &Lexical) -> Lexical {
     let parts: &[&str] = match os {
@@ -1785,6 +1794,45 @@ impl DataRoot {
         self.line.as_ref().is_some_and(line::Line::is_past)
     }
 
+    /// The same folder for whoever may look at it and change nothing: every door that writes is shut for good.
+    #[must_use]
+    pub fn only_read(&self) -> Self {
+        Self { line: Some(line::Line::new()), ..self.clone() }
+    }
+
+    /// The folder on this computer's own disk that goes with one on a share: what is kept of it here, and what is this computer's alone. It is
+    /// made where there is none.
+    ///
+    /// # Errors
+    ///
+    /// This folder is on no share; or there is no such place on this computer, as where that is on a share as well.
+    pub fn on_this_computer(&self) -> Result<Self, Refusal> {
+        if self.line.is_none() {
+            return Err(Refusal::Unsupported);
+        }
+        let env = Env::of_process()?;
+        #[cfg(feature = "testing")]
+        let base = self.real.parent().ok_or(Refusal::Unsupported)?;
+        #[cfg(not(feature = "testing"))]
+        let base = match env.local_appdata.text("LOCALAPPDATA")? {
+            Some(local) => Lexical::read(env.os, local)?,
+            None => return Err(Refusal::Unknown { what: "LOCALAPPDATA is not set".to_string() }),
+        };
+        let all = base.child(KEPT_HERE);
+        let folder = all.child(&print_of(&self.real));
+        for folder in [&all, &folder] {
+            let path = PathBuf::from(folder.text());
+            match make_private(&path) {
+                Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(io(&path, &error)),
+                _ => {}
+            }
+        }
+        let real = resolved(env.os, &PathBuf::from(folder.text()))?;
+        let mut others = with_real_where_there(env.os, production_roots(&env)?);
+        others.push(self.real.clone());
+        Self::taken_over(real, others, &[])
+    }
+
     /// Another app was here, by a sign of its own that [`line::OPEN`] does not have: whoever began before writes no more.
     pub fn another_came(&self) {
         if let Some(line) = &self.line {
@@ -1796,6 +1844,17 @@ impl DataRoot {
     #[must_use]
     pub fn renewed(&self) -> Self {
         Self { line: self.line.as_ref().map(line::Line::renewed), ..self.clone() }
+    }
+
+    /// The files of [`line::OPEN`] are as they are by this app's own hand, which has the folder: none of them says that somebody came.
+    ///
+    /// # Errors
+    ///
+    /// The line is cut, or they cannot be listed.
+    pub fn others_stand_so(&self) -> Result<(), Refusal> {
+        self.may_write(When::InPlace)?;
+        let Some(line) = &self.line else { return Ok(()) };
+        line.others_stand_so(self).map_err(|error| io(&self.path.join(line::OPEN), &error))
     }
 
     /// Which file of [`line::OPEN`] is this computer's own, and so no other's.

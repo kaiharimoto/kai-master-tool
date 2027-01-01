@@ -78,6 +78,13 @@ fn a_computer_that_closed_is_forgotten_after_a_month_and_one_that_did_not_never(
     assert_eq!((open_there::WATCHED, open_there::RENEWED_EVERY_MS), (3, 20_000), "a minute is watched");
 }
 
+#[test]
+fn a_moment_is_a_name_that_sorts_by_itself() {
+    assert_eq!(open_there::stamp(AT, 0), "20270103-141000");
+    assert_eq!(open_there::stamp(AT + 59_999, 600), "20270104-001059");
+    assert!(open_there::stamp(AT, -60) < open_there::stamp(AT, 0));
+}
+
 /// All of one afternoon's would leave nothing of the week before, when a loss is noticed.
 #[test]
 fn the_copies_that_stay_are_the_newest_and_the_last_of_earlier_days() {

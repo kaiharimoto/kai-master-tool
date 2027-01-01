@@ -28,6 +28,7 @@ pub mod pool;
 pub mod prefs;
 pub mod schema;
 pub mod secrets;
+pub mod share;
 pub mod shelf;
 pub mod start;
 pub mod tree_place;

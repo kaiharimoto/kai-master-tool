@@ -90,6 +90,7 @@ const DOORS: &[Door] = &[
         all.ahead([("a.json", b"new".to_vec()), ("d.json", b"new".to_vec())]);
         cut(&all.write("a.json", b"new")) && cut(&all.write("d.json", b"new"))
     }),
+    ("others_stand_so", |r| cut(&r.others_stand_so())),
     ("files_seen", |r| r.files_seen("halves").is_ok()),
 ];
 
@@ -124,7 +125,7 @@ fn a_line_that_was_cut_shuts_every_door_until_the_folder_is_held_anew() {
 #[test]
 fn every_door_that_writes_is_on_the_list() {
     // Folders made in the temporary one, before there is a root to ask.
-    let made_first = |name: &str| ["scratch", "open_taken_apk_at"].contains(&name);
+    let made_first = |name: &str| ["scratch", "open_taken_apk_at", "on_this_computer"].contains(&name);
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut found = Vec::new();
     for file in ["lib.rs", "halves.rs"] {
