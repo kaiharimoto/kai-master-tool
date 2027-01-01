@@ -199,3 +199,19 @@ pub(in crate::ai) fn so_far(p: &Provider, who: &str, model: &str, base: Option<&
         (Way::Paid, None) => format!("Neue has no price for this model. {who}'s own page says what it has cost."),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{COMPATIBLE, costs, so_far};
+    use neue_core::ai::chat::Usage;
+
+    /// A service the app has no name for is no name inside a sentence.
+    #[test]
+    fn a_service_with_no_name_is_small_inside_a_sentence() {
+        let none = super::super::who(&COMPATIBLE, " ");
+        let said = costs(&COMPATIBLE, &none, None, "a-model");
+        assert!(said.starts_with("You pay the provider for what you use."), "{said}");
+        assert!(so_far(&COMPATIBLE, &none, "a-model", None, &Usage::default()).contains(". The provider's own page"));
+        assert!(costs(&COMPATIBLE, "Paper Lamp", None, "a-model").starts_with("You pay Paper Lamp "));
+    }
+}
