@@ -2378,3 +2378,9 @@ among the battles, and its prints were not written with the other kept answers. 
 referee runs `xtask duel-gate --to 400` and `--hands` in release first and says how many duels move; r710a-sync asks it before
 it names a hash. The prints are written again only once the lead has held that nothing but that file moved them, and read who
 wins more by it. The round's other runs go on.
+
+**1 January, 17:34 UTC: a hand in Shootout that Claude answers at the desk is neither refused nor taken for the person's.** kai
+let the desk's Claude press what the person presses (4 December), so the press stays. Whose answer it was goes into a file
+beside the log; what teaches Ai and what measures how far it is trusted leaves those hands out, and the results say how many
+there were. Whether the ratings leave them out too is asked of kai later. The small disk of a desk's full-disk test is a file
+of 1 GB at the most, never the runner's own; its workflow part goes into rust-power-cut.yml as an input.

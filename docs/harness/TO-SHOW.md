@@ -56,6 +56,8 @@ to already is not here (`DECISIONS.md` has those).
 | 46 | hunt/duel | To look at, not asked: *New duel* offers "Two of you, here": names and decks for both, each sees only their own hand, the screen is covered as it changes hands (LATER 107). Two pictures to come | not shown yet |
 | 47 | r64b | To look at, not asked: *Notes…* opens what Ai noted on a course, a chapter at a time (B1900). Picture to come | not shown yet |
 | 48 | r62-book | To look at, not asked: in the reader a tap on a paragraph brings *Highlight* and *Note*, which stood under every one (B1899). Picture to come | not shown yet |
+| 49 | hunt/platform | B1903: on a phone put down, one notification "Ai asks you something" with the question's first line, and "It waits for your answer" in the place of "is working" | not shown yet; the picture is to come |
+| 50 | r78a | *Next match* at the foot of the Companion's board, one press with Undo (`fd4da81c2f`) | not shown yet; the picture is to come |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
