@@ -28,6 +28,8 @@ use glutin::surface::{Surface, SurfaceAttributesBuilder, WindowSurface};
 use jni::errors::LogErrorAndDefault;
 use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JObjectArray, JShortArray, JString, JValue};
 use jni::refs::Global;
+use jni::strings::JNIString;
+use jni::vm::AttachConfig;
 use jni::{Env, EnvUnowned, JavaVM, jni_sig, jni_str};
 use neue_core::ydk::deck_file;
 use neue_takes::phone::{Piece, Told};
@@ -235,12 +237,26 @@ pub extern "system" fn Java_rs_neue_preview_Rust_keys<'local>(
     .resolve::<LogErrorAndDefault>();
 }
 
+/// `does` with Java, on whichever thread asks. One of ours keeps its own name there, in a crash's report and in what a person reads of
+/// what the app is at: attached without it, it would be "Thread-6".
+pub(crate) fn attached<T, E: From<jni::errors::Error>>(
+    vm: &JavaVM,
+    does: impl FnOnce(&mut Env<'_>) -> Result<T, E>,
+) -> Result<T, E> {
+    let name = std::thread::current().name().map(JNIString::new);
+    let named = || match &name {
+        Some(name) => AttachConfig::new().thread_name(name),
+        None => AttachConfig::new(),
+    };
+    vm.attach_current_thread_with_config(named, Some(jni::DEFAULT_LOCAL_FRAME_CAPACITY), does)
+}
+
 /// `Keys.shut(bytes)`, or `Keys.open(bytes)`: what the Android Keystore makes of them; none when it would not, with nothing
 /// said of why, since a word of it could be a word of theirs.
 pub fn keystore(open: bool, bytes: &[u8]) -> Option<Vec<u8>> {
     let (vm, keys) = (JavaVM::singleton().ok()?, KEYS.get()?);
     let how = if open { jni_str!("open") } else { jni_str!("shut") };
-    let made = vm.attach_current_thread(|env| -> jni::errors::Result<Option<Vec<u8>>> {
+    let made = attached(&vm, |env| -> jni::errors::Result<Option<Vec<u8>>> {
         let bytes = env.byte_array_from_slice(bytes)?;
         let made = env.call_static_method(keys, how, jni_sig!("([B)[B"), &[JValue::Object(&bytes)])?.l()?;
         if made.is_null() {
@@ -255,7 +271,7 @@ pub fn keystore(open: bool, bytes: &[u8]) -> Option<Vec<u8>> {
 /// `Keys.lost(kept)`: whether the Keystore answered and can never open `kept`. One that would not answer has lost nothing.
 pub fn keystore_lost(kept: &[u8]) -> bool {
     let (Ok(vm), Some(keys)) = (JavaVM::singleton(), KEYS.get()) else { return false };
-    let lost = vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
+    let lost = attached(&vm, |env| -> jni::errors::Result<bool> {
         let kept = env.byte_array_from_slice(kept)?;
         env.call_static_method(keys, jni_str!("lost"), jni_sig!("([B)Z"), &[JValue::Object(&kept)])?.z()
     });
@@ -284,7 +300,7 @@ pub extern "system" fn Java_rs_neue_preview_Rust_pictures<'local>(
 /// `PictureRead.kept(bytes)`: a picture the app cannot read, made a PNG or a JPEG by Android's own decoder; none where it does not read it.
 fn picture(bytes: &[u8]) -> Option<Vec<u8>> {
     let (vm, pictures) = (JavaVM::singleton().ok()?, PICTURES.get()?);
-    let made = vm.attach_current_thread(|env| -> jni::errors::Result<Option<Vec<u8>>> {
+    let made = attached(&vm, |env| -> jni::errors::Result<Option<Vec<u8>>> {
         let bytes = env.byte_array_from_slice(bytes)?;
         let with = [JValue::Object(&bytes)];
         let made = env.call_static_method(pictures, jni_str!("kept"), jni_sig!("([B)[B"), &with)?.l()?;
@@ -918,7 +934,7 @@ pub fn elapsed_realtime() -> i64 {
 /// where Java does not say.
 pub fn zone_ahead(at: i64) -> i64 {
     let Ok(vm) = JavaVM::singleton() else { return 0 };
-    vm.attach_current_thread(|env| -> jni::errors::Result<i64> {
+    attached(&vm, |env| -> jni::errors::Result<i64> {
         let zone = env
             .call_static_method(
                 jni_str!("java/util/TimeZone"),
@@ -970,7 +986,7 @@ pub fn reads(
         *to.borrow_mut() = Some(InjectingAdapter::new(env, page, wanted, kept));
     })));
     let vm = JavaVM::singleton().map_err(|why| format!("no Java VM: {why}"))?;
-    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+    attached(&vm, |env| -> jni::errors::Result<()> {
         // SAFETY: the activity's global reference, as in `ask`.
         let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
         env.call_method(&activity, jni_str!("reads"), jni_sig!("()V"), &[])?;
@@ -984,7 +1000,7 @@ pub fn reads(
 /// share sheet, which Java answers through [`Java_rs_neue_preview_Rust_answered`] and the others.
 pub fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) -> Result<(), String> {
     let vm = JavaVM::singleton().map_err(|why| format!("no Java VM: {why}"))?;
-    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+    attached(&vm, |env| -> jni::errors::Result<()> {
         // SAFETY: the activity's global reference, which android-activity keeps until the activity is destroyed, and the
         // app's thread asks only while it runs.
         let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
@@ -1003,7 +1019,7 @@ pub fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) -> Result<(),
 /// `NeueActivity.give(what, name, type, bytes)`: a file of `bytes` to the share sheet, answered as an ask is.
 pub fn give(app: &AndroidApp, what: i32, (name, mime): (&str, &str), bytes: &[u8]) -> Result<(), String> {
     let vm = JavaVM::singleton().map_err(|why| format!("no Java VM: {why}"))?;
-    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+    attached(&vm, |env| -> jni::errors::Result<()> {
         // SAFETY: the activity's global reference, as in `ask`.
         let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
         let (name, mime) = (JString::from_str(env, name)?, JString::from_str(env, mime)?);
@@ -1043,7 +1059,7 @@ pub extern "system" fn Java_rs_neue_preview_Rust_places<'local>(
 fn places<T>(does: impl FnOnce(&mut Env, &JObject) -> jni::errors::Result<T>) -> Result<T, String> {
     let places = PLACES.get().ok_or("the app is not ready")?;
     let vm = JavaVM::singleton().map_err(|_| "the app is not ready")?;
-    vm.attach_current_thread(|env| does(env, places.as_ref())).map_err(|why: jni::errors::Error| match why {
+    attached(&vm, |env| does(env, places.as_ref())).map_err(|why: jni::errors::Error| match why {
         jni::errors::Error::CaughtJavaException { name, .. } => {
             name.rsplit(['.', '$']).next().unwrap_or_default().to_string()
         }

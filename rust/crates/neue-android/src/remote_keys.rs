@@ -48,7 +48,7 @@ pub(crate) fn answered(ask: i64, answer: Answer) {
 fn java<T>(does: impl FnOnce(&mut Env<'_>, &Java) -> Jni<T>) -> Result<T, String> {
     let java = JAVA.get().ok_or("Open Neue first.")?;
     let vm = JavaVM::singleton().map_err(|why| why.to_string())?;
-    vm.attach_current_thread(|env| does(env, java)).map_err(|why: jni::errors::Error| why.to_string())
+    crate::platform::attached(&vm, |env| does(env, java)).map_err(|why: jni::errors::Error| why.to_string())
 }
 
 /// A static method of the class.

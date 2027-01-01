@@ -781,3 +781,18 @@ fn a_mouse_on_a_tablet_wears_the_apps_triangle() {
         assert_eq!(java.matches(line).count(), 1, "{line}");
     }
 }
+
+/// Every thread that asks Java something is attached by the one call that gives it its own name there: in a crash's report and in what the
+/// app is at, "the diagnostic log" and never "Thread-6".
+#[test]
+fn a_thread_of_ours_keeps_its_name_in_java() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut attaches = Vec::new();
+    for file in std::fs::read_dir(src).expect("listed") {
+        let path = file.expect("a file").path();
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        attaches.extend(text.lines().filter(|line| line.contains(".attach_current_thread")).map(str::to_owned));
+    }
+    let [only] = &attaches[..] else { panic!("one call for all: {attaches:#?}") };
+    assert!(only.contains("attach_current_thread_with_config(named,"), "{only}");
+}
