@@ -526,8 +526,9 @@ impl Host {
         }
         let said = self.app.notes.said().filter(|_| !left.answered.get());
         match said {
-            Some(note) => left.stands = note.words() == left.says,
-            None if left.stands => {
+            // What passes stands beside it, in one note with it.
+            Some(note) => left.stands = note.words().starts_with(&left.says),
+            None if left.stands || left.answered.get() => {
                 // Unless this run has left a word of its own since.
                 if (left.answered.get() || !left.again)
                     && left.root.read(MARKER).is_ok_and(|now| now == left.words.as_bytes())
@@ -667,7 +668,8 @@ fn earlier(file: &str, broke: i64) -> Option<String> {
     if made.get(..8) == limit.get(..8) {
         return Some(time);
     }
-    Some(format!("{time} on {}-{}-{}", made.get(..4)?, made.get(4..6)?, made.get(6..8)?))
+    let (month, day): (i64, i64) = (made.get(4..6)?.parse().ok()?, made.get(6..8)?.parse().ok()?);
+    Some(format!("{time} on {day} {}", library::short_month(month)))
 }
 
 /// What the deck in `file` of the recovered folder is called: the file's name without its moment.
@@ -798,7 +800,7 @@ mod tests {
         let was = |file: &str| earlier(file, broke);
         assert_eq!(was("Lantern Parade 20261225-211558.ydkx"), None);
         assert_eq!(was("Lantern Parade 20261225-211410.ydkx").as_deref(), Some("21:14"));
-        assert_eq!(was("Lantern Parade 20261224-211410.ydkx").as_deref(), Some("21:14 on 2026-12-24"));
+        assert_eq!(was("Lantern Parade 20261224-211410.ydkx").as_deref(), Some("21:14 on 24 Dec"));
         assert_eq!(was("Lantern Parade.ydkx"), None);
     }
 
