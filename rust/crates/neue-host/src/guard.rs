@@ -59,7 +59,7 @@ const MARKER: &str = "operator/guard-restart.txt";
 /// Where a deck with unsaved changes is copied.
 const RECOVERED: &str = "recovered";
 /// The deck has changes that are kept nowhere.
-const UNSAVED: &str = "unsaved changes to the deck";
+pub(crate) const UNSAVED: &str = "unsaved changes to the deck";
 const RESTARTED: &str = "memory-guard: restarted";
 /// The most of its words in the journal, in UTF-16 units.
 const HEADLINE: usize = 500;

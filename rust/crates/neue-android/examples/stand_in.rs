@@ -106,7 +106,9 @@ impl Phone {
                 eprintln!("asked: {ask:?}");
             }
             for ask in self.host.take_window_asks() {
-                if let Ask::OpenInstaller(name) = ask {
+                if let Ask::OpenInstaller(name) = ask
+                    && !self.host.installer_waits()
+                {
                     self.hands_over(&name);
                 }
             }
