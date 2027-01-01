@@ -181,6 +181,17 @@ impl Host {
         None
     }
 
+    /// The room kept aside is there again, where it was given away or a start found none (B1902): as the app comes into sight, and as
+    /// something was saved. Not while something waits to be saved, which needs the room first. Looked for on the library's own thread.
+    pub(crate) fn sets_room_aside(&mut self) {
+        if !self.sets_aside || self.owing.at.is_some() {
+            return;
+        }
+        if let (Some(root), Some(library)) = (self.app.folder.clone(), &mut self.app.library) {
+            library.ask_last(move |_| spare::is_kept_again(&root));
+        }
+    }
+
     /// Whether the disk refused something that has a file of its own, or that is kept with the settings; which was said where it was.
     fn was_refused(&self) -> bool {
         let app = &self.app;

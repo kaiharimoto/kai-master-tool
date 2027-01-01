@@ -1,6 +1,7 @@
 //! Room kept aside on the disk, for the moment there is none left (B1747): a file that holds nothing, made as the app opens. What is the
 //! person's and is nowhere but in memory is written in its place as the app closes, or crashes, on a full disk: a deck's copy and the word of
-//! it for the next start are a few kilobytes. It is made again at the next start that finds room.
+//! it for the next start are a few kilobytes. Given away, or never made for want of room, it is made again once there is some: as the app comes
+//! into sight, and as something is saved (B1902).
 
 use neue_profile::DataRoot;
 
@@ -14,6 +15,18 @@ const SIZE: usize = 256 * 1024;
 /// It is there from now on, unless there is no room for it.
 pub fn is_kept(root: &DataRoot) {
     lost::is_ready(root);
+    is_there(root);
+}
+
+/// The same while the app goes on: what was left for the next start stands.
+pub(crate) fn is_kept_again(root: &DataRoot) {
+    if lost::heard(root).is_empty() {
+        lost::is_ready(root);
+    }
+    is_there(root);
+}
+
+fn is_there(root: &DataRoot) {
     if root.size(PATH).is_ok_and(|size| size == SIZE as u64) {
         return;
     }

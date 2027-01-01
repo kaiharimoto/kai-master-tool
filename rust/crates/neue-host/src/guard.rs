@@ -466,6 +466,7 @@ impl Host {
     pub fn restarted(&mut self, root: &DataRoot) {
         let lost = lost::heard(root);
         let lost = (!lost.is_empty()).then(|| unkept::lost_words(&lost));
+        self.sets_aside = true;
         // On the library's own thread, after all else a start asks of it.
         if let Some(library) = &mut self.app.library {
             let root = root.clone();

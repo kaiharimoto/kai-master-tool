@@ -236,6 +236,8 @@ pub struct Host {
     told_so: bool,
     /// When it is looked at whether all is saved that the person was told is not; none while they were told of nothing.
     owing: unkept::Owing,
+    /// Some room is kept aside on the disk, since the app began with a folder of its own.
+    sets_aside: bool,
     /// Why the library would not take the deck the last time it was asked.
     refused: Option<String>,
     /// The app: the builder's state, the cards' pictures and the hands, and what the pages share.
@@ -400,6 +402,7 @@ impl Host {
             anyway: false,
             told_so: false,
             owing: unkept::Owing::default(),
+            sets_aside: false,
             refused: None,
             app: loaded.app,
             shell: Shell::new(),
@@ -595,6 +598,7 @@ impl Host {
             neue_pages::offline::looked_at(&mut self.app, now);
             self.shown = None;
             self.somebody(self.now());
+            self.sets_room_aside();
         } else {
             // No key down now will be heard to come up.
             self.dispatch(Input::LetGo(None));
@@ -2022,6 +2026,7 @@ impl Host {
                 if !owes_deck(&self.app) {
                     self.uncopy();
                 }
+                self.sets_room_aside();
                 if heard.by_hand {
                     let said = neue_pages::library::saved_words(&self.app);
                     self.app.builder.say(said);
@@ -2119,6 +2124,7 @@ impl Host {
         self.owing.why = failed.as_ref().map(ToString::to_string);
         if failed.is_none() {
             self.saw(seen);
+            self.sets_room_aside();
         }
         let told = self.told.1;
         if settings || classic {
@@ -2349,6 +2355,7 @@ impl Host {
                 self.sees();
                 // Saved, it is nothing for a crash to copy.
                 self.leave_standing();
+                self.sets_room_aside();
                 self.invalidate();
             }
             Err(why) => {

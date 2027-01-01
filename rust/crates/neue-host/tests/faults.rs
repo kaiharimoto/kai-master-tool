@@ -616,6 +616,35 @@ fn a_start_keeps_some_room_aside() {
     assert_eq!(root.size(neue_host::spare::PATH).expect("whole"), size);
 }
 
+/// B1902: a start that found no room keeps some aside once there is, without another start; and so does one that gave it away.
+#[test]
+fn room_is_kept_aside_again_as_the_app_is_looked_at_and_as_something_is_saved() {
+    let (_dir, root) = root();
+    // The folder it lies in cannot be made, as on a disk with no room.
+    root.write("operator", b"in its way").expect("written");
+    let (mut host, _) = open(&root);
+    host.restarted(&root);
+    let settle = |host: &Host| host.app.library.as_ref().expect("a library").settle();
+    let aside = || root.size(neue_host::spare::PATH).is_ok_and(|size| size == 256 * 1024);
+    settle(&host);
+    assert!(!aside());
+    root.remove_file("operator").expect("room is made");
+    host.set_focused(true);
+    settle(&host);
+    assert!(aside(), "the app is looked at again");
+
+    root.remove_file(neue_host::spare::PATH).expect("given away");
+    // What was lost is still told at the next start.
+    root.cut("operator/unkept", 2).expect("said");
+    change(&mut host);
+    host.save();
+    settle(&host);
+    host.tick();
+    settle(&host);
+    assert!(aside(), "the deck was saved");
+    assert_eq!(root.size("operator/unkept").expect("there"), 2);
+}
+
 /// A duel, a talk or what was typed to Ai may be in memory alone as well, with the deck saved: they are named.
 #[test]
 fn whatever_else_could_not_be_kept_is_asked_about_by_its_name() {
