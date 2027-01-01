@@ -373,6 +373,7 @@ fn the_app_is_somebody_to_play() {
     let mut t = stocked();
     with_plain_monsters(&mut t);
     neue_pages::effects::start(&mut t.window.hands.app);
+    until(&mut t, "the effects read", |t| t.window.hands.app.held::<Effects>().is_some_and(|e| e.loaded));
     t.window.hands.app.update_settings(|s| (s.ai.enabled, s.duel.opening_roll) = (true, false));
     t.click("duel:bar:new");
     t.click("duel:setup:who:2");
