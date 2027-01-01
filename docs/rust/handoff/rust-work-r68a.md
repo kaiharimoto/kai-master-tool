@@ -888,3 +888,5 @@ The lead has decided the terms of the opening (31 December); it waits until afte
 **1 January, 00:50 UTC**: the share's trial ran once, run 53063872886, green; what it said, and what it did not ask, is in `r68a/on-a-share.md`. The change to `windows-letters.yml` (d27f058813) is for that trial alone and is never joined.
 The run after it is written, for critic A to read; nothing of it has run but `--pretend`.
 Critic A's yes to 8bdb631059; its three shoulds and two coulds are the commit before this one.
+
+**1 January, 01:36 UTC**: the share's second run, 53068945984, is red by its script alone: no share was made, so it tried nothing. The mend is the commit before this one.
