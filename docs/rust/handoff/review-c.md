@@ -530,3 +530,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     control; the palette's own field is the one told, and the words again never under it; a field that hides its words tells nothing, for the page is asked only where no
     field has the keys (by reading). Run here: `present_page`, `present_panel`, `present_shots`, `screen_reader`, `tabbing`, `by_keys`, `every_press`, `keyboard`, `editing`, `ai_panel`.
     Not heard in any reader by me.
+55. 54 asked further by the lead. Escape, a click elsewhere on the slide and another slide pressed in the list each take the field away. The caret past an emoji, a family of
+    five joined letters, an accent, a line break and an empty line stands at the right letter, by the left arrow and by up, down, Home and End (every caret looked at, none kept as a test).
+    **Not with Ctrl M**: a new slide made while words are written left `writing` on the slide before, so what was typed next was lost (older than `2da14ba43`; lost in the run here),
+    and since `2da14ba43` a reader is told of a field that is not on the page. The same wherever the slide is turned without letting go. Mend and test: `tests/b1614_left.patch`, on
+    `2da14ba43`: `Editor::follow` lets go of what is not on the slide in view. Eight `present*` files and `every_press` pass with it, and the test falls without. Clippy not run.

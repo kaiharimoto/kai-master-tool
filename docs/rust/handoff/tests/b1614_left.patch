@@ -1,0 +1,53 @@
+diff --git a/rust/crates/neue-pages/src/pages/present/editor.rs b/rust/crates/neue-pages/src/pages/present/editor.rs
+index dc9958a282..41089de38c 100644
+--- a/rust/crates/neue-pages/src/pages/present/editor.rs
++++ b/rust/crates/neue-pages/src/pages/present/editor.rs
+@@ -199,7 +199,12 @@ impl Editor {
+     }
+ 
+     /// The words on the slide followed: begun when an element is to be written, and let go of when it no longer is.
+-    pub(super) fn follow(&mut self, present: &Presentations) {
++    /// Nothing is written on a slide that was left, nor in what is no more.
++    pub(super) fn follow(&mut self, present: &mut Presentations) {
++        let here = |id: &String| present.slide().is_some_and(|slide| slide.element(id).is_some());
++        if present.writing.as_ref().is_some_and(|id| !here(id)) {
++            present.writing = None;
++        }
+         if self.words.as_ref().is_none_or(|words| !words.is(present)) {
+             self.words = Words::begin(present);
+         } else if let Some(words) = &mut self.words {
+diff --git a/rust/crates/neue-pages/tests/present_page.rs b/rust/crates/neue-pages/tests/present_page.rs
+index d017af2e36..04e6e87a8d 100644
+--- a/rust/crates/neue-pages/tests/present_page.rs
++++ b/rust/crates/neue-pages/tests/present_page.rs
+@@ -1435,3 +1435,30 @@ fn enter_is_the_words_after_a_bracket_and_the_buttons_after_tab() {
+     w.settled();
+     assert!(present(&w).writing.is_none());
+ }
++
++/// A slide turned to while words are written on another: they are let go of, and no reader is told of a field that is not there.
++#[test]
++fn words_are_let_go_of_with_their_slide() {
++    let mut w = desk();
++    w.click("present:new");
++    w.click("presentnew:make");
++    waited(&mut w);
++    w.key("down");
++    w.hands.app.listened = true;
++    w.settled();
++    let words = present(&w).slide().expect("a slide").elements.iter().find(|e| e.kind == Element::TEXT).cloned();
++    while present(&w).selection != [words.as_ref().expect("words").id.clone()] {
++        w.key("bracketright");
++    }
++    w.key("enter");
++    w.hands.dispatch(Input::Typed("Written"));
++    w.settled();
++    assert!(w.hands.shell.written(&mut w.hands.app).is_some());
++    let was = present(&w).slide_index();
++    w.hands.dispatch(Input::Key("m", true, false, false));
++    w.settled();
++    assert_eq!(present(&w).slide_index(), was + 1, "a new slide");
++    assert_eq!(present(&w).writing, None);
++    assert_eq!(w.hands.shell.written(&mut w.hands.app), None);
++    assert_eq!(w.hands.shell.reads_on(&w.hands.app, &w.hands.page), None);
++}
