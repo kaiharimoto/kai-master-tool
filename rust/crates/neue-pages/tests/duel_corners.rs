@@ -985,3 +985,21 @@ fn a_phone_reads_shuffle_whole() {
         }
     }
 }
+
+/// The keys that move the card just placed stand in the free zones where there are keys: on a phone each was "Sh…".
+#[test]
+fn the_zones_say_their_keys_only_where_there_are_keys() {
+    for (form, size, density, keyboard, told) in [
+        (Form::Desk, (1920, 1080), 1.0, false, true),
+        (Form::Phone { tall: true }, (720, 1600), 2.0, false, false),
+        (Form::Phone { tall: true }, (720, 1600), 2.0, true, true),
+    ] {
+        let mut t = Table::new(form, size, density);
+        t.window.hands.app.keyboard = keyboard;
+        let trap = t.held(0, false, 0);
+        t.click_at(t.card(trap), Button::Primary);
+        let set = t.verb("Set");
+        t.click(&set);
+        assert_eq!(t.window.says("Shift 2"), told, "{form:?}, keys {keyboard}: {:?}", t.window.said());
+    }
+}
