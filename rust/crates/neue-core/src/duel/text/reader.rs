@@ -668,7 +668,8 @@ impl Reader<'_> {
         } else {
             n('-').unwrap_or_else(|| kotlin::to_int_or_null(&expr)).map(|n| by(n.wrapping_neg()))
         };
-        match action {
+        // "lp 0" changes nothing, and is no line of the log.
+        match action.filter(|a| a.set.is_some() || a.delta != 0) {
             Some(a) => Ok(one(DuelAction::Lp(a), "LP")),
             None => problem(format!("\u{201c}{expr}\u{201d} is not an LP change: try -1000, +500, =4000 or /2")),
         }
