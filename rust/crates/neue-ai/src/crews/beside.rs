@@ -154,6 +154,12 @@ impl Crews {
         held(&self.0.settling).remove(conversation);
     }
 
+    /// Whether what the root of `conversation` answers now is its run's: that goes on, or the last answer of it is put right.
+    #[must_use]
+    pub(crate) fn of_a_run(&self, conversation: &str) -> bool {
+        self.budgeted(conversation).is_some() || held(&self.0.settling).contains(conversation)
+    }
+
     /// What the root spends once its run is over, where it is still that run's.
     pub(super) fn settled_with(&self, conversation: &str, used: &Usage) {
         if held(&self.0.settling).contains(conversation) {
