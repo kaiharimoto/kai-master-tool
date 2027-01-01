@@ -382,6 +382,7 @@ impl Duel {
         if !words.is_empty() {
             app.note(words.join(" "));
         }
+        duels.tells_what_held_up(app);
         // The box has the keys while it is open.
         if duels.spot.open.is_some() {
             self.writing = None;

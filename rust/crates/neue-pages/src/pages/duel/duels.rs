@@ -52,7 +52,7 @@ use super::matches::{Matches, ON_THE_TABLE};
 use super::net::{Net, OTHERS, Role};
 use super::own_match::OwnMatch;
 use super::records::Records;
-use super::replays::{Left, Library, Replay};
+use super::replays::{HeldUp, InItsPlace, Left, Library, Replay};
 use super::reviews::Reviews;
 use super::room;
 use super::saves::{A_MOMENT, LONGEST, Saves};
@@ -305,6 +305,11 @@ pub struct Duels {
     pub(super) hands: (Vec<DuelGame>, Vec<DuelGame>),
     /// What the duels left since the app opened were kept as.
     pub(super) left: Vec<Left>,
+    /// What waits for the duel on the table to be kept, and whether that is still to be said.
+    pub(super) held_up: Option<HeldUp>,
+    pub(super) says_held_up: bool,
+    /// The duel the person let go unkept, as it stood then.
+    pub(super) lets_go: Option<(String, usize)>,
     pub(super) store: Store,
     /// The duel in play on its way to its file.
     saves: Saves,
@@ -528,6 +533,9 @@ impl Duels {
             origin: None,
             hands: (Vec::new(), Vec::new()),
             left: Vec::new(),
+            held_up: None,
+            says_held_up: false,
+            lets_go: None,
             store,
             saves: Saves::default(),
             unread: Vec::new(),
@@ -668,7 +676,9 @@ impl Duels {
             Ok(game) => game,
             Err(thrown) => return self.refuse(thrown.what),
         };
-        self.keep_left(app);
+        if !self.makes_way(app, InItsPlace::Deal(Box::new(header.clone()), by_ai)) {
+            return;
+        }
         // One that is dealt is another duel, though it is called as one that was left.
         self.left.retain(|left| left.duel != header.id);
         // A match of Ai's that is over and being read is put away for the new duel; one under way stays on the table.
@@ -716,6 +726,10 @@ impl Duels {
             // Refused, and said why: the hand on the table is not kept beside itself.
             return self.start(app, header);
         }
+        // Kept first: where it cannot be, the hands stay as they are.
+        if !self.makes_way(app, InItsPlace::Deal(Box::new(header.clone()), false)) {
+            return;
+        }
         let (mut before, after) = std::mem::take(&mut self.hands);
         before.extend(self.game.clone());
         before.extend(after.into_iter().rev());
@@ -738,8 +752,10 @@ impl Duels {
 
     /// The hand before the one on the table, or the one after it, as it was left.
     pub(super) fn turn_to_hand(&mut self, app: &App, back: bool) {
-        // It may be the last that is seen of this one: another duel lets go of them all.
-        self.keep_left(app);
+        // It may be the last that is seen of this one: another duel lets go of them all. Not kept, it is still among them.
+        if let Err(why) = self.keep_left(app) {
+            self.unsaid.push(format!("The replay could not be kept: {why}"));
+        }
         let mut hands = std::mem::take(&mut self.hands);
         let (from, to) = if back { (&mut hands.0, &mut hands.1) } else { (&mut hands.1, &mut hands.0) };
         if let Some(game) = from.pop() {
