@@ -1133,7 +1133,11 @@ impl Page for Duel {
             return app.desk.caption.take().is_some();
         }
         let mut changed = log::follow(app, drawn, (&mut self.read, &self.log));
+        // What a menu's row, the palette or Ai did to the table is followed here first, and what came of it is drawn (B1813).
+        let score = |app: &App| app.held::<Duels>().and_then(Duels::match_stands);
+        let stood = score(app);
         self.on_table(app, |_, app, duels| duels.effects.look(app));
+        changed |= stood != score(app);
         // On a phone another card is read from its name: scrolled as the one before it was, its name was out of sight. Not Kotlin's.
         changed |= app.builder.form.phone()
             && self.on_table(app, |page, app, duels| {

@@ -152,6 +152,11 @@ impl Duels {
         (own && dealt && !crate::GUESTS_ALONE).then_some(g)
     }
 
+    /// The duel the match on the table is at, and how it ended, once it has.
+    pub(super) fn match_stands(&self) -> Option<(String, Option<Ended>)> {
+        self.own_match.as_ref().map(|own| (own.id.clone(), own.end))
+    }
+
     /// The table looked at after anything was done to it: a game that ended is counted, and one taken back is not.
     pub(super) fn follow_the_match(&mut self, app: &App) {
         // Under others' table, a room's or a match of Ai's that is watched, it waits as it is.
