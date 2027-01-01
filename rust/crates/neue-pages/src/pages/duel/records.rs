@@ -139,7 +139,20 @@ impl Duels {
         self.load_results();
         let find = |id: CardId| app.builder.cards.by_id(id);
         let result = duel_results::of(game, self.now(), id, self.origin.is_some(), None, Some(&find));
+        let brought = self.brought_to_the_match(game);
+        let of_match = if brought.is_empty() { 0 } else { self.game_of_the_match(game) };
+        let result = result.map(|r| r.of_match(of_match, &brought, Some(&find)));
         let kept = self.records.results.iter().find(|r| r.id == id);
+        // The match is forgotten with the app: what its record said of it stands.
+        let result = result.map(|mut r| {
+            if let Some(kept) = kept.filter(|k| k.game > 0) {
+                r.game = kept.game;
+                for (seat, was) in r.seats.iter_mut().zip(&kept.seats) {
+                    seat.brought.clone_from(&was.brought);
+                }
+            }
+            r
+        });
         // A match of two Ai sessions keeps its own record: the table's reading never replaces it.
         if kept.is_some_and(|r| r.kind.as_deref() == Some(AI_VS_AI)) {
             return;
@@ -226,9 +239,11 @@ impl Duels {
         }
         let (ours, foe) = (mine.deck_name.as_str(), theirs.deck_name.as_str());
         let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect();
-        let deck = Deck { main: ids(&mine.main), extra: ids(&mine.extra), ..Deck::default() };
+        let dealt = Deck { main: ids(&mine.main), extra: ids(&mine.extra), ..Deck::default() };
+        let brought = self.brought_to_the_match(g);
+        let deck = usize::try_from(me).ok().and_then(|at| brought.get(at)).unwrap_or(&dealt);
         let find = |id: CardId| app.builder.cards.by_id(id);
-        let print = (!mine.main.is_empty()).then(|| ledger::fingerprint(&deck, Some(&find)));
+        let print = (!mine.main.is_empty()).then(|| ledger::fingerprint(deck, Some(&find)));
         let with = Practised {
             id: &id,
             at: self.now(),

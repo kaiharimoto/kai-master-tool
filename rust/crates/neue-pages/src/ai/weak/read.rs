@@ -259,8 +259,14 @@ fn games(reader: &mut Reader<'_>, out: &mut Records, window: &Window) {
     }
     let mut decks: Vec<&String> = window.decks.keys().collect();
     decks.sort_unstable();
+    // A duel against Ai at this table is on Prep too: its record says more, and it is one game (B1804).
+    let recorded = |g: &TestGame| {
+        let of = g.id.strip_prefix("g-").filter(|_| g.source.as_deref() == Some(SOURCE_AI));
+        of.is_some_and(|id| records.iter().any(|r| r.id == id))
+    };
+    let logged: Vec<TestGame> = window.games.iter().filter(|g| !recorded(g)).cloned().collect();
     for deck in decks {
-        for game in matchup_ledger::gather(&window.games, &records, deck, &[]) {
+        for game in matchup_ledger::gather(&logged, &records, deck, &[]) {
             let whose = game.id.rsplit_once(':').map(|(whose, _)| format!("{whose}:"));
             let file = whose.and_then(|whose| files.get(&whose)).cloned();
             out.games.push((file.unwrap_or_else(|| neue_store::FILE.to_string()), game));

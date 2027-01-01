@@ -3648,6 +3648,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/effects/fx_library.rs", "VERSION", "a review with no version reads as it"),
     ("duel/effects/fx_trust.rs", "VERSION", "marks with no version read as it"),
     ("prep/backtest.rs", "rounds", "score_games calls every round through it"),
+    ("duel/lounge/lounge_match.rs", "numbered", "words says each game by it, which the Lounge's match asks"),
+    ("prep/backtest.rs", "rounds_at", "rounds is it at every event, and Prep asks it an event at a time"),
     ("prep/decklist_sheet.rs", "pages_for", "Content::pages counts each column through it"),
     ("prep/mod.rs", "pct", "the event's, the rounds' and Shootout's words write their percentages through it"),
     ("prep/opponent_match.rs", "match_game", "fold finds each game's opponent through it"),

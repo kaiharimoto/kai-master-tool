@@ -17,6 +17,7 @@ use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
 use crate::model::card::CardId;
 use crate::model::deck::Deck;
+use crate::prep::prep_model::SOURCE_LOUNGE;
 use crate::stored::generated::TestGame;
 
 use super::duel_host;
@@ -327,7 +328,8 @@ pub fn logged(now: i64, deal: u32) -> String {
 /// where the game came over the network. It stands in quotation marks there, one line, as any words from outside.
 #[must_use]
 pub fn as_told(mut games: Vec<TestGame>) -> Vec<TestGame> {
-    for g in games.iter_mut().filter(|g| g.id.starts_with(LOGGED)) {
+    let theirs = |g: &TestGame| g.source.as_deref() == Some(SOURCE_LOUNGE) && g.opponent == g.opponent_name;
+    for g in games.iter_mut().filter(|g| g.id.starts_with(LOGGED) || theirs(g)) {
         g.opponent_name = one_line::quoted(&g.opponent_name, duel_host::MAX_NAME);
     }
     games

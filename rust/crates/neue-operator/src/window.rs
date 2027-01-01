@@ -351,7 +351,8 @@ fn decks(app: &mut App) -> Vec<MeasuredDeck> {
         .with(|webs: &mut Webs, _| webs.saved().iter().map(|d| (d.entry.id.clone(), d.entry.name.clone())).collect());
     app.with(|prep: &mut Prep, app| {
         let mut ids: Vec<String> = Vec::new();
-        let games = prep.doc().games.iter().filter_map(|g| g.deck_id.clone());
+        let played = prep.read_ledger(app, None, None).all;
+        let games = played.iter().filter_map(|g| g.deck_id.clone());
         for id in games.chain(exams.iter().map(|e| e.deck_id.clone())) {
             if !ids.contains(&id) {
                 ids.push(id);

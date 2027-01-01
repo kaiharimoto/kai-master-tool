@@ -7,7 +7,6 @@ use neue_core::deck::deck_groups_codec;
 use neue_core::duel::matches::series::match_series::SeriesDeck;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
-use neue_core::prep::matchup_ledger;
 use neue_core::shootout::bench::deck_bench::{self, Bench, BenchInput};
 use neue_core::shootout::bench::shootout_run::ShootoutRun;
 use neue_core::shootout::store::{shootout_log, shootout_paths};
@@ -44,13 +43,9 @@ pub(super) struct Choice {
     run: Option<String>,
 }
 
-/// The games of a deck the evidence is read from (`MatchupLedger.select`): people's, and those of the sources the person
-/// counts beside them.
-fn games(app: &App, deck: &str) -> Vec<TestGame> {
-    let Some(doc) = app.held::<Prep>().map(Prep::doc) else { return Vec::new() };
-    let sources = &doc.sources;
-    let counts = |g: &TestGame| matchup_ledger::people(g) || g.source.as_ref().is_some_and(|s| sources.contains(s));
-    doc.games.iter().filter(|g| counts(g) && g.deck_id.as_deref() == Some(deck)).cloned().collect()
+/// The games of a deck the evidence is read from, as Prep counts them: people's, and those of the sources the person counts beside them.
+fn games(app: &App, deck: &str, web: &DeckWeb) -> Vec<TestGame> {
+    app.held::<Prep>().map(|prep| prep.ledger(app, Some(deck), Some(web)).games.clone()).unwrap_or_default()
 }
 
 /// What Shootout's judged hands of `me` against `them` rate each card (`Shootouts.resultsFor`); nothing where none was judged,
@@ -127,7 +122,7 @@ impl Choice {
         });
         let opponents: Vec<Opponent> = named.collect();
         let judged: Vec<_> = field.iter().map(|(d, _)| judged(app, me, d)).collect();
-        let games = games(app, &me.entry.id);
+        let games = games(app, &me.entry.id, web);
         let deck = webs::deck_of(app, me).clone();
         let state = &app.builder;
         let card = |code: i32| state.cards.by_id(CardId(code));

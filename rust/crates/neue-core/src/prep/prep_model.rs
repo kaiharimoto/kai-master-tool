@@ -103,6 +103,25 @@ impl PrepDoc {
         Self { games, ..self.clone() }
     }
 
+    /// How many games a match of `deck` against `opponent` may have as its games stand written down: three, and one more for each drawn
+    /// one, until somebody has won two (Konami's policy, III D; B1818). A Game 1 begins another.
+    #[must_use]
+    pub fn most_games(&self, deck: Option<&str>, opponent: &str) -> i32 {
+        let (mut drawn, mut won, mut lost) = (0, 0, 0);
+        let same = |g: &&TestGame| g.opponent == opponent && g.deck_id.as_deref() == deck && g.round.is_none();
+        for g in self.games.iter().filter(same) {
+            if !g.post_side() {
+                (drawn, won, lost) = (0, 0, 0);
+            }
+            match g.result.as_str() {
+                WIN => won += 1,
+                LOSS => lost += 1,
+                _ => drawn += 1,
+            }
+        }
+        if won >= 2 || lost >= 2 { 3 } else { 3 + drawn }
+    }
+
     /// `removeGame(id)`.
     #[must_use]
     pub fn remove_game(&self, id: &str) -> Self {

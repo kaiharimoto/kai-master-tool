@@ -203,7 +203,7 @@ pub fn prep_day(input: &Value) -> Value {
             .collect(),
         "checklist" => json!(prep_plan::checklist(&event(input).expect("an event"))),
         "score" | "due" | "due-none" | "next" | "kind" | "keys" => drills(input),
-        "doc-put" | "doc-remove" | "doc-record" | "post-side" => documents(input),
+        "doc-put" | "doc-remove" | "doc-record" | "post-side" | "most-games" => documents(input),
         "check" => check(input),
         "legal" => {
             let plan = SidePlan { out: cards(input, "out"), into: cards(input, "into"), ..SidePlan::default() };
@@ -302,6 +302,15 @@ fn documents(input: &Value) -> Value {
     match text(input, "op") {
         "doc-put" => doc_json(&doc().put(event(input).expect("an event"))),
         "doc-record" => doc_json(&doc().record(typed(field(input, "game"), &PLAIN))),
+        // After each of them in turn, against the first's opponent.
+        "most-games" => {
+            let all = games(input);
+            let most = |n: usize| {
+                let d = PrepDoc { games: all[..n].to_vec(), ..neue_core::kotlinx::constant("{}") };
+                d.most_games(Some("d1"), "o1")
+            };
+            (0..=all.len()).map(most).collect::<Vec<_>>().into()
+        }
         "doc-remove" => {
             let (d, id) = (doc(), text(input, "id"));
             json!({
@@ -517,7 +526,7 @@ pub fn prep_odds(input: &Value) -> Value {
                 .collect();
             score_json(&backtest::score(calls, usize::try_from(int(input, "undecided")).expect("a count")))
         }
-        "records" | "gather" | "select" | "source" => ledger(input),
+        "records" | "gather" | "every" | "select" | "source" => ledger(input),
         "fold" | "earlier" | "alike" => opponents(input),
         other => panic!("no op {other:?}"),
     }
@@ -729,12 +738,16 @@ fn records(input: &Value) -> Vec<Record> {
                     connection: some(s, "connection"),
                     model: some(s, "model"),
                     deck_print: some(s, "print"),
+                    brought: some(s, "brought"),
                 })
                 .collect(),
             first: int(r, "first"),
             winner: Some(field(r, "winner")).filter(|w| !w.is_null()).map(int_of),
             what_if: flag(r, "whatIf"),
             kind: some(r, "kind"),
+            created: r["created"].as_i64().unwrap_or(0),
+            rolled: r["rolled"].as_bool().unwrap_or(false),
+            game: r["game"].as_i64().map_or(0, |n| i32::try_from(n).expect("a game")),
         })
         .collect()
 }
@@ -749,6 +762,10 @@ fn ledger(input: &Value) -> Value {
                 .map(|l| (l[0].as_str().expect("a deck"), l[1].as_str().expect("a print")))
                 .collect();
             games_json(&matchup_ledger::gather(&prep, &records(input), "d1", &lineage))
+        }
+        "every" => {
+            let prep: Vec<TestGame> = list(input, "prep").iter().map(|g| typed(g, &PLAIN)).collect();
+            games_json(&matchup_ledger::every(&prep, &records(input)))
         }
         "select" => {
             let extra = texts(input, "extra");

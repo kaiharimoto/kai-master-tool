@@ -103,6 +103,8 @@ kotlinx_class! {
         "said" => pub said: Option<String> = None,
         /// `series`: the paired series it was planned in.
         "series" => pub series: Option<String> = None,
+        /// Not Kotlin's: which game of its match it was; nought where that was not said, as in every older record (B1801).
+        "game" => pub game: i32 = 0,
     }
 }
 
@@ -126,6 +128,8 @@ kotlinx_class! {
         "model" => pub model: Option<String> = None,
         /// `deckPrint`.
         "deckPrint" => pub deck_print: Option<String> = None,
+        /// Not Kotlin's: the print of the deck brought to the match, which a sided game is a game of (B1802); none where that was not said.
+        "brought" => pub brought: Option<String> = None,
         /// `noBrain`: it played without its brain.
         "noBrain" => pub no_brain: bool = false,
         /// Not Kotlin's: what its typed moves came to past the rules' own, in a match of Ai against Ai (B1068).
@@ -180,6 +184,21 @@ pub fn path(id: &str) -> String {
 }
 
 impl DuelResult {
+    /// Game `game` of a match, to which each seat `brought` these decks.
+    #[must_use]
+    pub fn of_match<'a>(
+        mut self,
+        game: i32,
+        brought: &[Deck],
+        cards: Option<&dyn Fn(CardId) -> Option<&'a Card>>,
+    ) -> DuelResult {
+        self.game = game;
+        for (seat, deck) in self.seats.iter_mut().zip(brought) {
+            seat.brought = (!deck.main.is_empty()).then(|| ledger::fingerprint(deck, cards));
+        }
+        self
+    }
+
     /// `player(seat)`: who made most of a seat's moves.
     #[must_use]
     pub fn player(&self, seat: i32) -> &str {
@@ -312,6 +331,7 @@ pub fn of<'a>(
                 deck_print: h
                     .filter(|h| !h.main.is_empty())
                     .map(|h| ledger::fingerprint(&deck(&h.main, &h.extra), cards)),
+                brought: None,
                 no_brain: false,
                 by_hand: None,
             }
@@ -352,6 +372,7 @@ pub fn of<'a>(
         fork_of: None,
         said: None,
         series: None,
+        game: 0,
     })
 }
 

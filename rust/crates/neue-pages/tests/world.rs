@@ -624,7 +624,15 @@ fn a_script_reads_the_games_the_field_and_the_combos_the_person_keeps() {
         prep.log(app, game("b", "d2", None, false));
         prep.log(app, game("c", "d2", Some(1), true));
         prep.log(app, game("d", "d3", None, true));
+        // With both seats the person's own: beside the others, and counted by none (B1803).
+        prep.log(app, TestGame { source: Some("self".to_string()), ..game("e", "d2", None, true) });
     });
+    // One in the Lounge, which is in no list of Prep's.
+    let lounge = r#"{"id":"l1","ended":5,"kind":"lounge","winner":0,
+        "seats":[{"name":"Nia","deckId":"d2","player":"person"},{"name":"Mira","deckName":"Tide","player":"guest"}]}"#;
+    let root = app.folder.clone().expect("a folder");
+    root.create_dir("duel/records").expect("made");
+    root.write("duel/records/l1.json", lounge.as_bytes()).expect("written");
     let mut study = |deck: &str| {
         let mut args = Object::default();
         args.put("deck", Element::string(deck));
@@ -632,8 +640,8 @@ fn a_script_reads_the_games_the_field_and_the_combos_the_person_keeps() {
         over(&mut w).map(|o| o.record.out)
     };
     let mine = study("d2").expect("its games");
-    assert!(mine.contains("2 games against 1 opponent"), "a real round's is no practice: {mine}");
-    assert!(study("all").expect("every game").contains("3 games against"));
+    assert!(mine.contains("3 games against 1 opponent"), "a real round's is no practice: {mine}");
+    assert!(study("all").expect("every game").contains("4 games against"));
     let code = "print(JSON.stringify(ygo.deck().groups)); print(ygo.combos('d2').length, ygo.combos('d3').length);\n\
                 print(ygo.deck().id, ygo.decks().length);\ntry { ygo.banlist(); } catch (e) { print(e.message); }";
     let said = js(&mut w, code).expect("it ran").record;

@@ -23,6 +23,11 @@ use crate::shell::{After, App, Dialog, PageId};
 use crate::webs::Webs;
 
 /// What putting a version back is called: `versions:back:<print>`.
+/// What is said of the games with no print: nothing says what was played.
+pub const BEFORE: &str = "from before versions were kept";
+/// What is said of those whose print is no kept version's: a list that was never saved, or a deck sided by an older app (B1802).
+pub const NOT_KEPT: &str = "with cards no kept version has";
+
 const BACK: &str = "versions:back:";
 const CLOSE: &str = "versions:close";
 /// How many changes a version says before it says how many more there are.
@@ -154,11 +159,12 @@ impl Dialog for Versions {
         let numbered = deck_versions::numbered(&self.kept);
         said.extend(numbered.into_iter().rev().map(|(n, v)| self.one(kit, app, n, v)));
         let unknown = |g: &&ByVersion| !self.kept.iter().any(|v| Some(&v.print) == g.print.as_ref());
-        let mut unknown = self.games.iter().filter(unknown).peekable();
-        if unknown.peek().is_some() {
-            let all = unknown.fold(Rate::NONE, |sum, g| sum.plus(g.all));
-            let (what, words) = (deck_versions::UNKNOWN, matchup_ledger::rate_words(all));
-            said.push(kit.words(&format!("Games from before versions were kept ({what}): {words}."), false, true));
+        let (known, before): (Vec<_>, Vec<_>) = self.games.iter().filter(unknown).partition(|g| g.print.is_some());
+        for (of, what) in [(known, NOT_KEPT), (before, BEFORE)] {
+            if !of.is_empty() {
+                let all = of.iter().fold(Rate::NONE, |sum, g| sum.plus(g.all));
+                said.push(kit.words(&format!("Games {what}: {}.", matchup_ledger::rate_words(all)), false, true));
+            }
         }
         said.push(kit.words(APART, false, true));
         Some(

@@ -555,7 +555,13 @@ fn a_match_sides_between_its_games_and_the_loser_chooses() {
     l.wait(15);
     let words: Vec<String> = l.took(KIM).into_iter().filter_map(said).map(|s| s.text).collect();
     assert!(words.iter().any(|w| w.contains("Mira")), "{words:?}");
-    assert_eq!(l.host.results.len(), 2);
+    // Each says which game of the match it was, and the deck that was brought beside the one that was dealt (B1801, B1802).
+    let [one, two] = &l.host.results[..] else { panic!("{:?}", l.host.results) };
+    assert_eq!([one.game, two.game], [1, 2]);
+    for (was, now) in one.seats.iter().zip(&two.seats) {
+        assert_eq!([&was.deck_print, &now.brought], [&was.brought, &was.brought]);
+        assert!(was.brought.is_some() && now.deck_print != now.brought);
+    }
     assert!(l.host.duel(&room).is_some(), "the last game stays on the table until it is ended");
     l.say(MIRA, &LoungeWire::End);
     assert_eq!((l.host.kept.len(), l.host.lounge.rooms[0].score.clone()), (2, None));
