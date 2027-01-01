@@ -4,6 +4,10 @@ Slices R7.6b, the World's scripts, desktop and programs ([the brief](../../harne
 that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Browser
 ([its brief](../../harness/briefs/r76c.md)). R7.6c has its own part at the end.
 
+**1 January**: my read commits are laid on the joined tree `8a6c809e28` (row 14 of `docs/harness/SECOND-TREE.md`), for reviewer C. On top of it, **what is left of LATER 24**
+([the form](painted-in-part.md), its table of windows): a Mac paints in part too, over a frame of its own, and a window nobody could see is handed a whole frame when it is back. There is no window
+of Wayland's to do it for. Tried in a real X11 window made to hand out empty buffers as a Mac does. Not tried on Windows or a Mac.
+
 **31 December, evening** (the second tree's row in `docs/harness/NEXT.md`, laid on the joined tree `3903b9609f`):
 
 - **Done**: the week's build and the joined tree beside each other ([the table](two-builds.md), `tools/perf/two_builds.py`). As quick or quicker, but for a millisecond in
