@@ -328,7 +328,7 @@ fn what_is_asked_again_over_a_no_is_still_refused() {
     // One change asked in two ways on two devices: a yes to the other is their newer word on both.
     let (here, one) = held(&Tray::of("d1"), &plan("The Lantern goes in", "in: 3"), 1);
     let (there, other) = held(&Tray::of("d1"), &plan("Three Lanterns are better", "in: 3"), 2);
-    assert!(one != other);
+    assert_ne!(one, other);
     let both = asking::reopen(&tray::join(&says(&here, &one, false, "", 5), &there), &one, 6);
     let refused = |tray: &Tray| [&one, &other].map(|id| tray.refused(tray.get(id).expect("there")));
     assert_eq!(refused(&both), [true, true]);
