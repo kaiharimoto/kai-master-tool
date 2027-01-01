@@ -25,8 +25,6 @@ const MAY: &[&str] = &[
     "neue-app/tests/every_store/stands.rs",
     // What the memory guard waits for, a guide on its way up among it.
     "neue-host/tests/waits.rs",
-    // The help's pictures: what the dialog and Settings say, over a made-up repository that answers nothing. No guide goes up.
-    "neue-pages/examples/help_pictures.rs",
     "neue-core/src/site/mod.rs",
     "neue-core/src/site/git_blob.rs",
     "neue-core/src/site/site_head.rs",
@@ -63,6 +61,16 @@ const ONLY: &[(&str, &[&str])] = &[
     ("neue-pages/src/sync/window.rs", &["crate::site::deleted_elsewhere(app, id);"]),
     // The reader's Publish asks the person, in a dialog.
     ("neue-pages/src/reader/page.rs", &["crate::site::ask(app, &self.deck)"]),
+    // The help's pictures: what the dialog and Settings say, over a made-up repository that answers nothing. No guide goes up.
+    (
+        "neue-pages/examples/help_pictures.rs",
+        &[
+            "use neue_pages::site::{self, Reach};",
+            "site::ask(&mut w.hands.app, \"d1\");",
+            "site::follow(&mut w.hands.app);",
+            "site::reached_by(&mut w.hands.app, Arc::new(Empty), secrets);",
+        ],
+    ),
     // The settings page looks again whether the guide changed as it opens.
     ("neue-pages/src/pages/settings/rows.rs", &["crate::site::refresh(app);"]),
     // The window hears how it ended, and hands over the way there, which goes nowhere by itself.

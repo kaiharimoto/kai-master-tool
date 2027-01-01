@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use neue_pages_common as common;
 
+use common::browser;
 use common::table::Table;
 use common::window::Window;
 use neue_core::ai::providers::setup_steps::SetupStep;
@@ -22,16 +23,19 @@ use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
+use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::{Form, SEARCH};
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::{Prep, Tab};
 use neue_pages::reader::{page as reader, shelf};
 use neue_pages::shell::PageId;
 use neue_pages::site::{self, Reach};
-use neue_pages::{start, webs};
+use neue_pages::{backups, start, sync, webs};
 use neue_specimen::picture::{Picture, distance};
 use neue_store::decks;
+use neue_store::folder_place::FolderPlace;
 use neue_store::secrets::Secrets;
 
 /// A picture's name, and how it is come to.
@@ -48,7 +52,10 @@ const CHANGED: i64 = 1_780_300_800_000;
 /// The clock of every picture with a day in it.
 const NOW: i64 = 1_798_632_000_000;
 
-const PICTURES: [Drawn; 41] = [
+/// The version of the app in them.
+const VERSION: &str = "2.0.0";
+
+const PICTURES: [Drawn; 45] = [
     ("nothing-builder", || part(&mut empty(Form::Desk, DESK, 1.0), [0, 0, 1440, 700])),
     ("nothing-first-card", || {
         let mut w = empty(Form::Desk, DESK, 1.0);
@@ -306,6 +313,65 @@ const PICTURES: [Drawn; 41] = [
         w.typed("Made-up Heron");
         whole(&mut w)
     }),
+    ("today-restore", || {
+        let mut w = desk("Lantern Works");
+        for name in ["River Clock", "Kettle and Hinge"] {
+            w.keep(name, name, &[0, 1, 2], None);
+        }
+        let mut w = settings(w, SettingsTopic::Backups);
+        (w.hands.app.zone, w.hands.app.version) = (|_| 0, VERSION.into());
+        // One of each: of its own accord a week ago, and by hand now.
+        for (clock, press) in [((|| NOW - 7 * 86_400_000) as fn() -> i64, None), (|| NOW, Some("settings:backup"))] {
+            backups::at_once(&mut w.hands.app, clock);
+            match press {
+                Some(press) => w.click(press),
+                None => backups::opened(&mut w.hands.app),
+            }
+            w.settled();
+        }
+        w.click("settings:backup:restore");
+        part(&mut w, [0, 0, 1440, 640])
+    }),
+    ("today-sync", || {
+        let shared = std::env::temp_dir().join(format!("neue-help-{}", std::process::id()));
+        fs::create_dir_all(&shared).expect("the folder both sync with");
+        let mut devices = [("Desk", "Lantern Works"), ("Laptop", "Untitled Deck")].map(|(called, deck)| {
+            let mut w = if called == "Desk" { desk(deck) } else { empty(Form::Desk, DESK, 1.0) };
+            (w.hands.app.device, w.hands.app.zone, w.hands.app.version) = (called.into(), |_| 0, VERSION.into());
+            sync::timed(&mut w.hands.app, || NOW);
+            let secrets = Secrets::new(w.hands.app.folder.clone().expect("a folder"), None);
+            sync::reached_by(&mut w.hands.app, Arc::new(Shared), secrets);
+            sync::folder_chosen(&mut w.hands.app, shared.to_str().expect("its name"));
+            while sync::running(&w.hands.app) {
+                sync::follow(&mut w.hands.app);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            settings(w, SettingsTopic::Sync)
+        });
+        fs::remove_dir_all(&shared).expect("taken away");
+        part(&mut devices[1], [0, 0, 1440, 480])
+    }),
+    ("today-lounge-friend", || {
+        let (mut t, door) = browser::opened();
+        let mut b = browser::come_in(&mut t, &door, (Form::Desk, DESK, 1.0));
+        for (press, words) in [("lounge:name", "Sam's table"), ("lounge:make", ""), ("lounge:sit:0", "")] {
+            t.click(press);
+            t.window.hands.dispatch(Input::Typed(words));
+            b.runs(&mut t);
+        }
+        seen(b, [0, 0, 1440, 420])
+    }),
+    ("today-lounge-table", || {
+        let (mut t, _door, mut b, host) = browser::dealt((Form::Desk, DESK, 1.0));
+        // Its door hands out no pictures.
+        b.hands.app.faces = common::scene().faces;
+        browser::roll(&mut t, &mut b, &host);
+        for line in ["mp1", "s h1 m3"] {
+            b.hands.app.with(|d: &mut Duels, app| assert!(d.run_line(app, line).ok(), "{line}"));
+            b.runs(&mut t);
+        }
+        seen(b, [0, 0, 1440, 880])
+    }),
     ("siding-plan", || whole(&mut sided(desk("Lantern Works")))),
 ];
 
@@ -387,15 +453,57 @@ impl Reach for Empty {
     }
 }
 
+/// Settings, at `topic`.
+fn settings(mut w: Window, topic: SettingsTopic) -> Window {
+    w.go(PageId::Settings);
+    w.click(&format!("settings:family:{}", topic.family().ordinal()));
+    let place = SettingsTopic::ENTRIES.iter().position(|t| *t == topic).expect("a topic");
+    w.click(&format!("settings:topic:{place}"));
+    w
+}
+
+/// The folder two devices share, and no other way to sync.
+struct Shared;
+
+impl sync::Ways for Shared {
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(Path::new(folder)).of(device)))
+    }
+    fn folder_label(&self, _: &str) -> String {
+        "~/Neue decks".into()
+    }
+    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
+        Err("There is no server here.".into())
+    }
+    fn drive(&self) -> Option<sync::Drive> {
+        None
+    }
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        Err(SyncError::said("Nobody came back."))
+    }
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        Ok("r".repeat(length))
+    }
+}
+
+/// A part of what a friend's browser shows.
+fn seen(b: browser::Browser, area: [i32; 4]) -> Picture {
+    let mut w = Window { hands: b.hands, dir: tempfile::tempdir().expect("a folder") };
+    w.point((w.hands.size.0 as f32 - 2.0, w.hands.size.1 as f32 - 2.0));
+    for _ in 0..40 {
+        w.hands.clock += 100;
+        browser::pass(100);
+        w.settled();
+    }
+    let side = |from: i32, to: i32| u32::try_from(to - from).expect("a side");
+    Picture::new(side(area[0], area[2]), side(area[1], area[3]), w.cut(area)).expect("its pixels")
+}
+
 /// Settings where the page on the web is set up, with a repository and a token.
 fn sited(mut w: Window) -> Window {
     let secrets = Secrets::new(w.hands.app.folder.clone().expect("a folder"), None);
     site::reached_by(&mut w.hands.app, Arc::new(Empty), secrets);
-    w.go(PageId::Settings);
-    let topic = SettingsTopic::Site;
-    w.click(&format!("settings:family:{}", topic.family().ordinal()));
-    let place = SettingsTopic::ENTRIES.iter().position(|t| *t == topic).expect("a topic");
-    w.click(&format!("settings:topic:{place}"));
+    w = settings(w, SettingsTopic::Site);
     w.click("settings:site:repo");
     w.typed("rowan-example/rowan-example.github.io");
     w.click("settings:site:token");

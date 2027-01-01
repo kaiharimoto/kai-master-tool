@@ -15,7 +15,8 @@ This page is for a friend **in the same house**, on the same Wi-Fi. For a friend
 
 1. On the same page, at the top, press **On** beside **The Lounge**. If your computer asks whether Neue may use the network, allow it.
 2. Give your friend the address and the passcode.
-3. Go to the page **Duel** and press **Set up a duel…** (or **New…**, if a duel is on the table). Press **The Lounge**.
+3. Go to the page **Duel** and press **Set up a duel…** (or **New…**, if a duel is on the table). Under **Who you play** press
+   **A friend**, and then **The Lounge**.
 4. The address it shows there, with `localhost` in it, is not the one for your friend. Under **Bring a deck**, click the deck's name to choose yours, and press **Bring it**.
 5. Under **Rooms**, type a name for your table and press **Make a room**. Press **Sit**. Your deck is listed under **Choose your deck**: press **Use**.
 

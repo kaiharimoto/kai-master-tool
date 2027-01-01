@@ -28,5 +28,5 @@ Short guides, each for one thing. The cards in the pictures are made up.
 
 ## The pictures
 
-They are drawn by the app itself. From `rust/`, `cargo run -p neue-pages --example help_pictures` takes the steps of each page, draws its pictures again and says which of them moved. Those it does not
-draw yet were taken by hand.
+They are drawn by the app itself. From `rust/`, `cargo run -p neue-pages --example help_pictures` takes the steps of each page, draws its pictures again and says which of them moved. The
+pictures of a new version on [Get Neue](install.md), and those of the first deck, were taken by hand.

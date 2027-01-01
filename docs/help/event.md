@@ -4,8 +4,8 @@ Tell Neue where you are going and what you expect to face. It works out the roun
 
 For the desktop, and [on a phone](#on-a-phone).
 
-1. **Press the page's name in the top left corner, then Prep, then New event.** Type its name, then its date with dashes, like
-   2027-01-23. Choose its tier, and type how many players you expect. The number of rounds and the record you need appear on the
+1. **Press the page's name in the top left corner, then Prep, then New event.** Type its name, then its date, such as
+   23 January 2027. Choose its tier, and type how many players you expect. The number of rounds and the record you need appear on the
    right, under **What the policy means for it**.
 
 2. **Under The field, type a deck you expect and press Enter.** Type its share of the room and press Enter again. Then type the
@@ -15,6 +15,7 @@ For the desktop, and [on a phone](#on-a-phone).
 
 3. **Under Everyone else, type the share that is left.** Beside **The field** you see how much that is. Then type how many of a
    hundred matches you win against an unknown deck. If you cannot say, leave it at 50.
+   **Count it as everyone else**, on the right, types that share for you.
 
 4. **Look at Your deck.** The deck you had open may stand there already. Press its name to choose another. On the right, **Ready to
    register** says whether it is legal on the day, and which card is not.
@@ -27,9 +28,10 @@ For the desktop, and [on a phone](#on-a-phone).
 ## What the numbers say
 
 - **The large number, 50% here, is your chance to win one match**, not the event. With no games logged it is a guess.
-- **The two numbers beside it**, 35% to 66%, say how sure that is. The more games you log, the closer they come together.
+- **The two numbers beside it**, 23% to 76%, say how sure that is. The more games you log, the closer they come together.
   That takes many games: after two or three you see almost no change.
-- **Top 8: 6%** is your chance to be among the best eight, who play on after the last round. At a small event it is the best four.
+- **Top 8** is your chance to be among the best eight, who play on after the last round. It says "too early to say" until you have logged games. At a small event
+  it is the best four.
 - **6-1 or better makes Top 8**: win six matches and lose one, and you are in. With 5-2 it depends on whom you played.
 - **Practise to get better** names what you lose most. **Practise to know your chances** names the games that would make the guess better the fastest.
 
