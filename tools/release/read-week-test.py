@@ -37,15 +37,17 @@ def holds(what, whether, more=""):
         print(more)
 
 
-def read(check, move, place, raw=False):
-    """What the reader says of the two, and how it ends."""
+def read(check, move, place, raw=False, table="own"):
+    """What the reader says of the two with box 10's numbers, those of the good copy where nothing else is given, and how it ends."""
+    if table == "own":
+        table = (str(TABLE[0]), "0") if TABLE else ()
     files = []
     for name, words in (("neue-check.txt", check), ("neue-move.txt", move)):
         files.append(place / name)
         files[-1].write_bytes(words if raw else as_windows(words))
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        ended = week.main([str(f) for f in files])
+        ended = week.main([str(f) for f in files] + list(table))
     said = out.getvalue()
     assert said.rstrip().split("\n")[-1] == week.ENDS[ended]
     return ended, said
@@ -89,6 +91,7 @@ def settings_table():
 
 
 SETTINGS = list(settings_table())
+TABLE = []
 
 
 def with_key(key, value):
@@ -131,7 +134,7 @@ def cleaned(place):
     """A copy of the made-up folder with no file in it that does not read, or that holds a default: those are what the rows put in."""
     folder = place / "clean"
     shutil.copytree(HOME, folder)
-    for name in ("secrets", "cli-run", "browser"):
+    for name in ("secrets", "cli-run", "browser", "backups"):
         shutil.rmtree(folder / name, ignore_errors=True)
     for _ in range(9):
         said = run("--copy-check", folder)
@@ -223,6 +226,8 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as place:
         folder = place / "Made Up Person" / "neue-copy"
         shutil.copytree(clean, folder)
         does(folder)
+        # As `robocopy` counts what it copied.
+        TABLE[:] = [sum(1 for p in folder.rglob("*") if p.is_file() and p.relative_to(folder).parts[0] not in ("secrets", "cli-run", "browser"))]
         check, move = run("--copy-check", folder), run("--move-check", folder)
         ended, said = read(check, move, place)
         one, other = said.split("neue-move.txt\n  ", 1)
@@ -236,8 +241,32 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as place:
     ended, said = read(run("--copy-check", folder, **env), run("--move-check", folder, **env), place)
     holds("Neue's own folder: no", ended == NO and said.count("Neue's own folder") == 2 and str(place) not in said, said)
 
-    print("Sentences that no made-up folder brings about")
+    print("A copy that is not whole")
     check, move = good
+    TABLE[:] = [sum(1 for p in clean.rglob("*") if p.is_file())]
+    for name, does, words in (
+        ("the library alone", lambda f: [shutil.rmtree(p) if p.is_dir() else p.unlink() for p in f.iterdir() if p.name != "kai_master_tool.db"], "no file of Ai's folder"),
+        ("with no folder of Ai's and of the duel", lambda f: [shutil.rmtree(f / n) for n in ("ai", "duel")], "no file of Ai's folder"),
+        ("with no folder of the duel", lambda f: shutil.rmtree(f / "duel"), "Either the copy is not whole"),
+        ("two files fewer", lambda f: [first(f, "duel/*/*.json").unlink() for _ in range(2)], "Either the copy is not whole"),
+    ):
+        folder = place / "half"
+        shutil.copytree(clean, folder)
+        does(folder)
+        half = run("--copy-check", folder), run("--move-check", folder)
+        ended, said = read(*half, place)
+        holds(name, ended == LOOK and words in said, said)
+        holds(name + ", beside a second file of the whole one", read(half[0], move, place)[0] != YES)
+        if "Ai" in words:
+            holds(name + ", beside a first file of the whole one", read(check, half[1], place)[0] != YES)
+        shutil.rmtree(folder)
+    holds("with no numbers of the table", (said := read(check, move, place, table=()))[0] == LOOK and f"are {TABLE[0]}." in said[1], said)
+    holds("one file more, which box 10 passes over", read(check, move, place, table=(str(TABLE[0] + 1), "0"))[0] == YES)
+    for table in ((TABLE[0] + 2, 0), (TABLE[0] - 1, 0), (0, 0)):
+        holds(f"the table says {table[0]}", read(check, move, place, table=tuple(map(str, table)))[0] == LOOK)
+    holds("1 under FAILED", read(check, move, place, table=(str(TABLE[0]), "1"))[0] == NO)
+
+    print("Sentences that no made-up folder brings about")
     to_lost = check.split("copy-check: nothing lost")[0] + "copy-check: lost\n"
     for words in LOST:
         ended, said = read(to_lost + f"  {words}\n", move, place)

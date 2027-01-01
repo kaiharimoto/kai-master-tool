@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""The two files that kai sends before day 1, read line by line: read-week.py <neue-check.txt> <neue-move.txt>
+"""The two files that kai sends before day 1, read line by line: read-week.py <neue-check.txt> <neue-move.txt> [<Files> <FAILED>]
+
+<Files> and <FAILED> are of box 10's table, of which kai sends a picture: what stands there in the row Files under Total, and under FAILED the
+largest number of any row. Both files say "good" of a copy that is not whole, since neither knows the folder it was made of. So there is no
+yes without them.
 
 Each line is put to its row of the two tables in docs/release/week-for-us.md, good or not, and why. The last line is one of
 
@@ -21,7 +25,7 @@ GOOD, LOOK, WAIT = 0, 1, 2
 WORD = {GOOD: "good", LOOK: "LOOK", WAIT: "WAITS"}
 ENDS = {GOOD: "yes", LOOK: "a person has to look", WAIT: "no"}
 
-AGAIN = "close Neue and do boxes 10 and 13 again"
+AGAIN = "close Neue and do boxes 10, 13 and 14 again"
 ROWS = {"neue.ui": "the settings", "neue.webs": "the webs", "neue.prep": "Prep", "card.pool": "the record of the card pool", "deckbuilder.ui": "the classic settings"}
 
 # The kinds of file that are read as data (files.rs, KINDS).
@@ -180,10 +184,59 @@ def moved_place(say, at, row, key):
     say(at, LOOK, "a line that is not known", "", f"{row}: {key}")
 
 
-def lost(say, at, words):
+# What the second check leaves out of its copy (adopt.rs, LEFT): whole folders, kinds of file, and folders of which it is a part.
+LEFT = {"card-art", "card-art-hd", "fxcache", "logs", "updates", "voice", "seminar-audio"}
+LEFT_KINDS = {"ai/remote/devices.json", "ai/run/confirmed.json", "ai/run/routes-seen.json", "present/*/takes/*/take.json", "present/*/takes/*/presentation.json"}
+LEFT_IN_PART = {"ai", "lounge", "operator", "present", "recovered", "beside the database"}
+
+
+def tally(r, where, files):
+    """`files` more that the first check counted: all of them, those the second leaves out, and those that it may."""
+    f = r.facts
+    f["counted"] = f.get("counted", 0) + files
+    f["left"] = f.get("left", 0) + (files if where in LEFT or where in LEFT_KINDS else 0)
+    f["perhaps"] = f.get("perhaps", 0) + (files if where in LEFT_IN_PART else 0)
+    f["ai"] = f.get("ai", 0) + (files if where == "ai" or where.startswith("ai/") else 0)
+
+
+def whole_copy(check, move, table):
+    """Whether the two are of one copy, and it of the whole folder: what is said of it, and how good that is.
+
+    The table is held against the first file. The second leaves some files out, and says not how many: one of another copy is found only where
+    far more or fewer are missing. Box 10 takes both files away as it makes a copy, so there is none of another beside this.
+    """
+    said = []
+    counted = check.get("counted", 0)
+    if not check.get("ai"):
+        said.append((LOOK, "The copy has no file of Ai's folder. Every Neue that was used has some: was box 10 broken off?"))
+    if move["files"] == 0:
+        said.append((LOOK, "The second kept no file but the library: was box 10 broken off?"))
+    if not counted - check.get("left", 0) - check.get("perhaps", 0) <= move["files"] <= counted:
+        said.append((LOOK, f"The first counted {counted} files and the second kept {move['files']}: that cannot be one copy. Boxes 10, 13 and 14 again."))
+    due = counted + 1 + check.get("backups", 0)
+    told = f"{counted} files, the library and {check.get('backups', 0)} backups are {due}"
+    if table is None:
+        said.append((LOOK, f"Hold this against box 10's picture: {told}. Its row Files, under Total, says so many, or one more, and under FAILED each is 0.\n"
+                           "Then the same again with those two numbers after the files. Neither file says how many bytes there are."))
+        return said
+    files, failed = table
+    if failed:
+        said.append((WAIT, f"{failed} under FAILED: the copy is not whole. Neue closed, and boxes 10, 13 and 14 again."))
+    if due <= files <= due + 1:
+        said.append((GOOD, f"The copy is whole: {told}, and the table says {files}."))
+    elif files > due + 1:
+        said.append((LOOK, f"The table says {files}, and {told}. Either the copy is not whole, or so many more lie in Neue's folder `backups` that are no .nmtbackup."))
+    else:
+        said.append((LOOK, f"The table says {files}, and {told}: the table is not of this copy."))
+    return said
+
+
+def lost(r, at, words):
     """One line under `lost`."""
+    say = r.say
     if m := re.fullmatch(r"(\S+): (\d+) of (\d+) do not read", words):
         if m[1] in KINDS:
+            tally(r, m[1], int(m[2]))
             return say(at, WAIT, "lost, files that do not read", "until we know whether the old Neue reads them", words)
     elif re.fullmatch(r"decks: \d+ read, \d+ back|deck \d+ of \d+: (not back|its (name|cards|notes|payload|created|updated) differs)", words):
         return say(at, WAIT, "lost, a deck", "mended first, and a new 1.90", words)
@@ -192,6 +245,7 @@ def lost(say, at, words):
     elif (m := re.fullmatch(r"settings (\S+): (not back|its text differs|(as the app reads it, )?\d+ not as they were: .+)", words)) and m[1]:
         return say(at, WAIT, "lost, settings", "mended first, and a new 1.90", words)
     elif re.fullmatch(r"backup .*: (does not read \(.*\)|did not restore \(.*\)|\d+ decks said, \d+ back|.+ left: .+)", words):
+        r.facts["backups"] = r.facts.get("backups", 0) + bool(re.search(r": (does not read|did not restore) \(", words))
         return say(at, LOOK, "lost, in an old backup", "no fault of the move. If it is the newest one, kai makes a new Export first", words)
     say(at, LOOK, "a line that is not known", "under lost", words)
 
@@ -202,7 +256,7 @@ def not_run(say, at, why):
     if "written by a newer app" in why:
         return say(at, WAIT, "the check did not run", "the library is a newer Neue's. Which one did kai give, and which was installed?", why)
     if "too little free space" in why or re.search(r"DiskFull|StorageFull|os error (28|112)\b", why):
-        return say(at, WAIT, "the check did not run", "no room. Make room, and box 13 again", why)
+        return say(at, WAIT, "the check did not run", "no room. Make room, and boxes 13 and 14 again", why)
     say(at, WAIT, "the check did not run", f"the copy has no library, or it does not open: {AGAIN}", why)
 
 
@@ -213,7 +267,7 @@ def read_check(lines, whole, r):
         if line.startswith("  ") and block:
             listed += 1
             if block == "lost":
-                lost(say, at, line[2:])
+                lost(r, at, line[2:])
             elif m := re.fullmatch(r"(\S+): (.+?)(?: \(in \d+\))?", line[2:]):
                 moved_place(say, at, m[1], m[2])
             else:
@@ -273,10 +327,11 @@ def read_check(lines, whole, r):
             r.facts["backups"] = r.facts.get("backups", 0) + 1
             say(at, GOOD, "a backup, restored")
         elif (m := re.fullmatch(r"(\S+): (\d+) read as data", words)) and m[1] in KINDS:
-            r.facts["read"] = r.facts.get("read", 0) + int(m[2])
+            tally(r, m[1], int(m[2]))
             say(at, GOOD, "files read as data")
-        elif m := re.fullmatch(r"not read as data yet: (.+): (?:\d+ files|not listed)", words):
+        elif m := re.fullmatch(r"not read as data yet: (.+): (?:(\d+) files|not listed)", words):
             counted = True
+            tally(r, m[1], int(m[2] or 0))
             if m[1] in ("secrets", "cli-run", "browser"):
                 say(at, GOOD, "files only counted", f"but {m[1]} ought not to be in the copy, by box 10: it was not opened. Box 16 takes it away")
             else:
@@ -325,20 +380,20 @@ def read_check(lines, whole, r):
 # What stops the second check, by the words that are always in it, and what we do (trial.rs, adopt.rs). The page's row; why.
 STOPS = [
     (r"\d+ of \d+ files did not come back as they were|the database did not come back as it was kept", "did not come back",
-     "first ask whether a backup program or a cloud was at neue-copy: boxes 10 and 14 again. The same twice is a fault in adopt.rs"),
+     "first ask whether a backup program or a cloud was at neue-copy: boxes 10, 13 and 14 again. The same twice is a fault in adopt.rs"),
     (r"Neue needs \d+ MB of free space .*", "no room", "it makes a second copy beside the first. Make room, and box 14 again"),
     (r".*\(?os error (?:28|112)\)?.*|.*(?:No space left on device|not enough space on the disk).*|.*database or disk is full.*", "no room",
      "it makes a second copy beside the first. Make room, and box 14 again"),
     (r".* is the Kotlin app's own data folder, or inside or round it: copy it somewhere else and check the copy", "Neue's own folder",
-     "it has read nothing: box 10, and 14 as it stands on the page"),
-    (r"there is no data here to take over", "any other: no library", "the copy has none: box 10 again, then 14"),
-    (r"Your decks could not be read, so nothing was changed\..*", "any other: the library does not read", "Neue closed, box 10 again, then 14"),
+     "it has read nothing: boxes 10, 13 and 14 again, as they stand on the page"),
+    (r"there is no data here to take over", "any other: no library", "the copy has none: boxes 10, 13 and 14 again"),
+    (r"Your decks could not be read, so nothing was changed\..*", "any other: the library does not read", "Neue closed, boxes 10, 13 and 14 again"),
     (r"Your decks were saved by a newer version of Neue\..*", "any other: a newer library", "which Neue did kai give, and which is installed?"),
-    (r"Neue is already open\..*", "any other: in use", "something holds the copy: Neue closed, box 10 again, then 14"),
+    (r"Neue is already open\..*", "any other: in use", "something holds the copy: Neue closed, boxes 10, 13 and 14 again"),
     (r"In your data folder, .* is a link to another place, .*", "any other: a link", "what it leads to would not come along. Day 1 waits until we know what it is"),
-    (r"\d+ files to keep, \d+ kept", "any other: the count", "the copy was not still: box 10 again, then 14. Twice the same is ours"),
-    (r"Your data could not be opened, so nothing was changed: .*", "any other: a file", "Neue closed, box 10 again with FAILED 0, then 14. Twice the same is ours"),
-    (r"Your data is only partly put back: .*", "any other: the way back stopped", "Neue closed, box 10 again, then 14. Twice the same is ours"),
+    (r"\d+ files to keep, \d+ kept", "any other: the count", "the copy was not still: boxes 10, 13 and 14 again. Twice the same is ours"),
+    (r"Your data could not be opened, so nothing was changed: .*", "any other: a file", "Neue closed, boxes 10, with FAILED 0, 13 and 14 again. Twice the same is ours"),
+    (r"Your data is only partly put back: .*", "any other: the way back stopped", "Neue closed, boxes 10, 13 and 14 again. Twice the same is ours"),
 ]
 
 
@@ -370,7 +425,7 @@ def read_move(lines, _whole, r):
             if row:
                 say(at, WAIT, *row, words)
             else:
-                say(at, WAIT, "any other", "words that this reader does not know. Box 10 again with FAILED 0, then 14. Twice the same is ours", words)
+                say(at, WAIT, "any other", "words that this reader does not know. Boxes 10, with FAILED 0, 13 and 14 again. Twice the same is ours", words)
             good.append("stopped")
     if "stopped" not in good and good != ["kept", "put back", "whole"]:
         say(0, LOOK, "the file is cut off", "it ought to have three lines in their order, the last that each of them is as it was. Ask kai for it again")
@@ -383,6 +438,10 @@ def kind_of(text):
 
 
 def main(paths):
+    table = None
+    if len(paths) == 4 and all(word.isascii() and word.isdigit() for word in paths[2:]):
+        *paths, files, failed = paths
+        table = (int(files), int(failed))
     if len(paths) != 2:
         sys.exit(__doc__)
     read, loose = {}, []
@@ -424,7 +483,10 @@ def main(paths):
             print(f"The first found {check['decks']} decks and the second {move['decks']}: they are not of one copy. Boxes 10, 13 and 14 again.")
             worst = WAIT
         else:
-            print(f"Ask kai: are there {check['decks']} decks in the old Neue? ({check['cards']} cards in the pool, {move['files']} files.)")
+            for level, words in whole_copy(check, move, table):
+                print(words)
+                worst = max(worst, level)
+            print(f"Ask kai: are there {check['decks']} decks in the old Neue? ({check['cards']} cards in the pool, {check.get('counted', 0)} files.)")
     print("Neither file says which 1.90 wrote it. The .msi in `Neue week` has to be 1.90.3, or both are made again.")
     print(f"\n{ENDS[worst]}")
     return worst
