@@ -216,3 +216,13 @@ fn a_version_that_won_under_earlier_rules_says_so() {
     assert!(w.mentions("The search in use is v2"), "{:?}", w.said());
     assert!(w.mentions("It won under earlier rules, and is asked again"), "{:?}", w.said());
 }
+
+/// Games from before the rules were changed are there and not counted: that is said, and not that nothing was played.
+#[test]
+fn a_ladder_of_earlier_games_says_they_are_kept_and_not_counted() {
+    let mut book = full(&[], 0, |_| false);
+    book.games.iter_mut().for_each(|game| game.pairing = PAIRING - 1);
+    let w = open(DESK, Some(&book), &[]);
+    assert!(w.mentions("264 games are kept from before the rules or the bench were changed"), "{:?}", w.said());
+    assert!(!w.mentions("Nothing played yet") && w.says("Play 264 games"), "{:?}", w.said());
+}

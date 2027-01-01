@@ -399,6 +399,11 @@ pub(super) fn draw(kit: &Kit, app: &App, puzzles: usize, greedy: usize, searched
     parts.extend(ladders.and_then(|ladders| ladders.problem.as_deref()).map(plain));
     match look {
         None => parts.push(quiet("Reading the ladder\u{2026}")),
+        Some(look) if look.reading.ratings.is_empty() && look.reading.older > 0 => parts.push(quiet(&format!(
+            "{} kept from before the rules or the bench were changed, and no longer counted: what the ladder asks is asked \
+             again. A run stopped goes on where it stood.",
+            counted(look.reading.older)
+        ))),
         Some(look) if look.reading.ratings.is_empty() => parts.push(quiet(
             "Nothing played yet. A game takes seconds on the desk, longer on a phone; a run stopped goes on where it stood.",
         )),
@@ -409,6 +414,10 @@ pub(super) fn draw(kit: &Kit, app: &App, puzzles: usize, greedy: usize, searched
         "A second number, never in the Elo: on the {puzzles} puzzles, Greedy (only attacking) solves {greedy}{searched}."
     )));
     parts
+}
+
+fn counted(games: i32) -> String {
+    if games == 1 { "1 game is".to_string() } else { format!("{games} games are") }
 }
 
 /// The players, the verdicts and what they were counted from. Tuning makes many versions: the players that never change, the
