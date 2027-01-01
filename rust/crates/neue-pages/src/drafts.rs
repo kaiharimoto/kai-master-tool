@@ -5,8 +5,11 @@
 //! No field whose letters are hidden hands anything over: a password or a key is kept by what keeps keys, and nowhere else
 //! (`tests/drafts.rs`).
 
+use std::collections::BTreeSet;
+
 use neue_core::ai::drafts::{self, DRAFTS_PATH, Draft, Drafts};
 use neue_profile::DataRoot;
+use neue_store::decks;
 
 use crate::shell::App;
 
@@ -19,6 +22,8 @@ pub struct Waiting {
     open: Drafts,
     /// What the file holds; none where it is there and does not read, which is never written over.
     on_disk: Option<Drafts>,
+    /// The decks and the talks deleted since the app opened: a dialog of one may still stand open.
+    gone: BTreeSet<String>,
 }
 
 fn path() -> String {
@@ -27,9 +32,16 @@ fn path() -> String {
 
 impl Waiting {
     fn reads(&mut self, root: Option<&DataRoot>) {
-        let Some(root) = root.filter(|_| !std::mem::replace(&mut self.read, true)) else { return };
-        let text = root.read(&path()).ok().and_then(|bytes| String::from_utf8(bytes).ok());
-        self.on_disk = text.as_deref().and_then(drafts::read).or_else(|| root.is_none(&path()).then(Drafts::default));
+        let Some(root) = root.filter(|_| !self.read) else { return };
+        let Ok(bytes) = root.read(&path()) else {
+            // One that is there and could not be read just now is asked for again the next time.
+            if root.is_none(&path()) {
+                (self.read, self.on_disk) = (true, Some(Drafts::default()));
+            }
+            return;
+        };
+        self.read = true;
+        self.on_disk = String::from_utf8(bytes).ok().as_deref().and_then(drafts::read);
         self.waits = self.on_disk.clone().unwrap_or_default();
     }
 
@@ -37,8 +49,11 @@ impl Waiting {
     fn write(&mut self, root: &DataRoot) -> Result<(), String> {
         let mut all = self.waits.clone();
         all.drafts.extend(self.open.drafts.iter().map(|(key, draft)| (key.clone(), draft.clone())));
-        if self.on_disk.as_ref().is_none_or(|had| *had == all) {
-            return Ok(());
+        match &self.on_disk {
+            Some(had) if *had == all => return Ok(()),
+            None if all.drafts.is_empty() => return Ok(()),
+            None => return Err(format!("{} does not read, and is not written over", path())),
+            Some(_) => {}
         }
         let kept = if all.drafts.is_empty() {
             root.remove_file(&path())
@@ -60,11 +75,14 @@ pub(crate) fn take(app: &App, key: &str) -> Option<Draft> {
 
 /// What a dialog opened on `key` holds unsaved, as the app goes out of sight; one with no words holds nothing, whatever was said of it before.
 pub(crate) fn put(app: &App, key: &str, draft: Draft) {
-    let open = &mut app.drafts.borrow_mut().open.drafts;
-    if draft.words.is_empty() {
-        open.remove(key);
+    let all = &mut *app.drafts.borrow_mut();
+    // A deck deleted under its guide is not kept for, unless it was put back.
+    let there =
+        |id: &str| app.library.as_deref().is_some_and(|library| decks::by_id(library, id).is_ok_and(|d| d.is_some()));
+    if draft.words.is_empty() || (all.gone.contains(&draft.of) && !there(&draft.of)) {
+        all.open.drafts.remove(key);
     } else {
-        open.insert(key.to_string(), draft);
+        all.open.drafts.insert(key.to_string(), draft);
     }
 }
 
@@ -89,6 +107,7 @@ pub(crate) fn forget(app: &App, of: &str) {
     let Some(root) = &app.folder else { return };
     let mut all = app.drafts.borrow_mut();
     all.reads(Some(root));
+    all.gone.insert(of.to_string());
     all.waits.drafts.retain(|_, draft| draft.of != of);
     all.open.drafts.retain(|_, draft| draft.of != of);
     // One the disk refuses is tried again the next time anything is kept.

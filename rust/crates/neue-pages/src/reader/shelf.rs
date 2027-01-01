@@ -92,8 +92,11 @@ pub(crate) fn out_of_sight(app: &App) {
 /// What was half written in the guide of `deck` when the app was last there, left where the reader takes it up.
 pub(super) fn take_up(app: &mut App, deck: &str) {
     let Some(draft) = drafts::take(app, &left_key(deck)) else { return };
+    let (mut left, marks) = (Left::of(&draft), marks(app, deck));
+    // One that was kept before the app ended some other way is half written no more.
+    left.notes.retain(|begun| marks.of(&begun.block).is_none_or(|mark| mark.note != begun.text));
     app.with(|books: &mut Books, _| {
-        books.left.entry(deck.to_string()).or_insert_with(|| Left::of(&draft));
+        books.left.entry(deck.to_string()).or_insert(left);
     });
 }
 

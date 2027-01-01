@@ -420,15 +420,20 @@ impl Prep {
     }
 
     /// The same written down, or taken away once there is nobody. A file that is there and does not read is a later build's, and is left.
-    fn next_round_kept(&mut self, app: &App) {
-        let Some(root) = app.folder.as_ref().filter(|_| self.round != Owed::No) else { return };
+    fn next_round_kept(&mut self, app: &mut App) {
+        let Some(root) = app.folder.clone().filter(|_| self.round != Owed::No) else { return };
+        let nobody = neue_core::kotlin::is_blank(&self.against.1);
         let text = root.read(next_round::PATH).ok().and_then(|bytes| String::from_utf8(bytes).ok());
         let kept = if !root.is_none(next_round::PATH) && text.and_then(|text| next_round::read(&text)).is_none() {
+            if !nobody {
+                let path = next_round::PATH;
+                app.note(format!("Who the round is against is not kept if the app ends: {path} does not read, and is not written over"));
+            }
             true
-        } else if self.against.1.is_empty() {
+        } else if nobody {
             root.remove_file(next_round::PATH).is_ok()
         } else {
-            self.next_round_write(app, root)
+            self.next_round_write(app, &root)
         };
         self.round = if kept { Owed::No } else { Owed::Refused };
     }
