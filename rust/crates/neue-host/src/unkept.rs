@@ -5,18 +5,23 @@
 //! own word (a shutdown, a logout) does not: it waits for nobody, and is never held up by a question. Nor is an app that was told to leave
 //! ([`Host::leaves`]): a script may wait for it by then, and ends it by force. Whoever tells it to asks [`Host::keeps_the_deck`] before.
 
+use std::time::Instant;
+
 use neue_core::kotlin;
+use neue_core::ydk::deck_exports::ydke_encode;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Modifier, Node};
 use neue_kit::press::Press;
 use neue_pages::ai::hands;
+use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{After, App, Dialog};
 use neue_pages::{backups, library, prep, updates, webs, world};
 use neue_profile::DataRoot;
+use neue_store::shelf::Shelf;
 
-use crate::{Host, guard, last, owes_deck, spare};
+use crate::{Host, TRY_AGAIN, guard, last, owes_deck, spare};
 
 /// How the app was to close.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,10 +83,12 @@ impl Host {
 
     fn asks(&mut self, way: Way, deck: bool, rest: &[String]) {
         self.goes = Some(way);
+        self.owing = Some(Instant::now() + TRY_AGAIN);
         if !self.app.dialog_is::<Unkept>() {
-            let said = deck && self.refused.as_ref().is_some_and(|why| why.contains("full"));
-            let full = said || self.app.folder.as_ref().is_some_and(is_full);
-            let asks = Unkept { words: words(&self.app, deck, rest, full, self.refused.as_deref()) };
+            let refused = self.refused.as_deref().filter(|_| deck);
+            let why = self.app.folder.as_ref().map_or(Why::Said(None), |root| Why::of(root, refused));
+            let code = deck.then(|| ydke_encode(&self.app.builder.deck));
+            let asks = Unkept { words: words(&self.app, deck, rest, &why), code };
             self.app.open_dialog(asks);
         }
         self.invalidate();
@@ -98,6 +105,38 @@ impl Host {
         }
         let refused = self.keeps_rest();
         if refused.is_empty() || !spare::gives(&root) { refused } else { self.keeps_rest() }
+    }
+
+    /// Once the person was told that something of theirs could not be saved, they are told when all of it is: nobody has to guess. What has
+    /// no trying again of its own is tried as often as the deck is. When to look again.
+    pub(crate) fn kept_after_all(&mut self) -> Option<Instant> {
+        let at = self.owing?;
+        // A drive that does not answer is waited for by the library's own thread, and by nobody here.
+        if !self.app.library.as_ref().is_some_and(Shelf::idle) {
+            return Some(Instant::now() + TRY_AGAIN);
+        }
+        let duel = |app: &App| app.held::<Duels>().is_some_and(Duels::unsaved);
+        let slides = |app: &App| app.held::<Presentations>().is_some_and(Presentations::unsaved);
+        if Instant::now() >= at {
+            self.owing = Some(Instant::now() + TRY_AGAIN);
+            if duel(&self.app) {
+                self.app.with(|duels: &mut Duels, _| duels.close());
+            }
+            if slides(&self.app) {
+                self.app.with(|slides: &mut Presentations, _| slides.flush_now());
+            }
+        }
+        let settings = self.owed != (false, false) || webs::owed(&self.app) || prep::owed(&self.app);
+        let deck = self.app.builder.prefs.auto_save && owes_deck(&self.app);
+        if !(deck || settings || duel(&self.app) || slides(&self.app) || world::owes(&self.app)) {
+            self.owing = None;
+            self.app.note("Everything is saved now.".to_string());
+            self.invalidate();
+            if let Some(root) = &self.app.folder {
+                spare::is_kept(root);
+            }
+        }
+        self.owing
     }
 
     fn keeps_rest(&mut self) -> Vec<String> {
@@ -163,12 +202,35 @@ impl Host {
     }
 }
 
-/// Whether `root`'s disk has no room for a small file.
-fn is_full(root: &DataRoot) -> bool {
-    const TRIED: &str = "operator/room";
-    let tried = root.write(TRIED, &[1; 4_096]);
-    let _ = root.remove_file(TRIED);
-    tried.is_err_and(|why| why.is_full())
+/// Why nothing could be written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Why {
+    /// The disk, or a quota, has no room left.
+    Full,
+    /// The folder the data is in is not there: a drive pulled out, a share that went.
+    Away,
+    /// Whatever else the system or the library said, in its own words; none where nothing is known.
+    Said(Option<String>),
+}
+
+impl Why {
+    /// By the kind of what a small file meets in `root` now, whatever language the system speaks; else `refused`, which the library said of
+    /// the deck.
+    fn of(root: &DataRoot, refused: Option<&str>) -> Self {
+        const TRIED: &str = "operator/room";
+        if !neue_store::stands(root) {
+            return Why::Away;
+        }
+        let tried = root.write(TRIED, &[1; 4_096]);
+        let _ = root.remove_file(TRIED);
+        // SQLite has its own words, and they are always these.
+        let library = refused.is_some_and(|why| why.contains("database or disk is full"));
+        if library || tried.as_ref().is_err_and(neue_profile::Refusal::is_full) {
+            Why::Full
+        } else {
+            Why::Said(refused.map(str::to_string))
+        }
+    }
 }
 
 /// `all` as one says them: "the duel, the slides and the World".
@@ -183,13 +245,20 @@ fn listed<T: AsRef<str>>(all: &[T]) -> String {
     }
 }
 
-/// What is asked where the builder's `deck` and the `rest` could be written nowhere; `refused` is why the library would not have the deck.
-fn words(app: &App, deck: bool, rest: &[String], full: bool, refused: Option<&str>) -> String {
-    let name = &app.builder.name;
-    let named = if kotlin::is_blank(name) { "This deck".to_string() } else { format!("\u{201c}{name}\u{201d}") };
-    let (by_itself, last) = (app.builder.prefs.auto_save, "If you close Neue now, what you changed last is lost.");
-    if deck && !by_itself && rest.is_empty() {
-        let first = if full { "Make some room, then save it." } else { "Save it first." };
+/// What is asked where the builder's `deck` and the `rest` could be written nowhere.
+fn words(app: &App, deck: bool, rest: &[String], why: &Why) -> String {
+    let state = &app.builder;
+    let named =
+        if kotlin::is_blank(&state.name) { "This deck".to_string() } else { format!("\u{201c}{}\u{201d}", state.name) };
+    let (by_itself, alone) = (state.prefs.auto_save, deck && rest.is_empty());
+    let last = if alone && state.deck_id.is_none() { "this deck is lost" } else { "what you changed last is lost" };
+    let last = format!("If you close Neue now, {last}.");
+    if alone && !by_itself {
+        let first = match why {
+            Why::Full => "Make some room, then save it.",
+            Why::Away => "Neue cannot reach the folder its data is in. Connect it again, then save it.",
+            Why::Said(_) => "Save it first.",
+        };
         return format!(
             "{named} has changes that are not saved, and no copy of them could be kept either. {first} {last}"
         );
@@ -199,23 +268,30 @@ fn words(app: &App, deck: bool, rest: &[String], full: bool, refused: Option<&st
     if let Some(first) = said.get_mut(..1) {
         first.make_ascii_uppercase();
     }
-    let one = all.len() == 1;
-    let why = if full { Some("the disk is full") } else { refused.filter(|_| deck) };
-    let why = why.map(|why| format!(": {why}")).unwrap_or_default();
-    let then = match (full, one) {
-        (true, true) => "Make some room, and it is saved by itself.",
-        (true, false) => "Make some room, and they are saved by themselves.",
-        (false, true) => "It is tried again while Neue is open.",
-        (false, false) => "They are tried again while Neue is open.",
+    let saved = if all.len() == 1 { "it is saved by itself" } else { "they are saved by themselves" };
+    let why = match why {
+        Why::Full => format!(": the disk is full. Make some room, and {saved}."),
+        Why::Away => format!(": Neue cannot reach the folder its data is in. Connect it again, and {saved}."),
+        Why::Said(Some(said)) if deck => format!(" ({said}). Neue goes on trying while it is open."),
+        Why::Said(_) => ". Neue goes on trying while it is open.".to_string(),
     };
-    format!("{said} could not be saved{why}. {then} {last}")
+    format!("{said} could not be saved{why} {last}")
 }
 
 /// The question.
 struct Unkept {
     words: String,
+    /// The deck's code, where the deck is what could not be kept: it needs no disk.
+    code: Option<String>,
 }
 
+const COPY: &str = "unkept:copy";
+/// A copy goes with the app that made it on Linux.
+const COPIED: &str = if cfg!(target_os = "linux") {
+    "Copied. Paste it somewhere safe before you close Neue."
+} else {
+    "Copied. Paste it somewhere safe."
+};
 const KEEP: &str = "unkept:keep";
 const CLOSE: &str = "unkept:close";
 
@@ -234,13 +310,67 @@ impl Dialog for Unkept {
 
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
         let first = ActionStyle { primary: true, ..ActionStyle::default() };
-        [("Keep Neue open", KEEP, first), ("Close without it", CLOSE, ActionStyle::default())]
+        let plain = ActionStyle::default();
+        let copy = self.code.as_ref().map(|_| ("Copy the deck", COPY, plain));
+        let all = [Some(("Keep Neue open", KEEP, first)), copy, Some(("Close without it", CLOSE, plain))];
+        all.into_iter()
+            .flatten()
             .map(|(words, name, style)| kit.action(words, style).outside(vec![Modifier::Press(Press::new(name))]))
-            .into()
+            .collect()
     }
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
+        if let (COPY, Some(code)) = (name, &self.code) {
+            app.asked.push(Ask::Copy { text: code.clone(), said: COPIED.to_string() });
+            return After::Stays;
+        }
         app.closes_anyway = name == CLOSE;
         After::Closes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+    use neue_pages::builder::BuilderState;
+    use neue_pages::faces::Faces;
+
+    use super::*;
+
+    #[test]
+    fn the_question_says_why_what_to_do_and_what_is_lost() {
+        let builder =
+            BuilderState::new(Vec::new(), Deck::default(), "Lantern Parade", StoredGroups::default(), "2027-01-01");
+        let mut app = App::new(builder, Faces::new());
+        let rest = ["the duel".to_string(), "your events".to_string()];
+        app.builder.prefs.auto_save = true;
+        app.builder.deck_id = Some("made-up".into());
+        let said = |app: &App, deck, rest: &[String], why| words(app, deck, rest, &why);
+        assert_eq!(
+            said(&app, true, &[], Why::Full),
+            "\u{201c}Lantern Parade\u{201d} could not be saved: the disk is full. Make some room, and it is saved by itself. If you close \
+             Neue now, what you changed last is lost."
+        );
+        assert!(said(&app, true, &rest, Why::Away).starts_with(
+            "\u{201c}Lantern Parade\u{201d}, the duel and your events could not be saved: Neue cannot reach the folder its data is in. \
+             Connect it again, and they are saved by themselves."
+        ));
+        assert!(
+            said(&app, false, &rest[..1], Why::Said(None))
+                .starts_with("The duel could not be saved. Neue goes on trying")
+        );
+        assert!(
+            said(&app, true, &[], Why::Said(Some("made up".into())))
+                .contains("could not be saved (made up). Neue goes on")
+        );
+        // Nobody saves it but the person, and nothing of it is in the library.
+        (app.builder.prefs.auto_save, app.builder.deck_id) = (false, None);
+        let own = said(&app, true, &[], Why::Said(None));
+        assert!(
+            own.contains("has changes that are not saved")
+                && own.ends_with("If you close Neue now, this deck is lost."),
+            "{own}"
+        );
     }
 }
