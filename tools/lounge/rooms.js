@@ -357,6 +357,7 @@ function speaks(f) {
     // stayed there heard it, if it was said at all.
     const room = heardIn.get(text);
     if (room === undefined) return;
+    counts('words said that were heard');
     for (const [g, was] of hear) if (g.ws === lines.get(g) && g.weather === 'calm' && was === room && where(g) === room && !g.said.has(text)) wrong(`${g.nick} never heard ${text}, said in their room by ${f.nick}`);
   }, 20_000 / faster);
 }
@@ -386,6 +387,8 @@ async function wanders(f) {
     // Now and then one who sees both hands would sit down where a seat is free: they may not, while that duel lasts.
     const at = f.seat && f.room && f.room.playing && f.seat.room === f.room.id && !f.seat.publicOnly && f.view ? (f.room.seats || []).findIndex(s => !s.member) : -1;
     if (at >= 0) { f.sends({ t: 'sit', seat: at, room: f.room.id }); counts('seats asked for with both hands seen'); await secs(5); continue; }
+    // Whoever watches with both hands in view stays for a seat to be free, half of the time.
+    if (f.seat && f.seat.room && !f.seat.publicOnly && f.view && chance() < 0.5) continue;
     const to = one([...f.lounge.rooms.filter(r => r.playing), null]);
     if (!busy.has(f)) { f.sends({ t: 'enter', room: to ? to.id : null }); counts('rooms looked into'); }
   }
@@ -412,6 +415,11 @@ async function wanders(f) {
   if (lounges.size !== 1) wrong(`at the end not everybody is told of the same Lounge: ${[...lounges].join('\n  ')}`);
   for (const room of rooms()) if (room.playing) { const f = friends[0]; await f.asks({ t: 'enter', room: room.id }, () => f.room && f.room.id === room.id, 'went in'); await f.asks({ t: 'end' }, () => !f.room.playing, 'put it away'); }
   for (const f of friends) { f.here = false; f.sends({ t: 'bye' }); f.lets(); }
+  // What was never looked at is no good sign: of a whole hour each of these has been seen, and most of what was said was heard by somebody.
+  const looked = ['tables seen from a seat', 'tables seen whole', 'tables seen from outside', 'tables held beside each other', 'cards shown to one alone', 'seats asked for with both hands seen',
+    'seats taken again', 'rooms closed', ...Object.keys(WEATHER).map(kind => `lines that were ${kind}`)];
+  if (lasts >= 60) for (const what of looked) if (!count[what]) wrong(`there were no ${what}`);
+  if ((count['words said that were heard'] || 0) * 2 < count['words said']) wrong(`of ${count['words said']} words said only ${count['words said that were heard'] || 0} were heard by anybody`);
   counts('megabytes heard', Math.round(friends.reduce((n, f) => n + f.bytes, 0) / 1e6));
   out({ over: finished, count });
   setTimeout(() => process.exit(0), 500);
