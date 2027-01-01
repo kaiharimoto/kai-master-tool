@@ -306,10 +306,11 @@ impl Library {
         read
     }
 
-    /// Whether the original of `id` is on its way: not here, not known to be nowhere, and the library at work with nothing wrong.
+    /// Whether the original of `id` is on its way: of a card the pool knows, not here, not known to be nowhere, and the library at work with nothing wrong.
     pub(crate) fn brings(&self, id: i32) -> bool {
         let state = self.held();
-        state.enabled && state.fault.is_none() && id > 0 && !state.settled(id)
+        let known = state.pool.by_id(CardId(id)).is_some();
+        state.enabled && state.fault.is_none() && known && !state.settled(id)
     }
 
     /// Turned on or off (`enable`). Off, what is here is still drawn.
@@ -835,6 +836,27 @@ mod tests {
         library.download_all();
         until("whole", &|state| state.have == 12);
         assert_eq!(library.told().problem, None);
+    }
+
+    /// An old talk may hold a card the pool has lost: a video waited ten seconds for its original, at every render.
+    #[test]
+    fn a_card_the_pool_does_not_know_is_not_waited_for() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let manners = Manners { pace: Duration::from_mins(1), again: Duration::from_mins(1) };
+        let library = Library::open(folder.root().clone(), Arc::new(Has::default()), manners, Waker::default());
+        let card = Card { alternate_ids: vec![CardId(900_000_001), CardId(900_000_002)], ..Card::default() };
+        let pool = CardIndex::build(vec![Card { id: CardId(900_000_001), ..card }]);
+        library.held().pool = Arc::new(pool);
+        assert!(!library.brings(900_000_001), "turned off, nothing comes");
+        library.held().enabled = true;
+        let coming = [900_000_001, 900_000_002, 900_000_003, -5].map(|id| library.brings(id));
+        assert_eq!(
+            coming,
+            [true, true, false, false],
+            "a card, its other artwork, one nobody knows, and a picture of one's own"
+        );
+        library.held().is_nowhere(900_000_001);
+        assert!(!library.brings(900_000_001));
     }
 
     #[test]
