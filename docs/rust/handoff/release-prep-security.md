@@ -37,7 +37,11 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   address; the table's own lines at the Lounge have a name no guest can have; a page's notices in the World count pages and name none.
 - **Read since**, where words from outside come in: what joined the tree from `d0b7b58401` to `828d5566b2`. Nothing in it that somebody could use. The privacy page's facts say now that
   the list of cards is asked for again while there are none (B1748); the words on the site stand as they are.
-- **Next**: what joins the tree after `828d5566b2`.
+- **The joined tree read as one difference**, `b670a5dabc` to `828d5566b2`, along what comes in and what goes out, two pieces at a time. One pair did not hold and is mended (`000d6d09a0`):
+  the app's log gave a campaign's reason for its pause or end as the app's own word, and Claude at the desk gives reasons in words of its own now. Read in the difference were the network
+  doors, the Lounge and its page, two devices at a table, the phone's letters, sync, backups, opened and pasted decks, pictures, courses, the guide and its published page, the operator, the
+  log and crash reports, Android's doors and the addresses called. Not read again line by line: the tray, the nights and the swarm's engine behind them, nor the tests. No app was run for it.
+- **Next**: what joins the tree after `b43ccb12ce`.
 
 ## On top of the joined tree, 31 December 2026
 
