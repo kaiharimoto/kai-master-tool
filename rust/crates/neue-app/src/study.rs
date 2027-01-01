@@ -439,7 +439,7 @@ mod tests {
         );
         let kotlin = std::fs::read_to_string(kotlin).expect("its source");
         for line in [
-            "\"To listen to a course's videos, download the speech model first (Settings \u{203a} Voice).\"",
+            "\"To listen to a course's videos, download the voice model first (Settings \u{203a} Voice).\"",
             "const val PIECE_SECONDS = 28",
             "const val SILENT = 0.004",
             "const val RATE = 16_000",
