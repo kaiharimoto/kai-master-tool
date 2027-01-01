@@ -788,7 +788,7 @@ impl Page for Mapper {
         self.writing = None;
     }
 
-    fn typing(&self) -> Option<&str> {
+    fn typing<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|w| w.name.as_str())
     }
 

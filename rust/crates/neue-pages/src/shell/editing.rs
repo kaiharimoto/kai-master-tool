@@ -180,7 +180,7 @@ impl Shell {
     pub(super) fn give_keys(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         let mut was = None;
         // The caret of a long text may stand where nothing is laid out: the page says whose keys they are.
-        if drawn.placed.caret_inside(name) || !app.covered() && self.shown_mut().typing() == Some(name) {
+        if drawn.placed.caret_inside(name) || !app.covered() && self.shown().typing(app) == Some(name) {
             self.edits(app, &mut |field| was = Some(field.clone()));
         }
         let outcome = self.choose(app, drawn, name);
