@@ -178,12 +178,12 @@ pub(super) fn tells(app: &mut App) {
             let of = takes(app, &id).and_then(|(_, one)| one.ai.session().map(named)).unwrap_or_default();
             // It takes the place of the note that said why, so it says it too.
             let why = crews::why_stopped(app, &id);
-            app.failed(match why {
+            app.note_ended(match why {
                 Some(why) => {
                     let why = why.trim_end_matches('.');
-                    format!("The swarm in {of} stopped: {why}. What it said is in that conversation.")
+                    Err(format!("The swarm in {of} stopped: {why}. What it said is in that conversation."))
                 }
-                None => format!("The swarm in {of} has ended: its answer is in that conversation."),
+                None => Ok(format!("The swarm in {of} has ended: its answer is in that conversation.")),
             });
         }
     }

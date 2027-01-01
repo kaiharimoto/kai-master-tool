@@ -21,6 +21,7 @@ const AT_ONCE: usize = 10;
 const WORD_MS: i64 = 300;
 /// How many failures stand over one another at the most: the oldest goes for one more.
 const FAILURES: usize = 3;
+const ON_A_PHONE: usize = 2;
 
 /// The note's action pressed, and the builder's.
 pub(super) const NOTE: &str = "shell:note";
@@ -219,6 +220,11 @@ impl Notes {
         self.failures.retain(|one| one.note.of != Some(what));
     }
 
+    /// What was said in words that begin with `begins` is so no more.
+    pub fn no_more(&mut self, begins: &str) {
+        self.failures.retain(|one| !one.note.words.starts_with(begins));
+    }
+
     /// Takes the failure `number` away, handing back what its own action does.
     pub(super) fn read(&mut self, number: &str) -> Option<Deed> {
         let at = self.failures.iter().position(|one| one.number.to_string() == number)?;
@@ -381,7 +387,9 @@ pub(super) fn draw(kit: &Kit, app: &App, under: f32, listens: Option<&str>) -> O
         let gives_way = app.notes.shown.as_ref().is_some_and(Note::acts);
         column.push(if gives_way { said.weighted(1.0, false) } else { said });
     }
-    for one in &app.notes.failures {
+    // Three would hide a phone's cards: the third comes as one of them is read.
+    let shown = if app.builder.form.phone() { ON_A_PHONE } else { FAILURES };
+    for one in app.notes.failures.iter().rev().take(shown).rev() {
         let note = &one.note;
         let mends = Press::new(format!("{MENDS}{}", one.number));
         let read = Press::new(format!("{READ}{}", one.number)).told(format!("Dismiss, {}", note.words));

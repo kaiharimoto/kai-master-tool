@@ -47,6 +47,12 @@ const SAID: &[(&str, Cause)] = &[
     ("No route to host", Cause::Offline),
     ("A socket operation was attempted to an unreachable network", Cause::Offline),
     ("A socket operation was attempted to an unreachable host", Cause::Offline),
+    // A name that cannot be looked up is most often a hall without a network.
+    ("failed to lookup address information: Temporary failure in name resolution", Cause::Offline),
+    ("failed to lookup address information: Name or service not known", Cause::Offline),
+    ("failed to lookup address information: nodename nor servname provided, or not known", Cause::Offline),
+    ("failed to lookup address information", Cause::Offline),
+    ("No such host is known", Cause::Offline),
     ("File too large", Cause::Large),
     ("The file size exceeds the limit allowed and cannot be saved", Cause::Large),
 ];
@@ -63,6 +69,7 @@ const WINDOWS: &[(i32, &str)] = &[
     (223, "The file size exceeds the limit allowed and cannot be saved"),
     (1295, "There is not enough space on the disk"),
     (10051, "A socket operation was attempted to an unreachable network"),
+    (11001, "No such host is known"),
     (10065, "A socket operation was attempted to an unreachable host"),
 ];
 

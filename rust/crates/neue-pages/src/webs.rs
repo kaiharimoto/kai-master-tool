@@ -933,10 +933,8 @@ pub fn add_deck(app: &mut App, into: &str, name: &str, document: &YdkDocument) {
         let web = webs.library.by_id(Some(into)).map(|w| w.name.clone()).unwrap_or_default();
         (web, webs.add(app, into, name, document, ""))
     });
-    app.failed(match added {
-        Ok(_) => format!("Added \u{201c}{name}\u{201d} to {web}"),
-        Err(why) => format!("The deck was not added: {why}"),
-    });
+    let added = added.map(|_| format!("Added \u{201c}{name}\u{201d} to {web}"));
+    app.note_ended(added.map_err(|why| format!("The deck was not added: {why}")));
     library::reread(app);
 }
 

@@ -52,6 +52,9 @@ impl Copied {
 /// A file's text made and written: why it was not.
 pub(crate) type Writes = Box<dyn FnOnce() -> Result<(), String> + Send>;
 
+/// What is said of a duel that is not kept, before why.
+pub(super) const NOT_KEPT: &str = "The duel could not be kept: ";
+
 /// What the window and the thread share.
 #[derive(Default)]
 struct Desk {

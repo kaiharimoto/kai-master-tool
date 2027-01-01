@@ -799,10 +799,8 @@ pub fn copies_wait(app: &App) -> bool {
 fn copy_said(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>) -> bool {
     let made = copied(app, copying, came);
     let kept = made.is_ok();
-    app.failed(match made {
-        Ok(_) => format!("Duplicated \u{201c}{}\u{201d}", copying.of),
-        Err(why) => format!("{NOT_DUPLICATED}: {why}"),
-    });
+    let made = made.map(|_| format!("Duplicated \u{201c}{}\u{201d}", copying.of));
+    app.note_ended(made.map_err(|why| format!("{NOT_DUPLICATED}: {why}")));
     kept
 }
 
