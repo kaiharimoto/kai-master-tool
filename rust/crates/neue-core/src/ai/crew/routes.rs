@@ -311,7 +311,8 @@ pub fn budgetable(panel: &AiConnection, routes: &[Resolved]) -> (bool, bool) {
     budgetable_where(panel, routes, &|_| false)
 }
 
-/// The same where `by_key` says of a plan's app that an API key pays for what it runs: the app states what that cost.
+/// The same where `by_key` says of a plan's app that an API key pays for what it runs: Claude Code states what that cost, and what Codex used is priced
+/// by its model, where that has a price.
 #[must_use]
 pub fn budgetable_where(
     panel: &AiConnection,
@@ -319,15 +320,19 @@ pub fn budgetable_where(
     by_key: &dyn Fn(&AiConnection) -> bool,
 ) -> (bool, bool) {
     let plan = |on: &AiConnection| is_plan(&on.provider) && !by_key(on);
-    let stated = |on: &AiConnection| is_plan(&on.provider) && by_key(on);
+    let stated = |on: &AiConnection, model: &str| {
+        let model = if model.is_empty() { &on.model } else { model };
+        let known = || on.provider != providers::CODEX.id || prices::of("openai", model).is_some();
+        is_plan(&on.provider) && by_key(on) && known()
+    };
     let to = || {
         routes.iter().filter_map(|r| match r {
             Resolved::To(to) => Some(to),
             Resolved::Not(_) => None,
         })
     };
-    let priced = (stated(panel) || price(panel, &panel.model).is_some())
-        && to().all(|t| t.price.is_some() || stated(&t.connection));
+    let priced = (stated(panel, &panel.model) || price(panel, &panel.model).is_some())
+        && to().all(|t| t.price.is_some() || stated(&t.connection, &t.model));
     (priced, plan(panel) || to().any(|t| plan(&t.connection)))
 }
 
