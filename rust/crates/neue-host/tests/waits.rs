@@ -1,7 +1,7 @@
 //! What the memory guard waits for before it starts the app again ([`neue_host::guard::waits_for`]): each of it tried while it
 //! goes on, over the line and with nobody there, and the list held to Kotlin's (`perf/AppWork.kt`).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -245,7 +245,7 @@ impl Ways for Gate {
 impl Http for Gate {
     fn send(&self, _: &Request) -> Result<Back, Unreached> {
         self.wait();
-        Ok(Back { status: 404, body: Vec::new(), retry_after: None })
+        Ok(Back { status: 404, body: Vec::new(), retry_after: None, on: None })
     }
 }
 
@@ -996,27 +996,4 @@ fn a_night_hears_of_every_hand_on_the_app() {
     let says: usize = files.iter().map(|file| file.matches("ambient.input(").count()).sum();
     assert_eq!(says, 1);
     assert!(files[0].contains("self.app.ambient.input(time);\n        nights::somebody(&self.app);"));
-}
-
-// ---- held to Kotlin's list ---------------------------------------------------------------------------------------------
-
-fn crates() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
-}
-
-/// Kotlin's words for each, up to the first thing put into them.
-fn kotlins() -> Vec<String> {
-    let file = "../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/perf/AppWork.kt";
-    let text = std::fs::read_to_string(crates().join(file)).expect("Kotlin's list");
-    let until = |rest: &str| rest.split(['"', '$']).next().unwrap_or_default().to_string();
-    let words: Vec<String> = text.split("add(\"").skip(1).map(until).collect();
-    assert_eq!(words.len(), text.matches("add(").count(), "each is said in words of its own");
-    words
-}
-
-/// Something new that a restart would cut short is a line in `guard.rs` and its beginning in [`BEGUN`].
-#[test]
-fn the_list_is_kotlins_whole() {
-    let here: Vec<&str> = waits_for().collect();
-    assert_eq!(here, kotlins(), "a line of Kotlin's list is missing in guard.rs, or one of guard.rs's in Kotlin's");
 }

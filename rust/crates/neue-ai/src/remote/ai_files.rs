@@ -147,6 +147,6 @@ impl Files for AiFiles {
     fn append(&self, path: &str, line: &str) -> Result<(), String> {
         let at = Self::at(path);
         self.folder(&at)?;
-        self.root.append(&at, line.as_bytes()).map_err(unwritten)
+        self.root.append_entry(&at, line.as_bytes()).map_err(unwritten)
     }
 }

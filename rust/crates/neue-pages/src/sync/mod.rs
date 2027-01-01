@@ -12,6 +12,8 @@ mod seen;
 mod shelf;
 mod stores;
 #[cfg(test)]
+mod stores_page_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 pub(crate) use tests::app as app_in;

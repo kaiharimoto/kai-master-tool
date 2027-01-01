@@ -82,8 +82,8 @@ impl Ways for Phone {
         Some(DEAF.into())
     }
 
-    fn transcribe(&self, _: &[u8], _: &str, _: f64, _: &Halt) -> Result<Vec<Line>, String> {
-        Err(DEAF.into())
+    fn transcribe(&self, _: &[u8], _: &str, _: f64, _: &Halt) -> (Vec<Line>, Option<String>) {
+        (Vec::new(), Some(DEAF.into()))
     }
 
     fn event(&self, words: &str) {
@@ -122,12 +122,8 @@ pub trait Ways: Send + Sync + 'static {
     /// `VideoListening.missing(model)`: why a video cannot be listened to here.
     fn deaf(&self, model: &str) -> Option<String>;
 
-    /// `VideoListening.transcribe`: what was said in a recording made at `rate`.
-    ///
-    /// # Errors
-    ///
-    /// Why it could not be heard.
-    fn transcribe(&self, sound: &[u8], model: &str, rate: f64, halt: &Halt) -> Result<Vec<Line>, String>;
+    /// `VideoListening.transcribe`: what was said in a recording made at `rate`, and why that is not all of it, where it is not.
+    fn transcribe(&self, sound: &[u8], model: &str, rate: f64, halt: &Halt) -> (Vec<Line>, Option<String>);
 
     /// `DiagnosticLog.event`.
     fn event(&self, words: &str);

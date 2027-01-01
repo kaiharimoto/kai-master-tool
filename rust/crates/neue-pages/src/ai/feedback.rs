@@ -14,5 +14,5 @@ pub(super) fn tap(root: &DataRoot, target: String, kind: &str) -> bool {
     if root.create_dir("ai").is_err() {
         return false;
     }
-    root.append(&format!("ai/{FILE}"), format!("{}\n", feedback::line(&tap)).as_bytes()).is_ok()
+    root.append_entry(&format!("ai/{FILE}"), format!("{}\n", feedback::line(&tap)).as_bytes()).is_ok()
 }

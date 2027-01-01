@@ -1,7 +1,7 @@
 //! Ai World for the app's lifetime (`Worlds.kt`): the worlds in `world/<id>/` of the app's folder, the one open, and what a
 //! person watches there: the editor's text, the terminal as a run prints, the boards, the log. The page
 //! ([`crate::pages`]) draws it and presses it. What Ai does in a world comes in here too, by the methods that take who does
-//! it, once Ai is brought over (R6.7).
+//! it.
 //!
 //! A run goes on a thread of its own, one at a time, and what it prints comes back in order. A world or a desk that is there
 //! and cannot be read is left as it is, said, and never written over.

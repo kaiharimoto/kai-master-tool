@@ -44,6 +44,7 @@ mod zone;
 use std::sync::Arc;
 use std::time::Instant;
 
+use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_devices::sound::{SystemMicrophones, SystemSpeaker};
 use neue_devices::whisper::Whisper;
 use neue_host::builder;
@@ -80,7 +81,7 @@ use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
 use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
-use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
+use winit::window::{CursorIcon, Fullscreen, Theme, Window, WindowId};
 
 /// Built with `--workspace` a release takes in what the tests ask of the data folder's rules, and would open nobody's data.
 const _: () = assert!(
@@ -167,6 +168,8 @@ struct App {
     worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
     /// Whether the window wears Ai's mark; none until it is open.
     marked: Option<bool>,
+    /// What light the Mac's title bar was last given.
+    titled: Option<Theme>,
     /// How long each press takes to be answered, where that is measured.
     times: Option<times::Times>,
     /// Which field the system's input method was last let into, and where the caret stood; none while it is kept out.
@@ -390,6 +393,22 @@ impl App {
         }
     }
 
+    /// What of the app the Mac's menu bar is drawn from now.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only the Mac has a bar.
+    fn bar_shows(&self) -> menu::Shows {
+        let app = &self.host.app;
+        menu::Shows::of(app.settings(), app.assistant())
+    }
+
+    /// The Mac's title bar dark with the dark looks and light with the others (`MacTitleBar`). The other systems draw theirs as they did.
+    fn wear_light(&mut self) {
+        let Some(shown) = self.shown.as_ref().filter(|_| cfg!(target_os = "macos")) else { return };
+        let theme = titled(self.host.app.settings());
+        if self.titled.replace(theme) != Some(theme) {
+            shown.window.set_theme(Some(theme));
+        }
+    }
+
     /// The slides' window opened, changed or closed as the page on show asks, and drawn when something on it changed.
     fn follow_slides(&mut self, event_loop: &ActiveEventLoop) {
         let Some(shown) = &self.shown else { return };
@@ -528,6 +547,7 @@ impl App {
         let proxy = self.proxy.clone();
         self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &shown.window, proxy));
         self.wear_mark();
+        self.wear_light();
         let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
         last_resort::puts_away(&shown.window);
@@ -775,6 +795,7 @@ impl App {
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
         self.wear_mark();
+        self.wear_light();
         if !waits {
             self.follow_writing();
         }
@@ -923,7 +944,7 @@ fn hosted(
     host.app.builder.away = Some(host.app.waker.clone());
     backups::began(&mut host.app, began);
     if let Some(trace) = crashed {
-        host.app.notes.say(neue_host::crash::note(trace));
+        host.app.notes.beside(neue_host::crash::note(trace));
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
@@ -968,6 +989,7 @@ fn hosted(
         proxy: proxy.clone(),
         worn: None,
         marked: None,
+        titled: None,
         times: times::Times::asked(),
         writes: None,
         source,
@@ -1017,7 +1039,7 @@ fn reaching_out(
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
     // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
     training::train_over(app, Arc::new(neue_prior::Desk::default()));
-    sounding(app);
+    let ears = sounding(app);
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
@@ -1038,7 +1060,7 @@ fn reaching_out(
             neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets.clone());
         }
         // A course studied in the person's own browser, once they ask for it.
-        let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION));
+        let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION, ears));
         neue_pages::study::opened_by(app, desk.clone());
         neue_pages::study::goes_with_ai(app);
         // Its trials, once the person allows them.
@@ -1079,18 +1101,22 @@ fn reaching_out(
     runs
 }
 
-/// This computer's microphone, speech and speaker, for the pages: nothing is opened until somebody listens or plays.
-fn sounding(app: &mut neue_pages::shell::App) {
-    let Some(data) = app.folder.clone() else { return };
+/// This computer's microphone, speech and speaker, for the pages: nothing is opened until somebody listens or plays. What a course's video is
+/// listened to with is given back: the same models and the same Whisper, which reads one once.
+fn sounding(app: &mut neue_pages::shell::App) -> Option<study::Ears> {
+    let data = app.folder.clone()?;
     let fetch = |url: &str, piece: &mut dyn FnMut(&[u8]) -> bool| {
         neue_net::speech::model(url, piece).map_err(|why| match why {
             neue_net::NetError::Status(code) => Unfetched::Status(code),
             other => Unfetched::Failed(neue_net::speech::said(&other, url)),
         })
     };
+    neue_devices::sound::logged_by(crashes::event);
     let microphones = Box::new(SystemMicrophones);
-    let voice = DeskVoice::new(Models::new(data, fetch), microphones, Arc::new(Whisper::default()), Aloud::here());
+    let (models, words) = (Models::new(data, fetch), Arc::new(Whisper::default()));
+    let voice = DeskVoice::new(models.clone(), microphones, words.clone(), Aloud::here());
     neue_pages::sound::sound_over(app, Arc::new(voice), Arc::new(SystemSpeaker));
+    Some(study::Ears { models, words, ffmpeg: ffmpeg(), cannot: neue_devices::whisper::cannot_run })
 }
 
 /// What a take is recorded with: this computer's microphones, and its cameras through the `FFmpeg` beside the app.
@@ -1112,6 +1138,11 @@ fn ffmpeg() -> Option<Program> {
     } else {
         folder.join("ffmpeg")
     })
+}
+
+/// The light a window's title bar is drawn in: dark for ink and light for paper, whatever ground lies over them, as Kotlin's Mac asks.
+fn titled(settings: &NeuePreferences) -> Theme {
+    if settings.theme == NeueTheme::Ink { Theme::Dark } else { Theme::Light }
 }
 
 /// The window's events, heard by the crash report while it stands and by the app from then on.
@@ -1148,7 +1179,7 @@ impl Preview {
             match hosted(source, &self.proxy, self.crashed.take().as_deref(), &self.began) {
                 Ok(mut app) => {
                     if self.cut_short {
-                        app.host.app.notes.say(Note::new(last::UNKEPT.to_string()).lasting(20_000));
+                        app.host.app.notes.beside(Note::new(last::UNKEPT.to_string()).lasting(20_000));
                     }
                     if let Some(file) = self.handed.take() {
                         app.dropped(&file);
@@ -1166,7 +1197,8 @@ impl Preview {
         #[cfg(target_os = "macos")]
         if self.app.is_some() && self.bar.is_none() {
             let proxy = std::sync::Mutex::new(self.proxy.clone());
-            self.bar = menu::MenuBar::up(TITLE, move |action| {
+            let shows = self.app.as_ref().map_or(menu::Shows { assistant: None }, App::bar_shows);
+            self.bar = menu::MenuBar::up(TITLE, shows, move |action| {
                 let proxy = proxy.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 let _ = proxy.send_event(AppEvent::Chosen(action));
             });
@@ -1210,6 +1242,10 @@ impl ApplicationHandler<AppEvent> for Preview {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(app) = &mut self.app {
             app.about_to_wait(event_loop);
+            #[cfg(target_os = "macos")]
+            if let Some(bar) = &mut self.bar {
+                bar.follow(app.bar_shows());
+            }
         } else {
             event_loop.set_control_flow(ControlFlow::Wait);
         }
@@ -1592,6 +1628,37 @@ mod tests {
         include_str!("main.rs").split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default()
     }
 
+    /// B1552: the dark look's title bar is dark, and the others' light, a ground of Material's over the dark one or not.
+    #[test]
+    fn a_title_bar_is_as_dark_as_its_look() {
+        use neue_core::stored::generated::{NeuePreferences, NeueTheme};
+        use winit::window::Theme;
+
+        let mut settings: NeuePreferences = neue_core::kotlinx::constant("{}");
+        assert_eq!(super::titled(&settings), Theme::Light);
+        for (theme, light) in [(NeueTheme::Ink, Theme::Dark), (NeueTheme::Paper, Theme::Light)] {
+            settings.theme = theme;
+            for (look, contrast) in [(None, "standard"), (None, "high"), (Some("material"), "standard")] {
+                (settings.look, settings.contrast) = (look.map(str::to_string), contrast.to_string());
+                assert_eq!(super::titled(&settings), light, "{look:?} {contrast}");
+            }
+        }
+        // It is given as the window opens, before it is seen, and whenever something may have changed.
+        let own = own();
+        let opens = own.split("\n    fn open(").nth(1).expect("it opens");
+        assert!(opens.find("self.wear_light();") < opens.find("set_visible(true)"));
+        assert_eq!(own.matches("self.wear_light();").count(), 2);
+    }
+
+    /// B1551: the bar follows Ai as each event is over, on the one system that has it.
+    #[test]
+    fn the_bar_follows_the_app_after_every_event() {
+        let waits = own().split("\nimpl ApplicationHandler<AppEvent> for Preview {").nth(1).expect("its events");
+        let waits =
+            waits.split("fn about_to_wait(").nth(1).and_then(|all| all.split("\n    fn ").next()).expect("its end");
+        assert!(waits.find("app.about_to_wait(event_loop);") < waits.find("bar.follow(app.bar_shows());"));
+    }
+
     /// B574: "Open with" on a deck's file ended the program with words for a terminal that nobody had open.
     #[test]
     fn a_file_it_is_opened_with_is_taken_in_and_said_where_it_is_open_already() {
@@ -1631,7 +1698,9 @@ mod tests {
             "WindowEvent::Ime(Ime::Commit(words)) => self.made(|host| host.composed(&words)),",
             "if event.state == ElementState::Pressed && self.host.is_making() => {}",
             // What hears and speaks, for the pages.
-            "\n    sounding(app);\n",
+            "\n    let ears = sounding(app);\n",
+            // The same models and the same Whisper hear a course's video.
+            "study::Desk::new(root, secrets.clone(), VERSION, ears)",
             // A key held to speak ends as it comes up, whether the hand or the system let go of it.
             "if event.state == ElementState::Released => {\n                if let Some(name) = keys::name(event.physical_key) {\n                    self.dispatch(Input::LetGo(Some(name)));",
             // The phone's preview is covered or not by itself.

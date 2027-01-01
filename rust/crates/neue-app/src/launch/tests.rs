@@ -265,11 +265,12 @@ fn a_persons_update_is_put_over_this_app_by_itself() {
     let script = read(Path::new(&of.kept("neue-update.cmd").expect("its place")));
     let (log, quit) = (of.path("update.log").expect("its place"), of.path("quit").expect("its place"));
     let pid = std::process::id().into();
-    // Whatever the installer ended with, the program that stands there afterwards is started: the old one where it failed.
+    // Whatever the installer ended with, the program that stands there afterwards is opened: the old one where it failed.
     let lines: Vec<&str> = script.lines().collect();
     let installs = lines.iter().position(|line| line.contains("msiexec /i")).expect("it installs");
-    assert!(lines[installs + 1].starts_with("set \"EXE=") && lines[installs + 2] == "start \"\" \"%EXE%\"", "{script}");
-    assert_eq!(script, unattended::windows_manual(&new, Some(WINDOWS_EXE), pid, &log, &quit).replace('\n', "\r\n"));
+    assert!(lines[installs + 1].starts_with("set \"EXE=") && lines[installs + 2] == "call :open", "{script}");
+    let manual = unattended::windows_opens(&unattended::windows_manual(&new, Some(WINDOWS_EXE), pid, &log, &quit));
+    assert_eq!(script, manual.replace('\n', "\r\n"));
 
     let of = place.at(Os::Mac, &a_bundle(&place));
     let new = of.kept("new.dmg").expect("its place");

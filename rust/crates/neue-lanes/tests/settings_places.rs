@@ -37,6 +37,7 @@ fn sources(folder: &Path, into: &mut Vec<PathBuf>) {
 /// A file's words as they are said: its comments and its tests left out, a string that goes on to a second line joined.
 fn said(source: &str) -> String {
     let source = source.split("\n#[cfg(test)]\nmod ").next().unwrap_or(source);
+    let source = source.split("\n#[cfg(all(test, ").next().unwrap_or(source);
     let code: Vec<&str> = source.lines().filter(|line| !kotlin::trim_start(line).starts_with("//")).collect();
     let mut out = String::new();
     for line in code {
