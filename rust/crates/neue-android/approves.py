@@ -201,8 +201,17 @@ class Approves(day.Day):
     def opens(self):
         """The desk's page on the phone, on the line to it."""
         phone = self.phone
-        # Where the line ended, as it does while the phone is locked, a Yes would be a letter for sync, which reaches no desk here.
+        # Where the line ended, as it does while the phone is locked, it is called again.
         if phone.sees("Try again", 1):
+            if phone.sees("Yes", 1):
+                # Sync is off here, so nothing would carry what was signed: none is asked for, and that is said (B1645).
+                phone.push("Yes", then=3)
+                right = phone.sees(r"Your desk is not reached, and sync is off on this phone.*", 5) and phone.without(ASKS)
+                self.held(bool(right), "with no line and no sync a Yes asks for nothing, and the page says that nothing was sent" if right else
+                          "with no line and no sync a Yes is asked for, or nothing says that it was not sent")
+                if phone.sees(ASKS, 1):
+                    phone.back()
+                    phone.wait(2)
             phone.push("Try again", then=3)
         elif not phone.sees("Yes", 1) and phone.reaches("Open the desk"):
             phone.push("Open the desk")
