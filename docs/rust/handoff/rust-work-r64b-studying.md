@@ -680,7 +680,7 @@ Reviewer C wrote the same 2–1 down each way it can be and asked every page wha
 - **Found on the way**: *Test scores* looked for the duels' records in `records/`, where there are none, and so never settled what Ai had called of a duel. It reads `duel/records/` now.
 
 - **B1861 and B1862** are in the same commit: the proposals' score read Prep's document alone, and *Test scores* looked in `records/`. By its lines Kotlin has neither (`AiProposals.kt` reads the
-  ledger, `AiPredict.kt` the table's results).
+  ledger, `AiPredict.kt` the table's results). 1.90.3 (`b670a5dabc`) has both, and B1889 too, by its lines.
 - Reviewer C: yes, with a best of three played through the Lounge's own window. Of two matchups with one deck the last made lends its cover cards now, as on every page. **Left**: of a match
   with no Game 1 written down, the draws of an earlier one with the same opponent count too, which offers one *Game* more than there is.
 
@@ -694,7 +694,7 @@ Claude at the desk takes back one line of a night's work, with a reason. The mor
   journal, so a report of yesterday says it too.
 - **Ai** answers by `playbook_search`, in the panel and to the person alone: under what it found stands what of a night's work was taken back and is in the playbook no more, by whom and why. Those that
   the query names, or the last five. An exam, the lab and a swarm's agent are told nothing of it.
-- **Nowhere the person's own no**: in Heavy Swarm an undo of Claude's was counted as theirs, "you reversed 2 of its last 10", which paused the advisor for a kind of draft, and its reason was handed to
+- **Nowhere the person's own no (B1889)**: in Heavy Swarm an undo of Claude's was counted as theirs, "you reversed 2 of its last 10", which paused the advisor for a kind of draft, and its reason was handed to
   the advisor as the person's. Kotlin does both, by reading. It counts for neither now. The list of decisions names Claude (B1800, r68a).
 - **Four small files and a test are r68a's**, taken as they stand there, for `by_claude` and `claudes_reason`: the join has nothing to settle in them. Without r68a's undo that writes the name, nothing
   is said, as today.

@@ -1,5 +1,5 @@
 //! What Claude at the desk decides of Heavy Swarm's drafts is never the person's own word on the advisor: it neither agrees nor reverses in their
-//! name, pauses no class and is no precedent (B1842).
+//! name, pauses no class and is no precedent (B1889).
 
 use neue_core::ai::swarm::keep::draft::Who;
 use neue_core::ai::swarm::keep::keep_journal::{DESK, DecidedBy, JournalEntry, JournalOutcome, OPERATOR};
