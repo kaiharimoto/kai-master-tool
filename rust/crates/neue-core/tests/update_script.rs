@@ -1,5 +1,6 @@
 //! Where this app's update on Windows is otherwise than Kotlin's, on purpose: the lane holds Kotlin's own script.
 
+use neue_core::kotlin;
 use neue_core::operator::unattended::{self, ALIVE, WindowsUpdate};
 
 const UPDATE: WindowsUpdate<'_> = WindowsUpdate {
@@ -57,7 +58,7 @@ fn an_installer_owed_a_restart_did_install() {
 fn a_script_asks_again_where_windows_turns_the_program_away() {
     let (exe, log, quit) = (UPDATE.exe, UPDATE.log, UPDATE.quit);
     let once = "start \"\" \"%EXE%\"";
-    let begins = |script: &str| script.lines().filter(|line| line.trim_start().starts_with(once)).count();
+    let begins = |script: &str| script.lines().filter(|line| kotlin::trim_start(line).starts_with(once)).count();
     for (script, times) in [
         (unattended::windows_owing(&UPDATE), 3),
         (unattended::windows_manual(UPDATE.new_msi, Some(exe), 7, log, quit), 1),
