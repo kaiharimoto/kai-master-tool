@@ -623,6 +623,18 @@ impl Faces {
         self.keep_sharp(SHARP);
     }
 
+    /// The decodes that what was drawn since wanted, made here and now: for a picture that is drawn on a thread with time, as a video's
+    /// are. Whether there were any, and what was drawn is to be drawn again.
+    pub(crate) fn sharpened(&mut self) -> bool {
+        let Some(library) = self.library.clone() else { return false };
+        let wanted = std::mem::take(self.sharper.get_mut());
+        for (passcode, width) in &wanted {
+            self.put_sharp(*passcode, *width, library.decode(*passcode, *width));
+        }
+        self.keep_sharp(SHARP / 2);
+        !wanted.is_empty()
+    }
+
     /// No more than `most` bytes of the originals' decodes kept, beside those drawn now.
     fn keep_sharp(&mut self, most: usize) {
         // What was drawn longest ago goes first, and nothing drawn in this frame or the one before.
