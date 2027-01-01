@@ -1,6 +1,6 @@
 # B1601: a data folder on a share or a mapped drive
 
-31 December 2026. Nothing is built. *Read* is from our code, SQLite's source as it is built here (3.50.2) or a page named below; nothing was tried on Windows or on a share.
+31 December 2026. Nothing is built. *Read* is from our code, SQLite's source as it is built here (3.50.2) or a page named below. What was tried since is [below](#what-the-trial-said).
 
 **My view: open there, in the app itself, on Windows, after the switch, and only with the folder held: at the opening, and anew after every cut, before a byte is written.** A lock alone is not enough for
 two computers with copies of their own, so the file for each computer and a backup on this one come with the opening, and not after it (critic A). A school or a company chooses such a folder for the person (Folder Redirection of AppData), and
@@ -46,6 +46,25 @@ when, so that another is told that name and opens nothing; and when a backup on 
 - Until any of this is built (fcb8bf608a): *Neue cannot keep its data on a network drive yet. Nothing was changed. Its folder: \\\\server\\...* That the version before could is left out: it would have to be
   taken back once that one is not to be had.
 
+## What the trial said
+
+Run 53063872886, 1 January 2027, `windows-latest`, a share of the machine with itself. All five planted faults were found, and all that must hold did, by the share's path and by a mapped drive.
+
+| | By the path | By the drive | Its own disk |
+| --- | --- | --- | --- |
+| The lock | Keeps another out; free 5 ms after its program was ended | The same, 6 ms | Not asked |
+| 200 saves over a file that is read without a pause | All went through, 180 refusals on the way, 43 s. Never half a file, never none | 178 refusals, 41 s | **Not asked** |
+| A save over a file that is kept open | Refused: access is denied | The same | **Not asked** |
+| 1,000 files, the middle one | 5.4 ms | 5.5 ms | 4.0 ms |
+| 1,000 rows, the middle one | 15.1 ms | 14.9 ms | 15.3 ms |
+| Taken away in a save, and back | Nothing lost that was said to be done | The same | - |
+
+- **New**: on a share a save is refused for as long as another program has the file open, and under a reader that never rests nearly every one was refused at first. The app tries four times in an eighth of a
+  second and then owes it. Whether the machine's own disk does better in this very trial was not asked, which is a gap in it; `replaced.rs`, whose reader rests a little more on a Windows disk, asks that every save go through in those four tries.
+- **The lock of a program that lived through the cut was still there.** That cut was a second or two, and the trial does not show that the program's own line was cut with it. It says nothing of a long
+  one, or of a server that starts again. So the rule stands: held anew before the first write.
+- The times say nothing of a real line, for there was none.
+
 ## Offline Files
 
 **What a person would notice.** Nothing while it happens: both computers open, both save, neither says a word. Once they meet the server again, Windows' Sync Center counts a conflict and asks which version of
@@ -70,8 +89,7 @@ That is worth having on any drive that travels, not on a share alone: a folder k
 1. **A trial, before a line of the app.** It is written: `tools/rewrite/on-a-share.py`, and the job as text beside this page, `rust-on-a-share.yml.txt`. A Windows runner shares a folder with itself; the
    app's own doors try the lock from two programs, the rename over a file being read and one kept open, a thousand saves with their time beside the same on its own disk, and the share taken away in the
    middle of a save and brought back. Five faults are planted first and must be found, a rename in two steps among them. **Such a share is one computer**: that two computers keep each other out is still untried
-   after it, and wants two machines. It shows no slow line, no other server and no Offline Files. **Tried only with a plain folder on Linux**
-   (`--pretend`): what makes the share has never run.
+   after it, and wants two machines. It shows no slow line, no other server and no Offline Files. It has run: see above.
 2. **The hold, for as long as the app lives**, and this before anything opens there: whether the lock still stands is asked at the one door all writes go through, once a write or a read there has met a line that was cut,
    and nothing passes it until the folder is held anew.
 3. **With the opening, and not later**: the file for each computer (`open/...`), and backups kept on this computer by themselves, for with Offline Files the lock is true and worth nothing.
