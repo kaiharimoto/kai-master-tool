@@ -255,6 +255,7 @@ impl Center {
         let Some(write) = writes.of(conversation).into_iter().find(|w| w.n == n) else {
             return Err(format!("This crew has no write {n}, or its record does not read just now."));
         };
+        writes.may_keep(conversation, &write).map_err(|why| operator_codes::say(operator_codes::LAW, &why))?;
         let unknown = writes.unknown(conversation);
         if !write.tainted() && unknown.is_empty() {
             return Ok(plain);

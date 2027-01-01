@@ -68,6 +68,7 @@ fn folder(conversation: &str) -> String {
     format!("{FOLDER}/{}", safe_id(conversation))
 }
 
+mod noes;
 mod under_way;
 
 /// `CrewReview.deleted(conversation)`: what says that the conversation was deleted, beside the writes of it that wait.
@@ -400,13 +401,29 @@ impl Reviews {
         out
     }
 
-    /// `keep(conversation, n, why)`: `why` is who kept it and on what, when it was not the person's own hand.
+    /// `keep(conversation, n, why)`: `why` is who kept it and on what, when it was not the person's own hand. The questions are asked first:
+    /// one the person said no to there is kept by nobody else, and by no word of theirs from before it.
+    ///
+    /// # Errors
+    ///
+    /// It is decided already, the person said no to it or that is not known, or it was not written down.
+    pub fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
+        let _turn = self.turn();
+        self.no_stands(conversation, n)?;
+        self.keeps(conversation, n, why)
+    }
+
+    /// The person's own press at this window, on what it shows them now: their newest word.
     ///
     /// # Errors
     ///
     /// It is decided already, or was not written down.
-    pub fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
+    pub fn keep_pressed(&self, conversation: &str, n: i32) -> Result<(), String> {
         let _turn = self.turn();
+        self.keeps(conversation, n, "")
+    }
+
+    fn keeps(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
         let all = self.known(conversation)?;
         if !all.iter().any(|w| w.n == n && w.pending()) {
             return Err(DECIDED.to_string());
@@ -432,6 +449,7 @@ impl Reviews {
         if !all.iter().any(|w| w == was && w.pending()) {
             return Err(DECIDED.to_string());
         }
+        self.no_stands(conversation, was.n)?;
         let place = kept(&*self.files, &was.path)?;
         if !stands(place.as_deref().unwrap_or_default()) {
             return Err("What it wrote is not there as it was judged.".to_string());

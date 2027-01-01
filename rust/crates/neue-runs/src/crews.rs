@@ -770,7 +770,7 @@ impl page::Engine for Runs {
     }
 
     fn keep(&self, conversation: &str, n: i32) -> Result<(), String> {
-        self.crews.reviews().keep(conversation, n, "")?;
+        self.crews.reviews().keep_pressed(conversation, n)?;
         self.window.beat.changed();
         Ok(())
     }
