@@ -1100,5 +1100,7 @@ to hunt/platform's `9718b73834` (B1760) and to r67b-apps' `550af2fd4f` in words 
 
 **1 January, 20:10 UTC.** The eleven sentences of `privacy-next.md` are one question of the page, number 10, each beside today's words and some of them shorter.
 
+**r713 `348a7a0ae3`** (B1870, B1873): yes; as_of 5, past_day 3, two plants caught. **improve-a `1dbd0d61c7`** (B1887, the picture): yes. **r67c `d713716d5b`** (the next question by itself): yes, by reading and the picture; a second click of two answers nothing for 0.7 s. **A day on a train's line**: [critic-a-on-a-train.md](critic-a-on-a-train.md), two musts.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
