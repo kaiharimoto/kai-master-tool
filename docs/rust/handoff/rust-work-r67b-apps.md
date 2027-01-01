@@ -28,6 +28,17 @@
   here; the other is then under History.", with *Open it*. One's own version is the oldest step of Undo where the deck is open; what came is kept among the deck's versions first, so
   that Undo loses it nowhere. Settings keeps what the last sync that did something did. **Kai sees it before it joins**:
   `r67b-b1724-note-desk.png`, `r67b-b1724-note-phone.png`.
+- **What a sync says and keeps, four commits, to be read by reviewer A, the words by critic A, and seen by kai before they join** (`r67b-b1751-note-desk.png`, `-phone.png`):
+  - `ab7bb3830b` **B1752**: each thing that travels is said by a person's word (`neue-pages/src/sync/called.rs`), never by its path; a test asks it of every place on
+    the list of stores.
+  - `06940cf1e9` **B1751, the first meeting**: what a device had before it met the others is put in `sync/kept` and said. Shown on the code before it: it was written over with
+    no word. What a power cut left empty is not kept.
+  - `9bef1ae9be`, `afb4d09955` **B1751, what gives way** in a document both changed: a list of cards, an event, a game, the look Material and the profile are each kept as a small file of their own and said, with whose is newer
+    (`neue-core/src/sync/gave_way.rs`; `WORTH` and `QUIET` hold every field that travels). All that one sync put aside is one note.
+  - `ea8b439bd5` **B1776**: what a damaged list names as surely another kind of file is not taken, not said on, and named once a sync (`neue-core/src/sync/kinds.rs`). What may be a later
+    version's still waits. Looked into: decks, webs, settings, Prep, the format; not the rest. `a_folder_of_broken_and_strange_files…` holds without the line that
+    removed the earlier phones' lists, over 190 seeds.
+  - **The kept answers of `sync-engine` move**, by an `aside …` more in eight cases, and one whose store goes away at the n-th request. r710a-sync writes them.
 - **What acts, and what a restore does with it** ("as it was" is right for work, and wrong for what starts, spends or lets somebody in):
 
   | What | After a restore | Held by |
