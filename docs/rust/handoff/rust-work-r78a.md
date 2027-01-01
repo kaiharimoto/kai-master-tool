@@ -87,7 +87,7 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
 4. **None of the eight in kai's week**, by the lead's word. What kai would see anew: `r78a/lying-down.png` and `upright.png`. The kept pictures: d5421f02e2, alone.
 5. **Held by** `neue-pages/tests/phone_words.rs`, `lying_room.rs` and `follows.rs`; `Placed::cut_words` of the kit says which words end before they are said.
 6. **Checked:** clippy, neue-kit, neue-host and neue-pages whole, stale and rest_law. **Whose yes:** hunt/pages, for B1581 (31 December, 18:57 UTC); and for the rest by reading (19:25 UTC); its two small notes are answered by 66297acb25, which it has not read. The pictures are kai's.
-7. **Next:** what the next walk says; the lead starts it.
+7. **The walk on the line** (run 53053445703, 37cb325914): both tablets green; the six phones fell in the walk alone, at Settings in the index lying down, which scrolls there. Mended at 13a4517ff2. B1581, GIF, HEIC and AVIF went through on all it asks them of.
 8. **B1589, for kai's week** (`r78a/B1589.patch`, on c0780e5e75): what a phone saves and Skia does not read is made a PNG or a JPEG by Android's own decoder where
    a picture is pasted, dropped or chosen. r67b-apps says yes and compiled it against SDK 36 (19:49 UTC); no emulator yet. Its walk step is 08453dd558, which goes
    on after 4be3440ee8, 6def8816b2 and df28ea43d8 and wants B1589 in the APK.
