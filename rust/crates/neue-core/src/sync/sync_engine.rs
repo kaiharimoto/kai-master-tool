@@ -724,19 +724,43 @@ impl Pass<'_> {
     /// Every step in its order, some at a time where the store is a folder here. However they end, what came is on the disk and
     /// written down.
     fn all(&mut self, steps: Vec<Step>) -> Result<(), SyncError> {
-        let at_once = if self.engine.store.near() { AHEAD } else { 1 };
+        let near = self.engine.store.near();
         let mut steps = steps.into_iter().peekable();
         while steps.peek().is_some() {
-            let some: Vec<Step> = steps.by_ref().take(at_once).collect();
-            if at_once > 1 {
+            let some: Vec<Step> = steps.by_ref().take(AHEAD).collect();
+            self.comes(&some);
+            if near {
                 self.ahead(&some);
+                self.each(some)?;
+            } else {
+                some.into_iter().try_for_each(|step| self.each(vec![step]))?;
             }
-            let done = some.into_iter().try_for_each(|step| self.step(step));
-            self.engine.local.settle();
-            self.read.borrow_mut().clear();
-            done?;
         }
         Ok(())
+    }
+
+    fn each(&mut self, steps: Vec<Step>) -> Result<(), SyncError> {
+        let done = steps.into_iter().try_for_each(|step| self.step(step));
+        self.engine.local.settle();
+        self.read.borrow_mut().clear();
+        done
+    }
+
+    /// Of `steps`, those that put another device's version whole over one that is here are said before any is done.
+    fn comes(&self, steps: &[Step]) {
+        let whole = |path: &str| matches!(self.engine.local.rule(path), ConflictRule::KeepBoth | ConflictRule::Newer);
+        let coming = steps.iter().filter_map(|step| match step {
+            Step::Take { path, version, republish: false } => Some((path, version)),
+            Step::Conflict { path, remote, local_wins: false, .. } if whole(path) => Some((path, remote)),
+            _ => None,
+        });
+        let coming = coming.filter(|(path, version)| {
+            version.content().is_some() && guide_deck(path).is_none() && self.snapshot.contains_key(*path)
+        });
+        let coming: Vec<_> = coming.map(|(path, version)| (path.clone(), version.clone())).collect();
+        if !coming.is_empty() {
+            self.engine.local.comes(coming);
+        }
     }
 
     /// The files of the next `steps` written ahead, those that only go out and those that only come in. What does not read, or has changed

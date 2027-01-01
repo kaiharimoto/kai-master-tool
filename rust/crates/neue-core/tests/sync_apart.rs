@@ -12,7 +12,7 @@ use neue_core::sync::sync::{
     LocalItem, Manifest, SyncError, SyncLocal, SyncReport, SyncState, SyncStore, Version, decode, encode,
 };
 use neue_core::sync::sync_engine::SyncEngine;
-use neue_core::sync::taken::{self, Taken, Undone, Was};
+use neue_core::sync::taken::{self, Taken, Unended, Was};
 
 type Files = BTreeMap<String, Vec<u8>>;
 
@@ -30,7 +30,7 @@ struct Device {
     aside: RefCell<Vec<String>>,
     /// What came in a sync that ended early, which the app writes down as it comes.
     taken: RefCell<Vec<Taken>>,
-    undone: RefCell<Vec<Undone>>,
+    unended: RefCell<Unended>,
     /// The lists it put into its store since its state was last saved.
     sent: RefCell<Vec<i64>>,
     /// How many of the store's requests are answered before it goes away.
@@ -100,7 +100,7 @@ impl SyncLocal for Device {
         Ok(())
     }
     fn undone(&self, items: &Map<String, Version>, snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
-        taken::stands(items, &self.undone.borrow(), snapshot)
+        taken::stands(items, &self.unended.borrow(), snapshot)
     }
     fn keep_aside(&self, _: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
         self.aside.borrow_mut().push(format!("{from}: {}", String::from_utf8_lossy(bytes)));
@@ -119,7 +119,7 @@ impl Device {
             state,
             aside: RefCell::default(),
             taken: RefCell::default(),
-            undone: RefCell::default(),
+            unended: RefCell::default(),
             sent: RefCell::default(),
             left: Cell::new(u32::MAX),
             now: Cell::new(1_000),
@@ -133,6 +133,7 @@ impl Device {
             items: Map(vec![(path.into(), version.clone())]),
             last_sync: self.state.borrow().last_sync,
             was: Map(was.into_iter().map(|was| (path.into(), was)).collect()),
+            comes: Map::default(),
         });
     }
 
@@ -160,7 +161,7 @@ impl Device {
         let device = self.name.to_lowercase();
         let engine = SyncEngine { store: self, local: self, device: &device, device_name: self.name, clock: &clock };
         let mut state = self.state.borrow().clone();
-        self.undone.replace(taken::lay_over(&mut state, self.taken.borrow().iter().cloned()));
+        self.unended.replace(taken::lay_over(&mut state, self.taken.borrow().iter().cloned()));
         let (next, report) = engine.run(&state, None)?;
         self.state.replace(next);
         self.taken.borrow_mut().clear();

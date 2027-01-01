@@ -2,6 +2,7 @@
 //! against an edit, a sync cut off, a clock an hour out, a device an older version, and a device that lost its library. Once
 //! both have synced twice they hold the same, and nothing either wrote is gone but by a rule of `docs/SYNC.md`.
 
+mod ended_between;
 mod fortnight;
 mod gone;
 mod lost_file;
@@ -1035,9 +1036,9 @@ fn a_journal_of_another_library_is_passed_over() {
     let place = pair.place();
     let taken = (0..60).any(|at| {
         let _ = pair.phone.sync(&Fails { place: &place, left: Cell::new(at), after: false });
-        pair.phone.root.read("sync/taken.jsonl").is_ok()
+        pair.phone.root.read("sync/taken.jsonl").is_ok() && pair.phone.decks().contains(&"two".to_string())
     });
-    assert!(taken && pair.phone.decks().contains(&"two".to_string()));
+    assert!(taken);
     pair.phone.app.borrow_mut().library = None;
     std::fs::write(pair.phone.dir.path().join("data").join(neue_store::FILE), older).expect("put back");
     pair.phone.restart();
@@ -2491,7 +2492,7 @@ fn as_sync_is_opened_what_was_deleted_is_said() {
     let state = SyncState { device: "rs-d".into(), items: all(&agreed), last_sync: 5 };
     root.write("sync/state.json", sync::encode(&state).expect("words").as_bytes()).expect("written");
     let was = Map(paths.iter().map(|path| ((*path).to_string(), Was { hash: "a".into(), at: 1 })).collect());
-    let line = Taken { device: "made-up".into(), items: all(&goes), last_sync: 5, was };
+    let line = Taken { device: "made-up".into(), items: all(&goes), last_sync: 5, was, comes: Map::default() };
     let lines = format!("{}\n", sync::encode(&line).expect("words"));
     root.write("sync/taken.jsonl", lines.as_bytes()).expect("written");
     reached_by(&mut app, std::sync::Arc::new(Nowhere), Secrets::new(root.clone(), None));
@@ -2499,7 +2500,10 @@ fn as_sync_is_opened_what_was_deleted_is_said() {
     let said: Taken =
         sync::decode(neue_core::kotlin::trim(now.strip_prefix(&lines).expect("after what was there"))).expect("a line");
     let gone = paths[..3].iter().map(|path| ((*path).to_string(), goes.clone())).collect();
-    assert_eq!(said, Taken { device: "made-up".into(), items: Map(gone), last_sync: 5, was: Map::default() });
+    assert_eq!(
+        said,
+        Taken { device: "made-up".into(), items: Map(gone), last_sync: 5, was: Map::default(), comes: Map::default() }
+    );
 }
 
 /// Rewritten with the length and the time it had, a file reads as unchanged until what came is refused; then it is read again.

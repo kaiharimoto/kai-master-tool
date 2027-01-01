@@ -17,7 +17,7 @@ use neue_core::kotlinx::Map;
 use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, Ancestors, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
-use neue_core::sync::taken::{self, Undone, Was};
+use neue_core::sync::taken::{self, Unended, Was};
 use neue_core::sync::{json_merge, sync_engine, synced_deck, synced_prefs};
 use neue_profile::DataRoot;
 use neue_profile::names::Names;
@@ -146,8 +146,8 @@ pub(super) struct Items<'a> {
     pub art: Cell<Art>,
     /// The library's mark, where what comes may be written down as agreed before the sync ends.
     pub agrees: RefCell<Option<memory::Over>>,
-    /// The deletions that a sync that ended early wrote down, and may not have done.
-    pub undone: RefCell<Vec<Undone>>,
+    /// What a sync that ended early wrote down ahead, and may not have done.
+    pub unended: RefCell<Unended>,
     /// The times of this device's lists that earlier syncs put into the store and may not have ended after ([`memory::lists`]).
     pub lists: RefCell<String>,
     /// What was deleted from the shelf, where it waited unread: nothing is written down of it.
@@ -190,7 +190,7 @@ impl<'a> Items<'a> {
             aside: RefCell::default(),
             art: Cell::default(),
             agrees: RefCell::default(),
-            undone: RefCell::default(),
+            unended: RefCell::default(),
             lists: RefCell::default(),
             passed: RefCell::default(),
             stores: RefCell::default(),
@@ -833,6 +833,12 @@ impl SyncLocal for Items<'_> {
         }
     }
 
+    fn comes(&self, items: Vec<(String, Version)>) {
+        if let Some(over) = self.agrees.borrow().as_ref() {
+            memory::comes(&self.root, over, items);
+        }
+    }
+
     fn coming(&self, files: Vec<(String, Vec<u8>)>) -> Vec<String> {
         let here = self.place_decks(&files);
         // Only what has a place here, with nothing in its way; the rest is looked at as its turn comes.
@@ -865,7 +871,7 @@ impl SyncLocal for Items<'_> {
     }
 
     fn undone(&self, items: &Map<String, Version>, snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
-        let mut stands = taken::stands(items, &self.undone.borrow(), snapshot);
+        let mut stands = taken::stands(items, &self.unended.borrow(), snapshot);
         // Told as deleted, it would go on every device that takes the name.
         stands.0.retain(|(path, version)| version.deleted || snapshot.contains_key(path) || !stays(path));
         stands

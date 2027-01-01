@@ -12,7 +12,7 @@ use neue_core::kotlin;
 use neue_core::kotlinx::Map;
 use neue_core::sync::own_place;
 use neue_core::sync::sync::{self, SyncError, SyncState, Version};
-use neue_core::sync::taken::{self, Taken, Undone, Was};
+use neue_core::sync::taken::{self, Taken, Undone, Unended, Was};
 use neue_profile::DataRoot;
 use neue_store::{Database, prefs};
 
@@ -161,8 +161,8 @@ pub(crate) fn read(root: &DataRoot, place: &str, mark: &str, switched: bool) -> 
 
 /// What came whole in syncs that ended early, laid over `state`: agreed all the same (`docs/rust/BUGS.md`, B551). Taken for
 /// changes made here, each would be kept beside what the other device made of it since. Whether more of it may be written down:
-/// not before something was agreed with this place by this library, for until then it is met afresh; then, the deletions of it that may
-/// not have been done.
+/// not before something was agreed with this place by this library, for until then it is met afresh; then, what of it may not have been
+/// done.
 ///
 /// # Errors
 ///
@@ -172,7 +172,7 @@ pub(crate) fn resume(
     state: &mut SyncState,
     place: &str,
     mark: &str,
-) -> Result<Option<Vec<Undone>>, String> {
+) -> Result<Option<Unended>, String> {
     if !holds(root, place, mark)? || stored(root)?.is_none_or(|kept| kept.device != state.device) {
         return Ok(None);
     }
@@ -187,6 +187,20 @@ pub(crate) type Over = (Mark, i64);
 pub(crate) fn took(root: &DataRoot, over: &Over, came: Vec<(String, Version)>) {
     if let Ok(line) = line(over, came, None) {
         let _ = root.append(TAKEN, line.as_bytes());
+    }
+}
+
+/// Each of `coming` is about to be written over what is here: on the disk before it is.
+pub(crate) fn comes(root: &DataRoot, (mark, last_sync): &Over, coming: Vec<(String, Version)>) {
+    let taken = Taken {
+        device: mark.clone(),
+        items: Map::default(),
+        last_sync: *last_sync,
+        was: Map::default(),
+        comes: Map(coming),
+    };
+    if let Ok(line) = sync::encode(&taken) {
+        let _ = root.append_line(TAKEN, format!("{line}\n").as_bytes());
     }
 }
 
@@ -207,7 +221,13 @@ fn line(
     was: Option<(String, Was)>,
 ) -> Result<String, SyncError> {
     let was = Map(was.into_iter().collect());
-    let line = sync::encode(&Taken { device: mark.clone(), items: Map(came), last_sync: *last_sync, was })?;
+    let line = sync::encode(&Taken {
+        device: mark.clone(),
+        items: Map(came),
+        last_sync: *last_sync,
+        was,
+        comes: Map::default(),
+    })?;
     Ok(format!("\n{line}\n"))
 }
 
@@ -219,8 +239,8 @@ pub(super) fn began(root: &DataRoot, library: &Database, here: impl Fn(&str) -> 
     let mut state = on_disk(root)?;
     let over = (mark, state.last_sync);
     let ours = lines.into_iter().filter(|taken| taken.device == over.0);
-    let undone = taken::lay_over(&mut state, ours);
-    let gone: Vec<_> = undone.iter().map(Undone::said).filter(|(path, _)| !here(path)).collect();
+    let unended = taken::lay_over(&mut state, ours);
+    let gone: Vec<_> = unended.undone.iter().map(Undone::said).filter(|(path, _)| !here(path)).collect();
     if gone.is_empty() {
         return None;
     }

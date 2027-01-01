@@ -370,6 +370,10 @@ pub trait SyncLocal {
     /// Kotlin's, which agrees nothing of a sync that ends early (`docs/rust/BUGS.md`, B551). A guide is not told of.
     fn took(&self, _path: &str, _version: &Version) {}
 
+    /// Each of `items` is about to be written over what is here, as its version says: on the disk before it is, so that one that came as the
+    /// app ended is known for what came ([`super::taken::stands`]). A help: what cannot be written down is as it was before.
+    fn comes(&self, _items: Vec<(String, Version)>) {}
+
     /// `coming(files)`: what is about to be [`SyncLocal::apply`]'d, by path: a help as [`SyncStore::ahead`] is. Answers those that are
     /// in their place already, before their turn: they came, whatever becomes of the rest of this sync ([`SyncLocal::took`]).
     fn coming(&self, _files: Vec<(String, Vec<u8>)>) -> Vec<String> {
@@ -392,7 +396,8 @@ pub trait SyncLocal {
     }
 
     /// `undone(items, snapshot)`: what was agreed, `items`, but for the deletions that [`Self::deletes`] was told of and that a sync that
-    /// ended there did not do: what was to go is in `snapshot` as it was ([`super::taken::stands`], B1285).
+    /// ended there did not do, and with what [`Self::comes`] was told of and that came: what was to go is in `snapshot` as it was, and what
+    /// was to come as it was to be ([`super::taken::stands`], B1285).
     fn undone(&self, items: &Map<String, Version>, _snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
         items.clone()
     }
