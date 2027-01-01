@@ -261,6 +261,31 @@ fn only_the_rows_in_sight_are_made() {
     assert!(reading.down() > 30_000, "{}", reading.down());
 }
 
+/// A chapter copied with the ids of its blocks, as a book from elsewhere may have it: a turn of the wheel goes on, and never back to the first
+/// of the rows by one name.
+#[test]
+fn a_book_whose_blocks_share_their_ids_is_read_to_its_end() {
+    let mut book = guide();
+    for i in 0..6 {
+        let mut next = book.chapters[0].clone();
+        next.id = format!("more-{i}");
+        book.chapters.push(next);
+    }
+    let long = guide_book::write(&book).expect("a guide");
+    let mut reading = Reading::new(Form::Desk, (1_920, 1_080), 1.0, Some(&long));
+    let mut down = reading.down();
+    loop {
+        reading.wheel(5.0);
+        let now = reading.down();
+        assert!(now >= down, "from {down} back to {now}");
+        if now == down {
+            break;
+        }
+        down = now;
+    }
+    assert!(down > 30_000, "{down}");
+}
+
 #[test]
 fn nothing_asks_for_a_frame_while_nothing_moves() {
     let mut reading = Reading::desk();
@@ -1674,6 +1699,21 @@ fn a_page_that_cannot_be_made_is_said_in_the_editor_that_asked() {
     assert!(reading.hands.app.notes.said().is_none_or(|note| !note.words().contains("art pack")));
 }
 
+const EMPTY: &str = " cannot be empty.";
+
+/// A heading that has no words yet is opened to be given some, and is not scolded for it before anything is typed.
+#[test]
+fn a_heading_without_words_is_not_scolded_as_it_is_opened() {
+    let mut reading = Reading::desk();
+    reading.rewrite(|book| book.title = String::new());
+    let mut reading = writing(reading);
+    reading.click("reader:title");
+    assert!(reading.has("editor:field:title") && !reading.mentions(EMPTY), "{:?}", reading.said());
+    reading.click("editor:field:title");
+    reading.typed("Dusk");
+    assert!(!reading.off("editor:save"));
+}
+
 #[test]
 fn ctrl_s_saves_a_passage_and_never_one_with_a_problem_and_esc_asks_first() {
     let mut reading = writing(Reading::desk());
@@ -1686,6 +1726,7 @@ fn ctrl_s_saves_a_passage_and_never_one_with_a_problem_and_esc_asks_first() {
     }
     reading.key_with("s", (true, false));
     assert!(reading.has("editor:save") && reading.file(&path) == before, "a guide has a title");
+    assert!(reading.mentions(EMPTY), "{:?}", reading.said());
     reading.typed("Dusk");
     reading.key("escape");
     assert!(reading.says("Discard your unsaved changes?"));

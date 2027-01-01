@@ -690,7 +690,7 @@ impl Center {
                 Came::Found(Err(why)) | Came::Died(why) => {
                     // The setup has gone on by now, so it is said in a note too; the passcode before it, if any, works still.
                     let words = format!("{UNKEPT_PASSCODE}: {why}");
-                    app.note(words.clone());
+                    app.note_lasting(words.clone(), 10_000);
                     self.problem = Some(words);
                 }
                 Came::Over => {}

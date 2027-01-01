@@ -1,0 +1,85 @@
+# kai's week, for the two of us
+
+What has to be true before each day, and what we do when a line of [kai's page](kais-week.md) does not go as it says. For the lead and `release-prep/installs`.
+kai reads only the other page.
+
+**The week's commit is `fc173d07f9`** (1.90.2, files of run 52941355315, at GitHub until 30 January) until 1.90.3 is out of its runs; from then on it is that one's, and every run named here is made on it. The old versions are 1.3.9 and 1.5.15.
+
+## When anything has to be mended
+
+1. **On the week's commit, never on the joined tree**: a `claude/**` branch from `fc173d07f9`, or from the newest 1.90's commit. The mend, its test that failed first, nothing else.
+2. A reader's yes. For storage, sync or installing: Reviewer C.
+3. **The lead starts five at once**, on that branch: `rust.yml`, `rust-android.yml`, `rust-switch-trial.yml` and `rust-release.yml` with the next number as `version` (1.90.4 after 1.90.3) and no `publish`, and where a page below names one,
+   its walk. **A little over four hours**: `rust.yml` was the longest on 31 December (3 h 57), the release's trial took 3 h 28, the switch trial two hours.
+   Then `rust-week-boxes.yml` with `trial=` that release run, 8 minutes. A run that only lost its network is started again; one test that fell is a no for the commit.
+4. `python3 -I tools/release/passed.py <the whole id>` says yes. Then kai gets the new run's page, its number, and which days to do again. **Every device that has a 1.90 takes the new one**, also where only the tablet was wrong: 2.0.0 is built from the one commit all of them ran.
+5. The mend is joined to the lead's line, and from there to the joined tree, after kai has the file.
+
+**So a fault told by noon can be back with kai the same evening, one told in the evening the next day.** Meanwhile the PC stays on the old Neue only where the table says so.
+
+**First, always**: kai's words, the time, and the file from *Save the file* (its log and a crash's place). Nobody asks kai for the data folder, a deck or a backup.
+
+## From 1.90.2 to 1.90.3, where kai has begun
+
+| kai has got to | Again with 1.90.3 |
+| --- | --- |
+| Line 6, or not begun | Nothing: the new link and the new number from the start |
+| Line 7 or 8, the files | Lines 7 and 8 from the new link, and the two 1.90.2 files out of `Neue week`. The old Neue's file from line 9 stays |
+| Boxes 10 to 14, half way | The same; then box 16, which takes both folders away, and 10 to 15 from the start. The program is so never unpacked over the older one |
+| Line 15: both files given to us | The same as half way: **they are made again with 1.90.3**, since it reads two things of the data another way (`neue-store/src/prefs.rs` for B1549 and B1566, and `neue-core`'s `fx_library.rs`). The rule for any later 1.90: `git diff --stat <the one checked> <the new one> -- rust/crates/neue-store rust/crates/neue-core/src rust/crates/neue-profile` shows nothing, or both checks again |
+| Lines 17 to 21 | Nothing. After more than a day, or a change of decks, 18, 20 and 21 once more |
+| Day 1: 1.90.2 is on the PC | Close Neue, open the new `.msi` over it, and day 1's lines 3 to 7. Nothing is removed first. No copy is made and nobody says "This is the new Neue" again; a backup "Before 1.90.3 (from 1.90.2)" is |
+
+## The two files, before day 1
+
+`neue-check.txt`, by its last lines:
+
+| It says | It means | We |
+| --- | --- | --- |
+| `nothing lost of the database, the backups and the files read as data` | Good | Go on |
+| `nothing lost, but reading moved N stored values…` | A value was outside what the app allows, and is read as the nearest that it does. The lines `settings X: … m moved:`, and `<a kind>: <key> (in N)` for files, name each place, never the value | Hold each place against the port's own rules (`sanitised()`, lane `stored-docs`; [R2](../rust/R2.md), point 5 of its list). Each one found there: good. **One that is not: day 1 waits.** Half an hour |
+| `lost`, and lines under it | Something would not come back: which deck by its number, and which part; which key of the settings | **Day 1 waits.** Made again with a made-up row of that shape, mended in `neue-core` or `neue-store`, and a new 1.90 as above. kai makes the check again with it, boxes 11 to 15 |
+| under `lost`: `<a kind>: N of M do not read` | Files of Ai's, of a duel, of Present and the like that the new app cannot read. They would be moved byte for byte and never written over, but would not be seen | **Day 1 waits until we know whether the old Neue reads them.** The check names no file. Which one it is, the same program finds on the copy: the folder's files taken out of `neue-copy` one after another, by a box we write for kai. One the old app cannot read either is no fault of the move |
+| under `lost`: `backup …: does not read`, `did not restore`, `N decks said, M back`, or a file `left` | An old backup was cut off long ago, or is no backup | No fault of the move: a folder is moved whole, read or not. kai is told which file. Only where the newest backup is the one, kai makes a new *Export* first |
+| `the check did not run: …` | The copy has no library, or it does not open | Boxes 10 and 13 again, with Neue closed |
+| `… is the Kotlin app's own data folder, or inside or round it` | It was given Neue's own folder, and has read nothing | Boxes 10 and 13 again, as they stand on the page |
+
+**kai's box shows no line at all where something stands under `lost`**, whatever it is: the page says to go on with 14 and 15 then, and that is right.
+`not read as data yet` lists files the check only counts. That is no loss: `neue-move.txt` compares them byte by byte.
+
+`neue-move.txt`, by its last line:
+
+| It says | We |
+| --- | --- |
+| `each of them is as it was; the folder you gave was only read` | Go on. A line before it, that a write not finished was settled on the copy, is good too |
+| no room | It has made a second copy beside the first. Make room, and box 14 again |
+| `N of M files did not come back as they were`, or `the database did not come back as it was kept` | **Day 1 waits.** First look whether a backup program or a cloud's client was at `neue-copy`: boxes 10 and 14 again. The same twice is a fault in `neue-store/src/adopt.rs`: mend as above, with `power-cut.sh` and `first-start.sh` here (minutes) before the runs |
+| any other `move-check: …`: a file in use, one that cannot be read, `N files to keep, M kept`, a link | The copy was not still, or not whole. Neue closed and box 10 again (its *FAILED* must be 0), then 14. The same words twice: **day 1 waits**, the words name the file or the count, and I make it again here |
+
+Both good: the lead tells kai so, with the three numbers. That is the yes for day 1.
+
+## Each day
+
+| Day | Has to be true before | Likely, and what we do |
+| --- | --- | --- |
+| **Before** | Run 52941355315 is still there, with its five files. All three devices sync, on 1.3.9 and 1.5.15 | A device on an older one: it updates by its own button, else we look at it first. Sync does not end well: **not our build**, but day 1 waits until it does |
+| **1** | Both files good. Sync *By itself* is off on the PC. An export lies in `Neue week`, and kai has the number of decks | **Windows warns of the file**: as the page says; it is not signed. **"Files are in use"**: the old Neue is still ending. **The first start is slow**: the window counts, and that is no fault ([how long](SLOW.md#a-slow-disk)). It is quicker in `f9b64c85e2`, which joins after the week. **The number is smaller, or a deck is missing: stop, back to 1.3.9**, the whole folder is kept in `backups/before-1.3.9`. The log says what was not read. **It does not open**: back to 1.3.9, its words name the cause |
+| **2** | Day 1 good | **1.3.9 will not go over it**: nothing is removed by hand. The switch trial did this on Windows many times, so it is this PC: the installer's own log (`msiexec /i <file> /l*v <log>`) before anything else. **1.3.9 lacks a deck made in 1.90**: stop, the way back is what the week rests on. Kotlin opens the same shape in a test here first, then a mend in the Rust app's writing |
+| **3** | Day 2 good, on the new Neue again | Something looks or works otherwise: a note, no stop. Whether it is meant is asked of the port's pages before it is mended. All small ones go into one newer 1.90 after day 4, not one each. **A page that ends the app**: a new 1.90 that day |
+| **4** | The keys were moved: line 1 shows it. A plan's app (Claude Code) is still logged in | **"No connection"**: nothing is typed anew before we know why, since the key may be there and unread. Its file stays where it lay, and the copy in `backups/before-1.3.9` never holds keys. **The swarm asks or goes past its amount**: a stop, *Stop* there, and a 1.90 before any other night. **Claude's restart does not come back**: `operator/update.log`; `rust-operator-walk.yml` with the mend (an hour and a half). **It says it crashed after the shutdown**: the log has what Windows said; a wrong sentence, no lost work, one of the small ones |
+| **5** | 1 to 4 good, the tablet and phone still on 1.5.15, sync still off by itself | **"A file another device sent is missing"**: the cloud's client is late: wait. **A deck is missing on one**: all closed, *By itself* off, kai does the page's own list; we read the log's sync lines and play the same edits in `two_years.py` with both apps. **Two of a deck**: right, both were changed. A fault in a merge waits with day 6, however small: after it the tablet cannot go back |
+| **6** | **1 to 5 good, all of them, and each device's export seen from the PC.** No newer 1.90 under way | **"App not installed"**: nothing removed. Its certificate and code are right (the release's trial held them), so: room, a second Neue in another profile, or the file cut off. The size is held against the run's page. **It opens and lacks something, or closes**: it stays closed; its data is untouched in the copy the first start kept. **There is no older app for it**: only a newer 1.90 mends it, so this is where the four hours count, `rust-day-six.yml` (45 minutes) with the five. **Letters, tilt, camera**: notes. **The phone waits until the tablet is good** |
+| **7** | Everything above, on **one** version everywhere | The night: the log has memory by the minute, and we read whether it stayed level. **It grew**: `rust-soak.yml` on the week's commit, a night, before 2.0.0. **One device says "the older app"**: it has not synced since, or is an old one: no 2.0.0 for new features' sake, but 2.0.0 itself may go |
+
+**A missing or wrong deck, and a start that fails, count the days again from day 1.** Everything else: the days the mend touches.
+
+## Who does what
+
+| | |
+| --- | --- |
+| kai | The page, the two files, the sentences on the screen, "The week is done." |
+| The lead | Reads kai, says go or stop, names who mends, starts the runs, gives the new link |
+| `release-prep/installs` | Says what a line means within the hour it is asked, makes it again here with made-up data, mends installing, the first start, updates and the way back |
+| Reviewer C | Reads each mend before the runs are started, so that four hours are not spent twice |
+
+**The hours in the log.** From the first start of the new app on, `logs/neue.log` and the names in `crashes/` are in UTC and not by kai's clock; the lines the old app wrote before are in kai's own time (B1573, mended after the switch). Whoever reads the log in the week turns the hours first.

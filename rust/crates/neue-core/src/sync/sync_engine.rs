@@ -939,6 +939,10 @@ impl Pass<'_> {
     fn keep(&mut self, path: &str, bytes: &[u8], from: &str) -> Result<(), SyncError> {
         if self.engine.local.keep_copy(path, bytes, from)? {
             self.report.copies += 1;
+            if let Some((copy, bytes)) = self.engine.local.copied() {
+                let now = self.now();
+                self.send(&copy, &bytes, now)?;
+            }
         }
         Ok(())
     }
