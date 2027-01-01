@@ -52,7 +52,7 @@ use crate::crash_copy::{Standing, Whole};
 use crate::health::Memory;
 use crate::log::{self, Log};
 use crate::unkept::Way;
-use crate::{Host, Leaves, owes_deck};
+use crate::{Host, Leaves, owes_deck, spare};
 
 /// What it says to the run after one it ended (`MARKER`).
 const MARKER: &str = "operator/guard-restart.txt";
@@ -438,6 +438,11 @@ impl Host {
 
     /// What the last run left for this one (`sayWhatWasLeft`), with the deck it kept a copy of offered beside it.
     pub fn restarted(&mut self, root: &DataRoot) {
+        // On the library's own thread, after all else a start asks of it.
+        if let Some(library) = &mut self.app.library {
+            let root = root.clone();
+            library.ask_last(move |_| spare::is_kept(&root));
+        }
         let Ok(bytes) = root.read(MARKER) else { return };
         let words = String::from_utf8_lossy(&bytes).into_owned();
         let copy = copy_named(&words).map(str::to_string);
@@ -533,18 +538,26 @@ const KEPT_AS: (&str, &str) = ("Your unsaved deck was kept as ", " in the recove
 /// `text`, the deck called `called`, written in the recovered folder: its file's name. One whose name the folder will not take is
 /// called "deck".
 pub(crate) fn write_copy(root: &DataRoot, called: &str, text: &str, stamp: &str) -> Option<String> {
-    root.create_dir(RECOVERED).ok()?;
     // Its own name, in whatever letters: the deck is called by it again.
     let own = file_names::safe(&format!("{called}.ydkx"));
-    [own.strip_suffix(".ydkx").unwrap_or("deck"), "deck"]
-        .into_iter()
-        .map(|name| format!("{name} {stamp}.ydkx"))
-        .find(|name| root.write(&format!("{RECOVERED}/{name}"), text.as_bytes()).is_ok())
+    spare::in_need(root, || {
+        root.create_dir(RECOVERED).ok()?;
+        [own.strip_suffix(".ydkx").unwrap_or("deck"), "deck"]
+            .into_iter()
+            .map(|name| format!("{name} {stamp}.ydkx"))
+            .find(|name| root.write(&format!("{RECOVERED}/{name}"), text.as_bytes()).is_ok())
+    })
+}
+
+/// Whether nothing waits to be said at the next start.
+pub(crate) fn says_nothing(root: &DataRoot) -> bool {
+    root.is_none(MARKER)
 }
 
 /// `words` left for the next start. Whether they lie there.
 pub(crate) fn leave_word(root: &DataRoot, words: &str) -> bool {
-    root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes())).is_ok()
+    let write = || root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes())).ok();
+    spare::in_need(root, write).is_some()
 }
 
 pub(crate) fn kept_as(file: &str) -> String {
