@@ -38,7 +38,7 @@ to already is not here (`DECISIONS.md` has those).
   nothing was copied. Copy a part of it."
 - "The microphone could not be used: a call or another app may have it. Try again once it is free." "Your phone's speech service needs a moment. Wait a little, then try again."
 
-**The page's words are written**: critic A, `docs/rust/handoff/critic-a-page-for-kai.md` on improve/a-critic: 22 numbers, the eight questions first, each put so that yes is our advice; with a picture for each that needs one. Before it goes out the lead
+**The page's words are written**: critic A, `docs/rust/handoff/critic-a-page-for-kai.md` on improve/a-critic: 25 numbers, the eleven questions first, each put so that yes is our advice; with a picture for each that needs one. Before it goes out the lead
 puts row 5's sentences beside the page's own, takes off what is not built, and adds the two questions below if they are still open.
 
 Asked already and open: whether Enter on *Did you mean* only writes the guess (LATER 84); whether the sample decks may stay public.
