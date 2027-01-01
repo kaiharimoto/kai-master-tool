@@ -50,3 +50,36 @@ fn an_installer_owed_a_restart_did_install() {
     let last = unattended::last(Some(line)).expect("an outcome");
     assert_eq!((last.word, last.version.as_str(), last.line.as_str()), (ALIVE, "1.2.4", line));
 }
+
+/// Whatever a script was for, it asks Windows for the program until it has it, thirty times at the most, and nothing else of it is
+/// otherwise (B1646).
+#[test]
+fn a_script_asks_again_where_windows_turns_the_program_away() {
+    let (exe, log, quit) = (UPDATE.exe, UPDATE.log, UPDATE.quit);
+    let once = "start \"\" \"%EXE%\"";
+    let begins = |script: &str| script.lines().filter(|line| line.trim_start().starts_with(once)).count();
+    for (script, times) in [
+        (unattended::windows_owing(&UPDATE), 3),
+        (unattended::windows_manual(UPDATE.new_msi, Some(exe), 7, log, quit), 1),
+        (unattended::windows_restart(exe, 7, log, quit), 1),
+    ] {
+        let ours = unattended::windows_opens(&script);
+        let (body, opens) = ours.split_once("exit /b\n:open\n").expect("its end, and how it opens");
+        assert_eq!((begins(&script), begins(body), body.matches("call :open\n").count()), (times, 0, times), "{ours}");
+        assert_eq!(body.replace("call :open\n", &format!("{once}\n")), script);
+        // It lets go of the keeper's hold once the program was asked for, as before.
+        assert!(body.rfind("call :open") < body.rfind("del /q \"%QUIT%\""), "{ours}");
+        let say = r#">>"%LOG%" echo %DATE% %TIME% Windows"#;
+        assert_eq!(
+            opens,
+            format!(
+                "set /a ASKED=1\n:asks\n{once} && goto opened\nif %ASKED% GEQ 30 goto unopened\nping -n 2 127.0.0.1 >nul\nset /a ASKED+=1\ngoto asks\n\
+                 :opened\nif %ASKED% GTR 1 {say} opened it when asked %ASKED% times\nexit /b\n\
+                 :unopened\n{say} did not open it, asked %ASKED% times: open it yourself\nexit /b\n"
+            )
+        );
+    }
+    // What it says is no end of an update.
+    let said = "2027-01-01 10:00:00 Windows opened it when asked 3 times\n2027-01-01 10:00:00 Windows did not open it, asked 30 times: open it yourself";
+    assert_eq!(unattended::outcomes(Some(said)), []);
+}

@@ -427,6 +427,36 @@ public class WinScripts {
         return s.result();
     }
 
+    /**
+     * Windows turns the program away at first, as it does now and then in the moment after an installer: here another program has its
+     * file open and shares it with nobody for five seconds. The script asks again, opens it once, and its log says so (B1646).
+     */
+    static Result turnedAway() throws Exception {
+        Scene s = new Scene("turned-away");
+        if (!Files.readString(scripts.resolve("manual.cmd"), StandardCharsets.ISO_8859_1).contains(":asks")) {
+            return s.skip("this build's scripts ask once alone (the Kotlin app's)");
+        }
+        s.standIn("alive");
+        s.stubMsiexec();
+        Process old = s.oldBuild(1);
+        String script = s.script("manual.cmd", old.pid());
+        // Held from the moment the old build has gone, which ran from that very file.
+        String holds = "$end = (Get-Date).AddSeconds(60); while (-not $f -and (Get-Date) -lt $end) { try { $f = [IO.File]::Open($env:HELD, 'Open', 'ReadWrite', 'None') } catch { Start-Sleep -Milliseconds 20 } }; "
+            + "if (-not $f) { exit 1 }; Set-Content -Path ($env:HELD + '.held') -Value held; Start-Sleep 8; $f.Close()";
+        ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-Command", holds)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD);
+        pb.environment().put("HELD", s.at(s.image + ".exe").toString());
+        Process holder = pb.start();
+        Duration took = s.run(script, 120, true);
+        s.expect(Files.exists(s.at(s.image + ".exe.held")), "the program's file was held by another");
+        s.expect(took != null, "the script ended" + (took == null ? "" : " in " + took.toSeconds() + " s"));
+        s.expect(s.starts(1).size() == 1, "the program was opened, once: " + s.starts().size());
+        s.expect(s.read("update.log").contains("Windows opened it when asked"), "update.log says it was asked more than once: " + s.read("update.log").trim());
+        s.heldAndLetGo();
+        holder.destroyForcibly();
+        return s.result();
+    }
+
     /** What the mend is for (B730): the same script without its `chcp`, as builds before it wrote theirs. Told, and held to nothing. */
     static Result unmended() throws Exception {
         Scene s = new Scene("manual-unmended");
@@ -509,7 +539,7 @@ public class WinScripts {
             new Named("update-alive", WinScripts::updateAlive), new Named("update-silent", WinScripts::updateSilent),
             new Named("update-installer-fails", WinScripts::updateInstallerFails), new Named("restart", WinScripts::restart),
             new Named("restart-persons-quit", WinScripts::restartAfterPersonsQuit), new Named("ceiling", WinScripts::ceiling),
-            new Named("manual", WinScripts::manual), new Named("keeper", WinScripts::keeper), new Named("pid-reused", WinScripts::pidReused),
+            new Named("manual", WinScripts::manual), new Named("turned-away", WinScripts::turnedAway), new Named("keeper", WinScripts::keeper), new Named("pid-reused", WinScripts::pidReused),
             new Named("restart-beside-update", WinScripts::bothAtOnce)));
         if (has("rollback.cmd")) scenes.add(new Named("rollback", WinScripts::rollback));
         List<Named> plain = new ArrayList<>(scenes);

@@ -235,7 +235,7 @@ impl Cmd {
     }
 
     fn start(&mut self, indent: &str) {
-        self.line(&format!("{indent}start \"\" \"%EXE%\""));
+        self.line(&format!("{indent}{START}"));
     }
 
     fn end(mut self) -> String {
@@ -243,6 +243,35 @@ impl Cmd {
         self.line("endlocal");
         self.0
     }
+}
+
+/// The program begun, as Kotlin's scripts do it: once, whether Windows took it or not.
+const START: &str = "start \"\" \"%EXE%\"";
+/// How often a script asks Windows to begin the program, about a second apart, before it says that it did not.
+const OPENINGS: i32 = 30;
+
+/// A Windows script as this app runs it, otherwise than Kotlin's on purpose (B1646, the lead's word, 1 January 2027): Windows turns a
+/// program away now and then in the moment after an installer, and a script that asks once ends with nothing open. This one asks again,
+/// and its log says so.
+#[must_use]
+pub fn windows_opens(script: &str) -> String {
+    let mut out = Cmd(script.replace(&format!("{START}\n"), "call :open\n"));
+    out.line("exit /b");
+    out.line(":open");
+    out.line("set /a ASKED=1");
+    out.line(":asks");
+    out.line(&format!("{START} && goto opened"));
+    out.line(&format!("if %ASKED% GEQ {OPENINGS} goto unopened"));
+    out.line(&pause(1));
+    out.line("set /a ASKED+=1");
+    out.line("goto asks");
+    out.line(":opened");
+    out.line("if %ASKED% GTR 1 >>\"%LOG%\" echo %DATE% %TIME% Windows opened it when asked %ASKED% times");
+    out.line("exit /b");
+    out.line(":unopened");
+    out.say("", "Windows did not open it, asked %ASKED% times: open it yourself");
+    out.line("exit /b");
+    out.0
 }
 
 /// An update on Windows ([`windows`]).
