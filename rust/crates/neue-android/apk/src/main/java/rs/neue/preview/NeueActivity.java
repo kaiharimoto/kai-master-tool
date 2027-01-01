@@ -18,6 +18,7 @@ import android.content.pm.ShortcutManager;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.Rect;
@@ -43,6 +44,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.PointerIcon;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.View;
@@ -177,6 +179,8 @@ public final class NeueActivity extends GameActivity {
     static final int PLAY = 41;
     /** Not asked: a picture another app beside this one let go of over the page ({@link #dragged}). */
     static final int DROPPED = 42;
+    /** A mouse's pointer over the page: the system's arrow, none, or the app's own picture by {@code give}. */
+    static final int POINTER = 43;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -244,6 +248,8 @@ public final class NeueActivity extends GameActivity {
     private String exportTarget;
     /** A debug build's picture: handed in when Rust asks for one, as the picker's answer would be. */
     private String pictureTarget;
+    /** A debug build's picture for the next time the picker is asked for one: what a person would have chosen there. */
+    private String pickedTarget;
     /** The phone's sensors, for the card shown alone. */
     private Tilt tilt;
     /** The phone's recogniser and its voice. */
@@ -620,15 +626,19 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
-    /** The screen as Rust asks for it ({@code Screen::words}): which way it may turn, its bars' ink, and whether it sleeps. */
+    /** The screen as Rust asks for it ({@code Screen::words}): which way it may turn, its bars' ink, its pace, and whether it sleeps. */
     private void screen(String asked) {
-        String[] words = asked.split(" ", 3);
+        String[] words = asked.split(" ", 4);
         turn(words[0]);
         boolean paper = "paper".equals(words[1]);
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         bars.setAppearanceLightStatusBars(paper);
         bars.setAppearanceLightNavigationBars(paper);
-        staysOn = "stays on".equals(words[2]);
+        // Deep zen asks a screen of 90 or 120 frames for 60; 0 is the screen's own pace again.
+        WindowManager.LayoutParams window = getWindow().getAttributes();
+        window.preferredRefreshRate = "calm".equals(words[2]) ? 60f : 0f;
+        getWindow().setAttributes(window);
+        staysOn = "stays on".equals(words[3]);
         if (staysOn) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } else {
@@ -636,6 +646,28 @@ public final class NeueActivity extends GameActivity {
         }
         boolean on = (getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0;
         Say.line("NeueScreen", "the screen " + (on ? "stays on" : "sleeps by itself") + "; the bars' ink is " + (paper ? "dark" : "light"));
+    }
+
+    /** The pointer a mouse has over the page: the page's one view has none of its own, so Android asks the window's. */
+    private void points(PointerIcon icon) {
+        getWindow().getDecorView().setPointerIcon(icon);
+    }
+
+    /** The app's own pointer: straight colour, four bytes a point, of a square whose side and whose tip's place {@code said} says. */
+    private void points(String said, byte[] rgba) {
+        try {
+            String[] words = said.split(" ");
+            int side = Integer.parseInt(words[0]);
+            int tip = Integer.parseInt(words[1]);
+            int[] argb = new int[side * side];
+            for (int i = 0; i < argb.length; i++) {
+                argb[i] = (rgba[4 * i + 3] & 0xff) << 24 | (rgba[4 * i] & 0xff) << 16 | (rgba[4 * i + 1] & 0xff) << 8 | (rgba[4 * i + 2] & 0xff);
+            }
+            points(PointerIcon.create(Bitmap.createBitmap(argb, side, side, Bitmap.Config.ARGB_8888), tip, tip));
+        } catch (RuntimeException e) {
+            // The system's arrow stays.
+            Say.line("NeueScreen", "the pointer: " + e);
+        }
     }
 
     /** Whether the launcher can pin a shortcut ({@code canPinCompanion}). */
@@ -711,6 +743,9 @@ public final class NeueActivity extends GameActivity {
                 }
             });
         }
+        if (intent.hasExtra("neue.picked")) {
+            pickedTarget = intent.getStringExtra("neue.picked");
+        }
         exportTarget = intent.getStringExtra("neue.export");
         if (exportTarget != null) {
             Rust.provoke(EXPORT);
@@ -748,7 +783,14 @@ public final class NeueActivity extends GameActivity {
                         scanCode.launch(new Intent(this, ScanActivity.class));
                         break;
                     case SCAN_PICTURE:
-                        openPicture.launch(new String[] {"image/png", "image/jpeg", "image/webp"});
+                        if (pickedTarget != null) {
+                            Uri uri = Uri.fromFile(new File(getFilesDir(), pickedTarget));
+                            pickedTarget = null;
+                            Say.line(ASK, "picture: the walk's, as the picker answers: " + uri.getLastPathSegment());
+                            off(() -> picture(uri));
+                        } else {
+                            openPicture.launch(new String[] {"image/png", "image/jpeg", "image/webp"});
+                        }
                         break;
                     case CREATE_DOCUMENT:
                         exportContent = second;
@@ -776,6 +818,9 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case SCREEN:
                         screen(first);
+                        break;
+                    case POINTER:
+                        points(PointerIcon.getSystemIcon(this, "none".equals(first) ? PointerIcon.TYPE_NULL : PointerIcon.TYPE_DEFAULT));
                         break;
                     case BROWSE:
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(first)));
@@ -1008,8 +1053,9 @@ public final class NeueActivity extends GameActivity {
 
     /** The photo, turned upright as it is decoded ({@code faces::decode}); none taken, put away. It is kept nowhere here. */
     private void photographed(boolean taken) {
+        File file = null;
         try {
-            File file = photoFile();
+            file = photoFile();
             byte[] bytes = null;
             if (taken && file.length() > 0) {
                 try (InputStream in = new FileInputStream(file)) {
@@ -1024,11 +1070,15 @@ public final class NeueActivity extends GameActivity {
             if (bytes != null) {
                 Rust.picked(PHOTO, "photo.jpg", bytes);
             }
-            if (file.exists() && !file.delete()) {
-                Say.line(ASK, "the photo was not deleted");
-            }
         } catch (IOException e) {
             Rust.answered(PHOTO, FAILED, "photo.jpg", "the photo could not be read");
+        } catch (OutOfMemoryError e) {
+            Rust.answered(PHOTO, TOO_LARGE, "", NO_MEMORY);
+        } finally {
+            // However it went: none stays here.
+            if (file != null && file.exists() && !file.delete()) {
+                Say.line(ASK, "the photo was not deleted");
+            }
         }
     }
 
@@ -1096,9 +1146,13 @@ public final class NeueActivity extends GameActivity {
 
     /**
      * A file of bytes to the share sheet ({@code deliverFile}), written off this thread into the one folder the provider hands
-     * out; why it could not be, in Kotlin's words. Called on Rust's thread.
+     * out; why it could not be, in Kotlin's words. The pointer's picture comes this way too, and is no file. Called on Rust's thread.
      */
     public void give(int what, String name, String type, byte[] bytes) {
+        if (what == POINTER) {
+            runOnUiThread(() -> points(name, bytes));
+            return;
+        }
         off(() -> {
             Uri uri;
             try {

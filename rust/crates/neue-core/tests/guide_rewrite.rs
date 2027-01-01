@@ -371,6 +371,6 @@ mod past_tests {
         for text in ["{", r#"{"version":2,"kept":{}}"#] {
             assert_eq!(chapter_past::read(Some(text)), None, "{text}");
         }
-        assert_eq!(chapter_past::path("a/b"), "chapters/a_b.json");
+        assert_eq!(chapter_past::path("a/b"), "brain/a_b/chapters.json");
     }
 }

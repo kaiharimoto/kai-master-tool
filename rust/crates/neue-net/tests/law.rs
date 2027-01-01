@@ -83,12 +83,14 @@ fn every_request_is_one_get_made_after_the_host_list() {
     // What asks, and what each looks at before it does.
     let answered = body_of("pub fn answered");
     assert!(answered.find("if !allowed(url)").expect("the host list") < answered.find("asked(").expect("the request"));
+    let newer = body_of("pub fn newer");
+    assert!(newer.find("if !allowed(url)").expect("the host list") < newer.find("asked(").expect("the request"));
     let installer = body_of("pub fn installer");
     let order = ["if !a_file(url)", "asked(url", "if !kept_at(&sent_on)", "asked(&sent_on"];
     let at = order.map(|step| installer.find(step).unwrap_or_else(|| panic!("{step}")));
     assert!(at.is_sorted(), "each address is looked at before it is asked: {at:?}");
     let made = src.matches(" asked(").count() + src.matches("crate::asked(").count();
-    assert_eq!(made, 4, "the request itself, and the three places that make it");
+    assert_eq!(made, 5, "the request itself, and the four places that make it");
     // Words alone are followed where a server sends on (B1593), and each address is looked at before it is asked.
     assert!(body_of("pub fn text(").contains("followed(url, &mut get)"));
     assert_eq!(src.matches("followed(url").count(), 2, "the following itself, and the words");

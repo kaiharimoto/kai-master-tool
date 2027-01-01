@@ -222,6 +222,11 @@ pub fn desk_shortcuts(input: &Value) -> Value {
             let index = usize::try_from(count(input, "index")).expect("an index");
             row_json(&desk_shortcuts::ALL[index])
         }
+        // This app's own keys, which have no action.
+        "own" => desk_shortcuts::OURS
+            .iter()
+            .map(|own| json!([chord_json(&own.chord), own.scope.name(), own.description]))
+            .collect(),
         "action" => {
             let action = named(DeskAction::ENTRIES, DeskAction::name, text(input, "name"));
             json!({

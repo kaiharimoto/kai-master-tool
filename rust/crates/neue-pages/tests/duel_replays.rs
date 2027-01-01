@@ -629,8 +629,13 @@ fn the_bar_and_the_library_stand_inside_every_window() {
             assert!(names.iter().any(|n| *n == format!("duel:replay:{name}")), "{form:?}: {name} of {names:?}");
         }
         let felt = t.felt();
-        let [_, _, _, foot] = t.window.hands.page.whole(TIMELINE).expect("a timeline");
-        assert!((felt[1] - foot).abs() <= 1.0, "the table starts where the bar ends");
+        let [_, top, right, foot] = t.window.hands.page.whole(TIMELINE).expect("a timeline");
+        if form == (Form::Phone { tall: false }) {
+            // Lying down it stands beside the zones, in the card's column.
+            assert!(felt[1] < top && right < f32::midpoint(felt[0], felt[2]), "beside the zones: {felt:?}, {right}");
+        } else {
+            assert!((felt[1] - foot).abs() <= 1.0, "the table starts where the bar ends");
+        }
         if form.touch() {
             t.tap("duel:replay:on");
         } else {

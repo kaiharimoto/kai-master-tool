@@ -181,6 +181,12 @@ impl Talks {
         self.0.read(&name(id))
     }
 
+    /// Whether its file is there and does not read: not one that was deleted, nor one with a save on its way.
+    #[must_use]
+    pub fn unread(&self, id: &str) -> bool {
+        !self.saving(id) && self.0.root.stamp(&format!("{FOLDER}/{}", name(id))).is_ok() && self.stored(id).is_none()
+    }
+
     /// `saves.has(id)`: whether something said in the conversation is still on its way to the disk, so that its file is not the last of it.
     #[must_use]
     pub fn saving(&self, id: &str) -> bool {

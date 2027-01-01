@@ -13,6 +13,7 @@ use neue_core::crash::crash_status::release_notes_book as notes_book;
 use neue_core::edition::{self, NAME};
 use neue_core::kotlin;
 use neue_core::operator::unattended;
+use neue_core::update::app_version::AppVersion;
 use neue_core::update::download::Wanted;
 use neue_core::update::notes_text;
 use neue_core::update::release_track::{CpuArch, DesktopOs, Release, Update};
@@ -25,7 +26,7 @@ use skia_safe::textlayout::TextAlign;
 
 use crate::installers;
 use crate::menus::Ask;
-use crate::shell::{After, App, Dialog, Held, choosing};
+use crate::shell::{After, App, Dialog, Held, Note, choosing};
 
 /// This repository (`REPOSITORY`).
 const REPOSITORY: &str = "https://github.com/kaiharimoto/kai-master-tool";
@@ -37,6 +38,10 @@ const LATER: &str = "update:later";
 const PAGE: &str = "update:page";
 const INSTALL: &str = "update:install";
 const NOTES: &str = "scroll:dialog:update";
+/// The version the person pressed Update for, while this app is put aside for it.
+const GOES_TO: &str = "goes-to.txt";
+/// How long it is said that it was not installed.
+const READ_IN: i64 = 30_000;
 /// How tall the notes stand before they scroll, in dp.
 const NOTES_TALL: f32 = 360.0;
 
@@ -124,6 +129,38 @@ pub fn waits(app: &mut App, busy: &[String]) -> bool {
     true
 }
 
+fn goes_to() -> String {
+    format!("{}/{GOES_TO}", unattended::UPDATES)
+}
+
+/// This app is about to be put aside for the newer version: written down, so that an older one that opens in its place knows (LATER 75).
+pub fn leaves(app: &App) {
+    let (Some(root), Some(update)) = (&app.folder, available(app)) else { return };
+    // Without it the update goes on all the same.
+    let _ = root.create_dir(unattended::UPDATES).and_then(|()| root.write(&goes_to(), update.version_name.as_bytes()));
+}
+
+/// It is not, after all.
+pub fn stays(app: &App) {
+    if let Some(root) = &app.folder {
+        let _ = root.remove_file(&goes_to());
+    }
+}
+
+/// As the app opens, its version known: where the person's own Update was to put a newer one in its place and this is the older still, that is
+/// said, once, with the way to try again.
+pub fn came_back(app: &mut App) {
+    let Some(asked) = app.folder.as_ref().and_then(|root| root.read(&goes_to()).ok()) else { return };
+    stays(app);
+    let asked = String::from_utf8_lossy(&asked).into_owned();
+    if !AppVersion::is_newer(&app.version, &asked) {
+        return;
+    }
+    let words =
+        format!("{NAME} {asked} was not installed, so this is still {}. Your decks are as they were.", app.version);
+    app.notes.beside(Note::new(words).with("Try again", ask).lasting(READ_IN));
+}
+
 fn in_place(app: &App) -> bool {
     app.held::<Updates>().is_some_and(|updates| updates.in_place)
 }
@@ -154,6 +191,10 @@ fn wanted(app: &App) -> Option<Wanted> {
 fn install(app: &mut App) {
     let (Some(wanted), Some(root)) = (wanted(app), app.folder.clone()) else { return };
     let waker = app.waker.clone();
+    // Claude at the desk may be installing just now: what it goes back with and what it is about to run are not this download's to clear.
+    let extension = wanted.name.rsplit_once('.').map_or("", |(_, end)| end);
+    let newer = available(app).map_or("", |update| &update.version_name);
+    let kept = [&*app.version, newer].map(|version| installers::kept_names(version, extension));
     app.with(|updates: &mut Updates, _| {
         let Some(fetch) = updates.installs.clone().filter(|_| updates.coming.is_none()) else { return };
         updates.coming = Some(0);
@@ -168,7 +209,8 @@ fn install(app: &mut App) {
                     waker.wake();
                 }
             };
-            let ended = installers::take(&root, &wanted, None, &*fetch, &mut on_bytes).map(|()| wanted.name.clone());
+            let keep: Vec<&str> = kept.iter().flatten().map(String::as_str).collect();
+            let ended = installers::take(&root, &wanted, &keep, &*fetch, &mut on_bytes).map(|()| wanted.name.clone());
             // The app may have closed; then there is no one to tell.
             let _ = tell.send(Came::Ended(ended));
             waker.wake();
@@ -439,7 +481,11 @@ fn said(notes: &str) -> (String, Vec<Span>) {
         let from = text.len();
         text.push_str(&line.text);
         if line.heading {
-            headings.push(Span { of: from..text.len(), look: Look { medium: true, ..Look::default() }, press: None });
+            headings.push(Span {
+                of: from..text.len(),
+                look: Look { medium: true, ..Look::default() },
+                ..Span::default()
+            });
         }
     }
     (text, headings)
@@ -598,6 +644,9 @@ mod tests {
             ("/home/someone/.local/share/neue".to_string(), "<data>"),
             ("C:\\Users\\Some One\\".to_string(), "<home>"),
             ("/".to_string(), "<root>"),
+            ("/etc".to_string(), "<one part>"),
+            ("/srv/made up/".to_string(), "<srv>"),
+            ("D:/Made Up/box".to_string(), "<box>"),
         ];
         let said = "at /home/someone/.local/share/neue/a.db, /HOME/Someone/x, C:\\Users\\Some One\\y, \
                     \"C:\\\\Users\\\\some one\\\\z\", C:/Users/Some One/w and /etc/hosts \u{b7} \u{130}";
@@ -606,6 +655,8 @@ mod tests {
             told,
             "at <data>/a.db, <home>/x, <home>\\y, \"<home>\\\\z\", <home>/w and /etc/hosts \u{b7} \u{130}"
         );
+        // Named with a stroke after it, or with its strokes the other way.
+        assert_eq!(without_folders("/srv/made up, D:\\Made Up\\box\\q", &folders), "<srv>, <box>\\q");
         // A folder whose name is in what stands for it ends all the same.
         assert_eq!(without_folders("/a/b/a/b", &[("/a/b".to_string(), "</a/b>")]), "</a/b></a/b>");
         let crash = issue("0.4.0", Some(said), &folders).to_lowercase();

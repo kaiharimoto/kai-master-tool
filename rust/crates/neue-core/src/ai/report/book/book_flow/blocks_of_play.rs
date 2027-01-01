@@ -2,11 +2,11 @@
 
 use std::sync::LazyLock;
 
-use super::{BookFlow, CHUNK, Gap, Item, ORDER, Piece, down, same};
+use super::{BookFlow, CHUNK, Gap, Item, ORDER, Piece, WEB, down, same};
 use crate::ai::report::book::book_kinds::{FrameState, frame_states};
 use crate::ai::report::book::book_marks::{self, BookMark};
 use crate::ai::report::book::guide_book::{
-    Block, Callout, Checklist, Hands, Lesson, LineBlock, Odds, Text, WrittenHand, capitalised,
+    Block, Callout, Checklist, GuideLink, Hands, Lesson, LineBlock, Odds, Text, WrittenHand, capitalised,
 };
 use crate::ai::report::book::guide_facts::{self, Verdict};
 use crate::ai::report::book::ink::Area;
@@ -82,8 +82,29 @@ impl<'a> BookFlow<'a> {
         if self.hierarchy || self.reading().is_some() {
             return self.hierarchy_text(whole, t);
         }
-        let pieces = self.paragraph(&self.refs.text(t), &t.label, 0.0);
+        let mut pieces = self.paragraph(&self.refs.text(t), &t.label, 0.0);
+        pieces.extend(self.links(t));
         vec![Item::new(pieces).of(whole)]
+    }
+
+    /// A block's own links, each on a line under its words, for a file: the reader has a button of its own for each.
+    fn links(&self, t: &Text) -> Option<Piece> {
+        let links: Vec<&GuideLink> = t.links.iter().filter(|link| link.safe()).collect();
+        if links.is_empty() || self.reading().is_some() {
+            return None;
+        }
+        let (kind, room) = (self.body_type(), self.ww(self.body()));
+        Some(self.piece(|p| {
+            let mut y = 0.0;
+            for link in links {
+                let words = format!("{} \u{2192}", link.label);
+                let h = p.set(&words, self.body_x(), y, room, kind);
+                let w = p.face(kind).width(&words, kind.size, 0.0).min(room);
+                p.ink.tag(&format!("{WEB}{} {}", link.url, link.label), Area::new(self.body_x(), y, w, h));
+                y += h;
+            }
+            y
+        }))
     }
 
     /// One text's lines, a few a piece, `caption` over the first and `space` above it.
@@ -114,6 +135,7 @@ impl<'a> BookFlow<'a> {
             let (caption, words) = cue.as_ref().map_or((authored, paragraph.as_str()), |m| (m.group(1), m.group(2)));
             pieces.extend(self.paragraph(words, caption, if p > 0 { space } else { 0.0 }));
         }
+        pieces.extend(self.links(t));
         vec![Item::new(pieces).of(whole)]
     }
 
@@ -330,7 +352,7 @@ impl<'a> BookFlow<'a> {
                 if k == 1 {
                     y += l;
                 }
-                p.label(name, self.c(1), y, zone);
+                p.set(name, self.c(1), y, zone, self.zone_type());
                 y += float(self.zones(p, cards, new, y, k == 1)) * l;
             }
             if !kotlin::is_blank(caption) {

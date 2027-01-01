@@ -37,6 +37,21 @@ pub struct Caption {
     pub over_art: bool,
     /// The target it stands at the foot of, left, top, right and bottom in pixels; none for one placed by the pointer.
     pub foot: Option<[f32; 4]>,
+    /// The control a finger is held on, which it stands clear of, above or below; none for a pointer's.
+    pub clear: Option<[f32; 4]>,
+}
+
+/// How far a held control's name stands from it, in dp (`ClearOfTheFinger`).
+const CLEAR: f32 = 12.0;
+
+/// What a finger held on something is told of it: what a pointer over it is, without the keys that do the same, and clear of the hand
+/// (`PlatformTip`).
+pub fn held(press: &Press, bounds: [f32; 4], density: f32) -> Option<Caption> {
+    let target = press_target(press, bounds);
+    let tip = press.tip.as_ref().map(|tip| press.tip_words.and_then(|end| tip.get(..end)).unwrap_or(tip));
+    let hook = (press.name.as_str(), Some(&target));
+    let said = caption(None, hook, tip, (bounds[0], bounds[1]), density)?;
+    Some(Caption { clear: Some(bounds), over_art: false, foot: None, ..said })
 }
 
 /// Something to press as the cursor knows it (`cursorPointer`, `cursorTip`), at `bounds` in pixels.
@@ -135,7 +150,7 @@ pub fn caption(
     // At a target's foot it starts where the pointer came in, wherever the target has gone since.
     let at = last.filter(|l| foot.is_some() && l.foot.is_some()).map_or(at, |l| l.at);
     let over_art = target.is_some_and(|t| t.emphasis);
-    Some(Caption { hook: hook.to_string(), words, at, quiet: mode == CursorMode::No, over_art, foot })
+    Some(Caption { hook: hook.to_string(), words, at, quiet: mode == CursorMode::No, over_art, foot, clear: None })
 }
 
 /// The focus mark in the gutter before the control the keys are on, `at` in pixels (`CursorLayer`'s mark, NEUE-UI §6.6).
@@ -175,6 +190,15 @@ pub fn draw_caption(canvas: &Canvas, kit: &Kit, caption: &Caption, size: (i32, i
     let stroked = text::outlined(&kit.fonts, role, edge, kit.sp(Role::Label), kit.raster, (&caption.words, width));
     let filled = text::words(&kit.fonts, role, fill, kit.sp(Role::Label), kit.raster, &caption.words);
     let (cap_w, cap_h) = (filled.max_width().ceil(), filled.height().ceil());
+    if let Some([left, top, right, bottom]) = caption.clear {
+        let (wide, tall) = (size.0 as f32, size.1 as f32);
+        let x = (f32::midpoint(left, right) - cap_w / 2.0).min(wide - cap_w - CLEAR * s).max(CLEAR * s);
+        let above = top - CLEAR * s - cap_h;
+        let y = if above >= 0.0 { above } else { (bottom + CLEAR * s).min(tall - cap_h) };
+        stroked.paint(canvas, (x, y));
+        filled.paint(canvas, (x, y));
+        return;
+    }
     let foot = caption.foot.map(|b| CursorBox { x: b[0] / s, y: b[1] / s, w: (b[2] - b[0]) / s, h: (b[3] - b[1]) / s });
     let Ok((left, top)) = triangle_cursor::caption_at(
         foot.as_ref(),

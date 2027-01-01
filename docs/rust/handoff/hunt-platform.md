@@ -1,5 +1,66 @@
 # Hunt: Android, storage and performance (`hunt/platform`)
 
+- **Where this stands, 31 December** (the lead's ten lines; the last word is the newest commit of this branch):
+  1. **Done, for after the switch, each with a reader's yes**: B1475 (`2137ec4a98` and `f50505dac6`), B1476 (`59e99c2cf4`, `8ac5e68b70`, `b092dac73d`) and B1502
+     (`c3a99d4fd4`, whose own words say B1497). Reviewer B read them.
+  2. **Done, tests alone**: mistakes planted in every file of `neue-store` (3,302), `neue-net` (2,933), `neue-runs` (937) and `neue-host` (1,222), and a test for
+     each that mattered. Read by A (`neue-store`), B (`neue-net`, `8b3b980eb8`; `neue-runs`, `b31126b7a5`) and C (`neue-host`, `3cce4867be`). Then `neue-operator`
+     (3,292; `2ef789125e`) and the operator's rules in `neue-core` (1,707: the lanes notice all that matter, so nothing was added). For the lead's next batch after
+     the joined tree: `3cce4867be`, `2ef789125e`, and **B1517** (`3d55a9a312`, laid out in `2dd72ee43c`), read by release-prep/security.
+  3. **Done, to join last of all**, once no Kotlin app syncs: the merge of a sync, with reviewer A's yes to its [design](#the-merge-of-a-sync-its-design) and to its
+     commits: `303348e1b2`, `8466ba9642`, `2631037241`, `94851d6786`, `140b4104af`, `3e8019f9f6`, and its plays' tool, `c89ee71cf8`.
+  4. **The two are kept apart** but for one line: `3cce4867be` also moves a comment over `peer_names` in `sync_engine.rs`. Joined before the merge, leave that line out.
+  5. **What the merge does beside an app of before**: nothing else than today. The play that had to pass is passed: **Kotlin's own engine of 1.3.9** as a device, on
+     the tablet, on the desk and the phone, everywhere, and updated in the middle; whole syncs and cut ones; 62,100 plays each. Each ends to the letter as it does
+     with the older Rust app in Kotlin's place. (Older is from before B1475, which Kotlin does not have; with it, plays that are cut end otherwise.)
+  6. **For kai, when it joins, and nothing before**: may a device whose files were put back from a backup, without what it had agreed, lose what cannot be told from
+     its person taking it out? Recommended: yes, as today; Neue's own way back puts both back and loses nothing.
+  7. **Not run**: anything of this on Windows or a Mac. **Told, and no fault of ours**: a device put back from the new app to 1.3.9 leaves its list as it was, with
+     the word that it knows the merge, until it has something new to say. 49,680 plays of it lose no more than those put back to the older Rust app.
+  8. **Seen, and left**: a Java runtime's own crash report is dated 1970 in the journal, in both apps, since its time is asked once the file is gone
+     (`adopt_reports`, `adoptReports`). The Rust app hands in no place to look for one, so nothing of it is met there.
+  9. **Done today for 1.90.3, each with a reader's yes**: B1555 (`20f9e5f8ac`), B1582 (`8676888f69`) and B1604 (`69cd3053e3`: a new microphone of the system ends no recording
+     on Windows; not run there). **To join with the sync merge and no sooner**: B1586. What another device sent and does not read here (a deck, a web, settings, Prep) is not counted
+     as come, nor said to be here; what is changed here meanwhile waits, as with Ai's files. What an app of before put on its shelf stands as it did.
+     Planted mistakes since: `neue-script`, `neue-takes`, `neue-sound` and `neue-devices` are done, tests alone (`1b6a320473`, `d0b487e372`). The branch is laid on the
+     joined tree (`3903b9609f`) since `1464f9183f`. The report's date in 8 is B1504, open in Kotlin alone.
+  10. **Done**: `neue-ai` without its `swarm` and `crews` folders (reader B's yes to all of it, `c61c7665e6` the last), and `neue-android`'s Java (the table below). **B1637 and
+     B1638 are mended**, for after the switch: run nowhere yet, the emulator's part is in `talks.py`. **Next step for whoever comes after**, after the week, in this order: B1605 to B1608 (sounds as headphones come or go, a slow camera, the Mac's
+     microphone at another rate, a microphone offered on Linux where there is none), then a link dropped from a browser and our own providers in a drop.
+     Where each stands is in the lead's list; a planted run leaves programs of Ai World's tests behind that never end: look for `python3 -I -u -c`.
+- **`neue-android`'s Java: a mistake in each file, and who would see it** (31 December). By reading, but for the three marked *run*: no emulator runs here. "Held" is a
+  line in `tests/wiring.rs` or another test on Linux, "walk" is `walk.sh`, `walk-life.sh` is its second half.
+
+  | File | The mistake | Who sees it |
+  |---|---|---|
+  | `StartActivity` | an end already told is told again (`>=` for `>`) | walk, at Continue: the builder would not open again |
+  | `NeueActivity` | an answer goes to another ask; Back or Home is lost; a file is not cut before it is written | held; walk, `versions.py` |
+  | `NeueActivity`, a photo | one the memory cannot hold ends the app | **nobody: found so, B1638**; held now |
+  | `PreviewApplication`, `CrashReport` | a crash not written; somebody's words in the report | walk; `neue-host/tests/crash_report.rs` runs the Java |
+  | `Tombstone`, `Whole` | 11 planted, *run*: 9 caught; left are the most frames of a report, and a fault's address said where there is none | their own checks. **`WholeCheck` runs in no workflow**: one line in `rust-android.yml`, beside `TombstoneCheck` |
+  | `ScanActivity` | a camera refused is not told; Back is taken for a code | walk, `walk-life.sh`, `versions.py` |
+  | `ScanActivity`, a split deck | a part read twice counts, or is lost as the phone turns | **nobody**: no walk holds a code before the camera |
+  | `Codes` | one of several codes is lost | walk, by the picture of a split deck |
+  | `Tilt` | the sensors stay on out of sight | walk; `day.py`'s minute at rest |
+  | `Takes`, `TakeCamera`, `TakeMicrophone`, `TakeVideo` | a camera not let go of; a picture or sound that comes late; a video cut short | `takes.py`, by the video itself |
+  | `TakeCamera` | a picture sheared or in wrong colours; the camera used by another app | **nobody**: `takes.py` sees that it moves, not what it shows |
+  | `DeskFollow` | the service stays, or is not there while Ai works; no notification | walk, `walk-life.sh`, `versions.py` |
+  | `Hearing`, listening | a refused microphone is not told | `walk-life.sh`; what is heard: **nobody** |
+  | `Hearing`, reading | the second answer waits for a voice that never started | **nobody: found so, B1637**; held now, and asked in `talks.py` from now on |
+  | `PhoneKeys` | a yes at the prompt signs nothing, or a no signs | `approves.py`, with a made-up desk (`examples/desk.rs`); its numbers are held |
+  | `Keys` | a key kept by the old app is not read, or is said to be lost | `switch-android-keeps.sh` for the first; the second **nobody** |
+  | `Places` | a shorter file keeps the end of a longer one; a folder read half | held, and `day_six.py`; the second **nobody** |
+  | `DataFolderProvider` | a file's size, time or name in another's place | **nobody** until now: what may be read is held (`lent.rs`). `versions.py` asks for the rest from now on, as the system's Files does |
+  | `GuideActivity` | the page may reach the network; its file stays behind | held; the second **nobody** |
+
+  `approves.py` **passed on Android 15 and 16** (run 53058791549, of `6d2b6ae13c`; the job `approves` in `rust-android-day.yml`): yes by the finger and by the PIN is signed and
+  taken, and a finger beside it, Back, five wrong fingers and a lock sign nothing. **B1645** (a Yes signed as a letter with sync off) is mended, for after the switch, and the
+  walk holds it after a lock on both (run 53066363390, of `a6fb90862b`, green). **B1637** holds on Android 15 and 16
+  (run 53089866986, of `c6558d64e3`, green): no voice, and both answers ask for one. The data folder's step in `versions.py` asked as the shell and was refused, as any program
+  but the system's is (run 53089868621); it asks as the image's root since, and is **green** (run 53095724086). There the launcher's recent apps moved for no finger, as the time before; the walk asks Android itself then, and that **has not run since**.
+  **B1647** (a recogniser on the device that lacks the language was never followed by the ordinary one; Kotlin's is not yet) is mended in `a6fb90862b`, and kai has said yes to it
+  **with the line that says so** ("Your phone's speech service is listening. It may send what you say to its maker."), which stands wherever the ordinary one listens: the three
+  commits (`a6fb90862b`, `dd98ea6bd6`, `c6558d64e3`) join together or not at all. Run on no device; no walk looks at the line, for an emulator's ordinary recogniser ends at once for want of a language too. Still nobody's: a split deck before the camera, what the camera's picture shows, half a folder.
 - **29 December**: the wait of B1413 was tried by a plant on Linux, never committed: a path a file was put at in the last 20 ms refused up to twice.
   Without the wait 447 tests fell in the part that was run (`neue-ai`, `neue-app`, `neue-host`, `neue-operator`, half of `neue-pages`); with it none in
   those crates, `neue-store` and `neue-pages`' own. The rest of `neue-pages`' tests were not run with it. Then every place that reads was refused once a file,
@@ -196,3 +257,82 @@
 - **To build with it**: a Mac hands a file over by an event and not by a word after the program's name; Linux' `.desktop` file has no `%f` (reviewer B).
 - **To know**: what an installer registers has a name that is kept for good. An uninstall takes it away again.
 - **Size**: M. **Release**: the Rust app, before many people have it.
+
+## The merge of a sync: its design
+
+For Reviewer A, before it is finished. B901, B1005, B1006, B1007, B1009, B904, B906 and [LATER](../LATER.md) 22 and 26.
+
+**What was wrong.** Two edits of one file are made one against what both began from. The list of a version's ancestors does not say which was made of which,
+so all that any shared ancestor held was taken for had by both, and which of two values was the later was told by the time of the whole document, a time a merge
+gave it anew and a wrong clock gives wrong.
+
+**What it does instead** (`sync/lineage.rs`, and the places that ask it):
+
+1. A version says what it was made of. `guide.line` in a device's list: itself first, then its newest sixteen ancestors and any that a device still stands on, each
+   with its content's short hash, who made it, when, and which others of the line it was made of. One left out is passed over, so what is told is never wrong,
+   only shorter. Written for what is merged (settings, Prep, the webs, Ai's notes and the like, a guide), not for decks and other whole files.
+2. What two edits began from is the newest version both were made of and nothing newer was. Where there are several, those are made one first, as two edits are,
+   back to what they began from: Git's way. So one that put a thing back is heard (B901, B1006, B904), and a clock has no part in it.
+3. Of a setting both changed, the later is the one set later: each value's time is that of the first version of its line to hold it, not that of a merge since
+   (B1007). What this device sets now is later than all it said before, whatever its clock says (B1005).
+4. A merge is just later than the newer of the two, no longer as new as the moment it was made (B1007). An edit is later than what it was made of (B1009).
+5. What two devices hold alike by chance is not agreed as it stands where one of them had made something else between: it says so, once.
+6. A device put back to an older copy of itself makes its own newer list one with what is here first, since its next list takes that one's place.
+7. A joined file is in the store and written down as this device's before it is put here (B906), as a deletion is since B907.
+
+**When it begins.** Beside one device that does not know lines, everything is done exactly as today. A device's list says that its app knows them (`lines`), and
+the new way begins on the day every list in the store says so; one that says nothing, Kotlin's or an older Rust one, keeps it shut for all. Until then a device of ours
+only writes the lines down, which an app of 1.3.9 passes over, so that the past is told on the day it is asked. A device that is put away for good and never updated
+keeps it shut: its list has to be taken out of the store, and it is then as it is today, no worse.
+
+The first form of this (`303348e1b2`) had no such gate. Beside an older engine it lost far less in all, and in 275, 176 or 74 plays something else. By kind (reviewer
+A's first question): without a device put back always a setting, back at its old value, but for four of a deck and four of Ai's voice, one version of several not kept;
+with one put back also a line of Ai's memory in 7 plays and a game of Prep's in 12. That is not a trade to make, so it is not made.
+
+**Taken out since** (reviewer A's fifth point): a rule of its own that a device says no time twice. No test noticed it gone, and rightly: every version is made later than the
+newest that any list holds, so it never had anything to add. Without it the plays end the same to the letter, and a spoilt time in somebody's list has one place
+less to come in by. The same for a second: that a list without the lines of a version was given them again from another list. Whoever asks reads every list as it is, so
+no play in six kinds of mixed and updated sets ended otherwise without it. Every file's versions are looked up in a table made once a sync (the fourth).
+
+**What was played** (`tools/sync-clocks/mixed.sh`: two and three devices, every clock there is, the store going away at any request in half of the syncs where it is cut;
+eight kinds, a setting that all may set and a guide's marks among them):
+
+| | All as now | One or two as now, the others with this | All with this |
+| --- | --- | --- | --- |
+| Loses something, of 119,000 plays without a device put back | 6,013 | the same plays, to the letter | 0 |
+| The same, cut off anywhere | 4,661 | the same, to the letter | 0 |
+
+"To the letter": what every device holds at the end is the same file, compared for 55,200 plays each with the desk, the tablet, or both on the older engine, whole and cut
+off. The older engine is the Rust one of `be93a77b00`. Kotlin's of 1.3.9 does the same: 32,200 whole plays of the two end alike to the letter (`play.sh`), and the lane `sync-engine` holds it: the gate shut, its 397 scripts pass again as they
+stand, with Kotlin's own answers, and so do the five other lanes of sync (1,333 cases, none differs). So nothing has to be rewritten there.
+
+Of 1,000 plays with one setting that every device sets, clocks agreeing, the last word is lost in 268, where it was 632: of two settings changed on one device and not
+sent, only the time of the later is known.
+
+**With a device put back to an older copy of itself**, every one with this, 1,800 plays a kind: a game is lost in 292 for 324, a line of Ai's in 293 for 327, a guide's mark in
+291 for 306, a setting in 18 for 289, a switch in 84 for 292. Nearly all are a backup's files put back without what had been agreed, which cannot be told from the
+person taking out what came since. **Not nought**: in 3 of the plays a game and in 34 a mark is lost that was not before, each of them of that kind, and in 48 and 50 a game
+or a line that was taken out is back. Put back by the app's own way back, with what had been agreed, no game, line or mark is lost in any play.
+
+**The days on which devices update**, each at its own step in the middle of the tangle, so that some make one what others made the old way. Of 5,100 plays a kind:
+
+| All three update | Prep's games | Ai's memory | A setting | A switch | One that is not there | A guide's marks |
+| --- | --- | --- | --- | --- | --- | --- |
+| Lose something: as now, then with this | 0, 0 | 0, 0 | 585, 110 | 593, 183 | 678, 182 | 0, 0 |
+| What was taken out is back: as now, then with this | 17, 19 | 5, 10 | | | | 650, 202 |
+
+In 22, 34 and 7 of those plays a setting is at its old value that would not have been. It cannot be nought: two devices never learn in the same moment that both know. It is
+once, on the day of the update, and only for what two of them changed unseen of each other then. A device that goes back to an older app shuts the gate again; of
+its settings and switches some 120 of 15,300 plays then end otherwise than they would have.
+
+**What is worse.** A device's list grows by some 70 bytes for each version of a line, from the first day. A merge may ask the store for more than one older content, and only
+where two edits met unseen.
+
+**LATER 22** is in it too, and is not behind the gate, since it touches this device alone: what changed here while its newer version was on its way waits for the next sync,
+said in the sync's own line, and the rest goes on. Before, the whole sync ended there.
+
+**An older app that starts between two writes** (reviewer A's last): `join` says what it is about to put here with what stood there (`was`), as a deletion does since B1285.
+Kotlin's 1.3.9 reads that too and takes it back where what stood is there still. Only an app of before 1.3.9 would not, and one that was gone back to by hand.
+
+**Where it stands**: built whole, with its tests: `sync_apart` with the five that waited for B901 and B906 and a small test for each rule, `sync_plays` (a few seeds of each play; that beside an app of
+before all goes as before; that no list loses a thing while the devices are updated), `neue-pages`' sync tests. Clippy is clean over every target of the crates touched. **To join**: after a yes, once no Kotlin app syncs, though with the gate the day matters less. **Then**: the bug list's rows.

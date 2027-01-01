@@ -9,6 +9,10 @@ are opened first, with the same questions: where TalkBack says nothing there eit
 Where TalkBack stands is seen by its green frame, which Settings has to show too. The finger is the emulator's own, below Android: a swipe of
 `input`'s goes past TalkBack to the app, and opened a card there (run 51886476354). What it says is kept where TalkBack writes it in the log.
 The Kotlin app is asked the same beside it, and held against nobody. An image without TalkBack is said, and ends red: Android 14's has none.
+
+Last, words read aloud on a phone where no voice will start: the emulator's speaking engine is turned off, and on again after. The duel's table
+is asked two things, and its answers are to be read: Android is asked for a voice both times, where the app once kept the dead one and waited
+for it from then on (B1637). Talk mode waits on the same, but an emulator has no language to hear in (run 53053447932), so it is not asked.
 """
 
 import argparse
@@ -55,6 +59,18 @@ def framed(raw):
     return min(l for l, _ in edges), rows[0], max(r for _, r in edges), rows[-1]
 
 
+class Speaking(Device):
+    """The emulator, with what the app says of its microphone and its voice."""
+
+    tags = [*Device.tags, "NeueVoice"]
+    changed = (*Device.changed, ("secure", "stylus_handwriting_enabled"))
+
+    def made_ready(self, out, apk):
+        super().made_ready(out, apk)
+        # Android 16's keyboard laid its lesson on writing by hand over the page, and took a tap meant for the app (run 53063870856).
+        self.shell("settings put secure stylus_handwriting_enabled 0")
+
+
 class Talks(day.Day):
     def __init__(self, phone, out, kotlin):
         super().__init__(phone, out, 1, False)
@@ -72,7 +88,12 @@ class Talks(day.Day):
         does()
         self.phone.wait(seconds)
         self.phone.picture(name)
-        frame = framed(self.phone.adb("exec-out", "screencap", text=False))
+        # TalkBack takes its frame away for a moment as the page is drawn again: the picture had it, and the look after it not.
+        for look in range(3):
+            self.phone.wait(look)
+            frame = framed(self.phone.adb("exec-out", "screencap", text=False))
+            if frame:
+                break
         new = [line for line in self.spoken(name) if line not in before]
         self.note(f"- {name}: the voice began {len(new)} times, and TalkBack's frame is {'at ' + ','.join(map(str, frame)) if frame else 'nowhere'}")
         return len(new), frame
@@ -96,6 +117,45 @@ class Talks(day.Day):
             frame = at
 
     def lives(self):
+        try:
+            self.is_read()
+        finally:
+            self.step("read aloud with no voice", self.has_no_voice)
+
+    def has_no_voice(self):
+        phone = self.phone
+        phone.shell(f"pm disable-user --user 0 {VOICE}")
+        try:
+            others = phone.shell("cmd package query-services --brief -a android.intent.action.TTS_SERVICE")
+            if "/" in others:
+                raise Gone(f"another voice stands in for the one turned off, so nothing can be said of a phone without one: {others.strip()[:200]}")
+            phone.shell(f"am force-stop {phone.pkg}")
+            phone.begins()
+            # A duel in play, as the day's: and no reader of the screen listens, or the app would leave the words to it.
+            self.duels(1)
+            phone.more("duel")
+            phone.named("duel:table")
+            phone.tap("duel:bar:table", 2)
+            phone.tap("menu:dueltable:speak")
+            for n, words in enumerate(("deck?", "gy?"), 1):
+                phone.tap("duel:bar:command")
+                phone.types(words)
+                phone.wait(1)
+                since = phone.mark()
+                phone.enter()
+                told = phone.says("NeueVoice", r"^the phone's voice did not start", since, 20)
+                phone.picture(f"5-no-voice-{n}")
+                self.held(told, f"with no voice, answer {n}: Android is asked for one, and the app hears that there is none" if told else
+                          f"with no voice, answer {n}: nobody asked for the voice")
+                if phone.stands("duel:spot:shut", 2):
+                    phone.tap("duel:spot:shut")
+                    if phone.stands("duel:spot:shut", 1):
+                        raise Gone("the box of commands does not shut: something else took the tap")
+        finally:
+            phone.shell(f"pm enable {VOICE}")
+            phone.shell(f"am force-stop {phone.pkg}")
+
+    def is_read(self):
         phone = self.phone
         found = [name for name in (READER, VOICE) if f"package:{name}\n" in phone.shell("pm list packages") + "\n"]
         if READER not in found or VOICE not in found:
@@ -115,7 +175,7 @@ class Talks(day.Day):
                 "settings put secure touch_exploration_enabled 1"), 25)
             self.held("TalkBack" in phone.shell("dumpsys accessibility"), "TalkBack is turned on")
             # Its own first pages may stand over whatever comes: they are left.
-            phone.home()
+            phone.shell("input keyevent KEYCODE_HOME")
             phone.wait(5)
             settings, frame = self.speaks("1-settings", lambda: phone.shell("am start -a android.settings.SETTINGS"), 15)
             if not settings or not frame:
@@ -136,7 +196,7 @@ class Talks(day.Day):
 
     def beside(self):
         phone, app = self.phone, "com.kaiharimoto.mastertool"
-        phone.home()
+        phone.shell("input keyevent KEYCODE_HOME")
         put = phone.adb("install", "-r", "-g", self.kotlin, seconds=300)
         if "Success" not in put:
             self.note(f"- the Kotlin app did not install: {put.strip()[-200:]}")
@@ -152,7 +212,7 @@ def main():
     asked.add_argument("--kotlin")
     given = asked.parse_args()
     day.emulator_or_nothing()
-    right = day.walks(given.out, 2, lambda: Device(given.out, given.apk), lambda phone: Talks(phone, given.out, given.kotlin),
+    right = day.walks(given.out, 2, lambda: Speaking(given.out, given.apk), lambda phone: Talks(phone, given.out, given.kotlin),
                       lambda phone: f"## TalkBack on Android {phone.shell('getprop ro.build.version.release').strip()} (API {phone.api})\n",
                       lambda walk: not walk.failed)
     sys.exit(0 if right else 1)

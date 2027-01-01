@@ -373,8 +373,9 @@ fn its_card_says_which_chat_it_comes_of() {
     };
     until(&mut w, "its card", |w| asked(w).is_some());
     let said = asked(&w).expect("asked");
-    let begins = "This comes of the chat you left, \u{201c}Lamps on Fridays\u{201d}, read back once it was over. It would write: \u{201c}Plays the lamp deck on Fridays.\u{201d}. ";
+    let begins = "This comes of the chat you left, \u{201c}Lamps on Fridays\u{201d}, read back once it was over.\n";
     assert!(said.starts_with(begins), "{said}");
+    assert!(said.contains("\nWrites: \u{201c}Plays the lamp deck on Fridays.\u{201d}\n"), "{said}");
     assert!(models.asked.lock().unwrap().len() == 1 && user(&w).is_empty(), "nothing is written before the yes");
 }
 

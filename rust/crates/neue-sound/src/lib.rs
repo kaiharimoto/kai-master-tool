@@ -28,6 +28,9 @@ use mic::Turn;
 /// `Heard`: what the microphone heard, as it goes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Heard {
+    /// The system's ordinary recogniser listens from now on, which may send what is said to its maker. Never told of one that works
+    /// on the device.
+    Ordinary,
     /// How loud it is, 0 to 1.
     Level(f32),
     /// The words so far, where the system hears them live.

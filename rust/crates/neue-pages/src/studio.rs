@@ -366,7 +366,7 @@ impl Studio {
         let art = state.artworks.get(&card.id.0).copied().unwrap_or_else(|| Artwork::printed(card));
         let mut said = vec![
             faces::face(kit, &app.faces, Slot::Read, card, across, aspect_height(across), shown),
-            inspector::art_switch(kit, art, state.form.touch()),
+            inspector::artwork(kit, state, card, art),
             inspector::heading(kit, state, card, false),
         ];
         // The add first, or the list's when cards are being put on one.

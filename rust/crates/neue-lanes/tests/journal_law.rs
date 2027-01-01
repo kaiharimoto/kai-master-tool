@@ -139,6 +139,13 @@ const CRASHES: Journal = Journal {
         ),
         reader(
             "neue-host/src/crash.rs",
+            "prune",
+            &[],
+            &["CAUGHT", "UNCLEAN", "NATIVE", "GUARD"],
+            "asks when each was, whatever it is: the oldest go",
+        ),
+        reader(
+            "neue-host/src/crash.rs",
             "at_launch",
             &[],
             &["CAUGHT", "UNCLEAN", "NATIVE", "GUARD"],

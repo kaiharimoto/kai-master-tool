@@ -343,6 +343,7 @@ impl Prep {
         };
         self.put_event(app, event, true, false);
         self.tab = Tab::Plan;
+        app.says("New event, a fortnight out.");
     }
 
     /// `select(id)`.

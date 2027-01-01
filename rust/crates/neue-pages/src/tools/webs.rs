@@ -301,7 +301,7 @@ fn add_deck(app: &mut App, i: &Object) -> Said {
     let string = |key: &str| tool_spec::string(i, key);
     let web_id = must(i, "web_id")?;
     let Some(of) = web(app, web_id) else { return Ok(Answer::fail(format!("No web {web_id}."))) };
-    let mut notes = Vec::new();
+    let (mut notes, mut kept) = (Vec::new(), String::new());
     let from = string("deck_id");
     let (name, document) = if let Some(id) = from {
         let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
@@ -309,6 +309,7 @@ fn add_deck(app: &mut App, i: &Object) -> Said {
         let deck = if open(app, Some(id)) { app.builder.deck.clone() } else { s.entry.deck.clone() };
         let extended = webs::extended_of(app, &s);
         let name = string("name").map_or_else(|| s.entry.named(), one_line::joined);
+        kept = s.entry.notes;
         (name, YdkDocument { deck, extended, ..YdkDocument::default() })
     } else if let Some(text) = string("text") {
         let read = if let Some(read) = deck_exports::read_codes(text, &Miniz) {
@@ -329,8 +330,9 @@ fn add_deck(app: &mut App, i: &Object) -> Said {
     } else {
         return Ok(Answer::fail("Give deck_id (a library deck) or text (a decklist)."));
     };
-    let id = webs(app, |w, app| w.add(app, web_id, &name, &document))?;
+    let id = webs(app, |w, app| w.add(app, web_id, &name, &document, &kept))?;
     if let Some(from) = from {
+        crate::library::begins(app, &id);
         let folded = fold_into_web(app, from, &name, &of);
         files::or_say(app, &ai_memory::path(MemoryKind::Web, Some(&of.id)), folded)?;
         files::carry_learning(app, from, &id);

@@ -413,3 +413,11 @@ fn no_word_anybody_typed_comes_out() {
     assert_eq!(of.lines.len(), 4);
     assert!(!format!("{of:?}").contains(TYPED), "{of:?}");
 }
+
+/// The person's yes is this device's own: no sync and no backup takes it.
+#[test]
+fn the_yes_to_it_stays_on_this_device() {
+    let at = format!("ai/{}", weak::PATH);
+    assert_eq!(at, "ai/run/better.json");
+    assert_eq!((neue_core::backup::paths::safe(&at), neue_core::backup::paths::restorable(&at)), (None, None));
+}

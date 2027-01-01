@@ -21,8 +21,7 @@ ai/sessions/*.json | Conversations with Ai | opened | neue-ai/src/talks.rs :: se
 ai/images/ | Pictures shown to Ai in a conversation | opened | neue-ai/src/talks.rs :: images/
 ai/skills/*/SKILL.md | Skills written for Ai | opened | neue-pages/src/tools/memory.rs :: fn skill_manage
 ai/better/skills/*/*.json | Every text a skill of Ai's has had | opened | neue-pages/src/ai/skill_files.rs :: versions::path
-ai/better/device.json | Whether *What is weak* is on, on this device | opened | neue-pages/src/ai/weak/mod.rs :: better/device.json
-ai/chapters/*.json | A guide's chapters as they were before Ai wrote over them | opened | neue-pages/src/tools/guide.rs :: chapter_past::path
+ai/brain/*/chapters.json | A guide's chapters as they were before Ai wrote over them | opened | neue-pages/src/tools/guide.rs :: chapter_past::path
 ai/reports/*.json | Fine Tuning's reports | opened | neue-pages/src/tools/memory.rs :: session_report::path
 ai/evidence/*.json | The proof behind each number in a guide | opened | neue-pages/src/tools/memory.rs :: ledger::
 ai/evals/*.json | Test scores | opened | neue-pages/src/ai/exams.rs :: eval::path
@@ -53,7 +52,7 @@ ai/crews/clearing.json | When this device last looked for crews long over | open
 ai/schedules.json | Work set to start by itself | opened | neue-pages/src/ai/memory.rs :: schedules::PATH
 ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal, and (Rust alone) `day-stop.json`: the amount a day at which one stops | opened | neue-ai/src/swarm/mod.rs :: swarm_paths::journal
 ai/swarm/desk.lock | Held by the one app that runs campaigns | opened | neue-ai/src/swarm/files.rs :: desk.lock
-ai/run/ | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, and which versions of the skills it wrote | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
+ai/run/ | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, which versions of the skills it wrote, and whether what is weak is shown | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
 ai/remote/devices.json, desk.json, mail-*  | Phones paired with this computer | format | neue-core/src/ai/remote/remote_devices.rs :: remote/devices.json
 ai/remote/started.json | What paired phones started here of late, so that a second press begins nothing twice | opened | neue-ai/src/remote/desk.rs :: remote/started.json
 ai/cache/ | Pages Ai looked up | rebuilt

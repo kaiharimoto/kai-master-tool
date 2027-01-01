@@ -189,6 +189,36 @@ pub fn delete_slides(present: &mut Presentations) -> Said {
     None
 }
 
+/// The next thing on the slide selected in the order they are stacked, or the one before, round at the ends, with the group it is in
+/// (B1614). Whether there is any.
+pub fn step(present: &mut Presentations, on: bool) -> bool {
+    let Some(slide) = present.slide() else { return false };
+    let all: Vec<String> = slide.elements.iter().map(|e| e.id.clone()).collect();
+    if all.is_empty() {
+        return false;
+    }
+    let held = |id: &String| present.selection.contains(id);
+    // On from the last of what is selected, and back from the first of it, so a group is one stop.
+    let next = if on {
+        all.iter().rposition(held).map_or(0, |at| (at + 1) % all.len())
+    } else {
+        all.iter().position(held).map_or(all.len() - 1, |at| (at + all.len() - 1) % all.len())
+    };
+    present.selection = present.group_of(&all[next]);
+    (present.camera_picked, present.sorter_focused) = (false, false);
+    true
+}
+
+/// The words selected written in, as two clicks on them do. Whether there are any.
+pub fn write(present: &mut Presentations) -> bool {
+    let [one] = selected(present)[..] else { return false };
+    let words = [Element::TEXT, Element::SHAPE].contains(&one.kind.as_str()) && !one.locked;
+    if words {
+        present.writing = Some(one.id.clone());
+    }
+    words
+}
+
 /// `selectAll(h)`.
 pub fn select_all(present: &mut Presentations) {
     present.selection =

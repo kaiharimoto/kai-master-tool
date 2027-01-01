@@ -459,12 +459,15 @@ fn read_deck(d: &TournamentDeck) -> Reply {
     }))
 }
 
+/// What the notes of a deck that came whole from the site begin with.
+pub(crate) const FROM: &str = "From YGOPRODeck:";
+
 fn import(app: &mut App, i: &Object, d: &TournamentDeck) -> Result<Answer, String> {
     let name = tool_spec::string(i, "name").map(String::from);
     let name = name.unwrap_or_else(|| format!("{} ({}, {})", d.name, d.placement, d.event));
     let when = d.date.as_ref().map(|date| format!(" ({date})")).unwrap_or_default();
     let notes = format!(
-        "From YGOPRODeck: {} \u{2014} {} of {} at {}{when}, piloted by {}.",
+        "{FROM} {} \u{2014} {} of {} at {}{when}, piloted by {}.",
         d.url,
         d.placement,
         players(d),
@@ -478,12 +481,13 @@ fn import(app: &mut App, i: &Object, d: &TournamentDeck) -> Result<Answer, Strin
         let into = app.with(|webs: &mut Webs, _| webs.library().by_id(Some(web)).map(DeckWeb::named));
         let Some(into) = into else { return Ok(Answer::fail(format!("No web {web}."))) };
         let id = app.with(|webs: &mut Webs, app| -> Result<String, String> {
-            let id = webs.add(app, web, &name, &document)?;
+            let id = webs.add(app, web, &name, &document, &notes)?;
             if let Some(share) = tool_spec::int(i, "share") {
                 webs.share_from(app, web, &id, Some(share), share_source(i));
             }
             Ok(id)
         })?;
+        library::begins(app, &id);
         library::reread(app);
         return Ok(Answer::ok(
             format!("Added it to \u{201c}{into}\u{201d} as deck {id}:\n{said}"),
@@ -493,6 +497,7 @@ fn import(app: &mut App, i: &Object, d: &TournamentDeck) -> Result<Answer, Strin
     let id = library::new_id();
     let library = app.library.as_deref().ok_or("there is no library to keep it in")?;
     decks::save(library, &id, &name, &d.deck, None, &notes, now()).map_err(|why| format!("{why}"))?;
+    library::begins(app, &id);
     library::reread(app);
     Ok(Answer::ok(
         format!("Saved it to the library as deck {id}:\n{said}"),

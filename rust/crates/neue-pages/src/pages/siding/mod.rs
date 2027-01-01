@@ -9,6 +9,7 @@ mod choice;
 mod coverage;
 mod opponent;
 mod plans;
+pub(crate) mod steps;
 mod theirs;
 
 use neue_core::ai::lint::claim;
@@ -17,6 +18,7 @@ use neue_core::deck::deck_groups_codec;
 use neue_core::hand::goal_count::{self, Over};
 use neue_core::hand::hand_goal::HandGoal;
 use neue_core::input::back_chain::{BackFlags, Unwind};
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::card_identity;
@@ -191,6 +193,13 @@ impl Page for Siding {
             Input::Moved(x, y) => return self.hover(drawn.placed.hit(board::CARD, x, y)),
             Input::Left => return self.hover(None),
             Input::Pressed(..) if self.writing.take().is_some() => return Outcome::done(),
+            // The table has them for the builder, the duel and Present alone, as Kotlin's; here they are the page's own.
+            Input::Key("z", true, again, false) | Input::Again("z", true, again, false) => {
+                return self.steps(app, again);
+            }
+            Input::Key("y", true, false, false) | Input::Again("y", true, false, false) => {
+                return self.steps(app, true);
+            }
             _ => {}
         }
         let Some(writing) = &mut self.writing else { return Outcome::default() };
@@ -215,6 +224,14 @@ impl Page for Siding {
         let Some(plan) = moved(app, name, board::taken_back) else { return Outcome::default() };
         keep_plan(app, plan);
         Outcome::done()
+    }
+
+    /// Ctrl Z takes back the last thing done here, and Ctrl Shift Z does it again: never the deck's, which is not on this page (B1564).
+    fn run(&mut self, app: &mut App, _drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        if !matches!(action, DeskAction::Undo | DeskAction::Redo) {
+            return Outcome::default();
+        }
+        self.steps(app, action == DeskAction::Redo)
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
@@ -274,6 +291,12 @@ impl Page for Siding {
 }
 
 impl Siding {
+    fn steps(&mut self, app: &mut App, again: bool) -> Outcome {
+        self.writing = None;
+        steps::step(app, again);
+        Outcome::done()
+    }
+
     fn hover(&mut self, on: Option<String>) -> Outcome {
         let redraw = self.hovered != on;
         self.hovered = on;
@@ -486,12 +509,23 @@ pub fn new_opponent(app: &mut App, typed: &str) {
 
 // ---- what is done to a plan ------------------------------------------------------------------------------------------
 
-/// The deck's plans kept as `next`.
+/// The deck's plans kept as `next`, a step that Ctrl Z takes back.
 fn keep(app: &mut App, deck: &str, next: &DeckSiding) {
+    let was = app.held::<Webs>().and_then(|webs| Some(webs::siding_of(app, webs.deck(deck)?)));
+    if save(app, deck, next)
+        && let Some(was) = was
+    {
+        app.with(|webs: &mut Webs, _| webs.steps.made(deck, &was, next));
+    }
+}
+
+/// The same with no step made of it. Whether it was kept.
+fn save(app: &mut App, deck: &str, next: &DeckSiding) -> bool {
     let kept = app.with(|webs: &mut Webs, app| webs.save_siding(app, deck, next));
-    if let Err(why) = kept {
+    if let Err(why) = &kept {
         app.note(format!("The plan was not saved: {why}"));
     }
+    kept.is_ok()
 }
 
 /// The deck being sided read as the library has it, before its plans are changed: they are written whole. Where it cannot be, the
@@ -610,9 +644,10 @@ fn remove(app: &mut App) {
             app.with(|webs: &mut Webs, app| webs.as_kept(app, &deck).ok().map(|stored| webs::siding_of(app, &stored)));
         if let Some(mut now) = now.filter(|now| now.matchups.iter().all(|m| m.id != matchup.id)) {
             now.matchups.insert(place.min(now.matchups.len()), matchup.clone());
-            keep(app, &deck, &now);
+            save(app, &deck, &now);
         }
         app.with(|webs: &mut Webs, _| {
+            webs.steps.forget(&matchup.id);
             // The page may be on another deck by now, and stays on whoever it is against.
             if webs.editor.round == round {
                 webs.editor.selected = Some(at.clone());

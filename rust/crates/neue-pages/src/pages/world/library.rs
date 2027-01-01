@@ -490,6 +490,11 @@ impl View<'_> {
             Node::row(0, Bias::START, cells).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, down, 0, down)])
         };
         let mut said = vec![head.with(Modifier::Padding(0, 0, 0, across))];
+        if self.app.builder.form.phone() {
+            // Four columns left its status and its day two letters each on a phone: each claim over its own there.
+            said.extend(rows.iter().map(|p| self.evidence_under(p)));
+            return Node::column(self.px(12.0), Bias::START, said).with(Modifier::FillMaxWidth);
+        }
         said.push(line(["Claim", "Proof", "When", "Status"].map(|words| self.kit.label(words, false))));
         said.extend(rows.iter().map(|p| {
             let when = if p.checked_at > 0 { day(self.app, p.checked_at) } else { String::new() };
@@ -502,6 +507,22 @@ impl View<'_> {
                 self.cut(status_words(p.status), (role, checked), 1),
             ])
         }));
+        Node::column(0, Bias::START, said).with(Modifier::FillMaxWidth)
+    }
+
+    /// A line of [`Self::evidence`] on a phone: the claim, its proof, then how it stands and since when.
+    fn evidence_under(&self, p: &Proven) -> Node {
+        let checked = p.status == Status::Checked;
+        let role = if checked { Role::Text } else { Role::TextMedium };
+        let mut stands = vec![self.cut(status_words(p.status), (role, checked), 1)];
+        if p.checked_at > 0 {
+            stands.push(self.kit.label(&day(self.app, p.checked_at), true));
+        }
+        let said = vec![
+            self.cut(&p.entry, (Role::Text, false), 4),
+            self.cut(&proof_of(p), (Role::Text, true), 3),
+            Node::flow_across(self.px(12.0), Bias::CENTER, 0, stands),
+        ];
         Node::column(0, Bias::START, said).with(Modifier::FillMaxWidth)
     }
 
@@ -581,7 +602,7 @@ impl View<'_> {
             hit.ranges.iter().filter_map(|(from, to)| Some(*byte.get(*from)?..*byte.get(*to)?)).collect();
         found.sort_by_key(|of| of.start);
         if let Kind::Text(words) = &mut words.kind {
-            words.spans = found.into_iter().map(|of| Span { of, look, press: None }).collect();
+            words.spans = found.into_iter().map(|of| Span { of, look, ..Span::default() }).collect();
         }
         words
     }

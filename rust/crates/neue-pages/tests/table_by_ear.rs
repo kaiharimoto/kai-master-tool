@@ -197,6 +197,11 @@ fn the_arrows_on_the_table_are_told() {
     key(&mut t.window, "up");
     let zone = on(&t.window).expect("a place");
     assert!(zone.ends_with(", empty"), "{zone}");
+    // The box a move is typed in has the keys as it opens, and not the place the arrows were at.
+    key(&mut t.window, "slash");
+    assert_eq!(on(&t.window).as_deref(), Some("Type a move, or ask"));
+    key(&mut t.window, "escape");
+    assert_eq!(on(&t.window), Some(zone));
     key(&mut t.window, "down");
     key(&mut t.window, "enter");
     let verb = on(&t.window).expect("a verb");

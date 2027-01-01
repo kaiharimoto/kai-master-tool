@@ -967,6 +967,11 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::PHOTO => brought::ask(app, For::Ai, Ask::TakePhoto),
         panel::STOP => stops(app),
         talk::YES => joined::answers(app, Answer::Confirmed(true)),
+        talk::WHOLE => app.with(|ai: &mut AiState, _| {
+            if let Some(ask) = ai.asks.as_mut() {
+                ask.whole = !ask.whole;
+            }
+        }),
         talk::NO => joined::answers(app, Answer::Confirmed(false)),
         talk::ANSWER => answer(app),
         talk::FIX => set_up(app, false),

@@ -191,6 +191,20 @@ fn an_end_undone_is_not_counted() {
     );
 }
 
+/// What the loser chose goes with an end that is undone: when the other player loses instead, they begin with a choice of their own.
+#[test]
+fn a_choice_goes_with_the_end_it_was_made_at() {
+    let (mut t, ..) = seated(table());
+    loses(&mut t, 1);
+    t.click("duel:match:first:1");
+    t.click("duel:bar:undo");
+    loses(&mut t, 0);
+    assert!(t.window.says("Player 1 chooses who goes first"));
+    t.click("duel:match:next");
+    t.still();
+    assert_eq!(t.state().active, 0, "whoever lost goes first until they say otherwise");
+}
+
 /// Where there is no match to go on with, none is offered: one player's table, a branch of a replay, a table that was somebody else's too.
 #[test]
 fn no_next_game_where_there_is_none() {

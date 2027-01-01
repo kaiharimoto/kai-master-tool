@@ -179,6 +179,8 @@ pub fn prune(list: &[Proven], entries: &[String]) -> Vec<Proven> {
 
 /// `Ledger.LIBRARY_MOVED`: why a number went stale though the deck did not change.
 pub const LIBRARY_MOVED: &str = "a written effect it used has changed since";
+/// Why a number an older version kept is stale: its proof holds it only as what was asked, never as an answer.
+pub const PUT_INTO_A_SUM: &str = "the number was only put into a sum, which does not work it out";
 
 /// `Ledger.staleAgainst(list, now, library, also)`: every entry computed on another deck than `now` (or one of `also`)
 /// or with other written effects than `library` marked stale; estimates stay what they are.
@@ -242,6 +244,8 @@ pub fn mark(p: Option<&Proven>) -> Option<String> {
         Status::Stale => {
             if p.note == LIBRARY_MOVED {
                 format!("stale: {LIBRARY_MOVED} \u{2014} run the goldfish again before relying on it")
+            } else if p.note == PUT_INTO_A_SUM {
+                format!("stale: {PUT_INTO_A_SUM} \u{2014} compute it before relying on it")
             } else {
                 "stale: the deck changed since this was computed \u{2014} check it again before relying on it"
                     .to_string()

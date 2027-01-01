@@ -1,6 +1,7 @@
 //! The builder in a window, its clock kept by hand, touched by fingers as a touch screen hands them over.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -10,6 +11,7 @@ use neue_pages::ai::face;
 use neue_pages::builder::{Form, Frame};
 use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::first_look;
 use neue_pages::menus::Ask;
 use neue_pages::shell::{App, Drawn, SETTLES, Shell};
 
@@ -44,6 +46,8 @@ impl Hands {
         // The assistant's faces move by themselves on nearly every page: `ai_presence.rs` lets them, and the others look at what
         // else does.
         face::hold_still(&mut app, true);
+        // However long the machine takes, a page opens with what its files hold: what it says meanwhile has tests of its own.
+        first_look::held_for(&mut app, Duration::from_mins(3));
         let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), density);
         let shell = Shell::new();
         let page = shell.lay_out(&kit, &app, width, height);

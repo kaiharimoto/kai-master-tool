@@ -216,6 +216,7 @@ fn standing(talk: &Value, on: Option<(String, String)>) -> Standing {
         title: word(c, "title").unwrap_or_default(),
         detail: word(c, "detail").unwrap_or_default(),
         action: word(c, "action").unwrap_or_default(),
+        whole: String::new(),
     });
     let steps = talk["activity"].as_array().into_iter().flatten();
     let steps = steps.map(|a| Activity {

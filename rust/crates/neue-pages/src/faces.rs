@@ -225,6 +225,9 @@ fn most_pixels(bytes: usize) -> i64 {
     i64::try_from(bytes).unwrap_or(MOST).saturating_mul(A_BYTE).clamp(ANY, MOST)
 }
 
+/// The most a WebP may have of them: its reader holds some ten bytes a point while it reads, where Skia holds four.
+const MOST_WEBP: i64 = 80_000_000;
+
 /// A picture's file as pixels, now and once, rather than at every draw of a lazy picture: the one door for a file of the person's, a
 /// course's, a pack's or a site's. None for what is no picture, and for one that says it is far larger than its file could be: its size is
 /// read off its first bytes, before any pixel. What Skia does not read may be a WebP, which today's app reads (B1588); a page of the
@@ -232,7 +235,7 @@ fn most_pixels(bytes: usize) -> i64 {
 pub fn pixels(encoded: &[u8]) -> Option<Image> {
     let most = most_pixels(encoded.len());
     let Some(image) = Image::from_encoded(Data::new_copy(encoded)) else {
-        return if crate::GUESTS_ALONE { None } else { webp::image(&webp::points(encoded, most)?) };
+        return if crate::GUESTS_ALONE { None } else { webp::image(&webp::points(encoded, most.min(MOST_WEBP))?) };
     };
     if i64::from(image.width()) * i64::from(image.height()) > most {
         return None;
@@ -567,6 +570,18 @@ impl Faces {
             drawn |= self.on.contains(id) || self.beside.contains(id) || self.waited(*id);
         }
         drawn
+    }
+
+    /// Another original of `passcode` is on the disk than what was decoded of it, or none any more. Whether it is on screen.
+    pub(crate) fn renewed(&mut self, passcode: i32) -> bool {
+        self.sharp.get_mut().remove(&passcode);
+        self.lights.forget(passcode);
+        self.failed.remove(&whole(passcode));
+        if self.has_whole(passcode) {
+            self.whole = None;
+        }
+        self.comes(passcode);
+        self.arrived(&[passcode])
     }
 
     /// The decodes the frames since this was last asked have wanted, and the whole of what something being made waits for.

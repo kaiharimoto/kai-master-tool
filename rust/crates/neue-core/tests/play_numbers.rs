@@ -3,7 +3,7 @@
 
 use neue_core::ai::evidence::evidence::{PERSON, Source, Verdict};
 use neue_core::ai::playbook::play_numbers::judge;
-use neue_core::ai::playbook::playbook::{Kind, Play};
+use neue_core::ai::playbook::playbook::{Going, Kind, Play, Step};
 
 fn line(body: &str) -> Play {
     Play {
@@ -50,6 +50,16 @@ fn a_number_that_stood_is_not_asked_for_again_as_its_entry_is_worked_on() {
         Play { needs: vec!["Made-up Bell".into()], ..more.clone() },
         Play { title: "Open on the Bell".into(), ..more.clone() },
         Play { against: "Bells".into(), ..more.clone() },
+        Play { against_id: "bells".into(), ..more.clone() },
+        Play { cards: vec!["Made-up Bell".into()], ..more.clone() },
+        Play { end_board: "Made-up Bell".into(), ..more.clone() },
+        Play { situation: "The Bell is up".into(), ..more.clone() },
+        Play { choice: "Hold the Bell".into(), ..more.clone() },
+        Play { going: Going::Second, ..more.clone() },
+        Play {
+            steps: vec![Step { card: "Made-up Bell".into(), action: "Normal Summon".into(), result: String::new() }],
+            ..more.clone()
+        },
     ] {
         assert!(refused(&other, Some(&was), &[]).is_some(), "{other:?}");
     }
@@ -65,6 +75,12 @@ fn an_estimate_and_somebodys_number_stay_what_they_are() {
     let read = Source::new("web_fetch", "{}", "76.9% of hands");
     assert_eq!(refused(&theirs, None, std::slice::from_ref(&read)), None);
     assert!(refused(&line("You see it in 76.9% of hands."), Some(&theirs), &[read]).is_some());
+    // Nor where the words that say so stand after the number, and it alone is left.
+    for after in ["That is my estimate.", "All of it (per Somebody)."] {
+        let was = line(&format!("You see it in 76.9% of hands. {after}"));
+        assert!(refused(&line("You see it in 76.9% of hands."), Some(&was), &[]).is_some(), "{after}");
+        assert_eq!(refused(&line(&format!("You see it in 76.9% of hands. {after} Yes.")), Some(&was), &[]), None);
+    }
 }
 
 #[test]

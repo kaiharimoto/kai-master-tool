@@ -4,9 +4,11 @@
 use std::borrow::Cow;
 
 use crate::effects::asks;
+use neue_core::deck::group_drafts::GroupDraft;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::layout::pane_budget::{Holds, Panes};
+use neue_core::model::deck::DeckSection;
 use neue_core::model::unknown_card;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
@@ -237,6 +239,9 @@ impl Page for Builder {
                 return Outcome::done();
             }
         }
+        if self.draws_by_keys(app, &input) {
+            return Outcome::done();
+        }
         // A press on anything else lets go of the deck's name, and is what it is there.
         let left = matches!(input, Input::Pressed(..)) && self.leave(app);
         if let Some(writing) = &mut self.writing {
@@ -291,7 +296,15 @@ impl Page for Builder {
         let brought = self.brings_into_sight(app, drawn);
         // A group begun on the deck or by a key has its fields even with Ai open.
         let drawing = app.builder.draft.is_some();
-        let turned = std::mem::replace(&mut self.drawing, drawing) != drawing && drawing && ai::hands::show_groups(app);
+        let begun = std::mem::replace(&mut self.drawing, drawing) != drawing && drawing;
+        let mut turned = begun && ai::hands::show_groups(app);
+        // A new one is named first: its letters were the page's own keys (B1611). A finger's keyboard comes when it is asked for.
+        if begun && !app.builder.form.touch() && app.builder.draft.as_ref().is_some_and(GroupDraft::is_new) {
+            app.builder.let_go_of_search();
+            self.writing =
+                kept(&app.builder, drafting::DRAFT_NAME).map(|says| Writing::new(drafting::DRAFT_NAME, &says, false));
+            turned = true;
+        }
         if let Some(writing) = &mut self.writing {
             // Another deck was opened meanwhile, or the search took the keys.
             match kept(&app.builder, &writing.name) {
@@ -506,6 +519,34 @@ impl Page for Builder {
 }
 
 impl Builder {
+    /// A group drawn up by the keys: Shift Space puts the card picked in it or takes it out, as a click on it does, and Down leaves its
+    /// name for the deck. Whether that is what was pressed.
+    fn draws_by_keys(&mut self, app: &mut App, input: &Input<'_>) -> bool {
+        if app.builder.draft.is_none() {
+            return false;
+        }
+        let naming = self.writing.as_ref().map(|writing| writing.name == drafting::DRAFT_NAME);
+        match (input, naming) {
+            (Input::Key("space", false, true, false), None) if !app.builder.search_focused => {
+                let Some(id) = app.builder.selected_in_deck() else { return false };
+                app.builder.vote(id);
+                let state = &app.builder;
+                let Some(draft) = &state.draft else { return false };
+                let name = state.cards.by_id(id).map_or_else(|| id.0.to_string(), |card| card.name.clone());
+                let stands = if draft.selection.contains(&id) { "in the group" } else { "taken out of the group" };
+                app.says(&format!("{name}, {stands}. {}.", drafting::counted(draft.selection.len())));
+            }
+            (Input::Key("down", false, false, false), Some(true)) => {
+                self.leave(app);
+                if app.builder.selected_in_deck().is_none() {
+                    crate::desk::choose(&mut app.builder, DeckSection::Main, 0);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
     /// The field being written lets go of the keys; a group's name is kept then. Whether one was.
     fn leave(&mut self, app: &mut App) -> bool {
         let Some(writing) = self.writing.take() else { return false };

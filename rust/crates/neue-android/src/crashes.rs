@@ -14,13 +14,13 @@
 
 use std::cell::Cell;
 use std::panic::PanicHookInfo;
-use std::sync::atomic::{AtomicBool, AtomicI32};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
 use neue_host::background;
-use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
+use neue_host::crash::{self, Caught, CrashScene, Here, SCENE_THREAD};
 use neue_host::crash_copy::Standing;
 use neue_host::frames::Native;
 use neue_host::health::{HERE, Health, Memory};
@@ -79,6 +79,28 @@ pub fn app_thread() {
     APP.with(|app| app.set(true));
 }
 
+fn here<'a>(version: &'a str, system: &'a str) -> Here<'a> {
+    Here { version, system, zone: known }
+}
+
+/// How far the person was ahead of UTC a moment ago, for a crash, where Java is asked nothing: each line of the log asks it.
+static AHEAD: AtomicI64 = AtomicI64::new(0);
+
+/// The same without a word to Java, in the middle of a crash of its own as well.
+fn known(_: i64) -> i64 {
+    AHEAD.load(Ordering::Relaxed)
+}
+
+/// How far the person's clock is ahead of UTC at `at`.
+fn zone(at: i64) -> i64 {
+    if std::thread::panicking() {
+        return known(at);
+    }
+    let ahead = crate::platform::zone_ahead(at);
+    AHEAD.store(ahead, Ordering::Relaxed);
+    ahead
+}
+
 /// `Rust.started`: what the app is, for every crash after.
 pub fn started(version: &str, system: &str) {
     if let Ok(mut about) = ABOUT.lock() {
@@ -96,8 +118,11 @@ pub fn opened(root: &Arc<DataRoot>) {
     adopt_native_exit(root);
     HEALTH.get_or_init(|| {
         let (version, system) = about();
-        let log =
-            Log::started(Arc::clone(root), &format!("{system} \u{b7} memory {}", Memory::read_proc().words(HERE)));
+        let log = Log::started(
+            Arc::clone(root),
+            &format!("{system} \u{b7} memory {}", Memory::read_proc().words(HERE)),
+            zone,
+        );
         let health = Health::new(log, &version, Memory::read_proc);
         health.watch(|_| {});
         health
@@ -162,7 +187,7 @@ pub fn panicked(info: &PanicHookInfo<'_>) {
     let (version, system) = about();
     let _ = root.write(CRASH_FILE, crash::kept(&system, &trace).as_bytes());
     let headline = format!("panic: {message}");
-    crash::caught(root, &Caught { trace, headline, thread }, &version, &system, "", &[], &scene());
+    crash::caught(root, &Caught { trace, headline, thread }, here(&version, &system), "", &[], &scene());
     copy_deck();
     say(CRASH, "a panic kept: last-crash.txt and the journal");
 }
@@ -174,7 +199,7 @@ pub fn java(trace: &str, thread: &str, headline: &str) {
     let (version, system) = about();
     let _ = root.write(CRASH_FILE, crash::kept(&system, trace).as_bytes());
     let caught = Caught { trace: trace.to_string(), headline: headline.to_string(), thread: thread.to_string() };
-    crash::caught(root, &caught, &version, &system, "", &[], &scene());
+    crash::caught(root, &caught, here(&version, &system), "", &[], &scene());
     copy_deck();
     say(CRASH, &format!("a Java exception kept in the journal: {headline}"));
 }
@@ -211,6 +236,7 @@ fn adopt_native_exit(root: &DataRoot) {
             id: print.id,
             ..CrashEntry::default()
         },
+        zone,
     );
     let _ = root.remove_file(NATIVE_EXIT);
     say(CRASH, &format!("a native end adopted into the journal: {said}"));

@@ -671,8 +671,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-mcp",
         file: SERVER,
-        from: "seen != list_print(&tool_list(tools))",
-        to: "seen == list_print(&tool_list(tools))",
+        from: "seen != list_print(&tool_list(tools, self.said.every_hint))",
+        to: "seen == list_print(&tool_list(tools, self.said.every_hint))",
         what: "told when nothing changed",
     },
     Mutant {
@@ -1422,24 +1422,31 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CODEX,
-        from: "!done && str(item, \"server\") != Some(MCP_NAME)",
-        to: "!done",
+        from: "Some(\"mcp_tool_call\") if str(item, \"server\") == Some(MCP_NAME) => {}",
+        to: "Some(\"mcp_tool_call\") if str(item, \"server\") == Some(\"\") => {}",
         what: "the app's own tools shown twice",
     },
     Mutant { lane: "ai-cli", file: CODEX, from: "take(m, 200)", to: "m.to_string()", what: "a long error whole" },
     Mutant {
         lane: "ai-cli",
         file: CODEX,
-        from: "unwrap_or(\"tool\")",
-        to: "unwrap_or(\"\")",
+        from: "(str(item, \"tool\").unwrap_or(\"tool\"), str(item, \"server\"))",
+        to: "(str(item, \"tool\").unwrap_or(\"\"), str(item, \"server\"))",
         what: "a tool with no name",
     },
     Mutant {
         lane: "ai-cli",
         file: CODEX,
-        from: "Some(\"command_execution\") if !done",
+        from: "Some(\"command_execution\") if began",
         to: "Some(\"command_execution\") if done",
         what: "a command once it ran",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CODEX,
+        from: "of if began && !of.is_some_and(|of| WORDS.contains(&of)) =>",
+        to: "of if began && of == Some(\"file_change\") =>",
+        what: "a tool this app does not know passed by",
     },
     Mutant {
         lane: "ai-cli",
@@ -1451,9 +1458,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "            Some(\"user\") => self.turnings += 1,\n",
-        to: "",
+        from: "            Some(\"user\") => {\n                self.turnings += 1;\n",
+        to: "            Some(\"user\") => {\n",
         what: "a tool's answer that settles nothing",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: "Some(\"user\") if truth(o.get(\"isReplay\")) == Some(true) =>",
+        to: "Some(\"user\") if o.get(\"isReplay\").is_some() =>",
+        what: "a tool's answer that is no replay taken for the person's own words",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: UNREAD,
+        from: "return !(words.said_back && stepped);",
+        to: "return !words.said_back;",
+        what: "words read as they are said back, though nothing was begun on them",
     },
     Mutant {
         lane: "ai-cli",

@@ -10,6 +10,7 @@
 
 pub mod campaign_seat;
 pub mod claude_channel;
+pub mod connection_model;
 pub mod decision_log;
 pub mod desk_sight;
 pub mod goal_seat;

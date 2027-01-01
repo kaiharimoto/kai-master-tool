@@ -141,7 +141,7 @@ pub(super) fn expect(app: &mut App, name: &str) -> Option<String> {
             return (web.id.clone(), Ok(deck.entry.id.clone()));
         }
         let web = there.map_or_else(|| webs.create(app, super::untitled(&event.name)), |w| w.id);
-        let added = webs.add(app, &web, &name, &YdkDocument::default());
+        let added = webs.add(app, &web, &name, &YdkDocument::default(), "");
         (web, added)
     });
     if event.web_id.as_ref() != Some(&web) {
@@ -643,6 +643,16 @@ fn countdown(sheet: &Sheet<'_>) -> Node {
         let past = m.days.unwrap_or(0) < 0;
         let days = m.days.map(prep_plan::days_words).unwrap_or_default();
         let ink = if past { kit.colors.quiet } else { kit.colors.ink };
+        if sheet.phone {
+            // On a phone what is to be done was cut, and with large letters its day stood against the days left: said whole, over them.
+            let when = Node::flow_plain(
+                sheet.px(12.0),
+                0,
+                vec![kit.label(&m.date, true), kit.nu_text(&days, Role::Label, ink, Some(1), TextAlign::Left)],
+            );
+            lines.push(Node::column(0, Bias::START, vec![kit.words(&m.label, false, past), when]));
+            continue;
+        }
         let row = vec![
             kit.words_line(&m.label, past, TextAlign::Left).weighted(1.0, true),
             kit.label(&m.date, true),

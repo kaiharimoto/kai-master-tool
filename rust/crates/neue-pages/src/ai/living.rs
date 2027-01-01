@@ -378,6 +378,7 @@ impl Living {
                     faces: &app.faces,
                     corner: &|card| app.builder.listed(card),
                     phone: app.builder.form.phone(),
+                    pictured: false,
                 };
                 let words = sheet.text(&neue_core::ai::text::chat_markdown::inline(entry));
                 let mut said = vec![words.with(Modifier::FillMaxWidth)];

@@ -356,6 +356,15 @@ pub fn unreadable(said: &str) -> Vec<Claim> {
     vec![Claim { source, ..Claim::of("The check itself could not be read".to_string(), Verdict::Unsure) }]
 }
 
+/// Rust's own (B1521): what stands under an answer whose check could not be made.
+const NOT_MADE: &str = "The check could not be made";
+
+/// Rust's own (B1521): the check itself failed, and why: said, or nothing would stand under an answer the person asked to have checked.
+#[must_use]
+pub fn not_made(why: &str) -> Claim {
+    Claim { source: why.to_string(), ..Claim::of(NOT_MADE.to_string(), Verdict::Unsure) }
+}
+
 /// `ground(claims, looked, cardText, calculated)`: the checker's verdicts held to what it looked at. An \u{201c}ok\u{201d} stands
 /// only where something backs it; \u{201c}wrong\u{201d} stands as said.
 #[must_use]
@@ -391,6 +400,11 @@ pub const AGAINST_TEXT: &str = "the card text";
 pub fn summary(check: &Check, against: &str) -> String {
     if check.not_run() {
         return NOT_RUN.to_string();
+    }
+    if let [one] = check.claims.as_slice()
+        && one.claim == NOT_MADE
+    {
+        return format!("{NOT_MADE}: {}", one.source);
     }
     let line = checked_summary(check, against);
     if check.complete {

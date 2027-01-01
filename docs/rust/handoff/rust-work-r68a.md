@@ -778,3 +778,120 @@ prompt, and its notice (`remote_notices.rs`). Shown and not answerable would be 
 
 **08:44 UTC**: critic A's yes to 5e3d25e4eb, B1498, B1499 and 126 with itself; one MUST on B1497, done in the commit of this note. What passes stands beside a note that is to stay for its own time, the newest
 alone, and the staying one keeps its words, its press and its time. Three tests in `shell/notes.rs`, seen red with the words joined for good. Waits to be read again.
+
+## 31 December, 15:41 UTC: docs/harness/NEXT.md's row, on the joined tree 3903b9609f
+
+Critic A had said yes to the evening's four (08:53 UTC); they are in this tree. Of the nine IMPROVEMENTS none is left that is both open and ours to build:
+- **33 done.** Speaking was held by a test; starting a crew was right and held by none, and is now (seen red with the box emptied).
+- **40 done.** The table's cues carry "app:duel" (`cue.rs`), and what kai asks there carries nothing; `table_tests` hold both. The misplay finder reads the duel's log, where who moved stands on each entry.
+- **11 done as far as it can be.** `desk_wait` holds until the app has something to say (crew's end, stall, crash, question, Ai's own word). The webhook cannot be built: `watch_url`'s secret is sealed for
+  the artifact service, so the app could not sign, and it would send to an address Claude names.
+- **30** is a habit for pages of review, and nothing of the app's.
+- **3, half done.** An Overnight run waits for its provider, asks again every twenty minutes and goes on, up to a day (`waits_out`). Not: a week's limit, which is longer, nor any other
+  preset, which ends. **Waits for kai**: another connection for the orchestrator is another account that pays. And nobody has a real capture of a plan's week used up.
+- **2 holds, waits for kai.** All of `ai.connections` is refused to Claude. It would let Claude change `model` and `effort` of a connection that is there, all else the same to the byte; a dearer model costs more.
+- **7 holds, waits for kai.** Settings says nothing of where Claude's asking is turned off. It would say it, in one line, and `desk_note` alone would no longer be marked as destroying something.
+- **15 holds, waits for kai.** Only kai's click publishes. It would let that click name a time, with a cancel, the app open at it; `SiteLawTest`'s rule gives way by that much.
+- **37 holds, and I let it wait too.** `via: "app"` installs with no look whether the new one starts and no way back, at an hour when nobody may be there. That is more than Claude may do today. What it was for, a fault in the
+  installed script, is met by kai's own Update as before.
+- **LATER 62 is built** (322a90164f): Ai's undo says each step and whose, and stops before the person's; `ais_undo_stops_before_a_step_of_the_persons` passes. Its row in LATER.md still reads as open.
+
+Run: those tests, `claude_tests` (22), `one_evening` (8), clippy on neue-runs, `crews_law`. Nothing else, for nothing else changed. In hand: nothing.
+
+**16:20 UTC**: `docs/rust/start/unnamed.txt`, lines 512 to 815, read for the lead (3697168796): nothing there is missing from Rust, 94 reasons mended, and B1465 is told wrongly (Kotlin does not
+name a held control either). **B1236 in Rust**, the commit before this note: a "(from ...)" copy goes out in the very sync that makes it, and a deletion of it stands against the same copy the
+other device made. Seen red without either half. Sync's tests of neue-pages (154), `sync_apart`, `critic_apart`, `sync_ahead`, lanes `sync-plan` and `sync-engine` (670 cases, 0 differ), clippy, `stale`, `coverage`.
+Not run: `day_five.py` with a Kotlin device. Beside one of the old app the first half holds by itself, but a copy deleted before that device has sent its own comes back once, as before: it is told of no other way.
+
+**16:50 UTC, the note of the day**: every small mistake in neue-core's `ai/remote` (b74a14954f), whole files and not the changed lines alone.
+
+- 986 tried; 3 do not compile. The five lanes caught 846, `questions.rs` 62 of the rest, and the new tests 40. **35 get through and change nothing**: a search from the other end of a
+  list that has no doubles, a default in place of the same default, a blank test on words already trimmed, a nonce past its time that `consume` refuses anyway.
+- **No fault in what ships.** Held now: the exact words and bytes a phone signs for a yes, a no and several at once; that no name in a list holds a line break; that what is too long for a
+  phone has no print to sign; a Start good to the end of its day; the door forgetting an address, and a place, once its connection has ended.
+- `run.py build --base 4b825dc642cb6eb9a060e54bf8d69288fbee4904 <path>` (git's empty tree) takes whole files. `remote_signed.rs` cannot judge in that build: it reads the source, which the tool rewrites.
+- Run: `remote_edges` (5), the two tests in the files, clippy on neue-core, fmt, `stale`, `coverage`, `rest_law`. No lane was asked again: no line that ships changed.
+- **In hand: nothing.** Critic A has f252ed4727 (B1236), 0dea1523b1 and b74a14954f to read.
+
+**17:24 UTC**: laid on the line's tip 435d3e8160. What was only on my branch is not in this tree: f252ed4727 (B1236, **no** from critic A for its second half), b74a14954f (tests of `ai/remote`) and 0dea1523b1
+(a test, critic A's yes). They stand in the branch's history, to be taken one at a time.
+
+- **B1550 is built** (the commit after this note): Ai World follows, Typing, Python in Ai World, Python to run, as Kotlin's `WorldSettings` (`settings/world.rs`). `not_here` and `ABSENT` are gone.
+  A Python is looked for away from the window when the topic opens and when the path or the switch changes; the path is kept at Enter. A test counts who writes `world.python`: this row and the setup.
+- *Remote*, *Agents' models* and *Schedules* now stand only where the app holds what runs them, as Kotlin's `hasRemoteSettings` and `crews.here` have it. In the app they always do on a computer.
+- **Next, as the lead has it**: picks 8, 15 (its first three), 14 (B1469) and 22 (LATER 78); B1528, the slow clicker; B1236's first half alone with critic A's probes; then b74a14954f again.
+
+**18:30 UTC**: laid on the joined tree 7a9864973a. **B1550 has the yes of both its readers** at 69afad00cb, on the line's tip; be96d5b8b9 is the same on the joined tree, its conflicts with
+"What is weak" settled (`neue-lanes/tests/settings_pins.rs` is gone there, and stays so).
+
+- **8 and the first three of 15**: in the joined tree, with my words; nothing to build.
+- **14, B1469**: 2a5262fc91. A card that only waits for a Special Summon is not one that makes one: "if", "when", "each time", "while" or "after", and then "is ... Special Summoned" or "your opponent Special
+  Summons" before the next comma, colon or stop. A Special Summoned monster that is only named ("target 1 Special Summoned monster") is still found. Whole parity: 0 of 71,714 differ.
+- **22, LATER 78**: 84cf62241e, by the instruction alone, with no switch.
+- **B1528 is no fault, and the 500 ms were my mistake**: Compose 1.11.1 counts the clicks in a field by `doubleTapTimeoutMillis`, which its desktop leaves at 300 (read in the published jar; its 500 is the
+  long press). Ours is the same. The row can go.
+- **B1550's test** of who allows Python, as critic A and rel-security asked: a09b33f4ea counts every naming of the field, a file at a time; both their ways round it are red.
+- **B1236, its first half alone**: the commit before this one. Critic A was right on both: a third device kept a deck of its own, and a backup put back was taken away. Their probes are tests, red with the second half.
+- b74a14954f (yes) is here as 0a6f18623c.
+
+**19:40 UTC, the note of the day** (it stands for the one of 16:50): critic A's yes to 459e529fa9, a09b33f4ea, 2a5262fc91 and 84cf62241e. What it asked besides is 03a254ab9f and df1f0a32ac.
+
+- **28, IMPROVEMENTS 2**: a89befdf0f. `{"ai":{"connections":{"<id>":{"model":"..."}}}}`, by the connection's id and never as the list: `desk_prefs` leaves the addresses out, so that a list sent back whole would
+  take them away. Anything else beside it refuses the whole patch. A connection has no effort of its own: that is `ai.effort`, which a patch could change before. A model is one word, no flag, nothing with `..`.
+  What is kept of it (`operator/settings.json`) names the model alone, never the address. The 30-day law holds a connection at a time.
+- **29, IMPROVEMENTS 7**: cf61a4e7ec. By the protocol a tool that says nothing of itself is one that destroys, so `desk_note` says `destructiveHint: false`; whether the Claude app asks less for it, only the app shows.
+  The line stands under *On claude.ai*: `r68a/on-claude-ai.png` beside this page, on a made-up address. *Always allow* and *Tool permissions* are the words of claude.com/docs/connectors/getting-started, read today.
+- Run: neue-operator whole, `connection_model`, `ai_servers`, `kotlins_faults`, the settings' tests, `stale`, `coverage`, clippy on the four crates, whole parity 0 of 71,714. Six planted mistakes in 28 and 29, each red.
+- Not run: Windows, Mac, Android, neue-pages whole; no Claude app was connected.
+- **Both wait for critic A, and 28 for rel-security; 29's picture for the lead. In hand: nothing.**
+
+**19:55 UTC, the hunt: files, the system and letters**, against what Java does by itself. Told to the lead in one message, nothing mended, no numbers taken.
+
+- Tried here on Linux: a file with a second name on the disk is refused, an art pack that is a zip64 is refused; Kotlin reads both.
+- Read only: a sync folder on a network drive on a Mac (`sync_all` has no fallback); APPDATA on a share on Windows; a saved PDF is not opened afterwards; `.jfif`, `.bmp` and `.gif` are not shown
+  in the picture dialog; Linux's dialogs hide capital endings; a few small ones.
+- The same: 19 time zones at 8,102 moments each, names of files in other letters, zips of the Mac, letters of other scripts in the app's and the slides' fonts.
+- Not looked at: a drive full or gone, OneDrive, long paths and the clipboard on a real Windows or Mac.
+- **In hand: nothing, until the lead gives numbers.**
+
+**20:15 UTC, for 1.90.3**, on the line's tip a8be053e65, whose tree is laid under this branch (03f1f09c6f):
+
+- **B1599**, 45003449a4: every wait for the disk goes by one door, `neue_profile::settled`; where the full wait is refused with ENOTSUP, EOPNOTSUPP, EINVAL or ENOTTY, a plain `fsync`. A test makes a
+  drive refuse, another finds a file that waits by another way. Clippy for `aarch64-apple-darwin` on neue-profile alone; **no Mac and no network drive was tried**.
+- **B1600**, 458aedb3bd: `.jfif` and `.jpe` wherever `.jpg` is, and on Linux capitals too, in the desk's dialogs and for a copied file; an art file by such a name is handed on as `.jpg`. A drop asks no name of a
+  picture. Mixed letters (`Deck.Ydk`) are still not shown on Linux. No dialog was opened.
+- Run: neue-profile, neue-store and neue-sound whole, neue-host's `system`, neue-app's `system`, `stale`, `coverage`, `rest_law`, clippy on what was touched. Planted mistakes, each red.
+- Not run: Windows, Mac, Android, parity, neue-ai and neue-pages.
+- **Reader: hunt/platform. In hand: nothing.**
+
+**20:20 UTC**: critic A's yes to a89befdf0f, cf61a4e7ec and 03a254ab9f. Its *not yet* to df1f0a32ac is mended by the commit before this one: the trainer's five files may name a world in one way alone, to read
+where its Python is. The branch's tree is the joined one again; the two for 1.90.3 are taken by their hashes.
+
+**20:35 UTC**: critic A's yes to 4560e231d9, and with it to df1f0a32ac (never that one alone). rel-security's yes to a89befdf0f by reading, with one thing before it joins, which is the commit before this
+one: a model that reads the web by itself is refused where the present one does not. hunt/platform's yes to B1599 and B1600. For later, small: `rustix::fs::fsync` in `neue_profile::settled` does not ask
+again after EINTR, as `sync_all` does.
+
+**21:05 UTC**: B1599 and B1600 are in 1.90.3; rel-security's yes to d3b4dec9d9. Read for after the switch, a yes to each: 5ee2b3a50c (B1625), b6af94f5a1, and a06c0ea105 with 546b1fe2ea, which mends its test. Each run
+here, and the first two seen to fall with their mend taken out. B1601's page is `r68a/on-a-share.md` beside this one; nothing of it is built. **In hand: nothing.**
+
+**21:10 UTC, B1601**: fcb8bf608a says the refusal in plain words, for the joined tree. The trial is the commit before this one, `tools/rewrite/on-a-share.py`; its job is text beside this page
+(`r68a/rust-on-a-share.yml.txt`), for the lead to put in and start. Tried with a plain folder on Linux alone (`--pretend`): the lines that make a share have never run. What Offline Files does to a person, and
+what a file for each computer could say of it afterwards, is in `r68a/on-a-share.md`. **In hand: nothing.**
+
+**21:26 UTC**: critic A's yes to fcb8bf608a, and its *not yet* to 5fa3be33c2, all of it right. Mended by the commit before this one: it takes down only what is its own, each step by itself; a rename in two steps is found (a fourth
+planted fault), a save that never goes through is one that does not hold, and a second program that gets the folder fails the run. The page now asks for the folder held anew after a cut, and for the
+file of each computer with the opening. The lines that make a share have still never run.
+The lead has decided the terms of the opening (31 December); it waits until after the week, and the trial until critic A says yes to 307796496e.
+
+**21:50 UTC**: critic A's second reading: three small things, mended in the commit before this one, on which its yes was given beforehand. Nothing of the share itself has run.
+
+**1 January, 00:50 UTC**: the share's trial ran once, run 53063872886, green; what it said, and what it did not ask, is in `r68a/on-a-share.md`. The change to `windows-letters.yml` (d27f058813) is for that trial alone and is never joined.
+The run after it is written, for critic A to read; nothing of it has run but `--pretend`.
+Critic A's yes to 8bdb631059; its three shoulds and two coulds are the commit before this one.
+
+**1 January, 01:36 UTC**: the share's second run, 53068945984, is red by its script alone: no share was made, so it tried nothing. The mend is the commit before this one.
+
+**1 January, 02:10 UTC**: the third start, 53069997573, tried all but the cut for a moment; `r68a/on-a-share.md` tells it. The script's two mends are the commit before this one, and have not run on Windows.
+
+**1 January, 03:35 UTC**: the share's last run, 53080813576, is green. It corrects what this page's 02:10 and the page on the share said of the lock after a cut: the server still had it. What no run asked is at the end of that part of
+`r68a/on-a-share.md`. **In hand: nothing.**

@@ -167,10 +167,74 @@ pub fn part(text: &str, from: i32, count: i32) -> String {
     format!("Characters {start}\u{2013}{end} of {}.\n\n{}{tail}", all.len(), text_of(&all[start..end]))
 }
 
-/// `CourseText.words(text)`: the words in `text`: pieces between ASCII white space that hold a letter or a digit.
+/// `CourseText.words(text)`: the words in `text`: pieces between ASCII white space that hold a letter or a digit, and the words of a writing
+/// that puts no space between them ([`word_ends`]).
 #[must_use]
 pub fn words(text: &str) -> usize {
-    text.split([' ', '\t', '\n', '\u{b}', '\u{c}', '\r'])
-        .filter(|w| units(w).into_iter().any(kotlin::is_letter_or_digit))
-        .count()
+    let mut count = 0;
+    word_ends(
+        &units(text),
+        |u| matches!(u, 0x09..=0x0d | 0x20),
+        |_| {
+            count += 1;
+            true
+        },
+    );
+    count
+}
+
+/// How many letters make a word, about, in a writing that puts no space between words; none in one that does. Kotlin takes a page of
+/// Japanese for a handful of words: too few to be a chapter, to be captions, or to be noted.
+fn unspaced(unit: u16) -> Option<usize> {
+    match unit {
+        // Kana, the Chinese characters and the half-wide kana.
+        0x3041..=0x309f | 0x30a1..=0x30fa | 0x30fc..=0x30ff | 0x31f0..=0x31ff | 0x3400..=0x4dbf | 0x4e00..=0x9fff => {
+            Some(2)
+        }
+        0xf900..=0xfaff | 0xff66..=0xff9d => Some(2),
+        // Thai, Lao, Burmese and Khmer.
+        0x0e01..=0x0e4e | 0x0e81..=0x0ece | 0x1000..=0x109f | 0x1780..=0x17d3 => Some(4),
+        _ => None,
+    }
+}
+
+/// Whether `text` holds a letter of a writing that puts no space between words, where one letter may be a word.
+pub(super) fn is_unspaced(text: &str) -> bool {
+    text.encode_utf16().any(|unit| unspaced(unit).is_some())
+}
+
+/// Where each word of `text` ends, told to `each` until it says no: a piece between `white` space that holds a letter or a digit is one, and of
+/// a writing without spaces every few letters are.
+pub(super) fn word_ends(text: &[u16], white: impl Fn(u16) -> bool, mut each: impl FnMut(usize) -> bool) {
+    // How many letters of a word have been seen, of one of so many.
+    let (mut seen, mut of) = (0, 0);
+    // A piece as it always was: whether it holds a letter, and none of it was told of.
+    let mut plain = false;
+    for (at, unit) in text.iter().copied().enumerate() {
+        let of_these = unspaced(unit);
+        // What came before is another writing's, or is over.
+        if (white(unit) || of_these.is_some()) && std::mem::take(&mut plain) && !each(at) {
+            return;
+        }
+        if seen > 0 && of_these != Some(of) {
+            seen = 0;
+            if !each(at) {
+                return;
+            }
+        }
+        if let Some(most) = of_these {
+            (seen, of) = (seen + 1, most);
+            if seen == most {
+                seen = 0;
+                if !each(at + 1) {
+                    return;
+                }
+            }
+        } else if !white(unit) && kotlin::is_letter_or_digit(unit) {
+            plain = true;
+        }
+    }
+    if plain || seen > 0 {
+        each(text.len());
+    }
 }

@@ -9,6 +9,9 @@
 
 use crate::{Os, Refusal};
 
+/// What is wrong with a share, a mapped drive among them, whose real path is one: the person is told it in words of its own.
+pub(crate) const NETWORK: &str = "it is a network path";
+
 /// An absolute local path: a drive on Windows, then its parts. Nothing in it is `.` or `..`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lexical {
@@ -57,7 +60,7 @@ impl Lexical {
         let plain = match unified.strip_prefix("\\\\?\\") {
             // By characters, not bytes: `\\?\` then a wide character cut at byte 4 panicked (W6).
             Some(rest) if rest.get(..4).is_some_and(|start| start.eq_ignore_ascii_case("UNC\\")) => {
-                return Err(malformed("it is a network path"));
+                return Err(malformed(NETWORK));
             }
             Some(rest) => rest,
             None => &unified,
@@ -66,7 +69,7 @@ impl Lexical {
             return Err(malformed("it is a device path"));
         }
         if plain.starts_with("\\\\") {
-            return Err(malformed("it is a network path"));
+            return Err(malformed(NETWORK));
         }
         let mut chars = plain.chars();
         let (letter, colon, separator) = (chars.next(), chars.next(), chars.next());

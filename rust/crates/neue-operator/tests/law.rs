@@ -37,7 +37,10 @@ fn shipped() -> Vec<(String, String)> {
             let path = entry.path();
             if path.is_dir() {
                 walk(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") && !path.to_string_lossy().ends_with("_tests.rs") {
+            } else if path.extension().is_some_and(|e| e == "rs")
+                && path.file_name().is_some_and(|n| n != "tests.rs")
+                && !path.to_string_lossy().ends_with("_tests.rs")
+            {
                 out.push(path);
             }
         }
@@ -83,8 +86,8 @@ fn its_tools_are_not_ais() {
     assert!(names::served().iter().all(|t| !ai.contains(&t.name.as_str())), "an operator tool is one of Ai's");
     assert!(names::all().iter().all(|t| t.read_only && !t.destructive), "the read side only reads");
     assert!(
-        names::operate().iter().all(|t| t.destructive && !t.read_only),
-        "every operate tool says it changes things"
+        names::operate().iter().all(|t| t.destructive != (t.name == names::NOTE) && !t.read_only),
+        "every operate tool says it changes things, but a note, which changes nothing"
     );
     // Those of this version, in Kotlin's order, each as Kotlin says it.
     let acts = served().into_iter().filter(|t| !t.read_only).collect::<Vec<_>>();

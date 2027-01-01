@@ -242,7 +242,10 @@ fn log(sheet: &Sheet<'_>) -> Node {
     let mut figures = vec![kit.figure("Record", &format!("{}-{}{draws}", ended(WIN), ended(LOSS)))];
     let swiss = (e.attendance > 0).then(|| policy::swiss(e.tier, e.attendance));
     figures.extend(swiss.map(|s| kit.figure("Rounds", &format!("{} of {}", rounds.len(), s.rounds))));
-    let mut lines = vec![kit.section("Rounds"), Node::row(sheet.px(32.0), Bias::START, figures)];
+    let apart = sheet.px(32.0);
+    let figures =
+        if kit.large() { Node::flow_plain(apart, 0, figures) } else { Node::row(apart, Bias::START, figures) };
+    let mut lines = vec![kit.section("Rounds"), figures];
     let asks = swiss.and_then(|s| {
         let won = i32::try_from(ended(WIN)).ok()?;
         still_asks::of(s, e.attendance, won, i32::try_from(rounds.len()).ok()? - won)
@@ -258,25 +261,33 @@ fn log(sheet: &Sheet<'_>) -> Node {
         let round = r.round.unwrap_or(0);
         let who: Vec<&str> =
             [r.opponent_name.as_str(), r.note.as_str()].into_iter().filter(|w| !kotlin::is_blank(w)).collect();
-        let mut cells = vec![
+        let who = kit.words(&who.join(" \u{b7} "), mending == Some(&*r.id), false).weighted(1.0, true);
+        let named = vec![
             kit.label(&format!("R{round}"), mending != Some(&*r.id)).with(Modifier::Width(sheet.px(36.0))),
             practice::result(sheet, &r.result),
-            kit.words(&who.join(" \u{b7} "), mending == Some(&*r.id), false).weighted(1.0, true),
+            who,
         ];
         let press =
             Press::labelled(format!("{ROUND}{}", r.id), format!("Mend round {round}")).caption("Mend this round");
         let tall =
             if kit.touch { vec![Modifier::HeightIn(kit.line(), neue_kit::layout::INFINITY)] } else { Vec::new() };
-        cells = vec![Node::row(0, Bias::CENTER, cells).pressing(press).outside(tall).weighted(1.0, true)];
+        let named = Node::row(0, Bias::CENTER, named).pressing(press).outside(tall);
         let call = scored.calls.iter().rev().find(|c| c.event == e.id && c.round == round);
-        cells.extend(call.map(|call| {
+        let said = call.map(|call| {
             let games = if call.before == 1 { "game" } else { "games" };
             let tip = format!(
                 "What the odds said before this round: the match win from the {} {games} logged against them by then",
                 call.before
             );
             kit.label(&format!("odds said {}", pct(call.said)), true).pressing(Press::hold().tip(&tip, None))
-        }));
+        });
+        // What the odds said is under the name where large letters left the name a word's half.
+        let cells = if kit.large() {
+            let named = named.with(Modifier::FillMaxWidth);
+            vec![Node::column(0, Bias::START, std::iter::once(named).chain(said).collect()).weighted(1.0, true)]
+        } else {
+            std::iter::once(named.weighted(1.0, true)).chain(said).collect()
+        };
         written.push(practice::row(sheet, cells, &r.id, &format!("round {round}")));
     }
     // On a phone the next round stands where it did an hour ago, however many are written.

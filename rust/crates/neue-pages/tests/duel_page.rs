@@ -1410,7 +1410,7 @@ fn a_tap_beside_the_life_points_moves_no_card_as_the_page_comes_down() {
         settle(&mut t);
         let (log, stood) =
             (t.duel().game.as_ref().expect("a duel").played().len(), t.window.hands.page.targets("duel:card:"));
-        t.duels(|d, _| d.lp_pad = Some(0));
+        t.click("duel:score:0");
         settle(&mut t);
         t.window.hands.app.ime = keyboard;
         settle(&mut t);
@@ -1497,4 +1497,39 @@ fn a_phone_lying_down_gives_its_height_to_the_cards() {
     let l = layout.as_ref().expect("a table");
     let hand = l.get(DuelSpot::Hand(0)).expect("a hand");
     assert!(l.hand_card >= 48.0 && hand.bottom() <= l.height + 0.01, "{} wide, to {}", l.hand_card, hand.bottom());
+}
+
+/// A press let go over the life points' pad reads out no card that lies under it.
+#[test]
+fn a_press_let_go_over_the_pad_reads_nothing_under_it() {
+    let mut t = Table::desk();
+    t.click("duel:score:0");
+    t.window.settled();
+    let presses = t.window.hands.page.presses();
+    let [left, top, right, foot] =
+        presses.iter().find(|(p, _)| p.name == "duel:lp:close").map(|(_, at)| *at).expect("the pad");
+    let from = (f32::midpoint(left, right), f32::midpoint(top, foot));
+    let pads: Vec<_> = presses.iter().filter(|(p, _)| p.holds()).map(|(_, at)| *at).collect();
+    let pad = pads
+        .into_iter()
+        .rfind(|at| at[0] <= from.0 && from.0 <= at[2] && at[1] <= from.1 && from.1 <= at[3])
+        .expect("its box");
+    let mut met = 0;
+    for i in 0..600 {
+        let to = (
+            pad[0] + 2.0 + (i % 30) as f32 * (pad[2] - pad[0] - 4.0) / 29.0,
+            pad[1] + 2.0 + (i / 30) as f32 * (pad[3] - pad[1] - 4.0) / 19.0,
+        );
+        if !t.window.hands.page.pressed(to.0, to.1).is_some_and(|(p, _)| p.holds()) {
+            continue;
+        }
+        met += 1;
+        t.window.hands.dispatch(Input::Moved(from.0, from.1));
+        t.window.hands.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+        t.window.hands.dispatch(Input::Moved(to.0, to.1));
+        t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+        let said = t.window.hands.app.desk.caption.as_ref().map(|c| c.words.clone());
+        assert_eq!(said, None, "at {to:?}");
+    }
+    assert!(met > 20, "{met}");
 }
