@@ -1,0 +1,43 @@
+From f01d901fe2349ae9fe14e89ae4a4c58415597868 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 07:23:07 +0000
+Subject: [PATCH] The Lounge's checks walk a bad line in Chromium, Firefox and
+ WebKit
+
+Laid once tools/lounge/bad-line.sh is in the tree, with r712's commits.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mSf6aes9jMAkfMz1bN
+---
+ .github/workflows/rust.yml | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/.github/workflows/rust.yml b/.github/workflows/rust.yml
+index 95cd056168..3df3b55a58 100644
+--- a/.github/workflows/rust.yml
++++ b/.github/workflows/rust.yml
+@@ -492,6 +492,21 @@ jobs:
+         if: ${{ !cancelled() }}
+         run: tools/lounge/walk-phones.sh
+ 
++      # A line that is slow, or dies without a word to either end and comes back as another one, as a phone's does. Three doors at once, for
++      # most of it is waiting.
++      - name: The Lounge over a bad line
++        if: ${{ !cancelled() }}
++        run: |
++          failed=0
++          tools/lounge/bad-line.sh > bad-line-chromium.log 2>&1 & chromium=$!
++          LOUNGE_PORT=47392 ENGINE=firefox tools/lounge/bad-line.sh faults lost dies tabs > bad-line-firefox.log 2>&1 & firefox=$!
++          LOUNGE_PORT=47393 ENGINE=webkit tools/lounge/bad-line.sh faults lost dies tabs > bad-line-webkit.log 2>&1 & webkit=$!
++          for engine in chromium firefox webkit; do
++            wait "${!engine}" || { echo "::error::The Lounge over a bad line failed in $engine"; failed=1; }
++            grep -E "^(ok|FAILED|The Lounge|page|Error)" "bad-line-$engine.log" || tail -20 "bad-line-$engine.log"
++          done
++          exit $failed
++
+       - name: Upload the Lounge's screenshots
+         if: always()
+         uses: actions/upload-artifact@v4
+-- 
+2.43.0
+
