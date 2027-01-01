@@ -72,7 +72,7 @@ pub fn may_ask(called: &str, was: &str, model: &str) -> Result<(), String> {
     }
     let (model, called) = (one_line::quoted(model, MODEL_MOST), one_line::quoted(called, 60));
     Err(format!(
-        "{model} reads the web by itself, whatever Ai's web setting says, and the model {called} asks now does not. Only the owner can choose such a model for it, in Settings."
+        "{model} reads the web by itself, whatever Ai's web setting says, and the model {called} asks now does not. Only the owner can choose such a model for it, in Settings \u{203a} Assistant \u{203a} Connections."
     ))
 }
 
