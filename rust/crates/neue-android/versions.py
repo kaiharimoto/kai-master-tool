@@ -983,7 +983,14 @@ class Versions(day.Day):
             if phone.file(key) != b"made up":
                 raise Gone(f"the made-up key {key} could not be written, so nothing can be said of keys")
         # One of another day than now: a time that is always now would pass for right.
-        phone.shell(f"run-as {phone.pkg} touch -m -d 2023-11-14T22:13:20Z '{home}/ai/walk/a.ydk'")
+        # Android 8's own touch takes no time said that way, and leaves the file as it is (run 53125917419): it is asked in the older one.
+        deck_at = f"{home}/ai/walk/a.ydk"
+        for how in ("touch -m -d 2023-11-14T22:13:20Z", "env TZ=UTC0 touch -m -t 202311142213.20"):
+            phone.shell(f"run-as {phone.pkg} {how} '{deck_at}'")
+            if phone.shell(f"run-as {phone.pkg} stat -c %Y '{deck_at}'").strip() == str(seconds):
+                break
+        else:
+            raise Gone("a file could not be given another day's time, so nothing can be said of when one was changed")
 
         # The system's own alone may ask: a program that is not is refused, as the shell is here. Its root asks as the system's Files does.
         said = phone.shell(f"content query --uri content://{phone.pkg}.data/root")
