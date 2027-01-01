@@ -57,7 +57,8 @@
   WebDAV's 403 is not one: it says that the account may not do a thing, not that it is not let in.
 - **B1893** (`79034ba024`; reviewer A, critic A, kai: `r67b-b1893-*.png`): what is in no backup is said as one is saved; a backup is asked about wherever a file is opened, dropped or handed over; the setup's third step
   offers *Open a backup* first and asks no more what it answered; *Find a setting* knows "new phone". The deck is open after a restore. Open: *Back up now* does not say where it stays; the recordings have no
-  press of their own; the setup's order is as it was. The Java is compiled by `javac`, and no APK was made or walked.
+  press of their own; the setup's order is as it was. No APK was made or walked, and the Java is not compiled whole: `javac`
+  finds no fault in `NeueActivity.java` but the generated `R`, which only the APK's own build makes.
 - **Kept answers that move, for r710a-sync**: `settings-catalogue` (*Export* and *Restore* found by more words) and the setup's words.
 - **What acts, and what a restore does with it** ("as it was" is right for work, and wrong for what starts, spends or lets somebody in):
 
