@@ -181,13 +181,16 @@ class Windows(Desk):
 
         files = [str(one) for one in folder.rglob("*") if one.is_file()] if folder.is_dir() else []
         manager, session, key = ctypes.WinDLL("rstrtmgr"), ctypes.c_ulong(), ctypes.create_unicode_buffer(64)
-        if not files or manager.RmStartSession(ctypes.byref(session), 0, key):
+        if not files:
             return []
+        if said := manager.RmStartSession(ctypes.byref(session), 0, key):
+            raise OSError(f"Windows does not say who has the app's files open: {said}")
         try:
             manager.RmRegisterResources(session, len(files), (ctypes.c_wchar_p * len(files))(*files), 0, None, 0, None)
             needed, room, why, found = ctypes.c_uint(), ctypes.c_uint(32), ctypes.c_ulong(), (Affected * 32)()
-            if manager.RmGetList(session, ctypes.byref(needed), ctypes.byref(room), found, ctypes.byref(why)):
-                return []
+            said = manager.RmGetList(session, ctypes.byref(needed), ctypes.byref(room), found, ctypes.byref(why))
+            if said:
+                raise OSError(f"Windows does not say who has the app's files open: {said}")
             return [(one.pid, one.name, one.kind == 5) for one in found[: room.value]]
         finally:
             manager.RmEndSession(session)
@@ -197,10 +200,17 @@ class Windows(Desk):
         sees for the first time, some seconds long, and an installer ends who holds the files it is to change: a console program by a Ctrl C
         to everything in its console. Begun in those seconds it ended the agent, and the whole machine was lost without a word."""
         began = time.monotonic()
-        while held := [f"{name} ({pid})" for pid, name, console in self.users(program.parent)
-                       if console and pid not in (os.getpid(), *but) and name.lower() != program.name.lower()]:
+
+        def held():
+            try:
+                return [f"{name} ({pid})" for pid, name, console in self.users(program.parent)
+                        if console and pid not in (os.getpid(), *but) and name.lower() != program.name.lower()]
+            except OSError as why:
+                return [str(why)]
+
+        while them := held():
             if time.monotonic() - began > 120:
-                raise SystemExit(f"FAILED: {', '.join(held)} has held a file of the app's for two minutes")
+                raise SystemExit(f"FAILED: for two minutes a file of the app's was held: {', '.join(them)}")
             time.sleep(0.2)
         if time.monotonic() - began > 0.5:
             print(f"  an installer waited {time.monotonic() - began:.1f} s until no other program read the app's files", flush=True)

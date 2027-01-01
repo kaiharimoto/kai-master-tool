@@ -379,7 +379,7 @@ def by_its_button(app, github, old, new, decks):
     app.closes()
     app.comes_up()
     was = sum_of(HERE.program)
-    pressed(app, hand, later, broken=True)
+    pressed(app, hand, later)
     if sum_of(HERE.program) != was:
         fail("half an installer changed the program")
     stands(app, old.version, decks, "A broken installer, by its own button: the older again")
@@ -391,10 +391,11 @@ def by_its_button(app, github, old, new, decks):
     stands(app, new.version, decks, "The newer over the older, by its own button")
 
 
-def pressed(app, hand, version, broken=False):
+def pressed(app, hand, version):
     """*Update* and *Install* pressed for `version`, until an app is open again."""
     hand.presses(app, rf"Update( to)?( {re.escape(version)})?", lambda: hand.stands(app, "Install"))
     before, began, gone, closed = app.reads("operator/alive.json"), app.ran(), app.pid, app.log().count("closed")
+    written = app.reads("operator/update.log")
 
     def begun():
         # It says "Downloading", or the app is gone already.
@@ -409,15 +410,13 @@ def pressed(app, hand, version, broken=False):
     app.ends(began)
     if app.log().count("closed") <= closed:
         fail("the app did not say that it closed")
-    # Windows Installer may say in a box of its own that it cannot read a package, and the script waits for it to be put away.
+    # A package that cannot be read is turned away at once, with no box; a whole one takes its time.
     until = time.monotonic() + 60
     while app.reads("operator/alive.json") == before and time.monotonic() < until:
         time.sleep(1)
-    if sys.platform == "win32" and app.reads("operator/alive.json") == before:
-        print("  Windows Installer stands after a minute, with a box or its work", flush=True)
-        if broken:
-            run("taskkill", "/F", "/IM", "msiexec.exe", fails=True)
     comes_back(app, before)
+    # Where Windows had to be asked again for the app, its script says so (B1646).
+    print("\n".join(f"  update.log: {line}" for line in app.reads("operator/update.log")[len(written):].splitlines() if line.strip()), flush=True)
     if app.reads("operator/quit"):
         fail("the update's hold was not let go")
 
