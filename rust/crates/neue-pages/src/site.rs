@@ -1002,7 +1002,8 @@ impl Dialog for Publish {
         let mut said = Vec::new();
         if kotlin::is_blank(&state.repo) {
             said.push(kit.words(
-                "A guide goes up at a place of your own at GitHub. Set it up once, in Settings, and then press Publish again.",
+                "A guide goes up at a place of your own at GitHub. Set it up once, in Settings \u{203a} Sharing & integrations \
+                 \u{203a} Published guide, and then press Publish again.",
                 true,
                 false,
             ));
