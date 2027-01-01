@@ -326,5 +326,6 @@ Not read: what only draws, and the duel.
 - **Yes since**: B1747 for a 1.90.4 (fb1ebe9028, 3d6f92fd9c, 27745b9bfe), B1745, B1746, B1734, B1735, B1748, B1749, B1726, f439afef42, rel-installs' f0ba8e5008, and the form of B1787.
 - **What a full disk or a refused write loses**, found by drawing steps: **B1810** (a played duel under the next one dealt) and **B1811** (an edit to a kept replay),
   with hunt/duel; a phone's deck that the library refused, with r78a. Nothing lost of the builder's deck or of Present's talks: both are tests now, 37d4ca10c6 and 5c3ad71452.
-- **Waited for**: hunt/pages' mend of c3854c6d47 ("Everything is saved now." said with Auto save off and the deck unsaved), B1810 on every road into `current.json`,
+- **Waited for**: B1810 on every road into `current.json`,
   B1794, B1750.
+- **B1747 on the tree**: yes, whole, to 82b65de712.
