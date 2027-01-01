@@ -1,4 +1,4 @@
-//! Neue closed by the person while somebody is at their table, in the Lounge or from another device (B1723): that ends it for them both, so it
+//! Neue closed by the person while somebody is at their table, in the Lounge or from another device (B1723): that breaks it off for them both, so it
 //! is asked first, in one sentence. Closed a second time it closes. The system as it shuts down is never asked anything, and an update says
 //! what it would end in a way of its own ([`crate::updates::waits`]).
 
@@ -9,6 +9,7 @@ use neue_kit::press::Press;
 use crate::lounge::center;
 use crate::lounge::client::Client;
 use crate::pages::duel::duels::Duels;
+use crate::pages::duel::net::Role;
 use crate::shell::{After, App, Dialog};
 
 const STAY: &str = "leaving:stay";
@@ -20,7 +21,13 @@ pub fn ends(app: &App) -> Option<String> {
     friends(app).or_else(|| {
         let duels = app.held::<Duels>().filter(|duels| duels.holds_the_screen())?;
         let who = duels.net.peer.as_deref()?;
-        Some(format!("{who} is at your table: if Neue closes now, the duel ends for both of you."))
+        // Nothing is lost at once: the host opens the table again as Neue opens, and a guest who joins it by its code has their seat back.
+        let ends = if duels.net.role == Some(Role::Guest) {
+            "your seat is kept as long as their table is open"
+        } else {
+            "it stops until you open this table again"
+        };
+        Some(format!("You are in a duel with {who}. If you close Neue, {ends}."))
     })
 }
 
@@ -36,8 +43,8 @@ fn friends(app: &App) -> Option<String> {
         [one, rest @ ..] => format!("{one} and {} others are", rest.len()),
     };
     let duel = client.lounge.rooms.iter().any(|room| room.playing);
-    let ends = if duel { ", and the duel there ends with it" } else { "" };
-    Some(format!("{who} in your Lounge: if Neue closes now, the Lounge closes{ends}."))
+    let ends = if duel { ", and the duel there ends" } else { "" };
+    Some(format!("{who} in your Lounge. If you close Neue, the Lounge closes{ends}."))
 }
 
 /// The person closes the app: whether it is asked about first and stays open meanwhile. Asked already, it closes.

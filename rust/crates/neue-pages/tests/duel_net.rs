@@ -175,16 +175,14 @@ fn closing_the_app_at_a_table_of_two_is_asked_about() {
     hosted(&mut alone);
     assert!(!neue_pages::leaving::asks(&mut alone.window.hands.app), "nobody has come yet");
     let (mut host, mut guest, _) = seated();
-    for t in [&mut host, &mut guest] {
+    for (t, what) in [
+        (&mut host, "it stops until you open this table again"),
+        (&mut guest, "your seat is kept as long as their table is open"),
+    ] {
         let ends = neue_pages::leaving::ends(&t.window.hands.app).expect("somebody is there");
-        let other = t
-            .window
-            .hands
-            .app
-            .held::<neue_pages::pages::duel::duels::Duels>()
-            .and_then(|duels| duels.net.peer.clone())
-            .expect("a name");
-        assert_eq!(ends, format!("{other} is at your table: if Neue closes now, the duel ends for both of you."));
+        let duels = t.window.hands.app.held::<neue_pages::pages::duel::duels::Duels>();
+        let other = duels.and_then(|duels| duels.net.peer.clone()).expect("a name");
+        assert_eq!(ends, format!("You are in a duel with {other}. If you close Neue, {what}."));
         assert!(neue_pages::leaving::asks(&mut t.window.hands.app));
     }
 }
