@@ -769,9 +769,7 @@ impl Running {
         };
         let profile = crews.as_ref().and_then(|crews| crews.profile_of(&session.id));
         if let Some(crews) = &crews {
-            // Working time on its crew's clock.
-            crews.root_busy(&session.id);
-            self.of_a_run.store(crews.of_a_run(&session.id), Ordering::SeqCst);
+            self.is_busy(crews, &session.id);
         }
         let rounds = of_its_profile(crews.as_ref(), &session.id, profile.as_ref()).or(rounds);
         let (effort, steps) = pace(&session, &prefs, &connection, &strength, rounds);
@@ -870,6 +868,12 @@ impl Running {
         });
         let Some(crews) = crews else { return counted };
         counted.for_a_crew(move |used, words| self.root_cut(crews, session, used, words))
+    }
+
+    /// It begins to answer: working time on its crew's clock, and for its run where that goes on.
+    fn is_busy(&self, crews: &Crews, session: &str) {
+        crews.root_busy(session);
+        self.of_a_run.store(crews.of_a_run(session), Ordering::SeqCst);
     }
 
     /// A call nobody took to its end, in the log of the crew whose run it was asked for, over by now or not.
@@ -987,6 +991,17 @@ impl Running {
         // As `toInt()` cuts it: a window is far within an `Int`.
         let most = (f64::from(budget) * 0.3) as i32;
         let keep = if forced.is_some() { most.min(used / 4) } else { most };
+        // What the turns take of it: the instructions and the tools are as long after a summary as before. Where the turns fit in what one would
+        // leave of them nothing is gained, and a small window lost all but the last of them at every message.
+        let fixed = compaction::estimate(&session.system, &[], tools);
+        let turns = compaction::estimate("", &sent, &[]).max(used.saturating_sub(fixed));
+        if forced.is_none() && turns <= most {
+            return ControlFlow::Continue(false);
+        }
+        // Beside them even what a summary leaves is past that share: it leaves less then, so that it stands for a while and is not made again
+        // with the next message.
+        let beside = f64::from(fixed.saturating_add(most)) > f64::from(budget) * compaction::SUMMARIZE_AT;
+        let keep = if forced.is_none() && beside { keep / 2 } else { keep };
         let from = usize::try_from(session.summarized).unwrap_or(0);
         let asked = self.shared.unsummed.lock().unwrap_or_else(PoisonError::into_inner).get(&session.id).cloned();
         let lately = |(model, turns): (String, usize)| {
