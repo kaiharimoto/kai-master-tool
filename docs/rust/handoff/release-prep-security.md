@@ -9,7 +9,9 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - **Since, on top**: B1651 with B1658, `fdb4275fa2` and `4df808282a`, never one without the other, critic A's yes ([the question](release-prep-security/site-another-repository.png); kai sees
   its words first). `tools/release/no-keys.py`, `5eaff43b46` with `cb3db2dcec`, critic A's yes; the lead puts it into `rust.yml`. `d09ba5b346`, made-up names, with the one kept answer
   it moves. `zbus` 5.19.3 for Linux, and the two release pages and the checklist gone through again. The last two want a reader.
-- **Under way**: `neue-pages`' own tests on the laid tree, then an hour of random input at each door. What either finds is written here.
+- **Run on the laid tree**: whole clippy but `neue-android`, all tests of `neue-core`, `neue-store`, `neue-net`, `neue-pages` (without `*_shots`), `neue-operator`, `neue-ai` and `neue-runs`, and the
+  laws. Two fell, those that wait for `d95c29ffe9`: `neue-pages --test tools` (`the_decks_the_cards_and_the_app_answer_as_kotlins_do`) and `neue-runs` (`whole_crews_run_as_kotlin_ran_them`).
+- **Under way**: an hour of random input at each door. What it finds is written here.
 - **Next**: what joins the second tree since, read as somebody who wants in.
 
 ## On top of the joined tree, 31 December 2026
