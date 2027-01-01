@@ -65,6 +65,7 @@ to already is not here (`DECISIONS.md` has those).
 | 55 | r72a-decks | *Export every deck…* on Decks: one zip of `.ydk` files (LATER 115) | not shown yet |
 | 56 | r67c | After more than 14 days away: "You were away for … days. Waiting to go on: …", *Go on* or *Leave them paused* (B1923); a schedule refused twice stops and says so (B1924) | not shown yet |
 | 57 | hunt/duel | At the duel table, Enter on *Did you mean* fills the guess in and a second Enter plays it (LATER 84): kai's yes of 1 January, shown once as it stands | not shown yet |
+| 58 | r67c | After an answer to one of Ai's questions the next comes by itself, with the last answer over it and *Take it back*; a draft that Heavy Swarm's advisor held is such a question too (LATER 93) | r67c-10-the-next-comes-by-itself.png, r67c-11-a-draft-held-over.png |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
