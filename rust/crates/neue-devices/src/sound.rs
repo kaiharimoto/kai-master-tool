@@ -491,8 +491,9 @@ mod tests {
         doubt.goes();
         let lets_go = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(500));
+            let now = Instant::now();
             drop(holds);
-            Instant::now()
+            now
         });
         assert_eq!(hold(&held, &doubt), Ok(()));
         assert!(Instant::now() >= lets_go.join().expect("let go of"));
