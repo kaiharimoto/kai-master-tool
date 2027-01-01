@@ -2,21 +2,21 @@
 //! refused it and a copy beside that could not be written either, as on a disk with no room left, not even in what was kept aside ([`spare`]). Then the person is asked before anything ends, and the app stays until they say.
 //!
 //! Every way out that a person is there for goes by [`Host::goes`]: the window's close, a restart they asked for, and an update. The system's
-//! own word (a shutdown, a logout) does not: it waits for nobody, and is never held up by a question.
+//! own word (a shutdown, a logout) does not: it waits for nobody, and is never held up by a question. Nor is an app that was told to leave
+//! ([`Host::leaves`]): a script may wait for it by then, and ends it by force. Whoever tells it to asks [`Host::keeps_the_deck`] before.
 
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Modifier, Node};
 use neue_kit::press::Press;
 use neue_pages::ai::hands;
-use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{After, App, Dialog};
-use neue_pages::{backups, library, prep, webs, world};
+use neue_pages::{backups, library, prep, updates, webs, world};
 use neue_profile::DataRoot;
 
-use crate::{Host, Leaves, guard, last, owes_deck, spare};
+use crate::{Host, guard, last, owes_deck, spare};
 
 /// How the app was to close.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,8 +25,6 @@ pub(crate) enum Way {
     Window,
     /// To start again, as the person asked for more memory.
     Again,
-    /// By itself, as it was told to ([`Host::leaves`]).
-    Leaves(Leaves),
     /// For the installer fetched under this name.
     Installs(String),
 }
@@ -50,8 +48,7 @@ impl Host {
             None => {}
             Some(Way::Window) => return true,
             Some(Way::Again) => self.app.start_again = true,
-            Some(Way::Leaves(leaves)) => self.leaves = Some(leaves),
-            Some(Way::Installs(name)) => self.app.asked.push(Ask::OpenInstaller(name)),
+            Some(Way::Installs(name)) => updates::hands_on(&mut self.app, name),
         }
         false
     }
@@ -61,7 +58,7 @@ impl Host {
         if self.lets_go() {
             return true;
         }
-        let (deck, rest) = (self.deck_is_somewhere(), self.rest_unkept());
+        let (deck, rest) = (self.keeps_the_deck(), self.rest_unkept());
         if deck && rest.is_empty() {
             return true;
         }
@@ -147,7 +144,7 @@ impl Host {
     /// Whether the deck on the builder outlives the app as things are: in the library, or copied beside it with a word for the next start.
     /// Both are tried where it is not. A drive that does not answer within a moment is left to the close, which knows how long to wait for it
     /// and ends by itself ([`last`]).
-    fn deck_is_somewhere(&mut self) -> bool {
+    pub fn keeps_the_deck(&mut self) -> bool {
         self.follow();
         if !owes_deck(&self.app) || self.app.folder.is_none() || backups::settling(&self.app) {
             return true;

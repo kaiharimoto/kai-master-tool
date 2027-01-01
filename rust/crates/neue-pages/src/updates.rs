@@ -247,6 +247,12 @@ fn keep_notes(root: &DataRoot, releases: &[Release]) {
     let _ = root.create_dir(unattended::UPDATES).and_then(|()| root.write(notes_book::PATH, all.as_bytes()));
 }
 
+/// The installer fetched as `name` handed on to be put over the app: by the person's Update, and once more where that stood behind a
+/// question they have answered since.
+pub fn hands_on(app: &mut App, name: String) {
+    app.asked.push(Ask::OpenInstaller(name));
+}
+
 /// What GitHub answered since this was last asked, put where it is shown and said. Whether there was anything.
 pub fn follow(app: &mut App) -> bool {
     if app.held::<Updates>().is_none() {
@@ -267,7 +273,7 @@ pub fn follow(app: &mut App) -> bool {
         match ended {
             Some(Ok(name)) => {
                 app.with(|updates: &mut Updates, _| updates.leave = false);
-                app.asked.push(Ask::OpenInstaller(name));
+                hands_on(app, name);
             }
             Some(Err(why)) => app.note(format!("Download failed: {why}")),
             None => {}

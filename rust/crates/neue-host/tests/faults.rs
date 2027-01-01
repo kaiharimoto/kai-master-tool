@@ -581,20 +581,19 @@ fn a_deck_that_could_be_kept_nowhere_holds_the_window_open_until_the_person_says
     }
 }
 
-/// A restart or an update the person asked for asks as the window does, and goes on by itself once they let it.
+/// Told to leave, the app leaves: a script waits for it by then and ends it by force, so nothing holds it up. Who tells it to asks before.
 #[test]
-fn whatever_closes_the_app_for_the_person_asks_first_and_then_goes_its_own_way() {
+fn an_app_that_was_told_to_leave_is_held_up_by_no_question() {
     let (_dir, root) = root();
     let (mut host, _) = open(&root);
     change(&mut host);
     no_room(&host, &root);
-    host.leaves = Some(Leaves::HandedOver);
-    assert!(host.leaving().is_none() && says(&mut host, ASKED));
-    assert!(host.leaving().is_none(), "told once");
-    press(&mut host, "unkept:close");
-    assert!(!host.closes_anyway(), "it is not the window that closes");
-    assert_eq!(host.leaving(), Some(Leaves::HandedOver));
-    assert!(!host.closes(), "that yes was for that once");
+    for how in [Leaves::HandedOver, Leaves::Again] {
+        host.leaves = Some(how);
+        assert_eq!(host.leaving(), Some(how));
+    }
+    assert!(!host.keeps_the_deck() && !says(&mut host, ASKED), "asked by another program, it says no and asks nobody");
+    assert!(!host.closes() && says(&mut host, ASKED));
 }
 
 /// What is kept aside for a full disk is there from a start on, whole.

@@ -2398,6 +2398,27 @@ fn a_restart_closes_the_app_once_its_answer_is_out() {
     assert!(h.note().contains("Your unsaved deck was kept as "), "{}", h.note());
 }
 
+/// B1747: a deck that could be written nowhere is not closed over, with nobody asked and Claude told why; and it may be asked for again.
+#[test]
+fn a_restart_over_a_deck_that_is_nowhere_else_is_refused_and_may_be_asked_for_again() {
+    let mut h = Seat::new();
+    h.host.app.builder.prefs.auto_save = false;
+    h.host.app.builder.name.push_str(" Two");
+    h.host.app.builder.dirty = true;
+    let root = h.host.app.folder.clone().expect("its folder");
+    root.write("recovered", b"in the way of a copy").expect("written");
+    for _ in 0..2 {
+        let said = h.no(names::RESTART, r#"{"force":true}"#);
+        assert!(
+            said.starts_with("Not restarted. The deck on the builder has changes that could be written nowhere"),
+            "{said}"
+        );
+    }
+    assert!(h.host.leaves.is_none() && !h.host.app.dialog_open());
+    root.remove_file("recovered").expect("out of the way");
+    assert!(h.ok(names::RESTART, r#"{"force":true}"#).starts_with("Restarting"));
+}
+
 #[test]
 fn a_restart_that_waits_ends_as_the_server_closes() {
     let mut h = Seat::new();
