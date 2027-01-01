@@ -10,6 +10,7 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
+use neue_pages::effects::Effects;
 use neue_store::decks::{self, StoredDeck};
 
 fn app() -> Table {
@@ -381,6 +382,14 @@ fn the_app_is_somebody_to_play() {
     t.click("duel:setup:theirs");
     t.choose("Tin Harbour");
     assert!(t.window.mentions("The app can play no card of this deck"), "{:?}", t.window.said());
+    // Nothing is said of it while the effects are still being read, as the app starts.
+    let read = |t: &mut Table, loaded| {
+        t.window.hands.app.with(|effects: &mut Effects, _| effects.loaded = loaded);
+        t.window.hands.lay_out();
+    };
+    read(&mut t, false);
+    assert!(t.window.says("Its deck") && !t.window.mentions("The app can play"), "{:?}", t.window.said());
+    read(&mut t, true);
     t.click("duel:setup:theirs");
     t.choose("Plain monsters");
     t.click("duel:setup:deal");
