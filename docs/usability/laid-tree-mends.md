@@ -47,6 +47,11 @@ steps are Ollama's own (its app's switch *Expose Ollama to the network*, since 0
 
 ![The message, open to read](laid-tree/message-read.png)
 
+**And when that computer has another address the next day**, its failure has *Change the address…* beside *Ask again*. It opens the same page with the old address in it, which the new one is typed over, and changes that
+connection: never a second one. Found, the question waits with *Ask again* under it.
+
+![A computer that moved: the failure, its address, and there again](laid-tree/address.png)
+
 ***Undo* beside the line that says what Ai changed.** It takes back that change alone: cards the person put in or took out since stay. Once it is done it says *Taken back*. Where it can no longer, it is grey and says why, for
 instance "Made-up Hinge is not in the Main Deck any more". After the deck was closed, its History holds nothing of the change, and *Undo* says so.
 

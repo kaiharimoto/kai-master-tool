@@ -19,8 +19,8 @@ So 11 become **8**, and nobody has to find *Your decks* or *Lobby*, where the st
 
 ## The words
 
-- Over the decks, the first time: **"Bring a deck, and you can sit down."** Under it: "Paste a code that begins with ydke://, or upload a .ydk file. It is kept on Mira's computer, for you alone."
-- Beside it, quiet: *Only watching*, which goes to the lobby as it is today.
+- Over the decks, the first time: **"Bring a deck, and you can sit down."** Under it: "Paste a code that begins with ydke://, or a list of cards, or upload a .ydk file. It is kept on Mira's computer, for you alone."
+- Beside it, quiet: *Only watching*, which goes to the lobby as it is today; after it the page never opens *Your decks* again by itself.
 - In the lobby: **"Mira waits for a player."** and the press *Sit down with Mira*. With two such tables, the list as it is today.
 - At the seat: "You play **Lantern Parade**." with *Ready* beside it, and *Another deck* where they have more than one.
 
