@@ -739,8 +739,20 @@ impl App {
         self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, picture))) == Some(true)
     }
 
-    /// Every dialog open told that the app is out of sight.
+    /// Every dialog open told that the app is out of sight; what could not be kept of them is said.
     pub fn out_of_sight(&mut self) {
+        if let Err(why) = self.keeps_drafts() {
+            self.note(format!("What you were writing could not be kept: {why}"));
+        }
+    }
+
+    /// What is half written in every dialog open, and in the guides that were left, kept to stand there when they are opened again: the app
+    /// may end now. They stay open.
+    ///
+    /// # Errors
+    ///
+    /// The disk refused it, or what is there does not read, and why.
+    pub fn keeps_drafts(&mut self) -> Result<(), String> {
         drafts::begin(self);
         shelf::out_of_sight(self);
         let mut open = std::mem::take(&mut self.dialogs);
@@ -750,7 +762,7 @@ impl App {
         // One that had another opened has it over itself.
         open.append(&mut self.dialogs);
         self.dialogs = open;
-        drafts::keep(self);
+        drafts::keep(self)
     }
 
     /// The dialogs open, the first opened first.
