@@ -76,7 +76,7 @@ hunt/ai and r68a mended one thing (B1687, B1693); its line is the first, its tes
 
 ## The round after, laid on `7d3ab1a037`
 
-Its kept answers are not written yet. hunt/duel sends the list of its lanes that move.
+Locked at `27e7deb92b`; its kept answers are `4b6a88cdcf`, alone. B1878 (`e62bcf544a`, the fields of Settings behind a phone's keyboard) was found as its pages were asked.
 
 | Of | Commits |
 | --- | --- |
@@ -101,6 +101,29 @@ the wrong ports that count cached tokens.
 
 Out, though read, for what they stand on waits: `a0dad2cb53` `00c585ae9c` `a7974c83fb` `7dd6740660` `b3ceb66dc3` (upon B1663); `8cb840bf27` `86179045dc` (B1723, to be one question
 with B1747's); B1721; B1708 with *Test hand*; B1683; `006a4d250d`.
+
+## The round after that, laid on `27e7deb92b`
+
+Its kept answers are not written yet.
+
+| Of | Commits |
+| --- | --- |
+| hunt/pages, B1747 whole and B1745 | `9797afdeeb` `7094f19e2f` `7681977f6a` `2494519ce7` `c3854c6d47` `190073c2d0` `82b65de712` `06381ee3dd`; `40c3a09342` |
+| hunt/duel | `c896691757` `dbe993e4e7` `21c4bb1bd2` `8895c8b731` `3e236d67c0` `ece039942f` `9dfa27840b` `b10ead5387` `ca3cad91d1` `65eef3230e` `b4108eb570` |
+| r76b | `5c94a4568a` `4c2f80e77a` `e3c9ac4bbc` `f09eaec4b4` `7c47e9eaa6` |
+| r712 | `92415d91aa` `1cccf43465` `a8ee30cb93` `7180d2f6c0` `e4f7d4ea81` `361fc94f09` |
+| r64b | `0cb5b7a708` `68168727b3` |
+| r67c, the last of B1695 | `0c75f0cad2` `e77f9bb52b` `800d976380` |
+| release-prep/security | `ebe6819586` `b828b14f88` `50dfe7542b` `7c389b9cdd` |
+| hunt/ai | `1b43f4957a` `0fc37d58b3` `061e5a51e2` `f79af7a280` `a6da975f76` |
+| hunt/platform | `85254e2b63` |
+
+Settled by hand: `unkept.rs` (no word of drafts, which is B1794's); `studies.rs` reads the groups over every printing where the form stands now, since `study_own.rs`
+(LATER 94) waits; `prep.rs`'s imports; the wrong turn limit of `match-series`, as the line reads now.
+
+Out, though read: `ec70eb9336` (B1811, written over B1810); B1707 and `fe98df209d` (kai first); `1132c34a1d` `75f6c676fd` (B1800, over r68a's B1767 to B1771);
+`b289082bbf` `2ac375a303` (over B1724); `4e5ded01c9` (over the platform's earlier words); `67f6deb9dd` and `234882c1c3` (the lead's word). One number of PAIRING, 3, stands for
+all of B1808, B1809, B1819 and B1824: one that comes later needs 4.
 
 ## Still to do
 
