@@ -27,6 +27,8 @@ const MAY: &[&str] = &[
     "world:icon:",
     "world:title:",
     "world:cell:",
+    // Two tabs of one page.
+    "world:browser:tab:",
     // Ai's face in the bar and in its panel.
     "ai:badge",
     "ai:face",
