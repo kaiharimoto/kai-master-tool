@@ -314,14 +314,14 @@ pub fn of_draft(app: &App, deck: &str, entries: &[(String, Claim)]) -> Option<Ve
     Some(entries.iter().map(|(id, claim)| (id.clone(), rules.asks(app, claim))).collect())
 }
 
-/// Of a draft that was judged with [`of_draft`] and is settled: what they refused and would have, kept with them. `came` names the
-/// draft, which stays where drafts are.
+/// Of a draft that was judged with [`of_draft`] and is settled: what they refused and would have, kept with them, each by where
+/// it would stand. `came` names the draft, which stays where drafts are.
 pub fn draft_settled(app: &App, deck: &str, entries: &[(String, Claim)], came: &str) {
     let Ok(mut rules) = of(app, deck) else { return };
-    for (id, claim) in entries {
+    for (place, claim) in entries {
         rules.asks(app, claim);
         // Not written, it is counted no more than once too few: the draft itself is settled all the same.
-        let _ = rules.keep(app, &format!("playbook:{id}"), came);
+        let _ = rules.keep(app, place, came);
     }
 }
 

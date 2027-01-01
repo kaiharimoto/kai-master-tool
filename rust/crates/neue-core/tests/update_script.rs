@@ -16,7 +16,8 @@ const UPDATE: WindowsUpdate<'_> = WindowsUpdate {
     server: true,
 };
 
-/// An installer that ended with 3010 did install: the script goes on, and says that a restart is owed. Nothing else is otherwise.
+/// An installer that ended with 3010 did install: the script goes on, and says that a restart is owed. And the new
+/// build is taken out again only while there is a kept one to put in its place. Nothing else is otherwise.
 #[test]
 fn an_installer_owed_a_restart_did_install() {
     let (kotlins, ours) = (unattended::windows(&UPDATE), unattended::windows_owing(&UPDATE));
@@ -30,6 +31,7 @@ fn an_installer_owed_a_restart_did_install() {
             "if errorlevel 1 (".to_string(),
             format!("  {say} failed 1.2.4: the installer ended with code %ERRORLEVEL%, so 1.2.3 stays"),
             format!("{say} installed 1.2.4, starting it"),
+            r#"if "%KEPT%"=="" ("#.to_string(),
             format!("{say} alive 1.2.4"),
         ]
     );
@@ -43,6 +45,7 @@ fn an_installer_owed_a_restart_did_install() {
             r#"if not "%ENDED%"=="0" ("#.to_string(),
             format!("  {say} failed 1.2.4: the installer ended with code %ENDED%, so 1.2.3 stays"),
             format!("{say} installed 1.2.4, starting it%OWED%"),
+            r#"if not exist "%KEPT%" ("#.to_string(),
             format!("{say} alive 1.2.4%OWED%"),
         ]
     );

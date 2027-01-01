@@ -178,6 +178,8 @@ pub struct Net {
     /// What the host was last told of this guest's own.
     told_windows: String,
     pub(super) guest_token: Option<String>,
+    /// How the guest came, until anything is heard from it: its welcome, with its token, may have gone with the line.
+    unheard: Option<Hello>,
     /// The duel the guest's token sits in: it is never a seat at another.
     pub(super) guest_duel: Option<String>,
     /// This guest's own, and the secret of the table it joined.
@@ -189,6 +191,8 @@ pub struct Net {
     /// The guest's last move that was answered, made or refused, on this link.
     heard: i32,
     host_asked: bool,
+    /// How many moves were taken back: what the host has counted, or what the guest has heard with the table it shows.
+    taken: Option<i32>,
     /// The guest's own duel is being dealt: not another one put in its place.
     dealing: bool,
     /// The two sat down: New duel has done its work.
@@ -196,8 +200,8 @@ pub struct Net {
     /// The guest has just taken its seat, and has not seen the table yet.
     arrived: bool,
     /// Since when the table waits on this player, as long as its bar is on the page.
-    /// Which window it is, and since when.
-    waits_since: Option<(i32, i64)>,
+    /// Which window it is, and since when; no time yet for one that nobody has seen.
+    waits_since: Option<(i32, Option<i64>)>,
     /// Since when something asked of the host has not been answered, and whether that is said by now.
     unanswered: Option<(i64, bool)>,
     /// `window`: another number for another window that a guest is told of: its time to be answered is its own.
@@ -244,6 +248,7 @@ impl Default for Net {
             guest_windows: duel_wire::ACTIVATIONS.to_string(),
             told_windows: String::new(),
             guest_token: None,
+            unheard: None,
             guest_duel: None,
             token: None,
             joined: None,
@@ -251,6 +256,7 @@ impl Default for Net {
             asks: Asked::default(),
             heard: 0,
             host_asked: false,
+            taken: None,
             dealing: false,
             sat: false,
             arrived: false,
@@ -628,7 +634,17 @@ impl Duels {
         seated && hello.token == self.net.guest_token
     }
 
+    /// Whether it is the guest of the duel in play here come back with no token, since the line went as its welcome was on the way: the
+    /// very same name and deck, and nothing heard from the seat yet. Only once the link it came on has ended.
+    fn never_had_its_token(&self, hello: &Hello) -> bool {
+        let same = |was: &Hello| *was == Hello { windows: was.windows.clone(), ..hello.clone() };
+        hello.token.is_none() && self.net.unheard.as_ref().is_some_and(same)
+    }
+
     fn host_hears(&mut self, app: &App, wire: &Wire) {
+        if self.net.greeted && !matches!(wire, Wire::Hello(_)) {
+            self.net.unheard = None;
+        }
         match wire {
             Wire::Hello(hello) => self.greet(app, hello),
             _ if !self.net.greeted => {
@@ -649,6 +665,8 @@ impl Duels {
                 let Some(g) = self.game.as_ref().filter(|g| self.is_theirs(g)) else { return };
                 if look::behind(g) {
                     self.net.say(&Wire::Refused(Refused { seq: 0, reason: look::BEHIND.into() }));
+                } else if asked.taken.is_some_and(|heard| heard < self.net.taken.unwrap_or(0)) {
+                    // Asked again on another link while the first was being answered: that move is back already.
                 } else {
                     self.net.asked = Some(1);
                 }
@@ -694,12 +712,16 @@ impl Duels {
         // Never a new deal over a duel a guest is in.
         let duel = self.game.as_ref().map(|g| g.header.id.clone());
         let seated = self.net.guest_token.is_some() && duel.is_some() && duel == self.net.guest_duel;
-        let back = self.is_the_guest(hello);
+        let by_token = self.is_the_guest(hello);
+        let back = by_token || seated && self.never_had_its_token(hello);
         if seated && !back {
             return self.net.hang_up(Some(&rejected(TAKEN)));
         }
         self.net.greeted = true;
         self.net.guest_windows.clone_from(&hello.windows);
+        if by_token {
+            self.net.unheard = None;
+        }
         let guest = duel_host::guest_seat(&Hello {
             name: net_match::plain(&hello.name),
             deck_name: net_match::plain(&hello.deck_name),
@@ -710,6 +732,7 @@ impl Duels {
             let Some(mine) = self.net.host_seat.clone() else { return };
             let at = self.now();
             self.net.guest_token = Some(crate::library::new_id());
+            self.net.unheard = Some(hello.clone());
             self.net.games.meets(&guest, hello.side.as_deref());
             let header = DuelHeader {
                 id: net_replay::id(at),
@@ -875,6 +898,7 @@ impl Duels {
                     deck,
                     score,
                     game: self.net.games.game(),
+                    taken: Some(self.net.taken.unwrap_or(0)),
                     ..update
                 }));
                 self.net.sent_to = cursor;
@@ -956,6 +980,7 @@ impl Duels {
         };
         // Words said since the move stay, before it now: the guest is sent the log from there again.
         self.net.sent_to = self.net.sent_to.min(game.shared_with(g));
+        self.net.taken = Some(self.net.taken.unwrap_or(0).saturating_add(1));
         self.changed(game);
         self.games_taken_back();
         self.save();
@@ -1104,6 +1129,7 @@ impl Duels {
         self.net.lines.extend(w.lines);
         self.net.remote_waiting = w.waiting_for;
         self.net.asked = w.take_back_from;
+        self.net.taken = w.taken;
         self.follow_the_games();
         self.turned();
         // The code of a game that has ended still leads to it, and looks as if nothing had been done.
@@ -1159,7 +1185,8 @@ impl Duels {
         match self.net.role {
             Some(Role::Guest) => {
                 if self.net.asks.takes_back() {
-                    let asks = TakeBack { game: self.net.games.game(), ..TakeBack::new(true, false) };
+                    let (game, taken) = (self.net.games.game(), self.net.taken);
+                    let asks = TakeBack { game, taken, ..TakeBack::new(true, false) };
                     self.net.say(&Wire::TakeBack(asks));
                 }
             }
@@ -1230,6 +1257,7 @@ impl Duels {
         self.net.asked = None;
         // The guest's seat and its token are that table's only.
         self.net.guest_token = None;
+        self.net.unheard = None;
         self.net.guest_duel = None;
         self.net.host_asked = false;
         self.net.waits_since = None;
@@ -1313,12 +1341,15 @@ impl Duels {
             Some(Role::Guest) => self.net.window,
             _ => self.game.as_ref().and_then(|g| g.state.window.as_ref()).map_or(0, |w| w.entry),
         };
+        // One that came while the app was out of sight on a phone has its time from when it can be seen (B1501); one that was seen goes on,
+        // as Kotlin's does, whose row begins it as it is first drawn.
+        let begins = app.notes.is_seen().then_some(now);
         let (_, since) = *self.net.waits_since.insert(match self.net.waits_since {
-            Some(was) if was.0 == window => was,
-            _ => (window, now),
+            Some((was, since)) if was == window => (was, since.or(begins)),
+            _ => (window, begins),
         });
         // An answer of their own on its way over a slow line is the answer.
-        if now - since < after || self.asking() {
+        if since.is_none_or(|since| now - since < after) || self.asking() {
             return false;
         }
         self.net.waits_since = None;
@@ -1352,14 +1383,18 @@ impl Duels {
     }
 
     /// `asking`: something a guest asked of the host has not been answered.
-    fn asking(&self) -> bool {
+    #[must_use]
+    pub fn asking(&self) -> bool {
         self.net.guest() && self.net.asks.waiting()
     }
 
     /// When it does, on the wall's clock.
     pub(super) fn passes_at(&self, app: &App) -> Option<i64> {
         let (_, since) = self.net.waits_since.filter(|_| !self.asking())?;
-        Some(since + i64::from(app.settings().duel.auto_pass) * 1000)
+        match since {
+            Some(since) => Some(since + i64::from(app.settings().duel.auto_pass) * 1000),
+            None => app.notes.is_seen().then(|| self.now()),
+        }
     }
 
     /// The page is left: what waits on this player waits for the page.

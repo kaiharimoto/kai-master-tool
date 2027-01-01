@@ -106,7 +106,7 @@ impl Tool {
             Tool::Slide => "A new slide, from a layout",
             Tool::Insert => "Cards in a row, the deck, the camera, a number, a table, a chart, the deck's code",
             Tool::Module => "Slides made from the app's data: siding, matchups, odds\u{2026}",
-            Tool::Check => "Review the outline, guide sources, artwork, camera and sync",
+            Tool::Check => "Review the outline, guide sources, card pictures, camera and sync",
             Tool::Style => "The look of every slide",
             Tool::Build => {
                 let ai = app.assistant();
@@ -211,7 +211,7 @@ pub(super) fn draw(
     let back = kit
         .glyph("\u{2190}", false, false)
         .pressing(Press::labelled(BACK, "All presentations").tip("All presentations", None));
-    let out = "Export slides, a travel copy, a starting outline or an offline show";
+    let out = "Export slides, a travel copy, an outline or an offline show";
     let tight = kit.large() && parts::under(kit, width, TIGHT);
     let ends = [
         said("Export", EXPORT, out, None, opens),
@@ -238,7 +238,7 @@ pub(super) fn draw(
     let (said, caret) = parts::written(writing, NAME, &p.name);
     let name = kit.dense_typed(said, "Untitled presentation", caret).outside(vec![
         Modifier::Width(kit.px(named)),
-        Modifier::Press(Press::field(NAME).tip(named_or(&p.name), None)),
+        Modifier::Press(Press::field(NAME).tip(named_or(&p.name), None).told("Presentation title")),
     ]);
     let mut row = vec![back, name.named(NAME), Node::space().with(Modifier::Width(kit.px(8.0)))];
     row.extend(nodes.into_iter().enumerate().filter(|(i, _)| fit.shown.contains(i)).map(|(_, node)| node));

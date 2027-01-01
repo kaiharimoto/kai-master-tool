@@ -10,34 +10,28 @@
 {"bounds":[42.0,633.0,458.0,675.0],"props":{"Text":"[Evidence · 6 numbers, 2 stale]"}}
 {"bounds":[490.0,633.0,1038.0,675.0],"props":{"Text":"[ai/evidence/3b9bd8b1-feea-43d7-ad3e-b138c3719a4c.json]"}}
 {"bounds":[42.0,733.0,308.0,775.0],"props":{"Text":"[6 numbers, 2 stale]"}}
-{"bounds":[63.0,812.0,448.0,854.0],"props":{"Text":"[Claim]"}}
-{"bounds":[490.0,812.0,733.0,854.0],"props":{"Text":"[Proof]"}}
-{"bounds":[775.0,812.0,875.0,854.0],"props":{"Text":"[When]"}}
-{"bounds":[917.0,812.0,1017.0,854.0],"props":{"Text":"[Status]"}}
-{"bounds":[63.0,886.0,448.0,1045.0],"props":{"Text":"[The deck opens a starter in 63.4% of hands.]"}}
-{"bounds":[490.0,886.0,733.0,1045.0],"props":{"Text":"[hand_odds {\"copies\":12,\"hand\":5}]"}}
-{"bounds":[775.0,886.0,875.0,928.0],"props":{"Text":"[1 Dec 2026]"}}
-{"bounds":[917.0,886.0,1017.0,939.0],"props":{"Text":"[Checked]"}}
-{"bounds":[63.0,1077.0,448.0,1289.0],"props":{"Text":"[Going second, two breakers are seen in 31.0% of hands, long enough a line that it goes on past the width its column has and is cut after the fourth line of it, wherever the window that it is read in happens to be narrow, as a phone standing upright always is, whatever anybody would like.]"}}
-{"bounds":[490.0,1077.0,733.0,1236.0],"props":{"Text":"[goldfish {\"trials\":100000,\"target\":\"a line of an input that is far longer than eighty let]"}}
-{"bounds":[775.0,1077.0,875.0,1119.0],"props":{"Text":"[1 Nov 2026]"}}
-{"bounds":[917.0,1077.0,1017.0,1130.0],"props":{"Text":"[Stale]"}}
-{"bounds":[63.0,1321.0,448.0,1427.0],"props":{"Text":"[The Marsh is 40% of the room.]"}}
-{"bounds":[490.0,1321.0,733.0,1427.0],"props":{"Text":"[the person said]"}}
-{"bounds":[775.0,1321.0,875.0,1363.0],"props":{"Text":"[]"}}
-{"bounds":[917.0,1321.0,1017.0,1374.0],"props":{"Text":"[Quoted]"}}
-{"bounds":[63.0,1459.0,448.0,1565.0],"props":{"Text":"[A brick is 1 hand in 8 (estimate).]"}}
-{"bounds":[490.0,1459.0,733.0,1512.0],"props":{"Text":"[an estimate]"}}
-{"bounds":[775.0,1459.0,875.0,1501.0],"props":{"Text":"[]"}}
-{"bounds":[917.0,1459.0,1017.0,1512.0],"props":{"Text":"[Estimate]"}}
-{"bounds":[63.0,1597.0,448.0,1756.0],"props":{"Text":"[A combo ends on two interruptions in 71.2% of hands.]"}}
-{"bounds":[490.0,1597.0,733.0,1756.0],"props":{"Text":"[computed by Ai's code (ends@2)]"}}
-{"bounds":[775.0,1597.0,875.0,1639.0],"props":{"Text":"[1 Dec 2026]"}}
-{"bounds":[917.0,1597.0,1017.0,1650.0],"props":{"Text":"[Checked]"}}
-{"bounds":[63.0,1788.0,448.0,1894.0],"props":{"Text":"[The mirror is won 55% of the time.]"}}
-{"bounds":[490.0,1788.0,733.0,1841.0],"props":{"Text":"[—]"}}
-{"bounds":[775.0,1788.0,875.0,1830.0],"props":{"Text":"[1 Dec 2026]"}}
-{"bounds":[917.0,1788.0,1017.0,1841.0],"props":{"Text":"[Contradicted]"}}
+{"bounds":[42.0,828.0,768.0,881.0],"props":{"Text":"[The deck opens a starter in 63.4% of hands.]"}}
+{"bounds":[42.0,881.0,593.0,934.0],"props":{"Text":"[hand_odds {\"copies\":12,\"hand\":5}]"}}
+{"bounds":[42.0,934.0,194.0,987.0],"props":{"Text":"[Checked]"}}
+{"bounds":[226.0,940.0,392.0,982.0],"props":{"Text":"[1 Dec 2026]"}}
+{"bounds":[42.0,1019.0,1038.0,1231.0],"props":{"Text":"[Going second, two breakers are seen in 31.0% of hands, long enough a line that it goes on past the width its column has and is cut after the fourth line of it, wherever the window that it is read in happens to be narrow, as a phone standing upright always is, whatever anybody would like.]"}}
+{"bounds":[42.0,1231.0,1038.0,1337.0],"props":{"Text":"[goldfish {\"trials\":100000,\"target\":\"a line of an input that is far longer than eighty let]"}}
+{"bounds":[42.0,1337.0,130.0,1390.0],"props":{"Text":"[Stale]"}}
+{"bounds":[162.0,1343.0,327.0,1385.0],"props":{"Text":"[1 Nov 2026]"}}
+{"bounds":[42.0,1422.0,547.0,1475.0],"props":{"Text":"[The Marsh is 40% of the room.]"}}
+{"bounds":[42.0,1475.0,300.0,1528.0],"props":{"Text":"[the person said]"}}
+{"bounds":[42.0,1528.0,173.0,1581.0],"props":{"Text":"[Quoted]"}}
+{"bounds":[42.0,1613.0,570.0,1666.0],"props":{"Text":"[A brick is 1 hand in 8 (estimate).]"}}
+{"bounds":[42.0,1666.0,239.0,1719.0],"props":{"Text":"[an estimate]"}}
+{"bounds":[42.0,1719.0,194.0,1772.0],"props":{"Text":"[Estimate]"}}
+{"bounds":[42.0,1804.0,943.0,1857.0],"props":{"Text":"[A combo ends on two interruptions in 71.2% of hands.]"}}
+{"bounds":[42.0,1857.0,592.0,1910.0],"props":{"Text":"[computed by Ai's code (ends@2)]"}}
+{"bounds":[42.0,1910.0,194.0,1963.0],"props":{"Text":"[Checked]"}}
+{"bounds":[226.0,1916.0,392.0,1958.0],"props":{"Text":"[1 Dec 2026]"}}
+{"bounds":[42.0,1995.0,612.0,2048.0],"props":{"Text":"[The mirror is won 55% of the time.]"}}
+{"bounds":[42.0,2048.0,75.0,2101.0],"props":{"Text":"[—]"}}
+{"bounds":[42.0,2101.0,270.0,2127.0],"props":{"Text":"[Contradicted]"}}
+{"bounds":[302.0,2107.0,468.0,2127.0],"props":{"Text":"[1 Dec 2026]"}}
 {"bounds":[136.0,2164.0,225.0,2217.0],"props":{"Text":"[Apps]"}}
 {"bounds":[461.0,2164.0,576.0,2217.0],"props":{"Text":"[Switch]"}}
 {"bounds":[597.0,2164.0,620.0,2217.0],"props":{"Text":"[1]"}}

@@ -44,8 +44,9 @@ use neue_pages::lounge::center::{self, Center, PASSCODE};
 use neue_pages::lounge::client::Client;
 use neue_pages::pages::duel::duels::Aim;
 use neue_pages::pages::duel::net::{Network, Role, table_over};
-use neue_pages::prep::Prep;
+use neue_pages::prep::{Prep, Tab};
 use neue_pages::shell::PageId;
+use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 use neue_parity::hurt::{self, Dice};
 use neue_specimen::picture::Picture;
@@ -85,6 +86,7 @@ fn until(two: &mut [&mut Table], what: &str, done: impl Fn(&[&mut Table]) -> boo
 /// A table opened from New duel, and its code.
 fn hosted(host: &mut Table) -> String {
     host.click("duel:bar:new");
+    host.click("duel:setup:who:3");
     host.click("duel:setup:where:1");
     host.click("duel:setup:open");
     host.duel().net.code.clone().expect("a code")
@@ -93,6 +95,7 @@ fn hosted(host: &mut Table) -> String {
 /// The code typed in New duel on the other device, and the table joined.
 fn joins(guest: &mut Table, code: &str) {
     guest.click("duel:bar:new");
+    guest.click("duel:setup:who:3");
     guest.click("duel:setup:where:2");
     guest.click("duel:setup:code");
     guest.window.hands.typed(code);
@@ -612,6 +615,31 @@ fn a_window_passes_by_itself_when_that_was_asked_for() {
     assert_eq!(host.duel().waiting_for(), None);
 }
 
+/// A phone in a pocket passed for its player before they were back (B1501): the seconds begin once the window can be seen, and one that was
+/// seen goes on while they are away.
+#[test]
+fn a_window_that_comes_out_of_sight_waits_to_be_seen() {
+    let (mut host, mut guest, _) = seated();
+    guest.window.hands.app.update_settings(|s| s.duel.auto_pass = 5);
+    let trap = host.held(0, false, 0);
+    guest.window.hands.app.notes.seen(false);
+    both(&mut host, &mut guest, "the activation", |host, _| {
+        assert!(host.duels(|d, app| d.verb(app, trap, DuelVerb::Activate, Aim::default())));
+    });
+    let at_once = |t: &Table| t.duel().next_moment(&t.window.hands.app).is_some_and(|at| at <= t.duel().now());
+    guest.window.hands.dispatch(Input::Tick);
+    assert!(!at_once(&guest), "nothing is asked for while nobody sees it");
+    guest.pass(9_000);
+    assert_eq!(guest.duel().waiting_for(), Some(1), "it waits for whoever is away");
+    guest.window.hands.app.notes.seen(true);
+    assert!(at_once(&guest), "it begins as they are back");
+    guest.pass(4_000);
+    assert_eq!(guest.duel().waiting_for(), Some(1), "all of its time is theirs");
+    guest.window.hands.app.notes.seen(false);
+    both(&mut host, &mut guest, "the pass", |_, guest| guest.pass(1_500));
+    assert_eq!(host.duel().waiting_for(), None);
+}
+
 /// Both on "Every move waits", both passing by themselves: they went on alone and filled the log (B1258).
 #[test]
 fn windows_that_pass_by_themselves_end_with_one_pass() {
@@ -742,6 +770,7 @@ fn a_guest_whose_app_closed_comes_back_to_its_seat_by_its_token() {
     host.played("lp -500");
     // Somebody else with the code, and no token, is not let into the seat.
     let mut other = app();
+    other.window.hands.app.builder.name = "Lantern Parade".into();
     joins(&mut other, &code);
     until(&mut [&mut host, &mut other], "the answer", |two| two[1].note().contains("in play"));
     assert_eq!((other.note().as_str(), other.duel().net.role), ("A duel is in play at this table.", None));
@@ -1028,6 +1057,7 @@ fn a_duel_of_two_is_neither_kept_nor_solved_nor_swapped_while_it_goes_on() {
 fn how_long_the_table_waits_is_chosen_where_it_is_opened() {
     let mut host = app();
     host.click("duel:bar:new");
+    host.click("duel:setup:who:3");
     host.click("duel:setup:where:1");
     for words in ["Response windows", "Pass by myself after", "Your deck", "Your name", "Close"] {
         assert!(host.window.says(words), "{words}: {:?}", host.window.said());
@@ -1063,6 +1093,7 @@ fn how_long_the_table_waits_is_chosen_where_it_is_opened() {
 fn with_no_way_to_a_network_that_is_said() {
     let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:1");
     t.click("duel:setup:open");
     assert_eq!(t.note(), "There is no network here to open a table on");
@@ -2179,7 +2210,11 @@ fn a_match_as_it_is_seen() {
     }
     let mut phone = Table::over(common::window::Window::bare(Form::Phone { tall: true }, PHONE, 2.625));
     wired(&mut phone);
-    let (mut host, mut phone, _) = matched_on(app(), phone);
+    let mut host = app();
+    for (t, name) in [(&mut host, "Ash"), (&mut phone, "Robin")] {
+        t.window.hands.app.update_settings(|s| s.duel.names = vec![name.into(), String::new()]);
+    }
+    let (mut host, mut phone, _) = matched_on(host, phone);
     loses(&mut host, &mut phone, 1);
     seen(&mut host, DESK, "between-desk");
     seen(&mut phone, PHONE, "between-phone");
@@ -2196,6 +2231,25 @@ fn a_match_as_it_is_seen() {
     loses(&mut host, &mut phone, 1);
     seen(&mut host, DESK, "over-desk");
     seen(&mut phone, PHONE, "over-phone");
+    // Where each finds its own games: at the desk they were won, on the phone lost.
+    phone.click("duel:games:say");
+    until(&mut [&mut host, &mut phone], "its name", |two| two[0].note().contains("they played Lantern Parade"));
+    host.click("shell:note");
+    for (t, size, name) in [(&mut host, DESK, "prep-desk"), (&mut phone, PHONE, "prep-phone")] {
+        t.window.go(PageId::Prep);
+        let app = &mut t.window.hands.app;
+        let (deck, id, called) = (app.builder.deck.clone(), app.builder.deck_id.clone(), app.builder.name.clone());
+        let library = app.library.as_deref().expect("a library");
+        neue_store::decks::save(library, &id.expect("a deck of its own"), &called, &deck, None, "", 1).expect("kept");
+        app.with(|webs: &mut Webs, app| webs.reread(app));
+        app.with(|prep: &mut Prep, app| {
+            prep.new_event(app);
+            prep.tab = Tab::Practice;
+        });
+        t.window.settled();
+        assert!(!t.window.says("Earlier"), "the games are of the deck as it is: {:?}", t.window.said());
+        seen(t, size, name);
+    }
 }
 
 /// A name another device sends is one line with nothing unseen in it, on the table and on Prep, at both ends.

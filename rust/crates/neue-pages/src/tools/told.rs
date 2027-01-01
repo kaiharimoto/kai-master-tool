@@ -225,7 +225,8 @@ fn on_the_page(app: &mut App, page: PageId) -> Option<String> {
         }),
         PageId::Duel => {
             // At a table of two people it neither reads nor sits: the duel in play here is not the one shown, or not its own.
-            let game = app.held::<Duels>().filter(|duels| !duels.networked())?.game.as_ref()?;
+            let duels = app.held::<Duels>().filter(|duels| !duels.networked())?;
+            let game = duels.game.as_ref()?;
             let (s, d) = (&game.state, &app.settings().duel);
             let seats = if s.solo { "one player's table" } else { "two seats" };
             Some(format!(
@@ -233,7 +234,7 @@ fn on_the_page(app: &mut App, page: PageId) -> Option<String> {
                 s.turn,
                 s.phase.label(),
                 d.ai_seat,
-                d.ai_knowledge
+                duels.ai_knows(app)
             ))
         }
         PageId::World => app.with(|worlds: &mut Worlds, _| {

@@ -7,6 +7,8 @@
 //! written. Here is when one is made, the list of them, and what is said. Each is made and put back on a thread of its own,
 //! one at a time, on a connection of its own; what it ended with waits for the window's next tick ([`follow`]).
 
+#[cfg(test)]
+mod small;
 mod whose;
 
 use std::collections::HashMap;
@@ -691,11 +693,18 @@ fn settle(app: &mut App) {
     let _ = prefs::save_classic_choices(library, app.builder.format, app.builder.prefs.search_effects);
 }
 
-/// The webs and Prep as the window has them, where [`settle`] did not get them into the library.
+/// The settings, the webs and Prep as the window has them, where [`settle`] did not get them into the library.
 fn newer(app: &App) -> Newer {
     let webs = app.held::<Webs>().filter(|_| webs::owed(app)).map(|webs| webs.library().clone());
     let prep = app.held::<prep::Prep>().filter(|_| prep::owed(app)).map(|prep| prep.doc().clone());
-    Newer { webs, prep }
+    let library = app.library.as_deref();
+    let kept = library.and_then(|library| prefs::neue_ui(library).ok()).filter(|kept| kept.readable);
+    let settings = app.settings().clone().sanitised();
+    let settings = kept.filter(|kept| kept.value != settings).map(|_| settings);
+    let kept = library.and_then(|library| prefs::classic_ui(library).ok()).filter(|kept| kept.readable);
+    let choices = (app.builder.format, app.builder.prefs.search_effects);
+    let choices = kept.filter(|kept| (kept.value.format, kept.value.search_effects) != choices).map(|_| choices);
+    Newer { webs, prep, settings, choices }
 }
 
 /// Begins `does`, said to be `doing` from now on. A scene keeps nothing, and says so.
@@ -803,14 +812,15 @@ fn whole_again(app: &App) {
     let _ = app.folder.as_ref().map(|root| root.remove_file(HALF));
 }
 
-/// The settings, the webs and Prep where they hold something this version does not know: it never saves over them ([`prefs::kept_as_it_is`]),
-/// so the person is told as the app opens, before anything is changed. Nothing where all is known.
+/// The settings, the webs and Prep where they do not read here: nothing is ever saved over them ([`prefs::does_not_read`]), so the
+/// person is told as the app opens, before anything is changed. Nothing where all three read: what a newer version alone knows in them
+/// stays there, beside what is changed.
 fn not_kept_words(app: &App) -> String {
     let documents =
         [(documents::NEUE_UI, "settings"), (documents::WEBS, "webs"), (documents::PREP, "events and games")];
     let held = |key| {
         let text = app.library.as_ref().and_then(|library| prefs::get(library, key).ok().flatten());
-        text.is_some_and(|text| prefs::kept_as_it_is(key, &text).is_some())
+        text.is_some_and(|text| prefs::does_not_read(key, &text))
     };
     let names: Vec<&str> = documents.into_iter().filter(|(key, _)| held(key)).map(|(_, name)| name).collect();
     let Some((last, before)) = names.split_last() else { return String::new() };

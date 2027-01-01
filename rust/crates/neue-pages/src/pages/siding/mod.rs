@@ -9,6 +9,7 @@ mod choice;
 mod coverage;
 mod opponent;
 mod plans;
+pub(crate) mod steps;
 mod theirs;
 
 use neue_core::ai::lint::claim;
@@ -17,6 +18,7 @@ use neue_core::deck::deck_groups_codec;
 use neue_core::hand::goal_count::{self, Over};
 use neue_core::hand::hand_goal::HandGoal;
 use neue_core::input::back_chain::{BackFlags, Unwind};
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::card_identity;
@@ -191,6 +193,13 @@ impl Page for Siding {
             Input::Moved(x, y) => return self.hover(drawn.placed.hit(board::CARD, x, y)),
             Input::Left => return self.hover(None),
             Input::Pressed(..) if self.writing.take().is_some() => return Outcome::done(),
+            // The table has them for the builder, the duel and Present alone, as Kotlin's; here they are the page's own.
+            Input::Key("z", true, again, false) | Input::Again("z", true, again, false) => {
+                return self.steps(app, again);
+            }
+            Input::Key("y", true, false, false) | Input::Again("y", true, false, false) => {
+                return self.steps(app, true);
+            }
             _ => {}
         }
         let Some(writing) = &mut self.writing else { return Outcome::default() };
@@ -217,6 +226,14 @@ impl Page for Siding {
         Outcome::done()
     }
 
+    /// Ctrl Z takes back the last thing done here, and Ctrl Shift Z does it again: never the deck's, which is not on this page (B1564).
+    fn run(&mut self, app: &mut App, _drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        if !matches!(action, DeskAction::Undo | DeskAction::Redo) {
+            return Outcome::default();
+        }
+        self.steps(app, action == DeskAction::Redo)
+    }
+
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         self.writing = None;
         match name {
@@ -233,13 +250,12 @@ impl Page for Siding {
                 });
             }
             BACK => {
-                // To the web of the deck sided, whichever was last open there.
-                app.with(|webs: &mut Webs, app| {
-                    if let Some(web) = webs.library().web_of(target(app, webs)).map(|web| web.id.clone()) {
-                        webs.select(&web);
-                    }
+                // To the web of the deck sided, whichever was last open there; the event, for a deck of none that is taken to it.
+                let web = app.with(|webs: &mut Webs, app| {
+                    let web = webs.library().web_of(target(app, webs)).map(|web| web.id.clone());
+                    web.inspect(|web| webs.select(web))
                 });
-                app.go(PageId::Format, None);
+                app.go(if web.is_some() { PageId::Format } else { PageId::Prep }, None);
             }
             AS => app.menu = as_menu(app, drawn.below(AS)),
             GUIDE => {
@@ -275,6 +291,12 @@ impl Page for Siding {
 }
 
 impl Siding {
+    fn steps(&mut self, app: &mut App, again: bool) -> Outcome {
+        self.writing = None;
+        steps::step(app, again);
+        Outcome::done()
+    }
+
     fn hover(&mut self, on: Option<String>) -> Outcome {
         let redraw = self.hovered != on;
         self.hovered = on;
@@ -363,7 +385,7 @@ struct Model<'a> {
 impl<'a> Model<'a> {
     fn of(app: &'a App, webs: &'a Webs) -> Option<Self> {
         let me = webs.deck(target(app, webs)?)?;
-        let web = webs.library().web_of(Some(&me.entry.id));
+        let web = webs.field_of(app, &me.entry.id);
         let mut opponents = web.map(|w| webs.decks_of(w)).unwrap_or_default();
         opponents.retain(|d| d.entry.id != me.entry.id);
         let siding = webs::siding_of(app, me);
@@ -487,12 +509,39 @@ pub fn new_opponent(app: &mut App, typed: &str) {
 
 // ---- what is done to a plan ------------------------------------------------------------------------------------------
 
-/// The deck's plans kept as `next`.
+/// The deck's plans as the page has them.
+fn plans_of(app: &App, deck: &str) -> Option<DeckSiding> {
+    app.held::<Webs>().and_then(|webs| Some(webs::siding_of(app, webs.deck(deck)?)))
+}
+
+/// The deck's plans kept as `next`, a step that Ctrl Z takes back.
 fn keep(app: &mut App, deck: &str, next: &DeckSiding) {
-    let kept = app.with(|webs: &mut Webs, app| webs.save_siding(app, deck, next));
-    if let Err(why) = kept {
-        app.note(format!("The plan was not saved: {why}"));
+    let was = plans_of(app, deck);
+    if save(app, deck, next)
+        && let Some(was) = was
+    {
+        app.with(|webs: &mut Webs, _| webs.steps.made(deck, &was, next));
     }
+}
+
+/// The same with no step made of it. Whether it was kept.
+///
+/// What Ai asked over a plan that is another now, or gone with its opponent, needs no answer any more, and its yes could only fail (B1697).
+fn save(app: &mut App, deck: &str, next: &DeckSiding) -> bool {
+    let was = plans_of(app, deck).unwrap_or_default();
+    let kept = app.with(|webs: &mut Webs, app| webs.save_siding(app, deck, next));
+    if let Err(why) = &kept {
+        app.note(format!("The plan was not saved: {why}"));
+        return false;
+    }
+    let (none, every) = (SidePlan::default(), was.matchups.iter().flat_map(|m| Turn::ENTRIES.map(|turn| (m, turn))));
+    for (m, turn) in every {
+        let stands = next.by_id(Some(&m.id)).map_or(&none, |m| m.plan(turn));
+        if stands != m.plan(turn) {
+            tray::siding::by_hand(app, deck, (&m.id, turn), stands);
+        }
+    }
+    true
 }
 
 /// The deck being sided read as the library has it, before its plans are changed: they are written whole. Where it cannot be, the
@@ -528,12 +577,6 @@ fn change_plan(app: &mut App, turn: Turn, edit: impl FnOnce(SidePlan) -> SidePla
         let plan = matchup.plan(turn).clone();
         matchup.with_plan(turn, edit(plan))
     });
-    // What Ai asked over the plan that is gone needs no answer any more.
-    if let Some((deck, matchup, plan)) =
-        read(app, |m| Some((m.me.entry.id.clone(), m.matchup()?.id.clone(), m.plan(turn))))
-    {
-        tray::siding::by_hand(app, &deck, (&matchup, turn), &plan);
-    }
     // Sided so by hand, a rule that says never to is not the person's word any more.
     let Some(((deck, before), (_, after))) = before.zip(stands(app)) else { return };
     if before.plans == after.plans {
@@ -611,9 +654,10 @@ fn remove(app: &mut App) {
             app.with(|webs: &mut Webs, app| webs.as_kept(app, &deck).ok().map(|stored| webs::siding_of(app, &stored)));
         if let Some(mut now) = now.filter(|now| now.matchups.iter().all(|m| m.id != matchup.id)) {
             now.matchups.insert(place.min(now.matchups.len()), matchup.clone());
-            keep(app, &deck, &now);
+            save(app, &deck, &now);
         }
         app.with(|webs: &mut Webs, _| {
+            webs.steps.forget(&matchup.id);
             // The page may be on another deck by now, and stays on whoever it is against.
             if webs.editor.round == round {
                 webs.editor.selected = Some(at.clone());

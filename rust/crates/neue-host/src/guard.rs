@@ -118,6 +118,7 @@ impl Guard {
                 log: self.log.last_lines(),
                 ..CrashEntry::default()
             },
+            self.log.zone(),
         );
     }
 }
@@ -590,7 +591,116 @@ fn called_in(file: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use neue_core::model::card::CardId;
+    use neue_kit::fonts::Fonts;
+
     use super::*;
+    use crate::{builder, seed};
+
+    /// The made-up scene with a card more in its deck, which nobody saved.
+    fn unsaved() -> (tempfile::TempDir, Arc<DataRoot>, Host) {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = Arc::new(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+        let scene = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+        seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
+        let fonts = Fonts::new().expect("the fonts");
+        let mut host = Host::new(fonts, builder::own(Ok(&root)), None, Box::new(|_| {}));
+        host.app.builder.prefs.auto_save = false;
+        host.app.builder.deck.main.push(CardId(900_000_001));
+        host.app.builder.dirty = true;
+        (dir, root, host)
+    }
+
+    fn copies(root: &DataRoot) -> Vec<String> {
+        let mut all = root.files(RECOVERED).expect("listed");
+        all.sort();
+        all
+    }
+
+    /// The copy the next start will offer: what it holds.
+    fn offered(root: &DataRoot) -> Option<String> {
+        let words = String::from_utf8(root.read(MARKER).ok()?).expect("words");
+        copy_of(root, copy_named(&words).expect("a copy is named"))
+    }
+
+    /// Told to go twice, with a change between or none: the last word is always of the deck as it stands.
+    #[test]
+    fn the_next_start_is_offered_the_deck_as_it_was_last() {
+        let (_dir, root, mut host) = unsaved();
+        host.leaves = Some(Leaves::Again);
+        assert_eq!(host.leaving(), Some(Leaves::Again));
+        assert_eq!(offered(&root), deck_files::whole(&host.app), "as it went");
+        let first = copies(&root);
+        assert!(host.copy_unsaved());
+        assert_eq!((copies(&root), first.len()), (first, 1), "once");
+        host.app.builder.deck.main.push(CardId(900_000_001));
+        assert!(host.copy_unsaved());
+        assert_eq!(offered(&root), deck_files::whole(&host.app), "another card since");
+        host.app.builder.name = "Lamps".to_string();
+        assert!(host.copy_unsaved());
+        assert_eq!(offered(&root), deck_files::whole(&host.app), "another name since");
+        assert!(copies(&root).iter().any(|name| name.starts_with("recovered/Lamps 20")), "{:?}", copies(&root));
+    }
+
+    /// The deck was copied as the app was told to go, and then its memory's guard starts it again: its words name that copy.
+    #[test]
+    fn a_restart_names_the_copy_that_is_there_already() {
+        let (_dir, root, mut host) = unsaved();
+        assert!(host.copy_unsaved());
+        let mut guard =
+            Guard::new(Log::started(Arc::clone(&root), "Neue (Rust preview) 1.2.3", |_| 0), "1.2.3", "here");
+        host.app.start_again = true;
+        let none = || Memory { own: None, resident: None, free: None, total: None, commit: None };
+        assert!(host.start_again(&mut guard, none));
+        assert_eq!(copies(&root).len(), 1);
+        assert_eq!(offered(&root), deck_files::whole(&host.app));
+        let all = crash::entries(&root);
+        let [entry] = all.as_slice() else { panic!("one entry: {all:?}") };
+        assert_eq!((entry.system.as_str(), entry.running.as_slice()), ("here", [UNSAVED.to_string()].as_slice()));
+        assert_eq!(entry.fingerprint, crash_fingerprint::of(RESTARTED).key);
+    }
+
+    /// The copy made while the library was waited for goes once the deck is in the library, and is made again for a later change; a
+    /// word left meanwhile by another is not touched.
+    #[test]
+    fn a_copy_taken_back_is_made_again_when_it_is_needed() {
+        let (_dir, root, mut host) = unsaved();
+        for step in ["the turn before the close", "the close"] {
+            host.last.at(step);
+        }
+        host.last.owes(crate::last::COPY);
+        let (changed, mut kept) = (host.app.builder.deck.clone(), host.app.builder.deck.clone());
+        kept.main.pop();
+        for other in [false, true, false] {
+            host.app.builder.deck = changed.clone();
+            host.copy_early();
+            assert_eq!((copies(&root).len(), offered(&root)), (1, deck_files::whole(&host.app)));
+            assert!(!host.last.owes_a_deck(), "it lies beside the library");
+            if other {
+                leave_word(&root, "Somebody else's word.");
+            }
+            host.app.builder.deck = kept.clone();
+            assert!(host.copy_unsaved(), "in the library as it stands");
+            assert!(copies(&root).is_empty() && host.last.owes_a_deck());
+            assert_eq!(root.read(MARKER).ok(), other.then(|| b"Somebody else's word.".to_vec()));
+            let _ = root.remove_file(MARKER);
+        }
+        host.app.builder.dirty = false;
+        host.copy_early();
+        assert!(copies(&root).is_empty(), "nothing is unsaved");
+    }
+
+    /// What is offered is read by the name the last run left, so only a name of the folder's own is one.
+    #[test]
+    fn only_a_file_of_the_recovered_folder_is_offered() {
+        assert_eq!(copy_named(&kept_as("Lamps 20261225-101010.ydkx")), Some("Lamps 20261225-101010.ydkx"));
+        for file in ["../secrets/a.ydkx", "..\\a.ydkx", "/a.ydkx", "a.txt", "a.ydkx.txt", ""] {
+            assert_eq!(copy_named(&kept_as(file)), None, "{file}");
+        }
+        assert_eq!(copy_named("Neue restarted itself."), None);
+    }
 
     /// A moment as the person's clock has it, behind UTC or ahead of it and over midnight either way.
     #[test]

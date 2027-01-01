@@ -165,7 +165,7 @@
 {"bounds":[866.0,352.0,1220.0,372.0],"props":{"Text":"[English, quick and accurate on most machines. 147 MB.]"}}
 {"bounds":[866.0,390.0,984.0,410.0],"props":{"Text":"[Download 147 MB]"}}
 {"bounds":[1008.0,390.0,1117.0,410.0],"props":{"Text":"[Typing is enough]"}}
-{"bounds":[866.0,428.0,1360.0,448.0],"props":{"Text":"[Fast is quickest for short commands. Holding M without the model asks again.]"}}
-{"bounds":[866.0,482.0,898.0,502.0],"props":{"Text":"[Back]"}}
-{"bounds":[1263.0,482.0,1291.0,502.0],"props":{"Text":"[Skip]"}}
-{"bounds":[1315.0,482.0,1347.0,502.0],"props":{"Text":"[Next]"}}
+{"bounds":[866.0,428.0,1370.0,468.0],"props":{"Text":"[Fast is best for short commands. If you skip this, the app asks again when you first hold M.]"}}
+{"bounds":[866.0,502.0,898.0,522.0],"props":{"Text":"[Back]"}}
+{"bounds":[1263.0,502.0,1291.0,522.0],"props":{"Text":"[Skip]"}}
+{"bounds":[1315.0,502.0,1347.0,522.0],"props":{"Text":"[Next]"}}

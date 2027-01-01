@@ -710,7 +710,7 @@ impl Zen {
     }
 
     /// Whether anything of it is still on its way or stands.
-    fn stands(&self) -> bool {
+    pub(crate) fn stands(&self) -> bool {
         self.phase != ZenPhase::Awake || self.layer.quiet.get() > 0.0 || self.layer.deep.get() > 0.0
     }
 

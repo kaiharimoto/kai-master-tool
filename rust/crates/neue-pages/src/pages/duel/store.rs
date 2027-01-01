@@ -5,8 +5,14 @@
 
 use std::time::{Duration, UNIX_EPOCH};
 
+use neue_core::duel::house_rulings;
 use neue_core::sync::sha256;
 use neue_profile::{DataRoot, Refusal};
+
+use super::duels::Duels;
+use super::spotlight::LINES;
+use crate::first_look::{self, First, Reads};
+use crate::shell::App;
 
 /// The duel in play (`Duels.CURRENT`).
 pub const CURRENT: &str = "current.json";
@@ -32,6 +38,70 @@ impl<T> Kept<T> {
     /// It is there, and is not one this version can read.
     pub fn unread(&self) -> bool {
         matches!(self, Kept::Unread)
+    }
+}
+
+/// What the page's three files held as its first look read them, away from the window (LATER 45).
+pub(crate) struct Files {
+    rulings: Kept<String>,
+    lines: Kept<String>,
+    left: Kept<String>,
+}
+
+impl Files {
+    fn read(store: &Store) -> Self {
+        let read = |name| store.read(name, |text| Some(text.to_string()));
+        Files { rulings: read(house_rulings::PATH), lines: read(LINES), left: read(CURRENT) }
+    }
+
+    /// What is under `name`, made what it holds by `parse`.
+    fn under<T>(&self, name: &str, parse: impl FnOnce(&str) -> Option<T>) -> Option<Kept<T>> {
+        let held = match name {
+            house_rulings::PATH => &self.rulings,
+            LINES => &self.lines,
+            CURRENT => &self.left,
+            _ => return None,
+        };
+        Some(match held {
+            Kept::Read(text) => parse(text).map_or(Kept::Unread, Kept::Read),
+            Kept::None => Kept::None,
+            Kept::Unread => Kept::Unread,
+        })
+    }
+}
+
+impl First for Files {
+    const NAME: &'static str = "duel";
+
+    fn there(app: &App) -> bool {
+        app.held::<Duels>().is_some()
+    }
+
+    fn reads(app: &App) -> Option<Reads<Self>> {
+        let store = Store::new(Some(app.folder.clone()?));
+        Some(Box::new(move || Files::read(&store)))
+    }
+}
+
+/// The page's files as they are read for it: from what its first look had by then, or from the disk.
+pub(super) struct Opens(Option<Files>);
+
+impl Opens {
+    pub fn of(app: &App) -> Self {
+        Opens(first_look::taken(app))
+    }
+
+    /// [`Store::read`].
+    pub fn read<T>(&self, store: &Store, name: &str, parse: impl Fn(&str) -> Option<T>) -> Kept<T> {
+        self.0.as_ref().and_then(|files| files.under(name, &parse)).unwrap_or_else(|| store.read(name, parse))
+    }
+
+    /// [`Store::read_or_aside`]. One that did not read is asked of the disk again, which sets it aside.
+    pub fn read_or_aside<T>(&self, store: &Store, name: &str, parse: impl Fn(&str) -> Option<T>) -> (Kept<T>, bool) {
+        match self.0.as_ref().and_then(|files| files.under(name, &parse)) {
+            Some(held) if !held.unread() => (held, false),
+            _ => store.read_or_aside(name, parse),
+        }
     }
 }
 
@@ -82,6 +152,12 @@ impl Store {
     /// The files in another folder of the app's.
     pub fn under(root: Option<DataRoot>, folder: &'static str) -> Self {
         Store { root, folder }
+    }
+
+    /// The files of `folder`, another of the same app's.
+    #[must_use]
+    pub fn beside(&self, folder: &'static str) -> Self {
+        Store::under(self.root.clone(), folder)
     }
 
     fn path(&self, name: &str) -> String {
@@ -207,7 +283,31 @@ impl Store {
 
 #[cfg(all(test, unix))]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+    use crate::kept_pages::{self, From};
+
+    /// Read ahead of the page, and then a restore puts others in their place before it has them: what the table has is what is there.
+    #[test]
+    fn what_was_read_ahead_of_a_restore_is_let_go_of() {
+        let data = DataRoot::scratch().expect("a folder");
+        let root = data.root();
+        let mut app = crate::sync::app_in(root);
+        let lines = |text: &str| root.write("duel/lines.txt", text.as_bytes()).expect("written");
+        root.create_dir("duel").expect("made");
+        lines("draw 1");
+        first_look::held_for(&mut app, Duration::from_mins(3));
+        assert!(first_look::ready::<Files>(&mut app));
+        lines("draw 2");
+        kept_pages::read_again(&mut app, |folder| folder == "duel", From::Backup);
+        assert!(first_look::ready::<Files>(&mut app));
+        // And it is what was read ahead that the table is made of.
+        lines("draw 3");
+        let files = first_look::taken::<Files>(&app).expect("read ahead");
+        assert_eq!(files.under(LINES, |text| Some(text.to_string())), Some(Kept::Read("draw 2".into())));
+        assert!(first_look::taken::<Files>(&app).is_none(), "once");
+    }
 
     /// A file whose very path is refused (here for its second name, on Windows as another takes its place) is there (B1422).
     #[test]

@@ -11,7 +11,7 @@ use neue_core::ai::report::book::{book_notes, book_suggestions};
 use neue_core::ai::swarm::campaign::Campaign;
 use neue_core::ai::swarm::keep::chapter::{self, Rests, Taught};
 use neue_core::ai::swarm::keep::draft::{Draft, HELD, KEPT, READ, REFUSED, SITTING, UNDONE, WAITING};
-use neue_core::ai::swarm::keep::keep_gates::{G7, Refusal};
+use neue_core::ai::swarm::keep::keep_gates::{G7, G14, Refusal};
 use neue_core::ai::swarm::keep::keep_journal::{JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::keep::keeper_verdict::Facts;
 use neue_core::ai::swarm::keep::unit_job;
@@ -23,13 +23,15 @@ use neue_core::ai::web::untrusted;
 use neue_core::kotlin;
 use neue_net::live::Stop;
 
-use super::judge::{entry_of, refused};
+use super::judge::{claims, entry_of, refused};
+use super::review::READS_CARDS;
 use super::study::Cut;
 use super::{HAND, Swarms, held};
 use crate::remote::kept;
 
 const NO_BOOK: &str = "the deck's guide book could not be read: the draft waits";
 const NO_BRAIN: &str = "the deck's brain could not be read whole, so the gates cannot run: the draft waits";
+const NO_RULES: &str = "the deck's rules could not be read, so the gates cannot run: the draft waits";
 const NO_MARKS: &str = "your suggestions or notes in this guide could not be read: the draft waits";
 const NO_LIST: &str = "which chapters the study wrote could not be read: the draft waits";
 
@@ -178,7 +180,7 @@ impl Swarms {
             .filter_map(|id| index.by_id(*id))
             .map(|c| kotlin::lowercase(&c.name))
             .collect();
-        let refusals = chapter::judge(
+        let mut refusals = chapter::judge(
             d,
             &chapter::Context {
                 book: &book,
@@ -189,6 +191,18 @@ impl Swarms {
                 in_deck: &|name| names.contains(&kotlin::lowercase(name)),
             },
         );
+        // The deck's rules last, of what every other gate lets through: the person may have made one since the unit wrote.
+        if refusals.is_empty()
+            && let Some(op) = d.ops.first()
+        {
+            let broken = self.0.home.ruled(&d.deck, &chapter::claims(op)).ok_or(NO_RULES)?;
+            let said = |(place, all): (String, Vec<String>)| all.into_iter().map(move |why| format!("{place}{why}"));
+            refusals.extend(broken.into_iter().flat_map(said).map(|words| Refusal {
+                gate: G14,
+                words,
+                op: Some(op.id.clone()),
+            }));
+        }
         let theirs = d.ops.first().and_then(|op| chapter::theirs(op, &taught));
         Ok((refusals, theirs.map_or_else(|| self.marked(d), |why| Ok(Some(why)))?))
     }
@@ -207,6 +221,7 @@ impl Swarms {
         };
         let base = entry_of(d, JournalOutcome::Refused);
         if let Some(first) = gates.first() {
+            self.kept_with_the_rules(d, &gates);
             self.settle(d, REFUSED, refused(&gates, base))?;
             return Ok(format!("Refused by {first}"));
         }
@@ -350,12 +365,20 @@ impl Swarms {
         })
     }
 
-    /// The person keeps a chapter that was held or undone: the gates run on today's stores, and their word lifts none.
-    pub(super) fn chapter_by_hand(&self, d: &Draft, decided: &JournalEntry) -> Result<String, String> {
+    /// The person keeps a chapter that was held or undone: the gates run on today's stores, and their word lifts none but a rule of
+    /// theirs, as it does of an entry. `theirs` says whether it is theirs, and not the operator's in their name.
+    pub(super) fn chapter_by_hand(&self, d: &Draft, decided: &JournalEntry, theirs: bool) -> Result<String, String> {
+        if self.no_cards() {
+            return Ok(READS_CARDS.to_string());
+        }
         let Some(stored) = self.stored(&d.deck) else { return Ok("The playbook cannot be read.".to_string()) };
         match self.chapter_gates(d, &stored) {
             Err(why) => Ok(format!("Not kept: {}.", why.split(": the draft").next().unwrap_or(why))),
             Ok((gates, _)) => match gates.first() {
+                Some(_) if theirs && gates.iter().all(|r| r.gate == G14) => {
+                    self.0.home.rules_outvoted(&d.deck, &claims(d));
+                    self.land_chapter(d, decided)
+                }
                 Some(first) => Ok(format!("Not kept: {first} still refuses it, and your word does not lift a gate.")),
                 None => self.land_chapter(d, decided),
             },

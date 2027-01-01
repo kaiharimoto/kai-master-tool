@@ -413,7 +413,7 @@ impl View<'_> {
     fn book_outline(&self, text: &str) -> Node {
         let line = self.px(tokens().grid.line as f32);
         let said = match guide_book::read(Some(text)) {
-            None => vec![self.quiet("The book would not read.")],
+            None => vec![self.quiet("This guide could not be read.")],
             Some(book) => {
                 let idea = Some(&book.big_idea).filter(|idea| !kotlin::is_blank(idea));
                 let mut said: Vec<Node> = idea.map(|idea| self.kit.words(idea, false, false)).into_iter().collect();
@@ -443,7 +443,7 @@ impl View<'_> {
         let reports = session_report::read(Some(text));
         let mut said: Vec<Node> = reports.iter().rev().map(|r| self.report(r)).collect();
         if said.is_empty() {
-            said.push(self.quiet("No reports would read."));
+            said.push(self.quiet("The reports could not be read."));
         }
         Node::column(self.px((tokens().grid.line * 2) as f32), Bias::START, said).outside(vec![self.measure()])
     }
@@ -490,6 +490,11 @@ impl View<'_> {
             Node::row(0, Bias::START, cells).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, down, 0, down)])
         };
         let mut said = vec![head.with(Modifier::Padding(0, 0, 0, across))];
+        if self.app.builder.form.phone() {
+            // Four columns left its status and its day two letters each on a phone: each claim over its own there.
+            said.extend(rows.iter().map(|p| self.evidence_under(p)));
+            return Node::column(self.px(12.0), Bias::START, said).with(Modifier::FillMaxWidth);
+        }
         said.push(line(["Claim", "Proof", "When", "Status"].map(|words| self.kit.label(words, false))));
         said.extend(rows.iter().map(|p| {
             let when = if p.checked_at > 0 { day(self.app, p.checked_at) } else { String::new() };
@@ -502,6 +507,22 @@ impl View<'_> {
                 self.cut(status_words(p.status), (role, checked), 1),
             ])
         }));
+        Node::column(0, Bias::START, said).with(Modifier::FillMaxWidth)
+    }
+
+    /// A line of [`Self::evidence`] on a phone: the claim, its proof, then how it stands and since when.
+    fn evidence_under(&self, p: &Proven) -> Node {
+        let checked = p.status == Status::Checked;
+        let role = if checked { Role::Text } else { Role::TextMedium };
+        let mut stands = vec![self.cut(status_words(p.status), (role, checked), 1)];
+        if p.checked_at > 0 {
+            stands.push(self.kit.label(&day(self.app, p.checked_at), true));
+        }
+        let said = vec![
+            self.cut(&p.entry, (Role::Text, false), 4),
+            self.cut(&proof_of(p), (Role::Text, true), 3),
+            Node::flow_across(self.px(12.0), Bias::CENTER, 0, stands),
+        ];
         Node::column(0, Bias::START, said).with(Modifier::FillMaxWidth)
     }
 

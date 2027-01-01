@@ -996,8 +996,8 @@ pub struct Placed {
     pub(crate) choosing: Option<Choosing>,
     /// How far its own drawing reaches from the page's corner, and what it said then, once it was asked (`part.rs`).
     pub(crate) reaches: RefCell<Option<Reached>>,
-    /// How far its words reach from where they are drawn from, once that was asked: kept with the words.
-    pub(crate) ink: Ink,
+    /// How far its words reach from where they are drawn from, once that was asked: kept with the words, and none of a box without any.
+    pub(crate) ink: Option<Ink>,
     /// What is inside it.
     pub children: Vec<Placed>,
 }
@@ -1150,7 +1150,7 @@ impl Placed {
             press: None,
             choosing: None,
             reaches: RefCell::new(None),
-            ink: Ink::default(),
+            ink: None,
             children: Vec::new(),
         }
     }
@@ -1716,6 +1716,15 @@ impl Placed {
         }
     }
 
+    /// The words that end before all of them are said: in three dots, or under the end of their box.
+    pub fn cut_words(&self) -> Vec<String> {
+        let own = self.paragraph.as_ref().zip(self.text.as_ref()).and_then(|((paragraph, ..), text)| {
+            let under = paragraph.height() > self.bounds.height as f32 + 3.0;
+            (paragraph.did_exceed_max_lines() || under).then(|| text.clone())
+        });
+        own.into_iter().chain(self.children.iter().flat_map(Placed::cut_words)).collect()
+    }
+
     /// How it is as `other` is. Every field is named here, so that a new one is not forgotten: one that is drawn is compared, and one that
     /// is read, pressed or found alone is not.
     pub(crate) fn likens(&self, other: &Placed) -> Alike {
@@ -2173,7 +2182,7 @@ fn text(words: &Words, held: &[Node], constraints: Constraints) -> Placed {
         caret,
         chosen: crate::text::chosen(words, &paragraph),
         clip: tall > size_h || laid > size_w as f32,
-        ink,
+        ink: Some(ink),
         paragraph: Some((paragraph, words.nudge() - past, 0.0)),
         text: Some(words.said()),
         first: words.first as usize,

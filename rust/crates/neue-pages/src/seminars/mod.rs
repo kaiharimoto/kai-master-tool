@@ -17,7 +17,7 @@ pub mod wave;
 pub mod ways;
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::seminar::seminar::{self, CARD, CARD_OPENED, CARD_SELECTED, DECK_OPENED, GROUPS, WHERE};
@@ -60,7 +60,7 @@ const NOT_HERE: &str = "A seminar cannot be recorded here yet.";
 const HEARS_NOTHING: &str = "The microphone hears nothing: is it muted, or the wrong one? Present\u{2019}s \
                              \u{201c}Camera and microphone\u{2026}\u{201d} chooses it, for the next recording";
 const DEAF: &str =
-    "To write a seminar out, download the voice model first (Settings \u{203a} Assistant \u{203a} Voice & teaching)";
+    "To write a seminar out, download the speech model first (Settings \u{203a} Assistant \u{203a} Voice & teaching)";
 
 /// What the person has before them, as it was last looked at.
 struct Seen {
@@ -126,6 +126,8 @@ pub struct Seminars {
     /// The seminars an app before this one closed on, being recovered.
     keeping: Option<Work<()>>,
     reading: Option<(Work<Told>, Listening)>,
+    /// Whether the person keeps a sound that is written out, for who writes it out.
+    keeps_sound: Arc<AtomicBool>,
     /// `soundTrouble`: why the seminar has no sound, once it has none.
     pub trouble: Option<&'static str>,
     /// Counted up as anything kept changes, for whoever lists them to read them again.
@@ -178,7 +180,7 @@ pub(crate) fn hear(app: &mut App) -> bool {
 ///
 /// Whether the disk took it.
 pub fn shut(app: &mut App) -> bool {
-    app.held::<Seminars>().is_none() || app.with(|s: &mut Seminars, _| s.shuts())
+    app.held::<Seminars>().is_none() || app.with(|s: &mut Seminars, app| s.shuts(app))
 }
 
 /// Whether one is being recorded, which is to be kept as the app closes.
@@ -381,20 +383,29 @@ impl Seminars {
         }
     }
 
-    fn shuts(&mut self) -> bool {
-        if let Some((work, _)) = self.reading.take() {
-            ends(&work);
+    fn shuts(&mut self, app: &mut App) -> bool {
+        self.stop_transcribing();
+        let (mut kept, live) = (true, self.live.take());
+        // The one being recorded first: the system may not wait for more.
+        if let (Some(live), Some(files)) = (&live, &self.files) {
+            live.line.fate.store(record::LEFT, Ordering::SeqCst);
+            let seminar = live.recorder.finish(Vec::new());
+            // Both: the synced file as it stands, and the copy that says, next time, that the app closed on it.
+            kept &= files.keep_working(&seminar);
+            kept &= files.keep(&seminar, false);
+            kept &= live.keep_duel(files);
+            if let Some(sound) = &live.sound {
+                ends(sound);
+            }
         }
-        let (Some(live), Some(files)) = (self.live.take(), &self.files) else { return true };
-        live.line.fate.store(record::LEFT, Ordering::SeqCst);
-        let seminar = live.recorder.finish(Vec::new());
-        let mut kept = live.keep_duel(files);
-        // Both: the synced file as it stands, and the copy that says, next time, that the app closed on it.
-        kept &= files.keep_working(&seminar);
-        kept &= files.keep(&seminar, false);
-        if let Some(sound) = &live.sound {
-            ends(sound);
+        let begun = Instant::now();
+        // What it says last is heard too: of one read to its end the sound may have to go.
+        while self.reading.is_some() && begun.elapsed() < CLOSING {
+            if !self.hears_reading(app) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
         }
+        self.reading = None;
         kept
     }
 
@@ -466,6 +477,8 @@ impl Seminars {
         if !(0..SAVE_MS).contains(&(now - live.saved)) {
             live.saved = now;
             files.keep_working(&live.recorder.finish(Vec::new()));
+            // The moves it tells of are in the duel's own log, which a crash would take with it.
+            live.keep_duel(files);
         }
         if never {
             app.note(HEARS_NOTHING);
@@ -516,7 +529,9 @@ impl Seminars {
             language: app.settings().ai.seminar.language.clone(),
             hints: hints(app, &s),
             again,
+            keeps: Arc::clone(&self.keeps_sound),
         };
+        self.keeps_sound.store(app.settings().ai.seminar.keep_audio, Ordering::SeqCst);
         let work = Work::begin("a seminar written out", app.waker.clone(), move |asked, tell| {
             listen::write_out(&files, &wanted, asked, tell);
         });
@@ -538,6 +553,7 @@ impl Seminars {
 
     fn hears_reading(&mut self, app: &mut App) -> bool {
         let mut drawn = false;
+        self.keeps_sound.store(app.settings().ai.seminar.keep_audio, Ordering::SeqCst);
         while let Some((work, at)) = &mut self.reading {
             let Some(came) = work.next() else { break };
             drawn = true;
@@ -548,10 +564,13 @@ impl Seminars {
                     app.note("The seminar was written out, and no words were heard in it: its sound is kept");
                 }
                 Came::Found(Told::Written { lines, whole }) => {
-                    if let Some(files) = self.files.as_ref().filter(|_| whole && !app.settings().ai.seminar.keep_audio)
-                    {
-                        // The person keeps no sound once it is written out.
-                        files.delete(&at.deck, &at.id, true);
+                    if let Some(files) = self.files.as_ref().filter(|_| whole) {
+                        if app.settings().ai.seminar.keep_audio {
+                            files.unmarks(&at.deck, &at.id);
+                        } else {
+                            // The person keeps no sound once it is written out.
+                            files.delete(&at.deck, &at.id, true);
+                        }
                     }
                     app.note(format!("Seminar written out: {lines} lines"));
                 }

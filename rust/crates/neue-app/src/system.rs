@@ -247,7 +247,7 @@ fn copied(from: &Path, to: &Path) -> Result<(), String> {
     let mut part = to.as_os_str().to_owned();
     part.push(".part");
     let whole = |_| std::fs::OpenOptions::new().write(true).open(&part).and_then(|file| neue_profile::settled(&file));
-    let done = std::fs::copy(from, &part).and_then(whole).and_then(|()| std::fs::rename(&part, to));
+    let done = std::fs::copy(from, &part).and_then(whole).and_then(|()| neue_profile::in_its_place(part.as_ref(), to));
     done.map_err(|why| {
         let _ = std::fs::remove_file(&part);
         why.to_string()

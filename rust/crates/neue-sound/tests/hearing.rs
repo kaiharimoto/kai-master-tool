@@ -94,7 +94,14 @@ impl Transcriber for Writer {
         self.says.lock().expect("words").clone().unwrap_or_else(|| Ok("some words".to_string()))
     }
 
-    fn segments(&self, _: &Path, _: bool, _: Clip<'_>, _: &str, _: &Asked) -> Result<Vec<Raw>, String> {
+    fn segments(&self, file: &Path, any: bool, clip: Clip<'_>, language: &str, _: &Asked) -> Result<Vec<Raw>, String> {
+        self.handed.lock().expect("a list").push(Handed {
+            file: format!("{} in '{language}'", file.file_name().expect("a name").to_string_lossy()),
+            any_language: any,
+            samples: clip.samples.len(),
+            hints: clip.hints.to_string(),
+            command: clip.command,
+        });
         Ok(Vec::new())
     }
 }
@@ -235,9 +242,10 @@ fn a_command_ends_when_its_key_is_let_go_and_never_at_a_pause() {
 
 /// How long after its key a command was over.
 fn a_key_let_go() -> Duration {
-    let t = table(at_once(&[(VOICE, 10), (ROOM, 40)]), Writer::default());
+    // The room is heard first, as a message has it: by a message's rules this would be over at the pause.
+    let t = table(at_once(&[(ROOM, 5), (VOICE, 10), (ROOM, 40)]), Writer::default());
     let listener = t.listen(Owner::Duel, true);
-    listener.until_levels(50);
+    listener.until_levels(55);
     thread::sleep(Duration::from_millis(30));
     assert_eq!(t.mic.owner(), Some(Owner::Duel), "a pause is no end");
     let let_go = Instant::now();
@@ -245,7 +253,7 @@ fn a_key_let_go() -> Duration {
     assert_eq!(listener.end(), said("some words"));
     let took = let_go.elapsed();
     // The key's clicks cut off at both ends.
-    assert_eq!((t.handed()[0].samples, t.handed()[0].command), (50 * SLICE - 2_400 - 1_600, true));
+    assert_eq!((t.handed()[0].samples, t.handed()[0].command), (55 * SLICE - 2_400 - 1_600, true));
     took
 }
 
@@ -752,4 +760,108 @@ fn a_model_is_made_ready_only_where_it_is() {
     assert_eq!(t.handed(), [ready]);
     assert_eq!(t.voice.download(VoiceModel::Base, &mut |_| true), Err("The download was refused (404).".to_string()));
     assert_eq!(t.opened.load(Ordering::SeqCst), 0, "nothing listened");
+}
+
+/// A device that goes on giving pieces with nothing in them has stopped as much as one that gives none.
+#[test]
+fn a_command_that_ends_in_empty_pieces_is_none() {
+    let runs_dry: Plays = Arc::new(|to| {
+        let _ = to.send(Sound::Open);
+        let _ = to.send(Sound::Samples(level(VOICE).repeat(9)));
+        while to.send(Sound::Samples(Vec::new())).is_ok() {
+            thread::sleep(Duration::from_millis(5));
+        }
+    });
+    let t = table(runs_dry, Writer::default());
+    let heard = t.listen(Owner::Duel, true).end();
+    assert!(matches!(&heard[..], [Heard::Failed(why)] if why.starts_with("The microphone went away.")), "{heard:?}");
+    assert!(t.handed().is_empty());
+}
+
+/// What is read aloud waits for a microphone let go of and still open, and never for one somebody holds.
+#[test]
+fn only_who_was_let_go_of_is_waited_for_before_words_are_read_aloud() {
+    quick(Duration::from_millis(300), || {
+        let mic = Mic::default();
+        let (ai, listens) = mic.take(Owner::Ai).expect("free");
+        let begun = Instant::now();
+        mic.leaving().wait();
+        let took = begun.elapsed();
+        drop(ai);
+        let (went, gone) = (Instant::now(), Arc::new(AtomicUsize::new(0)));
+        let own = Arc::clone(&gone);
+        let shuts = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(60));
+            own.store(1, Ordering::SeqCst);
+            drop(listens);
+        });
+        mic.leaving().wait();
+        assert_eq!(gone.load(Ordering::SeqCst), 1, "it was not waited for: {:?}", went.elapsed());
+        shuts.join().expect("shut");
+        took
+    });
+}
+
+#[test]
+fn a_seminar_too_is_let_go_of_as_the_app_ends() {
+    let mic = Mic::default();
+    mic.shut();
+    let (seminar, records) = mic.take(Owner::Seminar).expect("free");
+    mic.shut();
+    assert!(records.asked().gone() && !seminar.active() && mic.owner().is_none());
+}
+
+/// A window of a seminar goes to the model asked for, as it is, in the language asked for.
+#[test]
+fn a_seminars_window_is_written_out_by_the_model_asked_for() {
+    let t = table(at_once(&[]), Writer::default());
+    assert!(t.voice.writes_seminars());
+    let writes = |model| t.voice.segments(model, &[0.5; 70], "a made-up name", "fr");
+    assert_eq!(writes(VoiceModel::Base), Err("The speech model is damaged. Download it again.".to_string()));
+    std::fs::File::create(t.data.root().file_path("voice/ggml-base.bin").expect("a place"))
+        .expect("a file")
+        .set_len(VoiceModel::Base.bytes())
+        .expect("a length");
+    let handed = |file: &str, any_language| Handed {
+        file: format!("{file} in 'fr'"),
+        any_language,
+        samples: 70,
+        hints: "a made-up name".into(),
+        command: false,
+    };
+    assert!(writes(VoiceModel::Base).is_ok() && writes(VoiceModel::BaseEn).is_ok());
+    assert_eq!(t.handed(), [handed("ggml-base.bin", true), handed("ggml-base.en.bin", false)]);
+}
+
+/// The desk's voice reads by its reader, and stops and ends with it.
+#[cfg(unix)]
+#[test]
+fn a_desk_reads_aloud_by_its_reader() {
+    let begun = Arc::new(AtomicUsize::new(0));
+    let counts = Arc::clone(&begun);
+    let aloud = Aloud::made_up(move |_, _| {
+        counts.fetch_add(1, Ordering::SeqCst);
+        neue_sound::aloud::Start { program: "sleep", arguments: vec!["30".into()], input: None, hush: None }
+    });
+    let data = DataRoot::scratch().expect("a folder");
+    let refused = |_: &str, _: &mut dyn FnMut(&[u8]) -> bool| Err(Unfetched::Status(404));
+    let models = Models::looked_at(data.root().clone(), refused, |_, _| Ok(true));
+    let plays = at_once(&[]);
+    let microphones = Box::new(MadeUp { plays, opened: Arc::default() });
+    let voice = Arc::new(DeskVoice::new(models, microphones, Arc::<Writer>::default(), aloud));
+    assert!(voice.can_listen() && voice.can_speak());
+    for (n, ends) in [(1, DeskVoice::stop_speaking as fn(&DeskVoice)), (2, DeskVoice::close)] {
+        let own = Arc::clone(&voice);
+        let reads = thread::spawn(move || own.speak("some words", 1.0, &|| true));
+        until(|| begun.load(Ordering::SeqCst) == n);
+        thread::sleep(Duration::from_millis(100));
+        assert!(!reads.is_finished(), "it is being read");
+        let since = Instant::now();
+        ends(&voice);
+        reads.join().expect("read");
+        assert!(since.elapsed() < Duration::from_secs(10), "{:?}", since.elapsed());
+    }
+    let since = Instant::now();
+    voice.speak("more", 1.0, &|| true);
+    assert!(since.elapsed() < Duration::from_secs(10), "nothing is read once the app ends");
 }

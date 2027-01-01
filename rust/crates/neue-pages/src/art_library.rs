@@ -8,6 +8,7 @@
 //!   time, each begun 90 ms after the last ([`Manners`]).
 //! - **Cut off anywhere it goes on.** A picture is put in its place whole; what is there is what a folder's names say.
 //! - **Nothing idles.** The threads wait to be told; turned off, they stop at the picture in hand. What is here is still drawn.
+//! - **Asked for again.** A picture kept before its card was out in English ([`crate::art_again`]), once all that is waited for is here.
 //! - **It says how far it is** ([`Told`]): what is here, what there is no original of (settled, or it would stand at 99% for
 //!   ever), and how fast they come. Nobody there, nothing is told: the first look of whoever comes back says all of it.
 //! - **On a phone** it waits for a network that costs nothing ([`App::unmetered`]).
@@ -28,13 +29,41 @@ use neue_core::search::card_index::CardIndex;
 use neue_profile::{DataRoot, Refusal};
 use skia_safe::Image;
 
+use looks::Looks;
+
 use crate::faces;
 use crate::menus::Ask;
 use crate::shell::{App, Held, PageId, Waker, Work};
 use crate::start;
 
+mod looks;
+
+pub use looks::again;
+
 /// Where they are kept, in the app's folder (`card-art-hd`).
 pub const FOLDER: &str = "card-art-hd";
+
+/// Where the small pictures are kept in the app's folder: under the folder and file name of their address
+/// (`pictures/cards_small/<passcode>.jpg`).
+pub const PICTURES: &str = "pictures";
+
+/// Where the picture at `url` is kept in the preview's folder, and the folder it is in: [`PICTURES`], then its address's
+/// last folder and file (`pictures/cards_small/<passcode>.jpg`), each a plain name; none for an address that has no such
+/// names, which is fetched and not kept.
+pub fn kept_as(url: &str) -> Option<(String, String)> {
+    let path = url.split(['?', '#']).next()?;
+    let mut parts = path.rsplit('/');
+    let (file, folder) = (parts.next()?, parts.next()?);
+    let plain = |name: &str| {
+        !name.is_empty()
+            && !name.starts_with('.')
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    };
+    if !plain(file) || !plain(folder) {
+        return None;
+    }
+    Some((format!("{PICTURES}/{folder}"), format!("{PICTURES}/{folder}/{file}")))
+}
 
 /// How many are fetched at once (`WORKERS`).
 const WORKERS: usize = 4;
@@ -82,6 +111,27 @@ pub trait Ways: Send + Sync + 'static {
     ///
     /// It could not be reached, or would not say.
     fn picture(&self, url: &str) -> Result<Option<Vec<u8>>, String>;
+
+    /// The picture at `url` where the server has changed it after `since`, a word as it says it ([`crate::art_again::http_date`]);
+    /// whatever it has, with no such word. One that cannot ask has nothing newer.
+    ///
+    /// # Errors
+    ///
+    /// It could not be reached, or would not say.
+    fn newer(&self, _url: &str, _since: Option<&str>) -> Result<Newer, String> {
+        Ok(Newer::Same)
+    }
+}
+
+/// What a server has in the place of a picture that is here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Newer {
+    /// Nothing newer.
+    Same,
+    /// No picture at all.
+    Nowhere,
+    /// This one, and when it says it changed it.
+    Is(Vec<u8>, Option<String>),
 }
 
 /// How far it is, as the window was last told.
@@ -137,6 +187,8 @@ struct State {
     /// The originals to be decoded, each so many pixels wide, and those that were.
     to_decode: Vec<(i32, i32)>,
     decoded: Vec<Decoded>,
+    /// Those asked for again.
+    looks: Looks,
 }
 
 /// An original decoded for a face so many pixels wide; no picture where it does not read or cannot be had.
@@ -242,6 +294,8 @@ impl Library {
         begins("the art library's news", move || tells_of(&tells));
         let decodes = Arc::clone(&library);
         begins("the art library's decodes", move || decodes_of(&decodes));
+        let looks = Arc::clone(&library);
+        begins("the art library's second looks", move || looks::looks_of(&looks));
         library
     }
 
@@ -304,6 +358,13 @@ impl Library {
             }
         }
         read
+    }
+
+    /// Whether the original of `id` is on its way: of a card the pool knows, not here, not known to be nowhere, and the library at work with nothing wrong.
+    pub(crate) fn brings(&self, id: i32) -> bool {
+        let state = self.held();
+        let known = state.pool.by_id(CardId(id)).is_some();
+        state.enabled && state.fault.is_none() && known && !state.settled(id)
     }
 
     /// Turned on or off (`enable`). Off, what is here is still drawn.
@@ -394,7 +455,7 @@ impl Library {
     }
 
     /// An original for a face `width` pixels wide: its own size, or as Coil scales it down.
-    fn decode(&self, id: i32, width: i32) -> Option<Image> {
+    pub(crate) fn decode(&self, id: i32, width: i32) -> Option<Image> {
         let pool = Arc::clone(&self.held().pool);
         let url = pool.by_id(CardId(id)).and_then(|card| card_art::show(card, Some(CardId(id))).image_url);
         let whole = faces::decode(id, &self.ensure(id, url.as_deref())?).ok()?;
@@ -484,7 +545,11 @@ fn works(library: &Library, run: u64) {
             }
             state.next()
         };
-        let Some((id, url)) = next else { continue };
+        let Some((id, url)) = next else {
+            // The pool is gone through: whoever waits for that is told.
+            library.woken.notify_all();
+            continue;
+        };
         let came = library.fetches(id, url.as_deref());
         let mut state = library.held();
         if state.run == run {
@@ -601,12 +666,24 @@ pub fn opened_by(app: &mut App, ways: Arc<dyn Ways>, manners: Manners) -> Option
     app.faces.drawn_from(&library);
     let kept = Arc::clone(&library);
     app.with(|art: &mut Art, _| art.library = Some(kept));
+    app.builder.asks_again = Some(Vec::new());
     Some(library)
 }
 
 /// The library, where there is one.
 pub fn library(app: &App) -> Option<&Arc<Library>> {
     app.held::<Art>()?.library.as_ref()
+}
+
+/// The originals of `cards` are taken next, the first of them first: each by its passcode and the printing it is to be drawn as. What is
+/// drawn large asks for its own; this is for what is about to be.
+pub(crate) fn asks(app: &App, cards: &[(i32, i32)]) {
+    let Some(library) = library(app) else { return };
+    let of = |(id, print): &(i32, i32)| {
+        let worn = CardId(app.faces.worn(*print));
+        app.builder.cards.by_id(CardId(*id)).map(|card| card_art::show(card, Some(worn)))
+    };
+    library.want(&cards.iter().filter_map(of).collect::<Vec<Card>>());
 }
 
 /// How far it is; nothing where there is no library.
@@ -711,7 +788,7 @@ pub(crate) fn hear(app: &mut App, time: i64) -> bool {
     if app.held::<Art>().is_none_or(|art| art.library.is_none()) {
         return false;
     }
-    let mut drawn = false;
+    let mut drawn = looks::hear(app);
     for (id, width, image) in library(app).map(|its| std::mem::take(&mut its.held().decoded)).unwrap_or_default() {
         drawn |= app.faces.put_sharp(id, width, image);
     }
@@ -818,6 +895,27 @@ mod tests {
         library.download_all();
         until("whole", &|state| state.have == 12);
         assert_eq!(library.told().problem, None);
+    }
+
+    /// An old talk may hold a card the pool has lost: a video waited ten seconds for its original, at every render.
+    #[test]
+    fn a_card_the_pool_does_not_know_is_not_waited_for() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let manners = Manners { pace: Duration::from_mins(1), again: Duration::from_mins(1) };
+        let library = Library::open(folder.root().clone(), Arc::new(Has::default()), manners, Waker::default());
+        let card = Card { alternate_ids: vec![CardId(900_000_001), CardId(900_000_002)], ..Card::default() };
+        let pool = CardIndex::build(vec![Card { id: CardId(900_000_001), ..card }]);
+        library.held().pool = Arc::new(pool);
+        assert!(!library.brings(900_000_001), "turned off, nothing comes");
+        library.held().enabled = true;
+        let coming = [900_000_001, 900_000_002, 900_000_003, -5].map(|id| library.brings(id));
+        assert_eq!(
+            coming,
+            [true, true, false, false],
+            "a card, its other artwork, one nobody knows, and a picture of one's own"
+        );
+        library.held().is_nowhere(900_000_001);
+        assert!(!library.brings(900_000_001));
     }
 
     #[test]

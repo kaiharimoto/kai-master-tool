@@ -32,6 +32,7 @@ use neue_store::shelf::{self, Answer};
 use crate::builder::BuilderState;
 use crate::library::{self, Stamp, new_id, now};
 use crate::lint;
+use crate::pages::siding::steps::Steps;
 use crate::prep;
 use crate::shell::{App, Held, PageId};
 use crate::tools::files;
@@ -110,6 +111,8 @@ pub struct Webs {
     pub asked: Asked,
     /// What the siding editor is on.
     pub editor: Editor,
+    /// What was done there, to be taken back.
+    pub(crate) steps: Steps,
     /// A copy to side out as the editor opens (Shootout's "Side it out"): the turn it was called in, and the card.
     pub siding_out: Option<(Turn, neue_core::model::card::CardId)>,
     /// What the decks were read from.
@@ -381,14 +384,15 @@ impl Webs {
         self.edit(app, web, |w| w.moved(deck, index));
     }
 
-    /// `add`: a file's deck saved as a new one and put at the end of the web. Its id.
+    /// `add`: a file's deck saved as a new one, with what its `notes` say of it, and put at the end of the web. Its id. Kotlin drops
+    /// the notes here, and with them where a deck came from.
     ///
     /// # Errors
     ///
     /// The library cannot be written, said in words.
-    pub fn add(&mut self, app: &mut App, web: &str, name: &str, document: &YdkDocument) -> Kept<String> {
+    pub fn add(&mut self, app: &mut App, web: &str, name: &str, document: &YdkDocument, notes: &str) -> Kept<String> {
         let name = if kotlin::is_blank(name) { "Imported deck" } else { name };
-        let id = keep(app, name, &document.deck, document.extended.as_ref(), "")?;
+        let id = keep(app, name, &document.deck, document.extended.as_ref(), notes)?;
         self.edit(app, web, |w| w.with(deck_web::entry_of(&id, false, None)));
         self.reread(app);
         Ok(id)
@@ -402,7 +406,8 @@ impl Webs {
     pub fn add_from_library(&mut self, app: &mut App, web: &str, deck: &str) -> Kept<String> {
         let stored = self.as_kept(app, deck)?;
         let document = YdkDocument { deck: stored.entry.deck, extended: stored.extended, ..YdkDocument::default() };
-        let id = self.add(app, web, &stored.entry.name, &document)?;
+        let id = self.add(app, web, &stored.entry.name, &document, &stored.entry.notes)?;
+        crate::library::begins(app, &id);
         // Ai's notes on it follow: in a web they are read from the web's own (`onJoined`).
         if app.settings().ai.enabled
             && let Some(of) = self.library.webs.iter().find(|w| w.id == web)
@@ -531,10 +536,19 @@ impl Webs {
         Ok(())
     }
 
+    /// The field a deck is sided against: the web it is in, else that of the event it is taken to.
+    pub fn field_of(&self, app: &App, deck: &str) -> Option<&DeckWeb> {
+        self.library.web_of(Some(deck)).or_else(|| {
+            let event = app.held::<crate::prep::Prep>()?.active()?;
+            let taken = event.deck_id.as_deref() == Some(deck);
+            self.library.by_id(event.web_id.as_deref()).filter(|_| taken)
+        })
+    }
+
     /// `coverage`: a deck's Side Deck across its field: its web's other decks at their shares, then the opponents made by
     /// name, with no share, each with its saved plans.
     pub fn coverage(&self, app: &App, me: &StoredDeck) -> SideCoverage {
-        let web = self.library.web_of(Some(&me.entry.id));
+        let web = self.field_of(app, &me.entry.id);
         let (siding, second) = self.in_use(app, me);
         let mut found: Vec<&str> = Vec::new();
         let mut field = Vec::new();
@@ -570,7 +584,7 @@ impl Webs {
     /// linked to a deck goes by that deck's name as it is now, whatever it was called when the plan was written.
     pub fn in_use(&self, app: &App, me: &StoredDeck) -> (DeckSiding, Vec<(String, Matchup)>) {
         let siding = siding_of(app, me);
-        let decks = self.library.web_of(Some(&me.entry.id)).map(|web| self.decks_of(web)).unwrap_or_default();
+        let decks = self.field_of(app, &me.entry.id).map(|web| self.decks_of(web)).unwrap_or_default();
         let theirs = decks.iter().map(|d| &d.entry).filter(|d| d.id != me.entry.id);
         let theirs: Vec<(&str, &str)> = theirs.map(|d| (d.id.as_str(), d.name.as_str())).collect();
         let second: Vec<_> = siding.beside(&theirs).into_iter().map(|(who, m)| (who, m.clone())).collect();
@@ -812,7 +826,7 @@ pub fn add_deck(app: &mut App, into: &str, name: &str, document: &YdkDocument) {
     }
     let (web, added) = app.with(|webs: &mut Webs, app| {
         let web = webs.library.by_id(Some(into)).map(|w| w.name.clone()).unwrap_or_default();
-        (web, webs.add(app, into, name, document))
+        (web, webs.add(app, into, name, document, ""))
     });
     app.note(match added {
         Ok(_) => format!("Added \u{201c}{name}\u{201d} to {web}"),

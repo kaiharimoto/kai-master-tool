@@ -112,7 +112,15 @@ pub(super) fn takes(app: &mut App, turned: bool) -> bool {
                 // Answered, the one before it is gone by now: this one stood there still.
                 let settles = on.map(|_| time + SETTLES);
                 ai.close_question();
-                ai.asks = Some(Ask { id, what, of_tool: true, picked: Vec::new(), own: Field::default(), settles });
+                ai.asks = Some(Ask {
+                    id,
+                    what,
+                    of_tool: true,
+                    picked: Vec::new(),
+                    own: Field::default(),
+                    settles,
+                    whole: false,
+                });
                 true
             }
             // Nobody waits for it any more: what was typed for it goes to the box.

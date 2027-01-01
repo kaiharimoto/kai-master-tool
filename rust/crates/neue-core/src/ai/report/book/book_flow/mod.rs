@@ -37,6 +37,8 @@ pub use words::{continued, hyphen_at, same, whole};
 pub const CHUNK: usize = 6;
 /// `BookFlow.GLOSSARY`: the glossary's id.
 pub const GLOSSARY: &str = "glossary";
+/// What the tag of a block's own link begins with: its address, which has no space in it, then a space and its words.
+pub(super) const WEB: &str = "web:";
 /// `BookFlow.MAX_COPIES`.
 pub const MAX_COPIES: i32 = 3;
 /// `BookFlow.SMALL_WORLD_ROUTES`: Small World's ways to one card, shown at most.
@@ -431,6 +433,11 @@ impl<'a> BookFlow<'a> {
         self.grid.scale.label
     }
 
+    /// The name of a zone of a board: a label whose words are the app's own, and stand whole in the narrowest column.
+    fn zone_type(&self) -> Setting {
+        Setting::from(self.label_type()).uncut()
+    }
+
     fn body_type(&self) -> Type {
         self.grid.scale.body
     }
@@ -763,11 +770,16 @@ impl<'a> BookFlow<'a> {
         }))
     }
 
-    /// `contents(chapters, back, page)`: each chapter's number, its whole title and its page, then the back matter.
+    /// `contents(chapters, back, page)`: each chapter's number, its whole title and its page, then the back matter. A heading over several
+    /// chapters stands above the first of them, and again where they go on over another page.
     pub fn contents(&self, chapters: &[Chapter], back: &[Back], page: &dyn Fn(&Chapter) -> String) -> Piece {
         self.piece(|p| {
-            let mut y = 0.0;
+            let (mut y, l) = (0.0, self.line_height());
             for (i, ch) in chapters.iter().enumerate() {
+                if !kotlin::is_blank(&ch.part) && (i == 0 || chapters[i - 1].part != ch.part) {
+                    y += if i > 0 { l } else { 0.0 };
+                    y += p.label(&ch.part, self.c(1), y, self.width());
+                }
                 let at = self.book.chapters.iter().position(|c| c == ch).unwrap_or(i);
                 p.set(&two(int(at) + 1), self.c(1), y, self.between(1, 1), self.strong());
                 y += self.contents_line(p, &ch.id, &ch.title, &page(ch), y);

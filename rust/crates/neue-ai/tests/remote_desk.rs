@@ -194,6 +194,9 @@ impl App for Desk {
             title: String::new(),
             too_long: false,
             parts: Vec::new(),
+            proved: 0,
+            over: 0,
+            mixed: false,
         }]
     }
 
@@ -691,6 +694,8 @@ struct Room {
     who: Arc<Identity>,
     logged: Mutex<Vec<String>>,
     at: Mutex<Vec<(String, IpAddr)>>,
+    /// The phones it was told were paired.
+    paired: Mutex<Vec<String>>,
 }
 
 impl Around for Room {
@@ -704,6 +709,10 @@ impl Around for Room {
 
     fn log(&self, line: &str) {
         held(&self.logged).push(line.to_string());
+    }
+
+    fn paired(&self, device: &RemoteDevice) {
+        held(&self.paired).push(device.fingerprint.clone());
     }
 
     fn now(&self) -> i64 {
@@ -727,7 +736,8 @@ struct Switch {
 fn a_switch() -> Switch {
     let who = Arc::new(Identity::make("made up", now()).expect("made"));
     let (app, files) = (Arc::<Desk>::default(), Arc::<Kept>::default());
-    let room = Arc::new(Room { who, logged: Mutex::default(), at: Mutex::new(vec![("Made-up".into(), HERE)]) });
+    let at = Mutex::new(vec![("Made-up".into(), HERE)]);
+    let room = Arc::new(Room { who, logged: Mutex::default(), at, paired: Mutex::default() });
     let door = RemoteDoor::new(app.clone(), files.clone(), room.clone());
     Switch { app, files, room, door }
 }
@@ -847,6 +857,7 @@ fn a_phone_is_let_go_of_whether_the_door_is_open_or_shut() {
     };
     let port = paired(&door.pairing_code().expect("a window"));
     assert_eq!(door.devices().into_iter().map(|d| d.fingerprint).collect::<Vec<_>>(), std::slice::from_ref(&print));
+    assert_eq!(*held(&room.paired), std::slice::from_ref(&print), "the person is told of it at once");
     // Its message is done by this desk, in the app's own words.
     let mut link = PhoneLink::open("127.0.0.1", port, &tls, Box::new(|_| {})).expect("a line");
     let stop = m(r#"{"type":"stop","conversation":"s1"}"#);
@@ -858,6 +869,7 @@ fn a_phone_is_let_go_of_whether_the_door_is_open_or_shut() {
     assert!(logged.contains("Remote: a phone was paired") && logged.contains("Remote: a paired phone: accepted"));
     door.revoke(&print).expect("let go");
     assert!(door.devices().is_empty() && link.send(&stop, now(), &mut never).is_err());
+    assert!(held(&room.logged).join("\n").contains("a phone was unpaired; its connections were closed"));
 
     paired(&door.pairing_code().expect("a window"));
     door.close();
@@ -884,4 +896,20 @@ fn the_door_tells_its_phones_what_is_new_and_nothing_else() {
     *held(&app.deck) = Some(OpenDeck { id: "d1".into(), name: "Fern".into(), web: None });
     door.tells(false).expect("told");
     assert!(told().is_some_and(|text| text != first && text.contains("Fern")));
+    // The way in from outside is said while there is one: not where the door is shut, nor where it lets nobody in from there.
+    *held(&app.address) = "made-up.example".into();
+    let outside = || {
+        door.tells(false).expect("told");
+        told().is_some_and(|text| text.contains("wss://made-up.example"))
+    };
+    door.open().expect("open");
+    assert!(!outside());
+    door.set_through_door(true).expect("on");
+    assert!(outside());
+    door.close();
+    assert!(!outside());
+    door.open().expect("open again, as it was left");
+    assert!(outside());
+    door.set_through_door(false).expect("off");
+    assert!(!outside());
 }

@@ -114,7 +114,15 @@ impl Start {
             if i > 0 {
                 parts.push(kit.action("Up", plain).pressing(Press::new(format!("{UP}{of}:{i}"))));
             }
-            holds.push(kit.across(kit.px(6.0), parts).outside(vec![kit.flush_start()]));
+            if app.builder.form.phone() {
+                // Only and Up had no width at the end of a phone's row: the name over them, and all of them flush where they begin.
+                let ways = parts.split_off(1);
+                holds.extend(parts.into_iter().map(|name| name.outside(vec![kit.flush_start()])));
+                let ways = Node::flow_across(kit.px(6.0), Bias::CENTER, 0, ways);
+                holds.push(if row.on { ways } else { ways.outside(vec![kit.flush_start()]) });
+            } else {
+                holds.push(kit.across(kit.px(6.0), parts).outside(vec![kit.flush_start()]));
+            }
         }
         labelled(kit, title, holds)
     }

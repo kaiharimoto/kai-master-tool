@@ -134,6 +134,8 @@ impl Duels {
         } else if let Some(own) = &mut self.own_match {
             own.rules.taken_back(end);
             own.end = end;
+            // Whoever chooses now has not chosen yet: it may be the other player.
+            own.second = false;
         }
         self.reads_the_plans(app);
         self.plans_follow_their_turns(app);

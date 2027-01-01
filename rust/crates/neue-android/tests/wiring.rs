@@ -28,7 +28,7 @@ fn a_key_that_comes_up_and_a_screen_that_loses_the_keys_are_heard() {
 #[test]
 fn a_crash_copies_the_deck_once_it_is_written_down() {
     let crashes = include_str!("../src/crashes.rs").split_whitespace().collect::<Vec<_>>().join(" ");
-    let copied = r#", &version, &system, "", &[], &scene()); copy_deck();"#;
+    let copied = r#", here(&version, &system), "", &[], &scene()); copy_deck();"#;
     assert_eq!((crashes.matches(copied).count(), crashes.matches("crash::caught(").count()), (2, 2));
     let shell = shell();
     let at = |line: &str| shell.find(line).expect(line);
@@ -62,19 +62,19 @@ fn a_file_another_app_opened_is_never_taken_unseen() {
     assert!(kotlin.contains(&format!("const val UNREAD = \"{words}\"")), "{words}");
 }
 
-/// What Rust asks of the activity has one number on both sides.
+/// What Rust asks of the activity has one number on both sides, and no two asks have the same.
 #[test]
 fn an_ask_has_the_number_java_knows_it_by() {
     let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
     let asks = include_str!("../src/asks.rs");
     let what = asks.split("pub mod outcome").next().expect("the asks come first");
-    let mut held = 0;
+    let mut held = std::collections::BTreeMap::new();
     for line in what.lines().filter_map(|line| neue_core::kotlin::trim(line).strip_prefix("pub const ")) {
         let (name, number) = line.trim_end_matches(';').split_once(": i32 = ").expect("a number");
         assert!(java.contains(&format!("static final int {name} = {number};")), "{name} is {number}");
-        held += 1;
+        assert_eq!(held.insert(number.to_string(), name), None, "{name} is {number} too");
     }
-    assert!(held > 25, "{held}");
+    assert!(held.len() > 25, "{held:?}");
 }
 
 /// Kotlin's `DataFolderProvider`, whose folder is lent read only and only to the system: the manifest and the Java say no more than
@@ -613,4 +613,146 @@ fn android_waits_until_all_is_kept() {
     );
     let platform = include_str!("../src/platform.rs");
     assert!(platform.contains("STOPS.follows(u64::try_from(before).unwrap_or(0), LONGEST)"), "and it does wait");
+}
+
+/// Where no voice will start Android tells of it from inside the voice's constructor: heard there and then, the dead one was kept, and
+/// from the second answer on talk mode waited for a reading nobody did (B1637).
+#[test]
+fn a_voice_that_does_not_start_is_heard_of_once_it_is_kept() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/Hearing.java");
+    let made = java.split("voice = new TextToSpeech(").nth(1).and_then(|rest| rest.split(");\n").next());
+    assert_eq!(made, Some("activity.getApplicationContext(), status -> later.post(() -> ready(status))"));
+    assert_eq!(java.matches("new TextToSpeech(").count(), 1);
+    let ready = java.split("private void ready(int status) {").nth(1).expect("it hears");
+    let at = |line: &str| ready.find(line).expect(line);
+    assert!(at("if (!voiceReady) {") < at("voice = null;") && at("voice = null;") < at("doneWaiting();"));
+}
+
+/// A recogniser on the device that lacks the person's language is followed by the phone's ordinary one: once, never by itself, and
+/// not for a listening that was let go of or stopped (B1647).
+#[test]
+fn a_recogniser_without_the_language_is_followed_by_the_ordinary_one() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/Hearing.java");
+    let part = |from: &str, to: &str| java.split(from).nth(1).and_then(|rest| rest.split(to).next()).expect(from);
+    let error = part("public void onError(int error) {", "@Override");
+    for of in [
+        "own && (",
+        "ERROR_LANGUAGE_NOT_SUPPORTED",
+        "ERROR_LANGUAGE_UNAVAILABLE",
+        "later.post(() -> instead(number, error))",
+    ] {
+        assert!(error.contains(of), "{of}");
+    }
+    let instead = part("private void instead(long number, int error) {", "private Intent intent() {");
+    let at = |line: &str| instead.find(line).expect(line);
+    assert!(at("if (number != current) {") < at("ordinary = there(activity);"));
+    assert!(
+        at("if (stopped || !ordinary) {") < at("tell(number, ERROR, error")
+            && at("tell(number, ERROR, error") < at("begin();")
+    );
+    // The ordinary one is never counted as the device's own, so its want of a language is said and begins nothing.
+    assert!(
+        part("private void begin() {", "private Intent")
+            .contains("SDK_INT >= 31 && !ordinary && SpeechRecognizer.isOnDevice")
+    );
+    // And which of the two listens is told, for the page says more of the ordinary one.
+    assert!(part("private void begin() {", "private Intent").contains("tell(number, LISTENS, own ? 1 : 0, \"\");"));
+    assert!(part("void stop(String number) {", "void letGo").contains("stopped = true;"));
+    assert!(part("void listen(String first, String second) {", "void allowed").contains("stopped = false;"));
+}
+
+/// What another app lets go of over the page is never a file that this one lends: what it lends to Files and to the share sheet is for
+/// them, and a drop that names one is no picture.
+#[test]
+fn nothing_of_ours_is_taken_from_another_apps_hand() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let part = |from: &str, to: &str| java.split(from).nth(1).and_then(|rest| rest.split(to).next()).expect(from);
+    let drop = part("private boolean dragged(DragEvent event) {", "private boolean ours(");
+    let at = |line: &str| drop.find(line).expect(line);
+    assert!(
+        at("if (ours(clip)) {") < at("Rust.answered(DROPPED, NOT_FOUND")
+            && at("} else {") < at("brought(clip, DROPPED);")
+    );
+    assert_eq!(drop.matches("brought(").count(), 1);
+    let ours = part("private boolean ours(ClipData clip) {", "private void brought(");
+    assert!(ours.contains("lender.substring(lender.lastIndexOf('@') + 1).startsWith(getPackageName() + \".\")"));
+    // Nor is another app's word for where it lies the way to a file here: only what a lender hands over is read.
+    let read = part("private void brought(ClipData clip, int what) {", "Rust.answered(what, NOT_FOUND");
+    let (scheme, bytes) =
+        (read.find("if (what == DROPPED && !\"content\".equals(uri.getScheme())) {"), read.find("bytes(uri, "));
+    assert!(scheme.is_some() && scheme < bytes);
+    // Every lender of this app is named after it.
+    let manifest = include_str!("../apk/src/main/AndroidManifest.xml");
+    for named in manifest.split("android:authorities=\"").skip(1) {
+        assert!(named.starts_with("${applicationId}."), "{}", named.lines().next().unwrap_or_default());
+    }
+}
+
+/// Whatever file a person gives, one the device has no memory for is said to be too large, and does not end the app: a photo too (B1638).
+#[test]
+fn what_the_device_has_no_memory_for_is_said() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    // Every place that reads one whole, but the reader they share, which hands it on.
+    let readers: Vec<&str> = java
+        .split("\n    private ")
+        .filter(|body| body.contains("Whole.read(") || body.contains(" bytes(uri, ") || body.contains(" bytes(Uri."))
+        .filter(|body| !body.starts_with("byte[] bytes("))
+        .collect();
+    assert_eq!(readers.len(), 6, "{readers:#?}");
+    for body in readers {
+        let body = body.split("\n    }\n").next().unwrap_or(body);
+        assert!(body.contains("OutOfMemoryError e) {"), "{body}");
+    }
+    // And a photo is gone from the app's folder however it went.
+    let photo = java.split("private void photographed(").nth(1).and_then(|rest| rest.split("\n    }\n").next());
+    let last = photo.and_then(|photo| photo.split("} finally {").nth(1)).expect("it ends one way");
+    assert!(last.contains("file.exists() && !file.delete()"));
+}
+
+/// The four words the screen is asked by are read in the order they are said, and "stays on" is two of them (B1490 added the pace).
+#[test]
+fn the_screens_words_are_read_in_the_order_they_are_said() {
+    let one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let said = one_line(include_str!("../src/handed.rs"));
+    assert!(said.contains(r#"format!("{} {bars} {pace} {on}", self.way.key())"#));
+    assert!(said.contains(r#"let pace = if self.calm { "calm" } else { "quick" };"#));
+    let shell = shell();
+    let screen =
+        shell.split("let screen = Screen {").nth(1).and_then(|rest| rest.split("};").next()).expect("it is asked");
+    assert!(screen.contains("calm: self.host.is_calm(),"), "{screen}");
+    let java = one_line(include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java"));
+    for line in [
+        r#"String[] words = asked.split(" ", 4);"#,
+        "turn(words[0]);",
+        r#"boolean paper = "paper".equals(words[1]);"#,
+        r#"window.preferredRefreshRate = "calm".equals(words[2]) ? 60f : 0f;"#,
+        r#"staysOn = "stays on".equals(words[3]);"#,
+    ] {
+        assert_eq!(java.matches(line).count(), 1, "{line}");
+    }
+}
+
+/// The app's triangle is a mouse's pointer on a tablet as on the desk (B1489): asked for once a mouse has been there, its picture handed
+/// over as the bytes `neue_pages::cursor` makes, red first, and put together by Java alpha first.
+#[test]
+fn a_mouse_on_a_tablet_wears_the_apps_triangle() {
+    let shell = shell();
+    let mouse = shell.split("fn mouse(&mut self,").nth(1).expect("it hears a mouse");
+    let mouse = mouse.split(" fn ").next().expect("its end");
+    assert!(mouse.contains("if self.pointer.is_none() { self.follow_pointer(); }"));
+    assert!(
+        shell.contains("if self.pointer.is_some() { self.follow_pointer(); }"),
+        "and as the page or its look changes"
+    );
+    assert!(shell.contains(r#"platform::give(&self.app, what::POINTER, (&format!("{side} {tip}"), ""), &pixels)"#));
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let java = java.split_whitespace().collect::<Vec<_>>().join(" ");
+    for line in [
+        "if (what == POINTER) { runOnUiThread(() -> points(name, bytes)); return; }",
+        "int side = Integer.parseInt(words[0]); int tip = Integer.parseInt(words[1]);",
+        "argb[i] = (rgba[4 * i + 3] & 0xff) << 24 | (rgba[4 * i] & 0xff) << 16 | (rgba[4 * i + 1] & 0xff) << 8 | (rgba[4 * i + 2] & 0xff);",
+        "getWindow().getDecorView().setPointerIcon(icon);",
+    ] {
+        assert_eq!(java.matches(line).count(), 1, "{line}");
+    }
 }

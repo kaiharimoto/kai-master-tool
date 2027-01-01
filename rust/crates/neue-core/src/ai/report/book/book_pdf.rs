@@ -192,11 +192,16 @@ impl<'p, 'a> Paper<'p, 'a> {
         }
     }
 
-    /// `place(p, at)`: a piece with its top on a line, and the links it asks for.
+    /// `place(p, at)`: a piece with its top on a line, and the links it asks for: to a place in the book, or out of it.
     fn place(&mut self, p: &Piece, at: i32) {
         let (sheet, top) = (self.sheets.len() - 1, GRID.line_y(at));
         self.paint(sheet, &p.drawing, top);
         let page = self.sheets[sheet].page;
+        for (tag, a) in p.drawing.tags() {
+            if let Some((url, _)) = tag.strip_prefix(book_flow::WEB).and_then(|web| web.split_once(' ')) {
+                self.press.pdf.draw_on(page).web((GRID.margin + a.x, top + a.top, a.w, a.h), url);
+            }
+        }
         for prefix in ["chapter:", "link:"] {
             for (tag, a) in p.drawing.tags() {
                 if let Some(id) = tag.strip_prefix(prefix) {
@@ -302,8 +307,9 @@ impl<'p, 'a> Paper<'p, 'a> {
         let laid = self.flow.chapter(ci, c);
         self.page(None, "");
         self.land(&c.id, 1);
-        for item in &laid.opener {
-            self.put(item, None, None);
+        // The chapter's summary stands here, and the person may have marked it.
+        for item in laid.opener.iter().flat_map(|item| self.marked(item)).collect::<Vec<_>>() {
+            self.put(&item, None, None);
         }
         if laid.sections.is_empty() {
             return;

@@ -283,7 +283,7 @@ impl Sheet<'_> {
             "nothing else".to_string()
         } else {
             let names: Vec<String> = row.fodder.iter().map(|id| self.name(*id)).collect();
-            format!("{}, which do nothing", names.join(", "))
+            format!("blanks ({})", names.join(", "))
         };
         let end = if row.complete { "." } else { ", not searched to the end." };
         let about = format!(

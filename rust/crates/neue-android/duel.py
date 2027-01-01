@@ -274,6 +274,9 @@ class Duel:
 
     def deals_once(self):
         self.tap("duel:bar:new")
+        # Both sides, whose dice are thrown: a first duel is offered as a test hand, and an older app asks nothing.
+        if self.phone.stands("duel:setup:who:1", 2):
+            self.tap("duel:setup:who:1")
         self.tap("duel:setup:deal", 4)
         for _ in range(8):
             for seat in (0, 1):

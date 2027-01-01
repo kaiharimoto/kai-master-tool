@@ -51,7 +51,10 @@ is handed to you again from its start.
    entry exists, update it — your source added — rather than add it again. Every line, decision, card role, matchup,
    principle and ruling the chapter teaches becomes an entry, with `sources: [{ref: "ch. N §k"}]` and confidence
    `stated` (the author says so) or `inferred` (you worked it out). A line is its steps, card by card, the hand it
-   needs, the end board, what it plays through and what it is weak to.
+   needs, the end board, what it plays through and what it is weak to. A matchup's siding is told as the author's ("the
+   author sides out …"); as a plan for this deck it stands in lines of its own, each card with its count, and is kept
+   only where the deck as it is can play it: “Going first, out: 2 Card Name, 1 Card Name”
+   and on the next line “Going first, in: 3 Card Name” (or Going second).
 6. **The author can be wrong.** Where card text or the rules disagree with them, say so in the notes and the entry.
 7. **A number is the author's.** A percentage or odds you read is their claim: write it "(per <author>)".
 8. When every section is covered and the playbook holds what the chapter teaches, end the step in one line saying how

@@ -51,6 +51,7 @@ use neue_core::duel::search::search_version;
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config, Map};
+use neue_core::prep::next_round;
 use neue_core::present::present_codec;
 use neue_core::present::record::take;
 use neue_core::shootout::store::{shootout_log, shootout_priors};
@@ -95,7 +96,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/guides/*.book.json", Whole, |t| guide_book::write(&guide_book::read(Some(t))?).ok()),
     ("ai/guides/*.notes.json", Whole, |t| book_notes::write(&book_notes::read(Some(t))).ok()),
     ("ai/guides/*.suggestions.json", Whole, |t| book_suggestions::write(&book_suggestions::read(Some(t))).ok()),
-    ("ai/chapters/*.json", Whole, |t| chapter_past::write(&chapter_past::read(Some(t))?).ok()),
+    ("ai/brain/*/chapters.json", Whole, |t| chapter_past::write(&chapter_past::read(Some(t))?).ok()),
     ("ai/reports/*.json", Whole, |t| session_report::write(&session_report::read(Some(t))).ok()),
     ("ai/evidence/*.json", Whole, |t| ledger::write(&ledger::read(Some(t))).ok()),
     ("ai/playbooks/*.json", Whole, |t| playbook::write(&playbook::read(Some(t), "")?).ok()),
@@ -196,6 +197,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
         let by = |folder: &str| app_codec::decode(Some(t), folder);
         app_codec::encode(&named.and_then(|name| by(&name)).or_else(|| by("app"))?).ok()
     }),
+    ("prep/next-round.json", Whole, |t| next_round::write(&next_round::read(t)?).ok()),
     ("companion/match.json", Whole, |t| CompanionSession::read(t).ok()?.write().ok()),
     ("site/site.json", Whole, |t| site_publish::write(&site_publish::read(Some(t))).ok()),
     ("crashes/*.json", Whole, |t| Some(crash_journal::encode(&crash_journal::decode(t)?))),

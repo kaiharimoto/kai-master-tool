@@ -205,11 +205,17 @@ mod tests {
         assert_eq!(last.words(), "");
         assert!(last.owes_a_deck(), "a window stuck before its close never says what it owes");
         last.at("the start of the close");
+        assert!(last.owes_a_deck(), "nor does one stuck at its first step");
         last.at("the deck");
         assert!(!last.owes_a_deck());
         last.owes("the deck");
         assert!(last.owes_a_deck());
+        last.copied(true);
+        assert!(!last.owes_a_deck(), "it lies beside the library");
+        last.copied(false);
+        assert!(last.owes_a_deck(), "and no longer does");
         last.owes("the deck");
+        assert_eq!(last.words(), " \u{b7} not kept in time: the deck");
         last.owes("the duel");
         last.at("the deck");
         last.done("the deck", true);
@@ -238,6 +244,33 @@ mod tests {
         let of = |line: &str| LastRun { session: String::new(), closed: true, lines: vec![line.to_string()] };
         assert!(was_cut_short(&of("2026-12-26 03:04:16  closed \u{b7} not kept in time: the deck \u{b7} memory 1 MB")));
         assert!(!was_cut_short(&of("2026-12-26 03:04:16  closed \u{b7} not kept: the deck \u{b7} memory 1 MB")));
+        let mut earlier = of("2026-12-26 03:04:10  a page \u{b7} not kept in time: nothing of the close");
+        assert!(!was_cut_short(&LastRun { closed: false, ..earlier.clone() }), "it never closed");
+        earlier.lines.push("2026-12-26 03:04:16  closed".to_string());
+        assert!(!was_cut_short(&earlier), "its last line says");
+    }
+
+    /// The system's word and the window's both begin the watch, and the last line is on the disk before the process is ended.
+    #[test]
+    fn a_close_is_watched_once_and_its_last_line_is_waited_for() {
+        let last = Last::default();
+        let (tells, told) = channel();
+        for who in ["first", "second"] {
+            let (says, ends) = (tells.clone(), tells.clone());
+            last.looks_on(
+                move |line| {
+                    thread::sleep(Duration::from_millis(400));
+                    let _ = says.send(format!("{who}{line}"));
+                },
+                move || {
+                    let _ = ends.send(format!("{who} ends"));
+                },
+            );
+        }
+        last.at_for("the library", Duration::from_millis(100));
+        let next = || told.recv_timeout(Duration::from_secs(20)).expect("told");
+        assert_eq!([next(), next()], ["first \u{b7} ended while it waited for the library", "first ends"]);
+        assert_eq!(told.recv_timeout(Duration::from_secs(1)), Err(RecvTimeoutError::Timeout));
     }
 
     #[test]

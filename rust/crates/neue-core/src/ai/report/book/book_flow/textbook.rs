@@ -485,11 +485,11 @@ impl<'a> BookFlow<'a> {
 
     /// One side of a duel's board, a hand its count.
     fn half(&self, rows: [(&str, &Vec<String>); 2], hand: (&str, i32), lit: &[String], hand_first: bool) -> Piece {
-        let (l, zone, label) = (self.line_height(), self.grid.column, self.label_type());
+        let (l, zone, label) = (self.line_height(), self.grid.column, self.zone_type());
         self.piece(|p| {
             let held = |p: &mut Pen, y: f32| {
                 let (name, n) = hand;
-                p.label(name, self.c(1), y, self.between(1, 1));
+                p.set(name, self.c(1), y, self.between(1, 1), label);
                 let words = if n == 1 { "1 card".to_string() } else { format!("{n} cards") };
                 p.set(&words, self.c(2), y, self.w(2), self.body_type());
                 max(l, p.set_height(name, self.between(1, 1), label))
@@ -502,7 +502,7 @@ impl<'a> BookFlow<'a> {
                 if hand_first || k > 0 {
                     y += l;
                 }
-                p.label(name, self.c(1), y, zone);
+                p.set(name, self.c(1), y, zone, label);
                 y += if cards.is_empty() {
                     max(l, p.set_height(name, zone, label))
                 } else {

@@ -4,6 +4,7 @@
 
 use std::sync::LazyLock;
 
+use crate::ai::chat::Usage;
 use crate::ai::take;
 use crate::ai::tool_spec::content_or_null;
 use crate::json::{self, Element, Object};
@@ -62,6 +63,18 @@ pub fn request(video_url: &str, brief: &str) -> String {
 
 fn word<'a>(o: Option<&'a Object>, key: &str) -> Option<&'a str> {
     o?.get(key).and_then(content_or_null)
+}
+
+/// What the watching used, where the answer says: what it read of the video, and what it thought and wrote.
+#[must_use]
+pub fn used(answer: &str) -> Option<Usage> {
+    let root = json::parse_strict(answer).ok()?;
+    let used = root.as_object()?.get("usageMetadata")?.as_object()?;
+    let count = |key: &str| used.get(key).and_then(Element::long_or_null).unwrap_or(0);
+    let kept = count("cachedContentTokenCount");
+    let output = count("candidatesTokenCount").saturating_add(count("thoughtsTokenCount"));
+    let input = count("promptTokenCount").saturating_sub(kept);
+    Some(Usage { input, output, cache_read: kept, ..Usage::default() })
 }
 
 /// `GeminiVideo.read(status, body)`: what it said, from its answer and the status it came with.

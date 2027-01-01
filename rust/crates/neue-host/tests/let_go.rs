@@ -19,7 +19,7 @@ fn past_the_warning_what_skia_keeps_is_let_go() {
     let mut surface = skia_safe::surfaces::raster_n32_premul((1600, 900)).expect("a canvas");
     host.lay_out().expect("a page");
     host.paint(surface.canvas());
-    let mut guard = Guard::new(Log::started(root, "one"), "1.2.3", "here");
+    let mut guard = Guard::new(Log::started(root, "one", |_| 0), "1.2.3", "here");
     let memory = |own| Memory { own: Some(own), total: Some(16_384), ..Memory::default() };
     let kept = graphics::font_cache_used();
     assert!(kept > 0, "a page's letters are kept once drawn");

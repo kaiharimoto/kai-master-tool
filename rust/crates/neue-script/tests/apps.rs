@@ -645,6 +645,14 @@ fn what_the_store_refuses_it_says_and_a_name_never_leads_out_of_its_folder() {
     let long = "x".repeat(CODE + 1);
     assert!(store.change("lamp", &long, 8, YOU, None).is_err());
     assert_eq!((store.code("lamp").as_deref(), store.versions("lamp")), (Some("1"), Vec::new()));
+    // The versions kept are the newest by their numbers, in whatever order the folder tells them.
+    data.root().create_dir("world/w1/apps/lamp/versions").expect("made");
+    for n in [9, 2, 10, 11, 3] {
+        data.root().write(&format!("world/w1/apps/lamp/versions/{n}.js"), b"1").expect("written");
+    }
+    assert_eq!(store.versions("lamp"), [11, 10, 9, 3, 2]);
+    store.change("lamp", "2", 8, YOU, None).expect("changed");
+    assert_eq!(store.versions("lamp"), [11, 10, 9]);
     // Beside the apps' folder stands what a name with a path in it would reach.
     let root = data.root();
     for file in ["main.js", "state.json", "versions/1.js"] {

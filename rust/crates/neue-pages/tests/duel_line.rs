@@ -230,6 +230,7 @@ fn joins(two: &mut [Table]) {
     let links = LINE.with_borrow(|line| line.links.len());
     let guest = &mut two[1];
     guest.click("duel:bar:new");
+    guest.click("duel:setup:who:3");
     guest.click("duel:setup:where:2");
     guest.click("duel:setup:code");
     guest.window.hands.typed(&code);
@@ -249,6 +250,7 @@ fn seated(delay: (i64, usize)) -> Vec<Table> {
     LINE.with_borrow_mut(|line| *line = Line::default());
     let mut two = vec![app(0), app(1)];
     two[0].click("duel:bar:new");
+    two[0].click("duel:setup:who:3");
     two[0].click("duel:setup:where:1");
     two[0].click("duel:setup:open");
     joins(&mut two);
@@ -389,7 +391,8 @@ fn what_is_asked_again_before_it_was_answered_is_asked_once() {
     assert_eq!(two[1].hand(1).len(), hand + 2);
 }
 
-/// The line dies with a move on it: the guest is told that it may be lost, sits down again, and both tables are one.
+/// The line dies with a move on it: the guest is told that it may be lost, sits down again, both tables are one, and the move can be
+/// made again.
 #[test]
 fn a_move_lost_with_the_line_is_said() {
     let mut two = seated((2_000, 0));
@@ -403,6 +406,10 @@ fn a_move_lost_with_the_line_is_said() {
     joins(&mut two);
     stills(&mut two);
     one_table(&two);
+    let hand = two[1].hand(1).len();
+    assert!(draws(&mut two[1]), "the same again: nothing of it is on its way any more");
+    stills(&mut two);
+    assert_eq!(two[1].hand(1).len(), hand + 1);
     dies(&mut two);
     assert_eq!(
         two[1].duel().net.status.as_deref(),

@@ -368,7 +368,10 @@ fn a_page_taken_down_is_asked_about_first_and_then_says_so() {
     assert!(menu.contains(&"[Open the source file]".into()) && menu.contains(&"[Show the run]".into()), "{menu:?}");
     w.click("menu:world:down");
     w.settled();
-    assert_eq!(w.menu(), ["Take down \u{201c}Lantern count 2\u{201d} | Its page goes; its tabs say so", "Keep it"]);
+    assert_eq!(
+        w.menu(),
+        ["Take down \u{201c}Lantern count 2\u{201d} | The page is removed. A tab that shows it says so", "Keep it"]
+    );
     assert!(w.says("20 %"));
     w.click("menu:world:down");
     w.settled();

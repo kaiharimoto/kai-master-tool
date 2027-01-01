@@ -17,7 +17,7 @@ use neue_kit::tokens::tokens;
 
 use super::bar::{NEW, REPLAYS};
 use super::chrome::{action, glyph, key_of, over};
-use super::duels::Drawer;
+use super::duels::{Drawer, Duels};
 use super::shortcut_window;
 use super::table::{Layers, View, line_of};
 use super::{log, online, rails};
@@ -30,6 +30,8 @@ pub(super) const VEIL: &str = "duel:drawer:veil";
 pub(super) const TEST: &str = "duel:test";
 pub(super) const FIRST: &str = "duel:opening:first";
 pub(super) const SECOND: &str = "duel:opening:second";
+/// Sits at the other seat, whose roll or choice it is.
+pub(super) const ACROSS: &str = "duel:opening:across";
 
 /// The opening roll's panel, dp: its width, the height it is taken for, and the room above a table it stands in.
 const PANEL_W: f32 = 300.0;
@@ -58,6 +60,28 @@ pub(super) fn empty(kit: &Kit, app: &App) -> Node {
     );
     let said = parts::empty(kit, "No duel yet.", &about, Some(kit.across(0, row).with(kit.flush_start())));
     parts::empty_scrolls(kit, app, said)
+}
+
+/// What takes the cover off.
+pub(super) const COVER: &str = "duel:cover";
+
+/// Whose turn it is to look, and what takes the cover off: read on it, and told to a listener as the table turns.
+pub(super) fn cover_words(duels: &Duels, touch: bool) -> [String; 2] {
+    let next = usize::try_from(duels.bottom).ok().and_then(|at| duels.shown()?.header.seats.get(at));
+    let who = next.map_or("", |seat| seat.name.as_str());
+    let does = if touch { "Tap" } else { "Press Enter, or click," };
+    [format!("{who}\u{2019}s turn to look."), format!("{does} when you are the only one here.")]
+}
+
+/// The table between two people at one screen: whose look it is, over everything of the duel, and nothing of it said.
+pub(super) fn cover(kit: &Kit, duels: &Duels, size: (i32, i32)) -> Node {
+    let [who, does] = cover_words(duels, kit.touch);
+    let said = parts::empty(kit, &who, &does, None);
+    Node::stack((Bias::CENTER, Bias::CENTER), vec![said]).outside(vec![
+        Modifier::Width(size.0),
+        Modifier::Height(size.1),
+        Modifier::Press(Press::labelled(COVER, "Show the table")),
+    ])
 }
 
 /// Everything round the table, over it, in the order it stands: each with its corner in pixels of the table's own room.
@@ -175,14 +199,25 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
         Modifier::Height(height),
     ]);
     let sheet = sheet.is(Is::a(What::Dialog).called(title));
+    // What is read is read on plain paper: over the table its words stood among other words, and pictures among pictures.
     let veil = Node::space().outside(vec![
         Modifier::Press(Press::new(VEIL)),
         Modifier::Width(width),
         Modifier::Height(height),
-        Modifier::Ground(Ground::Veil(kit.colors.veil)),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
     ]);
     Node::place(vec![(0, 0), (width - wide, 0)], vec![veil, sheet])
         .outside(vec![Modifier::Width(width), Modifier::Height(height)])
+}
+
+/// The way to the other seat, where this screen shows one seat's table at a time and what is waited for is the other's to do.
+/// Not Kotlin's, where the Tab key alone leads there and nothing says so.
+fn across(v: &View<'_>) -> Option<Node> {
+    let there = v.duels.sits_at_either(v.app);
+    let tip = key_of(DeskAction::DuelSwap).filter(|_| v.kit.has_keys());
+    let press = Press::new(ACROSS).tip("Sit at the other seat", tip.as_deref());
+    let way = || v.kit.action("Sit at the other seat", ActionStyle::default()).pressing(press);
+    there.then(|| Node::row(0, Bias::START, vec![way()]).with(v.kit.flush_start()))
 }
 
 /// `OpeningPanel`: who has thrown what, and the winner's choice, once each seat's dice have come to rest: the log has the
@@ -229,12 +264,17 @@ pub(super) fn opening(v: &View<'_>, out: &mut Layers<'_>) {
         } else {
             kit.words(&format!("{name} chooses."), false, true)
         });
+        rows.extend((!may(winner)).then(|| across(v)).flatten());
     } else if o.tied && both {
         let sum: i32 = of(0).iter().sum();
         rows.push(kit.words(&format!("A tie at {sum}: both throw again."), false, false));
     } else if (0..2).any(|seat| o.waits_on(seat) && may(seat)) {
         let key = key_of(DeskAction::DuelRoll).filter(|_| kit.has_keys());
         rows.push(kit.words(&hand_words::roll(kit.touch, key.as_deref()), false, true));
+    } else if let Some(way) = across(v).filter(|_| settled(l.bottom) && o.waits_on(1 - l.bottom)) {
+        let name = words::seat_name(s, 1 - l.bottom);
+        rows.push(line_of(kit, &format!("{name} throws from the other seat."), false, true, 2));
+        rows.push(way);
     }
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let panel = Node::column(kit.px(6.0), Bias::START, rows).outside(vec![

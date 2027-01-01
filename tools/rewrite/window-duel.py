@@ -164,6 +164,8 @@ def deals(w):
 
 def deals_once(w):
     w.on("New", "push button")
+    # Whose dice are thrown: a first duel is offered as a test hand.
+    w.on("Both sides", "(push|toggle|radio) button")
     for whose in ["Your deck", "Across the table"]:
         w.press(w.shown(f"{whose},.*", "push button"))
         w.press(w.shown("deck.*", "menu item"))

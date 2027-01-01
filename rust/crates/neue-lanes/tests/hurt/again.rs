@@ -12,8 +12,8 @@ use std::path::Path;
 use neue_core::json::{self, Object};
 use neue_core::kotlin;
 use neue_core::{
-    ai, cards, companion, crash, deck, duel, kotlinx, operator, present, shootout, siding, site, stored, sync, web,
-    world, ydk,
+    ai, cards, companion, crash, deck, duel, kotlinx, operator, prep, present, shootout, siding, site, stored, sync,
+    web, world, ydk,
 };
 use neue_parity::hurt::{self, Dice};
 use neue_parity::{committed_dir, load_lane, read_manifest};
@@ -65,7 +65,12 @@ const SETTLES: &[(&str, &str)] = &[
         "ai/lint/rule.rs",
         "a rule that did not read is kept as it was, a bare word in it within marks, and may read then",
     ),
+    ("ai/swarm/campaign.rs", "a name cut at its most letters, just after a space, loses the space"),
     ("ai/swarm/swarm_feed.rs", "two rows of one number, from two campaigns, change places"),
+    (
+        "duel/effects/fx_codec.rs",
+        "a part that did not read is kept as it was, a bare word in it within marks, and may read then; one that is null goes",
+    ),
     ("web/web_codec.rs", "two decks of one id change places, and an odd space at the end of an id goes"),
 ];
 
@@ -79,6 +84,12 @@ fn object(text: &str) -> Option<Object> {
 
 fn payload(of: Option<Object>) -> Result<String, String> {
     json::write(&json::Element::Object(of.unwrap_or_default())).map_err(|e| e.to_string())
+}
+
+/// What was written, where its reader takes no text of more than `most` letters: one that is longer once what it leaves out is said is
+/// none of the app's, which writes none that long.
+fn within(most: usize, written: Result<String, String>) -> Again {
+    written.as_ref().map_or(true, |own| kotlin::length(own) <= most).then_some(written)
 }
 
 const READERS: &[Reader] = &[
@@ -336,6 +347,15 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/drafts.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"drafts":{"text|d-1":{"of":"d-1","words":{"title":{"text":"Lanterns first","base":"Lanterns","about":""}}}}}"#,
+        ],
+        keeps: &[],
+        again: |t| Some(ai::drafts::write(&ai::drafts::read(t)?).map_err(|e| e.to_string())),
+    },
+    Reader {
         name: "ai/eval/mod.rs read",
         lanes: &["ai-eval"],
         samples: &[],
@@ -420,7 +440,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = ai::lab::harness_variant::read(t).ok()?;
-            Some(ai::lab::harness_variant::write(&v).map_err(|e| e.to_string()))
+            within(ai::lab::harness_variant::MAX_CHARS, ai::lab::harness_variant::write(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -573,7 +593,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = ai::remote::remote_mail::read(Some(t))?;
-            Some(ai::remote::remote_mail::write(&v).map_err(|e| e.to_string()))
+            within(ai::remote::remote_messages::MOST * 2, ai::remote::remote_mail::write(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -613,7 +633,10 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = ai::remote::remote_messages::decode(t)?;
-            Some(ai::remote::remote_messages::encode(&v).map_err(|e| e.to_string()))
+            within(
+                ai::remote::remote_messages::MOST,
+                ai::remote::remote_messages::encode(&v).map_err(|e| e.to_string()),
+            )
         },
     },
     Reader {
@@ -1031,7 +1054,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = duel::lounge::lounge_wire::decode(t)?;
-            Some(duel::lounge::lounge_wire::encode(&v).map_err(|e| e.to_string()))
+            within(duel::lounge::lounge_wire::MAX_IN, duel::lounge::lounge_wire::encode(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -1308,6 +1331,13 @@ const READERS: &[Reader] = &[
             let v = operator::run_hours::RunHours::read(Some(t));
             Some(Ok(v.write()))
         },
+    },
+    Reader {
+        name: "prep/next_round.rs read",
+        lanes: &[],
+        samples: &[r#"{"event":"ev-1","against":"Glass Heron","deck":"d-1"}"#],
+        keeps: &[],
+        again: |t| Some(prep::next_round::write(&prep::next_round::read(t)?).map_err(|e| e.to_string())),
     },
     Reader {
         name: "present/present_codec.rs decode",
@@ -1588,10 +1618,63 @@ fn good(reader: &Reader) -> Vec<String> {
     samples.chain(all.into_iter().filter(|text| own(reader, text))).collect()
 }
 
-/// Whether what `reader` read as another thing stays as it is from then on, and it is one of [`SETTLES`].
-fn settled(reader: &Reader, second: &str) -> bool {
+/// Every value of the document `text` but null, wherever it stands, without the space round it; none where it is no JSON.
+fn values(text: &str) -> Option<Vec<String>> {
+    fn of(value: &Value, all: &mut Vec<String>) {
+        match value {
+            Value::Null => {}
+            Value::String(text) => all.push(text.trim_ascii().to_string()),
+            Value::Array(items) => items.iter().for_each(|item| of(item, all)),
+            Value::Object(fields) => fields.values().for_each(|field| of(field, all)),
+            other => all.push(other.to_string()),
+        }
+    }
+    let mut all = Vec::new();
+    of(&serde_json::from_str(text).ok()?, &mut all);
+    all.sort_unstable();
+    Some(all)
+}
+
+/// Whether what `reader` read as another thing stays as it is from then on, and it is one of [`SETTLES`]: nothing that `first` held is
+/// gone, or it holds what comes of `text` with every bare word in it within marks from the beginning.
+fn settled(reader: &Reader, text: &str, first: &str, second: &str) -> bool {
+    let marked = || json::write(&json::parse(text).ok()?).ok().and_then(|text| (reader.again)(&text));
     SETTLES.iter().any(|(file, _)| reader.name.starts_with(file))
         && matches!((reader.again)(second), Some(Ok(third)) if third == second)
+        && (values(first) == values(second) || matches!(marked(), Some(Ok(own)) if values(&own) == values(second)))
+}
+
+/// A reader that puts its words another way once is let by where it is one of [`SETTLES`], and only as long as it loses nothing.
+#[test]
+fn what_settles_loses_nothing() {
+    let once = |name: &'static str, again: fn(&str) -> Option<Result<String, String>>| Reader {
+        name,
+        lanes: &[],
+        samples: &[],
+        keeps: &[],
+        again,
+    };
+    // Of `{"z"…}`, with its bare word or within marks, each makes a first form; of that a second.
+    let turned: fn(&str) -> Option<Result<String, String>> = |text| {
+        let first = text.contains('z');
+        Some(Ok(if first { r#"{"b":[2],"a":"x ","c":null}"# } else { r#"{"a":"x","b":[2]}"# }.into()))
+    };
+    let loses: fn(&str) -> Option<Result<String, String>> =
+        |text| Some(Ok(if text.contains('z') { r#"{"a":"x","b":[2]}"# } else { r#"{"a":"x","b":[]}"# }.into()));
+    let turns: fn(&str) -> Option<Result<String, String>> = |text| {
+        let other = text.starts_with(r#"{"b""#);
+        Some(Ok(if other { r#"{"a":"x","b":[2]}"# } else { r#"{"b":[2],"a":"x"}"# }.into()))
+    };
+    // A key that nobody knows is kept with a part that does not read, and goes with one that does.
+    let marked: fn(&str) -> Option<Result<String, String>> = |text| {
+        let bare = text.contains(":0x");
+        Some(Ok(if bare { r#"{"z":"0x","own":true}"# } else { r#"{"z":"0x"}"# }.into()))
+    };
+    let of = |name, again| wrong(&once(name, again), r#"{"z":0x,"own":true}"#);
+    assert_eq!((of("ai/lint/rule.rs read", turned), of("ai/lint/rule.rs read", marked)), (None, None));
+    assert!(of("ai/lint/rule.rs read", loses).is_some(), "a value is gone");
+    assert!(of("ai/lint/rule.rs read", turns).is_some(), "it never stands");
+    assert!(of("another.rs read", turned).is_some(), "another reader");
 }
 
 /// What is wrong with how `reader` took `text` and its own words after it.
@@ -1603,7 +1686,7 @@ fn wrong(reader: &Reader, text: &str) -> Option<String> {
             Err(why) => return Some(format!("CANNOT BE WRITTEN\n    {why}")),
         };
         match (reader.again)(&first) {
-            Some(Ok(second)) if second == first || settled(reader, &second) => None,
+            Some(Ok(second)) if second == first || settled(reader, text, &first, &second) => None,
             Some(Ok(second)) => {
                 let at = first.bytes().zip(second.bytes()).take_while(|(a, b)| a == b).count();
                 let near = |s: &str| {

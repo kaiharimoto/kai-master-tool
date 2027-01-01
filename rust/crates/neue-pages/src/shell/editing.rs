@@ -9,7 +9,7 @@ use super::choosing;
 use super::dialog::After;
 use super::field::Field;
 use super::menu::{Menu, Row};
-use super::page::Drawn;
+use super::page::{Drawn, PageId};
 use crate::brought::{self, For};
 use crate::desk::{Input, Outcome};
 use crate::menus::Ask;
@@ -60,10 +60,10 @@ impl Shell {
     /// The same with its words, for a screen reader. None of one that hides them.
     pub fn written(&mut self, app: &mut App) -> Option<(String, Caret)> {
         let mut written = None;
-        self.edits(app, &mut |field| {
+        let had = self.edits(app, &mut |field| {
             written = (!field.hides()).then(|| (field.text().to_string(), field.caret()));
         });
-        written
+        written.or_else(|| self.written_by_hand(app).filter(|_| !had).map(|(_, words, caret)| (words, caret)))
     }
 
     /// What stands in the field that has the keys and where its caret is, as one number: another as soon as either is. Of a password
@@ -269,10 +269,12 @@ impl Shell {
             }
             "v" if ctrl && !shift => self.edits(app, &mut |_| ()).then(|| {
                 let ai = crate::ai::hands::in_the_box(app) && !app.covered();
+                // A deck pasted in the Builder's search is a deck; anything else is searched for.
+                let searched = self.on == PageId::Builder && app.builder.search_focused && !app.covered();
                 if ai {
                     brought::ask(app, For::Ai, Ask::PasteForAi);
                 } else {
-                    app.asked.push(Ask::PasteWords);
+                    app.asked.push(if searched { Ask::PasteDeck } else { Ask::PasteWords });
                 }
                 Outcome::done()
             }),

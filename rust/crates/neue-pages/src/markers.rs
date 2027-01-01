@@ -93,6 +93,28 @@ fn luminance(colour: Color) -> f64 {
     0.2126 * linear(colour.r()) + 0.7152 * linear(colour.g()) + 0.0722 * linear(colour.b())
 }
 
+/// `colour` in a word, for whoever hears the app and has to tell somebody which group is theirs.
+pub fn said(colour: Color) -> &'static str {
+    let [r, g, b] = [colour.r(), colour.g(), colour.b()].map(i32::from);
+    let (most, least) = (r.max(g).max(b), r.min(g).min(b));
+    let span = (most - least).max(1);
+    let turned = match most {
+        _ if most == r => 60 * (g - b) / span,
+        _ if most == g => 120 + 60 * (b - r) / span,
+        _ => 240 + 60 * (r - g) / span,
+    };
+    match (turned + 360) % 360 {
+        0..=11 | 345.. => "Red",
+        12..=38 => "Orange",
+        39..=64 => "Yellow",
+        65..=164 => "Green",
+        165..=199 => "Light blue",
+        200..=239 => "Blue",
+        240..=289 => "Purple",
+        _ => "Pink",
+    }
+}
+
 /// The lettering on a tab of `colour`: black or white, whichever reads on it.
 pub fn lettering(colour: Color) -> Color {
     if luminance(colour) > 0.5 { Color::BLACK } else { Color::WHITE }
@@ -184,6 +206,8 @@ pub struct Outlines<'a> {
     pub role: &'a TypeRole,
     /// The one group seen alone, the others' lines faint.
     pub alone: Option<&'a str>,
+    /// How much of them all is seen, as the gaps they stand in open.
+    pub seen: f32,
 }
 
 /// How much of a group's lines is seen while another is seen alone.
@@ -231,7 +255,7 @@ pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
         }
         let name = o.keying.key(key).map_or(String::new(), |k| k.label.clone());
         let tab = o.tab.and_then(|tab| label(kit, o, key, &name, colour, frame, tab));
-        let seen = if o.alone.is_some_and(|alone| alone != key) { COVERED } else { 1.0 };
+        let seen = if o.alone.is_some_and(|alone| alone != key) { COVERED * o.seen } else { o.seen };
         groups.push(Marks { colour, strips, tab, seen });
     }
     Some(Painter::made((frame, groups), |canvas, bounds, &(frame, ref groups)| {
