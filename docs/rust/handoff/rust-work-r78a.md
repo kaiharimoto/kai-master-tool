@@ -172,7 +172,7 @@ question to Ai all stand. A backup was cut short in eight of the ten: no half of
 
 `rust/crates/neue-android/full.py` fills the disk to its last byte with a file of its own, takes a card out of the deck, says something at
 the table, puts the app down, ends it, and asks what stands when it opens again; in two of four rounds another duel is dealt over the one that
-was played, and in one 150 KB are left. Its job for `rust-android-day.yml` (input `full`, off) is `r78a/full-disk-workflow.patch`. It is tried
+was played, and in one 150 KB are left. Its job is in `rust-android-day.yml` (input `full`, off). It is tried
 here on a small disk that fills: `mount -t tmpfs -o size=80m tmpfs <folder>`, then `full.py --here <folder> <out>`, some eight minutes.
 
 - This branch alone: with no byte free the deck's change and the duel are gone. B1815's copy needs room too.
@@ -182,3 +182,22 @@ here on a small disk that fills: `mount -t tmpfs -o size=80m tmpfs <folder>`, th
 
 A lesson of Ai's that an update ends comes to no review: that is B1663, as with any other end. A take being recorded stands, or is offered as
 cut off with at most its last five seconds of slides gone (`present_takes`, `a_take_is_there_when_the_app_was_ended_over_it`).
+
+## The next match in the Duel Companion (1 January, evening)
+
+Where a match may be over (its time is up, a player is at nothing, or its round was logged) *Next match* stands at the foot of the board: one press, with no
+question. Undo brings the last match back, clock and totals, until something is done in the new one; it is kept in memory alone, as `match.json` takes no
+field more. A round logged on Prep puts the match away by itself where its clock stands or has run out. Where the clock still runs with time left it may be the
+next round's already, so the match stays, and *Next match* stands on it. Held by two tests in `neue-host/tests/companion.rs`; no kept picture moves. The board before and after the press:
+`r78a/next-match.png`.
+
+## A desk whose disk is really full (1 January, evening)
+
+`neue-host/tests/full_disk.rs`, by hand, on a small disk of its own (`NEUE_SMALL_DISK`, 512 MB at the most, or it gives up and takes its file away). A process
+of its own has the whole app but its window: with room it saves a deck and a duel, then the disk is filled to its last byte, both are changed, and it closes as its
+X does or is ended by force; then it is opened again, with room and still full. The system's temporary files of those processes are on that disk as well.
+Its job for `rust-power-cut.yml` (input `full`, off: Linux, Windows, a Mac) is `r78a/full-disk-desk-workflow.patch`. Run here, on a tmpfs and on ext4 in a file:
+
+- **Closed by its X:** the last change of the deck is in the library and the duel is whole, by the 256 KB kept aside, and nobody is asked.
+- **The same with nothing kept aside** (the app opened on a full disk, B1902): *Close without saving?* is asked. Closed all the same, the next start says what is gone.
+- **Ended by force:** what was changed on the full disk is gone, as with any end by force. That the deck was not saved was said while it ran.

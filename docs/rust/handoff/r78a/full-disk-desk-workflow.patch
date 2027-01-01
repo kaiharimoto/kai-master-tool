@@ -1,0 +1,171 @@
+diff --git a/.github/workflows/rust-power-cut.yml b/.github/workflows/rust-power-cut.yml
+index 200f4d9d26..860814075f 100644
+--- a/.github/workflows/rust-power-cut.yml
++++ b/.github/workflows/rust-power-cut.yml
+@@ -2,6 +2,9 @@
+ # check itself: every disk a cut could leave in the first start of the Rust app on the Kotlin app's folder, and in the way back, is
+ # made and started on, and Kotlin reads the same ones. One lost item fails it. Made-up data alone; it releases nothing and writes
+ # nothing to the repository.
++#
++# With `full` it is another check, and nothing of the above runs: a desk's disk that is really full, on Linux, Windows and a Mac
++# (rust/crates/neue-host/tests/full_disk.rs). A small disk in a file of its own is filled, never the runner's.
+ name: The move in a power cut
+ 
+ on:
+@@ -9,17 +12,23 @@ on:
+     branches: ['claude/**']
+     paths: ['.github/workflows/rust-power-cut.yml', 'tools/rewrite/power-cut.sh', 'tools/rewrite/power_cut.py']
+   workflow_dispatch:
++    inputs:
++      full:
++        description: 'Not the cuts: a small disk of its own filled to its last byte under the app, on three systems'
++        type: boolean
++        default: false
+ 
+ permissions:
+   contents: read
+ 
+ concurrency:
+-  group: rust-power-cut-${{ github.ref }}
++  group: rust-power-cut-${{ inputs.full && 'full-' || '' }}${{ github.ref }}
+   cancel-in-progress: true
+ 
+ jobs:
+   cut:
+     name: Four homes, every cut
++    if: ${{ !inputs.full }}
+     runs-on: ubuntu-latest
+     timeout-minutes: 60
+     defaults:
+@@ -89,6 +98,7 @@ jobs:
+   # B1264 to B1267, B1285, B1328), in both apps.
+   batch:
+     name: Cut inside a batch
++    if: ${{ !inputs.full }}
+     runs-on: ubuntu-latest
+     timeout-minutes: 150
+     defaults:
+@@ -136,6 +146,7 @@ jobs:
+ 
+   cost:
+     name: What a save costs on a Mac's disk
++    if: ${{ !inputs.full }}
+     runs-on: macos-15
+     timeout-minutes: 30
+     defaults:
+@@ -157,3 +168,115 @@ jobs:
+           set -o pipefail
+           cargo test -p neue-store --test save_cost --locked -- --ignored --nocapture | tee cost.txt
+           grep '^save cost: ' cost.txt >> "$GITHUB_STEP_SUMMARY"
++
++  full:
++    name: A full disk of a desk (${{ matrix.name }})
++    if: ${{ inputs.full }}
++    strategy:
++      fail-fast: false
++      matrix:
++        include:
++          - { name: linux, os: ubuntu-24.04 }
++          - { name: windows, os: windows-latest }
++          - { name: macos, os: macos-15 }
++    runs-on: ${{ matrix.os }}
++    timeout-minutes: 90
++    defaults:
++      run:
++        shell: bash
++    env:
++      CARGO_INCREMENTAL: 0
++      CARGO_PROFILE_DEV_DEBUG: 0
++      CARGO_PROFILE_DEV_OPT_LEVEL: 1
++    steps:
++      - uses: actions/checkout@v4
++
++      - name: Install the pinned toolchain
++        working-directory: rust
++        run: |
++          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
++          test -n "$channel"
++          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
++
++      - name: What the app is built with on Linux
++        if: matrix.name == 'linux'
++        run: |
++          sudo apt-get update -q
++          sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
++
++      - name: Where Windows keeps libclang
++        if: matrix.name == 'windows'
++        run: |
++          test -f "/c/Program Files/LLVM/bin/libclang.dll"
++          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
++
++      # Before there is a small disk: nothing is built on it.
++      - name: Build
++        working-directory: rust
++        run: cargo test --locked -p neue-host --test full_disk --no-run
++
++      - name: A small disk, in a file (Linux)
++        if: matrix.name == 'linux'
++        run: |
++          truncate -s 100M "$RUNNER_TEMP/full.img"
++          mkfs.ext4 -q -m 0 "$RUNNER_TEMP/full.img"
++          mkdir "$RUNNER_TEMP/small"
++          sudo mount -o loop "$RUNNER_TEMP/full.img" "$RUNNER_TEMP/small"
++          sudo chown "$(id -u)" "$RUNNER_TEMP/small"
++          echo "NEUE_SMALL_DISK=$RUNNER_TEMP/small" >> "$GITHUB_ENV"
++
++      - name: A small disk, in a file (Mac)
++        if: matrix.name == 'macos'
++        run: |
++          hdiutil create -size 100m -fs APFS -volname NeueFull "$RUNNER_TEMP/full.dmg"
++          mkdir "$RUNNER_TEMP/small"
++          hdiutil attach "$RUNNER_TEMP/full.dmg" -nobrowse -mountpoint "$RUNNER_TEMP/small"
++          echo "NEUE_SMALL_DISK=$RUNNER_TEMP/small" >> "$GITHUB_ENV"
++
++      - name: A small disk, in a file, under a letter that is free (Windows)
++        if: matrix.name == 'windows'
++        shell: pwsh
++        run: |
++          $used = [IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name[0] }
++          $letter = 'NPQRSTUVW'.ToCharArray() | Where-Object { $_ -notin $used -and -not (Test-Path "${_}:\") } | Select-Object -First 1
++          if (-not $letter) { throw 'no letter is free' }
++          $disk = Join-Path $env:RUNNER_TEMP 'full.vhd'
++          @("create vdisk file=`"$disk`" maximum=100 type=fixed", "select vdisk file=`"$disk`"", 'attach vdisk', 'create partition primary',
++            'format fs=ntfs quick label=NeueFull', "assign letter=$letter") | Set-Content -Encoding ascii "$env:RUNNER_TEMP/make.txt"
++          diskpart /s "$env:RUNNER_TEMP/make.txt"
++          if ($LASTEXITCODE -ne 0) { throw 'no small disk was made' }
++          $volume = [IO.DriveInfo]::new("${letter}:\")
++          if ($volume.VolumeLabel -ne 'NeueFull' -or $volume.TotalSize -gt 200MB) { throw "$letter is not the small disk" }
++          New-Item -ItemType Directory "${letter}:\small" | Out-Null
++          "NEUE_SMALL_DISK=${letter}:\small" | Add-Content $env:GITHUB_ENV
++
++      - name: The app on it, filled to its last byte
++        working-directory: rust
++        run: |
++          code=0
++          cargo test --locked -p neue-host --test full_disk -- --ignored --exact a_full_disk_of_a_desk --nocapture > "$RUNNER_TEMP/full.txt" 2>&1 || code=$?
++          cat "$RUNNER_TEMP/full.txt"
++          { echo "### ${{ matrix.name }}, ended with $code"; echo '```'; grep -E '^(ok|FAILED|said|asked|   deck)' "$RUNNER_TEMP/full.txt" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
++          grep -q '^ok: ' "$RUNNER_TEMP/full.txt" || { echo "::error::nothing was asked"; exit 1; }
++          exit $code
++
++      - name: The small disk let go of
++        if: ${{ always() && matrix.name != 'windows' }}
++        run: |
++          if [ "$RUNNER_OS" = Linux ]; then
++            ! mountpoint -q "$RUNNER_TEMP/small" || sudo umount "$RUNNER_TEMP/small"
++          elif mount | grep -q " on .*$(basename "$RUNNER_TEMP")/small "; then
++            hdiutil detach "$RUNNER_TEMP/small" || hdiutil detach -force "$RUNNER_TEMP/small"
++          fi
++          rm -f "$RUNNER_TEMP/full.img" "$RUNNER_TEMP/full.dmg"
++
++      - name: The small disk let go of (Windows)
++        if: ${{ always() && matrix.name == 'windows' }}
++        shell: pwsh
++        run: |
++          $disk = Join-Path $env:RUNNER_TEMP 'full.vhd'
++          if (Test-Path $disk) {
++            @("select vdisk file=`"$disk`"", 'detach vdisk') | Set-Content -Encoding ascii "$env:RUNNER_TEMP/let-go.txt"
++            diskpart /s "$env:RUNNER_TEMP/let-go.txt"
++            Remove-Item -Force $disk
++          }
