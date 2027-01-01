@@ -1,0 +1,33 @@
+diff --git a/rust/crates/neue-pages/src/sync/tests/ended_between.rs b/rust/crates/neue-pages/src/sync/tests/ended_between.rs
+index e1ecc472d7..ed9dab04cc 100644
+--- a/rust/crates/neue-pages/src/sync/tests/ended_between.rs
++++ b/rust/crates/neue-pages/src/sync/tests/ended_between.rs
+@@ -74,3 +74,28 @@ fn half_a_line_of_what_was_coming_says_nothing() {
+         assert_eq!(both(&pair, at), [Some("\"two\"".to_string()), Some("\"two\"".to_string())], "{part}");
+     }
+ }
++
++/// What did not come, with what was here as it was: it is no edit of this device's either, and what was sent comes.
++#[test]
++fn what_did_not_come_over_what_stands_still_comes() {
++    for at in FILES {
++        for after in 0..40 {
++            let pair = Pair::new();
++            pair.desk.write(at, "\"one\"");
++            pair.settle();
++            later(60_000);
++            pair.desk.write(at, "\"two\"");
++            pair.sync(&pair.desk);
++            later(60_000);
++            let place = pair.place();
++            let ended = pair.phone.sync(&super::Fails { place: &place, left: Cell::new(after), after: false }).is_err();
++            pair.phone.restart();
++            later(60_000);
++            pair.settle();
++            assert_eq!(both(&pair, at), [Some("\"two\"".to_string()), Some("\"two\"".to_string())], "{at} {after}");
++            if !ended {
++                break;
++            }
++        }
++    }
++}
