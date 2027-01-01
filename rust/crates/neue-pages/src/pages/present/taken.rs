@@ -142,11 +142,12 @@ fn details(take: &Take, takes: &Takes, zone: fn(i64) -> i64) -> String {
         let kind = name.rsplit('.').next().unwrap_or_default();
         format!("video: {}", take.rendered_codec.as_deref().map_or(kind, |codec| encoder_pick::describe(codec)))
     });
+    let clicks = take.events.iter().filter(|event| event.kind == TakeEvent::GO).count();
     let said = [
         Some(cards::saved_at(take.started_at, zone(take.started_at)).replace(" \u{b7} ", ", ")),
         Some(if take.camera.is_some() { "camera" } else { "no camera" }.to_string()),
         Some(if take.audio.is_some() { "sound" } else { "no sound" }.to_string()),
-        Some(format!("{} clicks", take.events.iter().filter(|event| event.kind == TakeEvent::GO).count())),
+        Some(if clicks == 1 { "1 click".to_string() } else { format!("{clicks} clicks") }),
         size.map(|size| take_paths::size(i64::try_from(size).unwrap_or(i64::MAX))),
         Some(video.unwrap_or_else(|| if renders { "rendering" } else { "not rendered yet" }.to_string())),
     ];

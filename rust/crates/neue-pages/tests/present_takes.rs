@@ -917,6 +917,7 @@ fn the_notes_takes_stand_in_front_of_the_show() {
     t.pass(1_500);
     t.press("Takes");
     t.until("read", |t| t.says("Takes of ") && t.says("Take 1"));
+    assert!(t.says(" \u{b7} 1 click \u{b7} "), "{:?}", t.window.said());
     assert!(!t.says("The app closed while this take was recording"), "the one under way is no take yet");
     assert!(present(&t.window).playing.is_some() && takes::recording(&t.window.hands.app));
     let why_not = |n: usize| t.window.why_not(&format!("present:foot:0:{n}"));

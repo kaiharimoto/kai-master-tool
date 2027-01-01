@@ -100,6 +100,13 @@ impl Source {
     }
 }
 
+/// What a profile of the deck `name` is called until somebody says otherwise: a deck called "Lamp deck" does not say it twice.
+#[must_use]
+pub fn titled(name: &str) -> String {
+    let says = name.rsplit(' ').next().is_some_and(|last| last.eq_ignore_ascii_case("deck"));
+    if says { format!("{name} profile") } else { format!("{name} deck profile") }
+}
+
 /// The library's deck called `id`.
 pub fn saved(app: &App, id: &str) -> Option<Source> {
     let stored = neue_store::decks::by_id(app.library.as_deref()?, id).ok()??;
@@ -445,5 +452,17 @@ pub fn compiling(
         let card = |id: i32| cards.by_id(CardId(id));
         let data = ProfileInputs::new(deck, guide.as_ref(), &card).map_err(|why| why.to_string())?;
         attach(data.compile(&plan, &id, now(), &Map::default(), &mut random)?, &files, &prints)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::titled;
+
+    #[test]
+    fn a_profile_says_deck_once() {
+        assert_eq!(titled("Lamp of Tin"), "Lamp of Tin deck profile");
+        assert_eq!((titled("deck"), titled("Lamp Deck")), ("deck profile".into(), "Lamp Deck profile".into()));
+        assert_eq!(titled("Sundeck"), "Sundeck deck profile");
     }
 }
