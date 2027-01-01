@@ -21,7 +21,9 @@
   the second tree, nor do the merges that keep them here.
 - **The small mistakes of `neue-store/src/backup.rs`**: 550 tried, 62 not seen. `cfa57b0990` holds a damaged backup to its room and asks what it is known
   by. No fault in the code.
-- **B1724**, a deck changed on two devices (reviewer A reads, critic A the words): `neue-pages/src/sync/twice.rs`. Each of the two devices says it
+- **For LATER, from reviewer A, by reading**: a third device that has the same name as the one that lost, and meets the deck and its copy in one sync,
+  says "yours" of a copy that was never its own, and has the Undo step where the deck is open. Nothing is lost by it.
+- **B1724**, a deck changed on two devices (`1ccb63e1cb`, `a969426bec`; reviewer A's and critic A's yes): `neue-pages/src/sync/twice.rs`. Each of the two devices says it
   once, whichever settled it: "“Lantern Parade” was changed on two devices. Both are kept: yours is “Lantern Parade (from Desk)”. Undo puts yours back
   here; the other is then under History.", with *Open it*. One's own version is the oldest step of Undo where the deck is open; what came is kept among the deck's versions first, so
   that Undo loses it nowhere. Settings keeps what the last sync that did something did. **Kai sees it before it joins**:
