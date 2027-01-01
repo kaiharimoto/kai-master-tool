@@ -1102,5 +1102,7 @@ to hunt/platform's `9718b73834` (B1760) and to r67b-apps' `550af2fd4f` in words 
 
 **r713 `348a7a0ae3`** (B1870, B1873): yes; as_of 5, past_day 3, two plants caught. **improve-a `1dbd0d61c7`** (B1887, the picture): yes. **r67c `d713716d5b`** (the next question by itself): yes, by reading and the picture; a second click of two answers nothing for 0.7 s. **A day on a train's line**: [critic-a-on-a-train.md](critic-a-on-a-train.md), two musts.
 
+**r67b-apps `9679b13f5a`, `79034ba024`** (B1872, B1893): yes; sync, start and keeping 137 green, one plant tried. Two shoulds: *Sign in* alone should not silence the word for good, and "everything is as it was" is more than a backup holds. **r64b `030192f69a`** (B1900) and **r72a-decks `30e5f013b9`** (B1850, B1854, B1871): yes to words and pictures.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
