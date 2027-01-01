@@ -236,6 +236,8 @@ the deck changed while a lesson is kept.
    rel-installs' mended reader, 46ea8f0535: **yes** (its own test, my probes, and 32 made-up files each in a place of its own). Its boxes on a Windows PC were not run by me.
    r67c's laying, 4cdaa906c7: **yes**, the join alone. hunt/platform's c2bcde99c2, fd17e76834, dc54883a62, 6cf99a1086, and its sync's merge as laid (f8f4f26986, 687c16e83c, 7a16cca973; last of all,
    once no Kotlin app syncs): **yes**. Its plays against the older engines are its own, not run by me.
+   r62-book's 2bd7c78c5b, c54b3cc865, ac8d22aa03 and 2d63ac228e: **yes**. One gap in the last, no worse than before it: an Undo puts a chapter or a block back without what a newer app wrote in
+   it, though the version before has it ([a test that falls](review-a-undo-whole.patch), on 5c23f4f70c).
    **Next**: what was not read of the one difference below, and whatever joins the second tree after 732f1b1b2f.
 
 **The second tree (44ff01bbbd) against 1.90.3 as one difference, the stores' half.** What two series do together, each missed by reading one alone:
