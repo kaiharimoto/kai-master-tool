@@ -1599,6 +1599,16 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "others",
         "what Ai has cost is said of a connection that is gone by it, which neue-ai's helping asks",
     ),
+    (
+        "ai/cli/claude.rs",
+        "that_goes_on",
+        "an answer that goes on with a conversation is read by it, which neue-ai's cli_backend asks",
+    ),
+    (
+        "ai/usage/spend.rs",
+        "by_key",
+        "what Ai has cost says by it what a key paid of a plan's app, which neue-ai's paid_by_key asks",
+    ),
     ("ai/trace/run_trace.rs", "VIDEO", "run_words says it, which neue-ai's helping asks"),
     ("ai/providers/prices.rs", "with", "a conversation's own count adds each request by it, which prices_by_hand asks"),
     ("ai/check/fact_check.rs", "NOT_RUN", "fact_check::summary says it, which fact-check asks"),

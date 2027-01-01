@@ -836,6 +836,17 @@ fn what_the_runs_used_is_said_a_connection_at_a_time() {
     let line = neue_core::ai::trace::run_trace::line(&run.finish(neue_pages::library::now(), false)).expect("a line");
     put(&w, "ai/traces/2026-12-24.jsonl", &line);
     assert_ne!(asked(&mut w, "usage_status", "{}").content, none, "a run's use is counted");
+    // A plan's app that an API key paid for: money, and said to be.
+    w.hands.app.update_settings(|s| {
+        s.ai.connections = vec![connection(r#"{"id":"c","provider":"claude-code","label":"Lamp"}"#)];
+    });
+    let (now, paid) = (neue_pages::library::now(), |now: i64| {
+        format!(r#"{{"provider":"claude-code","started":{now},"usage":{{"input":9}},"costUsd":0.75,"byKey":true}}"#)
+    });
+    put(&w, "ai/traces/2026-12-24.jsonl", &paid(now));
+    let said = asked(&mut w, "usage_status", "{}").content;
+    assert!(said.contains("Lamp, paid by an API key: \u{2248} $0.75 this week"), "{said}");
+    assert!(said.contains("0 this week (0 runs"), "and none of it the plan's: {said}");
 }
 
 // ---- a study's own tools ----------------------------------------------------------------------------------------------

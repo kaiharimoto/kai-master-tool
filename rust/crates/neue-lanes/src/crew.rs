@@ -679,7 +679,12 @@ pub fn crew_routes(input: &Value) -> Value {
                 .iter()
                 .map(|r| routes::resolve(&route(r), &connections, connections.first(), &listed))
                 .collect();
-            let (priced, plan) = routes::budgetable(&panel().expect("a panel"), &to);
+            let panel = panel().expect("a panel");
+            // The plans' apps that an API key pays for, where that is asked.
+            let (priced, plan) = match input.get("byKey") {
+                Some(_) => routes::budgetable_where(&panel, &to, &|on| all(input, "byKey").contains(&on.provider)),
+                None => routes::budgetable(&panel, &to),
+            };
             json!([priced, plan])
         }
         "campaign" => {

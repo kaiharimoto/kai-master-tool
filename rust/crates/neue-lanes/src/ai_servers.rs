@@ -439,6 +439,7 @@ fn heard(e: &BackendEvent) -> String {
         BackendEvent::Failed { message, auth, retryable } => format!("failed {auth} {retryable} {message}"),
         BackendEvent::Delivered(_) => "delivered".to_string(),
         BackendEvent::AsksToWait(seconds) => format!("asks for {seconds}"),
+        BackendEvent::PaidByKey(by_key) => format!("paid by a key: {by_key}"),
         BackendEvent::Begun(u) => format!("begun {}", usage(u)),
         BackendEvent::Taken(left) => format!("taken but {left}"),
         BackendEvent::Spent(u) => format!("spent {}", usage(u)),

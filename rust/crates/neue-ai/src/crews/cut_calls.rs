@@ -65,7 +65,7 @@ pub(super) fn owed(
     from: &str,
     stood: &Stood,
     system: &str,
-    (tools, on): (&[ToolSpec], &AiConnection),
+    (tools, on, by_key): (&[ToolSpec], &AiConnection, bool),
 ) -> Option<(Usage, &'static str)> {
     let spent = log.iter().rposition(|e| is_own(e, from));
     let begins = [crew_log::STARTED, crew_log::RESUMED, crew_log::ROOT_BUSY];
@@ -103,7 +103,7 @@ pub(super) fn owed(
         Before { asked: size(&turns[..answered], &[]), ..before }
     });
     let asked = size(turns, if before.is_some() { &[] } else { tools });
-    Some(Cut { asked, began, before, ..Cut::default() }.left(on, plan).for_a_crew())
+    Some(Cut { asked, began, before, ..Cut::default() }.left(on, (plan, by_key)).for_a_crew())
 }
 
 /// How many of `log`'s calls were cut off and reckoned, in the words the person reads; none where none was.
@@ -142,7 +142,9 @@ impl Crews {
             let id = t.lane.strip_prefix(CLI).or_else(|| t.lane.strip_prefix(API))?;
             let stood = if t.resumable { Stood::At(self.left_at(conversation, &t.id)?) } else { Stood::Unknown };
             let role = agent_role::named(Some(&t.role))?;
-            Some(call(&t.id, owed(log, &t.id, &stood, &role.instructions, (&tools, on(id)?))?))
+            let on = on(id)?;
+            let on = (&*tools, on, self.0.traces.by_key(on));
+            Some(call(&t.id, owed(log, &t.id, &stood, &role.instructions, on)?))
         });
         let mut out: Vec<CutCall> = agents.collect();
         let of_root = |e: &&CrewEntry| e.kind == crew_log::ROOT_BUSY || e.kind == crew_log::ROOT_IDLE;
@@ -152,7 +154,13 @@ impl Crews {
             && let Some(session) = self.0.app.session(conversation)
             && let Some(on) = session.connection.as_deref().and_then(on)
         {
-            let of = owed(log, crew_log::ROOT, &Stood::At(session.turns.clone()), &session.system, (&tools, on));
+            let of = owed(
+                log,
+                crew_log::ROOT,
+                &Stood::At(session.turns.clone()),
+                &session.system,
+                (&tools, on, self.0.traces.by_key(on)),
+            );
             out.extend(of.map(|of| call(crew_log::ROOT, of)));
         }
         out

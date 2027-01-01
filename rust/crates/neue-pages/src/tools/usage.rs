@@ -54,6 +54,10 @@ fn usage_lines(traces: &[RunTrace], now: i64, connections: &[AiConnection]) -> V
         if spend::is_plan(&c.provider) {
             out.push(format!("{name} (a plan): {}", plan_usage::NONE_WORDS));
             out.push(format!("  {}", spend::plan_words(&spend::plan(traces, now, &c.provider))));
+            if let Some(paid) = spend::by_key(traces, now, &c.provider) {
+                out.push(format!("{name}, paid by an API key: {}", spend::words(&paid.week, "this week")));
+                out.push(format!("  Today: {}", spend::words(&paid.day, "in the last 24 hours")));
+            }
         } else {
             let s = spend::api(traces, now, &c.provider, model);
             out.push(format!("{name}: {}", spend::words(&s.week, "this week")));

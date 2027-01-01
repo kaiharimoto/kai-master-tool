@@ -100,6 +100,8 @@ kotlinx_class! {
         "costUsd" => pub cost_usd: Option<f64> = None,
         /// The model the provider said answered.
         "served" => pub served: String = String::new(),
+        /// It ran in a plan's command-line app, and an API key paid for it.
+        "byKey" => pub by_key: bool = false,
     }
 }
 
@@ -122,6 +124,7 @@ impl Default for RunTrace {
             usage: Usage::default(),
             cost_usd: None,
             served: String::new(),
+            by_key: false,
         }
     }
 }
@@ -326,6 +329,7 @@ impl RunTracer {
             usage: self.usage.clone(),
             cost_usd: cost,
             served: self.served.clone(),
+            by_key: false,
         }
     }
 }

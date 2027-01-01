@@ -75,6 +75,18 @@ pub fn is_plan(provider: &str) -> bool {
     providers::by_id(Some(provider)).is_some_and(|p| matches!(p.wire, Wire::ClaudeCli | Wire::CodexCli))
 }
 
+/// Whether a run is a plan's: in its command-line app, and paid for by no key.
+fn on_a_plan(t: &RunTrace) -> bool {
+    is_plan(&t.provider) && !t.by_key
+}
+
+/// What runs in a plan's command-line app used that an API key paid for, as the app itself has the cost. None where there was none this week.
+#[must_use]
+pub fn by_key(traces: &[RunTrace], now: i64, provider: &str) -> Option<Api> {
+    let paid: Vec<RunTrace> = traces.iter().filter(|t| t.by_key).cloned().collect();
+    Some(api(&paid, now, provider, None)).filter(|api| api.week.runs > 0)
+}
+
 /// `Spend.api(traces, now, provider, model)`.
 #[must_use]
 pub fn api(traces: &[RunTrace], now: i64, provider: &str, model: Option<&str>) -> Api {
@@ -90,7 +102,7 @@ pub fn api(traces: &[RunTrace], now: i64, provider: &str, model: Option<&str>) -
 /// `Spend.plan(traces, now, provider)`.
 #[must_use]
 pub fn plan(traces: &[RunTrace], now: i64, provider: &str) -> Plan {
-    let mine = || traces.iter().filter(|t| t.provider == provider);
+    let mine = || traces.iter().filter(|t| t.provider == provider && !t.by_key);
     Plan { provider: provider.to_string(), five_hours: window(mine(), now, 5 * HOUR), week: window(mine(), now, WEEK) }
 }
 
@@ -107,14 +119,16 @@ pub fn others(traces: &[RunTrace], now: i64, connections: &[AiConnection]) -> Ve
     let said = |t: &RunTrace| {
         let on =
             |c: &AiConnection| c.provider == t.provider && (crate::kotlin::is_blank(&c.model) || c.model == t.model);
-        connections.iter().any(on)
+        // A plan's line says all of its provider's, by whichever key.
+        connections.iter().any(|c| on(c) || is_plan(&t.provider) && c.provider == t.provider)
     };
     let mut out: Vec<(String, Api)> = Vec::new();
-    for t in traces.iter().filter(|t| !is_plan(&t.provider) && !said(t)) {
+    for t in traces.iter().filter(|t| !on_a_plan(t) && !said(t)) {
         if out.iter().any(|(_, api)| api.provider == t.provider && api.model.as_ref() == Some(&t.model)) {
             continue;
         }
-        let spent = api(traces, now, &t.provider, Some(&t.model));
+        let paid: Vec<RunTrace> = traces.iter().filter(|t| !on_a_plan(t)).cloned().collect();
+        let spent = api(&paid, now, &t.provider, Some(&t.model));
         let own = |of: &&RunTrace| of.provider == t.provider && of.model == t.model;
         let name = if traces.iter().filter(own).all(|t| t.mode == VIDEO) {
             format!("Videos watched by {}", t.model)

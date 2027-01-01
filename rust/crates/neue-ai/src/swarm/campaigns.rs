@@ -759,8 +759,9 @@ impl Swarms {
         if any.into_iter().fold(0, i64::wrapping_add) == 0 && used.cost_usd.is_none() {
             return Ok(());
         }
-        let plan = spend::is_plan(&connection.provider);
-        let dollars = dollars_of(connection, used, unpriced);
+        let by_key = self.0.crews.traces().by_key(connection);
+        let plan = spend::is_plan(&connection.provider) && !by_key;
+        let dollars = dollars_of((connection, by_key), used, unpriced);
         let spent = CampaignEntry {
             connection: connection.id.clone(),
             provider: connection.provider.clone(),

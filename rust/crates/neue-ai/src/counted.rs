@@ -17,6 +17,7 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Spent, ToolRunner, T
 use neue_core::ai::chat::Usage;
 use neue_core::ai::compaction;
 use neue_core::ai::providers::prices::{self, Price};
+use neue_core::ai::providers::providers;
 use neue_core::ai::queued::Queued;
 use neue_core::stored::generated::AiConnection;
 
@@ -99,11 +100,11 @@ impl Cut {
     }
 
     /// It, a call of `on`'s that nobody took to its end.
-    pub fn left(&self, on: &AiConnection, plan: bool) -> Left {
+    pub fn left(&self, on: &AiConnection, (plan, by_key): (bool, bool)) -> Left {
         let price = price_of(on, plan);
         let used = self.reckoned(price);
         let price = price.map(|p| prices::cost(p, &used));
-        Left { used, price, plan, words: if plan { AT_LEAST } else { RECKONED } }
+        Left { used, price, plan, by_key, words: if plan { AT_LEAST } else { RECKONED } }
     }
 }
 
@@ -126,6 +127,8 @@ pub(crate) struct Left {
     /// Its list price, where there is one.
     price: Option<f64>,
     plan: bool,
+    /// An API key pays for what the plan's app runs.
+    by_key: bool,
     /// What is said of it.
     pub words: &'static str,
 }
@@ -134,7 +137,7 @@ impl Left {
     /// As it goes into a crew's log. One of a plan's that has no price costs nothing there: with none at all a budget in dollars could
     /// not be read any more, and one agent called off would end a night's run.
     pub fn for_a_crew(self) -> (Usage, &'static str) {
-        let cost = self.used.cost_usd.or(self.price).or(self.plan.then_some(0.0));
+        let cost = self.used.cost_usd.or(self.price).or((self.plan && !self.by_key).then_some(0.0));
         (Usage { cost_usd: cost, ..self.used }, self.words)
     }
 
@@ -166,6 +169,7 @@ enum Ended {
 struct Call {
     on: Arc<AiConnection>,
     plan: bool,
+    by_key: bool,
     of: Cut,
     ended: Ended,
     /// What it used, once that was told whole.
@@ -173,6 +177,16 @@ struct Call {
 }
 
 impl Call {
+    /// A command-line app that an API key pays for and that says what it used and not what that cost, as Codex does: at the list price of
+    /// its model, where there is one. Its one answer is many requests.
+    fn prices(&self, event: &mut BackendEvent) {
+        let (BackendEvent::Finished { usage: Some(used), .. } | BackendEvent::Spent(used)) = event else { return };
+        // Claude Code says it, and where it does not, it is known to be unknown.
+        if self.by_key && used.cost_usd.is_none() && self.on.provider == providers::CODEX.id {
+            used.cost_usd = prices::of("openai", &self.on.model).map(|price| prices::of_many(price, used));
+        }
+    }
+
     /// Whether `event` tells a use that is to be taken.
     fn hears(&mut self, event: &BackendEvent) -> bool {
         match event {
@@ -197,10 +211,10 @@ impl Call {
 
     fn left(&self) -> Option<Left> {
         match self.ended {
-            Ended::No | Ended::Lost => Some(self.of.left(&self.on, self.plan)),
+            Ended::No | Ended::Lost => Some(self.of.left(&self.on, (self.plan, self.by_key))),
             Ended::Whole | Ended::Handed => self.used.clone().map(|used| {
                 let price = price_of(&self.on, self.plan).map(|p| prices::cost(p, &used));
-                Left { used, price, plan: self.plan, words: "" }
+                Left { used, price, plan: self.plan, by_key: self.by_key, words: "" }
             }),
             Ended::Refused => None,
         }
@@ -311,7 +325,7 @@ impl<'a, M: ModelBackend> Counted<'a, M> {
                 // Its end was heard and whoever asked had let go: the whole of it is known. Else it is handed on now.
                 (Ended::Whole, Some(used)) => writes(&priced(used, &self.on), ""),
                 (Ended::No | Ended::Lost, _) => {
-                    let (used, words) = call.of.left(&self.on, call.plan).for_a_crew();
+                    let (used, words) = call.of.left(&self.on, (call.plan, call.by_key)).for_a_crew();
                     writes(&used, words);
                 }
                 _ => {}
@@ -341,12 +355,25 @@ impl<M: ModelBackend> Counted<'_, M> {
             let before = known.before.clone().filter(|_| !plan);
             let anew = before.as_ref().is_some_and(|before| before.is_not_the_start_of(request));
             let of = Cut { asked, began: Some(began), before, anew, ..Cut::default() };
-            let call = Call { on: self.on.clone(), plan, of, ended: Ended::No, used: None };
+            let by_key = plan && known.run.as_ref().is_some_and(|(book, _)| book.by_key(&self.on));
+            let call = Call { on: self.on.clone(), plan, by_key, of, ended: Ended::No, used: None };
             known.call = Some(call.clone());
             call
         };
         let calls = &self.calls;
-        let over = ask(&mut self.model, &mut |event| {
+        let over = ask(&mut self.model, &mut |mut event| {
+            if let BackendEvent::PaidByKey(by_key) = event {
+                let run = calls.known().run.clone();
+                if let Some((book, _)) = run {
+                    book.paid(&call.on.provider, by_key);
+                }
+                call.by_key = by_key;
+                if let Some(open) = &mut calls.known().call {
+                    open.by_key = by_key;
+                }
+                return ControlFlow::Continue(());
+            }
+            call.prices(&mut event);
             let uses = call.hears(&event);
             {
                 let mut known = calls.known();

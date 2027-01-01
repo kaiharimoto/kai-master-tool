@@ -862,6 +862,7 @@ fn a_program_cut_off_anywhere_is_never_taken_for_done() {
 
 /// What an answer is counted at: `total` is what Claude Code `version` states, on a conversation begun here or gone on with.
 fn stated(version: &str, model: &str, goes_on: bool, results: &[(i64, f64)]) -> Option<f64> {
+    let turns = i64::try_from(results.len()).expect("few");
     let init = format!(
         r#"out {{"type":"system","subtype":"init","session_id":"s1","model":"{model}","claude_code_version":"{version}","mcp_servers":[]}}"#
     );
@@ -882,7 +883,12 @@ fn stated(version: &str, model: &str, goes_on: bool, results: &[(i64, f64)]) -> 
     let events = one.turn(&asks);
     assert_eq!(after(&one.args(), "--resume").is_some(), goes_on);
     match events.last() {
-        Some(BackendEvent::Finished { usage: Some(used), .. }) => used.cost_usd,
+        Some(BackendEvent::Finished { usage: Some(used), .. }) => {
+            // Each turn's tokens are its own, and are counted once.
+            let each = (used.input, used.output, used.cache_read, used.cache_write);
+            assert_eq!(each, (1_000 * turns, 1_000 * turns, 10_000 * turns, 4_000 * turns));
+            used.cost_usd
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -907,4 +913,24 @@ fn an_answer_that_goes_on_costs_its_own_and_not_the_conversations_whole() {
         assert!(near(says, dollars), "{version} {goes_on} {results:?}: {says:?}, and it is {dollars}");
     }
     assert_eq!(stated("2.1.318", "made-up-1", true, &[(0, 0.7)]), None, "not known, and not said to be all of it");
+}
+
+/// Its first line says where its key comes from, which is whether a key pays; an older one says nothing.
+#[test]
+fn claude_code_says_whether_a_key_pays() {
+    for (source, says) in [
+        (r#","apiKeySource":"ANTHROPIC_API_KEY""#, Some(true)),
+        (r#","apiKeySource":"apiKeyHelper""#, Some(true)),
+        (r#","apiKeySource":"/login managed key""#, Some(true)),
+        (r#","apiKeySource":"none""#, Some(false)),
+        (r#","apiKeySource":"""#, None),
+        (r#","apiKeySource":null"#, None),
+        ("", None),
+    ] {
+        let init = INIT.replace(r#","mcp_servers""#, &format!(r#"{source},"mcp_servers""#));
+        let events = One::claude(&[&*init, ANSWERS, NOTED, DONE]).turn(&request("Who pays?"));
+        let said: Vec<bool> =
+            events.iter().filter_map(|e| if let BackendEvent::PaidByKey(by) = e { Some(*by) } else { None }).collect();
+        assert_eq!(said, Vec::from_iter(says), "{source}");
+    }
 }

@@ -2,20 +2,34 @@
 //! past two weeks deleted. This device's alone, and never a word of the conversation: when it ran, which tools, how long,
 //! what it cost.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend};
+use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::ai::trace::run_trace::{self, RunTrace, RunTracer};
+use neue_core::ai::usage::spend;
 use neue_core::stored::generated::AiConnection;
 use neue_profile::DataRoot;
 
 use crate::counted::{Calls, Counted, Left};
+use crate::programs::find;
 
 /// Where they are, in the data folder.
 const FOLDER: &str = "ai/traces";
 /// `AiTraces.MAX`: how many of this launch's are kept at hand.
 const MOST: usize = 200;
+
+/// Whether a key stands in the environment that `provider`'s app is started in and takes before the plan: by Claude Code's documentation with
+/// `-p` always, and by Codex's in `codex exec`. That there is one, and nothing of it.
+fn key_in_the_environment(provider: &str) -> bool {
+    let name = match providers::by_id(Some(provider)).map(|p| p.wire) {
+        Some(Wire::ClaudeCli) => "ANTHROPIC_API_KEY",
+        Some(Wire::CodexCli) => "CODEX_API_KEY",
+        _ => return false,
+    };
+    find::env(name).is_some()
+}
 
 /// The clock a run is dated by.
 pub trait Clock: Send + Sync {
@@ -44,6 +58,8 @@ struct Held {
     given: HashSet<String>,
     /// The day the old ones were last looked for.
     pruned: String,
+    /// What each plan's command-line app last said of who pays for it: whether an API key does.
+    keys: HashMap<String, bool>,
 }
 
 impl Held {
@@ -167,7 +183,26 @@ impl Traces {
         }
     }
 
+    /// What `provider`'s command-line app says of who pays: its own word as it runs, or as it is asked who is signed in.
+    pub fn paid(&self, provider: &str, by_key: bool) {
+        self.held().keys.insert(provider.to_string(), by_key);
+    }
+
+    /// Whether what `connection` runs in a plan's command-line app is paid for by an API key: by what the app last said, and until it says
+    /// anything by whether there is a key in the environment it is started in, which it takes before the plan.
+    #[must_use]
+    pub fn by_key(&self, connection: &AiConnection) -> bool {
+        self.pays_by_key(&connection.provider)
+    }
+
+    fn pays_by_key(&self, provider: &str) -> bool {
+        let said = self.held().keys.get(provider).copied();
+        said.unwrap_or_else(|| key_in_the_environment(provider))
+    }
+
     fn keep(&self, trace: RunTrace) {
+        let by_key = spend::is_plan(&trace.provider) && self.pays_by_key(&trace.provider);
+        let trace = RunTrace { by_key, ..trace };
         let today = self.0.clock.today();
         let mut held = self.held();
         // Written while it is held: two runs ending together never run their lines into each other.

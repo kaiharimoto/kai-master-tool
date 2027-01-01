@@ -499,6 +499,11 @@ fn what_the_runs_used_is_read_by_connection_each_time_it_is_opened() {
         "another model's is not this one's: {:?}",
         w.said()
     );
+    // What a key paid for in a plan's app is money, beside what the plan had.
+    let by_key = run("claude-code", "made-up", 2).replace(r#""costUsd":1.25"#, r#""costUsd":0.75,"byKey":true"#);
+    day("2026-01-03", &[run("claude-code", "made-up", 1), by_key]);
+    used(&mut w, "paid by an API key: \u{2248} $0.75 this week");
+    assert!(w.mentions("$0.75 in the last 24 hours") && w.mentions("2 this week (1 runs"), "{:?}", w.said());
     set(&mut w, |ai| ai.connections.clear());
     used(&mut w, "No connection is set up.");
 }

@@ -326,6 +326,10 @@ impl ClaudeStream {
         if let Some(model) = str(o, "model").filter(|m| !kotlin::is_blank(m)) {
             self.served = model.to_string();
         }
+        // Where its key comes from, and never the key: "none" is the plan, or a sign-in of another kind, and not said is not known.
+        if let Some(source) = str(o, "apiKeySource").filter(|source| !kotlin::is_blank(source)) {
+            out.push(BackendEvent::PaidByKey(!matches!(source, "none" | "oauth")));
+        }
         self.whole_cost = self.goes_on && str(o, "claude_code_version").is_some_and(states_the_whole);
         let Some(Element::Array(servers)) = o.get("mcp_servers") else { return };
         let ours = servers.iter().filter_map(Element::as_object).find(|s| str(s, "name") == Some(MCP_NAME));

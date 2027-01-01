@@ -53,7 +53,10 @@ impl Crews {
         let panel = self.0.app.panel()?;
         let on = |role: &&'static str| (*role, self.route(routes::role_of(role).as_ref(), &panel, None));
         let roles: Vec<(&'static str, Resolved)> = routes::ROLES.iter().map(on).collect();
-        let (priced, plan) = routes::budgetable(&panel, &roles.iter().map(|(_, to)| to.clone()).collect::<Vec<_>>());
+        let (priced, plan) = {
+            let all = roles.iter().map(|(_, to)| to.clone()).collect::<Vec<_>>();
+            routes::budgetable_where(&panel, &all, &|on| self.0.traces.by_key(on))
+        };
         Some(Routed { roles, priced, plan })
     }
 

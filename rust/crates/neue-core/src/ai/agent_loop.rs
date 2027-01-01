@@ -99,6 +99,8 @@ pub enum BackendEvent {
         /// The model the provider says answered.
         served: String,
     },
+    /// A plan's command-line app says whether an API key pays for what it runs, and not the plan.
+    PaidByKey(bool),
     /// Words the person queued, taken in by a backend that runs its own loop.
     Delivered(ChatTurn),
     /// An app with a loop of its own has begun on what it was sent so far, the queued words too, but for this many of the last
@@ -500,7 +502,7 @@ impl AgentLoop {
                         failed = Some((message, auth, retryable));
                         ControlFlow::Continue(())
                     }
-                    BackendEvent::Begun(_) => ControlFlow::Continue(()),
+                    BackendEvent::Begun(_) | BackendEvent::PaidByKey(_) => ControlFlow::Continue(()),
                     BackendEvent::Taken(left) => emit(AgentEvent::Taken(left)),
                     BackendEvent::Lost { usage: None, .. } => {
                         (lost, uncounted) = (true, Some(provider_trouble::UNCOUNTED));

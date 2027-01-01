@@ -308,14 +308,27 @@ pub fn is_plan(provider: &str) -> bool {
 /// is anywhere in the crew.
 #[must_use]
 pub fn budgetable(panel: &AiConnection, routes: &[Resolved]) -> (bool, bool) {
+    budgetable_where(panel, routes, &|_| false)
+}
+
+/// The same where `by_key` says of a plan's app that an API key pays for what it runs: the app states what that cost.
+#[must_use]
+pub fn budgetable_where(
+    panel: &AiConnection,
+    routes: &[Resolved],
+    by_key: &dyn Fn(&AiConnection) -> bool,
+) -> (bool, bool) {
+    let plan = |on: &AiConnection| is_plan(&on.provider) && !by_key(on);
+    let stated = |on: &AiConnection| is_plan(&on.provider) && by_key(on);
     let to = || {
         routes.iter().filter_map(|r| match r {
             Resolved::To(to) => Some(to),
             Resolved::Not(_) => None,
         })
     };
-    let priced = price(panel, &panel.model).is_some() && to().all(|t| t.price.is_some());
-    (priced, is_plan(&panel.provider) || to().any(|t| is_plan(&t.connection.provider)))
+    let priced = (stated(panel) || price(panel, &panel.model).is_some())
+        && to().all(|t| t.price.is_some() || stated(&t.connection));
+    (priced, plan(panel) || to().any(|t| plan(&t.connection)))
 }
 
 /// A profile's name to each role's model.

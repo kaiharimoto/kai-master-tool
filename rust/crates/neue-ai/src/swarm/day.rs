@@ -16,9 +16,9 @@ use neue_core::stored::generated::AiConnection;
 use super::{Swarms, held};
 use crate::remote::kept;
 
-/// What `used` on `connection` cost, at list prices: none for a plan's answer, and none where it is not known.
-pub(super) fn dollars_of(connection: &AiConnection, used: &Usage, unpriced: bool) -> Option<f64> {
-    if spend::is_plan(&connection.provider) {
+/// What `used` on `connection` cost, at list prices: none for a plan's answer, where not `by_key`, and none where it is not known.
+pub(super) fn dollars_of((connection, by_key): (&AiConnection, bool), used: &Usage, unpriced: bool) -> Option<f64> {
+    if spend::is_plan(&connection.provider) && !by_key {
         return None;
     }
     let price = prices::of_connection(&connection.provider, connection.base_url.as_deref(), &connection.model);
@@ -71,7 +71,7 @@ impl Swarms {
             let on = known.iter().find(|k| k.id == writer.connection)?;
             let on = AiConnection { model: writer.model.clone(), ..on.clone() };
             let crew = self.0.crews.of(&u.conversation).snapshot();
-            dollars_of(&on, &crew.spent, crew.unpriced)
+            dollars_of((&on, self.0.crews.traces().by_key(&on)), &crew.spent, crew.unpriced)
         });
         logged + so_far.sum::<f64>()
     }

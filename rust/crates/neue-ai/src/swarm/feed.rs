@@ -228,7 +228,11 @@ impl Swarms {
             let (theirs, others): (Vec<_>, Vec<_>) = all.iter().partition(of);
             theirs.into_iter().chain(others).map(|c| RouteStep::new(&c.id, "")).collect::<Vec<_>>()
         };
-        let plans = all.iter().filter(|c| spend::is_plan(&c.provider)).map(|c| RouteStep::new(&c.id, "")).collect();
+        let plans = all
+            .iter()
+            .filter(|c| spend::is_plan(&c.provider) && !self.0.crews.traces().by_key(c))
+            .map(|c| RouteStep::new(&c.id, ""))
+            .collect();
         let named = [("Claude first", first("anthropic")), ("OpenAI first", first("openai")), ("Plans only", plans)];
         let kept = named.into_iter().filter(|(_, steps)| !steps.is_empty());
         kept.map(|(name, steps)| (name.to_string(), steps)).collect()

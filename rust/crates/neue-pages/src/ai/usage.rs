@@ -52,6 +52,10 @@ fn lines(traces: &[RunTrace], now: i64, connections: &[AiConnection]) -> Vec<Str
         if spend::is_plan(&c.provider) {
             out.push(format!("{name} (a plan): {}", plan_usage::NONE_WORDS));
             out.push(spend::plan_words(&spend::plan(traces, now, &c.provider)));
+            if let Some(paid) = spend::by_key(traces, now, &c.provider) {
+                out.push(format!("{name}, paid by an API key: {}", spend::words(&paid.week, "this week")));
+                out.push(format!("Today: {}", spend::words(&paid.day, "in the last 24 hours")));
+            }
         } else {
             let spent = spend::api(traces, now, &c.provider, model);
             out.push(format!("{name}: {}", spend::words(&spent.week, "this week")));
