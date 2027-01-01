@@ -71,8 +71,8 @@ pub struct Asked {
     pub deck: Option<String>,
     /// The opponent's deck, when it was asked for from a matchup.
     pub against: Option<String>,
-    /// The field it is sided in, when that is another than its own web: the event's it is taken to.
-    pub web: Option<String>,
+    /// Whether it was asked from the event it is taken to, whose field it is sided in then, whichever that is by now (B1807).
+    pub at_event: bool,
     /// How often another deck had come to the builder as this was asked: one more since, and Siding sides that one.
     moved: u64,
 }
@@ -486,23 +486,22 @@ impl Webs {
 
     /// `side`: the Siding page opened on `deck`, against `against` when given.
     pub fn side(&mut self, app: &mut App, deck: &str, against: Option<&str>) {
-        self.side_in(app, deck, against.map(Whom::Deck), None);
+        self.side_in(app, deck, against.map(Whom::Deck), false);
     }
 
     /// The same for the event a deck is taken to: in the event's field, which may be another than the web the deck is of (B1772).
     pub fn side_at_event(&mut self, app: &mut App, deck: &str, against: Option<Whom<'_>>) {
-        let web = self.event_field(app, deck).map(|web| web.id.clone());
-        self.side_in(app, deck, against, web);
+        self.side_in(app, deck, against, true);
     }
 
-    fn side_in(&mut self, app: &mut App, deck: &str, against: Option<Whom<'_>>, field: Option<String>) {
+    fn side_in(&mut self, app: &mut App, deck: &str, against: Option<Whom<'_>>, at_event: bool) {
         if let Some(web) = self.library.web_of(Some(deck)).map(|w| w.id.clone()) {
             self.selected = Some(web);
         }
-        self.asked = Asked { deck: Some(deck.to_string()), against: None, web: field, moved: app.builder.moved };
+        self.asked = Asked { deck: Some(deck.to_string()), against: None, at_event, moved: app.builder.moved };
         let (against, said) = against.map(|whom| self.meets(app, deck, whom)).unwrap_or_default();
         self.asked.against = against;
-        self.stand(app);
+        self.stands(app, true);
         app.go(PageId::Siding, None);
         if let Some(words) = said {
             app.note(words);
@@ -529,7 +528,8 @@ impl Webs {
                 }
                 let outside = field.filter(|_| outside);
                 let named = |web: &DeckWeb| {
-                    format!("{} is not in {}. It is sided here on its own.", them.entry.named(), web.named())
+                    let counts = if self.asked.at_event { ": add it to the field and its share counts" } else { "" };
+                    format!("{} is not in {}. It is sided here on its own{counts}.", them.entry.named(), web.named())
                 };
                 (Some(id.to_string()), outside.map(named))
             }
@@ -537,7 +537,19 @@ impl Webs {
                 if let Some(plan) = plans.against(None, Some(name)) {
                     return (Some(format!("{LOOSE}{}", plan.id)), None);
                 }
-                nobody(format!("No deck here is called {name}. Add it as a new opponent, or choose who it is."))
+                // A deck of the library is that deck, in the field or not; and the person's own is the mirror.
+                let exactly = |d: &&StoredDeck| d.entry.name == name;
+                let alike = || self.decks.iter().find(|d| prep::called(&d.entry.name, name));
+                match self.decks.iter().find(exactly).or_else(alike) {
+                    Some(own) if own.entry.id == deck => nobody(format!(
+                        "{} is your own deck. To side the mirror, add it as a new opponent.",
+                        own.entry.named()
+                    )),
+                    Some(them) => self.meets(app, deck, Whom::Deck(&them.entry.id)),
+                    None => {
+                        nobody(format!("No deck here is called {name}. Add it as a new opponent, or choose who it is."))
+                    }
+                }
             }
         }
     }
@@ -551,19 +563,30 @@ impl Webs {
     /// The siding editor on the deck it sides now. Another deck came to the builder, and it sides that one. On another deck
     /// than before it is on whoever was asked for, on the turn it was on where the two are of one web. Whether it moved.
     pub fn stand(&mut self, app: &App) -> bool {
+        self.stands(app, false)
+    }
+
+    /// The same; `asked` where it is for somebody asked for just now.
+    fn stands(&mut self, app: &App, asked: bool) -> bool {
         if self.asked.moved != app.builder.moved {
             self.asked.moved = app.builder.moved;
             self.asked.deck = self.asked.deck.take().filter(|deck| Some(deck) == app.builder.deck_id.as_ref());
         }
         if self.asked.deck.is_none() {
-            self.asked.web = None;
+            self.asked.at_event = false;
         }
         let deck = self.asked.deck.clone().or_else(|| app.builder.deck_id.clone());
-        let own = |deck: &String| self.library.web_of(Some(deck)).map(|w| w.id.clone());
-        let web = |deck: &String| self.asked.web.clone().or_else(|| own(deck));
+        let event = |deck: &String| self.event_field(app, deck).filter(|_| self.asked.at_event);
+        let web = |deck: &String| event(deck).or_else(|| self.library.web_of(Some(deck))).map(|w| w.id.clone());
         let on = deck.map(|deck| (deck.clone(), web(&deck)));
         if on == self.editor.on {
             return false;
+        }
+        // In another field than it was: whoever was asked for was of the one before.
+        let moved =
+            self.editor.on.as_ref().is_some_and(|was| on.as_ref().is_some_and(|on| on.0 == was.0 && on.1 != was.1));
+        if moved && !asked {
+            self.asked.against = None;
         }
         let one_web = |was: &(String, Option<String>)| was.1.is_some() && on.as_ref().is_some_and(|on| on.1 == was.1);
         let turn = if self.editor.on.as_ref().is_some_and(one_web) { self.editor.turn } else { Turn::First };
@@ -603,8 +626,8 @@ impl Webs {
 
     /// The field the Siding page sides `deck` in: the event's where it was opened from the event, else the deck's.
     pub fn sided_in(&self, app: &App, deck: &str) -> Option<&DeckWeb> {
-        let asked = self.asked.web.as_deref().filter(|_| self.asked.deck.as_deref() == Some(deck));
-        asked.and_then(|web| self.library.by_id(Some(web))).or_else(|| self.field_of(app, deck))
+        let from_event = self.asked.at_event && self.asked.deck.as_deref() == Some(deck);
+        if from_event { self.event_field(app, deck) } else { self.field_of(app, deck) }
     }
 
     /// The field of the event `deck` is taken to, which is what Prep counts by, whatever web the deck is of; else the deck's own.

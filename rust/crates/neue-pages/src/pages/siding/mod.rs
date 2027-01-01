@@ -173,7 +173,7 @@ impl Page for Siding {
         match what {
             Unwind::Focus => self.writing = None,
             Unwind::Siding => app.with(|webs: &mut Webs, app| {
-                (webs.asked.deck, webs.asked.against, webs.asked.web) = (None, None, None);
+                (webs.asked.deck, webs.asked.against, webs.asked.at_event) = (None, None, false);
                 webs.stand(app);
             }),
             _ => {}

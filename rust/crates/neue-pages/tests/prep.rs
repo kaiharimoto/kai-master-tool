@@ -2538,3 +2538,72 @@ fn bricks_are_held_against_every_copy_of_a_starter() {
         assert!(line(own, own, &format!("\"{}\">=1", lost.name)).contains("(100%)"), "none of it in the deck");
     }
 }
+
+fn on_no_field_of_a_phone() -> Window {
+    let mut window = Window::over(Form::Phone { tall: true }, (1080, 9000), 2.625, PageId::Builder);
+    let deck = window.hands.app.builder.deck.clone();
+    let library = window.hands.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, "mine", "Made-up Lanterns", &deck, None, "", 5).expect("saved");
+    window.hands.app.with(|webs: &mut Webs, app| {
+        for web in webs.library().webs.clone() {
+            webs.delete(app, &web.id).expect("deleted");
+        }
+    });
+    window.go(PageId::Prep);
+    window.click("prep:new");
+    window.hands.app.with(|prep: &mut Prep, app| {
+        let event = prep.active().cloned().expect("an event");
+        prep.put_event(app, PrepEvent { deck_id: Some("mine".into()), ..event }, true, false);
+    });
+    window.hands.lay_out();
+    window
+}
+
+/// Made-up Lanterns, of a web with Made-up Kettles, at an event whose field is Made-up Herons; its siding opened for a round against `name`.
+fn sided_for_a_round_against(name: &str) -> Window {
+    let mut window = on_no_field_of_a_phone();
+    window.hands.app.with(|webs: &mut Webs, app| {
+        let id = webs.create(app, "Locals");
+        webs.add(app, &id, "Made-up Kettles", &neue_core::ydk::ydk_codec::YdkDocument::default(), "").expect("added");
+        let web = webs.library().by_id(Some(&id)).cloned().expect("a web");
+        webs.adopt(app, web.with(neue_core::web::deck_web::entry_of("mine", true, None)));
+    });
+    window.click("prep:in:foe");
+    for words in ["Made-up Herons", "30"] {
+        typed(&mut window, words);
+        window.key("enter");
+    }
+    window.hands.app.with(|prep: &mut Prep, _| prep.set_against(name));
+    tab(&mut window, 4);
+    window.settled();
+    window.click("prep:round-siding");
+    window.settled();
+    window
+}
+
+/// A deck of the library that the event's field does not hold, and one's own deck in the other player's hands, are decks that are here.
+#[test]
+fn a_deck_that_is_here_is_not_said_to_be_missing() {
+    for name in ["Made-up Kettles", "Made-up Lanterns"] {
+        let said = note(&sided_for_a_round_against(name));
+        assert!(!said.contains("No deck here"), "{name}: {said}");
+    }
+}
+
+/// The event given another field since is sided in that one.
+#[test]
+fn siding_goes_by_the_field_the_event_has_now() {
+    let mut window = sided_for_a_round_against("Made-up Herons");
+    window.go(PageId::Prep);
+    window.hands.app.with(|webs: &mut Webs, app| {
+        let id = webs.create(app, "Another room");
+        webs.add(app, &id, "Made-up Teapots", &neue_core::ydk::ydk_codec::YdkDocument::default(), "").expect("added");
+        app.with(|prep: &mut Prep, app| {
+            let event = prep.active().cloned().expect("an event");
+            prep.put_event(app, PrepEvent { web_id: Some(id), ..event }, true, false);
+        });
+    });
+    window.settled();
+    window.go(PageId::Siding);
+    assert!(window.mentions("Made-up Teapots"), "{:?}", window.said());
+}
