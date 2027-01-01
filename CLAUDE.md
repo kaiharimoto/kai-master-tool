@@ -62,16 +62,19 @@ NEUE_RS_DATA_DIR=/some/empty/folder cargo run -p neue-app
 cargo run -p neue-app -- --scene ../fixtures/ui/builder  # a made-up pool and deck; nothing is kept, nobody is asked
 cargo test -p neue-pages --test settings               # one file of tests; most work needs two or three
 cargo test -p neue-core                                # the rules
-cargo xtask parity                                     # every kept answer: some twelve minutes; --lane <name> asks one
+cargo xtask parity                                     # every kept answer: three to twelve minutes; --lane <name> asks one
 cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
 - **Never build with `--features switched` to try something.** That is the app itself: it opens the person's real data folder.
-- **Building everything takes memory.** On four cores and 16 GB use `-j 3`, and set `CARGO_PROFILE_DEV_DEBUG=0`. `cargo test -p neue-lanes`
+- **Set both for the whole session, before the first build**: `export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. They save the memory and most of
+  the disk: seven test programs took 23 GB without the second. One shell that forgot them builds everything again, large.
+- **Building everything takes memory.** On four cores and 16 GB use `-j 3`. `cargo test -p neue-lanes`
   takes tens of minutes: name the test files you want of it. `cargo run --release -p xtask -- parity` answers every lane in a few minutes,
   after a long first build. Ask by lane while you work, and the whole before you push.
-- **The folder `target` fills a disk**: 40 GB after some days of a few tests. `CARGO_INCREMENTAL=0` saves half of it, and what may always go is
+- **The folder `target` fills a disk** all the same after some days. What may always go is
   `target/debug/incremental` and the test programs (files without an ending in `target/debug/deps`).
+- **`cargo test` stops at the first program that fails**, and the rest are then not run: with several, or after a red one, add `--no-fail-fast`.
 - **Every test at once** is `tools/release/every-test.py`. `cargo test --workspace` builds 90 GB of programs before it runs one; this needs 15.
   An ordinary change does not need it here: `rust.yml` runs them all.
 - **Look at what you drew.** Every picture test draws without a screen. `NEUE_SHOTS_OUT=/tmp/shots cargo test -p neue-pages --test zen_shots`
@@ -85,6 +88,9 @@ cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warning
 
 ## The kept answers
 
+**Ask them before you change anything**: `cargo xtask parity`, and the picture, tool and `_asked` tests of your area, on the commit you begin from. What is red
+then is not yours: write it down, tell kai, and write none of it with your own. Asked afterwards, nobody can tell the two apart, and `--write` keeps both.
+
 `fixtures/parity/` holds some four hundred files of questions and answers, a **lane** each, and `rust/crates/neue-lanes` asks them of the
 code. They were written from the Kotlin app; now they are what the app does today. A lane that differs means one of two things:
 
@@ -93,15 +99,17 @@ code. They were written from the Kotlin app; now they are what the app does toda
   many answers it moved. Read that, then the diff of `fixtures/parity/`: every changed line is a changed behaviour, and the commit says why.
   A lane that agrees is left as it is.
 
+Unsure whether it was red before? Ask it on the commit before yours, in a worktree with a build folder of its own: a shared one reads the other tree's answers.
+
 **Run the whole of `cargo xtask parity` once your change is written**: it names the lanes that moved, and they are seldom the ones you would
-guess. One setting moves five, one key two or three, one tool of Ai's three. Then write those, by name. It reads files of the tree as it goes,
+guess. One setting moves five, one key two or three, one tool of Ai's three or four. Then write those, by name. It reads files of the tree as it goes,
 so change, stash and switch nothing until it is done. A lane that differs prints its cases first, with the kept answer as "Kotlin": the summary
 is at the end.
 
 - **Put a new row at the end of its list** (a key, a tool). Some lanes ask by place in the list, so a row in the middle moves every answer
   after it, and nobody can read what changed.
 - **Some answers are a sum in place of the words** (`"sha256"`): `stored-docs` nearly all, a tool's words in `ai-catalogue`. Keep their words
-  first, on the commit before your change, which takes some ten minutes: `cargo xtask parity --words --lane stored-docs`. They go beside the build, and from then on a
+  first, on the commit before your change, which takes three to ten minutes: `cargo xtask parity --words --lane stored-docs`. They go beside the build, and from then on a
   difference and `--write` both say what changed in words.
 - **To ask something new**, add a line to the lane's file with `"expect":null`, then `--write --lane` that one first: until then the file does
   not fit the manifest, and the whole of parity refuses it.
@@ -128,6 +136,9 @@ a line in its `shots.json`, most often with a flag of its own that `neue-pages/t
 answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
 `tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
 
+**Whole crews** are kept too: `fixtures/crews/`, asked by `cargo test -p neue-runs crews_played` in some eight minutes. No command writes them: a word you changed on purpose is put into `played.json` by hand. A tool that
+a crew is offered and Kotlin never had is a line in `TOOLS` of `neue-ai/tests/common/only_here.rs`, and is then left out of what is compared.
+
 **A new public function of `neue-core` or `neue-store` is asked by a lane**, or `neue-lanes/tests/coverage.rs` is red. Most often one line more in the
 lane's runner does it, and `--write`. What an asked function reaches may stand in `THROUGH` there instead, with the reason, but only if `neue-core` or a
 file listed under `users` calls it. A file that has no Kotlin before it stands in `OWN`, with the test that asks all it offers.
@@ -138,7 +149,7 @@ file listed under `users` calls it. A file that has no Kotlin before it stands i
 
 [In which order, where each part goes and how long each check takes](docs/areas/new-feature.md), for whoever begins a new feature.
 
-1. Write the rule in `neue-core` with a test, then what draws it or calls it.
+1. [Ask the kept answers](#the-kept-answers) first, and say so if one is red already. Then write the rule in `neue-core` with a test, and what draws it or calls it.
 2. Run fmt, clippy over the workspace, the tests your area's page names, the whole of `cargo xtask parity`, and
    `cargo test -p neue-lanes --test coverage --test stale --test rest_law`.
 3. Look at a picture of it on a desk and on a phone, in Light and Dark.
