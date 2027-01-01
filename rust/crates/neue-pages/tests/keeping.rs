@@ -1272,6 +1272,27 @@ fn what_to_do_once_updates_are_allowed_waits_for_the_person() {
     assert_eq!(note(&window), "Allow installing updates for Neue (Rust preview), then press Download again");
 }
 
+/// On a phone the installer closes the app, so it waits for a second press where that would cut something short: the button says what the words
+/// do, and neither is said of another version, which is not here yet.
+#[test]
+fn an_update_that_waits_on_a_phone_says_install_on_its_button_until_another_is_offered() {
+    let mut window = sized(PHONE, (360, 800), 1.0);
+    window.hands.app.android = true;
+    updates::installers_by(&mut window.hands.app, Arc::new(|_, _, _| panic!("asked for")));
+    updates::offer(&mut window.hands.app, with_installer(true).0);
+    window.settled();
+    assert!(window.says("Download") && !window.says("Install"));
+    assert!(updates::waits(&mut window.hands.app, &["a backup".to_string()]));
+    window.settled();
+    assert!(window.mentions("ends what goes on: a backup. Press Install to go on."));
+    assert!(window.says("Install") && !window.says("Download"));
+    let (update, _) = with_installer(true);
+    let release = release("0.5.1", "One line more.");
+    updates::offer(&mut window.hands.app, Update { version_name: "0.5.1".into(), release, ..update });
+    window.settled();
+    assert!(window.says("Download") && !window.says("Install") && !window.mentions("is downloaded"));
+}
+
 #[test]
 fn an_installer_that_cannot_be_checked_is_not_downloaded() {
     let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);

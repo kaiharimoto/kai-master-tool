@@ -345,12 +345,13 @@ fn answered(app: &mut App, asked: bool, answer: Result<Option<Update>, String>) 
                 let same =
                     updates.available.as_ref().is_some_and(|had| had.release.tag_name == update.release.tag_name);
                 updates.leave &= same;
+                updates.waits.take_if(|_| !same);
                 updates.available = Some(update);
                 (status, None)
             }
             Ok(None) => {
                 (updates.available, app.update) = (None, None);
-                updates.leave = false;
+                (updates.leave, updates.waits) = (false, None);
                 ("Up to date".to_string(), Some("Up to date".to_string()))
             }
             // What was known to be newer stays so.
