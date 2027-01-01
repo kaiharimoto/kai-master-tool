@@ -43,7 +43,7 @@ class Line {
   /** Both ends are told that it is over. */
   cuts() { for (const pair of this.pairs) { pair.friend.destroy(); if (pair.host) pair.host.destroy(); } }
   /** Held by a friend who reads nothing of it: what the door sends waits at the door, once the line is full. */
-  holds(still) { for (const pair of this.pairs) if (pair.host) { pair.held = still; if (still) pair.host.pause(); else pair.host.resume(); } }
+  holds(still) { for (const pair of this.pairs) if (pair.host) { pair.held = still; if (still) pair.host.pause(); else { pair.host.resume(); pair.friend.resume(); } } }
   /** How often this was asked since `at`. */
   since(at, what) { return this.asked.filter(([path, when]) => when >= at && path.startsWith(what)).length; }
 }
