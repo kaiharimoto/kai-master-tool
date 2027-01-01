@@ -1,6 +1,7 @@
 //! The desktop (`WorldDeskPage.kt`, `docs/world/DESKTOP.md` §2.1): the page's own ground, the icons in their cells, the plate
 //! while no window is open, and the windows over them.
 
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::desk_grid::{INSET, MADE_HEAD, TILE_H, TILE_W};
@@ -15,7 +16,7 @@ use skia_safe::textlayout::TextAlign;
 use super::view::{self, View};
 use super::{DESKTOP, ICON, NEW, PLATE_ASK, SUGGEST, WHAT, icons};
 use crate::cursor;
-use crate::shell::{App, PageId, Row};
+use crate::shell::{App, Row};
 use crate::world::desk::WorldDesk;
 use crate::world::{Worlds, on_worlds};
 
@@ -205,7 +206,7 @@ pub(super) fn menu(worlds: &Worlds) -> Vec<Row> {
             .unless(desk.windows.is_empty(), "Nothing is open"),
         Row::new("tidy", "Tidy icons", op(DeskOp::TidyIcons)).unless(desk.icons.is_empty(), "They are in order"),
         Row::new("new", "New world", super::new_world).hint("Alt N").apart(true),
-        Row::new("settings", "World settings", |app: &mut App| app.go(PageId::Settings, None))
+        Row::new("settings", "World settings", |app: &mut App| app.go_to_setting(SettingsTopic::Runs, "Typing"))
             .hint("Python, typing, the avatar"),
     ]
 }
