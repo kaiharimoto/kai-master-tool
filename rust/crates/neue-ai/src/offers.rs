@@ -52,6 +52,9 @@ pub(crate) fn refused(why: &Wrong) -> NoList {
     }
 }
 
+/// The service that gives its list of models to anybody, and says of a key whether it is one of its own (B1837).
+const OPEN_LIST: &str = "openrouter";
+
 /// What `provider` offers `key`, by its own list, at `base` where it has no address of its own.
 ///
 /// # Errors
@@ -62,6 +65,9 @@ pub fn models(provider: &Provider, key: &str, base: Option<&str>) -> Result<Vec<
         return AnthropicBackend::new(key, None, Stop::new(), Box::new(|| 0)).models();
     }
     let backend = OpenAiBackend::new(endpoint(provider, key, base.unwrap_or_default()), Stop::new(), Box::new(|| 0));
+    if provider.id == OPEN_LIST {
+        backend.opens("key")?;
+    }
     backend.models()
 }
 

@@ -73,6 +73,26 @@ impl OpenAiBackend {
         Ok(open_ai_chat::model_ids(&said))
     }
 
+    /// Whether the key opens `what`, a page of the service's that only a key does: its list of models may be open to anybody.
+    ///
+    /// # Errors
+    ///
+    /// It does not, or nobody was reached.
+    pub fn opens(&self, what: &str) -> Result<(), NoList> {
+        let mut live = self.ask(what, None);
+        let head = match live.got() {
+            Got::Head(head) => head,
+            Got::Failed(why) => return Err(thrown(&why)),
+            Got::Line(_) | Got::Bytes(_) | Got::End | Got::Stopped => return Err(thrown(&refusal("Stopped."))),
+        };
+        let said = live.rest(WORDS).unwrap_or_default();
+        if matches!(head.status, 401 | 403) {
+            return Err(NoList { status: Some(head.status), message: self.error(&head, &said), kind: None });
+        }
+        // Any other answer says nothing of the key, and is no reason to turn it away.
+        Ok(())
+    }
+
     fn ask(&self, what: &str, body: Option<String>) -> Live {
         live::ask(self.asks(what, body), &self.stop)
     }

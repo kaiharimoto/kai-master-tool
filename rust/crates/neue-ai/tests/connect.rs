@@ -150,3 +150,22 @@ fn a_model_is_said_to_call_tools_only_where_it_calls_the_one_it_was_asked_to() {
         assert!(asked.contains("\"a-model\"") && asked.contains("\"ping\""), "{asked}");
     }
 }
+
+/// `OpenRouter` gives its list of models to anybody: a wrong key was called accepted, and refused at the first question (B1837).
+#[test]
+fn a_service_whose_list_is_open_is_asked_for_the_key_itself() {
+    let router = by_id(Some("openrouter")).expect("a provider");
+    let list = || answer("200 OK", "{\"data\":[{\"id\":\"a-model\"}]}");
+    let (at, asked) =
+        server::server(vec![answer("401 Unauthorized", "{\"error\":{\"message\":\"User not found.\"}}"), list()]);
+    let wrong = offers::models(router, KEY, Some(&format!("{at}/v1"))).expect_err("no key of its own");
+    assert_eq!(wrong.status, Some(401));
+    assert!(wrong.message.contains("User not found.") && !wrong.message.contains(KEY), "{wrong:?}");
+    assert!(asked.recv().expect("asked").starts_with("GET /v1/key "));
+    // A right one goes on to the list; and where that page is away, the list decides as it did.
+    for page in ["200 OK", "503 Service Unavailable"] {
+        let (at, _asked) = server::server(vec![answer(page, "{}"), list()]);
+        let models = offers::models(router, KEY, Some(&format!("{at}/v1")));
+        assert_eq!(models.as_deref().ok(), Some(&["a-model".to_string()][..]), "{page}: {models:?}");
+    }
+}
