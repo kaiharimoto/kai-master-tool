@@ -71,8 +71,11 @@ const PHONE_UNDO: f32 = 316.0;
 /// The least of a phone's bar that the deck's name keeps, in dp at the letters' own size: three of them and the dots.
 const NAME_LEAST: f32 = 34.0;
 
-/// `another` said, and what was said of the step before put away where this one is the person's own.
-fn says_whose(app: &mut App, action: DeskAction, another: Option<String>) {
+/// `does` done, which takes `action`, and said whose step it took where that was another's; what was said of the step before is put away where this
+/// one is the person's own.
+fn says_whose(app: &mut App, action: DeskAction, does: impl FnOnce(&mut App)) {
+    let another = anothers_step(app, action);
+    does(app);
     let of_another = |said: &str| ANOTHERS.iter().any(|words| said.starts_with(words));
     if let Some(words) = another {
         app.builder.say(words);
@@ -528,9 +531,7 @@ impl Page for Builder {
         let Some(frame) = app.builder.frame() else { return Outcome::default() };
         let view = View { page: drawn.placed, frame: &frame };
         let mut outcome = Outcome::done();
-        let another = anothers_step(app, action);
-        app.desk.run(&mut app.builder, &view, action, &mut outcome);
-        says_whose(app, action, another);
+        says_whose(app, action, |app| app.desk.run(&mut app.builder, &view, action, &mut outcome));
         if action == DeskAction::GroupArrangement {
             let words = match app.builder.prefs.arrangement {
                 Arrangement::AsIs => "as is",
