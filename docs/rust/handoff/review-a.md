@@ -205,7 +205,16 @@ the deck changed while a lesson is kept.
    "Cover" or "Glossary", or two terms told apart by a mark alone, still threw the reader back, and with both none does (442f06e25f with it: `--test reader` and the library's `reader::` green). For later: a chapter called
    "Sources" in a guide that has sources shows their list where its heading should be (by reading). hunt/pages' 56eb3b06cf, 861fe6b8f0, db3dbaf3ed, c60a36fd5a, 31315bbb7c, 84dce3afd2 and cef5e76700: six of seven planted
    mistakes caught; a heading's card with no picture is asked for by no test.
-   **Next**: nothing in hand.
+   **Storage, sync and backups used as their person would, on the joined tree `8a6c809e28`** (1 January; made-up decks, two and three windows of the real app over one folder; the script is not kept). **Nothing was lost.**
+   - Tried: a backup restored on one device after the other had changed, deleted and made decks; an edit made meanwhile on the device that was away; one deck changed on both, deleted on one and changed on the other; the folder
+     gone, empty, back again, and its blobs thrown away; sync off and on again; one device moved to another folder before the other; a deck open in the builder with an edit as another came, with and without *Auto save*; a deck deleted
+     elsewhere while open; **a data folder copied to a second PC and both used**; a month-old backup restored on a new PC before sync is turned on, and after.
+   - A month-old backup, then sync: this month's decks win, the old ones are kept as copies. Sync, then the backup: the old ones win on every device, as the dialog says, and the newer are in *Before restoring*.
+   - How long, unoptimised: 4,000 replays and 200 decks went in 4.6 s, came to a second device in 13 s, and were looked at again in 1.4 s; twice as many take about twice as long.
+   - **Small, each a person's to see, so for a form and not for a commit**: a deck kept twice is told only where it is the one open in the builder; otherwise by "1 kept as copies" in the status until the next look, some seconds later.
+     What sync and a backup say they hold (decks, webs, Prep, settings, Ai's notes, pictures) leaves out duels and replays, presentations and worlds, which are in both. *Restore…* beside a backup restores at once, though its
+     three points say that something is asked first. "Choose it again in Settings › Data & offline › Device sync" is said on that very page too.
+   **Next**: the layings of r62-book, r67b-apps, hunt/platform, r78a, hunt/pages and r72a-decks by `git range-diff`, and r710a-sync's joins.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
