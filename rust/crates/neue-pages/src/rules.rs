@@ -10,11 +10,12 @@ use std::sync::Arc;
 use neue_core::cards::banlist_words;
 use neue_core::cards::banlists::{BanlistHistory, BanlistMatch, Reached};
 use neue_core::deck::ban_source::BanSource;
-use neue_core::deck::card_marks::{CardFailures, CardMarks};
+use neue_core::deck::card_marks::{CardFailures, CardMarks, CornerMark};
 use neue_core::deck::deck_rules::DeckRules;
 use neue_core::deck::genesys_rules;
 use neue_core::deck::legality::{self, Release};
 use neue_core::deck::play_choice::{self, PlayChoice};
+use neue_core::duel::lounge::lounge_wire::Marked;
 use neue_core::kotlin;
 use neue_core::model::card::{BanStatus, Card, Format};
 use neue_core::model::deck::DeckSection;
@@ -109,6 +110,21 @@ impl BuilderState {
         let rules = self.rules();
         let validation = rules.validate(&self.deck, |id| self.cards.by_id(id), &self.today);
         CardMarks { rules, failures: CardFailures::of_validation(&validation, |id| self.cards.by_id(id)) }
+    }
+
+    /// Every card that wears a mark by them in no deck at all, for a friend who builds one at the Lounge: whatever this person chose to
+    /// see of it on their own cards.
+    pub(crate) fn marked(&self) -> Vec<Marked> {
+        let marks = CardMarks { rules: self.rules(), failures: CardFailures::default() };
+        let one = |card: &Card| {
+            let (copies, points) = match marks.of(card, None, true)? {
+                CornerMark::Limit(copies) => (i32::try_from(copies).ok(), None),
+                CornerMark::Points(points) => (None, Some(points)),
+                CornerMark::Fails(_) => return None,
+            };
+            Some(Marked { card: card.id.0, copies, points })
+        };
+        self.cards.cards().iter().filter_map(one).collect()
     }
 
     /// When a card was on the Forbidden & Limited lists kept here, in years only; none for one that never was.

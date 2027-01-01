@@ -23,8 +23,8 @@ use neue_core::duel::lounge::lounge_decks::{self, Kept as KeptDeck};
 use neue_core::duel::lounge::lounge_match::{self, MatchScore};
 use neue_core::duel::lounge::lounge_rules::{self, LoungeAsk, SetRoom};
 use neue_core::duel::lounge::lounge_wire::{
-    self, Chat, Checked, Deck as DeckSent, DeckInfo, DeckList, DeckSave, Hi, LoungeWire, Refused, Rejected, Said,
-    Seated, Side, Siding, State, Table, Welcome,
+    self, Chat, Checked, Deck as DeckSent, DeckInfo, DeckList, DeckSave, Hi, LoungeWire, Marked, Refused, Rejected,
+    Said, Seated, Side, Siding, State, Table, Welcome,
 };
 use neue_core::duel::lounge::lounge_words;
 use neue_core::duel::lounge::room_table::{self, RoomTable, Viewer};
@@ -94,6 +94,8 @@ pub struct Around<'a> {
     pub rules: Option<Rules<'a>>,
     /// Another number whenever a deck may check another way than it did.
     pub mark: u64,
+    /// The cards that wear a mark by those rules, asked for once for every [`Self::mark`].
+    pub marked: &'a dyn Fn() -> Vec<Marked>,
     /// Ai, on the person's own connection; none while Ai is off on their computer.
     pub ai: Option<Players<'a>>,
 }
@@ -170,6 +172,9 @@ pub struct LoungeHost {
     decks: HashMap<String, Decks>,
     /// What each member's list last said of their decks, by member and by deck.
     infos: HashMap<String, HashMap<String, Listed>>,
+    /// The cards that wear a mark, and by which rules; and by which each connection was last told of them.
+    marked: Option<(u64, Vec<Marked>)>,
+    marks_told: HashMap<u64, u64>,
     /// Duels written down already, by id.
     recorded: HashSet<String>,
     /// The duel at a room that has ended, and since when.
@@ -274,6 +279,8 @@ impl LoungeHost {
             chats: HashMap::new(),
             decks: HashMap::new(),
             infos: HashMap::new(),
+            marked: None,
+            marks_told: HashMap::new(),
             recorded: HashSet::new(),
             ended: HashMap::new(),
             away: HashMap::new(),
@@ -470,7 +477,7 @@ impl LoungeHost {
             LoungeWire::Kick(w) => self.kick(session, &me, &w.who),
             LoungeWire::Say(w) => self.say(&me, &w.text, around),
             LoungeWire::Decks => self.send_decks(session, &me, around),
-            LoungeWire::Check(w) => self.check(session, &w.text, around),
+            LoungeWire::Check(w) => self.check(session, &me, &w.text, around),
             LoungeWire::DeckGet(w) => {
                 let sent = match self.read_deck(&me, &w.id) {
                     Some(kept) => LoungeWire::Deck(DeckSent { id: w.id, name: kept.name, text: kept.text }),
@@ -611,6 +618,7 @@ impl LoungeHost {
     /// `dropped(s)`: the connection went.
     pub fn gone(&mut self, session: u64, around: &Around<'_>) {
         self.came.remove(&session);
+        self.marks_told.remove(&session);
         let Some(id) = self.member_of(session) else { return };
         self.after_a_sleep(around);
         self.leaves(&id, around);
@@ -871,7 +879,11 @@ impl LoungeHost {
         only_legal(self.lounge.room(self.lounge.member(member)?.room.as_deref())?, deck, around)
     }
 
-    fn check(&mut self, session: u64, text: &str, around: &Around<'_>) {
+    fn check(&mut self, session: u64, me: &str, text: &str, around: &Around<'_>) {
+        // By other rules than the list on their page was sent under: what the cards wear goes with it.
+        if self.marks_told.get(&session) != Some(&around.mark) {
+            self.send_decks(session, me, around);
+        }
         let issues = match lounge_decks::read(text) {
             None => vec!["This is not a deck yet".to_string()],
             // One too large for the table is told that alone: its thousands of cards are not gone through on the window's thread.
@@ -1313,7 +1325,17 @@ impl LoungeHost {
             now.insert(id.to_string(), listed);
         }
         self.infos.insert(me.to_string(), now);
-        self.send(session, LoungeWire::DeckList(DeckList { decks, rules: around.words() }));
+        let marked = self.marks_for(session, around);
+        self.send(session, LoungeWire::DeckList(DeckList { decks, rules: around.words(), marked }));
+    }
+
+    /// What the cards wear by the rules in force; none where this connection was told of the same.
+    fn marks_for(&mut self, session: u64, around: &Around<'_>) -> Option<Vec<Marked>> {
+        if self.marks_told.insert(session, around.mark) == Some(around.mark) {
+            return None;
+        }
+        self.marked.take_if(|(mark, _)| *mark != around.mark);
+        Some(self.marked.get_or_insert_with(|| (around.mark, (around.marked)())).1.clone())
     }
 
     fn save_deck(&mut self, session: u64, me: &str, w: &DeckSave, around: &Around<'_>) {

@@ -121,7 +121,8 @@ impl Room {
             players.rules = self.rules.clone();
         }
         let catalog = duels.pool(app);
-        let around = Around { now: self.now.get(), catalog: &catalog, cards: None, rules: None, mark: 0, ai };
+        let around =
+            Around { now: self.now.get(), catalog: &catalog, cards: None, rules: None, mark: 0, marked: &Vec::new, ai };
         let done = does(&mut self.host, &around);
         for (to, wire) in self.host.told() {
             self.heard.entry(to).or_default().extend(wire);
