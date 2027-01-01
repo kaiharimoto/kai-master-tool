@@ -112,7 +112,7 @@ impl View<'_> {
             .outside(vec![Modifier::WidthIn(0, self.px(TILE_W as f32 - 8.0))]);
         let mut parts = vec![Node::stack((Bias::CENTER, Bias::CENTER), vec![picture, mark]).with(width.clone()), name];
         parts.extend(made.filter(|a| desk.is_new(a)).map(|_| self.kit.label("New", false)));
-        let caption = if self.finger() || selected { "Open" } else { "Select" };
+        let caption = super::files::clicks(selected, self.finger());
         // Its picture has a name of its own, which is not said before it.
         let new = if made.is_some_and(|a| desk.is_new(a)) { ", new" } else { "" };
         let press = Press::new(format!("{ICON}{key}")).told(format!("{}{new}", desk.title(key)));

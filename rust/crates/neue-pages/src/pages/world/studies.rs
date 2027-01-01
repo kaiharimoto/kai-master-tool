@@ -25,6 +25,8 @@ use crate::world::Worlds;
 pub(super) const STUDY: &str = "world:study:";
 const RUN: &str = "world:study:run";
 const ANSWERS: &str = "world:study:answers";
+/// What it printed, under its form.
+pub(super) const ANSWER: &str = "world:study:answer";
 /// The instruments, where the window is narrow.
 const WHICH: &str = "world:study:which";
 /// An instrument, by its name.
@@ -57,6 +59,8 @@ pub(super) struct Study {
     answer: Option<String>,
     /// Its run was asked for here, and what came of it is waited for.
     waits: bool,
+    /// Its answer has just come, and is to be seen where the form is longer than its window.
+    shows: bool,
 }
 
 impl Default for Study {
@@ -69,7 +73,7 @@ impl Study {
     /// The form as it opens, each argument at its default.
     fn of(chosen: &'static InstrumentForm) -> Self {
         let values = chosen.fields.iter().map(|f| (f.name.to_string(), f.default.to_string())).collect();
-        Study { chosen, values, problem: None, answer: None, waits: false }
+        Study { chosen, values, problem: None, answer: None, waits: false, shows: false }
     }
 
     fn value(&self, name: &str) -> &str {
@@ -202,7 +206,8 @@ impl View<'_> {
             let mut lines = vec![kit.label("The answer", false)];
             let of = kotlin::lines(out).into_iter().filter(|l| !kotlin::is_blank(l)).take(LINES);
             lines.extend(of.map(|l| kit.words(kotlin::trim(l), false, false)));
-            said.push(Node::column(0, Bias::START, lines).with(Modifier::FillMaxWidth));
+            let of = vec![Modifier::Named(ANSWER.into()), Modifier::FillMaxWidth];
+            said.push(Node::column(0, Bias::START, lines).outside(of));
         }
         let last = runs(w, study.chosen.instrument);
         if !last.is_empty() {
@@ -517,13 +522,31 @@ impl World {
         if self.study.waits && w.running().is_none() {
             self.study.waits = false;
             match w.outcome.take() {
-                Some(Ok(outcome)) => self.study.answer = Some(outcome.record.out),
+                Some(Ok(outcome)) => (self.study.answer, self.study.shows) = (Some(outcome.record.out), true),
                 Some(Err(why)) => self.study.problem = Some(why),
                 None => {}
             }
             changed = true;
         }
         changed
+    }
+}
+
+impl World {
+    /// The answer that has just come scrolled into sight: all of it, or its beginning where it is longer than its window. Once, and the form is the
+    /// hand's again. Whether it moved.
+    pub(super) fn shows_answer(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        if !self.study.shows {
+            return false;
+        }
+        let Some((view, own)) = drawn.placed.whole(FORM).zip(drawn.placed.whole(ANSWER)) else { return false };
+        self.study.shows = false;
+        let Some((at, most)) = drawn.placed.scroll(FORM) else { return false };
+        let (top, past) = (own[1] - view[1], own[3] - view[3]);
+        let by = if top < 0.0 { top } else { past.max(0.0).min(top) };
+        let to = (at as f32 + by).clamp(0.0, most as f32);
+        app.scrolls.insert(FORM.into(), to);
+        to.round() as i32 != at
     }
 }
 
