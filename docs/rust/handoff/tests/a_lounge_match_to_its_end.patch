@@ -1,0 +1,105 @@
+diff --git a/rust/crates/neue-pages/tests/lounge_desk.rs b/rust/crates/neue-pages/tests/lounge_desk.rs
+index 80ebd2ae5f..00c157ce08 100644
+--- a/rust/crates/neue-pages/tests/lounge_desk.rs
++++ b/rust/crates/neue-pages/tests/lounge_desk.rs
+@@ -1086,3 +1086,100 @@ fn the_rooms_key_goes_with_the_lounge() {
+     let third = opens(&mut t);
+     assert!(!third.contains(&first) && third.len() == 64, "{}", third.len());
+ }
++
++// ---- a best of three through the door --------------------------------------------------------------------------------
++
++/// `name` pressed, the lobby scrolled to it.
++fn seen(t: &mut Table, name: &str) {
++    t.reach(name);
++    t.click(name);
++    assert!(t.window.hands.app.dialog_open() || name == "lounge:side:done", "the lobby stays");
++}
++
++/// Until `done`, as the clock on the wall goes by.
++fn waits(t: &mut Table, what: &str, done: impl Fn(&mut Table) -> bool) {
++    let begun = Instant::now();
++    while !done(t) {
++        assert!(begun.elapsed() < Duration::from_secs(60), "{what} never came: {:?}", t.window.said());
++        std::thread::sleep(Duration::from_millis(100));
++        tick(t);
++    }
++}
++
++/// kai's deck of the library, with a Side Deck, against Mira's, the best of three: won, lost, won, sided card for card between.
++#[test]
++fn a_best_of_three_in_the_lounge_is_three_games_of_one_match_on_prep() {
++    use neue_core::duel::action::Concede;
++    use neue_core::model::card::CardId;
++    use neue_core::model::deck::Deck;
++    use neue_pages::prep::Prep;
++    let (mut t, door) = page();
++    let (main, side) = {
++        let ids: Vec<CardId> =
++            t.window.hands.app.builder.cards.cards().iter().filter(|c| !c.is_extra_deck()).map(|c| c.id).collect();
++        (ids[..40].to_vec(), ids[40..43].to_vec())
++    };
++    let mine = Deck { main, side, ..Deck::default() };
++    let library = t.window.hands.app.library.as_deref().unwrap();
++    neue_store::decks::save(library, "mine", "Mine", &mine, None, "", 2).unwrap();
++    t.window.hands.app.with(|webs: &mut neue_pages::webs::Webs, app| webs.reread(app));
++    t.click("duel:bar:new");
++    t.click("duel:setup:who:3");
++    t.click("duel:setup:where:3");
++    t.click("loungedesk:open");
++    let mira = Friend::at(&door, 1, "Mira");
++    tick(&mut t);
++    t.click("lounge:name");
++    t.window.hands.dispatch(Input::Typed("Locals"));
++    t.still();
++    t.click("lounge:make");
++    let room = client(&t).room().expect("in the room made").id.clone();
++    mira.says(&LoungeWire::Enter(Enter { room: Some(room) }));
++    mira.says(&LoungeWire::Sit(Sit { seat: 1, room: None }));
++    mira.deck(&monsters(&t));
++    tick(&mut t);
++    let deck = mira.told().0.into_iter().find_map(|w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None });
++    t.click("lounge:sit:0");
++    t.click("loungedesk:bring");
++    t.click("lounge:best:1");
++    tick(&mut t);
++    assert_eq!(client(&t).room().unwrap().best_of, 3);
++    t.click("lounge:ready:0");
++    mira.says(&LoungeWire::Ready(Ready { deck: deck.unwrap() }));
++    tick(&mut t);
++    roll(&mut t, &mira);
++    for (game, loser) in [(1, 1), (2, 0), (3, 1)] {
++        let gives = DuelAction::Concede(Concede { seat: loser });
++        if loser == 0 {
++            t.duels(|d, app| assert!(d.do_one(app, gives)));
++        } else {
++            mira.says(&LoungeWire::Table(TableWire { wire: Wire::Intent(Intent::new(1, vec![gives], false)) }));
++        }
++        tick(&mut t);
++        if game == 3 {
++            waits(&mut t, "the third game's record", |t| t.duel().library.replays.len() >= 3 || { t.window.hands.app.folder.clone().unwrap().files("duel/records").unwrap_or_default().len() >= 3 });
++            break;
++        }
++        waits(&mut t, "siding", |t| client(t).room().is_some_and(neue_core::duel::lounge::rooms::Room::siding));
++        let hers = mira.told().0.into_iter().rev().find_map(|w| if let LoungeWire::Siding(s) = w { Some(s) } else { None });
++        let hers = hers.expect("she is asked to side");
++        if !t.window.has("lounge:pile:0:0") {
++            t.click("duel:bar:table");
++            t.choose("The Lounge's lobby\u{2026}");
++            tick(&mut t);
++        }
++        seen(&mut t, "lounge:pile:0:0");
++        seen(&mut t, "lounge:pile:2:0");
++        seen(&mut t, "lounge:side:done");
++        tick(&mut t);
++        mira.says(&LoungeWire::Side(lounge_wire::Side { main: hers.main, extra: hers.extra, side: hers.side, first: None }));
++        tick(&mut t);
++        waits(&mut t, "the next game", |t| client(t).room().is_some_and(|r| r.playing));
++    }
++    let games = t.window.hands.app.with(|prep: &mut Prep, app| {
++        prep.look_again();
++        prep.read_ledger(app, Some("mine"), None).all
++    });
++    assert_eq!(games.iter().map(|g| (g.game, g.result.as_str())).collect::<Vec<_>>(), [(1, "W"), (2, "L"), (3, "W")]);
++    assert!(games.iter().all(|g| g.deck_print == games[0].deck_print), "the deck that was brought");
++}

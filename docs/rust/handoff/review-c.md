@@ -733,3 +733,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     (`tests/a_drawn_game_of_a_match.patch`): a drawn game makes the next "game 4 of 3", at one table, between two devices and in the Lounge, while the skill says that it does not count; and *Log a game* and `log_game` end at game 3. **C**,
     by reading: after a draw the Lounge tells the player who chooses "You lost the last game"; and the simulated series has the same player go first again where the tables let the one who went second choose. Nothing of ours says what
     the policy has there. **D**, by reading: a simulated match ends after three games and is won 1–0 with two draws, where `policy.rs` has both lose. Not read: Konami's own policy, to which each of these should be held.
+113. **Yes** to come by message, each by its hash: r712 `92415d91a`, r76b `5c94a4568`, `6d2dfd9df`, `4c2f80e77`.
+114. **A game dealt at one shared screen begins covered, with whoever goes first at the bottom** (B1821). Steps and test are with hunt/duel.
+115. **The lobby in the desk's Lounge window does not scroll** (in 1.90.3 as well): `lists_at` (`shell/pointer.rs`) reaches, with a dialog open, only the lists called `scroll:dialog:…`, and the lobby's is `scroll:lobby:desk`
+    (`lounge/desk.rs`). Between two games the siding board stands in it, taller than its 480 dp, so the host can come neither to their Side Deck nor to *Ready*. With the list called `scroll:dialog:lobby` a whole best of three is played to its
+    end through the window (`tests/a_lounge_match_to_its_end.patch`), and then falls at its last lines: the three games are written as game 1 each (B1801), and with each other print of the deck (B1802).
