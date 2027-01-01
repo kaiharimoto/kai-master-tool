@@ -811,6 +811,23 @@ fn an_entry_of_ais_is_marked_wrong_in_the_brain() {
     assert!(said.content.contains("Not true of"), "{}", said.content);
 }
 
+/// What was wrong, half written as a phone ended the app, stands beside the same plan again (B1674).
+#[test]
+fn why_a_plan_was_wrong_is_there_again_after_the_app_was_ended() {
+    let mut r = Room::new();
+    let plan = r.plan(FOE, &r.out);
+    assert!(!r.asked("set_siding_plan", &plan).is_error);
+    r.sides();
+    r.press("siding:again:1");
+    r.press("again:why");
+    r.w.typed("It stops them");
+    let Room { w, deck, out, into, other } = r;
+    let mut r = Room { w: w.ended(), deck, out, into, other };
+    r.sides();
+    r.press("siding:again:1");
+    assert!(r.w.mentions("It stops them"), "{:?}", r.w.said());
+}
+
 /// The dialog is whole on a phone held either way.
 #[test]
 fn never_again_is_reached_on_a_phone() {

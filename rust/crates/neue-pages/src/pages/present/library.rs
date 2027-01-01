@@ -242,6 +242,7 @@ fn delete(app: &mut App, p: &Arc<Presentation>) {
         does: "Delete it",
         deed: Box::new(move |app: &mut App| {
             app.with(|present: &mut Presentations, _| present.delete(&id));
+            crate::drafts::forget(app, &id);
             app.with(|takes: &mut Takes, app| takes.delete_all(app, &id));
         }),
     });

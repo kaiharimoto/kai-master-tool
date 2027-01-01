@@ -48,6 +48,7 @@ pub mod course_tools;
 pub mod crew;
 pub mod crew_tools;
 pub mod deck_learning;
+pub mod drafts;
 pub mod eval;
 pub mod evidence;
 pub mod exam;

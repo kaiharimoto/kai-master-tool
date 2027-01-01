@@ -7,6 +7,7 @@ use crate::effects;
 use neue_core::ai::crew::crew_form::{self, Fields, OFFERED};
 use neue_core::ai::crew::routes::{self, CUSTOM, ROLES, Resolved};
 use neue_core::ai::crew::run_profile::{CLOCK, DOLLARS, FREE_HAND, LOOK_ONLY, OVERNIGHT, PLAN, RunProfile, STUDY};
+use neue_core::ai::drafts::Draft;
 use neue_core::ai::providers::model_names;
 use neue_core::ai::providers::prices;
 use neue_core::ai::providers::providers;
@@ -29,6 +30,7 @@ use crate::ai::hands;
 use crate::ai::offered::Offered;
 use crate::ai::quick;
 use crate::desk::Input;
+use crate::drafts;
 use crate::parts::{self, Writing, Wrote, figures};
 use crate::shell::{After, App, Dialog, Drawn, Field};
 use crate::webs::Webs;
@@ -69,6 +71,8 @@ pub struct Proposal {
 struct Start {
     proposed: bool,
     brief: String,
+    /// What to do as Ai proposed it, or nothing.
+    began: String,
     preset: &'static str,
     kind: &'static str,
     minutes: String,
@@ -112,6 +116,11 @@ fn kept_night(app: &App) -> Option<i32> {
     all.0.into_iter().find(|(name, _)| name == OVERNIGHT).map(|(_, minutes)| minutes)
 }
 
+/// What is half written here is kept by what Ai proposed, or by nothing.
+fn kept_by(began: &str) -> String {
+    format!("crew|{began}")
+}
+
 /// The dialog opened, on what Ai proposed where it did.
 pub fn open(app: &mut App, proposal: Option<Proposal>) {
     route::afresh(app);
@@ -122,9 +131,12 @@ pub fn open(app: &mut App, proposal: Option<Proposal>) {
     let model = app.settings().ai.connection().map(|c| c.model.clone()).unwrap_or_default();
     // The time the person gave their last night, which Overnight begins on again.
     let night = kept_night(app);
+    // What was being written for the same crew as the app was ended.
+    let brief = drafts::take(app, &kept_by(&p.brief)).map_or_else(|| p.brief.clone(), |had| had.over(BRIEF, &p.brief));
     app.open_dialog(Start {
         proposed,
-        brief: p.brief,
+        began: p.brief,
+        brief,
         preset,
         kind: if p.dollars.is_some() && p.minutes.is_none() { DOLLARS } else { CLOCK },
         minutes: p.minutes.map_or_else(|| crew_form::chosen("", preset, preset, night), |m| m.to_string()),
@@ -648,6 +660,13 @@ impl Dialog for Start {
         };
         self.writing = Some(Writing::new(name, kept, false));
         After::Stays
+    }
+
+    fn out_of_sight(&mut self, app: &mut App) {
+        // One on its way is asked for, and no draft any more.
+        if self.starting.is_none() {
+            drafts::put(app, &kept_by(&self.began), Draft::of("").with(BRIEF, &self.brief, &self.began));
+        }
     }
 
     fn typed(&mut self, app: &mut App, words: &str) -> bool {
