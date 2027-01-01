@@ -94,7 +94,8 @@ class Phone:
             return False
 
     def tap(self, name, then=1.2):
-        l, t, r, b = self.named(name)
+        # The bar moves as Update comes into it, some seconds after a start (run 53125480558): what it holds is pressed once it stands still.
+        l, t, r, b = self.still(name) if name.startswith(("action:", "shell:")) else self.named(name)
         self.press((l + r) // 2, (t + b) // 2)
         self.wait(then)
 
