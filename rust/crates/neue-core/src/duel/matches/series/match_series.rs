@@ -81,8 +81,6 @@ pub const BEST_OF: usize = 3;
 pub const TURNS: i32 = 10;
 /// `SEED`.
 pub const SEED: i64 = 1_000_003;
-/// A cue of the app's own players is bounded by its budget, never by the clock.
-const UNTIMED: i64 = 24 * 60 * 60 * 1000;
 
 /// `seeds(pairs, base)`: each seed twice, each side going first once.
 #[must_use]
@@ -220,7 +218,7 @@ pub fn play_until(
         let id = format!("series-{seed}-{opener}-{n}");
         let header =
             DuelHeader { opening_roll: false, first, ..match_table::header(&id, game_seed(seed, game), &seats, 0) };
-        let rules = MatchRules { turn_cap: rig.turns, pace_ms: 0, cue_millis: UNTIMED, ..MatchRules::default() };
+        let rules = MatchRules::of_the_app_s_own(rig.turns);
         let mut reaches = Reaches::default();
         if let Some(lines) = lines.cloned() {
             reaches.lines = Box::new(move |seat| lines(seat));
