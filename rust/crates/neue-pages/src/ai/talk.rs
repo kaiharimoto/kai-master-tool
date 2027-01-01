@@ -25,6 +25,7 @@ use super::proposed::No;
 use super::rows::{Entry, Reply, Who, check_line};
 use super::run::Asked;
 use super::state::{AiState, Ask, Place, Writing};
+use crate::edits::TAKEN_BACK;
 use crate::shell::{App, choosing};
 use crate::{ai_face, assistant, chessy, sync};
 
@@ -36,6 +37,10 @@ pub const GREETS: &str = "scroll:ai:greeting";
 pub(super) const THOUGHT: &str = "ai:thought:";
 /// What a press on a check or a summary begins with, then its row.
 pub(super) const OPENS: &str = "ai:opens:";
+/// What the Undo beside a change to the deck begins with, then its row.
+pub(super) const UNDO: &str = "ai:undo:";
+/// Why a change cannot be taken back once its deck was closed, or fifty steps later; or one that left the deck as it was.
+const LET_GO: &str = "The deck's History has nothing of it";
 pub(super) const YES: &str = "ai:yes";
 pub(super) const NO: &str = "ai:no";
 /// All that a card was given on show, or what fits again.
@@ -368,7 +373,7 @@ impl Talk<'_> {
                     format!("{check:?}").hash(&mut key);
                 }
             }
-            Entry::Line { summary, is_error } => (2, summary, is_error).hash(&mut key),
+            Entry::Line { summary, is_error, change } => (2, summary, is_error, change.is_some()).hash(&mut key),
             Entry::Thought(text) => (3, text, self.unfolded(text, false), self.hides()).hash(&mut key),
             Entry::Proposed(p) => {
                 let said = (self.ai.applied.get(&p.id), self.ai.since.get(&p.id), self.ai.beside.get(&p.id));
@@ -459,7 +464,8 @@ impl Talk<'_> {
                 Node::column(self.unit(1), Bias::START, parts).with(Modifier::FillMaxWidth)
             }
             Entry::Reply(reply) => self.reply(i, reply),
-            Entry::Line { summary, is_error } => self.did(summary, *is_error),
+            Entry::Line { summary, is_error, change: None } => self.did(summary, *is_error),
+            Entry::Line { summary, change: Some(later), .. } => self.changed(i, summary, *later),
             Entry::Thought(text) => self.thought(text, &i.to_string(), false),
             Entry::Proposed(p) => self.proposal(i, p),
             Entry::Request(offer) => self.request(i, offer),
@@ -482,6 +488,20 @@ impl Talk<'_> {
                 Node::column(kit.px(6.0), Bias::START, parts).with(Modifier::FillMaxWidth)
             }
         }
+    }
+
+    /// What it changed in the deck, and its Undo: that change alone, and nothing that was done since.
+    fn changed(&self, i: usize, summary: &str, later: usize) -> Node {
+        let kit = self.kit();
+        let state = &self.app.builder;
+        let change = self.ai.session().and_then(|session| state.change(&session.id, summary, later));
+        let why = change.map_or_else(|| Some(LET_GO.to_string()), |change| state.without(&change).err());
+        let words = if why.as_deref() == Some(TAKEN_BACK) { "Taken back" } else { "Undo" };
+        let style = ActionStyle { disabled: why.is_some(), ..ActionStyle::default() };
+        let press = Press::new(format!("{UNDO}{i}")).unless(why.is_some(), why.as_deref());
+        let undo = kit.action(words, style).pressing(press);
+        let said = label(kit, summary, true).weighted(1.0, true);
+        Node::row(self.unit(2), Bias::CENTER, vec![said, undo]).with(Modifier::FillMaxWidth)
     }
 
     /// `ActivityLine`: what it did, quiet; what failed, in ink and said so.

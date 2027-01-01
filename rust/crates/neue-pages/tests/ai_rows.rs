@@ -39,7 +39,7 @@ fn said(session: &AiSession) -> Vec<String> {
             format!("{who}: {text}{}", "*".repeat(images.len()))
         }
         Entry::Reply(reply) => format!("ai: {}{}", reply.text, if reply.check.is_some() { " (checked)" } else { "" }),
-        Entry::Line { summary, is_error } => format!("{}: {summary}", if *is_error { "failed" } else { "did" }),
+        Entry::Line { summary, is_error, .. } => format!("{}: {summary}", if *is_error { "failed" } else { "did" }),
         Entry::Thought(words) => format!("thought: {words}"),
         Entry::Proposed(p) => format!("proposed: {}", p.id),
         Entry::Request(offer) => format!("offered: {}", offer.id),

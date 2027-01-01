@@ -373,6 +373,9 @@ fn first_three(done: &[String]) -> String {
     done.iter().take(3).map(String::as_str).collect::<Vec<_>>().join(", ")
 }
 
+/// What is said of an edit that changed nothing.
+pub(crate) const CHANGED_NOTHING: &str = "Changed nothing";
+
 fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Said {
     if ops.is_empty() {
         return Ok(Answer::fail("No ops given."));
@@ -401,7 +404,11 @@ fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Said {
     if !broke.is_empty() {
         content += &format!("\nWhat the cut breaks \u{2014} check these lines:\n{}", deck_dependents::report(&broke));
     }
-    let summary = if done.is_empty() { "Changed nothing".into() } else { units(&done.join(", "), 140) };
+    let summary = if done.is_empty() { CHANGED_NOTHING.into() } else { units(&done.join(", "), 140) };
+    if desk.app.builder.deck != before {
+        let talk = desk.caller.speaks_in(desk.talk).map(|session| session.id.clone()).unwrap_or_default();
+        desk.app.builder.mark_change(&talk, &summary);
+    }
     Ok(Answer { is_error: done.is_empty() && !a.problems.is_empty(), ..Answer::ok(content, summary) })
 }
 

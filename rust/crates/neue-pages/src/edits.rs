@@ -3,6 +3,8 @@
 //! edits; an edit that replaces the whole deck (an import) keeps who the deck was, and one that touches the groups keeps
 //! them, so undo puts each back. A refused edit says why in the builder's words and changes nothing.
 
+use std::sync::Arc;
+
 use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
@@ -18,6 +20,15 @@ use neue_core::model::deck::{Deck, DeckSection};
 use neue_store::decks::StoredDeck;
 
 use crate::builder::{BuilderState, Toast};
+
+/// A change one of the assistant's tools made, as its conversation says it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Change {
+    /// The conversation.
+    pub talk: String,
+    /// What the conversation's line says of it.
+    pub said: String,
+}
 
 /// `UNDO_DEPTH`: the most steps undo keeps.
 pub const UNDO_DEPTH: usize = 50;
@@ -59,6 +70,10 @@ pub struct Entry {
     pub groups: Option<StoredGroups>,
     /// Whose step it was.
     pub by: Hand,
+    /// The change it was, where a conversation has a line for it.
+    pub change: Option<Arc<Change>>,
+    /// The change it took back, by the Undo beside that line.
+    pub back: Option<Arc<Change>>,
 }
 
 impl Entry {
@@ -75,6 +90,8 @@ impl Entry {
             }),
             groups: Some(deck_groups_codec::read(extended.as_ref())),
             by: Hand::Person,
+            change: None,
+            back: None,
         }
     }
 }
@@ -98,6 +115,35 @@ impl History {
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
+}
+
+/// Why the Undo beside a change does nothing once it has done it.
+pub(crate) const TAKEN_BACK: &str = "It is taken back already";
+/// The most copies of a card a deck holds.
+const COPIES: usize = 3;
+
+/// The cards of `more` that `than` has fewer of, each with its place in `more`: the last copies of each.
+fn beyond(more: &[CardId], than: &[CardId]) -> Vec<(usize, CardId)> {
+    let mut left = than.to_vec();
+    let own = more.iter().copied().enumerate().filter(|(_, id)| {
+        let same = left.iter().position(|other| other == id);
+        same.map(|at| left.swap_remove(at)).is_none()
+    });
+    own.collect()
+}
+
+/// `cards` without the last copies of those `gone`, and with those that `came` at their places.
+fn changed(cards: &[CardId], gone: &[(usize, CardId)], came: &[(usize, CardId)]) -> Vec<CardId> {
+    let mut out = cards.to_vec();
+    for (_, id) in gone {
+        if let Some(copy) = out.iter().rposition(|of| of == id) {
+            out.remove(copy);
+        }
+    }
+    for (place, id) in came {
+        out.insert((*place).min(out.len()), *id);
+    }
+    out
 }
 
 impl BuilderState {
@@ -147,7 +193,7 @@ impl BuilderState {
     /// `pushUndo`: the deck as it was before an edit, with who it was and its groups when the edit changes them. A new
     /// edit forgets what was undone.
     fn push_undo(&mut self, previous: Deck, identity: Option<Identity>, groups: Option<StoredGroups>) {
-        self.history.undo.push(Entry { deck: previous, identity, groups, by: self.hand });
+        self.history.undo.push(Entry { deck: previous, identity, groups, by: self.hand, change: None, back: None });
         if self.history.undo.len() > UNDO_DEPTH {
             self.history.undo.remove(0);
         }
@@ -296,6 +342,8 @@ impl BuilderState {
             identity: Some(self.identity()),
             groups: Some(self.stored_groups()),
             by: Hand::Person,
+            change: None,
+            back: None,
         };
         self.load(stored);
         self.history.undo.push(was);
@@ -322,6 +370,97 @@ impl BuilderState {
             self.undo();
         } else {
             self.set_cards(before.clone(), "Put back.");
+        }
+    }
+
+    /// The last step is the change `said` in the conversation `talk`.
+    pub(crate) fn mark_change(&mut self, talk: &str, said: &str) {
+        if let Some(last) = self.history.undo.last_mut() {
+            last.change = Some(Arc::new(Change { talk: talk.into(), said: said.into() }));
+        }
+    }
+
+    /// The change the conversation `talk` says as `said`, of those alike the one with `later` after it; none once the history
+    /// has let go of it.
+    pub(crate) fn change(&self, talk: &str, said: &str, later: usize) -> Option<Arc<Change>> {
+        let all = self.history.undo.iter().chain(self.history.redo.iter().rev());
+        let alike = all.filter_map(|entry| entry.change.as_ref()).filter(|c| c.talk == talk && c.said == said);
+        alike.rev().nth(later).cloned()
+    }
+
+    /// The deck without `change`, and with all that was done since.
+    ///
+    /// # Errors
+    ///
+    /// It is taken back already, or what was done since stands in its way: in words for the person.
+    pub(crate) fn without(&self, change: &Arc<Change>) -> Result<Deck, String> {
+        let steps = &self.history.undo;
+        let is = |of: &Option<Arc<Change>>| of.as_ref().is_some_and(|c| Arc::ptr_eq(c, change));
+        let Some(at) = steps.iter().position(|entry| is(&entry.change)) else { return Err(TAKEN_BACK.into()) };
+        let (was, since) = (&steps[at].deck, &steps[at + 1..]);
+        if since.iter().any(|entry| is(&entry.back)) {
+            return Err(TAKEN_BACK.into());
+        }
+        if since.iter().any(|entry| entry.identity.is_some()) {
+            return Err("Another deck was put in its place since".into());
+        }
+        let made = since.first().map_or(&self.deck, |next| &next.deck);
+        if *made == self.deck {
+            return Ok(was.clone());
+        }
+        let name = |id: CardId| self.cards.by_id(id).map_or_else(|| format!("Card {}", id.0), |card| card.name.clone());
+        let mut deck = self.deck.clone();
+        let mut moved = false;
+        for section in DeckSection::ENTRIES {
+            let [was, made, now] = [was, made, &deck].map(|of| of.section(section));
+            let (gained, lost) = (beyond(made, was), beyond(was, made));
+            let mut left = now.to_vec();
+            for (_, id) in &gained {
+                let Some(copy) = left.iter().rposition(|of| of == id) else {
+                    return Err(format!("{} is not in the {} Deck any more", name(*id), section.display_name()));
+                };
+                left.remove(copy);
+            }
+            moved |= !(gained.is_empty() && lost.is_empty());
+            // Where the person only put cards in and took some out, it is the deck before the change with that done to it, every
+            // card where it was; where they moved cards about, theirs as it stands.
+            let (theirs, gone) = (beyond(now, made), beyond(made, now));
+            let now = if changed(made, &gone, &[]) == changed(now, &theirs, &[]) {
+                changed(was, &gone, &theirs)
+            } else {
+                changed(now, &gained, &lost)
+            };
+            if now.len() > section.max_size() {
+                return Err(format!("There is no room for it in the {} Deck any more", section.display_name()));
+            }
+            deck = deck.with(section, now);
+        }
+        if !moved {
+            return Err("The cards have been put in another order since".into());
+        }
+        let canonical = |id| card_identity::canonical(id, |id| self.cards.by_id(id));
+        let copies = |deck: &Deck, of: CardId| {
+            [&deck.main, &deck.extra, &deck.side].into_iter().flatten().filter(|id| canonical(**id) == of).count()
+        };
+        // Copies the person put in since may leave no room for those that come back.
+        let held: Vec<CardId> = [&deck.main, &deck.extra, &deck.side].into_iter().flatten().copied().collect();
+        let over = held.into_iter().find(|id| {
+            let of = canonical(*id);
+            copies(&deck, of) > COPIES.max(copies(&self.deck, of))
+        });
+        over.map_or(Ok(deck), |id| Err(format!("You have put in {} yourself since", name(id))))
+    }
+
+    /// `change` alone taken back, as a step of its own, so that Undo brings it in again.
+    pub(crate) fn take_out(&mut self, change: &Arc<Change>) {
+        match self.without(change) {
+            Ok(deck) => {
+                self.set_cards(deck, "Took that change back.");
+                if let Some(last) = self.history.undo.last_mut() {
+                    last.back = Some(Arc::clone(change));
+                }
+            }
+            Err(why) => self.say(format!("{why}.")),
         }
     }
 
@@ -589,6 +728,8 @@ impl BuilderState {
             identity: entry.identity.as_ref().map(|_| self.identity()),
             groups: entry.groups.as_ref().map(|_| self.stored_groups()),
             by: entry.by,
+            change: entry.change.clone(),
+            back: entry.back.clone(),
         };
         self.history.redo.push(back);
         self.restore(entry);
@@ -602,6 +743,8 @@ impl BuilderState {
             identity: entry.identity.as_ref().map(|_| self.identity()),
             groups: entry.groups.as_ref().map(|_| self.stored_groups()),
             by: entry.by,
+            change: entry.change.clone(),
+            back: entry.back.clone(),
         };
         self.history.undo.push(back);
         self.restore(entry);

@@ -852,6 +852,17 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
             ai.draft = Field::new(idea);
             ai.writing = Some(Writing::Box);
         });
+    } else if let Some(at) = number(talk::UNDO) {
+        let ai = app.held::<AiState>();
+        let change = ai.and_then(|ai| match (ai.session(), ai.rows().get(at)) {
+            (Some(talk), Some(Entry::Line { summary, change: Some(later), .. })) => {
+                app.builder.change(&talk.id, summary, *later)
+            }
+            _ => None,
+        });
+        if let Some(change) = change {
+            app.builder.take_out(&change);
+        }
     } else if let Some(at) = number(talk::OPENS) {
         app.with(|ai: &mut AiState, _| {
             if !ai.opened.remove(&at) {

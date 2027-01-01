@@ -2,6 +2,7 @@
 //! each thing Ai did.
 
 use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use neue_core::ai::chat::{AiSession, Image, Part, Role};
@@ -13,6 +14,8 @@ use neue_core::ai::text::chat_markdown::{self, Block};
 use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxOffer;
 use neue_core::kotlin;
+
+use crate::tools::CHANGED_NOTHING;
 
 /// Who a message on the person's side of the page is from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +93,8 @@ pub enum Entry {
         summary: String,
         /// Whether it failed.
         is_error: bool,
+        /// A change to the deck: how many after it in the conversation are said alike.
+        change: Option<usize>,
     },
     /// What it thought.
     Thought(String),
@@ -107,7 +112,15 @@ pub enum Entry {
 }
 
 fn line(summary: String, is_error: bool) -> Entry {
-    Entry::Line { summary, is_error }
+    Entry::Line { summary, is_error, change: None }
+}
+
+/// What the tool called `name` did, in a line; a change to the deck is known for one.
+fn deed(name: &str, summary: &str, is_error: bool) -> Entry {
+    let words = if kotlin::is_blank(summary) { name } else { summary }.to_string();
+    let edits = name.strip_prefix("mcp__neue__").unwrap_or(name) == "edit_deck";
+    let change = (edits && !is_error && words != CHANGED_NOTHING).then_some(0);
+    Entry::Line { summary: words, is_error, change }
 }
 
 /// What a tool answered, as a row: the card of an offer or a proposal where it holds one, else its line.
@@ -120,7 +133,7 @@ fn answered(name: &str, content: &str, summary: &str, is_error: bool) -> Entry {
     if let Some(p) = proposal.then(|| proposals::read(content)).flatten() {
         return Entry::Proposed(Box::new(p));
     }
-    line(if kotlin::is_blank(summary) { name } else { summary }.to_string(), is_error)
+    deed(name, summary, is_error)
 }
 
 /// The conversation as its rows.
@@ -145,8 +158,7 @@ pub fn rows(session: &AiSession) -> Vec<Entry> {
             }
             for part in &turn.parts {
                 if let Part::Activity(of) = part {
-                    let words = if kotlin::is_blank(&of.summary) { &of.name } else { &of.summary };
-                    out.push(line(words.clone(), of.is_error));
+                    out.push(deed(&of.name, &of.summary, of.is_error));
                 }
             }
             if !kotlin::is_blank(&text) {
@@ -180,15 +192,25 @@ pub fn rows(session: &AiSession) -> Vec<Entry> {
             out.extend(turn.person_words().iter().map(|words| person(words, Who::Queued)));
         }
     }
+    let mut alike: HashMap<String, usize> = HashMap::new();
+    for row in out.iter_mut().rev() {
+        if let Entry::Line { summary, change: Some(later), .. } = row {
+            let seen = alike.entry(summary.clone()).or_default();
+            *later = *seen;
+            *seen += 1;
+        }
+    }
     join_steps(out)
 }
 
-/// Steps that went well, one after another, on one line; a failed one stands alone.
+/// Steps that went well, one after another, on one line; a failed one stands alone, and a change to the deck, which has its Undo.
 fn join_steps(rows: Vec<Entry>) -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
     for row in rows {
-        if let (Entry::Line { summary: more, is_error: false }, Some(Entry::Line { summary, is_error: false })) =
-            (&row, out.last_mut())
+        if let (
+            Entry::Line { summary: more, is_error: false, change: None },
+            Some(Entry::Line { summary, is_error: false, change: None }),
+        ) = (&row, out.last_mut())
         {
             summary.push_str(" \u{b7} ");
             summary.push_str(more);
