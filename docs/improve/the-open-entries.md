@@ -54,7 +54,7 @@ strike (11, 24, 27, 37, 48). Three are built and wait in the second tree. The ot
 | 17 | `df56ccc7ea`, `a88f3f4dfa` |
 | 19, 22 | `6a0ff42611`, `880a60be8b` |
 | 23 | `11d8b1f7b3` |
-| 25, 26, 31, 41 | `neue-host/src/health.rs`; `neue-host/tests/rest.rs` and `faces_rest.rs`; `rest_law.rs`. Of 41 the sweep of a pointer is not a test by itself |
+| 25, 26, 31, 41 | `neue-host/src/health.rs`; `neue-host/tests/rest.rs` and `faces_rest.rs`; `rest_law.rs`. The sweep of a pointer (41) is a test since (`faces_rest.rs`), and it found the deck's lean painting the same picture again |
 | 28, 29, 33, 40 | `neue-operator/src/operate/mod.rs`; `neue-lanes/tests/journal_law.rs`; `89989aca51`; the cues' "app:duel" (r68a) |
 | 36 | `.github/workflows/rust-update-walk.yml` runs the real update on Windows and on Macs of both kinds |
 | 44 | `table_key.rs`: a key is two numbers, no text |
