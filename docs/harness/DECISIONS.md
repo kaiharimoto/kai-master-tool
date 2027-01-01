@@ -2367,3 +2367,7 @@ round before, so that it broke that word itself; the field kept every letter it 
 
 **What kai sees first waits for kai in the joined tree too:** B1707, B1782 and LATER 89 are kept ready as one piece and go in by themselves once the page has been answered. B1747 and B1869 do
 not wait: they keep what would be lost.
+
+**1 January, 16:41 UTC. Two people at one screen are offered a duel (LATER 107).** Reviewer C, two at a shared screen, and critic A, a tablet between two people, met the same within an hour: nothing
+offers it, and both hands lie open until somebody finds *Only this seat's eyes*. It is built by reviewer C's form: a choice of its own among *Who you play*, the dice without a cover, *Hand over*
+at such a table alone, one defaulted field in the duel's header. On commits of its own; kai looks at it with a picture before it joins, and it is no sixteenth question.
