@@ -3,12 +3,13 @@
 # whole games, and the pictures of the type specimen, the kit's page and the builder's page. A build for debugging answers the same.
 #
 #   tools/release/after-the-tests.sh           some five minutes once the workspace is built
-#   tools/release/after-the-tests.sh --long    and what wants the optimised build: four hundred whole duels, and the Mapper at its own budgets
+#   tools/release/after-the-tests.sh --long    and what wants the optimised build: four hundred whole duels, their hands, and the
+#                                              Mapper at its own budgets. Before a hash is named for a run, as `rust.yml` asks them too
 #
 # It goes on after a failure, ends with the names of what failed, and with 1 if anything did. A step that `rust.yml` gains after its tests is a
 # line here. Left to it: the lanes optimised, the random inputs, the slow computer (tools/rewrite/slow.sh) and the Lounge in its browsers.
 set -uo pipefail
-case "${1:-}" in "" | --long) ;; *) sed -n '2,11p' "$0"; exit 2 ;; esac
+case "${1:-}" in "" | --long) ;; *) sed -n '2,12p' "$0"; exit 2 ;; esac
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root/rust"
 # As `every-test.py` builds: without these it asks for 20 GB more.
@@ -43,6 +44,7 @@ builder_page() {
         xtask builder-page --candidate "$out/builder-page"
 }
 duels() { cargo run --quiet --locked --release --package xtask -- duel-gate --to 400; }
+hands() { cargo run --quiet --locked --release --package xtask -- duel-gate --hands; }
 mapper() { unpacks mapper cases.jsonl kotlin.txt && cargo run --quiet --locked --release --package xtask -- mapper-gate --trace "$out/mapper"; }
 
 asks "no file holds a key or somebody's address" keys
@@ -55,6 +57,7 @@ asks "the kit's page" kit_page
 asks "the builder's page" builder_page
 if [ "${1:-}" = --long ]; then
     asks "four hundred whole duels" duels
+    asks "the hands those duels are dealt" hands
     asks "the Mapper at its own budgets" mapper
 fi
 [ ${#failed[@]} = 0 ] || { printf 'after-the-tests: FAILED\n'; printf '  %s\n' "${failed[@]}"; exit 1; }

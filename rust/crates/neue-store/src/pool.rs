@@ -163,7 +163,7 @@ pub fn sync(
     let sent = i64::try_from(cards.len()).unwrap_or(i64::MAX);
     if count >= WHOLE && sent < count / 2 {
         let why = format!("The card database returned {sent} cards, where there were {count}.");
-        return Ok(SyncResult::Failed { why, cards: count });
+        return Ok(SyncResult::Failed { why, cards: count, answered: true });
     }
 
     let total = i32::try_from(cards.len()).unwrap_or(i32::MAX);
@@ -324,10 +324,15 @@ mod tests {
         run(&mut connection, &MadeUp::new("147.20", 1_200), 10 * DAY, false);
         let (result, _) = run(&mut connection, &MadeUp::new("147.21", 500), 10 * DAY, true);
         let why = "The card database returned 500 cards, where there were 1200.".to_string();
-        assert_eq!(result, SyncResult::Failed { why, cards: 1_200 });
+        assert_eq!(result, SyncResult::Failed { why, cards: 1_200, answered: true });
         assert_eq!(cards::status(&connection).expect("status"), (1_200, Some(10 * DAY)), "the pool kept");
         let (result, _) = run(&mut connection, &MadeUp::new("147.21", 1_190), 10 * DAY, true);
         assert!(matches!(result, SyncResult::Updated { cards: 1_190, .. }), "a few may go");
+        let (result, _) = run(&mut connection, &MadeUp::new("147.22", 700), 10 * DAY, true);
+        assert!(
+            matches!(result, SyncResult::Updated { cards: 700, .. }),
+            "and many: another region's pool, or cards taken out"
+        );
     }
 
     #[test]
