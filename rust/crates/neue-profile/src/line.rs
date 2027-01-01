@@ -112,6 +112,12 @@ impl Line {
         if self.turn == state.turn && state.stands(root, when) { Ok(()) } else { Err(Refusal::Cut) }
     }
 
+    /// Whether it is known to be cut.
+    pub(crate) fn is_cut(&self) -> bool {
+        let state = self.state();
+        self.turn != state.turn || state.stood.is_none()
+    }
+
     /// Whether another computer was here since whoever asks began.
     pub(crate) fn is_past(&self) -> bool {
         self.turn != self.state().turn
