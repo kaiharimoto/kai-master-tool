@@ -10,7 +10,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use desk::{now, parsed};
+use neue_ai::remote::ai_files::AiFiles;
+use neue_ai::remote::standing::{NoneRuns, Standing};
 use neue_core::ai::chat::ToolUse;
+use neue_core::ai::crew::crew_review::{self, CrewWrite};
+use neue_core::ai::crew::unwatched::Unwatched;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
 use neue_core::model::card::Card;
@@ -21,7 +25,7 @@ use neue_core::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn};
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_operator::center::{Center, Outside};
-use neue_operator::desk::Desk;
+use neue_operator::desk::{CrewWrites, Desk};
 use neue_operator::tools::{Tools, Who};
 use neue_operator::window::{About, Window};
 use neue_pages::desk::Input;
@@ -34,6 +38,31 @@ use neue_store::secrets::Secrets;
 
 const DECK: &str = seed::DECK_ID;
 const OTHER: &str = "made-up-other";
+
+/// The crews' writes as the app keeps them, one keeper for the person and for Claude.
+struct Writes(Standing);
+
+impl Writes {
+    fn new(root: &DataRoot) -> Arc<Self> {
+        let files = Arc::new(AiFiles::new(root.clone()));
+        Arc::new(Self(Standing::new(files, Box::new(NoneRuns), Box::new(|_| {}), now)))
+    }
+}
+
+impl CrewWrites for Writes {
+    fn of(&self, conversation: &str) -> Vec<CrewWrite> {
+        self.0.writes().of(conversation)
+    }
+    fn unknown(&self, conversation: &str) -> Vec<Unwatched> {
+        self.0.writes().outside().unknown_of(conversation)
+    }
+    fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
+        self.0.writes().keep(conversation, n, why)
+    }
+    fn undo(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
+        self.0.take_back(conversation, n, why)
+    }
+}
 
 /// Chance that can be had again: xorshift.
 struct Dice(u64);
@@ -52,13 +81,14 @@ struct Two {
     host: Host,
     center: Arc<Center>,
     window: Window,
+    writes: Arc<Writes>,
 }
 
-fn open(at: &Path) -> (Host, Arc<Center>, Window) {
+fn open(at: &Path) -> (Host, Arc<Center>, Window, Arc<Writes>) {
     let root = DataRoot::open_at(&at.join("data")).expect("a data folder");
     let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, Box::new(|_| {}));
     host.set_window(1_600, 900, 1.0);
-    let window = Window::default();
+    let (window, writes) = (Window::default(), Writes::new(&root));
     let center = Center::new(Outside {
         root: root.clone(),
         secrets: Secrets::new(root, None),
@@ -69,13 +99,13 @@ fn open(at: &Path) -> (Host, Arc<Center>, Window) {
         window: window.clone(),
         tunnel: None,
         knocks: |_| Err("nobody asks".to_string()),
-        crews: None,
+        crews: Some(writes.clone()),
         launch: None,
         releases: None,
         runs: None,
         changed: Box::new(|| {}),
     });
-    (host, center, window)
+    (host, center, window, writes)
 }
 
 impl Two {
@@ -88,7 +118,7 @@ impl Two {
         let first = neue_store::decks::by_id(&library, DECK).expect("it reads").expect("the deck").entry.deck;
         neue_store::decks::save(&library, OTHER, "The other", &first, None, "", 1).expect("another deck");
         drop(library);
-        let (mut host, center, window) = open(dir.path());
+        let (mut host, center, window, writes) = open(dir.path());
         host.app.update_settings(|s| {
             let one = r#"{"id":"c","provider":"anthropic","model":"made-up"}"#;
             s.ai.connections = vec![kotlinx::decode(one, &kotlinx::Config::DEFAULT).expect("a connection")];
@@ -96,7 +126,7 @@ impl Two {
         });
         library::open_kept(&mut host.app, DECK);
         host.tick();
-        Self { dir, host, center, window }
+        Self { dir, host, center, window, writes }
     }
 
     /// Claude's call, answered by the window as the app answers it: whether it was refused, and what was said.
@@ -127,8 +157,8 @@ impl Two {
         if !by_force {
             self.host.save();
         }
-        let (host, center, window) = open(self.dir.path());
-        (self.host, self.center, self.window) = (host, center, window);
+        let (host, center, window, writes) = open(self.dir.path());
+        (self.host, self.center, self.window, self.writes) = (host, center, window, writes);
         self.host.tick();
     }
 
@@ -508,4 +538,85 @@ fn history_says_whose_a_step_was() {
     assert!(told.contains(&claudes) && told.contains(&own), "{told:?}");
     t.presses(DeskAction::Undo);
     assert!(rows(&t).contains(&claudes), "undone, it is Claude's still");
+}
+
+const CREW: &str = "night";
+const MANY: i32 = 12;
+
+impl Two {
+    fn file(&self, name: &str) -> PathBuf {
+        self.dir.path().join("data/ai").join(name)
+    }
+
+    /// A night's writes, each to a file of its own.
+    fn night(&self) {
+        let one = |n: i32| {
+            let text = format!(
+                r#"{{"n":{n},"task":"t1","role":"worker","tool":"memory","resource":"guide:{DECK}","words":"Line {n}","at":{},"path":"x/{n}.txt","kind":"file","before":"before {n}","after":"after {n}"}}"#,
+                now() - 1_000
+            );
+            kotlinx::decode::<CrewWrite>(&text, &kotlinx::Config::DEFAULT).expect("a write")
+        };
+        let all: Vec<CrewWrite> = (1..=MANY).map(one).collect();
+        for name in ["x", &format!("crews/{CREW}")] {
+            std::fs::create_dir_all(self.file(name)).expect("a folder");
+        }
+        for n in 1..=MANY {
+            std::fs::write(self.file(&format!("x/{n}.txt")), format!("after {n}")).expect("written");
+        }
+        std::fs::write(self.file(&format!("crews/{CREW}/outside.json")), r#"{"@desk":[]}"#).expect("written");
+        let text = crew_review::write(&all).expect("text");
+        std::fs::write(self.file(&format!("crews/{CREW}/wrote.json")), text).expect("written");
+    }
+}
+
+/// A crew's writes, kept and undone by whichever hand comes first: each is decided once, by the one who was told so, with the name of whose it was;
+/// the other is told that it is decided, and the file is as the decision says, also where the app was ended between two of them.
+#[test]
+fn two_hands_on_a_crews_writes() {
+    for seed in 1..=12 {
+        let (mut t, mut dice) = (Two::new(), Dice(seed * 2_654_435_761 + 1));
+        t.night();
+        let mut decided: BTreeMap<i32, (bool, Hand)> = BTreeMap::new();
+        for step in 0..60 {
+            let n = i32::try_from(dice.next(12)).expect("small") + 1;
+            let (claude, keeps) = (dice.next(2) == 0, dice.next(2) == 0);
+            let how = format!("seed {seed}, step {step}: {n}, by Claude {claude}, keeps {keeps}");
+            let (done, said) = if claude {
+                let op = if keeps { "keep" } else { "undo" };
+                let input = format!(r#"{{"op":"{op}","conversation":"{CREW}","n":{n},"why":"It is so"}}"#);
+                let (refused, said) = t.claude(names::CREW, &input);
+                (!refused, said)
+            } else {
+                // As the panel and the phone do it.
+                let did = if keeps { t.writes.0.writes().keep(CREW, n, "") } else { t.writes.0.take_back(CREW, n, "") };
+                (did.is_ok(), did.err().unwrap_or_default())
+            };
+            assert_eq!(done, !decided.contains_key(&n), "{how}: {said}");
+            if done {
+                decided.insert(n, (keeps, if claude { Hand::Claude } else { Hand::Person }));
+            } else {
+                assert!(said.contains("decided already"), "{how}: {said}");
+                // Claude hears which way, and whose it was where it was its own.
+                let was = decided[&n];
+                let way = if was.0 { "kept" } else { "undone" };
+                assert!(!claude || said.contains(&format!("decided already: {way}")), "{how}: {said}");
+            }
+            if dice.next(8) == 0 {
+                t.again(true);
+            }
+            for w in t.writes.of(CREW) {
+                let Some((kept, by)) = decided.get(&w.n) else {
+                    assert!(w.pending(), "{how}: {} is decided by nobody", w.n);
+                    continue;
+                };
+                assert_eq!(
+                    (w.state.as_str(), w.by_claude()),
+                    (if *kept { "kept" } else { "undone" }, *by == Hand::Claude)
+                );
+                let file = std::fs::read_to_string(t.file(&format!("x/{}.txt", w.n))).expect("its file");
+                assert_eq!(file, format!("{} {}", if *kept { "after" } else { "before" }, w.n), "{how}");
+            }
+        }
+    }
 }
