@@ -432,18 +432,28 @@ const SAID: usize = 100_000;
 /// and list of a hundred thousand. Each with the way to it.
 #[must_use]
 pub fn too_far(schema: &serde_json::Value, input: &serde_json::Value) -> Vec<(String, serde_json::Value)> {
+    far(schema, input, true)
+}
+
+/// The numbers of [`too_far`] alone: its texts and lists of a hundred thousand take longer to make than most calls to answer.
+#[must_use]
+pub fn numbers_too_far(schema: &serde_json::Value, input: &serde_json::Value) -> Vec<(String, serde_json::Value)> {
+    far(schema, input, false)
+}
+
+fn far(schema: &serde_json::Value, input: &serde_json::Value, long: bool) -> Vec<(String, serde_json::Value)> {
     let mut out = Vec::new();
     let kind = schema["type"].as_str().unwrap_or_default();
     match kind {
         "integer" | "number" => out.extend(TOLD.iter().map(|n| (format!(" = {n}"), serde_json::Value::from(*n)))),
-        "string" if schema["enum"].is_null() => {
+        "string" if long && schema["enum"].is_null() => {
             let word = input.as_str().filter(|s| !s.is_empty() && s.len() < 60).unwrap_or("Lantern Warden");
             out.push((" long".into(), format!("{word}\n").repeat(SAID).into()));
             out.push((" one word".into(), "a".repeat(SAID).into()));
         }
         "array" => {
             let first = input.get(0).cloned().unwrap_or_else(|| made(&schema["items"]));
-            for (at, one) in too_far(&schema["items"], &first) {
+            for (at, one) in far(&schema["items"], &first, long) {
                 let mut all = input.as_array().cloned().unwrap_or_default();
                 if all.is_empty() {
                     all.push(one);
@@ -452,11 +462,13 @@ pub fn too_far(schema: &serde_json::Value, input: &serde_json::Value) -> Vec<(St
                 }
                 out.push((format!("/{at}"), all.into()));
             }
-            out.push((" many".into(), vec![first; SAID].into()));
+            if long {
+                out.push((" many".into(), vec![first; SAID].into()));
+            }
         }
         "object" => {
             for (key, of) in schema["properties"].as_object().into_iter().flatten() {
-                for (at, one) in too_far(of, &input[key]) {
+                for (at, one) in far(of, &input[key], long) {
                     let mut whole = input.as_object().cloned().unwrap_or_default();
                     whole.insert(key.clone(), one);
                     out.push((format!("/{key}{at}"), whole.into()));
@@ -540,6 +552,8 @@ mod tests {
         assert_eq!(all.len(), 3 + TOLD.len());
         assert!(all.iter().all(|(_, input)| input["of"] == "a"));
         assert_eq!(all.last().expect("one").1["ops"].as_array().expect("a list").len(), SAID);
+        let numbers = numbers_too_far(&serde_json::from_str(of).expect("JSON"), &serde_json::json!({"of":"a"}));
+        assert_eq!(numbers, all.into_iter().filter(|(at, _)| at.contains(" = ")).collect::<Vec<_>>());
     }
 
     #[test]

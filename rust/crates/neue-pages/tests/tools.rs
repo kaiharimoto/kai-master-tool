@@ -766,7 +766,11 @@ fn asked_too_far(w: &mut Window, call: &Value, raw: &str) -> (bool, Duration) {
 /// Every tool of the scenes `name` asked what no model should: what is wrong with how each went. `all` of it is for a build that is
 /// optimised; else each number is told as ten million alone, and nothing is asked before the first tool that takes one.
 fn hunted(name: &str, all: bool) -> Vec<String> {
-    static KNOWN: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
+    /// Of each kind, how often it was asked and refused; [`ANSWERED`] once it was not.
+    static KNOWN: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+    const ANSWERED: usize = usize::MAX;
+    // A call that is refused for something else says nothing of its number: it is asked at the next call there is of it, so often at most.
+    let tries = if all { 1 } else { 12 };
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../fixtures/tools/{name}.json"));
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(file).expect("the fixture")).expect("JSON");
     let index = CardIndex::build(fixture["cards"].as_array().expect("cards").iter().map(card).collect());
@@ -787,6 +791,7 @@ fn hunted(name: &str, all: bool) -> Vec<String> {
         }
     };
     let skip = std::env::var("NEUE_HURT_SKIP").unwrap_or_default();
+    let far = if all { hurt::too_far } else { hurt::numbers_too_far };
     let mut wrong = Vec::new();
     for scene in fixture["scenes"].as_array().expect("scenes") {
         let web = Arc::<Mutex<Vec<String>>>::default();
@@ -800,7 +805,8 @@ fn hunted(name: &str, all: bool) -> Vec<String> {
             }
             w
         };
-        let mut w = open(0);
+        // Opened for the first thing that is asked of it: most scenes ask nothing that another has not.
+        let mut opened = None;
         // All that this page was asked, in its order: what a call before leaves behind can be what makes one late.
         let mut asked: Vec<(&Value, String)> = Vec::new();
         for (n, call) in calls.iter().enumerate() {
@@ -815,19 +821,19 @@ fn hunted(name: &str, all: bool) -> Vec<String> {
                 .filter_map(|(key, _)| input[key].as_str())
                 .collect();
             let first = std::cell::Cell::new(true);
-            for (at, input_far) in
-                hurt::too_far(schema, &input).into_iter().filter(|(at, _)| all || at.ends_with(" = 10000000"))
+            for (at, input_far) in far(schema, &input).into_iter().filter(|(at, _)| all || at.ends_with(" = 10000000"))
             {
                 let which = if all { which.join(" ") } else { String::new() };
                 let kind = format!("{tool} {which} {at}");
-                if !KNOWN.lock().expect("whole").insert(kind.clone())
+                if KNOWN.lock().expect("whole").get(&kind).is_some_and(|refused| *refused >= tries)
                     || skip.split(';').any(|s| !s.is_empty() && kind.contains(s))
                 {
                     continue;
                 }
+                let w = opened.get_or_insert_with(|| open(0));
                 if first.replace(false) {
                     now(&format!("as it was, {tool} {input}"));
-                    asked_too_far(&mut w, call, &input.to_string());
+                    asked_too_far(w, call, &input.to_string());
                     asked.push((call, input.to_string()));
                 }
                 now(&kind);
@@ -835,7 +841,7 @@ fn hunted(name: &str, all: bool) -> Vec<String> {
                 let (hold, take) = if all { (700, 5) } else { (10_000, 30) };
                 let mut done = false;
                 for times in 1..=5 {
-                    let ((over, longest), whole, more) = hurt::weighed(|| asked_too_far(&mut w, call, &raw));
+                    let ((over, longest), whole, more) = hurt::weighed(|| asked_too_far(w, call, &raw));
                     done = over;
                     let late = longest > Duration::from_millis(hold) || whole > Duration::from_secs(take);
                     if !late && more <= 512 {
@@ -849,15 +855,17 @@ fn hunted(name: &str, all: bool) -> Vec<String> {
                         wrong.push(line);
                         break;
                     }
-                    w = open(0);
+                    *w = open(0);
                     for (call, raw) in &asked {
-                        asked_too_far(&mut w, call, raw);
+                        asked_too_far(w, call, raw);
                     }
                 }
+                let refused = |was: &mut usize| *was = if done { ANSWERED } else { *was + 1 };
+                refused(KNOWN.lock().expect("whole").entry(kind.clone()).or_default());
                 asked.push((call, raw.clone()));
                 if all && done && !reads(tool, &raw) {
                     now(&format!("opened again after {kind}"));
-                    w = open(n + 1);
+                    *w = open(n + 1);
                     asked.clear();
                 }
             }
