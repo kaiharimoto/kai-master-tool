@@ -45,6 +45,9 @@ If something went wrong, press **Undo**, as often as you need.
 
 The duel ends when somebody has 0 life points. To give up, press **Table…** and **Concede the duel**. It does not ask again, but **Undo** takes it back.
 
+**A match is the best of three.** When a duel has ended, the app says who leads and offers the next one. Choose who goes first: the player who lost says so. **Side first…** lets each of you swap cards
+of the Side Deck. Then press **Next game**. If you begin another duel in the middle of a match, the app asks first.
+
 The result may be kept on the page Prep, with your practice games.
 
 ## 4. Against the app

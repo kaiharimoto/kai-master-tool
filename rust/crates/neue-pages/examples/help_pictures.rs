@@ -112,6 +112,8 @@ const PICTURES: [Drawn; 41] = [
     ("nothing-phone-play", || {
         let pocket = || Table::over(built(Window::bare(POCKET, IN_POCKET, 1.0), "My first deck"));
         let mut before = pocket();
+        before.window.go(PageId::Builder);
+        before.window.click("action:more");
         let mut card = pocket();
         hand(&mut card, "duel:test", 11);
         let uid = card.hand(0)[1];
@@ -245,7 +247,7 @@ const PICTURES: [Drawn; 41] = [
         part(&mut w, [620, 0, 1440, 180])
     }),
     ("today-imported", || whole(&mut desk("Lantern Works"))),
-    ("duel-empty", || whole(&mut table(false).window)),
+    ("test-hand", || part(&mut desk("Lantern Works"), [340, 0, 1440, 420])),
     ("new-hand", || {
         let mut t = table(false);
         hand(&mut t, "duel:test", 11);

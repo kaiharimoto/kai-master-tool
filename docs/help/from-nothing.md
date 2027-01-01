@@ -30,10 +30,10 @@ empty. The **pool** is every card there is, for you to choose from.
 
 - **To read a card**, tap it. The small **×** at the top right closes it.
 - **A pale card** has all the copies you may have. With a 0 on it, it is forbidden.
-- **To see your deck**, press **Deck**. Over it stands how many cards you have, such as **Main 28**. Press **Pool** to go on.
+- **How many do you have?** The number beside **Deck** is your Main Deck. Press **Deck** to see the cards, and **Pool** to go on.
 - **To take a card out**, press **Deck** and double-tap it there. **Undo** brings it back: it is in the note that appears, and in **More…**.
 
-**No idea which cards?** Search for a word you like, such as "dragon", and take three copies each of about fourteen cards, until the **Main** number is 40 or a little over.
+**No idea which cards?** Search for a word you like, such as "dragon", and take three copies each of about fourteen cards, until the number beside **Deck** is 40 or a little over.
 About half of them monsters is a good start. The app does not know whether they go well together. You find that out by playing.
 
 - **Orange, yellow and light blue** cards are monsters, **green** ones Spells and **pink** ones Traps. These count.
@@ -60,9 +60,9 @@ There is nothing to save. The app keeps every change by itself.
 
 ## 5. Draw a hand
 
-Press **Duel**, at the bottom, then **Test hand**. Your deck is shuffled, and you have five cards.
+Press **More…**, at the top, then **Test hand**, its first line. Your deck is shuffled, and you have five cards.
 
-![The page Duel, a card's moves, and the next turn](pictures/nothing-phone-play.png)
+![The first line of More, a card's moves, and the next turn](pictures/nothing-phone-play.png)
 
 ## 6. Play a turn
 
@@ -145,11 +145,9 @@ There is nothing to save. The app keeps every change by itself.
 
 ## 5. Draw a hand
 
-1. Click **01 Builder** at the top left. The list of pages comes out.
+Click **Test hand**, over the deck, beside its counts. Your deck is shuffled, and you have five cards.
 
-   ![The list of pages](pictures/pages.png)
-
-2. Click **Duel**, then **Test hand**. Your deck is shuffled, and you have five cards.
+![The deck in the Builder, with Test hand over it](pictures/test-hand.png)
 
 ## 6. Play a turn
 
@@ -176,6 +174,8 @@ If something goes wrong, press **Undo**, as often as you need.
 
 ## Tomorrow
 
-Click **01 Builder**, then **Decks**. Your deck is there. Click it to open it.
+Click the page's name at the top left, such as **07 Duel**. The list of pages comes out. Click **Decks**. Your deck is there. Click it to open it.
+
+![The list of pages](pictures/pages.png)
 
 ![The page Decks, with the first deck in it](pictures/nothing-decks.png)

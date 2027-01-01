@@ -4,13 +4,13 @@ Draw opening hands from your deck, as many as you like, and play one out on the 
 
 For the desktop, and [on a phone](#on-a-phone).
 
-1. **Open your deck in the Builder.** Press **01 Builder** in the top left corner to see every page.
+1. **Open your deck in the Builder.** If you are on another page, press its name in the top left corner, then **Builder**.
 
-   ![The list of pages, opened from the corner](pictures/pages.png)
+2. **Press Test hand**, over the deck, beside its counts. It is there from the fortieth card on. Five cards are drawn.
 
-2. **Press Duel, then Test hand.** Five cards are drawn.
+   ![The deck in the Builder, with Test hand over it](pictures/test-hand.png)
 
-   ![The Duel page before any duel, with Test hand](pictures/duel-empty.png)
+   Is the window very narrow? Then it is the first line of **More…**.
 
 3. **Press New hand for another.** The deck is shuffled again each time. From the second hand on, **Previous hand** and
    **Next hand** take you through the ones you have seen, each as you left it.
@@ -24,7 +24,7 @@ For the desktop, and [on a phone](#on-a-phone).
 
 ## On a phone
 
-1. **Press More…, then Test hand**, from any page.
+1. **In the Builder, press More…, then Test hand**, its first line.
 2. **Press New hand for another.** **Previous hand** and **Next hand** stand under it from the second hand on.
 3. **Tap a card to see what it can do.** **Read it** shows its words. You can also hold a card and drag it to its place.
 
@@ -33,6 +33,7 @@ For the desktop, and [on a phone](#on-a-phone).
 ## Good to know
 
 - Changed a card in the Builder? The next **New hand** is dealt from the deck as it is now.
-- The app moves cards where you put them. It does not check that a move is allowed, so you play by the rules yourself.
-- Your hands are kept until you start again from **New duel…** or close the app. To keep the one on the table for longer, press
+- You move the cards and do what they say. The app does not check that a move is allowed, so you play by the rules yourself.
+- **Previous hand** goes back until you start again from **New duel…** or close the app. To keep the hand on the table for longer, press
   **Replays…**, then **Keep the duel**.
+- You do not need to save the deck first: the hand is drawn from it as it stands.

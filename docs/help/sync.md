@@ -19,7 +19,7 @@ new folder in it, such as "Neue decks".
 2. Do the same five steps, with the same folder and another name.
    There is a folder **NeueMasterTool** in it now, which Neue made. Do not open that one: choose the folder around it, as on the first device.
    If Neue is new there, it opens on a page that says Welcome. Press **Later**, at the top right, first.
-3. **Status** now says "With" and the name of the first device. Your decks are on the page **Decks**.
+3. **Status** now says "With", the name of the first device, and which version of Neue it runs. Your decks are on the page **Decks**.
 
 ![Device sync on the second device, which says With Desk](pictures/today-sync.png)
 
