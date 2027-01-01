@@ -337,15 +337,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-rules",
         file: SCORE,
-        from: "winner.unwrap_or(went_first)",
-        to: "winner.unwrap_or(1 - went_first)",
-        what: "the wrong player chooses after a draw",
+        from: "chooser: winner.map(|winner| 1_i32.wrapping_sub(winner)),",
+        to: "chooser: Some(1_i32.wrapping_sub(winner.unwrap_or(0))),",
+        what: "somebody chooses after a draw",
     },
     Mutant {
         lane: "lounge-rules",
         file: SCORE,
-        from: "Some(1_i32.wrapping_sub(",
-        to: "Some(0_i32.wrapping_add(",
+        from: "winner.map(|winner| 1_i32.wrapping_sub(winner))",
+        to: "winner.map(|winner| 0_i32.wrapping_add(winner))",
         what: "the winner choosing who goes first",
     },
     Mutant {

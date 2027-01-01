@@ -368,7 +368,7 @@ impl Hands<'_> {
             if went != first {
                 hear(&self.heard, "another seat went first than was chosen".to_string());
             }
-            score = lounge_match::after(&score, winner, went);
+            score = lounge_match::after(&score, winner);
             said.push(lounge_match::words(&score, &names));
             if score.siding {
                 for (seat, kept) in (0..).zip(registered) {

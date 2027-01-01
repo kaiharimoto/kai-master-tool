@@ -39,9 +39,9 @@ fn table() -> NetMatch {
     NetMatch::new([deck(0), deck(1)], true)
 }
 
-const WON: Ended = Ended { winner: Some(0), first: 0 };
-const LOST: Ended = Ended { winner: Some(1), first: 0 };
-const DRAW: Ended = Ended { winner: None, first: 0 };
+const WON: Ended = Ended { winner: Some(0) };
+const LOST: Ended = Ended { winner: Some(1) };
+const DRAW: Ended = Ended { winner: None };
 
 fn says(m: &mut NetMatch, seat: i32, next: &Next) -> bool {
     m.next(seat, next, &extra).expect("no refusal")
@@ -72,11 +72,12 @@ fn a_match_is_played_to_its_end_and_another_after_it() {
 
     m.ends(DRAW);
     let score = m.score().expect("a score");
-    assert_eq!((score.wins, score.games, score.chooser), (vec![1, 0], 2, Some(1)), "whoever went second");
-    for seat in [0, 1] {
-        says(&mut m, seat, &ready(seat, 3, 0));
+    assert_eq!((score.wins, score.games, score.chooser), (vec![1, 0], 2, None), "nobody lost, so nobody chooses");
+    for (seat, first) in [(0, Some(true)), (1, Some(false))] {
+        says(&mut m, seat, &Next { first, ..ready(seat, 3, 0) });
     }
-    assert_eq!(m.deals(true, 1).expect("dealt").first, Some(1), "who says nothing goes first");
+    let deal = m.deals(true, 1).expect("dealt");
+    assert_eq!((deal.game, deal.first), (3, None), "it is thrown for, whatever either says");
 
     m.ends(WON);
     assert_eq!((m.score().and_then(|s| s.winner()), m.waits_for(), m.hides()), (Some(0), Some(1), false));

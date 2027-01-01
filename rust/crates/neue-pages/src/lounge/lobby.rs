@@ -273,7 +273,7 @@ impl Lobby {
         }
         parts.extend(swap_row(kit, lounge, room, me, mine));
         match (mine, client.siding.as_ref().filter(|s| s.room == room.id && room.siding())) {
-            (Some(_), Some(siding)) => parts.push(self.siding(kit, app, siding)),
+            (Some(_), Some(siding)) => parts.push(self.siding(kit, app, (siding, room))),
             _ if room.siding() => parts.push(quiet(kit, &siding_words(lounge, room))),
             (Some(mine), None) if !room.playing => {
                 parts.push(ready_rows(kit, app, client, &room.seats[mine], room.legal_only));
@@ -308,8 +308,9 @@ impl Lobby {
     }
 
     /// `SidingStrip`: the player's deck as it was registered or last sided.
-    fn siding(&self, kit: &Kit, app: &App, siding: &Siding) -> Node {
-        sides::strip(kit, app, &self.sided(siding), "You lost the last game: you choose")
+    fn siding(&self, kit: &Kit, app: &App, (siding, room): (&Siding, &Room)) -> Node {
+        let thrown = room.score.as_ref().is_some_and(sides::is_thrown_for);
+        sides::strip(kit, app, &self.sided(siding), "You lost the last game: you choose", thrown)
     }
 
     fn chat(&self, kit: &Kit, client: &Client) -> Node {

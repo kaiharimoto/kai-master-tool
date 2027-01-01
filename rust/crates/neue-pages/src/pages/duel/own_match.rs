@@ -26,7 +26,7 @@ use super::chrome::action;
 use super::duels::Duels;
 use super::net_games::stands;
 use super::net_siding::{self, Plan};
-use crate::lounge::sides::{self, AS_IT_CAME, SIDED, Sides};
+use crate::lounge::sides::{self, AS_IT_CAME, DRAWN, SIDED, Sides};
 use crate::shell::{After, App, Dialog};
 
 const NEXT: &str = "duel:match:next";
@@ -116,8 +116,7 @@ impl Duels {
             self.own_match = None;
             return;
         };
-        let first = duel_results::first_seat(&g.header, &g.state);
-        let end = duel_results::ending(&g.state).map(|(winner, _)| Ended { winner, first });
+        let end = duel_results::ending(&g.state).map(|(winner, _)| Ended { winner });
         if self.own_match.as_ref().is_some_and(|own| own.id == g.header.id && own.end == end) {
             return;
         }
@@ -160,14 +159,15 @@ impl Duels {
         }
     }
 
-    /// The turn a seat's player takes in the next game, as it is chosen now.
-    fn turn_of(&self, seat: usize) -> Turn {
-        if self.goes_first() == Some(i32::from(seat == 1)) { Turn::First } else { Turn::Second }
+    /// The turn a seat's player takes in the next game, as it is chosen now; none while it is to be thrown for.
+    fn turn_of(&self, seat: usize) -> Option<Turn> {
+        let first = self.goes_first()? == i32::from(seat == 1);
+        Some(if first { Turn::First } else { Turn::Second })
     }
 
     /// The plan a deck has for the turn it takes.
     fn plan_of(&self, seat: usize) -> Option<usize> {
-        let turn = self.turn_of(seat);
+        let turn = self.turn_of(seat)?;
         self.own_match.as_ref()?.seats.get(seat)?.plans.iter().position(|p| p.turn == turn)
     }
 
@@ -178,7 +178,7 @@ impl Duels {
         let (Some(own), Some(mut sides)) = (own, sides) else { return };
         let Some(plan) = own.plans.get(at) else { return };
         sides.plans(app, &plan.cards.out, &plan.cards.into);
-        own.laid = if plan.turn == turn { Laid::ForItsTurn(at) } else { Laid::Chosen(at) };
+        own.laid = if Some(plan.turn) == turn { Laid::ForItsTurn(at) } else { Laid::Chosen(at) };
         own.sides = Some(sides);
     }
 
@@ -186,7 +186,7 @@ impl Duels {
     /// or put on the other's plan on purpose, is left as it is.
     fn plans_follow_their_turns(&mut self, app: &App) {
         for seat in [0, 1] {
-            let turn = self.turn_of(seat);
+            let Some(turn) = self.turn_of(seat) else { return };
             let own = self.own_match.as_ref().and_then(|own| own.seats.get(seat));
             let other = own.is_some_and(|own| match own.laid {
                 Laid::ForItsTurn(at) => own.plans.get(at).is_some_and(|p| p.turn != turn),
@@ -284,14 +284,14 @@ impl Duels {
             seats,
             created: at,
             first: deal.first.unwrap_or(0),
-            opening_roll: deal.first.is_none() && app.settings().duel.opening_roll,
+            opening_roll: deal.first.is_none() && (deal.game > 1 || app.settings().duel.opening_roll),
             ..DuelHeader::default()
         };
         let mut own = self.own_match.take();
         self.start(app, &header);
         if let Some(own) = &mut own {
             (own.id, own.end, own.second) = (header.id, None, false);
-            if deal.first.is_none() {
+            if deal.game == 1 {
                 for seat in &mut own.seats {
                     (seat.sides, seat.laid) = (None, Laid::No);
                 }
@@ -314,10 +314,13 @@ pub(super) fn offers(kit: &Kit, duels: &Duels) -> Vec<Node> {
             let by = seat.laid.at().and_then(|at| seat.plans.get(at));
             let by = by.map(|p| format!(", by its plan for {}", net_siding::going(p.turn))).unwrap_or_default();
             said.push(quiet(&format!("{deck} is sided: {out} out, {out} in{by}")));
-        } else if game > 1 && seat.sides.is_none() && duels.plan_of(at).is_some() {
-            said.push(quiet(&format!("{deck} has a plan for {} here", net_siding::going(duels.turn_of(at)))));
+        } else if let Some(turn) = duels.turn_of(at).filter(|_| game > 1 && seat.sides.is_none())
+            && duels.plan_of(at).is_some()
+        {
+            said.push(quiet(&format!("{deck} has a plan for {} here", net_siding::going(turn))));
         }
     }
+    said.extend(duels.own_score().filter(sides::is_thrown_for).map(|_| quiet(DRAWN)));
     let plain = ActionStyle::default;
     let mut does = Vec::new();
     if let Some((first, chooser)) = duels.goes_first().zip(duels.own_score().and_then(|s| s.chooser)) {

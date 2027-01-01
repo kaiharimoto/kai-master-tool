@@ -1,6 +1,7 @@
 //! A deck sided between two games of a match (`SidingStrip.kt`): its three piles, a card pressed going out of the deck played or coming
 //! in, and who goes first where its player chooses. In a room of the Lounge and at a table of two devices alike.
 
+use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::{Side, Siding};
 use neue_core::duel::net::net_match;
 use neue_core::model::card::{Card, CardId};
@@ -16,6 +17,8 @@ use crate::shell::App;
 
 const PILE: &str = "lounge:pile:";
 const FIRST: &str = "lounge:first:";
+/// Said where the next game of a match is thrown for.
+pub(crate) const DRAWN: &str = "The last game was drawn: throw again for who chooses.";
 pub(crate) const AS_IT_CAME: &str = "lounge:side:undo";
 pub(crate) const SIDED: &str = "lounge:side:done";
 
@@ -118,11 +121,17 @@ impl Sides {
     }
 }
 
+/// Whether a match waits for a game that is thrown for, since nobody lost the last one.
+pub(crate) fn is_thrown_for(score: &MatchScore) -> bool {
+    score.siding && score.chooser.is_none()
+}
+
 /// `SidingStrip`: a player's deck as it is being sided, a card pressed going out of it or coming in. `chooses` is said to whoever
 /// chooses who goes first.
-pub(crate) fn strip(kit: &Kit, app: &App, sides: &Sides, chooses: &str) -> Node {
+pub(crate) fn strip(kit: &Kit, app: &App, sides: &Sides, chooses: &str, thrown: bool) -> Node {
     let mut parts = vec![counts(kit, sides, Some(kit.label(&format!("Side for game {}", sides.of.game), false)))];
     parts.extend(piles(kit, app, sides, chooses));
+    parts.extend(thrown.then(|| kit.words(DRAWN, false, false)));
     parts.push(line(kit, 12.0, ready(kit, app, sides)));
     Node::column(kit.px(12.0), Bias::START, parts).with(Modifier::FillMaxWidth)
 }

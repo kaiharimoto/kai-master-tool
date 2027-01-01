@@ -1994,6 +1994,26 @@ fn an_app_that_closes_keeps_the_games_played() {
     assert_eq!((host.duel().records.results.len(), kept(&host)), (1, 1));
 }
 
+/// A game nobody won between two devices: neither is asked to choose, and both throw for the next (B1820).
+#[test]
+fn a_game_that_was_drawn_is_followed_by_one_that_both_throw_for() {
+    let (mut host, mut guest, _) = matched();
+    both(&mut host, &mut guest, "the draw", |host, _| {
+        let down = |seat| DuelAction::Lp(neue_core::duel::action::Lp { seat, delta: 0, set: Some(0) });
+        host.duels(|d, app| assert!(d.act(app, &[down(0), down(1)], Some(0))));
+    });
+    until(&mut [&mut host, &mut guest], "the score", |two| {
+        two.iter().all(|t| t.window.says("The last game was drawn: throw again for who chooses."))
+    });
+    assert!(!host.window.has("duel:games:first:0") && !guest.window.has("duel:games:first:0"));
+    goes_on(&mut host, &mut guest);
+    for t in [&host, &guest] {
+        let thrown = t.duel().shown().and_then(|g| g.state.opening.clone());
+        assert!(thrown.is_some_and(|o| o.first.is_none()), "the dice are thrown");
+        assert!(t.window.mentions("game 2 of 3"), "{:?}", t.window.said());
+    }
+}
+
 /// The line cut while the guest sides: it comes back by its token to the score, sides again, and the ready of the host still stands.
 #[test]
 fn a_guest_cut_off_between_games_comes_back_to_them() {

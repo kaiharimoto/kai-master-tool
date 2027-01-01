@@ -25,7 +25,7 @@ use neue_kit::press::Press;
 
 use super::chrome::action;
 use super::duels::Duels;
-use crate::lounge::sides::Sides;
+use crate::lounge::sides::{self, DRAWN, Sides};
 use crate::prep::{self, Prep};
 use crate::shell::{App, Note};
 
@@ -346,10 +346,10 @@ impl Duels {
             seats,
             created: at,
             first: deal.first.unwrap_or(0),
-            opening_roll: deal.first.is_none() && app.settings().duel.opening_roll,
+            opening_roll: deal.first.is_none() && (deal.game > 1 || app.settings().duel.opening_roll),
             ..DuelHeader::default()
         };
-        self.net.games.deals(deal.first.is_none());
+        self.net.games.deals(deal.game == 1);
         self.deals_to_the_guest(app, &header);
         true
     }
@@ -370,12 +370,11 @@ impl Duels {
             if games.deal == 1 && games.own.is_empty() && self.net.arriving() {
                 self.net.games.logs.push(Logged { deal: 1, id: String::new(), result: String::new() });
             }
-            let first = self.game.as_ref().map_or(0, |g| duel_results::first_seat(&g.header, &g.state));
             let games = &mut self.net.games;
             (games.end, games.since) = (end, Some((now, 0)));
             games.own.push(winner);
             if let Some(host) = &mut games.host {
-                host.ends(Ended { winner, first });
+                host.ends(Ended { winner });
             }
         } else if end.is_none() && games.end.is_some() {
             // At the host's only a take-back says so ([`Self::games_taken_back`]), and the guest hears of it with the score.
@@ -394,10 +393,10 @@ impl Duels {
     /// A move taken back at the host's table, as both agreed: the game is over as the table says now, or goes on, and nobody is ready.
     pub(super) fn games_taken_back(&mut self) {
         let Some(g) = &self.game else { return };
-        let (end, first) = (duel_results::ending(&g.state), duel_results::first_seat(&g.header, &g.state));
+        let end = duel_results::ending(&g.state);
         let games = &mut self.net.games;
         let Some(host) = &mut games.host else { return };
-        host.taken_back(end.map(|(winner, _)| Ended { winner, first }));
+        host.taken_back(end.map(|(winner, _)| Ended { winner }));
         if games.end.take().is_some() {
             games.own.pop();
         }
@@ -633,6 +632,7 @@ pub(super) fn offers(kit: &Kit, duels: &Duels, app: &App) -> Vec<Node> {
     if sided > 0 {
         said.push(quiet(&format!("Your deck is sided: {sided} out, {sided} in")));
     }
+    said.extend(duels.net.games.score.as_ref().filter(|s| sides::is_thrown_for(s)).map(|_| quiet(DRAWN)));
     let plain = ActionStyle::default;
     let mut does = Vec::new();
     if duels.chooses() && !ready {

@@ -36,8 +36,6 @@ const MOST: i32 = 99;
 pub struct Ended {
     /// Its winner; none for a draw.
     pub winner: Option<i32>,
-    /// Who went first.
-    pub first: i32,
 }
 
 /// A game to deal.
@@ -47,7 +45,7 @@ pub struct Deal {
     pub game: i32,
     /// Each seat's Main and Extra Deck, in an order of chance's.
     pub decks: [(Vec<i32>, Vec<i32>); 2],
-    /// Who goes first; none for a match's first game, which is rolled for.
+    /// Who goes first; none where it is thrown for: in a match's first game, and after a game that was drawn.
     pub first: Option<i32>,
 }
 
@@ -195,8 +193,8 @@ impl NetMatch {
 
     /// The match with the game on the table counted once it is over.
     fn counted(&self) -> MatchScore {
-        let Some(Ended { winner, first }) = self.ended else { return self.before.clone() };
-        let after = lounge_match::after(&self.before, winner, first);
+        let Some(Ended { winner }) = self.ended else { return self.before.clone() };
+        let after = lounge_match::after(&self.before, winner);
         // One that cannot say it leaves the choice to the host.
         let chooser = if self.plays { after.chooser } else { after.chooser.map(|_| 0) };
         MatchScore { chooser, ..after }

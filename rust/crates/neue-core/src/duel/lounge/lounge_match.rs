@@ -77,10 +77,10 @@ pub fn start(best_of: i32) -> MatchScore {
     }
 }
 
-/// `LoungeMatch.after(m, winner, wentFirst)`: the match after a game; the loser chooses who goes first, or after a draw the
-/// player who went second.
+/// `LoungeMatch.after(m, winner)`: the match after a game; the loser chooses who goes first. After a draw nobody lost, and nobody chooses
+/// yet: whoever wins the throw before the next game does (Konami's tournament policy, 2.5). Kotlin had whoever went second choose.
 #[must_use]
-pub fn after(m: &MatchScore, winner: Option<i32>, went_first: i32) -> MatchScore {
+pub fn after(m: &MatchScore, winner: Option<i32>) -> MatchScore {
     let won = |(i, w): (i32, &i32)| if Some(i) == winner { w.wrapping_add(1) } else { *w };
     let done = MatchScore {
         best_of: m.best_of,
@@ -94,7 +94,7 @@ pub fn after(m: &MatchScore, winner: Option<i32>, went_first: i32) -> MatchScore
     if done.over() || m.best_of <= 1 {
         return done;
     }
-    MatchScore { siding: true, chooser: Some(1_i32.wrapping_sub(winner.unwrap_or(went_first))), ..done }
+    MatchScore { siding: true, chooser: winner.map(|winner| 1_i32.wrapping_sub(winner)), ..done }
 }
 
 /// `LoungeMatch.sided(m, seat, first)`: a seat has sided, and said who goes first when it is the chooser.

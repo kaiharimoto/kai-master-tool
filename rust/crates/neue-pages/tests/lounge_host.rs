@@ -575,6 +575,43 @@ fn a_match_sides_between_its_games_and_the_loser_chooses() {
     assert_eq!((l.host.kept.len(), l.host.lounge.rooms[0].score.clone()), (2, None));
 }
 
+/// Nobody lost a game that was drawn, so nobody is told that they did, nor chooses: both side, and the next one is thrown for (B1820).
+#[test]
+fn a_game_that_was_drawn_is_followed_by_one_that_is_thrown_for() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    let room = l.room();
+    l.say(ASH, &LoungeWire::RoomSet(RoomSet { best_of: Some(3), ..set(&room) }));
+    l.deals(&decks);
+    l.opens();
+    l.does(ASH, vec![life(0, 0)]);
+    l.does(MIRA, vec![life(1, 0)]);
+    l.took(ASH);
+    l.took(KIM);
+    l.wait(15);
+    let words: Vec<String> = l.took(KIM).into_iter().filter_map(said).map(|s| s.text).collect();
+    let drawn = "The last game was drawn: throw again for who chooses.";
+    assert!(
+        words.iter().any(|w| w.contains(drawn)) && !words.iter().any(|w| w.contains("chooses who goes")),
+        "{words:?}"
+    );
+    let (mine, theirs) = (l.last(ASH, siding), l.last(MIRA, siding));
+    assert_eq!((mine.game, mine.choose, theirs.choose), (2, false, false));
+    // Said all the same, by a page that is not ours, it is nobody's to choose.
+    for (who, s) in [(ASH, mine), (MIRA, theirs)] {
+        let side = Side { main: s.main, extra: s.extra, side: s.side, first: Some(true) };
+        l.say(who, &LoungeWire::Side(side));
+    }
+    let game = l.game();
+    assert!(game.header.opening_roll && game.state.opening.as_ref().is_some_and(|o| o.first.is_none()));
+    l.opens();
+    l.does(ASH, vec![life(0, 0)]);
+    l.took(ASH);
+    l.wait(15);
+    let score = l.host.lounge.rooms[0].score.clone().expect("the match goes on");
+    assert_eq!((score.wins, score.games, score.chooser), (vec![0, 1], 2, Some(0)), "and who loses that one chooses");
+}
+
 /// A room that is not held to legal decks deals one of more cards than a tournament allows: its player plays the next game with it as it
 /// was brought, and may not side it so (B1453).
 #[test]

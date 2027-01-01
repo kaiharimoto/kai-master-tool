@@ -44,6 +44,7 @@ use neue_profile::DataRoot;
 use serde_json::{Value, json};
 
 use self::brought::Listed;
+use super::sides::DRAWN;
 use super::speaker::Players;
 use crate::free_id;
 use crate::pages::duel::store::{Found, Kept, Store};
@@ -776,6 +777,8 @@ impl LoungeHost {
         if score.is_none() && self.not_dealt(&room, &registered, around) {
             return;
         }
+        // Nobody chooses who goes first before a match, nor after a game nobody lost.
+        let thrown = score.as_ref().is_none_or(|score| score.chooser.is_none());
         let header = DuelHeader {
             // Its record is a file of this name: two rooms dealt in one millisecond have one each (B1271).
             id: free_id::at(
@@ -787,7 +790,7 @@ impl LoungeHost {
             seats,
             created: around.now,
             first: score.as_ref().map_or(0, lounge_match::first_next),
-            opening_roll: score.is_none(),
+            opening_roll: thrown,
             ..DuelHeader::default()
         };
         let table = match RoomTable::start(&header, around.now) {
@@ -805,7 +808,8 @@ impl LoungeHost {
             let game = score.games + 1;
             let next = MatchScore { siding: false, sided: vec![false, false], ..score };
             self.change(&LoungeAsk::Match { room: room_id.into(), score: Some(next) });
-            self.room_says(room_id, format!("Game {game}: {first} goes first"), around);
+            let words = if thrown { "throw for who chooses".to_string() } else { format!("{first} goes first") };
+            self.room_says(room_id, format!("Game {game}: {words}"), around);
         } else {
             // The decks registered for the match: what each player sides from.
             self.decks.insert(room_id.into(), Decks { registered, sided: [None, None] });
@@ -891,7 +895,7 @@ impl LoungeHost {
         let Some(game) = self.tables.get(room_id).map(|t| t.game.clone()) else { return };
         let score = self.lounge.room(Some(room_id)).and_then(|r| r.score.clone());
         let Some(score) = score.filter(|s| s.best_of > 1 && !s.over()) else { return };
-        let after = lounge_match::after(&score, winner, duel_results::first_seat(&game.header, &game.state));
+        let after = lounge_match::after(&score, winner);
         self.change(&LoungeAsk::Match { room: room_id.into(), score: Some(after.clone()) });
         let names: Vec<String> = game.header.seats.iter().map(|s| s.name.clone()).collect();
         let words = lounge_match::words(&after, &names);
@@ -903,8 +907,11 @@ impl LoungeHost {
         self.change(&LoungeAsk::Playing { room: room_id.into(), on: false });
         self.change(&LoungeAsk::AiSided { room: room_id.into() });
         let chooser = after.chooser.and_then(|c| usize::try_from(c).ok()).and_then(|c| names.get(c));
-        let chooser = chooser.map_or("the loser", String::as_str);
-        self.room_says(room_id, format!("{words}. Side your decks; {chooser} chooses who goes first."), around);
+        let then = match chooser {
+            Some(chooser) => format!("Side your decks; {chooser} chooses who goes first."),
+            None => format!("{DRAWN} Side your decks first."),
+        };
+        self.room_says(room_id, format!("{words}. {then}"), around);
         let seats = self.lounge.room(Some(room_id)).map(|r| r.seats.clone()).unwrap_or_default();
         for (i, seat) in seats.iter().enumerate() {
             if let (Some(member), Some(siding)) = (&seat.member, self.siding_for(room_id, i)) {

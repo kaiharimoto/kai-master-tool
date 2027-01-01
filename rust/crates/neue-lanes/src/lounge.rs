@@ -136,7 +136,7 @@ pub fn lounge_rules(input: &Value) -> Value {
                 let (ready, first) = (lounge_match::ready(&m), lounge_match::first_next(&m));
                 let after = [None, Some(0), Some(1), Some(2)]
                     .iter()
-                    .flat_map(|w| [0, 1].map(|f| score(&lounge_match::after(&m, *w, f))))
+                    .flat_map(|w| [0, 1].map(|_| score(&lounge_match::after(&m, *w))))
                     .collect();
                 let sided = (-1..=2)
                     .flat_map(|s| [None, Some(true), Some(false)].map(|f| score(&lounge_match::sided(&m, s, f))))

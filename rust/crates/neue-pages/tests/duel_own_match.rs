@@ -153,6 +153,29 @@ fn a_match_is_played_at_one_table() {
     assert_eq!(t.state().active, 0);
 }
 
+/// A game nobody won is followed by one that is thrown for, whether new duels are or not: nobody is offered to choose, and no plan is said to
+/// be for a turn nobody knows yet (B1820).
+#[test]
+fn a_game_that_was_drawn_is_followed_by_one_that_is_thrown_for() {
+    let (mut t, ..) = seated(table());
+    let down = |seat| DuelAction::Lp(action::Lp { seat, delta: 0, set: Some(0) });
+    t.duels(|d, app| assert!(d.act(app, &[down(0), down(1)], Some(0))));
+    t.click("duel:bar:table");
+    t.key("escape");
+    assert!(t.window.says("0\u{2013}0, game 2 of 3"), "{:?}", t.window.said());
+    assert!(t.window.says("The last game was drawn: throw again for who chooses."), "{:?}", t.window.said());
+    assert!(!t.window.mentions("chooses who goes first") && !t.window.has("duel:match:first:0"));
+    assert!(!t.window.mentions("has a plan for"));
+    t.click("duel:match:side");
+    assert!(t.window.says("No changes") && t.window.has("duel:siding:plan:0"), "a plan is there to be pressed");
+    t.click("duel:siding:plan:0");
+    assert!(t.window.says("2 out \u{b7} 2 in"));
+    t.click("lounge:side:done");
+    t.still();
+    assert!(t.state().opening.as_ref().is_some_and(|o| o.first.is_none()), "the dice are thrown");
+    assert!(t.window.says("0\u{2013}0, game 2 of 3"));
+}
+
 /// The deck open in the builder is sided as it stands there, saved or not; and a move that is nobody's hand, as Ai's, ends a duel like
 /// any other.
 #[test]
