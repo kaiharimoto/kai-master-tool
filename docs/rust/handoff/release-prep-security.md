@@ -11,8 +11,14 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   it moves. `zbus` 5.19.3 for Linux, and the two release pages and the checklist gone through again. The last two want a reader.
 - **Run on the laid tree**: whole clippy but `neue-android`, all tests of `neue-core`, `neue-store`, `neue-net`, `neue-pages` (without `*_shots`), `neue-operator`, `neue-ai` and `neue-runs`, and the
   laws. Two fell, those that wait for `d95c29ffe9`: `neue-pages --test tools` (`the_decks_the_cards_and_the_app_answer_as_kotlins_do`) and `neue-runs` (`whole_crews_run_as_kotlin_ran_them`).
-- **Under way**: an hour of random input at each door. What it finds is written here.
-- **Next**: what joins the second tree since, read as somebody who wants in.
+- **The second tree read**, all that came into it from `8a6c809e28` to `732f1b1b2f` where words from outside are read, kept or told to Ai. Two small mends of it, each with its test seen to
+  fall, both waiting for a reader: `aaed1b1ddd`, what an agent is at is said by the names the app has for its tools (on the second tree already, `44ff01bbbd`); `810035ef95`, what a course,
+  its writer and its pages are called is one line of a study's steps. No kept answer of `course-study` moves. Parity was not run whole.
+- **Three readers more at the doors**, `a91e239dbf`: what a plan's own app prints, a sum, a crash that was kept. The first ran for fifteen minutes, 11 million words, nothing fell; the
+  other two run now.
+- **Under way**: an hour of random input at each door, in a build of `d09ba5b346`. What it finds is written here.
+- **Told to usability**: a long text pasted that is no deck may hold the window for seconds (`c5ba8624b7`).
+- **Next**: what joins the second tree after `732f1b1b2f`.
 
 ## On top of the joined tree, 31 December 2026
 
