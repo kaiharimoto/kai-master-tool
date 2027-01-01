@@ -189,7 +189,8 @@ are. *May we rename them?*
 | 29 | `docs/rust/handoff/to-show/29-ai-finished-while-away.png` on `hunt/platform`, `582ef85367`: read, yes. Its two ends, the answer and the note, without the empty middle |
 | 30 | `docs/improve/pictures/update-in-the-bar.png` on `improve/a`, the words "before it comes", "today" and "ours" beside each three |
 | 31 | `docs/improve/pictures/decks-with-nothing.png` there, `25c07527f1`: read, yes |
-| 33 | The one dialog, drawn anew on `rust-work/r712` once it is one |
+| 33 | `docs/rust/handoff/r712-closing.png` on `rust-work/r712`, `ac51eda4a5`: read, yes. Both, one over the other |
+| 36 | A picture of the line and of Decks with a web's decks, when B1871 and LATER 100 are built: none needed to ask it |
 | 34 | `fixtures/ui/duel/lounge-open.png` there, its top alone: the address, the line and the two presses; the address a made-up one |
 | 35 | `docs/rust/handoff/hunt-duel/asked-of-you-desk.png` on `hunt/duel`: the line at the top and the row of cards under it alone. On the page it is the fourth question, with the duel's |
 | 37 of TO-SHOW | `docs/rust/handoff/rust-work-r62-book/earlier-phone.png` on `rust-work/r62-book`: form yes, drawn again when its first sentence is mended and "See ." is "See …" |

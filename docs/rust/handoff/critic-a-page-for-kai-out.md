@@ -10,34 +10,35 @@ hold. Its numbers and these:
 | 4 to 8 | 5 to 9 |
 | 9 and 10 | 10 |
 | 11 to 15 | 11 to 15 |
-| 16 | 16 |
-| 18 | 17 |
-| 17 | 18 |
-| 33 | 19 |
-| 34 | 20 |
-| 19 | 21 |
-| 20 | 22 |
-| 22 | 23 |
-| 23 | 24 |
-| 24 and 25 | 25 |
-| 26 | 26 |
-| 27 and 28 | 27 |
-| 29 | 28 |
-| 30 and 31 | 29 |
-| 32 | 30 |
+| 36 | 16 |
+| 16 | 17 |
+| 18 | 18 |
+| 17 | 19 |
+| 33 | 20 |
+| 34 | 21 |
+| 19 | 22 |
+| 20 | 23 |
+| 22 | 24 |
+| 23 | 25 |
+| 24 and 25 | 26 |
+| 26 | 27 |
+| 27 and 28 | 28 |
+| 29 | 29 |
+| 30 and 31 | 30 |
+| 32 | 31 |
 | 21 | only in the release notes |
 
 - If kai has answered 14 and 15 of the working page by then, 14 and 15 here come out and the rest goes down by two.
-- 30 here (one banlist mark) is built unless kai says no: if a word comes back to it, that is the word.
+- 31 here (one banlist mark) is built unless kai says no: if a word comes back to it, that is the word.
 - As it goes out, the marks in `docs/releases/drafts/2.1.0.md` take these numbers.
 
 ---
 
 # What the next Neue changes
 
-These are built or drawn, and not in your app. They come after your week and after 2.0.0. Only the first fifteen ask something, and each yes is what we advise. Answer with **"yes to all"**, or **"all but 4"**. You can answer 9 another day: nothing waits for it.
+These are built or drawn, and not in your app. They come after your week and after 2.0.0. Only the first sixteen ask something, and each yes is what we advise. Answer with **"yes to all"**, or **"all but 4"**. You can answer 9 another day: nothing waits for it.
 
-## First, fifteen things to decide
+## First, sixteen things to decide
 
 **At an event**
 
@@ -105,11 +106,16 @@ are. *May we rename them?*
 
 **15. The three sample decks.** They are in the project's public folder, where anybody can read them. *May they stay there?*
 
-**That was all we ask.** "Yes to all", or "all but" and the numbers. One more, 30, we build unless you say no.
+**After some weeks away**
+
+**16. When you come back.** A new banlist may have changed your deck, and today black crosses on the cards are all you see. One line would say it: "A new TCG list since 7 December: 3 cards of “Lantern Parade” are over it", with *Show them*. It stands once for a list. *Shall it?*
+Four things beside it we mend without asking. The day of an event that is over no longer decides what is legal. If all your decks are in a web, Decks says where they are. If your sync stops, the app tells you. And "Legal" says by which list, when nobody has looked for a newer one in two weeks.
+
+**That was all we ask.** "Yes to all", or "all but" and the numbers. One more, 31, we build unless you say no.
 
 ## To look at when you like
 
-**16. Dates as you write them.** "23 January 2027" is understood, and one press counts a deck as everyone else counts it.
+**17. Dates as you write them.** "23 January 2027" is understood, and one press counts a deck as everyone else counts it.
 *[Picture 16 of the working page]*
 <details><summary>More</summary>
 
@@ -117,7 +123,7 @@ For 3/4/2027 it asks which is the month. You no longer work out a percentage.
 
 </details>
 
-**17. Test hand.** One press over your deck, beside the counts, and on a phone first under *More…*.
+**18. Test hand.** One press over your deck, beside the counts, and on a phone first under *More…*.
 *[Picture 18 of the working page]*
 <details><summary>More</summary>
 
@@ -125,7 +131,7 @@ An empty deck says how to begin.
 
 </details>
 
-**18. Both seats on one screen.** When it is the other seat's turn to throw or choose, one press sits you there.
+**19. Both seats on one screen.** When it is the other seat's turn to throw or choose, one press sits you there.
 *[Picture 17 of the working page]*
 <details><summary>More</summary>
 
@@ -133,7 +139,7 @@ The table says whose turn it is.
 
 </details>
 
-**19. Closing Neue.** It asks first if a friend is there, or if your deck could be kept nowhere.
+**20. Closing Neue.** It asks first if a friend is there, or if your deck could be kept nowhere.
 *[Picture 33 of the working page]*
 <details><summary>More</summary>
 
@@ -141,7 +147,7 @@ With nobody in your Lounge or at your table, and the deck saved, it closes as it
 
 </details>
 
-**20. Who can come into your Lounge.** Its window says so.
+**21. Who can come into your Lounge.** Its window says so.
 *[Picture 34 of the working page]*
 <details><summary>More</summary>
 
@@ -149,7 +155,7 @@ Today it can be open while nobody but this computer reaches it. *Turn on Local n
 
 </details>
 
-**21. What you wrote in a guide stays.** Ai leaves it as it is, and tells you.
+**22. What you wrote in a guide stays.** Ai leaves it as it is, and tells you.
 *[Picture 19 of the working page]*
 <details><summary>More</summary>
 
@@ -157,7 +163,7 @@ You can show which passages are yours, and let Ai change one. What it would have
 
 </details>
 
-**22. Your guide's address.** Type another, and Neue asks what becomes of the old page.
+**23. Your guide's address.** Type another, and Neue asks what becomes of the old page.
 *[Picture 20 of the working page]*
 <details><summary>More</summary>
 
@@ -165,7 +171,7 @@ Take it down, or leave it there. Today it just forgets it.
 
 </details>
 
-**23. A lesson you had not answered.** It asks you again the next time.
+**24. A lesson you had not answered.** It asks you again the next time.
 *[Picture 22 of the working page]*
 <details><summary>More</summary>
 
@@ -173,7 +179,7 @@ If you close Neue before you say what Ai may keep from a lesson. Until you answe
 
 </details>
 
-**24. A goal only you can judge.** The morning report asks: *Reached*, or *Not yet*.
+**25. A goal only you can judge.** The morning report asks: *Reached*, or *Not yet*.
 *[Picture 23 of the working page]*
 <details><summary>More</summary>
 
@@ -181,7 +187,7 @@ You can take the answer back.
 
 </details>
 
-**25. A model of your own.** Neue says when it can read only part of what Ai is told, and writes the message for whoever runs it.
+**26. A model of your own.** Neue says when it can read only part of what Ai is told, and writes the message for whoever runs it.
 *[Picture 24 and 25 of the working page]*
 <details><summary>More</summary>
 
@@ -189,7 +195,7 @@ It says so as a conversation begins, where you have told it how large the model'
 
 </details>
 
-**26. Undo where the change is.** It stands beside the line that says what Ai changed.
+**27. Undo where the change is.** It stands beside the line that says what Ai changed.
 *[Picture 26 of the working page]*
 <details><summary>More</summary>
 
@@ -197,7 +203,7 @@ What an effect would cost is said only if you use Ai.
 
 </details>
 
-**27. On a phone.** Ai's panel has *Close*.
+**28. On a phone.** Ai's panel has *Close*.
 *[Picture 27 and 28 of the working page]*
 <details><summary>More</summary>
 
@@ -205,7 +211,7 @@ You could only leave it with the phone's Back. Setting up says *tap*, and names 
 
 </details>
 
-**28. When Android says no.** Neue says which it was, and what you can do.
+**29. When Android says no.** Neue says which it was, and what you can do.
 *[Picture 29 of the working page]*
 <details><summary>More</summary>
 
@@ -213,7 +219,7 @@ A full phone, a microphone that a call has taken, notifications that are off. To
 
 </details>
 
-**29. The bar, and an empty page.** *Update* moves no other word any more, and an empty Decks page has *Import…*.
+**30. The bar, and an empty page.** *Update* moves no other word any more, and an empty Decks page has *Import…*.
 *[Picture 30 and 31 of the working page]*
 <details><summary>More</summary>
 
@@ -221,7 +227,7 @@ A full phone, a microphone that a call has taken, notifications that are off. To
 
 </details>
 
-**30. One banlist mark.** The mark in a card's corner goes by what you play, on every page. Say "not 30" if you would rather keep it.
+**31. One banlist mark.** The mark in a card's corner goes by what you play, on every page. Say "not 31" if you would rather keep it.
 *[Picture 32 of the working page]*
 <details><summary>More</summary>
 
