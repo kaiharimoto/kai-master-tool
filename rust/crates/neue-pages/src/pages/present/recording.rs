@@ -53,7 +53,9 @@ pub(super) fn bar(kit: &Kit, app: &App, idle: bool) -> Option<Node> {
     let parts = match &takes.recording {
         None if idle => return None,
         None => {
-            let press = Press::new(RECORD).caption("Record a take from here: your camera, your voice and every click");
+            let does = app.builder.form.press();
+            let tip = format!("Record a take from here: your camera, your voice and every {does}");
+            let press = Press::new(RECORD).caption(&tip);
             vec![kit.action("Record", ActionStyle { primary: true, ..ActionStyle::default() }).pressing(press)]
         }
         Some(own) => {

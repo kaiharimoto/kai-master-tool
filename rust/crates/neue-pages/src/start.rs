@@ -649,8 +649,8 @@ impl Sheet<'_> {
 
     fn record(&self) -> Node {
         let here = if self.app.android { "device" } else { "computer" };
-        let (page, press) =
-            if self.app.builder.form.touch() { ("Present", "tap") } else { ("Present (Ctrl 6)", "click") };
+        let form = self.app.builder.form;
+        let (page, press) = (if form.touch() { "Present" } else { "Present (Ctrl 6)" }, form.press());
         self.column(
             16.0,
             vec![

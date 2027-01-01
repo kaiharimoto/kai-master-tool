@@ -240,9 +240,10 @@ impl Asks for Taken {
 
     fn describes(&self, app: &App) -> Option<String> {
         Some(format!(
-            "A take is your show as you gave it: every click, your camera and your voice. Render one to make the video \u{2014} \
+            "A take is your show as you gave it: every {}, your camera and your voice. Render one to make the video \u{2014} \
              the slides are drawn again, to the pixel, with your camera in its zone. Takes stay on this {}: they are never \
              synced or backed up.",
+            app.builder.form.press(),
             here(app)
         ))
     }

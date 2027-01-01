@@ -270,6 +270,11 @@ impl Form {
         self != Form::Desk
     }
 
+    /// What a hand does to what it presses there, as the app's sentences say it.
+    pub fn press(self) -> &'static str {
+        if self.touch() { "tap" } else { "click" }
+    }
+
     /// Whether it is a phone (`LocalPhone`).
     pub fn phone(self) -> bool {
         matches!(self, Form::Phone { .. })

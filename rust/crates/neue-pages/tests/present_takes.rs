@@ -650,6 +650,25 @@ fn every_word_of_the_bar_is_on_an_upright_phones_screen() {
     }
 }
 
+/// What a hand does is called what it does, before a take and where the takes are kept.
+#[test]
+fn a_finger_is_told_of_a_tap_and_a_mouse_of_a_click() {
+    for (form, does, not) in [(Form::Desk, "click", "tap"), (Form::Tablet, "tap", "click")] {
+        let mut t = table(true);
+        t.taken(35_000, &[]);
+        t.window.hands.app.builder.form = form;
+        t.window.settled();
+        let said = |t: &Table, does: &str| t.window.mentions(&format!("every {does}, your camera and your voice"));
+        assert!(said(&t, does) && !said(&t, not), "{:?}", t.window.said());
+        t.window.key("escape");
+        t.window.key("f5");
+        t.window.settled();
+        let tip = t.window.hands.page.presses().into_iter().find(|(press, _)| press.name == "present:take:record");
+        let tip = tip.and_then(|(press, _)| press.caption.clone()).expect("Record");
+        assert_eq!(tip, format!("Record a take from here: your camera, your voice and every {does}"));
+    }
+}
+
 #[test]
 fn a_take_with_no_sound_has_nothing_to_mute_and_says_so() {
     let mut t = table(false);
