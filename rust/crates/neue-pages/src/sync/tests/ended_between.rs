@@ -74,3 +74,37 @@ fn half_a_line_of_what_was_coming_says_nothing() {
         assert_eq!(both(&pair, at), [Some("\"two\"".to_string()), Some("\"two\"".to_string())], "{part}");
     }
 }
+
+/// A guide's text taken as a sync ended, here for a file that had not come to the place yet: the next text of the same writer's stands, and
+/// neither is kept aside as if two had written.
+#[test]
+fn a_guide_that_came_as_a_sync_ended_is_not_an_edit_of_this_device() {
+    let at = "ai/guides/a.book.json";
+    let text = |words: &str| {
+        format!(r#"{{"title":"Moss","chapters":[{{"id":"c","title":"One","summary":"{words}","sections":[]}}]}}"#)
+    };
+    let pair = Pair::new();
+    pair.desk.write(at, &text("one"));
+    pair.desk.write("world/w/files/a.js", "\"one\"");
+    pair.settle();
+    later(60_000);
+    pair.desk.write(at, &text("two"));
+    pair.desk.write("world/w/files/a.js", "\"two\"");
+    pair.sync(&pair.desk);
+    later(60_000);
+    pair.desk.write(at, &text("three"));
+    later(60_000);
+    let late = pair.folder.path().join("NeueMasterTool/blobs").join(neue_core::sync::sha256::hex(b"\"two\""));
+    std::fs::remove_file(&late).expect("not there yet");
+    assert!(pair.phone.sync(&pair.place()).is_err());
+    assert_eq!(pair.phone.read(at), Some(text("two")), "it came before the sync ended");
+    later(60_000);
+    std::fs::write(&late, "\"two\"").expect("it comes");
+    pair.sync(&pair.desk);
+    assert_eq!(pair.sync(&pair.phone).conflicts, 0);
+    pair.settle();
+    let said = |device: &super::Device| device.read(at).expect("a guide");
+    for device in [&pair.desk, &pair.phone] {
+        assert!(said(device).contains("three"), "{}: {}", device.name, said(device));
+    }
+}

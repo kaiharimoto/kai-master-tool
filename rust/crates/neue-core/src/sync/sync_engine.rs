@@ -754,9 +754,7 @@ impl Pass<'_> {
             Step::Conflict { path, remote, local_wins: false, .. } if whole(path) => Some((path, remote)),
             _ => None,
         });
-        let coming = coming.filter(|(path, version)| {
-            version.content().is_some() && guide_deck(path).is_none() && self.snapshot.contains_key(*path)
-        });
+        let coming = coming.filter(|(path, v)| v.content().is_some() && self.snapshot.contains_key(*path));
         let coming: Vec<_> = coming.map(|(path, version)| (path.clone(), version.clone())).collect();
         if !coming.is_empty() {
             self.engine.local.comes(coming);
