@@ -103,6 +103,9 @@ final class Rust {
     /** How large the system asks for words to be ({@code Configuration.fontScale}), and what the device is called. */
     static native void device(float fontScale, String name);
 
+    /** Android ended the run before this one while it was out of sight: when that run began, and when it ended. */
+    static native void takenOut(long began, long ended);
+
     /** Whether the phone has a recogniser ({@link Hearing}). */
     static native void recognises(boolean there);
 

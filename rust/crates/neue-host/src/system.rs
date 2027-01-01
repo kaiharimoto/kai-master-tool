@@ -308,7 +308,7 @@ impl Host {
             Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
                 self.app.note("That is a phone's to do");
             }
-            Ask::Companion | Ask::Rotate | Ask::TakePhoto | Ask::PickDay { .. } => {}
+            Ask::Companion | Ask::Rotate | Ask::Notices | Ask::TakePhoto | Ask::PickDay { .. } => {}
         }
     }
 

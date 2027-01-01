@@ -12,6 +12,18 @@ pub fn most(kind: &Opens) -> u64 {
     if *kind == Opens::Deck { DECK.min(kind.most()) } else { kind.most() }
 }
 
+/// The most of a text Android's clipboard is handed, in bytes of two a letter: all that one app tells another is under a megabyte, and
+/// more than that is refused whatever it is.
+const CLIPBOARD: usize = 1_000_000;
+
+/// Whether `text` may be handed to the clipboard at all.
+pub fn copies(text: &str) -> bool {
+    text.len() * 2 <= CLIPBOARD || text.encode_utf16().count() * 2 <= CLIPBOARD
+}
+
+/// What is said of one that is too long for it.
+pub const NOT_COPIED: &str = "That is too long for Android's clipboard, so nothing was copied. Copy a part of it.";
+
 /// `NeueActivity.NO_MEMORY`: Java's word for a file under its limit that the device has no memory for.
 pub const NO_MEMORY: &str = "no memory";
 
@@ -27,6 +39,13 @@ pub fn refused(kind: &Opens, why: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_longer_than_one_app_may_tell_another_is_not_handed_over() {
+        assert!(copies("") && copies(&"a".repeat(500_000)) && !copies(&"a".repeat(500_001)));
+        // Counted as Android holds it, and not as the app does.
+        assert!(copies(&"\u{30ab}".repeat(500_000)) && !copies(&"\u{1f431}".repeat(250_001)));
+    }
 
     #[test]
     fn a_kind_of_file_has_a_limit_and_says_it() {

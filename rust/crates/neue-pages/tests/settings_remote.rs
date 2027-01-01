@@ -483,6 +483,24 @@ fn found(window: &mut Window) {
     window.click("settings:result:0");
 }
 
+/// While Android shows none of the app's notifications, the phone's rows say so, and lead to Android's own page; and no longer than that
+/// (B1711).
+#[test]
+fn a_phone_that_may_tell_nothing_out_of_sight_says_so() {
+    const TURN_ON: &str = "settings:remote:notices";
+    let (mut window, _pocket) = a_phone();
+    found(&mut window);
+    assert!(!window.has(TURN_ON));
+    window.hands.app.unnoticed = true;
+    window.settled();
+    assert!(says(&window, "Android shows no notifications of Neue") && says(&window, "Turn on in Android"));
+    window.click(TURN_ON);
+    assert_eq!(window.asked(), [neue_pages::menus::Ask::Notices]);
+    window.hands.app.unnoticed = false;
+    window.settled();
+    assert!(!window.has(TURN_ON) && !says(&window, "Android shows no notifications of Neue"));
+}
+
 /// The desk's answer to the pairing, waited for by itself: work that ends wakes the window once more after its answer, and
 /// that wake may come as the next pairing waits.
 fn answered(window: &mut Window) {

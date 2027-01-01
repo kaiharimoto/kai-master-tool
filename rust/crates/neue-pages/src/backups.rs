@@ -568,7 +568,7 @@ impl From<String> for Unmade {
 /// `BackupRoom.TOO_MUCH`, and why else a backup was not restored (`Restores.DAMAGED`, `NO_ROOM`, `NOT_KEPT`, `WENT_WRONG`).
 const TOO_MUCH: &str = "it holds far more than a file of its size should";
 const DAMAGED: &str = "the file is damaged";
-const NO_ROOM: &str = "the disk is full";
+const NO_ROOM: &str = neue_profile::FULL;
 const NOT_KEPT: &str = "a backup of how things are now could not be made first";
 const WENT_WRONG: &str = "something in it could not be put in place";
 

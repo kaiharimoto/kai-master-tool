@@ -104,6 +104,16 @@ pub fn notice(key: &str, title: &str, line: &str) {
     });
 }
 
+/// Whether Android shows this app's notifications; or, `newly`, whether they are off that were on, asked and answered so once
+/// (`PhoneKeys.notices`). On, where it does not say: nothing is said of it then.
+pub fn notices(newly: bool) -> bool {
+    let said = java(|env, java| {
+        let with = [JValue::Object(&java.context), JValue::Bool(newly)];
+        call(env, java, jni_str!("notices"), &jni_sig!("(Landroid/content/Context;Z)Z"), &with)?.z()
+    });
+    said.unwrap_or(!newly)
+}
+
 /// Ai answered with nobody looking: one notification, which the next takes the place of.
 pub fn told(title: &str, line: &str) {
     let _ = java(|env, java| {

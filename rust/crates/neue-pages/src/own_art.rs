@@ -107,18 +107,20 @@ pub fn is_picture(bytes: &[u8]) -> bool {
     kind(bytes).is_some()
 }
 
-/// A picture kept for `card` as one more of its own, added at `now`: its choice. None when it is not a picture, or could
-/// not be written.
-pub fn keep(app: &mut App, card: i32, bytes: &[u8], now: i64) -> Option<i32> {
+/// A picture kept for `card` as one more of its own, added at `now`: its choice.
+///
+/// # Errors
+///
+/// Why it was not kept; of no words where it is no picture, or there is nowhere to keep it.
+pub fn keep(app: &mut App, card: i32, bytes: &[u8], now: i64) -> Result<i32, String> {
     let folder = format!("{FOLDER}/{card}");
-    let file = format!("{folder}/{now}.{}", kind(bytes)?);
-    let root = app.folder.as_ref()?;
-    root.create_dir(&folder).ok()?;
-    root.write(&file, bytes).ok()?;
+    let file = format!("{folder}/{now}.{}", kind(bytes).ok_or_else(String::new)?);
+    let root = app.folder.as_ref().ok_or_else(String::new)?;
+    root.create_dir(&folder).and_then(|()| root.write(&file, bytes)).map_err(|why| why.reason())?;
     reread(app);
     crate::sync::changed(app);
-    let at = app.held::<OwnArt>()?.0.get(&card)?.iter().position(|kept| *kept == file)?;
-    i32::try_from(at + 1).ok().map(|k| -k)
+    let kept = app.held::<OwnArt>().and_then(|own| own.0.get(&card)?.iter().position(|kept| *kept == file));
+    kept.and_then(|at| i32::try_from(at + 1).ok()).map(|k| -k).ok_or_else(String::new)
 }
 
 /// The person's pictures read from their folder again, and the faces dressed from them.

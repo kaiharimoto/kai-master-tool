@@ -15,7 +15,7 @@
 use std::cell::Cell;
 use std::panic::PanicHookInfo;
 use std::sync::atomic::{AtomicBool, AtomicI32};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
@@ -42,6 +42,19 @@ pub static PROVOKED: AtomicI32 = AtomicI32::new(0);
 
 /// A crash waits to be shown: `android_main` starts nothing (`Rust.hold`).
 pub static HOLD: AtomicBool = AtomicBool::new(false);
+
+/// When the run before this one began and ended, where Android ended it with nobody looking (`StartActivity.takenOut`).
+static TAKEN_OUT: Mutex<Option<(i64, i64)>> = Mutex::new(None);
+
+/// See [`TAKEN_OUT`].
+pub fn take_out(began: i64, ended: i64) {
+    *TAKEN_OUT.lock().unwrap_or_else(PoisonError::into_inner) = Some((began, ended));
+}
+
+/// See [`TAKEN_OUT`]: for as long as this process is there, whose activities are made anew.
+pub fn taken_out() -> Option<(i64, i64)> {
+    *TAKEN_OUT.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// The preview's own folder, once `android_main` has opened it.
 static ROOT: OnceLock<Arc<DataRoot>> = OnceLock::new();

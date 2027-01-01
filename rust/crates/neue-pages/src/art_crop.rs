@@ -124,10 +124,17 @@ impl ArtCrop {
     /// The picture `bytes` kept as one of the card's, and the card drawn with it.
     fn keep(&self, app: &mut App, bytes: Option<Vec<u8>>) -> After {
         let now = app.held::<library::Library>().map_or_else(library::now, |library| (library.clock)());
-        let choice = bytes.and_then(|bytes| own_art::keep(app, self.card.id.0, &bytes, now));
-        let Some(choice) = choice else {
-            app.note("That picture could not be saved.");
-            return After::Stays;
+        let kept = bytes.map_or_else(|| Err(String::new()), |bytes| own_art::keep(app, self.card.id.0, &bytes, now));
+        let choice = match kept {
+            Ok(choice) => choice,
+            Err(why) if why.is_empty() => {
+                app.note("That picture could not be saved.");
+                return After::Stays;
+            }
+            Err(why) => {
+                app.note(format!("That picture could not be saved: {why}."));
+                return After::Stays;
+            }
         };
         app.faces.want_whole(None);
         own_art::choose(app, &self.card, choice);

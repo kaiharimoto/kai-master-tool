@@ -23,6 +23,7 @@ const CAMERA: &str = "settings:remote:scan:camera";
 const PICTURE: &str = "settings:remote:scan:picture";
 const DESK: &str = "settings:remote:desk";
 const UNPAIR: &str = "settings:remote:unpair";
+const NOTICES: &str = "settings:remote:notices";
 
 /// How wide a code stands, in dp.
 const CODE: f32 = 180.0;
@@ -45,6 +46,9 @@ impl Sheet<'_> {
         if remote::desk(self.app).is_some() {
             self.door();
         } else if remote::phone(self.app).is_some() {
+            if self.app.unnoticed {
+                self.unnoticed();
+            }
             self.paired();
         } else {
             return false;
@@ -137,6 +141,17 @@ impl Sheet<'_> {
         self.row("Remote", &help, None, Node::column(self.px(6.0), Bias::START, lines));
     }
 
+    /// Android shows nothing this app tells of: said here alone, and only while it is so.
+    fn unnoticed(&mut self) {
+        let name = ai_name(self.app);
+        let words = format!(
+            "Android shows no notifications of Neue, so nothing tells you that {name} has finished, or that your desk asks \
+             something, while another app is in front. {name} works on all the same."
+        );
+        let on = self.action(NOTICES, "Turn on in Android", ActionStyle::default(), None);
+        self.row("Notifications", &words, None, on);
+    }
+
     fn paired(&mut self) {
         let (kit, app) = (self.kit, self.app);
         let (Some(phone), Some(its)) = (remote::phone(app), remote::held(app)) else { return };
@@ -193,6 +208,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
         return true;
     }
     match name {
+        NOTICES => app.asked.push(crate::menus::Ask::Notices),
         NETWORK => app.menu = Some(networks(app, drawn.under_choice(NETWORK))),
         OPEN => remote::asked(app, |desk| desk.open()),
         PAIR => remote::pair(app),

@@ -100,6 +100,8 @@ pub enum Ask {
     },
     /// A video or a folder of the app's own opened by the system (`Platform.open`): a desk's alone.
     Show(PathBuf),
+    /// Android's own page of what this app may tell of out of sight.
+    Notices,
     /// Words put on the clipboard (`copy`), and what is said once they are.
     Copy {
         /// The words.

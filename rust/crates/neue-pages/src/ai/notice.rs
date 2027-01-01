@@ -6,14 +6,25 @@ use neue_core::ai::work_notice;
 use neue_core::kotlin;
 
 use super::AiState;
+use crate::menus::Ask;
 use crate::pages::duel::{ai_name, as_the_log_says};
-use crate::shell::App;
+use crate::shell::{App, Note};
 use crate::tools::units;
 
 /// While it answers: the notification's title, and what it is doing.
 pub fn at_work(app: &App) -> Option<(String, String)> {
     let ai = app.held::<AiState>().filter(|ai| ai.running())?;
     Some(work_notice::working(ai_name(app), ai.doing()))
+}
+
+/// What is said on coming back to an answer that ended with nobody looking, where Android told nobody: once, until notifications are on
+/// again and off once more.
+pub fn untold(app: &mut App) {
+    let words = format!(
+        "{} finished while you were away. Android could not tell you: Neue's notifications are off.",
+        ai_name(app)
+    );
+    app.notes.say(Note::new(words).with("Turn on", |app| app.asked.push(Ask::Notices)).lasting(12_000));
 }
 
 /// The end of an answer nobody has been told of: the title, and its first line or what stopped it. Said once.

@@ -38,6 +38,8 @@ pub(super) const THOUGHT: &str = "ai:thought:";
 pub(super) const OPENS: &str = "ai:opens:";
 pub(super) const YES: &str = "ai:yes";
 pub(super) const NO: &str = "ai:no";
+/// Said before that an answer broke off, or never came, where Android ended the app in the middle of it.
+const TAKEN_OUT: &str = "Android stopped Neue while it was out of sight.";
 /// Why a question takes no answer yet.
 const JUST_CAME: &str = "This question has just come up: read it first";
 /// What an answer to choose begins with, then its place.
@@ -290,6 +292,12 @@ impl Talk<'_> {
         (!carried && !self.elsewhere(session)).then(|| (words, ai.is_on_its_own(self.app)))
     }
 
+    /// Whether Android ended the app in the middle of this answer: the run it ended wrote the last of it.
+    fn taken_out(&self) -> bool {
+        let last = self.ai.session().and_then(|s| s.turns.last()).map(|turn| turn.at);
+        self.app.taken_out.zip(last).is_some_and(|((began, ended), at)| (began..=ended).contains(&at))
+    }
+
     /// Whether another device wrote `session` last, and may still be at work on the answer. The disk is asked once, and again as a sync
     /// begins or ends.
     fn elsewhere(&self, session: &AiSession) -> bool {
@@ -394,9 +402,11 @@ impl Talk<'_> {
                     REPORTS_WAIT => ("Go on", "Say \u{201c}go on\u{201d} and Ai reads them."),
                     _ => ("Go on", "Say \u{201c}go on\u{201d} to have the rest."),
                 };
+                let why = if self.taken_out() { format!("{TAKEN_OUT} ") } else { String::new() };
                 if !can {
-                    return kit.words(&format!("{words} {how}"), true, false);
+                    return kit.words(&format!("{why}{words} {how}"), true, false);
                 }
+                let words = &format!("{why}{words}");
                 let press = self.action(press, ASK_AGAIN.into(), ActionStyle::default());
                 self.apart(self.unit(2), vec![kit.words(words, true, false), press.outside(vec![kit.flush_start()])])
             }

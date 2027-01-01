@@ -1613,3 +1613,29 @@ fn a_file_changed_while_the_next_was_written_is_not_written_over() {
     assert!(root.write_if("made/a.json", b"what came", || true).expect("written"));
     assert_eq!(root.read("made/a.json").expect("there"), b"what came");
 }
+
+/// Wherever a thing could not be kept, a full disk is called one thing, and no path stands in the reason.
+#[test]
+fn a_reason_is_the_systems_words_and_a_full_disk_has_its_own() {
+    let refused = |kind| {
+        let error = std::io::Error::from_raw_os_error(if cfg!(windows) {
+            if kind { 112 } else { 5 }
+        } else if kind {
+            28
+        } else {
+            13
+        });
+        let (path, error) = ("a/made-up.png".to_string(), error.to_string());
+        [Refusal::Io { path: path.clone(), error: error.clone() }, Refusal::Held { path, error }]
+    };
+    for why in refused(true) {
+        assert!(why.is_full() && why.reason() == FULL, "{why}");
+    }
+    for why in refused(false) {
+        let said = why.reason();
+        assert!(
+            !why.is_full() && !said.is_empty() && !said.contains("made-up") && !said.contains("os error"),
+            "{said}"
+        );
+    }
+}

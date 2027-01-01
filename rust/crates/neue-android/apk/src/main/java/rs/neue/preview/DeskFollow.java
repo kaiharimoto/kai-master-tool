@@ -69,7 +69,7 @@ public final class DeskFollow extends Service {
             }
         } catch (RuntimeException e) {
             // Refused by the system (from the background, or past its day's hours): the line lasts as long as it is let.
-            Log.w(LOG, "the desk is followed without a service: " + e);
+            Say.line(LOG, "nothing holds the app alive out of sight: refused: " + e);
             stopSelf(startId);
             return START_NOT_STICKY;
         }
@@ -93,6 +93,7 @@ public final class DeskFollow extends Service {
     /** Android 15 limits such a service's day; at its limit, it lets go rather than being stopped. */
     @Override
     public void onTimeout(int startId, int fgsType) {
+        Say.line(LOG, "nothing holds the app alive out of sight any more: its hours of a day are over");
         stopSelf();
     }
 
@@ -130,7 +131,7 @@ public final class DeskFollow extends Service {
         } catch (RuntimeException e) {
             asked--;
             on = !first;
-            Log.w(LOG, "the desk is followed without a service: " + e);
+            Say.line(LOG, "nothing holds the app alive out of sight: not begun: " + e);
         }
     }
 
@@ -168,6 +169,14 @@ public final class DeskFollow extends Service {
         } catch (RuntimeException e) {
             Log.w(LOG, "that Ai answered was not shown: " + e);
         }
+    }
+
+    /** Whether a notification of this app's would be seen, and the one that Ai answered. */
+    static boolean shown(Context context) {
+        NotificationManager manager = manager(context);
+        NotificationChannel answered = manager.getNotificationChannel(CHANNEL_ANSWERED);
+        return manager.areNotificationsEnabled()
+                && (answered == null || answered.getImportance() != NotificationManager.IMPORTANCE_NONE);
     }
 
     /** It goes once the app is looked at again. */

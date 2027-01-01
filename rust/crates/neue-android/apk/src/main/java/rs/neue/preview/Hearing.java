@@ -248,6 +248,7 @@ final class Hearing {
 
         @Override
         public void onError(int error) {
+            Say.line(TAG, "listening " + number + " ended with error " + error);
             if (own && (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
                     || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)) {
                 // From the next turn of this thread: a recogniser is not put away from inside its own answer.

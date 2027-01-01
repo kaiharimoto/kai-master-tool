@@ -497,6 +497,34 @@ fn a_question_the_app_ended_on_is_asked_again_by_one_press() {
     assert_eq!(last.turns.len(), 4);
 }
 
+/// Where Android ended the run that wrote the last of it, that is why; of what another run left, or nobody ended, nothing is said of it
+/// (B1712).
+#[test]
+fn an_answer_android_ended_says_who_ended_it() {
+    const WHO: &str = "Android stopped Neue while it was out of sight.";
+    let (mut w, _) = open(DESK);
+    let at = |at: i64| {
+        let mut asked = asked("How do I open?");
+        asked["at"] = json!(at);
+        json!([asked])
+    };
+    for (run, said) in [
+        (None, false),
+        (Some((1_000, 2_000)), true),
+        (Some((1_500, 2_000)), true),
+        (Some((1_501, 2_000)), false),
+        (Some((0, 1_499)), false),
+    ] {
+        w.hands.app.taken_out = run;
+        put(&mut w, &at(1_500), &json!({}));
+        assert!(w.mentions(NONE) && w.has("ai:ask-again"), "{run:?}: {:?}", w.said());
+        assert_eq!(w.mentions(WHO), said, "{run:?}: {:?}", w.said());
+    }
+    w.hands.app.taken_out = Some((1_000, 2_000));
+    put(&mut w, &json!([asked("How do I open?"), crate::said("Like this.")]), &json!({}));
+    assert!(!w.mentions(WHO), "one that was answered was not cut off");
+}
+
 /// The desk may still be at work on what a phone's sync brought: a phone never asks for it a second time.
 #[test]
 fn a_question_another_device_is_at_work_on_says_nothing() {

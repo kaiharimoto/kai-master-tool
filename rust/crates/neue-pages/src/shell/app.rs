@@ -142,6 +142,11 @@ pub struct App {
     pub guest: bool,
     /// Whether this is an Android device, whose decks are scanned and whose files are the system's.
     pub android: bool,
+    /// Whether Android shows none of this app's notifications, as it was when the app was last come back to: what ends out of sight is
+    /// told by nothing.
+    pub unnoticed: bool,
+    /// When the app ran that Android ended out of sight, from its start to its end, where the one before this did.
+    pub taken_out: Option<(i64, i64)>,
     /// Whether a phone or a tablet has a keyboard on it now (`NeueState.hardwareKeyboard`): the window says so.
     pub keyboard: bool,
     /// What this device is called, for its backups (`Platform.deviceName`).
@@ -333,6 +338,8 @@ impl App {
             holding: Holding::default(),
             guest: false,
             android: false,
+            unnoticed: false,
+            taken_out: None,
             keyboard: false,
             device: "This computer".into(),
             round: None,

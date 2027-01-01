@@ -311,6 +311,9 @@ pub enum Refusal {
     },
 }
 
+/// What is said wherever the disk or a quota had no room.
+pub const FULL: &str = "the disk is full";
+
 /// Whose folder a refusal speaks of.
 const WHOSE: &str = if cfg!(feature = "switched") { "Neue Master Tool" } else { "the preview" };
 
@@ -734,16 +737,26 @@ impl Refusal {
         })
     }
 
+    /// Why, for a person who knows what could not be kept: that the disk is full, or the system's own words, and never the path.
+    #[must_use]
+    pub fn reason(&self) -> String {
+        match self {
+            Self::Io { .. } | Self::Held { .. } if self.is_full() => FULL.to_string(),
+            Self::Io { error, .. } | Self::Held { error, .. } => system_words(error).to_string(),
+            other => other.to_string(),
+        }
+    }
+
     /// The system's own number of what went wrong.
     fn number(&self) -> Option<i32> {
-        let Self::Io { error, .. } = self else { return None };
+        let (Self::Io { error, .. } | Self::Held { error, .. }) = self else { return None };
         error.rsplit_once(" (os error ").and_then(|(_, n)| n.strip_suffix(')')?.parse().ok())
     }
 
     /// Whether Windows says that the file is another's just now: refused, shared with nobody, or a part of it locked. No other system
     /// has such a moment, and there the numbers are other faults'.
     fn is_taken(&self) -> bool {
-        cfg!(any(windows, test)) && matches!(self.number(), Some(5 | 32 | 33))
+        cfg!(any(windows, test)) && matches!(self, Self::Io { .. }) && matches!(self.number(), Some(5 | 32 | 33))
     }
 }
 

@@ -605,6 +605,19 @@ fn a_deck_is_deleted_from_what_it_is_on() {
     }
 }
 
+/// A card's own picture that the disk refuses is not kept, and the reason is given and no path (B1713).
+#[test]
+fn a_picture_the_disk_refuses_says_why() {
+    let mut shelf = Shelf::new(Form::Desk, (1920, 1080), 1.0);
+    let root = shelf.hands.app.folder.clone().expect("a folder");
+    // A file where its folder is to be.
+    root.write("custom-art", b"in the way").expect("written");
+    let art = two_colours(30, 50);
+    let why = neue_pages::own_art::keep(&mut shelf.hands.app, 900_000_001, &art, 1).expect_err("no room for it");
+    assert!(!why.is_empty() && !why.contains("custom-art") && !why.contains("os error"), "{why}");
+    assert_eq!(neue_pages::own_art::keep(&mut shelf.hands.app, 900_000_001, b"no picture", 1), Err(String::new()));
+}
+
 /// B1293: on a phone it said "from this tablet".
 #[test]
 fn your_picture_of_a_card_is_deleted_from_what_it_is_on() {

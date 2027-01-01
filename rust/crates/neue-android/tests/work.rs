@@ -1,6 +1,7 @@
 //! Ai at work with the app out of sight, as the phone's system is told of it: held alive while it answers, told of the end only
 //! where nobody looked, and let go of with the window.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use neue_android::work::{System, Work};
@@ -15,6 +16,8 @@ use neue_pages::ai::{AiState, hands};
 use neue_profile::DataRoot;
 
 static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static OFF: AtomicBool = AtomicBool::new(false);
+static NEWLY: AtomicBool = AtomicBool::new(false);
 static ONE: Mutex<()> = Mutex::new(());
 
 fn list() -> MutexGuard<'static, Vec<String>> {
@@ -28,6 +31,8 @@ fn said() -> Vec<String> {
 const SYSTEM: System = System {
     holds: |words| list().push(words.map_or("let go".into(), |(title, line)| format!("{title}: {line}"))),
     answered: |title, line| list().push(format!("told {title}: {line}")),
+    off: || OFF.load(Ordering::SeqCst),
+    newly_off: || NEWLY.swap(false, Ordering::SeqCst),
     seen: || list().push("seen".into()),
     over: || list().push("nothing holds".into()),
 };
@@ -102,12 +107,12 @@ fn an_answer_is_held_alive_and_told_of_where_nobody_looks() {
     work.follow(&mut host.app);
     work.follow(&mut host.app);
     assert_eq!(said(), ["Ai is working: Answering \u{2014} you can switch apps; it carries on."], "said once");
-    work.sight(false);
+    work.sight(&mut host.app, false);
     AiState::hear(&mut host.app);
     work.follow(&mut host.app);
     assert_eq!(said(), ["told Ai answered: Three lanterns.", "let go"], "told before it is let go of");
     work.follow(&mut host.app);
-    work.sight(true);
+    work.sight(&mut host.app, true);
     assert_eq!(said(), ["seen"]);
 }
 
@@ -119,7 +124,7 @@ fn one_that_fails_says_why_one_in_sight_is_not_told_and_the_window_lets_go() {
         Told::Over { problem: Some(Problem { message: "No key saved.".into(), auth: true }), out_of_steps: false };
     let mut host = asked(vec![failed]);
     let mut work = Work::over(SYSTEM);
-    work.sight(false);
+    work.sight(&mut host.app, false);
     AiState::hear(&mut host.app);
     work.follow(&mut host.app);
     assert_eq!(said(), ["told Ai stopped: No key saved."], "it never held");
@@ -130,7 +135,7 @@ fn one_that_fails_says_why_one_in_sight_is_not_told_and_the_window_lets_go() {
     work.follow(&mut host.app);
     work.follow(&mut host.app);
     assert_eq!(said().last().map(String::as_str), Some("let go"), "whoever looks has seen it");
-    work.sight(false);
+    work.sight(&mut host.app, false);
     work.follow(&mut host.app);
     assert!(said().is_empty(), "nor is it told later");
     let mut host = asked(Vec::new());
@@ -139,4 +144,36 @@ fn one_that_fails_says_why_one_in_sight_is_not_told_and_the_window_lets_go() {
     work.ends();
     work.ends();
     assert_eq!(said(), ["let go", "nothing holds", "nothing holds"]);
+}
+
+/// Android shows no notifications of this app's: coming back to an answer that ended meanwhile, it is said once, and no more until they
+/// were on again; never where no answer was missed, nor to one who never had them on (B1711).
+#[test]
+fn an_answer_android_could_not_tell_of_is_said_once_on_coming_back() {
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let note = |host: &Host| host.app.notes.said().map(|note| note.words().to_string());
+    let missed = |off: bool, newly: bool, ends: bool| {
+        OFF.store(off, Ordering::SeqCst);
+        NEWLY.store(newly, Ordering::SeqCst);
+        let mut host = asked(if ends { vec![Told::Over { problem: None, out_of_steps: false }] } else { Vec::new() });
+        let mut work = Work::over(SYSTEM);
+        work.sight(&mut host.app, false);
+        AiState::hear(&mut host.app);
+        work.follow(&mut host.app);
+        work.sight(&mut host.app, true);
+        let first = note(&host);
+        host.app.notes = neue_pages::shell::Notes::default();
+        work.sight(&mut host.app, false);
+        work.sight(&mut host.app, true);
+        assert_eq!((note(&host), host.app.unnoticed), (None, off), "never twice");
+        first
+    };
+    let said = "Ai finished while you were away. Android could not tell you: Neue's notifications are off.";
+    assert_eq!(missed(true, true, true).as_deref(), Some(said));
+    for (off, newly, ends) in [(true, false, true), (false, true, true), (true, true, false)] {
+        assert_eq!(missed(off, newly, ends), None, "{off} {newly} {ends}");
+    }
+    OFF.store(false, Ordering::SeqCst);
+    NEWLY.store(false, Ordering::SeqCst);
+    self::said();
 }

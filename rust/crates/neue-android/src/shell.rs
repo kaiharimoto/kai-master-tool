@@ -638,6 +638,8 @@ const TELLS: System = System {
         remote_keys::told(title, line);
     },
     seen: remote_keys::seen,
+    off: || !remote_keys::notices(false),
+    newly_off: || remote_keys::notices(true),
     // A Sleep's own thread lets go of its hold as it ends, which it may be long about.
     over: || ways::AWAKE.hold("sleep", None),
 };
@@ -646,6 +648,7 @@ const TELLS: System = System {
 fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     host.app.memory = Some(Arc::new(crashes::health));
     host.app.unmetered = platform::unmetered;
+    host.app.taken_out = crashes::taken_out();
     neue_pages::feel::played_by(crate::asks::feel);
     neue_runs::logs_to(|words| say(AI, words));
     // The banlists and where cards were printed, on threads of their own.
@@ -845,7 +848,9 @@ impl Shell {
             MainEvent::Start => {
                 self.host.app.notes.seen(true);
                 neue_pages::present::takes::in_sight(&mut self.host.app);
-                self.work.sight(true);
+                self.work.sight(&mut self.host.app, true);
+                // Its day's hours begin again as the app is looked at, and the service that used them up begins with them.
+                ways::AWAKE.again();
                 say(LIFE, "started");
             }
             MainEvent::Resume { .. } => say(LIFE, "resumed"),
@@ -859,7 +864,7 @@ impl Shell {
                 // killed in the background, and nothing warns.
                 self.save("the activity stopped");
                 self.host.out_of_sight();
-                self.work.sight(false);
+                self.work.sight(&mut self.host.app, false);
                 say(LIFE, &format!("stopped; deck main {}", self.host.app.builder.deck.main.len()));
             }
             MainEvent::Destroy => {
@@ -879,7 +884,7 @@ impl Shell {
         self.host.app.notes.seen(waited.in_sight);
         if waited.in_sight {
             // An answer told of by a process the system has ended since is seen now.
-            self.work.sight(true);
+            self.work.sight(&mut self.host.app, true);
             neue_pages::present::takes::in_sight(&mut self.host.app);
         }
         if waited.focused {

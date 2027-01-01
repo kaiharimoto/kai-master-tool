@@ -733,6 +733,17 @@ pub extern "system" fn Java_rs_neue_preview_Rust_still<'local>(
     crate::handed::still(still != 0);
 }
 
+/// `Rust.takenOut(began, ended)`: Android ended the run before this one while nobody looked at it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_takenOut<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    began: i64,
+    ended: i64,
+) {
+    crate::crashes::take_out(began, ended);
+}
+
 /// `Rust.trim(level)`: Android wants memory back.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_trim<'local>(

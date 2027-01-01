@@ -132,7 +132,7 @@ pub fn keep(root: &DataRoot, session: &str, of: &Attached) -> Result<Sent, Strin
     if !there {
         let wrote =
             root.create_dir(&format!("ai/{folder}")).and_then(|()| root.write(&format!("ai/{file}"), &of.bytes));
-        wrote.map_err(|why| format!("The picture could not be kept: {why}"))?;
+        wrote.map_err(|why| format!("The picture could not be kept: {}", why.reason()))?;
     }
     Ok(Sent { file, mime: of.mime.clone(), width: of.size.0, height: of.size.1, data: None })
 }

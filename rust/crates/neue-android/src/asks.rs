@@ -110,6 +110,8 @@ pub mod what {
     pub const DROPPED: i32 = 42;
     /// Not asked: a picture that a browser let go of over the page by its address alone. Done is that it is being fetched.
     pub const LINKED: i32 = 43;
+    /// Android's own page of what this app may tell of. Nothing answers, unless it does not open.
+    pub const NOTICES: i32 = 44;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -246,9 +248,7 @@ impl Asks {
     /// After each batch of events: what a finger asked of the platform, asked; what Java answered, made the builder's.
     /// Whether the page changed.
     pub fn after_events(&mut self, app: &AndroidApp, host: &mut Host) -> bool {
-        for tap in std::mem::take(&mut *lock(&FELT)) {
-            ask(app, what::FEEL, tap.name(), "");
-        }
+        taps(app);
         for asked in host.take_window_asks() {
             // What a web asked for is read as the builder's is, and goes to the web.
             let asked = match asked {
@@ -280,7 +280,8 @@ impl Asks {
                 }
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
                 Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &file_names::safe(&name), &text),
-                Ask::Copy { text, said } => ask(app, what::COPY, &text, &said),
+                Ask::Copy { text, said } => copies(app, host, &text, &said),
+                Ask::Notices => ask(app, what::NOTICES, "", ""),
                 Ask::KeepFile { name, from } => match from.to_str() {
                     Some(from) => ask(app, what::SHARE_VIDEO, &name, from),
                     None => host.app.note(format!("{name} could not be shared")),
@@ -383,6 +384,7 @@ impl Asks {
             what::GIVE => text,
             // Refused, now or for good, when Android asks no more: Photo would do nothing at all (B791).
             what::PHOTO if ended == outcome::NO_CAMERA => imports::NO_CAMERA.to_string(),
+            what::PHOTO if ended == outcome::FAILED && name.is_empty() => NO_CAMERA_APP.to_string(),
             what::PASTE if ended == outcome::NOT_FOUND => "There is no picture on the clipboard.".to_string(),
             what::DROPPED if ended == outcome::NOT_FOUND => {
                 "No picture could be read from what was dropped.".to_string()
@@ -697,7 +699,8 @@ fn clipboard(host: &mut Host, from: i32, ended: i32, (name, text): (String, Stri
         say(ASK, &format!("the clipboard's words: {} characters", text.chars().count()));
         match ended {
             outcome::DONE => host.pasted(&text),
-            outcome::FAILED => host.app.note(format!("The clipboard could not be read: {text}")),
+            // Why is in the log, in Java's words (`NeueActivity.ask`).
+            outcome::FAILED => host.app.note("The clipboard could not be read. Try again."),
             _ => {}
         }
         return;
@@ -707,7 +710,27 @@ fn clipboard(host: &mut Host, from: i32, ended: i32, (name, text): (String, Stri
     match copied {
         true if name.is_empty() => {}
         true => host.app.note(name),
-        false => host.app.note(format!("It could not be copied: {text}")),
+        false if text.contains("TransactionTooLarge") => host.app.note(limits::NOT_COPIED),
+        false => host.app.note("It could not be copied. Try again."),
+    }
+}
+
+/// What is said where no app of the device takes a photo.
+const NO_CAMERA_APP: &str = "No camera app could be opened on this device. Choose a picture instead.";
+
+/// What a finger is owed.
+fn taps(app: &AndroidApp) {
+    for tap in std::mem::take(&mut *lock(&FELT)) {
+        ask(app, what::FEEL, tap.name(), "");
+    }
+}
+
+/// `text` to the clipboard, and `said` once it is there; where it is too long for it, that alone.
+fn copies(app: &AndroidApp, host: &mut Host, text: &str, said: &str) {
+    if limits::copies(text) {
+        ask(app, what::COPY, text, said);
+    } else {
+        host.app.note(limits::NOT_COPIED);
     }
 }
 

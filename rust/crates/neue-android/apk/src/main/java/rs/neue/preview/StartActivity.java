@@ -9,6 +9,8 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Process;
+import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -157,6 +159,7 @@ public final class StartActivity extends Activity {
                     found = exit;
                 }
             }
+            takenOut(context, prefs, exits, seen);
             prefs.edit().putLong("exitSeen", newest).apply();
             Say.line(CRASH, "exit reasons read: " + exits.size() + (found == null ? ", no native crash since the last look" : ", a native crash"));
             if (found == null || !folder(context).isDirectory()) {
@@ -179,6 +182,37 @@ public final class StartActivity extends Activity {
         } catch (Throwable t) {
             Say.line(CRASH, "the exit reasons could not be read: " + t);
         }
+    }
+
+    /**
+     * Whether Android ended the run before this one while nobody looked at it, which ends Ai's answer in the middle: told to Rust by when
+     * that run began and ended. What the person ended themselves, or a crash did, is not it.
+     */
+    private static void takenOut(Context context, SharedPreferences prefs, List<ApplicationExitInfo> exits, long seen) {
+        long began = prefs.getLong("began", 0);
+        long now = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime());
+        prefs.edit().putLong("began", now).apply();
+        for (ApplicationExitInfo exit : exits) {
+            if (!context.getPackageName().equals(exit.getProcessName())) {
+                continue;
+            }
+            // The newest of the app's own process, which is the run before this.
+            if (began > 0 && seen >= 0 && exit.getTimestamp() > seen && exit.getTimestamp() >= began) {
+                boolean away = exit.getImportance() > ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+                Say.line(CRASH, "the run before ended by reason " + exit.getReason() + (away ? ", out of sight" : ", in sight"));
+                if (away && byTheSystem(exit.getReason())) {
+                    Rust.takenOut(began, exit.getTimestamp());
+                }
+            }
+            return;
+        }
+    }
+
+    /** The ends that are Android's own choice: for memory, for what an app uses, or as it freezes one. */
+    private static boolean byTheSystem(int reason) {
+        return reason == ApplicationExitInfo.REASON_LOW_MEMORY || reason == ApplicationExitInfo.REASON_SIGNALED
+                || reason == ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE || reason == ApplicationExitInfo.REASON_OTHER
+                || reason == ApplicationExitInfo.REASON_FREEZER;
     }
 
     /** The most of a trace read: its threads' frames come before the memory maps and the logs. */

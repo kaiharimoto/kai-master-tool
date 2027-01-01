@@ -151,6 +151,20 @@ final class PhoneKeys {
         DeskFollow.answered(context, title, line);
     }
 
+    /**
+     * Whether Android shows this app's notifications, and that Ai answered among them. {@code newly}: whether they are off, were on when
+     * this was last asked, and nobody was told since; asked so, it is told. One who said no as they were asked for is told nothing.
+     */
+    static boolean notices(Context context, boolean newly) {
+        boolean shown = DeskFollow.shown(context);
+        SharedPreferences kept = context.getSharedPreferences("neue.android", Context.MODE_PRIVATE);
+        boolean were = kept.getBoolean("noticesShown", false);
+        if (shown != were && (shown || newly)) {
+            kept.edit().putBoolean("noticesShown", shown).apply();
+        }
+        return newly ? were && !shown : shown;
+    }
+
     /** The app is looked at again. */
     static void seen(Context context) {
         DeskFollow.seen(context);

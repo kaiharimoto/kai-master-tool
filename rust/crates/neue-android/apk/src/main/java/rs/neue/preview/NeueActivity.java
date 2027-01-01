@@ -179,6 +179,8 @@ public final class NeueActivity extends GameActivity {
     static final int DROPPED = 42;
     /** Not asked: a picture that a browser let go of over the page by its address alone ({@link #linked}). Done: it is being fetched. */
     static final int LINKED = 43;
+    /** What Android lets this app tell of, in Android's own page for it. */
+    static final int NOTICES = 44;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -883,6 +885,10 @@ public final class NeueActivity extends GameActivity {
                     case CHOOSE_FOLDER:
                         openTree.launch(null);
                         break;
+                    case NOTICES:
+                        startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                        break;
                     case COPY:
                         clipboard().setPrimaryClip(ClipData.newPlainText("Neue Master Tool", first));
                         Rust.answered(COPY, DONE, second, "");
@@ -1018,7 +1024,7 @@ public final class NeueActivity extends GameActivity {
             takePicture.launch(FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file));
         } catch (IOException | RuntimeException e) {
             Say.line(ASK, "the camera was not opened: " + e.getClass().getSimpleName());
-            Rust.answered(PHOTO, CANCELLED, "", "");
+            Rust.answered(PHOTO, FAILED, "", "");
         }
     }
 

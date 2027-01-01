@@ -265,7 +265,7 @@ pub(super) fn draws(order: &Order, asked: &Asked, tell: &Tell<Told>) {
         Err(why) => {
             // An encoder seldom says that this is why.
             let full = order.store.room().is_some_and(|room| room < NONE_LEFT);
-            let why = if full { format!("the disk is full ({why})") } else { why };
+            let why = if full { format!("{} ({why})", neue_profile::FULL) } else { why };
             if let Ok(half) = to {
                 let _ = std::fs::remove_file(half);
             }
