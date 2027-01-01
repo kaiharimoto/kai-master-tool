@@ -7,7 +7,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use neue_core::deck::card_marks::CornerMark;
 use neue_core::layout::art_frame::ArtFrame;
@@ -225,19 +225,45 @@ fn most_pixels(bytes: usize) -> i64 {
     i64::try_from(bytes).unwrap_or(MOST).saturating_mul(A_BYTE).clamp(ANY, MOST)
 }
 
+/// What makes a PNG or a JPEG of a picture that the app itself does not read.
+type Reads = fn(&[u8]) -> Option<Vec<u8>>;
+
+/// The system's own, where it has one.
+static SYSTEM: OnceLock<Reads> = OnceLock::new();
+
+/// From now on a HEIC or an AVIF is read by `system`, which makes a PNG or a JPEG of it: a phone's. A talk may hold one that today's app
+/// kept as it was pasted (B1592). The first one told stays.
+pub fn read_by_the_system(system: Reads) {
+    let _ = SYSTEM.set(system);
+}
+
+/// Whether these are the first bytes of a HEIC or an AVIF: a box of this kind begins every one, and a video as well, which the system then
+/// refuses.
+fn boxed(encoded: &[u8]) -> bool {
+    encoded.get(4..8) == Some(b"ftyp")
+}
+
 /// A picture's file as pixels, now and once, rather than at every draw of a lazy picture: the one door for a file of the person's, a
 /// course's, a pack's or a site's. None for what is no picture, and for one that says it is far larger than its file could be: its size is
-/// read off its first bytes, before any pixel. What Skia does not read may be a WebP, which today's app reads (B1588); a page of the
-/// Lounge's is sent none.
+/// read off its first bytes, before any pixel. What Skia does not read may be a WebP, which today's app reads (B1588), or what the system
+/// reads alone ([`read_by_the_system`]); a page of the Lounge's is sent none.
 pub fn pixels(encoded: &[u8]) -> Option<Image> {
-    let most = most_pixels(encoded.len());
-    let Some(image) = Image::from_encoded(Data::new_copy(encoded)) else {
-        return if crate::GUESTS_ALONE { None } else { webp::image(&webp::points(encoded, most)?) };
-    };
-    if i64::from(image.width()) * i64::from(image.height()) > most {
-        return None;
+    let by_skia = |of: &[u8]| Image::from_encoded(Data::new_copy(of));
+    if !crate::GUESTS_ALONE && boxed(encoded) {
+        let made = SYSTEM.get()?(encoded)?;
+        return drawn_now(&by_skia(&made)?, made.len());
     }
-    image.make_raster_image(None, None)
+    match by_skia(encoded) {
+        Some(image) => drawn_now(&image, encoded.len()),
+        None if crate::GUESTS_ALONE => None,
+        None => webp::image(&webp::points(encoded, most_pixels(encoded.len()))?),
+    }
+}
+
+/// The pixels of a picture Skia knows, of a file of `bytes`: none where it is too large or cut short.
+fn drawn_now(image: &Image, bytes: usize) -> Option<Image> {
+    let size = i64::from(image.width()) * i64::from(image.height());
+    if size > most_pixels(bytes) { None } else { image.make_raster_image(None, None) }
 }
 
 /// How wide and high the picture in a file is, read off its first bytes: none of it is decoded, however large it says it is.
@@ -1438,6 +1464,29 @@ mod tests {
     fn picture() -> skia_safe::Image {
         let info = ImageInfo::new((2, 3), ColorType::N32, AlphaType::Premul, None);
         surfaces::raster(&info, None, None).expect("a surface").image_snapshot()
+    }
+
+    /// A HEIC, which neither Skia nor the WebP reader knows, is asked of the system by its first bytes and drawn as the system made it;
+    /// one the system does not read either is no picture, and neither is what the system makes too large.
+    #[test]
+    fn what_only_the_system_reads_is_asked_of_it() {
+        let heic = |rest: &[u8]| [b"\0\0\0\x1cftypheic".as_slice(), rest].concat();
+        super::read_by_the_system(|bytes| {
+            assert_eq!(bytes.get(4..8), Some(b"ftyp".as_slice()), "nothing else is asked of it");
+            let size = match bytes.get(12..)? {
+                b"turned" => (48, 64),
+                b"large" => (6000, 6000),
+                _ => return None,
+            };
+            let info = ImageInfo::new(size, ColorType::N32, AlphaType::Premul, None);
+            let image = surfaces::raster(&info, None, None)?.image_snapshot();
+            Some(image.encode(None, skia_safe::EncodedImageFormat::PNG, None)?.as_bytes().to_vec())
+        });
+        let size = |bytes: &[u8]| super::pixels(bytes).map(|image| (image.width(), image.height()));
+        assert_eq!(size(&heic(b"turned")), Some((48, 64)));
+        assert_eq!(size(&heic(b"none")), None);
+        assert_eq!(size(&heic(b"large")), None);
+        assert_eq!(size(b"no picture at all"), None);
     }
 
     /// Short of memory, half of what is kept goes and then all of it, the longest unseen first; what is drawn now stays, and so does
