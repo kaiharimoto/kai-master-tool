@@ -67,7 +67,33 @@ impl ModelBackend for Beside {
     }
 }
 
+/// A run whose last answer is looked at, or is being put right: for as long as this is held it goes on, and nothing is told of it yet.
+pub struct LookedAt {
+    crews: Crews,
+    conversation: String,
+}
+
+impl Drop for LookedAt {
+    fn drop(&mut self) {
+        let mut all = held(&self.crews.0.looked_at);
+        if let Some(by) = all.get_mut(&self.conversation) {
+            *by -= 1;
+            if *by == 0 {
+                all.remove(&self.conversation);
+            }
+        }
+    }
+}
+
 impl Crews {
+    /// The last answer of `conversation`'s run is looked at from here on, and what that and the answer put right by it cost is the run's: its
+    /// report waits for it, or each call of theirs would be a report of its own.
+    #[must_use]
+    pub fn looked_at(&self, conversation: &str) -> LookedAt {
+        *held(&self.0.looked_at).entry(conversation.to_string()).or_default() += 1;
+        LookedAt { crews: self.clone(), conversation: conversation.to_string() }
+    }
+
     /// `model` on `on`, each of its calls counted as one that `from` of `conversation`'s crew asked beside its own conversation; as it is where
     /// that has no crew to count for.
     #[must_use]

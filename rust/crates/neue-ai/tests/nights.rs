@@ -146,6 +146,26 @@ fn a_run_that_ended_has_one_report_and_what_ended_before_is_history() {
     assert_eq!((page.runs.len(), page.unread.len()), (1, 0));
 }
 
+/// What a look at a run's last answer costs is the run's, and comes after its end: its report waits for that, and there is one.
+#[test]
+fn a_run_whose_last_answer_is_looked_at_is_told_of_once_that_is_over() {
+    let desk = Desk::new();
+    assert_eq!(desk.look(), 0);
+    desk.crew("c1", "d-1", NOW + 10, true);
+    desk.at(NOW + 1_000);
+    let (looks, puts_right) = (desk.room.crews.looked_at("c1"), desk.room.crews.looked_at("c1"));
+    assert_eq!(desk.look(), 0);
+    drop(looks);
+    assert_eq!(desk.look(), 0, "it is put right still");
+    drop(puts_right);
+    assert_eq!((desk.look(), desk.look()), (1, 0));
+    // Another conversation's is nothing to it.
+    let _other = desk.room.crews.looked_at("c2");
+    desk.crew("c1", "d-1", NOW + 2_000, true);
+    desk.at(NOW + 3_000);
+    assert_eq!(desk.look(), 1);
+}
+
 #[test]
 fn a_look_that_is_cut_off_is_made_good_and_nothing_is_told_twice() {
     let desk = Desk::new();
@@ -328,6 +348,28 @@ fn a_run_that_has_just_ended_is_told_as_over_however_slow_the_disk_is() {
     assert_eq!(desk.look(), 1);
     writer.join().expect("ended");
     assert_eq!(desk.there()[0].2.runs[0].how, night::OVER);
+}
+
+/// A run begun a moment ago, its root not heard of yet: it goes on, and no report says that the app closed under it.
+#[test]
+fn a_run_that_has_just_begun_is_told_of_once_it_is_over() {
+    let desk = Desk::new();
+    desk.look();
+    desk.at(NOW + 1_000);
+    let profile = RunProfile {
+        scope: vec!["deck:d-1".to_string()],
+        ..run_profile::preset(run_profile::OVERNIGHT, "ask", None, None)
+    };
+    desk.room.crews.begin("c1", &profile).expect("begun");
+    desk.room.crews.settle();
+    desk.at(NOW + 2_000);
+    assert!(desk.room.crews.goes_on("c1") && desk.room.crews.at_rest().is_empty());
+    assert_eq!(desk.look(), 0);
+    desk.room.crews.root_busy("c1");
+    desk.room.crews.root_done("c1", Some(DONE));
+    desk.room.crews.settle();
+    desk.at(NOW + 3_000);
+    assert_eq!((desk.look(), desk.there().len()), (1, 1));
 }
 
 /// By itself: as the app opens, and as a run ends.
