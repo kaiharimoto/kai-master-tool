@@ -8,6 +8,7 @@ use neue_core::ai::report::book::book_freshness::Status;
 use neue_core::ai::report::book::book_notes::BookNotes;
 use neue_core::ai::report::book::guide_book::{self, Chapter};
 use neue_core::ai::report::book::guide_review::{self, Against, ReviewItem};
+use neue_core::ai::report::book::own_words;
 use neue_core::ai::report::book::review_record::{ReviewRecord, ReviewStatus};
 use neue_core::kotlin;
 use neue_core::model::deck::Deck;
@@ -21,7 +22,7 @@ use super::cut;
 use super::editing::{self, Place};
 use super::editors::{TextEditor, act, along, first, lines, of_lines, one, plain, spaced};
 use super::list::first_at;
-use super::page::{NUMBERS, PASS, REMINDER, Reader, reminder_path};
+use super::page::{NUMBERS, OWN_SHOWN, PASS, REMINDER, Reader, reminder_path};
 use super::reviewing::{self, Change, Checked, Filter, label};
 use super::shelf::{self, Books};
 use crate::brought::{self, For};
@@ -74,6 +75,8 @@ pub struct Update {
     /// What a reminder put away is put away for.
     key: String,
     numbers: bool,
+    /// How many passages are the person's, and whether any was ever noted; none where that is not known.
+    own: Option<(usize, bool)>,
     on_builder: bool,
     ai: String,
     configured: bool,
@@ -94,6 +97,7 @@ impl Update {
             dismissed: reader.dismissed,
             key: reader.reminder(),
             numbers: reader.flag_numbers,
+            own: reader.own.as_ref().map(|own| (own.len(), shelf::there(app, &own_words::path(&reader.deck)))),
             on_builder: reader.on_builder(app),
             ai: reader.assistant(app),
             configured: app.settings().ai.connection().is_some(),
@@ -119,6 +123,28 @@ impl Update {
         }
         column.extend(self.feedback.as_ref().map(|why| kit.words(why, false, false)));
         Node::column(kit.px(8.0), Bias::START, column)
+    }
+
+    /// How many passages are the person's, with the way to see which; or that nothing is known of what they wrote before.
+    fn whose(&self, kit: &Kit) -> Option<Node> {
+        let (words, see) = match self.own? {
+            (0, true) => return None,
+            (0, false) => (
+                format!(
+                    "{} does not know yet what you wrote here before. Mark it as yours first, and it is left as it is.",
+                    self.ai
+                ),
+                "Show the guide",
+            ),
+            (1, _) => ("1 passage is marked as yours.".to_string(), "Show it"),
+            (n, _) => (format!("{n} passages are marked as yours."), "Show them"),
+        };
+        let see = first(kit, plain(kit, see, OWN_SHOWN));
+        Some(Node::column(
+            kit.px(8.0),
+            Bias::START,
+            vec![kit.label("Yours", true), kit.words(&words, false, false), see],
+        ))
     }
 
     fn changes(&self, kit: &Kit) -> Node {
@@ -172,6 +198,7 @@ impl Dialog for Update {
         };
         let can = self.on_builder && self.configured;
         let write = act(kit, &format!("Update with {}", self.ai), WRITE, opens(!can), Some(&why));
+        column.extend(self.whose(kit));
         column.push(Node::column(
             kit.px(8.0),
             Bias::START,
@@ -185,8 +212,8 @@ impl Dialog for Update {
                 ),
                 kit.words(
                     &format!(
-                        "{} may reword paragraphs you changed yourself. You see every chapter it changed afterwards, and \
-                         Undo puts one back.",
+                        "{0} keeps what you wrote or changed yourself, word for word. To have it changed, ask for it, or \
+                         choose Let {0} change this there. You see every chapter it changed, and Undo puts one back.",
                         self.ai
                     ),
                     false,
@@ -235,7 +262,7 @@ impl Dialog for Update {
                     app.note("Could not save the reminder setting.");
                 }
             }
-            NUMBERS | PASS => {
+            NUMBERS | PASS | OWN_SHOWN => {
                 app.with(|books: &mut Books, _| books.asked = Some(name.to_string()));
                 return After::Closes;
             }

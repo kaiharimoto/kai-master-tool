@@ -72,6 +72,18 @@ impl Spot {
         }
     }
 
+    /// What [`Self::key`] names.
+    #[must_use]
+    pub fn of(key: &str) -> Option<Self> {
+        match key.split_once(':') {
+            None => (key == "cover").then_some(Spot::Cover),
+            Some(("chapter", id)) => Some(Spot::Chapter(id.to_string())),
+            Some(("section", id)) => Some(Spot::Section(id.to_string())),
+            Some(("block", id)) => Some(Spot::Block(id.to_string())),
+            Some(_) => None,
+        }
+    }
+
     fn like(&self, other: &Self) -> bool {
         std::mem::discriminant(self) == std::mem::discriminant(other)
     }
@@ -161,6 +173,12 @@ impl OwnWords {
             newest(here);
         }
         self
+    }
+
+    /// With all that stands at `spot` of `book` as the person's: they say so, whoever wrote it.
+    #[must_use]
+    pub fn claimed(self, book: &GuideBook, spot: &Spot, now: i64) -> Self {
+        at(book, spot).iter().fold(self, |own, text| own.noted(spot, text, now))
     }
 
     /// With every word the person had at `spot` let go of: Ai may change what stands there, until they write there again.

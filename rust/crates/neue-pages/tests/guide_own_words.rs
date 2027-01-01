@@ -11,6 +11,7 @@ use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::ai::report::book::own_words;
 use neue_pages::reader::editing::{self, Place};
 use neue_pages::reader::page;
+use neue_pages::reader::shelf::Books;
 use neue_pages::shell::PageId;
 use neue_pages::tools::Host;
 
@@ -173,6 +174,9 @@ fn a_block_or_a_chapter_with_their_words_is_not_changed_or_taken_out() {
         let (refused, said) = g.calls(call);
         assert!(!refused && said.contains("the person wrote it themselves") && g.mine() == [true; 3], "{said}");
     }
+    // A block, and the chapter once, though it was tried twice.
+    g.w.settled();
+    assert!(g.w.mentions("left 2 passages of yours as they were."), "{:?}", g.w.said());
     // Ai is told as it reads, and not of a guide that has none of the person's.
     let (_, read) = g.calls(r#"{"action":"read_chapter","id":"lamps"}"#);
     assert!(
@@ -226,4 +230,52 @@ fn whose_words_they_are_not_known_nothing_is_written() {
         let (refused, said) = g.calls(r#"{"action":"set_front","title":"Another"}"#);
         assert!(refused && said.contains("cannot be read by this version") && g.file() == before, "{said}");
     }
+}
+
+/// Shown by the person's own press and not before: *Yours* at each passage of theirs, the way to let go of one, and the way to take one of Ai's. It
+/// stays on for the next time, and *Update* says how many there are.
+#[test]
+fn the_reader_shows_what_is_the_persons_once_asked() {
+    let mut g = Guide::changed_by_hand();
+    let open = |g: &mut Guide| {
+        let deck = g.deck.clone();
+        g.w.hands.app.with(|books: &mut Books, _| books.landing.insert(deck, "b1".into()));
+        page::open(&mut g.w.hands.app, None);
+        g.w.settled();
+    };
+    let yours = |g: &Guide| g.w.said().iter().filter(|said| *said == "Yours").count();
+    open(&mut g);
+    assert_eq!(yours(&g), 0, "{:?}", g.w.said());
+    g.w.click(page::UPDATE);
+    assert!(g.w.says("3 passages are marked as yours."), "{:?}", g.w.said());
+    g.w.click("reader:own-shown");
+    g.w.settled();
+    assert_eq!(yours(&g), 3, "{:?}", g.w.said());
+    // Let go of, it is Ai's to change; and one of Ai's is theirs by their word.
+    let over = |g: &mut Guide, block: &str| {
+        let at = g.w.hands.page.targets("reader:marks:").into_iter().find(|(name, _)| name.ends_with(block));
+        let r = at.unwrap_or_else(|| panic!("no {block}")).1;
+        g.w.point((r[0] + 20.0, r[1] + 10.0));
+        g.w.settled();
+    };
+    over(&mut g, "b1");
+    g.w.click("reader:free:block:b1");
+    g.w.settled();
+    assert_eq!(yours(&g), 2);
+    over(&mut g, "b3");
+    g.w.click("reader:mine:block:b3");
+    g.w.settled();
+    assert_eq!(yours(&g), 3);
+    g.w.hands.app.close_dialog();
+    let blocks = ["First lamp", "Second lamp", "Third lamp"].map(long);
+    for (i, words) in blocks.iter().enumerate() {
+        let id = format!("b{}", i + 1);
+        g.calls(&format!(r#"{{"action":"replace_block","id":"lamps","block":"{id}","with":{}}}"#, text(&id, words)));
+    }
+    let file = g.file();
+    let held = !file.contains("Second lamp") && !file.contains("Third lamp");
+    assert!(file.contains("First lamp") && held, "{file}");
+    // As it was left, the next time.
+    open(&mut g);
+    assert_eq!(yours(&g), 3, "{:?}", g.w.said());
 }

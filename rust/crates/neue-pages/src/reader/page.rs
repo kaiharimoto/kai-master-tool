@@ -3,7 +3,7 @@
 
 use std::any::Any;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use neue_core::ai::chat::MODE_WRITE;
@@ -16,6 +16,7 @@ use neue_core::ai::report::book::guide_book::{self, Block, GuideBook};
 use neue_core::ai::report::book::guide_card_index::{self, GuideCardMention, GuideNames};
 use neue_core::ai::report::book::guide_facts;
 use neue_core::ai::report::book::ink::Op;
+use neue_core::ai::report::book::own_words::{OwnWords, Spot};
 use neue_core::ai::report::book::pen::Faces;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec;
@@ -109,6 +110,9 @@ pub(super) const REMINDER: &str = "reader:reminder";
 pub(super) const DESIGNED: &str = "reader:designed";
 /// Older chapters' numbers said to be older, or not.
 pub(super) const NUMBERS: &str = "reader:numbers";
+/// Which words are the person's own, shown or not; and shown, whatever they were.
+pub const OWN: &str = "reader:own";
+pub(super) const OWN_SHOWN: &str = "reader:own-shown";
 pub(super) const TEACHING: &str = "reader:teaching";
 /// A passage's own words opened to be written in: the row, then which of its passages.
 pub(super) const WORDS: &str = "reader:words:";
@@ -294,6 +298,10 @@ pub struct Reader {
     pub suggestions: Suggestions,
     /// Whether the chapters written on an older deck say so of their numbers.
     pub flag_numbers: bool,
+    /// The places whose words are the person's own, as the file of them names them; none where it does not read.
+    pub own: Option<HashSet<String>>,
+    /// Whether they are shown as theirs.
+    pub show_own: bool,
     /// Whether there is a file this version cannot read.
     pub unreadable: bool,
     /// Other decks' guides, said where this one has none.
@@ -433,6 +441,8 @@ impl Reader {
             editing: false,
             suggesting: false,
             flag_numbers: false,
+            own: None,
+            show_own: false,
             unreadable: false,
             others: Vec::new(),
             counting: None,
@@ -459,8 +469,41 @@ impl Reader {
         self.book = book.map(|book| Rc::new(book.with_ids()));
         self.unreadable = self.book.is_none() && shelf::there(app, &guide_book::path(&self.deck));
         self.notes = shelf::marks(app, &self.deck);
+        self.read_own(app);
         self.notes_hash = shelf::notes_hash(app, &self.deck);
         self.read_deck(app);
+    }
+
+    /// Whose the words are, read again.
+    fn read_own(&mut self, app: &App) {
+        self.show_own = shelf::shows_own(app);
+        let standing = |own: OwnWords| {
+            let book = self.book.as_deref()?;
+            Some(own.standing(book).iter().map(|here| here.spot.key()).collect())
+        };
+        self.own = shelf::own_words(app, &self.deck).and_then(standing);
+    }
+
+    /// The person's word on whose the words at a place are.
+    fn own_at(&mut self, app: &mut App, key: &str, mine: bool) {
+        let (Some(spot), Some(book)) = (Spot::of(key), self.book.clone()) else { return };
+        let at = shelf::now();
+        let change = |own: OwnWords| if mine { own.claimed(&book, &spot, at) } else { own.freed(&spot, at) };
+        match shelf::change_own(app, &self.deck, change) {
+            Ok(()) => shelf::changed(app),
+            Err(why) => app.note(why),
+        }
+        self.read_own(app);
+        self.forget_layout();
+    }
+
+    /// Whose the words are shown, or shown no more.
+    fn turn_own(&mut self, app: &mut App, on: bool) {
+        if let Err(why) = shelf::show_own(app, on) {
+            app.note(why);
+        }
+        self.show_own = on;
+        self.forget_layout();
     }
 
     /// How the guide stands to its deck and to what is taught of it. What was put away, and the numbers said to be older,
@@ -1282,7 +1325,11 @@ impl Reader {
             let (n, block) = rest.split_once('/')?;
             Some((n.parse::<usize>().ok()?, block.to_string()))
         };
-        if let Some(rest) = name.strip_prefix(item::HIGHLIGHT) {
+        if let Some(key) = name.strip_prefix(item::MINE) {
+            self.own_at(app, key, true);
+        } else if let Some(key) = name.strip_prefix(item::FREE) {
+            self.own_at(app, key, false);
+        } else if let Some(rest) = name.strip_prefix(item::HIGHLIGHT) {
             let (way, block) = rest.split_once('/').unwrap_or(("on", rest));
             self.keep(app, |notes, at| notes.highlight(block, way == "on", at));
         } else if let Some(block) = name.strip_prefix(item::NOTE) {
@@ -1916,6 +1963,8 @@ impl Reader {
                 *self.place.borrow_mut() = (String::new(), 0);
                 self.scroll_to(app, 0);
             }
+            OWN => self.turn_own(app, !self.show_own),
+            OWN_SHOWN => self.turn_own(app, true),
             NUMBERS => {
                 self.flag_numbers = !self.flag_numbers;
                 self.forget_layout();

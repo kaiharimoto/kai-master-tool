@@ -56,6 +56,9 @@ pub(super) const OPEN: &str = "reader:open-guide";
 pub(super) const WRITE: &str = "reader:write";
 /// A block's marks, in the box the pointer passes over to bring them out.
 pub(super) const MARKS: &str = "reader:marks:";
+/// The words at a place, as the person's own; and let go of, for Ai to change.
+pub(super) const MINE: &str = "reader:mine:";
+pub(super) const FREE: &str = "reader:free:";
 
 /// One list as it is drawn: the reader's own, or a sheet's.
 pub struct Page<'a, 'f> {
@@ -339,7 +342,17 @@ impl Page<'_, '_> {
         {
             return written;
         }
-        let Some((block, at)) = self.block(laid) else { return self.pictures(&laid.pieces, scale, Some(id)) };
+        let Some((block, at)) = self.block(laid) else {
+            let words = self.pictures(&laid.pieces, scale, Some(id));
+            let heading = if row.opener { "chapter" } else { "section" };
+            if laid.id.is_empty() || !self.shows_whose() {
+                return words;
+            }
+            let under = self.controls(self.whose(&format!("{heading}:{}", laid.id), &laid.id), 0.0);
+            let under = under.outside(vec![Modifier::HeightIn(self.px(book_grid::LINE), INFINITY)]);
+            let all = Node::column(0, Bias::START, vec![words, under]).with(Modifier::FillMaxWidth);
+            return all.outside(vec![Modifier::Named(format!("{MARKS}{}", laid.id))]);
+        };
         let own = block.id();
         let head = laid.id == own;
         let mark = self.reader.notes.of(&own).filter(|_| head);
@@ -630,15 +643,16 @@ impl Page<'_, '_> {
             column.push(self.pictures(&pieces, self.scale(), None).outside(vec![Modifier::Padding(0, line, 0, 0)]));
         }
         let out = self.kit.touch || mark.is_some() || self.reader.passed.as_deref() == Some(block);
-        let row = if out && !self.bare {
+        let whose = self.whose(&format!("block:{block}"), block);
+        let row = if (out || !whose.is_empty()) && !self.bare {
             let lit = mark.is_some_and(|m| m.highlight);
             let way = if lit { "off" } else { "on" };
-            let mut words = vec![self.word(
-                if lit { "Unhighlight" } else { "Highlight" },
-                true,
-                format!("{HIGHLIGHT}{way}/{block}"),
-            )];
-            if !writing {
+            let mut words = whose;
+            if out {
+                let light = if lit { "Unhighlight" } else { "Highlight" };
+                words.push(self.word(light, true, format!("{HIGHLIGHT}{way}/{block}")));
+            }
+            if out && !writing {
                 let words_for = if kotlin::is_blank(note) { "Note" } else { "Edit note" };
                 words.push(self.word(words_for, true, format!("{NOTE}{block}")));
             }
@@ -648,6 +662,26 @@ impl Page<'_, '_> {
         };
         column.push(row.outside(vec![Modifier::HeightIn(line, INFINITY)]));
         Node::column(0, Bias::START, column).with(Modifier::FillMaxWidth)
+    }
+
+    /// Whose the words at a place are, while that is shown: *Yours*, and the way to let go of them or to take them as one's own, as the pointer
+    /// passes `id` and always for a finger.
+    fn whose(&self, key: &str, id: &str) -> Vec<Node> {
+        let Some(own) = self.reader.own.as_ref().filter(|_| self.shows_whose()) else { return Vec::new() };
+        let (yours, out) = (own.contains(key), self.kit.touch || self.reader.passed.as_deref() == Some(id));
+        let mut words = Vec::new();
+        if yours {
+            words.push(self.word("Yours", false, ""));
+        }
+        if out {
+            let (say, name) = if yours { ("Let Ai change this", FREE) } else { ("Mark as yours", MINE) };
+            words.push(self.word(&say.replace("Ai", &self.reader.writer), true, format!("{name}{key}")));
+        }
+        words
+    }
+
+    fn shows_whose(&self) -> bool {
+        self.reader.show_own && self.reader.own.is_some() && !self.bare && !self.sheet
     }
 
     /// `Orphans`: marks on parts a rewrite took out, which go when the person says and not before.

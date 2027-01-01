@@ -13,6 +13,7 @@ use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::playbook::playbook::{self, Playbook};
 use neue_core::ai::report::book::book_notes::{self, BookNotes, Kept};
 use neue_core::ai::report::book::guide_book;
+use neue_core::ai::report::book::own_words::{self, OwnWords};
 use neue_core::ai::report::{reader_guide, session_report};
 use neue_core::ai::seminar::seminar;
 use neue_core::json::Element;
@@ -100,6 +101,44 @@ fn placed(path: &str) -> String {
 /// `AiFiles.read(path)`: what the file says; none where it is not there or is no text.
 pub fn read(app: &App, path: &str) -> Option<String> {
     String::from_utf8(app.folder.as_ref()?.read(&placed(path)).ok()?).ok()
+}
+
+/// Which words of `deck`'s guide are the person's own; none where that cannot be read, or a later app wrote it.
+pub fn own_words(app: &App, deck: &str) -> Option<OwnWords> {
+    let path = own_words::path(deck);
+    let text = read(app, &path);
+    if text.is_none() && there(app, &path) { None } else { own_words::read(text.as_deref()) }
+}
+
+/// The same changed by the person's press.
+///
+/// # Errors
+///
+/// It does not read, or the folder would not take it: in the words said to the person.
+pub fn change_own(app: &App, deck: &str, change: impl FnOnce(OwnWords) -> OwnWords) -> Result<(), String> {
+    app.books.with(|| {
+        let was =
+            own_words(app, deck).ok_or("Which words of this guide are yours cannot be read. Nothing was changed.")?;
+        let text = own_words::write(&change(was)).map_err(|why| why.what)?;
+        write(app, &own_words::path(deck), &text)
+    })
+}
+
+/// Where this device keeps that the reader shows whose the words are.
+const SHOWN: &str = "run/own-words.txt";
+
+/// Whether the reader shows which words are the person's: off until they ask for it, on this device alone.
+pub fn shows_own(app: &App) -> bool {
+    read(app, SHOWN).as_deref() == Some("on")
+}
+
+/// The same turned on or off.
+///
+/// # Errors
+///
+/// The folder would not take it.
+pub fn show_own(app: &App, on: bool) -> Result<(), String> {
+    write(app, SHOWN, if on { "on" } else { "off" })
 }
 
 /// Whether the file is there at all, readable or not.

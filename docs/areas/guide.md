@@ -20,6 +20,7 @@ Under `neue-core/src/ai/report/book/`, but for the last two.
 | `guide_reading_html.rs` | The other page: words that flow, for a guide with a home of its own |
 | `book_notes.rs`, `book_suggestions.rs`, `guide_review.rs` | What the person keeps beside a book |
 | `chapter_past.rs` | A chapter as it was before Ai wrote over it: a few of each, on this device alone |
+| `own_words.rs`, `own_kept.rs` | Which words are the person's own (`<deck>.own.json`, a print of each), and what Ai writes over them, held until they say yes (`neue-pages/src/tray/guide_words.rs`) |
 | `read_back.rs` | The whole guide read by code before a swarm that wrote on it is done: a list for the swarm to answer |
 | `guide_aloud.rs`, and `neue-pages/src/reader/aloud.rs` | The guide as a screen reader is told it, off the page that flows |
 | `neue-pages/src/reader/` | The reader |
@@ -48,6 +49,8 @@ Under `neue-core/src/ai/report/book/`, but for the last two.
 - **A save over what somebody else wrote.** Every write takes the book's lock, reads the file again and changes only its part
   (`reader/shelf.rs`). A phone never writes a book the desk is writing.
 - **Something of the person's in an export.** Notes, suggestions, private reviews and the chapters named `swarm-` stay home.
+- **The person's own words written over.** Whatever writes a whole chapter goes through `own_kept::keep`, and whatever saves the person's hand notes it in
+  `own_words`. `neue-pages --test guide_own_words`.
 - **A suggestion cleared by a model's word.** It clears only when code sees its change in the book.
 - **One of the two pages forgotten.** `book_html.rs` lays the book out; `guide_reading_html.rs` flows it under a home of its own. A change to what a
   guide says or shows goes through both, on a desk and on a phone.

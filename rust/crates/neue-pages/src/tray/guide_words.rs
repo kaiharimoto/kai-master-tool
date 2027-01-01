@@ -84,10 +84,21 @@ pub(crate) fn see(app: &mut App, held: &[(String, String)]) {
     }
 }
 
-/// The same said by itself, where no review will.
+/// The same said by itself, where no review will: of all that waits for them in those guides, for one write after another leaves a passage each.
 pub(crate) fn note(app: &mut App, held: Vec<(String, String)>) {
-    let words = left(app, &held);
-    app.notes.say(Note::new(words).with("See", move |app| see(app, &held)).lasting(10_000));
+    let mut all = held;
+    let decks: Vec<String> = all.iter().map(|(deck, _)| deck.clone()).collect();
+    for deck in decks {
+        let Ok(tray) = super::of(app, &deck) else { continue };
+        for q in tray.open().into_iter().filter(|q| q.does.as_ref().is_some_and(|d| d.kind == KIND)) {
+            let one = (deck.clone(), q.id.clone());
+            if !all.contains(&one) {
+                all.push(one);
+            }
+        }
+    }
+    let words = left(app, &all);
+    app.notes.say(Note::new(words).with("See", move |app| see(app, &all)).lasting(10_000));
 }
 
 fn says(_: &App, q: &Question) -> Reading {

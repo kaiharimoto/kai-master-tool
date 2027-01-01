@@ -126,6 +126,19 @@ fn what_the_person_lets_go_of_stays_let_go() {
     assert_eq!(own().freed(&Spot::Block("b2".into()), 5), own(), "nothing of theirs was there");
 }
 
+/// They may say so of any passage, whoever wrote it, and let go of it again.
+#[test]
+fn a_passage_is_marked_as_theirs_by_their_word() {
+    for key in ["cover", "chapter:c2", "section:s2", "block:b2"] {
+        let spot = Spot::of(key).expect("a place");
+        assert_eq!(spot.key(), key);
+        let mine = OwnWords::default().claimed(&guide(|g| g), &spot, 5);
+        assert_eq!(keys(&mine, &guide(|g| g)).into_iter().map(|(k, _)| k).collect::<Vec<_>>(), [key]);
+        assert!(keys(&mine.freed(&spot, 1), &guide(|g| g)).is_empty());
+    }
+    assert!([Spot::of("covers"), Spot::of("card:x")].iter().all(Option::is_none));
+}
+
 /// What Ai is told of them: of the guide, or of one chapter by its id or its title; nothing where there is nothing.
 #[test]
 fn ai_is_told_which_words_are_the_persons() {
