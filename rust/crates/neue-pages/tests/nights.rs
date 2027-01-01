@@ -1,5 +1,7 @@
 //! The morning report's page (IMPROVEMENTS 129): what a night of Ai's work came to, as the person reads it.
 
+use std::sync::{Arc, Mutex};
+
 use neue_pages_common as common;
 
 use common::crews::{Acts, over};
@@ -16,9 +18,11 @@ use neue_core::ai::report::night::report as night;
 use neue_core::ai::report::night::taking::{self, Crew, Here, Read, Records};
 use neue_core::ai::report::night::telling;
 use neue_core::ai::swarm::keep::draft;
+use neue_core::operator::held_questions::Told;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::nights;
+use neue_pages::operator::{self, AtDesk, View};
 use neue_pages::shell::PageId;
 
 const DECK: &str = "deck-1";
@@ -253,16 +257,54 @@ fn what_the_app_kept_by_itself_can_be_taken_back_from_here() {
     crews_did(&mut w, &acts, "undo c1 1");
 }
 
+/// A made-up night: from twenty to eleven on the last of December to half past six, as the clock of the pictures has it.
+const EVENING: i64 = 1_798_756_800_000;
+const MORNING: i64 = 1_798_785_120_000;
+
+/// What Claude at the desk was told.
+#[derive(Default)]
+struct Hears(Mutex<Vec<String>>);
+
+impl AtDesk for Hears {
+    fn view(&self) -> View {
+        View::default()
+    }
+    fn address(&self, _: i32) -> String {
+        String::new()
+    }
+    fn command(&self, _: i32, _: &str) -> String {
+        String::new()
+    }
+    fn token(&self) -> Option<String> {
+        None
+    }
+    fn regenerate(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn dismiss(&self, _: &str) {}
+    fn keeps_running(&self) -> bool {
+        false
+    }
+    fn tunnels(&self) -> bool {
+        false
+    }
+    fn test(&self) {}
+    fn tells(&self, _: &'static str, told: Vec<Told>) {
+        self.0.lock().expect("it").extend(told.into_iter().map(|t| t.words));
+    }
+}
+
 /// A goal whose proof is there, as the window's folder and the report have it.
 fn met() -> (GoalBook, Read) {
-    let goal = record::goal(record::PERSON, "Learn the lanterns", "", "", 900);
+    let goal = record::goal(record::PERSON, "Learn the lanterns", "", "", EVENING);
     let proves = vec![Wanted { kind: record::CHAPTER.into(), of: String::new(), count: 1 }];
-    let ended = Some(Ending { at: 1_040, why: "It is there".into(), by: record::APP.into(), print: "p".into() });
+    let ended =
+        Some(Ending { at: MORNING - 60_000, why: "It is there".into(), by: record::APP.into(), print: "p".into() });
     let goal = Goal { state: record::MET.into(), proves, measure_by: record::AI.into(), ended, ..goal };
     let book = GoalBook { goals: [("g1".to_string(), goal)].into(), ..GoalBook::new(DECK) };
     let goals = vec![(DECK.to_string(), Some(book.clone()))];
     let all = Records { goals: goals.clone(), traces: Some(Vec::new()), ..Records::default() };
-    let here = Here { on: HERE, name: "Desk", now: 1_060, begun: 1_000 };
+    let here = Here { on: HERE, name: "Desk", now: MORNING, begun: EVENING };
     let (report, reach) = taking::take(&all, DECK, None, &here);
     let text = night::encode(&report).expect("written");
     let own = Own::default().wrote(&report, &text, reach).paid();
@@ -276,10 +318,12 @@ fn met() -> (GoalBook, Read) {
 fn a_goal_is_called_reached_or_not_and_that_is_taken_back() {
     for (press, state, tells) in [
         ("nights:reached:", record::DONE, "You called it reached."),
-        ("nights:not-yet:", record::OPEN, "What would prove it is not set"),
+        ("nights:not-yet:", record::OPEN, "You said not yet: it is open again"),
     ] {
         let (mut w, acts) = desk();
         let (book, read) = met();
+        let claude = Arc::new(Hears::default());
+        operator::stands(&mut w.hands.app, claude.clone());
         let root = w.hands.app.folder.clone().expect("a folder");
         let file = format!("ai/{}", record::path(DECK));
         root.create_dir("ai/goals").expect("a folder");
@@ -315,7 +359,7 @@ fn a_goal_is_called_reached_or_not_and_that_is_taken_back() {
         assert!(w.says("Take it back"), "{:?}", w.said());
         reads(&mut w);
         assert!(named(&w).is_none() && w.mentions(tells), "{:?}", w.said());
-        look(&w, "nights-goal-said");
+        look(&w, if state == record::DONE { "nights-goal-reached" } else { "nights-goal-not-yet" });
         // A click that comes with the one before takes nothing back.
         w.hands.clock -= 900;
         w.click("nights:unsay");
@@ -329,6 +373,8 @@ fn a_goal_is_called_reached_or_not_and_that_is_taken_back() {
         );
         reads(&mut w);
         let name = named(&w).expect("it waits again");
+        let told = claude.0.lock().expect("it").clone();
+        assert!(told.len() == 2 && told[1].contains("at the end of its measure"), "{told:?}");
         // Another device's word came meanwhile, and the page has not heard of it.
         let theirs = record::dropped_by(&back, record::PERSON, "Enough", "p", 9_000).expect("theirs");
         let book = GoalBook { goals: [("g1".to_string(), theirs.clone())].into(), ..GoalBook::new(DECK) };

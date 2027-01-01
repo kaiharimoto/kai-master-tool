@@ -117,7 +117,7 @@ fn set_here(app: &App) -> Result<AskedHere, String> {
 /// It does not wait for them any more, or was not written: in words.
 pub(crate) fn says(app: &mut App, deck: &str, id: &str, reached: bool) -> Result<(Goal, Goal), String> {
     let mut did = None;
-    changed_at_the_desk(app, deck, |book, _, print| {
+    by_the_person(app, deck, |book, print| {
         let was = book.goals.get(id).filter(|g| g.state == record::MET);
         let was = was.ok_or("That goal does not wait for you any more.")?.clone();
         let next = if reached {
@@ -139,7 +139,7 @@ pub(crate) fn says(app: &mut App, deck: &str, id: &str, reached: bool) -> Result
 ///
 /// It changed since, or was not written: in words.
 pub(crate) fn unsays(app: &mut App, deck: &str, id: &str, (was, is): (&Goal, &Goal)) -> Result<(), String> {
-    changed_at_the_desk(app, deck, |book, _, _| {
+    by_the_person(app, deck, |book, _| {
         let stands = book.goals.get(id).filter(|g| *g == is);
         let stands = stands.ok_or("That goal changed since, and is left as it is.")?;
         let mut book = book.clone();
@@ -147,7 +147,26 @@ pub(crate) fn unsays(app: &mut App, deck: &str, id: &str, (was, is): (&Goal, &Go
         book.goals.insert(id.to_string(), back);
         Ok(book)
     })
-    .map(drop)
+}
+
+/// [`changed_at_the_desk`] by the person's own press, which Claude is told of where it is there.
+fn by_the_person(
+    app: &mut App,
+    deck: &str,
+    change: impl FnOnce(&GoalBook, &str) -> Result<GoalBook, String>,
+) -> Result<(), String> {
+    let was = book(app, deck)?;
+    let next = changed_at_the_desk(app, deck, |book, _, print| change(book, print))?;
+    told(app, deck, &was, &next);
+    Ok(())
+}
+
+/// What is another in `next` than in `was` told to Claude, where it is there.
+fn told(app: &App, deck: &str, was: &GoalBook, next: &GoalBook) {
+    if let Some(claude) = operator::desk(app) {
+        let name = learn::known_name(app, deck).unwrap_or_else(|| "a deck".to_string());
+        claude.tells(GOAL, goal_seat::told(&name, was, next));
+    }
 }
 
 /// What `change` makes of `deck`'s goals for whoever speaks at the desk, Claude or the person: it is given the book, the parts a proof may be asked of, and the deck's print. A
@@ -269,10 +288,7 @@ pub fn judges(window: &Wishes, run: &GoalRun, piece: &Piece, turns: (i32, bool))
         let was = book(app, &run.deck).ok()?;
         let (now, run, turn) = manager::after(&was, &run, &piece, &look, turns);
         keep(app, &now).ok()?;
-        if let Some(claude) = operator::desk(app) {
-            let name = learn::known_name(app, &run.deck).unwrap_or_else(|| "a deck".to_string());
-            claude.tells(GOAL, goal_seat::told(&name, &was, &now));
-        }
+        told(app, &run.deck, &was, &now);
         Some((run, turn))
     })?
 }

@@ -286,13 +286,25 @@ fn one(id: &str, g: &Goal) -> String {
     out
 }
 
-/// What Claude is told as a run on the deck called `name` leaves its goals `next` that were `was`: one dropped, reached or waiting for the
-/// person's word, and that nothing is left. What Claude ended itself it knows.
+/// What Claude is told as a run on the deck called `name`, or the person's word on one, leaves its goals `next` that were `was`: one dropped, reached
+/// or waiting for the person's word, one they say is not reached yet, and that nothing is left. What Claude ended itself it knows.
 #[must_use]
 pub fn told(name: &str, was: &GoalBook, next: &GoalBook) -> Vec<Told> {
     let on = one_line::quoted(name, NAME);
     let deck = format!("deck:{}", next.deck_id);
+    let about = |id: &str| vec![format!("goal:{}", one_line::called(id, NAME)), deck.clone()];
     let one = |(id, g): (&String, &Goal)| {
+        let waited = was.goals.get(id).is_some_and(|b| b.state == MET && b.stands != g.stands);
+        if g.state == OPEN && waited && g.stands.theirs == g.stands.at {
+            let words = format!(
+                "A goal on {on} is open again: {} ({}, set by {}). The owner said that it is not reached yet, so what would prove it is to be said \
+                 anew.",
+                one_line::quoted(&g.words, WORDS),
+                one_line::called(id, NAME),
+                whose(&g.by)
+            );
+            return Some(Told { words, about: about(id) });
+        }
         let end = g.ended.as_ref().filter(|e| g.state != OPEN && e.by != CLAUDE)?;
         if was.goals.get(id).and_then(|b| b.ended.as_ref()) == Some(end) {
             return None;
@@ -309,7 +321,7 @@ pub fn told(name: &str, was: &GoalBook, next: &GoalBook) -> Vec<Told> {
             whose(&g.by),
             one_line::quoted(&end.why, WORDS)
         );
-        Some(Told { words, about: vec![format!("goal:{}", one_line::called(id, NAME)), deck.clone()] })
+        Some(Told { words, about: about(id) })
     };
     let left = next.nothing_left.as_ref().filter(|left| was.nothing_left.as_ref() != Some(left));
     let left = left.map(|left| Told {

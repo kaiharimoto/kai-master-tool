@@ -860,11 +860,12 @@ fn a_goal_is_as_far_as_it_is_proven() {
     // Over two nights it is from before the first of them.
     let (last, _) = take(&with_goals(vec![("g1", goal(record::PERSON, MIRROR, &[60, 120, 210]))]), Some(&reach), 250);
     says(&page(&[&last, &first]), &format!("{theirs} 3 of 3 proven, 2 more than before."));
-    // With nothing that would prove it, how far it is is not known.
+    // With nothing that would prove it, nothing says how far it is.
     let bare = Goal { proves: Vec::new(), ..goal(record::CLAUDE, MIRROR, &[]) };
     let seen = page(&[&take(&with_goals(vec![("g1", bare)]), None, 150).0]);
     let whose = "Claude\u{2019}s goal for you: \u{201c}Going second into the mirror\u{201d}.";
-    says(&seen, &format!("{whose} What would prove it is not set, so how far it is is not known."));
+    assert_eq!(whose, telling::goal_called(record::CLAUDE, MIRROR));
+    says(&seen, &format!("{whose} What would prove it is not set yet, so nothing says how far it is."));
     // A book that does not read says so, and hides what waits.
     let hurt = Records { goals: vec![(DECK.into(), None)], ..of(Vec::new()) };
     let (report, _) = take(&hurt, None, 150);

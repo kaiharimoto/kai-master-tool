@@ -8,6 +8,7 @@ use std::collections::HashSet;
 
 use neue_core::ai::goal::record::{self as goal, Goal};
 use neue_core::ai::report::night::report::{Aim, CHANGED, CREW, GOAL, SWARM, TRAY, UNDONE, WAITS};
+use neue_core::ai::report::night::taking::NAME;
 use neue_core::ai::report::night::telling::{self, Opens, Said};
 use neue_core::ai::web::one_line;
 use neue_kit::kit::{ActionStyle, Kit};
@@ -169,14 +170,13 @@ struct Called {
 impl Called {
     /// In the words of the goal's own file: a report may have come from elsewhere.
     fn words(&self) -> String {
-        let of = one_line::quoted(&self.is.words, 60);
+        let of = telling::goal_called(&self.is.by, &one_line::flat(&self.is.words, NAME));
         if self.is.state == goal::OPEN {
             format!(
-                "You said not yet to {of}. It is open again: the next swarm on this deck goes on with it, and says anew what would \
-                 prove it."
+                "{of} You said not yet: it is open again, and the next swarm on this deck goes on with it and says anew what would prove it."
             )
         } else {
-            format!("You called {of} reached.")
+            format!("{of} You called it reached.")
         }
     }
 }
@@ -251,7 +251,12 @@ impl Report {
         let by_app = |i: usize| shown.page.aims.get(i).is_some_and(|(_, a)| a.by == goal::APP);
         let many = (0..said.len()).filter(|i| by_app(*i)).count() > GOALS_TOLD;
         let (own, set): (Vec<usize>, Vec<usize>) = (0..said.len()).partition(|i| !(many && by_app(*i)));
-        let mut out: Vec<Node> = own.iter().map(|i| kit.words(said[*i], true, false)).collect();
+        // Where the person has just said of one what becomes of it, that stands in its place, with the way back.
+        let is =
+            |i: usize, c: &&Called| shown.page.aims.get(i).is_some_and(|(deck, a)| *deck == c.deck && a.id == c.id);
+        let called = |i: usize| self.called.as_ref().filter(|c| is(i, c)).map(|c| Self::says(kit, c));
+        let mut out: Vec<Node> =
+            own.iter().map(|i| called(*i).unwrap_or_else(|| kit.words(said[*i], true, false))).collect();
         if !set.is_empty() {
             let aims: Vec<&Aim> = set.iter().filter_map(|i| shown.page.aims.get(*i)).map(|(_, a)| a).collect();
             let mut parts = vec![kit.words(&others(&aims), false, false)];
@@ -261,12 +266,16 @@ impl Report {
             }
             out.push(column(kit, parts));
         }
-        out.extend(self.called.as_ref().map(|called| {
-            let back = kit.action("Take it back", ActionStyle::default()).pressing(Press::new(UNSAY));
-            let back = Node::flow(0, Along::Start, 0, vec![back]).outside(vec![kit.flush_start()]);
-            column(kit, vec![kit.words(&called.words(), false, false), back])
-        }));
+        let told = |c: &&Called| (0..said.len()).any(|i| own.contains(&i) && is(i, c));
+        out.extend(self.called.as_ref().filter(|c| !told(c)).map(|c| Self::says(kit, c)));
         out
+    }
+
+    /// Their last word on a goal, and what takes it back.
+    fn says(kit: &Kit, called: &Called) -> Node {
+        let back = kit.action("Take it back", ActionStyle::default()).pressing(Press::new(UNSAY));
+        let back = Node::flow(0, Along::Start, 0, vec![back]).outside(vec![kit.flush_start()]);
+        column(kit, vec![kit.words(&called.words(), true, false), back])
     }
 
     /// Their word on the goal `id` of `deck`.

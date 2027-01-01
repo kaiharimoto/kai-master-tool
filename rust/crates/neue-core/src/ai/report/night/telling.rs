@@ -608,14 +608,20 @@ fn ends_with(words: &str) -> String {
     if stopped { said } else { format!("{said}.") }
 }
 
-/// How far a goal is, in words.
-fn far(a: &Aim) -> String {
-    let whose = match a.by.as_str() {
+/// A goal in the words of whoever set it, `by`, and whose it is.
+#[must_use]
+pub fn goal_called(by: &str, words: &str) -> String {
+    let whose = match by {
         goal::PERSON => "Your goal",
         goal::CLAUDE => "Claude\u{2019}s goal for you",
         _ => "Goal",
     };
-    let words = format!("{whose}: {}", ends_with(&a.words));
+    format!("{whose}: {}", ends_with(words))
+}
+
+/// How far a goal is, in words.
+fn far(a: &Aim) -> String {
+    let words = goal_called(&a.by, &a.words);
     let (of, proven) = (a.of.max(0), a.proven.clamp(0, a.of.max(0)));
     let much = format!("{proven} of {of} proven");
     match a.state.as_str() {
@@ -637,7 +643,7 @@ fn far(a: &Aim) -> String {
         _ => return format!("{words} How it stands is from a newer version of the app."),
     }
     if of == 0 {
-        return format!("{words} What would prove it is not set, so how far it is is not known.");
+        return format!("{words} What would prove it is not set yet, so nothing says how far it is.");
     }
     let moved = match proven - a.before.clamp(0, of) {
         0 if a.tried > 0 => {

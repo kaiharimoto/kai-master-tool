@@ -259,6 +259,20 @@ fn claude_hears_of_a_goal_that_is_over_once_and_not_of_its_own_ending() {
     }
     assert_eq!(goal_seat::told("Lanterns", &was, &one(DROPPED, CLAUDE)), []);
     assert_eq!(goal_seat::told("Lanterns", &was, &was), []);
+    // The owner's word on one whose measure is there, and that taken back. One the app takes up again by itself is no word of theirs.
+    let met = one(MET, APP);
+    let open = with("g1", record::not_yet(&met.goals["g1"], PERSON, NOW + 9).expect("theirs"));
+    let told = goal_seat::told("Lanterns", &met, &open);
+    assert!(
+        told.len() == 1 && told[0].words.contains("is open again") && told[0].words.contains("The owner said"),
+        "{told:?}"
+    );
+    assert_eq!(told[0].about, ["goal:g1", "deck:deck-1"]);
+    assert_eq!(goal_seat::told("Lanterns", &open, &met).len(), 1);
+    assert_eq!(goal_seat::told("Lanterns", &met, &with("g1", by(PERSON, BELL))), []);
+    let mut fell = open.clone();
+    fell.goals.get_mut("g1").expect("there").stands.at += 1;
+    assert_eq!(goal_seat::told("Lanterns", &met, &fell), []);
     let left = NothingLeft { at: NOW, why: "Nothing worthwhile is left.".into(), print: String::new() };
     let left = GoalBook { nothing_left: Some(left), ..was.clone() };
     assert!(goal_seat::told("Lanterns", &was, &left)[0].words.contains("found nothing left to do"));
