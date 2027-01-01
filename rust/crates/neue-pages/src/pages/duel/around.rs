@@ -63,17 +63,18 @@ pub(super) fn empty(kit: &Kit, app: &App) -> Node {
 /// What takes the cover off.
 pub(super) const COVER: &str = "duel:cover";
 
+/// Whose turn it is to look, and what takes the cover off: read on it, and told to a listener as the table turns.
+pub(super) fn cover_words(duels: &Duels, touch: bool) -> [String; 2] {
+    let next = usize::try_from(duels.bottom).ok().and_then(|at| duels.shown()?.header.seats.get(at));
+    let who = next.map_or("", |seat| seat.name.as_str());
+    let does = if touch { "Tap" } else { "Press Enter, or click," };
+    [format!("{who}\u{2019}s turn to look."), format!("{does} when you are the only one here.")]
+}
+
 /// The table between two people at one screen: whose look it is, over everything of the duel, and nothing of it said.
 pub(super) fn cover(kit: &Kit, duels: &Duels, size: (i32, i32)) -> Node {
-    let next = usize::try_from(duels.bottom).ok().and_then(|at| duels.shown()?.header.seats.get(at));
-    let who = next.map_or_else(String::new, |seat| seat.name.clone());
-    let does = if kit.touch { "Tap" } else { "Press Enter, or click," };
-    let said = parts::empty(
-        kit,
-        &format!("{who}\u{2019}s turn to look."),
-        &format!("{does} when you are the only one here."),
-        None,
-    );
+    let [who, does] = cover_words(duels, kit.touch);
+    let said = parts::empty(kit, &who, &does, None);
     Node::stack((Bias::CENTER, Bias::CENTER), vec![said]).outside(vec![
         Modifier::Width(size.0),
         Modifier::Height(size.1),
