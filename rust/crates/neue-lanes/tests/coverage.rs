@@ -1600,11 +1600,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "what Ai has cost is said of a connection that is gone by it, which neue-ai's helping asks",
     ),
     (
-        "ai/cli/claude.rs",
-        "that_goes_on",
-        "an answer that goes on with a conversation is read by it, which neue-ai's cli_backend asks",
-    ),
-    (
         "ai/usage/spend.rs",
         "by_key",
         "what Ai has cost says by it what a key paid of a plan's app, which neue-ai's paid_by_key asks",

@@ -521,7 +521,7 @@ fn unread(input: &Value) -> Value {
 
 /// Claude Code's lines, one at a time, and what is known at their end.
 fn claude_said(input: &Value) -> Value {
-    let mut s = ClaudeStream::default();
+    let mut s = if input["goesOn"] == true { ClaudeStream::that_goes_on() } else { ClaudeStream::default() };
     let lines = words(input, "lines");
     let mut out: Vec<String> = Vec::new();
     for line in &lines {
