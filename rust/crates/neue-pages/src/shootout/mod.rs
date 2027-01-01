@@ -384,6 +384,8 @@ pub struct Shootouts {
     pub behind: Option<Listed>,
     /// The card being read.
     pub reading: Option<i32>,
+    /// The person's last answer, by its trial: what Ctrl Z opens to be changed.
+    pub last: Option<String>,
     /// This session's answers, and how long it had gone when the last was given.
     pub answers: usize,
     /// In milliseconds.
@@ -461,6 +463,7 @@ impl Held for Shootouts {
             reasons: Reasons::default(),
             behind: None,
             reading: None,
+            last: None,
             answers: 0,
             lasted: 0,
             marks: TrialMarks::default(),
@@ -1061,6 +1064,7 @@ impl Shootouts {
         fatigue: Option<(FatigueKind, String)>,
     ) {
         self.thinking = false;
+        self.last = Some(kept.id.clone());
         self.teach.answered(&kept);
         self.judged_by_hand(&kept);
         let Some(session) = &mut self.session else { return };
