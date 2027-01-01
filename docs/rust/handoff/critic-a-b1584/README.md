@@ -14,4 +14,4 @@
 - Time: the operator's law takes 25 s here where it took 14; the others are as they were.
 
 **On the joined tree**: `laws-on-8a6c809e28.patch` is the same, laid on `8a6c809e28` (`git am`). `duel_words.rs` is not there any more; `owner_words` and
-`journal_law` cut a file off in the same way and read whole now. 20 files of tests, each run there; clippy clean of neue-lanes, neue-kit, neue-net and neue-operator.
+`journal_law` cut a file off in the same way and read whole now. 17 files of tests, each run there; clippy clean of neue-lanes, neue-kit, neue-net and neue-operator.
