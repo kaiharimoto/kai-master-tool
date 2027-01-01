@@ -33,6 +33,8 @@ to already is not here (`DECISIONS.md` has those).
 | 25 | The World: a study's groups chosen by a press and not written (LATER 94), *Openings* with the groups under it | r76b, its steps 1 and 2 | To be built and drawn; small, and a line on the page. Built `f1ddefbac0`, its pictures in docs/rust/handoff/for-kai-r76b/ on its branch; three small things asked for by the lead, 13:04 UTC |
 | 26 | *Publish* names the chapters that were written on an older list of the deck, for kai alone; and the question whether a stranger reading the page should see it too (our advice: no, kai brings the chapter up to date first) (B1782) | release-prep/security | To be built; one line on the page |
 | 27 | Four lines at the app's own player: the ladder keeps games of earlier rules and does not count them; a version in use whose parent fell is asked again; *Use it at the table* goes off until the playbook's run is repeated; a misplay chart holding reviews of both kinds says so | hunt/duel `99251282c1`, `363d702e6d`, `2bcb16db4f` | Built; pictures asked for; told to kai in words with the release, asked only if critic A says so |
+| 28 | *Update* comes into the bar where it moves nothing: on the desk, a tablet and a phone (B1738) | improve-a, `5f1612a874` | Built; picture docs/improve/pictures/update-in-the-bar.png on improve/a; the lead: yes, 13:08 UTC |
+| 29 | An empty Decks page: *Import…* beside *New deck* (IMPROVEMENTS 110) | improve-a, `433009a72c` | Built; picture decks-with-nothing.png there; on the phone the two stand twice, to be once |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
