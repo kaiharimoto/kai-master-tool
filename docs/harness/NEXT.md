@@ -190,3 +190,4 @@ of a description sent you there, and what the answer left unsaid. Mend the words
 - hunt/duel, 13:58 UTC, 1 January: B1808 and B1809 (battles that set off an effect), then the other nine games against Strong.
 - Critic A walked the seven ways of a stranger again on `7d3ab1a037` (docs/rust/handoff/critic-a-seven-ways.md on improve/a-critic, `586db3e029`): every one is shorter or the same, nothing closed or was lost. B1813 to improve-a, B1814 to r712, the small words to their owners.
 - Reviewer B, 14:07 UTC: reads the second tree as one difference from the week's version, Ai's half.
+- Reviewer A, 14:11 UTC: reads the second tree as one difference from the week's version, the half that keeps things.
