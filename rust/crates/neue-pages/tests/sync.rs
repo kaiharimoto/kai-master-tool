@@ -97,7 +97,7 @@ impl Http for Dav {
         if kept.down {
             return Err(Unreached);
         }
-        let say = |status, body: &[u8]| Ok(Answer { status, body: body.to_vec(), retry_after: None });
+        let say = |status, body: &[u8]| Ok(Answer { status, body: body.to_vec(), retry_after: None, on: None });
         if let Some(says) = &kept.says {
             return Ok(says.clone());
         }
@@ -131,7 +131,7 @@ impl Http for Google {
         if kept.down {
             return Err(Unreached);
         }
-        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes(), retry_after: None });
+        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes(), retry_after: None, on: None });
         if request.url == "https://oauth2.googleapis.com/token" {
             if kept.signed_out {
                 return say(400, r#"{"error":"invalid_grant"}"#.into());
@@ -162,7 +162,7 @@ impl Http for Google {
                 let file = kept.files.iter().find(|(name, _)| sum(name.as_bytes()) == id);
                 file.map_or_else(
                     || say(404, String::new()),
-                    |(_, bytes)| Ok(Answer { status: 200, body: bytes.clone(), retry_after: None }),
+                    |(_, bytes)| Ok(Answer { status: 200, body: bytes.clone(), retry_after: None, on: None }),
                 )
             }
             "GET" => {
@@ -739,7 +739,12 @@ fn a_server_is_tried_before_it_is_kept_and_its_password_is_the_secret_stores() {
         later(400_000);
         sync::follow(desk.app());
         desk.rest();
-        assert_eq!(desk.app().notes.said().map(|note| note.words().to_string()).as_deref(), told);
+        let said = desk.app().notes.said().map(|note| (note.words().to_string(), note.lasts()));
+        assert_eq!(
+            said,
+            told.map(|words| (words.to_string(), 30_000)),
+            "it stands as long as it takes to read (B1525)"
+        );
         assert_eq!((desk.status().as_str(), desk.asked()), ("Not one.", asked));
     }
     let root = desk.app().folder.clone().expect("a folder");
@@ -975,7 +980,7 @@ fn all_there_is_to_tell_is_told_before_a_whole_sync_and_where_a_phone_looks() {
 }
 
 fn answer(status: i32, body: &str, retry_after: Option<&str>) -> Answer {
-    Answer { status, body: body.into(), retry_after: retry_after.map(str::to_string) }
+    Answer { status, body: body.into(), retry_after: retry_after.map(str::to_string), on: None }
 }
 
 /// B1165: a network's page to sign in on is no empty folder, that a sync would end well with. B1167: a busy server is said to be tried

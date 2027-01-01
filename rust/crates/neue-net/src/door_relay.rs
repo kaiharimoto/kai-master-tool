@@ -669,7 +669,8 @@ mod tests {
         (Secure::over(under, ours, ServerName::from(at.ip()), until).expect("shaken"), runs)
     }
 
-    const SOON: Duration = Duration::from_secs(5);
+    /// When a wait is given up: nothing here is timed by it. A Mac once took more than five seconds over 200,000 bytes to itself.
+    const SOON: Duration = Duration::from_mins(1);
 
     #[test]
     fn what_the_door_carries_goes_over_its_own_tls_both_ways() {

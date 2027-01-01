@@ -401,9 +401,9 @@ fn files_settled(files: &[&Path], late: impl Fn() -> bool + Sync) -> io::Result<
     std::thread::scope(|scope| {
         let some = files.chunks(files.len().div_ceil(AT_ONCE).max(1)).map(|some| {
             scope.spawn(|| {
-                some.iter()
-                    .take_while(|_| !late())
-                    .try_for_each(|file| fs::File::options().write(true).open(file).and_then(|file| file.sync_all()))
+                some.iter().take_while(|_| !late()).try_for_each(|file| {
+                    fs::File::options().write(true).open(file).and_then(|file| neue_profile::settled(&file))
+                })
             })
         });
         let all: Vec<_> = some.collect();
@@ -782,7 +782,7 @@ fn rest_settled(folder: &Path, place: &str) -> Result<(), Stops> {
     for file in files_in(&files)? {
         let path = files.join(file);
         let open = fs::File::options().write(true).open(&path);
-        open.and_then(|file| file.sync_all()).map_err(|error| refused(folder, &path, &error))?;
+        open.and_then(|file| neue_profile::settled(&file)).map_err(|error| refused(folder, &path, &error))?;
     }
     relist(folder, place, None)
 }

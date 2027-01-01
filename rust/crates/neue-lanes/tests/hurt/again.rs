@@ -61,6 +61,10 @@ const SETTLES: &[(&str, &str)] = &[
         "ai/report/book/book_suggestions.rs",
         "one that did not read is kept last, a bare word in it within marks, and may read then",
     ),
+    (
+        "ai/lint/rule.rs",
+        "a rule that did not read is kept as it was, a bare word in it within marks, and may read then",
+    ),
     ("ai/swarm/swarm_feed.rs", "two rows of one number, from two campaigns, change places"),
     ("web/web_codec.rs", "two decks of one id change places, and an odd space at the end of an id goes"),
 ];
@@ -423,7 +427,7 @@ const READERS: &[Reader] = &[
         name: "ai/lint/rule.rs read",
         lanes: &[],
         samples: &[
-            r#"{"rules":{"rule-1":{"says":{"form":"move","against":"The Bell","againstId":"d2","going":"second","cards":["Lantern"],"out":["Lantern"],"in":["Saddle"],"words":"Not the lantern","quote":"never the lantern","proof":"run","theirs":true},"from":"noticed","made":5,"mistakes":[{"claim":{"texts":["The lantern draws 2 cards."],"title":"The lantern","cards":["Lantern"],"against":"The Bell","againstId":"d2","going":"second","plans":[{"going":"second","out":["Lantern"],"in":["Saddle"]}],"sources":["card_info"],"ruled":true,"ran":["Lantern"],"theirs":true},"at":"playbook:line-2","why":"It was slow","when":4}],"yes":6,"hand":"off","handAt":7,"stopped":{"why":"It refused a proven one","claim":{"texts":["The lantern draws 2 cards."],"title":"The lantern","cards":["Lantern"],"against":"The Bell","againstId":"d2","going":"second","plans":[{"going":"second","out":["Lantern"],"in":["Saddle"]}],"sources":["card_info"],"ruled":true,"ran":["Lantern"],"theirs":true},"proved":true,"when":8},"refused":{"playbook:line-3":{"at":"playbook:line-3","held":"{}","words":"No","alone":true,"times":2,"when":9,"back":10}},"watched":{"siding:m1":{"at":"siding:m1"}},"more":3},"rule-2":{"says":{}}},"reminders":{"r-1":{"words":"Count to five","sort":"count","person":true,"when":3,"gone":4}},"wrote":{"m1:first":{"print":"a1","when":5}}}"#,
+            r#"{"rules":{"rule-1":{"says":{"form":"move","against":"The Bell","againstId":"d2","going":"second","cards":["Lantern"],"out":["Lantern"],"in":["Saddle"],"words":"Not the lantern","quote":"never the lantern","proof":"run","theirs":true},"from":"noticed","made":5,"mistakes":[{"claim":{"texts":["The lantern draws 2 cards."],"title":"The lantern","cards":["Lantern"],"against":"The Bell","againstId":"d2","going":"second","plans":[{"going":"second","out":["Lantern"],"in":["Saddle"]}],"sources":["card_info"],"rulings":["Lantern"],"ran":["Lantern"],"theirs":true},"at":"playbook:line-2","why":"It was slow","when":4}],"yes":6,"hand":"off","handAt":7,"stopped":{"why":"It refused a proven one","claim":{"texts":["The lantern draws 2 cards."],"title":"The lantern","cards":["Lantern"],"against":"The Bell","againstId":"d2","going":"second","plans":[{"going":"second","out":["Lantern"],"in":["Saddle"]}],"sources":["card_info"],"rulings":["Lantern"],"ran":["Lantern"],"theirs":true},"proved":true,"when":8},"refused":{"playbook:line-3":{"at":"playbook:line-3","held":"{}","words":"No","alone":true,"times":2,"when":9,"back":10}},"watched":{"siding:m1":{"at":"siding:m1"}},"more":3},"rule-2":{"says":{}}},"reminders":{"r-1":{"words":"Count to five","sort":"count","person":true,"when":3,"gone":4}},"wrote":{"m1:first":{"print":"a1","when":5}}}"#,
         ],
         keeps: &[""],
         again: |t| {

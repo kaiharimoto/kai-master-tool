@@ -379,27 +379,45 @@ fn summon_condition(s: &[char], at: usize) -> Option<usize> {
 }
 
 /// What says "special summon" and summons nothing: how the card itself comes out ([`summon_condition`]), and what players may not do, or may
-/// do alone: "you cannot Special Summon monsters, except", "cannot be Normal or Special Summoned". Kotlin reads those as summoning.
+/// do alone: "you cannot Special Summon monsters, except", "cannot be Normal or Special Summoned"; and what only [`waits`] for one. Kotlin reads those as
+/// summoning.
 fn no_summon(s: &[char], at: usize) -> Option<usize> {
-    // The other summons that stand between: "cannot Normal Summon/Set or Special Summon".
-    let past = |from: usize, end: &str| {
-        let mut at = from;
-        loop {
-            if let Some(end) = lit(s, at, end) {
-                return Some(end);
-            }
-            at = any_of(s, at, &OTHER_SUMMONS).next()?;
-        }
-    };
     summon_condition(s, at)
-        .or_else(|| lit(s, at, "cannot be ").and_then(|from| past(from, "special summoned")))
+        .or_else(|| lit(s, at, "cannot be ").and_then(|from| past(s, from, "special summoned")))
         .or_else(|| {
             any_of(s, at, &["cannot ", "neither player can ", "can only "])
-                .find_map(|from| past(from, "special summon"))
+                .find_map(|from| past(s, from, "special summon"))
         })
+        .or_else(|| waits(s, at))
 }
 
-/// What may stand between a "cannot" and the Special Summon it is of. The longer before what it begins with.
+/// `end` past the other summons that may stand before it: "cannot Normal Summon/Set or Special Summon".
+fn past(s: &[char], from: usize, end: &str) -> Option<usize> {
+    let mut at = from;
+    loop {
+        if let Some(end) = lit(s, at, end) {
+            return Some(end);
+        }
+        at = any_of(s, at, &OTHER_SUMMONS).next()?;
+    }
+}
+
+/// What waits for a Special Summon and makes none (B1469): "If this card is Normal or Special Summoned", "When your opponent Special Summons
+/// a monster". It is found within the words from its "if" to the first comma, colon or stop, so that an older card's "When it is
+/// destroyed, 1 monster is Special Summoned" still summons.
+fn waits(s: &[char], at: usize) -> Option<usize> {
+    const OPENS: [&str; 5] = ["if ", "when ", "each time ", "while ", "after "];
+    const IS: [&str; 5] = ["is ", "are ", "was ", "were ", "would be "];
+    const WHOSE: [&str; 2] = ["opponent ", "player "];
+    let from = OPENS.iter().find_map(|word| word_at(s, at, word))?;
+    let clause = (from..s.len()).take_while(|k| !matches!(s[*k], '.' | ',' | ':' | ';'));
+    clause.filter(|k| boundary(s, *k)).find_map(|k| {
+        let is = any_of(s, k, &IS).find_map(|then| past(s, then, "special summoned"));
+        is.or_else(|| any_of(s, k, &WHOSE).find_map(|then| past(s, then, "special summons")))
+    })
+}
+
+/// What may stand between a "cannot" or an "is" and the Special Summon it is of. The longer before what it begins with.
 const OTHER_SUMMONS: [&str; 13] = [
     "normal ",
     "flip ",

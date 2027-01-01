@@ -167,6 +167,45 @@ fn a_night_goes_on_where_it_was_cut_and_is_said_in_the_morning() {
     until(&mut w, "said", |w| w.mentions("Better: over the same 48 deals"));
 }
 
+/// With somebody back at the app the section says nothing of a game being played, since none is, and the night goes on once they have
+/// been gone for as long as at first. With Ai off it ends at once, which is said, and none is begun; what was played is kept, and goes on.
+#[test]
+fn a_night_makes_way_for_the_person_and_ends_with_ai() {
+    let mut w = desk();
+    looked(&mut w);
+    open(&mut w);
+    learns(&w, &[0, 6]);
+    minute(&mut w, HOUR);
+    until(&mut w, "playing", |w| w.mentions("of 48 deals"));
+    nights::somebody(&w.hands.app);
+    until(&mut w, "at rest", |w| !w.mentions("of 48 deals"));
+    assert!(at_work(&w) && w.mentions("While nobody uses the app"), "{:?}", w.said());
+    let done = |w: &Window| kept(w).expect("kept").running.expect("a run").done().0;
+    let was = done(&w);
+    // A minute after, and nobody has gone for long enough.
+    nights::minute(&mut w.hands.app, false, false, HOUR + 60_000);
+    std::thread::sleep(Duration::from_millis(400));
+    w.settled();
+    assert!(at_work(&w) && done(&w) == was && !w.mentions("of 48 deals"));
+    minute(&mut w, HOUR + 660_000);
+    until(&mut w, "going on", |w| w.mentions("of 48 deals") && done(w) > was);
+
+    w.hands.app.update_settings(|s| s.ai.enabled = false);
+    w.settled();
+    assert!(!at_work(&w));
+    assert_eq!(
+        w.hands.app.notes.said().map(neue_pages::shell::Note::words),
+        Some("Ai is off, which stopped a night\u{2019}s play.")
+    );
+    let was = done(&w);
+    minute(&mut w, 3 * HOUR);
+    assert!(!at_work(&w), "none is begun");
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    w.settled();
+    minute(&mut w, 3 * HOUR + 60_000);
+    until(&mut w, "going on", |w| done(w) > was);
+}
+
 /// Everything in the data folder, but the nights' own files and what a library that is open keeps beside it.
 fn everything(w: &Window) -> BTreeMap<PathBuf, Vec<u8>> {
     fn walks(at: &Path, all: &mut BTreeMap<PathBuf, Vec<u8>>) {

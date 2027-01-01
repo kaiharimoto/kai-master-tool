@@ -1510,6 +1510,85 @@ fn kept_art(shelf: &Shelf) -> Vec<String> {
     shelf.hands.app.folder.as_ref().expect("a folder").files("custom-art").unwrap_or_default()
 }
 
+/// Red and blue as [`two_colours`] draws them, in the kind of file most sites give.
+const WEBP: &[u8] = include_bytes!("answers/webp/lossy.webp");
+
+/// What a card's own picture is drawn as at a height of its art, left and right.
+fn sides(shelf: &Shelf, card: CardId) -> Option<[skia_safe::Color; 2]> {
+    let faces = &shelf.hands.app.faces;
+    let image = faces.best(faces.worn(card.0))?;
+    let pixels = image.peek_pixels()?;
+    let (x, y) = (image.width() / 4, image.height() / 2);
+    Some([pixels.get_color((x, y)), pixels.get_color((3 * x, y))])
+}
+
+fn red_and_blue(of: Option<[skia_safe::Color; 2]>) -> bool {
+    of.is_some_and(|[a, b]| a.r() > 245 && a.g() < 10 && a.b() < 10 && b.b() > 245 && b.g() < 10 && b.r() < 10)
+}
+
+/// Today's app keeps a person's picture as it came, and shows it: a WebP too, which stands in the folder with its choice beside it when
+/// this app is opened over it (B1588).
+#[test]
+fn an_own_artwork_that_todays_app_kept_as_a_webp_is_shown() {
+    let (mut shelf, card) = reading();
+    let folder = shelf.hands.app.folder.clone().expect("a folder");
+    folder.create_dir(&format!("custom-art/{}", card.id.0)).expect("made");
+    folder.write(&format!("custom-art/{}/1765000000000.webp", card.id.0), WEBP).expect("written");
+    neue_pages::own_art::choose(&mut shelf.hands.app, &card, -1);
+    shelf.hands.dispatch(Input::Tick);
+    shelf.hands.lay_out();
+    assert_eq!(art_of(&shelf, card.id), Some(-1));
+    assert!(red_and_blue(sides(&shelf, card.id)), "{:?}", sides(&shelf, card.id));
+}
+
+/// One dropped, and one chosen in the system's dialog or pasted, opens to be cropped as any other does, and is kept.
+#[test]
+fn a_webp_dropped_or_chosen_becomes_a_cards_own_art() {
+    use neue_pages::brought;
+    let ways: [fn(&mut neue_pages::shell::App); 3] = [
+        |app| app.given("Saved from a site.png", WEBP),
+        |app| {
+            app.given("first.png", &two_colours(80, 40));
+            brought::picture(app, false, "chosen.webp", WEBP);
+        },
+        |app| {
+            app.given("first.png", &two_colours(80, 40));
+            brought::picture(app, true, "pasted.png", WEBP);
+        },
+    ];
+    for (n, brings) in ways.into_iter().enumerate() {
+        let (mut shelf, card) = reading();
+        shelf.hands.app.faces.put_whole(card.id.0, decoded(&two_colours(813, 1185)));
+        brings(&mut shelf.hands.app);
+        shelf.hands.lay_out();
+        assert!(shelf.says("Your own art") && !shelf.says("That is not a picture Neue can read."), "{n}");
+        shelf.click("crop:replace");
+        assert_eq!(kept_art(&shelf).len(), 1, "{n}");
+        assert!(red_and_blue(sides(&shelf, card.id)), "{n}: {:?}", sides(&shelf, card.id));
+    }
+}
+
+fn decoded(file: &[u8]) -> skia_safe::Image {
+    neue_pages::faces::pixels(file).expect("a picture")
+}
+
+/// A picture another app lets go of over a phone's page goes where a desk's drop does; a deck's file, which a desk takes, does not
+/// come this way (B1555).
+#[test]
+fn what_another_app_lets_go_of_here_is_a_picture_or_nothing() {
+    let (mut shelf, _) = reading();
+    let deck = shelf.hands.app.builder.deck.clone();
+    neue_pages::brought::dropped(&mut shelf.hands.app, "Brought.ydk", b"#main\n900000001\n");
+    assert_eq!(
+        shelf.hands.app.notes.said().map(neue_pages::shell::Note::words),
+        Some("That is not a picture Neue can read.")
+    );
+    assert!(shelf.hands.app.builder.deck == deck && !shelf.hands.app.dialog_open());
+    neue_pages::brought::dropped(&mut shelf.hands.app, "art.png", &two_colours(800, 400));
+    shelf.hands.lay_out();
+    assert!(shelf.says("Your own art"), "{:?}", shelf.said());
+}
+
 #[test]
 fn a_picture_dropped_is_cropped_into_the_cards_art_box_and_kept_as_its_own() {
     let (mut shelf, card) = reading();

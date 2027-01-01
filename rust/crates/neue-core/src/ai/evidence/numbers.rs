@@ -4,10 +4,12 @@
 //!
 //! Its regular expressions are Kotlin's own, read by [`crate::kotlin::regex`] as the JVM reads them.
 //!
-//! Parity lane: `ai-evidence`.
+//! Parity lane: `ai-evidence`. **A departure from Kotlin**, held by `tests/evidence_numbers.rs`: of a calculation its answer alone counts,
+//! where it worked something out (B1534).
 
 use std::sync::LazyLock;
 
+use crate::ai::calc::calc;
 use crate::kotlin::{self, regex::Regex};
 
 /// `Numbers.Claimed`: one number a claim makes, as a fraction of one, and how precisely it was written.
@@ -65,6 +67,22 @@ pub const BARE_TOOLS: &[&str] = &["calculate", "world_run"];
 /// `String.toDouble()` on what a pattern of digits took: always a number.
 fn number(text: &str) -> f64 {
     kotlin::to_double_or_null(text).unwrap_or(f64::NAN)
+}
+
+/// What of a tool's answer `content` is a number it worked out: of `calculate` what stands after the last "=", and nothing where the sum before
+/// it puts nothing together (B1534). Of any other tool it is the whole.
+#[must_use]
+pub fn answer<'a>(tool: &str, content: &'a str) -> &'a str {
+    match content.rsplit_once('=') {
+        Some((sum, answer)) if tool == "calculate" => {
+            if calc::works(kotlin::trim(sum)) {
+                answer
+            } else {
+                ""
+            }
+        }
+        _ => content,
+    }
 }
 
 /// `Numbers.claimed(text)`: the percentages, odds and probabilities in `text`, in the order written.

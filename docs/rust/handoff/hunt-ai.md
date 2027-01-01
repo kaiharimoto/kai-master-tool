@@ -6,17 +6,20 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 
 1. **This branch lies on the joined tree since the evening of 31 December** (`rust-work/r710a-sync` at `3903b9609f`, by one merge that takes that tree whole). All that hunt/ai had made till then is in it, read, by its joiner's hand;
    the two patches of the scripted night named below are laid there too and are no files any more.
-2. **B1533, for kai's week** (`5dacfb77eb`): a summary Ai asked for goes with the answer it was asked in, and never into another conversation. For the line there is [a patch](b1533-on-the-line.patch). Reviewer B's yes is there.
+2. **B1533, for kai's week** (`5dacfb77eb`): a summary Ai asked for goes with the answer it was asked in, and never into another conversation. Reviewer B's yes is there.
 3. **Reviewer B's five**, on the joined tree alone: B1519 (`a summary cut off or refused is kept nowhere`), B1520, B1521 and B1522 in one commit, and the lines of a summary's transcript. Reviewer B's yes is there.
 4. **The week of scripted nights, and a restart in every state** ([the chapter](#a-week-of-nights-and-a-restart-in-every-state-31-december)): B1575 (`ddce01383c`), B1576 (`e1b0a10f97` and the commit that mends it) and B1577 (`a7ef43dfff`), and the nights themselves. Critic A's yes is
    there for all of it. B1576 is in Kotlin too.
 5. **New words for kai to see before they join**: in the chapter, and under "Words" at its end.
 6. **LATER 41, 46 and 61 are done already**, on the joined tree: `c1fe6ec561`, `016604e267` with `46b2a6e9d6`, and `0a6074acf3`. Nothing was made of them here.
 7. **Read**: critic A and reviewer B have said yes to all of it but `9b7bf75724`, reviewer B's own small wish: a model that gave no summary is asked for one again only after six more turns.
-8. **What today's app has from its libraries unasked** (31 December, evening): B1593, B1594 and B1595 are mended for 1.90.3, four commits in [one file for the line](b1593-to-b1595-on-the-line.patch) and on this branch. Release-prep/security reads B1593 and B1595,
+8. **What today's app has from its libraries unasked** (31 December, evening): B1593, B1594 and B1595 are mended for 1.90.3, four commits, in the line and in the joined tree. Release-prep/security reads B1593 and B1595,
    reviewer B B1594. After the week: B1596 to B1598 (rows by the lead), and **B1617**, an agent begun after a Stop, which is mine.
 9. **The night of 31 December, on `789b4229e4`** ([the chapter](#the-plans-apps-and-a-swarms-reports-31-december-night)): B1617, B1621, B1622, B1624, B1627, B1628, B1631 and B1632 are made, and reviewer B's line for a Stop in the middle of connecting. Reviewer A has said yes to
    B1617, B1621 and B1622, reviewer B to B1627, B1628, B1631, B1632 and the Stop while connecting, release-prep/security to B1624 with `8d72940cee`; the last five commits wait for their readers. Else nothing is in hand.
+10. **Laid on `8a6c809e28`, 1 January**: the row of `SECOND-TREE.md` in its order, with one commit more, the test of B1533 in another conversation (`e691eea2d2`, reviewer B's yes, never joined). Nothing clashed. **The six commits of
+   kept answers are left out** (`e4efc5f7e7`, `ac70b58d7d`, `becfaf32a4`, `4e9169c290`, `3a21b5ed81`, `871f51407d`): until they are written again the lanes `ai-compaction`, `ai-cli` and `ai-video` differ. `ac70b58d7d` and `becfaf32a4`
+   also ask new questions, which `--write` cannot invent: take the six in that order first, and then write.
 
 ## As the branch stands (29 December, for 1.3.9 and 1.5.15)
 

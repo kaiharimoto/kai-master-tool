@@ -109,7 +109,7 @@ pub fn take(
             Ok(())
         };
         let fetched = fetch(&wanted.url, from, &mut |at, piece| keep(at, piece).inspect_err(|_| ended = true));
-        let synced = file.sync_all().map_err(disk);
+        let synced = neue_profile::settled(&file).map_err(disk);
         fetched
             .map_err(|why| if came && !ended { Fault::Short(have.length(), wanted.size).to_string() } else { why })?;
         synced?;

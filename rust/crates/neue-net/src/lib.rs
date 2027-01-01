@@ -224,8 +224,9 @@ pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, Miss
 }
 
 /// The one request every other is made through, by `agent`, of an address its caller has judged ([`allowed`],
-/// [`releases::installer`], [`speech::model`]): each piece of the answer, unpacked where it came packed and `most` bytes of it then, handed
-/// to `on_piece` with the byte of the file it begins at. `from`: an installer's, and asked for from that byte on. An error's `Retry-After` is put in `wait`.
+/// [`releases::installer`], [`speech::model`]): each piece of the answer, unpacked where it came packed and `most` bytes of it
+/// then, handed to `on_piece` with the byte of the file it begins at. `from`: an installer's, and asked for from that byte on. An
+/// error's `Retry-After` is put in `wait`.
 fn asked_by(
     agent: &Agent,
     most: u64,

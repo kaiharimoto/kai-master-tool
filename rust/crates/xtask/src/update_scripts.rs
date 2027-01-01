@@ -25,7 +25,7 @@ const QUIT: &str = "@DIR@\\quit";
 /// Windows' scripts by their files' names.
 fn windows() -> Vec<(&'static str, String)> {
     let update = |server: bool| {
-        unattended::windows(&WindowsUpdate {
+        unattended::windows_owing(&WindowsUpdate {
             new_msi: NEW,
             kept_msi: Some(KEPT),
             exe: EXE,
@@ -50,11 +50,11 @@ fn windows() -> Vec<(&'static str, String)> {
         quit: QUIT,
     });
     vec![
-        ("update.cmd", update(false)),
-        ("update-served.cmd", update(true)),
-        ("rollback.cmd", rollback),
-        ("restart.cmd", unattended::windows_restart(EXE, PID, LOG, QUIT)),
-        ("manual.cmd", unattended::windows_manual(NEW, Some(EXE), PID, LOG, QUIT)),
+        ("update.cmd", unattended::windows_opens(&update(false))),
+        ("update-served.cmd", unattended::windows_opens(&update(true))),
+        ("rollback.cmd", unattended::windows_opens(&rollback)),
+        ("restart.cmd", unattended::windows_opens(&unattended::windows_restart(EXE, PID, LOG, QUIT))),
+        ("manual.cmd", unattended::windows_opens(&unattended::windows_manual(NEW, Some(EXE), PID, LOG, QUIT))),
         ("keeper.vbs", unattended::windows_keeper(EXE, QUIT)),
     ]
 }

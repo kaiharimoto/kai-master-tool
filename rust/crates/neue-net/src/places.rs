@@ -35,6 +35,12 @@ const GOOGLE: [&str; 2] = ["www.googleapis.com", "oauth2.googleapis.com"];
 /// GitHub's: a repository's files.
 const GITHUB: &str = "api.github.com";
 
+/// `WebDavStore.NOT_ENCRYPTED`: said of an address the password would cross the internet to unencrypted.
+const NOT_ENCRYPTED: &str = "Sync has stopped: this server's address is not encrypted, so others could read your password on \
+    its way. Change it under Settings \u{203a} Data & offline \u{203a} Device sync to one that starts with https://. A server on \
+    your own network can be given by its number, as in http://192.168.1.20, or by its .local name, as in http://nas.local. Your \
+    decks and what is on the server stay as they are.";
+
 /// A scheme, a host and a port.
 type Origin = (String, String, u16);
 
@@ -60,9 +66,7 @@ impl Carrier {
         let origin = address.parse::<Uri>().ok().as_ref().and_then(origin);
         let origin = origin.ok_or("That is not a WebDAV address. It begins with https:// and names your server.")?;
         if !plain_http_allowed(address) {
-            return Err(
-                "This address would send your password unprotected. Use the one that begins with https://.".into()
-            );
+            return Err(NOT_ENCRYPTED.into());
         }
         Ok(Self::to(vec![origin]))
     }
@@ -91,13 +95,7 @@ impl Carrier {
     }
 
     /// The request itself, the one place that makes one: its status, where it is sent on to, and its body.
-    fn once(
-        &self,
-        method: &Method,
-        url: &Uri,
-        request: &Request,
-        trusted: bool,
-    ) -> Result<(Option<String>, Answer), Unreached> {
+    fn once(&self, method: &Method, url: &Uri, request: &Request, trusted: bool) -> Result<Answer, Unreached> {
         let mut asked = ureq::http::Request::builder().method(method).uri(url);
         for (name, value) in headers(request, trusted) {
             asked = asked.header(name, value);
@@ -113,7 +111,7 @@ impl Carrier {
         let mut from = answer.into_body().into_with_config().limit(MOST + 1).reader();
         // One that is longer is not cut and taken for whole.
         from.read_to_end(&mut body).map_err(|_| Unreached)?;
-        if body.len() as u64 > MOST { Err(Unreached) } else { Ok((on, Answer { status, body, retry_after })) }
+        if body.len() as u64 > MOST { Err(Unreached) } else { Ok(Answer { status, body, retry_after, on }) }
     }
 }
 
@@ -126,14 +124,18 @@ impl Http for Carrier {
         }
         let mut trusted = true;
         for _ in 0..=HOPS {
-            let (on, answer) = self.once(&method, &url, request, trusted)?;
-            let next = on.filter(|_| method == Method::GET && matches!(answer.status, 301 | 302 | 303 | 307 | 308));
+            let answer = self.once(&method, &url, request, trusted)?;
+            let next = answer
+                .on
+                .as_deref()
+                .filter(|_| method == Method::GET && matches!(answer.status, 301 | 302 | 303 | 307 | 308));
             let Some(next) = next else { return Ok(answer) };
-            url = sent_on(&url, &next).ok_or(Unreached)?;
+            url = sent_on(&url, next).ok_or(Unreached)?;
             // Once it has left the place, what is the place's is not given back to it.
             trusted &= self.may(&url);
             if !trusted && url.scheme_str() != Some("https") {
-                return Err(Unreached);
+                // Not followed. That it was sent there is the store's to say, where it is somewhere on the internet.
+                return if plain_http_allowed(&url.to_string()) { Err(Unreached) } else { Ok(answer) };
             }
         }
         Err(Unreached)
@@ -226,7 +228,7 @@ mod tests {
             assert!(why.starts_with("That is not a WebDAV address"), "{wrong}: {why}");
         }
         let why = Carrier::web_dav("http://example.org/dav").err().expect("in the clear");
-        assert!(why.contains("unprotected") && !why.contains("example.org"), "{why}");
+        assert_eq!(why, NOT_ENCRYPTED);
         for refused in
             ["https://example.org/", "https://www.googleapis.com:8443/", "http://www.googleapis.com/", "not one"]
         {
@@ -259,6 +261,7 @@ mod tests {
                     status: 200,
                     body: br#"{"files":[{"id":"i","name":"blobs/a"}]}"#.to_vec(),
                     retry_after: None,
+                    on: None,
                 })
             }
         }

@@ -1437,6 +1437,7 @@ fn a_document_this_build_cannot_read_is_never_written_over() {
     again.with(|prep: &mut Prep, app| prep.new_event(app));
     let said = again.notes.said().map(|n| n.words().to_string()).unwrap_or_default();
     assert!(said.starts_with("Prep was not saved: "), "{said}");
+    assert_eq!(again.notes.said().map(neue_pages::shell::Note::lasts), Some(20_000));
     let library = again.library.as_ref().expect("a library");
     assert_eq!(neue_store::prefs::get(library, "neue.prep").expect("read").as_deref(), Some(broken));
 }

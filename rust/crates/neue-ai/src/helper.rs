@@ -399,7 +399,7 @@ impl Helper<'_> {
                 if !result.is_error {
                     let (looked, calculated) = &mut *heard.borrow_mut();
                     let into = if numbers::BARE_TOOLS.contains(&name) { calculated } else { looked };
-                    into.push(result.content.clone());
+                    into.push(numbers::answer(name, &result.content).to_string());
                 }
             },
             &|| false,

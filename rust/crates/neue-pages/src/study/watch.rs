@@ -27,6 +27,8 @@ const CAPTION_WORDS: usize = 60;
 const SHOT_EVERY: i64 = 4_000;
 /// `STALL_MS`: a video that stood this long is over as far as it got.
 const STALL: i64 = 60_000;
+/// The most a recording may weigh, in bytes: two hours of the best sound a browser records are half of it. A page may hand over anything.
+const SOUND: usize = 256 * 1024 * 1024;
 /// How long a line of the transcript is, about (`Transcript.of`'s own).
 const LINE: usize = 240;
 /// How different two scenes are (`KeyFrames.pick`'s own).
@@ -34,8 +36,8 @@ const SCENE: f64 = 0.08;
 
 /// `Watched`: what became of a chapter's video.
 pub(super) enum Watched {
-    /// Its transcript and pictures, with the page's words: the chapter's text.
-    Done(String),
+    /// Its transcript and pictures, with the page's words: the chapter's text; and why its sound was not heard whole, or nothing.
+    Done(String, String),
     /// It cannot be heard on this computer yet.
     Waiting(String),
     /// It cannot be watched at all.
@@ -57,6 +59,17 @@ struct Played {
     ended: bool,
     /// The page left while it played: what was taken as it did is let go of.
     left: bool,
+}
+
+impl Played {
+    /// What the page gives of its sound, for as long as there is room: past that nothing more is held, and none of it is listened to.
+    fn takes(&mut self, sound: Vec<Vec<u8>>) {
+        for piece in sound {
+            if self.sound.len() <= SOUND {
+                self.sound.extend(piece);
+            }
+        }
+    }
 }
 
 /// Where a video is watched, to say whether the browser is still there.
@@ -210,16 +223,18 @@ impl Engine {
                 }
             }
         }
+        let mut unheard = None;
         if listen && !played.sound.is_empty() {
-            let title = format!("Listening to chapter {n}: {}", chapter.title);
-            self.line(&title);
-            self.reads(&title, "Transcribing the video's sound on this computer\u{2026}", &spot);
-            let (kb, at) = (played.sound.len() / 1024, clock(ms(played.reached)));
-            self.event(&format!("transcribing chapter {n}: {kb} KB of sound, {at} played"));
-            let lines = self.ways.transcribe(&played.sound, &self.voice(), WATCH_RATE, &self.halt());
-            self.rest(0)?;
-            let heard = Transcript::of(&lines?, LINE);
-            self.event(&format!("transcribed chapter {n}: {} words", heard.words()));
+            let (heard, why) = self.written_out(chapter, &spot, &played)?;
+            // Sound that does not read is no reason to play it again: it is said, and the study goes on. A voice model gone is the person's.
+            if let Some(why) = why {
+                if heard.words() == 0
+                    && let Some(deaf) = self.ways.deaf(&self.voice())
+                {
+                    return Ok(Watched::Waiting(deaf));
+                }
+                unheard = Some(why);
+            }
             if heard.words() > said.words() {
                 said = heard;
             }
@@ -230,11 +245,10 @@ impl Engine {
         }
         let kept = self.keep_frames(&course.id, n, &shots, &played.thumbs)?;
         if said.words() == 0 && kept.is_empty() {
-            return Ok(Watched::Failed(if started == "ok" {
-                "Nothing could be heard or seen in the video.".into()
-            } else {
-                format!("The video would not play: {started}")
-            }));
+            return Ok(Watched::Failed(unheard.unwrap_or_else(|| match started.as_str() {
+                "ok" => "Nothing could be heard or seen in the video.".into(),
+                _ => format!("The video would not play: {started}"),
+            })));
         }
         let short = video.duration > 0.0 && !played.ended && played.reached < video.duration * 0.95;
         let mut out = said.render(&chapter.title);
@@ -245,7 +259,9 @@ impl Engine {
             let (reached, whole) = (clock(ms(played.reached)), clock(ms(video.duration)));
             notes.push(format!("(Only the first {reached} of {whole} could be played.)"));
         }
-        if listen && said.words() == 0 {
+        if let Some(why) = &unheard {
+            notes.push(format!("({why})"));
+        } else if listen && said.words() == 0 {
             notes.push("(No speech was heard in the video: its pictures are what it shows.)".into());
         }
         if !notes.is_empty() {
@@ -258,7 +274,44 @@ impl Engine {
         if chapters::words(page_words) > 20 {
             out += &format!("\n## On the page\n\n{page_words}");
         }
-        Ok(Watched::Done(out))
+        Ok(Watched::Done(out, unheard.unwrap_or_default()))
+    }
+
+    /// What was said in the sound that was played, and why that is not all of it, where it is not. One of which nothing was had is written
+    /// out once more, for the sound is in hand and what went wrong may have been the computer's and soon over.
+    fn written_out(
+        &self,
+        chapter: &Chapter,
+        spot: &str,
+        played: &Played,
+    ) -> Result<(Transcript, Option<String>), Trouble> {
+        let n = chapter.n;
+        let title = format!("Listening to chapter {n}: {}", chapter.title);
+        self.line(&title);
+        self.reads(&title, "Transcribing the video's sound on this computer\u{2026}", spot);
+        let (kb, at) = (played.sound.len() / 1024, clock(ms(played.reached)));
+        self.event(&format!("transcribing chapter {n}: {kb} KB of sound, {at} played"));
+        if played.sound.len() > SOUND {
+            let why = "The video's sound could not be read: the page gave more of it than any video has.";
+            return Ok((Transcript::of(&[], LINE), Some(why.into())));
+        }
+        let writes = || {
+            let (lines, why) = self.ways.transcribe(&played.sound, &self.voice(), WATCH_RATE, &self.halt());
+            self.rest(0)?;
+            let heard = Transcript::of(&lines, LINE);
+            let end = why.as_ref().map_or_else(String::new, |why| format!(", and then not: {why}"));
+            self.event(&format!("transcribed chapter {n}: {} words{end}", heard.words()));
+            // What was heard before it broke off is kept, and said to be no more than that.
+            let until = heard.lines.iter().map(|l| l.at_ms).max().map(clock);
+            let ends = until.map(|until| format!("What was heard ends soon after {until}. ")).unwrap_or_default();
+            Ok((heard, why.map(|why| ends + &why)))
+        };
+        let first = writes()?;
+        if first.1.is_none() || first.0.words() > 0 || self.ways.deaf(&self.voice()).is_some() {
+            return Ok(first);
+        }
+        self.rest(5_000)?;
+        writes()
     }
 
     /// The video played whole, its pictures put on the disk as it goes, and its sound kept when it is `listen`ed to.
@@ -294,7 +347,7 @@ impl Engine {
             };
             unsaid = false;
             if listen {
-                played.sound.extend(sound.into_iter().flatten());
+                played.takes(sound);
             }
             let Some(now) = now else { break };
             if now.ended {
@@ -324,7 +377,7 @@ impl Engine {
         if !played.left {
             let rest = rest?;
             if listen {
-                played.sound.extend(rest.into_iter().flatten());
+                played.takes(rest);
             }
         }
         Ok(())
@@ -389,7 +442,7 @@ impl Engine {
             ..seen.clone()
         };
         match watched {
-            Watched::Done(text) => {
+            Watched::Done(text, video_note) => {
                 self.overwrite(&path, &text)?;
                 // Noted before without its video: noted again, and the playbook and guide made again after.
                 let again = Course { distil_depth: now.distil_depth.min(DEPTH - 1), ..now.renoted() };
@@ -399,7 +452,7 @@ impl Engine {
                     words: many(chapters::words(&text)),
                     error: String::new(),
                     watched: true,
-                    video_note: String::new(),
+                    video_note,
                     depth: 0,
                     noted_through: 0,
                     notes_mark: -1,
@@ -448,5 +501,19 @@ impl Engine {
         let page = self.page_text(course, snap.as_ref())?;
         let watched = self.watch(course, chapter, &page, &stands)?;
         self.settle_video(course, n, &page, watched, false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_that_never_stops_giving_sound_is_not_held_for_ever() {
+        let mut played = Played { sound: Vec::new(), thumbs: Vec::new(), reached: 0.0, ended: false, left: false };
+        for _ in 0..12 {
+            played.takes(vec![vec![0; SOUND / 8]; 2]);
+        }
+        assert_eq!(played.sound.len(), SOUND / 8 * 9, "one piece past it, which says it was too much, and none after");
     }
 }

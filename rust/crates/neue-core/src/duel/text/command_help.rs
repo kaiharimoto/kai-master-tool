@@ -73,7 +73,7 @@ pub static EXAMPLES: &[Row] = &[
     row("s h2 m3; bp", "Two moves, made in order"),
     row("open ogy", "Lay their GY open"),
     row("close", "Close the open pile"),
-    row("read om2", "Read their M2 in the inspector"),
+    row("read om2", "Read the details of their M2"),
     row("?m3", "Ask what is in M3"),
     row("hand", "Ask what is in your hand"),
     row("field", "Ask what is on your field"),
