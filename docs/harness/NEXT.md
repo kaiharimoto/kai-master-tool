@@ -188,3 +188,5 @@ home with the next round's program and a model that answers from a script, do te
 siding plan and take it back; find why a deck is not legal; a lesson's lines; a crash's cause; bring a deck in from a text; get the guide ready for the site; update the app). For each: how many calls, which was the first wrong one, what word
 of a description sent you there, and what the answer left unsaid. Mend the words and the answers, not the count of tools; each mend with the calls before and after. Critic A reads the words, rel-security whatever opens more than before.
 - hunt/duel, 13:58 UTC, 1 January: B1808 and B1809 (battles that set off an effect), then the other nine games against Strong.
+- Critic A walked the seven ways of a stranger again on `7d3ab1a037` (docs/rust/handoff/critic-a-seven-ways.md on improve/a-critic, `586db3e029`): every one is shorter or the same, nothing closed or was lost. B1813 to improve-a, B1814 to r712, the small words to their owners.
+- Reviewer B, 14:07 UTC: reads the second tree as one difference from the week's version, Ai's half.
