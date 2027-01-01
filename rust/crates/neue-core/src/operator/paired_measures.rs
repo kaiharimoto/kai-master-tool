@@ -149,7 +149,7 @@ pub fn report(input: &MeasuresInput, day: impl Fn(i64) -> String) -> String {
     }
     for d in input.decks.iter().filter(|d| !d.exams.is_empty() || !d.games.is_empty()) {
         let name = if kotlin::is_blank(&d.name) { &d.id } else { &d.name };
-        let _ = writeln!(out, "\nDeck {} ({}):", one_line::quoted(name, 80), d.id);
+        let _ = writeln!(out, "\nDeck {} ({}):", one_line::quoted(name, 80), one_line::called(&d.id, one_line::MAX));
         for line in exams(d, &day).into_iter().chain(games(d, &day)) {
             let _ = writeln!(out, "- {line}");
         }
@@ -192,7 +192,8 @@ fn release(r: &Release, before: Option<&Release>, day: impl Fn(i64) -> String) -
     if !r.new.is_empty() {
         let mut new = r.new.clone();
         new.sort_by(|a, b| kotlin::compare(a, b));
-        let _ = write!(out, "; first seen here: {}", new[..new.len().min(4)].join(", "));
+        let named: Vec<String> = new.iter().take(4).map(|id| one_line::called(id, one_line::MAX)).collect();
+        let _ = write!(out, "; first seen here: {}", named.join(", "));
         if new.len() > 4 {
             let _ = write!(out, " and {} more", new.len() - 4);
         }
@@ -213,7 +214,7 @@ fn release(r: &Release, before: Option<&Release>, day: impl Fn(i64) -> String) -
 }
 
 fn version(s: &Span) -> String {
-    one_line::of(&s.version, 40, false)
+    one_line::called(&s.version, 40)
 }
 
 /// `exams(d, day)`: the exam's sittings, each beside the one before: the playbook's size, and the first plays it agreed on.
@@ -260,7 +261,7 @@ pub fn games(d: &MeasuredDeck, day: impl Fn(i64) -> String) -> Vec<String> {
         let print = v.print.as_deref().unwrap_or("before prints were kept");
         let mut out = format!(
             "Games at version {} (to {}, the Prep log and duel/records/): ",
-            one_line::of(print, 24, false),
+            one_line::called(print, 24),
             day(v.last)
         );
         if v.all.games < MIN_GAMES {
