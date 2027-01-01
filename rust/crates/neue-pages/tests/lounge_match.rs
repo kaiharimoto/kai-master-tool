@@ -304,6 +304,25 @@ fn a_match_is_played_by_the_keys_at_a_large_window() {
     plays((1920, 1080), By::Keys);
 }
 
+/// Written in the line at the lobby's foot, the lobby is read from its top by the wheel, and stays there: the field does not draw it back.
+#[test]
+fn the_lobby_is_read_away_from_the_line_that_is_written() {
+    let (mut host, _) = Host::new((1280, 720), By::Wheel);
+    host.presses("lounge:line");
+    host.t.window.hands.dispatch(Input::Typed("one more"));
+    host.t.still();
+    let at = |host: &Host| host.t.window.hands.page.scroll("scroll:dialog:lobby").unwrap().0;
+    assert!(at(&host) > 0 && host.t.window.says("one more"), "{:?}", host.t.window.said());
+    let middle = host.middle();
+    host.t.wheel(middle, -20.0);
+    host.ticks();
+    assert_eq!(at(&host), 0);
+    // What is written next brings the line back into sight.
+    host.t.window.hands.dispatch(Input::Typed("!"));
+    host.t.still();
+    assert!(at(&host) > 0 && host.seen("lounge:line").is_some());
+}
+
 /// The whole of a best of three, to its last game: won, lost and won, sided between each two.
 #[test]
 fn a_best_of_three_is_played_to_its_last_game() {

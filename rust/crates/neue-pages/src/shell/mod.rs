@@ -862,10 +862,19 @@ impl Shell {
         let boxes = drawn.placed.caret_in();
         let stands = self.stands(app);
         let wrote = std::mem::replace(&mut self.wrote, stands) != stands;
-        if boxes == self.caret && !wrote {
+        // In a box round another the caret stands elsewhere as the one inside is scrolled, and has moved nowhere for that.
+        let mut inside = 0;
+        let was: Vec<CaretIn> = boxes
+            .iter()
+            .map(|one| {
+                let was = CaretIn { top: one.top + inside, foot: one.foot + inside, ..one.clone() };
+                inside += drawn.placed.scroll(&one.name).map_or(0, |(at, _)| at);
+                was
+            })
+            .collect();
+        if was == self.caret && !wrote {
             return false;
         }
-        let was = boxes.clone();
         // Each box outside brings into sight what the ones inside it have moved.
         let (mut moved, mut followed) = (0, false);
         for CaretIn { name, top, foot, room } in boxes {
