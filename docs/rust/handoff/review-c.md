@@ -645,3 +645,4 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     late at most. What a thread wakes the window for is not held back. One thing is *work* and no motion: the duel's table reads the written effects four milliseconds a step. 2,000 of them, read here in 31 steps and 137 ms, take half a second now.
     To think of, neither tried on a screen: each step is counted from when the last one was taken and not from when it was due, so its time is a frame and the lateness of the waking, and now and then the screen shows one picture twice; and the
     rate is asked for once, as the window opens, so one moved to a faster screen goes on at the slower one's.
+90. `hunt/duel` `9499f6ab9` (B1698, 73's list of keys over a replay) and `ea8ecbe3a` (a test that stands aside): yes. Each key named is pressed by its test and read from the table of keys. `duel_keys` 7, `duel_page` 62 pass.
