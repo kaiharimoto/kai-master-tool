@@ -13,6 +13,7 @@ use neue_core::duel::ai::secrets::{self, Redactor};
 use neue_core::duel::effects::script_book::ScriptBook;
 use neue_core::duel::folds::DuelFolds;
 use neue_core::duel::log::DuelGame;
+use neue_core::duel::lounge::lounge_words::TABLE;
 use neue_core::duel::text::words;
 use neue_core::duel::verbs::{DuelCardInfo, DuelCatalog};
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -60,6 +61,8 @@ const FOLLOWS: i32 = 3;
 const EDGE: f32 = 12.0;
 /// Each line of it, by its place.
 const ROW: &str = "duel:log:row:";
+/// The table says who goes first a moment before the first line of the duel it deals.
+const AS_IT_BEGAN: i64 = 2_000;
 
 /// One entry in words, and whether the table took it (`LogRead`).
 #[derive(Debug, Clone)]
@@ -446,8 +449,11 @@ fn sent(duels: &Duels) -> Vec<Line> {
     // And its talk with Ai: what is asked and what is answered.
     let room = duels.net.room.as_ref();
     let talk = room.and_then(|room| room.talk());
-    let mut said: Vec<(i64, Line)> =
-        room.map_or(&[][..], |room| room.said()).iter().map(|(at, words)| (*at, Line::Said(words.clone()))).collect();
+    // What the table itself said of the duel before is no news of this one; what the players said to each other stays.
+    let begun = duels.net.lines.first().map_or(0, |line| line.at) - AS_IT_BEGAN;
+    let old = |at: i64, words: &str| at < begun && words.strip_prefix(TABLE).is_some_and(|rest| rest.starts_with(':'));
+    let spoken = room.map_or(&[][..], |room| room.said()).iter().filter(|(at, words)| !old(*at, words));
+    let mut said: Vec<(i64, Line)> = spoken.map(|(at, words)| (*at, Line::Said(words.clone()))).collect();
     said.extend(
         talk.into_iter()
             .flat_map(|talk| &talk.lines)

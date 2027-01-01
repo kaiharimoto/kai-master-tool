@@ -153,6 +153,31 @@ fn the_next_duel_does_not_ask_what_the_last_one_did() {
     assert!(!b.says("Leave?"), "{:?}", b.said());
 }
 
+/// The log of a second duel begins with it: what the table said of the first is no news any more, and what the players said stays.
+#[test]
+fn a_second_duels_log_does_not_say_that_the_first_is_over() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.click("guest:concede");
+    b.click("guest:concede");
+    b.runs(&mut t);
+    assert!(b.says("The game is over"), "{:?}", b.said());
+    ash.says(&LoungeWire::Say(lounge_wire::Say { text: "good game".into() }));
+    b.runs(&mut t);
+    std::thread::sleep(std::time::Duration::from_millis(2_100));
+    pass(20_000);
+    ash.says(&LoungeWire::End);
+    b.runs(&mut t);
+    let theirs = b.client().room().unwrap().seats[0].deck.clone().expect("the deck Ash played");
+    ash.says(&LoungeWire::Ready(Ready { deck: theirs }));
+    b.click("lounge:go:0");
+    b.runs(&mut t);
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table, "{:?}", b.said());
+    assert!(b.says("Ash: good game") && !b.says("The game is over"), "{:?}", b.said());
+}
+
 #[test]
 fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     let (mut t, _door, mut b, ash) = dealt(DESK);

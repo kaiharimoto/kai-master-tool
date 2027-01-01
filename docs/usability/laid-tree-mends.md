@@ -37,10 +37,23 @@ On a phone, the open Log at the duel's table is read on plain paper, as a card i
 
 Also on a phone, the free zones no longer say "Sh…" after a card is set. That was *Shift* and a number, the key that moves the card there; it is said only where a keyboard is.
 
-## Not built: what I would do next, if kai wants it
+## Three of the five things offered here before, built
 
-1. **A model on another computer, from a phone.** The one place where a real person would have stopped: `OLLAMA_HOST=0.0.0.0`, an address, a port. In its place a short message to send to whoever runs that computer, which says what they have to do and brings the address back.
-2. ***Test hand* where the deck is.** Twice now somebody looked for it in the deck's own menus first.
-3. **An *Undo* beside the line that says what Ai changed.** It is at the top, and on a phone in *More…*.
-4. **"Effect as code … about 30,000 tokens" under a card** only for somebody who has Ai set up. Three strangers asked whether it costs them money.
-5. **One's own paragraphs marked in a guide**, and *Update* saying that it leaves them alone, if it does. Two strangers would not dare to press it.
+**A model on another computer, from a phone.** In place of `OLLAMA_HOST`, an address and a port, there is a message to send to whoever looks after that computer. It says what to do on Windows and on a Mac, that this opens the model
+to the home network and not to the internet, and how to close it again. Nothing in it names the person. Their answer is pasted as it comes ("Done! It is 192.168.1.44") and the address is read out of it. The same for LM Studio. The
+steps are those of [Ollama's](https://docs.ollama.com/faq) and [LM Studio's](https://lmstudio.ai/docs/developer/core/server/serve-on-network) own pages; nobody has walked them on a Windows computer or a Mac yet.
+
+![Ai's setup on a phone, with a model on a computer](laid-tree/message.png)
+
+![The message, open to read](laid-tree/message-read.png)
+
+***Undo* beside the line that says what Ai changed.** It takes back that change alone: cards the person put in or took out since stay. Once it is done it says *Taken back*. Where it can no longer, it is grey and says why, for
+instance "Made-up Hinge is not in the Main Deck any more". After the deck was closed, its History holds nothing of the change, and *Undo* says so.
+
+![Ai's change, with Undo beside it](laid-tree/undo.png)
+
+**What writing an effect as code would cost** is said only where Ai is set up. Without it, a card that nothing is written of says nothing of effects.
+
+![A card read with no Ai set up](laid-tree/code.png)
+
+The other two: *Test hand* beside the deck is being built on `improve/a`, and one's own paragraphs in a guide are looked into by whoever builds the guide.

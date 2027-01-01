@@ -187,6 +187,21 @@ fn a_room_is_made_sat_at_and_dueled_in_from_the_window() {
     assert!(!t.duel().in_room() && t.duel().shown().is_none());
 }
 
+/// Whose app the Lounge is has no Lobby beside the table: the way to another duel is said by what is there.
+#[test]
+fn after_a_duel_the_host_is_told_the_way_to_another() {
+    let (mut t, _door, mira, _kim) = dealt();
+    roll(&mut t, &mira);
+    let gives = DuelAction::Concede(neue_core::duel::action::Concede { seat: 1 });
+    mira.says(&LoungeWire::Table(TableWire { wire: Wire::Intent(Intent::new(9, vec![gives], false)) }));
+    tick(&mut t);
+    let way = "To play again, end it in the room: Table\u{2026}, The Lounge's lobby\u{2026}";
+    assert!(t.window.says(way), "{:?}", t.window.said());
+    t.click("duel:bar:table");
+    t.choose("The Lounge's lobby");
+    assert!(t.window.says("End the duel"), "{:?}", t.window.said());
+}
+
 #[test]
 fn a_room_is_watched_with_the_eyes_that_are_chosen() {
     let (mut t, door) = opened();

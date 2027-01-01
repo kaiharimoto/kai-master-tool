@@ -9,7 +9,7 @@ This page is for a friend **in the same house**, on the same Wi-Fi. For a friend
 1. Open **Settings**: click the page's name at the top left, such as **01 Builder**, and then **Settings**. Click **Sharing & integrations**, then **Lounge hosting**.
 2. Beside **Passcode**, type a word for your friends, of eight letters or more. Press **Save**.
 3. Scroll down. Beside **Port and name**, click the name that stands there, delete it with Backspace, and type yours. Leave the number.
-4. Beside **Local network**, press **On**. Its words say an address, such as `http://192.168.1.20:47380`. **That is the address for your friend.** Yours has other numbers.
+4. Beside **Local network**, press **On**. Its words say an address, such as `http://192.168.1.20:47380`. **That is the address for your friend.** Yours may have other numbers.
 
 ## You, each time
 
@@ -17,7 +17,7 @@ This page is for a friend **in the same house**, on the same Wi-Fi. For a friend
 2. Give your friend the address and the passcode.
 3. Go to the page **Duel** and press **Set up a duel…** (or **New…**, if a duel is on the table). Under **Who you play** press
    **A friend**, and then **The Lounge**.
-4. The address it shows there, with `localhost` in it, is not the one for your friend. Under **Bring a deck**, click the deck's name to choose yours, and press **Bring it**.
+4. The address for your friend stands there too, with **Copy** beside it. Under **Bring a deck**, click the deck's name to choose yours, and press **Bring it**.
 5. Under **Rooms**, type a name for your table and press **Make a room**. Press **Sit**. Your deck is listed under **Choose your deck**: press **Use**.
 
 The duel starts by itself when your friend has done the same.
@@ -37,17 +37,20 @@ It goes as [a duel at one screen](duel.md) does: you move every card yourself, a
 
 - Each of you sees only your own hand. Nobody presses Tab.
 - **Draw for your turn yourself**: point at your Deck and press the D key.
-- **After an attack no box comes.** Whoever loses a monster puts it in their GY, and whoever loses life points clicks them and types the loss, such as `-300`.
+- **After an attack, a small box comes to whoever loses something**, such as "Apply 600 to Mira". That player clicks it. If the monster attacked lies face-down, its player clicks it and presses
+  **Flip** first. If no box comes, do it by hand: put the monster in the GY, or click your life points and type the loss, such as `-300`.
+- **"Sam waits: respond, or pass"** comes when the other player activates a card. Press **Pass**, or **Respond** if you have an answer. Until then the other one waits, and can press **Go on anyway**.
+- **To write to each other**, click **Say something** at the bottom right, type and press Enter. Press Escape before you use a key for a card again.
 - **To take a move back**, press Ctrl Z. The other player is asked, and presses **Allow**.
 - **To give up**, your friend presses **Concede…** at the top, twice. You press **Table…** and **Concede the duel**.
 
 ![The table in your friend's browser](pictures/today-lounge-table.png)
 
-For another duel, go back to the room: your friend presses **Lobby**, and you open the Lounge as before. One of you presses **End the duel**. Then each of you presses **Use** beside your deck again.
+For another duel, go back to the room: your friend presses **Lobby**, and you press **Table…** and then **The Lounge's lobby…**. One of you presses **End the duel**. Then each of you presses **Use** beside your deck again.
 
-If your friend's Wi-Fi drops, the page comes back by itself. The seat is kept for three minutes.
+If your friend's Wi-Fi drops, or they reload the page, it comes back by itself and the duel goes on. The seat is kept for three minutes.
 
-When you are done, press **Off** beside **The Lounge** in Settings, or close Neue.
+When you are done, press **Table…**, **The Lounge's lobby…** and **Close the Lounge**, or close Neue.
 
 ## If your friend cannot come in
 

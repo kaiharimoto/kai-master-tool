@@ -22,6 +22,10 @@ fn on_field(s: &DuelState, uid: i32) -> bool {
     matches!(s.place_of(uid), Some(Place::Zone(z)) if matches!(z.kind, ZoneKind::Monster | ZoneKind::Emz))
 }
 
+fn shows(s: &DuelState, uid: i32) -> bool {
+    on_field(s, uid) && s.card(uid).is_some_and(|c| c.face_up())
+}
+
 fn life(s: &DuelState) -> Vec<i32> {
     s.seats.iter().map(|seat| seat.lp).collect()
 }
@@ -47,7 +51,11 @@ impl BattleSent {
         if let Some(last) = last.filter(|_| now.attacks.len() > before.attacks.len() || before.turn != now.turn) {
             return worked_out(now, last, life(now), catalog);
         }
-        let was = was?;
+        let Some(was) = was else {
+            // Its target lay face-down as it was declared, so nothing was worked out then: it is now that it is turned up.
+            let last = last.filter(|last| last.target.is_some_and(|uid| shows(now, uid) && !shows(before, uid)))?;
+            return worked_out(now, last, life(now), catalog);
+        };
         let attacker = was.outcome.attack.attacker;
         // The record of an attack goes with its monster, whose other side may still have its part to do. Gone while the monster
         // stands there, it was taken back.

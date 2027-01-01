@@ -15,6 +15,8 @@ use crate::shell::App;
 const SAID: usize = 200;
 /// `afterDuel`: what comes after a room's duel has ended.
 const AFTER: &str = "End it in the room's page (Lobby) to play again.";
+/// The same for whose app the Lounge is: it has no Lobby beside the table.
+const AFTER_HOST: &str = "To play again, end it in the room: Table\u{2026}, The Lounge's lobby\u{2026}";
 
 /// `LoungeClient`.
 #[derive(Debug, Default)]
@@ -206,7 +208,7 @@ impl Client {
         });
         let said = self.said.iter().map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
         // Its End is the players' to press, not who watches'.
-        let after = (!in_match && !duels.watching()).then_some(AFTER);
+        let after = (!in_match && !duels.watching()).then_some(if self.token.is_none() { AFTER_HOST } else { AFTER });
         duels.room_is(&room.name, said, after, self.asks_first(), absent);
     }
 

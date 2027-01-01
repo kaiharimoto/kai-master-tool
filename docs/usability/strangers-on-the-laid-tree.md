@@ -15,7 +15,8 @@
 | Dark, and the deck again | 9 | 4 | **5** |
 | **All** | **175** | **63** | **76** |
 
-Everything was reached and nobody would have left. What the 13 more were for: four went on a date the app did not take, the others on looking again.
+Everything was reached and nobody would have left. **The thirteen more are the same way walked with more stops, not a longer way:** nothing on it takes a press more than the day before. Four went on a date the app did
+not take, which is mended; the others on looking again, most of them at the event (30 for 22).
 
 | What the stranger met | Where it stands |
 | --- | --- |
@@ -114,3 +115,36 @@ Somebody who has used the app for a week, with a pretend model on the computer b
 | "Press Guide to read it", where there is no Guide to press; *Read →* came after Back | Open |
 | *Find it* moves down as the warning on `localhost` opens, and the last failure stays beside the new address | Open |
 
+
+## An evening in the Lounge
+
+On `9567c03d93`, the app at a desk and a friend's browser (Chromium) in one made-up home network. One stranger played both, with [the help page](../help/lounge.md) and nothing else. No stranger had come past the lobby of the
+Rust app before.
+
+| | Who has the app | In the browser | |
+| --- | ---: | ---: | --- |
+| The Lounge set up | 17 | | Reached |
+| In with an address, a passcode and a deck, and both seated | 11 | 16 | Reached |
+| A duel of five turns: two attacks and a third, a Spell and its chain, a move taken back, words to each other | 34 | 27 | Reached |
+| The page reloaded in the middle | 0 | 2 | The duel goes on |
+| Given up, and five new cards each | 7 | 6 | Reached |
+| The Lounge closed | 5 | 0 | Reached |
+
+**No card was seen that should not be**, though they tried: face-down cards, the other's hand, Deck and Extra Deck, pointed at and clicked from both sides, and the log of each.
+
+| What the stranger met | Where it stands |
+| --- | --- |
+| An attack on a face-down monster brought no box, not even once it was turned up | **Mended**: it comes as the monster is turned up |
+| The second duel's log began with "The game is over" | **Mended** |
+| "End it in the room's page (Lobby) to play again", to whoever has the app, where nothing is called Lobby | **Mended**: it says the two presses that lead there |
+| The help page: no box after an attack, and that the address shown is the wrong one; both were so once | **Mended**, with what it did not say: respond or pass, writing, a reload |
+| A reload while a battle waits to be settled loses its box: it is done by hand | Open, on purpose: whether it was paid already is not told to a page that comes in, and a second press would pay twice |
+| After writing something, the D key writes a "d": the keys belong to the box until Escape | Open. The box could let go as the line is sent, or as a card is pointed at |
+| *Flip* is offered on the other's card, and then refused | Open |
+| "Type a passcode first" lies over "Saved" right after saving | Open |
+| Settings, *Lounge hosting*: Cloudflare, a tunnel and a terminal stand before *Local network*, which is all a house needs | Open, and for kai: the two ways could be two headings, the house first |
+| "Open on this computer at http://localhost:47380" is the one address beside the switch | Open, with the one above |
+| Whose turn it is stands only in one small name's ink | Open |
+| Closing the Lounge in the middle of a duel asks nothing | Open |
+
+**Good, in their words**: "Mira was in with an address, a passcode and a name"; "Apply 1600 to Sam / Destroy Made-up Easel is one click and does everything"; "Take back was perfect". Again next week? "Yes, both of us."

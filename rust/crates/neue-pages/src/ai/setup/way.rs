@@ -149,6 +149,7 @@ pub(super) fn refused(who: &str, status: Option<u16>, again: bool) -> String {
 
 /// What a way costs, said before the first question is asked.
 pub(super) fn costs(p: &Provider, who: &str, base: Option<&str>, model: &str) -> String {
+    let who = within(who);
     match Way::of(p) {
         Way::Google => {
             "Nothing, while your Google account has no billing turned on. When the day's limit is reached it stops \
@@ -171,13 +172,18 @@ pub(super) fn costs(p: &Provider, who: &str, base: Option<&str>, model: &str) ->
     }
 }
 
+/// `who` inside a sentence: where the app has no name for it, it is no name.
+pub(super) fn within(who: &str) -> &str {
+    if who == super::NO_NAME { "the provider" } else { who }
+}
+
 /// What a conversation has cost so far, in money where there is a price for it.
 pub(in crate::ai) fn so_far(p: &Provider, who: &str, model: &str, base: Option<&str>, used: &Usage) -> String {
     let price = prices::of_connection(p.id, base, model);
     let money = used.cost_usd.or_else(|| price.map(|price| prices::cost(price, used))).map(|usd| {
         if usd > 0.0 && usd < 0.01 { "less than a cent".to_string() } else { format!("about {}", prices::dollars(usd)) }
     });
-    let at = if used.cost_usd.is_some() { String::new() } else { format!(", at {who}'s prices of {AS_OF}") };
+    let at = if used.cost_usd.is_some() { String::new() } else { format!(", at {}'s prices of {AS_OF}", within(who)) };
     match (Way::of(p), money) {
         (Way::Plan, _) => "Nothing more than your plan.".to_string(),
         (Way::Own, _) => "Nothing: the model is your own.".to_string(),

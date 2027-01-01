@@ -717,7 +717,8 @@ impl Sheet<'_> {
 
     fn done(&self) -> Vec<Node> {
         let (w, Some(p)) = (self.w, self.w.provider) else { return Vec::new() };
-        let (through, model) = (w.who(p), w.model.text());
+        let (who, model) = (w.who(p), w.model.text());
+        let through = way::within(&who);
         let thinks = if kotlin::is_blank(model) {
             format!("It thinks with {through}'s own choice of model.")
         } else {
@@ -734,7 +735,7 @@ impl Sheet<'_> {
             } else {
                 format!("{thinks} Your key is kept, and is not asked for again.")
             }),
-            said("What it costs", &way::costs(p, &through, address, model)),
+            said("What it costs", &way::costs(p, through, address, model)),
             said(
                 "What it may do",
                 "Change a deck when you ask: every change has an Undo. It asks you before it deletes anything.",

@@ -73,6 +73,28 @@ fn whoever_loses_does_it_once_and_the_other_has_nothing_to_press() {
     assert_eq!(words(&done.state, after.as_ref(), 1), Vec::<String>::new(), "nothing is left of it");
 }
 
+/// A monster that lies face-down says nothing of its numbers until it is turned up, by its own player.
+#[test]
+fn an_attack_on_a_face_down_monster_is_worked_out_as_it_is_turned_up() {
+    for (atk, hers, mine) in
+        [([1900, 500], vec!["Destroy Made up 500"], vec![]), ([500, 700], vec![], vec!["Apply 200 to Player 500"])]
+    {
+        let (before, _, uids) = attacked(atk);
+        let set =
+            act(&before, 1, DuelAction::Position(action::Position { uid: uids[1], pos: CardPosition::FaceDownDef }));
+        let attack = action::Attack { seat: 0, attacker: uids[0], target: Some(uids[1]) };
+        let now = act(&set, 0, DuelAction::Attack(attack));
+        let battle = next(&set, &now, None);
+        assert_eq!(battle, None);
+        let up = act(&now, 1, DuelAction::Position(action::Position { uid: uids[1], pos: CardPosition::FaceUpDef }));
+        let battle = next(&now, &up, battle.as_ref());
+        assert_eq!(
+            (words(&up.state, battle.as_ref(), 1), words(&up.state, battle.as_ref(), 0)),
+            (hers.iter().map(ToString::to_string).collect(), mine.iter().map(ToString::to_string).collect())
+        );
+    }
+}
+
 /// Both monsters go: each side has its own, and one's press leaves the other's box standing.
 #[test]
 fn both_sides_do_their_own_part_in_any_order() {

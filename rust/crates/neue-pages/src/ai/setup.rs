@@ -207,13 +207,16 @@ pub(super) struct Wizard {
     then_writes: Option<String>,
 }
 
+/// What a service with no name is called, at the head of a sentence.
+const NO_NAME: &str = "The provider";
+
 /// The company answers come from, by the `label` the person gave it where the app has no name for it.
 pub(super) fn who(p: &Provider, label: &str) -> String {
     let label = kotlin::trim(label);
     if p.id != COMPATIBLE.id {
         way::company(p).to_string()
     } else if kotlin::is_blank(label) {
-        "The provider".to_string()
+        NO_NAME.to_string()
     } else {
         label.to_string()
     }

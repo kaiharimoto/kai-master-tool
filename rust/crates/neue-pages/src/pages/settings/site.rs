@@ -97,7 +97,7 @@ fn help<'a>(site: &site::Shown<'a>) -> &'a str {
     match (site.working, site.problem) {
         (Some(busy), _) => busy,
         (None, Some(_)) if kotlin::is_blank(&state.repo) => {
-            "First say which repository, and save a token, above. Then open a deck's guide and press Publish there."
+            "First say which repository, and save a token, above. Then open a deck's guide and press Share there."
         }
         // Here is where it is saved.
         (None, Some(site::NO_TOKEN)) => "Save a token above first.",
