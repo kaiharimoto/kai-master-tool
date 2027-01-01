@@ -69,6 +69,7 @@ the one this window saw last.
 - A web folder may stand under a server's plain name, and only the protocol tells it: Windows writes both alike. What is written with an `@`, or as `DavWWWRoot`, is refused. The trial is to ask the other.
 - Kotlin's app knows the lock and nothing of `open/`. It keeps us out and we it, without a name: *another computer*.
 - Only Windows' own file server was tried, and no box at home that runs Samba. No word of ours promises it.
+- On a share an update's check hears that the new version began, and nothing more. A version that starts and then cannot open the folder is put back by its three crashes alone, or by hand.
 - A save is some journeys slower. A save over a file that another program reads is refused and owed.
 
 ## How it is held

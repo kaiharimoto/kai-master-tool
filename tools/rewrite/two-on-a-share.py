@@ -209,6 +209,9 @@ class Shares:
     def its(self, share):
         return f"Get-SmbShare | Where-Object {{ $_.Name -eq '{share}' -and $_.Path -eq '{self.folder}' }}"
 
+    def is_shared(self, name):
+        return bool(powershell(f"({self.its(self.names[name])}).Name").strip())
+
     def there(self, share):
         # Temporary: it goes with the server's end, were this one ended by force.
         powershell(f"if (-not ({self.its(share)})) {{ New-SmbShare -Temporary:$true -Name '{share}' -Path '{self.folder}' -FullAccess ([Security.Principal.WindowsIdentity]::GetCurrent().Name) | Out-Null }}")
@@ -216,12 +219,21 @@ class Shares:
     def sessions(self):
         return powershell("(Get-SmbSession | ForEach-Object { \"$($_.ClientComputerName) has $($_.NumOpens) open\" }) -join ', '") or "none"
 
+    def session_of(self, name):
+        """The server's number for the line that `name` has: the one in which a file stands that is opened by its own way. Not told by an address, of
+        which Windows has two for this machine."""
+        of = f"whose-{name}"
+        with (self.at[name].parent / of).open("w"):
+            found = powershell(f"(Get-SmbOpenFile | Where-Object {{ $_.Path -like '*{of}' -or $_.ShareRelativePath -like '*{of}' }} | Select-Object -ExpandProperty SessionId -Unique) -join ' '").split()
+        holds(len(found) == 1, f"which line is {name}'s is not known: {found or 'none'}")
+        return found[0]
+
     def cuts(self, program):
         """Its share gone, and its session with every file it had open: as a server does to who is away. The other's stands."""
         share, before = self.names[program.name], self.sessions()
-        # Of the two it is the one whose address is this: Windows goes to localhost by the newer kind of address.
-        own = "-like '*::1*'" if program.name == "Attic" else "-like '*127.0.0.1*'"
-        powershell(f"{self.its(share)} | Remove-SmbShare -Force; Get-SmbSession | Where-Object ClientComputerName {own} | Close-SmbSession -Force -ErrorAction SilentlyContinue")
+        lines = {name: self.session_of(name) for name in self.names if self.is_shared(name)}
+        holds(len(set(lines.values())) == len(lines), f"both have one line to the server ({lines}): to cut one would cut the other, and this trial would show nothing")
+        powershell(f"{self.its(share)} | Remove-SmbShare -Force; Close-SmbSession -SessionId {lines[program.name]} -Force -ErrorAction SilentlyContinue")
         said(f"    {program.name} is cut. The server's sessions before: {before}; after: {self.sessions()}")
 
     def mends(self, program):
@@ -348,9 +360,10 @@ def each(way, seat, _):
     attic.saves(30)
     way.cuts(attic)
     time.sleep(5)
-    attic.all_it_said()
+    last = attic.all_it_said()
     cellar, _t = after_a_minute(seat["Cellar"], "Attic", "yes")
-    cellar.until("open ", LONG)
+    cards = int(cellar.until("open ", LONG).split()[1])
+    holds(cards in (last, last + 1), f"{last} was said to be saved by the first, and {cards} are there for the other")
     cellar.asks("deck 1000")
     cellar.until("saved 1000", LONG)
     cellar.asks("goes-on")
@@ -392,6 +405,7 @@ def asleep(way, seat, _):
             way.mends(attic)
         cellar, _t = after_a_minute(seat["Cellar"], "Attic", "yes")
         cards = int(cellar.until("open ", LONG).split()[1])
+        holds(cards >= last, f"{last} was said to be saved before it slept, and {cards} are there for the other")
         cellar.asks("deck 2800")
         cellar.until("saved 2800", LONG)
     finally:
