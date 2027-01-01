@@ -21,6 +21,7 @@ use super::guest::Asks;
 use super::lobby::{called, legal_mark, of, which};
 use crate::desk::Input;
 use crate::faces::{self, Shown, Slot};
+use crate::imports::{self, PASTED};
 use crate::parts::{self, Writing, Wrote, written};
 use crate::shell::{App, Field, Room};
 
@@ -119,7 +120,11 @@ enum Wanted {
 pub(super) struct Decks {
     editing: Option<Editing>,
     wanted: Option<Wanted>,
+    /// What was pasted, its lines as they came, until the host has the deck.
     code: String,
+    /// It is on its way there; and what is said once it is kept, of its lines that name no card.
+    adding: bool,
+    unfound: Option<String>,
     writing: Option<Writing>,
     /// The deck whose Delete was pressed once.
     pub(super) deleting: Option<String>,
@@ -128,10 +133,30 @@ pub(super) struct Decks {
 }
 
 /// Said of anything else that is pasted.
-const NO_CODE: &str = "Paste a code that starts ydke://";
+const NO_DECK: &str = "Paste a deck's ydke code, or its list of cards";
+/// The same of more words than any deck has.
+const TOO_LONG: &str = "That is too long for a deck. Paste its ydke code, or its list of cards";
 
-fn is_code(said: &str) -> bool {
-    kotlin::trim(said).starts_with("ydke://")
+/// Whether there is a deck in the box: a code somewhere in it, or a list of several lines.
+fn may_be_a_deck(said: &str) -> bool {
+    said.contains("ydke://") || kotlin::trim(said).contains('\n')
+}
+
+/// A deck in the words of a message, read here by the cards this page has, as the app itself reads what is pasted: the host is sent the deck
+/// alone (B1814). Its name, its text, and what is said of the lines no card was found for.
+fn in_words(app: &App, words: &str) -> Result<(String, String, Option<String>), &'static str> {
+    if words.len() > lounge_decks::MAX_TEXT {
+        return Err(TOO_LONG);
+    }
+    let (parsed, name, unknown) = imports::in_words(words, &app.builder.cards).ok_or(NO_DECK)?;
+    let code = kotlin::trim(words);
+    let alone = code.starts_with("ydke://") && !code.contains(char::is_whitespace);
+    let text = if alone {
+        code.to_string()
+    } else {
+        ydk_codec::write(&parsed.document.deck, None, None).map_err(|_| NO_DECK)?
+    };
+    Ok((name.unwrap_or_else(|| PASTED.into()), text, imports::not_found(&unknown)))
 }
 
 fn is_extra(app: &App, id: CardId) -> bool {
@@ -169,6 +194,9 @@ impl Decks {
         {
             e.awaits = false;
         }
+        if client.problem.is_some() {
+            (self.adding, self.unfound) = (false, None);
+        }
         let Some(deck) = client.open_deck.take() else { return };
         if let Some(e) = &mut self.editing
             && e.id.as_ref().is_none_or(|id| *id == deck.id)
@@ -189,13 +217,20 @@ impl Decks {
             Some(Wanted::File(id)) if id == deck.id => {
                 asks.push(Asks::Save { name: format!("{}.ydk", deck.name), text: deck.text });
             }
-            other => self.wanted = other,
+            other => {
+                self.wanted = other;
+                if std::mem::take(&mut self.adding) {
+                    self.code = String::new();
+                    let said = [client.notice.take(), self.unfound.take()].into_iter().flatten().collect::<Vec<_>>();
+                    client.notice = (!said.is_empty()).then(|| said.join(" "));
+                }
+            }
         }
     }
 
     /// The connection went: what was sent and not answered is to be sent again.
     pub(super) fn lost(&mut self) {
-        self.away = true;
+        (self.away, self.adding, self.unfound) = (true, false, None);
         if let Some(e) = &mut self.editing {
             e.awaits = false;
         }
@@ -219,10 +254,12 @@ impl Decks {
         let (upload, new) = (ActionStyle { opens: true, ..primary() }, plain());
         let presses = vec![act(kit, UPLOAD, "Upload .ydk", upload, None), act(kit, NEW, "New deck", new, None)];
         let gap = kit.px(8.0);
-        let is_code = is_code(&self.code);
+        let none = (!may_be_a_deck(&self.code)).then_some(NO_DECK).or_else(|| self.away.then_some(AWAY));
+        let none = none.or_else(|| self.adding.then_some("It is being kept"));
+        let code = self.code.replace('\n', " ");
         let paste = vec![
-            self.field(kit, PASTE, &self.code, "Paste a ydke:// code", 420.0).weighted(1.0, false),
-            act(kit, ADD, "Add", plain(), (!is_code).then_some(NO_CODE).or_else(|| self.away.then_some(AWAY))),
+            self.field(kit, PASTE, &code, "Paste a code or a list of cards", 420.0).weighted(1.0, false),
+            act(kit, ADD, "Add", plain(), none),
         ];
         let mut rows = vec![kit.title("Your decks", false), kit.words(&words, false, true)];
         rows.extend(client.problem.as_deref().map(|why| kit.words(why, true, false)));
@@ -370,7 +407,7 @@ impl Decks {
     }
 
     /// Something of it was pressed; whether it was its.
-    pub(super) fn chose(&mut self, client: &mut Client, name: &str, asks: &mut Vec<Asks>) -> bool {
+    pub(super) fn chose(&mut self, app: &App, client: &mut Client, name: &str, asks: &mut Vec<Asks>) -> bool {
         let sure = self.deleting.take();
         if !name.starts_with("decks:") {
             return false;
@@ -381,8 +418,8 @@ impl Decks {
         match name {
             UPLOAD => asks.push(Asks::Choose),
             NEW => self.editing = Some(Editing::of(None, "New deck".into(), Deck::default())),
-            PASTE => self.writing = Some(Writing::new(PASTE, &self.code, false)),
-            ADD => self.adds(client),
+            PASTE => self.writing = Some(Writing::new(PASTE, &self.code.replace('\n', " "), false)),
+            ADD => self.adds(app, client),
             SAVE => self.saves(client),
             CANCEL => self.editing = None,
             NAME | FIND => {
@@ -438,19 +475,22 @@ impl Decks {
         true
     }
 
-    fn adds(&mut self, client: &mut Client) {
-        if kotlin::is_blank(&self.code) {
+    /// The deck in the box brought. What was pasted stays there until the host has kept it: to be put right, or sent once the line is back.
+    fn adds(&mut self, app: &App, client: &mut Client) {
+        if kotlin::is_blank(&self.code) || self.adding {
             return;
         }
-        if self.away || !is_code(&self.code) {
-            // It stays, to be put right or sent once the line is back.
-            client.problem = Some(if self.away { AWAY } else { NO_CODE }.into());
-            self.writing = Some(Writing::new(PASTE, &self.code, false));
-            return;
+        let read = if self.away { Err(AWAY) } else { in_words(app, &self.code) };
+        match read {
+            Ok((name, text, unfound)) => {
+                (self.adding, self.unfound, self.writing) = (true, unfound, None);
+                self.brought(client, CODE, name, text);
+            }
+            Err(why) => {
+                (client.problem, client.notice) = (Some(why.into()), None);
+                self.writing = Some(Writing::new(PASTE, &self.code.replace('\n', " "), false));
+            }
         }
-        let code = std::mem::take(&mut self.code);
-        client.problem = None;
-        self.brought(client, CODE, "Pasted deck".into(), kotlin::trim(&code).to_string());
     }
 
     fn saves(&mut self, client: &mut Client) {
@@ -508,10 +548,19 @@ impl Decks {
     /// An input, while a field of it has the keys. Whether it was the field's.
     fn takes(&mut self, app: &App, client: &mut Client, input: &Input<'_>) -> bool {
         let Some(mut writing) = self.writing.take() else { return false };
+        // A message of several lines has a line no field of one would keep: it is read as it came, in the one press.
+        if let Input::Typed(words) | Input::Query(words) = input
+            && writing.name == PASTE
+            && kotlin::trim(words).contains('\n')
+        {
+            self.code = (*words).to_string();
+            self.adds(app, client);
+            return true;
+        }
         let wrote = writing.takes(input);
         let said = writing.field.text().to_string();
         match wrote {
-            Wrote::Done if writing.name == PASTE => self.adds(client),
+            Wrote::Done if writing.name == PASTE => self.adds(app, client),
             Wrote::Done => {}
             _ => self.writing = Some(writing),
         }

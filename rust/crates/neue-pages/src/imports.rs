@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use neue_core::kotlin;
 use neue_core::library::deck_library::deck_covers;
+use neue_core::search::card_index::CardIndex;
 use neue_core::web::web_codec;
 use neue_core::ydk::deck_exports;
 use neue_core::ydk::deck_file;
@@ -174,17 +175,29 @@ fn free_name(app: &App) -> String {
     name
 }
 
-/// Words copied elsewhere made the builder's deck, what stood there kept first: a code or a deck file's lines as [`code`]
-/// reads them, else a list of card names ([`deck_list`]). What was said, for the log; none where they are no deck, and
-/// nothing was said or changed.
-pub fn pasted(app: &mut App, text: &str) -> Option<String> {
+/// A deck in words copied elsewhere: a code or a deck file's lines as [`code`] reads them, else a list of card names ([`deck_list`]). With
+/// it its name, where it has one, and the lines that name no card for certain; none where they are no deck.
+pub(crate) fn in_words(text: &str, cards: &CardIndex) -> Option<(YdkParseResult, Option<String>, Vec<String>)> {
     let read = deck_exports::read_codes(text, &Miniz).map(|found| (found.parsed, found.name, Vec::new()));
-    let (parsed, name, unknown) = read.or_else(|| {
-        let listed = deck_list::read(text, &app.builder.cards)?;
+    read.or_else(|| {
+        let listed = deck_list::read(text, cards)?;
         let mut parsed = YdkParseResult::default();
         parsed.document.deck = listed.deck;
         Some((parsed, None, listed.unknown))
-    })?;
+    })
+}
+
+/// Said of those lines, the first three of them as they were written; none where there are none.
+pub(crate) fn not_found(unknown: &[String]) -> Option<String> {
+    let first = unknown.iter().take(3).map(|line| format!("\u{201c}{line}\u{201d}")).collect::<Vec<_>>().join(", ");
+    let more = if unknown.len() > 3 { format!(" and {} more", unknown.len() - 3) } else { String::new() };
+    (!unknown.is_empty()).then(|| format!("Not found: {first}{more}."))
+}
+
+/// Words copied elsewhere made the builder's deck ([`in_words`]), what stood there kept first. What was said, for the log; none where they
+/// are no deck, and nothing was said or changed.
+pub fn pasted(app: &mut App, text: &str) -> Option<String> {
+    let (parsed, name, unknown) = in_words(text, &app.builder.cards)?;
     if let Some(why) = parsed.document.deck.too_many() {
         app.builder.say(why.clone());
         return Some(why);
@@ -200,12 +213,8 @@ pub fn pasted(app: &mut App, text: &str) -> Option<String> {
         // Named only now: the deck that gave way may have been kept as the last pasted one.
         let name = name.unwrap_or_else(|| free_name(app));
         let said = adopt(&mut app.builder, parsed, &name);
-        if unknown.is_empty() {
-            return said;
-        }
-        let first = unknown.iter().take(3).map(|line| format!("\u{201c}{line}\u{201d}")).collect::<Vec<_>>().join(", ");
-        let more = if unknown.len() > 3 { format!(" and {} more", unknown.len() - 3) } else { String::new() };
-        let said = format!("{said} Not found: {first}{more}.");
+        let Some(unknown) = not_found(&unknown) else { return said };
+        let said = format!("{said} {unknown}");
         app.builder.say_undo(said.clone());
         said
     }))

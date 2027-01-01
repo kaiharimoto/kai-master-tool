@@ -1100,7 +1100,7 @@ impl Page for GuestPage {
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         let known = Self::with(app, |guest, app, client| {
-            if guest.chose(app, name) || guest.decks.chose(client, name, &mut guest.asks) {
+            if guest.chose(app, name) || guest.decks.chose(app, client, name, &mut guest.asks) {
                 return true;
             }
             match guest.lobby.chose(app, client, name) {

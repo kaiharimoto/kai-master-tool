@@ -1792,7 +1792,7 @@ fn a_line_is_heard_where_it_was_said_and_a_code_is_taken_when_it_is_one() {
     b.enters();
     b.runs(&mut t);
     assert!(b.sent("not a code") == 0 && b.client().decks.is_empty(), "{:?}", b.said());
-    assert!(b.says("Paste a code that starts ydke://"), "Enter says what is wanted: {:?}", b.said());
+    assert!(b.says("Paste a deck's ydke code, or its list of cards"), "Enter says what is wanted: {:?}", b.said());
     assert!(b.hands.shell.field(&b.hands.app).is_some(), "and the field keeps the keys");
     for _ in 0..10 {
         b.hands.dispatch(Input::Key("backspace", false, false, false));
@@ -1825,6 +1825,81 @@ fn a_line_is_heard_where_it_was_said_and_a_code_is_taken_when_it_is_one() {
     b.click("decks:add");
     b.runs(&mut t);
     assert_eq!((b.client().decks.len(), b.client().decks[0].main), (1, 1), "{:?}", b.said());
+}
+
+/// A list of cards out of a message is read on the friend's own page, in the one press that pastes it: the host is sent the deck it makes. A
+/// line that could mean two cards, or none, is said and never guessed; and what the host refuses stays in the box (B1814).
+#[test]
+fn a_list_out_of_a_message_is_a_deck() {
+    let (mut t, door) = opened();
+    let builder = &mut t.window.hands.app.builder;
+    let mut pool = builder.cards.cards().to_vec();
+    let at: Vec<usize> = (0..pool.len()).filter(|i| pool[*i].type_name == "Effect Monster").take(4).collect();
+    for (at, name) in
+        at.iter().zip(["Made-up Lantern", "Made-up Lantern of Dusk", "Made-up Lantern of Dawn", "Made-up Heron"])
+    {
+        pool[*at].name = name.into();
+    }
+    let ids = [at[0], at[3]].map(|at| pool[at].id);
+    builder.renew_pool(CardIndex::build(pool));
+    t.window.settled();
+    let mut b = come_in(&mut t, &door, DESK);
+    b.click("guest:screen:1");
+    let list = "hey, this is it:\nMain Deck (5)\n3 Made-up Lantern\n1x Made-up Heron\n1 Made-up Heron\n3 Made-up Lantern of D\n\nSide Deck\n1 <b>Zzyzx</b>\nMade-up Heron x1\nMade-up Heron x1\n3 Qqq\n2 Xxq Vvk";
+    b.click("decks:code");
+    b.types(list);
+    b.runs(&mut t);
+    assert_eq!(b.client().decks.len(), 1, "{:?}", b.said());
+    let d = b.client().decks[0].clone();
+    assert_eq!((d.name.as_str(), d.main, d.side), ("Pasted deck", 5, 2));
+    let said = b.said();
+    let unfound = said.iter().find(|words| words.starts_with("Not found: ")).unwrap_or_else(|| panic!("{said:?}"));
+    for line in
+        ["\u{201c}hey, this is it:\u{201d}", "\u{201c}3 Made-up Lantern of D\u{201d}", "\u{201c}1 <b>Zzyzx</b>\u{201d}"]
+    {
+        assert!(unfound.contains(line), "{unfound}");
+    }
+    assert!(unfound.ends_with(" and 2 more."), "{unfound}");
+    assert!(!b.says("Main Deck (5)"), "kept, it leaves the box");
+    // No word of the message has left this page but its cards.
+    assert_eq!((b.sent("hey"), b.sent("Zzyzx"), b.sent("Made-up Heron")), (0, 0, 0));
+    assert!(b.sent(&format!("{}", ids[1].0)) > 0);
+    b.click("decks:edit:0");
+    b.runs(&mut t);
+    assert!(b.has("decks:card:0:4") && !b.has("decks:card:0:5") && b.has("decks:card:2:0"), "{:?}", b.said());
+    b.click("decks:cancel");
+
+    // A chat copied by mistake is no deck, and far too much of one is not read.
+    b.click("decks:code");
+    b.types("see you on friday\nbring the mat");
+    b.runs(&mut t);
+    assert!(
+        b.says("Paste a deck's ydke code, or its list of cards") && b.says("see you on friday bring the mat"),
+        "{:?}",
+        b.said()
+    );
+    b.click("decks:code");
+    b.types(&"3 Made-up Lantern\n".repeat(4_000));
+    b.runs(&mut t);
+    assert!(b.says("That is too long for a deck"), "{:?}", b.said());
+
+    // What the host refuses, its lines and all, is there to be sent again.
+    for n in 2..=40 {
+        b.told(Answer::File(format!("Other {n}.ydk"), format!("#main\n{}\n", 900_100_000 + n)));
+        b.runs(&mut t);
+    }
+    assert_eq!(b.client().decks.len(), 40);
+    b.click("decks:code");
+    b.types("3 Made-up Heron\n2 Made-up Lantern");
+    b.runs(&mut t);
+    assert!(b.says("You keep 40 decks here") && b.says("3 Made-up Heron 2 Made-up Lantern"), "{:?}", b.said());
+    b.click("decks:delete:0");
+    b.click("decks:delete:0");
+    b.runs(&mut t);
+    assert!(!b.off("decks:add"));
+    b.click("decks:add");
+    b.runs(&mut t);
+    assert!(b.client().decks.iter().any(|d| d.main == 5 && d.side == 0), "{:?}", b.said());
 }
 
 /// The search had no height where the deck stands under it, so no card could be added on a phone (B962).

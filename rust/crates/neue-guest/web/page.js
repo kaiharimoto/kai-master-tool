@@ -311,7 +311,8 @@
     typed.addEventListener('input', () => { if (field) tell({ is: 'says', text: typed.value }); });
     addEventListener('paste', e => {
       const text = e.clipboardData && e.clipboardData.getData('text');
-      if (field && text && e.target !== typed) { e.preventDefault(); tell({ is: 'typed', text }); }
+      // The box a phone's keyboard writes in is one line: of a list of cards it would make one word.
+      if (field && text && (e.target !== typed || /\n/.test(text.trim()))) { e.preventDefault(); tell({ is: 'typed', text }); }
     });
     // A phone that slept stops the page and may tell it nothing of its connection, which the door lets go of after 40 seconds.
     // And one that is awake may hold a line that died without a word: it is looked at as often (`LOOK`, guest.rs).
