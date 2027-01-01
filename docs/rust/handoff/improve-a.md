@@ -18,6 +18,8 @@ laying (`518afee6f1`, `30f78759c6`, `c20928299b`, `b9a943e7ae`).
   deck's lean did: over the foot of the deck, where no card is near enough to lean, each move painted the whole window again as it was (268 frames for 268 moves; 125 for 362 since, which
   are the face's own). Each card keeps how it leant as it was painted, and the page is painted again where one leans otherwise. Held by a walk of 240 moves: each frame left out is
   held to a whole new one, pixel by pixel. And `tools/mistakes` finds the lanes of the files it is given by itself, and asks neue-core's own tests for what those let through.
+- **One more from there** (the commit before this one): every page walked by a pointer with the faces held, each frame held to the one before. Nine pages paint nothing twice, and a test keeps it
+  so. On the builder's pool and Shootout's hand a foiled card's light goes with the pointer, and in this scene its picture comes out the same: that is r76b's code and r76b's work of today (LATER 24), told to them, not touched.
 - `4d567f946e`: Reviewer B's word on the siding test, the plans that are let past apart from the true words.
 - **For the lead**: in BUGS.md, B13's row says "Open in both" and its mend `7361d3b848` is in the tree; and *Open today* counts the Rust app's bugs eight times over, from a merge:
   `python3 -I tools/rewrite/open-bugs.py` writes it right.
