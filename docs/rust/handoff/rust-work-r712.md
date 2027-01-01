@@ -977,13 +977,19 @@ Firefox and WebKit have never walked it: their first run may find a fault of the
 10. **B1721** (68916d63ab and the one after it): no `localhost` is given for an address. *Turn on Local network* is beside what is so, and the door that is open answers on the network from then on, with whoever is in it
     undisturbed (`Holds::answers_at`: this computer's own address, beside the one it had). Turned on in Settings while the Lounge is open it is still so from the next opening, as Settings says. 1.3.9 and 1.90.3 say
     what was said here.
-11. **B1723** (8cb840bf27): "Ash is in your Lounge: if Neue closes now, the Lounge closes." with *Close Neue* and *Stay*, and with a duel on "…, and the duel there ends with it."; between two devices "Ash is at your
-    table: if Neue closes now, the duel ends for both of you." Closed again while it is asked, it closes. Never as the system shuts down: that comes by other ways (a signal, the session's end, the Mac's
-    `terminate`), which are not touched. The Mac's own menu item for Quit was `terminate` too, so it is ours now, with its key; the Dock's Quit still asks nothing. **Not tried on a Mac or on Windows**: the Mac's
-    part is compiled there alone. 1.3.9 and 1.90.3 close at once. An update and the operator's ask already, by their lists of what is under way.
+11. **The one question of closing** (B1723 with hunt/pages' B1747, ac51eda4a5): *Close Neue?*, what could be kept nowhere, and under it who is in the Lounge or at the table; *Close Neue*, *Stay*, and *Copy the deck* where
+    a deck is in it. `neue-host/src/unkept.rs` asks it, `neue-pages/src/leaving.rs` has the sentence of who is there. The system's end, an update and a restart are held up by nobody at the table. The Mac's part is hunt/pages',
+    **not tried on a Mac by me**. 1.3.9 and 1.90.3 close at once.
 
     ![The question](r712-closing.png)
 12. **The critic's smaller ones, of the Lounge** (24ab388932): the host with no deck is told of *Bring a deck*; a duel that is over has *The lobby* to press; "The game is over. If that was a slip…" is gone once the game
-    is taken back or another dealt. Left: on a friend's smaller table the chain shows no "Q resolves", and the card's menu has no Resolve.
-13. **Under way**: every small mistake in `neue-pages/src/lounge`. Of 5,034 some 3,500 were tried, each against ten tests; what got past those is asked of all the tests next. Two holes are filled so far: what a card is called
-    on its way to a friend's page, and what a friend hears as somebody sits down.
+    is taken back or another dealt. In a low window the chain's "Q resolves" stands over the table with *Resolve*. Left: the card's menu has no Resolve.
+13. **A friend's deck** (B1791, B1792, B1814): every artwork is a copy of its card; the cards wear the marks of the host's own list, sent with the list of decks (`DeckList.marked`, once for each list). A file or a library deck
+    brought again takes its own place where nobody changed it at the Lounge and half of its Main Deck is the same; else both stay, and the rows say which is which. The rule is `neue-core/src/duel/lounge/lounge_brought.rs`; what a
+    deck was as it was brought is `lounge/brought/<member>.json`, which an older version neither reads nor needs. A list of cards pasted is read on the friend's own page, and the host is sent the deck alone.
+14. **The match at the desk** (B1829): the lobby scrolls. `tests/lounge_match.rs` plays a match from the window by wheel, by finger and by keys, and comes to everything that can be pressed; `neue-lanes/tests/dialog_lists.rs`
+    holds that no dialog has a list of another name (B1857 was the one more). In 1.90.3 the keys reach all of it, the wheel and a finger do not.
+15. **After a drawn game** (B1820) nobody chooses: the next is thrown for, at the Lounge, between two devices and at one table, whatever the setting for new duels says. An app of before that hosts two devices still gives the choice
+    to whoever went second. The simulated series is hunt/duel's.
+16. **Left**: every small mistake in `neue-pages/src/lounge`. Of 5,034 some 3,500 were tried, each against ten tests; what got past those is asked of all the tests next. Two holes are filled so far: what a card is called
+    on its way to a friend's page, and what a friend hears as somebody sits down. What is said in a room is not seen at a phone's table but in its log (reviewer C; kai sees it first).
