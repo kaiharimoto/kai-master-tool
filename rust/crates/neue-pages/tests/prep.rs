@@ -948,6 +948,8 @@ fn a_drill_with_no_network_is_sided_by_name() {
     for _ in 0..4 {
         window.settled();
         says(&window, why);
+        let wanted = window.hands.app.faces.settle();
+        assert!(deck.main.iter().chain(&deck.side).all(|id| wanted.contains(&id.0)), "{wanted:?}");
     }
     let name = |window: &Window, id| window.hands.app.builder.cards.by_id(id).expect("known").name.clone();
     for id in deck.main.iter().chain(&deck.side) {
