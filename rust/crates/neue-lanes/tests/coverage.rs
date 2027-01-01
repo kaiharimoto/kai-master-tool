@@ -4075,6 +4075,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("operator/connection_model.rs", "connection_model", "../neue-core/tests/connection_model.rs"),
     ("data/pool_again.rs", "pool_again", "../neue-core/tests/pool_again.rs"),
     ("data/pool_again.rs", "PoolAgain", "../neue-core/tests/pool_again.rs"),
+    ("sync/left_behind.rs", "left_behind", "../neue-core/tests/left_behind.rs"),
     ("prep/still_asks.rs", "still_asks", "../neue-core/tests/still_asks.rs"),
     ("prep/weak_spot.rs", "weak_spot", "../neue-core/tests/weak_spot.rs"),
     ("prep/written_day.rs", "written_day", "../neue-core/tests/written_day.rs"),

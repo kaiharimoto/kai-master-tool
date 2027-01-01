@@ -9,7 +9,7 @@ use neue_core::ai::report::session_report;
 use neue_core::ai::seminar::seminar;
 use neue_core::duel::effects::goldfish::goldfish_result;
 use neue_core::duel::mapper::mapper_files;
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, halves};
 
 use crate::shell::App;
 
@@ -220,6 +220,11 @@ pub(crate) fn carry_files(root: &DataRoot, from: &str, to: &str) -> Result<(), S
 /// `forgetDeckLearning`, with the goldfish's runs and the Mapper's library (`Effects.forgetDeck`, `Mappers.forgetDeck`):
 /// everything the app keeps of a deck that is deleted, from [`deck_learning`]'s one list.
 pub(crate) fn forget_deck(root: &DataRoot, deck: &str) {
+    forget_of_deck(root, deck, |_| true);
+}
+
+/// [`forget_deck`] of those files alone that `go`: one of another device's deletion, whose sync takes the rest away itself.
+pub(crate) fn forget_of_deck(root: &DataRoot, deck: &str, go: impl Fn(&str) -> bool) {
     let ours = |path: &String| format!("{FOLDER}/{path}");
     let exams = root.files(&format!("{FOLDER}/{}", author_exam::DIR)).unwrap_or_default();
     let mut gone: Vec<String> = deck_learning::paths(deck, &exams).iter().map(ours).collect();
@@ -229,7 +234,7 @@ pub(crate) fn forget_deck(root: &DataRoot, deck: &str) {
     folders.push(seminar::audio_dir(deck));
     folders.push(format!("{EFFECTS}/{}", mapper_files::deck(deck)));
     gone.extend(folders.iter().flat_map(|dir| root.files_and_halves(dir).unwrap_or_default()));
-    for file in gone {
+    for file in gone.into_iter().filter(|file| go(&halves::own(file))) {
         // One that is not there, or cannot be removed, is of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
     }

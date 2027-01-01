@@ -103,8 +103,7 @@ fn place(path: &str, windows: bool) -> Option<String> {
     (travels(folder, rel) && !rel.ends_with(".tmp")).then(|| format!("{folder}/{rel}"))
 }
 
-/// Whether the file at `file` in the data folder goes to the person's other devices, for the page that says so of each store.
-#[cfg(test)]
+/// Whether the file at `file` in the data folder goes to the person's other devices.
 pub(super) fn goes(file: &str) -> bool {
     FOLDERS.iter().any(|(folder, name)| {
         let rel = file.strip_prefix(folder).and_then(|rest| rest.strip_prefix('/'));

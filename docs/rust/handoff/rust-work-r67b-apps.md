@@ -1,3 +1,73 @@
+# 1 January 2027: the night's three jobs
+
+- **The laying: done.** `ff41c249d3` stands on the joined tree (`8a6c809e28`) with 22 commits of mine that were read laid on it. Reviewer A's yes
+  to it and to `b627efc2ea`; r710a-sync has all of it. Every check named in CLAUDE.md passes on Linux.
+- **Backups of every age: done.** `neue-store/tests/every_age.rs`: a backup of each shape an older build stored put back whole, cut short and over
+  a library that stands, and what this tree writes given on.
+  - **1.90.3 and 1.3.9 both took this tree's backup, a file of every place on the list of stores, and gave it back with nothing lost** (run
+    here, 1 January). Campaigns wait, and a deck counts as made when it was put back. 1.3.9 sets a duel aside in `backups/unread` that does not
+    read. By `docs/rust/handoff/tests/`: 1.3.9 after `tools/rewrite/maven.sh`, by `tools/rewrite/neue-tests.sh '*TakingTest'`.
+- **Licences and NOTICES: done.** Nothing new came to the tree since `3903b9609f`: no package, no font, no Java library.
+- **Every small mistake in `neue-pages/src/backups.rs`**: 761 tried against nine files of tests, 298 not seen at first. 22 tests in
+  `backups/small.rs` see 163 of those. The 135 left change nothing a person would meet (a default said twice, a place asked for a moment
+  later), are a word on a button, or need a full disk or a thread the system refuses. **No fault in the code.** `compat` has no lines of its
+  own in Rust.
+- **B1675, B1676, B1678** (`21e0f72bb1`, `46df49b1e0`), reviewer A's yes: a backup lays what the window has newer over a row by the function a
+  save uses; Ai's rules are merged by a restore; a copied deck takes `remembered/guides/<deck>.json`. **B1702** is in the second: settings and format
+  that the disk refused go into the backup.
+- **B1701** (in `46df49b1e0`; **by itself on `b670a5dabc`: `d976adfe8f`**, with neue-store's tests, `keeping` and the backups' of the lib run there): a
+  schedule paused since the backup was unpaused by a restore, and due at once.
+- **For a 1.90.4, if one is ever made, two commits on `b670a5dabc`, one on the other**: `d976adfe8f` (B1701) and `caf4288663` (B1717). Neither goes into
+  the second tree, nor do the merges that keep them here.
+- **The small mistakes of `neue-store/src/backup.rs`**: 550 tried, 62 not seen. `cfa57b0990` holds a damaged backup to its room and asks what it is known
+  by. No fault in the code.
+- **For LATER, from reviewer A, by reading**: a third device that has the same name as the one that lost, and meets the deck and its copy in one sync,
+  says "yours" of a copy that was never its own, and has the Undo step where the deck is open. Nothing is lost by it.
+- **B1724**, a deck changed on two devices (`1ccb63e1cb`, `a969426bec`; reviewer A's and critic A's yes): `neue-pages/src/sync/twice.rs`. Each of the two devices says it
+  once, whichever settled it: "“Lantern Parade” was changed on two devices. Both are kept: yours is “Lantern Parade (from Desk)”. Undo puts yours back
+  here; the other is then under History.", with *Open it*. One's own version is the oldest step of Undo where the deck is open; what came is kept among the deck's versions first, so
+  that Undo loses it nowhere. Settings keeps what the last sync that did something did. **Kai sees it before it joins**:
+  `r67b-b1724-note-desk.png`, `r67b-b1724-note-phone.png`.
+- **What a sync says and keeps, four commits, to be read by reviewer A, the words by critic A, and seen by kai before they join** (`r67b-b1751-note-desk.png`, `-phone.png`):
+  - `ab7bb3830b` **B1752**: each thing that travels is said by a person's word (`neue-pages/src/sync/called.rs`), never by its path; a test asks it of every place on
+    the list of stores.
+  - `06940cf1e9` **B1751, the first meeting**: what a device had before it met the others is put in `sync/kept` and said. Shown on the code before it: it was written over with
+    no word. What a power cut left empty is not kept.
+  - `9bef1ae9be`, `afb4d09955` **B1751, what gives way** in a document both changed: a list of cards, an event, a game, the look Material and the profile are each kept as a small file of their own and said, with whose is newer
+    (`neue-core/src/sync/gave_way.rs`; `WORTH` and `QUIET` hold every field that travels). All that one sync put aside is one note.
+  - `ea8b439bd5` **B1776**: what a damaged list names as surely another kind of file is not taken, not said on, and named once a sync (`neue-core/src/sync/kinds.rs`). What may be a later
+    version's still waits. Looked into: decks, webs, settings, Prep, the format; not the rest. `a_folder_of_broken_and_strange_files…` holds without the line that
+    removed the earlier phones' lists, over 190 seeds.
+  - **The kept answers of `sync-engine` move**, by an `aside …` more in eight cases, and one whose store goes away at the n-th request. r710a-sync writes them.
+- **B1828**, what a deck deleted on another device left here; reviewer A reads. As the deletion comes, what lies on this device alone goes with the deck, by the one list (`tools::forget_of_deck`);
+  the rest is the sync's own to take, and a guide edited here meanwhile stays as it did. A deck open on the builder keeps its own, as it may yet be kept. Once a day, after a
+  sync that went well (`sync/left.rs`), what Ai made of a deck goes where the deletion agreed with the others is thirty days old, the file has lain as it is for as long, and the deck
+  is in no library, web, copy or shelf. **Nothing new is stored**: the deletion's own day in `sync/state.json` says when. Decided here: a guide, its marks and `ai/decks` may hold a
+  person's words and stay, as do combos; a file whose deck nothing says was deleted stays too.
+- **What acts, and what a restore does with it** ("as it was" is right for work, and wrong for what starts, spends or lets somebody in):
+
+  | What | After a restore | Held by |
+  | --- | --- | --- |
+  | A schedule paused since, or run since | Paused stays, the later run counts, those made since stay | B1701, `a_restore_begins_no_schedule_…` |
+  | A schedule deleted since | It is back and asks: its yes went with it, and a yes is in no backup | `ai/run/confirmed.json`, `backup-paths` |
+  | Ai turned off since | Off. **Was on again, and its schedules with it** (B1717, `3d596d813f`; 1.90.3 and Kotlin have it) | `a_restore_turns_ai_on_nowhere` |
+  | A Heavy Swarm campaign, paused, ended or running | Waits for Go on | `put_logs`, the store's own tests |
+  | The amount a day at which a campaign stops | The lesser of the two. **Was the backup's** (B1718, `3d596d813f`; Rust alone) | `a_restore_raises_no_amount_…` |
+  | What a campaign spent since the backup | Not counted any more, as its log is the older: after Go on, that day's amount begins lower | Not mended: nobody spends before Go on |
+  | Heavy Swarm itself, awake, at log-in | This device's | `kept_on_this_device` |
+  | A crew and its budget | Is in no backup | `backup-paths` |
+  | A course being studied | Paused | `as_put_back` |
+  | A deck's nights | The switch is this device's, in no backup | `brain/nights.json`, `backup-paths` |
+  | A goal put aside, a no to a question, a rule turned off | The newer no stands | `with_now`, `goals_put_back.rs`, B1676 |
+  | A change Ai proposed, answered since | Waits for an answer again; it does nothing by itself | |
+  | A phone's pairing taken back | Stays so: in no backup | `ai/remote`, `backup-paths` |
+  | Ai's code let in on this device | By its exact text, in no backup; the version in use is the backup's, shut in, and spends nothing | `brain/*/admitted.json` |
+  | What Ai may do without asking | The stricter of the two | `kept_on_this_device` |
+  | The operator and its door, the Lounge, sync, the site, the lab, the World's Python, keys | This device's | `kept_on_this_device`, `DEVICE_FOLDERS` |
+  | *Ai plays its seat by itself* at the duel's table | As it was: Ai may take the turn that waits on the table put back | Left: it is a setting of the table, seen there, and off by itself on a new computer |
+  | What Ai remembers by itself after a chat, and the check of an answer | As they were | Left: each follows on something the person does |
+  | Sleep's minutes and dollars, a course's most, which model does what | As they were | Left: nothing of these starts by itself |
+
 # The second tree: LATER 54, 73 and 75, then the notices
 
 On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 15:25 UTC). By `docs/harness/NEXT.md`. Reviewer B reads.
@@ -83,8 +153,8 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
 - **`settings_shots`' shot `licences`** (`c33249cc5f`, by the lead's word): that one card is set aside in `Shot::aside`, and its every word held in
   `settings.rs`. It goes once the studio's pictures are Rust's own. All of neue-pages passes, on Linux. After a change of a word or a row on a
   page, all of neue-pages is run before it is called done.
-- Reviewer C's yes to B1344, B887 and `a274e87793`, and to B1556 with their own mend of the wheel over the pool's edge (`aaef570c33`). They read the shot
-  of *Licences* yet.
+- Reviewer C's yes to B1344, B887 and `a274e87793`, and to B1556 with their own mend of the wheel over the pool's edge (`aaef570c33`). The shot
+  of *Licences* has it too.
 - **Next.** Nothing is in hand. hunt/platform's B1604 (`69cd3053e3`) is read, with a yes; it has not run on Windows. Reviewer C's yes to B1587 and reviewer B's to B1103, the backup tests and
   `013ea0a861` are in, and r78a's B1589 is read, with a yes. Waiting: kai's word on B1560, B1580 and 75's sentence; B1587's test on Windows.
 
