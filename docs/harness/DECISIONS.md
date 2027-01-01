@@ -2323,3 +2323,6 @@ nothing lost or doubled and all three the same at the end. *Your site* and the l
 
 **1 January 2027, 15:24 UTC. hunt/platform's merge stops no older app**, for it does not raise the lists' format: it begins only once every device's list says that its app knows the lines. Its place in the order (last of all, once no Kotlin app syncs) stands until three plays have held: a device that goes back to the older app
 after the lines had begun and comes forward again; a list of a device that nobody uses any more; the moment it begins, with two devices offline. If they hold, B1006 and B1007 need not wait for the last Kotlin app.
+
+**1 January 2027, 15:28 UTC. The lead's half of the locked round `828d5566b2` is through:** format, whole clippy, every crate's tests but neue-pages' and neue-lanes' (r710a-sync's), the lints of Windows, the Mac and Android, xtask's own tests, notices, deps and the release check's 95 cases are green. Two fell and are known:
+`traced_law` (mended, `b43ccb12ce`) and `crews_played` (its written answers).
