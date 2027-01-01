@@ -218,7 +218,10 @@ the deck changed while a lesson is kept.
    page of 50c61a93ff too, but not `the-pages-after-the-switch.patch`, which has two things for the lead to weigh). After them: hunt/platform's b8a24a4f88 (by reading), r67b-apps' c55bd28132 and 06888a4dff, backups of every
    age: 11 mistakes planted, `every_age` sees five and the older tests four more. What it does not see is told: settings are compared with the very function that keeps them, a study cut short is not asked for, and only the
    first place of each row of `stores.txt` went to an older build. I ran neither the older builds nor `gives` and `takes_back`.
-   **Next**: r62-book's laying, which has not come; r710a-sync's four places settled by hand (they name `neue-operator/tests/desk/mod.rs`, `builder_words.rs`, `ai/panel.rs`, `neue-store/src/adopt.rs`), once pushed; then storage, sync and
+   r62-book's laying too, f67d1a2f57 (merge 80f4fb36e0): yes, with the backup and guide tests of `neue-core` and `neue-store` run on it. And hunt/platform's 8978815d1b (B1605), 7466c0865f (B1607), d2183e29c3 (B1608) and
+   f33d6b1d5a (B1606): yes, for after the switch, met by no real device. Of ten mistakes planted in `neue-devices/src/sound.rs` four were caught; told: a second pair of headphones pulled out minutes after the first is held by no test.
+   **Seen by two, nobody's yet**: `neue-host`'s `an_end_that_keeps_coming_is_told_of_at_the_third` falls once in a great while (two entries in one millisecond, by reading); of the test, for a person does not start the app twice in one.
+   **Next**: r710a-sync's four places settled by hand (they name `neue-operator/tests/desk/mod.rs`, `builder_words.rs`, `ai/panel.rs`, `neue-store/src/adopt.rs`), once pushed; then storage, sync and
    backups for an hour on the second tree.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
