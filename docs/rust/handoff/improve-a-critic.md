@@ -1025,5 +1025,8 @@ The other hour on the second tree (`7a5a5203c5`) is `critic-a-second-tree-other-
 friend in a browser, a sync of two folders, the World, the Mapper to a taught line, Shootout. Nothing lost; seven things I would
 have asked somebody, three of them faults.
 
+B1707's form is read in `critic-a-own-words.md` (`0c4365d2c1`, not yet: four musts). The words of the page for kai are in
+`critic-a-page-for-kai.md`, with what the rows lack under them.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
