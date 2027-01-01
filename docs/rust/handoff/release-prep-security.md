@@ -27,6 +27,9 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   run on it stands in the message of the merge.
 - **What is recalled says where it was read**: `neue-core/src/ai/memory/quoted.rs`, with `tests/quoted.rs` and `tools_crews`. Reviewer B reads. Kept answers that move, for the end:
   the lane `ai-memory` (`recallSearch`, who is said to speak) and two calls of `fixtures/tools/memory.json` (*past conversations*, 6 and 7).
+- **What waits for a Keep on one device waits on the other**: `neue-core/src/ai/crew/waits_elsewhere.rs`, asked by `Reviews::launder`, and one field more in what a question keeps
+  (`prints` in `neue-pages/src/tray/writes.rs`, empty in one asked before). Its tests: `neue-core --test waits_elsewhere`, `neue-ai --test crew_reviews`
+  (`a_question_of_another_device_only_adds`) and `neue-runs` (`two_homes_tests`, two windows that sync through one folder). Reviewer B reads.
 - **Three readers more at the doors**, `a91e239dbf`, read by the lead and Reviewer B: what a plan's own app prints, a sum, a crash that was kept. Fifteen minutes each: 11, 110 and 14 million words, nothing fell.
 - **An hour of random input at each door, done**, in a build of `d09ba5b346`; nothing in the app fell. The three `doors.rs` (core, net, store), Ai World (92,000 folders), a phone's feed
   (1.5 million), pictures (21 million), travel copies (11 million), the Lounge (48 million messages), Claude's server (531,000), a guide (2,800), sync (62,000 lists), a table (1,273 games of six

@@ -5,7 +5,7 @@
 //!
 //! What a task may write is claimed ([`claim_board`], [`claims`], [`study_claims`]) within the crew's scope
 //! ([`claim_scope`], [`scope_targets`]) and waits in a review ([`crew_review`]); what read outside the app is tainted
-//! ([`taint`], [`unwatched`]), and so is who reads what it wrote while that waits ([`knowledge_reach`]). The rest is who an agent is ([`agent_role`]) and on what model ([`routes`]), what it is told
+//! ([`taint`], [`unwatched`]), and so is who reads what it wrote while that waits ([`knowledge_reach`]), on another device too ([`waits_elsewhere`]). The rest is who an agent is ([`agent_role`]) and on what model ([`routes`]), what it is told
 //! ([`consult_brief`], [`crew_carry_on`]), what is said of how it ended ([`crew_ends`], [`crew_failure`],
 //! [`assumptions`]), what is kept of it ([`crew_history`], and one line once it is old: [`crew_clearing`]), and the crews that start by themselves ([`schedules`]).
 //!
@@ -44,3 +44,4 @@ mod slots;
 pub mod study_claims;
 pub mod taint;
 pub mod unwatched;
+pub mod waits_elsewhere;

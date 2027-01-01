@@ -12,8 +12,10 @@ use neue_core::ai::crew::crew_undo;
 use neue_core::ai::crew::knowledge_reach::{self, KnowledgeReach};
 use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::review_targets;
+use neue_core::ai::crew::waits_elsewhere::{self, Told};
 use neue_core::ai::memory::ai_memory::safe_id;
 use neue_core::ai::playbook::playbook::{self, Playbook};
+use neue_core::ai::questions::tray;
 use neue_core::ai::report::book::chapter_past;
 
 use super::outside::Outside;
@@ -345,7 +347,8 @@ impl Reviews {
 
     /// `launder(conversation, task, reach)`: it was given what is in `reach` of Ai's knowledge: the sources of every tainted write
     /// still waiting there are its too, whichever conversation wrote it, and so are those of every one waiting in its own. A
-    /// record of another's that does not read is a source of its own. What the reader is told of it, or nothing.
+    /// record of another's that does not read is a source of its own. So are those of what waits on another device, as the
+    /// questions tell of it. What the reader is told of it, or nothing.
     ///
     /// # Errors
     ///
@@ -368,9 +371,31 @@ impl Reviews {
                 told.extend(held.then_some(w));
             }
         }
+        for w in self.waits_elsewhere(reach) {
+            given.extend(w.outside.iter().cloned());
+            told.push(w);
+        }
         given.extend(unreadable.iter().map(|of| knowledge_reach::unreadable_waiting(of)));
         self.outside.taint(conversation, task, &given)?;
         Ok(knowledge_reach::words(&told, &unreadable))
+    }
+
+    /// What is in `reach` and waits for the person on another of their devices, each entry of it that stands here still. A list of questions
+    /// that does not read tells of nothing, as one that is not there: this only adds to what this device's own records say, which decide
+    /// where they know the write.
+    fn waits_elsewhere(&self, reach: &KnowledgeReach) -> Vec<CrewWrite> {
+        if reach.is_empty() {
+            return Vec::new();
+        }
+        let trays = self.files.list(tray::FOLDER).into_iter().filter_map(|name| {
+            let text = self.files.read(&format!("{}/{name}", tray::FOLDER))?;
+            tray::read(&text)
+        });
+        let told = trays.flat_map(|tray| waits_elsewhere::told(&tray)).filter(|told| reach.holds(&told.write));
+        let known = |told: &Told| self.read(&told.of).unwrap_or_default().iter().any(|own| own.n == told.write.n);
+        told.filter(|told| !known(told))
+            .filter_map(|told| waits_elsewhere::standing(&told, &|path| self.files.read(path)))
+            .collect()
     }
 
     /// Every conversation's tainted writes that wait, by its folder's name; none for a record that does not read. One that has

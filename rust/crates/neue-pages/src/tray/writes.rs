@@ -14,6 +14,7 @@ use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
 use neue_core::ai::crew::proven_alone::{self, Here};
+use neue_core::ai::crew::waits_elsewhere;
 use neue_core::ai::evidence::ledger::{self, Proof};
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::playbook::line_check;
@@ -61,6 +62,8 @@ kotlinx_class! {
         "asked" => asked: Vec<String> = Vec::new(),
         /// How many of the entries were proven and found no room.
         "over" => over: i32 = 0,
+        /// A print of each thing written, for the person's other devices to know it where it stands ([`waits_elsewhere`]).
+        "prints" => prints: Vec<String> = Vec::new(),
     }
 }
 
@@ -466,6 +469,7 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &Found) {
         added: w.added.clone(),
         asked,
         over: i32::try_from(found.over).unwrap_or(i32::MAX),
+        prints: waits_elsewhere::prints(w),
     };
     let Ok(text) = kotlinx::encode(&change, &JSON) else { return };
     let place = place(w);

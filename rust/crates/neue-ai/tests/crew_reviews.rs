@@ -10,7 +10,7 @@ use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, PENDING, UNDONE};
 use neue_core::ai::crew::knowledge_reach::{KnowledgeReach, unreadable_waiting};
 use neue_core::ai::playbook::playbook::{self, Playbook};
 use neue_core::ai::questions::asking::{self, Ask, Held, Here};
-use neue_core::ai::questions::tray::{self, Asker, Deed, Tray};
+use neue_core::ai::questions::tray::{self, Asker, Deed, Tray, WROTE};
 
 const BOOK: &str = "../guides/d-1.book.json";
 
@@ -164,6 +164,82 @@ fn what_waits_is_read_as_its_writer_read_it_in_any_conversation() {
     assert_eq!(reviews.undo("next", 1, &Saves(&room), 9), Ok(()));
     assert_eq!(reviews.launder("late", ROOT, &KnowledgeReach::named(["web:w-1".into()])), Ok(String::new()));
     assert!(of("late").is_empty());
+}
+
+/// What waits on another device, by the list of questions alone: it adds to what this device knows, and takes nothing away from it, whatever
+/// becomes of the question.
+#[test]
+fn a_question_of_another_device_only_adds() {
+    const LIST: &str = "../questions/d-1.json";
+    let page = "a page read elsewhere".to_string();
+    let asked = |of: &str| {
+        let deed = Deed {
+            kind: WROTE.into(),
+            of: of.into(),
+            data: r#"{"desk":"x","resource":"guide:d-1","added":["The lanterns go last."]}"#.into(),
+            key: of.into(),
+            was: String::new(),
+            deck: String::new(),
+        };
+        let ask = Ask {
+            claim: format!("What {of} wrote is right"),
+            why: "It did not say.".into(),
+            pro: Vec::new(),
+            con: Vec::new(),
+            changes: "No takes it out again.".into(),
+            does: Some(deed),
+            by: Asker { who: "crew".into(), run: of.into(), task: "t1".into() },
+            outside: vec![page.clone()],
+            unlike: String::new(),
+        };
+        let Held::New(tray, id) = asking::hold(&Tray::of("d-1"), &ask, 5) else { panic!("held") };
+        (tray, id)
+    };
+    let here = Here { now: 9, on: "elsewhere", via: "desk" };
+    let answered = |(tray, id): &(Tray, String), yes: bool| {
+        let print = tray.get(id).expect("there").print();
+        asking::answer(tray, id, &print, yes, "", &here).expect("taken")
+    };
+    let guide = KnowledgeReach::named(["guide:d-1".to_string()]);
+    let (theirs, own) = (asked("elsewhere/1"), asked("s/1"));
+    let texts = |of: &(Tray, String)| {
+        let yes = answered(of, true);
+        let all = [of.0.clone(), yes, answered(of, false), asking::drop(&of.0, &of.1, "Decided.", 9)];
+        let all = all.map(|tray| Some(tray::encode(&tray).expect("written")));
+        [all.to_vec(), vec![None, Some("{\"questions\":".into())]].concat()
+    };
+    // Nothing waits here: an open question, or a no that is not carried out yet, and no other.
+    for (text, adds) in texts(&theirs).into_iter().zip([true, false, true, false, false, false]) {
+        let room = Room::new();
+        room.put("../guides/d-1.md", "- The lanterns go last.\n- Another.\n");
+        let _ = text.map(|text| room.put(LIST, &text));
+        let reviews = room.crews.reviews();
+        let told = reviews.launder("next", ROOT, &guide).expect("written");
+        assert_eq!(reviews.outside().of("next", ROOT) == [page.clone()], adds, "{told}");
+        assert_eq!(told.contains("guide \u{201c}The lanterns go last.\u{201d}"), adds, "{told}");
+        assert!(!told.contains("Another"), "{told}");
+    }
+    // It waits here: so it does whatever is said of that question, or of another.
+    for text in texts(&own).into_iter().chain(texts(&theirs)) {
+        let room = Room::new();
+        let reviews = room.crews.reviews();
+        reviews.outside().taint("s", "t1", &["a made-up page".into()]).expect("written");
+        writes(&room, WORKER, "guide:d-1", "- The lanterns go last.\n");
+        let _ = text.map(|text| room.put(LIST, &text));
+        reviews.launder("next", ROOT, &guide).expect("written");
+        assert_eq!(reviews.outside().of("next", ROOT)[0], "a made-up page");
+    }
+    // Kept here, by this device's own record, which is newer than a list not yet brought up to it; and changed here since.
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    reviews.outside().taint("s", "t1", &["a made-up page".into()]).expect("written");
+    writes(&room, WORKER, "guide:d-1", "- The lanterns go last.\n");
+    room.put(LIST, &tray::encode(&own.0).expect("written"));
+    assert_eq!(reviews.keep("s", 1, ""), Ok(()));
+    assert_eq!(reviews.launder("next", ROOT, &guide), Ok(String::new()));
+    room.put(LIST, &tray::encode(&theirs.0).expect("written"));
+    room.put("../guides/d-1.md", "- The lanterns go last, says the person.\n");
+    assert_eq!(reviews.launder("next", ROOT, &guide), Ok(String::new()));
 }
 
 /// A record that says nothing that can be read is not one of nothing waiting.

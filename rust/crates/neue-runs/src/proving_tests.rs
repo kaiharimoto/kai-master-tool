@@ -21,6 +21,7 @@ use crate::crews::tests::{Room, Says};
 mod help_tests;
 mod one_evening_tests;
 mod ten_nights_tests;
+mod two_homes_tests;
 
 const DECK: &str = "deck-1";
 const GUIDE: &str = "ai/guides/deck-1.md";

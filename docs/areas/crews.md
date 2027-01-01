@@ -45,6 +45,8 @@ calls that were cut off in it: whoever begins a trace hands its model to `counte
   `neue-pages --test crews_law` name the files that may. A new name there is almost always wrong.
 - **What came from outside kept by itself.** A task that read a page, a course or the web waits for the person's Keep in all it writes, and so
   does whoever it hands words to. The conversation that leads a crew the person started is held to the same.
+- **What waits known on one device alone.** A review never leaves its device; the questions do, and `waits_elsewhere.rs` reads from them what waits on another. A new kind of
+  place that a crew writes joins `TOOLS` there.
 - **Two that write one thing.** A task claims all it will write or nothing (`claim_board.rs`), inside what the person allowed; what it starts shares
   its claim. A deck's cards, undo and the window are never a task's.
 - **A run begun on a looser word than the person's.** A profile is never looser than their tiers, and a budget nobody can measure stops the run.

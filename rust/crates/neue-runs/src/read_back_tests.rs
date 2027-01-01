@@ -168,20 +168,30 @@ impl Ways for Folder {
     }
 }
 
+/// `room` syncs through the folder `place`.
+pub(crate) fn syncs(room: &mut Room, place: &std::path::Path) {
+    let folder = place.display().to_string();
+    room.host.app.update_settings(|p| {
+        p.sync.service = "folder".into();
+        p.sync.folder = Some(folder);
+        p.sync.auto = true;
+    });
+    let secrets = Secrets::new(room.root.clone(), None);
+    sync::reached_by(&mut room.host.app, Arc::new(Folder), secrets);
+}
+
+/// A window's turn with a sync in it: each goes on while the other is waited for.
+pub(crate) fn turn(room: &mut Room) {
+    sync::sync_now(&mut room.host.app);
+    // As the window does when a thread of its own wakes it.
+    sync::follow(&mut room.host.app);
+    room.host.dispatch(Input::Tick);
+}
+
 /// A conversation begun here, gone on with on another device and brought back by a sync: what was read there is not known here.
 #[test]
 fn a_conversation_that_a_sync_brings_back_is_no_longer_wholly_known() {
     let place = tempfile::tempdir().expect("a folder");
-    let syncs = |room: &mut Room| {
-        let folder = place.path().display().to_string();
-        room.host.app.update_settings(|p| {
-            p.sync.service = "folder".into();
-            p.sync.folder = Some(folder);
-            p.sync.auto = true;
-        });
-        let secrets = Secrets::new(room.root.clone(), None);
-        sync::reached_by(&mut room.host.app, Arc::new(Folder), secrets);
-    };
     let there = |room: &Room, words: &str| {
         let text = room.root.read("ai/sessions/lantern.json").ok();
         text.is_some_and(|text| String::from_utf8_lossy(&text).contains(words)).then_some(())
@@ -190,15 +200,8 @@ fn a_conversation_that_a_sync_brings_back_is_no_longer_wholly_known() {
     kept(&desk, &talk("lantern", Vec::new()));
     let outside = |room: &Room| room.runs.crews().reviews().outside().unknown_of("lantern");
     desk.runs.crews().reviews().outside().begun_here("lantern").expect("written");
-    syncs(&mut desk);
-    syncs(&mut other);
-    // Each window goes on while the other is waited for.
-    let turn = |room: &mut Room| {
-        sync::sync_now(&mut room.host.app);
-        // As the window does when a thread of its own wakes it.
-        sync::follow(&mut room.host.app);
-        room.host.dispatch(Input::Tick);
-    };
+    syncs(&mut desk, place.path());
+    syncs(&mut other, place.path());
     other.until("it came", |room| {
         turn(&mut desk);
         turn(room);
