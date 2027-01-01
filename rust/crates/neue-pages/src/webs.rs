@@ -566,7 +566,8 @@ impl Webs {
         SideCoverage { second: said, ..of }
     }
 
-    /// A deck's plans that are sided by, and those kept beside one of them against the same opponent, with whom each is against.
+    /// A deck's plans that are sided by, and those kept beside one of them against the same opponent, with whom each is against. One
+    /// linked to a deck goes by that deck's name as it is now, whatever it was called when the plan was written.
     pub fn in_use(&self, app: &App, me: &StoredDeck) -> (DeckSiding, Vec<(String, Matchup)>) {
         let siding = siding_of(app, me);
         let decks = self.library.web_of(Some(&me.entry.id)).map(|web| self.decks_of(web)).unwrap_or_default();
@@ -574,7 +575,11 @@ impl Webs {
         let theirs: Vec<(&str, &str)> = theirs.map(|d| (d.id.as_str(), d.name.as_str())).collect();
         let second: Vec<_> = siding.beside(&theirs).into_iter().map(|(who, m)| (who, m.clone())).collect();
         let used = |m: &Matchup| !second.iter().any(|(_, s)| s.id == m.id);
-        (DeckSiding { matchups: siding.matchups.into_iter().filter(used).collect() }, second)
+        let now = |m: Matchup| {
+            let linked = m.deck_id.as_deref().and_then(|id| self.deck(id)).map(|d| d.entry.name.clone());
+            Matchup { name: linked.unwrap_or(m.name), ..m }
+        };
+        (DeckSiding { matchups: siding.matchups.into_iter().filter(used).map(now).collect() }, second)
     }
 
     /// `fileText`: a web as a `.ydkw`, every deck as its `.ydkx`, groups and all.
