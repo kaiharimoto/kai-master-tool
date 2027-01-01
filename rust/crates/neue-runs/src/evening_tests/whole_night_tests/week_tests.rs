@@ -8,19 +8,19 @@ use super::*;
 use neue_core::ai::crew::crew_carry_on::EMPTY;
 
 /// How long each night may take, in minutes.
-const LONG: i32 = 60;
+pub(super) const LONG: i32 = 60;
 /// How two makers say that nothing is left to pay with.
-const DEEP: &str =
+pub(super) const DEEP: &str =
     r#"{"error":{"message":"Insufficient Balance","type":"unknown_error","code":"invalid_request_error"}}"#;
-const OPEN: &str = r#"{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","code":"insufficient_quota"}}"#;
+pub(super) const OPEN: &str = r#"{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","code":"insufficient_quota"}}"#;
 
 /// A chapter of its own for each night.
-fn chapter(n: usize) -> Act {
+pub(super) fn chapter(n: usize) -> Act {
     act("a chapter", 2, vec![vec![written(&format!("What stands, part {n}"), CHAPTERS[n])]])
 }
 
 /// An agent sent to write one thing down, and waited for.
-fn agent(deck: &str, n: usize) -> Act {
+pub(super) fn agent(deck: &str, n: usize) -> Act {
     let brief = format!("Look for lantern {n} everywhere");
     let sent = json!({ "role": "worker", "brief": brief, "claims": [format!("write playbook:{deck}")] });
     act("an agent", 2, vec![vec![call("agent_spawn", sent)], vec![call("agent_wait", json!({ "seconds": 60 }))]])

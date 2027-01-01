@@ -31,7 +31,7 @@ use neue_core::siding::deck_siding;
 use neue_core::stored::generated::{DeckWeb, DrillStat, PrepDoc, PrepEvent, PrepProfile, TestGame};
 use neue_core::world::match_math::{self, FieldDraws};
 use neue_profile::DataRoot;
-use neue_store::decks::StoredDeck;
+use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
 use neue_store::shelf::{Answer, Asked};
 
@@ -416,34 +416,49 @@ impl Prep {
         let webs = app.library.as_deref().filter(|_| kept.deck.is_some()).and_then(|library| prefs::webs(library).ok());
         let web = webs.as_ref().and_then(|read| read.value.by_id(event?.web_id.as_deref()));
         if self.unread || kept.stands(event, &self.today(), web) {
-            self.against = (kept.event, kept.against);
+            // The deck may have another name by now, and a round is written of the deck of that name.
+            let deck = kept.deck.as_deref().zip(app.library.as_deref());
+            let deck = deck.and_then(|(id, library)| decks::by_id(library, id).ok().flatten());
+            self.against = (kept.event, deck.map_or(kept.against, |deck| deck.entry.name));
         } else {
             self.round = Owed::New;
         }
     }
 
     /// The same written down, or taken away once there is nobody. A file that is there and does not read is a later build's, and is left.
-    fn next_round_kept(&mut self, app: &App) {
-        let Some(root) = app.folder.as_ref().filter(|_| self.round != Owed::No) else { return };
+    fn next_round_kept(&mut self, app: &mut App) {
+        let Some(root) = app.folder.clone().filter(|_| self.round != Owed::No) else { return };
+        let nobody = neue_core::kotlin::is_blank(&self.against.1);
         let text = root.read(next_round::PATH).ok().and_then(|bytes| String::from_utf8(bytes).ok());
         let kept = if !root.is_none(next_round::PATH) && text.and_then(|text| next_round::read(&text)).is_none() {
+            if !nobody {
+                let path = next_round::PATH;
+                app.note(format!("Who the round is against is not kept if the app ends: {path} does not read, and is not written over"));
+            }
             true
-        } else if self.against.1.is_empty() {
+        } else if nobody {
             root.remove_file(next_round::PATH).is_ok()
         } else {
-            self.next_round_write(app, root)
+            self.next_round_write(app, &root)
         };
         self.round = if kept { Owed::No } else { Owed::Refused };
     }
 
-    fn next_round_write(&self, app: &App, root: &DataRoot) -> bool {
+    fn next_round_write(&self, app: &mut App, root: &DataRoot) -> bool {
         let (event, against) = self.against.clone();
         let web = self.doc.event(Some(&event)).and_then(|event| event.web_id.as_deref());
         let deck = app.held::<Webs>().and_then(|webs| {
             let named = |id: &String| webs.deck(id).is_some_and(|deck| deck.entry.name == against);
             webs.library().by_id(web)?.entries.iter().map(|entry| &entry.deck_id).find(|id| named(id)).cloned()
         });
-        let text = next_round::write(&NextRound { event, against, deck });
+        let text = match next_round::write(&NextRound { event, against, deck }) {
+            Ok(text) => text,
+            // The same the next time too: said once, and what the file holds is left.
+            Err(why) => {
+                app.note(format!("Who the round is against is not kept if the app ends: {why}"));
+                return true;
+            }
+        };
         root.create_dir(next_round::FOLDER).and_then(|()| root.write(next_round::PATH, text.as_bytes())).is_ok()
     }
 

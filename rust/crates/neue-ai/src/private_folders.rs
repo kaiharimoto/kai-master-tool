@@ -11,6 +11,7 @@ use neue_core::ai::better::{skill_versions, weak};
 use neue_core::ai::crew::crew_awake;
 use neue_core::ai::crew::routes::SEEN_PATH;
 use neue_core::ai::crew::schedules::CONFIRMED_PATH;
+use neue_core::ai::drafts::DRAFTS_PATH;
 use neue_core::ai::goal::asked;
 use neue_core::ai::questions::doing::PATH as DOING_PATH;
 use neue_core::ai::report::night::own;
@@ -31,16 +32,17 @@ pub const CLI_RUN: &str = "cli-run";
 /// `CliRun.OLD_FOLDER`: where they ran until 1.0.98, inside Ai's folder.
 pub const OLD_CLI_RUN: &str = "ai/run";
 /// What the app keeps there since, by its path in Ai's folder: which desk this is, what the person said yes to on it, and what
-/// they last chose and saw, whether it is kept awake, what is half written to Ai, the lesson it is in, what their answers to its
+/// they last chose and saw, whether it is kept awake, what is half written to Ai and in a dialog, the lesson it is in, what their answers to its
 /// questions did here, how far its nights were told, which goals were set here, which versions of the skills it wrote itself,
 /// and whether *What is weak* is on. Kotlin deletes these with the rest, and a schedule never runs again.
-pub const KEPT_IN_RUN: [&str; 14] = [
+pub const KEPT_IN_RUN: [&str; 15] = [
     DESK_FILE,
     CONFIRMED_PATH,
     LAST_MINUTES,
     SEEN_PATH,
     UNSENT_PATH,
     LESSON_PATH,
+    DRAFTS_PATH,
     DOING_PATH,
     crew_awake::PATH,
     own::PATH,

@@ -2,6 +2,7 @@
 //! written itself goes in, the rest is one question, a yes keeps it and a no takes it out.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use neue_ai::crews::reviews::{BookWrite, Writer};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, PENDING, UNDONE};
@@ -17,7 +18,9 @@ use neue_store::decks::{self, StoredDeck};
 
 use crate::crews::tests::{Room, Says};
 
+mod help_tests;
 mod one_evening_tests;
+mod ten_nights_tests;
 
 const DECK: &str = "deck-1";
 const GUIDE: &str = "ai/guides/deck-1.md";
@@ -65,6 +68,14 @@ fn read(room: &Room, path: &str) -> String {
     room.root.read(path).map(|b| String::from_utf8(b).expect("text")).unwrap_or_default()
 }
 
+/// The hour of a write, never the same twice: the app tells two writes apart by it.
+fn hour() -> i64 {
+    static LAST: AtomicI64 = AtomicI64::new(0);
+    let now = crate::talk::now();
+    LAST.fetch_max(now - 1, Ordering::Relaxed);
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
 /// The guide written with `entries` as an agent's tool writes it, each with what was asked for its number.
 fn writes(room: &Room, crew: &'static str, entries: &[&str]) {
     let reviews = room.runs.crews().reviews();
@@ -82,7 +93,7 @@ fn writes(room: &Room, crew: &'static str, entries: &[&str]) {
         .collect();
     put(room, &format!("ai/evidence/{DECK}.json"), &format!("[{}]", proofs.join(",")));
     reviews
-        .wrote(Writer { crew, ..WORKER }, ("memory", "Wrote what the page says"), &before, None, 7)
+        .wrote(Writer { crew, ..WORKER }, ("memory", "Wrote what the page says"), &before, None, hour())
         .expect("put down");
 }
 

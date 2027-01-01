@@ -13,6 +13,7 @@ use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, TurnRequest};
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Image, Part, Role, SESSION_JSON, StopReason, ToolResult, Usage};
+use neue_core::ai::compaction;
 use neue_core::ai::providers::prices;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
@@ -378,6 +379,74 @@ fn a_call_that_was_cut_off_is_priced_as_those_beside_it() {
     let left = talk.stop().expect("it ran");
     let trace = plan.talker.traces().read(9).remove(0);
     assert!(left.usage.read() > 0 && left.usage.cost_usd.is_none() && trace.cost_usd.is_none(), "{trace:?}");
+}
+
+/// A window smaller than the instructions and the tools alone: nothing is gained by a summary of a few short turns, and every one of them is
+/// sent. Once the turns themselves are too many they are summed up, as ever.
+#[test]
+fn a_small_window_keeps_what_was_said() {
+    for window in [Some(32_000), Some(60_000)] {
+        let mut room = Room::new();
+        room.connection.window = window;
+        let mut session = asking("Question 0");
+        session.system = "An instruction. ".repeat(12_000);
+        let counts = |said: &'static str| -> Round {
+            Box::new(move |request, stop, emit| {
+                // As a provider counts: all that it was sent.
+                let all = written(request).iter().map(String::len).sum::<usize>() / 4;
+                let mut done = finished(StopReason::End, vec![Part::of_text(said)]);
+                if let BackendEvent::Finished { usage: Some(usage), .. } = &mut done {
+                    usage.input = i64::try_from(all).expect("few");
+                }
+                let _ = stop;
+                emit(done)
+            })
+        };
+        for n in 1..6 {
+            let told = room.all(&session, vec![counts("Noted.")]);
+            assert_eq!((over(&told).0, room.asked().len()), (None, n), "{window:?}");
+            session = last(&told).clone();
+            assert_eq!(session.summarized, 0, "{window:?}, message {n}");
+            session.turns.push(ChatTurn::user(&format!("Question {n}"), None, 3, Vec::new()));
+        }
+        let sent = written(room.asked().last().expect("asked")).join(" ");
+        assert!((0..5).all(|n| sent.contains(&format!("Question {n}"))), "{window:?}");
+        // So much said that it does not fit beside them.
+        session.turns.last_mut().expect("one").parts = vec![Part::of_text(&"word ".repeat(80_000))];
+        session.turns.push(ChatTurn::new(Role::Assistant, vec![Part::of_text("So.")], 4));
+        session.turns.push(ChatTurn::user("And then?", None, 5, Vec::new()));
+        session.context = 0;
+        let told = room.all(&session, vec![answer("Made-up summary."), counts("Noted.")]);
+        assert!(last(&told).summarized > 0, "{window:?}");
+    }
+}
+
+/// And one that was made there stands for a while: it is not made again with each message, and no message is asked about twice in a row.
+#[test]
+fn a_summary_in_a_small_window_stands_for_a_while() {
+    let mut room = Room::new();
+    room.connection.window = Some(32_000);
+    let mut session = asking("Question 0");
+    session.system = "An instruction. ".repeat(12_000);
+    let mut made = Vec::new();
+    for n in 1..60 {
+        let before = (room.asked().len(), session.summarized);
+        let rounds: Vec<Round> = vec![Box::new(move |request, stop, emit| {
+            let sums = request.tools.is_empty() && request.history.len() == 1 && n > 1;
+            answer(if sums { "Made-up summary." } else { "Noted." })(request, stop, emit)
+        })];
+        let told = room.all(&session, rounds);
+        session = last(&told).clone();
+        // The count of a provider that reads all it is sent.
+        session.context = i64::from(compaction::estimate(&session.system, &session.sent(), &[]));
+        if session.summarized > before.1 {
+            made.push(n);
+        }
+        assert!(room.asked().len() - before.0 <= 2, "message {n}");
+        session.turns.push(ChatTurn::user(&format!("Question {n}: {}", "word ".repeat(700)), None, 3, Vec::new()));
+    }
+    println!("{made:?}");
+    assert!(made.len() >= 2 && made.windows(2).all(|two| two[1] - two[0] >= 3), "{made:?}");
 }
 
 /// A summary that broke off is counted though the answer goes on without it.

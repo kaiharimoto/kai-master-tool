@@ -5,10 +5,14 @@ The times are of 1 January 2027, on four cores and 16 GB with everything built o
 
 ## Before the first line
 
+**First of all, ask the kept answers, before you change anything**: `cargo xtask parity`, and the picture, tool and `_asked` tests of your area. Say so if one is red
+already, and write none of it with your own. The first stranger to build here did not ask, and took 35 minutes to find that some 300 answers were red before it came.
+
 1. **Is it wanted?** kai picks what is built, from [the improvements](../IMPROVEMENTS.md). What a person would see anew is shown to kai before it ships.
 2. **May it be stored?** While the way back is open, settings, webs, Prep and decks get no new field. A file of its own beside them is the way
    ([storage](storage.md#while-the-way-back-is-open)).
 3. **Read the area's page** in this folder. It names the files, the tests and how the usual thing is added.
+4. **Set the two settings that keep the disk**, for the whole session and in every shell: `export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`.
 
 ## Where each part goes
 
@@ -40,13 +44,16 @@ If a rule cannot be tested without a window, it stands too high.
 | --- | --- | --- |
 | `cargo fmt --all --check` | a second | |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | 3 minutes | a call in a crate you did not open |
-| `cargo xtask parity` | 12 minutes | an answer you did not know you moved |
+| `cargo xtask parity` | 3 to 12 minutes | an answer you did not know you moved |
 | `cargo test -p neue-lanes --test coverage --test stale --test rest_law --test guest_law --test settings_places --test log_law` | 3 minutes | a public function no lane asks, a wait nobody named, a door a friend may come to |
 | `cargo test -p neue-pages --test every_picture --test screen_reader --test every_press --test large_letters` | 5 minutes | a state with no picture, a press with no name, a word cut off |
+| For the builder's page: `cargo run -p neue-pages --example builder_page -- <folder>`, then `cargo xtask builder-page --candidate <folder>` | 2 minutes | its six first pictures, which no test holds |
 | The other tests of your page, and of whoever calls what you changed: `grep -rl "<its name>" crates/*/tests` | as many as they are | a button another crate's test presses too |
 
 **The last row is the one that is forgotten.** When seventeen series were laid together on this day, every fall but one was a test in another crate
 than the change: a word on a page that `neue-operator` reads, a press in front of one that `neue-runs` makes.
+
+Several test programs in one `cargo test` stop at the first that fails: add `--no-fail-fast`.
 
 All of it at once is `tools/release/every-test.py`: two hours, and 15 GB of disk. An ordinary change does not need it here.
 

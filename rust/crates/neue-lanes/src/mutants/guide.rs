@@ -1235,8 +1235,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-writer",
         file: REVIEW,
-        from: "if before.is_none() && put.chapters.is_empty() { Ok(None) }",
-        to: "if put.chapters.is_empty() { Ok(None) }",
+        from: "    if before.is_none() && put.chapters.is_empty() {\n",
+        to: "    if put.chapters.is_empty() {\n",
         what: "a book taken away with its last chapter",
     },
     Mutant {

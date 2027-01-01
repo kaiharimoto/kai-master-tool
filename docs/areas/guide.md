@@ -28,7 +28,8 @@ Under `neue-core/src/ai/report/book/`, but for the last two.
 ## Add a kind of block
 
 1. `guide_book.rs`: its class and its line in `blocks!`, with its stored name. **A new kind, never a new field on an old one**: an older app
-   keeps an unknown block, and loses an unknown field at its next save.
+   keeps an unknown block, and an app up to 2.0.0 loses an unknown field when Ai next writes. Since then `guide_over.rs` keeps it: write a whole book
+   over one that stands through it, never with `guide_book::write`.
 2. `book_checks.rs`: what makes it wrong or thin. Its words with numbers in them join `number_texts`, so that each is held to a proof.
 3. `book_flow/`: how it is laid out on a page and in the scroll's three widths. The PDF, the page and the reader draw it from there.
 4. `guide_reading_html.rs`: the same in flowing words. A screen reader hears the block from there, so it needs nothing of its own.

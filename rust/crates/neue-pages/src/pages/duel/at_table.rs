@@ -345,7 +345,7 @@ impl Duels {
             return named.deck_id.clone();
         }
         let other = usize::try_from(1 - seat).ok().and_then(|i| g.header.seats.get(i));
-        other.filter(|_| app.settings().duel.ai_knowledge == brief::FULL)?.deck_id.clone()
+        other.filter(|_| self.ai_knows(app) == brief::FULL)?.deck_id.clone()
     }
 
     /// `duelGuide`: the decks whose guides and combos Ai reads here, each by its id, its name and whether it is the other
@@ -359,7 +359,7 @@ impl Duels {
             Some((s.deck_id.clone()?, s.deck_name.clone()))
         };
         let (id, name) = of(seat)?;
-        let full = !g.state.solo && prefs.ai_knowledge == brief::FULL;
+        let full = !g.state.solo && self.ai_knows(app) == brief::FULL;
         let theirs = of(1 - seat).filter(|(other, _)| full && *other != id);
         let key = theirs.as_ref().map_or_else(|| id.clone(), |(other, _)| format!("{id}+full:{other}"));
         let mut decks = vec![(id, name, false)];
@@ -373,7 +373,7 @@ impl Duels {
         let Some(g) = &self.game else { return Ok(vec![ask.to_string()]) };
         let (s, prefs) = (&g.state, &app.settings().duel);
         let seat = if s.solo { 0 } else { prefs.ai_seat };
-        let viewer = brief::viewer(&prefs.ai_knowledge, seat);
+        let viewer = brief::viewer(self.ai_knows(app), seat);
         let pool = self.pool(app);
         let read = self.ai.answer.read;
         // Moves taken back since Ai last read leave its mark past the log's end.
@@ -386,7 +386,7 @@ impl Duels {
             .filter(|l| !(l.chat && l.text.ends_with(said)))
             .map(|l| format!("{}. {}", l.i, l.text))
             .collect();
-        let knows = match prefs.ai_knowledge.as_str() {
+        let knows = match self.ai_knows(app) {
             brief::FULL => "full knowledge",
             brief::AUTO => "auto knowledge (duel_peek only if a hidden card would change your play)",
             _ => "your seat's knowledge only",

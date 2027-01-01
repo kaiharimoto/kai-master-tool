@@ -35,6 +35,8 @@ It said "Type the repository as owner/name." and had nowhere to type it. *Set it
 
 On a phone, the open Log at the duel's table is read on plain paper, as a card is. It stood over the cards of the hand.
 
+Also on a phone, the free zones no longer say "Sh…" after a card is set. That was *Shift* and a number, the key that moves the card there; it is said only where a keyboard is.
+
 ## Not built: what I would do next, if kai wants it
 
 1. **A model on another computer, from a phone.** The one place where a real person would have stopped: `OLLAMA_HOST=0.0.0.0`, an address, a port. In its place a short message to send to whoever runs that computer, which says what they have to do and brings the address back.

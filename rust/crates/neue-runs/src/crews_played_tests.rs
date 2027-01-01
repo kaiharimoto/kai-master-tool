@@ -4,6 +4,8 @@
 //!
 //! What agents at work at once do between them has no order, so requests are told by who is asked and the log by whose line it
 //! is; its numbers and its moments are left out.
+//!
+//! `NEUE_ANSWERS_WRITE=1` writes the scenes that go otherwise anew once Kotlin does so no more (`answers.rs`), without what is left out by name.
 #![allow(clippy::disallowed_types)] // The server is the test's own.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
@@ -27,6 +29,7 @@ use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::study_claims;
 use neue_core::ai::goal::record as goals;
+use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
@@ -55,6 +58,10 @@ mod said;
 
 #[path = "../../neue-ai/tests/common/only_here.rs"]
 mod only_here;
+
+#[allow(dead_code)] // The pages' own fixtures need more of it.
+#[path = "../../neue-pages/tests/common/answers.rs"]
+mod answers;
 
 use neue_ai::remote::on_desk::Begins;
 
@@ -857,6 +864,81 @@ fn differs(at: &str, theirs: &Value, ours: &Value, out: &mut Vec<String>) {
     }
 }
 
+/// `theirs` with what differs as `ours` has it, and nothing else of it touched: a number that is the same stays as it is spelt.
+fn anew(theirs: &Value, ours: &Value) -> Value {
+    let mut wrong = Vec::new();
+    differs("", theirs, ours, &mut wrong);
+    if wrong.is_empty() {
+        return theirs.clone();
+    }
+    match (theirs, ours) {
+        (Value::Object(a), Value::Object(b)) => {
+            let keys: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+            let of = |k: &String| match (a.get(k), b.get(k)) {
+                (None, Some(Value::Null)) => None,
+                (Some(was), is) if is.is_some() || was.is_null() => Some(anew(was, is.unwrap_or(&Value::Null))),
+                (_, is) => is.cloned(),
+            };
+            keys.into_iter().filter_map(|k| Some((k.clone(), of(k)?))).collect()
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            b.iter().enumerate().map(|(i, is)| a.get(i).map_or_else(|| is.clone(), |was| anew(was, is))).collect()
+        }
+        _ => ours.clone(),
+    }
+}
+
+/// `value` as Kotlin writes it: on one line, and a number with a point in Kotlin's spelling.
+fn spelt(value: &Value) -> String {
+    match value {
+        Value::Number(n) if n.is_f64() => kotlin::double_to_string(n.as_f64().expect("a number")),
+        Value::Array(all) => format!("[{}]", all.iter().map(spelt).collect::<Vec<_>>().join(",")),
+        Value::Object(all) => format!("{{{}}}", named(all, ",", spelt)),
+        other => other.to_string(),
+    }
+}
+
+fn named(all: &serde_json::Map<String, Value>, between: &str, as_is: impl Fn(&Value) -> String) -> String {
+    // By their names, but for a text's sum, which stands before its length.
+    let (sums, rest): (Vec<_>, Vec<_>) = all.iter().partition(|(k, _)| *k == "sha256");
+    let said = sums.into_iter().chain(rest).map(|(k, v)| format!("{}:{}", json!(k), as_is(v)));
+    said.collect::<Vec<_>>().join(between)
+}
+
+/// A scene as it stands in the file: a request, a line of a log and a file each on a line of its own.
+fn laid(scene: &Value) -> String {
+    let lines = |all: &Value| {
+        let all: Vec<String> = all.as_array().expect("a list").iter().map(spelt).collect();
+        format!("[\n{}\n]", all.join(",\n"))
+    };
+    let fields = |of: &Value, as_is: &dyn Fn(&Value) -> String| {
+        format!("{{\n{}\n}}", named(of.as_object().expect("named"), ",\n", as_is))
+    };
+    let order = [
+        "name", "asked", "log", "crew", "asks", "plan", "problem", "writes", "beside", "others", "then", "again",
+        "left",
+    ];
+    let all = scene.as_object().expect("a scene");
+    assert!(all.keys().all(|key| order.contains(&key.as_str())), "one of {:?} has no place", all.keys());
+    let said = order.into_iter().filter_map(|key| {
+        let of = all.get(key)?;
+        let of = match key {
+            "asked" | "log" => fields(of, &lines),
+            "others" | "left" => fields(of, &spelt),
+            "then" => lines(of),
+            _ => spelt(of),
+        };
+        Some(format!("\"{key}\":{of}"))
+    });
+    format!("{{{}}}", said.collect::<Vec<_>>().join(",\n"))
+}
+
+/// The file with `scenes` in it, and the rest of it as it is.
+fn written(text: &str, scenes: &[Value]) -> String {
+    let (head, _) = text.split_once("\n\"scenes\":[\n").expect("its scenes");
+    format!("{head}\n\"scenes\":[\n{}\n]}}\n", scenes.iter().map(laid).collect::<Vec<_>>().join(",\n"))
+}
+
 /// A question's place in Settings, whose name Kotlin's Settings no longer has (B950), said as Kotlin says it. Whether one was.
 fn places_as_kotlin_names_them(ours: &mut Value) -> bool {
     let mut met = false;
@@ -883,18 +965,23 @@ const CUT_OFF: [&str; 4] = [
 
 #[test]
 fn whole_crews_run_as_kotlin_ran_them() {
-    let read = |name: &str| -> Value {
-        let text = std::fs::read_to_string(Path::new(FIXTURES).join(name)).expect("the fixture");
-        serde_json::from_str(&text).expect("JSON")
-    };
-    let (given, kept) = (read("scripts.json"), read("played.json"));
+    let read = |file: &Path| std::fs::read_to_string(file).expect("the fixture");
+    let given: Value = serde_json::from_str(&read(&Path::new(FIXTURES).join("scripts.json"))).expect("JSON");
+    let file = answers::tidy(&Path::new(FIXTURES).join("played.json"));
+    let text = read(&answers::kept(&file));
+    let kept: Value = serde_json::from_str(&text).expect("JSON");
+    let mut scenes = list(&kept, "scenes").to_vec();
+    let same = written(&text, &scenes);
+    let other = text.split('\n').zip(same.split('\n')).find(|(was, now)| was != now);
+    assert!(same == text, "written otherwise than it is kept: {other:#?}");
     let cards: Vec<_> = list(&kept, "cards").iter().map(said::card).collect();
     let only = std::env::var("NEUE_CREWS_ONLY").unwrap_or_default();
-    let mut wrong = Vec::new();
+    let (mut wrong, mut otherwise) = (Vec::new(), Vec::new());
     let mut here = BTreeSet::new();
     let (mut seen, mut cut_off, mut placed) = (0, Vec::new(), false);
     for scene in list(&given, "scenes").iter().filter(|s| word(s, "name").contains(&only)) {
-        let theirs = list(&kept, "scenes").iter().find(|s| s["name"] == scene["name"]).expect("played by Kotlin");
+        // One that nobody has played yet stands at the end.
+        let at = scenes.iter().position(|s| s["name"] == scene["name"]).unwrap_or(scenes.len());
         let (mut ours, left_out) = played(scene, &cards);
         let cut = without_cut_calls(&mut ours);
         placed |= places_as_kotlin_names_them(&mut ours);
@@ -912,7 +999,10 @@ fn whole_crews_run_as_kotlin_ran_them() {
             }
         }
         here.extend(left_out);
-        differs(word(scene, "name"), theirs, &ours, &mut wrong);
+        let theirs = scenes.get(at).unwrap_or(&Value::Null);
+        differs(word(scene, "name"), theirs, &ours, &mut otherwise);
+        let now = anew(theirs, &ours);
+        scenes.splice(at..scenes.len().min(at + 1), [now]);
         seen += 1;
     }
     assert!(seen > 0, "nothing was played");
@@ -927,5 +1017,16 @@ fn whole_crews_run_as_kotlin_ran_them() {
             assert!(here.contains(*name), "nothing says {name:?} any more");
         }
     }
-    assert!(wrong.is_empty(), "{} places are not what Kotlin does:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    if !otherwise.is_empty()
+        && answers::write(&file, &answers::kotlin_s("ai/crew/CrewFixtureTest.kt"), written(&text, &scenes).as_bytes())
+    {
+        return;
+    }
+    assert!(
+        otherwise.is_empty(),
+        "{} places are not what is kept in fixtures/crews/played.json, as \"Kotlin\" (NEUE_ANSWERS_WRITE=1 writes them):\n{}",
+        otherwise.len(),
+        otherwise.join("\n")
+    );
 }

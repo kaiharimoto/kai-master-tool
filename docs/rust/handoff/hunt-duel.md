@@ -390,3 +390,16 @@ was brought always passes. `lounge_match::check` and its lane are as they were. 
    most with a host on Linux or Android; about half a minute on Windows, whose own rule that is; on a Mac some minutes, for macOS lets no app set it. It is
    sooner where the guest comes back at the same address: its device answers the host's next try that no such link is there.
 10. **Next**: what kai's week needs.
+
+## The night of 1 January 2027
+
+1. **Laid on the joined tree**: 22 commits, `8a6c809e28..01989b1243^2`, reviewer C's yes. The referee's and the search's mends were in that tree already.
+   neue-pages and neue-lanes whole, and the laws, pass on it.
+2. **Old duels in the new tree**: `tools/rewrite/there-and-back.py`, forty duels. Kotlin 1.3.9's core, `b670a5dabc` (1.90.3) and this tree, each
+   going on with what the last one left, five times round and all three reading after each: some 29,000 steps read by each, **no difference**. In them every
+   kind of move, one of a version still to come, results of every kind, forks, and tables between two devices that were left. Kotlin takes part by its
+   core alone: its page was not run. A result's `byHand`, which this tree writes for a match of Ai's, is unknown to both older apps and dropped
+   by them as they write; they read the rest.
+3. **B1670**, found by it: a second *what if* from one moment deleted the first one's result and its game on Prep. Mended.
+4. **B1653 to B1657**, reviewer C's from playing: mended, each with a test seen to fall. LATER 84 (*Did you mean* and Enter) waits for kai.
+   Fourteen lanes' kept answers move by them, and every kind of change was read; they are written last.

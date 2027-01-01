@@ -31,7 +31,7 @@
 {"bounds":[556.0,1655.0,1038.0,1781.0],"props":{"EditableText":""}}
 {"bounds":[42.0,1839.0,191.0,1892.0],"props":{"Text":"[Connect]"}}
 {"bounds":[42.0,1970.0,232.0,2023.0],"props":{"Text":"[This device]"}}
-{"bounds":[42.0,2023.0,1038.0,2129.0],"props":{"Text":"[What your other devices call it, on the copy kept when both changed one deck.]"}}
+{"bounds":[42.0,2023.0,1038.0,2129.0],"props":{"Text":"[Your other devices show this name, for example on a second copy of a deck that was changed on both.]"}}
 {"bounds":[42.0,2187.0,96.0,2211.0],"props":{"Text":"[vm]"}}
 {"bounds":[42.0,2150.0,672.0,2211.0],"props":{"EditableText":""}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Status]"}}

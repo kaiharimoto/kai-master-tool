@@ -174,15 +174,20 @@ impl Crews {
         if open.profile.is_some() { open.crew.is_over() } else { self.has_kept_a_run(conversation) }
     }
 
-    /// Whether a crew of `conversation` ran under a profile, by the logs that are kept of it. One that cannot be read says so too.
+    /// Whether a crew of `conversation` ran under a profile, by the logs that are kept of it, and by the line that is kept of one whose log was
+    /// cleared (B1692). One that cannot be read says so too.
     fn has_kept_a_run(&self, conversation: &str) -> bool {
         let (of, files) = (folder(conversation), &*self.0.files);
+        // The log of one begun here without a profile is known for what it is, and may stand empty while its first line is written.
+        let own = self.opened(conversation).filter(|open| open.profile.is_none() && !open.read);
+        let own = own.map(|open| open.hosting.log.clone());
         // The profile is a log's first entry.
         let profiled = |name: &String| {
             let text = kept(files, &format!("{of}/{name}")).ok().flatten().unwrap_or_default();
             crew_log::read(text.lines().next().unwrap_or_default()).first().is_none_or(|e| e.kind == crew_log::PROFILE)
         };
-        files.list(&of).iter().filter(|name| is_log(name).is_some()).any(profiled)
+        let others = |name: &&String| is_log(name).is_some() && own.as_deref() != Some(&*format!("{of}/{name}"));
+        files.list(&of).iter().filter(others).any(profiled) || self.has_cleared_a_run(conversation)
     }
 
     /// `budgeted(conversation)`: its crew when the person started it under a profile, and its run is not over.
@@ -1061,17 +1066,25 @@ impl Crews {
     }
 
     /// Whether its latest run goes on in this app: an agent works, its root answers, is to be cued in a moment or waits for its provider. One that
-    /// was read again after the app closed under it, and waits for the person's Go on, does not.
+    /// was read again after the app closed under it, and waits for the person's Go on, does not. One that is over does for as long as its last
+    /// answer is looked at ([`Self::looked_at`]).
     #[must_use]
     pub fn goes_on(&self, conversation: &str) -> bool {
+        if held(&self.0.looked_at).contains_key(conversation) {
+            return true;
+        }
         let Some(open) = self.opened(conversation).filter(|open| !open.shut) else { return false };
-        if open.crew.is_over() || open.crew.limited().is_some() {
+        // One whose budget is spent has an answer to end in, and its agents theirs.
+        if open.crew.is_over() {
             return false;
         }
         let of_root = |kind: &str| [crew_log::ROOT_BUSY, crew_log::ROOT_IDLE].contains(&kind);
         let answers = || {
             let entries = open.crew.entries();
-            entries.iter().rfind(|e| of_root(&e.kind)).is_some_and(|e| e.kind == crew_log::ROOT_BUSY)
+            let last = entries.iter().rfind(|e| of_root(&e.kind));
+            // One begun in this app whose root nobody has heard of yet has just begun: taken for one that the app had closed under, it was told
+            // of before its first word.
+            last.map_or(!open.read, |e| e.kind == crew_log::ROOT_BUSY)
         };
         open.crew.snapshot().active().next().is_some()
             || answers()

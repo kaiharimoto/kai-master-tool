@@ -422,7 +422,9 @@ impl Scrolling<'_, '_> {
         self.out.push_str(r#"><div class="opener">"#);
         self.line = 1;
         for item in &laid.opener {
-            self.item(item);
+            for item in &self.marked(item) {
+                self.item(item);
+            }
         }
         // The head that stands while the chapter is read, once its opener has gone under it: its name opens the contents.
         let number = whole(ci) + 1;

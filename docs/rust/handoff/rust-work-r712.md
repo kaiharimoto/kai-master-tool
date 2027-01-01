@@ -948,5 +948,26 @@ Firefox and WebKit have never walked it: their first run may find a fault of the
 3. **`lounge_guest`'s attack on Windows** (run 53087367023) is mended by aab61a785f, which was not in that tree: the friend attacked with Made-up Lantern, whose ATK is 0, as the shuffle had it, and an attack
    that comes to nothing has nothing to apply. The log on the page says that the attack had come; the page misses nothing.
 4. **Done before**: the bad line (a line that is back is found in 5 s, not in more than three minutes), B1578, by ear what is said and how things are called, every small mistake in `duel/lounge` and `duel/net`.
-5. **Not run**: Firefox and WebKit. **Under way**: the Lounge with eight rooms for four hours (`tools/lounge/rooms.py`).
+5. **The bad line in three browsers** (run 53121970491 at 33a25d8f2d): green in Chromium, Firefox and WebKit. On the way came B1669 (4260da3605): a page whose line died as it asked who its friend is asks again beside
+   itself. Kotlin's page asks once with no end of its own (read in `GuestApp.kt`, not tried).
 6. **For the lead**: kai sees the sentence of B1578 first (the picture is above); and the black box while the page loads is in the week's build too.
+7. **The eight rooms** (6c2f4b6f5c, `tools/lounge/rooms.py`), for `docs/release/SLOW.md`:
+
+   ## The Lounge, full, for an evening
+
+   1 January 2027, Rust at 8a6c809e28 with this branch's commits on it, built for release, on four cores of a cloud server. Eight rooms and fifteen friends, as many as it takes, speaking the page's own wire, for four hours hurried into twelve
+   minutes, twice. Six duels at a time, whoever does not play goes from room to room and watches. Each friend's line is good for some minutes, then slow, dead without a word, cut, held by a phone that sleeps, or
+   gone for a quarter of an hour.
+
+   | | The first evening | The second |
+   | --- | --- | --- |
+   | Duels ended, and written down | 151, 151 | 156, 156 |
+   | Lines opened | 748 | 641 |
+   | Memory before anybody came | 21.2 MB | 21.2 MB |
+   | After one, two, three and four hours | 27.0, 32.0, 32.1, 32.1 MB | 27.4, 32.6, 32.6, 32.6 MB |
+   | Once everybody had gone: memory, threads, files | 31.8 MB, 24, 17 | 32.3 MB, 24, 17 |
+   | Threads and files before anybody came | 24, 17 | 24, 17 |
+
+   Nobody was sent a card, a hand or a word that is not theirs, and after each duel everybody in the room had the same table. Ten mistakes planted in the host are each noticed. The friends are no browsers; those
+   play the evening of `tools/lounge/evening.py`, an hour of which went well again at the same time. Pages of 1.3.9 and of the week's own commit play at the new door, lose the line and come back.
+8. **Under way**: every small mistake in `neue-pages/src/lounge`, 5,034 of them, against the tests of its own.

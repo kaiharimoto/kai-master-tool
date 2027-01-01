@@ -307,8 +307,9 @@ impl<'p, 'a> Paper<'p, 'a> {
         let laid = self.flow.chapter(ci, c);
         self.page(None, "");
         self.land(&c.id, 1);
-        for item in &laid.opener {
-            self.put(item, None, None);
+        // The chapter's summary stands here, and the person may have marked it.
+        for item in laid.opener.iter().flat_map(|item| self.marked(item)).collect::<Vec<_>>() {
+            self.put(&item, None, None);
         }
         if laid.sections.is_empty() {
             return;

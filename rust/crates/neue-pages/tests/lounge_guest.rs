@@ -1063,7 +1063,7 @@ fn a_tab_that_still_tries_stops_once_another_of_the_same_browser_is_in() {
     // One that is in hears it from the host, and not from here.
     b.told(Answer::Elsewhere);
     assert_eq!(b.screen(), Screen::Table);
-    assert!(!b.says("You joined again elsewhere"), "{:?}", b.said());
+    assert!(!b.says("You joined from another window"), "{:?}", b.said());
     b.cut(true);
     assert!(b.says("Reconnecting"), "{:?}", b.said());
     let opened = |b: &Browser| b.asked.iter().filter(|a| **a == Asks::Open).count();
@@ -1072,7 +1072,7 @@ fn a_tab_that_still_tries_stops_once_another_of_the_same_browser_is_in() {
     b.told(Answer::Time);
     b.runs(&mut t);
     assert_eq!(opened(&b), was, "it tries no more");
-    assert!(b.says("You joined again elsewhere") && b.says("Join again"), "{:?}", b.said());
+    assert!(b.says("You joined from another window") && b.says("Join again"), "{:?}", b.said());
     b.click("guest:again");
     b.runs(&mut t);
     assert!(b.duels().my_seat() == 1 && !b.says("Join again"), "{:?}", b.said());

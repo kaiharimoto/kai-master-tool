@@ -1,6 +1,7 @@
 //! Ai on the slides: "Build with Ai" (`BuildWithAiDialog`), what the talk is to be before Ai fills it in, and "Restyle"
 //! (`RestyleDialog`), the look described and nothing but the look changed, with its way back when it is done.
 
+use neue_core::ai::drafts::Draft;
 use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_core::present::ai::present_brief::{self, PresentBrief};
@@ -14,6 +15,7 @@ use neue_kit::tokens::tokens;
 use crate::ai::{pictures, slides};
 use crate::brought::{self, For};
 use crate::desk::Input;
+use crate::drafts;
 use crate::menus::Ask;
 use crate::own_art;
 use crate::parts::{self, Writing, Wrote};
@@ -88,6 +90,27 @@ fn takes(writing: &mut Option<Writing>, words: &mut String, input: &Input<'_>) -
     (wrote != Wrote::Nothing, wrote == Wrote::Done)
 }
 
+/// What is half written for the talk that is open is kept by it, and by `what` of the two dialogs.
+fn kept_by(app: &App, what: &str) -> Option<(String, String)> {
+    let id = app.held::<Presentations>()?.open()?.id.clone();
+    Some((format!("{what}|{id}"), id))
+}
+
+/// What was being written there as the app was ended.
+fn taken_up(app: &App, what: &str) -> String {
+    let had = kept_by(app, what).and_then(|(key, _)| drafts::take(app, &key));
+    had.map(|had| had.over(FIELD, "")).unwrap_or_default()
+}
+
+fn put(app: &App, what: &str, words: &str) {
+    if let Some((key, id)) = kept_by(app, what) {
+        drafts::put(app, &key, Draft::of(&id).with(FIELD, words, ""));
+    }
+}
+
+const BUILD: &str = "build";
+const RESTYLE: &str = "restyle";
+
 /// "Build with Ai".
 struct Build {
     length: &'static str,
@@ -108,7 +131,7 @@ pub(super) fn build(app: &mut App) {
         tone: present_brief::TONE_TEACHING,
         modules: Vec::new(),
         script: true,
-        extra: String::new(),
+        extra: taken_up(app, BUILD),
         writing: None,
     });
 }
@@ -212,6 +235,10 @@ impl Dialog for Build {
         After::Stays
     }
 
+    fn out_of_sight(&mut self, app: &mut App) {
+        put(app, BUILD, &self.extra);
+    }
+
     fn typed(&mut self, _: &mut App, words: &str) -> bool {
         takes(&mut self.writing, &mut self.extra, &Input::Typed(words)).0
     }
@@ -256,7 +283,8 @@ pub(super) fn restyle(app: &mut App) {
     if !super::editing(app) || app.dialog_is::<Restyle>() {
         return;
     }
-    app.open_dialog(Restyle { ask: String::new(), only_this: false, readable: true, writing: None, over: false });
+    let ask = taken_up(app, RESTYLE);
+    app.open_dialog(Restyle { ask, only_this: false, readable: true, writing: None, over: false });
 }
 
 impl Restyle {
@@ -388,6 +416,10 @@ impl Dialog for Restyle {
         let name = format!("picture.{}", own_art::kind(picture).unwrap_or("png"));
         pictures::attach(app, &name, picture);
         true
+    }
+
+    fn out_of_sight(&mut self, app: &mut App) {
+        put(app, RESTYLE, &self.ask);
     }
 
     fn typed(&mut self, _: &mut App, words: &str) -> bool {

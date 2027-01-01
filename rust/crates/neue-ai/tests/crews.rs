@@ -1084,6 +1084,28 @@ fn a_stop_ends_every_agent_within_a_second() {
     quick(Duration::from_secs(1), all_ended);
 }
 
+/// An agent asked for while the log of the first is made and its first line is not in it yet is begun too, and nothing that
+/// conversation writes waits for the person: there was no swarm of theirs in it. A log of another that does not read still says there was.
+#[test]
+fn a_log_just_begun_is_no_run_that_is_over() {
+    let room = Room::new();
+    room.mind(|_, _, stop| {
+        let _ = stop.wait(Duration::from_mins(1));
+        vec![answers("too late")]
+    });
+    let begins = || room.tool("s", "agent_spawn", r#"{"role":"scout","brief":"read"}"#);
+    assert!(!begins().is_error);
+    room.crews.settle();
+    std::fs::write(room.path(&log_of(&room, "s")), "").expect("made, and not written to");
+    let second = begins();
+    assert!(!second.is_error, "{}", second.content);
+    assert!(!room.crews.held_to_keep("s"));
+    room.crews.settle();
+    room.put("s/log-1.jsonl", "{\"kind\":\"prof");
+    assert!(begins().is_error && room.crews.held_to_keep("s"));
+    room.crews.stop("s");
+}
+
 /// How long after the stop.
 fn all_ended() -> Duration {
     let room = Room::new();
@@ -1103,7 +1125,8 @@ fn all_ended() -> Duration {
         Ok(ToolResult::new(&call.id, &call.name, "too late"))
     });
     for brief in ["thinks", "reads", "thinks", "reads", "waits its turn"] {
-        assert!(!room.tool("s", "agent_spawn", &format!(r#"{{"role":"scout","brief":"{brief}"}}"#)).is_error);
+        let begun = room.tool("s", "agent_spawn", &format!(r#"{{"role":"scout","brief":"{brief}"}}"#));
+        assert!(!begun.is_error, "{brief}: {}", begun.content);
     }
     until("two in a tool", || inside.load(Ordering::SeqCst) == 2);
     let began = Instant::now();

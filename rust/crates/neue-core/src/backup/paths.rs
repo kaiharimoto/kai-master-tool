@@ -22,6 +22,8 @@ pub const DEVICE_FOLDERS: &[&str] = &[
     "updates",
     "lab",
     "guide-art",
+    // Rust alone: what is chosen at this device's table (`pages/duel/cover.rs`).
+    "duel-here",
 ];
 
 /// The longest path taken, in UTF-16 units.
@@ -183,7 +185,7 @@ pub fn restorable(path: &str) -> Option<&str> {
 /// anything in a folder by the name of one, which would stand in its place; nor what a table between two devices keeps.
 #[must_use]
 pub fn duel_syncs(rel: &str) -> bool {
-    !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt" | "cover.json"))
+    !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt"))
         && of_a_table(&format!("duel/{rel}")) != Some(OfTable::Seats)
 }
 
@@ -416,7 +418,7 @@ mod tests {
         for folder in spellings("secrets") {
             refused(&format!("{folder}/x.json"));
         }
-        for name in ["current.json", "cover.json"].into_iter().flat_map(spellings) {
+        for name in spellings("current.json") {
             assert!(!duel_syncs(&name) && !duel_syncs(&format!("{name}/x")), "{name}");
         }
         for name in spellings("net") {
@@ -468,7 +470,7 @@ mod tests {
         use crate::ai::report::{book, session_report};
         use crate::ai::seminar::seminar;
         use crate::ai::trace::run_trace;
-        use crate::ai::{deck_learning, eval, feedback, skills::skills, swarm::swarm_paths, unsent};
+        use crate::ai::{deck_learning, drafts, eval, feedback, skills::skills, swarm::swarm_paths, unsent};
 
         const DECK: &str = "My_Deck-2";
         let deck = Some(DECK);
@@ -524,6 +526,7 @@ mod tests {
             ("crew/routes.rs", routes::SEEN_PATH.into(), false),
             ("unsent.rs", unsent::UNSENT_PATH.into(), false),
             ("unsent.rs", unsent::LESSON_PATH.into(), false),
+            ("drafts.rs", drafts::DRAFTS_PATH.into(), false),
             ("swarm/swarm_paths.rs", swarm_paths::campaign("c1"), false),
             ("swarm/swarm_paths.rs", swarm_paths::deck_gates(DECK), false),
             ("swarm/swarm_paths.rs", swarm_paths::draft("c1", "d1"), false),

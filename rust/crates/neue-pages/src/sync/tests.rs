@@ -1616,24 +1616,36 @@ fn what_an_older_app_does_not_know_or_cannot_read_is_left_alone_and_never_delete
     let pair = Pair::new();
     pair.desk.deck("d", "Old", &[1]);
     pair.settle();
-    let strange = [
-        ("newkind/x.json", r#"["a kind of file of a later year"]"#),
+    // A shape this app does not read, of what it knows; and what it does not know, or never takes.
+    let unread = [
         ("decks/d.json", r#"{"name":["no","longer","a","word"]}"#),
         ("decks/e.json", "[]"),
         ("webs/w.json", r#"{"id":"w","entries":"another shape"}"#),
+        ("webs/v.json", r#"{"id":"another's","name":"A field"}"#),
         ("prefs/prep.json", "not a Prep"),
         ("prefs/neue.json", r#"{"theme":["no","longer","a","word"]}"#),
         ("prefs/format.json", "not a format"),
+    ];
+    let strange = [
+        ("newkind/x.json", r#"["a kind of file of a later year"]"#),
         ("secrets/credentials.json", r#"["never written here"]"#),
         ("../outside.txt", "nor there"),
         ("ai/../../outside.txt", "nor there"),
     ];
-    newer(&pair, &strange);
+    newer(&pair, &[&unread[..], &strange[..]].concat());
     let mine = |d: &Device| d.app.borrow_mut().with(|prep: &mut crate::prep::Prep, _| prep.doc().clone());
     let before = mine(&pair.desk);
     pair.settle();
     pair.desk.restart();
     pair.settle();
+    for (path, text) in unread {
+        // Nobody says to have it but who made it, and nobody says that it is gone.
+        let mut said = said(&pair, path);
+        let hash = neue_core::sync::sha256::hex(text.as_bytes());
+        assert_eq!(said.remove("rs-newer"), Some(Some(hash.clone())), "{path}");
+        assert!(said.values().all(|held| held.as_ref().is_some_and(|held| *held != hash)), "{path}: {said:?}");
+        assert!(pair.sync(&pair.desk).unread.contains(&path.to_string()), "{path}");
+    }
     for (path, text) in strange {
         let hash = neue_core::sync::sha256::hex(text.as_bytes());
         // Whole on this device, for the version that knows it.
@@ -2138,6 +2150,22 @@ fn an_app_brought_up_to_date_reads_what_it_could_not() {
     assert!(pair.desk.sync(&pair.place()).expect_err("stopped").to_string().contains("sync/shelf.json"));
 }
 
+/// One sync of `desk`: how many edits made on it were said to wait.
+fn waiting(desk: &Device, place: &dyn SyncStore) -> usize {
+    let who = Who {
+        switched: false,
+        name: desk.name,
+        root: &desk.root,
+        version: &desk.version,
+        clock: Rc::new(now),
+        books: &BookLock::default(),
+        meanwhile: &crate::meanwhile::Meanwhile::default(),
+    };
+    let (done, _, waiting, ..) = run_once(place, "here", &who, desk, None);
+    done.expect("synced");
+    waiting
+}
+
 /// What came from a newer app is put on the desk's shelf by a sync, `edit` is made here, and the desk is brought up to date to
 /// a version that reads it. How many edits were said to wait before that.
 fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Device)) -> usize {
@@ -2154,20 +2182,6 @@ fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Devi
     pair.desk.write(&format!("sync/shelf/{hash}"), theirs);
     let item = format!(r#"{{"{path}":{{"hash":"{hash}","held":"{held}","at":5,"unread":true,"by":"1"}}}}"#);
     pair.desk.write("sync/shelf.json", &item);
-    let waiting = |desk: &Device, place: &dyn SyncStore| {
-        let who = Who {
-            switched: false,
-            name: desk.name,
-            root: &desk.root,
-            version: &desk.version,
-            clock: Rc::new(now),
-            books: &BookLock::default(),
-            meanwhile: &crate::meanwhile::Meanwhile::default(),
-        };
-        let (done, _, waiting, ..) = run_once(place, "here", &who, desk, None);
-        done.expect("synced");
-        waiting
-    };
     assert_eq!(waiting(&pair.desk, &pair.place()), 0, "nothing was changed here yet");
     NOW.set(NOW.get() + 5_000);
     edit(&pair.desk);
@@ -2218,11 +2232,46 @@ fn settings_that_do_not_read_stand_whatever_is_changed_here_meanwhile() {
     newer(&pair, &[("prefs/neue.json", theirs)]);
     pair.settle();
     pair.desk.app.borrow_mut().update_settings(|settings| settings.theme = NeueTheme::Ink);
+    let was = said(&pair, "prefs/neue.json");
     pair.sync(&pair.desk);
     pair.sync(&pair.phone);
+    // What was changed here waits: it is said to nobody, and the newer app's stand as they came.
+    assert_eq!(said(&pair, "prefs/neue.json"), was);
     let hash = neue_core::sync::sha256::hex(theirs.as_bytes());
-    let said = said(&pair, "prefs/neue.json");
-    assert!(said.values().all(|held| held.as_deref() == Some(&hash)), "{said:?}");
+    assert_eq!(was.get("rs-newer"), Some(&Some(hash)));
+}
+
+/// A device's list that went bad named what is no deck for one, with a newer time: every device that read it said to have the same, and
+/// a new one never got the deck, though the list was put right (B1586).
+#[test]
+fn what_is_no_deck_is_not_counted_as_come_nor_said_to_be_here() {
+    let pair = Pair::new();
+    pair.phone.deck("a", "Moss", &[1]);
+    pair.sync(&pair.phone);
+    let good = said(&pair, "decks/a.json");
+    newer(&pair, &[("decks/a.json", r#"{"theme":"INK"}"#), ("ai/MEMORY.md", "- kept")]);
+    for device in [&pair.desk, &pair.phone] {
+        let report = pair.sync(device);
+        assert_eq!((report.received, report.unread), (1, vec!["decks/a.json".to_string()]), "{}", device.name);
+        assert!(report.held.is_empty(), "nothing was changed here");
+    }
+    assert!(pair.desk.decks().is_empty() && pair.phone.decks() == ["Moss"]);
+    // The phone was given a name for another edit, and says of the deck what it said.
+    let mut now = said(&pair, "decks/a.json");
+    now.remove("rs-newer");
+    assert_eq!(now, good, "nobody has what does not read");
+    // Changed here meanwhile it waits, and goes out once the other is right again.
+    NOW.set(NOW.get() + 5_000);
+    pair.phone.deck("a", "Moss, later", &[1, 2]);
+    let report = pair.sync(&pair.phone);
+    assert_eq!((&report.unread[..], &report.held[..]), (&["decks/a.json".to_string()][..], &report.unread[..]));
+    assert_eq!((waiting(&pair.phone, &pair.place()), waiting(&pair.desk, &pair.place())), (1, 0), "and that is said");
+    pair.place().delete("devices/rs-newer.json").expect("gone");
+    pair.settle();
+    assert_eq!(
+        (pair.desk.decks(), pair.phone.decks()),
+        (vec!["Moss, later".to_string()], vec!["Moss, later".to_string()])
+    );
 }
 
 #[test]
@@ -2559,7 +2608,13 @@ fn a_shelf_that_cannot_be_read_stops_a_sync() {
         let pair = Pair::new();
         pair.settle();
         newer(&pair, &[(path, theirs)]);
-        pair.settle();
+        // As the app before B1586 left what it could not read.
+        pair.desk.root.create_dir("sync/shelf").expect("a shelf");
+        pair.desk.write(&format!("sync/shelf/{hash}"), theirs);
+        let item = format!(r#"{{"{path}":{{"hash":"{hash}","at":5,"unread":true,"by":"{}"}}}}"#, pair.desk.version);
+        pair.desk.write("sync/shelf.json", &item);
+        pair.sync(&pair.desk);
+        pair.sync(&pair.phone);
         assert!(pair.desk.read(&format!("sync/shelf/{hash}")).is_some(), "it waits here");
         pair
     };

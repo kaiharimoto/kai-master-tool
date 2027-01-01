@@ -48,7 +48,13 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     let kit = v.kit;
     let (pad, gap) = (kit.px(12.0), kit.px(8.0));
     let read = v.duels.reading(v.app).and_then(|u| v.state().card(u));
-    let rows = if v.duels.spectating() { watcher_rows(v.duels.matches.running()) } else { key_rows() };
+    let rows = if v.duels.spectating() {
+        watcher_rows(v.duels.matches.running())
+    } else if v.duels.replay.is_some() {
+        replay_rows()
+    } else {
+        key_rows()
+    };
     let keys = key_cheat(kit, v.app.settings().duel.keys_shown, &rows);
     let high = |keys| measure(keys, Constraints::up_to(width, INFINITY)).bounds.height;
     let keys_high = keys.as_ref().map_or(0, high);
@@ -247,6 +253,29 @@ fn watcher_rows(running: bool) -> Vec<(String, &'static str)> {
     let esc = if running { "Stop the match" } else { "Back to your duel" };
     let rest = key_rows().into_iter().filter(|(_, does)| ["Walk the table", "Coordinates"].contains(does));
     super::chrome::key_of(DeskAction::Dismiss).map(|key| (key, esc)).into_iter().chain(rest).collect()
+}
+
+/// The keys a replay has on the table: a player's do nothing there.
+fn replay_rows() -> Vec<(String, &'static str)> {
+    let rows = [
+        (DeskAction::ReplayBack, "Step back"),
+        (DeskAction::ReplayForward, "Step on"),
+        (DeskAction::ReplayBackPhase, "Phase back"),
+        (DeskAction::ReplayForwardPhase, "Phase on"),
+        (DeskAction::ReplayBackTurn, "Turn back"),
+        (DeskAction::ReplayForwardTurn, "Turn on"),
+        (DeskAction::ReplayStart, "The start"),
+        (DeskAction::ReplayEnd, "The end"),
+        (DeskAction::ReplayPlay, "Play or pause"),
+        (DeskAction::ReplayBranch, "What if"),
+        (DeskAction::ReplayDelete, "Cut the step"),
+        (DeskAction::DuelSolve, "Solve the turn"),
+    ];
+    let key = |a: DeskAction| {
+        let row = desk_shortcuts::ALL.iter().find(|r| r.action == a && r.scope == DeskScope::Replay);
+        row.map(|r| desk_shortcuts::kbd(&r.chord, cfg!(target_os = "macos")))
+    };
+    rows.into_iter().filter_map(|(a, does)| Some((key(a)?, does))).collect()
 }
 
 /// `Keys`: a key's name, where there are keys to press.

@@ -190,7 +190,7 @@ impl Duels {
     pub(crate) fn across(&self, app: &App) -> bool {
         self.game.as_ref().is_some_and(|g| !g.state.solo)
             && self.net.role.is_none()
-            && app.settings().duel.ai_knowledge != brief::FULL
+            && self.ai_knows(app) != brief::FULL
     }
 
     /// Ai's watches were left for a hand: they go when it sits at the other seat, and not because the page was opened again.

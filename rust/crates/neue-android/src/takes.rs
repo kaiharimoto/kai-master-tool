@@ -86,6 +86,10 @@ mod tests {
         let read = read("PictureRead.java");
         let (first, after) = read.split_once("PictureKind.known(bytes)").expect("its bytes say what it is");
         assert!(!first.contains("decodeByteArray"), "what the app reads itself stays as it came");
+        // Android 9 and later: by the decoder that turns a picture as its file says, for the PNG or JPEG made of it cannot say it any more.
+        assert!(after.contains("SDK_INT >= 28 ? decoded(bytes) : before(bytes)"), "turned where Android can");
+        assert!(after.contains("setTargetSampleSize(PictureKind.sample("), "made smaller there as well");
+        assert!(after.contains("static byte[] kept(byte[] bytes)"), "what `platform::picture` asks for by its name");
         let size = after.find("inSampleSize = PictureKind.sample(").expect("made smaller as it is read");
         assert!(
             after.find("inJustDecodeBounds = true").is_some_and(|at| at < size),

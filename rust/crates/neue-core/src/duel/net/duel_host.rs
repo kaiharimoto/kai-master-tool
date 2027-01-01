@@ -603,6 +603,7 @@ pub fn update(
         deck: None,
         score: None,
         game: None,
+        taken: None,
     })
 }
 

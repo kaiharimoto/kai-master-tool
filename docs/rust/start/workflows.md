@@ -1,7 +1,7 @@
 # The workflows, the day after
 
 > What `.github/workflows/` is once the Kotlin app is out of the tree. `tools/rewrite/after-the-switch.sh` puts all of it in place, and this page
-> says why. Nothing here is done yet. Linted with actionlint, and read; **nothing was dispatched**.
+> says why. On the joined tree `switched.sh` has run and this has not: `rust.yml` stands as below, and what *goes* is still there. Linted with actionlint, and read; **nothing was dispatched**.
 
 ## What goes, and what has to guard its part afterwards
 
@@ -29,7 +29,7 @@ workflow left names is there. **None of these workflows was run in that state.**
 | `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | The signing key's change, tried with a key made for it | What Android does with a changed key was tried and does not turn on whose APK it is ([what it showed](../../release/android-key.md#what-the-rehearsal-showed)); the signing and the rehearsal's scripts stay in `tools/android/`. **If the key has not changed by then**: `rust-release.yml` signs with the old key alone, and [its patch](../../release/rust-release-sign.patch) waits for the new one's print. `rust-android-sign-rehearsal.yml` tries that patch's script and goes once the patch is in |
 | `switch-scripts.yml` | The two scripts that make this change, tried on a copy | Nothing: they have been run |
 | `rust-week-boxes.yml` | The boxes of the page kai follows in the week of the switch, run on Windows as they stand there | Nothing: that week is over. It stays until then, for the way back is in the page |
-| `rust.yml`'s Kotlin jobs | The port is Kotlin at this commit; databases read both ways; whole ladders and maps | Nothing to compare with. Old data is held by `fixtures/old`, `fixtures/backups` and the trial below. The engine's trace and the ladder's games are kept in `fixtures/whole/`, and `rust.yml`'s `rust` plays them again: the trace on every system, the ladder on Linux (`trace-gate`, `ladder-gate`): Kotlin's last run writes them (`tools/rewrite/whole-games.sh`), and `switched.sh` stops until they are there. The Mapper's whole maps, 500 hands a deck, are kept beside them and mapped again by a job of their own (`mapper`, `mapper-gate`), some ten minutes |
+| `rust.yml`'s Kotlin jobs | The port is Kotlin at this commit; databases read both ways; whole ladders and maps | Nothing to compare with. Old data is held by `fixtures/old`, `fixtures/backups` and the trial below. The engine's trace and the ladder's games are kept in `fixtures/whole/`, and `rust.yml`'s `rust` plays the trace again on every system (`trace-gate`); the ladder's are kept and played no more, since the referee's mends: Kotlin's last run writes them (`tools/rewrite/whole-games.sh`), and `switched.sh` stops until they are there. The Mapper's whole maps, 500 hands a deck, are kept beside them and mapped again by a job of their own (`mapper`, `mapper-gate`), some ten minutes |
 | …, random inputs | The readers of other people's words, on words nobody thought of | `neue-lanes --test hurt`, on the lanes' own kept inputs. A few of every lane with the other tests, a new lane from the day it is one: no panic, and a time and a size for each. Every reader that also writes reads its own words again as the same thing, and keeps the unknown fields it kept (`hurt/again.rs`; a new one fails until it has a line there). The script puts the long share in `rust.yml`: `NEUE_HURT_SEED=${{ github.run_number }} NEUE_HURT_CASES=10000 cargo test --release -p neue-lanes --test hurt -- --ignored for_long --nocapture` (some four minutes once built). What it finds it says with the seed that finds it again |
 
 ### The README's pictures
@@ -57,7 +57,7 @@ of today show card art. **The six there now are still Kotlin's**, of real cards:
 | `update-by-itself.yml` | Not. A released app updates itself to the newest by its own updater, on each system. By hand after every release, with the one before it |
 | `windows-letters.yml` | It takes the Kotlin app's last installer from GitHub, and the update's scripts from the core |
 | `rust-power-cut.yml` | On the folder Kotlin wrote last, which is kept (`fixtures/whole/home.tar.gz`), and without Kotlin's reading of the disks. The cut inside a batch is the Rust app's alone |
-| `release-rust-preview.yml`, `rust-android-trial.yml` | Not. They go at the switch if kai wants no preview beside the app |
+| `rust-ear.yml` (the program read by Orca, NVDA and VoiceOver), `rust-phone-duel.yml` (a whole duel by finger on emulators, and by mouse) | The three `ref` lines of the first go, as its head says. By hand, and as their own files change |
 
 ## `rust.yml`
 

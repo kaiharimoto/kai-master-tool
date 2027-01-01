@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
+use neue_core::ai::drafts::Draft;
 use neue_core::ai::report::book::book_freshness::Status;
 use neue_core::ai::report::book::book_notes::BookNotes;
 use neue_core::ai::report::book::guide_book::{self, Chapter};
@@ -26,6 +27,7 @@ use super::reviewing::{self, Change, Checked, Filter, label};
 use super::shelf::{self, Books};
 use crate::brought::{self, For};
 use crate::desk::Input;
+use crate::drafts;
 use crate::library;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
@@ -289,6 +291,17 @@ struct Deciding {
     draft: ReviewRecord,
 }
 
+/// What is written of a decision, each by its name.
+fn written_of(record: &mut ReviewRecord) -> [(&'static str, &mut String); 5] {
+    [
+        ("reason", &mut record.reason),
+        ("evidence", &mut record.evidence),
+        ("reviewer", &mut record.reviewer),
+        ("independent", &mut record.independent),
+        ("counterexample", &mut record.counterexample),
+    ]
+}
+
 /// What the dialog shows.
 enum View {
     /// The passages.
@@ -426,7 +439,11 @@ impl Reviews {
         (self.view, self.discard, self.writing, self.message) = (View::Queue, false, None, String::new());
     }
 
-    fn open(&mut self, key: &str) {
+    fn kept_by(&self, key: &str) -> String {
+        format!("review|{}|{key}", self.deck)
+    }
+
+    fn open(&mut self, app: &App, key: &str) {
         let Some(item) = self.all().iter().find(|i| i.key == key).cloned() else { return };
         self.baseline = self.notes.clone();
         let original = self.baseline.review(key).cloned();
@@ -441,7 +458,16 @@ impl Reviews {
             at: 0,
         };
         let initial = original.clone().filter(|_| !item.stale).unwrap_or_else(fresh);
-        let draft = initial.clone();
+        let mut draft = initial.clone();
+        // What was written as the app was ended. A decision changed elsewhere since stands, and is not put back.
+        if let Some(had) = drafts::take(app, &self.kept_by(key)) {
+            for (name, said) in written_of(&mut draft) {
+                *said = had.over(name, said);
+            }
+            let status = had.words.get(STATUS).filter(|word| word.base == format!("{:?}", initial.status));
+            let status = status.and_then(|word| DECISIONS.iter().find(|one| format!("{one:?}") == word.text));
+            draft.status = status.copied().unwrap_or(draft.status);
+        }
         self.view = View::Passage(Box::new(Deciding { item, original, initial, draft }));
         self.message = String::new();
         self.writing = None;
@@ -784,7 +810,7 @@ impl Dialog for Reviews {
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         if let Some(key) = name.strip_prefix(PASSAGE) {
-            self.open(key);
+            self.open(app, key);
             return After::Stays;
         }
         let chosen = |prefix: &str| name.strip_prefix(prefix).and_then(|at| at.parse::<usize>().ok());
@@ -804,7 +830,9 @@ impl Dialog for Reviews {
             CLOSE => return After::Closes,
             SETUP => {
                 self.baseline = self.notes.clone();
-                self.view = View::Setup(self.notes.review_scope.clone());
+                let (scope, had) = (&self.notes.review_scope, drafts::take(app, &self.kept_by(SCOPE)));
+                self.view =
+                    View::Setup(had.map_or_else(|| scope.clone(), |had| cut(&had.over(SCOPE, scope), SCOPE_MOST)));
                 (self.message, self.writing) = (String::new(), None);
             }
             BACK => self.leave(),
@@ -844,6 +872,26 @@ impl Dialog for Reviews {
 
     fn put_away(&mut self, app: &mut App) {
         app.scrolls.remove(LIST);
+    }
+
+    fn out_of_sight(&mut self, app: &mut App) {
+        let of = Draft::of(&self.deck);
+        match &mut self.view {
+            View::Queue => {}
+            View::Setup(scope) => {
+                let draft = of.with(SCOPE, scope, &self.notes.review_scope);
+                drafts::put(app, &self.kept_by(SCOPE), draft);
+            }
+            View::Passage(on) => {
+                let (now, was) = (&mut on.draft, &mut on.initial);
+                let mut draft = of.with(STATUS, &format!("{:?}", now.status), &format!("{:?}", was.status));
+                for ((name, now), (_, was)) in written_of(now).into_iter().zip(written_of(was)) {
+                    draft = draft.with(name, now, was);
+                }
+                let key = on.item.key.clone();
+                drafts::put(app, &self.kept_by(&key), draft);
+            }
+        }
     }
 
     fn back(&mut self, _: &mut App) -> bool {

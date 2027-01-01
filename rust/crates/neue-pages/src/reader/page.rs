@@ -53,6 +53,7 @@ use super::trail::{Place, Trail, Visit};
 use super::{card, chrome, cut, editing, exports, tools, type_of_books};
 use crate::builder::Arrangement;
 use crate::desk::Input;
+use crate::drafts;
 use crate::faces;
 use crate::groups;
 use crate::library;
@@ -341,6 +342,7 @@ pub fn open(app: &mut App, deck: Option<&str>) {
     };
     app.scrolls.remove(LIST);
     sync::open_guide(app, &id);
+    shelf::take_up(app, &id);
     let reader = Reader::new(app, id);
     app.open_dialog(reader);
 }
@@ -879,7 +881,12 @@ impl Reader {
     /// How far down the list stands, held to its ends.
     pub fn down(&self, app: &App, tops: &[i32], tall: i32) -> i32 {
         let by = self.owed.get().or_else(|| self.kept(app, tops)).unwrap_or_else(|| app.scrolled(LIST));
-        by.min(tops.last().copied().unwrap_or(0) + self.end_room() - tall).max(0)
+        let last = tops.last().copied().unwrap_or(0);
+        // The room under it is measured only where the last row is in sight: this is asked some ten times a frame.
+        if by + tall <= last {
+            return by.max(0);
+        }
+        by.min(last + self.end_room() - tall).max(0)
     }
 
     /// The room under the last row.
@@ -925,10 +932,9 @@ impl Reader {
         list: &List,
         tops: &[i32],
         (by, tall, head): (i32, i32, i32),
-        end: i32,
     ) -> (Option<usize>, Option<String>) {
-        let whole = tops.last().copied().unwrap_or(0) + end;
-        let ended = by > 0 && by + tall >= whole;
+        let under = tops.last().copied().unwrap_or(0);
+        let ended = by > 0 && by + tall >= under && by + tall >= under + self.end_room();
         let shown = |i: usize| tops[i + 1] > tops[i] && tops[i] < by + tall && tops[i + 1] > by;
         let first = first_at(tops, by);
         let at = (first..list.rows.len())
@@ -1109,8 +1115,7 @@ impl Reader {
         let chapter = self.laid().and_then(|list| {
             let tops = self.tops_now(app, &list)?;
             let by = self.down(app, &tops, self.tall());
-            let end = self.end_room();
-            self.here(&list, &tops, (by, self.tall(), self.head(kit, &list)), end).0
+            self.here(&list, &tops, (by, self.tall(), self.head(kit, &list))).0
         });
         let title = chapter.and_then(|i| self.book.as_ref()?.chapters.get(i)).map(|c| c.title.clone());
         self.trail.follow(Place { row, offset, title: title.unwrap_or_else(|| "previous page".into()) });
@@ -1511,6 +1516,7 @@ impl Dialog for Reader {
             // The reader alone turns to it: the deck on the builder may not be saved.
             self.put_away(app);
             sync::open_guide(app, deck);
+            shelf::take_up(app, deck);
             *self = Reader::new(app, deck.to_string());
             app.scrolls.remove(LIST);
             return After::Stays;
@@ -1582,6 +1588,10 @@ impl Dialog for Reader {
     fn put_away(&mut self, app: &mut App) {
         let place = self.place.borrow().clone();
         forget(app, &self.deck, place, self.left());
+    }
+
+    fn out_of_sight(&mut self, app: &mut App) {
+        drafts::put(app, &shelf::left_key(&self.deck), self.left().draft(&self.deck));
     }
 
     fn back(&mut self, app: &mut App) -> bool {
@@ -1972,7 +1982,7 @@ impl Reader {
         let (kit, list) = (self.kit.borrow().clone()?, self.laid()?);
         let (tops, tall) = (self.tops(&kit, app, &list, self.size.get().0), self.tall());
         let by = self.down(app, &tops, tall);
-        self.here(&list, &tops, (by, tall, self.head(&kit, &list)), self.end_room()).0
+        self.here(&list, &tops, (by, tall, self.head(&kit, &list))).0
     }
 
     /// `editChoices`: the passages the row called `row` draws that somebody wrote: its own words, and the section's title
@@ -2036,7 +2046,7 @@ impl Reader {
             return false;
         }
         let Some(kit) = self.kit.borrow().clone() else { return false };
-        let (chapter, section) = self.here(list, tops, (by, tall, self.head(&kit, list)), self.end_room());
+        let (chapter, section) = self.here(list, tops, (by, tall, self.head(&kit, list)));
         let chapter = chapter.and_then(|i| self.book.as_ref()?.chapters.get(i)).map(|c| c.id.clone());
         let here = section.or(chapter);
         if here == self.followed {

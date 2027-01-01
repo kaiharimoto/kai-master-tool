@@ -1609,6 +1609,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/wire/provider_trouble.rs", "BROKE_WITHIN", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "broke_off", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "REFUSED", "OpenAiStream::finish says it, which ai-wire's streams ask"),
+    ("ai/wire/provider_trouble.rs", "REFUSED_MIDWAY", "AgentLoop::run says it, which ai-loop asks"),
     ("ai/wire/provider_trouble.rs", "passing", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "flat", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "UNCOUNTED", "AgentLoop::run says it, which ai-loop asks"),
@@ -4056,6 +4057,10 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/unsent.rs", "unsent", "../neue-core/tests/unsent.rs"),
     ("prep/next_round.rs", "next_round", "../neue-core/tests/next_round.rs"),
     ("prep/next_round.rs", "NextRound", "../neue-core/tests/next_round.rs"),
+    ("ai/drafts.rs", "drafts", "../neue-core/tests/drafts.rs"),
+    ("ai/drafts.rs", "Word", "../neue-core/tests/drafts.rs"),
+    ("ai/drafts.rs", "Draft", "../neue-core/tests/drafts.rs"),
+    ("ai/drafts.rs", "Drafts", "../neue-core/tests/drafts.rs"),
     ("ai/held.rs", "held", "../neue-core/tests/held.rs"),
     ("ai/lint/claim.rs", "claim", "../neue-core/tests/lint.rs"),
     ("ai/lint/claim.rs", "Move", "../neue-core/tests/lint.rs"),
@@ -4198,6 +4203,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/better/weak.rs", "Group", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Cost", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Absent", "../neue-core/tests/weak.rs"),
+    // A guide written over one that a newer app wrote in: Kotlin's Ai leaves out what it does not know.
+    ("ai/report/book/guide_over.rs", "guide_over", "../neue-core/tests/guide_over.rs"),
     // A room of the Lounge kept through a crash: Kotlin has it in memory alone.
     ("duel/lounge/room_kept.rs", "room_kept", "../neue-core/tests/room_kept.rs"),
     ("duel/lounge/room_kept.rs", "Player", "../neue-core/tests/room_kept.rs"),

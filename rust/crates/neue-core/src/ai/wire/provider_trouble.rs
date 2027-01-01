@@ -28,6 +28,8 @@ pub const COUNTED_IN_PART: &str = "Only part of what it cost is known.";
 pub const NOTHING: &str = "The model answered with nothing. Ask again, or say it another way.";
 /// `REFUSED`: what a refusal with no words of its own says.
 pub const REFUSED: &str = "I can't help with that one.";
+/// An answer that the provider began and then refused.
+pub const REFUSED_MIDWAY: &str = "The provider stopped this answer before its end. What it had said by then is kept.";
 /// `TOO_LONG`: what stands after a provider's own words for a conversation it cannot read whole.
 pub const TOO_LONG: &str = "This conversation is longer than the model can read. Open Context and press \u{201c}Start fresh with a summary\u{201d} to go on with a short version of it.";
 /// `PATIENCE`: the longest wait a provider may ask for, in seconds, that is waited rather than said.

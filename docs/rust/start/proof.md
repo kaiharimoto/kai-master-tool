@@ -61,7 +61,7 @@ kit's page warned of the one fault (a row that fits a desk is cut on a phone: th
 | A key | The person's alone: Ai was told to move "with `duel_act`" when it asked for *Mute*, and `tools_law` was red | Said where the words are |
 | A key | The palette's rows of a page are in the page, not in `commands.rs`; `desk-menu-bar` moves with every key; `ai-catalogue` only with one that Ai may run | Said |
 | The first page | Nothing said that a key is in the builder's page, whatever page it is for | Said |
-| Kept answers | A state added to a `shots.json` that nobody drew passes without a word where the folder has no test for it (`takes`) | Said. A test for every folder would be better |
+| Kept answers | A state added to a `shots.json` that nobody drew passes without a word where the folder has no test for it (`takes`) | `neue-pages --test every_picture` asks it of every folder |
 | `switched.sh` | Its head did not say that `fixtures/whole/` comes first, or how to try it without | Said |
 
 ## A fourth, on the joined tree
