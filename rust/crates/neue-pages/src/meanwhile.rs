@@ -12,6 +12,13 @@ pub(crate) struct Arrived {
     pub now: Option<String>,
 }
 
+/// Whether the file at `at`, in the app's folder, is one that a lesson may write in: Ai's notes, guides, books and skills, and the
+/// Shootout's rubric.
+fn learned(at: &str) -> bool {
+    let book = at.strip_suffix(".book.json").is_some();
+    ["ai/", "shootout/"].iter().any(|folder| at.starts_with(folder)) && (book || at.strip_suffix(".md").is_some())
+}
+
 /// What came since it was last asked; none where no lesson listens.
 #[derive(Debug, Clone, Default)]
 pub struct Meanwhile(Arc<Mutex<Option<Vec<Arrived>>>>);
@@ -29,14 +36,19 @@ impl Meanwhile {
         (was, now): (Option<&[u8]>, Option<&[u8]>),
         step: impl FnOnce() -> Result<(), E>,
     ) -> Result<(), E> {
+        // A picture, a conversation or a replay is nothing that a lesson writes in, and is not kept for it.
+        if !learned(at) {
+            return step();
+        }
+        let text = |of: Option<&[u8]>| of.map(|bytes| std::str::from_utf8(bytes).map(String::from)).transpose();
+        let (Ok(was), Ok(now)) = (text(was), text(now)) else { return step() };
         let mut listens = self.hold();
         let Some(all) = listens.as_mut() else {
             drop(listens);
             return step();
         };
         step()?;
-        let text = |of: Option<&[u8]>| of.map(|bytes| String::from_utf8_lossy(bytes).into_owned());
-        all.push(Arrived { at: at.to_string(), was: text(was), now: text(now) });
+        all.push(Arrived { at: at.to_string(), was, now });
         Ok(())
     }
 }

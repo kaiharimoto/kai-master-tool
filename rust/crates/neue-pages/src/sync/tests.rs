@@ -2790,6 +2790,11 @@ fn what_comes_is_told_to_a_lesson_that_is_open() {
     pair.desk.write(at, one);
     pair.sync(&pair.desk);
     *pair.phone.app.borrow().meanwhile.hold() = Some(Vec::new());
+    // A talk's picture, a conversation and a replay come as well, and are none of a lesson's.
+    for other in ["ai/images/t/one.png", "ai/sessions/t.json", "duel/replays/r.json"] {
+        pair.desk.write(other, "{}");
+    }
+    pair.sync(&pair.desk);
     for (next, told) in [(None, (None, Some(one))), (Some(two), (Some(one), Some(two)))] {
         if let Some(next) = next {
             pair.desk.write(at, next);
@@ -2798,8 +2803,7 @@ fn what_comes_is_told_to_a_lesson_that_is_open() {
         pair.sync(&pair.phone);
         let (was, now) = told;
         let (was, now) = (was.map(String::from), now.map(String::from));
-        let guide: Vec<_> = came().expect("it listens").into_iter().filter(|one| one.at == at).collect();
-        assert_eq!(guide, [crate::meanwhile::Arrived { at: at.into(), was, now }]);
+        assert_eq!(came().expect("it listens"), [crate::meanwhile::Arrived { at: at.into(), was, now }]);
     }
     *pair.phone.app.borrow().meanwhile.hold() = None;
     pair.desk.write(at, one);
