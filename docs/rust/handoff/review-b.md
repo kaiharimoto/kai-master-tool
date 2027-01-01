@@ -359,4 +359,21 @@
 - **r62-book's B1707**, a person's own words in a guide: yes to `f2d84e2cec` by itself. Not yet to `82b70d9a10` and `e7d14245d3`: what Ai names in `theirs`
   is taken as asked for in any answer to the person. After "Update the guide for the new list." it replaced three passages of theirs, the window said
   nothing, and its own words were noted as the person's.
+- **Ai's half of the second tree as one difference, once more**, `b670a5dabc..d65cebbe03`. To `44ff01bbbd` it was read before (above); this time all that
+  came after it in that half, and what had not been read as one: the tools' chokepoint (`tools/policy.rs`, `tools/mod.rs`, `opened.rs`), the tools for
+  notes, guide, siding, goals, questions and siding's questions, `lint.rs`, the conversations beside the panel, *What is weak*. Each was right by itself.
+  The first two have tests that fall, last in `review-b/pairs_tests.rs.txt`:
+  1. **The note of a swarm beside the panel, where its deck stands in a web, is written under the name of the deck the person has open, and is held to
+     that deck's rules and not to its own.** A swarm keeps to its deck (`caller.about`) in `target`, and so the note goes to the right web; but the name
+     put before it (`builder.named()`, `tools/memory.rs` `memory`) and the deck whose rules are asked (`whose_rules`, `builder.deck_id`) are the
+     builder's. Ran: "[Glass Bells] Lanterns hang in threes." stands in the web's notes, for a swarm on Paper Lanterns with a rule against those very
+     words; with its own deck open the rule refuses it. `memory_report` names the guide of the open deck to it the same way, by reading.
+  2. **What Ai opens by one of the app's actions it is told the person opened.** `run_action` leaves `NEW_DECK` and `WEB_NEXT` to be done after the
+     answer, and `knows_what_it_opened` (B1649) looks before that. Its next write is refused with "the person opened something else while you were
+     answering". Nothing goes to a wrong deck; a round is lost, and Ai may tell the person so.
+  3. By reading: **an agent's *Ask me first* is answered without all of it.** The panel's card cuts what is long and has *Show all* (`Asked::Confirm`'s
+     `whole`); `put` hands an agent's question on with the cut words alone, to the tray and the phone. That something was left out is said there.
+  neue-runs whole at `d65cebbe03`: 307 passed, `crews_played` fell for its kept answer. Nothing was found of a store read in two shapes, of a write
+  with two judges, or of what is held back for kai being reached from elsewhere: *What is weak*, the lines in the search and a goal's end were looked at.
+  Not read line by line: the tools for the World, the Mapper, the duel and presentations, the panel's drawing, and the tests.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.

@@ -162,3 +162,71 @@ fn a_no_that_had_to_wait_is_carried_out_once_it_can_be() {
     assert_eq!(all, [(1, UNDONE.to_string()), (2, UNDONE.to_string())]);
     assert_eq!(read(&room, GUIDE), "- An old line.\n");
 }
+
+// ---- On d65cebbe03: these two go into goals_tests.rs (it has Gate, deck, begins and last_of) and opened_tests.rs (room_of, TWO_MORE, answers). ----
+
+/// The note of a swarm beside the panel, whose deck stands in a web: it is its own deck's by name, and its own deck's rules are asked.
+/// It falls: the note reads "[Glass Bells] Lanterns hang in threes." and the rule of Paper Lanterns is never asked.
+#[test]
+fn a_swarms_note_in_a_web_is_of_its_own_deck() {
+    use neue_core::ai::lint::{claim, rule, standing};
+    use neue_pages::webs::Webs;
+    let gate = Gate::default();
+    let opens = gate.clone();
+    let mut room = Room::new(move |body| {
+        if !body.contains("Learn the lanterns") || body.contains("Your role: scout") {
+            return Says::Words("Good evening.");
+        }
+        if body.contains("\"role\":\"tool\"") {
+            return Says::Words("Done for now.");
+        }
+        opens.waits();
+        Says::Calls("memory", r#"{"action":"add","scope":"deck","text":"Lanterns hang in threes."}"#)
+    })
+    .0;
+    room.host.app.update_settings(|s| s.ai.connections[0].window = Some(200_000));
+    let mine = deck(&mut room);
+    let app = &mut room.host.app;
+    let hall = app.with(|webs: &mut Webs, app| webs.create(app, "Hall"));
+    let mine = app.with(|webs: &mut Webs, app| webs.add_from_library(app, &hall, &mine)).expect("in it");
+    assert!(library::load(app, &mine));
+    let says = rule::Says { form: rule::WORDS.into(), words: "hang in threes".into(), ..Default::default() };
+    let wrong = claim::of_words(vec!["Lanterns hang in threes.".into()], Vec::new());
+    let wrong = rule::Mistake { claim: wrong, place: "memory:deck".into(), why: "They do not.".into(), when: 100 };
+    let (mut rules, cards) = (rule::Rules::default(), app.builder.cards.clone());
+    standing::make(&mut rules, says, rule::PERSON, wrong, &Default::default(), &cards).expect("a rule");
+    room.root.create_dir("ai/rules").expect("made");
+    let text = rule::write(&rules).expect("text");
+    room.root.write(&format!("ai/{}", rule::path(&mine)), text.as_bytes()).expect("kept");
+    let talk = begins(&mut room, run_profile::preset(FREE_HAND, "ask", None, None));
+    room.until("it works", |room| room.host.app.held::<AiState>()?.running().then_some(()));
+    hands::new_chat(&mut room.host.app);
+    room.host.app.builder.deck_id = None;
+    room.host.app.builder.name = "Glass Bells".into();
+    library::save_builder(&mut room.host.app).expect("the other deck is kept");
+    gate.0.store(true, Ordering::SeqCst);
+    room.until("over", |room| room.runs.crews().budgeted(&talk).is_none().then_some(()));
+    let notes = room.root.read(&format!("ai/webs/{hall}.md")).unwrap_or_default();
+    let notes = String::from_utf8_lossy(&notes);
+    assert!(!notes.contains("Glass Bells"), "another deck's name stands before it: {notes}");
+    assert!(!notes.contains("hang in threes"), "its own deck's rule was not asked: {notes}");
+}
+
+/// What Ai opened itself by one of the app's actions it knows. It falls for both: "the person opened something else while you were answering".
+#[test]
+fn what_it_opens_by_an_action_is_its_own() {
+    for action in ["NEW_DECK", "WEB_NEXT"] {
+        let turns = Box::leak(format!(r#"{{"action":"{action}"}}"#).into_boxed_str());
+        let (mut room, ids, gate) = room(&[("run_action", turns.to_string()), ("edit_deck", TWO_MORE.into())]);
+        let app = &mut room.host.app;
+        let hall = app.with(|webs: &mut Webs, app| webs.create(app, "Hall"));
+        let put = ids.map(|id| app.with(|webs: &mut Webs, app| webs.add_from_library(app, &hall, &id)).expect("put in"));
+        assert!(library::load(app, &put[0]));
+        app.go(PageId::Builder, None);
+        room.ticks(3);
+        gate.store(true, Ordering::SeqCst);
+        room.says("Open that and put two in");
+        let talk = room.answered();
+        assert!(answers(&talk).iter().all(|(wrong, _)| !wrong), "{action}: {:?}", answers(&talk));
+    }
+}
