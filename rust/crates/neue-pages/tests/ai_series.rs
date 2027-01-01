@@ -252,7 +252,10 @@ fn a_switch_that_goes_off_by_the_rules_is_said_once_and_in_nobody_s_place() {
     assert!(w.says("The deck could not be saved") && kept(&w).in_use, "{:?}", w.said());
     later(&mut w, 6_000);
     until(&mut w, "said", |w| {
-        w.mentions("\u{201c}Use it at the table\u{201d} is off for \u{201c}Lantern Parade\u{201d}.")
+        w.mentions(
+            "\u{201c}Use it at the table\u{201d} is off for \u{201c}Lantern Parade\u{201d}. How a game is judged was mended, so its run \
+             has to be made again.",
+        )
     });
     assert!(!kept(&w).in_use && kept(&w).pass && w.says("Test scores"), "{:?}", w.said());
     // Not at the next start.

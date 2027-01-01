@@ -53,8 +53,8 @@ const USE: &str = "ai:series:use";
 /// `GAMES_A_MATCH` and `SECONDS_A_GAME`: by which its time is said.
 const GAMES: f64 = 2.5;
 const SECONDS: f64 = 7.0;
-/// How long the note of a switch that went off stands, in milliseconds: there is a good deal to read.
-const READ_IN: i64 = 20_000;
+/// How long the note of a switch that went off stands, in milliseconds.
+const READ_IN: i64 = 12_000;
 const UNREAD: &str =
     "This deck's last run is there and could not be read, so it is left as it is and nothing is played.";
 
@@ -389,15 +389,14 @@ const NAMED: usize = 3;
 
 fn went_off(names: &[String]) -> Option<String> {
     let quoted: Vec<String> = names.iter().take(NAMED).map(|name| format!("\u{201c}{name}\u{201d}")).collect();
-    let (of, run, deck) = match names.len() {
+    let (of, runs) = match names.len() {
         0 => return None,
-        1 => (quoted.join(""), "Its run was", "the deck"),
-        n if n > NAMED => (format!("{} and {} more", quoted.join(", "), n - NAMED), "Their runs were", "each deck"),
-        _ => (quoted.join(" and "), "Their runs were", "each deck"),
+        1 => (quoted.join(""), "its run has"),
+        n if n > NAMED => (format!("{} and {} more", quoted.join(", "), n - NAMED), "their runs have"),
+        _ => (quoted.join(" and "), "their runs have"),
     };
     Some(format!(
-        "\u{201c}Use it at the table\u{201d} is off for {of}. {run} judged by rules that were mended since, so it is asked \
-         again: open {deck}, and prepare a run under Test scores."
+        "\u{201c}Use it at the table\u{201d} is off for {of}. How a game is judged was mended, so {runs} to be made again."
     ))
 }
 
