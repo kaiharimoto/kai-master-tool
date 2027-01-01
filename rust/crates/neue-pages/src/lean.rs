@@ -48,6 +48,8 @@ pub(crate) struct Lean {
     laid: RefCell<HashMap<Slot, bool>>,
     /// How far up each card is that is on its way to standing out of the page, or back into it.
     standing: RefCell<Vec<(Slot, f32)>>,
+    /// How each card of the deck leant as it was last painted, and where, by its name on the page.
+    drawn: RefCell<HashMap<String, (Rect, LeanPose)>>,
 }
 
 impl Lean {
@@ -59,11 +61,28 @@ impl Lean {
         self.risen.take();
         self.laid.take();
         self.standing.take();
+        self.drawn.take();
     }
 
     /// How much larger than its cell the card in `slot` is now, which rests `at_rest` larger.
     fn stands(&self, slot: Slot, at_rest: f32) -> f32 {
         self.standing.borrow().iter().find(|(own, _)| *own == slot).map_or(at_rest, |(_, up)| *up)
+    }
+
+    /// The lean of the card called `name` as it is painted now, in `bounds`.
+    fn draws(&self, name: &str, bounds: Rect) -> LeanPose {
+        let pose = self.over(bounds);
+        let mut drawn = self.drawn.borrow_mut();
+        match drawn.get_mut(name) {
+            Some(was) => *was = (bounds, pose),
+            None => drop(drawn.insert(name.to_string(), (bounds, pose))),
+        }
+        pose
+    }
+
+    /// Whether a card of the deck leans otherwise now than it was painted.
+    fn stale(&self) -> bool {
+        self.drawn.borrow().values().any(|(bounds, was)| self.over(*bounds) != *was)
     }
 
     /// The lean of a card laid out in `bounds`.
@@ -124,7 +143,7 @@ pub(crate) fn leaning(
     let raise = if selected { SELECT_RAISE } else { 0.0 };
     lean.laid.borrow_mut().insert(slot, selected);
     let drawn = move |bounds: Rect| {
-        let own = if deck { lean.over(bounds) } else { LeanPose::REST };
+        let own = if deck { lean.draws(&name, bounds) } else { LeanPose::REST };
         if own != LeanPose::REST {
             lights.tips(slot, own.light(MAX_DEGREES));
         } else if !deck {
@@ -291,13 +310,15 @@ impl Motion {
         trails || !self.stands.is_empty() || !self.field.settled() || self.rises.iter().any(|rise| rise.moves(time))
     }
 
-    /// A frame at `time`. Whether anything moved: the page is painted again.
+    /// A frame at `time`. Whether a card stands otherwise than it is painted, and the page is painted again: the bump follows the pointer
+    /// all over the builder, and most of that is out of every card's reach.
     pub fn step(&mut self, lean: &Lean, time: i64) -> bool {
         // What has come to rest is where it was going, and the frame that brings it there is the last.
         if self.last.is_none() && !self.moves(time) {
             return false;
         }
         let goes = self.moves(time);
+        let hands = self.carried.is_some() || !self.rises.is_empty() || !self.stands.is_empty();
         let dt = self.last.map_or(1.0 / 60.0, |last| ((time - last) as f32 / 1000.0).clamp(0.0, 0.1));
         self.last = goes.then_some(time);
         self.field.step(dt);
@@ -315,7 +336,7 @@ impl Motion {
         self.show_standing(lean);
         *lean.risen.borrow_mut() = self.rises.iter().map(|rise| (rise.name.clone(), rise.at(time))).collect();
         self.rises.retain(|rise| rise.down || rise.moves(time));
-        true
+        hands || lean.stale()
     }
 
     /// When the next frame is wanted: at once while anything moves, or has just stopped.
@@ -353,6 +374,32 @@ mod tests {
         assert_eq!(lean.over(Rect { x: 1_100, ..CARD }), LeanPose::REST, "a card far off is flat");
         let under = under_the_bump(&Rc::new(lean));
         assert_eq!(under(&[Rect { x: 0, ..CARD }, CARD]), Some(1));
+    }
+
+    #[test]
+    fn the_page_is_painted_again_only_while_a_card_leans_otherwise_than_it_is_painted() {
+        let (mut motion, lean, mut time) = (Motion::default(), Lean::default(), 1_000);
+        lean.draws("near", CARD);
+        // Far from it the bump follows the pointer, and there is nothing to paint.
+        for x in 0..20_u8 {
+            motion.follow(&lean, (Some((900.0 + f32::from(x) * 9.0, 800.0)), None, None), false, time);
+            time += 16;
+            assert!(!motion.step(&lean, time), "{x}");
+        }
+        // Up to it, each frame is painted until it stands.
+        motion.follow(&lean, (Some((190.0, 173.0)), None, None), false, time);
+        let mut painted = 0;
+        while motion.wakes(time).is_some() {
+            time += 16;
+            if motion.step(&lean, time) {
+                lean.draws("near", CARD);
+                painted += 1;
+            }
+        }
+        assert!(painted > 5 && lean.over(CARD) != LeanPose::REST && !lean.stale(), "{painted}");
+        // One in the air lays the deck flat, though the bump stands where it was.
+        motion.follow(&lean, (Some((190.0, 173.0)), Some((190.0, 173.0)), None), false, time);
+        assert!(motion.step(&lean, time + 16) && lean.stale());
     }
 
     #[test]
@@ -448,9 +495,9 @@ mod tests {
         lay(&mut motion, Some(two), false);
         assert!(motion.wakes(time).is_some());
         assert_eq!((up(one, false), up(two, true)), (SELECT_RAISE, 0.0), "each sets off from where it is");
-        motion.step(&lean, time);
+        assert!(motion.step(&lean, time), "painted again though no card leans");
         time += STAND_MS / 2;
-        motion.step(&lean, time);
+        assert!(motion.step(&lean, time));
         let half = crate::motion::ease(0.5) * SELECT_RAISE;
         assert!((up(two, true) - half).abs() < 1e-6 && (up(one, false) - (SELECT_RAISE - half)).abs() < 1e-6);
         // Back again half way: from where each is, and laid out meanwhile with nothing changed it goes on.

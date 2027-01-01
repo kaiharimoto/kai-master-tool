@@ -13,7 +13,7 @@ use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
-use neue_pages::ai::face::worn;
+use neue_pages::ai::face::{hold_still, worn};
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::chessy::pictures::Pictures;
@@ -169,4 +169,66 @@ fn chessy_on_a_desk() {
 #[test]
 fn chessy_on_a_phone() {
     draws_nothing_at_rest("chessy", WINDOWS[1]);
+}
+
+/// IMPROVEMENTS 41: a pointer that moves asks for no frame of the face, whose steps follow their own clock. The rate is held to the same face's
+/// with the pointer still, a moment before and after, and never to a number.
+#[test]
+fn a_pointer_on_its_way_asks_nothing_of_a_face() {
+    for persona in ["ai", "chessy"] {
+        let mut left = Left::open(persona, WINDOWS[0]);
+        if persona == "chessy" {
+            left.pictured();
+        }
+        let second = Duration::from_secs(1);
+        let (mut still, mut swept, mut moves) = (0, 0, 0);
+        left.host.dispatch(Input::Moved(700.0, 870.0));
+        left.frames(Duration::from_secs(3));
+        for _ in 0..3 {
+            left.host.app.ambient.input(left.host.now());
+            still += left.frames(second).0;
+            // To and fro where nothing answers the pointer, every two milliseconds as a quick mouse says it.
+            let until = Instant::now() + second;
+            while Instant::now() < until {
+                moves += 1;
+                left.host.dispatch(Input::Moved(600.0 + f32::from(moves % 200_u16), 870.0));
+                swept += usize::from(left.look().0);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        println!("{persona}: {still} frames with the pointer still, {swept} in {moves} moves of it");
+        assert!(still > 0 && moves > 200, "{persona}: {still} frames, {moves} moves");
+        assert!(swept <= still * 3 / 2 + 10, "{persona}: {still} frames still, {swept} as the pointer moved");
+    }
+}
+
+/// Wherever the pointer goes over the builder, what stands in the window is what a whole new frame would show: a frame nobody asked for is one
+/// that nothing needed.
+#[test]
+fn a_frame_left_out_under_the_pointer_was_the_same_picture() {
+    let mut left = Left::open("ai", WINDOWS[0]);
+    hold_still(&mut left.host.app, true);
+    left.host.invalidate();
+    left.frames(Duration::from_secs(1));
+    let (mut out, mut drawn) = (0, 0);
+    // From the pool over the deck to its foot and back, a stride at a time.
+    for n in 0..240_u16 {
+        // Two strides of three along the deck's foot, where no card is near enough to lean.
+        let (across, down) = (f32::from(n * 37 % 1_150), if n % 3 == 0 { f32::from(n * 61 % 860) } else { 850.0 });
+        left.host.dispatch(Input::Moved(100.0 + across, 20.0 + down));
+        for _ in 0..3 {
+            std::thread::sleep(Duration::from_millis(8));
+            if left.look().0 {
+                drawn += 1;
+                continue;
+            }
+            out += 1;
+            left.host.lay_out().expect("a page");
+            left.host.paint(left.surface.canvas());
+            let pixels = left.surface.peek_pixels().expect("in memory");
+            assert!(pixels.bytes() == Some(left.picture.as_slice()), "move {n}: something had moved and was not drawn");
+        }
+    }
+    println!("{drawn} frames drawn, {out} left out");
+    assert!(drawn > 100 && out > 100, "{drawn} drawn, {out} left out");
 }
