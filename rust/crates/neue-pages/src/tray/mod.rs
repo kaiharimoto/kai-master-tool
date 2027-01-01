@@ -394,7 +394,14 @@ pub(crate) fn answer(
     // Known here before it is said anywhere: an app that closes between the two still knows what it was told to do.
     let before = doings(app)?;
     let does = next.get(id).filter(|q| !deeds::is_word(q));
-    let taken = does.map_or_else(|| before.clone(), |q| before.took(deck, q));
+    let taken = does.map_or_else(
+        || before.clone(),
+        |q| {
+            // A no to what stands already is to be carried out, perhaps later: that is known here, and never read out of the tray's file.
+            let taken = before.took(deck, q);
+            if deeds::of(q).is_some_and(|kind| kind.refuses.is_some()) { taken.refused(deck, q) } else { taken }
+        },
+    );
     if taken != before {
         keep_doings(app, &taken)?;
     }
@@ -544,8 +551,13 @@ fn refuse(app: &mut App, deck: &str, id: &str) -> Result<(), String> {
     let became = did.clone().map_or_else(Became::Failed, |()| Became::Undone);
     let (was, hand) = (of(app, deck)?, Hand::here(app));
     let asks = did.is_err() && q.does.as_ref().is_some_and(|deed| deed.kind == writes::KIND);
-    let next = if asks { asking::take_back(&was, id, &hand.now())? } else { was.clone() };
+    let next = if asks { asking::reopen(&was, id, hand.now().now) } else { was.clone() };
     keep(app, deck, &was, &asking::became(&next, id, &became, &hand.now()))?;
+    let doing = doings(app)?;
+    let carried = doing.carried(deck, id);
+    if carried != doing {
+        keep_doings(app, &carried)?;
+    }
     did
 }
 

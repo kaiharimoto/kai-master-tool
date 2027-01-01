@@ -2,7 +2,7 @@
 //! whether or not the app was closed meanwhile. One that cannot be carried out then is asked again.
 
 use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook};
-use neue_core::ai::questions::telling;
+use neue_core::ai::questions::{asking, telling};
 use neue_core::ai::remote::remote_messages::Decide;
 
 use super::*;
@@ -178,6 +178,12 @@ fn a_no_that_cannot_be_carried_out_any_more_is_asked_again() {
     assert!(why.contains("so it is asked again"), "{why}");
     assert_eq!((state(&room, "s", 1).as_str(), trays(&room).open().len()), (PENDING, 1));
     assert!(read(&room, &format!("ai/{}", playbook::path(DECK))).contains("It is played."));
+    // Asked again, their word is a no still: nobody but them keeps it.
+    let reviews = room.runs.crews().reviews();
+    assert!(
+        reviews.keep("s", 1, "Claude, for you at the desk").is_err_and(|why| why.contains("said no to this write"))
+    );
+    assert!(!trays(&room).all().any(|q| q.events.iter().any(|e| e.kind == tray::BACK)), "and nobody took it back");
     press(&mut room, "ai:tray");
     let all = on_show(&mut room).join("\n");
     assert!(all.contains("it could not be done or undone"), "{all}");
@@ -212,4 +218,25 @@ fn what_cannot_be_taken_out_is_not_tried_again_by_itself() {
     makes(&room, "n2", "- One more.\n");
     questions(&mut room, 1);
     assert_eq!((failed(&room), state(&room, "s", 1).as_str()), (1, KEPT));
+}
+
+/// A no in the tray's file that this desk did not take, as a file that came by a sync may hold, sets nothing going.
+#[test]
+fn a_no_that_was_not_said_here_takes_nothing_out() {
+    let mut room = room();
+    makes(&room, "s", "- The first.\n");
+    questions(&mut room, 1);
+    let tray = trays(&room);
+    let (id, print) = tray.open().first().map(|q| (q.id.clone(), q.print())).expect("asked");
+    let here = asking::Here { now: hour(), on: "desk-9", via: "desk" };
+    let no = asking::answer(&tray, &id, &print, false, "", &here).expect("taken");
+    put(&room, &tray_file(), &tray::encode(&no).expect("written"));
+    room = room.cut();
+    opens(&mut room, 3);
+    // And something else of the reviews' moves, by which the noes are looked at.
+    makes(&room, "n2", "- The first.\n- The second.\n");
+    questions(&mut room, 1);
+    room.ticks(50);
+    assert_eq!(state(&room, "s", 1), PENDING);
+    assert!(read(&room, GUIDE).contains("The first."));
 }
