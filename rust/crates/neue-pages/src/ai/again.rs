@@ -2,17 +2,20 @@
 //! The narrowest is offered first, one card, since a rule on a whole exchange refuses that exchange alone. Theirs alone: nothing of
 //! Ai's opens this or presses in it.
 
+use neue_core::ai::drafts::Draft;
 use neue_core::ai::lint::claim::{Claim, FIRST, Move, SECOND};
 use neue_core::ai::lint::forms;
 use neue_core::ai::lint::rule::{MOVE, Mistake, PROOF, SOURCE, Says, UNTRUE, WORDS};
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::search::card_index::CardIndex;
+use neue_core::sync::sha256;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::hands;
+use crate::drafts;
 use crate::library::now;
 use crate::lint::by_hand;
 use crate::parts::{self, Writing, Wrote};
@@ -121,9 +124,10 @@ fn picks(claim: &Claim, cards: &CardIndex) -> Vec<Pick> {
 impl Again {
     /// On `claim`, which Ai wrote at `place` for `deck`.
     pub fn new(app: &App, deck: &str, claim: Claim, place: &str) -> Self {
-        Self {
+        let picks = picks(&claim, &app.builder.cards);
+        let mut again = Self {
             deck: deck.into(),
-            picks: picks(&claim, &app.builder.cards),
+            picks,
             claim,
             place: place.into(),
             at: 0,
@@ -134,7 +138,19 @@ impl Again {
             why: String::new(),
             writing: None,
             said: None,
+        };
+        // What was being written of it as the app was ended, of what was picked then.
+        if let Some(had) = drafts::take(app, &again.kept_by()) {
+            (again.wrong, again.why) = (had.over(WRONG, ""), had.over(WHY, ""));
+            let on = had.words.get(PICK).map_or("", |word| &word.text);
+            again.at = again.picks.iter().position(|pick| pick.label() == on).unwrap_or(0);
         }
+        again
+    }
+
+    fn kept_by(&self) -> String {
+        // Two plans of one deck are of one place, so what Ai wrote is asked as well.
+        format!("again|{}|{}|{}", self.deck, self.place, sha256::hex_text(&format!("{:?}", self.claim)))
     }
 
     /// The rule as it would be made now, held to what is real as Ai's own drafts are.
@@ -191,6 +207,10 @@ impl Again {
                 After::Stays
             }
         }
+    }
+
+    fn label(&self) -> String {
+        self.picks.get(self.at).map(Pick::label).unwrap_or_default()
     }
 
     fn write(&mut self, name: &str) {
@@ -302,6 +322,13 @@ impl Dialog for Again {
             }
         }
         After::Stays
+    }
+
+    fn out_of_sight(&mut self, app: &mut App) {
+        let draft = Draft::of(&self.deck).with(WRONG, &self.wrong, "").with(WHY, &self.why, "");
+        // What is picked is a click to have again, and is kept with words alone.
+        let draft = if draft.words.is_empty() { draft } else { draft.with(PICK, &self.label(), "") };
+        drafts::put(app, &self.kept_by(), draft);
     }
 
     fn typed(&mut self, _: &mut App, words: &str) -> bool {

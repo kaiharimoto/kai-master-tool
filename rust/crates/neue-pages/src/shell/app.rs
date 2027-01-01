@@ -44,8 +44,9 @@ use crate::foil::Shine;
 use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
+use crate::reader::shelf;
 use crate::zen::Zen;
-use crate::{cuts, effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
+use crate::{cuts, drafts, effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -131,6 +132,8 @@ pub struct App {
     /// Ai's files whose last read failed, though they are there (`AiFiles.unread`): what is made of nothing is not written over
     /// one.
     pub(crate) unread: RefCell<BTreeSet<String>>,
+    /// What is half written in a dialog while the app is not there.
+    pub(crate) drafts: RefCell<crate::drafts::Waiting>,
     /// Whether a file is held over the window, to be dropped on it.
     pub dropping: bool,
     /// The modifiers held now.
@@ -335,6 +338,7 @@ impl App {
             every: Every::default(),
             models: None,
             folder: None,
+            drafts: RefCell::default(),
             unread: RefCell::default(),
             books: BookLock::default(),
             shares: false,
@@ -708,6 +712,8 @@ impl App {
 
     /// Every dialog open told that the app is out of sight.
     pub fn out_of_sight(&mut self) {
+        drafts::begin(self);
+        shelf::out_of_sight(self);
         let mut open = std::mem::take(&mut self.dialogs);
         for dialog in &mut open {
             dialog.out_of_sight(self);
@@ -715,6 +721,7 @@ impl App {
         // One that had another opened has it over itself.
         open.append(&mut self.dialogs);
         self.dialogs = open;
+        drafts::keep(self);
     }
 
     /// The dialogs open, the first opened first.
