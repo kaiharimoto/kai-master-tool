@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 
 use crate::ai::text::chat_chart::Type;
 use crate::ai::{distinct, distinct_by, double_to_int, first_max, take};
-use crate::deck::deck_validator::copy_limit;
+use crate::deck::deck_rules::DeckRules;
 use crate::json::{Element, Object};
 use crate::kotlin;
 use crate::kotlin::random::Random;
@@ -469,11 +469,13 @@ fn sweep_card(args: &Object, host: &dyn WorldHost, read: &DeckRead, k: &mut Keep
         ));
     }
     // Swept no further than the list in force allows: a Limited card at 2 and 3 copies is a deck nobody can register.
-    let limit = card.map_or(3, |c| as_int(copy_limit(c, host.format(), None)));
+    let plain = DeckRules { format: host.format(), ..DeckRules::default() };
+    let rules = host.rules().unwrap_or(&plain);
+    let limit = card.map_or(3, |c| as_int(rules.copy_limit(c)));
     let mut notes = Vec::new();
     if limit < 3 {
-        let status = card.map(|c| kotlin::lowercase(c.ban_status(host.format()).name())).unwrap_or_default();
-        notes.push(format!("{name} is {status} in the {}: swept to {limit}, its limit", host.format().name()));
+        let status = card.map(|c| kotlin::lowercase(rules.status_of(c).name())).unwrap_or_default();
+        notes.push(format!("{name} is {status} in the {}: swept to {limit}, its limit", rules.words()));
     }
     // A card the condition never names counts toward nothing: its sweep is flat, and says nothing of the card.
     if !k.named.contains(&name) {
