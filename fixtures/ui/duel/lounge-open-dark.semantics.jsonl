@@ -12,15 +12,15 @@
 {"bounds":[217.0,210.0,281.0,230.0],"props":{"Text":"[Test hand]"}}
 {"bounds":[580.0,164.0,688.0,192.0],"props":{"Text":"[The Lounge]"}}
 {"bounds":[580.0,216.0,649.0,232.0],"props":{"Text":"[The address]"}}
-{"bounds":[576.0,234.0,736.0,254.0],"props":{"Text":"[https://duel.labrynth.info]"}}
-{"bounds":[748.0,234.0,783.0,254.0],"props":{"Text":"[Copy]"}}
-{"bounds":[580.0,256.0,1315.0,276.0],"props":{"Text":"[Nobody but this computer can come in yet: Local network is off, and no tunnel is set up in Settings › Lounge hosting.]"}}
+{"bounds":[580.0,234.0,744.0,254.0],"props":{"Text":"[https://duel.example.com]"}}
+{"bounds":[756.0,234.0,791.0,254.0],"props":{"Text":"[Copy]"}}
+{"bounds":[580.0,256.0,1133.0,276.0],"props":{"Text":"[Nobody but this computer can come in yet. Local network is off, and no tunnel is set up.]"}}
 {"bounds":[580.0,278.0,722.0,298.0],"props":{"Text":"[Turn on Local network]"}}
 {"bounds":[742.0,278.0,796.0,298.0],"props":{"Text":"[Settings]"}}
 {"bounds":[580.0,324.0,649.0,340.0],"props":{"Text":"[Bring a deck]"}}
-{"bounds":[572.0,340.0,613.0,364.0],"props":{"ContentDescription":"[Bring a deck]"}}
-{"bounds":[572.0,342.0,613.0,362.0],"props":{"Text":"[deck…]"}}
-{"bounds":[621.0,342.0,667.0,362.0],"props":{"Text":"[Bring it]"}}
+{"bounds":[580.0,340.0,621.0,364.0],"props":{"ContentDescription":"[Bring a deck]"}}
+{"bounds":[580.0,342.0,621.0,362.0],"props":{"Text":"[deck…]"}}
+{"bounds":[629.0,342.0,675.0,362.0],"props":{"Text":"[Bring it]"}}
 {"bounds":[604.0,412.0,671.0,428.0],"props":{"Text":"[The Lounge]"}}
 {"bounds":[683.0,412.0,718.0,428.0],"props":{"Text":"[1 here]"}}
 {"bounds":[604.0,452.0,643.0,468.0],"props":{"Text":"[Rooms]"}}
