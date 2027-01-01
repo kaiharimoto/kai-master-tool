@@ -583,3 +583,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 70. Row 18, as `r710a-sync` has laid it up to `7b974f577`: yes. `2005e652f` knows an installer by both names it may be kept by, which the branch's own did not have to. `there-and-back.py` by reading: it sees what is
     gone or shorter, and a deck that is another; a setting or a play whose words became others it does not say.
 71. `release-prep/security` `01caf040b` (69's number): yes; that number alone, the manifest's sum is the file's, and the old one is nowhere left in the tree. Not run.
+72. `rust-work/r712`'s laying `b3666b58f` (27 commits, `d89f23b25`): yes. But for its own handoff page it is the tree git makes by itself; all fourteen of its row are in, and `dfa61cecc` (a question only the
+    page asks is the page's own again) is read too. Its tests are the builder's word. Laid beside `r713`'s, which has an earlier half of the same work, five files clash, and in each the later one is `r712`'s:
+    what is said of anything unsent and not of words alone, the banner's four points, the canvas of no size beside `r713`'s button for a reader, and `bad-line`'s two files.
