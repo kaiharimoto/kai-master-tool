@@ -249,7 +249,7 @@ mod tests {
         fs::create_dir(&data).expect("made");
         let root = DataRoot::open_shared_at(&data).expect("a share");
         let fetch = server(bytes(), LENGTH, true);
-        assert_eq!(take(&root, &wanted("a.msi"), None, &*fetch, &mut |_| {}), Ok(()));
+        assert_eq!(take(&root, &wanted("a.msi"), &[], &*fetch, &mut |_| {}), Ok(()));
         assert_eq!(fs::read(place(&root, "a.msi").expect("its place")).expect("there"), bytes());
         assert_eq!(fs::read_dir(&data).expect("listed").count(), 0);
     }
