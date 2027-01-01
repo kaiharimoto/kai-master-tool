@@ -711,27 +711,6 @@ fn a_condition_on_a_card_whose_last_copy_is_cut_is_nought() {
     }
 }
 
-/// Ai's own `tool`, as the panel runs it.
-fn asked(w: &mut Window, tool: &str, input: &str) -> String {
-    use neue_core::ai::chat::{AiSession, ToolUse};
-    use neue_core::json::{Element, parse};
-    use neue_pages::tools::{Caller, Host};
-    let calls = w.hands.app.with(|host: &mut Host, _| {
-        host.talk.session = Some(AiSession::new("talk"));
-        host.calls()
-    });
-    let Ok(Element::Object(input)) = parse(input) else { panic!("{input}") };
-    let call = ToolUse { id: "call".into(), name: tool.into(), input, extra: None, extra_from: String::new() };
-    let waiting = calls.ask(call, Caller::default);
-    loop {
-        w.settled();
-        if let Some(result) = waiting.now() {
-            return result.content;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(1));
-    }
-}
-
 /// Two of Ai's tools on one deck of the library: what one calls illegal the other does not call legal.
 #[test]
 fn a_kept_deck_is_judged_alike_however_ai_asks() {
