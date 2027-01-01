@@ -635,3 +635,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
        each time: two here, of two and of three steps. Nothing is lost by it, but whoever practises fills the library. While the hands are held, the older one of the same duel could go as the longer is kept.
     Looked at and sound: the cover with the first read of the files, with the keys, a reader, the palette and the test hands; the closed tab with the tries; the guest's reader with its table; one message's moves held one after the other, at
     both tables; the time of a window with the page out of sight.
+86. `hunt/duel` `1605af3f0` (B1703, a battle whole on the last move of a cue): yes. The battle that follows its attack is counted after and never refused for the count; `match_mends` 24 pass. Games of the ladder and of series may go another way
+    than Kotlin's where it happens, which the lanes will say. `de6a87f15` (an evening's tables solved, for two commits): a test that stands aside by itself, read and not run.
+87. `rust-work/r713` `bc0601b18` (B1697, a question over a siding plan goes with the plan): yes. Every plan that the page saves by hand passes one place now. `siding_questions`, `siding`, `screen_reader`, `tabbing` pass. Left: *Undo* on
+    "Removed …" brings the opponent and its plans back and not Ai's question, which would have to be asked again.
