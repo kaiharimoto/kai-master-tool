@@ -498,7 +498,7 @@ fn the_one_chosen_is_restored_over_a_backup_of_how_things_were() {
     three(&mut window);
     backups::ask(&mut window.hands.app);
     window.settled();
-    window.is_set(&[("T", "Restore a backup"), ("tq", "By hand \u{b7} 1 decks \u{b7} v0.4.0"), ("t", "Cancel")]);
+    window.is_set(&[("T", "Restore a backup"), ("tq", "By hand \u{b7} 1 deck \u{b7} v0.4.0"), ("t", "Cancel")]);
     let dates: Vec<String> = window.set().into_iter().filter(|words| words.starts_with("tm ")).collect();
     assert!(window.has("restore:0") && window.has("restore:2") && !window.has("restore:3"), "{dates:?}");
     // The middle one, which is neither the newest nor the oldest.
@@ -508,7 +508,7 @@ fn the_one_chosen_is_restored_over_a_backup_of_how_things_were() {
     assert!(names.contains(&"Marsh Choir".to_string()) && names.contains(&"Tin Orchard".to_string()), "{names:?}");
     assert_eq!(window.deck("d1").entry.deck.main.len(), 2);
     assert_eq!(window.hands.app.settings().scale.to_string(), "1.25");
-    assert!(note(&window).starts_with("Restored 1 decks from "), "{}", note(&window));
+    assert!(note(&window).starts_with("Restored 1 deck from "), "{}", note(&window));
     assert_eq!(backups::working(&window.hands.app), None);
     assert_eq!(reasons(&window), ["Before restoring", "By hand", "By hand", "By hand"]);
     // How things were is a restore away.
@@ -870,7 +870,7 @@ fn what_is_under_way_is_said_as_it_goes() {
     waited(&mut window, |window| backups::working(&window.hands.app) == Some("Restoring"));
     step();
     waited(&mut window, |window| backups::working(&window.hands.app).is_none());
-    assert!(note(&window).starts_with("Restored 1 decks from "), "{}", note(&window));
+    assert!(note(&window).starts_with("Restored 1 deck from "), "{}", note(&window));
 }
 
 // ---- The newer version -------------------------------------------------------------------------------------------------
@@ -1713,9 +1713,9 @@ fn a_deck_that_is_not_put_back_is_said() {
         note(&window)
     };
     let one = said(&[("decks/n1.json", newer), ("decks/g1.json", good)]);
-    assert_eq!(one, "Restored 1 decks from 9 Oct 2025, 08:53. One of its decks could not be read, and was left out");
+    assert_eq!(one, "Restored 1 deck from 9 Oct 2025, 08:53. One of its decks could not be read, and was left out");
     let two = said(&[("decks/n1.json", newer), ("decks/g1.json", good), ("decks/n2.json", "{}")]);
-    assert_eq!(two, "Restored 1 decks from 9 Oct 2025, 08:53. 2 of its decks could not be read, and were left out");
+    assert_eq!(two, "Restored 1 deck from 9 Oct 2025, 08:53. 2 of its decks could not be read, and were left out");
 }
 
 /// B1001: a file the system does not take stopped a restore half-way, and what was in the way of one was never said.
@@ -1739,7 +1739,7 @@ fn a_file_that_cannot_be_written_is_left_out_and_the_rest_comes_back() {
     backups::restore(&mut window.hands.app, "one.nmtbackup".into(), zipped(&entries));
     let clipped = format!("{}\u{2026}", "d".repeat(39));
     let left = format!("3 files could not be written, and were left out (a.js, c.js, {clipped})");
-    assert_eq!(note(&window), format!("Restored 1 decks from 9 Oct 2025, 08:53. {left}"));
+    assert_eq!(note(&window), format!("Restored 1 deck from 9 Oct 2025, 08:53. {left}"));
     assert_eq!(window.deck("g1").entry.name, "After them");
     assert_eq!(std::fs::read_to_string(files.join("e.js")).expect("the one after"), "kept");
     assert_eq!(std::fs::read_dir(&files).expect("listed").count(), 3, "nothing half-written stays");
@@ -1798,7 +1798,7 @@ fn what_still_reads_of_a_damaged_backup_is_offered_and_put_back() {
 
     restore(&mut window, &hurt);
     window.click("hurt:yes");
-    assert_eq!(note(&window), "Restored 1 decks from 9 Oct 2025, 08:53. What could not be read of it was left out");
+    assert_eq!(note(&window), "Restored 1 deck from 9 Oct 2025, 08:53. What could not be read of it was left out");
     assert_eq!((window.deck("g1").entry.name.as_str(), window.deck("g2").entry.name.as_str()), ("Here", "Beside it"));
     assert_eq!(kept(&window).len(), 1, "of how things were");
 
@@ -1879,7 +1879,7 @@ fn a_backup_whose_list_does_not_read_comes_back_whole() {
     let whole = zipped(&[("decks/g1.json", deck), ("ai/MEMORY.md", "- kept"), ("manifest.json", MANIFEST)]);
     let list = whole.windows(4).position(|at| at == b"PK\x01\x02").expect("its list");
     backups::restore(&mut window.hands.app, "one.nmtbackup".into(), whole[..list + 20].to_vec());
-    assert_eq!(note(&window), "Restored 1 decks from 9 Oct 2025, 08:53");
+    assert_eq!(note(&window), "Restored 1 deck from 9 Oct 2025, 08:53");
     assert_eq!(window.deck("g1").entry.name, "There");
 }
 

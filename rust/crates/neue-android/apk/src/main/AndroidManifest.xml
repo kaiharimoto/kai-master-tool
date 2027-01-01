@@ -77,6 +77,8 @@
                 <data android:pathPattern=".*\\..*\\.ydk" />
                 <data android:pathPattern=".*\\..*\\.ydkx" />
                 <data android:pathPattern=".*\\..*\\.ydkw" />
+                <data android:pathPattern=".*\\.nmtbackup" />
+                <data android:pathPattern=".*\\..*\\.nmtbackup" />
             </intent-filter>
             <!-- Many an app gives a file an address with no name in it, and then only its kind tells: what Android calls a file
                  it has no kind for, and words. A picture, a film or a PDF is none of these. -->

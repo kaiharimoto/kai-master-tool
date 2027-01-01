@@ -852,3 +852,44 @@ fn the_gestures_wait_until_the_setup_is_over() {
     let said = window.hands.app.notes.said().map(|note| note.words().to_string());
     assert_eq!(said.as_deref(), Some(neue_core::input::desk_words::TOUCH_INTRO));
 }
+
+/// Somebody with a new device opens their backup in the setup: their deck is open, and what the backup answered is not asked again (B1893).
+#[test]
+fn a_backup_brought_in_the_setup_answers_what_it_can() {
+    use neue_pages::backups::{self, Backups};
+    let mut old = desk();
+    old.keep("d1", "Lantern Parade", &[0, 1], None);
+    old.hands.app.update_settings(|s| (s.theme, s.genesys) = (NeueTheme::Ink, true));
+    backups::at_once(&mut old.hands.app, neue_pages::library::now);
+    backups::export(&mut old.hands.app);
+    while backups::follow(&mut old.hands.app) {}
+    let handed = std::mem::take(&mut old.hands.app.asked);
+    let bytes = handed.into_iter().find_map(|ask| match ask {
+        Ask::KeepDocument { bytes, .. } => Some(bytes),
+        _ => None,
+    });
+
+    let mut window = desk();
+    window.hands.app.builder.new_deck();
+    offered(&mut window, false);
+    backups::at_once(&mut window.hands.app, neue_pages::library::now);
+    window.click("start:next");
+    window.click("start:next");
+    assert!(window.says("Bring your decks"));
+    window.click("start:backup");
+    assert!(matches!(window.hands.app.asked.pop(), Some(Ask::ChooseBackup)));
+    backups::restore(&mut window.hands.app, "mine.nmtbackup".into(), bytes.expect("handed on"));
+    while backups::follow(&mut window.hands.app) {}
+    window.settled();
+    assert!(
+        window.hands.app.held::<Backups>().is_some() && window.says("Your decks on every device"),
+        "{:?}",
+        window.said()
+    );
+    let builder = &window.hands.app.builder;
+    assert_eq!(builder.deck_id.as_deref(), Some("d1"), "{} {} {:?}", builder.dirty, builder.name, builder.deck);
+    assert_eq!(window.hands.app.settings().theme, NeueTheme::Ink);
+    for step in ["look", "play", "decks"] {
+        assert!(done(&window).contains(&step.to_string()), "{step}");
+    }
+}

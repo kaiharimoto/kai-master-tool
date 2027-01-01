@@ -661,7 +661,7 @@ impl App {
             }
             return;
         }
-        if self.takes(name, bytes) {
+        if self.takes(name, bytes) || crate::backups::offered(self, name, bytes) {
             return;
         }
         if imports::is_deck(name) {

@@ -248,7 +248,7 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     assert_eq!(held(&host.app), backed, "in the app");
     assert_eq!(stored(&root), backed, "and in the store");
     let said = host.lay_out().expect("a page").placed.readings();
-    assert!(said.iter().any(|r| r.value.starts_with("Restored 1 decks from ")), "{said:?}");
+    assert!(said.iter().any(|r| r.value.starts_with("Restored 1 deck from ")), "{said:?}");
     // Whatever was still owed after it writes nothing else.
     std::thread::sleep(neue_host::KEEP_SETTINGS + Duration::from_millis(20));
     host.tick();

@@ -205,7 +205,7 @@ fn everything_shown_is_read_again_once_a_backup_is_put_back() {
     assert!(app.unsaved());
 
     restore(app, "one.nmtbackup".into(), bytes);
-    assert!(one.said().starts_with("Restored 1 decks from "), "{}", one.said());
+    assert!(one.said().starts_with("Restored 1 deck from "), "{}", one.said());
     let app = &mut one.app;
     assert_eq!(events(app), ["Lake Cup"]);
     assert_eq!(
@@ -300,7 +300,7 @@ fn settings_that_cannot_be_put_in_place_are_said() {
             one.refuses();
         }
         restore(&mut one.app, "one.nmtbackup".into(), bytes.clone());
-        assert_eq!(one.said(), format!("Restored 1 decks from 9 Oct 2025, 08:53. {why}"));
+        assert_eq!(one.said(), format!("Restored 1 deck from 9 Oct 2025, 08:53. {why}"));
         assert!(decks::by_id(one.library(), "g1").expect("read").is_some());
         assert!(one.app.held::<Webs>().is_some_and(|webs| webs.library().webs.is_empty()));
         assert!(!settling(&one.app) && !restoring(&one.app));
@@ -537,7 +537,7 @@ fn a_kept_copy_is_said_by_its_version_and_its_moment() {
 #[test]
 fn present_writes_by_itself_again_after_a_restore() {
     let whole = zipped(&[("decks/g1.json", r#"{"id":"g1","name":"There","main":[]}"#)]);
-    for (bytes, says) in [(whole, "Restored 1 decks from "), (b"no backup".to_vec(), "That file is not a ")] {
+    for (bytes, says) in [(whole, "Restored 1 deck from "), (b"no backup".to_vec(), "That file is not a ")] {
         let mut one = one();
         let create = |app: &mut App, id: &str| {
             app.with(|present: &mut Presentations, _| {
@@ -681,4 +681,48 @@ fn the_setting_says_the_last_one_and_when_the_others_are_made() {
     back_up(&mut one.app);
     assert_eq!(files(&one.root).len(), 2);
     assert_eq!(help(&one.app), format!("Last: 21 Dec, 22:56 \u{b7} by hand. {WHEN}"));
+}
+
+/// What is recorded here is in no backup, and is counted for whoever gives the device away (B1893).
+#[test]
+fn what_a_backup_lacks_is_said() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    assert_eq!(
+        (Recorded::of(&root).lacks(false), Recorded::of(&root).lacks(true)),
+        (None, Some("Ai's connection and its key".into()))
+    );
+    let put = |path: &str, size: usize| {
+        root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+        root.write(path, &vec![1; size]).expect("written");
+    };
+    put("present/p1.json", 10);
+    put("present/media/a.png", 5_000_000);
+    put("present/p1/takes/t1/camera.mp4", 2_000_000);
+    put("present/p1/takes/t2/camera.mp4", 1_000_000);
+    assert_eq!(Recorded::of(&root).lacks(false).as_deref(), Some("the recordings of 1 talk (3 MB)"));
+    put("present/p2/takes/t1/take.json", 10);
+    put("seminar-audio/d1/s1.wav", 1_500_000);
+    put("seminar-audio/d1/s1.timeline.json", 10);
+    assert_eq!(
+        Recorded::of(&root).lacks(true).as_deref(),
+        Some("Ai's connection and its key, and the recordings of 2 talks and 1 seminar (4 MB)")
+    );
+}
+
+/// A backup that comes where a deck is looked for is asked about, and put back by the press alone; any other file is somebody else's.
+#[test]
+fn a_backup_is_known_wherever_it_comes() {
+    let mut one = one();
+    one.deck("d1", "Lantern Parade");
+    back_up(&mut one.app);
+    let bytes = one.newest();
+    for (name, of) in [("mine.nmtbackup", &bytes[..]), ("no name", &bytes[..]), ("hurt.NMTBACKUP", b"nothing")] {
+        assert!(offered(&mut one.app, name, of), "{name}");
+        assert!(one.app.dialog_is::<Offered>());
+        assert!(one.app.close_dialog());
+    }
+    for (name, of) in [("deck.ydk", &b"#main\n900000001"[..]), ("other.zip", b"PK\x05\x06"), ("words.txt", b"")] {
+        assert!(!offered(&mut one.app, name, of), "{name}");
+    }
 }

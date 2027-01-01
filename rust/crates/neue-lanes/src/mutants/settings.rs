@@ -45,8 +45,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "settings-catalogue",
         file: CATALOG,
-        from: "(SettingsTopic::Backups, \"Restore\", \"recover rollback import backup from file\", Some(\"Backups\"))",
-        to: "(SettingsTopic::Backups, \"Restore\", \"recover rollback import backup from file\", None)",
+        from: "move transfer another device switch\",\n        Some(\"Backups\"),",
+        to: "move transfer another device switch\",\n        None,",
         what: "an action standing on a row there is not",
     },
     Mutant {

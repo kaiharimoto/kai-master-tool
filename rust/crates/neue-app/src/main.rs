@@ -330,7 +330,7 @@ impl App {
     /// A file dropped on the window: a deck, or a picture for a card. One too large to be either is not read.
     fn dropped(&mut self, path: &std::path::Path) {
         let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        match system::read(path, neue_host::system::Opens::Deck.most()) {
+        match system::read(path, neue_host::system::Opens::Deck.most_of(&name)) {
             Ok(bytes) => self.host.app.given(&name, &bytes),
             Err(why) => {
                 self.host.app.dropping = false;

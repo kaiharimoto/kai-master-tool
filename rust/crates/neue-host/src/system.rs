@@ -12,7 +12,7 @@ use neue_core::ydk::deck_file;
 use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
-use neue_pages::shell::{App, Note, pasting};
+use neue_pages::shell::{App, LASTS_MS, Note, pasting};
 use neue_pages::{backups, brought, imports, installers, study, sync, updates, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
@@ -54,7 +54,8 @@ impl Opens {
     /// The kinds of file it offers, by their extensions.
     pub fn kinds(&self) -> &'static [&'static str] {
         match self {
-            Opens::Deck | Opens::Web(_) => &["ydk", "ydkx", "ydkw"],
+            Opens::Deck => &["ydk", "ydkx", "ydkw", neue_core::backup::EXTENSION],
+            Opens::Web(_) => &["ydk", "ydkx", "ydkw"],
             Opens::Picture => &neue_pages::own_art::EXTENSIONS,
             Opens::Talk => &["json", "zip", neue_pages::present::archive::EXT],
             Opens::Backup => &[neue_core::backup::EXTENSION, "zip"],
@@ -73,6 +74,12 @@ impl Opens {
             Opens::Art => 128 * MEGABYTE,
             Opens::Backup => 4 * 1024 * MEGABYTE,
         }
+    }
+
+    /// The same of a file called `name`: a backup may come wherever a deck is looked for, and is asked about there.
+    pub fn most_of(&self, name: &str) -> u64 {
+        let backup = name.to_lowercase().ends_with(&format!(".{}", neue_core::backup::EXTENSION));
+        if backup && matches!(self, Opens::Deck | Opens::Web(_)) { Opens::Backup.most() } else { self.most() }
     }
 }
 
@@ -514,6 +521,8 @@ impl Host {
                  (xdg-desktop-portal), and try again.",
             ),
             Answer::Opened(_, name, Err(why)) => self.app.note(format!("{name} could not be read: {why}")),
+            Answer::Opened(Opens::Deck | Opens::Web(_), name, Ok(bytes))
+                if backups::offered(&mut self.app, &name, &bytes) => {}
             Answer::Opened(Opens::Deck, name, Ok(bytes)) => {
                 imports::document(&mut self.app, &name, &deck_file::text(&bytes));
                 self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
@@ -535,10 +544,14 @@ impl Host {
             }
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
             Answer::Saved(Saves::Picture(0) | Saves::Document(0), name, Ok(())) => {
-                self.saved(&format!("Saved {name}"), folder);
+                let is_backup = name.ends_with(neue_core::backup::EXTENSION);
+                match backups::lacks(&mut self.app).filter(|_| is_backup) {
+                    Some(lacks) => self.saved(&format!("Saved {name}. Not in it: {lacks}."), folder, 30_000),
+                    None => self.saved(&format!("Saved {name}"), folder, LASTS_MS),
+                }
             }
             Answer::Saved(Saves::Picture(missing) | Saves::Document(missing), name, Ok(())) => {
-                self.saved(&format!("Saved {name} \u{b7} {missing} without a picture"), folder);
+                self.saved(&format!("Saved {name} \u{b7} {missing} without a picture"), folder, LASTS_MS);
             }
             Answer::Saved(Saves::Deck, name, Err(why)) => self.app.note(format!("{name} could not be saved: {why}")),
             Answer::Saved(Saves::Document(_), name, Err(_)) => {
@@ -553,8 +566,8 @@ impl Host {
 
     /// A picture or a document is saved: said, with *Show* beside it for the folder it lies in, where that is known (B1554). Nothing is
     /// opened by itself, as Kotlin opens a document: what the system has for one may be any program.
-    fn saved(&mut self, words: &str, folder: Option<std::path::PathBuf>) {
-        let note = Note::new(words);
+    fn saved(&mut self, words: &str, folder: Option<std::path::PathBuf>, lasts: i64) {
+        let note = Note::new(words).lasting(lasts);
         self.app.notes.say(match folder {
             Some(folder) => note.with("Show", move |app| app.asked.push(Ask::Show(folder.clone()))),
             None => note,

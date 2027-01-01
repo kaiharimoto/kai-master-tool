@@ -142,7 +142,7 @@ fn import_opens_a_deck_file_once_and_the_file_is_the_builders_deck() {
     // A second while the first stands opens nothing.
     ask(&mut host, Ask::ImportFile);
     ask(&mut host, Ask::ChoosePicture);
-    assert_eq!(asked.borrow().said, [r#"open Deck: Import deck ["ydk", "ydkx", "ydkw"]"#]);
+    assert_eq!(asked.borrow().said, [r#"open Deck: Import deck ["ydk", "ydkx", "ydkw", "nmtbackup"]"#]);
     let was = host.app.builder.deck.clone();
     host.answered(Answer::Closed);
     assert_eq!(host.app.builder.deck, was, "put away, it changes nothing");
@@ -935,4 +935,25 @@ fn an_update_that_did_not_go_on_is_said_at_the_next_start() {
         assert!(!said || host.app.notes.said().is_some_and(neue_pages::shell::Note::acts));
         assert_eq!(words(&opens("1.2.3").0), None, "once");
     }
+}
+
+/// Whoever saves a backup to take it elsewhere is told then what is not in it, once, and of any other document nothing (B1893).
+#[test]
+fn a_saved_backup_says_what_it_lacks() {
+    use neue_pages::backups;
+    let (mut host, _asked) = scene();
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = neue_profile::DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    host.app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("a library")));
+    root.create_dir("seminar-audio/d1").expect("made");
+    root.write("seminar-audio/d1/s1.wav", &vec![1; 2_000_000]).expect("written");
+    host.app.folder = Some(root);
+    backups::at_once(&mut host.app, neue_pages::library::now);
+    backups::export(&mut host.app);
+    while backups::follow(&mut host.app) {}
+    let said = |host: &Host| host.app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+    host.answered(Answer::Saved(Saves::Document(0), "mine.nmtbackup".into(), Ok(())));
+    assert_eq!(said(&host), "Saved mine.nmtbackup. Not in it: the recordings of 1 seminar (2 MB).");
+    host.answered(Answer::Saved(Saves::Document(0), "guide.html".into(), Ok(())));
+    assert_eq!(said(&host), "Saved guide.html");
 }

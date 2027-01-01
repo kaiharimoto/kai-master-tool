@@ -81,6 +81,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -1203,12 +1204,18 @@ public final class NeueActivity extends GameActivity {
             return;
         }
         try {
-            byte[] bytes = bytes(uri, Rust.most(OPEN_DOCUMENT));
+            String name = displayName(uri);
+            // A backup of the app's own may come here too, as large as what it holds: it goes on as its bytes, and is asked about.
+            boolean backup = name != null && name.toLowerCase(Locale.ROOT).endsWith(".nmtbackup");
+            byte[] bytes = bytes(uri, backup ? Integer.MAX_VALUE : Rust.most(OPEN_DOCUMENT));
             if (bytes == null) {
-                Rust.answered(what, TOO_LARGE, "", "");
+                Rust.answered(what, TOO_LARGE, "", backup ? NO_MEMORY : "");
                 return;
             }
-            String name = displayName(uri);
+            if (backup || bytes.length > 3 && bytes[0] == 'P' && bytes[1] == 'K' && bytes[2] == 3 && bytes[3] == 4) {
+                Rust.picked(what, name != null ? name : "file", bytes);
+                return;
+            }
             Rust.answered(what, DONE, name != null ? name : "deck.ydk", Rust.words(bytes));
         } catch (IOException e) {
             Rust.answered(what, FAILED, "", "the file could not be read");

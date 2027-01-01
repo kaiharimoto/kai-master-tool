@@ -264,9 +264,12 @@ impl System for Desk {
             Opens::Art => "Artwork",
             Opens::Findings => "Findings",
         };
-        let most = what.most();
         let dialog = AsyncFileDialog::new().set_title(what.title()).add_filter(words, &shown(what.kinds())).pick_file();
-        self.wait(dialog, move |path| Answer::Opened(what, handed_on(&path), read(&path, most)));
+        self.wait(dialog, move |path| {
+            let name = handed_on(&path);
+            let read = read(&path, what.most_of(&name));
+            Answer::Opened(what, name, read)
+        });
     }
 
     fn folder(&mut self, title: &str) {

@@ -368,6 +368,12 @@ impl Asks {
             brought::dropped(&mut host.app, &name, &bytes);
             return;
         }
+        // What came where a deck's file was looked for and is no words: a backup, which is asked about.
+        if from == what::OPEN_DOCUMENT {
+            self.whose.taken(host.app.folder.as_ref());
+        } else if from == what::HANDED {
+            host.uncovers();
+        }
         self.or_words = false;
         if from == what::PASTE {
             brought::picture(&mut host.app, true, &name, &bytes);

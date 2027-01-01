@@ -11,16 +11,18 @@
 mod small;
 mod whose;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::UNIX_EPOCH;
 
+use neue_core::ai::seminar::seminar;
 use neue_core::backup::paths::{self, Route};
 use neue_core::backup::{self as rules, BackupManifest};
 use neue_core::kotlin;
+use neue_core::library::deck_library::starting_deck;
 use neue_core::model::card::Format;
 use neue_core::prep::dates;
 use neue_core::stored::documents;
@@ -106,8 +108,8 @@ enum Told {
     Lasting(String),
     /// What of the Kotlin app's could not be read, and where all of it is kept: said again only where the start's own words are gone.
     Unread(String, String),
-    /// One made to be kept elsewhere.
-    Exported(String, Vec<u8>),
+    /// One made to be kept elsewhere, and what was recorded here, which is in none.
+    Exported(String, Vec<u8>, Recorded),
     /// A backup is read whole, how things are is kept, and its files are put in the place of these from now on.
     PutsBack,
     /// A backup's decks and files put back: its settings documents go over what the window holds now, once that is written, and what to
@@ -122,8 +124,88 @@ enum Told {
     Full(Box<Backup>, usize),
 }
 
+/// The recordings on this device: too large for a backup, and in none (kai's own rule).
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Recorded {
+    talks: usize,
+    seminars: usize,
+    bytes: u64,
+}
+
+impl Recorded {
+    fn of(root: &DataRoot) -> Self {
+        let (mut talks, mut out) = (HashSet::new(), Self::default());
+        for file in root.files("present").unwrap_or_default() {
+            let parts: Vec<&str> = file.split('/').collect();
+            if parts.len() > 3 && parts[2] == "takes" {
+                talks.insert(parts[1].to_string());
+                out.bytes += root.size(&file).unwrap_or_default();
+            }
+        }
+        for file in
+            root.files(seminar::AUDIO).unwrap_or_default().iter().filter(|file| file.strip_suffix(".wav").is_some())
+        {
+            out.seminars += 1;
+            out.bytes += root.size(file).unwrap_or_default();
+        }
+        out.talks = talks.len();
+        out
+    }
+
+    /// What a backup made here lacks, in words; `connected` where Ai is. None where it lacks nothing.
+    fn lacks(&self, connected: bool) -> Option<String> {
+        let some = |n: usize, what: &str| (n > 0).then(|| format!("{n} {what}{}", if n == 1 { "" } else { "s" }));
+        let of: Vec<String> =
+            [some(self.talks, "talk"), some(self.seminars, "seminar")].into_iter().flatten().collect();
+        let size = match self.bytes / 1_000_000 {
+            0 => "under 1 MB".to_string(),
+            size => format!("{size} MB"),
+        };
+        let recordings = (!of.is_empty()).then(|| format!("the recordings of {} ({size})", of.join(" and ")));
+        match (connected, recordings) {
+            (true, Some(recordings)) => Some(format!("Ai's connection and its key, and {recordings}")),
+            (true, None) => Some("Ai's connection and its key".to_string()),
+            (false, recordings) => recordings,
+        }
+    }
+}
+
+/// The backup that was made to be kept elsewhere goes there, and what it lacks is said: whoever gives the old device away is told now, as nothing says
+/// it later (B1893). A phone hands the file on and hears no more of it.
+fn handed_out(app: &mut App, name: String, bytes: Vec<u8>, recorded: &Recorded) {
+    let lacks = recorded.lacks(!app.settings().ai.connections.is_empty());
+    app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 });
+    if app.android {
+        if let Some(lacks) = lacks {
+            app.note_lasting(format!("Not in that backup: {lacks}."), READ_IN);
+        }
+    } else {
+        app.with(|backups: &mut Backups, _| backups.lacks = lacks);
+    }
+}
+
+/// So many decks, in words.
+fn of_decks(n: usize) -> String {
+    match n {
+        1 => "1 deck".to_string(),
+        n => format!("{n} decks"),
+    }
+}
+
+/// How many decks a backup says it holds.
+fn said_of(manifest: &BackupManifest) -> usize {
+    usize::try_from(manifest.decks).unwrap_or_default()
+}
+
+/// What the backup that was just saved does not hold, for whoever says that it was: once.
+pub fn lacks(app: &mut App) -> Option<String> {
+    app.with(|backups: &mut Backups, _| backups.lacks.take())
+}
+
 /// `BackupCenter`.
 pub struct Backups {
+    /// What the one handed out does not hold, until it is saved.
+    lacks: Option<String>,
     /// The backups, newest first.
     kept: Vec<Entry>,
     /// What each file said of itself while its size and its time are what they were.
@@ -148,6 +230,7 @@ pub struct Backups {
 impl Held for Backups {
     fn make(app: &App) -> Self {
         let mut made = Backups {
+            lacks: None,
             kept: Vec::new(),
             known: HashMap::new(),
             working: None,
@@ -470,7 +553,7 @@ impl Work {
             + &without(done.decks_left())
             + &left_out(&done.unnamed(), &done.unwritten())
             + &same(&done.folded());
-        let said = format!("Restored {} decks from {made}{out}", done.decks);
+        let said = format!("Restored {} from {made}{out}", of_decks(done.decks));
         Ok((backup, done, said))
     }
 }
@@ -979,7 +1062,7 @@ pub fn export(app: &mut App) {
             Ok::<_, String>((name, bytes))
         };
         work.say(match work.write("Export").and_then(read) {
-            Ok((name, bytes)) => Told::Exported(name, bytes),
+            Ok((name, bytes)) => Told::Exported(name, bytes, Recorded::of(&work.root)),
             Err(_) => Told::Note(NOT_MADE.to_string()),
         });
     });
@@ -1099,7 +1182,7 @@ pub fn follow(app: &mut App) -> bool {
                 let words = if stands { words } else { format!("{words} {kept}") };
                 app.notes.beside(Note::new(words).lasting(READ_IN).staying());
             }
-            Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
+            Told::Exported(name, bytes, recorded) => handed_out(app, name, bytes, &recorded),
             // Not before: of a file that turns out damaged nothing is put back, and what was refused is owed still.
             Told::PutsBack => world::lets_go_of_refused(app),
             Told::Hurt(name, rest) => {
@@ -1156,6 +1239,8 @@ pub fn follow(app: &mut App) -> bool {
                 reread(app);
                 read_back(app, kept_pages::From::Backup);
                 let said = said + &over_edits(app);
+                opens_a_deck(app);
+                crate::start::brought(app);
                 let connect = store::to_connect(&backup, app.settings());
                 app.note(match settings {
                     Ok(left) => {
@@ -1175,6 +1260,96 @@ pub fn follow(app: &mut App) -> bool {
         }
     }
     any
+}
+
+/// The deck the app would open with is opened now where the builder is empty: it is what one looks for first after a restore (B1893).
+fn opens_a_deck(app: &mut App) {
+    let builder = &app.builder;
+    let deck = &builder.deck;
+    let empty = deck.main.is_empty() && deck.extra.is_empty() && deck.side.is_empty();
+    // A new deck begun and left empty is nothing of anybody's, unless it was given a name.
+    if builder.deck_id.is_some() || builder.name != library::UNTITLED || !empty {
+        return;
+    }
+    let all = app.library.as_deref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+    let all: Vec<_> = all.into_iter().map(|deck| deck.entry).collect();
+    if let Some(first) = starting_deck(&all, app.settings().default_deck_id.as_deref()) {
+        library::load(app, first);
+    }
+}
+
+/// Whether the file called `name` is a backup, which is asked about wherever a file is opened, dropped or handed over and nothing else would read it
+/// (B1893): it is put back by the person's press alone. True where it was one, and nobody else has to look at it.
+pub fn offered(app: &mut App, name: &str, bytes: &[u8]) -> bool {
+    let ending = kotlin::lowercase(name).ends_with(&format!(".{}", rules::EXTENSION));
+    let says = store::manifest_in(std::io::Cursor::new(bytes));
+    // A phone may give a file without its name, and another zip has a list of its own by that name, which says neither.
+    let says = says.filter(|says| ending || (!says.reason.is_empty() && !says.version.is_empty() && says.at > 0));
+    if !ending && says.is_none() {
+        return false;
+    }
+    let now = app.with(|backups: &mut Backups, _| (backups.clock)());
+    let of = says.map_or_else(
+        || "It does not say what is in it. Restore it?".to_string(),
+        |says| {
+            let day = date(says.at, app.zone, now);
+            let day = day.split(',').next().unwrap_or_default().to_string();
+            format!("It holds {}, of {day}. Restore it?", of_decks(said_of(&says)))
+        },
+    );
+    app.open_dialog(Offered { name: name.to_string(), bytes: bytes.to_vec(), of });
+    true
+}
+
+/// A backup that came where a deck was looked for.
+struct Offered {
+    name: String,
+    bytes: Vec<u8>,
+    of: String,
+}
+
+const OFFERED_CANCEL: &str = "offered:cancel";
+const OFFERED_YES: &str = "offered:yes";
+
+impl Dialog for Offered {
+    fn title(&self, _app: &App) -> String {
+        "That is a backup of Neue's".into()
+    }
+
+    fn describes(&self, app: &App) -> Option<String> {
+        Some(format!("{} {}", self.of, restores(app)))
+    }
+
+    fn width(&self) -> f32 {
+        560.0
+    }
+
+    fn body(&self, _kit: &Kit, _app: &App, _room: i32) -> Option<Node> {
+        None
+    }
+
+    fn footer(&self, kit: &Kit, _app: &App) -> Vec<Node> {
+        vec![
+            kit.action("Cancel", ActionStyle::default()).pressing(Press::new(OFFERED_CANCEL)),
+            kit.action("Restore", ActionStyle::default()).pressing(Press::new(OFFERED_YES)),
+        ]
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        if name == OFFERED_YES {
+            restore(app, std::mem::take(&mut self.name), std::mem::take(&mut self.bytes));
+        }
+        After::Closes
+    }
+}
+
+/// What a restore does, for whoever is about to press it.
+fn restores(app: &App) -> String {
+    let does = "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, \
+                and how things are now is backed up first.";
+    // What is put back counts as changed now, so it goes to the other devices over what they have.
+    let too = " Sync is on: your other devices get what is put back too, as your newest changes.";
+    does.to_string() + if app.settings().sync.service == "off" { "" } else { too }
 }
 
 /// Said after a restore where Ai was connected and here it is not.
@@ -1386,11 +1561,7 @@ impl Dialog for Restoring {
     }
 
     fn describes(&self, app: &App) -> Option<String> {
-        let does = "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, \
-                    and how things are now is backed up first.";
-        // What is put back counts as changed now, so it goes to the other devices over what they have.
-        let too = " Sync is on: your other devices get what is put back too, as your newest changes.";
-        Some(does.to_string() + if app.settings().sync.service == "off" { "" } else { too })
+        Some(restores(app))
     }
 
     fn width(&self) -> f32 {
@@ -1406,7 +1577,7 @@ impl Dialog for Restoring {
         let now = (backups.clock)();
         let rows = backups.kept.iter().enumerate().map(|(at, entry)| {
             let made = &entry.manifest;
-            let of = format!("{} \u{b7} {} decks \u{b7} v{}", made.reason, made.decks, made.version);
+            let of = format!("{} \u{b7} {} \u{b7} v{}", made.reason, of_decks(said_of(made)), made.version);
             let said = Node::column(
                 0,
                 Bias::START,

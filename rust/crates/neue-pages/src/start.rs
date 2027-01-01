@@ -48,6 +48,7 @@ const FETCH: &str = "start:fetch";
 const TYPES: &str = "start:types";
 const IMPORT: &str = "start:import";
 const PASTE: &str = "start:paste";
+const BACKUP: &str = "start:backup";
 const THEME: &str = "start:theme:";
 const FOIL: &str = "start:foil:";
 const PLAY: &str = "start:play:";
@@ -184,6 +185,36 @@ pub fn show(app: &mut App, steps: Vec<StartStep>, at: usize) {
 /// Whether it is up, or waits under Ai's own setup.
 pub fn open(app: &App) -> bool {
     app.dialog_is::<Setup>() || app.held::<Waits>().is_some_and(|waits| waits.0.is_some())
+}
+
+/// A backup was put back while the setup is open: what it answered is asked no more, and the next step that is still due is in hand (B1893).
+pub(crate) fn brought(app: &mut App) {
+    let now = state(app);
+    if !now.has_decks || !app.dialog_is::<Setup>() {
+        return;
+    }
+    for step in [StartStep::Look, StartStep::Play, StartStep::Decks] {
+        mark_done(app, step);
+    }
+    let due = steps::pending_in(
+        &app.version,
+        &StartPrefs { seen: String::new(), ..app.settings().start.clone() },
+        &now,
+        |step| Some(arrived(step, SWITCHED, app.android)),
+    );
+    app.with_top(|setup: &mut Setup, app| {
+        let (at, here) = (setup.at, setup.step());
+        let mut place = 0;
+        setup.steps.retain(|step| {
+            place += 1;
+            place <= at || *step == here || due.contains(step)
+        });
+        if [StartStep::Look, StartStep::Play, StartStep::Decks].contains(&here) && setup.at + 1 < setup.steps.len() {
+            setup.at += 1;
+            setup.meets(app);
+            app.turned_a_step();
+        }
+    });
 }
 
 /// The setup while Ai's own, which was begun from it, has the window: the next of its steps is there once that is done.
@@ -494,10 +525,15 @@ impl Sheet<'_> {
                 self.column(
                     16.0,
                     vec![
+                        self.ink(
+                            "Had Neue on another device? There: Settings, Backups & restore, Export. Here, open that file, and \
+                             everything is as it was.",
+                        ),
+                        self.actions(vec![self.action(BACKUP, "Open a backup", false)]),
                         self.ink(&format!(
                             "Open a .ydk or .ydkx file from EDOPro, Master Duel exporters or YGOPRODeck{scans}"
                         )),
-                        self.ink("Coming from another device? Set up sync next, and your decks arrive by themselves."),
+                        self.ink("Does your other device sync? Set up sync next, and your decks arrive by themselves."),
                         self.ink("Or copy a deck's ydke code or its list of cards anywhere, and paste it here."),
                         self.actions(vec![
                             self.action(IMPORT, "Import a deck file", false),
@@ -826,6 +862,7 @@ impl Dialog for Setup {
                 }
                 IMPORT => app.asked.push(Ask::ImportFile),
                 PASTE => app.asked.push(Ask::PasteDeck),
+                BACKUP => app.asked.push(Ask::ChooseBackup),
                 FETCH => {
                     hearing::fetch(app, true);
                     return self.next(app);
