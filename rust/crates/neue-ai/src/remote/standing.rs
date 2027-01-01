@@ -176,13 +176,13 @@ impl Standing {
         self.its_reviews()
     }
 
-    /// `undo(conversation, n)`, whoever asks.
+    /// `undo(conversation, n)`, whoever asks: `by`, when it was not the person's own hand.
     ///
     /// # Errors
     ///
     /// Why it stays as it is.
-    pub fn take_back(&self, conversation: &str, n: i32) -> Result<(), String> {
-        self.its_reviews().undo(conversation, n, &*self.runs, (self.clock)())
+    pub fn take_back(&self, conversation: &str, n: i32, by: &str) -> Result<(), String> {
+        self.its_reviews().undo_by(conversation, n, by, (&*self.runs, (self.clock)()))
     }
 
     /// What the window says of itself from now on.
@@ -251,7 +251,7 @@ impl App for Standing {
     }
 
     fn undo(&self, conversation: &str, n: i32) -> Result<(), String> {
-        self.take_back(conversation, n)
+        self.take_back(conversation, n, "")
     }
 
     /// `FeedbackStore.tap(target, kind, via)`.

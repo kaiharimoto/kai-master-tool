@@ -463,8 +463,8 @@ impl Reviews {
         self.known(conversation).ok()
     }
 
-    /// What was written to `resource` after reading outside the app and taken back by the person, in any conversation whose review is still here; none
-    /// where a review does not read.
+    /// What was written to `resource` after reading outside the app and taken back by the person, or by Claude for them, in any conversation whose
+    /// review is still here; none where a review does not read. Either keeps it from going in by itself: the person is asked.
     pub fn taken_back(&self, resource: &str) -> Option<Vec<String>> {
         let all: Option<Vec<Vec<CrewWrite>>> = self.files.list(FOLDER).into_iter().map(|of| self.read(&of)).collect();
         let its = |w: &CrewWrite| w.state == UNDONE && w.tainted() && w.resource == resource;
@@ -497,15 +497,30 @@ impl Reviews {
         self.put(of, &text)
     }
 
-    /// `undo(conversation, n)`: a write's own change taken back.
+    /// `undo(conversation, n)`: a write's own change taken back, by the person's own hand.
     ///
     /// # Errors
     ///
     /// Why not: it is decided already, a later write to the same place waits, or what it wrote changed since, which is never
     /// written over.
     pub fn undo(&self, conversation: &str, n: i32, follows: &dyn Follows, now: i64) -> Result<(), String> {
+        self.undo_by(conversation, n, "", (follows, now))
+    }
+
+    /// The same by the hand that `by` names, as a keep's `why` does.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::undo`].
+    pub fn undo_by(
+        &self,
+        conversation: &str,
+        n: i32,
+        by: &str,
+        (follows, now): (&dyn Follows, i64),
+    ) -> Result<(), String> {
         // What the app kept by itself nobody has decided: the person takes that back too.
-        self.takes(conversation, n, (follows, now), &proven_alone::undoable)
+        self.takes(conversation, n, (follows, now), (&proven_alone::undoable, by))
     }
 
     /// What the person kept by their yes in the tray taken out again, their yes having been taken back.
@@ -514,7 +529,7 @@ impl Reviews {
     ///
     /// Why not, as [`Self::undo`]: what it wrote changed since, for one, and stands.
     pub fn takes_out(&self, conversation: &str, n: i32, follows: &dyn Follows, now: i64) -> Result<(), String> {
-        self.takes(conversation, n, (follows, now), &|w| w.state == KEPT)
+        self.takes(conversation, n, (follows, now), (&|w| w.state == KEPT, ""))
     }
 
     fn takes(
@@ -522,7 +537,7 @@ impl Reviews {
         conversation: &str,
         n: i32,
         (follows, now): (&dyn Follows, i64),
-        may: &dyn Fn(&CrewWrite) -> bool,
+        (may, by): (&dyn Fn(&CrewWrite) -> bool, &str),
     ) -> Result<(), String> {
         let _turn = self.turn();
         let all = self.known(conversation)?;
@@ -572,7 +587,7 @@ impl Reviews {
             let why = match w.n {
                 own if own != n => format!("taken back with write {n}, which it checked"),
                 _ if proven_alone::proved(w) => proven_alone::TAKEN.to_string(),
-                _ => String::new(),
+                _ => by.to_string(),
             };
             (w.state, w.why) = (UNDONE.to_string(), why);
         }

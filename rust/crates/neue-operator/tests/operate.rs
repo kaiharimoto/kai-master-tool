@@ -16,6 +16,7 @@ use neue_core::ai::chat::{ToolResult, ToolUse};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot};
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::unwatched::Unwatched;
 use neue_core::ai::goal::manager::{self, GoalRun};
@@ -34,7 +35,7 @@ use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config, Typed as _};
 use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
-use neue_core::operator::decision_log::{self, SettingChange};
+use neue_core::operator::decision_log::{self, DecidedWho, SettingChange};
 use neue_core::operator::operator_door::Way;
 use neue_core::operator::operator_inbox::{self, InboxMessage};
 use neue_core::operator::operator_log::{self, OperatorCall};
@@ -82,8 +83,8 @@ impl CrewWrites for Writes {
     fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
         self.0.writes().keep(conversation, n, why)
     }
-    fn undo(&self, conversation: &str, n: i32) -> Result<(), String> {
-        self.0.take_back(conversation, n)
+    fn undo(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
+        self.0.take_back(conversation, n, why)
     }
 }
 
@@ -712,7 +713,11 @@ fn ais_tools_are_told_by_name_and_by_what_they_take() {
     for spec in &offered {
         let refused = operator_reach::tool_refusal(&spec.name, &Object::default()).is_some();
         // What Claude may not run is not offered to it.
-        assert_eq!(all.contains(&format!("\n- {}: ", spec.name)), !refused, "{}", spec.name);
+        let line = all.lines().find_map(|line| line.strip_prefix(&format!("- {}: ", spec.name)));
+        assert_eq!(line.is_some(), !refused, "{}", spec.name);
+        // More than the name of its page ("Duel (07)"), and no phase of its making.
+        let line = line.unwrap_or("enough of words, for it is not offered");
+        assert!(line.encode_utf16().count() >= 20 && !line.contains("(0") && !line.contains("(Phase"), "{line}");
     }
     assert!(!all.contains("train_start"), "{all}");
     assert!(all.encode_utf16().count() <= 15_000, "one page holds it: {}", all.encode_utf16().count());
@@ -1277,20 +1282,38 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
     h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
     assert!(h.no(names::CREW, &keep(9)).contains("This crew has no write 9"), "before any is decided too");
     let said = h.ok(names::CREW, &keep(1));
-    assert!(said.starts_with("Kept write 1 of c1: \u{201c}") && said.ends_with(". A write is decided once."), "{said}");
+    assert!(
+        said.starts_with("Kept write 1 of c1, of which memory said \u{201c}")
+            && said.ends_with(". A write is decided once."),
+        "{said}"
+    );
     // Once, and it says which way.
     let why = h.no(names::CREW, &keep(1));
     assert!(why.contains("decided already: kept, Claude, for you at the desk"), "{why}");
     assert_eq!(h.no(names::CREW, r#"{"op":"undo","conversation":"c1","n":1}"#), why);
     assert!(h.no(names::CREW, &keep(9)).contains("This crew has no write 9"), "and none that is not there");
     assert!(
-        h.ok(names::CREW, r#"{"op":"undo","conversation":"c1","n":2}"#).starts_with("Undid write 2 of c1: \u{201c}")
+        h.ok(names::CREW, r#"{"op":"undo","conversation":"c1","n":2,"why":"It \"read\", not verified\nat all"}"#)
+            .starts_with("Undid write 2 of c1, of which memory said \u{201c}")
     );
     assert_eq!(h.read("ai/x/made-up.txt").as_deref(), Some("old"));
     let all = crew_review::read(h.read("ai/crews/c1/wrote.json").as_deref());
     let of = |n: i32| all.iter().find(|w| w.n == n).map(|w| (w.state.clone(), w.why.clone())).expect("kept");
     assert_eq!(of(1), ("kept".to_string(), "Claude, for you at the desk".to_string()));
-    assert_eq!(of(2).0, "undone");
+    // With its reason in quotation marks of its own.
+    let why = "Claude, for you at the desk \u{2014} \u{201c}It read, not verified at all\u{201d}".to_string();
+    assert_eq!(of(2), ("undone".to_string(), why));
+    let decided = decision_log::crew("c1", &all, "its record");
+    assert!(decided.iter().all(|d| d.who == DecidedWho::Claude), "neither reads as the person's: {decided:?}");
+    // What the app kept by itself nobody decided: it is undone, and not kept again.
+    let proved = CrewWrite {
+        state: crew_review::KEPT.to_string(),
+        why: format!("{}a line", proven_alone::PROVED),
+        ..written(4, "memory", "guides/d.md")
+    };
+    h.write("ai/crews/c1/wrote.json", &crew_review::write(&[proved]).expect("text"));
+    assert!(h.no(names::CREW, &keep(4)).contains("decided already"));
+    assert!(h.ok(names::CREW, r#"{"op":"undo","conversation":"c1","n":4}"#).starts_with("Undid write 4 of c1"));
     // One that read outside: only once Claude read it, and then said not to be verified.
     let tainted = CrewWrite { outside: vec!["web: made up".to_string()], ..written(3, "memory", "guides/d.md") };
     h.write("ai/crews/c1/wrote.json", &crew_review::write(&[tainted]).expect("text"));
@@ -1774,7 +1797,7 @@ fn a_write_with_its_proofs_is_kept_on_them() {
     h.write("operator/log.jsonl", &read(now() - 2 * DAY));
     assert!(h.no(names::CREW, keep).contains("Read it yourself first"));
     h.write("operator/log.jsonl", &read(now()));
-    assert!(h.ok(names::CREW, keep).starts_with("Kept write 1 of c1: "));
+    assert!(h.ok(names::CREW, keep).starts_with("Kept write 1 of c1, of which "));
     let all = crew_review::read(h.read("ai/crews/c1/wrote.json").as_deref());
     assert!(all[0].why.contains("verified: hand_odds"), "{}", all[0].why);
 }
@@ -1837,9 +1860,12 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     let over = h.ok(names::CREW, r#"{"op":"open","conversation":"over"}"#);
     assert!(over.contains(" One write of its waits for its Keep or Undo. desk_runs"), "{over}");
     // One that had ended is not said to be stopped now.
+    let over = r#"{"seq":1,"at":9,"from":"supervisor","kind":"budget","state":"over","text":"Over"}"#;
+    h.write("ai/crews/open/log-1.jsonl", over);
     let ended = h.ok(names::CREW, r#"{"op":"stop","conversation":"open"}"#);
-    assert_eq!(ended, "No task of crew open was at work: nothing of it goes on. desk_runs open says how it ended.");
-    *h.crew.at_work.lock().expect("held") = vec!["open".to_string()];
+    assert_eq!(ended, "Crew open had ended already: there was nothing to stop. desk_runs open says how it ended.");
+    // One whose root works alone has no task at work, and is stopped.
+    h.write("ai/crews/open/log-2.jsonl", r#"{"seq":1,"at":9,"from":"root","kind":"spent","input":3}"#);
     assert_eq!(h.ok(names::CREW, r#"{"op":"stop","conversation":"open"}"#), "Stopping crew open.");
     assert_eq!(h.ok(names::CREW, r#"{"op":"resume","conversation":"c8","task":"t1"}"#), "Resumed t1 in c8.");
     assert_eq!(
@@ -2083,7 +2109,7 @@ fn a_call_names_what_it_decides_and_one_thing_alone() {
     assert_eq!(h.ok(names::CREW, r#"{"op":"keep","campaign":"camp1","conversation":" ","n":1}"#), "Decided.");
     assert!(
         h.ok(names::CREW, r#"{"op":"keep","campaign":"","conversation":"c1","n":1}"#)
-            .starts_with("Kept write 1 of c1: ")
+            .starts_with("Kept write 1 of c1, of which ")
     );
     // What decides nothing takes a word it has no use for as it did.
     let stop = r#"{"op":"stop","campaign":"camp1","conversation":"c1"}"#;

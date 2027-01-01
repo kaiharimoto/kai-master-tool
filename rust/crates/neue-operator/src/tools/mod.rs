@@ -27,6 +27,7 @@ use neue_pages::library::civil;
 
 mod records;
 mod runs;
+pub(crate) use runs::crew_ended;
 
 use neue_host::log;
 
@@ -60,7 +61,12 @@ fn unknown(name: &str, input: &Object) -> Option<String> {
     let (strange, takes) = strange(&spec.schema, input, &["reader", names::REQUEST_ID])?;
     let strange: Vec<String> = strange.iter().take(8).map(|key| one_line::quoted(key, 40)).collect();
     let takes = if takes.is_empty() { "nothing".to_string() } else { takes.join(", ") };
-    Some(format!("{name} does not know {}: nothing was done. It takes {takes}.", strange.join(", ")))
+    // The one thing that is asked for in money and is held by the clock.
+    let money =
+        |key: &String| ["dollar", "budget", "usd", "cost"].iter().any(|word| kotlin::lowercase(key).contains(word));
+    let minutes =
+        if name == names::CREW && strange.iter().any(money) { " A crew's budget here is minutes." } else { "" };
+    Some(format!("{name} does not know {}: nothing was done.{minutes} It takes {takes}.", strange.join(", ")))
 }
 
 /// What of `given` its schema does not name, with what it does: of the input itself, else of an object inside it whose fields are named.

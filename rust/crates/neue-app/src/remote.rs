@@ -131,8 +131,8 @@ impl CrewWrites for Door {
         self.standing.writes().keep(conversation, n, why)
     }
 
-    fn undo(&self, conversation: &str, n: i32) -> Result<(), String> {
-        self.standing.take_back(conversation, n)
+    fn undo(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
+        self.standing.take_back(conversation, n, why)
     }
 }
 

@@ -5,6 +5,7 @@ use neue_core::ai::crew::crew_clearing::{self, EndedCrew, Looks};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::swarm::campaign;
 use neue_core::ai::swarm::campaign_log;
 use neue_core::ai::swarm::failover::for_review;
@@ -36,6 +37,11 @@ fn stamp_of(f: &Found) -> i64 {
     let name = f.name();
     let name = name.strip_prefix("log-").unwrap_or(name);
     kotlin::to_long_or_null(name.strip_suffix(".jsonl").unwrap_or(name)).unwrap_or(f.changed)
+}
+
+#[allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin reads the names.
+fn is_log(name: &str) -> bool {
+    name.starts_with("log") && name.ends_with(".jsonl")
 }
 
 /// `cost(s)`.
@@ -72,6 +78,14 @@ impl CrewRun {
     }
 }
 
+/// Whether the newest run of `conversation` is over, by its log.
+pub(crate) fn crew_ended(files: &Files, conversation: &str) -> bool {
+    let logs = files.inside(&format!("ai/{}/{conversation}", crew_log::FOLDER));
+    let newest = logs.iter().filter(|f| !f.folder && is_log(f.name())).max_by_key(|f| stamp_of(f));
+    let text = newest.and_then(|f| files.text(&f.rel)).unwrap_or_default();
+    crew_fold::fold(&crew_log::read(&text), true).over
+}
+
 fn because(why: &str) -> String {
     if kotlin::is_blank(why) { String::new() } else { format!(": {}", take(why, 200)) }
 }
@@ -93,7 +107,6 @@ fn waiting(writes: &[CrewWrite]) -> Option<String> {
 impl Tools {
     /// Every run there is a log of, or `conversation`'s, the newest first. A campaign leaves one a unit, thousands in a month, so
     /// none is read here.
-    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin reads the names.
     pub(super) fn crew_logs(&self, files: &Files, conversation: Option<&str>) -> Vec<CrewLog> {
         let live = self.desk.live_crews();
         let mut out = Vec::new();
@@ -102,7 +115,7 @@ impl Tools {
                 continue;
             }
             let mut logs = files.inside(&folder.rel);
-            logs.retain(|f| !f.folder && f.name().starts_with("log") && f.name().ends_with(".jsonl"));
+            logs.retain(|f| !f.folder && is_log(f.name()));
             let newest = logs.iter().map(stamp_of).max();
             for file in logs {
                 let started = stamp_of(&file);
@@ -286,9 +299,13 @@ impl Tools {
             return String::new();
         }
         let line = |w: &CrewWrite| {
-            let state = if w.pending() { "waits" } else { w.state.as_str() };
+            let state = match w.state.as_str() {
+                _ if w.pending() => "waits",
+                _ if proven_alone::proved(w) => "kept by the app itself, and may be undone",
+                decided => decided,
+            };
             let outside = if w.tainted() { " \u{b7} its task had read from outside the app" } else { "" };
-            format!("- n {} \u{b7} {state} \u{b7} {}{outside}\n", w.n, one_line::quoted(&w.words, 200))
+            format!("- n {} \u{b7} {state} \u{b7} {} said {}{outside}\n", w.n, w.tool, one_line::quoted(&w.words, 200))
         };
         let lines: String = all.iter().map(line).collect();
         format!("What it wrote (desk_crew keep or undo takes the conversation and the n of one that waits):\n{lines}\n")
@@ -303,16 +320,14 @@ impl Tools {
             }
         }
         let by = by.iter().map(|(word, n)| format!("{n} {word}")).collect::<Vec<_>>().join(", ");
+        // "0 tasks ()" reads as a run that did nothing.
+        let by =
+            if s.tasks.is_empty() { "its root alone".to_string() } else { format!("{} tasks ({by})", s.tasks.len()) };
         let ends = s.tasks.iter().filter(|t| t.state != TaskState::Done && !kotlin::is_blank(&t.why));
         // The first of several that ended together, as Kotlin's `maxByOrNull` keeps it.
         let last = ends.rev().max_by_key(|t| t.ended_at.unwrap_or(0));
-        let mut out = format!(
-            "- {} \u{b7} began {} \u{b7} {} tasks ({by}) \u{b7} {}",
-            conversation,
-            self.when(started),
-            s.tasks.len(),
-            cost(&s.spent)
-        );
+        let mut out =
+            format!("- {} \u{b7} began {} \u{b7} {by} \u{b7} {}", conversation, self.when(started), cost(&s.spent));
         if let Some(limit) = &s.limit {
             out.push_str(&format!(" \u{b7} {limit}"));
         }

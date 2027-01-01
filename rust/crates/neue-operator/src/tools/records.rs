@@ -34,6 +34,9 @@ fn find<'a>(book: &'a GuideBook, id: &str) -> Option<&'a Chapter> {
     book.chapters.iter().find(|c| c.id == id).or_else(|| book.chapters.iter().find(titled))
 }
 
+/// What is said where there is no guide to read.
+const GUIDELESS: &str = "No deck has a guide book yet. desk_ai_tool's open_deck opens its deck, and reader_guide writes its guide: set_outline first, then write_chapter.";
+
 impl Tools {
     #[allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin reads the names.
     pub(super) fn guide(&self, input: &Object) -> Result<String, String> {
@@ -43,7 +46,7 @@ impl Tools {
             books.retain(|f| !f.folder && f.name().ends_with(".book.json"));
             books.sort_by_key(|f| std::cmp::Reverse(f.changed));
             if books.is_empty() {
-                return Ok("No deck has a guide book yet.".to_string());
+                return Ok(GUIDELESS.to_string());
             }
             let line = |f: &Found| {
                 let book = guide_book::read(files.text(&f.rel).as_deref());

@@ -228,7 +228,7 @@ fn an_argument_no_tool_knows_is_refused_and_named() {
         assert!(said.is_error && said.content.contains("does not know \u{201c}dollars\u{201d}"), "{}", said.content);
     }
     let said = ask(&tools, names::CREW, r#"{"op":"start","brief":"Tonight","dollars":5}"#).content;
-    assert!(said.contains("nothing was done") && said.contains("minutes"), "{said}");
+    assert!(said.contains("nothing was done. A crew's budget here is minutes. It takes op, "), "{said}");
     // Nor one inside an object whose fields are named.
     let proof = r#"{"op":"set","words":"A line","proves":[{"kind":"line"},{"kind":"line","number":3}]}"#;
     let said = ask(&tools, names::GOAL, proof).content;
@@ -256,15 +256,19 @@ fn a_crew_that_is_over_says_why_and_what_it_wrote() {
             r#"{{"n":{n},"task":"root","role":"root","tool":"playbook_write","resource":"playbook:d","words":"Line {n}","at":1,"path":"p","kind":"playbook","state":"{state}","outside":[{outside}]}}"#
         )
     };
-    let all = [write(1, "kept", ""), write(2, "pending", r#""web: made up""#), write(3, "pending", "")].join(",");
+    let proved = write(4, "kept", "").replace(r#""outside""#, r#""why":"The app proved it: a line","outside""#);
+    let all =
+        [write(1, "kept", ""), proved, write(2, "pending", r#""web: made up""#), write(3, "pending", "")].join(",");
     desk.write("ai/crews/night/wrote.json", format!("[{all}]"));
     let full = ask(&tools, names::RUNS, r#"{"id":"night"}"#).content;
     assert!(full.contains("The run is over: its provider's limit"), "{full}");
-    assert!(full.contains("- n 1 \u{b7} kept \u{b7} \u{201c}Line 1\u{201d}\n"), "{full}");
-    let outside = "- n 2 \u{b7} waits \u{b7} \u{201c}Line 2\u{201d} \u{b7} its task had read from outside the app\n";
+    assert!(full.contains("- n 1 \u{b7} kept \u{b7} playbook_write said \u{201c}Line 1\u{201d}\n"), "{full}");
+    assert!(full.contains("- n 4 \u{b7} kept by the app itself, and may be undone \u{b7} "), "{full}");
+    let outside = "- n 2 \u{b7} waits \u{b7} playbook_write said \u{201c}Line 2\u{201d} \u{b7} its task had read from outside the app\n";
     assert!(full.contains(outside), "{full}");
     let list = ask(&tools, names::RUNS, r#"{"kind":"crew"}"#).content;
     let line = list.lines().find(|l| l.starts_with("- night ")).expect("its line");
+    assert!(line.contains(" \u{b7} its root alone \u{b7} "), "{line}");
     assert!(line.ends_with("over: its provider's limit \u{b7} 2 writes wait for a keep or an undo"), "{line}");
     let ends = list.split_once("Ends lately:\n").expect("the ends").1;
     let end = "- 1970-01-01 00:01:39 \u{b7} crew night \u{b7} the run is over: its provider's limit\n";

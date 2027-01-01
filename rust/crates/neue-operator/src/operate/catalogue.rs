@@ -3,6 +3,7 @@
 
 use neue_core::ai::tool_spec::{self, ToolGroup, ToolSpec};
 use neue_core::ai::vision::name_match;
+use neue_core::ai::web::one_line;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::operator::operator_reach;
@@ -15,8 +16,9 @@ use crate::words::take;
 const ALL: &str = "all";
 pub(super) const WHICH: &str =
     "Which tool? about: \"all\" lists Ai's tools, and about: \"<a tool's name>\" says what one takes.";
-/// How much of a tool's words stands in the list.
-const LINE: usize = 90;
+/// How much of a tool's words stands in the list, and how little is no more than its page's name.
+const LINE: usize = 80;
+const SHORT: usize = 30;
 const GROUPS: [(ToolGroup, &str); 8] = [
     (ToolGroup::Look, "Looking"),
     (ToolGroup::Cards, "Cards"),
@@ -69,10 +71,34 @@ fn takes(spec: &ToolSpec) -> String {
     format!("Its input, as a JSON schema: {}", json::to_text(&Element::Object(spec.schema.clone())))
 }
 
-/// A tool's first sentence, short.
+/// What a tool is for, in a line: its first words, and more of them where those only name its page. The page's number and the phase it came in
+/// are left out.
 fn first(words: &str) -> String {
-    let end = words.find(['.', ':', ';', '\n']).unwrap_or(words.len());
-    let line = &words[..end];
+    let mut plain = String::new();
+    let mut rest = words;
+    while let Some((before, after)) = rest.split_once('(') {
+        plain.push_str(before);
+        let aside = after.split_once(')').filter(|(aside, _)| {
+            aside.starts_with(|c: char| c.is_ascii_digit()) || aside.starts_with("Phase ") || aside.starts_with("W.")
+        });
+        rest = if let Some((_, after)) = aside {
+            plain.truncate(plain.trim_end_matches(' ').len());
+            after
+        } else {
+            plain.push('(');
+            after
+        };
+    }
+    plain.push_str(rest);
+    let plain = one_line::joined(&plain);
+    // A full stop ends nothing where no capital follows: "e.g. a card".
+    let ends = plain.match_indices(' ').map(|(at, _)| at).filter(|at| {
+        let capital = plain[at + 1..].starts_with(|c: char| c.is_uppercase());
+        plain[..*at].ends_with([':', ';']) || capital && plain[..*at].ends_with('.')
+    });
+    // A name such as "Duel, read-only:" is no more than where it is.
+    let end = ends.into_iter().find(|at| *at >= SHORT).unwrap_or(plain.len());
+    let line = plain[..end].trim_end_matches(['.', ':', ';']);
     if kotlin::length(line) > LINE { format!("{}\u{2026}", take(line, LINE)) } else { line.to_string() }
 }
 

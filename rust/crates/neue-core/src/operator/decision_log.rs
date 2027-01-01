@@ -165,7 +165,7 @@ pub fn who(by: &DecidedBy) -> DecidedWho {
     }
 }
 
-/// `crew(conversation, writes, source)`: a crew's writes kept or undone. Only a Keep of Claude's says whose it is.
+/// `crew(conversation, writes, source)`: a crew's writes kept or undone. What Claude decided says so in its why; an undo of before B1800 names nobody.
 #[must_use]
 pub fn crew(conversation: &str, writes: &[CrewWrite], source: &str) -> Vec<Decision> {
     let decided = writes.iter().filter(|w| !w.pending());
@@ -178,7 +178,7 @@ pub fn crew(conversation: &str, writes: &[CrewWrite], source: &str) -> Vec<Decis
             outcome: w.state.clone(),
             who: if proven_alone::proved(w) {
                 DecidedWho::Code
-            } else if w.why.starts_with("Claude") {
+            } else if w.by_claude() {
                 DecidedWho::Claude
             } else {
                 DecidedWho::Unknown

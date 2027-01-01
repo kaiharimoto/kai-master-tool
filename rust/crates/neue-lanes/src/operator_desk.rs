@@ -76,6 +76,11 @@ const KOTLINS_START: &str = "Start with desk_crashes: every crash kept, one line
 /// What is said otherwise since a Claude who had never seen the app was given these words and nothing else (B1767 to B1771): ours, and what
 /// Kotlin says in its place. Each tool's has to be there, so that none is put back where nothing was changed.
 const SINCE: &[(&str, &str, &str)] = &[
+    (
+        operator_tools::GUIDE,
+        " Only the owner's own press puts a guide on their site or takes it down: make it ready, and tell them.",
+        "",
+    ),
     (operator_tools::STATUS, "their reasons. Pages", "their reasons. Start here. Pages"),
     (operator_tools::CRASHES, "Where a crash is asked about, begin here.", "Start every diagnosis here."),
     (

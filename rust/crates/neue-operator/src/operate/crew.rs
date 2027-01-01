@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use neue_core::ai::crew::crew_form::{self, Fields};
 use neue_core::ai::crew::crew_log;
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::swarm::keep::draft::{self, Draft};
@@ -23,13 +24,27 @@ use super::say::SAY_CAP;
 use super::{Operated, shell_refusal, trimmed};
 use crate::center::Center;
 use crate::desk::{CrewRuns, CrewWrites};
+use crate::tools::crew_ended;
 
 /// `RUNS`: the calls that begin a run of Ai's.
 const RUNS: [&str; 3] = ["start", "open", "resume"];
 const NO_CREWS: &str = "No crew runs in this app: nothing was done.";
 const NO_SWARM: &str = "Heavy Swarm does not run in this app: nothing was decided.";
+/// Whose a keep or an undo is, as the crew's record says it; `decision_log::crew` goes by its first word.
+const BY_CLAUDE: &str = "Claude, for you at the desk";
+/// How much of Claude's own why is kept with a crew's write.
+const WHY: usize = 300;
 /// How a write kept unverified says so in its journal (`OperatorKeep`).
 const UNVERIFIED: &str = "read, not verified";
+
+/// Whose a decision is and on what it rests (`by`, the app's own words), then why Claude made it: in quotation marks, so that its words are
+/// never taken for what the app proved.
+fn in_its_words(by: &str, input: &Object) -> String {
+    let Some(why) = trimmed(input, "why") else { return by.to_string() };
+    // With its commas and apostrophes, and no mark of its own that could end the quotation.
+    let why = one_line::flat(why, WHY).replace(['"', '\u{201c}', '\u{201d}'], "");
+    format!("{by} \u{2014} \u{201c}{why}\u{201d}")
+}
 
 fn needs<'a>(input: &'a Object, key: &str, words: &str) -> Result<&'a str, String> {
     tool_spec::string(input, key).ok_or_else(|| words.to_string())
@@ -72,13 +87,13 @@ impl Center {
                 if !crews.has(c) {
                     return Err(format!("No crew {c} is open in the app: nothing to stop."));
                 }
-                let works = crews.working().iter().any(|id| id == c);
+                let ended = crew_ended(&self.files()?, c);
                 crews.stop(c);
                 // Said of one that had ended, "Stopping" would be read as though it had worked until now (B1770).
-                Ok(if works {
-                    format!("Stopping crew {c}.")
+                Ok(if ended {
+                    format!("Crew {c} had ended already: there was nothing to stop. desk_runs {c} says how it ended.")
                 } else {
-                    format!("No task of crew {c} was at work: nothing of it goes on. desk_runs {c} says how it ended.")
+                    format!("Stopping crew {c}.")
                 })
             }
             "open" => {
@@ -255,7 +270,7 @@ impl Center {
         let writes = self.crews().ok_or(NO_CREWS)?;
         let write = writes.of(conversation).into_iter().find(|w| w.n == n);
         // What it was, and for one that is decided which way: a number alone says neither (B1770).
-        if let Some(write) = write.as_ref().filter(|w| !w.pending()) {
+        if let Some(write) = write.as_ref().filter(|w| !(w.pending() || op == "undo" && proven_alone::undoable(w))) {
             return Err(format!(
                 "Write {n} of {conversation} is decided already: {}{}. Nothing here decides it again.",
                 write.state,
@@ -266,13 +281,16 @@ impl Center {
                 }
             ));
         }
-        let what = write.map(|w| format!(": {}", one_line::quoted(&w.words, 160))).unwrap_or_default();
+        let what = write
+            .map(|w| format!(", of which {} said {}", w.tool, one_line::quoted(&w.words, 160)))
+            .unwrap_or_default();
         if op == "undo" {
-            writes.undo(conversation, n)?;
+            // Without a word of whose it is, the record reads as the person's own no (B1800).
+            writes.undo(conversation, n, &in_its_words(BY_CLAUDE, input))?;
             return Ok(format!("Undid write {n} of {conversation}{what}."));
         }
         let why = self.kept_for(&*writes, conversation, n)?;
-        writes.keep(conversation, n, &why)?;
+        writes.keep(conversation, n, &in_its_words(&why, input))?;
         let read =
             if why.contains(UNVERIFIED) { ": read, not verified \u{2014} no check stands behind it." } else { "." };
         Ok(format!("Kept write {n} of {conversation}{what}{read} A write is decided once."))
@@ -281,7 +299,7 @@ impl Center {
     /// What a Keep of a crew's write rests on, as its journal says it. One that read from outside the app, or in a conversation
     /// this desk does not know, is judged by its proofs, and only once Claude read it.
     fn kept_for(&self, writes: &dyn CrewWrites, conversation: &str, n: i32) -> Result<String, String> {
-        let plain = "Claude, for you at the desk".to_string();
+        let plain = BY_CLAUDE.to_string();
         // Kotlin takes one it does not find for a plain one, and one that did not read just then would be kept unjudged.
         let Some(write) = writes.of(conversation).into_iter().find(|w| w.n == n) else {
             return Err(format!("This crew has no write {n}, or its record does not read just now."));

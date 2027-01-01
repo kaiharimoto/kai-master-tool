@@ -85,6 +85,13 @@ kotlinx_class! {
 }
 
 impl CrewWrite {
+    /// Whether Claude decided it, for the person: its `why` begins with Claude's name. A No of the person's own says nothing there, and neither
+    /// does an undo of Claude's from before B1800.
+    #[must_use]
+    pub fn by_claude(&self) -> bool {
+        !self.pending() && self.why.starts_with("Claude")
+    }
+
     /// `pending`.
     #[must_use]
     pub fn pending(&self) -> bool {
