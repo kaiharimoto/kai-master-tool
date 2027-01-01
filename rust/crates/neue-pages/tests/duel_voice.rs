@@ -16,6 +16,7 @@ use neue_pages::fingers::FingerPhase;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::voice::{Heard, Phase};
 use neue_pages::shell::PageId;
+use neue_pages::sound::ORDINARY;
 
 const SPEAK: &str = "hold:duel:speak";
 const M: Input<'static> = Input::Key("m", false, false, false);
@@ -408,6 +409,64 @@ fn the_word_listens_while_it_is_held() {
     t.key("escape");
     t.window.click_at(at, Button::Secondary);
     assert_eq!(ear.told().listens, 2);
+}
+
+/// The phone's ordinary recogniser may send what is said to its maker, and the box says so for as long as it listens: on the smallest
+/// phone with the largest letters too, with the word that is held in its place. A reader is told once (B1647).
+#[test]
+fn that_a_command_may_leave_the_phone_is_said_while_it_may() {
+    for (tall, size) in [(true, (720, 1280)), (false, (1280, 720))] {
+        for letters in [1.0, 1.3, 2.0] {
+            let of = format!("tall {tall} x{letters}");
+            let mut t = Table::new(Form::Phone { tall }, size, 2.0);
+            t.window.hands.app.font_scale = letters;
+            t.window.hands.app.listened = true;
+            let ear = Ear::given(&mut t);
+            t.window.settled();
+            let told = |t: &Table| t.window.hands.app.aloud.said().iter().filter(|said| said.name == ORDINARY).count();
+            let mut had = 0;
+            for (time, ordinary) in [(1, false), (2, true), (3, true)] {
+                t.duels(Duels::voice_press);
+                ear.tells(&mut t, Heard::Level(0.05));
+                assert!(!t.window.says(ORDINARY), "{of}: the device's own, or not known to listen yet");
+                if ordinary {
+                    ear.tells(&mut t, Heard::Ordinary);
+                    ear.tells(&mut t, Heard::Partial("summon hand one to monster zone three".into()));
+                }
+                assert_eq!(t.window.says(ORDINARY), ordinary, "{of}");
+                // What was said stands for a moment, and another would stand beside it.
+                let now = told(&t);
+                assert!(if time == 3 { now <= had } else { now == usize::from(ordinary) }, "{of}: {now}, {time}");
+                had = now;
+                if ordinary {
+                    let read = t.window.hands.page.readings();
+                    let line = read.iter().find(|r| r.value == ORDINARY).expect("the line").exact;
+                    let inside = line[0] >= 0.0 && line[2] <= size.0 as f32 && line[3] <= size.1 as f32;
+                    assert!(inside, "{of}: {line:?}");
+                    let (seen, whole) = (t.window.hands.page.press_at(SPEAK), t.window.hands.page.whole(SPEAK));
+                    assert!(seen.zip(whole).is_some_and(|(a, b)| a[3] - a[1] + 1.0 >= b[3] - b[1]), "{of}: the word");
+                }
+                t.duels(|d, _| d.voice_release());
+                ear.tells(&mut t, Heard::Writing);
+                assert!(!t.window.says(ORDINARY), "{of}: it listens no more");
+                ear.tells(&mut t, Heard::Over);
+                t.duels(|d, _| d.close_spotlight());
+            }
+        }
+    }
+}
+
+/// With no duel there is no box, and it listens all the same: the window says it in the box's place.
+#[test]
+fn with_no_box_the_window_says_that_a_command_may_leave_the_phone() {
+    let times = |t: &Table| t.window.said().iter().filter(|words| *words == ORDINARY).count();
+    let (mut t, ear) = desk();
+    t.duels(|d, _| d.game = None);
+    t.duels(Duels::voice_press);
+    ear.tells(&mut t, Heard::Ordinary);
+    assert_eq!((mode(&t), times(&t)), (None, 1));
+    ear.tells(&mut t, Heard::Over);
+    assert_eq!(times(&t), 0);
 }
 
 #[test]

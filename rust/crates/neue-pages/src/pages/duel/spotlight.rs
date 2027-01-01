@@ -39,6 +39,7 @@ use crate::desk::Input;
 use crate::faces;
 use crate::parts;
 use crate::shell::{App, Field};
+use crate::sound::ORDINARY;
 
 /// The histories' file (`Duels.LINES`).
 pub const LINES: &str = "lines.txt";
@@ -466,19 +467,12 @@ pub(super) fn layer(v: &View<'_>, (width, height): (i32, i32)) -> Option<Node> {
     let (wide, tall) = (width as f32 / kit.density, height as f32 / kit.density);
     let phone = v.app.builder.form.phone();
     let w = kit.px(if phone { wide - BESIDE_PHONE } else { WIDE.min(wide - BESIDE) });
-    let mut parts = Vec::new();
-    if let Some(heard) = st.heard.as_ref().filter(|_| st.mode != Mode::Listening) {
-        let said = line_of(kit, &format!("\u{201c}{heard}\u{201d}"), false, true, 2);
-        let (x, y) = (kit.px(MARGIN), kit.px(12.0));
-        parts.push(said.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, 0)]));
-    }
-    parts.push(header(v, st, &view));
-    parts.push(body(v, st, &view));
-    parts.push(space(kit, 8.0));
-    parts.push(footer(kit, st, &view, phone));
-    let column = Node::column(0, Bias::START, parts);
-    let high =
-        measure(&column, Constraints { min_width: w, max_width: w, min_height: 0, max_height: INFINITY }).bounds.height;
+    let bounds = Constraints { min_width: w, max_width: w, min_height: 0, max_height: INFINITY };
+    let column = drawn(v, st, &view, phone, false);
+    let high = measure(&column, bounds).bounds.height;
+    // Whose ear it is stays in sight where a phone lying down has large letters: what is heard goes into the line above it.
+    let tight = phone && v.duels.voice.goes_out() && high > kit.px(tall - DOWN_PHONE - EDGE);
+    let column = if tight { drawn(v, st, &view, phone, true) } else { column };
     let high = high as f32 / kit.density;
     let top = if phone { DOWN_PHONE } else { stands(&spans(v), high.max(LEAST), tall) };
     let most = kit.px(tall - top - EDGE).max(0);
@@ -499,6 +493,27 @@ pub(super) fn layer(v: &View<'_>, (width, height): (i32, i32)) -> Option<Node> {
         Node::place(vec![(0, 0), (left, kit.px(top))], vec![away, held])
             .outside(vec![Modifier::Width(width), Modifier::Height(height)]),
     )
+}
+
+/// What the box holds from its top; `tight`, whose ear it is right under what is heard, and nothing else.
+fn drawn(v: &View<'_>, st: &State, view: &spotlight::View, phone: bool, tight: bool) -> Node {
+    let kit = v.kit;
+    let mut parts = Vec::new();
+    if let Some(heard) = st.heard.as_ref().filter(|_| st.mode != Mode::Listening) {
+        let said = line_of(kit, &format!("\u{201c}{heard}\u{201d}"), false, true, 2);
+        let (x, y) = (kit.px(MARGIN), kit.px(12.0));
+        parts.push(said.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, 0)]));
+    }
+    parts.push(header(v, st, view, tight));
+    if tight {
+        let (words, x) = (kit.nu_text(ORDINARY, Role::Label, kit.colors.quiet, None, TextAlign::Left), kit.px(MARGIN));
+        parts.push(words.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, 0, x, kit.px(8.0))]));
+    } else {
+        parts.push(body(v, st, view));
+        parts.push(space(kit, 8.0));
+        parts.push(footer(kit, st, view, phone));
+    }
+    Node::column(0, Bias::START, parts)
 }
 
 /// How far down a box `high` stands in `all`, dp: high by default, at the very top or at the foot where it would hide what
@@ -522,14 +537,18 @@ fn space(kit: &Kit, dp: f32) -> Node {
 }
 
 /// Do or Ask in Label, the line in Title, the word to hold to speak, and the way out.
-fn header(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
+fn header(v: &View<'_>, st: &State, view: &spotlight::View, tight: bool) -> Node {
     let kit = v.kit;
     let asks = if view.asks() { "Ask" } else { "Do" };
     let label =
         Node::stack((Bias::START, Bias::START), vec![kit.label(asks, true)]).with(Modifier::Width(kit.px(34.0)));
     let mut inside = Vec::new();
     if st.text.is_empty() {
-        let words = if st.mode == Mode::Listening { "Listening\u{2026}" } else { "Type a move, or ask" };
+        let partial = Some(v.duels.voice.partial.as_str()).filter(|words| tight && !kotlin::is_blank(words));
+        let words = match st.mode {
+            Mode::Listening => partial.unwrap_or("Listening\u{2026}"),
+            _ => "Type a move, or ask",
+        };
         inside.push(kit.nu_text(words, Role::Title, kit.colors.quiet, Some(1), TextAlign::Left));
     }
     inside.push(typed(kit, st, v.duels.spot.field(st).caret()));
@@ -598,6 +617,10 @@ fn body(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
     let mut out = Vec::new();
     if st.mode == Mode::Listening {
         out.push(listening(v, st));
+        if v.duels.voice.goes_out() {
+            let (words, y) = (line_of(kit, ORDINARY, false, true, 6), kit.px(4.0));
+            out.push(words.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, 0, x, y)]));
+        }
     } else if let Some(answer) = st.answer.as_ref().filter(|_| st.mode == Mode::Answer).or(view.answer.as_ref()) {
         out.push(answered(kit, answer));
     } else if kotlin::is_blank(&st.text) {

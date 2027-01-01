@@ -18,6 +18,24 @@ use crate::chessy::sounds::{ByTheApp, Speakers};
 use crate::shell::{App, Held, Waker};
 use crate::work::{Came, Work};
 
+/// Said wherever the system's ordinary recogniser listens, and for as long as it does (B1647).
+pub const ORDINARY: &str = "Your phone's speech service is listening. It may send what you say to its maker.";
+
+/// Whether the system's ordinary recogniser is the one that listens, and whether a screen reader was told of it.
+#[derive(Default)]
+pub(crate) struct Ordinary {
+    pub listens: bool,
+    pub told: bool,
+}
+
+impl Ordinary {
+    /// It listens from now on. Whether a reader is to be told of it: the first time alone, until `told` is taken back.
+    pub fn begins(&mut self) -> bool {
+        self.listens = true;
+        !std::mem::replace(&mut self.told, true)
+    }
+}
+
 /// What this device hears and sounds with. A copy is the same one: whoever listens by it is told of whoever listens by the other.
 #[derive(Clone)]
 pub struct Sound {
