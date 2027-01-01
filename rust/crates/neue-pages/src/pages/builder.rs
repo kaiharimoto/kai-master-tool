@@ -26,6 +26,7 @@ use crate::desk::{Input, Outcome, View};
 use crate::inspector::{self, INSPECT};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
+use crate::pages::duel;
 use crate::parts::{self, Writing, Wrote};
 use crate::questions::{self, QUESTION};
 use crate::sets::{self, SETS};
@@ -53,6 +54,7 @@ const UNDO: &str = "action:undo";
 const REDO: &str = "action:redo";
 pub(crate) const HISTORY: &str = "action:history";
 const PLAYED: &str = "action:play";
+const TEST_HAND: &str = "action:test-hand";
 pub(crate) const EXPORT: &str = "action:export";
 const PICTURE: &str = "action:picture";
 const AUTO: &str = "action:auto-save";
@@ -64,6 +66,8 @@ const WEB_AFTER: &str = "action:web-next";
 /// The builder's part of the bar has every action from this many dp up, and the fewest below this many.
 const FULL: f32 = 900.0;
 const LEAST: f32 = 540.0;
+/// The least of the deck's name that is left beside a word for playing it, in dp.
+const NAME_BESIDE: i32 = 160;
 /// What the web's switcher takes of the bar (`BuilderBar`).
 const SWITCH: f32 = 208.0;
 /// A phone's bar has Undo and Redo of its own from this many dp up.
@@ -143,7 +147,8 @@ impl Page for Builder {
             Row::new("sets", "Sets of groups\u{2026}", move |app: &mut App| app.menu = Some(sets::menu(app, at)))
                 .hint(state.groups.sets.current().name.clone());
         let then = vec![groups, sets, menus::history(app, at), menus::played(app, at), menus::legality(app)];
-        More { first: vec![undo, redo], apart: false, then, last: web_steps(app) }
+        let first = menus::test_hand(app).into_iter().chain([undo, redo]).collect();
+        More { first, apart: false, then, last: web_steps(app) }
     }
 
     fn over(&self, kit: &Kit, app: &App, window: (i32, i32)) -> Vec<Node> {
@@ -199,6 +204,7 @@ impl Page for Builder {
             UNDO => app.run(DeskAction::Undo),
             REDO => app.run(DeskAction::Redo),
             HISTORY => app.menu = Some(menus::history_menu(app, drawn.below(HISTORY))),
+            TEST_HAND => duel::test_hand(app),
             PLAYED => app.menu = Some(menus::play_menu(app, drawn.under_choice(PLAYED), false)),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
             IMPORT => app.menu = Some(menus::desk_import_menu(drawn.below(IMPORT))),
@@ -771,7 +777,7 @@ fn bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
         named.push(legality::standing(kit, state, keys(DeskAction::Issues).as_deref()));
     }
     let mut items = web_switch(kit, app, least);
-    items.push(Node::row(px(grid.gutter), Bias::CENTER, named).weighted(1.0, true));
+    let at = items.len();
     items.push(guide(kit, app));
     if !least {
         let mut history = Vec::from(undo_redo(kit, app));
@@ -836,6 +842,18 @@ fn bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
         let more = ActionStyle { opens: true, ..ActionStyle::default() };
         items.push(action(kit, "More", more, Press::new(MORE)));
     }
+    // Under a bar that has More it is the first row there.
+    if full && menus::plays(app) {
+        let tip = "Shuffle this deck and draw a hand, at a table for one";
+        let word = action(kit, "Test hand", ActionStyle::default(), Press::new(TEST_HAND).tip(tip, None));
+        let most = Constraints::up_to(INFINITY, INFINITY);
+        let wide = |node: &Node| measure(node, most).bounds.width + px(grid.gutter);
+        let taken: i32 = items.iter().chain(&named[1..]).chain([&word]).map(wide).sum();
+        if taken + hugged.min(px(NAME_BESIDE)) <= kit.px(room) {
+            named.push(word);
+        }
+    }
+    items.insert(at, Node::row(px(grid.gutter), Bias::CENTER, named).weighted(1.0, true));
     Node::row(px(grid.gutter), Bias::CENTER, items).with(Modifier::FillMaxWidth)
 }
 

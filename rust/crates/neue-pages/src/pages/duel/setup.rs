@@ -23,7 +23,7 @@ use neue_kit::tokens::tokens;
 
 use super::bar::{KNOW_ALL, KNOW_SEAT};
 use super::duels::Duels;
-use super::net::Role;
+use super::net::{OTHERS, Role};
 use super::online;
 use super::search_seat::SEARCH;
 use crate::desk::Input;
@@ -42,6 +42,8 @@ const WHO: [&str; 4] = ["Test hand", "Both sides", THE_APP, "A friend"];
 const THE_APP: &str = "The app";
 const TEST_HAND: usize = 0;
 const BOTH: usize = 1;
+/// Said in place of a test hand where a match of Ai's is being played.
+const WATCHED_NOW: &str = "Ai is playing a match here. Stop it first, and then deal your own.";
 const APP: usize = 2;
 const FRIEND: usize = 3;
 /// Where a friend is, from [`HOST`] on; nought is this screen.
@@ -118,6 +120,13 @@ pub(crate) fn header(seats: Vec<SeatSetup>, solo: bool, opening_roll: bool) -> D
 
 /// `testHand`: a hand at once, the builder's deck at one player's table.
 pub(super) fn test_hand(app: &mut App, duels: &mut Duels) {
+    // Asked for from the builder, where nothing shows what is on the table: nobody else's duel ends by it.
+    if duels.between_two() && !duels.left() && duels.game.is_some() {
+        return duels.refuse(OTHERS);
+    }
+    if duels.matches.running() {
+        return duels.refuse(WATCHED_NOW);
+    }
     if app.builder.deck.main.is_empty() {
         app.note("The builder's deck is empty. Build one, or set up a duel with a deck from the library.");
         return;

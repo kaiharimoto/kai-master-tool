@@ -318,6 +318,19 @@ pub(crate) fn legality(app: &App) -> Row {
     Row::new("legality", "Legality", |app: &mut App| app.run(DeskAction::Issues)).hint(hint)
 }
 
+/// The least of a Main Deck that a hand is drawn of to try it out.
+const PLAYABLE: usize = 40;
+
+/// Whether the deck open is large enough to be tried out, legal or not.
+pub(crate) fn plays(app: &App) -> bool {
+    app.builder.deck.main.len() >= PLAYABLE
+}
+
+/// A hand drawn of the deck open, where the bar has no room to say it.
+pub(crate) fn test_hand(app: &App) -> Option<Row> {
+    plays(app).then(|| Row::new("test-hand", "Test hand", crate::pages::duel::test_hand).hint("Shuffle and draw"))
+}
+
 /// Save, or that it is saved (`saveEntry`).
 pub(crate) fn save(app: &App) -> Row {
     let state = &app.builder;
@@ -361,7 +374,8 @@ pub(crate) fn files(app: &App, at: (f32, f32)) -> Vec<Row> {
 
 /// What a bar without the room for it all says under More, `minimal` below 540 dp (`builderMore`).
 pub(crate) fn builder_more(app: &App, at: (f32, f32), minimal: bool) -> Menu {
-    let mut rows = vec![Row::new("new", "New deck", |app: &mut App| app.run(DeskAction::NewDeck))];
+    let mut rows: Vec<Row> = test_hand(app).into_iter().collect();
+    rows.push(Row::new("new", "New deck", |app: &mut App| app.run(DeskAction::NewDeck)));
     if minimal {
         rows.extend(undo_redo(app));
     }

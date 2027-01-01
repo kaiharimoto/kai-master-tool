@@ -1,4 +1,5 @@
-//! What is said to somebody new at a table for one until its first card is moved (IMPROVEMENTS 111).
+//! From a deck to a hand of it, for somebody who has never done it (IMPROVEMENTS 111): *Test hand* beside the deck, and what is said at a
+//! table for one until its first card is moved.
 
 use neue_pages_common as common;
 
@@ -10,6 +11,7 @@ use neue_pages::builder::Form;
 use neue_pages::shell::PageId;
 
 const SAID: &str = "You move the cards yourself. Neue keeps the zones and the count, not the effects.";
+const HAND: &str = "action:test-hand";
 const UPRIGHT: Form = Form::Phone { tall: true };
 const LYING: Form = Form::Phone { tall: false };
 
@@ -97,4 +99,78 @@ fn it_is_said_nowhere_else_and_never_aloud_by_itself() {
     t.duels(|d, app| d.start(app, &two));
     t.still();
     assert!(!t.window.says(SAID), "somebody sits across");
+}
+
+/// The builder with `n` cards in its Main Deck, some of them put in since it was kept.
+fn builder(form: Form, size: (i32, i32), density: f32, n: usize) -> Window {
+    let mut w = Window::over(form, size, density, PageId::Builder);
+    let main = &mut w.hands.app.builder.deck.main;
+    let card = main[0];
+    main.resize(n, card);
+    w.hands.app.builder.dirty = true;
+    w.settled();
+    w
+}
+
+#[test]
+fn a_deck_of_forty_is_tried_out_from_beside_its_name_and_is_there_as_it_was() {
+    for (n, offered) in [(0, false), (39, false), (40, true), (60, true), (61, true)] {
+        let mut w = builder(Form::Desk, (1440, 900), 1.0, n);
+        assert_eq!(w.has(HAND), offered, "{n} cards");
+        if !offered {
+            continue;
+        }
+        let state = |w: &Window| {
+            let b = &w.hands.app.builder;
+            (b.deck.clone(), b.deck_id.clone(), b.name.clone(), b.dirty)
+        };
+        let was = state(&w);
+        w.click(HAND);
+        w.settled();
+        assert_eq!(w.hands.app.page(), PageId::Duel);
+        let mut t = Table::over(w);
+        assert_eq!((t.hand(0).len(), t.pile(0, PileKind::Deck).len()), (5, n - 5), "what is in it now, kept or not");
+        assert!(t.state().solo && t.window.says(SAID));
+        t.window.go(PageId::Builder);
+        assert_eq!(state(&t.window), was, "the deck is as it was left, its changes with it");
+    }
+}
+
+#[test]
+fn where_the_bar_has_no_room_it_is_the_first_row_of_more() {
+    for (form, size, density, more) in [
+        (UPRIGHT, (1080, 2340), 3.0, "action:more"),
+        (LYING, (2340, 1080), 3.0, "action:more"),
+        (Form::Desk, (1000, 720), 1.0, "action:more"),
+    ] {
+        for letters in [1.0, 2.0] {
+            let mut w = builder(form, size, density, 40);
+            w.hands.app.font_scale = letters;
+            w.settled();
+            assert!(!w.has(HAND), "{form:?}: {:?}", w.set());
+            w.click(more);
+            assert!(w.menu().first().is_some_and(|row| row.starts_with("Test hand")), "{form:?}: {:?}", w.menu());
+            let mut w = builder(form, size, density, 39);
+            w.click(more);
+            assert!(!w.menu().iter().any(|row| row.starts_with("Test hand")), "{form:?}");
+        }
+    }
+}
+
+#[test]
+fn beside_the_name_it_cuts_nothing_off() {
+    for wide in (900..=1920).step_by(60) {
+        for letters in [1.0, 1.3, 2.0] {
+            let mut w = builder(Form::Desk, (wide, 800), 1.0, 40);
+            w.hands.app.font_scale = letters;
+            w.hands.app.builder.name = "A made-up deck whose name is long enough for two".into();
+            w.settled();
+            let (Some(hand), Some(next)) = (w.hands.page.press_at(HAND), w.hands.page.press_at("action:guide")) else {
+                continue;
+            };
+            assert!(hand[2] <= next[0], "{wide} at {letters}: {hand:?} {next:?}");
+            let name = w.hands.page.press_at("action:deck-name").expect("the name");
+            assert!(name[2] - name[0] >= 100.0, "{wide} at {letters}: {name:?}");
+        }
+    }
 }

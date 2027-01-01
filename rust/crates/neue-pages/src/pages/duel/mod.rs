@@ -118,6 +118,11 @@ const NARROW: f32 = 1500.0;
 /// What the page may be asked to open with.
 const ASK_NEW: &str = "new";
 const ASK_TEST: &str = "test";
+
+/// A hand drawn of the builder's deck, from wherever it is asked for: the deck stays on the builder as it is, saved or not.
+pub(crate) fn test_hand(app: &mut App) {
+    app.go(PageId::Duel, Some(ASK_TEST.into()));
+}
 const ASK_REPLAYS: &str = "replays";
 
 /// The page: the hands on the table and what it is drawn with. The duel is [`Duels`]'.
@@ -1003,9 +1008,7 @@ impl Page for Duel {
                 app.asked.push(Ask::Companion);
             }),
             Command::new(title, "New duel", |app: &mut App| app.go(PageId::Duel, Some(ASK_NEW.into()))),
-            Command::new(title, "Test hand: the builder's deck, one player", |app: &mut App| {
-                app.go(PageId::Duel, Some(ASK_TEST.into()));
-            }),
+            Command::new(title, "Test hand: the builder's deck, one player", test_hand),
             Command::new(title, "Replays: keep this duel, watch one again", |app: &mut App| {
                 app.go(PageId::Duel, Some(ASK_REPLAYS.into()));
             }),

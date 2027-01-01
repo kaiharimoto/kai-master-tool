@@ -1332,3 +1332,16 @@ fn a_guest_asks_what_is_in_its_deck_of_a_host_that_tells() {
     let notes = t.window.hands.app.notes.said().map(|n| n.words().to_string());
     assert!(notes.as_deref().is_some_and(|n| n.contains("older")), "{notes:?}");
 }
+
+#[test]
+fn a_test_hand_asked_for_on_the_builder_ends_nobody_s_duel() {
+    let (mut t, _) = seated(duel_wire::OFF);
+    let was = t.duel().game.as_ref().expect("a duel").header.id.clone();
+    t.window.go(PageId::Builder);
+    said();
+    t.window.hands.app.go(PageId::Duel, Some("test".into()));
+    heard(&mut t);
+    assert_eq!(t.duel().game.as_ref().expect("it").header.id, was);
+    assert!(t.note().starts_with("You are at a table with other people."), "{}", t.note());
+    assert!(updates(&said()).is_empty(), "and the other device hears nothing of it");
+}

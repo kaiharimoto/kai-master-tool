@@ -731,6 +731,12 @@ fn whoever_watches_presses_nothing_of_the_players() {
     for off in ["duel:bar:undo", "duel:bar:redo"] {
         assert_eq!(t.window.why_not(off).as_deref(), Some("Ai vs Ai is on the table"));
     }
+    // Asked for on the builder, a test hand would lie under the match, where the person's own duel waits.
+    let waits = t.log();
+    t.window.hands.app.go(PageId::Duel, Some("test".into()));
+    t.window.settled();
+    assert!(t.note().starts_with("Ai is playing a match here."), "{}", t.note());
+    assert_eq!(t.log(), waits);
     // Both hands face-up, for whoever watches alone.
     let eyes = t.window.hands.app.with(|d: &mut Duels, app| d.viewers(app));
     assert_eq!(eyes, [0, 1]);
