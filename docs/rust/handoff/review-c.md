@@ -766,3 +766,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 128. **Two at one screen, as two friends find it.** *New duel* says of *Both sides* "You play both seats on this screen" and offers two people who share one nothing; the way is *Table* › "Only this seat's eyes", which a stranger would not take for it, and a
     table already dealt shows both hands until then. At the dice each throw is the seat's at the bottom, so a tie turns and covers the screen four times before a card is played, with nothing to hide. After that it holds: covers, siding in turn, the choice of who begins,
     "Player 1 won the match 2–1".
+129. **A whole match of two devices** on `1a1a73332`, a laptop that hosts and a phone 360 wide ([as it was played](tests/a_match_of_two_devices.rs.txt); [the one at one screen](tests/a_match_at_one_screen.rs.txt)). It holds to its end. With hunt/duel: both devices begin with the name "Player 1", so
+    both tables say "Player 1 wins the duel: Player 1's life points are 0."; the phone's *Join their table* has the field for the code out of sight, under the response windows; *Next* and *End turn* stand over a finished game.

@@ -1,0 +1,87 @@
+//! A match of two people at one screen, printed as it goes: put this at the end of `neue-pages/tests/duel_own_match.rs` and run `zz_` with `--nocapture`.
+
+fn zz(t: &Table, tag: &str) {
+    let seen = |r: &neue_kit::layout::Reading| r.exact[0] < r.exact[2] && r.exact[1] < r.exact[3];
+    let said: Vec<String> = t.window.hands.page.readings().into_iter().filter(seen).map(|r| r.value).collect();
+    println!("ZZ {tag}\n   SAID {said:?}");
+    let can: Vec<String> = t.window.hands.page.presses().into_iter().filter(|(p, r)| r[2] > r[0] && r[3] > r[1] && !p.name.is_empty() && !p.name.starts_with("lounge:pile") && !p.name.starts_with("duel:card"))
+        .map(|(p, _)| format!("{}{}", p.name, if p.off { format!(" OFF {:?}", p.reason) } else { String::new() })).collect();
+    println!("   CAN {can:?}");
+}
+
+fn zz_do(t: &mut Table, name: &str) {
+    if !t.window.has(name) { println!("ZZ !! no {name}"); return; }
+    if t.window.hands.app.builder.form.touch() { t.window.tap(name); } else { t.window.click(name); }
+    t.still();
+}
+
+fn zz_shared(form: neue_pages::builder::Form, size: (i32, i32), density: f32) {
+    let mut t = Table::bare(form, size, density);
+    let app = &mut t.window.hands.app;
+    app.update_settings(|s| (s.duel.log_games, s.duel.opening_roll) = (true, true));
+    let one = app.builder.deck.clone();
+    let spare: Vec<CardId> = app.builder.cards.cards().iter().filter(|c| !c.is_extra_deck()).map(|c| c.id).filter(|id| !one.main.contains(id)).collect();
+    let mut decks = [one.clone(), one];
+    (decks[0].side, decks[1].side) = (spare[..3].to_vec(), spare[3..6].to_vec());
+    let library = app.library.as_deref().expect("a library");
+    for i in 0..2 { neue_store::decks::save(library, &format!("d{i}"), NAMES[i], &decks[i], None, "", 1).expect("kept"); }
+    app.update_settings(|s| (s.duel.deck_id, s.duel.opponent_deck_id) = (Some("d0".into()), Some("d1".into())));
+    zz_do(&mut t, "duel:bar:new");
+    zz_do(&mut t, "duel:setup:deal");
+    zz_do(&mut t, "duel:bar:table");
+    println!("ZZ {form:?} Table menu {:?}", t.window.menu());
+    t.key("escape");
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+    t.still();
+    zz(&t, "seat's eyes, mid-deal");
+    zz_do(&mut t, "duel:bar:new");
+    zz_do(&mut t, "duel:setup:deal");
+    zz(&t, "dealt anew, covered?");
+    zz_do(&mut t, "duel:cover");
+    zz(&t, "the cover off");
+    for n in 0..40 {
+        let Some(o) = t.state().opening.clone().filter(|o| o.first.is_none()) else { break };
+        let seat = t.bottom();
+        println!("ZZ roll {n}: bottom {seat} winner {:?} rolls {:?}", o.winner, o.throws);
+        if n < 4 { zz(&t, "the roll as it stands"); }
+        let did = match o.winner {
+            None => t.duels(|d, app| d.do_one(app, DuelAction::OpeningRoll(action::OpeningRoll { seat, values: vec![], toss: None }))),
+            Some(w) if w == seat => t.duels(|d, app| d.do_one(app, DuelAction::GoFirst(action::GoFirst { seat, first: true }))),
+            _ => false,
+        };
+        t.still();
+        if !did || t.window.has("duel:roll:sit") { zz(&t, "the other seat's now"); }
+        for name in ["duel:opening:sit", "duel:roll:sit", "duel:cover"] { if t.window.has(name) { zz_do(&mut t, name); } }
+        if t.bottom() == seat { t.duels(|d, app| d.swap(app)); t.still(); zz(&t, "swapped by hand"); if t.window.has("duel:cover") { zz_do(&mut t, "duel:cover"); } }
+    }
+    zz(&t, "after the roll");
+    if t.window.has("duel:cover") { zz_do(&mut t, "duel:cover"); }
+    zz_do(&mut t, "duel:phase:end");
+    zz(&t, "turn ended");
+    zz_do(&mut t, "duel:cover");
+    for game in 1..=3 {
+        let seat = if game == 2 { 0 } else { 1 };
+        t.duels(|d, app| assert!(d.act(app, &[DuelAction::Concede(action::Concede { seat })], Some(seat))));
+        t.still();
+        zz(&t, &format!("game {game} conceded by {seat}"));
+        if game == 3 { break; }
+        zz_do(&mut t, "duel:match:side");
+        zz(&t, "siding: first cover");
+        zz_do(&mut t, "duel:match:takes");
+        zz(&t, "siding: first board");
+        zz_do(&mut t, "duel:match:done");
+        zz(&t, "siding: second cover");
+        zz_do(&mut t, "duel:match:takes");
+        zz(&t, "siding: second board");
+        zz_do(&mut t, "lounge:side:done");
+        zz(&t, "the next game");
+        zz_do(&mut t, "duel:cover");
+    }
+}
+
+#[test]
+fn zz_two_at_one_screen() {
+    use neue_pages::builder::Form;
+    zz_shared(Form::Desk, (1280, 720), 1.0);
+    zz_shared(Form::Phone { tall: true }, (1080, 2340), 3.0);
+}
