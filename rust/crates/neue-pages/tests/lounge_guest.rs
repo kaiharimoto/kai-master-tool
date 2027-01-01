@@ -2655,6 +2655,16 @@ fn an_attack_says_what_it_comes_to_and_is_settled_by_one_press() {
     assert_eq!(life(&b), 8_000 - 2 * atk, "{:?}", b.said());
 }
 
+/// The box for a move says on a phone what to tap, and nothing of a microphone: the page has none.
+#[test]
+fn the_box_on_a_phone_says_nothing_of_a_microphone() {
+    let (mut t, _door, mut b, ash) = dealt(PHONE);
+    roll(&mut t, &mut b, &ash);
+    b.hands.dispatch(Input::Key("slash", false, false, false));
+    b.runs(&mut t);
+    assert!(b.says("Tap a row to make it") && !b.says("microphone"), "{:?}", b.said());
+}
+
 /// Over a slow line what was asked is said to be on its way, once it has waited two seconds and until it is answered.
 #[test]
 fn what_waits_for_its_answer_is_said_to_be_on_its_way() {
