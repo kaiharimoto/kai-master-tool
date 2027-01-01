@@ -92,6 +92,18 @@ impl CrewWrite {
         !self.pending() && self.why.starts_with("Claude")
     }
 
+    /// Why Claude decided it so, in its own words: what its `why` ends with in quotation marks, and in those, on one line, with its commas and
+    /// apostrophes. Empty where it gave no reason.
+    #[must_use]
+    pub fn claudes_reason(&self) -> String {
+        let own = self.by_claude().then_some(self.why.as_str());
+        let said = own
+            .and_then(|why| why.rsplit_once(" \u{2014} \u{201c}"))
+            .and_then(|(_, said)| said.strip_suffix('\u{201d}'));
+        let said = said.map(|said| one_line::flat(said, one_line::MAX).replace(['"', '\u{201c}', '\u{201d}'], ""));
+        said.filter(|said| !said.is_empty()).map(|said| format!("\u{201c}{said}\u{201d}")).unwrap_or_default()
+    }
+
     /// `pending`.
     #[must_use]
     pub fn pending(&self) -> bool {

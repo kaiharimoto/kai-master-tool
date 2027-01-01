@@ -95,13 +95,25 @@ fn wrote(files: &Files, conversation: &str) -> Vec<CrewWrite> {
     crew_review::read(files.text(&format!("ai/{}", crew_review::path(conversation))).as_deref())
 }
 
-/// How many of them wait to be decided, for a line.
+/// Whether nothing decides it but a hand: its task had read from outside the app. Any other write is kept by itself when its conversation goes on
+/// ([`crew_review::settle`]), and "waits" said of it would send Claude to decide what nobody has to.
+fn waits(w: &CrewWrite) -> bool {
+    w.pending() && w.tainted()
+}
+
+/// How many of them are not decided, for a line.
 fn waiting(writes: &[CrewWrite]) -> Option<String> {
-    match writes.iter().filter(|w| w.pending()).count() {
+    let counted = |n: usize, one: &str, many: &str| match n {
         0 => None,
-        1 => Some("1 write waits for a keep or an undo".to_string()),
-        n => Some(format!("{n} writes wait for a keep or an undo")),
-    }
+        1 => Some(format!("1 write {one}")),
+        n => Some(format!("{n} writes {many}")),
+    };
+    let held = writes.iter().filter(|w| waits(w)).count();
+    let stand = writes.iter().filter(|w| w.pending()).count() - held;
+    let held = counted(held, "waits for a keep or an undo", "wait for a keep or an undo");
+    let stand = counted(stand, "stands and may be undone", "stand and may be undone");
+    let all: Vec<String> = held.into_iter().chain(stand).collect();
+    (!all.is_empty()).then(|| all.join(", "))
 }
 
 impl Tools {
@@ -300,15 +312,21 @@ impl Tools {
         }
         let line = |w: &CrewWrite| {
             let state = match w.state.as_str() {
-                _ if w.pending() => "waits",
-                _ if proven_alone::proved(w) => "kept by the app itself, and may be undone",
-                decided => decided,
+                _ if waits(w) => "waits for a keep".to_string(),
+                // It stands where it was put, and is kept by itself once the conversation goes on.
+                _ if w.pending() => "stands, and may be undone".to_string(),
+                _ if proven_alone::proved(w) => "kept by the app itself, and may be undone".to_string(),
+                decided if w.by_claude() && w.claudes_reason().is_empty() => format!("{decided} by Claude"),
+                decided if w.by_claude() => {
+                    format!("{decided} by Claude, because {}", w.claudes_reason())
+                }
+                decided => decided.to_string(),
             };
             let outside = if w.tainted() { " \u{b7} its task had read from outside the app" } else { "" };
             format!("- n {} \u{b7} {state} \u{b7} {} said {}{outside}\n", w.n, w.tool, one_line::quoted(&w.words, 200))
         };
         let lines: String = all.iter().map(line).collect();
-        format!("What it wrote (desk_crew keep or undo takes the conversation and the n of one that waits):\n{lines}\n")
+        format!("What it wrote (desk_crew keep and undo take the conversation and the n):\n{lines}\n")
     }
 
     fn run_line(&self, conversation: &str, started: i64, s: &CrewSnapshot) -> String {

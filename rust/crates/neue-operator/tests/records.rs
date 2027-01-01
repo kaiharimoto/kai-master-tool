@@ -257,25 +257,35 @@ fn a_crew_that_is_over_says_why_and_what_it_wrote() {
         )
     };
     let proved = write(4, "kept", "").replace(r#""outside""#, r#""why":"The app proved it: a line","outside""#);
-    let all =
-        [write(1, "kept", ""), proved, write(2, "pending", r#""web: made up""#), write(3, "pending", "")].join(",");
+    let why = r#""why":"Claude, for you at the desk — “It isn't so, going first”","outside""#;
+    let undone = write(5, "undone", "").replace(r#""outside""#, why);
+    let all = [write(1, "kept", ""), undone, proved, write(2, "pending", r#""web: made up""#), write(3, "pending", "")]
+        .join(",");
     desk.write("ai/crews/night/wrote.json", format!("[{all}]"));
     let full = ask(&tools, names::RUNS, r#"{"id":"night"}"#).content;
     assert!(full.contains("The run is over: its provider's limit"), "{full}");
     assert!(full.contains("- n 1 \u{b7} kept \u{b7} playbook_write said \u{201c}Line 1\u{201d}\n"), "{full}");
     assert!(full.contains("- n 4 \u{b7} kept by the app itself, and may be undone \u{b7} "), "{full}");
-    let outside = "- n 2 \u{b7} waits \u{b7} playbook_write said \u{201c}Line 2\u{201d} \u{b7} its task had read from outside the app\n";
+    assert!(full.contains("- n 3 \u{b7} stands, and may be undone \u{b7} "), "{full}");
+    let reason = "- n 5 \u{b7} undone by Claude, because \u{201c}It isn't so, going first\u{201d} \u{b7} ";
+    assert!(full.contains(reason), "{full}");
+    let outside = "- n 2 \u{b7} waits for a keep \u{b7} playbook_write said \u{201c}Line 2\u{201d} \u{b7} its task had read from outside the app\n";
     assert!(full.contains(outside), "{full}");
     let list = ask(&tools, names::RUNS, r#"{"kind":"crew"}"#).content;
     let line = list.lines().find(|l| l.starts_with("- night ")).expect("its line");
     assert!(line.contains(" \u{b7} its root alone \u{b7} "), "{line}");
-    assert!(line.ends_with("over: its provider's limit \u{b7} 2 writes wait for a keep or an undo"), "{line}");
+    assert!(
+        line.ends_with(
+            "over: its provider's limit \u{b7} 1 write waits for a keep or an undo, 1 write stands and may be undone"
+        ),
+        "{line}"
+    );
     let ends = list.split_once("Ends lately:\n").expect("the ends").1;
     let end = "- 1970-01-01 00:01:39 \u{b7} crew night \u{b7} the run is over: its provider's limit\n";
     assert!(ends.contains(end) && !ends.contains("swarm-c1"), "{ends}");
     assert!(ask(&tools, names::STATUS, "{}").content.contains(end));
     let brief = ask(&tools, names::RUNS, r#"{"id":"night","brief":true}"#).content;
-    assert!(brief.contains("2 writes wait for a keep or an undo: desk_runs night"), "{brief}");
+    assert!(brief.contains("1 write stands and may be undone: desk_runs night"), "{brief}");
 }
 
 /// A campaign leaves a log a unit, and a listing is asked for all night: what was last written before the ends told is not read.

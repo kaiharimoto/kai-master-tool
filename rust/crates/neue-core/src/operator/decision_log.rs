@@ -71,6 +71,8 @@ pub struct Decision {
     pub what: String,
     /// What came of it.
     pub outcome: String,
+    /// Why Claude made it so, where its record keeps that: in quotation marks, on one line.
+    pub reason: String,
     /// Who made it.
     pub who: DecidedWho,
     /// Its file under the data folder.
@@ -122,6 +124,7 @@ pub fn proposals(list: &[Proposal], source: &str) -> Vec<Decision> {
             who: DecidedWho::Unknown,
             source: source.to_string(),
             id: p.id.clone(),
+            reason: String::new(),
             ops: p.ops.clone(),
             value: None,
             print: p.to_print.clone(),
@@ -143,6 +146,7 @@ pub fn swarm(entries: &[JournalEntry], source: &str) -> Vec<Decision> {
             who: who(&e.by),
             source: source.to_string(),
             id: format!("#{}", e.n),
+            reason: String::new(),
             ops: Vec::new(),
             value: None,
             print: None,
@@ -185,6 +189,7 @@ pub fn crew(conversation: &str, writes: &[CrewWrite], source: &str) -> Vec<Decis
             },
             source: source.to_string(),
             id: format!("#{}", w.n),
+            reason: w.claudes_reason(),
             ops: Vec::new(),
             value: None,
             print: None,
@@ -203,6 +208,7 @@ fn setting(at: i64, path: &str, value: &str, source: &str) -> Decision {
         who: DecidedWho::Claude,
         source: source.to_string(),
         id: format!("@{at}"),
+        reason: String::new(),
         ops: Vec::new(),
         value: Some(value.to_string()),
         print: None,
@@ -283,6 +289,9 @@ pub fn lines(all: &[Decision], now: i64, day: impl Fn(i64) -> String) -> String 
             one(&d.subject),
             d.who.words()
         );
+        if !d.reason.is_empty() {
+            out += &format!(" \u{b7} because {}", d.reason);
+        }
         if recent(d, now) {
             out += &format!(" \u{b7} the owner's until {}", day(d.at.wrapping_add(WINDOW_MS)));
         }

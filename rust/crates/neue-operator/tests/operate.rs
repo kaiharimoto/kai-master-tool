@@ -1305,6 +1305,8 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
     assert_eq!(of(2), ("undone".to_string(), why));
     let decided = decision_log::crew("c1", &all, "its record");
     assert!(decided.iter().all(|d| d.who == DecidedWho::Claude), "neither reads as the person's: {decided:?}");
+    let told = decision_log::lines(&decided, now(), |_| "then".to_string());
+    assert!(told.contains(" at the desk \u{b7} because \u{201c}It read, not verified at all\u{201d}"), "{told}");
     // What the app kept by itself nobody decided: it is undone, and not kept again.
     let proved = CrewWrite {
         state: crew_review::KEPT.to_string(),

@@ -108,6 +108,7 @@ pub fn decisions(tray: &Tray, source: &str) -> Vec<Decision> {
             who: DecidedWho::Person,
             source: source.to_string(),
             id: q.id.clone(),
+            reason: String::new(),
             ops: Vec::new(),
             value: None,
             print: None,
