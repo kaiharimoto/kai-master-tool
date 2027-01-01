@@ -833,7 +833,9 @@ impl Shell {
         let mut lists: Vec<_> = round.into_iter().filter(|(list, ..)| !pointer::flat(list)).collect();
         // What of a box lies behind the keyboard is not in sight.
         let clear = (drawn.placed.bounds.height - app.ime) as f32;
-        lists.iter_mut().for_each(|(_, seen, _)| seen[3] = seen[3].min(clear).max(seen[1]));
+        for (_, seen, _) in &mut lists {
+            seen[3] = seen[3].min(clear).max(seen[1]);
+        }
         let size = |r: &[f32; 4]| ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
         let sizes = lists.iter().map(|(_, r, _)| size(r)).collect();
         let now = typing.map(|name| Followed { name, ime: app.ime, sizes });
