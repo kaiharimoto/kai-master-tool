@@ -1054,6 +1054,13 @@ impl Reader<'_> {
         if DIRECT.contains(&y) {
             return Ok(true);
         }
+        // A zone of theirs with nothing in it is said to be empty: a monster never goes over to them for it.
+        if let Some(there) =
+            notation::parse(y).filter(|c| !c.mine && c.kind == notation::Kind::Monster && c.index.is_some())
+            && notation::at(self.s, &there, self.seat, self.secret)?.is_none()
+        {
+            return Ok(true);
+        }
         let Lookup::One(t) = self.on_field(y, Want::Target)? else { return Ok(false) };
         Ok(self.is_monster_zone(t) && !self.mine(t))
     }
