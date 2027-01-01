@@ -93,6 +93,22 @@ kotlinx_class! {
     }
 }
 
+impl Brought {
+    /// `deck`, by its codes.
+    #[must_use]
+    pub fn of(deck: &Deck) -> Self {
+        let codes = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
+        Self { main: codes(&deck.main), extra: codes(&deck.extra), side: codes(&deck.side) }
+    }
+
+    /// The deck of these codes.
+    #[must_use]
+    pub fn deck(&self) -> Deck {
+        let ids = |of: &[i32]| of.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
+        Deck { main: ids(&self.main), extra: ids(&self.extra), side: ids(&self.side) }
+    }
+}
+
 kotlinx_class! {
     /// A host's table while a guest sits at it, as it is kept in a file of its own on this device alone, for an app that ends in the middle of
     /// a duel (B1341): the same port, secret and token let the same guest back to the same seat. The duel itself is in its own file.
@@ -119,6 +135,40 @@ kotlinx_class! {
         /// How the match stood as this game was dealt.
         "before" => pub before: MatchScore,
     }
+}
+
+kotlinx_class! {
+    /// A match at one table, played by one person for both seats, as it is kept in a file of its own on this device alone, for an app that ends
+    /// before the match does (B1708). The duel on the table is in its own file.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct OwnTable {
+        /// The duel's id: of another it says nothing.
+        "duel" => pub duel: String,
+        /// How the match stood as this game was dealt.
+        "before" => pub before: MatchScore,
+        /// The first seat's deck as it was brought.
+        "one" => pub one: Brought,
+        /// The second's.
+        "two" => pub two: Brought,
+        /// The first seat's as it was last sided; none where it never was.
+        "oneSided" => pub one_sided: Option<Brought> = None,
+        /// The second's.
+        "twoSided" => pub two_sided: Option<Brought> = None,
+    }
+}
+
+/// `t` as its file has it.
+#[must_use]
+pub fn write_own(t: &OwnTable) -> String {
+    kotlinx::encode(t, &JSON).unwrap_or_default()
+}
+
+/// The match a file has; none for what is no match, or is over.
+#[must_use]
+pub fn read_own(text: &str) -> Option<OwnTable> {
+    let read = kotlinx::decode::<OwnTable>(text, &JSON).ok()?;
+    let score = believed(&MatchScore { sided: vec![false, false], ..read.before.clone() })?;
+    (!read.duel.is_empty() && !score.over()).then_some(read)
 }
 
 /// `t` as its file has it.
@@ -158,18 +208,21 @@ impl NetMatch {
     /// The match as its table was kept, with the game that lay on it: nobody is ready, and how that game stands is the table's to say.
     #[must_use]
     pub fn again(kept: &OpenTable) -> Self {
-        let ids = |of: &[i32]| of.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
-        let deck = |of: &Brought| Deck { main: ids(&of.main), extra: ids(&of.extra), side: ids(&of.side) };
-        let brought = [deck(&kept.host), deck(&kept.guest)];
+        let brought = [kept.host.deck(), kept.guest.deck()];
         Self { brought, plays: kept.plays, before: kept.before.clone(), ended: None, said: Default::default() }
+    }
+
+    /// The match at one table as it was kept, with the game that lay on it.
+    #[must_use]
+    pub fn of_its_own(kept: &OwnTable) -> Self {
+        let brought = [kept.one.deck(), kept.two.deck()];
+        Self { brought, plays: true, before: kept.before.clone(), ended: None, said: Default::default() }
     }
 
     /// Both decks as they were brought, and the score as the game on the table was dealt: what a table is kept with.
     #[must_use]
     pub fn kept(&self) -> ([Brought; 2], MatchScore) {
-        let codes = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
-        let of = |deck: &Deck| Brought { main: codes(&deck.main), extra: codes(&deck.extra), side: codes(&deck.side) };
-        (self.brought.each_ref().map(of), self.before.clone())
+        (self.brought.each_ref().map(Brought::of), self.before.clone())
     }
 
     /// Whether both apps know of matches: else nobody sides, and the host is ready for both.

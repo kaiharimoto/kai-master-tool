@@ -575,3 +575,56 @@ fn what_only_lies_over_it_asks_nothing() {
     t.window.settled();
     assert!(t.state().solo && t.note().contains("The duel before it is kept under Replays."), "{}", t.note());
 }
+
+/// The match's file, as it stands.
+fn kept(t: &Table) -> Option<String> {
+    std::fs::read_to_string(t.window.dir.path().join("data/duel/net/own.json")).ok()
+}
+
+#[test]
+fn an_app_that_ends_comes_back_to_the_match() {
+    let mut t = led();
+    assert!(kept(&t).is_none(), "one duel is no match yet");
+    // The second deck by hand, a card for a card, and the next game dealt.
+    t.click("duel:match:side");
+    t.click("duel:match:seat:1");
+    t.click("lounge:pile:0:0");
+    t.click("lounge:pile:2:0");
+    t.click("lounge:side:done");
+    t.still();
+    let (main, text) = ([0, 1].map(|seat| main_of(&t, seat)), kept(&t).expect("it is kept"));
+    t.opened_again();
+    t.still();
+    assert!(goes_on(&t) && kept(&t).as_ref() == Some(&text), "{:?}", t.window.said());
+    loses(&mut t, 0);
+    assert!(t.window.says("1\u{2013}1, game 3 of 3"), "{:?}", t.window.said());
+    assert!(t.window.mentions("Player 2's deck is sided: 1 out, 1 in"), "{:?}", t.window.said());
+    // And between two games, whose end is read off the table.
+    t.opened_again();
+    t.still();
+    assert!(t.window.says("1\u{2013}1, game 3 of 3"), "{:?}", t.window.said());
+    t.click("duel:match:next");
+    t.still();
+    assert_eq!([0, 1].map(|seat| main_of(&t, seat)), main, "both as they were last sided");
+    loses(&mut t, 1);
+    assert!(t.window.says("Player 1 won the match 2\u{2013}1") && kept(&t).is_none(), "over, it is let go of");
+    t.click("duel:bar:undo");
+    t.still();
+    assert!(kept(&t).is_some(), "until its end is taken back");
+
+    // Given up it is gone, and with Undo it is there again; the file of another duel is none of this one's.
+    takes(&mut t, "the palette's");
+    t.window.click("confirm:do");
+    t.still();
+    assert!(kept(&t).is_none());
+    t.click("duel:bar:undo");
+    t.still();
+    let text = kept(&t).expect("there again");
+    takes(&mut t, "the palette's");
+    t.window.click("confirm:do");
+    t.still();
+    std::fs::write(t.window.dir.path().join("data/duel/net/own.json"), text).expect("written");
+    t.opened_again();
+    t.still();
+    assert!(t.state().solo && !t.window.mentions(", game "), "{:?}", t.window.said());
+}

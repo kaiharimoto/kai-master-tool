@@ -4207,6 +4207,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("duel/net/net_match.rs", "net_match", "../neue-core/tests/net_match.rs"),
     ("duel/net/net_match.rs", "NetMatch", "../neue-core/tests/net_match.rs"),
     ("duel/net/net_match.rs", "Ended", "../neue-core/tests/net_match.rs"),
+    ("duel/net/net_match.rs", "Brought", "../neue-core/tests/net_match.rs"),
     ("ai/report/book/chapter_past.rs", "chapter_past", "../neue-core/tests/guide_rewrite.rs"),
     ("ai/report/book/chapter_past.rs", "ChapterPast", "../neue-core/tests/guide_rewrite.rs"),
     ("hand/further.rs", "further", "../neue-core/tests/hand_further.rs"),

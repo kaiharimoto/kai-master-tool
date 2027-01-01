@@ -36,8 +36,8 @@ the table or Ai plays a match there. The palette's *Test hand* dealt over both, 
 
 Where a duel of one's own in the middle gives way to it, the note says "The duel before it is kept under Replays."
 
-**B1708. Another duel no longer ends one's own best of three without a word.** It was on the tree before *Test hand* stood beside the deck: the score lives on the table alone, so whatever dealt
-another duel took the match with it. Now it asks first, and a table with no match is as quick as ever. A match that is over is none.
+**B1708. Another duel no longer ends one's own best of three without a word.** It was on the tree before *Test hand* stood beside the deck: whatever dealt another duel took the match with it. Now it asks first.
+**It is a match by what was done**: its second game was dealt, or a deck was sided. After one duel nothing is asked (the lead's word): the next is dealt at once, and a note says "The score of the last duel is put away. Undo brings it back."
 
 ![The question at a desk, on a phone, and at 200 %](pictures/end-the-match.png)
 
@@ -47,8 +47,8 @@ another duel took the match with it. Now it asks first, and a table with no matc
 - **Undo brings the match back**, with its duel, its score and how its decks were sided, for as long as no move stands on the new duel; a note says so. Redo does not go forward again to the other duel.
 - **Two more ways it was lost**, found on the way and mended: a match of Ai's watched, and a table of somebody else's joined, lie over one's own duel, and the match under them was forgotten. So was it where a table
   was opened and nobody came.
-- **For kai to know:** any duel for two that has ended counts as the first game of a match, as the page says then ("game 2 of 3"). So whoever plays single duels for two is asked before each next one.
-- **Not mended:** the score is in no file. An app that starts again counts the ended duel on its table as the first game, as before.
+- **An app that ends comes back to the match.** While it is played it is kept in a file of its own, `duel/net/own.json`: the score, both decks as they were brought and as they were last sided. The folder is the one
+  that no sync and no backup takes along. It is let go of as the match ends or is given up. Not in it: who was chosen to go first, which is asked again, and by which plan a deck was sided.
 
 **106, the rest** (`338644ebc4`). Present's tip on *Record* and the window of the takes say "every tap" on a touch screen, by the same rule as the setup.
 

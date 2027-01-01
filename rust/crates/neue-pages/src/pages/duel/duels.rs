@@ -306,6 +306,8 @@ pub struct Duels {
     pub(super) waits: Option<Waits>,
     /// The match another duel took the table of.
     pub(super) put_by: Option<PutBy>,
+    /// What the match's file says.
+    pub(super) match_kept: Option<String>,
     /// The test hands before the one on the table, the latest last, and those after it, the next last. Not Kotlin's.
     pub(super) hands: (Vec<DuelGame>, Vec<DuelGame>),
     pub(super) store: Store,
@@ -369,6 +371,7 @@ impl Held for Duels {
                 duels.game = Some(game);
                 duels.read_back();
                 duels.finds_the_table();
+                duels.finds_the_match();
             }
             Kept::None => {}
             Kept::Unread => duels.leave(CURRENT, "The duel left in play"),
@@ -531,6 +534,7 @@ impl Duels {
             origin: None,
             waits: None,
             put_by: None,
+            match_kept: None,
             hands: (Vec::new(), Vec::new()),
             store,
             saves: Saves::default(),

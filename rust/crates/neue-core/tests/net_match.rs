@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::net::asked::Asked;
 use neue_core::duel::net::duel_wire::{self, Next, Played, Update, Wire};
-use neue_core::duel::net::net_match::{self, Ended, NetMatch, OpenTable};
+use neue_core::duel::net::net_match::{self, Brought, Ended, NetMatch, OpenTable, OwnTable};
 use neue_core::duel::state::DuelState;
 use neue_core::duel::view::DuelView;
 use neue_core::kotlinx::constant;
@@ -440,4 +440,34 @@ fn a_table_is_kept_and_gone_on_with() {
         assert!(net_match::read_table(&net_match::write_table(&spoil)).is_none(), "{spoil:?}");
     }
     assert!(net_match::read_table("{").is_none() && net_match::read_table("{}").is_none());
+}
+
+/// A match of one person's own is kept with its score and its decks, sided ones too, and one that is over or no match is not read.
+#[test]
+fn a_match_at_one_table_is_read_back_as_it_was_kept() {
+    let mut m = NetMatch::new([deck(0), deck(1)], true);
+    m.ends(WON);
+    for seat in [0, 1] {
+        says(&mut m, seat, &ready(seat, 2, 1));
+    }
+    m.deals(true, 3).expect("dealt");
+    let ([one, two], before) = m.kept();
+    let one_sided = Some(Brought { side: Vec::new(), ..one.clone() });
+    let kept = OwnTable { duel: "d1".into(), before, one, two, one_sided, two_sided: None };
+    let read = net_match::read_own(&net_match::write_own(&kept)).expect("read");
+    assert_eq!(read, kept);
+    assert_eq!((read.one.deck(), read.two.deck()), (deck(0), deck(1)));
+    assert_eq!(read.two, Brought::of(&deck(1)));
+    let mut again = NetMatch::of_its_own(&read);
+    assert!(again.score().is_some_and(|s| s.wins == [1, 0] && s.games == 1) && again.waits_for().is_none());
+    again.ends(WON);
+    assert!(again.score().is_some_and(|s| s.games == 2 && s.over()));
+    for spoil in [
+        OwnTable { duel: String::new(), ..kept.clone() },
+        OwnTable { before: MatchScore { wins: vec![2, 0], games: 2, ..kept.before.clone() }, ..kept.clone() },
+        OwnTable { before: MatchScore { wins: vec![2, 2], games: 4, ..kept.before.clone() }, ..kept.clone() },
+    ] {
+        assert!(net_match::read_own(&net_match::write_own(&spoil)).is_none(), "{spoil:?}");
+    }
+    assert!(net_match::read_own("{").is_none() && net_match::read_own("{}").is_none());
 }

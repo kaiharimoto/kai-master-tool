@@ -156,6 +156,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/remote/devices.json", Whole, |t| remote_devices::write(&remote_devices::read(Some(t))).ok()),
     ("duel/current.json", Whole, |t| DuelCodec::encode(&DuelCodec::decode(t)?).ok()),
     ("duel/net/current.json", Whole, |t| Some(net_match::write_table(&net_match::read_table(t)?))),
+    ("duel/net/own.json", Whole, |t| Some(net_match::write_own(&net_match::read_own(t)?))),
     ("duel/replays/*.json", Whole, |t| DuelCodec::encode(&DuelCodec::decode(t)?).ok()),
     ("duel/rulings.json", Whole, |t| Some(HouseRulingBook::read(t)?.encode())),
     ("duel/records/*.json", Whole, |t| Some(duel_results::encode(&duel_results::decode(t)?))),

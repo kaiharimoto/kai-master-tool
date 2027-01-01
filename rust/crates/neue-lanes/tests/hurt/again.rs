@@ -1194,6 +1194,15 @@ const READERS: &[Reader] = &[
         again: |t| Some(Ok(duel::net::net_match::write_table(&duel::net::net_match::read_table(t)?))),
     },
     Reader {
+        name: "duel/net/net_match.rs read_own",
+        lanes: &[],
+        samples: &[
+            r#"{"duel":"d1","before":{"bestOf":3,"wins":[1,0],"games":1},"one":{"main":[900000001,900000001],"extra":[],"side":[900000002]},"two":{"main":[900000003]},"oneSided":{"main":[900000002,900000001],"side":[900000001]}}"#,
+        ],
+        keeps: &[],
+        again: |t| Some(Ok(duel::net::net_match::write_own(&duel::net::net_match::read_own(t)?))),
+    },
+    Reader {
         name: "duel/net/pair_code.rs decode",
         lanes: &[],
         samples: &["6M00-2EAG-NG1K9", "0C80-0AGG-NG00Z"],

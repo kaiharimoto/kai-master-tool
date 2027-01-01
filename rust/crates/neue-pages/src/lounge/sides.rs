@@ -40,6 +40,13 @@ impl Sides {
         Sides { of: siding.clone(), piles, first: true }
     }
 
+    /// A deck as it was sided in an app that ended since, whatever it was sided from ([`Sides::again`]).
+    pub(crate) fn kept(deck: &Deck) -> Self {
+        let codes = |ids: &[CardId]| ids.iter().map(|id| id.0).collect();
+        let [main, extra, side] = [codes(&deck.main), codes(&deck.extra), codes(&deck.side)];
+        Sides::of(&Siding { room: String::new(), game: 0, main, extra, side, choose: false })
+    }
+
     pub(crate) fn deck(&self) -> Deck {
         let [main, extra, side] = self.piles.clone();
         Deck { main, extra, side }

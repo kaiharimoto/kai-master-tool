@@ -9,10 +9,15 @@
 //! - **The next game of the match is no other duel**: it is dealt with the match in hand.
 
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+use neue_core::duel::net::net_match;
 
 use super::duels::Duels;
 use super::own_match::OwnMatch;
+use super::store::Kept;
 use crate::shell::{App, Confirm};
+
+/// The match that is played, in the folder no sync and no backup takes along.
+const FILE: &str = "net/own.json";
 
 /// A road that waits for the person's word.
 #[derive(Clone)]
@@ -43,6 +48,34 @@ pub(super) struct PutBy {
 }
 
 impl Duels {
+    /// The match kept as it stands while it is played, and let go of as it ends or another duel has its table.
+    pub(super) fn keeps_their_match(&mut self) {
+        let own = self.own_match.as_ref().filter(|_| self.plays_a_match()).map(|own| net_match::write_own(&own.kept()));
+        if own == self.match_kept {
+            return;
+        }
+        let Some(text) = &own else {
+            // One that stays names a duel, and is of no other.
+            let _ = self.store.remove(FILE);
+            self.match_kept = None;
+            return;
+        };
+        match self.store.write(FILE, text) {
+            Ok(()) => self.match_kept = own,
+            Err(why) => self.unsaid.push(format!("The match could not be kept, should the app close: {why}")),
+        }
+    }
+
+    /// The match of the duel read back, where the app ended before it did.
+    pub(super) fn finds_the_match(&mut self) {
+        let Kept::Read(kept) = self.store.read(FILE, net_match::read_own) else { return };
+        // Whatever it is of, the file is there: the next look at the table writes it anew or takes it away.
+        self.match_kept = Some(String::new());
+        if self.origin.is_none() && self.game.as_ref().is_some_and(|g| g.header.id == kept.duel) {
+            self.own_match = Some(OwnMatch::read_back(&kept));
+        }
+    }
+
     /// How the person's own match stands, where the duel on the table is a game of one that is not over: who leads, in one sentence.
     pub(crate) fn match_at_stake(&self) -> Option<String> {
         let (own, game) = (self.own_match.as_ref()?, self.game.as_ref()?);
@@ -87,6 +120,7 @@ impl Duels {
         let went = if left.own.is_played() { "The match" } else { "The score of the last duel" };
         self.unsaid.push(format!("{went} is put away. Undo brings it back."));
         self.put_by = Some(PutBy { left, other });
+        self.keeps_their_match();
     }
 
     /// Their word given: the road gone.
@@ -127,6 +161,7 @@ impl Duels {
         (self.auto_turn, self.bottom, self.own_match) = (None, by.bottom, Some(by.own));
         self.sits_across(app);
         self.save();
+        self.keeps_their_match();
         true
     }
 }

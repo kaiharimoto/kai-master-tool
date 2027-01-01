@@ -70,6 +70,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `duel/ladder.json` | The app's own players, rated | yes | yes | `neue-pages/src/ai/ladder.rs` |
 | `duel/puzzles/*.json` | Positions saved as puzzles | yes | yes | `neue-pages/src/mapper/puzzles.rs` |
 | `duel/net/current.json` | A table open to another device, for an app that ends in the middle of its duel; this device's own, and Rust alone | no | no | `neue-pages/src/pages/duel/net_again.rs` |
+| `duel/net/own.json` | The match somebody plays for both seats, for an app that ends before it does; this device's own, and Rust alone | no | no | `neue-pages/src/pages/duel/match_stays.rs` |
 | `duel/net/seat-*.txt` | The seat held at somebody's table | no | no | `neue-pages/src/pages/duel/net.rs` |
 | `effects/*.js, *.json, asked.json, played.json` | Card effects written, asked for and marked | yes | yes | `neue-pages/src/effects/mod.rs` |
 | `effects/goldfish/*.json` | A deck's opening hands tried, and what came of them | yes | yes | `neue-pages/src/effects/goldfish.rs` |

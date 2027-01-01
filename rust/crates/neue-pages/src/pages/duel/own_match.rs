@@ -4,14 +4,15 @@
 //!
 //! - **What was brought** is found again as a game ends, not kept: the builder's deck, or the library's, of the very cards the seat was dealt.
 //!   A deck that is neither any more is played on with, and has nothing to side.
-//! - **The score lives as long as the app does.** One that starts again with an ended duel on its table counts that as the first.
+//! - **A match that is played is kept**, in a file of its own on this device, so an app that ends comes back to it ([`super::match_stays`]). A
+//!   single duel that has ended is none yet: an app that starts again with one on its table counts that as the first.
 //! - Prep has each game as it has any duel here, with its number in the match.
 
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::Siding;
 use neue_core::duel::net::duel_wire::Next;
-use neue_core::duel::net::net_match::{Ended, NetMatch};
+use neue_core::duel::net::net_match::{Brought, Ended, NetMatch, OwnTable};
 use neue_core::duel::net::net_replay;
 use neue_core::duel::record::duel_results;
 use neue_core::model::card::{Card, CardId};
@@ -110,6 +111,31 @@ impl OwnMatch {
         on_the_table > 1 || self.seats.iter().any(|seat| seat.sides.is_some())
     }
 
+    /// It as its file has it.
+    pub(super) fn kept(&self) -> OwnTable {
+        let ([one, two], before) = self.rules.kept();
+        let [one_sided, two_sided] =
+            self.seats.each_ref().map(|seat| seat.sides.as_ref().map(|sides| Brought::of(&sides.deck())));
+        OwnTable { duel: self.id.clone(), before, one, two, one_sided, two_sided }
+    }
+
+    /// It as its file had it: how the game on the table stands is the table's to say ([`Duels::follow_the_match`]).
+    pub(super) fn read_back(kept: &OwnTable) -> Self {
+        let seat = |brought: &Brought, sided: &Option<Brought>| Seat {
+            brought: brought.deck(),
+            sides: sided.as_ref().map(|sided| Sides::kept(&sided.deck())),
+            ..Seat::default()
+        };
+        OwnMatch {
+            rules: NetMatch::of_its_own(kept),
+            id: kept.duel.clone(),
+            end: None,
+            seats: [seat(&kept.one, &kept.one_sided), seat(&kept.two, &kept.two_sided)],
+            second: false,
+            given_up: false,
+        }
+    }
+
     /// Whether `game` is one of it.
     pub(super) fn is_of(&self, game: &DuelGame) -> bool {
         self.id == game.header.id
@@ -134,7 +160,9 @@ impl Duels {
             return;
         }
         let Some(g) = self.matchable() else {
-            self.own_match = None;
+            if self.own_match.take().is_some() {
+                self.keeps_their_match();
+            }
             return;
         };
         let first = duel_results::first_seat(&g.header, &g.state);
@@ -160,6 +188,7 @@ impl Duels {
         }
         self.reads_the_plans(app);
         self.plans_follow_their_turns(app);
+        self.keeps_their_match();
     }
 
     /// What each deck's Siding holds for the other, as it stands there now. One that lies on a plan that is no longer there lies on none.
@@ -201,6 +230,7 @@ impl Duels {
         sides.plans(app, &plan.cards.out, &plan.cards.into);
         own.laid = if plan.turn == turn { Laid::ForItsTurn(at) } else { Laid::Chosen(at) };
         own.sides = Some(sides);
+        self.keeps_their_match();
     }
 
     /// A deck that lies on the plan for its turn takes the one for the other, once that is its turn, where there is one. One changed by hand,
@@ -224,6 +254,7 @@ impl Duels {
         if let Some(own) = self.own_match.as_mut().and_then(|own| own.seats.get_mut(seat)) {
             (own.sides, own.laid) = (Some(sides), Laid::No);
         }
+        self.keeps_their_match();
     }
 
     pub(super) fn own_score(&self) -> Option<MatchScore> {
@@ -320,6 +351,7 @@ impl Duels {
             }
         }
         self.own_match = own;
+        self.keeps_their_match();
     }
 }
 
