@@ -1090,5 +1090,7 @@ to hunt/platform's `9718b73834` (B1760) and to r67b-apps' `550af2fd4f` in words 
 
 **1 January, 18:15 UTC.** Somebody changes their phone: `critic-a-a-new-phone.md`, four musts. Export and Restore work and bring nearly everything; nobody is led to them on either phone, and that recordings stay behind is said nowhere.
 
+**1 January, 18:40 UTC.** A friend for an evening on one's own computer: `critic-a-a-friend-at-my-desk.md`. No must: the owner's deck is changed in three clicks and had back in four presses. One wish with a form's outline ("Somebody else is playing"), four small shoulds.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
