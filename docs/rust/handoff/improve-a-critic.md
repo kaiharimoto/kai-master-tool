@@ -999,5 +999,7 @@ it again. Three shoulds with r68a.
 **1 January, 02:15 UTC.** YES: r68a `327421d9cc`, `f8577f1867`, `da9616e9d1`, for the share's third run. And `4d3ad99388`, which asks whether
 the folder can be held anew after a cut and the server knows; `library_again` asks it with no wait, the trial with 20 s.
 
+**1 January, 02:40 UTC.** YES: usability `f720b7d73f`.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
