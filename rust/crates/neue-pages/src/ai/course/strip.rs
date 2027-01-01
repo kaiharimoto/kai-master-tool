@@ -74,6 +74,7 @@ pub(in crate::ai) fn draw(kit: &Kit, app: &App) -> Option<Node> {
             );
             parts.push(kit.words(&said, true, false));
         }
+        parts.extend(study::unheard(course).iter().map(|said| kit.words(said, true, false)));
     }
     parts.push(Node::flow(kit.px(8.0), Along::Start, kit.px(6.0), controls(kit, app, studies, course, studying)));
     let (across, down) = (kit.px(16.0), kit.px(10.0));

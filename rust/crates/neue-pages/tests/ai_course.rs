@@ -25,9 +25,13 @@ fn file(name: &str) -> Value {
 
 /// The window the shot called `name` is of, once what it reads has been read.
 fn shown(name: &str, at: (Form, (i32, i32), f32)) -> (Window, Made) {
+    showing(&file(name), at)
+}
+
+fn showing(talk: &Value, at: (Form, (i32, i32), f32)) -> (Window, Made) {
     let (mut w, made) = open(at);
     library::save_builder(&mut w.hands.app).expect("saved");
-    put(&file(name), &mut w.hands.app);
+    put(talk, &mut w.hands.app);
     w.settled();
     w.settled();
     (w, made)
@@ -147,6 +151,19 @@ fn a_long_study_keeps_its_latest_and_no_more_of_each() {
         m.note("notes", &n.to_string(), "", &"w".repeat(7_000), 0);
     }
     assert_eq!((m.written.len(), m.written[0].place.as_str(), m.written[0].text.len()), (300, "10", 6_000));
+}
+
+/// A video that was not heard is told to the person too, and not to Ai alone.
+#[test]
+fn a_course_says_which_videos_were_not_heard() {
+    let said = "Chapter 1's video was not heard, so its notes come from the page alone. Its sound could not be read.";
+    let mut talk = file("course");
+    let place = "ai/courses/lanterns/course.json";
+    let mut course: Value = serde_json::from_str(talk["files"][place].as_str().expect("the course")).expect("json");
+    (course["chapters"][0]["watched"], course["chapters"][0]["videoNote"]) = (true.into(), said.into());
+    talk["files"][place] = course.to_string().into();
+    let (w, _) = showing(&talk, DESK);
+    assert!(w.says(said), "{:?}", w.said());
 }
 
 #[test]
