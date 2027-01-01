@@ -1270,6 +1270,39 @@ fn what_was_put_aside_is_said_by_its_name() {
     }
 }
 
+/// A device that had files of its own before it met the others takes theirs, and puts its own aside, each said (B1751): they were written over
+/// without a word. What is the same on both, and what it alone has, is nothing to say.
+#[test]
+fn what_a_device_had_before_it_met_the_others_is_put_aside() {
+    let pair = Pair::new();
+    for (device, whose) in [(&pair.desk, "the desk's"), (&pair.phone, "the phone's")] {
+        device.write("ai/SOUL.md", whose);
+        device.write("world/w/files/a.js", whose);
+        device.write("effects/900000777.js", "the same");
+    }
+    pair.phone.write("ai/skills/mine/SKILL.md", "the phone's alone");
+    pair.sync(&pair.desk);
+    let report = pair.sync(&pair.phone);
+    let mut replaced = report.replaced.clone();
+    replaced.sort();
+    assert_eq!((replaced, report.aside), (strings(&["ai/SOUL.md", "world/w/files/a.js"]), Vec::new()));
+    assert_eq!(pair.phone.read("ai/SOUL.md").as_deref(), Some("the desk's"));
+    let mut kept = pair.phone.root.files("sync/kept").expect("a folder");
+    kept.sort();
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    for file in &kept {
+        assert_eq!(pair.phone.read(file).as_deref(), Some("the phone's"), "{file}");
+    }
+    assert_eq!(
+        super::centre::replaced(&pair.phone.app.borrow(), "ai/SOUL.md", 1),
+        "Ai's voice was not the same here as on your other devices. Theirs is in use. \
+         Yours is kept in the data folder, under sync/kept."
+    );
+    pair.settle();
+    assert_eq!(pair.desk.read("ai/skills/mine/SKILL.md").as_deref(), Some("the phone's alone"));
+    assert!(pair.desk.root.files("sync/kept").unwrap_or_default().is_empty());
+}
+
 /// Nothing that travels is said by where it lies: a folder that is new among them has to have a word of its own.
 #[test]
 fn what_travels_is_never_said_by_its_path() {

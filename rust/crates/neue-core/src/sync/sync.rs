@@ -577,6 +577,8 @@ pub struct SyncReport {
     pub copies: i32,
     /// The files whose other version was put aside.
     pub aside: Vec<String>,
+    /// The files of this device's that the place's took the place of as the two met for the first time, each put aside (B1751).
+    pub replaced: Vec<String>,
     /// What waits, for one of its sides does not read here.
     pub unread: Vec<String>,
     /// When.

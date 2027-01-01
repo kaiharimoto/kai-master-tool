@@ -947,8 +947,8 @@ impl Pass<'_> {
         Ok(())
     }
 
-    /// The newer stands whole, and the other is put aside where both were `made` of the same thing: a device that meets the
-    /// store for the first time has nothing to keep.
+    /// The newer stands whole, and the other is put aside: as what was changed on two devices where both were `made` of the same thing, and
+    /// else as what was here before this device met the store, whose stands.
     fn newer(
         &mut self,
         path: &str,
@@ -963,8 +963,11 @@ impl Pass<'_> {
         } else {
             (mine, self.engine.device_name)
         };
-        if made && self.engine.local.keep_aside(path, other, from)? {
-            self.report.aside.push(path.to_string());
+        // What a power cut left is nothing anybody had.
+        let something = made || other.iter().any(|byte| *byte != 0);
+        if something && self.engine.local.keep_aside(path, other, from)? {
+            let list = if made { &mut self.report.aside } else { &mut self.report.replaced };
+            list.push(path.to_string());
         }
         if local_wins { self.send(path, mine, local.at) } else { self.take(path, remote, false) }
     }

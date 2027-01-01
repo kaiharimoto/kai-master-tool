@@ -674,6 +674,8 @@ impl SyncCenter {
                 }
                 if let Some(first) = report.aside.first() {
                     app.note(aside(app, first, report.aside.len()));
+                } else if let Some(first) = report.replaced.first() {
+                    app.note_lasting(replaced(app, first, report.replaced.len()), 20_000);
                 }
                 if !counted(&report).is_empty() {
                     self.did = Some(report.clone());
@@ -1269,6 +1271,13 @@ pub(super) fn aside(app: &App, first: &str, count: usize) -> String {
     let (rest, many) = if count == 1 { ("The other is", false) } else { ("The others are", true) };
     let what = and_others(&called(app, first), count);
     format!("{what} changed on two devices. The newer is in use. {}", kept(rest, many, PHONE))
+}
+
+/// What is said of the files that were here before this device met the others at their place, which stands.
+pub(super) fn replaced(app: &App, first: &str, count: usize) -> String {
+    let (rest, many) = if count == 1 { ("Yours is", false) } else { ("Yours are", true) };
+    let what = and_others(&called(app, first), count);
+    format!("{what} not the same here as on your other devices. Theirs is in use. {}", kept(rest, many, PHONE))
 }
 
 /// `first` of `count` things, and how many more there are, up to what is said of them.

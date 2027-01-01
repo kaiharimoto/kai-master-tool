@@ -182,9 +182,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "if made && self.engine.local.keep_aside",
-        to: "if self.engine.local.keep_aside",
-        what: "a device that meets the store for the first time puts its own beginnings aside",
+        from: "if something && self.engine.local.keep_aside",
+        to: "if made && self.engine.local.keep_aside",
+        what: "what a device had before it met the store is written over and not put aside",
     },
     Mutant {
         lane: "sync-engine",
