@@ -249,3 +249,23 @@ fn what_it_opens_by_an_action_is_its_own() {
         assert!(answers(&talk).iter().all(|(wrong, _)| !wrong), "{action}: {:?}", answers(&talk));
     }
 }
+
+/// A card taken out by one of the app's actions is Ai's step, and no step of the person's: it may take it back, and is not told that it is theirs.
+#[test]
+fn a_step_it_takes_by_an_action_is_its_own() {
+    use neue_core::model::deck::DeckSection;
+    use neue_pages::builder::Selection;
+    let (mut room, [lamps, _], gate) =
+        room(&[("run_action", r#"{"action":"REMOVE_SELECTED"}"#.into()), ("undo", "{}".into())]);
+    let app = &mut room.host.app;
+    app.go(PageId::Builder, None);
+    app.builder.selection = Some(Selection::InDeck(CardId(KNIGHT), DeckSection::Main, 0));
+    room.ticks(3);
+    gate.store(true, Ordering::SeqCst);
+    room.says("Take that out, or better not");
+    let talk = room.answered();
+    let all = answers(&talk);
+    assert!(all[0].1.contains("ran") || !all[0].0, "{all:?}");
+    assert!(!all[1].0 && all[1].1.starts_with("Undid 1 step"), "{all:?}");
+    assert_eq!(size(&room, &lamps), 4);
+}

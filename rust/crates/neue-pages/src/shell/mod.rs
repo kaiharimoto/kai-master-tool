@@ -66,6 +66,7 @@ use crate::ai::seminar::bar as seminar;
 use crate::builder::Form;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+use crate::edits::Hand;
 use crate::fingers::FingerPhase;
 use crate::operator;
 use crate::pages;
@@ -730,6 +731,8 @@ impl Shell {
     /// Does what was asked for while something else was being done: the actions, in order, then the page turned to.
     fn follow(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64, outcome: &mut Outcome) {
         let left = opened::before_what_ai_left(app);
+        // The steps on the deck are Ai's too, as those of its other calls are. A window that breaks down meanwhile gives the hand back (`App::mend`).
+        let hand = left.as_ref().map(|_| std::mem::replace(&mut app.builder.hand, Hand::Ai));
         // An action may ask for another; one that asks for itself stops here.
         for _ in 0..8 {
             let doing = app.take_doing();
@@ -752,6 +755,9 @@ impl Shell {
         }
         if let Some(before) = left {
             opened::did_what_ai_left(app, &before);
+        }
+        if let Some(hand) = hand {
+            app.builder.hand = hand;
         }
         app.follow_builder();
         app.builder.follow_selection();
