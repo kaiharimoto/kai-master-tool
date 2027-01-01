@@ -257,6 +257,10 @@ impl Settings {
             if !typing {
                 self.write(app);
             }
+            // By its key what stands there is chosen, and typing begins anew (LATER 87).
+            if let Some(writing) = self.writing.as_mut().filter(|writing| writing.name == FIND) {
+                writing.field.mark();
+            }
             return Outcome::done();
         }
         if self.forms.field().is_some() {

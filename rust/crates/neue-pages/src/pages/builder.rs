@@ -895,7 +895,7 @@ fn to_the_search(app: &mut App) {
     if app.page() != PageId::Builder {
         app.go(PageId::Builder, None);
     }
-    app.builder.focus_search();
+    app.builder.search_anew();
 }
 
 /// The side column's key where Ai has its place beside the deck: Ai is put away and the card's column comes

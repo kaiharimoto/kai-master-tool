@@ -140,6 +140,21 @@ impl BuilderState {
         self.search_asked += 1;
     }
 
+    /// The same by its key: what stands in it is chosen, so that what is typed begins anew, and an arrow keeps it (LATER 87). Kotlin's caret is
+    /// after it.
+    pub fn search_anew(&mut self) {
+        self.focus_search();
+        self.search().mark();
+    }
+
+    /// What is chosen in the search let go of, the caret where it is: an arrow among the results keeps the words they were found by.
+    pub(crate) fn keep_search(&mut self) {
+        if self.search_focused {
+            let at = self.search().caret().at;
+            self.search().put(at, false);
+        }
+    }
+
     /// The groups put away, or out (`setGroups`).
     pub fn set_groups(&mut self, out: bool) {
         if self.groups_on != out {

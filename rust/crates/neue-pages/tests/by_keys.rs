@@ -847,3 +847,52 @@ fn a_click_puts_a_card_in_the_group_whose_name_is_being_written() {
     let draft = w.hands.app.builder.draft.as_ref().expect("still being drawn up");
     assert_eq!((draft.name.as_str(), draft.selection.len()), ("Half a na", 1));
 }
+
+/// A search come back to by its key has its words chosen, and what is typed begins anew; an arrow keeps them, along the field or down what was
+/// found (LATER 87). Pressed where they stand, the caret goes there and nothing is chosen.
+#[test]
+fn a_search_come_back_to_begins_anew() {
+    let says = |w: &Window| w.hands.shell.field(&w.hands.app).map(str::to_string);
+    let chosen = |w: &mut Window| w.hands.shell.caret(&mut w.hands.app).map(|caret| (caret.from, caret.at));
+    let slash = |w: &mut Window| {
+        w.key("escape");
+        w.key("slash");
+        w.settled();
+    };
+    let mut w = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Builder);
+    w.key("slash");
+    w.typed("kettle");
+    slash(&mut w);
+    assert_eq!((says(&w).as_deref(), chosen(&mut w)), (Some("kettle"), Some((0, 6))));
+    w.typed("her");
+    assert_eq!(says(&w).as_deref(), Some("her"));
+    for arrow in ["right", "left", "down"] {
+        slash(&mut w);
+        w.key(arrow);
+        w.typed("o");
+        let now = if arrow == "left" { "oher" } else { "hero" };
+        assert_eq!(says(&w).as_deref(), Some(now), "{arrow}");
+        slash(&mut w);
+        w.typed("her");
+    }
+    w.key("escape");
+    let at = w.hands.middle("field:search");
+    w.click_at(at, Button::Primary);
+    w.settled();
+    assert!(chosen(&mut w).is_some_and(|(from, at)| from == at), "a press puts the caret where it is");
+    // From another page by its key, the advanced search, and the one in Settings.
+    w.key("escape");
+    w.hands.dispatch(Input::Key("f", true, true, false));
+    w.settled();
+    assert_eq!((says(&w).as_deref(), chosen(&mut w)), (Some("her"), Some((0, 3))));
+    w.key("escape");
+    w.key("escape");
+    w.go(PageId::Settings);
+    w.key("slash");
+    w.typed("foil");
+    w.hands.dispatch(Input::Key("f", true, false, false));
+    w.settled();
+    assert_eq!((says(&w).as_deref(), chosen(&mut w)), (Some("foil"), Some((0, 4))));
+    w.typed("b");
+    assert_eq!(says(&w).as_deref(), Some("b"));
+}

@@ -92,7 +92,12 @@ pub(crate) fn open_with(app: &mut App, list: Option<String>, keys: bool) {
     for scroll in [ROWS, FACETS, READING] {
         app.scrolls.remove(scroll);
     }
-    let writing = keys.then(|| Writing::new(QUERY, &asked.query, false));
+    // What was searched for last is chosen: typing begins anew, and an arrow keeps it (LATER 87).
+    let writing = keys.then(|| {
+        let mut writing = Writing::new(QUERY, &asked.query, false);
+        writing.field.mark();
+        writing
+    });
     app.open_dialog(Studio {
         list,
         asked,

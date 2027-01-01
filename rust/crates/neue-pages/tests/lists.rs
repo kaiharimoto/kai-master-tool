@@ -405,7 +405,7 @@ fn a_field_of_the_filters_lets_go_of_the_keys_to_whatever_is_pressed_next() {
     atk(&mut w);
     w.hands.dispatch(Input::Key("f", true, false, false));
     w.typed("3");
-    assert_eq!((range(&w), w.hands.app.builder.query.as_str()), (Some(1000), "23"), "Ctrl F as well");
+    assert_eq!((range(&w), w.hands.app.builder.query.as_str()), (Some(1000), "3"), "Ctrl F as well, and begins anew");
     w.key("escape");
     w.key("escape");
     // With the pool put away F brings it back with its filters in the other state.

@@ -768,8 +768,11 @@ impl Desk {
                     _ => {}
                 }
             }
-            DeskAction::PoolPrevious => move_selection(state, view, StepDirection::Up),
-            DeskAction::PoolNext => move_selection(state, view, StepDirection::Down),
+            DeskAction::PoolPrevious | DeskAction::PoolNext => {
+                state.keep_search();
+                let down = action == DeskAction::PoolNext;
+                move_selection(state, view, if down { StepDirection::Down } else { StepDirection::Up });
+            }
             DeskAction::SelectLeft => move_selection(state, view, StepDirection::Left),
             DeskAction::SelectRight => move_selection(state, view, StepDirection::Right),
             // Never a card nobody sees: where the pool is away it comes, with its search (B575).

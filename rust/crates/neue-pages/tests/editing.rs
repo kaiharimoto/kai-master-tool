@@ -363,7 +363,9 @@ fn the_pool_s_search_is_written_in_wherever_its_caret_is() {
     window.key("home");
     window.key("escape");
     assert!(window.hands.shell.field(&window.hands.app).is_none() && window.hands.page.caret_place().is_none());
+    // Come back to by its key its words are chosen, and an arrow or Home keeps them (LATER 87).
     window.key("slash");
+    window.key("home");
     window.typed("o");
     assert_eq!(query(&window), "oreeds");
 }
