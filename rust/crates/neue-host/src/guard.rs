@@ -52,7 +52,7 @@ use crate::crash_copy::{Standing, Whole};
 use crate::health::Memory;
 use crate::log::{self, Log};
 use crate::unkept::Way;
-use crate::{Host, Leaves, owes_deck, spare};
+use crate::{Host, Leaves, lost, owes_deck, spare, unkept};
 
 /// What it says to the run after one it ended (`MARKER`).
 const MARKER: &str = "operator/guard-restart.txt";
@@ -368,9 +368,31 @@ impl Host {
         let Some(root) = self.app.folder.clone().filter(|_| owes_deck(&self.app)) else { return true };
         let now = log::now();
         let (stamp, _) = stamps(now, (self.app.zone)(now));
-        match self.recovered(&root, &stamp) {
+        let mut made = self.recovered(&root, &stamp);
+        // One of this deck as it was before has the room that this one needs.
+        if made.is_none()
+            && let Some(Early { name, .. }) = &self.early
+            && let Some(was) = copy_of(&root, name)
+        {
+            let at = format!("{RECOVERED}/{name}");
+            let _ = root.remove_file(&at);
+            made = self.recovered(&root, &stamp);
+            if made.is_none() {
+                let _ = root.write(&at, was.as_bytes());
+            }
+        }
+        match made {
             Some((name, true)) => {
-                let before = root.read(MARKER).ok();
+                let before = match self.early.take() {
+                    Some(Early { name: was, before }) => {
+                        // One made within the same second is in its place already.
+                        if was != name {
+                            let _ = root.remove_file(&format!("{RECOVERED}/{was}"));
+                        }
+                        before
+                    }
+                    None => root.read(MARKER).ok(),
+                };
                 let said = leave_word(&root, &kept_as(&name));
                 self.early = Some(Early { name, before });
                 self.last.copied(true);
@@ -386,7 +408,7 @@ impl Host {
     }
 
     /// The copy made early is of a deck that is in the library now: it goes, and what waited to be said before it waits again.
-    fn uncopy(&mut self) {
+    pub(crate) fn uncopy(&mut self) {
         let (Some(Early { name, before }), Some(root)) = (self.early.take(), &self.app.folder) else { return };
         let _ = root.remove_file(&format!("{RECOVERED}/{name}"));
         if root.read(MARKER).is_ok_and(|said| said == kept_as(&name).as_bytes()) {
@@ -442,12 +464,19 @@ impl Host {
 
     /// What the last run left for this one (`sayWhatWasLeft`), with the deck it kept a copy of offered beside it.
     pub fn restarted(&mut self, root: &DataRoot) {
+        let lost = lost::heard(root);
+        let lost = (!lost.is_empty()).then(|| unkept::lost_words(&lost));
         // On the library's own thread, after all else a start asks of it.
         if let Some(library) = &mut self.app.library {
             let root = root.clone();
             library.ask_last(move |_| spare::is_kept(&root));
         }
-        let Ok(bytes) = root.read(MARKER) else { return };
+        let Ok(bytes) = root.read(MARKER) else {
+            if let Some(words) = lost {
+                self.app.notes.beside(Note::new(words).lasting(20_000).staying());
+            }
+            return;
+        };
         let words = String::from_utf8_lossy(&bytes).into_owned();
         let copy = copy_named(&words).map(str::to_string);
         let again = self.app.android && copy.is_some();
@@ -469,6 +498,7 @@ impl Host {
             }
             _ => words.clone(),
         };
+        let says = lost.map_or_else(|| says.clone(), |lost| format!("{says} {lost}"));
         self.left =
             Some(Left { words, says, crash, root: root.clone(), again, stands: false, answered: Rc::default() });
         self.say_what_was_left();
@@ -585,6 +615,16 @@ pub(crate) fn says_nothing(root: &DataRoot) -> bool {
 pub(crate) fn leave_word(root: &DataRoot, words: &str) -> bool {
     let write = || root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes())).ok();
     spare::in_need(root, write).is_some()
+}
+
+/// Whether what waits for the next start is `words`.
+pub(crate) fn is_left(root: &DataRoot, words: Option<&str>) -> bool {
+    words.is_some_and(|words| root.read(MARKER).is_ok_and(|left| left == words.as_bytes()))
+}
+
+/// Nothing waits for it any more.
+pub(crate) fn lets_go(root: &DataRoot) {
+    let _ = root.remove_file(MARKER);
 }
 
 pub(crate) fn kept_as(file: &str) -> String {

@@ -119,6 +119,7 @@ updates/class-archive.json, class-archive-off | The JVM's archive of the app: no
 operator/log.jsonl, inbox.jsonl, channel.json, ... | What Claude did at this desk, and what was said | opened | neue-operator/src/inbox.rs :: AI_FILE
 operator/tunnel.txt | Which tunnel program the app began, so that the next start can end one left running | opened | neue-app/src/left_tunnel.rs :: operator/tunnel.txt
 operator/spare | Room kept aside, for what has to be written when the disk is full | device
+operator/unkept | What could not be kept as the app went, said by how long the file is | device
 operator/alive.json, update.log, quit | What the old app's update script waits for ([R8](../rust/R8.md)) | none
 operator/keep-running.*, the Startup folder's .vbs, LaunchAgents/*.plist | Keep Neue running, and start it at log-in | none
 

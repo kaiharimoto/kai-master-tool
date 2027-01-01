@@ -128,6 +128,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `cli-run/` | Where the command-line apps run | no | no |  |
 | `updates/class-archive.json, class-archive-off` | The JVM's archive of the app: nothing the Rust app has | no | no |  |
 | `operator/spare` | Room kept aside, for what has to be written when the disk is full | no | no |  |
+| `operator/unkept` | What could not be kept as the app went, said by how long the file is | no | no |  |
 | `asked-export.txt in the APK's cache` | An export while Android asks where it goes, for an app closed meanwhile | no | no |  |
 
 ## The Kotlin app's, which this one leaves as it is and does not read
