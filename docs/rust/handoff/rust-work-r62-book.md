@@ -1,17 +1,32 @@
 # rust-work/r62-book: a guide's three forms, held against each other (from 31 December, NEXT.md)
 
-Laid on the joined tree, `3903b9609f`. One made-up book with every kind of block, chart and hard letter (`fixtures/guide-forms/book.json`).
+Laid on the joined tree with the switch on it, `cbe68c121d`. One made-up book with every kind of block, chart and hard letter
+(`fixtures/guide-forms/book.json`), all of whose 370 phrases are asked of the reader on a desk and a phone, of the page in three browsers at three widths,
+and of the print and the slides in three readers of prints.
 
-- **What was asked.** Every phrase of the book (361), in the reader on a desk and a phone (to who listens), the page in Chromium, Firefox and WebKit at
-  three widths, and the print and the slides in poppler, MuPDF and pdfium: `neue-core/tests/guide_drawn.rs`, `neue-pages/tests/guide_forms.rs`,
-  `tools/rust/guide_forms.py`. All have all of it now (but what the reader shows only at a press, six phrases, not asked), with no dead link and nothing past an edge, and the browsers break every line at the same word.
-- **Mended**, a commit each: a hollow bar under 1.5 high, which a browser refused; a word longer than its line, which ran off the page wherever names
-  are marked; a letter and its accent written apart ("e" and "´"), printed as two; and the letters a print's font lacks, all copied as the first one.
-- **For kai, not touched**, as a person would see it anew: (a) a text block's own links are in the reader and in neither file; (b) the headings over
-  groups of chapters are missing from the contents on a phone's page and in the print; (c) a browser sets letters closer than the layout measured, so
-  the gap before a bold word or a link is up to twice what was meant: `font-kerning: none` on `svg text` mends it. I would do all three.
+- **Mended, a commit each**: a hollow bar under 1.5 high, which a browser refused; a word longer than its line, which ran off the page or over the next
+  column wherever names are marked; a letter and its accent written apart, printed as two; letters a print's font lacks, all copied as the first one.
+- **Done, and to be shown to kai before they join**, each also so in the Kotlin app, with before and after in `rust-work-r62-book/`:
+  B1618 `links-under-a-block.png`, a block's own links, which no file had; B1619 `headings-in-the-contents.png`, the headings over groups of chapters,
+  missing from the contents on a phone's page and in the prints; B1620 `gap-before-a-bold-word.png`, a gap up to twice a space, since a browser set its
+  letters closer than they were measured. What is not wanted is taken out by its one commit and the kept answers written again.
+- **B1639, mended**: three blocks of one id anywhere in a guide, as "b1" in each chapter, and the reader was thrown back from the third to the
+  second at every turn of the wheel. Each row of a block has a name of its own now (`rows.rs`), and of rows that still share one
+  the reader keeps the nearest to where it stood (`page.rs`). It takes both: reviewer A found that a chapter called "Cover" or "Glossary", or two terms told
+  apart by a mark only, threw the reader back with the first alone. Held by a wheel down and back at a desk and on a phone (`neue-pages/tests/reader.rs`). Tried on the week's commit `9212221541` with guides of 20, 40 and 64 different
+  chapters: the wheel in small and large steps and back, flings, the contents, and a guide rewritten while it is read all hold; two alike chapters too.
+  For after the switch: B1642, Page Up, Page Down, Home and End do nothing in the reader; B1643, it goes to the beginning if the chapter being read is taken out.
+- **What goes by a block's id over the whole book**, by reading alone (as in Kotlin, no hurry; a row for `BUGS.md` once it has a number). Where two blocks have one
+  id: a note, a highlight and ticks are kept once and stand at both; an open suggestion is shown at both, though it is applied to the right one, which it finds by
+  chapter and section; a reference to a figure goes to the first in the reader and on a page, and to the last in a print. Right already: the contents (chapters and
+  sections are made to differ), the person's own writing in the reader, and Ai's `replace_block`, which asks for the chapter and refuses two in one.
+  *Where I was* goes by the row's name: with ids of their own it stays as a chapter is put in above; of several alike, it may come back to another of them. The root
+  would be a writer that gives a repeated id a new one (`GuideBook::with_ids` leaves it), but the notes and suggestions kept by the old one would need to follow.
+- **The headings of B1619 stand on the reader's own cover too**, whose eighteen pictures moved with them: the contents are one.
 - **Left, alike in every form**: Japanese and emoji are boxes in a print, whose fonts have none; a deck list's captions go unsaid where the builder's
-  groups have other names than the guide's roles.
+  groups have other names than the guide's roles; a letter with two accents stays as it came.
+- **Green at the end**: neue-pages whole (4,365), neue-core whole, clippy, parity 407 lanes, coverage and stale; `rest_law` fell on a wait of `neue-store/src/ends.rs` that came with the tip.
+- **How to ask again**: `tools/rust/guide_forms.py` says how at its top. Its Firefox and WebKit are not in the image; what is missing it says.
 
 # rust-work/r62-book: one device switched and the other not (R8)
 
