@@ -314,9 +314,6 @@ impl Runs {
         while !asked.stopped() {
             let owed = ladder_of::owed(&book, &LadderRoster::new(versions(&self.store)), &print);
             if owed.is_empty() {
-                if self.with(|all| search_version::asked_anew(all, library::now()))? {
-                    continue;
-                }
                 if self.tuning && self.with(|all| search_version::tuning_next(all, library::now()))? {
                     continue;
                 }
@@ -355,7 +352,8 @@ impl Runs {
             let text = search_version::encode(&v).map_err(String::from);
             text.and_then(|text| self.store.insist(&file(v.n), &text)).map_err(|why| stopped(&why))?;
         }
-        Ok(())
+        // A verdict may have taken a version's place from it, and then what beat that one is asked anew.
+        self.with(|all| search_version::asked_anew(all, library::now())).map(|_| ())
     }
 }
 
