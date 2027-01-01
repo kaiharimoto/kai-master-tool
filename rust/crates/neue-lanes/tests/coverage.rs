@@ -4011,6 +4011,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("crash/crash_again.rs", "crash_again", "../neue-core/tests/crash_again.rs"),
     ("crash/crash_again.rs", "Again", "../neue-core/tests/crash_again.rs"),
     ("operator/connection_model.rs", "connection_model", "../neue-core/tests/connection_model.rs"),
+    ("files/open_there.rs", "open_there", "../neue-core/tests/open_there.rs"),
+    ("files/open_there.rs", "OpenThere", "../neue-core/tests/open_there.rs"),
     // Kotlin's `KnowledgeReach` came with it, and its words are held to Kotlin's by the crews played (`fixtures/crews`).
     ("ai/crew/knowledge_reach.rs", "knowledge_reach", "../neue-core/tests/knowledge_reach.rs"),
     ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
