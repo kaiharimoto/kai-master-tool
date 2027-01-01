@@ -1017,7 +1017,7 @@ fn delete(ai: &mut AiState, app: &mut App) {
     let Some((id, _)) = ai.directory.preview.take() else { return };
     ai.directory.confirming = false;
     if app.folder.as_ref().is_some_and(|root| !directory::delete(root, &id)) {
-        app.note("The conversation could not be deleted.");
+        app.failed("The conversation could not be deleted.");
         return;
     }
     ai.unsent.forget(&id);

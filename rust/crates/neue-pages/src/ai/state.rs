@@ -448,7 +448,7 @@ impl AiState {
             && let Some(root) = &app.folder
             && let Err(why) = super::directory::keep(root, session)
         {
-            app.note(format!("The conversation could not be kept: {why}"));
+            app.failed(format!("The conversation could not be kept: {why}"));
         }
         self.notice =
             Some("Old tool results are sent cut short from now on; the conversation keeps them whole.".to_string());
@@ -463,7 +463,7 @@ impl AiState {
             return true;
         }
         if let Err(why) = self.keeps(app, &next) {
-            app.note(format!("The conversation could not be kept: {why}"));
+            app.failed(format!("The conversation could not be kept: {why}"));
         }
         self.show(Some(next));
         true
@@ -1386,7 +1386,7 @@ impl AiState {
                 } else {
                     format!("The conversation \u{201c}{title}\u{201d}")
                 };
-                app.note(format!("{which} could not be saved: {why}"));
+                app.failed(format!("{which} could not be saved: {why}"));
             }
             if ai.history_open && ai.directory.is_behind(app) {
                 super::hands::look(ai, app);

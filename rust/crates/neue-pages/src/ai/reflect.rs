@@ -116,7 +116,7 @@ pub(super) fn hear(ai: &mut AiState, app: &mut App) -> bool {
                 any |= !changes.is_empty();
                 // Without its mark it is what it was: said now, and not findable later.
                 if let Err(why) = marks::keep(app, &changes, &spent.of, now()) {
-                    app.note(format!("What {} remembered of that chat could not be marked: {why}", tools::name(app)));
+                    app.failed(format!("What {} remembered of that chat could not be marked: {why}", tools::name(app)));
                 }
                 remembered(app, changes);
                 ai.reflections.spent.push(spent);
@@ -243,7 +243,7 @@ fn remembered(app: &mut App, changes: Vec<MemoryChange>) {
         // Its own entries, one by one: never a whole file put back, and never a waiting review touched.
         for change in &changes {
             if let Err(why) = review::take_back(app, change) {
-                app.note_lasting(format!("{} was not put back: {why}", change.path), 10_000);
+                app.failed(format!("{} was not put back: {why}", change.path));
             }
             // What is put back is over, whatever becomes of it later.
             marks::standing(app, &change.path);

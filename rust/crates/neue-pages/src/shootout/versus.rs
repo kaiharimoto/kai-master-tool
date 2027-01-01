@@ -290,7 +290,7 @@ impl Shootouts {
 
     fn versus_failed(&mut self, app: &mut App, what: &str, thrown: &neue_core::shootout::Thrown) {
         self.versus.thinking = false;
-        app.note(format!("{what}: {}", why(thrown)));
+        app.failed(format!("{what}: {}", why(thrown)));
     }
 
     fn versus_deal(&mut self, deal: VersusDeal, dealt: Dealt, progress: VersusResults) {
@@ -359,7 +359,7 @@ impl Shootouts {
     ) {
         self.versus.thinking = false;
         if let Some(why) = failed {
-            app.note(format!("The answer could not be kept: {why}"));
+            app.failed(format!("The answer could not be kept: {why}"));
         }
         let now = (self.clock)();
         let Some((_, began, given)) = &mut self.versus.session else { return };

@@ -60,7 +60,7 @@ impl Shootouts {
         if let (Some(root), Ok(text)) = (&app.folder, shootout_priors::encode(&next))
             && let Some(why) = worker::write(root, &shootout_paths::priors(&deck, opponent.as_deref()), &text)
         {
-            app.note(format!("The reading could not be written: {why}"));
+            app.failed(format!("The reading could not be written: {why}"));
         }
         // The bench is built again: the leans and the pairs are where the fit starts.
         self.prepare(app, self.deck_id.clone(), self.opponent_id.clone());
@@ -151,7 +151,7 @@ impl Shootouts {
             // Whatever was not written over is as it was already.
             let _ = put_back(&root, &guide_path, guide.as_deref());
             let _ = put_back(&root, &ledger_path, proofs.as_deref());
-            return app.note(format!("The guide could not be written: {why}"));
+            return app.failed(format!("The guide could not be written: {why}"));
         }
         let n = chosen.len();
         let s = if n == 1 { "" } else { "s" };
@@ -161,10 +161,12 @@ impl Shootouts {
                 put_back(&root, &guide_path, left).or_else(|| put_back(&root, &ledger_path, proofs))
             };
             let say = |app: &mut App, failed: Option<String>, done: &str| {
-                app.note(failed.map_or_else(|| done.into(), |why| format!("The guide could not be written: {why}")));
+                app.note_ended(
+                    failed.map_or_else(|| Ok(done.into()), |why| Err(format!("The guide could not be written: {why}"))),
+                );
             };
             let (Ok(now), Ok(proven)) = (to_change(app, &guide_path), to_change(app, &ledger_path)) else {
-                return app.note("The guide could not be read, so nothing is written over it.");
+                return app.failed("The guide could not be read, so nothing is written over it.");
             };
             if now.as_ref() == Some(&written.0) && proven.as_ref() == written.1.as_ref().ok() {
                 return say(app, back(guide.as_deref(), proofs.as_deref()), "The guide is as it was.");

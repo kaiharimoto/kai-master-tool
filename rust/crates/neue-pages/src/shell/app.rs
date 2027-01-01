@@ -628,6 +628,16 @@ impl App {
         self.notes.beside(Note::new(words));
     }
 
+    /// Says in `words` what went wrong, in a note that stands until it is put away.
+    pub fn failed(&mut self, words: impl Into<String>) {
+        self.notes.beside(Note::failed(words));
+    }
+
+    /// Says what was done, or what went wrong.
+    pub fn note_ended(&mut self, done: Result<String, String>) {
+        self.notes.beside(done.map_or_else(Note::failed, Note::new));
+    }
+
     /// Says `words` in a note that stands for `milliseconds`: one with something to read, or said only once (`lastsMs`).
     pub fn note_lasting(&mut self, words: impl Into<String>, milliseconds: i64) {
         self.notes.beside(Note::new(words).lasting(milliseconds));

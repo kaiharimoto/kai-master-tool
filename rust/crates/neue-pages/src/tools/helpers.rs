@@ -76,7 +76,7 @@ fn begins(text: &str) -> String {
 /// A package of `deck`'s was taken back by a review, or may have left use since: the numbers it proved are stale from now on.
 pub fn package_undone(app: &mut crate::shell::App, deck: &str) {
     if let Err(why) = restale(app, deck) {
-        app.note(format!("The numbers of a package no longer in use could not be marked as stale: {why}"));
+        app.failed(format!("The numbers of a package no longer in use could not be marked as stale: {why}"));
     }
 }
 
@@ -283,7 +283,7 @@ pub fn skill_undone(app: &mut App, path: &str, was: Option<&str>, text: Option<&
     let Some((root, name)) = app.folder.clone().zip(skill_files::named(path)) else { return };
     let change = Change { at: crate::library::now(), how: skill_versions::BACK, text, ..Change::default() };
     if let Err(why) = skill_files::changed(&root, name, was, &change) {
-        app.note(format!(
+        app.failed(format!(
             "The skill {name} was put back, and that could not be written down beside its earlier texts: {why}"
         ));
     }

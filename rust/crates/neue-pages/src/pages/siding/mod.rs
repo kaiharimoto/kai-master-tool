@@ -239,7 +239,7 @@ impl Page for Siding {
         match name {
             SAVE => {
                 if let Err(why) = library::save_builder(app) {
-                    app.note(format!("The deck was not saved: {why}"));
+                    app.failed(format!("The deck was not saved: {why}"));
                 } else {
                     let said = library::saved_words(app);
                     app.builder.say(said);
@@ -533,7 +533,7 @@ fn save(app: &mut App, deck: &str, next: &DeckSiding) -> bool {
     let was = plans_of(app, deck).unwrap_or_default();
     let kept = app.with(|webs: &mut Webs, app| webs.save_siding(app, deck, next));
     if let Err(why) = &kept {
-        app.note(format!("The plan was not saved: {why}"));
+        app.failed(format!("The plan was not saved: {why}"));
         return false;
     }
     let (none, every) = (SidePlan::default(), was.matchups.iter().flat_map(|m| Turn::ENTRIES.map(|turn| (m, turn))));

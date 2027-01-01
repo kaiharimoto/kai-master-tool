@@ -919,7 +919,7 @@ impl Worlds {
         self.refused = saved.is_err();
         let Err(why) = saved else { return true };
         let goes = |app: &mut App| on_worlds(app, |w, _| w.let_go());
-        app.notes.say(Note::new(format!("{path} was not saved: {why}")).with(LET_GO, goes));
+        app.notes.say(Note::failed(format!("{path} was not saved: {why}")).with(LET_GO, goes));
         self.line(LineKind::Err, why);
         false
     }

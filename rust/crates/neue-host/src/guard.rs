@@ -572,7 +572,7 @@ fn copy_named(words: &str) -> Option<&str> {
 /// The copy put on the builder as a deck of its own, under the name it had, with the one there kept first as for any import.
 fn open_copy(app: &mut App, file: &str) {
     let Some(text) = app.folder.as_ref().and_then(|root| copy_of(root, file)) else {
-        app.note(format!("{file} could not be read in the recovered folder."));
+        app.failed(format!("{file} could not be read in the recovered folder."));
         return;
     };
     let _ = imports::recovered(app, called_in(file), &text);

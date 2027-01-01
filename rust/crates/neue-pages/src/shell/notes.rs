@@ -9,15 +9,29 @@ use super::app::App;
 use super::menu::Deed;
 use crate::builder::Toast;
 use neue_kit::press::Press;
+use neue_profile::plain;
 
 /// How long a note of the window's own stands (`Note.lastsMs`), and the builder's, in milliseconds.
 pub const LASTS_MS: i64 = 6_000;
 const TOAST_MS: i64 = 4_000;
+/// How long a failure goes on standing where it was read aloud.
+const AFTER_MS: i64 = 20_000;
+/// How many words are read in the least of them, and how long each after them takes.
+const AT_ONCE: usize = 10;
+const WORD_MS: i64 = 300;
+/// How many failures stand over one another at the most: the oldest goes for one more.
+const FAILURES: usize = 3;
 
 /// The note's action pressed, and the builder's.
 pub(super) const NOTE: &str = "shell:note";
 /// The note put away.
 pub(super) const AWAY: &str = "shell:note-away";
+/// What a note says of something that went wrong, whoever worded it: many an error comes whole from where it arose.
+const NOT_DONE: &str = " could not be ";
+
+/// A failure put away, and its own action, each with the failure's number behind it.
+pub(super) const READ: &str = "shell:failure:";
+pub(super) const MENDS: &str = "shell:failure-does:";
 /// The toast's Undo.
 pub(super) const UNDO: &str = "shell:toast";
 
@@ -29,12 +43,39 @@ pub struct Note {
     dismiss: Option<Deed>,
     lasts: i64,
     stays: bool,
+    fails: bool,
+    of: Option<&'static str>,
+}
+
+/// How long `words` stand that are given `floor` milliseconds: longer where that is not enough to read them in (B1750).
+fn to_read(words: &str, floor: i64) -> i64 {
+    let more = words.split_whitespace().count().saturating_sub(AT_ONCE);
+    let more = i64::try_from(more).unwrap_or(0).saturating_mul(WORD_MS);
+    if more == 0 { floor } else { floor.max(TOAST_MS.saturating_add(more)) }
 }
 
 impl Note {
-    /// A note that says `words` for six seconds.
+    /// A note that says `words` for six seconds, or for as long as they take to read. A system's own are said as a person would ([`plain`]).
     pub fn new(words: impl Into<String>) -> Self {
-        Note { words: words.into(), action: None, dismiss: None, lasts: LASTS_MS, stays: false }
+        let words = plain(&words.into());
+        let note = Note { words, action: None, dismiss: None, lasts: LASTS_MS, stays: false, fails: false, of: None };
+        if note.words.contains(NOT_DONE) { note.failing() } else { note }
+    }
+
+    /// A note that says what went wrong: it stands until it is put away, or was read aloud, and hides no other.
+    pub fn failed(words: impl Into<String>) -> Self {
+        Note::new(words).failing()
+    }
+
+    fn failing(self) -> Self {
+        Note { fails: true, lasts: AFTER_MS, ..self }
+    }
+
+    /// A failure of `what`, which goes by itself once that is mended ([`Notes::mended`]).
+    #[must_use]
+    pub fn of(mut self, what: &'static str) -> Self {
+        self.of = Some(what);
+        self
     }
 
     /// With an action beside it, which does `does` and puts the note away.
@@ -65,6 +106,11 @@ impl Note {
         self
     }
 
+    /// Whether it is a failure's and stands with them: one with a time or an end of its own is not.
+    fn stands(&self) -> bool {
+        self.fails && !self.stays && self.dismiss.is_none()
+    }
+
     /// Its words.
     pub fn words(&self) -> &str {
         &self.words
@@ -72,13 +118,22 @@ impl Note {
 
     /// How long it stands, in milliseconds.
     pub fn lasts(&self) -> i64 {
-        self.lasts
+        to_read(&self.words, self.lasts)
     }
 
     /// Whether it has an action beside it.
     pub fn acts(&self) -> bool {
         self.action.is_some()
     }
+}
+
+/// A failure that stands.
+struct Failure {
+    /// Which of all there were.
+    number: u64,
+    note: Note,
+    /// When it goes, once it was read aloud.
+    until: Option<i64>,
 }
 
 /// The notes standing, and when each goes, on the window's clock.
@@ -90,6 +145,11 @@ pub struct Notes {
     passing: Option<(Note, Option<i64>)>,
     /// What is drawn of the two: the one that stays, with the words of both.
     shown: Option<Note>,
+    /// What went wrong, the newest last, and how many there ever were.
+    failures: Vec<Failure>,
+    failed: u64,
+    /// Whether a failure is what was said last.
+    fails: bool,
     toast_until: Option<(Toast, i64)>,
     /// The app is out of sight on a phone: what is said now is given its time once somebody can read it.
     unseen: bool,
@@ -107,8 +167,12 @@ impl Notes {
         !self.unseen
     }
 
-    /// Says `note` in place of the window's own last one.
+    /// Says `note` in place of the window's own last one; a failure beside it.
     pub fn say(&mut self, note: Note) {
+        self.fails = note.stands();
+        if note.stands() {
+            return self.fail(note);
+        }
         (self.own, self.own_until, self.passing) = (Some(note), None, None);
         self.shows();
     }
@@ -116,7 +180,9 @@ impl Notes {
     /// Says `note`, and with it one that is to stay ([`Note::staying`]), whose press and time are left as they are. What passes stands by it for its
     /// own time, in place of what passed there before; one that is to stay too is a part of it from then on, and gives it a press where it has none.
     pub fn beside(&mut self, note: Note) {
+        self.fails = note.stands();
         match &mut self.own {
+            _ if note.stands() => self.fail(note),
             Some(own) if own.stays && note.stays => {
                 own.words = format!("{} {}", own.words, note.words);
                 own.lasts = own.lasts.max(note.lasts);
@@ -134,16 +200,44 @@ impl Notes {
         }
     }
 
-    /// The window's own note, while it stands.
+    /// What went wrong, under what went wrong before; the same again in place of itself.
+    fn fail(&mut self, note: Note) {
+        self.failures.retain(|one| one.note.words != note.words && (note.of.is_none() || one.note.of != note.of));
+        if self.failures.len() == FAILURES {
+            self.failures.remove(0);
+        }
+        self.failed += 1;
+        self.failures.push(Failure { number: self.failed, note, until: None });
+        // What only passes, and has nothing to press, gives way to it.
+        if self.own.as_ref().is_some_and(|own| !own.stays && !own.acts()) {
+            self.put_away();
+        }
+    }
+
+    /// `what` is mended: that it had failed is so no more.
+    pub fn mended(&mut self, what: &str) {
+        self.failures.retain(|one| one.note.of != Some(what));
+    }
+
+    /// Takes the failure `number` away, handing back what its own action does.
+    pub(super) fn read(&mut self, number: &str) -> Option<Deed> {
+        let at = self.failures.iter().position(|one| one.number.to_string() == number)?;
+        self.failures.remove(at).note.action.map(|(_, does)| does)
+    }
+
+    /// The last said of the window's own notes that stand.
     pub fn said(&self) -> Option<&Note> {
-        self.shown.as_ref()
+        let failure = self.failures.last().map(|one| &one.note);
+        if self.fails { failure.or(self.shown.as_ref()) } else { self.shown.as_ref().or(failure) }
     }
 
     /// Takes the window's own note away where it says `words`: what it said is so no more.
     pub fn over(&mut self, words: &str) {
-        if self.passing.take_if(|(note, _)| note.words == words).is_some() {
+        let words = &plain(words);
+        self.failures.retain(|one| one.note.words != *words);
+        if self.passing.take_if(|(note, _)| note.words == *words).is_some() {
             self.shows();
-        } else if self.own.as_ref().is_some_and(|own| own.words == words) {
+        } else if self.own.as_ref().is_some_and(|own| own.words == *words) {
             self.goes();
         }
     }
@@ -180,12 +274,12 @@ impl Notes {
 
     /// Whether a note stands.
     fn standing(&self, toast: Option<&Toast>) -> bool {
-        self.own.is_some() || toast.is_some()
+        self.own.is_some() || toast.is_some() || !self.failures.is_empty()
     }
 
     /// When the next one goes, `toast` the builder's; at once for one just said, which is not given its time yet, and never for one
-    /// said where nobody sees it.
-    pub(super) fn next(&self, toast: Option<&Toast>) -> Option<i64> {
+    /// said where nobody sees it. A failure goes by itself only where it is read aloud, `listened`.
+    pub(super) fn next(&self, toast: Option<&Toast>, listened: bool) -> Option<i64> {
         let now = (!self.unseen).then_some(i64::MIN);
         let own = self.own.as_ref().and_then(|_| self.own_until.or(now));
         let passing = self.passing.as_ref().and_then(|(_, until)| until.or(now));
@@ -193,7 +287,18 @@ impl Notes {
             Some((toast, until)) if toast == said => Some(*until),
             _ => now,
         });
-        own.into_iter().chain(passing).chain(toast).min()
+        let failures = self.failures.iter().filter_map(|one| one.until.or(now).filter(|_| listened));
+        own.into_iter().chain(passing).chain(toast).chain(failures).min()
+    }
+
+    /// Time passed for what went wrong, while it is read aloud. Whether one went.
+    fn fades(&mut self, time: i64) -> bool {
+        for one in self.failures.iter_mut().filter(|_| !self.unseen) {
+            one.until = one.until.or(Some(time + one.note.lasts()));
+        }
+        let had = self.failures.len();
+        self.failures.retain(|one| one.until.is_none_or(|until| time < until));
+        self.failures.len() < had
     }
 
     /// Time passed for the window's own. Whether one went.
@@ -203,7 +308,7 @@ impl Notes {
         let up = |until: &Option<i64>| until.is_some_and(|until| time >= until);
         let mut went = false;
         if let Some((note, until)) = &mut self.passing {
-            *until = until.or(given(note.lasts));
+            *until = until.or(given(note.lasts()));
             if up(until) {
                 self.passing = None;
                 self.shows();
@@ -211,7 +316,7 @@ impl Notes {
             }
         }
         if let Some(note) = &self.own {
-            self.own_until = self.own_until.or(given(note.lasts));
+            self.own_until = self.own_until.or(given(note.lasts()));
             if up(&self.own_until) {
                 self.goes();
                 went = true;
@@ -225,6 +330,7 @@ impl Notes {
 pub(super) fn tick(app: &mut App, time: i64) -> bool {
     let unseen = app.notes.unseen;
     let mut went = app.notes.passes(time);
+    went |= app.listened && app.notes.fades(time);
     match (&app.builder.toast, &app.notes.toast_until) {
         (None, _) => app.notes.toast_until = None,
         (Some(said), Some((toast, until))) if said == toast => {
@@ -235,7 +341,7 @@ pub(super) fn tick(app: &mut App, time: i64) -> bool {
             }
         }
         (Some(_), _) if unseen => app.notes.toast_until = None,
-        (Some(said), _) => app.notes.toast_until = Some((said.clone(), time + TOAST_MS)),
+        (Some(said), _) => app.notes.toast_until = Some((said.clone(), time + to_read(&said.words, TOAST_MS))),
     }
     went
 }
@@ -272,10 +378,25 @@ pub(super) fn draw(kit: &Kit, app: &App, under: f32, listens: Option<&str>) -> O
         let undo = toast.undo().then(|| ("Undo", Press::new(UNDO)));
         let said = kit.notice_pressed("shell:the-builders", &toast.words, undo, None);
         // The one with an action has its room first, and this what it leaves: letters may be large, and the window low.
-        let gives_way = app.notes.said().is_some_and(Note::acts);
+        let gives_way = app.notes.shown.as_ref().is_some_and(Note::acts);
         column.push(if gives_way { said.weighted(1.0, false) } else { said });
     }
-    if let Some(note) = app.notes.said() {
+    for one in &app.notes.failures {
+        let note = &one.note;
+        let mends = Press::new(format!("{MENDS}{}", one.number));
+        let read = Press::new(format!("{READ}{}", one.number)).told(format!("Dismiss, {}", note.words));
+        let (action, away) = match &note.action {
+            Some((words, _)) => ((words.as_str(), mends), Some(read)),
+            None => (("Dismiss", read), None),
+        };
+        let said = kit.notice_pressed(&format!("shell:failed:{}", one.number), &note.words, Some(action), away);
+        column.push(if app.notes.failures.len() > 1 || app.notes.own.is_some() {
+            said.weighted(1.0, false)
+        } else {
+            said
+        });
+    }
+    if let Some(note) = &app.notes.shown {
         // The column stands on its foot, so whatever is under another moves it as it comes and as it goes: the note with an action,
         // which is about to be pressed, stands lowest.
         let at = if note.acts() { column.len() } else { 0 };
@@ -320,9 +441,9 @@ mod tests {
         assert!(!notes.passes(17_999) && notes.passes(18_000), "the last has its own six seconds");
         assert_eq!(words(&notes), "The app closed.");
         assert!(notes.said().is_some_and(Note::acts));
-        assert_eq!(notes.next(None), Some(20_000));
+        assert_eq!(notes.next(None, false), Some(20_000));
         assert!(!notes.passes(19_999) && notes.passes(20_000));
-        assert!(notes.said().is_none() && notes.next(None).is_none());
+        assert!(notes.said().is_none() && notes.next(None, false).is_none());
     }
 
     #[test]
@@ -350,16 +471,50 @@ mod tests {
         assert!(notes.answer().is_some() && notes.said().is_none() && !notes.passes(1));
     }
 
+    /// B1750: what went wrong stands until it is put away, and nothing said after it hides it, another failure neither.
+    #[test]
+    fn a_failure_stands_until_it_is_read() {
+        let mut notes = Notes::default();
+        notes.beside(Note::failed("The deck was not saved").of("deck"));
+        notes.mended("deck");
+        assert!(notes.said().is_none());
+        notes.beside(Note::failed("The plan was not saved: No space left on device (os error 28)"));
+        notes.say(Note::new("Copied.").with("Undo", |_| {}));
+        notes.beside(Note::failed("The web was not opened: it is empty"));
+        notes.beside(Note::failed("The plan was not saved: the disk is full"));
+        let stand = |notes: &Notes| notes.failures.iter().map(|one| one.note.words.clone()).collect::<Vec<_>>();
+        assert_eq!(stand(&notes), ["The web was not opened: it is empty", "The plan was not saved: the disk is full"]);
+        assert!(!notes.passes(0) && notes.passes(6_000) && !notes.passes(9_000_000));
+        assert_eq!((words(&notes), notes.next(None, false)), ("The plan was not saved: the disk is full", None));
+        let first = notes.failures[0].number.to_string();
+        assert!(notes.read(&first).is_none() && stand(&notes).len() == 1);
+        // Where it was read aloud it goes as any other does.
+        assert!(notes.next(None, true).is_some() && !notes.fades(0) && !notes.fades(19_999) && notes.fades(20_000));
+        assert!(notes.said().is_none());
+        notes.beside(Note::failed("The plan was not saved: the disk is full"));
+        notes.over("The plan was not saved: the disk is full");
+        assert!(notes.said().is_none(), "it was saved after all");
+    }
+
+    #[test]
+    fn a_long_note_stands_as_long_as_it_takes_to_read() {
+        let long = || Note::new("a word ".repeat(20));
+        assert_eq!(
+            (Note::new("A word").lasts(), long().lasts(), long().lasting(30_000).lasts()),
+            (6_000, 13_000, 30_000)
+        );
+    }
+
     /// What passes beside a note that stays is given its time once somebody can read it, as any other is (B1500).
     #[test]
     fn what_is_said_out_of_sight_passes_only_once_it_is_seen() {
         let mut notes = crash();
         notes.seen(false);
         notes.beside(Note::new("Synced."));
-        assert_eq!(notes.next(None), Some(20_000), "the one that stood goes on counting");
+        assert_eq!(notes.next(None, false), Some(20_000), "the one that stood goes on counting");
         assert!(!notes.passes(15_000) && notes.said().is_some_and(|note| note.words().contains("Synced.")));
         notes.seen(true);
-        assert_eq!(notes.next(None), Some(i64::MIN));
+        assert_eq!(notes.next(None, false), Some(i64::MIN));
         assert!(!notes.passes(16_000));
         assert!(
             notes.passes(20_000) && notes.said().is_some_and(|note| note.words() == "Synced."),

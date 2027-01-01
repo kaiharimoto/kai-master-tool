@@ -119,9 +119,12 @@ fn ask(host: &mut Host, what: Ask) {
     host.answer_asks();
 }
 
-/// The note's own word pressed: `place` is put on the clipboard.
+/// The own word of what could not be done pressed: `place` is put on the clipboard.
 fn copies(host: &mut Host, asked: &Rc<RefCell<Asked>>, place: &str) {
-    let at = host.lay_out().expect("laid out").placed.press_at("shell:note").expect("its word");
+    let placed = &host.lay_out().expect("laid out").placed;
+    let word = placed.presses().into_iter().find(|(press, _)| press.name.starts_with("shell:failure-does:"));
+    let name = word.expect("its word").0.name.clone();
+    let at = placed.press_at(&name).expect("its place");
     let (x, y) = (f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3]));
     host.dispatch(Input::Moved(x, y));
     host.dispatch(Input::Pressed(x, y, Button::Primary, false));

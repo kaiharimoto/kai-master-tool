@@ -992,7 +992,7 @@ impl Shell {
         // The light on its way across a card is a step further every frame.
         let light = app.faces.lights().moving().then_some(i64::MIN);
         [
-            app.notes.next(app.builder.toast.as_ref()),
+            app.notes.next(app.builder.toast.as_ref(), app.listened),
             app.aloud.next(),
             page.wakes(app),
             crate::ai::hands::wakes(app),

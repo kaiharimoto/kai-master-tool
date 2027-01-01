@@ -433,7 +433,7 @@ fn a_full_disk_is_said_and_the_video_before_stays() {
         own.unfinished.store(unfinished, Ordering::SeqCst);
         own.refuses.store(if unfinished { 0 } else { 20 }, Ordering::SeqCst);
         t.press("Render again");
-        t.until("said", |t| t.says("Another could not be rendered: No space left on device"));
+        t.until("said", |t| t.says("Another could not be rendered: the disk is full"));
         t.rendered();
         assert_eq!(videos(&t, &take), ["Take 1.mp4"]);
         assert!(t.window.says("Play"));

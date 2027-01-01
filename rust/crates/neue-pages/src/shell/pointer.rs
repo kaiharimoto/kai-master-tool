@@ -1220,6 +1220,14 @@ impl Shell {
                     does(app);
                 }
             }
+            name if name.starts_with(notes::READ) => {
+                let _ = app.notes.read(&name[notes::READ.len()..]);
+            }
+            name if name.starts_with(notes::MENDS) => {
+                if let Some(does) = app.notes.read(&name[notes::MENDS.len()..]) {
+                    does(app);
+                }
+            }
             notes::UNDO => {
                 app.builder.take_back();
                 return Outcome { edited: true, ..Outcome::done() };

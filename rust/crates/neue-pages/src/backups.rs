@@ -1321,9 +1321,9 @@ impl Dialog for PuttingBack {
             && let Some(root) = app.folder.clone()
         {
             let asked = start::ask_back(&root, &self.0);
-            app.note(match asked {
-                Ok(()) => "Close Neue and open it again to put everything back".to_string(),
-                Err(why) => format!("Nothing will be put back: {}", why_not(&why)),
+            app.note_ended(match asked {
+                Ok(()) => Ok("Close Neue and open it again to put everything back".to_string()),
+                Err(why) => Err(format!("Nothing will be put back: {}", why_not(&why))),
             });
         }
         After::Closes

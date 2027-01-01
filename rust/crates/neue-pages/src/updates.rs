@@ -317,7 +317,7 @@ pub fn follow(app: &mut App) -> bool {
                 app.with(|updates: &mut Updates, _| updates.leave = false);
                 hands_on(app, name);
             }
-            Some(Err(why)) => app.note(format!("Download failed: {why}")),
+            Some(Err(why)) => app.failed(format!("Download failed: {why}")),
             None => {}
         }
     }

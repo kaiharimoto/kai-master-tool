@@ -120,7 +120,9 @@ fn why_it_is_not_kept_is_said_once_and_it_is_tried_again_as_the_app_closes() {
         assert!(!t.duels(|d, _| d.close()), "it cannot be");
         t.still();
         said += usize::from(t.note().starts_with("The duel could not be kept: "));
-        t.window.hands.app.note("Something else");
+        // Read, and put away.
+        let read = t.note();
+        t.window.hands.app.notes.over(&read);
     }
     assert_eq!(said, 1);
     fs::remove_dir_all(file(&t)).expect("gone");

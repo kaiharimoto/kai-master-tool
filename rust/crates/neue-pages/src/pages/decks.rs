@@ -259,7 +259,7 @@ fn name_of(app: &App, id: &str) -> Option<String> {
 
 /// Says that the library could not be written, and why.
 fn failed(app: &mut App, what: &str, why: &str) {
-    app.note(format!("{what}: {why}"));
+    app.failed(format!("{what}: {why}"));
 }
 
 /// Opening a deck replaces the one on the builder (`openDeck`), which is kept first; the one there already is as it stands,

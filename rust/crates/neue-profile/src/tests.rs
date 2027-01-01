@@ -1653,6 +1653,9 @@ fn a_refusal_says_the_systems_words_alone() {
         "There is not enough space on the disk"
     );
     assert_eq!(system_words("Nothing (os errors) of it"), "Nothing (os errors) of it");
+    // In a person's own language, by the number alone.
+    let said = system_words("Zugriff verweigert (os error 5)");
+    assert_eq!(said, if cfg!(windows) { "Access is denied" } else { "Zugriff verweigert" });
     let full = if cfg!(windows) { 112 } else { 28 };
     let refused = |number| io(Path::new("ai/a.md"), &io::Error::from_raw_os_error(number));
     assert!(refused(full).is_full() && !refused(full).to_string().contains("os error"), "{}", refused(full));

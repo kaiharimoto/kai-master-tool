@@ -83,8 +83,9 @@ use neue_pages::pages::duel::duels::Duels;
 use neue_pages::phone_preview::{self, Viewport};
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::takes;
-use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
+use neue_pages::shell::{App, Beside, Drawn, Note, PageId, Pointer, SETTLES, Shell};
 use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, webs, world};
+use neue_profile::Cause;
 use neue_store::Seen;
 use neue_store::prefs::{self, SaveError};
 use neue_store::shelf::{Answer, Asked};
@@ -100,6 +101,9 @@ pub const AUTO_SAVE: Duration = Duration::from_millis(1_500);
 /// A changed setting is kept this long after the last change (`NeueState.update`'s 400 ms), so a wheel turning writes once.
 pub const KEEP_SETTINGS: Duration = Duration::from_millis(400);
 
+/// What a failure told of was to save.
+const THE_DECK: &str = "the deck";
+const THE_SETTINGS: &str = "the settings";
 /// How long after a write that failed it is tried again: a disk that was full or a database another program held may be
 /// free by then, and a person who has stopped typing never makes the edit that would try it.
 pub const TRY_AGAIN: Duration = Duration::from_secs(10);
@@ -1998,6 +2002,7 @@ impl Host {
         match heard.came {
             Ok(seen) => {
                 self.told.0 = false;
+                self.app.notes.mended(THE_DECK);
                 self.saw(seen);
                 if heard.by_hand {
                     let said = neue_pages::library::saved_words(&self.app);
@@ -2101,20 +2106,20 @@ impl Host {
         if settings || classic {
             self.told.1 = failed.is_some();
         }
+        if failed.is_none() && (settings || classic) {
+            self.app.notes.mended(THE_SETTINGS);
+        }
         if let Some(why) = failed.filter(|_| !told) {
-            let (words, lasts) = match why {
+            let words = match why {
                 SaveError::Sqlite(_) => {
                     self.owing.at = self.owing.at.or(self.keep_at);
-                    (format!("The settings could not be kept: {why}. They will be tried again."), 20_000)
+                    format!("The settings could not be kept: {why}. They will be tried again.")
                 }
-                _ => (
-                    "The settings kept here are ones this version cannot read whole. They are left as they are, and \
+                _ => "The settings kept here are ones this version cannot read whole. They are left as they are, and \
                       changes last only while the app is open."
-                        .to_string(),
-                    30_000,
-                ),
+                    .to_string(),
             };
-            self.app.note_lasting(words, lasts);
+            self.app.notes.beside(Note::failed(words).of(THE_SETTINGS));
             self.invalidate();
         }
     }
@@ -2290,8 +2295,20 @@ impl Host {
         self.save_at = again.then(|| Instant::now() + TRY_AGAIN);
         self.owing.at = self.owing.at.or(self.save_at);
         if !std::mem::replace(&mut self.told.0, true) {
-            let next = if again { "It will be tried again" } else { "Save it again in a moment" };
-            self.app.note(format!("The deck was not saved: {why}. {next}."));
+            self.app.notes.beside(
+                Note::failed(match (Cause::of(why), again) {
+                    (Some(Cause::Full), true) => {
+                        "The disk is full, so the deck is not saved yet. Make some room, and Neue saves it by itself."
+                            .into()
+                    }
+                    (Some(Cause::Full), false) => {
+                        "The disk is full, so the deck is not saved. Make some room, then save it again.".into()
+                    }
+                    (_, true) => format!("The deck was not saved: {why}. It will be tried again."),
+                    (_, false) => format!("The deck was not saved: {why}. Save it again in a moment."),
+                })
+                .of(THE_DECK),
+            );
             self.invalidate();
         }
     }
@@ -2323,6 +2340,7 @@ impl Host {
         match saved {
             Ok(()) => {
                 self.told.0 = false;
+                self.app.notes.mended(THE_DECK);
                 self.sees();
                 // Saved, it is nothing for a crash to copy.
                 self.leave_standing();

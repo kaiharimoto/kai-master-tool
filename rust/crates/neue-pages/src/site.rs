@@ -253,7 +253,7 @@ impl Site {
         let (Some(root), Ok(text)) = (&app.folder, site_publish::write(&self.state)) else { return };
         let folder = site_publish::STATE.split('/').next().unwrap_or_default();
         if root.create_dir(folder).and_then(|()| root.write(site_publish::STATE, text.as_bytes())).is_err() {
-            app.note("What is up on your site could not be written down on this device.");
+            app.failed("What is up on your site could not be written down on this device.");
         }
     }
 

@@ -74,7 +74,7 @@ pub fn own(root: Result<&DataRoot, &String>) -> Loaded {
             let state = BuilderState::new(Vec::new(), Deck::default(), UNTITLED, StoredGroups::default(), &today());
             let mut app = App::new(state, Faces::new());
             // Nothing done in this window is kept, which nobody would know by looking at it.
-            app.notes.say(Note::new(format!("Nothing you do here will be kept: {why}")).lasting(UNKEPT));
+            app.notes.say(Note::failed(format!("Nothing you do here will be kept: {why}")).lasting(UNKEPT));
             Loaded { app, said: Some(format!("{NAME}: the builder starts empty: {why}")), unkept: Some(why) }
         }
     }

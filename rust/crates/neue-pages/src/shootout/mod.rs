@@ -965,7 +965,7 @@ impl Shootouts {
                         s.judging_begins(state, now);
                         s.offer(app, next, judging::Arrival::First);
                     }
-                    Err(thrown) => app.note(format!("The session could not begin: {}", why(&thrown))),
+                    Err(thrown) => app.failed(format!("The session could not begin: {}", why(&thrown))),
                 }
             })
         }));
@@ -1046,7 +1046,7 @@ impl Shootouts {
             Box::new(move |s: &mut Shootouts, app: &mut App| {
                 s.log = Some(log);
                 if let Some(why) = failed {
-                    app.note(format!("The answer could not be written: {why}"));
+                    app.failed(format!("The answer could not be written: {why}"));
                 }
                 s.answered(app, kept, next, fatigue);
             })
@@ -1055,7 +1055,7 @@ impl Shootouts {
 
     fn failed(&mut self, app: &mut App, what: &str, thrown: &Thrown) {
         self.thinking = false;
-        app.note(format!("{what}: {}", why(thrown)));
+        app.failed(format!("{what}: {}", why(thrown)));
     }
 
     /// The hand answered as `kept`, and what comes after it.
@@ -1212,7 +1212,7 @@ impl Shootouts {
             Box::new(move |s: &mut Shootouts, app: &mut App| {
                 s.log = Some(log);
                 if let Some(why) = why {
-                    app.note(format!("{failed}: {why}"));
+                    app.failed(format!("{failed}: {why}"));
                 }
             })
         }));
@@ -1271,8 +1271,8 @@ impl Shootouts {
             Box::new(move |s: &mut Shootouts, app: &mut App| {
                 s.log = Some(log);
                 match (read, why_not) {
-                    (Err(thrown), _) => app.note(format!("{failed}: {}", why(&thrown))),
-                    (_, Some(why)) => app.note(format!("{failed}: {why}")),
+                    (Err(thrown), _) => app.failed(format!("{failed}: {}", why(&thrown))),
+                    (_, Some(why)) => app.failed(format!("{failed}: {why}")),
                     (Ok((settled, read)), None) => {
                         s.settled = settled.or(s.settled);
                         if let Some((results, reasons)) = read {
@@ -1361,7 +1361,7 @@ impl Shootouts {
                         s.reads += 1;
                         (s.results, s.reasons) = (Some(results), reasons);
                     }
-                    Err(thrown) => app.note(format!("The results could not be read: {}", why(&thrown))),
+                    Err(thrown) => app.failed(format!("The results could not be read: {}", why(&thrown))),
                 }
                 s.read_progress(app);
             })
@@ -1376,7 +1376,7 @@ impl Shootouts {
         };
         let sorts = match name.is_some().then(|| Sorts::of(app)).transpose() {
             Ok(sorts) => sorts,
-            Err(why) => return app.note(format!("Ai's code did not sort the hands: {why}")),
+            Err(why) => return app.failed(format!("Ai's code did not sort the hands: {why}")),
         };
         self.thinking = self.ask(Box::new(move |t| {
             let sorted = match (&name, &sorts) {
@@ -1390,12 +1390,12 @@ impl Shootouts {
             Box::new(move |s: &mut Shootouts, app: &mut App| {
                 s.thinking = false;
                 match read {
-                    Err(why) => app.note(format!("Ai's code did not sort the hands: {why}")),
+                    Err(why) => app.failed(format!("Ai's code did not sort the hands: {why}")),
                     Ok((read, classes)) => {
                         (s.by_code, s.classes) = (name, classes);
                         match read {
                             Ok(results) => s.results = Some(results),
-                            Err(thrown) => app.note(format!("The results could not be read: {}", why(&thrown))),
+                            Err(thrown) => app.failed(format!("The results could not be read: {}", why(&thrown))),
                         }
                     }
                 }
@@ -1431,7 +1431,7 @@ impl Shootouts {
         let path = shootout_paths::rubric(&deck, opponent.as_deref());
         // As it is on the disk now, whoever wrote in it since the page read it (B1345).
         let Ok(now) = to_change(app, &path) else {
-            return app.note("The rubric could not be read, so nothing is written over it.");
+            return app.failed("The rubric could not be read, so nothing is written over it.");
         };
         let doc = rubric::read(now.as_deref(), &self.deck_name, self.opponent_name());
         let next = if add {
@@ -1446,7 +1446,7 @@ impl Shootouts {
         };
         let text = next.render();
         if let Some(why) = app.folder.as_ref().and_then(|root| worker::write(root, &path, &text)) {
-            return app.note(format!("The rubric could not be written: {why}"));
+            return app.failed(format!("The rubric could not be written: {why}"));
         }
         // The person's own, whatever an interview that is under way wrote beside it: its review never takes this back.
         review::by_hand(app, &format!("../{path}"), now.as_deref(), &text);
@@ -1570,7 +1570,7 @@ impl Shootouts {
                             (s.results, s.reasons) = (Some(results), reasons);
                         }
                     }
-                    Err(thrown) => app.note(why(&thrown)),
+                    Err(thrown) => app.failed(why(&thrown)),
                 }
                 s.read_progress(app);
             })
@@ -1651,7 +1651,7 @@ fn erased(gone: shootout_log::Erasure) -> Note {
             });
             // The page is on another deck's hands by now, or another opponent's: it goes among those it was of (B1316).
             if let Some(why) = (!here).then(|| back_in_its_file(app, &gone)).flatten() {
-                app.note(format!("{failed}: {why}"));
+                app.failed(format!("{failed}: {why}"));
             }
         })
         .lasting(10_000)

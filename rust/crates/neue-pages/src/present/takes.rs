@@ -626,7 +626,7 @@ impl Takes {
                 let progress = Progress { stage: "Getting the art and the camera ready".into(), ..Progress::default() };
                 self.rendering = Some(Rendering { take, progress, wants: Vec::new(), lacks: None, props, work });
             }
-            Err(why) => app.note_lasting(format!("{} could not be rendered: {why}", take.name), 12_000),
+            Err(why) => app.failed(format!("{} could not be rendered: {why}", take.name)),
         }
     }
 
@@ -674,7 +674,7 @@ impl Takes {
             self.rendering = None;
             app.faces.also(Vec::new());
             let why = failed.unwrap_or_else(|| "it ended early".into());
-            notes.push(Note::new(format!("{name} could not be rendered: {why}")).lasting(12_000));
+            notes.push(Note::failed(format!("{name} could not be rendered: {why}")).lasting(12_000));
         }
         if let Some(own) = &mut self.rendering {
             changed |= own.gives(app, false);
@@ -967,7 +967,7 @@ fn begin(app: &mut App) {
         if let Some(why) = why {
             takes.recording = None;
             takes.release_camera(app, "take");
-            app.note(format!("The take could not be begun: {why}"));
+            app.failed(format!("The take could not be begun: {why}"));
         }
     });
 }
@@ -1231,7 +1231,7 @@ impl Takes {
             while let Some(came) = work.next() {
                 match came {
                     Came::Found(done) => changed |= self.did(app, done, notes),
-                    Came::Died(why) => notes.push(Note::new(format!("Something of a take's ended early: {why}"))),
+                    Came::Died(why) => notes.push(Note::failed(format!("Something of a take's ended early: {why}"))),
                     Came::Over => {
                         over = true;
                         break;
@@ -1289,7 +1289,7 @@ impl Takes {
             }
             Done::Kept(Err(why), _) => {
                 self.filled = false;
-                notes.push(Note::new(format!("The take could not be kept: {why}")).lasting(12_000));
+                notes.push(Note::failed(format!("The take could not be kept: {why}")).lasting(12_000));
             }
             Done::Failed(why) => notes.push(Note::new(why)),
             Done::Room(room) => {
@@ -1314,7 +1314,7 @@ impl Takes {
                     own.ready = true;
                 }
                 Came::Found(Err(why)) | Came::Died(why) => {
-                    notes.push(Note::new(format!("The take could not be begun: {why}")));
+                    notes.push(Note::failed(format!("The take could not be begun: {why}")));
                     self.recording = None;
                     self.release_camera(app, "take");
                     return true;

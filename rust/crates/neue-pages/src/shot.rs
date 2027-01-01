@@ -660,7 +660,7 @@ fn finish(app: &mut App, mut model: Model) {
     app.faces.pose(Vec::new());
     match drawn {
         Ok((png, missing)) => app.asked.push(Ask::KeepPicture { name: model.file_name(), png, missing }),
-        Err(why) => app.note(format!("The picture could not be saved: {why}")),
+        Err(why) => app.failed(format!("The picture could not be saved: {why}")),
     }
 }
 

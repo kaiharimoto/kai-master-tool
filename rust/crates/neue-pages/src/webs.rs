@@ -278,10 +278,7 @@ impl Webs {
     /// The webs are `next` from now on, not written yet; not where those kept could not be read.
     fn hold(&mut self, app: &mut App, next: WebLibrary) -> bool {
         if self.unread {
-            app.note_lasting(
-                "The webs could not be read, so nothing is written over them. Open the app again to go on",
-                30_000,
-            );
+            app.failed("The webs could not be read, so nothing is written over them. Open the app again to go on");
             return false;
         }
         self.library = next;
@@ -309,7 +306,7 @@ impl Webs {
         if let Err(why) = came {
             // As Prep's: said once, and still owed where only the disk refused it.
             if self.failed.replace(why.to_string()).is_none() {
-                app.note_lasting(format!("The webs were not saved: {why}.{}", crate::library::again(&why)), 20_000);
+                app.failed(format!("The webs were not saved: {why}.{}", crate::library::again(&why)));
             }
             (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
         } else {
@@ -936,7 +933,7 @@ pub fn add_deck(app: &mut App, into: &str, name: &str, document: &YdkDocument) {
         let web = webs.library.by_id(Some(into)).map(|w| w.name.clone()).unwrap_or_default();
         (web, webs.add(app, into, name, document, ""))
     });
-    app.note(match added {
+    app.failed(match added {
         Ok(_) => format!("Added \u{201c}{name}\u{201d} to {web}"),
         Err(why) => format!("The deck was not added: {why}"),
     });
@@ -956,7 +953,7 @@ pub fn open_text(app: &mut App, text: &str) {
             app.note(format!("Opened \u{201c}{name}\u{201d}: {size} decks"));
         }
         Ok(None) => app.note("That file holds no web"),
-        Err(why) => app.note(format!("The web was not opened: {why}")),
+        Err(why) => app.failed(format!("The web was not opened: {why}")),
     }
     library::reread(app);
 }
