@@ -559,3 +559,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 60. `release-prep/installs` `614e43cb8` (a virus scanner that holds a fresh file on Windows): yes by reading. Asked for: a first wait of some milliseconds and not a hundred, for thousands of files; a file
     that is gone at the second try of its removal counted as removed; the copy read back asked again too.
 61. `hunt/duel` `d7643b2c5` on its laying (the operator's law passes `tests.rs` by): yes; every one of the nine is behind `cfg(test)`, looked up here. The series is `01989b124^2` now.
+62. `rust-work/r713`'s laying `9fd081828` (77 commits, `3e96b5dae`): yes. Six files were settled by hand, each keeping what both sides wanted: where the keys go on after a dialog beside who has them
+    after an arrow, one of two functions that read a dialog on by the keys, the builder's own words, the Lounge's tests. Run there: the lib (640) and `lounge_guest`, `tabbing`, `by_keys`, `keyboard`,
+    `builder_words`, `screen_reader`, `panes`, `every_press`, `table_by_ear`, `zen`, `siding`, `world_page`.
+63. `release-prep/installs` `e9bcb1466` (one file at a time on Windows, by what was measured): yes by reading. With one at a time 60's first wait of 100 ms counts for more.
+64. **How a laying is read whole**: `git merge-tree --write-tree --merge-base=3903b9609f <old tip> 8a6c809e28` gives the tree that git makes by itself, clashes marked; `git diff` of it and the laid tree shows
+    what a hand settled, and nothing else. Done for 58's two as well: nothing more found.
