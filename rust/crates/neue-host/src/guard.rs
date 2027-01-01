@@ -494,7 +494,11 @@ impl Host {
                     "" | "deck" | "unknown" => "Your deck".to_string(),
                     name => format!("Your deck \u{201c}{name}\u{201d}"),
                 };
-                format!("{} {deck} is as you left it.", crash::SAID)
+                // The copy is of the moment it broke, unless there was no room for another than an earlier one.
+                let broke = crash::entries(root).iter().map(|entry| entry.at).max();
+                let was = broke.and_then(|at| earlier(file, at.saturating_add((self.app.zone)(at))));
+                let was = was.map_or_else(|| "as you left it".to_string(), |when| format!("as it was at {when}"));
+                format!("{} {deck} is {was}.", crash::SAID)
             }
             _ => words.clone(),
         };
@@ -652,6 +656,20 @@ fn copy_of(root: &DataRoot, file: &str) -> Option<String> {
     String::from_utf8(root.read(&format!("{RECOVERED}/{file}")).ok()?).ok()
 }
 
+/// When the copy `file` was made, by the clock on the wall, where that is more than a minute before `broke`, which is by it too.
+fn earlier(file: &str, broke: i64) -> Option<String> {
+    let made = file.strip_suffix(".ydkx")?.rsplit_once(' ')?.1;
+    let (limit, _) = stamps(broke.saturating_sub(60_000), 0);
+    if made.len() != limit.len() || made >= limit.as_str() {
+        return None;
+    }
+    let time = format!("{}:{}", made.get(9..11)?, made.get(11..13)?);
+    if made.get(..8) == limit.get(..8) {
+        return Some(time);
+    }
+    Some(format!("{time} on {}-{}-{}", made.get(..4)?, made.get(4..6)?, made.get(6..8)?))
+}
+
 /// What the deck in `file` of the recovered folder is called: the file's name without its moment.
 fn called_in(file: &str) -> &str {
     let stem = file.strip_suffix(".ydkx").unwrap_or(file);
@@ -772,6 +790,19 @@ mod tests {
     }
 
     /// A moment as the person's clock has it, behind UTC or ahead of it and over midnight either way.
+    /// "As you left it" is said of what was copied as it broke alone.
+    #[test]
+    fn a_copy_from_before_the_crash_says_when_it_was_made() {
+        // 25 December 2026, 21:16:00 by the clock on the wall.
+        let broke = 1_798_233_360_000;
+        assert_eq!(stamps(broke, 0).0, "20261225-211600");
+        let was = |file: &str| earlier(file, broke);
+        assert_eq!(was("Lantern Parade 20261225-211558.ydkx"), None);
+        assert_eq!(was("Lantern Parade 20261225-211410.ydkx").as_deref(), Some("21:14"));
+        assert_eq!(was("Lantern Parade 20261224-211410.ydkx").as_deref(), Some("21:14 on 2026-12-24"));
+        assert_eq!(was("Lantern Parade.ydkx"), None);
+    }
+
     #[test]
     fn a_moment_is_named_by_the_clock_on_the_wall() {
         const HOUR: i64 = 3_600_000;
