@@ -25,9 +25,17 @@
      Planted mistakes since: `neue-script`, `neue-takes`, `neue-sound` and `neue-devices` are done, tests alone (`1b6a320473`, `d0b487e372`). The branch is laid on the
      joined tree (`3903b9609f`) since `1464f9183f`. The report's date in 8 is B1504, open in Kotlin alone.
   10. **Done**: `neue-ai` without its `swarm` and `crews` folders (reader B's yes to all of it, `c61c7665e6` the last), and `neue-android`'s Java (the table below). **B1637 and
-     B1638 are mended**, for after the switch: run nowhere yet, the emulator's part is in `talks.py`. **Next step for whoever comes after**, after the week, in this order: B1605 to B1608 (sounds as headphones come or go, a slow camera, the Mac's
-     microphone at another rate, a microphone offered on Linux where there is none), then a link dropped from a browser and our own providers in a drop.
+     B1638 are mended**, for after the switch: run nowhere yet, the emulator's part is in `talks.py`. Then what 11 to 13 say.
      Where each stands is in the lead's list; a planted run leaves programs of Ai World's tests behind that never end: look for `python3 -I -u -c`.
+  11. **1 January: laid on the joined tree `8a6c809e28`** (`a2b32ab17b`; reviewer A's yes to the laying), with `c2bcde99c2` after it, which B1647 needs: the law of a guest's page
+      fell by `table_says`, and only `neue-lanes`' whole run shows it.
+  12. **B1605 to B1608 are mended** (`8978815d1b`, `7466c0865f`, `d2183e29c3`, `f33d6b1d5a`, and `fd17e76834` with what reviewer A asked to have held). On no real device: headphones pulled out
+      on Windows and Android, and another app that changes a Mac's microphone, want somebody's hand. A link dropped from a browser cannot be taken on a desk: winit hands on files alone (LATER 15).
+  13. **The sync's merge is laid anew** on top of that, five commits from `Sync makes one of two edits…` on, still the last of all to join. Played against the engines of **1.90.3**
+      (`b670a5dabc`) and of **Kotlin 1.3.9**, each on one device and both at once (`041`, `140`, `441`; 16,560 plays each) and 1.90.3 on one or two (62,100 each): to the letter as today. Where
+      syncs are cut off they end otherwise than with 1.90.3 alone, by B1475 and not by the merge: the tree without the merge ends the same to the letter. 1.90.3 on two devices loses
+      something in 7,632 of these plays, with the tree on one of them in 7,585, 10 of them plays that lost nothing of that before. With the merge everywhere: 5,247 for 8,665 (389 lose something they
+      did not before, nearly all of a setting that every device may set), cut off 5,142 for 7,632.
 - **`neue-android`'s Java: a mistake in each file, and who would see it** (31 December). By reading, but for the three marked *run*: no emulator runs here. "Held" is a
   line in `tests/wiring.rs` or another test on Linux, "walk" is `walk.sh`, `walk-life.sh` is its second half.
 
