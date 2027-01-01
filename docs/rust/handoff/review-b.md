@@ -289,7 +289,10 @@
     want writing after the join (`fixtures/tools`): Ai's tools are described in more words, so 476% reads 479%.
   - r64b, `c15d0b8f46`, with `1782ec46de` on top (a course of sixty chapters, the app ended at forty moments): yes. neue-net and neue-takes whole, study,
     ai_course, lab, the laws, and the sixty chapters by hand: no file different. An app killed is what it tries, not a computer without power.
-  - r67c's is not there yet.
+  - r67c, `2e3c450e7e`, with its two new commits `d228279672` and `2e3c450e7e`: yes. neue-ai whole and the laws. It clashes with the second tree in five
+    files, since three commits lie on both sides; r710a-sync has how to resolve each. Merged so with `6c643df3c8` here: clippy, neue-pages' own 656,
+    tools_guards, tools_law, crews_law and tray green, neue-runs 284. What falls are kept answers, to be written after the join: `crews_played`, and
+    `decks`, `memory_and_the_guide` and `what_the_others_let_by` of the pages' `tools`.
 - **r64b's seminar**, `32a478347a`, `24521430a1`, `5331c59315`: yes to the code and to the last. Not yet to the test
   `a_reading_goes_on_wherever_the_app_was_ended`, which falls by a race of its own, and behind it a small real one: an app ended between the last line
   kept and the next tick leaves the recording of a person who keeps none, and no later start takes it away. With r64b.
