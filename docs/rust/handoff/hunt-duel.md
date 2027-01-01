@@ -415,3 +415,8 @@ was brought always passes. `lounge_match::check` and its lane are as they were. 
    (`search_version::in_use`); one whose parent fell is asked anew as a version of its own, once. The print of the written effects names a card the other player chooses in, so
    that only what was worked out of such a card is stale.
    Left as it is: of two versions made from the same one, the newer that passed is in use, though they never met. It was so in Kotlin.
+8. **Ten games read as a player would**, the app's search at Strong against the same search that knew its deck. The app won five. Three things came of it that are mended:
+   B1808 (no attack on a monster whose loss sets off an effect), B1809 (whose effect it is was never asked, in a match of two Ais) and B1824 (on the ladder and in a series the app was
+   asked on activations alone, and lost with its Traps Set). Played against itself, the one asked at every moment was better in 45 of 121 paired deals and worse in 2; 240 had been set. What is left is LATER 97 and 98. For
+   a person's own table there is [a form](hunt-duel/asked.md) for kai to see first.
+9. **B1810, B1811, B1819** and the shared screen's cover are mended, each with its test.
