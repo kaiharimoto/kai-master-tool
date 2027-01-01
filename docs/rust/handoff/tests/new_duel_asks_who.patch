@@ -1,0 +1,74 @@
+diff --git a/rust/crates/neue-android/day.py b/rust/crates/neue-android/day.py
+index e166579778..ce39aa4a28 100644
+--- a/rust/crates/neue-android/day.py
++++ b/rust/crates/neue-android/day.py
+@@ -780,6 +780,9 @@ class Day:
+         phone.more("duel")
+         if not phone.stands("duel:table", 4):
+             phone.tap("duel:bar:new")
++            # Both sides, whose dice are thrown: a first duel is offered as a test hand, and an older app asks nothing.
++            if phone.stands("duel:setup:who:1", 2):
++                phone.tap("duel:setup:who:1")
+             phone.tap("duel:setup:deal", 6)
+             # Both throw again where they tie.
+             for _ in range(6):
+diff --git a/rust/crates/neue-android/duel.py b/rust/crates/neue-android/duel.py
+index 4bda6a6f65..765c33929d 100644
+--- a/rust/crates/neue-android/duel.py
++++ b/rust/crates/neue-android/duel.py
+@@ -274,6 +274,9 @@ class Duel:
+ 
+     def deals_once(self):
+         self.tap("duel:bar:new")
++        # Both sides, whose dice are thrown: a first duel is offered as a test hand, and an older app asks nothing.
++        if self.phone.stands("duel:setup:who:1", 2):
++            self.tap("duel:setup:who:1")
+         self.tap("duel:setup:deal", 4)
+         for _ in range(8):
+             for seat in (0, 1):
+diff --git a/rust/crates/neue-pages/tests/duel_bad_line.rs b/rust/crates/neue-pages/tests/duel_bad_line.rs
+index ab429932d1..ba1453b3bc 100644
+--- a/rust/crates/neue-pages/tests/duel_bad_line.rs
++++ b/rust/crates/neue-pages/tests/duel_bad_line.rs
+@@ -451,7 +451,7 @@ impl Pair {
+         guest.still();
+         // The dialog stays, with the code in it, until the seat is taken.
+         if !guest.window.has("duel:setup:join") {
+-            for name in ["duel:bar:new", "duel:setup:where:2", "duel:setup:code"] {
++            for name in ["duel:bar:new", "duel:setup:who:3", "duel:setup:where:2", "duel:setup:code"] {
+                 guest.click(name);
+             }
+             guest.window.hands.typed(&code);
+@@ -676,7 +676,7 @@ fn played(record: &DuelRecord, n: u64) -> Result<String, String> {
+         };
+     });
+     let mut two = vec![device(&record.header, 0, hosts), device(&record.header, 1, guests)];
+-    for name in ["duel:bar:new", "duel:setup:where:1", "duel:setup:open"] {
++    for name in ["duel:bar:new", "duel:setup:who:3", "duel:setup:where:1", "duel:setup:open"] {
+         two[0].click(name);
+     }
+     let code = two[0].duel().net.code.clone().expect("a code");
+diff --git a/rust/crates/neue-pages/tests/duel_pair.rs b/rust/crates/neue-pages/tests/duel_pair.rs
+index f06bcf6677..0f447e5183 100644
+--- a/rust/crates/neue-pages/tests/duel_pair.rs
++++ b/rust/crates/neue-pages/tests/duel_pair.rs
+@@ -93,9 +93,17 @@ fn does(t: &mut Table, o: &Value) -> bool {
+         there
+     };
+     match text("do").as_str() {
+-        "host" => press(t, "duel:bar:new") && press(t, "duel:setup:where:1") && press(t, "duel:setup:open"),
++        "host" => {
++            press(t, "duel:bar:new")
++                && press(t, "duel:setup:who:3")
++                && press(t, "duel:setup:where:1")
++                && press(t, "duel:setup:open")
++        }
+         "join" => {
+-            let typed = press(t, "duel:bar:new") && press(t, "duel:setup:where:2") && press(t, "duel:setup:code");
++            let typed = press(t, "duel:bar:new")
++                && press(t, "duel:setup:who:3")
++                && press(t, "duel:setup:where:2")
++                && press(t, "duel:setup:code");
+             t.window.hands.typed(&text("code"));
+             typed && press(t, "duel:setup:join")
+         }

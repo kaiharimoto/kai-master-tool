@@ -591,3 +591,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     1. *With a replay open the list of keys is the duel's.* "S Summon, D Draw, Space Default, arrows walk the table": in a replay the arrows step, Space plays, Home and End go to its ends, Enter plays on
        from there, and the letters do nothing. Whoever watches a match has a list of their own (`watcher_rows`); a replay has none (`rails.rs`, `DuelRails.kt`).
     2. Small: the library says "7 steps" of a replay whose bar counts to 11: one leaves out the deal, the other does not.
+74. **`r712` joined with `r713` on the second tree** (`8bdc5d1d3`, tip `cb48538a1`): yes. Each of the five files keeps what 72 names, and nothing else moved. Run at the tip: `lounge_guest` 71, `lounge_host` 62, `lounge_desk`
+    26, `lounge_ai` 16, `duel_net` 61, `duel_link` 34, `duel_line`, `duel_own_match`, `screen_reader`, `tabbing`, `fingers`, and `neue-guest`'s 14: all pass.
+    **`duel_bad_line` fell**: the new *New duel* asks first who is played (`0783d42dd`, usability's), and hunt/duel's newer test did not press it; nor does `duel_pair.rs`, which only the two apps' pairing runs, nor
+    `day.py` and `duel.py` on Android, which would be dealt a test hand with no dice to throw. `tests/new_duel_asks_who.patch`, on `cb48538a1`, mends the four: the two tests pass with it, the walks were not run.
