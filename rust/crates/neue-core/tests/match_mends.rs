@@ -464,6 +464,53 @@ fn whose_effect_an_attack_sets_off_is_asked_whether_to_use_it() {
     assert_eq!(asked.get(), 1, "its player drew for it");
 }
 
+/// B1824: in the app's own games a player with a Trap Set is asked as it is attacked. It was asked on activations alone, and lost with
+/// its Traps Set: here the attack is its last.
+#[test]
+fn a_player_of_the_app_s_own_is_asked_as_it_is_attacked() {
+    for (rules, left) in [(MatchRules::of_the_app_s_own(10), 2000), (MatchRules::default(), 0)] {
+        let mut sat = Sat::with([[SNARE, COLOSSUS, COLOSSUS, COLOSSUS, COLOSSUS], [KNIGHT_2100; 5]]);
+        let trap = sat.of(0, SNARE, PileKind::Hand);
+        let zone = Place::Zone(action::Zone { seat: 0, kind: ZoneKind::Spell, index: 2 });
+        sat.moved(trap, zone, Some(CardPosition::FaceDownDef));
+        sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+        sat.does(&[DuelAction::Lp(action::Lp { seat: 0, delta: 0, set: Some(2000) })]);
+        // Its one attack and no other: what it holds stays in its hand.
+        let players = vec![Player::Door(Box::new(search(false))), Player::Door(Box::new(Attacks))];
+        let quiet = Rc::new(RefCell::new(|_: &str| {}));
+        let engines = vec![Engine::default(), Engine::default()];
+        let mut m = AiMatch::new(sat.ruled(CueKind::Play, rules), players, engines, quiet, Some(bench::kit()));
+        let turn = Rc::new(Cell::new(0));
+        let now = turn.clone();
+        m.table.on_move = Box::new(move |g| now.set(g.state.turn));
+        m.cut = Box::new(move || (turn.get() > 2).then_some(Cut::Stopped));
+        m.run().expect("a table that holds");
+        assert_eq!(m.table.state().seats[0].lp, left);
+    }
+}
+
+/// Attacks directly with what it has, and ends its turn.
+struct Attacks;
+
+impl DoorPlayer for Attacks {
+    fn engine(&self) -> String {
+        "attacks".to_string()
+    }
+
+    fn cue(&mut self, door: &mut dyn SeatDoor) {
+        if door.kind() != CueKind::Play {
+            return;
+        }
+        door.settle();
+        match door.seen().view().phase {
+            DuelPhase::Main1 => drop(door.ops(&["bp"])),
+            DuelPhase::Battle if door.ops(&["a m3 direct"]).1 => drop(door.ops(&["end"])),
+            DuelPhase::Battle => drop(door.settle()),
+            _ => drop(door.ops(&["end"])),
+        }
+    }
+}
+
 /// A game the players and the referee played as they did before is kept, and never counted with one played since.
 #[test]
 fn the_ladder_counts_no_game_of_before_the_mends() {

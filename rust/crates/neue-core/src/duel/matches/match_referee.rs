@@ -66,6 +66,25 @@ impl Default for MatchRules {
     }
 }
 
+impl MatchRules {
+    /// A game between two of the app's own players, for the ladder and the series: no waiting, no clock a slow device could lose by, and
+    /// each asked at every moment a player answers at a real table. Asked on activations alone, they died with their Traps Set.
+    #[must_use]
+    pub fn of_the_app_s_own(turn_cap: i32) -> Self {
+        Self {
+            turn_cap,
+            pace_ms: 0,
+            cue_millis: UNTIMED,
+            max_cues: 20_000,
+            windows: duel_wire::FULL.to_string(),
+            ..Self::default()
+        }
+    }
+}
+
+/// A limit no search could reach, so a slow device never loses a game by its clock.
+const UNTIMED: i64 = 24 * 60 * 60 * 1000;
+
 /// `MatchMemo`: what the referee carries from cue to cue.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MatchMemo {

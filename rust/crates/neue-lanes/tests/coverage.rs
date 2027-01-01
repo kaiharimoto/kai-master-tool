@@ -1705,6 +1705,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "Rust's own: the row of a version says it, which ai_ladder.rs asks",
     ),
     (
+        "duel/matches/match_referee.rs",
+        "of_the_app_s_own",
+        "Rust's own (B1824): ladder_run and match_series play by it, which search-ladder and match-series ask",
+    ),
+    (
         "duel/coach/misplay_rate.rs",
         "from_before",
         "Rust's own (B1756): review_words::list asks it, which duel_review.rs asks",
