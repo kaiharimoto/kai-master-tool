@@ -5,8 +5,10 @@ Asked with usability's `fbc98bd378` laid on this branch in a folder apart: its r
 - **Holds**: Ai reads a chapter written by hand and adds to it, its short words, sections with no title and a number of the person's own standing as they are. An outline
   that forgets the person's chapters keeps them at its end. A rewrite is refused over what was written since Ai read it, and where it leaves the person's words out without
   naming them. A chapter Ai only planned and the person wrote in is not filled over unread. What Ai is told to replace or take out is in the earlier versions.
-- **Mended** (`guide_over.rs`): Ai's tool and a review's Undo left out every field a newer app wrote in the guide, which the person's own edits keep. None is lost today, since
+- **Mended, B1682** (`guide_over.rs`): Ai's tool and a review's Undo left out every field a newer app wrote in the guide, which the person's own edits keep. None is lost today, since
   1.90.3 and both trees know the same fields; the first one added would have been, from every device, by one older device's Ai. A swarm refuses such a book whole, as before.
+  **Every Kotlin app drops it as well**, by reading (Ai's tool and a review's Undo write `GuideBook.write` over a book read with `ignoreUnknownKeys`), and so does 1.90.3: until the
+  last of them has gone from a person's devices, a new field of the guide may be lost by Ai's writing there, and a new kind of block may not.
 - **Stays as a test**: `a_guide_begun_by_hand_is_carried_on_by_ai` (`neue-pages/tests/tools_guards.rs`) and `neue-core/tests/guide_over.rs`.
 
 # rust-work/r62-book: the longest guide (1 January)
@@ -22,8 +24,8 @@ Asked with usability's `fbc98bd378` laid on this branch in a folder apart: its r
 | Memory, read to its end | 93 MB | 89 MB |
 | HTML (11.4 MB), PDF (1.8 MB), slides (1.7 MB) made | 1.4, 0.9 and 1.1 s | 1.2, 0.9 and 1.0 s |
 
-- **Mended**: each drawing asked some ten times where a guide's lost suggestions are, every one of them against every block, and measured the room under the last row though it
-  was nowhere near. And **the person's note on a chapter's summary** ("In this chapter") was in no file made with their marks, in Kotlin neither: now it is.
+- **Mended, B1681**: each drawing asked some ten times where a guide's lost suggestions are, every one of them against every block, and measured the room under the last row though it
+  was nowhere near. And **the person's note on a chapter's summary** (B1680) ("In this chapter") was in no file made with their marks, in Kotlin neither: now it is.
 - **Cut**: nothing. Every phrase is in the page; in the prints all but those that run over a page's foot, which are there in two parts.
 - **Left**: the page holds its three layouts whole, so a phone four times slower than this computer shows it after 5.5 s and then scrolls at 26 to 35 frames a second; a year's
   guide is the only one that long. Slides carry no marks though *Include my highlights and notes* is on: they are to be shown to others, but nothing says so.
