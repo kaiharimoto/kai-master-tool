@@ -666,6 +666,29 @@ fn the_deck_may_be_copied_out_of_the_question_and_what_was_refused_is_said_to_be
     assert!(!host.app.builder.dirty && host.closes());
 }
 
+/// With Auto save off nobody saves the deck but the person, so nothing says that it is saved until they did.
+#[test]
+fn a_deck_only_the_person_saves_is_never_said_to_be_saved_unasked() {
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    host.app.update_settings(|settings| settings.auto_save_on = false);
+    host.dispatch(Input::Tick);
+    change(&mut host);
+    no_room(&host, &root);
+    assert!(!host.closes());
+    press(&mut host, "unkept:keep");
+    for _ in 0..3 {
+        host.dispatch(Input::Tick);
+        host.tick();
+    }
+    assert!(host.app.builder.dirty && !says(&mut host, "saved now"));
+    room_again(&host, &root);
+    for _ in 0..3 {
+        host.tick();
+    }
+    assert!(host.app.builder.dirty && !says(&mut host, "saved now"));
+}
+
 /// A world the disk refused is not waited for by its next change: it is written as soon as the disk takes it, which is said, and until then a close
 /// asks about it. Nothing else has to fail with it.
 #[test]
