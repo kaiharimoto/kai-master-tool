@@ -23,5 +23,6 @@ to already is not here (`DECISIONS.md` has those).
 | 15 | From a phone, a model on another computer: a short message to send to whoever runs that computer, in place of an address and a port | usability | being built on its branch |
 | 16 | *Undo* beside the line that says what Ai changed; the cost of an effect as code said only where Ai is set up | usability | being built on its branch |
 | 17 | One's own paragraphs in a guide: a quiet mark on them, Ai never changes one unseen (B1707), and *Update* says "What you wrote yourself stays." | r62-book, form and words in docs/rust/handoff/r62-own-words.md next | being built |
+| 18 | The sentences a person gets where Android refuses something: notifications off, Ai stopped out of sight, no room for a picture, no camera, too much to copy, the microphone taken (B1711 to B1716) | hunt/platform | form first |
 
 Asked already and open: whether Enter on *Did you mean* only writes the guess (LATER 84); whether the sample decks may stay public.
