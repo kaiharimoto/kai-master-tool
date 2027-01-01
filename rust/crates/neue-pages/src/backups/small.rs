@@ -150,11 +150,21 @@ fn what_the_library_does_not_take_goes_into_the_backup_as_the_window_has_it() {
     types_an_event(app, "Lake Cup");
     let web = app.with(|webs: &mut Webs, app| webs.create(app, "Spring"));
     app.with(|webs: &mut Webs, app| webs.rename(app, &web, "Dune"));
+    let ours = |app: &App| (app.settings().scale.to_bits(), app.builder.format, app.builder.prefs.search_effects);
+    let was = ours(app);
     one.refuses();
+    let app = &mut one.app;
+    app.update_settings(|settings| settings.scale = 1.25);
+    (app.builder.format, app.builder.prefs.search_effects) = (Format::Ocg, !app.builder.prefs.search_effects);
+    let shown = ours(app);
+    assert!(shown.0 != was.0 && shown.1 != was.1 && shown.2 != was.2);
     back_up(&mut one.app);
     let backup = store::read(&one.newest()).expect("it reads");
     assert!(words_of(&backup, rules::PREP).contains("Lake Cup"));
     assert!(words_of(&backup, rules::WEBS).contains("Dune"));
+    let settings = documents::neue_ui(Some(&words_of(&backup, rules::NEUE_UI))).value;
+    let classic = documents::classic_ui(Some(&words_of(&backup, rules::CLASSIC_UI))).value;
+    assert_eq!((settings.scale.to_bits(), classic.format, classic.search_effects), shown);
     assert_eq!(prefs::webs(one.library()).expect("read").value.webs[0].name, "Spring", "it was refused");
 }
 
