@@ -2628,3 +2628,121 @@ fn captions_that_come_as_it_plays_are_kept() {
         assert_eq!(many, if more { after } else { first });
     }
 }
+
+/// The notes of the parts before stay though a step forgets to say that it adds to them: of a chapter, and of a replay.
+#[test]
+fn a_part_that_does_not_say_it_adds_takes_no_notes_away() {
+    let body = |n: usize| format!("## Part {n}\n\n{}\n\n", "ward ".repeat(1_600));
+    let page: String = (1..=2).map(body).collect();
+    let url = format!(
+        "{REPLAY}{}-1",
+        (51_000..52_000).find(|n: &i32| !course_reading::replay_held(&format!("{REPLAY}{n}-1"))).unwrap()
+    );
+    let one = json!({ "n": 1, "title": "One", "url": "https://guides.example/ben/short/one", "kind": "TEXT", "saved": true, "scanned": true,
+        "videoChecked": true, "watched": true, "words": 3_200 });
+    let with = |more: Value| {
+        let mut of = one.clone();
+        of.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        json!([of])
+    };
+    let replay = json!({ "replays": [{ "n": 1, "url": url, "chapter": 1, "state": "READ", "games": 1, "players": "A - B", "notedThrough": 1 }] });
+    for (tool, unit, chapters, more, page_at, notes_at) in [
+        (
+            "course_notes",
+            "ch. 1",
+            with(json!({ "state": "READ", "notedThrough": 1 })),
+            json!({}),
+            course::page_path("c1", 1),
+            course::notes_path("c1", 1),
+        ),
+        (
+            "replay_notes",
+            "replay 1",
+            with(json!({ "state": "NOTED", "depth": 9 })),
+            replay,
+            course::replay_text_path("c1", 1),
+            course::replay_notes_path("c1", 1),
+        ),
+    ] {
+        let first = format!("- The first part's own ({unit} \u{a7}1).\n");
+        let mut files = recorded(&chapters, &more);
+        files[format!("ai/{page_at}")] = page.clone().into();
+        files[format!("ai/{notes_at}")] = first.clone().into();
+        let number = if tool == "course_notes" { "chapter" } else { "replay" };
+        let says = call(tool, &json!({ number: 1, "notes": format!("- Another ({unit} \u{a7}2).") }));
+        let rule = json!({ "when": [format!("{number} 1 ")], "rounds": [[says]], "say": "Done." });
+        let (asked, w) = briefs(&format!("{number} 1 "), Some(rule), &files);
+        let kept = String::from_utf8(root_of(&w).read(&format!("ai/{notes_at}")).unwrap()).unwrap();
+        assert!(kept.starts_with(&first) && kept.contains("- Another"), "{tool}: {kept}\n{asked:#?}");
+    }
+}
+
+/// A review that finds another before the person waits for the next opening, and what the study wrote is kept for it.
+#[test]
+fn a_review_that_finds_another_waiting_is_not_lost() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, None);
+    let puts = |w: &mut Window, one: Option<neue_pages::study::Review>| {
+        w.hands.app.with(|host: &mut Host, _| std::mem::replace(&mut *host.talk.review.lock().unwrap(), one))
+    };
+    let mine = neue_pages::study::Review { before: vec![("ai/other.md".into(), None)], changes: Vec::new() };
+    puts(&mut w, Some(mine.clone()));
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    assert!(!course(&mut w).reviewed, "it was shown to nobody");
+    assert_eq!(puts(&mut w, None), Some(mine), "the other stands");
+    studies(&mut w, |s, _| s.dismiss());
+    studies(&mut w, Studies::reopen);
+    let changes = puts(&mut w, None).expect("its own, now").changes;
+    assert!(!changes.is_empty() && course(&mut w).reviewed);
+}
+
+/// Notes that cannot be read as a step adds to them are left as they are, and not taken for none.
+#[test]
+fn notes_that_do_not_read_are_not_written_over() {
+    let (cards, mut given, _) = short(&[]);
+    let chapters = json!([{ "n": 1, "title": "One", "url": "https://guides.example/ben/short/one", "state": "READ", "kind": "TEXT",
+        "saved": true, "scanned": true, "videoChecked": true, "watched": true }]);
+    given["files"] = recorded(&chapters, &json!({}));
+    given["files"][format!("ai/{}", course::page_path("c1", 1))] = format!("# One\n\n{}", "ward ".repeat(60)).into();
+    let add = call("course_notes", &json!({ "chapter": 1, "notes": "- New (ch. 1 \u{a7}1).", "append": true }));
+    let rule = json!({ "when": ["master chapter 1 of"], "rounds": [[add]], "say": "Done." });
+    given["model"].as_array_mut().unwrap().insert(0, rule);
+    let (played, mut w) = begun(&cards, &given, None);
+    played.0.seen.lock().unwrap().turns = Some((1, String::new()));
+    studies(&mut w, Studies::reopen);
+    settle(&mut w, &played, "its first step", |_| played.0.seen.lock().unwrap().points >= 1);
+    // A folder stands where the file is looked for: it is there, and says nothing.
+    let (path, root) = (format!("ai/{}", course::notes_path("c1", 1)), root_of(&w));
+    let _ = root.remove_file(&path);
+    root.create_dir(&path).expect("made");
+    played.0.seen.lock().unwrap().turns = None;
+    let said = "is there but could not be read just now";
+    settle(&mut w, &played, "the refusal", |_| played.0.seen.lock().unwrap().told.iter().any(|t| t.contains(said)));
+    assert!(root.file_path(&path).unwrap().is_dir());
+    study::shut(&mut w.hands.app);
+    settle(&mut w, &played, "its end", |w| !runs(w));
+}
+
+/// What a study wrote is put before the person at the next opening where the guide cannot be read as it ends: never marked as seen.
+#[test]
+fn a_review_whose_guide_does_not_read_waits() {
+    let (cards, mut given, _) = short(&[]);
+    given["files"] = recorded(&json!([]), &json!({ "state": "DONE", "guideBefore": "" }));
+    let wrote = json!([{ "path": "guides/lantern-deck.md", "added": ["Hold the ward."], "removed": [] }]);
+    given["files"]["ai/courses/c1/wrote.json"] = wrote.to_string().into();
+    let (_played, mut w) = begun(&cards, &given, None);
+    let (root, guide) = (root_of(&w), "ai/guides/lantern-deck.md");
+    // A folder stands where the file is looked for: it is there, and says nothing.
+    root.create_dir(guide).expect("made");
+    let review = |w: &mut Window| {
+        w.hands.app.with(|host: &mut Host, _| host.talk.review.lock().unwrap().take()).map(|r| r.changes)
+    };
+    studies(&mut w, Studies::reopen);
+    assert!(review(&mut w).is_none() && !course(&mut w).reviewed, "it was shown to nobody");
+    std::fs::remove_dir(root.file_path(guide).unwrap()).unwrap();
+    root.write(guide, b"- Hold the ward.\n").expect("written");
+    studies(&mut w, Studies::reopen);
+    let changes = review(&mut w).expect("offered now");
+    assert!(changes.len() == 1 && changes[0].added == ["Hold the ward."] && course(&mut w).reviewed, "{changes:?}");
+}
