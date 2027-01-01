@@ -587,12 +587,44 @@ neue-lanes and neue-pages that read these files, clippy over the crates touched,
 - `MISTAKES_TESTS=study,ai_course` before `pages.py build` builds those tests alone: all of them together do not fit this machine's disk.
 - Known and left: an address like `/add2cart` (a digit between small letters) is not known as one that buys. The study opens only links of the course's own site.
 
-# Where this stands, 31 December, evening
+# The app ended in the middle of a course and of a seminar, 1 January
 
-1. B1518 is on the line to d3761c2b24, B1583 at 643a9fcb7f; both read.
-2. On this branch, laid on the joined tree at 7a9864973a: B1518 again, the badly behaved courses (reviewer B: yes to 3011bc4a74), and after that b589b29bec, b4b3dc998b, 034beeab8b,
-   279946781d and the study's tests. Reviewer B: yes to 034beeab8b, 279946781d and 64b08cef15; f9caf6c8d8, f9dce22bed and the last one wait.
-3. Before the join, kai sees the sentences on a video that was not heard (0a8bb8a4d8).
-4. LATER 51 and the seminar that hears nothing were in the joined tree already.
-5. Not run here: the whole of parity, the whole suite on this tree, Windows, a Mac, a real course.
+**How it is tried.** The files as they are at a moment are copied and another app is opened on them, as where the system kills an app. What a computer that loses its power had not yet
+put on its disk is not tried (reviewer B). The end is set beside a run that was not ended.
 
+- **A course of sixty chapters, from its address to its exam**, ended at 40 of its 2,500 moments; and one of ten chapters at each of its 449. The files were the same every time. At most
+  four requests, the one step under way, were asked again and two pages opened again. `tests/study/long.rs`; ten chapters at 24 moments are in the ordinary run, the rest is by hand
+  (`--ignored`). Its made-up model looks before it writes, so "nothing twice" is said of the app and of such a model; one that writes the same again is refused by the two tools
+  ("already remembered", "already is"), by reading.
+- **A seminar from *Record* to the guide**, ended at 78 moments of its recording and its end, at 7 of its writing-out and at each of the 5 requests of its lesson.
+  `tests/seminars/ended.rs`, and `whole_tests.rs` of `neue-runs`. What is lost is what had not been written yet: 20 seconds of what was done, a second of sound.
+  At most 8 windows of sound are read again. A lesson's made-up model goes by what it was answered; each line stood once.
+- **Mended**, each with a test seen to fall, and all three by reading in the Kotlin app too (1.90.3):
+
+| | What | Since when it is right |
+| --- | --- | --- |
+| B1660 | A seminar's duel was written beside it at Stop, or as another was dealt: a crash took its log. Its moves stood in the timeline, and the duel itself on the Duel page. Wrong at 30 of the 78 moments | it is written with the working copy, each 20 seconds |
+| B1661 | Ended just after Stop, before the sound was made small, the recording stayed as the microphone made it (three times as large at 48 kHz, six in stereo), and nothing looked at it until the seminar was written out. Kotlin's `recover` looks at working copies alone | the next start makes it small |
+| B1662 | The person keeps no sound, and the app closes or is ended as the last window is written out: the sound stayed for good. Kotlin writes that it is done, then deletes, in the same order | what closes hears the reading's last word; and a mark beside the sound (`<id>.goes`, on this device alone), written before the last line is, tells the next start. A sound kept before the setting was turned off is never touched |
+
+- **Deleted**: a deck or a seminar takes its sound, its working copy, its duels and its mark with it (a test of the tree's own); a file half written by an app that ended is cleared.
+- **Left as it is**: a seminar the app closed on is not written out by itself at the next start, as one that is stopped is. The person presses *Write out*. To do it unasked would be new to see.
+
+## A lesson that the app closed on (B1663): for kai to see before it joins
+
+A lesson (Fine Tuning, a seminar, a study of its own, a guide written) ends with *What Ai learned*, where each line is kept or undone. What it was compared with was in memory alone, so **closing
+the app in the middle of a lesson, not only a crash, left what Ai had written in the guide and never asked**. By reading Kotlin does the same. Now it is kept in `ai/run/lesson.json`, on this device
+alone, in no sync and no backup, and the next start shows the same dialog in the same words:
+
+- `r64b/lesson-at-a-start-desk.png`, `r64b/lesson-at-a-start-phone.png`.
+- Only what the lesson itself wrote is there. A line the person, or anything else, has changed since is left alone, and so is one they added. Nothing is decided by itself.
+- It is asked once. With Ai off it waits until Ai is on.
+- One new sentence, where the disk refuses: "This lesson could not be written down, and is not reviewed if the app closes in it: …".
+- **Not done**: a lesson opened again from the history and gone on with is an ordinary conversation, as today: what it writes from then on has no review.
+
+# Where this stands, 1 January
+
+1. Laid and read: everything to 1782ec46de, which is in rust-work/r710a-sync.
+2. Reviewer B: yes to 5331c59315 and to the code of 32a478347a and 24521430a1. Their four points are in 609b200732 and f38a1fc408, which wait for B, and so does B1663 (14ae82fd71 and the one after it).
+3. kai sees B1663 and, from 31 December, the sentences on a video that was not heard (0a8bb8a4d8).
+4. Not run here: the whole of parity, the whole suite, Windows, a Mac, a real course, a real microphone.
