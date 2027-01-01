@@ -14,7 +14,7 @@ use neue_core::ai::report::book::book_marks::{self, BookMarks, MarkedRun};
 use neue_core::ai::report::book::book_notes::BookNotes;
 use neue_core::ai::report::book::book_pdf::{self, Print};
 use neue_core::ai::report::book::book_slides;
-use neue_core::ai::report::book::guide_book::{self, Chart, GuideBook};
+use neue_core::ai::report::book::guide_book::{self, Block, Chart, GuideBook};
 use neue_core::ai::report::book::ink::{self, Op};
 use neue_core::ai::report::book::pen::{BookType, Faces, Pen, Setting};
 use neue_core::kotlinx;
@@ -284,6 +284,30 @@ fn an_address_in_a_print_is_only_an_address() {
     let made = doc.write();
     let text = String::from_utf8_lossy(&made);
     assert!(text.contains("/Rect [10 40 40 80] /Border [0 0 0] /A << /S /URI /URI (https://guides.example/caf%C3%A9%29%20/Launch%20%28%5Cx%0A) >> >>"));
+}
+
+/// The person's own note on any block is in the copy they make with their marks: on a chapter's summary too, which stands on its opener and was
+/// asked for none. A note under a figure's number and a kind this version does not know are drawn as no block, and can be marked nowhere.
+#[test]
+fn a_print_and_a_page_have_the_persons_note_on_every_block() {
+    let (book, family) = (book(), family());
+    let marked: Vec<String> = (book.blocks())
+        .filter(|b| !matches!(b, Block::Note(_) | Block::Unknown(_) | Block::Visual(_)))
+        .map(Block::id)
+        .collect();
+    assert!(marked.len() > 40 && marked.iter().any(|id| id == "start/abstract"), "{marked:?}");
+    let word = |n: usize| format!("Mynote{n}x");
+    let notes = marked.iter().enumerate().fold(BookNotes::default(), |notes, (n, id)| notes.note(id, &word(n), 1));
+    let pdf = book_pdf::render(&book, &family, &Print::plain(&notes), &guide_book::kept).expect("a print");
+    let faces = Faces::of(&family);
+    let html = book_html::render(&book, &Page::plain(&faces, &notes), &guide_book::kept).expect("a page");
+    let mut said = vec![("the print", copied(&pdf))];
+    said.extend(["phone", "desk", "wide"].map(|lay| (lay, read(&html, lay))));
+    for (form, words) in said {
+        let missing: Vec<&String> =
+            (0..marked.len()).filter(|n| !words.contains(&word(*n))).map(|n| &marked[n]).collect();
+        assert!(missing.is_empty(), "{form} has no note of {missing:?}");
+    }
 }
 
 /// A heading over several chapters stands once in the contents, above the first of them.
