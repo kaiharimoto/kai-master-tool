@@ -53,7 +53,11 @@ pub fn pattern(times: &[i64]) -> Option<String> {
 #[must_use]
 pub fn again(entries: &[CrashEntry], session: &str) -> Option<Again> {
     let crashes = || entries.iter().filter(|e| e.kind != GUARD);
-    let last = crashes().max_by_key(|e| e.at).filter(|e| e.session == session)?;
+    // Of two of one moment either may be the last: the one of that run is, whatever order the folder gives them in.
+    let last = crashes().filter(|e| e.session == session).max_by_key(|e| e.at)?;
+    if crashes().any(|e| e.at > last.at) {
+        return None;
+    }
     let mut times: Vec<i64> = crashes().filter(|e| e.id == last.id).map(|e| e.at).collect();
     times.sort_unstable();
     let mut told: Option<i64> = None;
