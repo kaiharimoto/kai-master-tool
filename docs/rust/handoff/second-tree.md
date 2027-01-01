@@ -59,13 +59,19 @@ Each with its reader's yes, in this order; its kept answers are not written yet,
 | r64b | `32a478347a` `24521430a1` `5331c59315` `609b200732` `f38a1fc408` `7912065659` (B1660 to B1662, B1696) |
 | r67b-apps | `78ea9dfd5a` `46bf2b3a20` `4c827c7cd8` `21e0f72bb1` `46df49b1e0` `df4825a6d7` `3d596d813f` |
 | improve/a | `9f665dc66b` `c707bb90f0` `737495025a` `a14c988934` `9bb1e93571` |
-| r76b, r712, r62-book | `c0003f6b8a`; `633bb4fb5e` `7c8aacd981` `f0c6a6d7ce`; `61a19d9b81` `0c4365d2c1` |
+| r76b, r712, r62-book | `c0003f6b8a`; `633bb4fb5e` `7c8aacd981` `f0c6a6d7ce` `5e422e8bfa` `08ca55be6c` `9b0dabf888` (the passcode over a bad line); `61a19d9b81` `0c4365d2c1` |
 | r72a-decks | `ed703c6b4b` `2bc1c48117` `959c6e9d08` `54beadb37c`, its patches for the cover's switch (B1677) and for the pages |
 | usability | `040b69e97d` `40eb4538bb` |
+| r78a | `13c96dedf0`..`ef9ba3da5c` (B1665, B1674) |
+| r72a-decks again | `e6311530ba` `a76cbf5618` `95e52bc0ea` `5e70db292e` `47b39d7480` |
+| hunt/platform, the walks | `0844ce8639` `ee64996829` `7519abd794` |
+| r67b-apps again | `cfa57b0990` |
+| r68a | `dbb3340455` `e1777330d0` `b464fe67a3` `b4829a0d6c` (B1690 to B1693) |
 | The lead | the tests' folders on Windows' other disk |
 
 Settled by hand: `neue-ai/src/talk.rs` (`is_busy` is this tree's `at_work`), one line of `whole_tests.rs` (`is_none`). `729c4b254a` is left out: the tree's
-`tools/mistakes/pages.py` has the same by the name `--tests`.
+`tools/mistakes/pages.py` has the same by the name `--tests`. `day.py`: a page of the index is brought into sight, then pressed once it stands still. `carry_on.rs`:
+hunt/ai and r68a mended one thing (B1687, B1693); its line is the first, its tests are both.
 
 ## Still to do
 
